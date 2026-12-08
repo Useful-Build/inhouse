@@ -354,6 +354,8 @@ export class FakeMcpServer {
           issuer: 'https://mcp.slack.com',
           authorization_endpoint: 'https://slack.com/oauth/v2_user/authorize',
           token_endpoint: 'https://slack.com/api/oauth.v2.user.access',
+          // As Slack's own document has it (read 2026-12-08): the runtime sign-in's SDK refuses one without it.
+          response_types_supported: ['code'],
           grant_types_supported: ['authorization_code', 'refresh_token'],
           token_endpoint_auth_methods_supported: ['client_secret_post'],
         }

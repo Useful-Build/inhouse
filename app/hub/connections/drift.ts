@@ -33,6 +33,8 @@ import type { AfterCallContext, BeforeCallContext } from './hooks'
 import type { CallResult } from './call'
 import { freshForCall, listFailed, markedStale, readList, withList } from './snapshot'
 import { isWriteMode, type ConnectionToolRecord } from './record'
+import { loadManifests } from '../connectors/mcp/manifests/index'
+import { manifestOf } from './defaults'
 
 /**
  * A write's mode against what let it out: `switch` only while the tool is On (`write`), `approval` while it is On or Ask
@@ -82,11 +84,13 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
         ctx.commit(r => listFailed(r, 'internal', ctx.nowMs))
         return { ok: false, error: hubError('internal', 'list_unreadable'), sent: 'no', ...read }
       }
+      // A reviewed server's fixed arguments are left out of the schemas stored (call.ts already left its hidden tools out).
+      const manifest = manifestOf(ctx.record, await loadManifests())
       // The list answers ok only when this call stored it: a change that broke the fence meanwhile (a confirm, a pause,
       // a new generation) stored nothing, and a list that couldn't be stored is the failure it recorded.
       let failed: HubErrorCode | null = null
       const committed = ctx.commit(r => {
-        const next = withList(r, listed, list, ctx.nowMs)
+        const next = withList(r, listed, list, ctx.nowMs, manifest)
         if (next.lastError !== null && next.lastError !== r.lastError) failed = next.lastError.code
         return next
       })

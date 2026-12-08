@@ -1,10 +1,27 @@
-// Known-server manifests. A manifest names one exact MCP
-// endpoint (scheme, host, port, path), never an origin, and carries settings and its review's tool classes only: it
-// never adds a destination, a credential or a tool, and its classes only narrow a tool's mode (one it doesn't class
-// `read` can't be confirmed a read, connections/snapshot.ts `confirmed`). Its settings hold across detect, the connection
-// check, the list and every call. Settings use the binding's own bounds (index/schemas.ts): at most 20, each a lower-case
-// name and a value of 200 at most.
+// Known-server manifests. A manifest names one exact MCP endpoint (scheme, host, port, path), never an origin, and
+// carries its review's word on that server: settings, tool classes, the tools it hides, the arguments the hub sets on
+// every call, the rules an argument must keep, the scopes a sign-in asks and the policies that widen them. It never
+// adds a destination, a credential or a tool, and everything it says only narrows: a class only narrows a tool's mode
+// (one it doesn't class `read` can't be confirmed a read, connections/snapshot.ts `confirmed`), a hidden tool is never
+// stored, listed, confirmed or called, a fixed argument replaces whatever a caller sent, and a rule refuses a call
+// before it leaves. Its settings hold across detect, the connection check, the list and every call. Settings use the
+// binding's own bounds (index/schemas.ts): at most 20, each a lower-case name and a value of 200 at most.
 import type { ToolClass } from '../../../index/contract'
+
+/** A value the hub sets on a call, over the caller's: a JSON scalar or a list of strings. */
+export type FixedValue = string | number | boolean | readonly string[]
+
+/** By the server's tool name: each argument the hub sets on every call of that tool. */
+export type FixedArgs = Readonly<Record<string, Readonly<Record<string, FixedValue>>>>
+
+/** By the server's tool name: each argument that must be a string matching the pattern (whole), or the call is refused. */
+export type ArgRules = Readonly<Record<string, Readonly<Record<string, string>>>>
+
+/**
+ * What a deployment policy turns on (connectors/mcp/manifests/index.ts `enabledPolicies`): more scopes, and tools the
+ * manifest hides without it.
+ */
+export type ManifestPolicy = { scopes: readonly string[]; shows: readonly string[] }
 
 export type McpManifest = {
   /** The exact endpoint, as a WHATWG URL's `href`. A second endpoint on the same origin is another server. */
@@ -16,4 +33,21 @@ export type McpManifest = {
    * never a read (connections/defaults.ts).
    */
   tools: Readonly<Record<string, ToolClass>>
+  /** Tools the hub drops from every list and refuses by name, unless an enabled policy `shows` one. */
+  hidden?: readonly string[]
+  /** Arguments the hub sets on every call, over the caller's. A list leaves them out of the schema the model reads. */
+  fixed?: FixedArgs
+  /** Arguments a call must carry as a matching string (index.ts `ruleRefusal`). */
+  rules?: ArgRules
+  /**
+   * The resource the server's protected-resource metadata names, when it isn't the endpoint itself (Slack's has no
+   * path). Detect and the sign-in hold the metadata to exactly this instead.
+   */
+  resource?: string
+  /** The scopes a sign-in asks: exactly these, never the server's `scopes_supported`. Absent: the server's word. */
+  scopes?: readonly string[]
+  /** By policy name: what it adds while this deployment turns it on. */
+  policies?: Readonly<Record<string, ManifestPolicy>>
+  /** The server speaks only the 2025 protocol: its era is pinned, never probed with `server/discover`. */
+  era?: 'legacy'
 }

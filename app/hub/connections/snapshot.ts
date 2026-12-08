@@ -30,7 +30,7 @@ import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
 import { confirmedCount, hiddenNow, isWriteMode, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
-import { loadManifests } from '../connectors/mcp/manifests/index'
+import { loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { classOf, manifestOf, startsOf } from './defaults'
 
@@ -294,7 +294,7 @@ export function stateAfter(r: ConnectionRecord): ConnectionState {
 }
 
 /** Why a list can't be stored, or the tools it stores. Pure and synchronous: it runs inside the commit. */
-export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[]): { ok: true; tools: ConnectionToolRecord[] } | { ok: false; code: HubErrorCode } {
+export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], manifest: McpManifest | null = null): { ok: true; tools: ConnectionToolRecord[] } | { ok: false; code: HubErrorCode } {
   // A name the record can't hold isn't stored (and can't be called); the rest must be one each.
   const storable = listed.filter(l => ServerToolNameSchema.safeParse(l.tool.name).success)
   if (new Set(storable.map(l => l.tool.name)).size !== storable.length) return { ok: false, code: 'upstream_rejected' }
@@ -321,7 +321,8 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[]): {
       hubName,
       title: typeof l.tool.title === 'string' ? l.tool.title : null,
       description: l.tool.description ?? '',
-      inputSchema: l.tool.inputSchema as Record<string, unknown>,
+      // What the model reads: a reviewed server's fixed arguments left out (the hash above is of the server's own).
+      inputSchema: withoutFixed(manifest, l.tool.name, l.tool.inputSchema as Record<string, unknown>),
       readOnlyHint: typeof hint === 'boolean' ? hint : null,
       defHash: l.defHash,
       ...reviewed,
@@ -344,11 +345,11 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[]): {
  * the tools now give. A list that can't be stored is recorded as a failed refresh instead (nothing else changes). `nowMs`
  * is when the list answered (afterCall's clock, before the hashing).
  */
-export function withList(r: ConnectionRecord, listed: readonly ListedTool[], list: Pick<ListRead, 'era' | 'ttlMs'>, nowMs: number): ConnectionRecord {
+export function withList(r: ConnectionRecord, listed: readonly ListedTool[], list: Pick<ListRead, 'era' | 'ttlMs'>, nowMs: number, manifest: McpManifest | null = null): ConnectionRecord {
   // A list read before the one stored now (its answer hashed while a newer one was stored): the newer one stays, its
   // tools and time with it. The list time never goes back.
   if (r.list !== null && nowMs < r.list.fetchedAtMs) return r
-  const next = nextTools(r, listed)
+  const next = nextTools(r, listed, manifest)
   if (!next.ok) return listFailed(r, next.code, nowMs)
   const fresh: ConnectionListFreshness = { fetchedAtMs: nowMs, ttlMs: listTtlMs(list), complete: true }
   const stored = withSnapshot(r, next.tools, fresh)

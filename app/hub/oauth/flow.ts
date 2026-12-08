@@ -56,6 +56,7 @@ import { EraCache, SDK_CLIENT_INFO, sdkListTools } from '../connectors/mcp/sdk'
 import { McpFetchRefused, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type McpCredential, type Upstream } from './http'
 import { newState, STATE_TTL_MS } from './protocol'
 import { classifyCodeExchange, classifyRenewal, isDpopTokenType, parseGrantedScopes, renewalBackoffMs } from './exceptions'
+import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
 import { sanitiseResponse, type SanitiseKind, type TokenErrorTracker } from './normalise'
 import { omitsResource, PROVIDER_PROFILES, templateIssuerFor, templateIssuerOf } from './providers'
 import { anonymousListing, listingOfSdk, runCheck, type Listing } from '../connections/check'
@@ -432,6 +433,8 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
   // Every hop stops once the record leaves the generation (a rebind, a disconnect, a remove) this start read.
   const still = () => ctx.read()?.generation === r0.generation
   const profiles = ctx.providerProfiles ?? PROVIDER_PROFILES
+  const manifest = manifestFor(d.mcp, await loadManifests())
+  const policies = (await ctx.policies?.()) ?? []
   // E8: a named profile, from the confirmed issuer alone. Null for every other server.
   const template = templateIssuerFor(issuer, profiles)
 
@@ -456,7 +459,8 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     if (stops.code) return stopAnswer(stops.code)
     const prm = info.resourceMetadata
     if (!prm) return refuse('metadata_unreadable')
-    if (hrefOf(prm.resource) !== hrefOf(d.mcp)) return refuse('metadata_mismatch')
+    // The endpoint itself, or exactly the resource a reviewed manifest names (Slack's has no path).
+    if (hrefOf(prm.resource) !== hrefOf(manifest?.resource ?? d.mcp)) return refuse('metadata_mismatch')
     const md = info.authorizationServerMetadata
     if (!md) return refuse('metadata_unreadable')
     // The binding holds each address in its one spelling (record.ts `normalised`: a pathless issuer gains its `/`), so the
@@ -479,7 +483,8 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     if (destinationRefusal(d, 'authorize', md.authorization_endpoint, 'none') !== null) return refuse('destination_refused')
     // PKCE S256 must be listed (MCP authorization: refuse when the server doesn't say it).
     if (!Array.isArray(md.code_challenge_methods_supported) || !md.code_challenge_methods_supported.includes('S256')) return refuse('metadata_unreadable')
-    const scopes = scopesFrom(challenge.scope, prm.scopes_supported)
+    // A reviewed manifest's scopes are asked exactly (no `im:*` for Slack, whatever the server offers); else the server's.
+    const scopes = scopesOf(manifest, policies) ?? scopesFrom(challenge.scope, prm.scopes_supported)
     // E8's template branch: the authorize and token addresses are shared by every tenant, so `iss` is the only tenant check
     // and is required whatever the shared document advertises (fail closed).
     const issSupported = !generic || (md as { authorization_response_iss_parameter_supported?: unknown }).authorization_response_iss_parameter_supported === true

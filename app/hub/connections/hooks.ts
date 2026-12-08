@@ -190,6 +190,8 @@ export type ObjectOpContext = {
   connectReturn(): ReturnConfig
   /** The named provider profiles a sign-in's start may match (oauth/providers/). Absent: the shipped list. */
   providerProfiles?: readonly ProviderProfile[]
+  /** The policies this deployment turns on (manifests/index.ts `enabledPolicies`): a sign-in asks their scopes. Absent: none. */
+  policies?(): Promise<readonly string[]>
 }
 
 /** Operations later packages run inside a connection's object (a trust flip, a confirm, a credential's save). */

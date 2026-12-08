@@ -23,11 +23,11 @@ import type { KeyRingResult } from '../crypto/keyring'
 import type { McpToolResult } from '../registry/registry'
 import { McpFetchRefused, type McpCredential, type Upstream } from '../oauth/http'
 import type { RenewalTracker } from '../oauth/flow'
-import { sdkCallTool, sdkListTools, type Era, type EraCache, type McpCallOk, type McpFail, type McpFailure, type SdkDeps } from '../connectors/mcp/sdk'
+import { ERA_TTL_MS, sdkCallTool, sdkListTools, type Era, type EraCache, type McpCallOk, type McpFail, type McpFailure, type SdkDeps } from '../connectors/mcp/sdk'
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
-import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
+import { hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
 import type { ConnectionRecord } from './record'
 import type { ConnectionHooks } from './hooks'
 import type { BuiltConnector, ConnectorTool } from './connector-gate'
@@ -106,6 +106,8 @@ export type CallHost = {
   timeoutMs?: number
   /** Per-SignInCore single-flight and backoff state for OAuth renewals. */
   renewal: RenewalTracker
+  /** The policies this deployment turns on (manifests/index.ts `enabledPolicies`). Absent: none. */
+  policies?(): Promise<readonly string[]>
 }
 
 const STATE_CODE: Record<ConnectionState, HubErrorCode> = {
@@ -211,6 +213,20 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
 
   if (r0.binding.transport === 'connector') return throughConnector(host, r0, req, fence, recheck)
 
+  // A reviewed server's manifest, read once for the whole call: its hidden tools are never listed or called, a call
+  // breaking its rules never leaves, and its fixed arguments replace the caller's (manifests/index.ts).
+  const manifest = manifestFor(r0.binding.destinations!.mcp, await loadManifests())
+  const hidden = hiddenTools(manifest, (await host.policies?.()) ?? [])
+  const movedAfterManifest = recheck()
+  if (movedAfterManifest) return refused(movedAfterManifest)
+  let args: Record<string, unknown> = {}
+  if (req.kind !== 'list') {
+    if (hidden.has(req.tool)) return refused('unknown_tool')
+    const broken = ruleRefusal(manifest, req.tool, req.args)
+    if (broken !== null) return refused('invalid_args', 'no', broken)
+    args = withFixed(manifest, req.tool, req.args)
+  }
+
   // The credential, and the class destinations.ts judges it by.
   let credential: McpCredential | null = null
   let cls: CredentialClass = 'none'
@@ -244,7 +260,10 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   if (atStart) return refused('invalid_args', 'no', `destination_${atStart}`)
 
   // A read of a server no reviewed manifest knows is sent once: it is a read only on the server's own word.
-  const once = req.kind === 'read' && manifestFor(r0.binding.destinations!.mcp, await loadManifests()) === null
+  const once = req.kind === 'read' && manifest === null
+  // A server the review knows speaks only the 2025 protocol runs its handshake and is never probed: a probe it answers
+  // with a 401 would read as a rejected sign-in.
+  if (manifest?.era === 'legacy') host.eras.set(endpoint, r0.generation, { kind: 'legacy' }, host.now() + ERA_TTL_MS)
   const base = await host.upstream()
   const movedAfterUpstream = recheck()
   if (movedAfterUpstream) return refused(movedAfterUpstream)
@@ -296,17 +315,19 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
 
   let result: CallResult
   if (req.kind === 'list') {
+    // A hidden tool never reaches the snapshot: not stored, so never reviewed, listed or callable.
+    const shown = (tools: Tool[]) => tools.filter(t => !hidden.has(t.name))
     const budget = req.budget
-    const out = await sdkListTools(sdk, target, budget ? { budget } : {})
+    const out = await sdkListTools(sdk, target, { ...(budget ? { budget } : {}), ...(manifest?.era === 'legacy' ? { era: 'legacy' as const } : {}) })
     if (budget) {
       // A script's refresh: what it read is reported, and running past the script's bytes is too large for it.
       const bytes = out.bytes ?? 0
       const s = settle(out)
       // Only the SDK's own failure turns into the byte cap: a fence's stop (a pause, a changed definition) keeps its code.
       if (s && !s.ok) result = { ...s, ...(s.error.code === 'upstream_unavailable' && out.kind === 'error' && out.reason === 'over_budget' && out.wire.some(e => e.overBudget === 'bytes') ? { error: hubError('result_too_large') } : {}), bytes }
-      else result = out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: out.tools, excluded: out.excluded, ttlMs: out.ttlMs, era: out.era, bytes } } : refused('internal')
+      else result = out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: shown(out.tools), excluded: shown(out.excluded), ttlMs: out.ttlMs, era: out.era, bytes } } : refused('internal')
     } else {
-      result = settle(out) ?? (out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: out.tools, excluded: out.excluded, ttlMs: out.ttlMs, era: out.era } } : refused('internal'))
+      result = settle(out) ?? (out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: shown(out.tools), excluded: shown(out.excluded), ttlMs: out.ttlMs, era: out.era } } : refused('internal'))
     }
   } else {
     const tool = r0.tools.find(t => t.name === req.tool)
@@ -314,7 +335,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     const definition = { name: tool.name, inputSchema: tool.inputSchema as Tool['inputSchema'] }
     const send = async (): Promise<CallResult> => {
       const budget = req.kind === 'read' ? req.budget : undefined
-      const out: McpCallOk | McpFail = await sdkCallTool(sdk, target, { tool: definition, args: req.args, mode: req.kind, session: null, ...(once ? { once } : {}), ...(budget ? { budget } : {}) })
+      const out: McpCallOk | McpFail = await sdkCallTool(sdk, target, { tool: definition, args, mode: req.kind, session: null, ...(once ? { once } : {}), ...(budget ? { budget } : {}) })
       const s = settle(out)
       if (s) return budget && !s.ok ? { ...s, bytes: out.bytes } : s
       if (out.kind !== 'ok') return refused('internal', sentNow())

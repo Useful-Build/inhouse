@@ -65,6 +65,8 @@ export class ConnWorld {
   connectReturn: ReturnConfig = RETURN
   /** The named provider profiles; unset, the shipped list. A test pins one to the fixture login server. */
   providerProfiles: readonly ProviderProfile[] | undefined = undefined
+  /** The deployment's enabled policies (manifests/index.ts `enabledPolicies`); read at each call. */
+  policies: readonly string[] = []
   /** Every object and index call, in order. */
   readonly calls: string[] = []
   modules: readonly HubConnector[] = connectors as readonly HubConnector[]
@@ -102,6 +104,7 @@ export class ConnWorld {
         callTimeoutMs: this.timeoutMs,
         connectReturn: () => this.connectReturn,
         ...(this.providerProfiles !== undefined ? { providerProfiles: this.providerProfiles } : {}),
+        policies: async () => this.policies,
       })
       this.cores.set(accountId, c)
     }

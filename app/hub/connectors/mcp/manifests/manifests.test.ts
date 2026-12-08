@@ -1,6 +1,7 @@
 // Known-server manifests: matched by the exact endpoint, never the origin. Ways it could go wrong:
 // a manifest for one endpoint applied to another path, port or scheme on its origin; an entry that isn't an exact href.
 import { describe, expect, it } from 'vitest'
+import { FIXTURE_DOMAIN } from '../../../../test/upstreams/mcp/wire'
 import { HTTPS_ADDRESS } from '../../../index/schemas'
 import { FIXTURE_MANIFESTS } from './fixtures'
 import { loadManifests, manifestFor, MANIFESTS } from './index'
@@ -17,6 +18,17 @@ describe('manifestFor', () => {
     }
   })
 
+  it('every listed manifest\'s review is well formed: rules compile, a policy shows only what is hidden, scopes are scope tokens', () => {
+    for (const m of [...MANIFESTS, ...FIXTURE_MANIFESTS]) {
+      for (const rules of Object.values(m.rules ?? {})) for (const p of Object.values(rules)) expect(() => new RegExp(p)).not.toThrow()
+      for (const policy of Object.values(m.policies ?? {})) for (const n of policy.shows) expect(m.hidden ?? []).toContain(n)
+      for (const s of [...(m.scopes ?? []), ...Object.values(m.policies ?? {}).flatMap(p => p.scopes)]) expect(s).toMatch(/^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/)
+      if (m.resource !== undefined) expect(HTTPS_ADDRESS.test(m.resource)).toBe(true)
+      // A fixed argument is never also a rule's: the hub sets it, so a rule on it would only test the hub's own value.
+      for (const [tool, args] of Object.entries(m.fixed ?? {})) for (const k of Object.keys(args)) expect(Object.hasOwn(m.rules?.[tool] ?? {}, k)).toBe(false)
+    }
+  })
+
   it('every listed manifest names an exact https endpoint in its one spelling, with bounded settings', () => {
     for (const m of [...MANIFESTS, ...FIXTURE_MANIFESTS]) {
       expect(m.endpoint).toBe(new URL(m.endpoint).href)
@@ -27,9 +39,10 @@ describe('manifestFor', () => {
 })
 
 describe('loadManifests', () => {
-  it('a deployable build knows no host: the fixtures\' manifests load only where the test seam is on (the e2e spec proves the test bundle)', async () => {
+  it('a deployable build knows only the reviewed servers: the fixtures\' manifests load only where the test seam is on (the e2e spec proves the test bundle)', async () => {
     // This project compiles `__INHOUSE_HUB_TEST__` false, as the deployable hub does.
     expect(await loadManifests()).toEqual([...MANIFESTS])
-    expect(MANIFESTS).toEqual([])
+    expect(MANIFESTS.map(m => m.endpoint)).toEqual(['https://mcp.slack.com/mcp'])
+    for (const m of MANIFESTS) expect(m.endpoint).not.toContain(FIXTURE_DOMAIN)
   })
 })
