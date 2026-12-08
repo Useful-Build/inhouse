@@ -74,12 +74,10 @@ function setup(o: { ownerId?: string; connections?: ConnectionWriteTools[]; guar
 }
 const count = async () => (await db.prepare("SELECT COUNT(*) AS n FROM outbox_actions WHERE operation = 'mcp.tool.call'").first<number>('n')) ?? 0
 const methods = (rpc: FakeBrandAgentRpc) => rpc.calls.map(c => c.method)
-const list = async (deps: ActionsRouteDeps) => {
-  const res = await handleActions(new Request('https://egress.invalid/actions/', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-  }), grantOf('t_list'), deps)
-  return ((await res.json()) as { result: { tools: { name: string; description: string; inputSchema: unknown }[] } }).result.tools
-}
+/** One JSON-RPC request posted to the `actions` route. */
+const rpcPost = (call: Record<string, unknown>, grant: RunGrant, deps: ActionsRouteDeps) => handleActions(new Request('https://egress.invalid/actions/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...call }) }), grant, deps)
+const list = async (deps: ActionsRouteDeps) =>
+  ((await (await rpcPost({ method: 'tools/list' }, grantOf('t_list'), deps)).json()) as { result: { tools: { name: string; description: string; inputSchema: unknown }[] } }).result.tools
 
 beforeEach(async () => {
   await world(db)
@@ -405,10 +403,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     for (const [bad, why] of badPayloads) {
       const words = ACTION_WORDS.mcpChars[why]
       // Public HTTP JSON-RPC entry point (`handleActions`).
-      const res = await handleActions(new Request('https://egress.invalid/actions/', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'notes_notes_write', arguments: bad } }),
-      }), grantOf(w.turnId), w.deps)
+      const res = await rpcPost({ method: 'tools/call', params: { name: 'notes_notes_write', arguments: bad } }, grantOf(w.turnId), w.deps)
       expect(res.status).toBe(200)
       expect(((await res.json()) as { result: unknown }).result).toMatchObject({
         isError: true,
@@ -459,10 +454,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     expect(await count()).toBe(0)
 
     // Control: normal Unicode (accents, CJK, emoji, newlines) is accepted and creates a card.
-    const ok = await handleActions(new Request('https://egress.invalid/actions/', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'notes_notes_write', arguments: { café: '日本語 🚀\nline 2' } } }),
-    }), grantOf(w.turnId), w.deps)
+    const ok = await rpcPost({ id: 2, method: 'tools/call', params: { name: 'notes_notes_write', arguments: { café: '日本語 🚀\nline 2' } } }, grantOf(w.turnId), w.deps)
     expect(ok.status).toBe(200)
     expect(((await ok.json()) as { result: { isError?: boolean } }).result.isError).toBeUndefined()
     expect(await count()).toBe(1)
@@ -724,10 +716,7 @@ describe('a tool switched On (decision 0033): the call runs on the switch and on
   }
   /** The write as an Admin's turn posts it: the response (for the capture) and its result. */
   const post = async (s: ReturnType<typeof setup>) => {
-    const res = await handleActions(new Request('https://egress.invalid/actions/', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'notes_notes_write', arguments: ARGS } }),
-    }), grantOf(s.turnId, ADMIN), s.deps)
+    const res = await rpcPost({ method: 'tools/call', params: { name: 'notes_notes_write', arguments: ARGS } }, grantOf(s.turnId, ADMIN), s.deps)
     return { res, result: ((await res.json()) as { result: { isError?: boolean; content: { text: string }[]; structuredContent: Record<string, unknown> } }).result }
   }
 
