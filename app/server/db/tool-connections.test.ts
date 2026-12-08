@@ -97,6 +97,20 @@ describe('the sync copies the hub (failure 1)', () => {
   })
 })
 
+describe('a known address earns its vendor logo, carried and never stored', () => {
+  it('Slack and a catalog address carry their key; an unknown address carries none, and no address is kept', async () => {
+    const [a, b, c] = [slug(), slug(), slug()]
+    const dest = (mcp: string) => ({ ...view(a).destinations!, mcp })
+    const r = await sync({ ok: true, value: [view(a, { destinations: dest('https://mcp.slack.com/mcp') }), view(b, { destinations: dest('https://mcp.klaviyo.com/mcp') }), view(c, { destinations: dest('https://mcp.larkdesk.example/mcp') })].map(v => ({ ...v, tools: [] })) })
+    if (!r.ok) throw new Error(r.code)
+    const byId = new Map(r.listed.map(l => [l.hub.accountId, l.hub]))
+    expect(byId.get(`mcp:${a}`)).toMatchObject({ logo: 'slack' })
+    expect(byId.get(`mcp:${b}`)).toMatchObject({ logo: 'klaviyo' })
+    expect(byId.get(`mcp:${c}`)).not.toHaveProperty('logo')
+    expect(JSON.stringify(r.listed)).not.toContain('mcp.slack.com')
+  })
+})
+
 describe('a failure between any two writes (failure 2)', () => {
   /**
    * A planted extension standing in for the real one: one audit line and one notice for each state the hub says that the copy

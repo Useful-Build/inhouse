@@ -93,6 +93,8 @@ export interface RuntimeConnection {
   changed: number
   /** A personal connection's owner (the hub's word); null for everyone's. */
   owner: string | null
+  /** The vendor logo (a key in public/logos) its exact address earns; absent for an unknown address. */
+  logo?: string
 }
 
 /** Route C's sync of the connections (the hub's list into the copy), and what it read. */
@@ -114,7 +116,7 @@ export function toolsConnectionsOf(env: { HUB_CONNECT?: unknown }, store: Pick<T
         ok: true,
         listed: r.listed.map(({ hub, text }) => ({
           id: hub.accountId, name: text.name, about: text.about, state: hub.state, path: hub.path, trusted: hub.trusted,
-          paused: hub.paused, changed: hub.tools.filter(t => t.hidden === 'changed').length, owner: hub.owner,
+          paused: hub.paused, changed: hub.tools.filter(t => t.hidden === 'changed').length, owner: hub.owner, ...(hub.logo === undefined ? {} : { logo: hub.logo }),
         })),
       }
     },
@@ -224,7 +226,7 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
   for (const c of input.connections ?? []) {
     details[c.id] = {
       accountId: c.id, name: c.name, desc: c.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused,
-      connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed, ...(c.owner !== null ? { personal: true as const } : {}) },
+      connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed, ...(c.owner !== null ? { personal: true as const } : {}), ...(c.logo === undefined ? {} : { logo: c.logo }) },
     }
   }
 

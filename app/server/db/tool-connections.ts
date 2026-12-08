@@ -26,6 +26,7 @@ import { z } from 'zod'
 import type { AuditArgs, ConnectOutcome } from '../../shared/contract/audit.ts'
 import { ConnectionIdSchema, ConnectionStateSchema } from '../../shared/contract/connections.ts'
 import { MemberIdSchema } from '../../shared/contract/members.ts'
+import { knownLogoForEndpoint } from '../../shared/known-logo.ts'
 import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
 import { checkNotice } from '../notices/store.ts'
@@ -92,8 +93,15 @@ export const HubConnectionSchema = z.object({
   tools: z.array(HubToolSchema).max(200),
   /** A personal connection's owner; null for everyone's. Only the hub enforces it; the product only hides it from others. */
   owner: MemberIdSchema.nullable(),
+  /** Read only to pick a logo (below); the address itself is dropped, never copied. */
+  destinations: z.object({ mcp: z.string().nullable() }).nullable().optional(),
 }).refine(c => c.accountId === `mcp:${c.slug}`, 'the account id names the slug')
   .refine(c => (c.transport === 'connector') === (c.connector !== null), 'a built connector names its id')
+  // The vendor logo its exact address earns (`logo`, never the address): carried to the screens, never stored.
+  .transform(({ destinations, ...c }): typeof c & { logo?: string } => {
+    const logo = knownLogoForEndpoint(destinations?.mcp)
+    return logo === null ? c : { ...c, logo }
+  })
 export type HubConnection = z.infer<typeof HubConnectionSchema>
 
 /** The facts a route's own hub answer gives (a `ConnectionView`): the same fields without the tools. */

@@ -18,6 +18,8 @@ export const ToolConnectionDetailSchema = z.object({
   changed: z.number().int().min(0),
   /** The reader's own personal connection ("Only you"): only their runs use it. Absent: everyone's. */
   personal: z.literal(true).optional(),
+  /** The vendor logo its exact address earns (a file in `public/logos`). Absent for an unknown address: the page shows initials. */
+  logo: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).optional(),
 })
 export type ToolConnectionDetail = z.infer<typeof ToolConnectionDetailSchema>
 
