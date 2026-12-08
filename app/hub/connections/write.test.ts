@@ -8,7 +8,7 @@ import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/in
 import { LIST_TTL_MS, MODERN_KEY } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { err } from '../index/errors'
-import { WriteToolInfoSchema } from '../index/schemas'
+import { WRITE_RESULT_MAX_BYTES, WriteResultSchema, WriteToolInfoSchema } from '../index/schemas'
 import { MCP_MAX_BYTES, type Upstream } from '../oauth/http'
 import type { ConnectionCallRequest } from './call'
 import * as G from './gateway'
@@ -330,6 +330,57 @@ describe.each([
     await fresh.alarm()
     expect(await fresh.getConnection(ID)).toMatchObject({ ok: true, value: { accountId: ID } })
     expect(toolCalls(url)).toBe(1)
+  })
+})
+
+// A write's answer is kept as a read's is. Ways it could break: a long answer cut at the old 16 KiB, a
+// structuredContent-only answer lost, the same JSON sent twice, or an answer past the cap refused when it went out already.
+describe('a write\'s answer is kept as a read\'s (128 KB, structuredContent kept)', () => {
+  const answer = (content: { type: 'text'; text: string }[], structuredContent?: Record<string, unknown>) =>
+    onToolCall(async (body, req, next) => {
+      await next(req)
+      return jsonRes({ jsonrpc: '2.0', id: body.id, result: { resultType: 'complete', content, ...(structuredContent ? { structuredContent } : {}) } })
+    })
+  const resultOf = async () => {
+    const mapped = writeResultOf('helpdesk_notes_write', await w.core(ID).connectionCall(ID, writeReq()))
+    expect(WriteResultSchema.safeParse(mapped).success).toBe(true)
+    return mapped.ok ? mapped.value.result : undefined
+  }
+
+  it('a 100 KB answer arrives whole', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    const page = 'Campaign draft, section by section. '.repeat(2_850)
+    expect(new TextEncoder().encode(page).length).toBeGreaterThan(100 * 1024)
+    answer([{ type: 'text', text: page }])
+    expect(await resultOf()).toBe(page)
+  })
+
+  it('a 300 KB answer is cut within 128 KB, its last line saying how much was left out', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    answer([{ type: 'text', text: 'x'.repeat(300 * 1024) }])
+    const result = (await resultOf())!
+    expect(new TextEncoder().encode(result).length).toBeLessThanOrEqual(WRITE_RESULT_MAX_BYTES)
+    expect(result).toMatch(/cut here: \d+ more bytes$/)
+  })
+
+  it('structuredContent is kept: alone, beside other text, and once when a text part already is that JSON', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    answer([], { id: 'cmp_7', status: 'draft' })
+    expect(await resultOf()).toBe('{"id":"cmp_7","status":"draft"}')
+    answer([{ type: 'text', text: 'Saved.' }], { id: 'cmp_7' })
+    expect(await resultOf()).toBe('Saved.\n\n{"id":"cmp_7"}')
+    answer([{ type: 'text', text: '{"id":"cmp_7"}' }], { id: 'cmp_7' })
+    expect(await resultOf()).toBe('{"id":"cmp_7"}')
+  })
+
+  it('a 70 KB answer whose text part echoes its structuredContent arrives once and whole, not cut', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    const structured = { id: 'cmp_7', sections: Array.from({ length: 700 }, (_, i) => `Section ${i}: ${'draft copy '.repeat(8)}`) }
+    const json = JSON.stringify(structured)
+    // Fits the cap once, not twice.
+    expect(new TextEncoder().encode(json).length * 2).toBeGreaterThan(WRITE_RESULT_MAX_BYTES)
+    answer([{ type: 'text', text: json }], structured)
+    expect(await resultOf()).toBe(json)
   })
 })
 
