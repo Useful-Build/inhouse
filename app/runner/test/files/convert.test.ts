@@ -158,6 +158,47 @@ describe('the pre-flight', () => {
     expect(await check(deck([{ name: 'ppt/media/image9.png', data: padded, deflated: true, claimedLength: OLE.length }]))).toBe('part unreadable')
   })
 
+  // The second delta check's bypasses (#1113, Sonnet), each a hand-built zip.
+  it('refuses an object element under any prefix XML allows, not only an ASCII one', async () => {
+    const body = `${OLE_FRAME}<\u00e9:oleObj xmlns:\u00e9="http://schemas.openxmlformats.org/presentationml/2006/main" r:id="rId9"/></a:graphicData></a:graphic></p:graphicFrame>`
+    expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: slide(body) }]))).toBe('embedded object')
+  })
+
+  it('refuses a slide in UTF-16 with no byte-order mark (valid UTF-8 to a decoder, UTF-16 to libxml2 from its first bytes)', async () => {
+    const utf16 = new Uint8Array(Buffer.from('<?xml version="1.0" encoding="UTF-16"?><p:sld><p:oleObj link="x"/></p:sld>', 'utf16le'))
+    expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: utf16 }]))).toBe('part encoding')
+    expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: '<p:sld>\u0000</p:sld>' }]))).toBe('part encoding')
+  })
+
+  it.each([
+    ['stored, claiming 0 bytes', 0, 0],
+    ['stored, claiming 3 bytes', 0, 3],
+    ['deflated, claiming 0 bytes', 8, 0],
+    ['deflated, claiming 3 bytes', 8, 3],
+  ])('refuses an OLE part whose central directory claims a shorter size (%s)', async (_, method, claimedLength) => {
+    expect(await check(deck([{ name: 'ppt/media/image9.png', data: OLE, method, claimedLength }]))).toBe('part size')
+  })
+
+  it('refuses an object element in a part of any name, not only .xml: whatever could be read as XML is checked as XML', async () => {
+    expect(await check(deck([
+      slideRels(`Id="rId2" Type="${RELS}/slide" Target="slide2.dat"`),
+      { name: 'ppt/slides/slide2.dat', data: '<p:oleObj/>' },
+    ]))).toBe('embedded object')
+    const utf16 = new Uint8Array(Buffer.from('<p:sld><p:oleObj/></p:sld>', 'utf16le'))
+    expect(await check(deck([{ name: 'ppt/slides/slide2.dat', data: utf16 }]))).toBe('part encoding')
+  })
+
+  it('passes binary parts that could not open an XML document: printer settings with NULs, a picture of mostly zeros', async () => {
+    // python-pptx 1.0.2's own printerSettings1.bin opens with these bytes; NULs follow.
+    const printer = new Uint8Array(9395)
+    printer.set([0x02, 0, 0, 0, 0x01, 0, 0, 0, 0xaa, 0x19, 0, 0])
+    expect(await check(deck([{ name: 'ppt/printerSettings/printerSettings1.bin', data: printer }]))).toBeNull()
+    // An 8 MiB BMP of zeros: its first compressed bytes inflate to past 4 MiB.
+    const bmp = new Uint8Array(8 * 1024 * 1024)
+    bmp.set([0x42, 0x4d])
+    expect(await check(deck([{ name: 'ppt/media/image9.bmp', data: bmp }]))).toBeNull()
+  })
+
   it('refuses encryption, other compression, zip64 and an unzipped size past the cap', async () => {
     expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: 'x', flags: 1 }]))).toBe('encrypted')
     expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: 'x', method: 12 }]))).toBe('compression')

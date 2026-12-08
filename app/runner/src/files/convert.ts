@@ -4,14 +4,17 @@
 // The deck is the agent's, so it's untrusted input to a big C++ parser. What stands between them:
 // - a pre-flight of the zip (`preflight`) that fails closed, read from the central directory and each part's own bytes:
 //   - the zip: no zip64, split, encryption or compression but stored and deflate; at most ZIP_ENTRIES_MAX entries and
-//     UNZIPPED_MAX_BYTES unzipped; plain part names; every part's data inside the file, before the central directory;
+//     UNZIPPED_MAX_BYTES unzipped; plain part names; every part's data inside the file, before the central directory; a
+//     stored part's two sizes equal;
 //   - by folder or name: nothing in ppt/embeddings/ or ppt/activeX/, no vbaProject.bin;
 //   - every relationships part (.rels), up to 1 MiB: strict UTF-8 in the one shape python-pptx writes, no refused type
 //     (`REFUSED_TYPES`: OLE object, package, control, ActiveX, macros, attached template, frame, subdocument, external
 //     link path), no target out of the package but a web or mail hyperlink;
-//   - every other XML or VML part, up to 16 MiB: strict UTF-8, no DOCTYPE or entity, no `oleObj`, `control` or
-//     `OLEObject` element in any namespace;
-//   - every part: not an OLE compound file by its first 8 bytes (a part whose first bytes can't be read is refused).
+//   - every other .xml or .vml part, and any part of another name whose first bytes could open an XML document as
+//     libxml2 reads one (`mayBeXml`), up to 16 MiB: its stated size, strict UTF-8 with no NUL, no DOCTYPE or entity, no
+//     `oleObj`, `control` or `OLEObject` element under any prefix;
+//   - every part: not an OLE compound file by its first 8 bytes. A part whose first bytes can't be read, or whose data
+//     runs past a stated size under 8 bytes, is refused.
 //   It reads no further into the slides: what else the XML names (pictures, fonts, charts) is left to the sandbox;
 // - a private copy in the session's HOME (`main.ts`), which the agent's Bash can only read, so nothing can swap the deck
 //   between the hash check and the conversion; it's checked against the saved hash;
@@ -103,6 +106,8 @@ export async function preflight(size: number, read: (offset: number, length: num
     if (compressed === 0xffffffff || length === 0xffffffff || local === 0xffffffff) return 'zip64'
     if (flags & 0x1) return 'encrypted'
     if (method !== 0 && method !== 8) return 'compression'
+    // A stored part's data is its unzipped bytes: two sizes that differ say one of them lies.
+    if (method === 0 && compressed !== length) return 'part size'
     unzipped += length
     if (unzipped > UNZIPPED_MAX_BYTES) return 'too big unzipped'
     const lower = name.toLowerCase()
@@ -116,9 +121,14 @@ export async function preflight(size: number, read: (offset: number, length: num
     if (header.readUInt32LE(0) !== 0x04034b50) return 'bad local header'
     const start = part.local + 30 + header.readUInt16LE(26) + header.readUInt16LE(28)
     if (start + part.compressed > cdOffset) return 'bad local header'
-    const why = part.name.endsWith('.rels') || part.name.endsWith('.xml') || part.name.endsWith('.vml')
-      ? await textRefusal(part, start, read)
-      : await headRefusal(part, start, read)
+    let why: string | null
+    if (part.name.endsWith('.rels') || part.name.endsWith('.xml') || part.name.endsWith('.vml')) {
+      why = await textRefusal(part, start, read)
+    } else {
+      // Any other part is read as XML too when its first bytes could open an XML document (a slide can be named anything).
+      const head = await readHead(part, start, read)
+      why = typeof head === 'string' ? head : isOle(head) ? 'ole compound file' : mayBeXml(head) ? await textRefusal(part, start, read) : null
+    }
     if (why !== null) return why
   }
   return null
@@ -130,30 +140,50 @@ interface Part { name: string; method: number; compressed: number; length: numbe
 const OLE_SIGNATURE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])
 /** Compressed bytes read for a binary part's first bytes: a deflate stream's block header is far smaller. */
 const HEAD_READ_BYTES = 4096
+/** The most deflate can expand (zlib's technical notes: 1032 to 1), so the head's inflate never hits its output cap. */
+const DEFLATE_MAX_RATIO = 1032
 /** One XML part, unzipped: python-pptx writes slides of a few KB. */
 const XML_MAX_BYTES = 16 * 1024 * 1024
 /**
- * An element LibreOffice loads an object from, in any namespace prefix (or none): an OLE object (`oleObj`, by its `r:id`
- * whatever that relationship's type says, or by its own `link`), an ActiveX control (`control`), VML's `OLEObject`.
+ * An element LibreOffice loads an object from, under any prefix XML allows (any characters but white space, `/`, `>`,
+ * `!`, `?` and `:`) or none: an OLE object (`oleObj`, by its `r:id` whatever that relationship's type says, or by its own
+ * `link`), an ActiveX control (`control`), VML's `OLEObject`.
  */
-const OBJECT_ELEMENT = /<(?:[A-Za-z_][\w.-]*:)?(oleObj|control|OLEObject)[\s/>]/i
+const OBJECT_ELEMENT = /<(?:[^\s/>!?:]*:)?(oleObj|control|OLEObject)[\s/>]/i
 
 const isOle = (head: Uint8Array) => head.length >= OLE_SIGNATURE.length && OLE_SIGNATURE.equals(head.subarray(0, OLE_SIGNATURE.length))
 
-/** A binary part (a picture, a font, printer settings): refused when its first bytes are an OLE compound file. */
-async function headRefusal(part: Part, start: number, read: (offset: number, length: number) => Promise<Uint8Array>): Promise<string | null> {
+/**
+ * A part's first bytes (up to 8, all of a shorter part), or why they can't be read: a stream that gives fewer than the
+ * part claims, or more than a part claiming under 8 bytes holds, is refused.
+ */
+async function readHead(part: Part, start: number, read: (offset: number, length: number) => Promise<Uint8Array>): Promise<Uint8Array | string> {
   const want = Math.min(part.length, OLE_SIGNATURE.length)
-  if (want === 0) return null
-  const raw = await read(start, Math.min(part.compressed, part.method === 0 ? want : HEAD_READ_BYTES))
+  if (part.method === 0) return read(start, want) // stored: `compressed === length` was checked
+  const raw = await read(start, Math.min(part.compressed, HEAD_READ_BYTES))
   let head: Buffer
   try {
-    // A stream cut short is read as far as it goes (SYNC_FLUSH), and no further than a few MiB.
-    head = part.method === 0 ? Buffer.from(raw) : inflateRawSync(raw, { finishFlush: zlibConstants.Z_SYNC_FLUSH, maxOutputLength: 1024 * HEAD_READ_BYTES })
+    // A stream cut short is read as far as it goes (SYNC_FLUSH); the output cap is past anything these bytes can inflate to.
+    head = inflateRawSync(raw, { finishFlush: zlibConstants.Z_SYNC_FLUSH, maxOutputLength: DEFLATE_MAX_RATIO * raw.length + 1024 })
   } catch {
     return 'part unreadable'
   }
   if (head.length < want) return 'part unreadable'
-  return isOle(head) ? 'ole compound file' : null
+  if (part.length < OLE_SIGNATURE.length && head.length > part.length) return 'part size'
+  return head.subarray(0, want)
+}
+
+/**
+ * Whether these first bytes could open an XML document as libxml2 reads one: `<` or white space (UTF-8), a byte-order
+ * mark, `<` in UTF-16 or UCS-4 with no mark, or EBCDIC's `<?xm`. Anything else is no XML to it, whatever follows.
+ */
+function mayBeXml(h: Uint8Array): boolean {
+  const at = (i: number) => h[i] ?? -1
+  if ([0x3c, 0x20, 0x09, 0x0a, 0x0d].includes(at(0))) return true
+  if (at(0) === 0xef && at(1) === 0xbb && at(2) === 0xbf) return true
+  if ((at(0) === 0xfe && at(1) === 0xff) || (at(0) === 0xff && at(1) === 0xfe)) return true
+  if (at(0) === 0x00 && (at(1) === 0x3c || at(2) === 0x3c || at(3) === 0x3c || (at(1) === 0x00 && at(2) === 0xfe))) return true
+  return at(0) === 0x4c && at(1) === 0x6f && at(2) === 0xa7 && at(3) === 0x94
 }
 
 /**
@@ -173,6 +203,9 @@ async function textRefusal(part: Part, start: number, read: (offset: number, len
   }
   if (body.length !== part.length) return rels ? 'relationships size' : 'part size'
   if (isOle(body)) return 'ole compound file'
+  // UTF-16 with no byte-order mark is valid UTF-8 to a decoder, and libxml2 reads it as UTF-16 from its first bytes
+  // (relationshipsRefusal refuses a NUL in a relationships part).
+  if (!rels && body.includes(0)) return 'part encoding'
   let text: string
   try {
     text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(body)
