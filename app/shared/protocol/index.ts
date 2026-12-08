@@ -53,8 +53,9 @@ export const SKILL_CAPS_VERSION = 6
  */
 export const TYPED_LINKS_VERSION = 7
 /**
- * The first version whose run may carry `file_preview` events and whose egress takes `PUT /previews/<path>`. A runner
- * makes no preview for a Worker below it (it converts nothing), so an older Worker never sees either.
+ * The first version whose run may carry `file_preview` events and whose egress takes a deck's preview (a files-route
+ * PUT with `x-inhouse-preview-of`). A runner makes no preview for a Worker below it (it converts nothing), so an older
+ * Worker never sees either.
  */
 export const PREVIEWS_VERSION = 8
 
@@ -506,8 +507,8 @@ export const RunEventBody = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('file_refused'), path: FilePath, reason: FileRefusalReason, bytes: z.int().nonnegative().optional() }),
   /**
    * A saved deck's PDF preview (from `PREVIEWS_VERSION`), after its `file_saved`: `sha256` is the deck's, so the Worker
-   * finds the deck this run saved; `pages` is the PDF's page count once `PUT /previews/<path>` kept it, or null when no
-   * preview could be made (the card then offers the download alone).
+   * finds the deck this run saved; `pages` is the PDF's page count once the egress kept it (a files-route PUT with
+   * `x-inhouse-preview-of`), or null when no preview could be made (the card then offers the download alone).
    */
   z.strictObject({ type: z.literal('file_preview'), path: FilePath, sha256: Sha256, pages: z.int().positive().max(PREVIEW_PAGES_MAX).nullable() }),
   /** The refusals past the first 50 of a run, counted rather than sent one by one. */

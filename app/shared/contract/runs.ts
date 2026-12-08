@@ -70,7 +70,7 @@ export type TurnSource = z.infer<typeof TurnSourceSchema>
 export const TurnFileSchema = z.object({
   turnId: TurnIdSchema, fileId: FileIdSchema, name: z.string(), bytes: z.number().int().min(0), contentType: z.string(),
   /**
-   * A deck's PDF preview (served by route 41b): its page count, 0 when none could be made. Absent while the runner
+   * A deck's PDF preview (served by route 174): its page count, 0 when none could be made. Absent while the runner
    * hasn't said: a live turn's preview is still coming (a `file.preview` event follows), an ended turn's never came.
    */
   previewPages: z.number().int().min(0).optional(),

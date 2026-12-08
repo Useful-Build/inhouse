@@ -62,7 +62,7 @@ async function setup(o: { deckBytes?: number } = {}) {
   return { chatId, turnId, deckId, deckSha, save, put, row, count }
 }
 
-describe('the preview PUT (failures 1, 2)', () => {
+describe("the preview PUT: kept on its deck's row within the answer's total, and a refused one lets go", () => {
   it("is kept beside the deck: its key and bytes on the deck's row, its bytes in R2, no row or slot of its own", async () => {
     const s = await setup()
     const res = await s.put(PDF)
@@ -107,7 +107,7 @@ describe('the preview PUT (failures 1, 2)', () => {
   })
 })
 
-describe("the runner's word on it (failure 3)", () => {
+describe("the runner's word on it: pages only for a kept preview, and the first word stands", () => {
   it('pages count only for a kept preview, on a saved deck; the first word stands', async () => {
     const s = await setup()
     // Before the deck is confirmed: no such saved deck.
@@ -130,7 +130,7 @@ describe("the runner's word on it (failure 3)", () => {
   })
 })
 
-describe('route 174 (failure 4)', () => {
+describe('route 174 serves a confirmed preview to whoever may read the deck, named after it', () => {
   const get = (who: string, fileId: string, search = '') => {
     const { c } = ctx(stores, personPrincipal(who, 'member'), { method: 'GET', path: `/api/files/${fileId}/preview`, params: { fileId } })
     return getFilePreview({ ...c, request: new Request(`https://brand.example.test/api/files/${fileId}/preview${search}`) } as never)
