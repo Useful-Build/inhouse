@@ -1,6 +1,6 @@
 // The approvals row on a tool connected by address. An Admin lets members use the changes of any set of these tools
 // (`t:mcp_member_approve`, a brand setting holding the set, audited); a Member reads where it stands in plain words. Each
-// tool's switch still decides how a change goes (On runs it, Ask each time shows its card): this only says who may.
+// tool's level still decides how a change goes (Always allow runs it, Needs approval shows its card): this only says who may.
 import { useSyncExternalStore } from 'react'
 import { cn } from '@/lib/utils'
 import { MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../../../shared/contract/settings-table'

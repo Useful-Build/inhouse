@@ -19,7 +19,7 @@ import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, DetectAns
 import { AgentError } from '../../../agent/types'
 
 const fake = vi.hoisted(() => ({
-  detect: vi.fn(), prepare: vi.fn(), answerQuestion: vi.fn(), read: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), retry: vi.fn(),
+  detect: vi.fn(), prepare: vi.fn(), answerQuestion: vi.fn(), read: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), retry: vi.fn(),
   leave: vi.fn(), clipboard: vi.fn(),
   /** The open questions route 140 lists: the chat card's own, unless a test settles it. */
   questions: vi.fn(),
@@ -31,7 +31,7 @@ const fake = vi.hoisted(() => ({
 vi.mock('../../../agent', () => ({
   agent: {
     subscribe: () => () => undefined, me: () => fake.me, retry: fake.retry, answerQuestion: fake.answerQuestion, questions: fake.questions,
-    connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools },
+    connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted },
   },
   get demo() { return fake.demo },
 }))
@@ -83,7 +83,7 @@ const TICKETS = [
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  for (const f of [fake.answerQuestion, fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.retry, fake.leave, fake.clipboard]) f.mockReset()
+  for (const f of [fake.answerQuestion, fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.setTrusted, fake.retry, fake.leave, fake.clipboard]) f.mockReset()
   fake.me = { name: 'Sam', can: { editTechnical: true } }
   fake.listed = null
   fake.questions.mockReset().mockResolvedValue([{ id: 'q_CCCCCCCCCCCCCCCCCCCCCC', state: 'open' }])
@@ -597,6 +597,99 @@ describe('review the tools', () => {
     await press('Read the tools again')
     expect(text()).not.toContain('offers no tools we can list')
     expect(button('Confirm and connect')).toBeDefined()
+  })
+})
+
+describe("trust with other tools' data (a catalog tool's review)", () => {
+  const KLAVIYO = destinations({ ...SIGNIN, mcp: 'https://mcp.klaviyo.com/mcp' })
+  const reviewing = async (d = KLAVIYO) => {
+    fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: d, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    useUi.setState({ connectKey: 'klaviyo' })
+    await show()
+  }
+  const box = () => host.querySelector<HTMLButtonElement>('[data-trust] [role="checkbox"]')
+  test('a catalog tool offers it, off, with what it means; an address of any other tool does not', async () => {
+    await reviewing()
+    const row = host.querySelector('[data-trust]')!
+    expect(row.querySelector('label')?.textContent).toBe("Trust with other tools' data")
+    expect(row.textContent).toContain('Lets your Inhouse agent send Klaviyo what it reads in your other tools. Left off, that data never goes to Klaviyo.')
+    expect(box()?.getAttribute('aria-checked')).toBe('false')
+    expect(box()?.getAttribute('aria-describedby')).toBe(row.querySelector('p')?.id)
+    act(() => root.unmount()); root = createRoot(host)
+    await reviewing(SIGNIN)
+    expect(host.querySelector('[data-trust]')).toBeNull()
+  })
+  test('left alone, Confirm sends the defaults only: the trust stays as the hub holds it', async () => {
+    await reviewing()
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo' }))
+    await press('Confirm and connect')
+    expect(fake.setTrusted).not.toHaveBeenCalled()
+    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ generation: 2, ifRev: 3 })
+  })
+  test('checked, Confirm trusts it first at the revision read, then confirms the tools at the revision that moved to', async () => {
+    await reviewing()
+    await act(async () => { box()!.click() })
+    expect(box()?.getAttribute('aria-checked')).toBe('true')
+    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 4 })
+    fake.confirmTools.mockResolvedValue({ rev: 5 })
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo', trusted: true }))
+    await press('Confirm and connect')
+    expect(fake.setTrusted).toHaveBeenCalledWith('mcp:klaviyo', { trusted: true, ifRev: 3 })
+    expect(fake.confirmTools).toHaveBeenCalledWith('mcp:klaviyo', expect.objectContaining({ generation: 2, ifRev: 4 }))
+    expect(fake.setTrusted.mock.invocationCallOrder[0]!).toBeLessThan(fake.confirmTools.mock.invocationCallOrder[0]!)
+    expect(step('connected').getAttribute('data-state')).toBe('now')
+  })
+  test('a trust the hub refuses as stale confirms nothing: the tools are read again and the next Confirm trusts at the new revision', async () => {
+    await reviewing()
+    await act(async () => { box()!.click() })
+    fake.setTrusted.mockRejectedValueOnce(new AgentError('conflict', 'x'))
+    fake.tools.mockResolvedValueOnce({ ...snapshot(TICKETS), rev: 7 })
+    await press('Confirm and connect')
+    expect(fake.confirmTools).not.toHaveBeenCalled()
+    expect(notice()?.textContent).toContain("The tool's list changed while you were reviewing it. It's been read again.")
+    expect(box()?.getAttribute('aria-checked')).toBe('true')
+    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 8 })
+    fake.confirmTools.mockResolvedValue({ rev: 9 })
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo', trusted: true }))
+    await press('Confirm and connect')
+    expect(fake.setTrusted).toHaveBeenLastCalledWith('mcp:klaviyo', { trusted: true, ifRev: 7 })
+    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ ifRev: 8 })
+  })
+  test('checked and left unconfirmed, the choice never carries to the next connection opened: not to another tool, not to another catalog tool', async () => {
+    await reviewing()
+    await act(async () => { box()!.click() })
+    // An address of a tool not in the catalog: no box, and Confirm sends no trust.
+    fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: SIGNIN }))
+    await act(async () => useUi.setState({ connectKey: 'kestreldesk' }))
+    await flush()
+    expect(host.querySelector('[data-trust]')).toBeNull()
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: SIGNIN }))
+    await press('Confirm and connect')
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+    expect(fake.setTrusted).not.toHaveBeenCalled()
+    // Another catalog tool opens with the box as the hub holds it (off), not as it was left on the first.
+    fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
+    await act(async () => useUi.setState({ connectKey: 'klaviyo' }))
+    await flush()
+    expect(box()?.getAttribute('aria-checked')).toBe('false')
+  })
+  test('trusted, then the confirm fails for another reason: the retry confirms at the revision the trust moved to, with no trust call and no conflict', async () => {
+    await reviewing()
+    await act(async () => { box()!.click() })
+    fake.setTrusted.mockResolvedValueOnce({ trusted: true, rev: 4 })
+    fake.confirmTools.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    await press('Confirm and connect')
+    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ ifRev: 4 })
+    expect(box()?.getAttribute('aria-checked')).toBe('true')
+    fake.confirmTools.mockResolvedValueOnce({ rev: 5 })
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo', trusted: true }))
+    await press('Confirm and connect')
+    expect(fake.setTrusted).toHaveBeenCalledTimes(1)
+    expect(fake.confirmTools.mock.calls[1]![1]).toMatchObject({ generation: 2, ifRev: 4 })
+    expect(step('connected').getAttribute('data-state')).toBe('now')
   })
 })
 

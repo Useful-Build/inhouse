@@ -228,7 +228,7 @@
     "{\"id\":165,\"method\":\"POST\",\"pattern\":\"/api/tools/connections/:id/signin/start\",\"class\":\"baseline\",\"allow\":[\"admin\"]}",
     "{\"id\":166,\"method\":\"PUT\",\"pattern\":\"/api/tools/connections/:id/credential\",\"class\":\"baseline\",\"allow\":[\"admin\"]}",
     "{\"id\":167,\"method\":\"POST\",\"pattern\":\"/api/tools/connections/:id/check\",\"class\":\"baseline\",\"allow\":[\"admin\"]}",
-    "{\"id\":168,\"method\":\"GET\",\"pattern\":\"/api/tools/connections/:id/tools\",\"class\":\"baseline\",\"allow\":[\"admin\"]}",
+    "{\"id\":168,\"method\":\"GET\",\"pattern\":\"/api/tools/connections/:id/tools\",\"class\":\"baseline\",\"allow\":[\"member\",\"admin\"]}",
     "{\"id\":169,\"method\":\"PUT\",\"pattern\":\"/api/tools/connections/:id/tools\",\"class\":\"baseline\",\"allow\":[\"admin\"]}",
     "{\"id\":171,\"method\":\"DELETE\",\"pattern\":\"/api/tools/connections/:id\",\"class\":\"baseline\",\"allow\":[\"admin\"]}",
     "{\"id\":170,\"method\":\"GET\",\"pattern\":\"/oauth/client.json\",\"class\":\"webhook\",\"allow\":[]}"
