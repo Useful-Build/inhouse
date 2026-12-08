@@ -39,9 +39,9 @@ export const ToolStartSchema = z.enum(['read', 'ask', 'off'])
 /** An exact https address: no user part, query or fragment. Whether it's public is the hub's check. */
 const AddressSchema = z.string().max(2048).regex(/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/)
 /** A tool definition's hash: SHA-256, lower-case hex. */
-const DefHashSchema = z.string().regex(/^[0-9a-f]{64}$/)
+export const DefHashSchema = z.string().regex(/^[0-9a-f]{64}$/)
 /** The server's own tool name, as the wire carries it. */
-const ServerToolNameSchema = z.string().min(1).max(128).regex(/^[A-Za-z0-9_.-]+$/)
+export const ServerToolNameSchema = z.string().min(1).max(128).regex(/^[A-Za-z0-9_.-]+$/)
 /** Ours: `<slug>_<tool>`, at most 50. */
 const HubToolNameSchema = z.string().regex(/^[a-z][a-z0-9_]{0,49}$/)
 const IfRevSchema = z.number().int().min(1).max(999_999_999)
@@ -134,6 +134,8 @@ export const UpdateConnectionInputSchema = z.object({
 // ---- Route 164: `PUT /api/tools/connections/:id/trusted` ----
 export const ConnectionTrustedInputSchema = z.object({ trusted: z.boolean(), ifRev: IfRevSchema }).strict()
 export const ConnectionTrustedResultSchema = z.object({ trusted: z.boolean(), rev: z.number().int().min(1) })
+export type ConnectionTrustedInput = z.infer<typeof ConnectionTrustedInputSchema>
+export type ConnectionTrustedResult = z.infer<typeof ConnectionTrustedResultSchema>
 
 // ---- Route 165: `POST /api/tools/connections/:id/signin/start` ----
 /** `host`: the login page's host, which the screen names before the person leaves. */

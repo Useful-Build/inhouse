@@ -80,11 +80,29 @@ const leftOut = (left: number) => left > 0 && (
   <p className="m-0 border-t border-divider px-4.5 py-3 text-sm text-pretty text-muted-foreground">{left === 1 ? '1 more tool is left out because it' : `${left} more tools are left out because they`} didn't pass our checks.</p>
 )
 
+/** The leak guard's one choice at connect: whether another tool's data may go to this one (route 164). */
+export type TrustChoice = { trusted: boolean; onChange: (trusted: boolean) => void }
+
+function TrustRow({ name, choice, busy }: { name: string; choice: TrustChoice; busy: boolean }) {
+  const id = useId()
+  return (
+    <div data-trust className="flex items-start gap-3.5 border-t border-divider px-4.5 py-3.5">
+      <Checkbox id={id} className="mt-0.5" checked={choice.trusted} disabled={busy} onCheckedChange={v => choice.onChange(v === true)} aria-describedby={`${id}-hint`} />
+      <div className="min-w-0 flex-1 text-sm">
+        <label htmlFor={id} className="font-strong">Trust with other tools' data</label>
+        <p id={`${id}-hint`} className="mt-0.5 text-pretty text-muted-foreground">Lets your Inhouse agent send {name} what it reads in your other tools. Left off, that data never goes to {name}.</p>
+      </div>
+    </div>
+  )
+}
+
 /** On connect: what the hub will set each tool to, with no boxes. Confirm applies exactly that (route 169's `defaults`). */
-export function DefaultsReview({ name, tools, manifest, takenAtMs, busy, onConfirm }: {
+export function DefaultsReview({ name, tools, manifest, trust, takenAtMs, busy, onConfirm }: {
   name: string; tools: ConnectionTool[]
   /** The classes are a reviewed manifest's; false: each tool describes itself. */
   manifest: boolean
+  /** A catalog tool's trust choice (an Admin's; Confirm sets it); null: not offered here. */
+  trust: TrustChoice | null
   takenAtMs: number | null; busy: boolean; onConfirm: () => void
 }) {
   const [openName, setOpenName] = useState<string | null>(null)
@@ -106,6 +124,7 @@ export function DefaultsReview({ name, tools, manifest, takenAtMs, busy, onConfi
         {ask.length > 0 && <Group title="Ask each time" hint="An admin approves each use" tools={ask} boxOf={noBox} openName={openName} onOpen={toggle} />}
         {off.length > 0 && <Group title="Off" hint="Not used until an admin turns it on" tools={off} boxOf={noBox} openName={openName} onOpen={toggle} />}
         {leftOut(left)}
+        {trust !== null && <TrustRow name={name} choice={trust} busy={busy} />}
         <Footer tally={`${on.length} on, ${ask.length} ask each time, ${off.length} off`} takenAtMs={takenAtMs} busy={busy} disabled={total === 0} onConfirm={onConfirm} />
       </div>
     </div>

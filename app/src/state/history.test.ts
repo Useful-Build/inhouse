@@ -52,7 +52,7 @@ describe('loadHistory', () => {
     const page = (pos: number[], next: string | null) => ({
       chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at: { iso: '2026-11-20T00:00:00.000Z', ms: 1 }, rev: 1, running: false },
       messages: pos.map(p => ({ id: `t_AAAAAAAAAAAAAAAAAAAAAA.${p === 0 ? 'u' : p}`, role: 'user' as const, text: `m${p}`, turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', pos: p, at: { iso: '2026-11-20T00:00:00.000Z', ms: 1 } })),
-      nextCursor: next, runs: [],
+      files: [], nextCursor: next, runs: [],
     })
     const get = vi.spyOn(l.mock, 'getChat').mockResolvedValueOnce(page([3, 2], 'older')).mockResolvedValueOnce(page([1, 0], null))
     l.ui().loadHistory(id)
@@ -66,6 +66,39 @@ describe('loadHistory', () => {
     l.ui().loadHistory(id, true)
     await settle()
     expect(get).toHaveBeenCalledTimes(2)
+  })
+
+  test("an answer's saved files come back with its history, the same files the live answer showed", async () => {
+    const l = await load()
+    void l.ui().ask("Make a dashboard of this week's numbers")
+    await vi.advanceTimersByTimeAsync(60_000)
+    const id = l.ui().chatId as string
+    const live = l.ui().views[id]!.files
+    expect(live.map(f => f.name), 'the demo saved its page and its sheet').toEqual(['weekly-numbers-dashboard.html', 'weekly-numbers.csv', 'refunds-by-product.svg'])
+    l.ui().loadHistory(id)
+    await settle()
+    expect(l.ui().history[id]!.files).toEqual(live)
+  })
+
+  test('a turn on two pages names its files once, the older page\'s first, after the files already shown', async () => {
+    const l = await load()
+    const id = l.mock.allChatIds()[0]
+    const T1 = 't_AAAAAAAAAAAAAAAAAAAAAA', T2 = 't_BBBBBBBBBBBBBBBBBBBBBB'
+    const at = { iso: '2026-11-20T00:00:00.000Z', ms: 1 }
+    const f = (turnId: string, k: string) => ({ turnId, fileId: `f_${k.repeat(22)}`, name: `${k}.csv`, bytes: 1, contentType: 'text/csv' })
+    const page = (pos: number[], files: ReturnType<typeof f>[], next: string | null) => ({
+      chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at, rev: 1, running: false },
+      messages: pos.map(p => ({ id: `${p < 2 ? T1 : T2}.${p}`, role: 'event' as const, text: `m${p}`, turnId: p < 2 ? T1 : T2, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', pos: p, at })),
+      files, nextCursor: next, runs: [],
+    })
+    vi.spyOn(l.mock, 'getChat')
+      .mockResolvedValueOnce(page([3, 2, 1], [f(T1, 'B'), f(T2, 'C')], 'older'))
+      .mockResolvedValueOnce(page([0], [f(T1, 'A'), f(T1, 'B')], null))
+    l.ui().loadHistory(id)
+    await settle()
+    l.ui().loadHistory(id, true)
+    await settle()
+    expect(l.ui().history[id]!.files.map(x => x.name)).toEqual(['A.csv', 'B.csv', 'C.csv'])
   })
 
   test('a failed read is kept as an error, and trying again reads the page', async () => {
@@ -91,7 +124,7 @@ describe('history around a chat just started', () => {
     const get = vi.spyOn(l.mock, 'getChat').mockRejectedValue(new (await import('../agent/types')).AgentError('not_found', 'gone'))
     l.ui().loadHistory(started)
     await settle()
-    expect(l.ui().history[started]).toEqual({ messages: [], next: null, state: 'ready' })
+    expect(l.ui().history[started]).toEqual({ messages: [], files: [], next: null, state: 'ready' })
     const other = l.mock.allChatIds().find(c => c !== started)!
     l.ui().loadHistory(other)
     await settle()
@@ -113,7 +146,7 @@ describe('history around a chat just started', () => {
     const attach = vi.spyOn(l.mock, 'attach').mockReturnValue(() => {})
     vi.spyOn(l.mock, 'getChat').mockResolvedValue({
       chat: { id, title: 't', customTitle: null, pinned: false, deleted: false, at: { iso: '2026-11-20T00:00:00.000Z', ms: 1 }, rev: 1, running: true },
-      messages: [], nextCursor: null, runs: [{ runId: R1, chatId: id, lastSeq: 9, live: true }, { runId: R2, chatId: id, lastSeq: 3, live: false }],
+      messages: [], files: [], nextCursor: null, runs: [{ runId: R1, chatId: id, lastSeq: 9, live: true }, { runId: R2, chatId: id, lastSeq: 3, live: false }],
     })
     l.ui().loadHistory(id)
     await settle()

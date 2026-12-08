@@ -28,6 +28,7 @@ import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rp
 import type { Admitted } from '../do/brand-agent/invocations.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
+import { cardOf } from '../outbox/card.ts'
 import { claimStmt, whyRefused } from '../outbox/claim.ts'
 import { outboxFacts } from '../outbox/facts.ts'
 import { argsHaveFormatChars, argsHaveReservedKeys, argsOverCaps, argumentLines, MCP_ARGS_CAPS, mcpArgsRefusal, McpCallArgsSchema } from '../outbox/operations/mcp-tool-call.ts'
@@ -303,6 +304,15 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     expect(await rowOf(db, own)).toMatchObject({ verdict: 'exact', guardrail: 'unreviewed', approver_kind: 'person', approver: ADMIN })
   })
 
+  it('"Always allow this tool" is on the card only for an Admin who may approve it, naming the tool and hash the call was scoped to', async () => {
+    const admin = { memberId: ADMIN, role: 'admin' as const }
+    const row = (await rowOf(db, ((await setup().call('notes_notes_write', ARGS)).structuredContent as Record<string, unknown>).approval_id as string))!
+    const at = row.created_at_ms + 1
+    expect(cardOf(row, admin, at).levelTool).toEqual({ name: 'notes_write', defHash: HASH })
+    // Not for the asking Member (the admins answer it), nor once the card stops waiting (expired, or answered).
+    expect([cardOf(row, { memberId: ASKER, role: 'member' }, at), cardOf(row, admin, row.expires_at_ms), cardOf({ ...row, state: 'approved' }, admin, at)].map(c => c.levelTool)).toEqual([undefined, undefined, undefined])
+  })
+
   it('the model can\'t choose: the operation\'s key, an unlisted name, or a connection, tool or hash in its arguments', async () => {
     const w = setup()
     for (const name of ['mcp.tool.call', 'mcp_tool_call', 'notes_notes_delete', 'other_notes_write']) {
@@ -487,6 +497,8 @@ describe('the mark "members can approve" (Stage 2 S-40, failure 7)', () => {
     const id = idOf(r)
     expect(await rowOf(db, id)).toMatchObject({ verdict: 'exact', guardrail: 'unreviewed', approver_kind: 'person', approver: ASKER, asked_by: ASKER, state: 'waiting' })
     expect(text(r)).not.toContain("Waiting for an admin's OK")
+    // A Member answers their own card but never sets a tool's level: no "Always allow this tool" for them.
+    expect(cardOf((await rowOf(db, id))!, MEMBER, T0).levelTool).toBeUndefined()
     // Never "Always allow", never Allow once: an exact card takes Approve only.
     for (const choice of ['always', 'once'] as const) expect(await port().answer(MEMBER, id, { choice, ifRev: 1 })).toMatchObject({ refused: { code: 'invalid' } })
     // Another member, and an admin, can't answer the member's own card.

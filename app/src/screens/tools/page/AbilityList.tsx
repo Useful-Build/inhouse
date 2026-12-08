@@ -1,5 +1,5 @@
 // The list of what the agent can do with a tool: one card, a row for each ability (its mark, name, line and a badge or a
-// control). A tool connected by address and Shopify share it, so every tool page reads the same.
+// control). Shopify's page; a tool connected by address has its Permissions tab instead (Permissions.tsx).
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
@@ -16,8 +16,6 @@ export interface AbilityItem {
   badge: { label: string; check: boolean } | null
   /** A control at the row's end in place of the badge. */
   trailing?: ReactNode
-  /** The row's switch position, for a row that has a switch. */
-  mode?: string
   /** A line under the description, such as a warning. */
   note?: ReactNode
 }
@@ -29,7 +27,7 @@ export function AbilityList({ items, clamp = true }: { items: readonly AbilityIt
   return (
     <div className="rounded-2xl border border-border bg-card px-5">
       {items.map((r, i) => (
-        <div key={r.key} data-ability={r.key} data-switch={r.mode} className={cn('flex flex-wrap items-center gap-3.5 py-4', i > 0 && 'border-t border-divider')}>
+        <div key={r.key} data-ability={r.key} className={cn('flex flex-wrap items-center gap-3.5 py-4', i > 0 && 'border-t border-divider')}>
           <span className={cn('flex size-8.5 flex-none items-center justify-center rounded-lg', r.tone === 'on' ? 'bg-secondary text-foreground' : 'bg-fill text-muted-foreground')}>
             <Icon name={r.icon} size={18} />
           </span>
