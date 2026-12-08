@@ -47,6 +47,8 @@ export type ProfileSpec = {
   /** Where the metadata lives: RFC 8414 insertion, OIDC insertion, OIDC appending (each its own answer). */
   meta: { oauth: MetaAnswer; oidcInsert: MetaAnswer; oidcAppend: MetaAnswer }
   cimd: boolean
+  /** Advertises the ID page but turns every URL client away at the authorize address, before any login (Xero's mcp.xero.com). */
+  cimdTurnedAway?: boolean
   /** `register` offered; `refuses` offers it then answers every registration with an error. */
   registration: 'none' | 'offered' | 'refuses'
   authMethods: AuthMethod[]
@@ -75,6 +77,8 @@ export type ProfileSpec = {
   host?: string
   /** Advertised `code_challenge_methods_supported`; defaults to S256 only. The authorize endpoint takes S256 whatever it says. */
   pkce?: string[]
+  /** Lists `offline_access` in the login server's `scopes_supported` (as OpenID providers do). */
+  offlineAccess?: boolean
 }
 
 const base: ProfileSpec = {
@@ -143,6 +147,16 @@ export const PROFILES = {
   'pkce-plain': { ...base, pkce: ['plain'] },
   /** Plain listed before S256 (Canva): S256 is the one sent. */
   'pkce-both': { ...base, pkce: ['plain', 'S256'] },
+  /** A fixture manifest pins its scopes (hub/connectors/mcp/manifests/fixtures.ts), as Slack's review does. */
+  'scopes-pinned': { ...base, offlineAccess: true },
+  /** Lists `offline_access` in its metadata, beside the resource's scopes. */
+  offline: { ...base, offlineAccess: true },
+  /** The ID page and no registration (the client source a server like Xero's leaves): the page is the client. */
+  'cimd-only': { ...base, registration: 'none' },
+  /** Registration offered and refused, and the ID page taken: the page is the client. */
+  'reg-refused-cimd': { ...base, registration: 'refuses' },
+  /** The ID page advertised and turned away at the authorize address, and no registration (Xero's mcp.xero.com). */
+  'cimd-away-noreg': { ...base, cimdTurnedAway: true, registration: 'none' },
 } satisfies Record<string, ProfileSpec>
 
 export type ProfileId = keyof typeof PROFILES
@@ -159,9 +173,9 @@ export const SIGNIN_VECTORS: readonly { rows: string[]; profile: ProfileId; plan
   { rows: ['E4', 'F4'], profile: 'e4', plant: 'scope is comma-separated', reaction: 'split on the comma' },
   { rows: ['E5', 'F3'], profile: 'e5', plant: 'token endpoint errors come with status 200', reaction: "read the answer's error whatever the status" },
   { rows: ['E6', 'F2'], profile: 'e6-code', plant: '401 incorrect_client_credentials on the code exchange', reaction: "a client fault, not the account's" },
-  { rows: ['E6', 'F2'], profile: 'e6-refresh', plant: '401 incorrect_client_credentials on renewal', reaction: 'client fault: keep the login, report client_fault' },
+  { rows: ['E6', 'F2'], profile: 'e6-refresh', plant: '401 incorrect_client_credentials on renewal', reaction: 'client fault: a registered client ends the login and is dropped; an ID page or app client keeps it' },
   { rows: ['E7', 'F2'], profile: 'e7-grant', plant: 'renewal refused invalid_grant', reaction: 'the grant is over: Reconnect' },
-  { rows: ['E7', 'F2'], profile: 'e7-client', plant: 'renewal refused invalid_client', reaction: 'client fault: keep the login, report client_fault' },
+  { rows: ['E7', 'F2'], profile: 'e7-client', plant: 'renewal refused invalid_client', reaction: 'client fault: a registered client ends the login and is dropped; an ID page or app client keeps it' },
   { rows: ['E7', 'F2'], profile: 'e7-unavailable', plant: 'renewal answered 503 with Retry-After', reaction: 'temporary: retry later, keep the old credential' },
   { rows: ['E7', 'F2'], profile: 'e7-rate-limited', plant: 'renewal answered 429 slow_down with Retry-After', reaction: 'temporary: retry later, keep the old credential' },
   { rows: ['E8', 'F3'], profile: 'e8', plant: 'issuer published as .../{tenantid}/v2.0', reaction: "match the connection's tenant against the template, exactly" },
@@ -214,7 +228,7 @@ export class FixtureLoginServer {
   /** Per-profile override for renewal outcome (e.g. 'ok' after a 503/429 outage clears in tests). */
   renewalOverride = new Map<ProfileId, ProfileSpec['renewal'] | 'ok'>()
   // ---- logs (no secret values) ----
-  clientDocFetches: { url: string; outcome: 'ok' | 'fetch_failed' | 'bad_document' | 'redirect_not_listed' }[] = []
+  clientDocFetches: { url: string; outcome: 'ok' | 'fetch_failed' | 'bad_document' | 'redirect_not_listed' | 'turned_away' }[] = []
   registrations: { profile: string; applicationType: string | null; outcome: 'created' | 'refused' }[] = []
   tokenRequests: { profile: string; grant: string; authMethod: AuthMethod | 'unknown'; resourceSent: boolean; outcome: string }[] = []
   revoked: string[] = []
@@ -329,7 +343,7 @@ export class FixtureLoginServer {
       grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: p.pkce ?? ['S256'],
       token_endpoint_auth_methods_supported: p.authMethods,
-      scopes_supported: [...SCOPES],
+      scopes_supported: p.offlineAccess === true ? [...SCOPES, 'offline_access'] : [...SCOPES],
     }
     if (p.registration !== 'none') doc.registration_endpoint = `${ep}/register`
     if (p.cimd) doc.client_id_metadata_document_supported = true
@@ -382,6 +396,10 @@ export class FixtureLoginServer {
   /** A client by id at this issuer: a URL-shaped id is a Client ID Metadata Document, fetched now. */
   async #client(id: ProfileId, p: ProfileSpec, clientId: string, redirectUri: string): Promise<Client | null> {
     if (p.cimd && clientId.startsWith('https://')) {
+      if (p.cimdTurnedAway) {
+        this.clientDocFetches.push({ url: clientId, outcome: 'turned_away' })
+        return null
+      }
       let res: Response
       try {
         res = await this.fetchClientDocument(new Request(clientId, { headers: { Accept: 'application/json' } }))

@@ -47,7 +47,6 @@ export class SignInCoreConnections extends SignInCoreRecord {
       now: () => this.d.now(),
       keyring: () => this.d.keyring(),
       send: guardedSender({ destinations: () => this.#connection(accountId)?.binding.destinations ?? null, upstream: () => this.d.upstream(), resolvePublic: this.#resolvePublic(), bound: true }),
-      anonymous: guardedSender({ destinations: () => null, upstream: () => this.d.upstream(), resolvePublic: this.#resolvePublic(), bound: false }),
       revokeSend: (destinations: ConnectionDestinations) => guardedSender({ destinations: () => destinations, upstream: () => this.d.upstream(), resolvePublic: this.#resolvePublic(), bound: true }),
       ...(this.d.callTimeoutMs !== undefined ? { timeoutMs: this.d.callTimeoutMs } : {}),
     }

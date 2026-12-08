@@ -45,8 +45,13 @@ vi.mock('../../../../shared/catalog', async importOriginal => {
 vi.mock('./known-servers', async importOriginal => ({ ...(await importOriginal<typeof import('./known-servers')>()), settingsFor: (e: string) => (e.includes('parcelwise') ? { plain_tools: 'a=b' } : {}) }))
 vi.mock('../../../state/store', async () => {
   const { create } = await import('zustand')
-  const useUi = create<{ connectKey: string; page: string; chat?: string; go: (page: string, extra?: { connectKey?: string }) => void; openChat: (id: string) => void }>(set => ({
-    connectKey: '', page: 'connect', go: (page, extra) => set({ page, ...extra }), openChat: id => set({ page: 'chats', chat: id }),
+  type Toast = { text: string; icon?: string }
+  const useUi = create<{
+    connectKey: string; page: string; chat?: string; toasts: Toast[]
+    go: (page: string, extra?: { connectKey?: string }) => void; openChat: (id: string) => void; showToast: (text: string, opts?: { icon?: string }) => void
+  }>(set => ({
+    connectKey: '', page: 'connect', toasts: [], go: (page, extra) => set({ page, ...extra }), openChat: id => set({ page: 'chats', chat: id }),
+    showToast: (text, opts) => set(s => ({ toasts: [...s.toasts, { text, icon: opts?.icon }] })),
   }))
   return { useUi }
 })
@@ -220,7 +225,7 @@ describe('a sign-in', () => {
     const body = step('signin')
     expect(body.getAttribute('data-state')).toBe('now')
     expect(body.querySelector('p')?.textContent?.startsWith('auth.kestreldesk.com is where you sign in.')).toBe(true)
-    expect(body.textContent).toContain('Someone with a Kestreldesk account signs in once, and the password stays with Kestreldesk.')
+    expect(body.textContent).toContain('Someone signs in once with their Kestreldesk account, and the password stays with Kestreldesk.')
     const names = [...body.querySelectorAll('button')].map(label)
     expect(names).toContain('Sign in at auth.kestreldesk.com')
     // The host comes before the button in the page.
@@ -646,6 +651,29 @@ describe('a connection that is already there', () => {
     expect(field('connect-key').type).toBe('password')
     expect(text()).toContain('Where the tool expects it')
     expect(button('Edit')).toBeUndefined()
+  })
+  test('back from a refused sign-in: the sign-in step says why, with the tool\'s name, once; Sign in is right there', async () => {
+    const { rememberReturnRefusal } = await import('./pending')
+    fake.read.mockResolvedValue(conn({ state: 'waiting_signin' }))
+    rememberReturnRefusal({ slug: 'kestreldesk', code: 'connect_refused', reason: 'list_unreadable' })
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(step('signin').textContent).toContain("Kestreldesk didn't connect")
+    expect(step('signin').textContent).toContain(CONNECT_REASON_TEXT.list_unreadable)
+    expect(button('Sign in at auth.kestreldesk.com')).toBeDefined()
+    // Once: the next open of the same connection says nothing.
+    await act(async () => root.unmount()); root = createRoot(host)
+    await show()
+    expect(step('signin').textContent).not.toContain("didn't connect")
+  })
+  test('back from a refused sign-in to a connection that moved past it meanwhile: a toast says why, once, never silent', async () => {
+    const { rememberReturnRefusal } = await import('./pending')
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    rememberReturnRefusal({ slug: 'kestreldesk', code: 'connect_stale', reason: null })
+    useUi.setState({ connectKey: 'kestreldesk', toasts: [] })
+    await show()
+    expect(useUi.getState().toasts.map(t => [t.text, t.icon])).toEqual([["Kestreldesk didn't connect. Something changed here while you signed in.", 'error']])
+    expect(text()).not.toContain("didn't connect")
   })
   test('Sign in from a prepared connection starts the sign-in for that one, with no second prepare', async () => {
     fake.read.mockResolvedValue(conn({ state: 'sign_in_again' }))
