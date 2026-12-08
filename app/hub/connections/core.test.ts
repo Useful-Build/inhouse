@@ -70,9 +70,9 @@ describe('a record is written whole', () => {
       expect(isStoredConnection(put)).toBe(true)
       const removed = (put as { removed: boolean }).removed
       const shape = removed ? ConnectionTombstoneSchema.shape : ConnectionRecordSchema.shape
-      // Every field, the two a sign-in sets (`workspace` for a pinned server, `signedInAtMs`) only when it has, and a
-      // personal connection's `owner` only on one.
-      const setBySignIn = (k: string) => k === 'workspace' || k === 'signedInAtMs' || k === 'owner'
+      // Every field, the two a sign-in sets (`workspace` for a pinned server, `signedInAtMs`) only when it has, a
+      // personal connection's `owner` only on one, and `stepUp` only once a server refused a call for a scope.
+      const setBySignIn = (k: string) => ['workspace', 'signedInAtMs', 'owner', 'stepUp'].includes(k)
       expect(Object.keys(put as object).filter(k => !setBySignIn(k)).sort()).toEqual(Object.keys(shape).filter(k => !setBySignIn(k)).sort())
       expect(Object.keys(put as object).filter(k => !(k in shape))).toEqual([])
       expect(checkRecord(put as ConnectionRecord)).toEqual({ ok: true })

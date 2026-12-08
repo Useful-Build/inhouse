@@ -10,7 +10,7 @@ import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../../test/upstreams/mcp/modern'
 import { fixtures, LEGACY, MODERN, signIn } from '../../testing/fixtures/kit'
 import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, TOKEN_TIMEOUT_MS, type WireEvent } from '../../oauth/http'
-import { clientOptions, EraCache, ERA_TTL_MS, sdkCallTool, sdkListTools, transportOptions, type McpTarget, type SdkDeps } from './sdk'
+import { clientOptions, EraCache, ERA_TTL_MS, failureOf, sdkCallTool, sdkListTools, transportOptions, type McpTarget, type SdkDeps } from './sdk'
 
 let fx: McpFixtures
 let clock: number
@@ -612,6 +612,16 @@ describe('one wire-count test per recovery branch', () => {
     const out = await sdkCallTool(deps, target(url, { credential: bearer }), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })
     expect(out).toMatchObject({ kind: 'error', reason: 'insufficient_scope', sent: 'unknown' })
     expect(fx.log.entries.map(e => `${e.host} ${e.rpc ?? e.method}`)).toEqual([`${new URL(MODERN).host} tools/call`])
+  })
+
+  it('a 403 insufficient_scope carries the scope its challenge named, as scope tokens only', async () => {
+    const url = `${MODERN}/as/std/mcp`
+    const s = await signIn(fx, 'std', { scope: 'notes:read' })
+    const bearer = { header: 'Authorization', value: `Bearer ${s.access}` }
+    const out = await sdkCallTool(deps, target(url, { credential: bearer }), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })
+    expect(out).toMatchObject({ kind: 'error', reason: 'insufficient_scope', scopes: ['notes:write'] })
+    expect(failureOf({ method: 'POST', rpc: 'tools/call', id: 1, fate: 'sent', answer: 'response', status: 403, insufficientScope: true })).toEqual({ reason: 'insufficient_scope' })
+    expect(failureOf({ method: 'POST', rpc: 'tools/call', id: 1, fate: 'sent', answer: 'response', status: 403, challengedScopes: ['a'] })).toEqual({ reason: 'forbidden' })
   })
 })
 

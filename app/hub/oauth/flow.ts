@@ -22,7 +22,8 @@
 // - PKCE is S256 only: a login server that doesn't list it (plain alone) is refused, and plain is never sent.
 // - `resource` is the protected-resource metadata's own string, sent as it spells it on both requests (Stripe's and
 //   Airtable's have no path and no trailing slash); only the comparison with the endpoint normalises.
-// - Scopes: the 401 challenge's, else the resource metadata's `scopes_supported`, else none; at most 40 (the first 40).
+// - Scopes: the 401 challenge's, else the resource metadata's `scopes_supported`, else none, plus any a call was refused
+//   for (record.ts `stepUp`); at most 40 (the first 40).
 //   `offline_access` is added when the login server lists it and some scope is asked (the client SDK's rule, SEP-2207),
 //   so a server that gives a refresh token only for it does; a manifest that pins its scopes asks exactly those.
 // - The pending item (one use, 10 minutes) binds the issuer, whether it said it sends `iss`, the client, the resource,
@@ -43,7 +44,8 @@
 // - Renewal keeps the generation: the same login, so the tools' confirms still hold; a new refresh token is saved
 //   at once. Only `invalid_grant` ends the login (`sign_in_again`); anything else keeps it. Single flight per object.
 // - A wider scope is always a fresh sign-in by a person: a 403 `insufficient_scope` is answered `scope_mismatch` and
-//   never refreshes, re-signs or re-sends (call.ts and the SDK's `onInsufficientScope: 'throw'`).
+//   never refreshes, re-signs or re-sends (call.ts and the SDK's `onInsufficientScope: 'throw'`). The scopes it named
+//   are remembered on the record (`stepUp`), and the next sign-in asks for them beside the rest (MCP "step-up").
 // - The grant: a server whose manifest pins the scopes must grant exactly them; any other may grant less than was asked
 //   (the person left optional ones out on its consent page), and the login holds what it granted.
 //
@@ -64,7 +66,7 @@ import { ConnectionActorSchema } from '../index/schemas'
 import { open, seal, sameEnvelope, type Envelope } from '../crypto/envelope'
 import type { KeyRing, KeyRingResult } from '../crypto/keyring'
 import { EraCache, SDK_CLIENT_INFO, sdkListTools } from '../connectors/mcp/sdk'
-import { jsonObject, McpFetchRefused, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type McpCredential, type Upstream } from './http'
+import { jsonObject, MAX_SCOPES, McpFetchRefused, scopeTokens, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type McpCredential, type Upstream } from './http'
 import { newState, STATE_TTL_MS } from './protocol'
 import { classifyCodeExchange, classifyRenewal, isDpopTokenType, parseGrantedScopes, renewalBackoffMs } from './exceptions'
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
@@ -81,7 +83,6 @@ import { endpointWithSettings } from '../connections/settings'
 
 /** The op a start runs as, inside the connection's own object (hooks.ts `objectOps`). */
 export const SIGNIN_START = 'signinStart'
-export const MAX_SCOPES = 40
 /** The ID page's path on the brand's host (server/api/tool-connections/client-id-doc.ts `CLIENT_ID_PATH`). */
 export const CLIENT_ID_PATH = '/oauth/client.json'
 /** A token this close to its expiry is renewed before it's used. */
@@ -365,9 +366,7 @@ const OFFLINE_ACCESS = 'offline_access'
 
 /** Scope tokens (RFC 6749 section 3.3), deduplicated, at most 40. */
 export function scopesFrom(challenge: string | undefined, supported: readonly string[] | undefined): string[] {
-  const token = /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/
-  const from = challenge !== undefined && challenge.trim().length > 0 ? challenge.split(' ') : (supported ?? [])
-  return [...new Set(from.filter(s => token.test(s)))].slice(0, MAX_SCOPES)
+  return scopeTokens(challenge !== undefined && challenge.trim().length > 0 ? challenge.split(' ') : (supported ?? []))
 }
 
 /** The `iss` rule on a return (success or error): null when it may go on. */
@@ -506,8 +505,9 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     if (destinationRefusal(d, 'authorize', md.authorization_endpoint, 'none') !== null) return refuse('destination_refused')
     // PKCE S256 must be listed (MCP authorization: refuse when the server doesn't say it).
     if (!Array.isArray(md.code_challenge_methods_supported) || !md.code_challenge_methods_supported.includes('S256')) return refuse('metadata_unreadable')
-    // A reviewed manifest's scopes are asked exactly (no `im:*` for Slack, whatever the server offers); else the server's.
-    const scopes = scopesOf(manifest, policies) ?? withOfflineAccess(scopesFrom(challenge.scope, prm.scopes_supported), md.scopes_supported)
+    // A reviewed manifest's scopes are asked exactly (no `im:*` for Slack, whatever the server offers); else the server's,
+    // with any a call was refused for (record.ts `stepUp`).
+    const scopes = scopesOf(manifest, policies) ?? withOfflineAccess(scopeTokens([...scopesFrom(challenge.scope, prm.scopes_supported), ...(r0.stepUp ?? [])]), md.scopes_supported)
     // E8's template branch: the authorize and token addresses are shared by every tenant, so `iss` is the only tenant check
     // and is required whatever the shared document advertises (fail closed).
     const issSupported = !generic || (md as { authorization_response_iss_parameter_supported?: unknown }).authorization_response_iss_parameter_supported === true

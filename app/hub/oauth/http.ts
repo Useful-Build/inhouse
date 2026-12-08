@@ -2,10 +2,17 @@
 // a deadline whose timer is cleared when the call settles (never AbortSignal.timeout), a byte cap on every body, and
 // every URL's host checked against the connector's allowed hosts (exact, https only) before the request leaves.
 // Nothing here throws on an upstream answer; nothing from a body or header reaches a result except what callers parse.
+import { extractWWWAuthenticateParams } from '@modelcontextprotocol/client'
 import type { Upstream } from '../signin/provider'
 import { forbiddenKeyHeader } from '../connections/headers'
 
 export type { Upstream }
+
+/** The most scopes a sign-in asks or a record remembers. */
+export const MAX_SCOPES = 40
+export const SCOPE_TOKEN = /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/
+/** Scope tokens (RFC 6749 section 3.3) only, deduplicated, the first 40: anything else a server sent is dropped. */
+export const scopeTokens = (from: readonly string[]): string[] => [...new Set(from.filter(s => SCOPE_TOKEN.test(s)))].slice(0, MAX_SCOPES)
 
 /**
  * Token endpoint: 10 s, 64 KiB. MCP requests: 20 s, 4 MiB; a read tool's `tools/call` request (sdk.ts) 45 s (a
@@ -194,6 +201,8 @@ export type WireEvent = {
   /** A -32022 that names a 2026-07-28 or later version among those it supports. */
   modernVersions?: boolean
   insufficientScope?: boolean
+  /** A 403 `insufficient_scope`'s `scope` (RFC 6750 section 3), as scope tokens only (`scopeTokens`). */
+  challengedScopes?: string[]
   retryAfterMs?: number
   /**
    * The operation's whole budget ran out here: refused before it left, or its answer cut short. Which half ran
@@ -332,7 +341,11 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
       throw new McpFetchRefused('no answer')
     }
     event.status = res.status
-    if (res.status === 403 && /error="?insufficient_scope"?/.test(res.headers.get('WWW-Authenticate') ?? '')) event.insufficientScope = true
+    if (res.status === 403 && /error="?insufficient_scope"?/.test(res.headers.get('WWW-Authenticate') ?? '')) {
+      event.insufficientScope = true
+      const scopes = scopeTokens(extractWWWAuthenticateParams(res).scope?.split(' ') ?? [])
+      if (scopes.length > 0) event.challengedScopes = scopes
+    }
     if (res.status === 429) event.retryAfterMs = retryAfterMs(res.headers)
     const passed = new Headers()
     for (const h of PASSED_HEADERS) {
