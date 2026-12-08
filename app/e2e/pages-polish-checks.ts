@@ -13,14 +13,14 @@ async function start(page: Page, scenario: string, hash: string) {
 const go = (page: Page, h: string) => page.evaluate(x => { location.hash = x }, h)
 const noSideways = (page: Page) => page.evaluate(() => [document.documentElement, document.querySelector('main')!].every(e => e.scrollWidth - e.clientWidth <= 1))
 const shot = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: `${process.env.VERIFY_DIR ?? 'e2e-artifacts'}/${name}.png`, fullPage: true }) }
-const ability = (page: Page, key: 'read' | 'draft' | 'run') => page.locator(`[data-ability="${key}"]`)
+const ability = (page: Page, key: string) => page.locator(`[data-ability="${key}"]`)
 const detail = (page: Page, key: string) => page.locator('main dt', { hasText: new RegExp(`^${key}$`) }).locator('xpath=..')
 
 export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'desktop' | 'phone') {
-  test(`Tool page (${size}): pausing a tool changes Read, Draft, Access and the suggestions, and Resume brings them back`, async ({ page }) => {
+  test(`Tool page (${size}): pausing a tool changes its reads, Access and the suggestions, and Resume brings them back`, async ({ page }) => {
     await start(page, 'Normal', '#/tools/shopify')
-    await expect(ability(page, 'read')).toContainText('On')
-    await expect(ability(page, 'draft')).toContainText('On')
+    await expect(ability(page, 'orders_search')).toContainText('On')
+    await expect(ability(page, 'shopify.order.tag_add').getByRole('switch', { name: 'Add tags to orders' })).toBeChecked()
     await expect(detail(page, 'Access')).toContainText('Read, plus drafts you approve')
     // The suggested questions are plain rows: no tool chip in front of each.
     const example = page.locator('[data-tool-example]').first()
@@ -28,8 +28,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     expect((await example.innerText()).trim().startsWith('Shopify')).toBe(false)
     await page.getByRole('button', { name: 'Pause access' }).click()
     await expect(page.locator('main')).toContainText('Access paused')
-    await expect(ability(page, 'read')).toContainText('Paused')
-    await expect(ability(page, 'draft')).toContainText('Paused')
+    await expect(ability(page, 'orders_search')).toContainText('Paused')
     await expect(detail(page, 'Access')).toContainText('None. A person paused it.')
     await expect(page.locator('[data-tool-example]')).toHaveCount(0)
     await expect(page.getByText('Access is paused. Resume it and you can ask about Shopify again.')).toBeVisible()
@@ -40,7 +39,7 @@ export function pagesPolish(test: TestType<{ page: Page }, object>, size: 'deskt
     await expect(page.locator('[data-tool-row]').filter({ hasText: 'Shopify' })).toContainText('Access paused')
     await go(page, '#/tools/shopify')
     await page.getByRole('button', { name: 'Resume access' }).click()
-    await expect(ability(page, 'read')).toContainText('On')
+    await expect(ability(page, 'orders_search')).toContainText('On')
     await expect(detail(page, 'Access')).toContainText('Read, plus drafts you approve')
     await expect(page.locator('[data-tool-example]').first()).toBeVisible()
   })

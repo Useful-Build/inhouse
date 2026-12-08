@@ -157,6 +157,8 @@ export const accessMatrix: readonly AccessRow[] = [
   // Stage 1 M3-C (N26): the ceiling, "What the agent can do". Admins read and change it (members never).
   /* 150 */ { method: 'GET', pattern: '/api/ceiling', class: 'baseline', allow: ['admin'] },
   /* 151 */ { method: 'PUT', pattern: '/api/ceiling/:operation', class: 'baseline', allow: ['admin'] },
+  // Row 152: the Shopify page's list of what the agent does there. Read only and without secrets, so a Member reads it too.
+  /* 152 */ { method: 'GET', pattern: '/api/tools/shopify/tools', class: 'baseline', allow: ['member', 'admin'] },
   // Stage 1 M4 (N35 to N51; section 6 of the M4 plan): a tool connected by address. An Admin detects, prepares, reads,
   // edits, trusts, signs in or gives a key, checks, confirms and removes. Members never. Row 170 (the public client ID
   // page, outside sign-in) is below.

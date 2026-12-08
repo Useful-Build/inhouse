@@ -24,6 +24,7 @@ import type { RunFrame } from '../../shared/contract/run-event'
 import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
 import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
+import type { ToolList } from '../../shared/contract/tools'
 import type { Question } from '../../shared/contract/questions'
 import type { Job } from '../../shared/contract/jobs'
 import type {
@@ -36,7 +37,7 @@ export type { AgentMeta } from '../../shared/contract/meta'
 export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'skills' | 'routines'>
 export type { ProblemSource, ProblemFact, Draft, DraftItem, Problem } from '../../shared/contract/problem'
 export type { AvailableChannel, AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
-export type { ToolDetail, CatalogTool, ToolChannel, ToolSetup, ToolsData } from '../../shared/contract/tools'
+export type { ToolDetail, CatalogTool, ToolChannel, ToolList, ToolRead, ToolSetup, ToolsData } from '../../shared/contract/tools'
 export type { RoutineDef, RoutineRun } from '../../shared/contract/routine'
 export type { RoutineHistoryRun, RoutineRunHistory, RoutineRunOutcome } from '../../shared/contract/routines'
 export type { BrandSkillVisibility, SkillDef, SkillReference, SkillSuggestion } from '../../shared/contract/skill'
@@ -394,6 +395,11 @@ export interface AgentClient {
    * is now in `current`.
    */
   setCeiling(operation: string, input: UpdateCeilingInput): Promise<CeilingRow>
+  /**
+   * Route 152: what the agent does in Shopify: its reads (always on) and its writes with their state and limits, for the
+   * tool's page. A member reads it too, with `can.edit` false; switching a write is route 151, an Admin's.
+   */
+  shopifyTools(): Promise<ToolList>
 
   // ---------- Long jobs ----------
   // Plain calls like the ones above. The demo has no jobs: `job` answers null and `cancelJob` is refused (not found).

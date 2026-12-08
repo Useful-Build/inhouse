@@ -11,7 +11,7 @@ import type { Principal } from '../auth/principal.ts'
 import type { Handler } from '../routes.ts'
 
 /** Who route 151 lets through: an Admin. */
-const mayChange = (p: Principal): boolean => p.kind === 'person' && p.role === 'admin'
+export const mayChange = (p: Principal): boolean => p.kind === 'person' && p.role === 'admin'
 
 /** The two handlers. */
 export function ceilingHandlers(): { get: Handler; put: Handler } {

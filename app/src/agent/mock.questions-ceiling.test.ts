@@ -20,6 +20,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChatPageSchema } from '../../shared/contract/chats'
 import { CeilingListSchema } from '../../shared/contract/ceiling'
+import { ToolListSchema } from '../../shared/contract/tools'
 import { QuestionSchema } from '../../shared/contract/questions'
 import { AgentError } from './types'
 import type { StoredMessage } from './types'
@@ -263,6 +264,20 @@ describe('Actions and limits (B9)', () => {
     expect(list.items.map(r => r.operation)).not.toContain('mcp.tool.call')
     expect(list.items.find(r => r.operation === 'shopify.refund.create')).toMatchObject({ guardrails: ['money', 'customer'], measure: { kind: 'money', currency: 'USD' } })
     expect(list.items.find(r => r.operation === 'shopify.inventory.reduce')).toMatchObject({ guardrails: ['destructive'], applies: { perDay: false, batch: false } })
+  })
+
+  it("Shopify's tool list has its six reads and six writes, follows an admin's switch, and a member reads it without the edit", async () => {
+    const a = fresh()
+    const list = ToolListSchema.parse(await a.shopifyTools())
+    expect(list.reads.map(r => r.key)).toEqual(['orders_search', 'order_get', 'products_search', 'inventory_levels_get', 'refunds_search', 'returns_search'])
+    expect(list.writes.map(w => w.operation)).toEqual(['shopify.order.tag_add', 'shopify.order.tag_remove', 'shopify.draft_order.create', 'shopify.inventory.restock', 'shopify.inventory.reduce', 'shopify.refund.create'])
+    expect(list.can.edit).toBe(true)
+    await a.setCeiling('shopify.order.tag_add', { enabled: false, perDayMax: 50, unitsMax: 100, bulkThreshold: 5, batchMax: 500, ifRev: 1 })
+    expect((await a.shopifyTools()).writes.find(w => w.operation === 'shopify.order.tag_add')).toMatchObject({ enabled: false, perDayMax: 50, rev: 2 })
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    const asMember = await a.shopifyTools()
+    expect(asMember.can.edit).toBe(false)
+    expect(asMember.writes).toHaveLength(6)
   })
 
   const VALUES = { enabled: true, perDayMax: 200, unitsMax: 100, bulkThreshold: 5, batchMax: 500 }
