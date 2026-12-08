@@ -10,7 +10,7 @@
 //  - an address that is a firewall page, a redirect or a REST API was read as a tool, or a redirect was followed;
 //  - a metadata address at a private address was asked, or answered as anything but `metadata_address_refused`;
 //  - a refusal reached the API as something other than 400 `invalid` with one reason from the fixed list;
-//  - the check sent a credential, a tool call or a request after the lists, or passed a server that answers with none;
+//  - the check sent a credential, a tool call or a request after the lists;
 //  - a known server wasn't asked for plain tools, or a second endpoint on its origin was.
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
