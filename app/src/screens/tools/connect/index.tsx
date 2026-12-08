@@ -69,7 +69,7 @@ export function ConnectTool() {
   // Read once: the card's chat and question stay the same while this page is open (only the slug fills in). Dropped when the
   // card is no longer open, so a card left behind never takes the page over again.
   const [fromChat, setFromChat] = useState(() => chatConnectHere(connectKey))
-  const [chatAnswer, setChatAnswer] = useState<'sent' | 'failed' | null>(null)
+  const [chatAnswer, setChatAnswer] = useState<'failed' | null>(null)
   // The card's way back as it now stands (its slug fills in), kept here so leaving the page can drop it, and a remount restore it.
   const card = useRef(fromChat)
   // Leaving for the tool's sign-in, whose return needs the way back.
@@ -354,7 +354,7 @@ export function ConnectTool() {
     card.current = null
     forgetChatConnect()
     agent.answerQuestion(at.questionId, 'Connect').then(
-      () => { if (alive.current) { setChatAnswer('sent'); openChat(at.chatId) } },
+      () => { if (alive.current) openChat(at.chatId) },
       (e: unknown) => { console.warn('Inhouse: could not answer the chat card.', e); if (alive.current) setChatAnswer('failed') },
     )
   }
@@ -512,12 +512,7 @@ export function ConnectTool() {
           {done !== null && shownName !== null
             ? <ConnectedStep name={shownName} counts={done} atMs={done.atMs} by={me.name || null} onOpen={() => { if (conn !== null) openTool(conn.id) }} onBack={() => go('apps')} onAnother={() => { resetFlow(); setAddress(''); go('connect', { connectKey: '' }) }} />
             : notice?.at === 'connected' ? null : <p role="status" className="mt-1 text-sm text-muted-foreground">Reading what was confirmed.</p>}
-          {done !== null && fromChat !== null && (
-            <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
-              {chatAnswer !== null && <p role="status" className="m-0 min-w-0 flex-1 text-sm text-muted-foreground">{chatAnswer === 'sent' ? 'Your Inhouse agent carries on in the chat.' : "The chat isn't waiting for this any more."}</p>}
-              <Button size="lg" onClick={() => openChat(fromChat.chatId)}>Back to the chat</Button>
-            </div>
-          )}
+          {done !== null && chatAnswer === 'failed' && <p role="status" className="mt-3.5 text-sm text-muted-foreground">The chat isn't waiting for this any more.</p>}
         </Step>
       </Ladder>
     </Page>

@@ -1338,6 +1338,9 @@ describe("a chat card's address", () => {
     await flush()
     expect(useUi.getState().page).toBe('connect')
     expect(text()).toContain("The chat isn't waiting for this any more.")
+    // One way back to the chat (the header's) and the way to Tools, not a second chat button.
+    expect([...host.querySelectorAll('button')].filter(b => label(b) === 'Back to the chat')).toHaveLength(1)
+    expect(button('Back to Tools')).toBeDefined()
     warn.mockRestore()
   })
 
