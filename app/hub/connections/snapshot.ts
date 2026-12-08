@@ -380,12 +380,14 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
   const gone = r.tools.filter(t => !entries.has(t.name) && !(t.mode === 'new' && t.confirmedHash === null)).map(({ rejectedWhy: _, ...t }): ConnectionToolRecord => ({ ...t, hidden: 'gone' }))
   let bytes = 2 + gone.reduce((n, t) => n + storedBytes(t), 0)
   const stored = new Map<string, ConnectionToolRecord>()
-  const byRoom = [...entries.keys()].sort((a, b) => Number(held.has(b)) - Number(held.has(a)) || (a < b ? -1 : a > b ? 1 : 0))
+  // Room goes to the confirmed tools first (they are policy), then the other held tools, then the rest; by name in each.
+  const rank = (name: string) => (held.get(name)?.confirmedHash != null ? 0 : held.has(name) ? 1 : 2)
+  const byRoom = [...entries.keys()].sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
   for (const name of byRoom) {
     const t = recordOf(name, entries.get(name)!)
     if (t === null) return { ok: false, code: 'upstream_rejected' }
     if (gone.length + stored.size >= CONNECTION_CAPS.snapshotTools || bytes + storedBytes(t) > CONNECTION_CAPS.snapshotBytes) {
-      // A confirmed tool is policy: it is never dropped for room (held tools go first, so only their own growth gets here).
+      // A confirmed tool is never dropped for room (they go first, so only their own growth gets here).
       if (held.get(name)?.confirmedHash != null) return { ok: false, code: 'result_too_large' }
       continue
     }
