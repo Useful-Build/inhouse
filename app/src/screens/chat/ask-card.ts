@@ -47,6 +47,8 @@ export type CardButton =
   | { kind: 'undo'; label: string; primary: boolean; key: string }
   | { kind: 'resolve'; outcome: ActionResolution; label: string; primary: boolean; key: string }
   | { kind: 'withdraw'; label: string; primary: boolean; key: string }
+  /** An Admin's "Always allow this tool" on a connected tool's card: approves it and sets the tool's level (`levelTool`). */
+  | { kind: 'level'; label: string; primary: boolean; key: string }
 
 /** Why an exact approval is needed, in plain words. */
 export const GUARDRAIL_TEXT: Readonly<Record<Guardrail, string>> = {
@@ -109,9 +111,13 @@ export function outcomeOf(card: ActionCard, whose: Whose = null): string | null 
   }
 }
 
+/** The connected tool's card button (an Admin's): a level for the tool, not a grant. */
+export const ALWAYS_ALLOW_TOOL = 'Always allow this tool'
+
 /**
  * The buttons, from `can` and the card's kind (N15): Allow once, Always allow and No on an ask card (Always allow first when the server
- * nudges it), Approve and No on an exact one, Undo in the hold, and the two answers to "Needs a check".
+ * nudges it), Approve and No on an exact one (and an Admin's "Always allow this tool" on a connected tool's), Undo in the hold, and
+ * the two answers to "Needs a check".
  */
 export function buttonsOf(card: ActionCard): CardButton[] {
   const { can } = card
@@ -125,6 +131,7 @@ export function buttonsOf(card: ActionCard): CardButton[] {
     if (ask && can.allowOnce) out.push({ kind: 'answer', choice: 'once', label: 'Allow once', primary: !nudge, key: 'once' })
     if (always && !nudge) out.push(always)
     if (!ask && can.approve) out.push({ kind: 'answer', choice: 'approve', label: card.batch ? batchApproveLabel(card.batch) : 'Approve', primary: true, key: 'approve' })
+    if (!ask && can.approve && card.levelTool && !card.batch) out.push({ kind: 'level', label: ALWAYS_ALLOW_TOOL, primary: false, key: 'level' })
     if (can.deny) out.push({ kind: 'answer', choice: 'deny', label: 'No', primary: false, key: 'deny' })
     // Stage 1 M3 (N25): the asker takes back a card someone else answers.
     if (can.withdraw) out.push({ kind: 'withdraw', label: 'Withdraw', primary: false, key: 'withdraw' })

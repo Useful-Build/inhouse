@@ -48,7 +48,7 @@ describe('the chat list', () => {
   })
 
   test('getChat answers the page and keeps the chat\'s rev; a 404 rejects not_found', async () => {
-    const page = { chat: chatRow('c1', { rev: 4 }), messages: [], nextCursor: null, runs: [] }
+    const page = { chat: chatRow('c1', { rev: 4 }), messages: [], files: [], nextCursor: null, runs: [] }
     const { agent } = await loaded({ ...reads(), 'GET /api/chats/c1': { body: page }, 'GET /api/chats/c1?cursor=abc': { body: { ...page, nextCursor: 'zzz' } }, 'GET /api/chats/nope': refusal(404, 'not_found') })
     expect(await agent.getChat('c1')).toEqual(page)
     expect((await agent.getChat('c1', 'abc')).nextCursor).toBe('zzz')
@@ -56,10 +56,16 @@ describe('the chat list', () => {
     expect(await errorOf(agent.getChat('nope'))).toMatchObject({ code: 'not_found' })
   })
 
+  test('a page from an older server, with no files (a tab left open across a rollback), still reads, with none', async () => {
+    const { files: _, ...old } = { chat: chatRow('c1'), messages: [], files: [], nextCursor: null, runs: [] }
+    const { agent } = await loaded({ ...reads(), 'GET /api/chats/c1': { body: old } })
+    expect((await agent.getChat('c1')).files).toEqual([])
+  })
+
   test('a getChat waits for the chat\'s own save (a chat started a moment ago has no 404), and reads it once saved', async () => {
     let release!: () => void
     const held = new Promise<void>(r => { release = r })
-    const s = server({ ...reads(), 'POST /api/chats': { body: chatRow('c1') }, 'GET /api/chats/c1': { body: { chat: chatRow('c1'), messages: [], nextCursor: null, runs: [] } } })
+    const s = server({ ...reads(), 'POST /api/chats': { body: chatRow('c1') }, 'GET /api/chats/c1': { body: { chat: chatRow('c1'), messages: [], files: [], nextCursor: null, runs: [] } } })
     const slow: typeof fetch = async (i, init) => { if (String(i).endsWith('/api/chats') && init?.method === 'POST') await held; return s.fetch(i, init) }
     const agent = new HttpAgent({ fetch: slow, now: () => 5000 })
     await agent.whenLoaded()
@@ -536,7 +542,7 @@ describe('refreshMemory: a fact saved after boot shows when the Memory page open
 
 describe('a chat past the first page of the list (route 24 finds it)', () => {
   test('getChat adds the chat to the list, so a deep link to an older chat is known', async () => {
-    const { agent } = await loaded({ ...reads({ chats: [chatRow('c1')] }), 'GET /api/chats/c_old': { body: { chat: chatRow('c_old', { title: 'An older chat' }), messages: [], nextCursor: null, runs: [] } } })
+    const { agent } = await loaded({ ...reads({ chats: [chatRow('c1')] }), 'GET /api/chats/c_old': { body: { chat: chatRow('c_old', { title: 'An older chat' }), messages: [], files: [], nextCursor: null, runs: [] } } })
     expect(agent.allChatIds()).toEqual(['c1'])
     await agent.getChat('c_old')
     expect(agent.allChatIds().sort()).toEqual(['c1', 'c_old'])

@@ -9,7 +9,8 @@
 // It would fail if:
 //  - "Needs a new key", "Sign in again" or "Tools changed" shows no notice, the wrong words or no way on (the ladder's button for
 //    an Admin, "Ask an admin" for a Member), or the page says something while all is well;
-//  - a Member gets a credential step or a button, or a Member's page reads the connection;
+//  - a Member gets a credential step, a button or a level's menu, or a Member's page reads the connection (route 162; only its
+//    tools, route 168, for the Permissions tab);
 //  - an Admin isn't sent to the ladder (finish, review, sign in again, a new key, review the change), or
 //    "Open" after Connected doesn't open the tool's page;
 //  - a sign-in that granted less doesn't come back to the tool's own page saying to sign in again;
@@ -136,6 +137,10 @@ async function toolsAre(page: Page, tools: Record<string, unknown>[]) {
 }
 const TICKETS = [tool('list_tickets', { title: 'Read tickets' }), tool('send_reply', { mode: 'write', readOnlyHint: false, class: 'write', start: 'off', title: 'Reply to a ticket' })]
 const status = (page: Page) => page.locator('[data-tool-status]')
+/** The tool page's Permissions tab: the tools, each at its level. */
+const permissionsTab = (page: Page) => main(page).getByRole('tab', { name: 'Permissions' }).click()
+/** Requests that read connection `id` itself (route 162), or anything else but its own tools (route 168, exactly). */
+const notTools = (asked: string[], id: string) => asked.filter(u => new URL(u).pathname !== `/api/tools/connections/${encodeURIComponent(id)}/tools`)
 
 test.describe('a tool that lost its login, its key or a tool', () => {
   test('"Needs a new key": an Admin gets the team\'s button to the ladder; a Member is told to ask an admin and gets no button', async ({ page, context, request }) => {
@@ -147,14 +152,17 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     const notice = page.locator('[data-tool-notice]')
     await expect(notice.getByRole('heading', { level: 2, name: `${name} stopped accepting the saved key` })).toBeVisible()
     await expect(notice).toContainText("can't read")
-    await expect(page.locator('[data-ability]')).toHaveCount(2)
-    await expect(page.locator('[data-ability]').first()).toContainText('Waiting for a new key')
+    await permissionsTab(page)
+    await expect(page.locator('[data-permission]')).toHaveCount(2)
+    await expect(page.locator('[data-permission]').first()).toContainText('Waiting for a new key')
+    // Held, not blocked: nothing can be set until the key is back.
+    await expect(main(page).locator('[aria-haspopup="menu"]')).toHaveCount(0)
     await checkBothThemes(page, 'tool-page-needs-key-admin')
     await notice.getByRole('button', { name: 'Add a new key' }).click()
     await expect(main(page).getByRole('heading', { level: 1, name: `Connect ${name}` })).toBeVisible()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
 
-    // A Member sees the same words and who to ask, and reads nothing of the connection.
+    // A Member sees the same words and who to ask, and reads nothing of the connection but its tools.
     const asked: string[] = []
     page.on('request', r => { if (new URL(r.url()).pathname.includes('/api/tools/connections')) asked.push(r.url()) })
     await signedIn(page, context, 'dana', `#/tools/${id}`)
@@ -164,7 +172,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(notice).toContainText('Ask an admin.')
     await expect(notice.getByRole('button')).toHaveCount(0)
     await expect(main(page).getByRole('textbox')).toHaveCount(0)
-    expect(asked, 'a Member reads nothing of the connection').toEqual([])
+    expect(notTools(asked, id), 'a Member reads nothing of the connection but its tools').toEqual([])
     await checkBothThemes(page, 'tool-page-needs-key-member')
   })
 
@@ -178,7 +186,8 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     const notice = page.locator('[data-tool-notice]')
     await expect(notice.getByRole('heading', { level: 2, name: `${name}'s sign-in ended` })).toBeVisible()
     await expect(notice).toContainText("can't read")
-    await expect(page.locator('[data-ability]').first()).toContainText('Waiting for a sign-in')
+    await permissionsTab(page)
+    await expect(page.locator('[data-permission]').first()).toContainText('Waiting for a sign-in')
     await checkBothThemes(page, 'tool-page-sign-in-again-admin')
     await notice.getByRole('button', { name: 'Sign in again' }).click()
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
@@ -213,20 +222,26 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(notice).toContainText('Everything else works as before')
     await expect(notice).toContainText('Ask an admin to review it.')
     await expect(notice.getByRole('button')).toHaveCount(0)
-    await expect(page.locator('[data-ability]')).toHaveCount(0)
+    // The Member reads every tool's level and can change none.
+    await permissionsTab(page)
+    await expect(page.locator('[data-permission]')).toHaveCount(3)
+    await expect(page.locator('[data-permission="close_ticket"]')).toContainText('Hidden')
+    await expect(page.locator('[data-permission="send_reply"]')).toHaveAttribute('data-level', 'allow')
+    await expect(main(page).locator('[aria-haspopup="menu"]')).toHaveCount(0)
     await checkBothThemes(page, 'tool-page-tools-changed-member')
 
     // The button opens the ladder at the review, with the changed tool in it.
     await signedIn(page, context, 'admin', `#/tools/${id}`)
     await expect(status(page)).toHaveText('Connected')
     await expect(notice.getByRole('button', { name: 'Review the change' })).toBeVisible()
-    const rows = page.locator('[data-ability]')
+    await permissionsTab(page)
+    const rows = page.locator('[data-permission]')
     await expect(rows).toHaveCount(3)
-    await expect(page.locator('[data-ability="close_ticket"]')).toContainText('Hidden')
-    await expect(page.locator('[data-ability="list_tickets"]')).toContainText('On')
-    // TICKETS stores send_reply as `write` (On: it runs on the switch), so the switch shows On, never Ask each time.
-    await expect(page.locator('[data-ability="send_reply"]')).toHaveAttribute('data-switch', 'write')
-    await expect(page.locator('[data-ability="send_reply"]').getByRole('radio', { name: 'On' })).toBeChecked()
+    await expect(page.locator('[data-permission="close_ticket"]')).toContainText('Hidden')
+    await expect(page.locator('[data-permission="close_ticket"]').locator('[aria-haspopup="menu"]')).toHaveCount(0)
+    await expect(page.locator('[data-permission="list_tickets"]')).toHaveAttribute('data-level', 'allow')
+    // TICKETS stores send_reply as `write` (it runs without a card), so its level is Always allow, never Needs approval.
+    await expect(page.locator('[data-permission="send_reply"]').getByRole('button', { name: 'Permission for Reply to a ticket: Always allow' })).toBeVisible()
     await checkBothThemes(page, 'tool-page-tools-changed-admin')
     await notice.getByRole('button', { name: 'Review the change' }).click()
     await expect(main(page).getByRole('heading', { level: 1, name: `Connect ${name}` })).toBeVisible()
@@ -292,10 +307,14 @@ test.describe('who sees what', () => {
     expect(new URL(page.url()).hash).toBe(`#/tools/${id}`)
     await expect(status(page)).toHaveText('Connected')
     await expect(page.locator('[data-tool-notice], [data-tool-setup]')).toHaveCount(0)
-    await expect(page.locator('[data-ability]').first()).toBeVisible()
+    // Overview first: the connection, with Pause access and Disconnect; then the tools on Permissions.
+    await expect(main(page).getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
     await expect(main(page).getByRole('button', { name: 'Pause access' })).toBeVisible()
     await expect(main(page).getByRole('button', { name: 'Disconnect' })).toBeVisible()
     await checkBothThemes(page, 'tool-page-connected-admin')
+    await permissionsTab(page)
+    await expect(page.locator('[data-permission]').first()).toBeVisible()
+    await checkBothThemes(page, 'tool-page-connected-admin-permissions')
 
     // The list files it under Connected.
     await main(page).getByRole('button', { name: 'Tools' }).first().click()
