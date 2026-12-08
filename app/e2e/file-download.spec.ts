@@ -178,6 +178,27 @@ test('Side panel: a workbook, a PDF, Markdown, JSON and a text file each open in
   expect(outside).toEqual([])
 })
 
+// A PDF the panel can't open says so and points to Download: one locked with a password (e2e/fixtures/locked.pdf, a real
+// RC4-locked page; PDF.js asks for its password), and one whose bytes aren't a PDF at all. Neither asks for a password.
+for (const [what, body, said] of [
+  ['locked with a password', readFileSync(new URL('./fixtures/locked.pdf', import.meta.url)), 'This PDF has a password. Download it to open it.'],
+  ['broken', Buffer.from('%PDF-1.7\nnot really a PDF\n'), "Couldn't load the PDF. Download it instead."],
+] as const) {
+  test(`Side panel: a PDF that is ${what} says so and points to Download`, async ({ page }) => {
+    await page.route('**/library/weekly-summary.pdf', r => r.fulfill({ status: 200, contentType: 'application/pdf', body }))
+    let asked = false
+    page.on('dialog', d => { asked = true; void d.dismiss() })
+    await ask(page, 'Save the numbers in every format')
+    const log = page.getByRole('log', { name: 'Conversation' })
+    await log.getByRole('button', { name: 'Open weekly-summary.pdf' }).click()
+    const pdf = page.getByRole('region', { name: 'File: weekly-summary.pdf' })
+    await expect(pdf.getByRole('status')).toHaveText(said)
+    await expect(pdf.locator('[data-pdf-page]')).toHaveCount(0)
+    await expect(pdf.getByRole('button', { name: 'Download weekly-summary.pdf' })).toBeVisible()
+    expect(asked).toBe(false)
+  })
+}
+
 test('Side panel: a split beside the chat, edge to edge; its edge drags (over the page too) and takes arrow keys, and the width is kept', async ({ page }) => {
   await ask(page, "Make a dashboard of this week's numbers")
   const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
