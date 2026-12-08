@@ -25,14 +25,14 @@ import { endpointWithSettings } from './settings'
 import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 
 /**
- * One list's result, as the check reads it. `refused`: the server turned the credential away (a 401 or a 403): it
- * doesn't work. Any other failure says nothing about the credential (a timeout, a 5xx, a 429, an answer we can't read).
+ * One list's result, as the check reads it. A 401 or a 403 is `credential_rejected`: the credential doesn't work. Any
+ * other failure says nothing about the credential (a timeout, a 5xx, a 429, an answer we can't read).
  * `passthrough`: a hub refusal that isn't one of the reasons (a connection that isn't built, paused or gone) and is
  * answered as it is.
  */
 export type Listing =
   | { ok: true; listed: number }
-  | { ok: false; reason: ConnectReason; refused: boolean }
+  | { ok: false; reason: ConnectReason }
   | { ok: false; passthrough: HubError }
 
 /** The SDK's answer to a list, as a listing. Nothing from the answer but its count. */
@@ -42,28 +42,28 @@ export function listingOfSdk(out: McpListOk | McpFail): Listing {
     case 'unauthorized':
     case 'forbidden':
     case 'insufficient_scope':
-      return { ok: false, reason: 'credential_rejected', refused: true }
+      return { ok: false, reason: 'credential_rejected' }
     // Any other rejection (a 4xx or a JSON-RPC error) says nothing of the credential: a server may refuse a list for its own reasons.
     case 'rejected':
-      return { ok: false, reason: 'server_refused', refused: false }
+      return { ok: false, reason: 'server_refused' }
     case 'rate_limited':
-      return { ok: false, reason: 'rate_limited', refused: false }
+      return { ok: false, reason: 'rate_limited' }
     case 'unavailable':
-      return { ok: false, reason: 'unreachable', refused: false }
+      return { ok: false, reason: 'unreachable' }
     case 'lost':
     case 'over_budget':
-      return { ok: false, reason: 'timed_out', refused: false }
+      return { ok: false, reason: 'timed_out' }
     case 'too_large':
-      return { ok: false, reason: 'answer_too_large', refused: false }
+      return { ok: false, reason: 'answer_too_large' }
     case 'version':
-      return { ok: false, reason: 'version_unsupported', refused: false }
+      return { ok: false, reason: 'version_unsupported' }
     case 'blocked':
-      return { ok: false, reason: 'destination_refused', refused: false }
+      return { ok: false, reason: 'destination_refused' }
     case 'malformed':
     case 'header_mismatch':
     case 'tool_error':
     case 'needs_input':
-      return { ok: false, reason: 'list_unreadable', refused: false }
+      return { ok: false, reason: 'list_unreadable' }
   }
 }
 
@@ -74,21 +74,21 @@ export function listingOfHubError(fault: HubError): Listing {
     case 'needs_key':
     case 'credentials_rejected':
     case 'scope_mismatch':
-      return { ok: false, reason: 'credential_rejected', refused: true }
+      return { ok: false, reason: 'credential_rejected' }
     case 'upstream_unavailable':
-      return { ok: false, reason: 'unreachable', refused: false }
+      return { ok: false, reason: 'unreachable' }
     case 'upstream_rejected':
-      return { ok: false, reason: 'server_refused', refused: false }
+      return { ok: false, reason: 'server_refused' }
     case 'upstream_version_mismatch':
-      return { ok: false, reason: 'version_unsupported', refused: false }
+      return { ok: false, reason: 'version_unsupported' }
     case 'upstream_malformed':
-      return { ok: false, reason: 'list_unreadable', refused: false }
+      return { ok: false, reason: 'list_unreadable' }
     case 'rate_limited':
-      return { ok: false, reason: 'rate_limited', refused: false }
+      return { ok: false, reason: 'rate_limited' }
     case 'result_too_large':
-      return { ok: false, reason: 'answer_too_large', refused: false }
+      return { ok: false, reason: 'answer_too_large' }
     case 'invalid_args':
-      return { ok: false, reason: 'destination_refused', refused: false }
+      return { ok: false, reason: 'destination_refused' }
     default:
       return { ok: false, passthrough: fault }
   }

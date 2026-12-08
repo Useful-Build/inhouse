@@ -210,6 +210,13 @@ describe('route B (failures 2 to 4)', () => {
     }
   })
 
+  it("an error return the hub refuses for its iss carries the listed reason too, never the AS's words", async () => {
+    const p = await anAdmin()
+    const { hub } = fakeHub({ fail: { ok: false, error: { code: 'connect_refused', message: 'connect refused by the provider: issuer_mismatch' } } })
+    const res = await callback(p, hub, `error=access_denied&state=${STATE}&iss=${encodeURIComponent('https://evil.example.net/')}`)
+    expect(res.headers.get('Location')).toBe('/tools/mcp?connect_error=connect_refused&connect_reason=issuer_mismatch')
+  })
+
   // Every accepted-state failure against every hub state, in a plain loop (8 x 4). `internal` is
   // not among them: it doesn't prove the hub took the state, so it writes nothing (next test).
   const accepted: HubErrorCode[] = ['scope_mismatch', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'client_fault', 'upstream_unavailable', 'rate_limited', 'not_configured']
