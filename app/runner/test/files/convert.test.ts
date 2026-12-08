@@ -1,20 +1,24 @@
 // A saved deck's PDF preview (src/files/convert.ts). Ways it can fail, written first:
-//  1. the pre-flight passes a deck LibreOffice shouldn't read: an embedded object, ActiveX, macros, a link out of the
-//     package (an image or a file: hyperlink, an entity-spelled TargetMode), a DOCTYPE, encryption, zip64, odd compression,
-//     a size that lies;
+//  1. the pre-flight passes a deck LibreOffice shouldn't read: an embedded object (in its folder, or anywhere through its
+//     relationship type), ActiveX, macros, a link out of the package (an image or a file: hyperlink, an entity-spelled
+//     TargetMode, a `>` inside an earlier value hiding it), a relationships part in another encoding or shape, a part name
+//     spelled another way (a leading `/`, `./`, a backslash), encryption, zip64, odd compression, a size that lies;
 //  2. it refuses a plain python-pptx deck (its printer settings are a `.bin`; web and mail hyperlinks are fine);
 //  3. it throws on bytes that aren't a zip, or on a zip cut short, instead of refusing;
-//  4. the conversion runs without the sandbox's flags or the memory cap, or on bytes other than the ones saved;
+//  4. the conversion runs without the sandbox's flags, the memory and file-size caps or the sized tmpfs, sees more of the
+//     filesystem than its libraries, fonts and the deck's folder, or runs on bytes other than the ones saved; a PDF past
+//     the cap is read whole;
 //  5. a failed or refused conversion still yields a preview, or leaves the private copy behind;
 //  6. more than `PREVIEWS_PER_RUN` decks are converted in one run.
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { mkdtemp, open, rm } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
-import { BWRAP, CONVERT_MEMORY_BYTES, PREVIEWS_PER_RUN, PRLIMIT, SOFFICE, UNZIPPED_MAX_BYTES, createPreview, outsideLinks, pdfPages, preflight } from '../../src/files/convert.ts'
+import { BWRAP, CONVERT_MEMORY_BYTES, CONVERT_SCRATCH_BYTES, PREVIEWS_PER_RUN, PRLIMIT, SOFFICE, UNZIPPED_MAX_BYTES, createPreview, pdfPages, preflight, relationshipsRefusal } from '../../src/files/convert.ts'
+import type { ConvertExit } from '../../src/files/convert.ts'
 import { RELS, deck, rels, zip } from './support/zip.ts'
 
 const check = (bytes: Uint8Array) => preflight(bytes.length, async (offset, length) => {
@@ -43,16 +47,68 @@ describe('the pre-flight', () => {
     ['an image linked from outside', `Id="r" Type="${RELS}/image" Target="https://example.com/a.png" TargetMode="External"`],
     ['a hyperlink to a local file', `Id="r" Type="${RELS}/hyperlink" Target="file:///etc/passwd" TargetMode="External"`],
     ['a hyperlink to a share', `Id="r" Type="${RELS}/hyperlink" Target="\\\\host\\share" TargetMode="External"`],
-    ['a hyperlink with a scheme spelled as a reference', `Id="r" Type="${RELS}/hyperlink" Target="&#104;ttp://x" TargetMode="External"`],
+    ['a hyperlink to a local file with its scheme spelled as a reference', `Id="r" Type="${RELS}/hyperlink" Target="&#102;ile:///etc/passwd" TargetMode="External"`],
     ['a TargetMode spelled as a reference', `Id="r" Type="${RELS}/image" Target="https://x/a.png" TargetMode="&#69;xternal"`],
-    ['an OLE link', `Id="r" Type="${RELS}/oleObject" Target="file:///c:/a.xls" TargetMode="External"`],
+    // Both reviewers' input (#1113 round 1): a `>` inside the value ended the old tag match before TargetMode.
+    ['an outside image whose TargetMode follows a `>` in its Target (Sonnet)', `Id="r1" Type="${RELS}/image" Target="file:///home/s01/x.png#>" TargetMode="External"`],
+    ['the same, reaching for the runner (Opus)', `Id="r1" Type="${RELS}/image" Target="file:///opt/runner/x.png#>" TargetMode="External"`],
+    ['an internal target with a scheme', `Id="r" Type="${RELS}/image" Target="file:///etc/passwd"`],
+    ['an internal target to a share', `Id="r" Type="${RELS}/image" Target="\\\\host\\share\\a.png"`],
+    ['a TargetMode that is neither', `Id="r" Type="${RELS}/image" Target="../media/image1.png" TargetMode="Elsewhere"`],
   ])('refuses %s', async (_, attrs) => {
     expect(await check(deck([slideRels(attrs)]))).toBe('external link')
   })
 
-  it('refuses a DOCTYPE or an entity in a relationships part', async () => {
-    const doctype = `<?xml version="1.0"?><!DOCTYPE r [<!ENTITY e "External">]><Relationships><Relationship Id="r" Target="x" TargetMode="&e;"/></Relationships>`
-    expect(await check(deck([{ name: 'ppt/slides/_rels/slide2.xml.rels', data: doctype }]))).toBe('doctype')
+  it.each([
+    ['an OLE object stored outside ppt/embeddings (Opus)', `Id="r" Type="${RELS}/oleObject" Target="../media/obj1.bin"`],
+    ['an OLE object at an odd internal path (Sonnet)', `Id="r" Type="${RELS}/oleObject" Target="../o.bin"`],
+    ['an OLE link out of the package', `Id="r" Type="${RELS}/oleObject" Target="file:///c:/a.xls" TargetMode="External"`],
+    ['a package (an embedded workbook) anywhere', `Id="r" Type="${RELS}/package" Target="../media/book.xlsx"`],
+    ['an ActiveX control', `Id="r" Type="${RELS}/control" Target="../media/c.xml"`],
+    ['an ActiveX binary, in another namespace and case', `Id="r" Type="http://schemas.microsoft.com/office/2006/relationships/ACTIVEXCONTROLBINARY" Target="../media/c.bin"`],
+    ['a macro project by type', `Id="r" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="../media/v.bin"`],
+    ['an attached template', `Id="r" Type="${RELS}/attachedTemplate" Target="../media/t.potx"`],
+    ['a frame', `Id="r" Type="${RELS}/frame" Target="../media/f.html"`],
+  ])('refuses %s by its relationship type, wherever the part sits', async (_, attrs) => {
+    expect(await check(deck([slideRels(attrs)]))).toBe('embedded object')
+  })
+
+  it.each([
+    ['a leading slash', '/ppt/embeddings/oleObject1.bin'],
+    ['a leading ./', './ppt/embeddings/oleObject1.bin'],
+    ['a backslash', 'ppt\\embeddings\\oleObject1.bin'],
+    ['a double slash', 'ppt//embeddings/oleObject1.bin'],
+    ['a .. segment', 'ppt/media/../embeddings/oleObject1.bin'],
+    ['a percent escape', 'ppt/%65mbeddings/oleObject1.bin'],
+    ['a name that is not printable ASCII', 'ppt/embeddings/\u00e9.bin'],
+    ['a folder entry', 'ppt/media/'],
+  ])('refuses a part name spelled another way: %s', async (_, name) => {
+    expect(await check(deck([{ name, data: 'x' }]))).toBe('part name')
+  })
+
+  it('refuses a relationships part in another encoding: UTF-16 with or without its mark, declared UTF-16, or bytes that are not UTF-8', async () => {
+    const part = rels(`Id="r1" Type="${RELS}/image" Target="file:///x.png" TargetMode="External"`).replace(`encoding='UTF-8' `, '')
+    const utf16 = (s: string, bom: boolean) => new Uint8Array(Buffer.concat([bom ? Buffer.from([0xff, 0xfe]) : Buffer.alloc(0), Buffer.from(s, 'utf16le')]))
+    const at = 'ppt/slides/_rels/slide2.xml.rels'
+    expect(await check(deck([{ name: at, data: utf16(part, true) }]))).toBe('relationships unreadable')
+    expect(await check(deck([{ name: at, data: utf16(part, false) }]))).toBe('relationships encoding')
+    expect(await check(deck([{ name: at, data: part.replace(`version='1.0'`, `version='1.0' encoding='UTF-16'`) }]))).toBe('relationships encoding')
+    expect(await check(deck([{ name: at, data: new Uint8Array([...new TextEncoder().encode('<Relationships>'), 0xc3, 0x28, ...new TextEncoder().encode('</Relationships>')]) }]))).toBe('relationships unreadable')
+  })
+
+  it.each([
+    ['a DOCTYPE with an entity', `<?xml version="1.0"?><!DOCTYPE r [<!ENTITY e "External">]><Relationships><Relationship Id="r" Target="x" TargetMode="&e;"/></Relationships>`],
+    ['an entity XML does not define', `<Relationships><Relationship Id="r" Target="x" TargetMode="&e;"/></Relationships>`],
+    ['a comment', `<Relationships><!-- x --><Relationship Id="r" Target="x"/></Relationships>`],
+    ['another element', `<Relationships><Other Id="r" Target="file:///x" TargetMode="External"/></Relationships>`],
+    ['text between relationships', `<Relationships>x<Relationship Id="r" Target="x"/></Relationships>`],
+    ['an unquoted value', `<Relationships><Relationship Id="r" Target="x" TargetMode=External/></Relationships>`],
+    ['an attribute given twice', `<Relationships><Relationship Id="r" Target="x" TargetMode="Internal" TargetMode="External"/></Relationships>`],
+    ['a tag that never closes', `<Relationships><Relationship Id="r" Target="x"`],
+    ['no Relationships element', `<Relationship Id="r" Target="x"/>`],
+    ['anything after the end', `<Relationships/><Relationship Id="r" Target="file:///x" TargetMode="External"/>`],
+  ])('refuses a relationships part of another shape: %s', async (_, xml) => {
+    expect(await check(deck([{ name: 'ppt/slides/_rels/slide2.xml.rels', data: xml }]))).toBe('relationships shape')
   })
 
   it('refuses encryption, other compression, zip64 and an unzipped size past the cap', async () => {
@@ -88,12 +144,24 @@ describe('the pre-flight', () => {
   })
 })
 
-describe('outsideLinks', () => {
-  it('allows web and mail hyperlinks and internal targets, in either quote', () => {
-    expect(outsideLinks(rels(`Id='a' Type='${RELS}/hyperlink' Target='HTTPS://x' TargetMode='External'`, `Id="b" Target="../a.xml" TargetMode="Internal"`, `Id="c" Target="x"`))).toBeNull()
+describe('relationshipsRefusal', () => {
+  it('allows web and mail hyperlinks and internal targets, in either quote, with references and a `>` in a value', () => {
+    expect(relationshipsRefusal(rels(`Id='a' Type='${RELS}/hyperlink' Target='HTTPS://x?a=1&amp;b=&#62;' TargetMode='External'`, `Id="b" Target="../a.xml" TargetMode="Internal"`, `Id="c" Target="x>y"`))).toBeNull()
+    expect(relationshipsRefusal(`<Relationships xmlns="x"></Relationships>`)).toBeNull()
+    expect(relationshipsRefusal(`\ufeff<?xml version="1.0" encoding="utf-8"?>\n<Relationships>\n  <Relationship Id="a" Target="x" ></Relationship>\n</Relationships>\n`)).toBeNull()
   })
   it('reads a prefixed Relationship element too', () => {
-    expect(outsideLinks(`<r:Relationships><r:Relationship Id="a" Type="${RELS}/image" Target="https://x" TargetMode="External"/></r:Relationships>`)).toBe('external link')
+    expect(relationshipsRefusal(`<r:Relationships><r:Relationship Id="a" Type="${RELS}/image" Target="https://x" TargetMode="External"/></r:Relationships>`)).toBe('external link')
+  })
+  // Whatever a value holds (a `>`, quotes of the other kind, references), an outside image is never let through.
+  it.prop([fc.string({ maxLength: 40 }).filter((v) => !/["<&]/.test(v)), fc.boolean()])('refuses an outside image whatever its Target holds', (target, first) => {
+    const mode = 'TargetMode="External"'
+    const attrs = first ? `${mode} Type="${RELS}/image" Target="${target}"` : `Type="${RELS}/image" Target="${target}" ${mode}`
+    expect(relationshipsRefusal(rels(`Id="r" ${attrs}`))).not.toBeNull()
+  })
+  it.prop([fc.string({ maxLength: 300 })])('never throws on any text', (xml) => {
+    const why = relationshipsRefusal(xml)
+    expect(why === null || typeof why === 'string').toBe(true)
   })
 })
 
@@ -124,18 +192,14 @@ describe('createPreview', () => {
     await rm(work, { recursive: true, force: true })
   })
 
-  /** A fake bubblewrap: records its arguments and writes `out` as LibreOffice would (into `--outdir`), or nothing. */
-  function fake(out: Uint8Array | null, code = 0) {
-    const calls: { args: string[]; deck: Uint8Array }[] = []
-    const spawnConvert = async (args: string[]) => {
-      const dir = args[args.indexOf('--outdir') + 1]!
-      const { readFileSync } = await import('node:fs')
-      calls.push({ args, deck: new Uint8Array(readFileSync(args.at(-1)!)) })
-      if (out !== null) {
-        mkdirSync(dir, { recursive: true })
-        writeFileSync(join(dir, 'deck.pdf'), out)
-      }
-      return { code, signal: null }
+  /** A fake bubblewrap: records its arguments and the deck in the folder bound at `/in`, and answers `exit`. */
+  function fake(out: Uint8Array | null, code = 0, over = false) {
+    const calls: { args: string[]; maxBytes: number; dir: string; deck: Uint8Array }[] = []
+    const spawnConvert = async (args: string[], maxBytes: number): Promise<ConvertExit> => {
+      const at = args.findIndex((a, i) => a === '--ro-bind' && args[i + 2] === '/in')
+      const dir = args[at + 1]!
+      calls.push({ args, maxBytes, dir, deck: new Uint8Array(readFileSync(join(dir, 'deck.pptx'))) })
+      return over ? { code: null, signal: 'SIGKILL', out: null, over } : { code, signal: null, out }
     }
     return { calls, spawnConvert }
   }
@@ -156,20 +220,44 @@ describe('createPreview', () => {
     return { results, logs }
   }
 
-  it('converts the saved bytes in a private copy, under bubblewrap with no network and the memory cap, and cleans up', async () => {
+  it('converts the saved bytes in a private copy, under bubblewrap with no network, no capabilities and the caps, and cleans up', async () => {
     const f = fake(PDF)
-    const { results } = await make(f)
+    const { results } = await make(f, { max: 5_000_000 })
     expect(results).toEqual([{ kind: 'pdf', pdf: PDF, pages: 3 }])
     expect(f.calls).toHaveLength(1)
-    const { args, deck: converted } = f.calls[0]!
+    const { args, deck: converted, dir, maxBytes } = f.calls[0]!
     expect(converted).toEqual(bytes)
-    expect(args.slice(0, 5)).toEqual(['--unshare-net', '--unshare-pid', '--unshare-ipc', '--die-with-parent', '--new-session'])
-    expect(args.slice(args.indexOf('--') + 1, args.indexOf('--') + 4)).toEqual([PRLIMIT, `--as=${CONVERT_MEMORY_BYTES}`, '--'])
-    expect(args).toContain(SOFFICE)
-    expect(args).toContain('--headless')
-    expect(args.at(-1)!.startsWith(tmp())).toBe(true)
+    // The copy is in the folder it was given (the session's HOME, which Bash can't write), and read no further than the cap.
+    expect(dir.startsWith(join(tmp(), '.deck-preview-'))).toBe(true)
+    expect(maxBytes).toBe(5_000_000)
+    expect(args.slice(0, 7)).toEqual(['--unshare-net', '--unshare-pid', '--unshare-ipc', '--die-with-parent', '--new-session', '--cap-drop', 'ALL'])
+    const end = args.indexOf('--')
+    expect(args.slice(end + 1, end + 5)).toEqual(['/bin/sh', '-c', '"$@" >/dev/null 2>&1 || exit 1; exec cat /tmp/out/deck.pdf', 'sh'])
+    expect(args.slice(end + 5, end + 9)).toEqual([PRLIMIT, `--as=${CONVERT_MEMORY_BYTES}`, '--fsize=5000000', '--'])
+    expect(args.slice(end + 9, end + 11)).toEqual([SOFFICE, '--headless'])
+    expect(args.slice(-3)).toEqual(['--outdir', '/tmp/out', '/in/deck.pptx'])
     expect(BWRAP).toBe('/usr/bin/bwrap')
     expect(readdirSync(tmp())).toEqual([])
+  })
+
+  it("mounts only the system's libraries, fonts and LibreOffice, and the deck's folder read only; /tmp is a sized tmpfs", async () => {
+    const f = fake(PDF)
+    await make(f, { max: 5_000_000 })
+    const { args, dir } = f.calls[0]!
+    const sandbox = args.slice(0, args.indexOf('--'))
+    // Every mount, as [flag, source, destination] (or [flag, destination]); nothing binds `/` or any folder Bash's sandbox hides.
+    const mounts: string[][] = []
+    for (let i = 0; i < sandbox.length; i++) {
+      const a = sandbox[i]!
+      if (['--bind', '--bind-try', '--ro-bind', '--ro-bind-try', '--dev-bind', '--dev-bind-try'].includes(a)) mounts.push(sandbox.slice(i, (i += 2) + 1))
+      else if (['--dev', '--proc', '--tmpfs'].includes(a)) mounts.push(sandbox.slice(i, (i += 1) + 1))
+    }
+    expect(mounts).toEqual([
+      ...['/usr', '/bin', '/sbin', '/lib', '/lib64', '/etc/fonts', '/etc/ld.so.cache', '/var/cache/fontconfig', '/opt/libreoffice26.8'].map((p) => ['--ro-bind-try', p, p]),
+      ['--ro-bind', dir, '/in'], ['--dev', '/dev'], ['--proc', '/proc'], ['--tmpfs', '/tmp'],
+    ])
+    expect(sandbox[sandbox.indexOf('--tmpfs') - 2]).toBe('--size')
+    expect(sandbox[sandbox.indexOf('--tmpfs') - 1]).toBe(String(5_000_000 + CONVERT_SCRATCH_BYTES))
   })
 
   it('never converts a deck whose bytes changed since the save, or one the pre-flight refuses', async () => {
@@ -190,13 +278,23 @@ describe('createPreview', () => {
     expect(readdirSync(tmp())).toEqual([])
   })
 
-  it('has no preview when the conversion fails, writes nothing, writes no PDF, or one too big', async () => {
+  it('has no preview when the conversion fails, writes nothing, writes no PDF, or one past the cap', async () => {
     expect((await make(fake(PDF, 1))).results).toEqual([{ kind: 'none', reason: 'convert' }])
     expect((await make(fake(null))).results).toEqual([{ kind: 'none', reason: 'convert' }])
     expect((await make(fake(new TextEncoder().encode('not a pdf <</Type/Pages/Count 2>>')))).results).toEqual([{ kind: 'none', reason: 'not a pdf' }])
     expect((await make(fake(new TextEncoder().encode('%PDF-1.7 no pages')))).results).toEqual([{ kind: 'none', reason: 'not a pdf' }])
-    expect((await make(fake(PDF), { max: PDF.length - 1 })).results).toEqual([{ kind: 'none', reason: 'too big' }])
+    expect((await make(fake(new Uint8Array(0)))).results).toEqual([{ kind: 'none', reason: 'convert' }])
+    // Past the cap the pipe is cut and nothing is read whole.
+    expect((await make(fake(null, 0, true))).results).toEqual([{ kind: 'none', reason: 'too big' }])
     expect(readdirSync(tmp())).toEqual([])
+  })
+
+  it("the session makes its copies in its HOME, which the agent's Bash only reads (src/session/main.ts, guards/options.ts)", () => {
+    const main = readFileSync(new URL('../../src/session/main.ts', import.meta.url), 'utf8')
+    expect(main).toMatch(/const home = process\.env\.HOME\n/)
+    expect(main).toMatch(/createPreview\(\{ log: .*, tmp: home \}\)/)
+    const options = readFileSync(new URL('../../src/guards/options.ts', import.meta.url), 'utf8')
+    expect(options).toMatch(/allowRead: \[cwd, home, own\.tmp\],\n\s*allowWrite: \[own\.tmp\],/)
   })
 
   it(`converts at most ${PREVIEWS_PER_RUN} decks in a run`, async () => {

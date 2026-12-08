@@ -2,17 +2,22 @@
 // Dockerfile; Impress only, no Writer, no Java) so the chat can show the slides in its side panel.
 //
 // The deck is the agent's, so it's untrusted input to a big C++ parser. What stands between them:
-// - a pre-flight of the zip (`preflight`): no embedded objects, ActiveX or macros, no link out of the package but a
-//   web or mail hyperlink, no zip64, encryption or odd compression, and a cap on what it unzips to;
-// - a private copy (0700 temp folder, checked against the saved hash), converted under bubblewrap with no network, its
-//   own pid and IPC namespaces and a fresh profile, under an address-space cap and a time limit, as the session's own user
-//   (so nothing it can reach is more than the agent's own Bash reaches);
+// - a pre-flight of the zip (`preflight`) that fails closed: plain part names only; every relationships part strict UTF-8
+//   in the one shape python-pptx writes, or refused; no embedded object, OLE package, ActiveX, macros or frame by
+//   relationship type or by folder; no link out of the package but a web or mail hyperlink; no zip64, encryption or odd
+//   compression, and a cap on what it unzips to;
+// - a private copy in the session's HOME (`main.ts`), which the agent's Bash can only read, so nothing can swap the deck
+//   between the hash check and the conversion; it's checked against the saved hash;
+// - bubblewrap (`convertArgs`): no network, its own pid and IPC namespaces, every capability dropped, and a root that
+//   holds only the system's programs and libraries, LibreOffice, the font config and the deck's folder (read only). None
+//   of what Bash's sandbox hides is there (the work tree, the users root, /home, /root, /opt/runner), nor the deck's own
+//   session folder. soffice writes only to a sized tmpfs, under an address-space cap, a file-size cap and a time limit,
+//   and the PDF comes back over a pipe, read no further than the cap;
 // - macros off and locked in LibreOffice's own config (runner/libreoffice/inhouse.xcd).
 // A deck that fails any of it has no preview ("Download it to open in PowerPoint"); it's still saved as it is.
 import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { mkdtemp, open, readFile, rm, stat } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdtemp, open, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import type { FileHandle } from 'node:fs/promises'
@@ -34,6 +39,8 @@ export const UNZIPPED_MAX_BYTES = 256 * 1024 * 1024
 export const ZIP_ENTRIES_MAX = 10_000
 /** One relationships part, unzipped: python-pptx writes a few KB. */
 const RELS_MAX_BYTES = 1024 * 1024
+/** The sandbox's `/tmp` beyond the PDF itself: LibreOffice's fresh profile (a few MB) and its scratch files. */
+export const CONVERT_SCRATCH_BYTES = 64 * 1024 * 1024
 
 /** LibreOffice's PDF export: pictures at 150 dpi and JPEG quality 80, no hidden slides, no notes pages. */
 const PDF_FILTER = 'pdf:impress_pdf_Export:' + JSON.stringify({
@@ -85,6 +92,7 @@ export async function preflight(size: number, read: (offset: number, length: num
     if (at + 46 + nameLength > cd.length) return 'bad central directory'
     const name = cd.subarray(at + 46, at + 46 + nameLength).toString('latin1')
     at += 46 + nameLength + extraLength + commentLength
+    if (!plainName(name)) return 'part name'
     if (compressed === 0xffffffff || length === 0xffffffff || local === 0xffffffff) return 'zip64'
     if (flags & 0x1) return 'encrypted'
     if (method !== 0 && method !== 8) return 'compression'
@@ -107,32 +115,116 @@ export async function preflight(size: number, read: (offset: number, length: num
     try {
       const body = r.method === 0 ? Buffer.from(raw) : inflateRawSync(raw, { maxOutputLength: RELS_MAX_BYTES })
       if (body.length !== r.length) return 'relationships size'
-      xml = body.toString('utf8')
+      xml = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(body)
     } catch {
       return 'relationships unreadable'
     }
-    const why = outsideLinks(xml)
+    const why = relationshipsRefusal(xml)
     if (why !== null) return why
   }
   return null
 }
 
+/**
+ * A part name as python-pptx writes it: printable ASCII, no backslash or percent escape, and no empty, `.` or `..`
+ * segment (so no leading `/` or `./`, and no `//`). Anything else could name the same part as a checked one another way.
+ */
+function plainName(name: string): boolean {
+  if (!/^[\x21-\x7e]+$/.test(name) || /[\\%]/.test(name)) return false
+  return name.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..')
+}
+
 const HYPERLINK = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink'
+/**
+ * Relationship types (the last segment of `Type`, any namespace, any case) that load a part LibreOffice would hand to
+ * another parser or fetch: embedded and linked objects, ActiveX, macros, frames and templates. Refused wherever the part sits.
+ */
+const REFUSED_TYPES = new Set(['oleobject', 'package', 'control', 'activexcontrol', 'activexcontrolbinary', 'vbaproject', 'vbaprojectsignature', 'attachedtemplate', 'frame', 'subdocument', 'externallinkpath'])
+
+// The relationships part's grammar, read with sticky regexes from start to end: anything they don't match is refused.
+const NAME = String.raw`[A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?`
+/** An attribute: a quoted value holds no `<` (XML forbids it) and may hold `>`; references are decoded below. */
+const ATTR = String.raw`\s+(${NAME})\s*=\s*(?:"([^"<]*)"|'([^'<]*)')`
+const XML_DECL = new RegExp(String.raw`<\?xml((?:${ATTR})*)\s*\?>`, 'y')
+const OPEN = new RegExp(String.raw`<(?:[A-Za-z_][\w.-]*:)?Relationships((?:${ATTR})*)\s*(/?)>`, 'y')
+const REL = new RegExp(String.raw`<(?:[A-Za-z_][\w.-]*:)?Relationship((?:${ATTR})*)\s*(?:/>|>\s*</(?:[A-Za-z_][\w.-]*:)?Relationship\s*>)`, 'y')
+const CLOSE = /<\/(?:[A-Za-z_][\w.-]*:)?Relationships\s*>/y
+const SPACE = /\s*/y
+
+/** The attributes of a matched tag, references decoded; null for a name given twice or a reference XML wouldn't take. */
+function attributes(text: string): Map<string, string> | null {
+  const out = new Map<string, string>()
+  for (const a of text.matchAll(new RegExp(ATTR, 'g'))) {
+    const value = decodeRefs(a[2] ?? a[3] ?? '')
+    if (value === null || out.has(a[1]!)) return null
+    out.set(a[1]!, value)
+  }
+  return out
+}
+
+/** XML's five named references and character references, decoded; null for any other `&`. */
+function decodeRefs(v: string): string | null {
+  let bad = false
+  const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+  const out = v.replace(/&([^;]*);?/g, (all, ref: string) => {
+    if (!all.endsWith(';')) { bad = true; return '' }
+    if (ref in named) return named[ref]!
+    const code = /^#x([0-9a-f]{1,6})$/i.exec(ref)?.[1] ?? null
+    const n = code !== null ? Number.parseInt(code, 16) : /^#(\d{1,7})$/.exec(ref) ? Number(ref.slice(1)) : NaN
+    if (!Number.isInteger(n) || n > 0x10ffff) { bad = true; return '' }
+    return String.fromCodePoint(n)
+  })
+  return bad ? null : out
+}
 
 /**
- * Why a relationships part points out of the package, or null: a `TargetMode` other than `Internal` is allowed only on a
- * hyperlink to http(s) or mailto (written as such, no character references). No DOCTYPE or entities at all.
+ * Why a relationships part is refused, or null. It must be the one shape python-pptx writes: an optional UTF-8 XML
+ * declaration, then `<Relationships>` holding only `<Relationship>` elements and white space (no comment, DOCTYPE,
+ * processing instruction, text or other element). Each relationship: no refused type (`REFUSED_TYPES`); a target inside
+ * the package (no scheme, backslash or `//`) unless it's `TargetMode="External"` on a hyperlink to http(s) or mailto.
  */
-export function outsideLinks(xml: string): string | null {
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) return 'doctype'
-  for (const m of xml.matchAll(/<(?:[\w.-]+:)?Relationship\b([^>]*)>/g)) {
-    const attrs = new Map<string, string>()
-    for (const a of (m[1] ?? '').matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) attrs.set(a[1] ?? '', a[2] ?? a[3] ?? '')
-    const mode = attrs.get('TargetMode')
-    if (mode === undefined || mode === 'Internal') continue
-    if (attrs.get('Type') !== HYPERLINK || !/^(https?:\/\/|mailto:)/i.test(attrs.get('Target') ?? '')) return 'external link'
+export function relationshipsRefusal(xml: string): string | null {
+  // Strict UTF-8 was decoded by the caller; a NUL or another control character means some other encoding (UTF-16).
+  if (/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/.test(xml)) return 'relationships encoding'
+  let at = xml.startsWith('\ufeff') ? 1 : 0
+  const take = (re: RegExp): RegExpExecArray | null => {
+    re.lastIndex = at
+    const m = re.exec(xml)
+    if (m) at = re.lastIndex
+    return m
   }
-  return null
+  const decl = take(XML_DECL)
+  if (decl) {
+    const enc = attributes(decl[1] ?? '')?.get('encoding')
+    if (enc !== undefined && !/^utf-?8$/i.test(enc)) return 'relationships encoding'
+  }
+  take(SPACE)
+  const open = take(OPEN)
+  if (!open || attributes(open[1] ?? '') === null) return 'relationships shape'
+  if (open[open.length - 1] !== '/') {
+    for (;;) {
+      take(SPACE)
+      const rel = take(REL)
+      if (!rel) break
+      const attrs = attributes(rel[1] ?? '')
+      if (attrs === null) return 'relationships shape'
+      const why = relationshipRefusal(attrs)
+      if (why !== null) return why
+    }
+    if (!take(CLOSE)) return 'relationships shape'
+  }
+  take(SPACE)
+  return at === xml.length ? null : 'relationships shape'
+}
+
+function relationshipRefusal(attrs: Map<string, string>): string | null {
+  const type = attrs.get('Type') ?? ''
+  const target = attrs.get('Target') ?? ''
+  const mode = attrs.get('TargetMode') ?? 'Internal'
+  if (REFUSED_TYPES.has(type.slice(type.lastIndexOf('/') + 1).toLowerCase())) return 'embedded object'
+  if (mode === 'External') return type === HYPERLINK && /^(https?:\/\/|mailto:)/i.test(target) ? null : 'external link'
+  if (mode !== 'Internal') return 'external link'
+  return /[:\\]|\/\//.test(target) ? 'external link' : null
 }
 
 /** The pages of a PDF LibreOffice wrote: the largest `/Count` of a `/Type /Pages` node, else its `/Type /Page` objects. */
@@ -147,17 +239,34 @@ export function pdfPages(pdf: Uint8Array): number {
   return most
 }
 
-/** The bubblewrap and soffice command line that converts `deck` (in `dir`) into `dir/out`. */
-export function convertArgs(dir: string, deck: string): string[] {
+/** Read only into the sandbox, where the image has them: the programs and libraries soffice and the shell load, and fonts. */
+const SYSTEM_BINDS = ['/usr', '/bin', '/sbin', '/lib', '/lib64', '/etc/fonts', '/etc/ld.so.cache', '/var/cache/fontconfig', '/opt/libreoffice26.8']
+/** Where the deck's folder is in the sandbox. */
+const IN = '/in'
+
+/**
+ * The bubblewrap command line that converts `dir/deck.pptx` and writes the PDF, at most `maxBytes`, to its stdout. The
+ * root is a fresh tmpfs holding only `SYSTEM_BINDS` and the deck's folder, read only (`--ro-bind-try`: a path the image
+ * doesn't have, such as a merged `/lib64`, is skipped). soffice runs under `prlimit` (address space and file size) and
+ * writes to `/tmp`, a tmpfs sized for the PDF plus `CONVERT_SCRATCH_BYTES`; its own output goes nowhere, and only the
+ * PDF reaches the pipe.
+ */
+export function convertArgs(dir: string, maxBytes: number): string[] {
   return [
-    '--unshare-net', '--unshare-pid', '--unshare-ipc', '--die-with-parent', '--new-session',
-    '--ro-bind', '/', '/', '--tmpfs', '/tmp', '--bind', dir, dir, '--dev', '/dev', '--proc', '/proc',
-    '--setenv', 'HOME', '/tmp',
-    '--', PRLIMIT, `--as=${CONVERT_MEMORY_BYTES}`, '--',
+    '--unshare-net', '--unshare-pid', '--unshare-ipc', '--die-with-parent', '--new-session', '--cap-drop', 'ALL',
+    ...SYSTEM_BINDS.flatMap((p) => ['--ro-bind-try', p, p]),
+    '--ro-bind', dir, IN, '--dev', '/dev', '--proc', '/proc',
+    '--size', String(maxBytes + CONVERT_SCRATCH_BYTES), '--tmpfs', '/tmp', '--chdir', '/tmp',
+    '--setenv', 'HOME', '/tmp', '--setenv', 'PATH', '/usr/bin:/bin',
+    '--', '/bin/sh', '-c', '"$@" >/dev/null 2>&1 || exit 1; exec cat /tmp/out/deck.pdf', 'sh',
+    PRLIMIT, `--as=${CONVERT_MEMORY_BYTES}`, `--fsize=${maxBytes}`, '--',
     SOFFICE, '--headless', '--norestore', '--nologo', '--nodefault', '--nolockcheck',
-    '-env:UserInstallation=file:///tmp/profile', '--convert-to', PDF_FILTER, '--outdir', join(dir, 'out'), deck,
+    '-env:UserInstallation=file:///tmp/profile', '--convert-to', PDF_FILTER, '--outdir', '/tmp/out', `${IN}/deck.pptx`,
   ]
 }
+
+/** What a conversion gave: its exit, and its stdout (null when it went past the cap, or never started). */
+export type ConvertExit = { code: number | null; signal: NodeJS.Signals | null; out: Uint8Array | null; over?: boolean }
 
 /**
  * The session's preview maker: at most `PREVIEWS_PER_RUN` decks per run (one call per run), each converted as the
@@ -165,8 +274,9 @@ export function convertArgs(dir: string, deck: string): string[] {
  */
 export function createPreview(deps: {
   log: (entry: Record<string, unknown>) => void
-  spawnConvert?: (args: string[], signal?: AbortSignal) => Promise<{ code: number | null; signal: NodeJS.Signals | null }>
-  tmp?: string
+  spawnConvert?: (args: string[], maxBytes: number, signal?: AbortSignal) => Promise<ConvertExit>
+  /** Where the private copy goes: the session's HOME, which the agent's Bash can't write (never the shared or Bash's temp). */
+  tmp: string
 }): Preview {
   const run = deps.spawnConvert ?? spawnConvert
   let made = 0
@@ -174,7 +284,7 @@ export function createPreview(deps: {
     if (made >= PREVIEWS_PER_RUN) return { kind: 'none', reason: 'previews per run' }
     made++
     const started = Date.now()
-    const dir = await mkdtemp(join(deps.tmp ?? tmpdir(), 'deck-'))
+    const dir = await mkdtemp(join(deps.tmp, '.deck-preview-'))
     try {
       // A private copy of the bytes that were saved: a deck that changed since doesn't match the hash and has no preview.
       const deck = join(dir, 'deck.pptx')
@@ -215,16 +325,14 @@ export function createPreview(deps: {
         deps.log({ type: 'deck_preview_refused', reason: refused })
         return { kind: 'none', reason: refused }
       }
-      const exit = await run(convertArgs(dir, deck), signal)
+      const exit = await run(convertArgs(dir, maxBytes), maxBytes, signal)
       if (signal?.aborted) return { kind: 'none', reason: 'cut' }
-      const out = join(dir, 'out', 'deck.pdf')
-      const st = await stat(out).catch(() => null)
-      if (exit.code !== 0 || st === null) {
+      if (exit.over) return { kind: 'none', reason: 'too big' }
+      if (exit.code !== 0 || exit.out === null || exit.out.length === 0) {
         deps.log({ type: 'deck_preview_failed', code: exit.code, signal: exit.signal, ms: Date.now() - started })
         return { kind: 'none', reason: 'convert' }
       }
-      if (st.size > maxBytes) return { kind: 'none', reason: 'too big' }
-      const pdf = new Uint8Array(await readFile(out))
+      const pdf = exit.out
       const pages = pdfPages(pdf)
       if (pages < 1 || pages > PREVIEW_PAGES_MAX || Buffer.from(pdf.subarray(0, 5)).toString('latin1') !== '%PDF-') return { kind: 'none', reason: 'not a pdf' }
       deps.log({ type: 'deck_preview_made', ms: Date.now() - started, bytes: pdf.length, pages })
@@ -238,11 +346,30 @@ export function createPreview(deps: {
   }
 }
 
-/** Runs bubblewrap with no stdin and its output dropped, killed (with soffice, `--die-with-parent`) past the timeout or on `signal`. */
-function spawnConvert(args: string[], signal?: AbortSignal): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
+/**
+ * Runs bubblewrap with no stdin and no stderr, reading its stdout (the PDF) no further than `maxBytes`: past it, or past
+ * the timeout or on `signal`, it's killed (soffice with it, `--die-with-parent`).
+ */
+function spawnConvert(args: string[], maxBytes: number, signal?: AbortSignal): Promise<ConvertExit> {
   return new Promise((resolve) => {
-    const child = spawn(BWRAP, args, { stdio: 'ignore', timeout: CONVERT_TIMEOUT_MS, killSignal: 'SIGKILL', env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }, ...(signal ? { signal } : {}) })
-    child.on('error', () => resolve({ code: null, signal: null })) // an abort or a missing binary (a later `close` changes nothing)
-    child.on('close', (code, sig) => resolve({ code, signal: sig }))
+    let ended = false
+    const end = (r: ConvertExit) => { if (!ended) { ended = true; resolve(r) } }
+    const child = spawn(BWRAP, args, { stdio: ['ignore', 'pipe', 'ignore'], timeout: CONVERT_TIMEOUT_MS, killSignal: 'SIGKILL', env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' }, ...(signal ? { signal } : {}) })
+    const chunks: Buffer[] = []
+    let got = 0
+    let over = false
+    child.stdout.on('data', (c: Buffer) => {
+      if (over) return
+      got += c.length
+      if (got > maxBytes) {
+        over = true
+        chunks.length = 0
+        child.kill('SIGKILL')
+        return
+      }
+      chunks.push(c)
+    })
+    child.on('error', () => end({ code: null, signal: null, out: null })) // an abort or a missing binary
+    child.on('close', (code, sig) => end(over ? { code, signal: sig, out: null, over } : { code, signal: sig, out: new Uint8Array(Buffer.concat(chunks)) }))
   })
 }

@@ -33,6 +33,7 @@ import { SESSION_PROCESS_LIMIT, USERS_ROOT, sessionPaths, userPaths } from '../.
 import { readPool, type PoolUser } from '../../src/guards/users.ts'
 import { productionHostDeps } from '../../src/server/production.ts'
 import { sessionEnv } from '../../src/session/env.ts'
+import { BWRAP, CONVERT_SCRATCH_BYTES, convertArgs } from '../../src/files/convert.ts'
 import type { DirectInput, DirectVariant } from './direct.ts'
 import {
   EXTRA_PLUGIN,
@@ -901,6 +902,28 @@ async function probeDeckPreview() {
   )
   const java = await runCommand('bash', ['-c', 'ls /usr/lib/jvm 2>/dev/null | wc -l; command -v java || echo none; test -x /opt/libreoffice26.8/program/soffice && echo SOFFICE'])
   record('deck-preview.no-java', /^0\nnone\nSOFFICE$/.test(java.out.trim()), java.out.replace(/\s+/g, ' ').trim())
+
+  // The converter's own sandbox, with the mounts `convertArgs` gives soffice and a shell in its place, as a pool user:
+  // nothing Bash's sandbox hides is there, no capability is left, the deck's folder is read only and /tmp is sized.
+  const u = userNamed('s51')
+  const dir = (await runCommand('mktemp', ['-d', '/tmp/deck-probe-XXXXXX'], { uid: u.uid, gid: u.gid })).out.trim()
+  const max = 1_000_000
+  const mounts = convertArgs(dir, max)
+  const fill = Math.ceil((max + CONVERT_SCRATCH_BYTES) / 1024 / 1024) + 1
+  const look = [
+    'for p in /opt/runner /work /users /home /root; do [ -e "$p" ] && echo "SEEN $p"; done',
+    'grep ^CapEff /proc/self/status',
+    'touch /in/x 2>/dev/null && echo "IN WRITABLE"',
+    `head -c ${fill}M /dev/zero > /tmp/fill 2>/dev/null; echo "FILL $?"`,
+    'test -x /opt/libreoffice26.8/program/soffice && echo SOFFICE',
+  ].join('; ')
+  const seen = await runCommand(BWRAP, [...mounts.slice(0, mounts.indexOf('--')), '--', '/bin/sh', '-c', look], { uid: u.uid, gid: u.gid, cwd: '/tmp' })
+  await runCommand('rm', ['-rf', dir])
+  record(
+    'deck-preview.sandbox-reach',
+    seen.code === 0 && !/SEEN|IN WRITABLE/.test(seen.out) && /^CapEff:\s+0+$/m.test(seen.out) && /^FILL [1-9]/m.test(seen.out) && /^SOFFICE$/m.test(seen.out),
+    seen.out.replace(/\s+/g, ' ').trim(),
+  )
 }
 
 async function probeLongTmpdir() {

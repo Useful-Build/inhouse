@@ -22,8 +22,11 @@ const { query } = await import('@anthropic-ai/claude-agent-sdk')
 const proxyUrl = process.env.INHOUSE_PROXY_URL
 if (!proxyUrl) throw new Error('INHOUSE_PROXY_URL is not set')
 
-// Saved decks get a PDF preview where the image has LibreOffice (src/files/convert.ts); one session is one run.
-const preview = existsSync(SOFFICE) ? createPreview({ log: (e) => process.stderr.write(`${JSON.stringify(e)}\n`) }) : null
+// Saved decks get a PDF preview where the image has LibreOffice (src/files/convert.ts); one session is one run. The
+// private copy goes in the session's HOME: this process writes it, the agent's Bash only reads it (guards/options.ts).
+const home = process.env.HOME
+if (!home) throw new Error('HOME is not set')
+const preview = existsSync(SOFFICE) ? createPreview({ log: (e) => process.stderr.write(`${JSON.stringify(e)}\n`), tmp: home }) : null
 
 await runSession({ channel, query: query as QueryFn, guards, cwd: process.cwd(), env: process.env, io: { fetch, proxyUrl }, preview })
 // Flush the terminal event, then go: the root decides the run's end once this process and its pipes have closed.
