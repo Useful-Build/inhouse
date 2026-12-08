@@ -38,3 +38,35 @@ export const openPanel = (s: SidePanel, chatId: string, file: PanelFile): SidePa
   (panelKind(file.contentType) === null ? s : { ...s, open: { chatId, file } })
 
 export const closePanel = (s: SidePanel): SidePanel => (s.open === null ? s : { ...s, open: null })
+
+/**
+ * Which saved files may open the panel by themselves. Each frame of a turn this tab's send asked for is live here; a run
+ * followed after a reload or from another tab replays earlier turns' frames first, which can't be told from live ones, so
+ * only a sent turn's files open it. A send into a live run can see its turn's frames before its answer names the turn:
+ * those files wait with the chat's sends on their way, and the answer opens the panel for its turn's files.
+ */
+export function fileTracker(open: (chatId: string, turnId: string, file: PanelFile) => void) {
+  const sentTurns = new Set<string>()
+  const inFlight = new Map<string, { sends: number; files: { turnId: string; file: PanelFile }[] }>()
+  return {
+    /** A file frame of a chat's run. */
+    saved(chatId: string, turnId: string, file: PanelFile) {
+      if (sentTurns.has(turnId)) open(chatId, turnId, file)
+      else inFlight.get(chatId)?.files.push({ turnId, file })
+    },
+    /** A send from this tab starts; `answered` when it names its turn, `done` when it ends either way. */
+    sending(chatId: string) {
+      const flight = inFlight.get(chatId) ?? { sends: 0, files: [] }
+      inFlight.set(chatId, flight)
+      flight.sends++
+      return {
+        answered(turnId: string) {
+          sentTurns.add(turnId)
+          for (const f of flight.files) if (f.turnId === turnId) open(chatId, turnId, f.file)
+          flight.files = flight.files.filter(f => f.turnId !== turnId)
+        },
+        done() { if (--flight.sends === 0) inFlight.delete(chatId) },
+      }
+    },
+  }
+}
