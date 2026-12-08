@@ -688,6 +688,17 @@ describe('a connection that is already there', () => {
     await show()
     expect(step('signin').textContent).not.toContain("didn't connect")
   })
+  test("back from a refused sign-in with the login server's own error: it goes only into Copy details, never on the page", async () => {
+    const { rememberReturnRefusal } = await import('./pending')
+    fake.read.mockResolvedValue(conn({ state: 'waiting_signin' }))
+    rememberReturnRefusal({ slug: 'kestreldesk', code: 'connect_refused', reason: null, vendor: { error: 'invalid_request', description: 'The redirect_uri is not registered.' } })
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(step('signin').textContent).toContain("Kestreldesk didn't connect")
+    expect(text()).not.toMatch(/invalid_request|redirect_uri/)
+    await press('Copy details')
+    expect(String(fake.clipboard.mock.calls[0]![0])).toContain('Kestreldesk said: invalid_request (The redirect_uri is not registered.)')
+  })
   test('back from a refused sign-in to a connection that moved past it meanwhile: a toast says why, once, never silent', async () => {
     const { rememberReturnRefusal } = await import('./pending')
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
