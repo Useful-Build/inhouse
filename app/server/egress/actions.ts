@@ -319,10 +319,10 @@ export const listedDescription = (c: Pick<ConnectionWriteTools, 'label'>, t: Pic
 export const LISTED_WRITES = { tools: 200, bytes: 512 * 1024 } as const
 
 /**
- * The connected write tools' entries within `LISTED_WRITES`, and how many were left out. Room goes to the tools an Admin
- * switched On, then to the ones that need approval; in each, one tool a connection a round, by name, so one long list
- * never crowds out another connection's. A tool that doesn't fit is passed over and smaller ones still go in. Listed in
- * the hub's order.
+ * The connected write tools' entries within `LISTED_WRITES`, and how many were left out. Room is dealt one tool a
+ * connection a round, so one long list never crowds out another connection's, whatever its tools are set to; each
+ * connection gives the tools an Admin switched On first, then the ones that need approval, by name in each. A tool
+ * that doesn't fit is passed over and smaller ones still go in. Listed in the hub's order.
  */
 export function listedWrites(connections: readonly ConnectionWriteTools[]) {
   const entries = connections.flatMap(c => c.writeTools.map(t => ({
@@ -334,17 +334,16 @@ export function listedWrites(connections: readonly ConnectionWriteTools[]) {
   })))
   const kept = new Set<string>()
   let bytes = 0
-  for (const mode of ['write', 'ask'] as const) {
-    const queues = connections.map(c => entries.filter(e => e.mode === mode && e.connection === c.accountId).map(e => e.entry).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)))
-    for (let i = 0; kept.size < LISTED_WRITES.tools && queues.some(q => i < q.length); i++) {
-      for (const q of queues) {
-        const e = q[i]
-        if (e === undefined || kept.size >= LISTED_WRITES.tools) continue
-        const size = new TextEncoder().encode(JSON.stringify(e)).byteLength
-        if (bytes + size > LISTED_WRITES.bytes) continue
-        bytes += size
-        kept.add(e.name)
-      }
+  const queues = connections.map(c => entries.filter(e => e.connection === c.accountId)
+    .sort((a, b) => Number(b.mode === 'write') - Number(a.mode === 'write') || (a.entry.name < b.entry.name ? -1 : a.entry.name > b.entry.name ? 1 : 0)).map(e => e.entry))
+  for (let i = 0; kept.size < LISTED_WRITES.tools && queues.some(q => i < q.length); i++) {
+    for (const q of queues) {
+      const e = q[i]
+      if (e === undefined || kept.size >= LISTED_WRITES.tools) continue
+      const size = new TextEncoder().encode(JSON.stringify(e)).byteLength
+      if (bytes + size > LISTED_WRITES.bytes) continue
+      bytes += size
+      kept.add(e.name)
     }
   }
   return { tools: entries.flatMap(e => (kept.has(e.entry.name) ? [e.entry] : [])), leftOut: entries.length - kept.size }
@@ -378,7 +377,8 @@ function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
  * A connected tool's write by the name the agent called. The connection, the server's tool name
  * and (through the facts) its hash, generation and policy revision come from the hub's list now, never from the request;
  * the model's arguments are checked against the caps before anything is admitted (the admission hashes them). Null when
- * the name is no listed connected write. The leak rule (`leakRefusal`) runs once the call is admitted.
+ * the name is no connected write the hub lists now. That is the hub's whole list, on purpose: a tool `listedWrites` left
+ * out of `tools/list` for room still resolves here. The leak rule (`leakRefusal`) runs once the call is admitted.
  */
 export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: string, args: Record<string, unknown>): Promise<
   { refused: ReturnType<typeof refused> } | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
