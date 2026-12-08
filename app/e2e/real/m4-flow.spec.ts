@@ -145,8 +145,8 @@ for (const [era, address] of [['2026-07-28-only', `${MODERN}/open/mcp`], ['2025-
     await page.getByRole('button', { name: 'Confirm and connect' }).click()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     expect(await detailOf(request, id)).toMatchObject({ state: 'live' })
-    // The defaults, from the server's own hints: the search is a read, On; the write is Off.
-    expect(await modesOf(request, id)).toMatchObject({ notes_search: 'read', notes_write: 'off' })
+    // The defaults, from the server's own hints: the search is a read, always allowed; the write needs approval.
+    expect(await modesOf(request, id)).toMatchObject({ notes_search: 'read', notes_write: 'ask' })
 
     // In chat: listed (framed, untrusted, its source), called, and the answer is the fixture's own data, framed as outside data.
     const listed = await namesListed(request, slug)
@@ -201,7 +201,7 @@ test('a key: from the pasted address to Connected on the screen, then a read wit
   await page.getByRole('button', { name: 'Confirm and connect' }).click()
   await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   expect(await detailOf(request, id)).toMatchObject({ state: 'live' })
-  expect(await modesOf(request, id)).toMatchObject({ ticket_get: 'read', ticket_reply: 'off' })
+  expect(await modesOf(request, id)).toMatchObject({ ticket_get: 'read', ticket_reply: 'ask' })
 
   // A read with the key the screen saved: the ticket is the helpdesk fixture's own, and the key left the page once, in the credential call.
   const ticket = framedContent(await hubOp(request, { method: 'callTool', name: `${slug}_ticket_get`, args: { ticket_id: 1001 } }))

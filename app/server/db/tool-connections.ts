@@ -24,7 +24,7 @@
 // Only the listed columns are copied, each checked: no address, setting, key, token or other secret.
 import { z } from 'zod'
 import type { AuditArgs, ConnectOutcome } from '../../shared/contract/audit.ts'
-import { ConnectionIdSchema, ConnectionStateSchema } from '../../shared/contract/connections.ts'
+import { CONNECTION_TOOLS_MAX, ConnectionIdSchema, ConnectionStateSchema } from '../../shared/contract/connections.ts'
 import { MemberIdSchema } from '../../shared/contract/members.ts'
 import { knownLogoForEndpoint } from '../../shared/known-logo.ts'
 import type { LogoKey } from '../../shared/known-logo.ts'
@@ -73,6 +73,8 @@ const HubToolSchema = z.object({
   defHash: z.string().regex(/^[0-9a-f]{64}$/),
   mode: z.enum(['new', 'read', 'write', 'ask', 'off']),
   hidden: z.enum(['changed', 'gone', 'rejected']).nullable(),
+  /** The server added it after connect and the hub set it to Needs approval (no column: it only decides the line below). */
+  added: z.literal(true).optional(),
 })
 
 /**
@@ -92,7 +94,7 @@ export const HubConnectionSchema = z.object({
   paused: z.boolean(),
   state: ConnectionStateSchema,
   list: z.object({ fetchedAtMs: z.number().int().min(0), ttlMs: z.number().int().min(0).max(3_600_000), complete: z.boolean() }).nullable(),
-  tools: z.array(HubToolSchema).max(200),
+  tools: z.array(HubToolSchema).max(CONNECTION_TOOLS_MAX),
   /** A personal connection's owner; null for everyone's. Only the hub enforces it; the product only hides it from others. */
   owner: MemberIdSchema.nullable(),
   /**
@@ -293,10 +295,14 @@ export interface ToolRow {
   synced_at_ms: number
 }
 
-/** What a tool's state tells (`connection.tool_changed`'s `change`), or null for a reviewed tool in use: nothing to tell. */
+/**
+ * What a tool's state tells (`connection.tool_changed`'s `change`), or null for a reviewed tool in use: nothing to tell.
+ * A tool the hub added as Needs approval (`added`) is told as `new` like one that waits: the team reads that the tool
+ * offers it, once (its row then says `ask` at that hash, which is what the guard below reads).
+ */
 export type ToolChange = 'new' | 'changed' | 'gone' | 'rejected'
-export const changeOf = (t: { mode: string; hidden: string | null }): ToolChange | null =>
-  t.hidden !== null ? (t.hidden as ToolChange) : t.mode === 'new' ? 'new' : null
+export const changeOf = (t: { mode: string; hidden: string | null; added?: boolean }): ToolChange | null =>
+  t.hidden !== null ? (t.hidden as ToolChange) : t.mode === 'new' || t.added === true ? 'new' : null
 
 /** This batch's connection row write landed (the guard every tool statement carries). Two params: the account, the stamp. */
 const LANDED = 'SELECT 1 FROM tool_connections WHERE account_id = ? AND req_id = ?'

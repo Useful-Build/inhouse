@@ -234,10 +234,18 @@ describe('the Permissions tab', () => {
     tool('export_all', { hidden: 'rejected', mode: 'new', confirmedHash: null }),
   ])
 
+  test('tools the server listed past what a connection holds are counted under the groups', async () => {
+    fake.tools.mockResolvedValue({ ...tools(), notStored: 47 })
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    expect(host.querySelector('[data-not-stored]')?.textContent).toBe("47 more tools aren't shown. One connection holds up to 500 tools.")
+  })
   test('groups the tools by class, each row with its level; the changed one shows Hidden; a tool we can\'t use is apart and closed, with its reason', async () => {
     fake.tools.mockResolvedValue(tools())
     await show({ state: 'live', changed: 1 })
     await openTab('Permissions')
+    // A list that fits says nothing about tools left unshown.
+    expect(host.querySelector('[data-not-stored]')).toBeNull()
     expect([...group('read')!.querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([['get_customer', 'allow'], ['list_tickets', 'allow']])
     expect([...group('write')!.querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([['close_ticket', 'blocked'], ['merge_ticket', null], ['send_reply', 'approve']])
     expect(group('read')!.querySelector('h2')!.textContent).toBe('Read-only tools ·\u00a02')

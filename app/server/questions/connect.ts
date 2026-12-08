@@ -159,8 +159,9 @@ export async function appliedModes(db: D1Database, p: ConnectProposal): Promise<
 }
 
 /**
- * What the agent reads once the person chose Connect: what is on, by what the hub applied, never a guess. Reads on: it
- * looks them up. None: it says the tools are off until an Admin turns them on. Unknown (an address card, whose connection
+ * What the agent reads once the person chose Connect: what is on, by what the hub applied, never a guess. Reads on, or
+ * tools that ask each time (a server that marks none read-only is usable all the same): it looks them up. Nothing
+ * usable: it says the tools are off until an Admin turns them on. Unknown (an address card, whose connection
  * the person named on the connect page, or a copy not synced yet): only what the review left on is there.
  */
 export function connectedText(name: string, m: AppliedModes | null): string {
@@ -168,11 +169,14 @@ export function connectedText(name: string, m: AppliedModes | null): string {
     return `The person connected ${name}. Only its tools that are turned on are listed to you: find them with tool search. If none show, its tools are off until an Admin turns them on in Tools: say so, and don't propose it again.`
   }
   const total = m.read + m.write + m.ask + m.off
-  if (m.read === 0) {
+  if (m.read + m.write + m.ask === 0) {
     return `The person connected ${name}, but none of its ${total} tools that read are on: they stay off until an Admin turns them on on its Tools page. Tell the person that, and don't propose it again.`
   }
-  const rest = [m.write > 0 ? `${m.write} that change things on` : null, m.ask > 0 ? `${m.ask} that ask each time` : null, m.off > 0 ? `${m.off} off` : null].filter(x => x !== null)
-  return `Connected ${name} (${m.read} read ${m.read === 1 ? 'tool' : 'tools'} on${rest.length > 0 ? `, ${rest.join(', ')}` : ''}). Find its tools with tool search and carry on with what they asked.`
+  const parts = [
+    m.read > 0 ? `${m.read} read ${m.read === 1 ? 'tool' : 'tools'} on` : null,
+    m.write > 0 ? `${m.write} that change things on` : null, m.ask > 0 ? `${m.ask} that ask each time` : null, m.off > 0 ? `${m.off} off` : null,
+  ].filter(x => x !== null)
+  return `Connected ${name} (${parts.join(', ')}). Find its tools with tool search and carry on with what they asked.`
 }
 
 /** An active Admin: who alone may be shown a connect card, read from D1 at the moment it's asked. */

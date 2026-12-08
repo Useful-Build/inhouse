@@ -20,6 +20,10 @@ describe('the sent result', () => {
   it('keeps the ref and the tool\'s text apart; over the cap is a check', () => {
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'done' } } })).toEqual({ kind: 'sent', ref: 'x ran', result: 'done' })
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran' } } })).toEqual({ kind: 'sent', ref: 'x ran' })
+    // A tool that ran and answered with an error of its own (hub write.ts): sent, never a check, its text kept for the waiter.
+    expect(outcomeOf({ value: { ok: true, value: { ref: 'x answered with an error', result: 'Folder is locked.', isError: true } } })).toEqual({ kind: 'sent', ref: 'x answered with an error', result: 'Folder is locked.', toolError: true })
+    // An older hub sends no mark: still sent, told by its ref alone.
+    expect(outcomeOf({ value: { ok: true, value: { ref: 'x answered with an error', result: 'Folder is locked.' } } })).toEqual({ kind: 'sent', ref: 'x answered with an error', result: 'Folder is locked.' })
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'é'.repeat(64 * 1024 + 1) } } })).toEqual({ kind: 'needs_check', why: 'bad_result' })
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'a'.repeat(128 * 1024) } } })).toMatchObject({ kind: 'sent' })
   })

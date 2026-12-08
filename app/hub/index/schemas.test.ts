@@ -324,6 +324,6 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(ConnectReturnSchema.safeParse({ iss: ['https://login.example.com'] }).success).toBe(true)
     for (const bad of [{}, { iss: [] }, { iss: null, memberId: 'm_1' }])
       expect(ConnectReturnSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
-    expect(CONNECTION_CAPS).toEqual({ perBrand: 20, snapshotTools: 200, confirmedTools: 100, snapshotBytes: 2 * 1024 * 1024 })
+    expect(CONNECTION_CAPS).toEqual({ perBrand: 20, snapshotTools: 500, snapshotBytes: 2 * 1024 * 1024 })
   })
 })
