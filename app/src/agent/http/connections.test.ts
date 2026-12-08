@@ -54,13 +54,17 @@ describe('each route', () => {
     const s = server(200, { authorizeUrl: 'https://auth.example.com/a', host: 'auth.example.com', expiresAt: instant })
     expect(await startConnectionSignIn(s.transport, 'mcp:ledgerline')).toMatchObject({ host: 'auth.example.com' })
     expect(s.calls[0]).toEqual({ method: 'POST', path: '/api/tools/connections/mcp%3Aledgerline/signin/start', body: {} })
-    const t = server(200, { generation: 2, rev: 3, list: null, tools: [] })
-    expect(await readConnectionTools(t.transport, 'mcp:ledgerline')).toEqual({ generation: 2, rev: 3, list: null, tools: [] })
+    const t = server(200, { generation: 2, rev: 3, list: null, manifest: false, tools: [] })
+    expect(await readConnectionTools(t.transport, 'mcp:ledgerline')).toEqual({ generation: 2, rev: 3, list: null, manifest: false, tools: [] })
     expect(t.calls[0]).toEqual({ method: 'GET', path: '/api/tools/connections/mcp%3Aledgerline/tools', body: undefined })
     const c = server(200, { rev: 4 })
     const body = { generation: 2, ifRev: 3, tools: [{ name: 'a', defHash: HASH, mode: 'read' as const }] }
     expect(await confirmConnectionTools(c.transport, 'mcp:ledgerline', body)).toEqual({ rev: 4 })
     expect(c.calls[0]).toEqual({ method: 'PUT', path: '/api/tools/connections/mcp%3Aledgerline/tools', body })
+    const d = server(200, { rev: 4 })
+    const defaults = { generation: 2, ifRev: 3, defaults: [{ name: 'a', defHash: HASH }] }
+    expect(await confirmConnectionTools(d.transport, 'mcp:ledgerline', defaults)).toEqual({ rev: 4 })
+    expect(d.calls[0]).toEqual({ method: 'PUT', path: '/api/tools/connections/mcp%3Aledgerline/tools', body: defaults })
   })
   test('166 puts the key and resolves with nothing: the empty 204 is the answer, and no value comes back', async () => {
     const s = server(204, undefined)

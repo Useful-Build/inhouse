@@ -1,19 +1,33 @@
 // Known-server manifests: matched by the exact endpoint, never the origin. Ways it could go wrong:
 // a manifest for one endpoint applied to another path, port or scheme on its origin; an entry that isn't an exact href.
 import { describe, expect, it } from 'vitest'
+import { FIXTURE_DOMAIN } from '../../../../test/upstreams/mcp/wire'
+import { CATALOG } from '../../../../shared/catalog'
 import { HTTPS_ADDRESS } from '../../../index/schemas'
 import { FIXTURE_MANIFESTS } from './fixtures'
 import { loadManifests, manifestFor, MANIFESTS } from './index'
 import type { McpManifest } from './types'
 
 describe('manifestFor', () => {
-  const list: McpManifest[] = [{ endpoint: 'https://mcp.example.com/mcp', settings: { plain_tools: 'yes' } }]
+  const list: McpManifest[] = [{ endpoint: 'https://mcp.example.com/mcp', settings: { plain_tools: 'yes' }, tools: {} }]
 
   it('matches the exact endpoint (in its one spelling) and nothing else on its origin', () => {
     expect(manifestFor('https://mcp.example.com/mcp', list)?.settings).toEqual({ plain_tools: 'yes' })
     expect(manifestFor('https://MCP.example.com:443/mcp', list)?.settings).toEqual({ plain_tools: 'yes' })
     for (const other of ['https://mcp.example.com/mcp2', 'https://mcp.example.com/', 'https://mcp.example.com:8443/mcp', 'http://mcp.example.com/mcp', 'https://mcp.example.com/mcp/', 'not a url']) {
       expect(manifestFor(other, list), other).toBeNull()
+    }
+  })
+
+  it('every listed manifest\'s review is well formed: rules compile, a policy shows only what is hidden, scopes are scope tokens', () => {
+    for (const m of [...MANIFESTS, ...FIXTURE_MANIFESTS]) {
+      const ruleSets = [m.rules ?? {}, ...Object.values(m.policies ?? {}).map(p => p.rules ?? {})]
+      for (const set of ruleSets) for (const rules of Object.values(set)) for (const r of Object.values(rules)) expect(() => new RegExp(typeof r === 'string' ? r : r.pattern)).not.toThrow()
+      for (const policy of Object.values(m.policies ?? {})) for (const n of policy.shows) expect(m.hidden ?? []).toContain(n)
+      for (const s of [...(m.scopes ?? []), ...Object.values(m.policies ?? {}).flatMap(p => p.scopes)]) expect(s).toMatch(/^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/)
+      if (m.resource !== undefined) expect(HTTPS_ADDRESS.test(m.resource)).toBe(true)
+      // A fixed argument is never also a rule's: the hub sets it, so a rule on it would only test the hub's own value.
+      for (const [tool, args] of Object.entries(m.fixed ?? {})) for (const k of Object.keys(args)) for (const set of ruleSets) expect(Object.hasOwn(set[tool] ?? {}, k)).toBe(false)
     }
   })
 
@@ -27,9 +41,30 @@ describe('manifestFor', () => {
 })
 
 describe('loadManifests', () => {
-  it('a deployable build knows no host: the fixtures\' manifests load only where the test seam is on (the e2e spec proves the test bundle)', async () => {
+  it('a deployable build knows only the reviewed servers: the fixtures\' manifests load only where the test seam is on (the e2e spec proves the test bundle)', async () => {
     // This project compiles `__INHOUSE_HUB_TEST__` false, as the deployable hub does.
     expect(await loadManifests()).toEqual([...MANIFESTS])
-    expect(MANIFESTS).toEqual([])
+    expect(MANIFESTS.map(m => m.endpoint)).toEqual(['https://mcp.slack.com/mcp', ...CATALOG.map(e => e.endpoint)])
+    for (const m of MANIFESTS) expect(m.endpoint).not.toContain(FIXTURE_DOMAIN)
+  })
+})
+
+describe('the catalog\'s manifests', () => {
+  it('each catalog entry has exactly one manifest, for exactly its endpoint, with no settings and no tool classed before its review', () => {
+    for (const e of CATALOG) {
+      const matches = MANIFESTS.filter(m => m.endpoint === e.endpoint)
+      expect(matches, e.key).toHaveLength(1)
+      expect(manifestFor(e.endpoint), e.key).toBe(matches[0])
+      expect(matches[0]!.settings, e.key).toEqual({})
+      // Unclassed, every tool is a write: Off on connect, never a read on the server's own word.
+      expect(matches[0]!.tools, e.key).toEqual({})
+      // The nightly check reads the catalog's resource, the sign-in the manifest's: one word for both.
+      expect(matches[0]!.resource, e.key).toBe(e.resource)
+    }
+  })
+
+  it('a manifest names a resource only where the server\'s metadata names one other than the endpoint (Airtable\'s has no path)', () => {
+    const named = MANIFESTS.filter(m => m.resource !== undefined).map(m => [m.endpoint, m.resource])
+    expect(named).toEqual([['https://mcp.slack.com/mcp', 'https://mcp.slack.com'], ['https://mcp.airtable.com/mcp', 'https://mcp.airtable.com']])
   })
 })

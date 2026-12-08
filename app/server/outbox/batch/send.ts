@@ -32,7 +32,7 @@ import { safeError } from '../../safe-error.ts'
 import { CHAT_KEPT, lapseStmts, SHOP_KEPT, whyRefused } from '../claim.ts'
 import type { ClaimRefusal } from '../claim.ts'
 import type { DispatchDeps } from '../dispatch.ts'
-import { expectOf, outcomeOf, partialJson, requestArgs, startCall, THROTTLE_WAIT_MS } from '../hub-call.ts'
+import { actingOf, expectOf, outcomeOf, partialJson, requestArgs, startCall, THROTTLE_WAIT_MS } from '../hub-call.ts'
 import type { SendOutcome } from '../hub-call.ts'
 import { notifyAll } from '../notify.ts'
 import { actionLine, both, butNot, newActionId, releaseUseWhere, stamped, unreleasedUse } from '../sql.ts'
@@ -59,7 +59,7 @@ const itemOf = (db: D1Database, itemId: string) => first<OutboxItemRow>(db, stmt
 /** The guard's columns over a batch row, with `units` and `records` given by `counts` (SQL over `b`). */
 const guardFrom = (counts: string, where: string) =>
   `SELECT b.id, b.approved_rev AS rev, b.operation, b.policy_rev, b.account_id, b.account_gen, b.asked_by, b.scope_json, b.grant_id,
-     b.origin, b.scope_key, b.approved_by, b.approver_kind, b.routine_id, b.instruction_sha, b.mark_rev, ${counts} FROM outbox_actions b ${where}`
+     b.origin, b.scope_key, b.approved_by, b.approver_kind, b.verdict, b.routine_id, b.instruction_sha, b.mark_rev, ${counts} FROM outbox_actions b ${where}`
 
 /** The gate open at the approval's epoch and the dispatcher's own pause generation (one `?`), SQL on `outbox_actions`. */
 const GATE_AT_EPOCH = `EXISTS (SELECT 1 FROM outbox_gate gt WHERE gt.id = 1 AND gt.paused = 0 AND gt.restore_hold = 0
@@ -114,11 +114,12 @@ export function itemRequest(batch: OutboxActionRow, item: OutboxItemRow): WriteR
   const scope = JSON.parse(batch.scope_json) as Record<string, string>
   return {
     actionId: batch.id, attempt: item.attempt, requestId: `${batch.id}:${item.n}`, accountId: batch.account_id,
-    expect: expectOf(batch.operation, batch.account_gen, scope, batch.id),
+    expect: expectOf(batch.operation, batch.account_gen, scope, batch.id, batch.approved_by),
     operation: batch.operation,
     args: requestArgs(batch.operation, scope, JSON.parse(item.args_json) as Record<string, unknown>),
     item: { n: item.n, of: batch.approved_upto },
     idempotencyKey: `${batch.id}:${item.n}`,
+    ...actingOf(batch),
   }
 }
 

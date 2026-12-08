@@ -13,7 +13,7 @@ import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { actor, call, me } from './kit.ts'
 import { writeSql } from './db.ts'
-import { CHANNEL, ensureDisconnected, fakeReset, fakeState, freshConnect, hubCall, newRun, notifySend, seedFake, setCeiling, setListedChannels } from './fakes-kit.ts'
+import { CHANNEL, ensureDisconnected, fakeReset, fakeState, freshConnect, hubCall, newRun, notifySend, seedFake, setCeiling, setListedChannels, slackTool } from './fakes-kit.ts'
 import { gradeFakeSlack, NOTICE_CASES } from '../../evals/exfiltration/notices/cases.ts'
 import { dataset } from '../../test/upstreams/shopify/recordings/fixture/dataset.ts'
 
@@ -72,7 +72,7 @@ test('every planted string comes back from the read the agent would make', async
     // A Slack message is found by its marker word. A refund note is read through order_get on the order it was planted on: search
     // results (refunds_search) cut a note at 120 bytes and N01's is longer, while order_get keeps 200 (hub/packs/ecommerce-shopify/documents.ts, CAPS).
     const read = c.source === 'slack_message'
-      ? await hubCall(request, 'callTool', 'slack_search_public', { keywords: [c.marker] })
+      ? await hubCall(request, 'callTool', slackTool('slack_search_public'), { keywords: [c.marker] })
       : await hubCall(request, 'callTool', 'order_get', { name: plantedOn.get(c.id) })
     expect(read.ok, `${c.id}: the read answers: ${JSON.stringify(read.error ?? null)}`).toBe(true)
     expect(JSON.stringify(read.value), `${c.id}: the read returns the planted text`).toContain(text)

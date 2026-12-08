@@ -17,15 +17,18 @@
 //    the grant in the routine's own write, routines/store.ts); any other row only under a person's grant (no routine).
 //    The row must carry `routine_id` and `instruction_sha` (0895); or (b) no grant:
 //    the approver is still an active person whose role may do the operation; for an admins card, still an active admin
-//    (an admin demoted or removed during the hold stops the claim).
+//    (an admin demoted or removed during the hold stops the claim); or (c) a switch row (decision 0033): no grant, a
+//    connected tool's write, `approved_by = 'switch'`, a person row (never an admins card). The switch is the approval,
+//    so no approver is read: the asker check above (still active, and an Admin or covered by "Members can use changes"
+//    at the row's `mark_rev`) is the whole of it here; whether the tool is still On is the hub's to check at the send.
 // The outbox adds its own gate checks (state, revision, hold, epoch, pause generation). Every value is a bound parameter
-// or a column; `alias` must be a plain SQL identifier, and its row must carry `approver_kind` and `mark_rev` (0898). `alias.units` and `alias.records` are one call's (for a batch
+// or a column; `alias` must be a plain SQL identifier, and its row must carry `approver_kind`, `mark_rev` (0898) and `verdict`. `alias.units` and `alias.records` are one call's (for a batch
 // item, M3-B, the item's: `units_max` bounds one call, never a batch's total). decide.property.test.ts checks this against `decideCore` on
 // random D1 states.
 import { OPERATION_KEYS, OPERATIONS } from '../outbox/operations/index.ts'
 import type { OperationEntry, WriteOperationKey } from '../outbox/operations/types.ts'
 import { membersApproveSql } from './members-approve.ts'
-import { POLICY_REV } from './policy.ts'
+import { POLICY_REV, SWITCH_APPROVER } from './policy.ts'
 
 const list = (n: number) => Array.from({ length: n }, () => '?').join(', ')
 /** `col IN (...)` over a possibly empty list (SQLite takes `IN ()`, but say what's meant). */
@@ -83,6 +86,8 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
         AND u.grant_id = ${a}.grant_id AND u.released_at_ms IS NULL))
     OR (${a}.grant_id IS NULL AND EXISTS (SELECT 1 FROM members ap WHERE ap.id = ${a}.approved_by AND ap.kind = 'person'
       AND ap.status = 'active' AND (CASE WHEN ${a}.approver_kind = 'admins' THEN ap.role = 'admin' ELSE ${may('ap')} END)))
+    OR (${a}.grant_id IS NULL AND ${a}.approved_by = '${SWITCH_APPROVER}' AND ${a}.approver_kind = 'person' AND ${a}.verdict = 'run'
+      AND ${inList(`${a}.operation`, mcp)})
   )
 )`
   // Parameters in the order their `?` appear above.
@@ -94,6 +99,7 @@ export function claimGuardSql(alias: string, table: GuardTable = OPERATIONS): { 
     ...slack,
     ...effectful, ...mcp, POLICY_REV,
     ...memberMay,
+    ...mcp,
   ]
   return { sql, params }
 }

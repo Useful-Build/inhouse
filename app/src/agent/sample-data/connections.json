@@ -55,7 +55,9 @@
           "mode": "read",
           "confirmedHash": "9763938941739de72a0fce98f30e235761a0152455cba9d9cfc28ec3ed611b2c",
           "hidden": null,
-          "readOnlyHint": true
+          "readOnlyHint": true,
+          "class": "read",
+          "start": "read"
         },
         {
           "name": "get_customer",
@@ -77,7 +79,9 @@
           "mode": "read",
           "confirmedHash": "f9b3c49ff75a2a6058686610d81459a6eac7bc5fdaef44be32a56d5f886c3430",
           "hidden": null,
-          "readOnlyHint": true
+          "readOnlyHint": true,
+          "class": "read",
+          "start": "read"
         },
         {
           "name": "close_ticket",
@@ -117,7 +121,9 @@
           "mode": "write",
           "confirmedHash": "abcf3b4156f3bb684f50272c12d3aae64d51f46c2199b22a40d3cf241d44cc1b",
           "hidden": null,
-          "readOnlyHint": false
+          "readOnlyHint": false,
+          "class": "write",
+          "start": "off"
         },
         {
           "name": "update_ticket",
@@ -142,7 +148,9 @@
           "mode": "write",
           "confirmedHash": "945b95bb2e028e92ce30e98dc22c16d68b5aa07740abe0db449af1d6aefb5ebb",
           "hidden": "changed",
-          "readOnlyHint": false
+          "readOnlyHint": false,
+          "class": "write",
+          "start": null
         }
       ]
     },

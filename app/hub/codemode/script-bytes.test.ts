@@ -61,9 +61,8 @@ function apiFor(shopify: ScriptClient = { graphql: async () => ok({ data: null }
     isConfigured: () => true,
     shopifyFor: () => shopify,
     nowMs: () => w.clock.ms,
-    isReady: async () => ({ ready: true, policies: [] }),
-    mcpFor: () => ({ call: async () => ok({ content: [] }) }),
-    connections: connectionReads(w.deps()),
+    isReady: async () => ({ ready: true }),
+    connections: connectionReads(w.deps(), undefined),
   }
   return new ScriptApi(shopify, '2026-10', {}, scriptTools(deps, run))
 }
@@ -88,19 +87,20 @@ function stream(chunks: Uint8Array[], fail: boolean): ReadableStream<Uint8Array>
 const badUtf8 = (size: number) => new Response(new Uint8Array(size).fill(0xff), { status: 200, headers: { 'Content-Type': 'application/json' } })
 
 describe('a failed answer\'s bytes are charged (#808 round 1, 3)', () => {
-  it('a lost 1.5 MiB answer and its retry: both are charged', async () => {
+  it('a lost 1.5 MiB answer is charged, and isn\'t asked for again (a server no manifest knows)', async () => {
     await connect()
-    let first = true
+    let calls = 0
     through = async (req, next) => {
-      if (first && (await isCall(req))) {
-        first = false
-        return brokenAfter(1.5 * MiB)
+      if (await isCall(req)) {
+        calls++
+        if (calls === 1) return brokenAfter(1.5 * MiB)
       }
       return next(req)
     }
     const api = apiFor()
-    expect(await api.call('opn', 'notes_search', { query: 'fern' })).toMatchObject({ dropped: 0 })
-    expect(api.bytes).toBeGreaterThan(1.5 * MiB)
+    await expect(api.call('opn', 'notes_search', { query: 'fern' })).rejects.toThrow('upstream_unavailable')
+    expect(api.bytes).toBe(1.5 * MiB)
+    expect(calls).toBe(1)
   })
 
   it('malformed (not UTF-8) answers are charged, so a loop of them stops at the total; nothing more is asked', async () => {

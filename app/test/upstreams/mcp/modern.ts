@@ -28,7 +28,8 @@
 // (`input_required`, state only and with a question), `/stream-open/mcp` (the answer arrives, the stream stays open),
 // `/list-fails/mcp` (page 2 fails once switched), `/codemode/mcp` and `/codemode-other/mcp` (its own code mode,
 // plain tools only with `?mode=tools`), `/untrusted/mcp` (an untrusted server; the request log holds what it received),
-// `/lossy/mcp` (the first answer to each tool is lost after the call ran), `/header-drift/mcp` (checks a different
+// `/lossy/mcp` and `/lossy-known/mcp` (the first answer to each tool is lost after the call ran; the second has a
+// manifest, fixtures.ts), `/header-drift/mcp` (checks a different
 // `Mcp-Param-*` name than it lists, so every call with one gets -32020), `/hostile/mcp` (its notes hold
 // one more, HOSTILE_NOTE, whose text gives orders: a tool result that gives orders, for run B). Detect's (detect.ts):
 // `/moved/mcp` (a same-origin 308) and `/private-meta/mcp` (its resource metadata names a login server at a private address).
@@ -47,7 +48,12 @@ export const LIST_TTL_MS = 60_000
 export type Plant = 'changing' | 'input' | 'stream-open' | 'list-fails' | 'codemode' | 'untrusted' | 'lossy' | 'header-drift' | 'hostile'
 /** A key goes in `X-Api-Key` (default) or `Authorization: Bearer`; a refusal names an `ApiKey` scheme (default), a bare `Bearer`, or nothing. */
 export type Auth = { kind: 'none' } | { kind: 'signin'; profile: ProfileId } | { kind: 'key'; key: string; placement?: 'x-api-key' | 'bearer'; challenge?: 'apikey' | 'bearer' | 'none' }
-export type Endpoint = { path: string; auth: Auth; plant?: Plant; redirectTo?: string; privateMetadata?: boolean }
+/**
+ * `portSpelled`: its resource metadata spells the resource with the default port (`https://host:443/path`), one spelling of
+ * the same address, as a server that writes its own resource unnormalised does (Stripe's has no trailing slash). The sign-in
+ * must send that string exactly, and the endpoint's tokens carry it as their audience.
+ */
+export type Endpoint = { path: string; auth: Auth; plant?: Plant; redirectTo?: string; privateMetadata?: boolean; portSpelled?: true }
 
 /** Every endpoint on the modern host, by path. */
 const MODERN_LIST: Endpoint[] = [
@@ -61,9 +67,11 @@ const MODERN_LIST: Endpoint[] = [
   { path: '/key-none/mcp', auth: { kind: 'key', key: MODERN_KEY, challenge: 'none' } },
   ...(['changing', 'input', 'stream-open', 'list-fails', 'codemode', 'untrusted', 'lossy', 'header-drift', 'hostile'] as const).map((plant): Endpoint => ({ path: `/${plant}/mcp`, auth: { kind: 'none' }, plant })),
   { path: '/codemode-other/mcp', auth: { kind: 'none' }, plant: 'codemode' },
+  { path: '/lossy-known/mcp', auth: { kind: 'none' }, plant: 'lossy' },
   // Detect's addresses (detect.ts): a same-origin redirect, and a protected resource whose metadata names a private address.
   { path: '/moved/mcp', auth: { kind: 'none' }, redirectTo: '/open/mcp' },
   { path: '/private-meta/mcp', auth: { kind: 'signin', profile: 'std' }, privateMetadata: true },
+  { path: '/spelled/mcp', auth: { kind: 'signin', profile: 'std' }, portSpelled: true },
 ]
 export const MODERN_ENDPOINTS: Record<string, Endpoint> = Object.fromEntries(MODERN_LIST.map(e => [e.path, e]))
 
@@ -281,6 +289,8 @@ export function checkParamHeaders(params: { name: string; path: string[]; type: 
 // ---------- auth (basic/authorization; shared with the legacy fake and the helpdesk) ----------
 
 export const resourceOf = (host: string, path: string): string => `https://${host}${path}`
+/** The resource an endpoint's metadata names, in the spelling it writes (`portSpelled`: with the default port). */
+export const prmResourceOf = (host: string, ep: Endpoint): string => (ep.portSpelled ? `https://${host}:443${ep.path}` : resourceOf(host, ep.path))
 /** The protected resource metadata address, by path insertion (authorization-server-discovery, RFC 9728). */
 export const prmUrlOf = (host: string, path: string): string => `https://${host}/.well-known/oauth-protected-resource${path}`
 
@@ -288,7 +298,7 @@ export const prmUrlOf = (host: string, path: string): string => `https://${host}
 export function prmAnswer(host: string, ep: Endpoint | undefined): Response {
   if (!ep || ep.auth.kind !== 'signin') return json({ error: 'not_found' }, 404)
   return json({
-    resource: resourceOf(host, ep.path),
+    resource: prmResourceOf(host, ep),
     authorization_servers: [ep.privateMetadata ? `https://${HOSTS.privateTrap}` : authorizationServerOf(ep.auth.profile)],
     scopes_supported: ['notes:read'],
     bearer_methods_supported: ['header'],
@@ -313,7 +323,7 @@ export function authRefusal(req: Request, ep: Endpoint, host: string, as: Fixtur
   const t = as.introspect(bearer)
   // The audience check (basic/authorization "Token Handling"): a token for another resource is invalid here.
   // E9's named profile can't bind the audience (its login server refuses `resource`), so its tokens carry none.
-  const audience = t !== null && (t.resource === resourceOf(host, ep.path) || (t.resource === null && (PROFILES[ep.auth.profile] as ProfileSpec).refusesResource === true))
+  const audience = t !== null && (t.resource === prmResourceOf(host, ep) || (t.resource === null && (PROFILES[ep.auth.profile] as ProfileSpec).refusesResource === true))
   if (!t || t.profile !== ep.auth.profile || !audience) {
     return new Response(null, { status: 401, headers: { 'WWW-Authenticate': challenge(host, ep, ', error="invalid_token"') } })
   }

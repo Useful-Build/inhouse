@@ -8,8 +8,9 @@ const id = z.string().min(1).max(200)
 export const InstantSchema = z.strictObject({ iso: z.string(), ms: z.number() })
 
 export const CallerScopeSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('run'), runId: id, principalId: id, requestId: id }),
-  z.strictObject({ kind: z.literal('server'), job: id, requestId: id }),
+  // `actingMemberId`: a member id (MemberIdSchema's bound, written out: it's declared below).
+  z.strictObject({ kind: z.literal('run'), runId: id, principalId: id, requestId: id, actingMemberId: id.optional() }),
+  z.strictObject({ kind: z.literal('server'), job: id, requestId: id, actingMemberId: id.optional() }),
 ])
 
 export const HubErrorCodeSchema = z.enum([
@@ -74,7 +75,7 @@ export const AccountStatusSchema = z.strictObject({
   scopes: z.array(z.string()),
   lastError: z.strictObject({ code: HubErrorCodeSchema, at: InstantSchema }).nullable(),
   paused: z.boolean(),
-  kind: z.enum(['client_credentials', 'oauth_mcp', 'mcp_runtime']),
+  kind: z.enum(['client_credentials', 'mcp_runtime']),
   connectedBy: z.string().nullable(),
   connectedAt: InstantSchema.nullable(),
   revokeFailedAt: InstantSchema.nullable(),
@@ -145,21 +146,27 @@ export const WriteRequestSchema = z.strictObject({
     generation: z.int().min(1).optional(),
     defHash: z.string().regex(DEF_HASH).optional(),
     policyRev: z.int().min(1).optional(),
-  }).refine(e => [e.generation, e.defHash, e.policyRev].every(v => v === undefined) || [e.generation, e.defHash, e.policyRev].every(v => v !== undefined), 'An MCP write pins generation, defHash and policyRev together'),
+    authority: z.enum(['switch', 'approval']).optional(),
+  }).refine(e => [e.generation, e.defHash, e.policyRev, e.authority].every(v => v === undefined) || [e.generation, e.defHash, e.policyRev, e.authority].every(v => v !== undefined), 'An MCP write pins generation, defHash, policyRev and authority together'),
   operation: WriteOperationKeySchema,
   args: z.unknown(),
   // A batch item, `n` of `of`, at most the ceiling's largest batch (500); the upstream
   // idempotency key (`<actionId>:<n>`).
   item: z.strictObject({ n: z.int().min(1).max(500), of: z.int().min(1).max(500) }).refine(i => i.n <= i.of, 'An item is at most the last one').optional(),
   idempotencyKey: z.string().regex(/^[A-Za-z0-9_:-]{1,200}$/).optional(),
+  actingMemberId: MemberIdSchema.optional(),
 }).superRefine((r, ctx) => {
   // An MCP write's pins only on an operation that reads them (PINNED_OPERATIONS: `mcp.tool.call`), and always there; on any other operation a request carrying them is refused, `sent: 'no'`.
   const pinned = r.expect.generation !== undefined
   if (pinned !== (PINNED_OPERATIONS as readonly string[]).includes(r.operation)) ctx.addIssue({ code: 'custom', path: ['expect', 'generation'], message: 'Pins only on an operation that reads them' })
 })
 
+/** A connected write's result text, at most this many UTF-8 bytes (contract.ts `WriteResult`, written out here). */
+export const WRITE_RESULT_MAX_BYTES = 16 * 1024
+const utf8Bytes = (t: string): number => new TextEncoder().encode(t).byteLength
+
 export const WriteResultSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500) }) }),
+  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional() }) }),
   // A write's `retryAfterMs` is a whole number of milliseconds up to a day (the batch clamps it).
   z.strictObject({ ok: z.literal(false), error: HubErrorSchema.extend({ retryAfterMs: z.int().min(0).max(86_400_000).optional() }), sent: z.enum(['no', 'unknown']) }),
 ])
@@ -287,6 +294,7 @@ export const PrepareConnectionRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,
   slug: z.string().regex(CONNECTION_SLUG).refine(s => !(RESERVED_CONNECTION_SLUGS as readonly string[]).includes(s), 'A reserved slug'),
   binding: ConnectionBindingInputSchema,
+  personal: z.boolean().optional(),
 })
 export const ConnectionRefRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema })
 export const UpdateConnectionRequestSchema = z.strictObject({
@@ -317,9 +325,12 @@ export const ConnectionViewSchema = z.strictObject({
   paused: z.boolean(),
   state: ConnectionStateSchema,
   list: ConnectionListFreshnessSchema.nullable(),
+  owner: MemberIdSchema.nullable(),
 })
-export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'off'])
+export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])
+export const ToolClassSchema = z.enum(['read', 'write', 'send', 'destructive'])
+export const ToolStartSchema = z.enum(['read', 'ask', 'off'])
 export const ConnectionToolSchema = z.strictObject({
   name: ServerToolNameSchema,
   hubName: z.string().regex(HUB_TOOL_NAME),
@@ -331,11 +342,14 @@ export const ConnectionToolSchema = z.strictObject({
   confirmedHash: z.string().regex(DEF_HASH).nullable(),
   hidden: ConnectionToolHiddenSchema.nullable(),
   readOnlyHint: z.boolean().nullable(),
+  class: ToolClassSchema,
+  start: ToolStartSchema.nullable(),
 })
 export const ConnectionToolsSchema = z.strictObject({
   generation: z.int().min(1),
   policyRev: z.int().min(1),
   list: ConnectionListFreshnessSchema.nullable(),
+  manifest: z.boolean(),
   tools: z.array(ConnectionToolSchema).max(200),
 })
 export const ConfirmToolsRequestSchema = z.strictObject({
@@ -343,9 +357,18 @@ export const ConfirmToolsRequestSchema = z.strictObject({
   accountId: ConnectionAccountIdSchema,
   generation: z.int().min(1),
   ifRev,
-  tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(DEF_HASH), mode: z.enum(['read', 'write', 'off']) }))
+  tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(DEF_HASH), mode: z.enum(['read', 'write', 'ask', 'off']) }))
     .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
 })
+export const ApplyDefaultsRequestSchema = z.strictObject({
+  actor: ConnectionActorSchema,
+  accountId: ConnectionAccountIdSchema,
+  generation: z.int().min(1),
+  ifRev,
+  tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(DEF_HASH) }))
+    .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
+})
+export const DefaultsAppliedSchema = z.strictObject({ policyRev: z.int().min(1), read: z.int().min(0), ask: z.int().min(0), off: z.int().min(0) })
 export const ConnectionSummarySchema = ConnectionViewSchema.extend({
   tools: z.array(z.strictObject({
     name: ServerToolNameSchema,
@@ -365,6 +388,7 @@ export const WriteToolInfoSchema = z.strictObject({
   generation: z.int().min(1),
   policyRev: z.int().min(1),
   trusted: z.boolean(),
+  mode: z.enum(['write', 'ask']),
 })
 /** Every `iss` value a sign-in's return carried, in order, or null for none; two or more is a doubled `iss` (refused by the hub). */
 export const ReturnIssSchema = z.array(z.string().max(2048)).min(1).max(4).nullable()

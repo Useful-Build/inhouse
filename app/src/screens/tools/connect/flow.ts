@@ -2,6 +2,7 @@
 // What a pasted address becomes, what a host names a tool, which step a connection's state is, and what the review sends.
 import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAnswer } from '../../../agent/types'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
+import { slugOfName } from '../../../../shared/catalog'
 export { KNOWN_SERVERS, settingsFor } from './known-servers'
 export type { KnownServer } from './known-servers'
 
@@ -46,7 +47,7 @@ export function shortAddress(address: string): string {
 
 const SKIP_LABELS = new Set(['mcp', 'api', 'www', 'app', 'apps', 'server'])
 /** A slug from a name: lower-case letters and digits, 24 at most (a name's own letters, never a guess). */
-export const slugOfName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24)
+export { slugOfName }
 
 /** The tool's name before anyone edits it: the host's first useful label, capitalised ("mcp.kestreldesk.com" gives "Kestreldesk"). */
 export function nameOfHost(host: string): string {
@@ -115,6 +116,12 @@ export function credentialProblem(value: string, max: number): string | null {
 export const keyPlaceLine = (place: { header: string; prefix: string }): string => `${place.header}: ${place.prefix}<key>`
 
 /** The ladder's four steps. */
+/** Who a new connection is for: the team's, or the Admin's own. Chosen before it's made, and kept for its life. */
+export type WhoUses = 'everyone' | 'me'
+
+/** Said once the address step is done, beside the address. */
+export const WHO_SUMMARY: Record<WhoUses, string> = { everyone: 'Everyone', me: 'Only you' }
+
 export type StepId = 'address' | 'signin' | 'review' | 'connected'
 export const STEP_IDS: readonly StepId[] = ['address', 'signin', 'review', 'connected']
 
@@ -127,19 +134,76 @@ export const stepOfState = (state: ConnectionDetail['state']): StepId => STEP[st
 /** A tool the review can confirm: a tool the hub left out (`rejected`, `gone`) is only counted. */
 export const selectable = (t: ConnectionTool): boolean => t.hidden === null || t.hidden === 'changed'
 
-/** What each tool starts as: a tool confirmed at this definition keeps its mark; any other starts a read only when the server says it only reads. */
+/**
+ * Defaults apply on connect only: while no tool of the connection has been confirmed (the hub refuses them after). The
+ * review then shows what the hub will set and sends `defaults`; after that every change is an Admin's own box or switch.
+ */
+export const firstConnect = (tools: readonly ConnectionTool[]): boolean => tools.every(t => t.confirmedHash === null)
+
+const byName = (a: ConnectionTool, b: ConnectionTool) => a.name.localeCompare(b.name)
+
+/**
+ * The connect review's lists, by the start the hub gave each tool (route 168's `start`, the hub's defaults.ts decides it):
+ * On, Ask each time and Off. `capped`: reads that start Off because only 100 tools can be on. Left-out tools are only counted.
+ */
+export function startGroups(tools: readonly ConnectionTool[]): { on: ConnectionTool[]; ask: ConnectionTool[]; off: ConnectionTool[]; left: number; capped: number } {
+  const open = tools.filter(t => t.start !== null).sort(byName)
+  return {
+    on: open.filter(t => t.start === 'read'),
+    ask: open.filter(t => t.start === 'ask'),
+    off: open.filter(t => t.start === 'off'),
+    left: tools.length - open.length,
+    capped: open.filter(t => t.class === 'read' && t.start === 'off').length,
+  }
+}
+
+/** What the defaults send: each tool the page showed, at the hash it showed. The hub sets each one's mode. */
+export const defaultTools = (tools: readonly ConnectionTool[]): { name: string; defHash: string }[] =>
+  tools.filter(t => t.start !== null).map(t => ({ name: t.name, defHash: t.defHash }))
+
+/** How many tools a confirm left in each mode. */
+export type ModeCounts = { read: number; write: number; ask: number; off: number }
+export const countModes = (modes: readonly string[]): ModeCounts => ({
+  read: modes.filter(m => m === 'read').length, write: modes.filter(m => m === 'write').length, ask: modes.filter(m => m === 'ask').length, off: modes.filter(m => m === 'off').length,
+})
+/** The counts as a line: "2 reads on, 1 asks each time, 3 off." */
+export function countsLine(c: ModeCounts): string {
+  const parts = [
+    c.read > 0 ? `${c.read} ${c.read === 1 ? 'read' : 'reads'} on` : null,
+    c.write > 0 ? `${c.write} ${c.write === 1 ? 'write' : 'writes'} on` : null,
+    c.ask > 0 ? `${c.ask} ${c.ask === 1 ? 'asks' : 'ask'} each time` : null,
+    c.off > 0 ? `${c.off} off` : null,
+  ].filter(p => p !== null)
+  return parts.length === 0 ? 'Nothing is on yet.' : `${parts.join(', ')}.`
+}
+
+/** What the agent may do now, in words: reads, writes On, writes that ask, and tools left off. */
+export function connectedLine(name: string, c: ModeCounts): string {
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  return [
+    c.read > 0 ? `Your Inhouse agent can read ${name} now.` : `Your Inhouse agent can't read anything in ${name} yet.`,
+    c.write > 0 ? `${plural(c.write, 'write runs', 'writes run')} without asking.` : null,
+    c.ask > 0 ? `${plural(c.ask, 'write asks', 'writes ask')} an admin each time.` : null,
+    c.off > 0 ? `${plural(c.off, 'tool is', 'tools are')} off until an admin turns ${c.off === 1 ? 'it' : 'them'} on from the tool's page.` : null,
+  ].filter(p => p !== null).join(' ')
+}
+
+/**
+ * What each tool starts as in a review after connect (a changed or new tool): a tool confirmed at this definition keeps
+ * its mark; any other starts unchecked, whatever its class, so an Admin chooses each new or changed read.
+ */
 export function startMarks(tools: readonly ConnectionTool[]): Record<string, boolean> {
   const marks: Record<string, boolean> = {}
   for (const t of tools) {
     if (!selectable(t)) continue
-    marks[t.name] = t.confirmedHash === t.defHash && (t.mode === 'read' || t.mode === 'write') ? t.mode === 'read' : t.readOnlyHint === true
+    marks[t.name] = t.confirmedHash === t.defHash && t.mode === 'read'
   }
   return marks
 }
 
 /** The two lists, fixed when the snapshot loads (the server's own hint) so a row doesn't jump when it's checked; the person decides in the boxes. */
 export function groupTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { reads: ConnectionTool[]; writes: ConnectionTool[]; left: number } {
-  const open = tools.filter(selectable).sort((a, b) => a.name.localeCompare(b.name))
+  const open = tools.filter(selectable).sort(byName)
   return {
     reads: open.filter(t => marks[t.name] === true),
     writes: open.filter(t => marks[t.name] !== true),
@@ -154,9 +218,17 @@ export function tally(tools: readonly ConnectionTool[], marks: Record<string, bo
   return { reads, writes: open.length - reads }
 }
 
-/** The confirm's tools: each one the person saw, at the hash they saw, as a read or a write. */
-export function confirmTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { name: string; defHash: string; mode: 'read' | 'write' }[] {
-  return tools.filter(selectable).map(t => ({ name: t.name, defHash: t.defHash, mode: marks[t.name] === true ? 'read' as const : 'write' as const }))
+/**
+ * The confirm's tools: each one the person saw, at the hash they saw, as a read or a write. A write starts Ask each time
+ * (every use waits for an approval, decision 0033); only a tool already On at this same definition, on this same
+ * connection generation (`hidden === null`), stays On, so a review never turns a write On by itself: a rebind keeps the
+ * hash but marks the tool `changed`, and it goes back to Ask each time. The tool page's switch turns one On.
+ */
+export function confirmTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { name: string; defHash: string; mode: 'read' | 'write' | 'ask' }[] {
+  return tools.filter(selectable).map(t => ({
+    name: t.name, defHash: t.defHash,
+    mode: marks[t.name] === true ? 'read' as const : t.mode === 'write' && t.hidden === null && t.confirmedHash === t.defHash ? 'write' as const : 'ask' as const,
+  }))
 }
 
 /** A closed row's text: the whole description (nothing is cut; the open row adds the stored text and schema), else the title. */

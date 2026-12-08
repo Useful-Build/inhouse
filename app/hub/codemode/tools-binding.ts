@@ -2,10 +2,10 @@
 // sandbox, and what code_describe lists. Plain logic over the ready gateway's deps, so the Node project tests it.
 //
 // What is in `tools`, and nothing else:
-// - `tools.shopify.<tool>` and `tools.slack.<tool>`: the brand's own compiled read tools (Shopify's and Slack's), by our
-//   name less its `<connector>_` prefix (`orders_search`, `search_public`). Code mode's own tools never (no script runs a
-//   script). Each call goes through `callReadyTool`, so readiness, pause, a policy that's off and the tool's own input
-//   check hold as on a direct call.
+// - `tools.shopify.<tool>`: the brand's own compiled read tools (Shopify's), by our name less its `<connector>_` prefix
+//   (`orders_search`). Code mode's own tools never (no script runs a script). Each call goes through `callReadyTool`, so
+//   readiness, pause and the tool's own input check hold as on a direct call. Slack's reads are its connection's
+//   (`tools.<slug>.<tool>`, below) since open-tools T3b.
 // - `tools.<slug>.<tool>`: a tool connected by address, by our name `<slug>_<tool>`, only while the connection is
 //   trusted (an untrusted one isn't in `tools`, so no transformation inside a script carries data to it). Each call
 //   runs inside the connection's own object through connectionCall (read.ts `readCallOp`), so the confirm, the hash
@@ -16,17 +16,15 @@
 //
 // Bytes, charged before any shaping: a connection's read reports what it read off the wire, retries included, and
 // is held to what the script has left (sdk.ts `McpToolCall.budget`); a compiled tool is charged each answer its upstream
-// client returned (each Shopify GraphQL answer's data, each Slack MCP result), before the tool shapes them, and its
-// client refuses any request once the script's total is spent. Slack's raw answer is read inside its SignIn
-// (app/hub/signin/, Lane 4), so a Slack call is charged its result as the proxy hands it over (non-text parts already
-// dropped there): the closest point outside that object.
+// client returned (each Shopify GraphQL answer's data), before the tool shapes them, and its client refuses any request
+// once the script's total is spent.
 //
 // Writes from a script. Only on a code_run call BrandAgent admitted (`propose`, so a `ProposalList`
 // is passed), a script call that names a write doesn't run: it records a proposal (the write tool's name as the `actions`
 // server lists it, and the arguments, unchecked) and answers `{ proposed: true }`. Nothing goes upstream and it isn't one
 // of the script's MAX_CALLS calls. The writes a script can name:
-// - `tools.shopify.<tool>` and `tools.slack.<tool>` that are a compiled write operation's tool (`shopify_order_tag_add`:
-//   WRITE_OPERATIONS with `.` as `_`), never `mcp.tool.call`;
+// - `tools.shopify.<tool>` and `tools.slack.<tool>` that are a compiled write operation's tool (`shopify_order_tag_add`,
+//   `slack_channel_post`: WRITE_OPERATIONS with `.` as `_`), never `mcp.tool.call`;
 // - `tools.<slug>.<tool>` that its connection's object lists, now, as a confirmed write of a live, unpaused, trusted
 //   connection (an untrusted connection isn't in `tools`, for writes as for reads: it answers `unknown_tool`).
 // At most SCRIPT_PROPOSALS_MAX.proposals a script and MAX_PROPOSAL_BYTES of arguments in all; past either the call
@@ -37,13 +35,16 @@ import type { CallerScope, HubResult, ScriptProposal } from '../index/contract'
 import { SCRIPT_PROPOSALS_MAX, WRITE_OPERATIONS } from '../index/contract'
 import { err, hubError } from '../index/errors'
 import { CONNECTION_SLUG, HUB_TOOL_NAME, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
-import { callReadyTool, listReadyTools, type McpClient, type McpToolResult, type ReadyGatewayDeps, type ShopifyReadClient } from '../registry/registry'
+import { callReadyTool, listReadyTools, type ReadyGatewayDeps, type ShopifyReadClient } from '../registry/registry'
 import type { ScriptBudget, ScriptToolAnswer, ScriptTools } from './types'
 
 /** Code mode's own tools: never in a script's `tools`. */
 export const CODE_TOOL_NAMES: ReadonlySet<string> = new Set(['code_run', 'code_describe'])
 
-/** The compiled connectors in a script's `tools` (the brand's own), by connector id. */
+/**
+ * The brand's own servers in a script's `tools`, by connector id: Shopify's compiled reads and writes, and `slack` for
+ * the built-in post (`slack_channel_post`, a proposal only; no compiled Slack read exists since open-tools T3b).
+ */
 export const OWN_SERVERS: readonly string[] = ['shopify', 'slack']
 
 /** One tool a script may reach, as code_describe lists it. */
@@ -53,7 +54,7 @@ export type ScriptToolEntry = {
   tool: string
   /** Our name for it (what the model sees in its tool list). */
   name: string
-  /** `own`: Shopify's or Slack's; `connection`: a trusted tool connected by address. */
+  /** `own`: Shopify's; `connection`: a trusted tool connected by address. */
   kind: 'own' | 'connection'
   /** The stored, confirmed text (a connection's description is the server's, escaped where it's shown). */
   description: string
@@ -151,18 +152,6 @@ export function meteredShopify(inner: ShopifyReadClient, meter: Meter): ShopifyR
   }
 }
 
-/** The MCP client a compiled (Slack) tool gets inside a script: the same rule over its results. */
-export function meteredMcp(inner: McpClient, meter: Meter): McpClient {
-  return {
-    async call(upstream, args) {
-      if (meter.over || meter.spent >= meter.left) return overBudget<McpToolResult>(meter)
-      const r = await inner.call(upstream, args)
-      if (!r.ok) return r
-      meter.spent += jsonBytes(r.value)
-      return meter.spent > meter.left ? overBudget<McpToolResult>(meter) : r
-    },
-  }
-}
 
 /** The compiled tool `tools.<server>.<tool>` names, or null. Code mode's own tools, writes and server-audience tools never. */
 function ownTool(deps: ReadyGatewayDeps, server: string, tool: string): string | null {
@@ -181,7 +170,7 @@ function connectionTool(deps: ReadyGatewayDeps, server: string, tool: string): s
   const name = `${server}_${tool}`
   if (!HUB_TOOL_NAME.test(name)) return null
   // As the listing: a name a compiled tool holds is the compiled tool's, never a connection's.
-  if (deps.registry.tools.has(name) || deps.registry.knownWrites?.has(name)) return null
+  if (deps.registry.tools.has(name)) return null
   return name
 }
 
@@ -224,7 +213,6 @@ export function scriptTools(deps: ReadyGatewayDeps, scope: CallerScope, proposal
         const metered: ReadyGatewayDeps = {
           ...rest,
           shopifyFor: c => meteredShopify(deps.shopifyFor(c), meter),
-          mcpFor: c => meteredMcp(deps.mcpFor(c), meter),
         }
         const r = await callReadyTool(metered, scope, own, args)
         if (meter.over) return { ok: false, error: hubError('result_too_large', own), bytes: meter.spent, overBudget: true }

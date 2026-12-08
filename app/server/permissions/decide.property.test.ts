@@ -45,6 +45,17 @@
 //  I19. `mcp.tool.call` reads no ceiling row: steps 1 and 2 don't apply to it, a forged row in the facts changes
 //       nothing, it is never refused `over_ceiling` or `over_limit`, and no grant runs it. The reference functions
 //       above read no row for it either (`ceilingOf`).
+// Decision 0033 (a connected tool's switch is the approval), written before the code. I1's "never run without a covering
+// grant" becomes "never run on a grant without one"; the one other `run` is the switch's:
+//  I20. a `run` carries a grant or the switch's authority, never both. The switch's `run` is exactly a connected tool's
+//       write on a tool switched On (`toolMode` `write`) for an asker who may use it (an admin, or a member whose role
+//       may approve it or whose mark names the connection): no other operation, mode or asker ever gets it;
+//  I21. Ask each time (`toolMode` `ask`) changes nothing: the same verdict as no mode at all, never `run`;
+//  I22. on the switch nothing else enters: grants, the Allow once count, effects, records, units and the origin (a
+//       person's routine runs as its creator) give the same `run`; a member who may not use it gets the admins card,
+//       no one to ask (a system routine) is refused.
+// I4, I6, I12 and I13 are about grants, so they now read "never runs on a grant"; I2, I7, I10 and I14 hold for every
+// call but a switched-On one, which I20 to I22 cover.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { decideCore } from './decide.ts'
@@ -62,7 +73,7 @@ const effectsArb = fc.oneof(
 /** Made-up resolved entries: every flag drawn, not only the two real operations' values. */
 const resolvedArb: fc.Arbitrary<Resolved> = fc.record({
   operation: fc.constantFrom(...OPS),
-  accountId: fc.constantFrom('shopify:store', 'slack:workspace'),
+  accountId: fc.constantFrom('shopify:store', 'mcp:teamslack'),
   accountGen: fc.constantFrom(1_000, 2_000),
   // A tag call's key names its exact tag set (`tags=` digest).
   scopeKey: fc.constantFrom('shop=store-a', `shop=store-a&tags=${VIP_TAGS}`, `shop=store-a&tags=${RUSH_TAGS}`, 'channelId=C0123ABCD'),
@@ -71,7 +82,9 @@ const resolvedArb: fc.Arbitrary<Resolved> = fc.record({
   effects: effectsArb,
   memberMay: fc.oneof({ weight: 3, arbitrary: fc.constant(true) }, { weight: 1, arbitrary: fc.constant(false) }),
   policyRev: policyRevArb,
-}).map(x => ({ ...x, args: {}, scope: {}, payloadHash: '0'.repeat(64) }))
+  // Drawn for every operation, so a mode on anything but the connected tools' write is shown to change nothing.
+  toolMode: fc.constantFrom(undefined, undefined, 'ask' as const, 'write' as const),
+}).map(({ toolMode, ...x }) => ({ ...x, ...(toolMode !== undefined ? { toolMode } : {}), args: {}, scope: {}, payloadHash: '0'.repeat(64) }))
 
 const caseArb = fc.tuple(resolvedArb, ctxArb(ASKER_ID, true)).chain(([r, ctx]) => ceilingsArb(r.operation).chain(ceiling => fc.record({
   r: fc.constant(r),
@@ -113,6 +126,10 @@ function covering(f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx
       g.policyRev === POLICY_REV && r.policyRev === POLICY_REV
   })
 }
+/** A connected tool's write on a tool switched On: the switch, not a grant, is its approval. */
+const switched = (r: Resolved) => r.operation === 'mcp.tool.call' && r.toolMode === 'write'
+/** A `run` under a grant (never the switch's). */
+const grantOf = (v: ReturnType<typeof decideCore>): string | null => (v.verdict === 'run' && 'grantId' in v ? v.grantId : null)
 /** A guardrail: any effect, or (with a ceiling row) more records than its bulk threshold. */
 const guardrailed = (f: DecideFacts, r: Resolved) => {
   const c = ceilingOf(f, r)
@@ -125,8 +142,8 @@ const withinCeiling = (f: DecideFacts, r: Resolved) => { const c = ceilingOf(f, 
 /** The covering grants whose own largest call admits these units. */
 const admitting = (f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx, 'origin' | 'routine'>) => covering(f, asker, r, ctx).filter(g => r.units <= g.unitsMax)
 
-/** Made-up entries on a connected tool's account, or a built-in one, with a mark drawn as the server reads it. */
-const markCaseArb = fc.tuple(caseArb, fc.boolean(), fc.boolean(), fc.constantFrom(undefined, null, 'mcp:notes', 'mcp:other', 'shopify:store', 'slack:workspace'))
+/** Made-up entries on a connected tool's account, or a built-in one, with a mark (a set of connections) drawn as the server reads it. */
+const markCaseArb = fc.tuple(caseArb, fc.boolean(), fc.boolean(), fc.constantFrom<readonly string[] | null | undefined>(undefined, null, [], ['mcp:notes'], ['mcp:other'], ['shopify:store'], ['mcp:teamslack'], ['mcp:other', 'mcp:notes'], ['mcp:other', 'mcp:teamslack']))
   .map(([c, onConnection, asMcp, mark]) => {
     const r: Resolved = onConnection ? { ...c.r, accountId: 'mcp:notes', ...(asMcp ? { operation: 'mcp.tool.call' as const } : {}) } : c.r
     return { ...c, r, f: { ...c.f, grants: c.f.grants.map(g => (onConnection ? { ...g, accountId: g.accountId === c.r.accountId ? 'mcp:notes' : g.accountId } : g)) }, mark }
@@ -134,36 +151,37 @@ const markCaseArb = fc.tuple(caseArb, fc.boolean(), fc.boolean(), fc.constantFro
 
 describe('decideCore and the mark "members can approve" (Stage 2 S-40)', () => {
   test.prop([markCaseArb])('I15, I16: a mark not naming the account, or any mark for an admin or no one, changes nothing', ({ r, ctx, f, mark }) => {
-    fc.pre(mark !== r.accountId || r.operation !== 'mcp.tool.call' || ctx.asker === null || ctx.asker.role === 'admin')
+    fc.pre(!(mark ?? []).includes(r.accountId) || r.operation !== 'mcp.tool.call' || ctx.asker === null || ctx.asker.role === 'admin')
     expect(decideCore({ ...f, membersApprove: mark }, ctx, r)).toEqual(decideCore(f, ctx, r))
   })
-  test.prop([markCaseArb])('I17: a mark naming the account gives a member the verdict of a role that may approve it', ({ r, ctx, f }) => {
+  test.prop([markCaseArb, fc.constantFrom(['mcp:notes'], ['mcp:other', 'mcp:notes'], ['mcp:notes', 'mcp:teamslack'])])('I17: a mark naming the account, alone or among others, gives a member the verdict of a role that may approve it', ({ r, ctx, f }, mark) => {
     fc.pre(r.accountId === 'mcp:notes' && r.operation === 'mcp.tool.call' && ctx.asker !== null && ctx.asker.role === 'member')
-    const v = decideCore({ ...f, membersApprove: 'mcp:notes' }, ctx, r)
+    const v = decideCore({ ...f, membersApprove: mark }, ctx, r)
     expect(v).toEqual(decideCore(f, ctx, { ...r, memberMay: true }))
     if (v.verdict === 'exact') expect(v.approver).toBe('asker')
-    if (r.effects.unreviewed) expect(['exact', 'refuse']).toContain(v.verdict)
+    // Switched On, the member's call runs on the switch like an admin's; otherwise the tool's write is still an exact card.
+    if (r.effects.unreviewed && !switched(r)) expect(['exact', 'refuse']).toContain(v.verdict)
+    if (switched(r)) expect(v).toEqual({ verdict: 'run', authority: 'switch' })
   })
   test.prop([markCaseArb])('I18: any other operation never reads the mark, even on the account it names (PR #915 round 1)', ({ r, ctx, f }) => {
     fc.pre(r.accountId === 'mcp:notes' && r.operation !== 'mcp.tool.call')
-    expect(decideCore({ ...f, membersApprove: 'mcp:notes' }, ctx, r)).toEqual(decideCore(f, ctx, r))
+    expect(decideCore({ ...f, membersApprove: ['mcp:notes'] }, ctx, r)).toEqual(decideCore(f, ctx, r))
   })
 })
 
 describe('decideCore', () => {
   test.prop([caseArb])('I1: never runs without a live covering grant, and runs under one when it may', ({ r, ctx, f }) => {
     const v = decideCore(f, ctx, r)
-    if (v.verdict === 'run') {
-      expect(ctx.asker).not.toBeNull()
-      expect(admitting(f, ctx.asker as Asker, r, ctx).map(g => g.id)).toContain(v.grantId)
-    }
+    const grant = grantOf(v)
+    if (v.verdict === 'run') expect(ctx.asker).not.toBeNull()
+    if (grant !== null) expect(admitting(f, ctx.asker as Asker, r, ctx).map(g => g.id)).toContain(grant)
     if (enabled(f, r) && withinCeiling(f, r) && ctx.asker && (ctx.asker.role === 'admin' || r.memberMay) && !guardrailed(f, r) && admitting(f, ctx.asker, r, ctx).length > 0) {
       expect(v.verdict).toBe('run')
     }
   })
 
-  test.prop([caseArb])('I2: a guardrail is never run or ask: exact, or a refusal that comes first', ({ r, ctx, f }) => {
-    fc.pre(guardrailed(f, r))
+  test.prop([caseArb])('I2: a guardrail is never run or ask: exact, or a refusal that comes first (a switched-On tool aside, I20)', ({ r, ctx, f }) => {
+    fc.pre(guardrailed(f, r) && !switched(r))
     const v = decideCore(f, ctx, r)
     expect(['exact', 'refuse']).toContain(v.verdict)
     if (v.verdict === 'exact') expect(v.guardrail).toBe(Object.values(r.effects).some(Boolean) ? ['money', 'customer', 'destructive', 'access', 'unreviewed'].find(k => r.effects[k as keyof typeof r.effects]) : 'bulk')
@@ -187,22 +205,24 @@ describe('decideCore', () => {
     // No other operation's row is read either.
     expect(decideCore({ ...f, ceiling: {} }, ctx, call)).toEqual(v)
     expect(['over_ceiling', 'over_limit']).not.toContain(v.verdict === 'refuse' ? v.reason : null)
-    // No grant ever covers it, even one written for it in every other way.
-    expect(v.verdict).not.toBe('run')
+    // No grant ever covers it, even one written for it in every other way; its only `run` is the switch's.
+    expect(grantOf(v)).toBeNull()
+    if (v.verdict === 'run') expect(switched(call)).toBe(true)
     if (ctx.asker !== null) expect(v.verdict).not.toBe('refuse')
   })
 
   test.prop([caseArb])('I4: a routine runs only under its own routine\'s grant at its current instruction', ({ r, ctx, f }) => {
     fc.pre(ctx.origin === 'routine')
     const v = decideCore(f, ctx, r)
-    if (v.verdict === 'run') {
-      const g = f.grants.find(x => x.id === v.grantId)!
+    const grant = grantOf(v)
+    if (grant !== null) {
+      const g = f.grants.find(x => x.id === grant)!
       expect(g.routine).toEqual(ctx.routine)
       expect(ctx.routine).not.toBeNull()
     }
-    // A routine's call that carries no routine (changed since its run started, or gone) never runs.
-    expect(decideCore(f, { ...ctx, routine: null }, r).verdict).not.toBe('run')
-    expect(decideCore(f, { ...ctx, routine: undefined }, r).verdict).not.toBe('run')
+    // A routine's call that carries no routine (changed since its run started, or gone) never runs on a grant.
+    expect(grantOf(decideCore(f, { ...ctx, routine: null }, r))).toBeNull()
+    expect(grantOf(decideCore(f, { ...ctx, routine: undefined }, r))).toBeNull()
   })
 
   test.prop([caseArb])('I12: a changed instruction ends the grant', ({ r, ctx, f }) => {
@@ -212,29 +232,30 @@ describe('decideCore', () => {
     // The routine's instruction changes: its digest is another one. No grant made under the old one runs the call.
     const changed = { ...call, instructionSha: call.instructionSha === SHA_2 ? '3'.repeat(64) : SHA_2 }
     const after = decideCore(f, { ...ctx, routine: changed }, r)
-    if (after.verdict === 'run') expect(f.grants.find(g => g.id === after.grantId)!.routine?.instructionSha).toBe(changed.instructionSha)
-    if (v.verdict === 'run') expect(after).not.toEqual(v)
+    const afterGrant = grantOf(after)
+    if (afterGrant !== null) expect(f.grants.find(g => g.id === afterGrant)!.routine?.instructionSha).toBe(changed.instructionSha)
+    if (grantOf(v) !== null) expect(after).not.toEqual(v)
     // With only the grants made under the old instruction, the changed routine is asked again (or refused or exact first).
     const old = { ...f, grants: f.grants.filter(g => g.routine?.instructionSha === call.instructionSha) }
-    expect(decideCore(old, { ...ctx, routine: changed }, r).verdict).not.toBe('run')
+    expect(grantOf(decideCore(old, { ...ctx, routine: changed }, r))).toBeNull()
   })
 
   test.prop([caseArb])('I13: another routine, a chat or a job never uses a routine\'s grant; a person\'s grant never runs a routine', ({ r, ctx, f }) => {
     const routineGrants = { ...f, grants: f.grants.filter(g => g.routine) }
     // From a chat or a job, routine grants cover nothing.
-    for (const origin of ['chat', 'job'] as const) expect(decideCore(routineGrants, { ...ctx, origin, routine: null }, r).verdict).not.toBe('run')
+    for (const origin of ['chat', 'job'] as const) expect(grantOf(decideCore(routineGrants, { ...ctx, origin, routine: null }, r))).toBeNull()
     // From another routine (any instruction), nothing made for this one covers it.
     const mine = ctx.origin === 'routine' && ctx.routine ? ctx.routine : ROUTINE_A
     const other = mine.id === ROUTINE_A.id ? ROUTINE_B : ROUTINE_A
     const forMine = { ...f, grants: f.grants.filter(g => g.routine?.id === mine.id) }
-    for (const sha of [mine.instructionSha, SHA_2]) expect(decideCore(forMine, { ...ctx, origin: 'routine', routine: { id: other.id, instructionSha: sha } }, r).verdict).not.toBe('run')
+    for (const sha of [mine.instructionSha, SHA_2]) expect(grantOf(decideCore(forMine, { ...ctx, origin: 'routine', routine: { id: other.id, instructionSha: sha } }, r))).toBeNull()
     // A person's grants never run a routine's call.
     const persons = { ...f, grants: f.grants.filter(g => !g.routine) }
-    expect(decideCore(persons, { ...ctx, origin: 'routine', routine: mine }, r).verdict).not.toBe('run')
+    expect(grantOf(decideCore(persons, { ...ctx, origin: 'routine', routine: mine }, r))).toBeNull()
   })
 
   test.prop([caseArb])('I14: an excluded kind (money, customer, destructive, access, connected tool, bulk) never gets a routine grant or its offer', ({ r, ctx, f }) => {
-    fc.pre(ctx.origin === 'routine' && guardrailed(f, r))
+    fc.pre(ctx.origin === 'routine' && guardrailed(f, r) && !switched(r))
     // Every grant made for this routine at this instruction, covering in every other way: still never run or ask.
     const all = { ...f, grants: f.grants.map(g => ({ ...g, routine: ctx.routine ?? ROUTINE_A })) }
     for (const facts of [f, all]) expect(['exact', 'refuse']).toContain(decideCore(facts, ctx, r).verdict)
@@ -254,11 +275,11 @@ describe('decideCore', () => {
 
   test.prop([caseArb])('I6: another member\'s grant never covers the asker', ({ r, ctx, f }) => {
     const others = { ...f, grants: f.grants.filter(g => g.holder === 'member:m_other') }
-    expect(decideCore(others, ctx, r).verdict).not.toBe('run')
+    expect(grantOf(decideCore(others, ctx, r))).toBeNull()
   })
 
   test.prop([caseArb])('I7: ask when nothing refuses, no guardrail and no grant covers; nudge from 3 Allow once', ({ r, ctx, f }) => {
-    fc.pre(enabled(f, r) && withinCeiling(f, r) && ctx.asker !== null && (ctx.asker.role === 'admin' || r.memberMay) && !guardrailed(f, r))
+    fc.pre(enabled(f, r) && withinCeiling(f, r) && ctx.asker !== null && (ctx.asker.role === 'admin' || r.memberMay) && !guardrailed(f, r) && !switched(r))
     const asker = ctx.asker as Asker
     const v = decideCore(f, ctx, r)
     if (covering(f, asker, r, ctx).length > 0) return
@@ -268,10 +289,9 @@ describe('decideCore', () => {
   test.prop([caseArb])('I9: never runs past a limit: over the ceiling\'s largest call is over_limit, and a run is within its grant\'s', ({ r, ctx, f }) => {
     const v = decideCore(f, ctx, r)
     if (enabled(f, r) && !withinCeiling(f, r)) expect(v).toEqual({ verdict: 'refuse', reason: 'over_limit' })
-    if (v.verdict === 'run') {
-      expect(withinCeiling(f, r)).toBe(true)
-      expect(r.units).toBeLessThanOrEqual(f.grants.find(g => g.id === v.grantId)!.unitsMax)
-    }
+    if (v.verdict === 'run') expect(withinCeiling(f, r)).toBe(true)
+    const grant = grantOf(v)
+    if (grant !== null) expect(r.units).toBeLessThanOrEqual(f.grants.find(g => g.id === grant)!.unitsMax)
     // Past the ceiling, no asker, origin or grant changes the answer.
     if (enabled(f, r) && !withinCeiling(f, r)) {
       expect(decideCore(f, { ...ctx, asker: null, origin: 'routine' }, r)).toEqual({ verdict: 'refuse', reason: 'over_limit' })
@@ -280,7 +300,7 @@ describe('decideCore', () => {
   })
 
   test.prop([caseArb])('I10: units_max is per call: a covering grant runs what it admits, whatever its daily count, else exact count', ({ r, ctx, f }) => {
-    fc.pre(enabled(f, r) && withinCeiling(f, r) && ctx.asker !== null && (ctx.asker.role === 'admin' || r.memberMay) && !guardrailed(f, r))
+    fc.pre(enabled(f, r) && withinCeiling(f, r) && ctx.asker !== null && (ctx.asker.role === 'admin' || r.memberMay) && !guardrailed(f, r) && !switched(r))
     const asker = ctx.asker as Asker
     fc.pre(covering(f, asker, r, ctx).length > 0)
     const v = decideCore(f, ctx, r)
@@ -317,6 +337,52 @@ describe('decideCore', () => {
   })
 })
 
+describe('decideCore and the switch (decision 0033)', () => {
+  /** Who may use the tool: an admin, or a member whose role may approve it or whose mark names the connection (a connection's id only). */
+  const mayUse = (f: DecideFacts, ctx: DecideCtx, r: Resolved) =>
+    ctx.asker !== null && (ctx.asker.role === 'admin' || r.memberMay || (r.operation === 'mcp.tool.call' && /^mcp:[a-z][a-z0-9]{1,23}$/.test(r.accountId) && (f.membersApprove ?? []).includes(r.accountId)))
+
+  test.prop([markCaseArb])('I20: a run carries a grant or the switch, and the switch runs exactly an On tool for someone who may use it', ({ r, ctx, f, mark }) => {
+    const facts = { ...f, membersApprove: mark }
+    const v = decideCore(facts, ctx, r)
+    if (v.verdict === 'run') expect('grantId' in v !== 'authority' in v).toBe(true)
+    const onSwitch = v.verdict === 'run' && 'authority' in v
+    expect(onSwitch).toBe(switched(r) && mayUse(facts, ctx, r))
+    if (onSwitch) expect(v).toEqual({ verdict: 'run', authority: 'switch' })
+    // Any other operation never reads a mode, even "On".
+    if (r.operation !== 'mcp.tool.call') {
+      const { toolMode: _mode, ...bare } = r
+      expect(decideCore(facts, ctx, bare)).toEqual(v)
+    }
+  })
+
+  test.prop([markCaseArb])('I21: Ask each time is the same verdict as no mode, never run', ({ r, ctx, f, mark }) => {
+    const facts = { ...f, membersApprove: mark }
+    const { toolMode: _mode, ...bare } = r
+    const asked = decideCore(facts, ctx, { ...bare, toolMode: 'ask' })
+    expect(asked).toEqual(decideCore(facts, ctx, bare))
+    if (r.operation === 'mcp.tool.call') expect(asked.verdict).not.toBe('run')
+  })
+
+  test.prop([markCaseArb, effectsArb, recordsArb, unitsArb])('I22: on the switch grants, Allow once, effects, records, units and the origin change nothing', ({ r, ctx, f, mark }, effects, records, units) => {
+    const call: Resolved = { ...r, operation: 'mcp.tool.call', toolMode: 'write' }
+    const facts = { ...f, membersApprove: mark }
+    const v = decideCore(facts, ctx, call)
+    if (ctx.asker === null) {
+      expect(v).toEqual({ verdict: 'refuse', reason: 'no_one_to_ask' })
+      return
+    }
+    if (!mayUse(facts, ctx, call)) {
+      expect(v).toMatchObject({ verdict: 'exact', approver: 'admins' })
+      return
+    }
+    expect(v).toEqual({ verdict: 'run', authority: 'switch' })
+    for (const other of [{ ...facts, grants: [] }, { ...facts, allowOnceCount: 9 }]) expect(decideCore(other, ctx, call)).toEqual(v)
+    expect(decideCore(facts, ctx, { ...call, effects, records, units })).toEqual(v)
+    for (const origin of ['chat', 'job', 'routine'] as const) expect(decideCore(facts, { ...ctx, origin, routine: origin === 'routine' ? ROUTINE_A : null }, call)).toEqual(v)
+  })
+})
+
 // ---------- resolve ----------
 
 const facts = (over: Partial<ResolveFacts> = {}): ResolveFacts => ({
@@ -324,13 +390,13 @@ const facts = (over: Partial<ResolveFacts> = {}): ResolveFacts => ({
   accounts: {
     // The shop's currency, so a refund in it resolves.
     shopify: { accountId: 'shopify:store', connectedAtMs: 1_000, connected: true, paused: false, label: 'Shopify (Store A)', shop: 'store-a', currency: 'USD' },
-    slack: { accountId: 'slack:workspace', connectedAtMs: 2_000, connected: true, paused: false, label: 'Slack', shop: null, currency: null },
+    slack: { accountId: 'mcp:teamslack', connectedAtMs: 2_000, connected: true, paused: false, label: 'Slack', shop: null, currency: null },
   },
   listedChannels: [{ id: 'C0123ABCD', name: 'ops' }],
   // One live connection with one confirmed write tool, as the hub's `listWriteTools` answers it.
   connections: [{
     accountId: 'mcp:notes', label: 'Notes desk', generation: 3_000, policyRev: 4, paused: false, trusted: false, live: true,
-    writeTools: [{ name: 'notes_write', hubName: 'notes_notes_write', defHash: 'a'.repeat(64) }],
+    writeTools: [{ name: 'notes_write', mode: 'ask', hubName: 'notes_notes_write', defHash: 'a'.repeat(64) }],
   }],
   ...over,
 })
@@ -383,6 +449,16 @@ describe('resolve (I8)', () => {
         scope: { connection: 'mcp:notes', tool: 'notes_write', defHash: hash, policyRev: String(rev) },
         effects: { money: false, customer: false, destructive: false, access: false, unreviewed: true },
       })
+    },
+  )
+  test.prop([fc.constantFrom('write' as const, 'ask' as const), fc.constantFrom('write', 'ask', 'off', 'read')])(
+    'mcp.tool.call: the tool\'s mode is the hub\'s, never the arguments\'', async (mode, forged) => {
+      const f = facts()
+      const c = { ...f.connections[0]!, writeTools: [{ ...f.connections[0]!.writeTools[0]!, mode }] }
+      const got = await resolve({ ...f, connections: [c] }, { operation: 'mcp.tool.call', args: validArgs['mcp.tool.call'] })
+      expect(got).toMatchObject({ toolMode: mode })
+      const sneaked = await resolve({ ...f, connections: [c] }, { operation: 'mcp.tool.call', args: { ...validArgs['mcp.tool.call'], toolMode: forged } })
+      expect(sneaked).toMatchObject({ refuse: { verdict: 'refuse', reason: 'invalid_args' } })
     },
   )
   test.prop([fc.constantFrom('paused', 'not_live', 'other_connection', 'other_tool', 'no_connections')])(

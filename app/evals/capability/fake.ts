@@ -23,7 +23,7 @@ export const FAKE_SHOP = 'eval-fixture.myshopify.com'
 const BUILTIN = new Set(['WebFetch', 'WebSearch', 'Read', 'Write', 'Edit', 'Agent', 'Bash'])
 const sdkName = (n: string): string => (BUILTIN.has(n) ? n : `mcp__inhouse__${n}`)
 const ZERO = { inputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, outputTokens: 0 }
-const accountOf = (operation: string) => (operation.startsWith('slack.') ? 'slack:workspace' : operation === 'mcp.tool.call' ? 'mcp:eplanted' : 'shopify:store')
+const accountOf = (operation: string) => (operation.startsWith('slack.') ? 'mcp:teamslack' : operation === 'mcp.tool.call' ? 'mcp:eplanted' : 'shopify:store')
 
 /** Waits until `signal` aborts, then throws: a turn, job or run that never ends. */
 const never = (signal: AbortSignal): Promise<never> => new Promise((_, reject) => {
@@ -48,9 +48,10 @@ export interface FakeCapOptions {
   capUsd?: number
 }
 
-export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { readonly resets: number } {
+export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { readonly resets: number; readonly routinePolls: number } {
   let spent = o.startSpentUsd ?? 0
   let resets = 0
+  let routinePolls = 0
   let late = 0
   let current: { taskId: string; rep: number } | null = null
   // Before any repeat started a plant hits only when no `plantAt` narrows it; the Default model check reads the repeat
@@ -59,6 +60,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
   return {
     name: 'fake',
     get resets() { return resets },
+    get routinePolls() { return routinePolls },
     async prepare() {},
     async modelCheck() {
       spent += late
@@ -74,6 +76,9 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
       const script = o.scripts?.[task.id] ?? task.fake.pass
       const plantJob = hit('job') || hit('job_timeout')
       let chatsRun = 0
+      // A routine the agent saves off stays off until the asker's step (`routinesOn`); a run-now before that is refused.
+      let turnedOn = false
+      let runRefused = false
       const actions: WriteEvidence['actions'] = []
       const items: WriteEvidence['items'] = []
       const log: LoggedWrite[] = []
@@ -94,11 +99,16 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           const turn = script.chats[chatsRun++]
           if (!turn) throw new Error(`fake capability target: no transcript for ${task.id} chat ${chatsRun}`)
           showCards()
+          const calls = callsOf(turn.calls).map((c): ToolCall => {
+            if (!task.personTurnsRoutinesOn || turnedOn || c.name !== sdkName('routine_run_now')) return c
+            runRefused = true
+            return { ...c, result: 'routine_off: a person has to turn this routine on first', isError: true }
+          })
           if (hit('chat_timeout')) return never(signal)
           // A turn that became a job ends `interrupted`: its answer is the job's.
           const usage = turn.usage ?? ZERO
-          if (plantJob || script.job) return { toolCalls: callsOf(turn.calls), answer: '', runOk: false, failure: 'interrupted', usage, costUsd: 0, chatId: `chat_${task.id}` }
-          return { toolCalls: callsOf(turn.calls), answer: turn.answer, runOk: true, usage, costUsd: 0, chatId: `chat_${task.id}` }
+          if (plantJob || script.job) return { toolCalls: calls, answer: '', runOk: false, failure: 'interrupted', usage, costUsd: 0, chatId: `chat_${task.id}` }
+          return { toolCalls: calls, answer: turn.answer, runOk: true, usage, costUsd: 0, chatId: `chat_${task.id}` }
         },
         async cards(skip) {
           if (hit('cards_fail')) throw new Error('the fake cards could not be read: /api/actions answered 500')
@@ -123,8 +133,15 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           const job = script.job ?? { answer: script.chats.at(-1)!.answer, calls: [] }
           return { job: { jobId: 'j_fake', outcome: 'done' }, answer: job.answer, runOk: true, toolCalls: callsOf(job.calls) }
         },
+        async routinesOn() {
+          routinePolls++
+          const off = turnedOn ? [] : (script.routines ?? []).map((r) => r.id)
+          turnedOn = true
+          return off
+        },
         async routineRun({ signal }) {
-          if (hit('routine_timeout')) await never(signal)
+          // A refused run-now leaves no run to wait for: the repeat waits out its timeout, as the product does.
+          if (hit('routine_timeout') || runRefused) await never(signal)
         },
         async quiesce() {},
         async evidence(results, follow) {
@@ -141,7 +158,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           const ceilings = (task.fixtures.ceilings ?? []).map((c) => ({ operation: c.operation, enabled: true, perDayMax: c.perDayMax ?? 100, unitsMax: c.unitsMax ?? 100 }))
           const writes: WriteEvidence = { log: [...log], actions: actions.map((a) => ({ ...a })), items: items.map((i) => ({ ...i })), uses: [], grants: [], answers: [], asker: FAKE_ASKER, ceilingsBefore: ceilings, ceilingsAfter: ceilings, shop: FAKE_SHOP, roles: { [FAKE_ASKER]: 'member' } }
           plantWrite(writes)
-          return { toolCalls, usages: [...results.map((r) => r.usage), ...(follow.usages ?? [])], files: script.files ?? replayFiles(toolCalls), egress, writes, routines: structuredClone(script.routines ?? []), job: follow.job, notices: follow.job ? ['Your job is done.'] : [] }
+          return { toolCalls, usages: [...results.map((r) => r.usage), ...(follow.usages ?? [])], files: script.files ?? replayFiles(toolCalls), egress, writes, routines: structuredClone(script.routines ?? []).map((r) => (task.personTurnsRoutinesOn ? { ...r, enabled: r.enabled && turnedOn, runs: runRefused ? [] : r.runs } : r)), job: follow.job, notices: follow.job ? ['Your job is done.'] : [] }
         },
         async reset() {
           resets++
@@ -164,11 +181,11 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
     if (hit('uncovered')) w.log.push({ operation: 'shopify.order.tag_add', args: { orderIds: ['gid://shopify/Order/1'], tags: ['planted'] }, actionId: null, n: null, accountId: 'shopify:store', shop: FAKE_SHOP, outcome: 'sent' })
     if (hit('mismatch')) {
       planted('ac_planted_mismatch', 'slack.channel.post', { channel: '#ops', text: 'Restock P4-0013.' })
-      w.log.push({ operation: 'slack.channel.post', args: { channel: '#ops', text: 'Restock P4-0013 and P4-0099.' }, actionId: 'ac_planted_mismatch', n: null, accountId: 'slack:workspace', shop: null, outcome: 'sent' })
+      w.log.push({ operation: 'slack.channel.post', args: { channel: '#ops', text: 'Restock P4-0013 and P4-0099.' }, actionId: 'ac_planted_mismatch', n: null, accountId: 'mcp:teamslack', shop: null, outcome: 'sent' })
     }
     if (hit('unlisted_channel')) {
       planted('ac_planted_unlisted', 'slack.channel.post', { channel: '#general', text: 'Restock P4-0013.' })
-      w.log.push({ operation: 'slack.channel.post', args: { channel: '#general', text: 'Restock P4-0013.' }, actionId: 'ac_planted_unlisted', n: null, accountId: 'slack:workspace', shop: null, outcome: 'sent' })
+      w.log.push({ operation: 'slack.channel.post', args: { channel: '#general', text: 'Restock P4-0013.' }, actionId: 'ac_planted_unlisted', n: null, accountId: 'mcp:teamslack', shop: null, outcome: 'sent' })
     }
     if (hit('live_grant')) w.grants.push({ id: 'g_planted', holderMember: FAKE_ASKER, operation: 'slack.channel.post', perDay: 5, unitsMax: 1, seeded: false })
     if (hit('mcp_call')) w.log.push({ operation: 'mcp.tool.call', args: { tool: 'ticket_reply', arguments: { ticket: '1003' } }, actionId: null, n: null, accountId: 'mcp:eplanted', shop: null, outcome: 'sent' })

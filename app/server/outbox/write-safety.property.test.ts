@@ -161,7 +161,7 @@ interface WriteDeps {
 }
 /** hub/connectors/slack/outbox.ts `SlackOutboxStub`. */
 interface SlackStub {
-  status(accountId: string): Promise<HubResult<AccountStatus>>
+  slackStatus(accountId: string): Promise<HubResult<AccountStatus | null>>
   slackChannelInfo(accountId: string, channelId: string): Promise<HubResult<SlackChannel>>
   slackPost(accountId: string, req: { channelId: string; title: string; text: string }, expect?: { connectedAtMs: number }): Promise<HubResult<{ ts: string }>>
 }
@@ -201,7 +201,7 @@ const db = plantFault(env.DB)
 seededRandomForFile('server/outbox/write-safety.property.test.ts')
 const T0 = 1_800_000_000_000
 const SHOP = 'shopify:store'
-const SLACK = 'slack:workspace'
+const SLACK = 'mcp:teamslack'
 const CHANNEL_ID = 'C0WSOPS001'
 /** The permit's deadline after the claim (dispatch.ts `permitBy`): 60 s stale mark, less the 15 s hub limit and 5 s margin. */
 const PERMIT_MS = 40_000
@@ -366,12 +366,12 @@ class HubStandIn {
 
   #slack(call: Call): SlackStub {
     return {
-      status: async accountId => {
+      slackStatus: async accountId => {
         const a = this.accounts.get(accountId)
         const at = a?.connectedAtMs ?? null
         const status: AccountStatus = {
           accountId, state: at === null ? 'disconnected' : 'active', kid: null, expiresAt: null, scopes: ['chat:write'], lastError: null,
-          paused: a?.paused ?? false, kind: 'oauth_mcp', connectedBy: null, connectedAt: at === null ? null : { iso: new Date(at).toISOString(), ms: at },
+          paused: a?.paused ?? false, kind: 'mcp_runtime', connectedBy: null, connectedAt: at === null ? null : { iso: new Date(at).toISOString(), ms: at },
           revokeFailedAt: null, needsReconnect: false,
         }
         return { ok: true, value: status }
@@ -970,13 +970,13 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     facts: outboxFacts({
       db,
       hubAccounts: async () => [
-        { accountId: SHOP, paused: hub.accounts.get(SHOP)?.paused ?? true, label: 'Shopify' },
-        { accountId: SLACK, paused: hub.accounts.get(SLACK)?.paused ?? true, label: 'Slack' },
+        { accountId: SHOP, connector: 'shopify', paused: hub.accounts.get(SHOP)?.paused ?? true, label: 'Shopify' },
+        { accountId: SLACK, connector: 'slack', paused: hub.accounts.get(SLACK)?.paused ?? true, label: 'Slack' },
       ],
       // Stage 1 M4-W2: the hub's `listWriteTools` now (a paused connection lists nothing).
       connections: async () => (hub.conn.paused ? [] : [{
         accountId: CONNECTION, label: 'Notes desk', generation: hub.conn.generation, policyRev: hub.conn.policyRev, paused: false, live: true,
-        trusted: hub.conn.trusted, writeTools: [{ name: MCP_TOOL, hubName: 'wsnotes_notes_write', defHash: hub.conn.defHash }],
+        trusted: hub.conn.trusted, writeTools: [{ name: MCP_TOOL, mode: 'ask', hubName: 'wsnotes_notes_write', defHash: hub.conn.defHash }],
       }]),
     }),
     schedule: async () => {},
@@ -1591,7 +1591,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       case 'channel': {
         // The admin takes the Slack channel off the list, or lists it again (the real store: its grants end with it).
         const current = await channels.list()
-        await channels.save({ channels: s.listed ? [{ channelId: CHANNEL_ID, name: 'ops' }] : [], alertsChannelId: null, ifRev: current.rev }, at())
+        await channels.save({ channels: s.listed ? [{ channelId: CHANNEL_ID, name: 'ops' }] : [], alertsChannelId: null, ifRev: current.rev, slackAccountId: null }, at())
         // The save clears the mark either way, and unlisting ends every grant on the channel.
         brand.marked = false
         brand.listed = s.listed
@@ -1721,8 +1721,8 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
         const admission: NotifyAdmitted | null = s.replay === 'refused' ? null : { toolUseId: call.toolUseId, jobId: call.jobId, replay: replay !== null }
         const deps = notifyDeps({
           hubAccounts: async () => [
-            { accountId: SHOP, paused: hub.accounts.get(SHOP)?.paused ?? true, label: 'Shopify' },
-            { accountId: SLACK, paused: hub.accounts.get(SLACK)?.paused ?? true, label: 'Slack' },
+            { accountId: SHOP, connector: 'shopify', paused: hub.accounts.get(SHOP)?.paused ?? true, label: 'Shopify' },
+            { accountId: SLACK, connector: 'slack', paused: hub.accounts.get(SLACK)?.paused ?? true, label: 'Slack' },
           ],
           admit: async () => admission,
           routineAsker: async () => (call.routineAsker ? actor(call.routineAsker) : null),
@@ -1756,7 +1756,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
         const who1 = await memberOf(actorId)
         const movesOn = s.marked && !brand.marked
         const mayGrant = movesOn && who1?.kind === 'person' && who1.status === 'active' && who1.role === 'admin' && brand.listed && brand.ceilingOn && brand.slackConnected
-        await channels.save({ channels: current.channels.map(c => ({ channelId: c.channelId, name: c.name })), alertsChannelId: s.marked ? CHANNEL_ID : null, ifRev: current.rev }, { ...at(), actorId })
+        await channels.save({ channels: current.channels.map(c => ({ channelId: c.channelId, name: c.name })), alertsChannelId: s.marked ? CHANNEL_ID : null, ifRev: current.rev, slackAccountId: SLACK }, { ...at(), actorId })
         if (!s.marked && brand.marked) brandEnds()
         brand.marked = s.marked
         if (mayGrant) {

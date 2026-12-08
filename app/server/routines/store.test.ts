@@ -46,6 +46,14 @@ describe('a write and its Activity line, in one batch', () => {
     expect(await db.prepare("SELECT COUNT(*) AS n FROM activity_lines WHERE source = 'routine' AND actor_id = ? AND source_key NOT LIKE ?").bind(ALEX, `${made.ok.id}|%`).first('n')).toBe(0)
   })
 
+  it('create saves the routine off, with its cursor at now; a person turning it on is its own audit line', async () => {
+    const made = await createRoutine(db, NEW, by(ALEX), null)
+    if (!('ok' in made)) throw new Error('not made')
+    expect(made.ok).toMatchObject({ enabled: 0, origin: 'team', kind: 'agent', checked_until_ms: NOW })
+    expect(await updateRoutine(db, made.ok.id, 1, { enabled: true }, by(ALEX))).toMatchObject({ ok: { rev: 2, enabled: 1 } })
+    expect(await audits(made.ok.id)).toEqual(['routine.created', 'routine.enabled'])
+  })
+
   it('update and delete: a line exactly when the write matched; none for a stale ifRev or someone else’s routine', async () => {
     const made = await createRoutine(db, NEW, by(ALEX), null)
     if (!('ok' in made)) throw new Error('not made')
@@ -56,8 +64,8 @@ describe('a write and its Activity line, in one batch', () => {
     expect((await lines(id)).map(l => l.template)).toEqual(['routine_made'])
     expect(await audits(id)).toEqual(['routine.created'])
 
-    const u = await updateRoutine(db, id, 1, { hour: 8, enabled: false }, by(ALEX))
-    expect(u).toMatchObject({ ok: { rev: 2, hour: 8, enabled: 0 } })
+    const u = await updateRoutine(db, id, 1, { hour: 8, enabled: true }, by(ALEX))
+    expect(u).toMatchObject({ ok: { rev: 2, hour: 8, enabled: 1 } })
     const d = await deleteRoutine(db, id, 2, by(ALEX))
     expect(d).toMatchObject({ ok: { rev: 3 } })
     expect((await lines(id)).map(l => [l.template, l.source_key])).toEqual([['routine_made', `${id}|created`], ['routine_changed', `${id}|rev2`], ['routine_deleted', `${id}|rev3`]])
@@ -81,7 +89,7 @@ describe('a write and its Activity line, in one batch', () => {
     const id = made.ok.id
     expect(made.ok.more_days_mask).toBeNull()
     await db.prepare('UPDATE routines SET more_days_mask = 31 WHERE id = ?').bind(id).run()
-    expect(await updateRoutine(db, id, 1, { enabled: false }, by(ALEX))).toMatchObject({ ok: { rev: 2, more_days_mask: 31 } })
+    expect(await updateRoutine(db, id, 1, { enabled: true }, by(ALEX))).toMatchObject({ ok: { rev: 2, more_days_mask: 31 } })
     expect(await updateRoutine(db, id, 2, { missed: 'catch_up' }, by(ALEX))).toMatchObject({ ok: { rev: 3, more_days_mask: 31 } })
     expect(await updateRoutine(db, id, 3, { hour: 7 }, by(ALEX))).toMatchObject({ ok: { rev: 4, hour: 7, more_times: '13:00,18:00', more_days_mask: null } })
   })

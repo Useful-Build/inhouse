@@ -175,7 +175,11 @@ export type OutboxRequestMode = 'tool' | 'ask_only'
  * (another `payload_hash`). Nothing is written for either. `busy` (Stage 1 M3-B, N22): a collecting batch's tip moved under
  * the call three times in a row; nothing was written and the call may be made again.
  */
-export type OutboxRefuseReason = RefuseReason | 'invocation_conflict' | 'chat_deleted' | 'busy'
+/**
+ * `paused`: a connected tool's write on its switch while the agent is paused (decision 0033): it never runs, and never
+ * becomes a card to approve after the Resume.
+ */
+export type OutboxRefuseReason = RefuseReason | 'invocation_conflict' | 'chat_deleted' | 'busy' | 'paused'
 
 export type OutboxRequestResult =
   /** Nothing was written. `text` is the plain refusal the agent reads. */
@@ -217,8 +221,10 @@ export interface OutboxPort {
   /**
    * Stage 1 M4-K3 (N48): `collect` (a script's proposal whose kind adds up past the bulk threshold, store.ts
    * `planScript`): the call joins its kind's collecting batch whatever the verdict, when the kind collects.
+   * `script` (decision 0033, kept guard 9): a `code_run` script's proposal. A connected tool's write never runs on its
+   * switch from one: where the switch would run it, it is the exact card the write is without its switch.
    */
-  request(ctx: OutboxRequestCtx, proposed: Proposed, opts: { mode: OutboxRequestMode; collect?: true }): Promise<OutboxRequestResult>
+  request(ctx: OutboxRequestCtx, proposed: Proposed, opts: { mode: OutboxRequestMode; collect?: true; script?: true }): Promise<OutboxRequestResult>
   /**
    * `waiting` to `approved` or `denied`; `always` only on an `ask` row, and it adds the grant under this answer's stamp.
    * Stage 1 M3 (N22): a batch's answer carries `upTo` and the `totals` the card showed for items 1 to `upTo`.

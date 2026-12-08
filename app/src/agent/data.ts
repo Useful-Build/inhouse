@@ -5,7 +5,6 @@ import problemsRaw from '@sample/problems.json'
 import toolsRaw from '@sample/tools.json'
 import routinesRaw from '@sample/routines.json'
 import skillsRaw from '@sample/skills.json'
-import tracesRaw from '@sample/traces.json'
 import chatRaw from '@sample/chat-script.json'
 import chatsRaw from '@sample/chats.json'
 import helpRaw from '@sample/help.json'
@@ -25,7 +24,7 @@ import { moneyOf } from '../lib/format'
 import type { TodaySummary } from '../../shared/contract/today'
 import type {
   ActivityLine, AuditEntry, CatalogTool, ClockTime, Draft, Effort, Instant, LibraryFile, LibraryKind, LibraryPlace, MemoryLine, ModelMode, Money, Problem, Prose, RoutineDef, RoutineHistoryRun, SkillDef,
-  SkillReference, SkillSuggestion, StageIndex, Attachment, TablePart, ToolChannel, ToolDetail, Trace, TraceStep, TraceStepKind, UsageData, UsageRow,
+  SkillReference, SkillSuggestion, StageIndex, Attachment, TablePart, ToolChannel, ToolDetail,  UsageData, UsageRow,
 } from './types'
 
 // Every shown time in the sample data keeps its digits and AM or PM on one line ("5:41\u00a0AM"), like fmtTime.
@@ -34,7 +33,6 @@ const problemsJson = keepTimesTogether(problemsRaw)
 const toolsJson = keepTimesTogether(toolsRaw)
 const routinesJson = keepTimesTogether(routinesRaw)
 const skillsJson = keepTimesTogether(skillsRaw)
-const tracesJson = keepTimesTogether(tracesRaw)
 const chatJson = keepTimesTogether(chatRaw)
 const chatsJson = keepTimesTogether(chatsRaw)
 const helpJson = keepTimesTogether(helpRaw)
@@ -79,7 +77,7 @@ export const clockTimeOf = (what: string, v: unknown): ClockTime => {
   return { hour: Number(m[1]), minute: Number(m[2]) }
 }
 /** An amount as the sample data writes it (`{ "minor": 119000, "currency": "USD" }`), checked. */
-const moneyIn = (what: string, v: unknown): Money => {
+export const moneyIn = (what: string, v: unknown): Money => {
   const m = v as Money
   if (typeof m !== 'object' || m === null || !Number.isInteger(m.minor) || typeof m.currency !== 'string' || !/^[A-Z]{3}$/.test(m.currency)) throw new Error(`Sample data: ${what} has no amount like { "minor": 119000, "currency": "USD" }.`)
   return { minor: m.minor, currency: m.currency }
@@ -231,30 +229,6 @@ export const skillSuggestionsTitle = skillsJson.suggestedTitle
 
 /** A recorded trace's key in traces.json: one per seeded or scripted answer, plus the morning check and a draft. */
 export type TraceKey = string
-type RawStep = { label: string; kind: string; startSeconds: number; endSeconds: number; depth: number; detail: string }
-type RawTrace = { title: string; durationSeconds: number; cost: unknown; tokens: string; steps: RawStep[] }
-const msOfSeconds = (s: number) => Math.round(s * 1000)
-const rawTraces = tracesJson.traces as Record<string, RawTrace>
-const STEP_KINDS: TraceStepKind[] = ['root', 'model', 'tool', 'agent', 'wait', 'handoff', 'approval', 'answer', 'fail']
-const toStep = (id: string) => (s: RawStep): TraceStep => {
-  if (!STEP_KINDS.includes(s.kind as TraceStepKind)) throw new Error(`Traces data: "${id}" has a step of unknown kind "${s.kind}".`)
-  return { label: s.label, kind: s.kind as TraceStepKind, startMs: msOfSeconds(s.startSeconds), endMs: msOfSeconds(s.endSeconds), depth: s.depth, detail: s.detail }
-}
-/** The recorded traces, checked once at load: the first step is the whole run, so the time an answer shows is its trace's. */
-export const traces: Record<string, Trace> = Object.fromEntries(
-  Object.keys(rawTraces).map(id => {
-    const t = rawTraces[id]
-    const steps = t.steps.map(toStep(id))
-    const durationMs = msOfSeconds(t.durationSeconds)
-    if (steps[0]?.kind !== 'root' || steps[0].endMs !== durationMs) throw new Error(`Traces data: "${id}" must start with a root step as long as the run.`)
-    if (steps.some(s => s.startMs < 0 || s.endMs < s.startMs || s.endMs > durationMs)) throw new Error(`Traces data: "${id}" has a step outside the run.`)
-    return [id, { id, title: t.title, durationMs, cost: moneyIn(`the trace "${id}"`, t.cost), tokens: t.tokens, steps }]
-  }),
-)
-const v = tracesJson.toolDisconnectedVariant
-/** Tool disconnected: the morning check's step that failed, with its end in ms from the start of the run. */
-export const traceDisconnectedVariant = { ...v, with: { label: v.with.label, kind: v.with.kind, endMs: msOfSeconds(v.with.endSeconds), detail: v.with.detail } }
-
 export const chatScript = chatJson
 export const chatList = chatsJson
 export const helpGuides = helpJson.guides

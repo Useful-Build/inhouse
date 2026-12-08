@@ -128,8 +128,8 @@ describe('no member name reaches the system prompt (v6)', () => {
       env.DB.prepare("INSERT INTO members (id, kind, role, status, name, email_norm, created_at_ms) VALUES (?, 'person', 'member', 'active', ?, ?, ?)").bind(id, name, `${id}@example.test`, at).run()
     for (const [i, name] of NAMES.entries()) await ins(`m_v6_${i}`, name, 910_000 + i)
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const fallback = await turnSystemPrompt(turnPromptDeps({ DB: env.DB }), 't_v6_names_fb')
-    const built = await turnSystemPrompt({ ...turnPromptDeps({ DB: env.DB }), gateway: { listAccounts: async () => ({ ok: true, value: [] }) } }, 't_v6_names')
+    const fallback = await turnSystemPrompt(turnPromptDeps({ DB: env.DB }, null), 't_v6_names_fb')
+    const built = await turnSystemPrompt({ ...turnPromptDeps({ DB: env.DB }, null), gateway: { listAccounts: async () => ({ ok: true, value: [] }) } }, 't_v6_names')
     vi.restoreAllMocks()
     expect(built.apps).toEqual([])
     for (const text of [fallback.text, built.text]) {

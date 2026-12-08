@@ -1,7 +1,8 @@
 // The page of a tool connected by address. Status sits by the name and the page
 // says one thing at a time: one notice when a working tool lost its login, key or tools, and nothing at all when all is well.
-// A Member reads the status. An Admin gets the controls the other tools have and a way into the connect
-// ladder, where every credential step is done. Words are ours, from the hub's state word.
+// A Member reads the status. An Admin gets the controls the other tools have, a switch on each write tool (Off, Ask each
+// time or On, decision 0033, saved through route 169 at the generation and revision the page read) and a way into the
+// connect ladder, where every credential step is done. Words are ours, from the hub's state word.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
@@ -11,7 +12,7 @@ import type { ConnectionDetail, ConnectionToolsAnswer, ToolDetail } from '../../
 import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { display } from '../../../state/display'
 import { useUi } from '../../../state/store'
-import { Button, DetailList, EmptyState, Icon, Page, PageHeader, SectionHeader } from '../../../ui'
+import { Button, DetailList, EmptyState, Icon, Page, PageHeader, SectionHeader, Segmented } from '../../../ui'
 import { Confirm, TAP } from '../../../ui/fields'
 import { hostOf, shortAddress, signInHost } from '../connect/flow'
 import { LONG_LABEL } from '../long-label'
@@ -19,8 +20,8 @@ import { AbilityList } from './AbilityList'
 import type { AbilityItem } from './AbilityList'
 import { MembersApprove } from './MembersApprove'
 import { ToolMark } from './ToolMark'
-import { abilityRows, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, whoIs } from './view'
-import type { AbilityRow } from './view'
+import { LIBRARY_NOTE, SWITCH_OPTIONS, abilityRows, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, switchToast, whoIs } from './view'
+import type { AbilityRow, SwitchMode } from './view'
 
 const CARD = 'rounded-2xl border border-border bg-card'
 const DESC = 'text-sm text-pretty text-muted-foreground'
@@ -30,12 +31,6 @@ const FIRST_ROWS = 6
 
 type Connection = NonNullable<ToolDetail['connection']>
 
-/** A row of the tool's list as the shared list draws it: while the hub's word says the tool is lost, its line says so and no badge shows. */
-const abilityItem = (r: AbilityRow): AbilityItem => ({
-  key: r.name, icon: r.icon, title: r.title, text: r.held ?? r.text,
-  tone: r.tag === 'On' && r.held === null ? 'on' : 'muted',
-  badge: r.held === null ? { label: r.tag, check: r.tag === 'On' } : null,
-})
 
 export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; detail: ToolDetail; connection: Connection }) {
   const go = useUi(s => s.go)
@@ -61,6 +56,9 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const [toolsFailed, setToolsFailed] = useState(false)
   const [all, setAll] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  // A tool about to be switched On (it then runs without a card, so the Admin says so once), and the tool being saved.
+  const [turningOn, setTurningOn] = useState<AbilityRow | null>(null)
+  const [saving, setSaving] = useState<string | null>(null)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
@@ -101,10 +99,50 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     } catch { /* told by the agent's notice */ }
   }
 
+  /**
+   * Saves one tool's switch at the definition, generation and revision the page read; the rest stay as they are. Read
+   * again either way, so the row shows the hub's word: a stale read (someone changed it meanwhile) shows what holds now.
+   */
+  async function setMode(r: AbilityRow, mode: SwitchMode): Promise<void> {
+    setTurningOn(null)
+    const tool = snap?.tools.find(t => t.name === r.name)
+    if (snap === null || tool === undefined) return
+    setSaving(r.name)
+    let saved = true
+    try {
+      await agent.connections.confirmTools(connection.id, { generation: snap.generation, ifRev: snap.rev, tools: [{ name: tool.name, defHash: tool.defHash, mode }] })
+    } catch { saved = false }
+    try {
+      const t = await agent.connections.tools(connection.id)
+      if (alive.current) setSnap({ id: connection.id, snap: t })
+    } catch { /* the row keeps what was read; the next open reads it again */ }
+    if (!alive.current) return
+    setSaving(null)
+    if (saved) showToast(switchToast(r.title, mode))
+    else showToast(`That change to ${r.title} didn't save. The page shows how it's set now.`, { icon: 'info', ms: 8000 })
+  }
+  const pick = (r: AbilityRow, mode: SwitchMode) => { if (mode === 'write') setTurningOn(r); else void setMode(r, mode) }
+
   const rows = listed && snap !== null ? abilityRows(snap.tools, connection.state) : []
   const shown = all ? rows : rows.slice(0, FIRST_ROWS)
   const goConnect = () => go('connect', { connectKey: slug })
 
+  /** A row of the tool's list as the shared list draws it: while the hub's word says the tool is lost, its line says so and no badge shows;
+   *  an Admin's row with a switch has the switch in place of the badge. */
+  const abilityItem = (r: AbilityRow): AbilityItem => {
+    const switched = who === 'admin' && r.mode !== null
+    return {
+      key: r.name, icon: r.icon, title: r.title, text: r.held ?? r.text,
+      tone: r.tag === 'On' && r.held === null ? 'on' : 'muted',
+      badge: r.held === null && !switched ? { label: r.tag, check: r.tag === 'On' } : null,
+      mode: r.mode ?? undefined,
+      note: r.destructive ? <p data-destructive className="mt-0.5 text-sm text-warning-text">This tool can delete things.</p> : undefined,
+      trailing: switched && r.mode !== null
+        ? <Segmented<SwitchMode> value={r.mode} options={SWITCH_OPTIONS} label={`When your Inhouse agent uses ${r.title}`} onChange={m => pick(r, m)}
+          className={cn('flex-none', saving === r.name && 'pointer-events-none opacity-60')} />
+        : undefined,
+    }
+  }
   const tag = <Badge variant={attention ? 'warning' : 'status'} size="md" data-tool-status>{status}</Badge>
   const checkedAt = snap?.list ?? conn?.list ?? null
   const info: [string, ReactNode][] = []
@@ -113,6 +151,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     if (connection.path === 'key') info.push(['API key', lost === 'key' ? `Refused by ${name}. It can't be viewed.` : listed ? "Saved. It can't be viewed." : 'Not added yet'])
     if (connection.path === 'none') info.push(['Sign-in', 'None needed'])
     if (conn.destinations !== null) info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <span key="a" className="font-mono">{connection.path === 'key' ? hostOf(conn.destinations.mcp) : shortAddress(conn.destinations.mcp)}</span>])
+    if (connection.personal === true) info.push(['Who uses it', `Only you. ${LIBRARY_NOTE}`])
     if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
   }
   const controls = who === 'admin' && (listed || isReview(connection.state))
@@ -182,6 +221,12 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
             )}
           </div>
         </>
+      )}
+      {turningOn !== null && (
+        <Confirm label={`Turn on ${turningOn.title}`} title={`Turn on ${turningOn.title}?`} action="Turn on" onCancel={() => setTurningOn(null)} onConfirm={() => { void setMode(turningOn, 'write') }}>
+          Your Inhouse agent uses it in {name} without asking first. Each use waits 10 seconds so it can be undone, and
+          after 10 uses in one reply, or 100 in a day, it asks again.
+        </Confirm>
       )}
       {confirming && (
         <Confirm label={`Disconnect ${name}`} title={`Disconnect ${name}?`} action="Disconnect" onCancel={() => setConfirming(false)} onConfirm={() => { void disconnect() }}>

@@ -380,6 +380,20 @@ export function createProductCapTarget(o: ProductCapOptions): CapTarget {
           }
           return { job, answer: out.answer, runOk: out.runOk, toolCalls, usages }
         },
+        async routinesOn() {
+          // As the asker on the routine's card: route 53 with the rev the page read. The agent can't do this itself.
+          const turned: string[] = []
+          const now = await madeRoutines()
+          for (const r of now.live.filter((x) => ofRepeat(x.id))) {
+            if (now.enabled[r.id] === true) continue
+            const rev = r.def.rev
+            if (typeof rev !== 'number') throw new Error(`routine ${r.id} (route 52) has no rev`)
+            const res = await base.call('current', 'PUT', `/api/routines/${encodeURIComponent(r.id)}/enabled`, { json: { on: true, ifRev: rev } })
+            if (res.status !== 200) throw new Error(`turning on routine ${r.id} (route 53) answered ${res.status}`)
+            turned.push(r.id)
+          }
+          return turned
+        },
         async routineRun({ signal }) {
           // CAP-08: a run of a routine the repeat made, ended (route 86).
           for (;;) {

@@ -6,20 +6,20 @@
 import { safeError } from '../../server/safe-error'
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type {
-  AccountSummary, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
-  ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DetectResult, HubResult, Instant, PrepareConnectionRequest,
+  AccountSummary, ApplyDefaultsRequest, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
+  ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest,
   UpdateConnectionRequest, WriteToolInfo,
 } from '../index/contract'
 import { CardFactsRequestSchema } from '../index/schemas'
 import { err } from '../index/errors'
 import { log } from '../index/log'
-import { connectionsIndexFor, resolverFor, upstreamFor, envRecord, flushTestLogs, isConfiguredFrom, loadRegistry, signInFor, signInName, TEST_FAKES_DO_NAME } from '../signin/signin'
+import { connectionsIndexFor, resolverFor, upstreamFor, flushTestLogs, isConfiguredFrom, loadRegistry, signInFor, signInName, TEST_FAKES_DO_NAME } from '../signin/signin'
 import { methodHooks } from '../connections/hooks'
 import type { ConnectionGatewayDeps, ConnectionObjectStub, IndexStub } from '../connections/gateway'
 import { BUILT_CONNECTORS, builtConnector, builtConnectorForHost } from '../connections/connector'
 import type { BuiltConnector } from '../connections/connector-gate'
 import { guardedSender } from '../connections/send'
-import { isMcpConnector, type HubConnector } from '../registry/registry'
+import type { HubConnector } from '../registry/registry'
 import { decideTestShop } from '../index/test-shop'
 import { refuseTestFakes } from './test-gate'
 import { WRITE_SIDES, writeSideOfAccount } from '../packs/writes'
@@ -58,16 +58,18 @@ async function answered<T>(env: Env, fn: () => Promise<HubResult<T>>): Promise<H
 }
 
 async function deps(env: Env): Promise<G.ConnectDeps> {
-  const [registry, record] = await Promise.all([loadRegistry(env), envRecord(env)])
+  const registry = await loadRegistry(env)
+  const listedConnections = () => settledAnswer((connectionsIndexFor(env) as unknown as IndexStub).indexList())
   return {
     registry,
-    isConfigured: c => isConfiguredFrom(env, record, c),
+    isConfigured: c => isConfiguredFrom(env, c),
     signIn: accountId => signInFor(env, accountId) as unknown as G.ConnectStub,
     // A sign-in's return names a connection the index lists, or wakes no object (the connections index).
     connectionListed: async accountId => {
-      const listed = await settledAnswer((connectionsIndexFor(env) as unknown as IndexStub).indexList())
+      const listed = await listedConnections()
       return listed.ok && listed.value.some(e => e.accountId === accountId)
     },
+    listedConnections,
     // The store the write app writes to (its handle only), when the write app is configured; else none, so
     // the product refuses a Shopify write (fail closed). The connector's write side, if it has one.
     shopOf: c => WRITE_SIDES.get(c.id)?.shopOf(env) ?? null,
@@ -104,9 +106,6 @@ export async function connectionDeps(env: Env): Promise<ConnectionGatewayDeps> {
 }
 
 export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi {
-  async startConnect(scope: CallerScope, req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAt: Instant }>> {
-    return answered(this.env, async () => G.startConnect(await deps(this.env), scope, req))
-  }
   async completeConnect(scope: CallerScope, req: { state: string; code: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string }>> {
     return answered(this.env, async () => G.completeConnect(await deps(this.env), scope, req))
   }
@@ -138,7 +137,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
       const d = await deps(this.env)
       const testShop = shop.value.shop
       if (testShop === null) return G.listAccounts(d, scope)
-      const shopifyAccounts = new Set(d.registry.modules.filter(c => !isMcpConnector(c)).map(c => c.accountId))
+      const shopifyAccounts = new Set(d.registry.modules.map(c => c.accountId))
       const stubFor = (accountId: string) => this.env.SIGNIN.get(this.env.SIGNIN.idFromName(signInName(accountId, testShop)))
       for (const accountId of shopifyAccounts) {
         // A failed grant leaves the row as the object has it (`failed`): the prompt then doesn't claim the app.
@@ -195,6 +194,9 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   }
   async confirmConnectionTools(scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>> {
     return answered(this.env, async () => G.confirmConnectionTools(await connectionDeps(this.env), scope, req))
+  }
+  async applyConnectionDefaults(scope: CallerScope, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>> {
+    return answered(this.env, async () => G.applyConnectionDefaults(await connectionDeps(this.env), scope, req))
   }
   async removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>> {
     return answered(this.env, async () => G.removeConnection(await connectionDeps(this.env), scope, req))

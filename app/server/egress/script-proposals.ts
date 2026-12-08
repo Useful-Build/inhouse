@@ -34,7 +34,8 @@ import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
 import { openOutbox, proposalKey, SCRIPT_PROPOSALS_MAX } from '../outbox/store.ts'
 import type { Proposed } from '../permissions/types.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
-import { ACTION_WORDS, approverName, askerFor, cardFactsReader, connectedCall, isFinal, itemWords, wordsFor, type ActionsRouteDeps } from './actions.ts'
+import { ACTION_WORDS, approverName, askerFor, cardFactsReader, connectedCall, isFinal, itemWords, runOf, wordsFor, type ActionsRouteDeps } from './actions.ts'
+import { actingMemberFor } from '../routines/acting.ts'
 
 /** The actions route's deps plus BrandAgent's stored sets. */
 export type ScriptRouteDeps = Omit<ActionsRouteDeps, 'rpc'> & { rpc: ActionsRouteDeps['rpc'] & Pick<BrandAgentRpc, 'scriptRun' | 'keepScriptRun'> }
@@ -69,15 +70,15 @@ export type ScriptLeg =
  * (before, its `mcp.tool.call` row did); a script never reaches an untrusted connection, so only a trusted one counts.
  * With no connection in the brand's copy the hub isn't asked: a plain read (`anyToolConnection`).
  */
-async function mayPropose(d: ScriptRouteDeps): Promise<boolean> {
+async function mayPropose(d: ScriptRouteDeps, grant: RunGrant): Promise<boolean> {
   if (await actionsOn(d.db)) return true
   if (!(await anyToolConnection(d.db))) return false
-  return (await d.rpc.writeTools()).some(c => c.trusted && c.writeTools.length > 0)
+  return (await d.rpc.writeTools(await actingMemberFor(d.db, runOf(grant)))).some(c => c.trusted && c.writeTools.length > 0)
 }
 
 /** Step 1 and the replay half of step 2. */
 export async function scriptLeg(grant: RunGrant, args: Record<string, unknown>, d: ScriptRouteDeps): Promise<ScriptLeg> {
-  if (!(await mayPropose(d))) return { kind: 'plain' }
+  if (!(await mayPropose(d, grant))) return { kind: 'plain' }
   const admitted = await d.rpc.admitAction(grant.turnId, CODE_RUN_TOOL, await auditInputSha256(args))
   if ('refused' in admitted) {
     d.log({ event: 'script_not_admitted', turnId: grant.turnId, why: admitted.refused })
@@ -121,7 +122,8 @@ export async function requestProposals(admitted: Admitted, proposals: StoredScri
     askTurnLive: (...a) => d.rpc.askTurnLive(...a), actionChanged: (...a) => d.rpc.actionChanged(...a), poke: (...a) => d.rpc.poke(...a),
     cardFacts: (...a) => d.rpc.cardFacts(...a),
     hubAccounts: () => (accounts ??= d.rpc.hubAccounts()),
-    writeTools: () => (writes ??= d.rpc.writeTools()),
+    // Every proposal of the set is the same run's, so the one acting member's list stands for all of them.
+    writeTools: acting => (writes ??= d.rpc.writeTools(acting)),
   }
   const once: ScriptRouteDeps = { ...d, rpc }
 
@@ -141,7 +143,7 @@ export async function requestProposals(admitted: Admitted, proposals: StoredScri
     if (!isObject(p.args)) { refuse('refused', SCRIPT_WORDS.invalidArgs); continue }
     const operation = operationForTool(p.tool)
     if (operation) { asked.push({ i, proposed: { operation, args: p.args } }); continue }
-    const c = await connectedCall(once, p.tool, p.args)
+    const c = await connectedCall(once, { ownerId: admitted.ownerId, chatId: admitted.chatId }, p.tool, p.args)
     if (!c) { refuse('refused', SCRIPT_WORDS.unknownTool); continue }
     if ('refused' in c) { refuse('refused', c.refused.content[0]!.text); continue }
     if (!c.target.trusted) { refuse('refused', SCRIPT_WORDS.untrusted); continue }
@@ -186,7 +188,8 @@ export async function requestProposals(admitted: Admitted, proposals: StoredScri
         invocation: { runId: admitted.runId, turnId: admitted.turnId, toolUseId: proposalKey(admitted.toolUseId, n) },
       },
       a.proposed,
-      { mode: 'tool', ...(plan.collect[k] ? { collect: true as const } : {}) },
+      // A connected write's switch never runs a script's proposal: it's a card (decision 0033, kept guard 9).
+      { mode: 'tool', script: true, ...(plan.collect[k] ? { collect: true as const } : {}) },
     )
     if (r.outcome === 'refused') {
       outcomes[a.i] = { n, tool, status: 'refused', message: r.text }

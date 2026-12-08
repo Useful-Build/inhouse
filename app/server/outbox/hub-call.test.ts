@@ -1,13 +1,27 @@
 // The server's copy of the hub contract's throttle wait (hub-call.ts): the product build takes only types from the
 // hub's contract, so the value is copied, and this keeps the copy equal.
 import { describe, expect, it } from 'vitest'
-import { THROTTLE_WAIT_MS as HUB } from '../../hub/index/contract.ts'
-import { expectFor, expectOf, THROTTLE_WAIT_MS } from './hub-call.ts'
+import { THROTTLE_WAIT_MS as HUB, WRITE_RESULT_MAX_BYTES as HUB_RESULT_MAX } from '../../hub/index/contract.ts'
+import { actingOf, expectFor, expectOf, outcomeOf, THROTTLE_WAIT_MS, WRITE_RESULT_MAX_BYTES } from './hub-call.ts'
 import { WriteRequestSchema } from '../../hub/index/schemas.ts'
 
 describe('the throttle wait', () => {
   it('equals the hub contract\'s', () => {
     expect(THROTTLE_WAIT_MS).toEqual(HUB)
+  })
+  it('the write result cap equals the hub contract\'s', () => {
+    expect(WRITE_RESULT_MAX_BYTES).toBe(HUB_RESULT_MAX)
+  })
+})
+
+// A connected tool's answer rides beside the safe ref, at most 16 KiB of UTF-8; anything longer is no result the
+// dispatcher trusts (a check for a person), never cut here.
+describe('the sent result', () => {
+  it('keeps the ref and the tool\'s text apart; over the cap is a check', () => {
+    expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'done' } } })).toEqual({ kind: 'sent', ref: 'x ran', result: 'done' })
+    expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran' } } })).toEqual({ kind: 'sent', ref: 'x ran' })
+    expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'é'.repeat(8 * 1024 + 1) } } })).toEqual({ kind: 'needs_check', why: 'bad_result' })
+    expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'a'.repeat(16 * 1024) } } })).toMatchObject({ kind: 'sent' })
   })
 })
 
@@ -15,28 +29,41 @@ describe('the throttle wait', () => {
 // write falls into Slack's branch and goes out with no pins; a Shopify write loses its store.
 describe('expectOf by connector', () => {
   it('a compiled operation gets its generation, and Shopify its store', () => {
-    expect(expectOf('slack.channel.post', 7, { channelId: 'C0123ABCD' }, 'ac_1')).toEqual({ connectedAtMs: 7 })
-    expect(expectOf('shopify.order.tag_add', 7, { shop: 'store-a' }, 'ac_1')).toEqual({ connectedAtMs: 7, shop: 'store-a' })
-    expect(() => expectOf('shopify.order.tag_add', 7, {}, 'ac_1')).toThrow(/no shop/)
+    expect(expectOf('slack.channel.post', 7, { channelId: 'C0123ABCD' }, 'ac_1', 'm_admin')).toEqual({ connectedAtMs: 7 })
+    expect(expectOf('shopify.order.tag_add', 7, { shop: 'store-a' }, 'ac_1', 'm_admin')).toEqual({ connectedAtMs: 7, shop: 'store-a' })
+    expect(() => expectOf('shopify.order.tag_add', 7, {}, 'ac_1', 'm_admin')).toThrow(/no shop/)
   })
-  it("pins an MCP write's generation, defHash and policyRev, and refuses any missing or malformed pin", () => {
+  it("pins an MCP write's generation, defHash, policyRev and authority, and refuses any missing or malformed pin", () => {
     const hash = 'a'.repeat(64)
-    expect(expectFor('mcp', 7, { connection: 'mcp:helpdesk', tool: 'notes_write', defHash: hash, policyRev: '3' }, 'ac_1')).toEqual({
+    expect(expectFor('mcp', 7, { connection: 'mcp:helpdesk', tool: 'notes_write', defHash: hash, policyRev: '3' }, 'ac_1', 'm_admin')).toEqual({
       connectedAtMs: 7,
       generation: 7,
       defHash: hash,
       policyRev: 3,
+      authority: 'approval',
     })
-    expect(() => expectFor('mcp', 0, { defHash: hash, policyRev: '3' }, 'ac_1')).toThrow(/no valid generation/)
-    expect(() => expectFor('mcp', -1, { defHash: hash, policyRev: '3' }, 'ac_1')).toThrow(/no valid generation/)
-    expect(() => expectFor('mcp', 1.5, { defHash: hash, policyRev: '3' }, 'ac_1')).toThrow(/no valid generation/)
-    expect(() => expectFor('mcp', 7, { policyRev: '3' }, 'ac_1')).toThrow(/no defHash/)
-    expect(() => expectFor('mcp', 7, { defHash: 'not-a-hash', policyRev: '3' }, 'ac_1')).toThrow(/no defHash/)
-    expect(() => expectFor('mcp', 7, { defHash: hash }, 'ac_1')).toThrow(/no policyRev/)
-    expect(() => expectFor('mcp', 7, { defHash: hash, policyRev: '0' }, 'ac_1')).toThrow(/no policyRev/)
-    expect(() => expectFor('mcp', 7, { defHash: hash, policyRev: 'abc' }, 'ac_1')).toThrow(/no policyRev/)
+    // What let it out: a row approved on the tool's switch says `switch`, which the hub takes only while the tool is On;
+    // one with no approval at all is never sent.
+    expect(expectFor('mcp', 7, { defHash: hash, policyRev: '3' }, 'ac_1', 'switch')).toMatchObject({ authority: 'switch' })
+    expect(expectFor('mcp', 7, { defHash: hash, policyRev: '3' }, 'ac_1', 'grant:pg_1')).toMatchObject({ authority: 'approval' })
+    expect(() => expectFor('mcp', 7, { defHash: hash, policyRev: '3' }, 'ac_1', null)).toThrow(/no approval/)
+    expect(() => expectFor('mcp', 0, { defHash: hash, policyRev: '3' }, 'ac_1', 'm_admin')).toThrow(/no valid generation/)
+    expect(() => expectFor('mcp', -1, { defHash: hash, policyRev: '3' }, 'ac_1', 'm_admin')).toThrow(/no valid generation/)
+    expect(() => expectFor('mcp', 1.5, { defHash: hash, policyRev: '3' }, 'ac_1', 'm_admin')).toThrow(/no valid generation/)
+    expect(() => expectFor('mcp', 7, { policyRev: '3' }, 'ac_1', 'm_admin')).toThrow(/no defHash/)
+    expect(() => expectFor('mcp', 7, { defHash: 'not-a-hash', policyRev: '3' }, 'ac_1', 'm_admin')).toThrow(/no defHash/)
+    expect(() => expectFor('mcp', 7, { defHash: hash }, 'ac_1', 'm_admin')).toThrow(/no policyRev/)
+    expect(() => expectFor('mcp', 7, { defHash: hash, policyRev: '0' }, 'ac_1', 'm_admin')).toThrow(/no policyRev/)
+    expect(() => expectFor('mcp', 7, { defHash: hash, policyRev: 'abc' }, 'ac_1', 'm_admin')).toThrow(/no policyRev/)
     // Control: the same generation for Slack is the bare expect the hub's schema still takes.
-    const bare = expectFor('slack', 7, {}, 'ac_1')
-    expect(WriteRequestSchema.safeParse({ actionId: 'ac_1', attempt: 1, requestId: 'ac_1', accountId: 'slack:workspace', expect: bare, operation: 'slack.channel.post', args: {} }).success).toBe(true)
+    const bare = expectFor('slack', 7, {}, 'ac_1', 'm_admin')
+    expect(WriteRequestSchema.safeParse({ actionId: 'ac_1', attempt: 1, requestId: 'ac_1', accountId: 'mcp:teamslack', expect: bare, operation: 'slack.channel.post', args: {} }).success).toBe(true)
+  })
+})
+
+describe('the member a write acts for', () => {
+  it('its asker, a person; the routine principal names no one (no personal connection is written to)', () => {
+    expect(actingOf({ asked_by: 'm_asker' })).toEqual({ actingMemberId: 'm_asker' })
+    expect(actingOf({ asked_by: 'm_system' })).toEqual({})
   })
 })

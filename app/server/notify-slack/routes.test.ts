@@ -56,8 +56,19 @@ async function memberP(): Promise<Principal> {
   return personPrincipal(await person(stores, { email: `m-${uniq()}@example.test`, subject: `m-${uniq()}`, role: 'member' }), 'member')
 }
 
-function routeCtx(p: Principal, hub: ChannelsBinding, init: { method?: string; path: string; body?: unknown }): NotifyRouteCtx {
-  return { ...ctx(stores, p, init).c, env: { HUB_DELIVERY: hub as unknown as Service } } as NotifyRouteCtx
+/**
+ * The hub's account list as this D1 holds it: the brand's Slack (a connection the hub marks `slack`, open-tools T3b) while
+ * its row is connected, at the row's connection date (so the mark's sync changes nothing).
+ */
+const hubConnect = {
+  async listAccounts() {
+    const r = await db.prepare("SELECT connected_at_ms FROM connector_accounts WHERE account_id = 'mcp:teamslack' AND disconnected_at_ms IS NULL").first<{ connected_at_ms: number | null }>()
+    const at = r?.connected_at_ms ?? null
+    return { ok: true, value: at === null ? [] : [{ accountId: 'mcp:teamslack', connector: 'slack', configured: true, status: { state: 'active', paused: false, connectedAt: { ms: at, iso: new Date(at).toISOString() } } }] }
+  },
+}
+function routeCtx(p: Principal, hub: ChannelsBinding, init: { method?: string; path: string; body?: unknown }, connect: unknown = hubConnect): NotifyRouteCtx {
+  return { ...ctx(stores, p, init).c, env: { HUB_DELIVERY: hub as unknown as Service, ...(connect === null ? {} : { HUB_CONNECT: connect as Service }) } } as NotifyRouteCtx
 }
 /** No ceiling row for `slack.channel.post` here, so posting is off and the list shows no limit. */
 const OFF = { on: false } as const
@@ -156,12 +167,12 @@ describe('routes F, G and H', () => {
     const who = (await admin() as Extract<Principal, { kind: 'person' }>).memberId
     const at = (n: number) => ({ actorId: who, requestId: reqId(), nowMs: n })
     let list = await store.list()
-    const first = await store.save({ channels: [{ channelId: 'C0TEST0001', name: 'ops-alerts' }, { channelId: 'C0TEST0002', name: 'general' }], alertsChannelId: null, ifRev: list.rev }, at(1))
+    const first = await store.save({ channels: [{ channelId: 'C0TEST0001', name: 'ops-alerts' }, { channelId: 'C0TEST0002', name: 'general' }], alertsChannelId: null, ifRev: list.rev, slackAccountId: null }, at(1))
     if (!('ok' in first)) throw new Error('first save conflicted')
-    const swap = await store.save({ channels: [{ channelId: 'C0TEST0001', name: 'general' }, { channelId: 'C0TEST0002', name: 'ops-alerts' }], alertsChannelId: null, ifRev: first.ok.rev }, at(2))
+    const swap = await store.save({ channels: [{ channelId: 'C0TEST0001', name: 'general' }, { channelId: 'C0TEST0002', name: 'ops-alerts' }], alertsChannelId: null, ifRev: first.ok.rev, slackAccountId: null }, at(2))
     expect(swap).toEqual({ ok: { rev: first.ok.rev + 1, channels: [{ channelId: 'C0TEST0001', name: 'general', alerts: false }, { channelId: 'C0TEST0002', name: 'ops-alerts', alerts: false }], posting: OFF } })
     list = await store.list()
-    const chain = await store.save({ channels: [{ channelId: 'C0TEST0001', name: 'ops-alerts' }, { channelId: 'C0TEST0002', name: 'ops-old' }], alertsChannelId: null, ifRev: list.rev }, at(3))
+    const chain = await store.save({ channels: [{ channelId: 'C0TEST0001', name: 'ops-alerts' }, { channelId: 'C0TEST0002', name: 'ops-old' }], alertsChannelId: null, ifRev: list.rev, slackAccountId: null }, at(3))
     expect('ok' in chain && chain.ok.channels.map(c => c.name)).toEqual(['ops-alerts', 'ops-old'])
   })
 
@@ -210,7 +221,7 @@ describe('routes F, G and H', () => {
     async function brand(o: { ceiling?: boolean; slack?: boolean; perDayMax?: number } = {}) {
       await resetPermissions(db)
       if (o.ceiling ?? true) await ceiling(db, 'slack.channel.post', { enabled: true, perDayMax: o.perDayMax ?? 50, loweredRev: 3 })
-      if (o.slack ?? true) await account(db, 'slack:workspace', 7_000)
+      if (o.slack ?? true) await account(db, 'mcp:teamslack', 7_000)
     }
     const list = async () => (await json(await listNotifyChannels(ctx(stores, await memberP(), { path: '/api/notify/channels' }).c))).body
 
@@ -224,7 +235,7 @@ describe('routes F, G and H', () => {
       const marked = await json(await put(p, hub, { channelIds: ['C0TEST0001', 'C0TEST0002'], alertsChannelId: 'C0TEST0001', ifRev: r0 }))
       const [g] = await grants()
       expect(g).toMatchObject({
-        holder: 'brand', holder_member: null, account_id: 'slack:workspace', account_gen: 7_000, operation: 'slack.channel.post',
+        holder: 'brand', holder_member: null, account_id: 'mcp:teamslack', account_gen: 7_000, operation: 'slack.channel.post',
         scope_key: 'channelId=C0TEST0001', per_day: 50, granted_by: who, granted_role: 'admin', ceiling_rev: 3, revoked_at_ms: null,
       })
       // The daily limit a post meets now: the smaller of the grant's 50 and the ceiling's 20.
@@ -291,7 +302,7 @@ describe('routes F, G and H', () => {
       const HUB_GEN = 9_000
       const connect = {
         async listAccounts() {
-          return { ok: true, value: [{ accountId: 'slack:workspace', connector: 'slack', status: { state: 'active', paused: false, connectedAt: { ms: HUB_GEN } } }] }
+          return { ok: true, value: [{ accountId: 'mcp:teamslack', connector: 'slack', status: { state: 'active', paused: false, connectedAt: { ms: HUB_GEN } } }] }
         },
       }
       const p = await admin()
@@ -301,20 +312,44 @@ describe('routes F, G and H', () => {
       const [g] = await grants()
       expect(g).toMatchObject({ account_gen: HUB_GEN, revoked_at_ms: null })
       // The first post's sync (BrandAgent's hubAccounts, the same `syncFromHub`) finds nothing to change: the grant lives.
-      expect(await stores.connectors.syncFromHub('slack:workspace', 'slack', { connectedAtMs: HUB_GEN, shop: null, currency: null }, { actorId: 'm_system', requestId: reqId(), nowMs: 10_000 })).toBe(false)
+      expect(await stores.connectors.syncFromHub('mcp:teamslack', 'slack', { connectedAtMs: HUB_GEN, shop: null, currency: null }, { actorId: 'm_system', requestId: reqId(), nowMs: 10_000 })).toBe(false)
       expect((await grants()).map(x => x.revoked_at_ms)).toEqual([null])
-      // Without that sync (the hub unread) the grant would take the product's date and lapse at the first post's sync.
+      // Without the hub (unbound) nothing names the brand's Slack, so the mark makes no grant at all.
       await markAlertsWithout(p, hub)
     })
-    /** Unmark, then mark with no HUB_CONNECT: the grant takes D1's date (7,000) and the hub's later sync (9,000) revokes it. */
+    // Round 1 review (T3b, Medium 2): an Admin disconnects Slack and the row write after the hub's disconnect fails, so
+    // route E never revokes the grant. The hub moves the connect time on the next sign-in (record.ts `signedInAtMs`), so
+    // the first sync after it revokes every grant dated to the old login, with no retry of the lost write needed.
+    it('a disconnect whose row write was lost: the next sign-in\'s new connect time revokes the grant on the first sync', async () => {
+      await brand()
+      const { hub } = fakeHub()
+      const HUB_GEN = 9_000
+      const connect = {
+        async listAccounts() {
+          return { ok: true, value: [{ accountId: 'mcp:teamslack', connector: 'slack', status: { state: 'active', paused: false, connectedAt: { ms: HUB_GEN } } }] }
+        },
+      }
+      const p = await admin()
+      await db.prepare('DELETE FROM notify_channels').run()
+      const r = await putNotifyChannels({ ...routeCtx(p, hub, { method: 'PUT', path: '/api/notify/channels', body: { channelIds: ['C0TEST0001'], alertsChannelId: 'C0TEST0001', ifRev: await rev() } }), env: { HUB_DELIVERY: hub as unknown as Service, HUB_CONNECT: connect as unknown as Service } } as NotifyRouteCtx)
+      expect(r.status).toBe(200)
+      expect(await grants()).toMatchObject([{ account_gen: HUB_GEN, revoked_at_ms: null }])
+      // No recordDisconnect ran (the lost write); the hub's next sign-in answers a later connect time.
+      expect(await stores.connectors.syncFromHub('mcp:teamslack', 'slack', { connectedAtMs: HUB_GEN + 60_000, shop: null, currency: null }, { actorId: 'm_system', requestId: reqId(), nowMs: 70_000 })).toBe(true)
+      expect((await grants()).map(x => [x.revoke_reason, x.revoked_at_ms === null])).toEqual([['account_reconnected', false]])
+    })
+
+    /**
+     * Unmark, then mark with no HUB_CONNECT: the hub alone names the brand's Slack (a connection, open-tools T3b), so
+     * with no hub to ask the mark is saved and gives no grant (fail closed).
+     */
     async function markAlertsWithout(p: Principal, hub: ChannelsBinding) {
-      await db.prepare("UPDATE connector_accounts SET connected_at_ms = 7000 WHERE account_id = 'slack:workspace'").run()
-      expect((await put(p, hub, { channelIds: ['C0TEST0001'], alertsChannelId: null, ifRev: await rev() })).status).toBe(200)
-      expect((await put(p, hub, { channelIds: ['C0TEST0001'], alertsChannelId: 'C0TEST0001', ifRev: await rev() })).status).toBe(200)
-      const live = (await grants()).filter(x => x.revoked_at_ms === null)
-      expect(live.map(x => x.account_gen)).toEqual([7_000])
-      await stores.connectors.syncFromHub('slack:workspace', 'slack', { connectedAtMs: 9_000, shop: null, currency: null }, { actorId: 'm_system', requestId: reqId(), nowMs: 11_000 })
+      const putWithout = (body: unknown) => putNotifyChannels(routeCtx(p, hub, { method: 'PUT', path: '/api/notify/channels', body }, null))
+      expect((await putWithout({ channelIds: ['C0TEST0001'], alertsChannelId: null, ifRev: await rev() })).status).toBe(200)
       expect((await grants()).filter(x => x.revoked_at_ms === null)).toEqual([])
+      expect((await putWithout({ channelIds: ['C0TEST0001'], alertsChannelId: 'C0TEST0001', ifRev: await rev() })).status).toBe(200)
+      expect((await grants()).filter(x => x.revoked_at_ms === null)).toEqual([])
+      expect((await list()).channels).toEqual([{ channelId: 'C0TEST0001', name: 'ops-alerts', alerts: true }])
     }
 
     it('a stale save gives no grant', async () => {

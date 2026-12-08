@@ -1,6 +1,6 @@
 // Stage 1 M4-U1 on the test build (CI's `test-build`, no container): connecting a tool by address from the Tools page, on desktop and
 // phone, through the real Worker, its access matrix, the test hub's SignIn objects and M4-F's fixtures. The screens are Wasim's picks
-// from mockup set 1: its own page, one quiet line while it checks, the step ladder at every step, reads and writes in two lists,
+// from mockup set 1: its own page, one quiet line while it checks, the step ladder at every step, what each tool starts as in lists,
 // a quiet notice with one plain reason. Every state is checked with axe in light and dark, scrolls no sideways, and is saved as a
 // named screenshot in the run's artifact. Each test makes its own `mcp:<unique>` connection and removes it.
 // It would fail if:
@@ -10,8 +10,8 @@
 //  - the sign-in step doesn't name the login page's host before the button, or the button goes to anywhere but the address the
 //    API gave, or the sign-in's return (`/tools/mcp?connected=1`, which names no connection) doesn't land on the tool's own page;
 //  - the key field can be revealed, or the key is anywhere on the page, in storage or in any request but the one credential call;
-//  - the review shows text that isn't word for word the stored description the model reads, or confirms a tool as a mark the boxes
-//    didn't give it, or shows a different mix of reads and writes than the server's hints;
+//  - the review shows text that isn't word for word the stored description the model reads, or connects a tool in a mode other
+//    than the start it showed, or shows a different mix of On and Off than the server's hints (an address: only a read is On);
 //  - an address with no MCP server on a host a built connector lists isn't offered the built connector choice;
 //  - the tools by address couldn't be read and the Tools page says nothing;
 //  - any state fails axe (WCAG 2.1 A and AA) in light or dark, or scrolls sideways.
@@ -204,7 +204,7 @@ test.describe('the address step', () => {
 })
 
 test.describe('a key', () => {
-  test('from the pasted address to Connected: the key is write-only, the review shows the model\'s own words, and the boxes decide', async ({ page, context, request }) => {
+  test('from the pasted address to Connected: the key is write-only, the review shows the model\'s own words, and connects what it showed', async ({ page, context, request }) => {
     trackMade(page)
     const sent: { url: string; method: string; body: string | null }[] = []
     page.on('request', r => sent.push({ url: r.url(), method: r.method(), body: r.postData() }))
@@ -240,33 +240,32 @@ test.describe('a key', () => {
     expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain(HELPDESK_KEY)
     expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'needs_review' })
 
-    // The review: the server's own hints make the two lists; a row opens to the stored words, word for word.
+    // The review: the server's own hints make what starts On and Off; a row opens to the stored words, word for word.
     const stored = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; description: string; readOnlyHint: boolean | null }[] }
     const reads = stored.tools.filter(t => t.readOnlyHint === true).map(t => t.name).sort()
     const writes = stored.tools.filter(t => t.readOnlyHint !== true).map(t => t.name).sort()
     expect(reads.length + writes.length, 'the helpdesk fixture lists its four tools').toBe(4)
     expect(reads.length, 'the fixture marks some tools read-only').toBeGreaterThan(0)
-    await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: `Reads ${reads.length}` })).toBeVisible()
-    await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: `Writes ${writes.length}` })).toBeVisible()
+    await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: `On ${reads.length}` })).toBeVisible()
+    await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: `Off ${writes.length}` })).toBeVisible()
+    await expect(stepOf(page, 'review')).toContainText('This tool describes itself. Reads are on.')
+    await expect(stepOf(page, 'review').getByRole('checkbox')).toHaveCount(0)
     const first = stored.tools.find(t => t.name === reads[0])!
     await page.getByRole('button', { name: `Show what the agent reads for ${first.name}` }).click()
     await expect(page.locator('[data-model-text]')).toHaveText(first.description)
     await checkBothThemes(page, 'connect-review')
     await page.getByRole('button', { name: `Hide what the agent reads for ${first.name}` }).click()
 
-    // The boxes decide: moving one read to a write, and confirming sends exactly that.
-    const lastRead = reads[reads.length - 1]!
-    await page.getByRole('checkbox', { name: `${lastRead}: only reads` }).click()
-    const readsNow = reads.length - 1
-    await expect(stepOf(page, 'review')).toContainText(`${readsNow} ${readsNow === 1 ? 'read' : 'reads'}, ${writes.length + 1} ${writes.length + 1 === 1 ? 'write' : 'writes'}`)
+    // Confirming connects exactly what it showed: the hub's defaults.
+    await expect(stepOf(page, 'review')).toContainText(`${reads.length} on, 0 ask each time, ${writes.length} off`)
     await page.getByRole('button', { name: 'Confirm and connect' }).click()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     await expect(stepOf(page, 'connected')).toContainText(`Your Inhouse agent can read ${name} now.`)
-    await expect(stepOf(page, 'connected')).toContainText(`${writes.length + 1} writes will ask an admin each time.`)
+    await expect(stepOf(page, 'connected')).toContainText(`${writes.length} ${writes.length === 1 ? 'tool is' : 'tools are'} off until an admin turns`)
     await expect(page.locator('[data-step]')).toHaveCount(4)
     await checkBothThemes(page, 'connect-connected')
     const now = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; mode: string }[] }
-    expect(Object.fromEntries(now.tools.map(t => [t.name, t.mode]))).toEqual(Object.fromEntries(stored.tools.map(t => [t.name, reads.includes(t.name) && t.name !== lastRead ? 'read' : 'write'])))
+    expect(Object.fromEntries(now.tools.map(t => [t.name, t.mode]))).toEqual(Object.fromEntries(stored.tools.map(t => [t.name, reads.includes(t.name) ? 'read' : 'off'])))
     expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'live', name })
     // Nothing of the key anywhere, still.
     expect(await page.content()).not.toContain(HELPDESK_KEY)

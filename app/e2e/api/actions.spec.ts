@@ -347,7 +347,7 @@ test('a Slack post to a listed channel, asked through the egress, answered, sent
     const r = await requestAction(request, { memberId: danaId }, 'slack.channel.post', { channel: `#${name}`, text: `Restock note ${token}` })
     expect(r.outcome, JSON.stringify(r)).toBe('waiting')
     expect(JSON.parse(r.action.scope_json)).toEqual({ channelId: CHANNEL.opsAlerts })
-    const hubGen = readSql<{ connected_at_ms: number }>("SELECT connected_at_ms FROM connector_accounts WHERE account_id = 'slack:workspace'")[0]!.connected_at_ms
+    const hubGen = readSql<{ connected_at_ms: number }>("SELECT connected_at_ms FROM connector_accounts WHERE account_id = 'mcp:teamslack'")[0]!.connected_at_ms
     expect(r.action.account_gen).toBe(hubGen)
     await allowOnce(request, r.action.id)
     await until(request, r.action.id, 'sent')

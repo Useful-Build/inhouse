@@ -86,7 +86,7 @@ describe('a new tool is never callable; a confirmed one is', () => {
     expect(await confirm({ notes_read: 'read', notes_write: 'off' })).toMatchObject({ ok: true })
     expect(await read('notes_read')).toMatchObject({ ok: true })
     expect(count(url, 'tools/call')).toBe(1)
-    expect(await call({ kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'x' }, expect: { generation: record().generation, defHash: hashOf('notes_write'), policyRev: record().policyRev } }))
+    expect(await call({ kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'x' }, expect: { generation: record().generation, defHash: hashOf('notes_write'), policyRev: record().policyRev, authority: 'approval' } }))
       .toMatchObject({ ok: false, error: { code: 'unknown_tool' }, sent: 'no' })
     expect(count(url, 'tools/call')).toBe(1)
   })
@@ -595,7 +595,7 @@ describe('a refresh stopped by a change is not a failure (#788)', () => {
       asked.resolve()
       return gate.promise
     }
-    const pending = call({ kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'x' }, expect: { generation: r.generation, defHash: hashOf('notes_write'), policyRev: r.policyRev } })
+    const pending = call({ kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'x' }, expect: { generation: r.generation, defHash: hashOf('notes_write'), policyRev: r.policyRev, authority: 'approval' } })
     await asked.promise
     w.store(ID).put('record', { ...record(), tools: record().tools.map(t => (t.name === 'notes_write' ? { ...t, hidden: 'changed' as const } : t)) })
     gate.resolve(true)
@@ -655,11 +655,11 @@ describe('the write pin (N46)', () => {
     await confirm({ notes_write: 'write' })
     const r = record()
     w.hooks.write = async ctx => ctx.send()
-    expect(await call({ kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'x' }, expect: { generation: r.generation, defHash: 'f'.repeat(64), policyRev: r.policyRev } }))
+    expect(await call({ kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'x' }, expect: { generation: r.generation, defHash: 'f'.repeat(64), policyRev: r.policyRev, authority: 'approval' } }))
       .toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
     expect(count(url, 'tools/call')).toBe(0)
     // The control: the right pin sends it.
-    expect(await call({ kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'x' }, expect: { generation: r.generation, defHash: hashOf('notes_write'), policyRev: r.policyRev } }))
+    expect(await call({ kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'x' }, expect: { generation: r.generation, defHash: hashOf('notes_write'), policyRev: r.policyRev, authority: 'approval' } }))
       .toMatchObject({ ok: true })
     expect(count(url, 'tools/call')).toBe(1)
   })

@@ -31,7 +31,7 @@ import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo } from '../../hub
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { readCapped } from './http.ts'
-import { argGuard, type ArgGuardLookup } from './arg-guard.ts'
+import { argGuard, trustAdvice, type ArgGuardLookup } from './arg-guard.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
 
 /** The two read methods; the product Worker never binds the hub's `ServerGateway` (P4 OC 4). */
@@ -75,11 +75,16 @@ export interface HubRouteDeps {
    * is ever admitted to propose, so `code_run` is always a plain read.
    */
   scripts?: ScriptRouteDeps
+  /**
+   * The run's acting member (routines/acting.ts), whose personal connections the hub lists and runs for this call.
+   * Absent, or null: no personal connection, anyone's.
+   */
+  actingMember?: (grant: RunGrant) => Promise<string | null>
 }
 
-/** The real deps for the egress (the dispatch passes `env.HUB` and the taint store's reads). */
-export function hubRouteDeps(hub: ReadGatewayLike, log: (e: Record<string, unknown>) => void, guard?: ArgGuardLookup): HubRouteDeps {
-  return { hub, now: () => Date.now(), requestId: () => crypto.randomUUID(), log, ...(guard ? { guard } : {}) }
+/** The real deps for the egress (the dispatch passes `env.HUB`, the taint store's reads and the acting member's read). */
+export function hubRouteDeps(hub: ReadGatewayLike, log: (e: Record<string, unknown>) => void, guard?: ArgGuardLookup, actingMember?: HubRouteDeps['actingMember']): HubRouteDeps {
+  return { hub, now: () => Date.now(), requestId: () => crypto.randomUUID(), log, ...(guard ? { guard } : {}), ...(actingMember ? { actingMember } : {}) }
 }
 
 /**
@@ -201,9 +206,12 @@ export function framedResult(t: Pick<ListedInfo, 'source'>, data: z.infer<typeof
 /** What the model reads when the leak guard refused a call (N49; #789: an overflow says it was too much, not a leak). */
 export function leakText(code: 'leak' | 'overflow' | 'store_error', t: Pick<ListedInfo, 'source'>): string {
   const who = connectionName(t)
+  const id = connectionOf(t)
+  // The one step that lets it through, in words the agent passes on as they are.
+  const advice = id ? `, in these words: "${trustAdvice(id)}"` : ". An admin can mark it as trusted with other tools' data on its Tools page."
   switch (code) {
     case 'leak':
-      return `leak: this call didn't run and nothing was sent to ${who}. Its arguments carry data another tool returned (an id, email or order number), and ${who} isn't trusted with other tools' data. Tell the person why it didn't run. An admin can mark ${who} as trusted with other tools' data in Tools.`
+      return `leak: this call didn't run and nothing was sent to ${who}. Its arguments carry data another tool returned (an id, email or order number), and ${who} isn't trusted with other tools' data. Tell the person why it didn't run${advice}`
     case 'overflow':
       return `leak: this call didn't run and nothing was sent to ${who}. Its arguments are too long, or hold too many ids, for the leak check to read in one call. Send fewer or shorter values, or tell the person why it didn't run.`
     case 'store_error':
@@ -286,8 +294,10 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
   const params = message.params
   if (params !== undefined && !isObject(params)) return done('bad_params', rpcError(id, INVALID_PARAMS, 'params must be an object'))
 
-  // The run's ids from the grant, a fresh request id per call; never a chat id, a token or anything from the body.
-  const scope = (): CallerScope => ({ kind: 'run', runId: grant.runId, principalId: grant.memberId, requestId: deps.requestId() })
+  // The run's ids from the grant, a fresh request id per call; never a chat id, a token or anything from the body. The
+  // acting member is read once per call that reaches the hub, from the grant only.
+  const acting = (message.method === 'tools/list' || message.method === 'tools/call') && deps.actingMember ? await deps.actingMember(grant) : null
+  const scope = (): CallerScope => ({ kind: 'run', runId: grant.runId, principalId: grant.memberId, requestId: deps.requestId(), ...(acting !== null ? { actingMemberId: acting } : {}) })
 
   switch (message.method) {
     case 'initialize': {

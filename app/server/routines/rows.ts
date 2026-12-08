@@ -29,6 +29,8 @@ export interface RoutineRow {
   enabled: number
   deleted_at_ms: number | null
   creator_id: string
+  /** Who last wrote the instruction (0904). Null only for a row written before it and not filled. */
+  instruction_by: string | null
   source_chat_id: string | null
   checked_until_ms: number
   last_slot_key: string | null

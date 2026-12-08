@@ -1,20 +1,20 @@
-// Routes A and B: an Admin connects an OAuth tool (Slack) through the hub's
-// ConnectGateway (binding `HUB_CONNECT`, product server code only). Both rows are `baseline` and allow `admin` only,
-// so a Member gets 403 from the matrix before any hub call; each handler checks the principal again.
+// Route B: a connection's sign-in comes back (the start is route 165, api/tool-connections/signin.ts) through the hub's
+// ConnectGateway (binding `HUB_CONNECT`, product server code only). Its row is `baseline` and allows `admin` only,
+// so a Member gets 403 from the matrix before any hub call; the handler checks the principal again. Route A, the
+// static Slack account's connect, is gone since open-tools T3b: Slack signs in as a connection by address.
 // - No token, code or verifier is logged by our code, stored in D1 or returned. Route B reads only `code`, `state` and
 //   `error` from its query and forwards nothing else; the AS's `error` value is never echoed.
 // - Route B is a GET (the AS redirects the browser), so the Origin check doesn't apply: the state's member binding at
 //   the hub is the CSRF guard. Stated residual: the platform's request logs may record B's URL with `code` and `state`;
 //   both are one-use, PKCE-bound and expire in 10 minutes.
-// - Only an Admin acts, on both routes: the hub sends the sign-in back to the brand's one host (its own config, never a
+// - Only an Admin acts: the hub sends the sign-in back to the brand's one host (its own config, never a
 //   caller's address), and a connection's pending item (route 165) binds the member, so
 //   only the one who started may finish.
 import type { CallerScope, ConnectGateway, ConnectReturn } from '../../hub/index/contract.ts'
 import { ConnectOutcomeSchema, ConnectorAccountIdSchema } from '../../shared/contract/audit.ts'
 import type { ConnectOutcome } from '../../shared/contract/audit.ts'
-import type { AgentErrorCode } from '../../shared/contract/index.ts'
 import { respond } from '../../shared/security-headers.ts'
-import { apiError, apiJson, SECURITY_HEADERS } from '../http.ts'
+import { apiError, SECURITY_HEADERS } from '../http.ts'
 import { storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import type { ConnectorLastState } from '../db/connector-accounts.ts'
@@ -22,10 +22,10 @@ import type { HandlerEnv } from '../routes.ts'
 import { actorOf } from './tool-connections/kit.ts'
 
 /**
- * The ConnectGateway methods these routes call. The return's `iss` is required here,
+ * The ConnectGateway methods this route calls. The return's `iss` is required here,
  * so the callback can't forget to forward them (`iss: null` when the return carried none).
  */
-export type ConnectBinding = Pick<ConnectGateway, 'startConnect' | 'listAccounts'> & {
+export type ConnectBinding = Pick<ConnectGateway, 'listAccounts'> & {
   completeConnect(scope: CallerScope, req: Parameters<ConnectGateway['completeConnect']>[1] & ConnectReturn): ReturnType<ConnectGateway['completeConnect']>
   failConnect(scope: CallerScope, req: Parameters<ConnectGateway['failConnect']>[1] & ConnectReturn): ReturnType<ConnectGateway['failConnect']>
 }
@@ -41,36 +41,8 @@ const gateway = (c: ConnectCtx): ConnectBinding => c.env.HUB_CONNECT as unknown 
 
 const scope = (c: ApiCtx) => ({ kind: 'server' as const, job: 'connect', requestId: c.requestId })
 
-/** `slack:workspace` → `slack`. */
+/** `mcp:helpdesk` → `mcp`. */
 const connectorOf = (accountId: string) => accountId.split(':')[0]!
-
-/** A hub error code as this API's error (route A). */
-const API_ERROR: Partial<Record<ConnectOutcome, AgentErrorCode>> = {
-  invalid_args: 'invalid',
-  unknown_tool: 'not_found',
-  rate_limited: 'rate_limited',
-  upstream_unavailable: 'unavailable',
-  upstream_rejected: 'unavailable',
-  key_unavailable: 'unavailable',
-}
-
-/**
- * Route A, `POST /api/connect/:accountId/start`: `{ authorizeUrl, expiresAt }`; the client navigates there. Writes the
- * row's `last_state = 'connecting'` (rev + 1) and a `tools.connect_start` line.
- */
-export async function startConnect(c: ConnectCtx): Promise<Response> {
-  const actor = actorOf(c)
-  if (!actor) return apiError('forbidden')
-  const id = ConnectorAccountIdSchema.safeParse(c.params.accountId)
-  if (!id.success) return apiError('not_found')
-  const r = await gateway(c).startConnect(scope(c), { accountId: id.data, memberId: actor.memberId })
-  if (!r.ok) {
-    const code = r.error.code
-    return apiError(API_ERROR[code] ?? (code === 'internal' ? 'unknown' : 'conflict'), API_ERROR[code] || code === 'internal' ? {} : { reason: code })
-  }
-  await storesOf(c).connectors.connectStarted(id.data, connectorOf(id.data), writer(c))
-  return apiJson({ authorizeUrl: r.value.authorizeUrl, expiresAt: r.value.expiresAt })
-}
 
 /**
  * The account a state routes to: base64url(accountId) before the dot. A copy of `stateAccount` in

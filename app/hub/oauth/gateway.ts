@@ -2,38 +2,42 @@
 // Node project tests it without workerd. entry.ts is the WorkerEntrypoint over these.
 // - `scope.kind` must be `server` on every method (the runner's `run` scope is refused).
 // - Every argument is parsed; the state's prefix only routes to the right SignIn, the binding is the stored item.
-// - listAccounts gives one row per account id, whatever number of modules name it.
+// - listAccounts gives one row per account id, whatever number of modules name it, plus the brand's Slack connection
+//   (connector `slack`, connectors/slack/connection.ts) when it has one.
 // - Every SignIn answer is read through `settledAnswer`: copied as plain data and released, never passed on as is (an
 //   answer passed on as is carries its disposer, which keeps the call open until the product's caller, maybe a Durable
 //   Object, disposes it).
 // - The connection methods are connections/gateway.ts's, re-exported here; pause and disconnect
-//   (routes 71, 72) also take a connection's account id (`mcp:<slug>`), which no registry module names.
+//   (routes 71, 72) take a connection's account id (`mcp:<slug>`); pause also takes a registry module's.
 // - The return's `iss` is parsed with `ConnectReturnSchema` on every
 //   completeConnect and failConnect, before the state is routed or taken: a missing or malformed one is `invalid_args`,
-//   never read as "none". A connection's state (`mcp:<slug>` prefix) routes to that connection's object, which checks
-//   it against its pending item. Every refusal here comes before the take, so none is one of the product's `PROVEN`.
-import type { AccountStatus, AccountSummary, CallerScope, ConnectReturn, HubResult, Instant } from '../index/contract'
+//   never read as "none". Only a connection's state (`mcp:<slug>` prefix) routes, to that connection's object, which
+//   checks it against its pending item. Every refusal here comes before the take, so none is one of the product's `PROVEN`.
+import type { AccountStatus, AccountSummary, CallerScope, ConnectReturn, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import { AccountIdSchema, AuthCodeSchema, CallerScopeSchema, ConnectErrorSchema, ConnectReturnSchema, ConnectStateSchema, MemberIdSchema } from '../index/schemas'
-import { isMcpConnector, type HubConnector, type Registry } from '../registry/registry'
+import type { HubConnector, Registry } from '../registry/registry'
 import { stateAccount } from './protocol'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { isConnectionAccount } from '../signin/core'
+import { findBrandSlack } from '../connectors/slack/connection'
 
 export {
-  checkConnection, confirmConnectionTools, detectConnection, getConnection, listConnections, listConnectionTools, listWriteTools, prepareConnection,
+  applyConnectionDefaults, checkConnection, confirmConnectionTools, detectConnection, getConnection, listConnections, listConnectionTools, listWriteTools, prepareConnection,
   reencryptConnections, removeConnection, setConnectionCredential, setTrusted, startConnectionSignIn, teardownConnections, updateConnection,
 } from '../connections/gateway'
 
 /** The SignIn stub methods the gateway calls. */
 export type ConnectStub = {
-  beginConnect(req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAtMs: number }>>
   completeConnect(req: { state: string; code: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string }>>
   failConnect(req: { state: string; memberId: string } & ConnectReturn): Promise<HubResult<{ accountId: string | null }>>
-  disconnect(accountId: string): Promise<HubResult<{ generation: number; revoked?: boolean }>>
-  setPaused(accountId: string, paused: boolean): Promise<HubResult<{ paused: boolean }>>
-  status(accountId: string): Promise<HubResult<AccountStatus>>
+  /** `as`: the acting member; a personal connection answers `unknown_tool` to anyone but its owner. */
+  disconnect(accountId: string, as?: string): Promise<HubResult<{ generation: number; revoked?: boolean }>>
+  setPaused(accountId: string, paused: boolean, as?: string): Promise<HubResult<{ paused: boolean }>>
+  status(accountId: string, as?: string): Promise<HubResult<AccountStatus>>
+  /** A connection's status when it is bound to Slack's endpoint, else null (connectors/slack/connection.ts). */
+  slackStatus(accountId: string): Promise<HubResult<AccountStatus | null>>
 }
 
 export type ConnectDeps = {
@@ -53,9 +57,9 @@ export type ConnectDeps = {
    * forged `mcp:<slug>` state wakes no object. Absent: every connection return is refused (fail closed).
    */
   connectionListed?(accountId: string): Promise<boolean>
+  /** The connections the index lists now (listAccounts' Slack row). Absent: none, so no Slack row. */
+  listedConnections?(): Promise<HubResult<readonly { accountId: string }[]>>
 }
-
-const instant = (ms: number): Instant => ({ iso: new Date(ms).toISOString(), ms })
 
 export function serverScope(scope: unknown): boolean {
   const parsed = CallerScopeSchema.safeParse(scope)
@@ -64,36 +68,15 @@ export function serverScope(scope: unknown): boolean {
 
 const modulesFor = (deps: ConnectDeps, accountId: string) => deps.registry.modules.filter(m => m.accountId === accountId)
 
-/** The oauth_mcp module naming the account, or the reason it can't connect. */
-function oauthModule(deps: ConnectDeps, accountId: string): HubConnector | 'unknown' | 'not_configured' {
-  const m = modulesFor(deps, accountId).find(isMcpConnector)
-  if (!m) return 'unknown'
-  return deps.isConfigured(m) ? m : 'not_configured'
-}
-
-export async function startConnect(deps: ConnectDeps, scope: CallerScope, req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAt: Instant }>> {
-  if (!serverScope(scope)) return err('invalid_args', 'scope')
-  if (typeof req !== 'object' || req === null) return err('invalid_args')
-  if (!AccountIdSchema.safeParse(req.accountId).success) return err('invalid_args', 'accountId')
-  if (!MemberIdSchema.safeParse(req.memberId).success) return err('invalid_args', 'memberId')
-  const m = oauthModule(deps, req.accountId)
-  if (m === 'unknown') return err('unknown_tool')
-  if (m === 'not_configured') return err('not_configured', req.accountId)
-  const r = await settledAnswer(deps.signIn(req.accountId).beginConnect({ accountId: req.accountId, memberId: req.memberId }))
-  if (!r.ok) return r
-  return ok({ authorizeUrl: r.value.authorizeUrl, expiresAt: instant(r.value.expiresAtMs) })
-}
-
 /**
- * The state's account when it routes to a known oauth_mcp connector, or to a connection (`mcp:<slug>`) the index lists
- * (a made-up slug wakes no object). A routing hint only: the object takes the state and decides.
+ * The state's account when it routes to a connection (`mcp:<slug>`) the index lists (a made-up slug wakes no object).
+ * A routing hint only: the object takes the state and decides.
  */
 async function routedAccount(deps: ConnectDeps, state: unknown): Promise<string | null> {
   if (!ConnectStateSchema.safeParse(state).success) return null
   const accountId = stateAccount(state as string)
-  if (!accountId) return null
-  if (isConnectionAccount(accountId)) return deps.connectionListed !== undefined && (await deps.connectionListed(accountId)) ? accountId : null
-  return modulesFor(deps, accountId).some(isMcpConnector) ? accountId : null
+  if (!accountId || !isConnectionAccount(accountId)) return null
+  return deps.connectionListed !== undefined && (await deps.connectionListed(accountId)) ? accountId : null
 }
 
 /** The return's field, required: exactly `ConnectReturnSchema`'s, or null. */
@@ -127,14 +110,13 @@ export async function failConnect(deps: ConnectDeps, scope: CallerScope, req: { 
   return settledAnswer(deps.signIn(accountId).failConnect({ state: req.state, memberId: req.memberId, ...back }))
 }
 
-/** OAuth accounts only: Shopify's credentials are deployment config with no connect flow to bring it back. */
+/** Connections only: Shopify's credentials are deployment config with no connect flow to bring it back. */
 export async function disconnect(deps: ConnectDeps, scope: CallerScope, accountId: string): Promise<HubResult<{ revoked: boolean }>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
   if (!AccountIdSchema.safeParse(accountId).success) return err('invalid_args', 'accountId')
-  const mods = modulesFor(deps, accountId)
-  if (mods.length === 0 && !isConnectionAccount(accountId)) return err('unknown_tool')
-  if (mods.length > 0 && !mods.some(isMcpConnector)) return err('invalid_args', 'accountId')
-  const r = await settledAnswer(deps.signIn(accountId).disconnect(accountId))
+  if (!isConnectionAccount(accountId)) return modulesFor(deps, accountId).length === 0 ? err('unknown_tool') : err('invalid_args', 'accountId')
+  // A personal connection only to its owner: the scope's acting member is the hub's word on who asks.
+  const r = await settledAnswer(deps.signIn(accountId).disconnect(accountId, scope.actingMemberId))
   if (!r.ok) return r
   return ok({ revoked: r.value.revoked === true })
 }
@@ -144,7 +126,7 @@ export async function setPaused(deps: ConnectDeps, scope: CallerScope, accountId
   if (!AccountIdSchema.safeParse(accountId).success) return err('invalid_args', 'accountId')
   if (typeof paused !== 'boolean') return err('invalid_args', 'paused')
   if (modulesFor(deps, accountId).length === 0 && !isConnectionAccount(accountId)) return err('unknown_tool')
-  return settledAnswer(deps.signIn(accountId).setPaused(accountId, paused))
+  return settledAnswer(deps.signIn(accountId).setPaused(accountId, paused, scope.actingMemberId))
 }
 
 /**
@@ -173,6 +155,14 @@ export async function listAccounts(deps: ConnectDeps, scope: CallerScope): Promi
     const shop = deps.shopOf?.(m) ?? null
     const currency = shop !== null && deps.currencyOf ? await currencyOrNull(deps.currencyOf, m) : null
     rows.push({ accountId, connector: m.id, configured, status: status.value, ...(shop !== null ? { shop } : {}), ...(currency !== null ? { currency } : {}) })
+  }
+  // The brand's Slack connection (open-tools T3b): the built-in Slack's account, connector `slack`.
+  if (deps.listedConnections) {
+    const slack = await findBrandSlack(deps.listedConnections, accountId => settledAnswer(deps.signIn(accountId).slackStatus(accountId)))
+    // A Slack connection that can't be read now drops only the Slack row (the built-in Slack then refuses, fail closed:
+    // the product's `account_unavailable`), logged; Shopify's row and the Tools page never fail with it.
+    if (!slack.ok) log('hub_internal', { code: 'slack_status_unread', outcome: slack.error.code })
+    else if (slack.value !== null) rows.push({ accountId: slack.value.accountId, connector: 'slack', configured: true, status: slack.value.status })
   }
   return ok(rows)
 }

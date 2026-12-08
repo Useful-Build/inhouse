@@ -1,12 +1,13 @@
 // The defer hook. Ways it could fail, written first:
-// - the hook defers a call the run doesn't say is alone, a helper's call or another tool, or doesn't block on failure;
+// - the hook defers a call the run doesn't say is alone, a helper's call or another tool than question_ask and
+//   connect_propose, or doesn't block on failure;
 // - `loneToolCall` says a call is alone when the turn holds another call too, before the call was seen, or before the
 //   model's message that carried it is complete (its sibling blocks arrive as separate messages, after the hook runs);
 // - it waits past its deadline, or misses a call that arrives while it waits, or a later turn's call;
 // - a helper's call (a message with a parent tool use) counts toward the main agent's turn.
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DEFERRED_TOOL, DEFER_SEEN_WITHIN_MS, deferHook } from '../../src/guards/defer.ts'
+import { DEFERRED_TOOLS, DEFER_SEEN_WITHIN_MS, deferHook } from '../../src/guards/defer.ts'
 import { TurnToolUses } from '../../src/session/core.ts'
 
 const results = (ids: string[]) =>
@@ -16,18 +17,19 @@ afterEach(() => vi.useRealTimers())
 
 describe('the defer hook', () => {
   const input = (o: Record<string, unknown> = {}) =>
-    ({ hook_event_name: 'PreToolUse', tool_name: DEFERRED_TOOL, tool_input: {}, tool_use_id: 'u1', session_id: 's', transcript_path: '', cwd: '/work/a', ...o }) as never
+    ({ hook_event_name: 'PreToolUse', tool_name: 'mcp__inhouse__question_ask', tool_input: {}, tool_use_id: 'u1', session_id: 's', transcript_path: '', cwd: '/work/a', ...o }) as never
   const opts = { signal: new AbortController().signal }
+  const DEFER_OUT = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'defer' } }
   /** A run whose `loneToolCall` answers `lone`, recording what it was asked. */
   const run = (lone: boolean) => {
     const asked: [string, number][] = []
     return { asked, ctx: { audit: async () => {}, loneToolCall: async (id: string, within: number) => (asked.push([id, within]), lone) } }
   }
 
-  it('matches only question_ask, blocks on failure, and refuses another hook event', async () => {
+  it('matches only question_ask and connect_propose, blocks on failure, and refuses another hook event', async () => {
     const m = deferHook(run(true).ctx)
-    expect(m.matcher).toBe('mcp__inhouse__question_ask')
-    expect(DEFERRED_TOOL).toBe('mcp__inhouse__question_ask')
+    expect(m.matcher).toBe('mcp__inhouse__question_ask|mcp__inhouse__connect_propose')
+    expect(DEFERRED_TOOLS).toEqual(['mcp__inhouse__question_ask', 'mcp__inhouse__connect_propose'])
     expect(DEFER_SEEN_WITHIN_MS).toBe(2_000)
     expect(m.onFailure).toBe('block')
     await expect(m.hooks[0]!({ hook_event_name: 'PostToolUse' } as never, 'u1', opts)).rejects.toThrow(/defer hook got/)
@@ -35,10 +37,13 @@ describe('the defer hook', () => {
 
   it('defers exactly when the run says the call is alone, asking about this call within 2 s', async () => {
     const yes = run(true)
-    expect(await deferHook(yes.ctx).hooks[0]!(input(), 'u1', opts)).toEqual({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'defer' } })
+    expect(await deferHook(yes.ctx).hooks[0]!(input(), 'u1', opts)).toEqual(DEFER_OUT)
     expect(yes.asked).toEqual([['u1', 2_000]])
     const no = run(false)
     expect(await deferHook(no.ctx).hooks[0]!(input(), 'u1', opts)).toEqual({})
+    const connect = run(true)
+    expect(await deferHook(connect.ctx).hooks[0]!(input({ tool_name: 'mcp__inhouse__connect_propose' }), 'u1', opts)).toEqual(DEFER_OUT)
+    expect(connect.asked).toEqual([['u1', 2_000]])
   })
 
   it("never defers a helper's call, another tool, or a call with no id, and doesn't ask the run about them", async () => {
@@ -46,6 +51,7 @@ describe('the defer hook', () => {
     const hook = deferHook(r.ctx).hooks[0]!
     expect(await hook(input({ agent_id: 'agent-1' }), 'u1', opts)).toEqual({})
     expect(await hook(input({ tool_name: 'mcp__inhouse__memory_save' }), 'u1', opts)).toEqual({})
+    expect(await hook(input({ tool_name: 'mcp__apps__connect_propose' }), 'u1', opts)).toEqual({})
     expect(await hook(input({ tool_use_id: undefined }), undefined, opts)).toEqual({})
     expect(r.asked).toEqual([])
   })

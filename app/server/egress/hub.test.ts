@@ -318,6 +318,25 @@ describe('the scope the hub sees (failure 4)', () => {
     expect(f.scopes).toEqual(scopes.map(requestId => ({ kind: 'run', runId, principalId: memberId, requestId })))
   })
 
+  it.prop([id, fc.constantFrom('tools/list', 'tools/call'), fc.option(id, { nil: null })])('the acting member is the deps\' word on the grant, never the body\'s; none read, none sent', async (memberId, method, acting) => {
+    const f = fake()
+    const asked: RunGrant[] = []
+    f.deps = { ...f.deps, actingMember: async g => { asked.push(g); return acting } }
+    const grant = { ...GRANT, memberId }
+    await call(f, { jsonrpc: '2.0', id: 1, method, params: { name: 'orders_search', actingMemberId: 'm_body' }, actingMemberId: 'm_body' }, undefined, grant)
+    expect(asked).toEqual([grant])
+    expect(f.scopes.length).toBeGreaterThan(0)
+    for (const scope of f.scopes) {
+      expect(scope).toMatchObject({ kind: 'run', principalId: memberId })
+      if (acting === null) expect(scope).not.toHaveProperty('actingMemberId')
+      else expect(scope).toHaveProperty('actingMemberId', acting)
+    }
+    // Deps without the read: no acting member, so no personal connection.
+    const bare = fake()
+    await call(bare, { jsonrpc: '2.0', id: 1, method, params: { name: 'orders_search' } }, undefined, grant)
+    for (const scope of bare.scopes) expect(scope).not.toHaveProperty('actingMemberId')
+  })
+
   it('a fresh request id per call', async () => {
     const f = fake()
     await call(f, { jsonrpc: '2.0', id: 1, method: 'tools/list' })

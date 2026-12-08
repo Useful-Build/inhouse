@@ -41,10 +41,10 @@ describe('route 70 and the turn prompt read the same account', () => {
     const hub = { ...gateway, setPaused: async () => { writes.push('setPaused'); return { ok: true, value: { paused: true } } }, disconnect: async () => { writes.push('disconnect'); return { ok: true, value: { revoked: true } } } }
     const envOn = { DB: env.DB, HUB_CONNECT: hub, INHOUSE_TEST_BUILD: '1' }
     await toolsDepsOf(envOn).listView.listAccounts(server)
-    await turnPromptDeps(envOn).gateway!.listAccounts(server)
+    await turnPromptDeps(envOn, null).gateway!.listAccounts(server)
     await setRow(JSON.stringify(HOST))
     await toolsDepsOf(envOn).listView.listAccounts(server)
-    await turnPromptDeps(envOn).gateway!.listAccounts(server)
+    await turnPromptDeps(envOn, null).gateway!.listAccounts(server)
     expect(calls).toEqual([undefined, undefined, { testShopHost: HOST }, { testShopHost: HOST }])
     // Pause and disconnect act on the hub's own accounts, and their "before" read is the binding's.
     const binding = toolsDepsOf(envOn).gateway
@@ -58,7 +58,7 @@ describe('route 70 and the turn prompt read the same account', () => {
     // A build that isn't switched on: neither read carries it, even with the row set.
     const envOff = { DB: env.DB, HUB_CONNECT: hub }
     await toolsDepsOf(envOff).listView.listAccounts(server)
-    await turnPromptDeps(envOff).gateway!.listAccounts(server)
+    await turnPromptDeps(envOff, null).gateway!.listAccounts(server)
     expect(calls.slice(4)).toEqual([undefined, undefined])
   })
 

@@ -90,9 +90,8 @@ function gateway(codemode: CodeMode): ReadyGatewayDeps {
     isConfigured: () => true,
     shopifyFor: () => ({ graphql: async () => { shopifyReads += 1; return ok({ data: { orders: { nodes: [] } } }) } }),
     nowMs: () => w.clock.ms,
-    isReady: async () => ({ ready: true, policies: [] }),
-    mcpFor: () => ({ call: async () => ok({ content: [] }) }),
-    connections: connectionReads(w.deps()),
+    isReady: async () => ({ ready: true }),
+    connections: connectionReads(w.deps(), undefined),
     codemode,
   }
 }
@@ -367,19 +366,19 @@ describe('a proposing script\'s backend calls are bounded (#816 round 1)', () =>
     const deps = w.deps()
     const counting = { ...deps, object: (id: string) => { const o = deps.object(id); return { ...o, connectionOp: (...a: Parameters<typeof o.connectionOp>) => { ops++; return o.connectionOp(...a) } } } } as unknown as typeof deps
     // One-door slice 4: no hub variable stands in front of it; the confirmed tool on the live connection decides.
-    expect(await connectionReads(counting).writeTool!('opw_notes_write')).toMatchObject({ accountId: 'mcp:opw', hubName: 'opw_notes_write' })
+    expect(await connectionReads(counting, undefined).writeTool!('opw_notes_write')).toMatchObject({ accountId: 'mcp:opw', hubName: 'opw_notes_write' })
     expect(ops).toBe(1)
-    expect(await connectionReads(counting).writeTool!('opw_notes_delete')).toBeNull()
+    expect(await connectionReads(counting, undefined).writeTool!('opw_notes_delete')).toBeNull()
   })
 
   it('a lookup the connection\'s object can\'t answer is null (logged), never a raw error into the script', async () => {
     const w2 = new ConnWorld(req => fx.fetch(req))
     const deps = w2.deps()
     const broken = { ...deps, object: () => ({ connectionOp: async () => { throw new Error('Network connection lost: raw transport text') } }) } as unknown as typeof deps
-    expect(await connectionReads(broken).writeTool!('opw_notes_write')).toBeNull()
+    expect(await connectionReads(broken, undefined).writeTool!('opw_notes_write')).toBeNull()
     // A throw before any promise exists (the object's stub itself) is caught as well.
     const throwing = { ...deps, object: () => { throw new Error('raw transport text') } } as unknown as typeof deps
-    expect(await connectionReads(throwing).writeTool!('opw_notes_write')).toBeNull()
+    expect(await connectionReads(throwing, undefined).writeTool!('opw_notes_write')).toBeNull()
   })
 })
 

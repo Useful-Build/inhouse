@@ -1,5 +1,5 @@
 // A connection's tool snapshot: what a list stores, the bounds a tool must keep, our names for its
-// tools, how fresh the list is, and the two operations inside the connection's object that route 168 and 169 run.
+// tools, how fresh the list is, and the operations inside the connection's object that routes 168 and 169 run.
 //
 // - Only a complete list replaces the snapshot: every page, within the caps (200 tools in a snapshot, 100 confirmed). A
 //   failed or partial refresh changes no tool and marks nothing `gone` (drift.ts `listFailed`); the list stays stale, so
@@ -8,6 +8,8 @@
 //   whose hash isn't the confirmed one is `changed`; one the list no longer names is `gone` (kept only when it was
 //   reviewed: a `new` tool that leaves is dropped); one outside the admission bounds, or that the SDK left out, is
 //   `rejected` and its text isn't stored.
+// - Defaults (`withDefaults`) apply on connect only, as one confirm, each tool's start from defaults.ts. After that
+//   every tool's mode is an Admin's word: a refresh never sets one.
 // - A confirm is by name, hash and generation, against the `policyRev` the reviewer read (`ifRev`), and holds only in the
 //   generation it was made in (`confirmedGen`, record.ts): a new generation (a credential or binding change) needs a new
 //   one, and a remove and a new prepare start from an empty snapshot, so a name and hash that match again don't bring a
@@ -19,7 +21,7 @@
 //   what is stored, which is exactly what the model reads, never a live answer.
 import type { Tool } from '@modelcontextprotocol/client'
 import { z } from 'zod'
-import type { ConnectionListFreshness, ConnectionState, ConnectionTool, ConnectionTools, HubErrorCode, HubResult } from '../index/contract'
+import type { ConnectionListFreshness, ConnectionState, ConnectionTool, ConnectionTools, DefaultsApplied, HubErrorCode, HubResult } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
 import { HUB_TOOL_NAME, ServerToolNameSchema } from '../index/schemas'
@@ -27,7 +29,10 @@ import { canonicalJson, definitionHash } from './hash'
 import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
-import { confirmedCount, hiddenNow, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
+import { confirmedCount, hiddenNow, isWriteMode, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
+import { hiddenTools, loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
+import type { McpManifest } from '../connectors/mcp/manifests/types'
+import { classOf, manifestOf, shownOf, startsOf } from './defaults'
 
 /** The admission bounds. */
 export const TOOL_BOUNDS = {
@@ -271,9 +276,12 @@ export const listTtlMs = (list: Pick<ListRead, 'era' | 'ttlMs'>): number =>
 export const isFresh = (r: Pick<ConnectionRecord, 'list'>, nowMs: number): boolean =>
   r.list !== null && r.list.complete && nowMs < r.list.fetchedAtMs + r.list.ttlMs
 
-/** A tool that may be called now as `kind` (drift.ts's rule, without freshness): confirmed for this hash and generation, not hidden. */
+/**
+ * A tool that may be called now as `kind` (drift.ts's rule, without freshness): confirmed for this hash and generation, not
+ * hidden. A `write` is a tool On (`write`) or Ask each time (`ask`); which send it takes is drift.ts's `writeModeRefusal`.
+ */
 export const callable = (r: Pick<ConnectionRecord, 'generation'>, t: ConnectionToolRecord, kind: 'read' | 'write'): boolean =>
-  t.mode === kind && t.hidden === null && t.confirmedHash !== null && t.confirmedHash === t.defHash && t.confirmedGen === r.generation
+  (kind === 'write' ? isWriteMode(t.mode) : t.mode === kind) && t.hidden === null && t.confirmedHash !== null && t.confirmedHash === t.defHash && t.confirmedGen === r.generation
 
 /** How many tools may be called now (the `live` state's test). */
 export const liveTools = (r: Pick<ConnectionRecord, 'generation' | 'tools'>): number =>
@@ -286,7 +294,7 @@ export function stateAfter(r: ConnectionRecord): ConnectionState {
 }
 
 /** Why a list can't be stored, or the tools it stores. Pure and synchronous: it runs inside the commit. */
-export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[]): { ok: true; tools: ConnectionToolRecord[] } | { ok: false; code: HubErrorCode } {
+export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], manifest: McpManifest | null = null): { ok: true; tools: ConnectionToolRecord[] } | { ok: false; code: HubErrorCode } {
   // A name the record can't hold isn't stored (and can't be called); the rest must be one each.
   const storable = listed.filter(l => ServerToolNameSchema.safeParse(l.tool.name).success)
   if (new Set(storable.map(l => l.tool.name)).size !== storable.length) return { ok: false, code: 'upstream_rejected' }
@@ -313,7 +321,8 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[]): {
       hubName,
       title: typeof l.tool.title === 'string' ? l.tool.title : null,
       description: l.tool.description ?? '',
-      inputSchema: l.tool.inputSchema as Record<string, unknown>,
+      // What the model reads: a reviewed server's fixed arguments left out (the hash above is of the server's own).
+      inputSchema: withoutFixed(manifest, l.tool.name, l.tool.inputSchema as Record<string, unknown>),
       readOnlyHint: typeof hint === 'boolean' ? hint : null,
       defHash: l.defHash,
       ...reviewed,
@@ -336,11 +345,11 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[]): {
  * the tools now give. A list that can't be stored is recorded as a failed refresh instead (nothing else changes). `nowMs`
  * is when the list answered (afterCall's clock, before the hashing).
  */
-export function withList(r: ConnectionRecord, listed: readonly ListedTool[], list: Pick<ListRead, 'era' | 'ttlMs'>, nowMs: number): ConnectionRecord {
+export function withList(r: ConnectionRecord, listed: readonly ListedTool[], list: Pick<ListRead, 'era' | 'ttlMs'>, nowMs: number, manifest: McpManifest | null = null): ConnectionRecord {
   // A list read before the one stored now (its answer hashed while a newer one was stored): the newer one stays, its
   // tools and time with it. The list time never goes back.
   if (r.list !== null && nowMs < r.list.fetchedAtMs) return r
-  const next = nextTools(r, listed)
+  const next = nextTools(r, listed, manifest)
   if (!next.ok) return listFailed(r, next.code, nowMs)
   const fresh: ConnectionListFreshness = { fetchedAtMs: nowMs, ttlMs: listTtlMs(list), complete: true }
   const stored = withSnapshot(r, next.tools, fresh)
@@ -489,49 +498,63 @@ async function scriptCallFresh(ctx: RefreshCtx, req: Extract<ConnectionCallReque
   return { ...res, bytes: (res.bytes ?? 0) + listBytes }
 }
 
-/** Route 168's answer: the stored snapshot, exactly the text the model reads. */
-export function toolsOf(r: ConnectionRecord): ConnectionTools {
+/** Route 168's answer: the stored snapshot, exactly the text the model reads, with each tool's class and start (defaults.ts). */
+export function toolsOf(r: ConnectionRecord, manifest: McpManifest | null): ConnectionTools {
+  const starts = startsOf(r.tools, manifest)
   return {
     generation: r.generation,
     policyRev: r.policyRev,
     list: r.list ? { ...r.list } : null,
+    manifest: manifest !== null,
     tools: r.tools.map((t): ConnectionTool => ({
       name: t.name, hubName: t.hubName, title: t.title, description: t.description, inputSchema: structuredClone(t.inputSchema),
       defHash: t.defHash, mode: t.mode, confirmedHash: t.confirmedHash, hidden: hiddenNow(r, t), readOnlyHint: t.readOnlyHint,
+      class: classOf(manifest, t), start: starts.get(t.name) ?? null,
     })),
   }
 }
 
 // ---------- the operations inside the connection's object (hooks.ts objectOps) ----------
 
-/** Route 168 (inside the object): refreshed first when stale, then the stored snapshot. */
+/**
+ * Route 168 (inside the object): refreshed first when stale, then the stored snapshot, less the tools the manifest
+ * hides under the policies on now (a tool stored while a policy showed it is gone the moment the policy is off).
+ */
 export async function snapshotToolsOp(ctx: ObjectOpContext): Promise<HubResult<ConnectionTools>> {
+  const manifests = await loadManifests()
+  const policies = (await ctx.policies?.()) ?? []
   const { record: r } = await refreshIfStale(ctx, { forRead: true })
-  return r ? ok(toolsOf(r)) : err('unknown_tool')
+  if (!r) return err('unknown_tool')
+  const manifest = manifestOf(r, manifests)
+  return ok(toolsOf(shownOf(r, hiddenTools(manifest, policies)), manifest))
 }
 
 const ConfirmOpSchema = z.strictObject({
   generation: z.int().min(1),
   ifRev: z.int().min(1),
-  tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(/^[0-9a-f]{64}$/), mode: z.enum(['read', 'write', 'off']) }))
+  tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(/^[0-9a-f]{64}$/), mode: z.enum(['read', 'write', 'ask', 'off']) }))
     .min(1).max(CONNECTION_CAPS.snapshotTools).refine(t => new Set(t.map(x => x.name)).size === t.length, 'each tool once'),
 })
 export type ConfirmOp = z.infer<typeof ConfirmOpSchema>
 
-/** The confirm applied to a record, or why it's refused. Pure: it runs inside the commit. */
-export function confirmed(r: ConnectionRecord, req: ConfirmOp): { ok: true; record: ConnectionRecord } | { ok: false; code: HubErrorCode; detail: string } {
+/** The confirm applied to a record, or why it's refused. Pure: it runs inside the commit. `manifest`: the record's (defaults.ts `manifestOf`). */
+export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpManifest | null, hiddenNow: ReadonlySet<string> = new Set()): { ok: true; record: ConnectionRecord } | { ok: false; code: HubErrorCode; detail: string } {
   if (req.generation !== r.generation) return { ok: false, code: 'connect_stale', detail: 'generation' }
   if (req.ifRev !== r.policyRev) return { ok: false, code: 'connect_stale', detail: 'rev' }
   const asked = new Map(req.tools.map(t => [t.name, t] as const))
   for (const t of req.tools) {
     const held = r.tools.find(x => x.name === t.name)
-    if (!held) return { ok: false, code: 'invalid_args', detail: 'tool' }
+    // A tool the manifest hides now is listed to no one, so no reviewer saw it.
+    if (!held || hiddenNow.has(t.name)) return { ok: false, code: 'invalid_args', detail: 'tool' }
     // The reviewer saw another definition than the one held now.
     if (held.defHash !== t.defHash) return { ok: false, code: 'connect_stale', detail: 'hash' }
     if (held.hidden === 'gone' || held.hidden === 'rejected') return { ok: false, code: 'invalid_args', detail: `tool_${held.hidden}` }
     // The floor: a built connector's tool not marked `read` in code can't be confirmed `read` (the mark rides as the
-    // read-only hint). The confirmed mode is the authority; the mark only bounds it. A write mark may be confirmed `write` or `off`.
+    // read-only hint). The confirmed mode is the authority; the mark only bounds it. A write mark may be confirmed `write`,
+    // `ask` or `off`.
     if (r.binding.transport === 'connector' && t.mode === 'read' && held.readOnlyHint !== true) return { ok: false, code: 'invalid_args', detail: 'mark' }
+    // The same floor from a reviewed manifest: a tool it classes otherwise, or doesn't name, is never a read.
+    if (manifest !== null && t.mode === 'read' && classOf(manifest, held) !== 'read') return { ok: false, code: 'invalid_args', detail: 'class' }
   }
   const tools = r.tools.map(t => {
     const a = asked.get(t.name)
@@ -544,18 +567,63 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp): { ok: true; reco
 }
 
 /**
- * Route 169 (inside the object): each tool `read`, `write` or `off`, by name and hash, for this generation, against
+ * Route 169 (inside the object): each tool `read`, `write`, `ask` or `off`, by name and hash, for this generation, against
  * `ifRev`. One synchronous step under the fence read here, so a call racing it either finished under the old confirm or
  * is stopped by the new `policyRev` (call.ts); never a mix.
  */
 export async function confirmToolsOp(ctx: ObjectOpContext, raw: unknown): Promise<HubResult<{ policyRev: number }>> {
   const parsed = ConfirmOpSchema.safeParse(raw)
   if (!parsed.success) return err('invalid_args', 'req')
+  const manifests = await loadManifests()
+  const policies = (await ctx.policies?.()) ?? []
   const r = ctx.read()
   if (!r) return err('unknown_tool')
-  const judged = confirmed(r, parsed.data)
+  const manifest = manifestOf(r, manifests)
+  const judged = confirmed(r, parsed.data, manifest, hiddenTools(manifest, policies))
   if (!judged.ok) return err(judged.code, judged.detail)
   const written = ctx.commit({ generation: r.generation, policyRev: r.policyRev, state: r.state }, () => judged.record)
   if (!written) return err('connect_stale', 'moved')
   return ok({ policyRev: written.policyRev })
+}
+
+const DefaultsOpSchema = ConfirmOpSchema.extend({
+  tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(/^[0-9a-f]{64}$/) }))
+    .min(1).max(CONNECTION_CAPS.snapshotTools).refine(t => new Set(t.map(x => x.name)).size === t.length, 'each tool once'),
+})
+export type DefaultsOp = z.infer<typeof DefaultsOpSchema>
+
+/**
+ * The defaults applied to a record (defaults.ts `startsOf`), or why they're refused. Pure: it runs inside the commit.
+ * Only on connect, and only on exactly the tools the reviewer saw, each at the hash it saw (a list refresh keeps the
+ * revision, so the hashes are what pin the text); then it is one confirm, with the confirm's floor and cap.
+ */
+export function withDefaults(r: ConnectionRecord, req: DefaultsOp, manifest: McpManifest | null, hiddenNow: ReadonlySet<string> = new Set()): { ok: true; record: ConnectionRecord; applied: Omit<DefaultsApplied, 'policyRev'> } | { ok: false; code: HubErrorCode; detail: string } {
+  if (req.generation !== r.generation) return { ok: false, code: 'connect_stale', detail: 'generation' }
+  if (req.ifRev !== r.policyRev) return { ok: false, code: 'connect_stale', detail: 'rev' }
+  if (r.tools.some(t => t.confirmedHash !== null)) return { ok: false, code: 'invalid_args', detail: 'confirmed' }
+  // The review saw the tools shown now (snapshot.ts `snapshotToolsOp`), so the defaults are of exactly those.
+  const starts = startsOf(shownOf(r, hiddenNow).tools, manifest)
+  // A tool that came or went since the review: the list is read again.
+  if (starts.size !== req.tools.length || req.tools.some(t => !starts.has(t.name))) return { ok: false, code: 'connect_stale', detail: 'tools' }
+  const tools = req.tools.map(t => ({ ...t, mode: starts.get(t.name)! }))
+  const judged = confirmed(r, { generation: req.generation, ifRev: req.ifRev, tools }, manifest, hiddenNow)
+  if (!judged.ok) return judged
+  const count = (mode: string) => tools.filter(t => t.mode === mode).length
+  return { ok: true, record: judged.record, applied: { read: count('read'), ask: count('ask'), off: count('off') } }
+}
+
+/** Route 169's defaults (inside the object): `withDefaults` in one synchronous step under the fence read here, as a confirm. */
+export async function applyDefaultsOp(ctx: ObjectOpContext, raw: unknown): Promise<HubResult<DefaultsApplied>> {
+  const parsed = DefaultsOpSchema.safeParse(raw)
+  if (!parsed.success) return err('invalid_args', 'req')
+  const manifests = await loadManifests()
+  const policies = (await ctx.policies?.()) ?? []
+  const r = ctx.read()
+  if (!r) return err('unknown_tool')
+  const manifest = manifestOf(r, manifests)
+  const judged = withDefaults(r, parsed.data, manifest, hiddenTools(manifest, policies))
+  if (!judged.ok) return err(judged.code, judged.detail)
+  const written = ctx.commit({ generation: r.generation, policyRev: r.policyRev, state: r.state }, () => judged.record)
+  if (!written) return err('connect_stale', 'moved')
+  return ok({ policyRev: written.policyRev, ...judged.applied })
 }

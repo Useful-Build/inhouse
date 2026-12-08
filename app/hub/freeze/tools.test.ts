@@ -2,11 +2,11 @@
 // `main` at the freeze point (43519752); a diff here is Lane 4 on its own. No regeneration script.
 //
 // - The tool listing (names, descriptions, input schemas, sources, trust) from the deployable registry, with Shopify
-//   configured and ready, unconfigured, and paused (Slack ready, every policy on, throughout): code mode's tools must
+//   configured and ready, unconfigured, and paused (Slack has no compiled tools since open-tools T3b): code mode's tools must
 //   stay hidden whenever Shopify isn't ready (no connection here; code mode lists them with a trusted connection, tested in
 //   codemode/route.test.ts). Built with `listReadyTools`, ReadGateway.listTools's own function.
 // - `code_describe`'s answers, through `callReadyTool` (ReadGateway.callTool's own function): asked for nothing, for
-//   Shopify's tools and for Slack's.
+//   Shopify's tools.
 // - The writes: the hub's key list and enum, which handler `runWriteAction` (WriteGateway.write's own function) hands
 //   each key to and with what, the answer for any other key, the operations that carry pins, code mode's proposal
 //   tools, and the write and card facts request schemas.
@@ -29,10 +29,10 @@ const golden = (name: string): string => {
 }
 
 const SHOPIFY = 'shopify:store'
-const SLACK = 'slack:workspace'
+/** The brand's Slack connection, which `slack.channel.post` names (connectors/slack/connection.ts). */
+const SLACK = 'mcp:teamslack'
 /** The deployable registry: the connector list as loadRegistry reads it outside the test build. */
 const registry = buildRegistry(connectors as readonly HubConnector[])
-const POLICIES = [...new Set([...registry.tools.values()].flatMap(t => (t.policy === undefined ? [] : [t.policy])))].sort()
 
 type ShopifyState = 'ready' | 'unconfigured' | 'paused'
 
@@ -42,26 +42,24 @@ function deps(shopify: ShopifyState): ReadyGatewayDeps {
     registry,
     isConfigured: c => c.accountId !== SHOPIFY || shopify !== 'unconfigured',
     isReady: async (accountId): Promise<Readiness> => {
-      if (accountId === SHOPIFY) return shopify === 'paused' ? { ready: false, code: 'paused' } : { ready: true, policies: [] }
-      if (accountId === SLACK) return { ready: true, policies: POLICIES }
+      if (accountId === SHOPIFY) return shopify === 'paused' ? { ready: false, code: 'paused' } : { ready: true }
       return { ready: false, code: 'not_configured' }
     },
     shopifyFor: () => ({ graphql: never('shopify') }),
-    mcpFor: () => ({ call: never('mcp') }),
     nowMs: () => 1_800_000_000_000,
   }
 }
 
 async function renderListing(): Promise<string> {
-  const doc: Record<string, unknown> = { policies: POLICIES, knownWrites: [...(registry.knownWrites ?? [])].sort() }
-  for (const s of ['ready', 'unconfigured', 'paused'] as const) doc[`shopify ${s}, slack ready`] = await listReadyTools(deps(s))
+  const doc: Record<string, unknown> = {}
+  for (const s of ['ready', 'unconfigured', 'paused'] as const) doc[`shopify ${s}`] = await listReadyTools(deps(s))
   return `${JSON.stringify(doc, null, 2)}\n`
 }
 
 async function renderDescribe(): Promise<string> {
   const scope = { kind: 'run', runId: 'run-freeze', principalId: 'p-freeze', requestId: 'req-freeze' } as const
   const out: string[] = []
-  for (const [label, ask] of [['nothing', {}], ['server shopify', { server: 'shopify' }], ['server slack', { server: 'slack' }]] as const) {
+  for (const [label, ask] of [['nothing', {}], ['server shopify', { server: 'shopify' }]] as const) {
     const r = await callReadyTool(deps('ready'), scope, 'code_describe', ask)
     if (!r.ok) throw new Error(`code_describe (${label}): ${r.error.code}`)
     const { declarations, ...rest } = r.value.data as { declarations?: string }
@@ -93,7 +91,7 @@ function writeDeps(): WriteGatewayDeps {
 /** Each key's answer from runWriteAction: which handler it reaches and with what, and the answer for any other key. */
 async function renderWrites(): Promise<string> {
   const d = writeDeps()
-  const pins = { generation: 1, defHash: '0'.repeat(64), policyRev: 1 }
+  const pins = { generation: 1, defHash: '0'.repeat(64), policyRev: 1, authority: 'approval' as const }
   const request = (operation: string): WriteRequest => ({
     actionId: 'ac_freeze', attempt: 1, requestId: 'req-freeze', idempotencyKey: 'ac_freeze:1',
     accountId: operation.startsWith('slack.') ? SLACK : operation.startsWith('mcp.') ? 'mcp:helpdesk' : SHOPIFY,

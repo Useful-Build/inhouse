@@ -24,38 +24,6 @@
     {
       "name": "inventory_levels_get",
       "call": "tools.shopify.inventory_levels_get"
-    },
-    {
-      "name": "slack_search_public",
-      "call": "tools.slack.search_public"
-    },
-    {
-      "name": "slack_search_channels",
-      "call": "tools.slack.search_channels"
-    },
-    {
-      "name": "slack_read_channel",
-      "call": "tools.slack.read_channel"
-    },
-    {
-      "name": "slack_read_thread",
-      "call": "tools.slack.read_thread"
-    },
-    {
-      "name": "slack_list_user_channels",
-      "call": "tools.slack.list_user_channels"
-    },
-    {
-      "name": "slack_list_channel_members",
-      "call": "tools.slack.list_channel_members"
-    },
-    {
-      "name": "slack_read_user_profile",
-      "call": "tools.slack.read_user_profile"
-    },
-    {
-      "name": "slack_search_public_and_private",
-      "call": "tools.slack.search_public_and_private"
     }
   ],
   "more": 0
@@ -154,100 +122,6 @@ declare const tools: {
     readonly inventory_levels_get: (args: {
       /** The exact SKU (case-sensitive). Find one with products_search first. */
       sku: string;
-    }) => Promise<unknown>;
-  };
-};
-
-
-=== code_describe, asked for server slack ===
-{
-  "described": [
-    "slack_search_public",
-    "slack_search_channels",
-    "slack_read_channel",
-    "slack_read_thread",
-    "slack_list_user_channels",
-    "slack_list_channel_members",
-    "slack_read_user_profile",
-    "slack_search_public_and_private"
-  ],
-  "missing": [],
-  "more": 0
-}
---- declarations ---
-declare const tools: {
-  readonly slack: {
-    /**
-     * Searches messages in the workspace's public Slack channels. Keywords are ANDed and matched exactly, so a message must contain every word given. Search one distinctive word at a time, and try the likely wordings (for a delay: "late", "delay", "ships", "slipped") before concluding that nothing exists.
-     */
-    readonly search_public: (args: {
-      /** Distinctive words; every word must appear in a message (ANDed, exact). */
-      keywords: Array<string>;
-      limit?: number;
-      after?: string;
-      before?: string;
-      sort?: "score" | "timestamp";
-      sort_dir?: "asc" | "desc";
-      cursor?: string;
-    }) => Promise<unknown>;
-    /**
-     * Finds public Slack channels by name or topic words. Returns channel ids for slack_read_channel.
-     */
-    readonly search_channels: (args: {
-      keywords: Array<string>;
-      limit?: number;
-      cursor?: string;
-    }) => Promise<unknown>;
-    /**
-     * Reads the latest messages of one public Slack channel (25 per page). Narrow with oldest or latest (message timestamps).
-     */
-    readonly read_channel: (args: {
-      channel_id: string;
-      cursor?: string;
-      oldest?: string;
-      latest?: string;
-    }) => Promise<unknown>;
-    /**
-     * Reads the replies of one Slack thread (25 per page), given its channel id and the parent message timestamp.
-     */
-    readonly read_thread: (args: {
-      channel_id: string;
-      message_ts: string;
-      cursor?: string;
-    }) => Promise<unknown>;
-    /**
-     * Lists the public Slack channels the connected person belongs to, without archived ones.
-     */
-    readonly list_user_channels: (args?: {
-      limit?: number;
-      cursor?: string;
-    }) => Promise<unknown>;
-    /**
-     * Lists the members of one public Slack channel by user id.
-     */
-    readonly list_channel_members: (args: {
-      channel_id: string;
-      limit?: number;
-      cursor?: string;
-    }) => Promise<unknown>;
-    /**
-     * Reads one Slack user's profile (name, title, time zone) by user id; without an id, the connected person's.
-     */
-    readonly read_user_profile: (args?: {
-      user_id?: string;
-    }) => Promise<unknown>;
-    /**
-     * Searches messages in public Slack channels and the private channels the connected person is in (never direct messages). Keywords are ANDed and matched exactly, so a message must contain every word given. Search one distinctive word at a time, and try the likely wordings (for a delay: "late", "delay", "ships", "slipped") before concluding that nothing exists.
-     */
-    readonly search_public_and_private: (args: {
-      /** Distinctive words; every word must appear in a message (ANDed, exact). */
-      keywords: Array<string>;
-      limit?: number;
-      after?: string;
-      before?: string;
-      sort?: "score" | "timestamp";
-      sort_dir?: "asc" | "desc";
-      cursor?: string;
     }) => Promise<unknown>;
   };
 };

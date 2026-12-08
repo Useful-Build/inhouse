@@ -97,7 +97,8 @@ export interface NewRoutine extends StoredSchedule {
 const LIVE_TEAM_COUNT = "SELECT COUNT(*) AS n FROM routines WHERE origin = 'team' AND deleted_at_ms IS NULL"
 
 /**
- * A team routine: starts with its cursor at now. Refused at the cap: the count is
+ * A team routine, saved off: only a person turns it on (route 53), so a routine the agent writes never runs on its own.
+ * Its cursor starts at now. Refused at the cap: the count is
  * part of the insert's statement, so two creates at once can't both take the last slot, and its lines are guarded on it.
  * `tz`: the brand's zone, read before the write, so a caller answers the next run with no read after the commit.
  */
@@ -108,10 +109,10 @@ export async function createRoutine(db: D1Database, n: NewRoutine, at: At, sourc
   const [made] = await db.batch([
     db.prepare(
       `INSERT INTO routines (id, origin, kind, name, instruction, prompt_ref, days_mask, hour, minute, more_times, month_day, missed, need, enabled,
-          creator_id, source_chat_id, checked_until_ms, created_at_ms, updated_at_ms, rev, req_id)
-        SELECT ?, 'team', 'agent', ?, ?, NULL, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, 1, ?
+          creator_id, instruction_by, source_chat_id, checked_until_ms, created_at_ms, updated_at_ms, rev, req_id)
+        SELECT ?, 'team', 'agent', ?, ?, NULL, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, 1, ?
         WHERE (${LIVE_TEAM_COUNT}) < ? RETURNING *`,
-    ).bind(id, n.name, n.instruction, n.days_mask, n.hour, n.minute, n.more_times, n.month_day, n.missed, at.actorId, sourceChatId, at.nowMs, at.nowMs, at.nowMs, stamp, MAX_TEAM_ROUTINES),
+    ).bind(id, n.name, n.instruction, n.days_mask, n.hour, n.minute, n.more_times, n.month_day, n.missed, at.actorId, at.actorId, sourceChatId, at.nowMs, at.nowMs, at.nowMs, stamp, MAX_TEAM_ROUTINES),
     routineAudit(db, at, { action: 'routine.created', routineId: id }, id, stamped(id, stamp)),
     personLine(db, 'routine_made', at, `${id}|created`, stamped(id, stamp)),
   ])
@@ -157,13 +158,17 @@ export async function updateRoutine(db: D1Database, id: string, ifRev: number, p
   // only, so the edited schedule is the whole schedule.
   const scheduleChanged = changed.includes('schedule') ? 1 : 0
   const resetCursor = changed.includes('schedule') || enabledChanged ? 1 : 0
+  // Whoever writes the instruction becomes its writer: the routine uses its creator's personal connections only while
+  // the creator wrote what it runs (`acting.ts`).
+  const instructionChanged = changed.includes('instruction') ? 1 : 0
   const stmts = [
     db.prepare(
       `UPDATE routines SET instruction = ?, days_mask = ?, hour = ?, minute = ?, more_times = ?, month_day = ?, missed = ?, enabled = ?,
           more_days_mask = CASE WHEN ? = 1 THEN NULL ELSE more_days_mask END,
+          instruction_by = CASE WHEN ? = 1 THEN ? ELSE instruction_by END,
           checked_until_ms = CASE WHEN ? = 1 THEN ? ELSE checked_until_ms END, updated_at_ms = ?, rev = rev + 1, req_id = ?
         WHERE id = ? AND rev = ? AND deleted_at_ms IS NULL AND ${MAY_MANAGE} RETURNING *`,
-    ).bind(next.instruction, next.days_mask, next.hour, next.minute, next.more_times, next.month_day, next.missed, next.enabled, scheduleChanged, resetCursor, at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
+    ).bind(next.instruction, next.days_mask, next.hour, next.minute, next.more_times, next.month_day, next.missed, next.enabled, scheduleChanged, instructionChanged, at.actorId, resetCursor, at.nowMs, at.nowMs, stamp, id, ifRev, ...manageParams(at)),
   ]
   if (changed.length > 0) stmts.push(routineAudit(db, at, { action: 'routine.updated', routineId: id, changed }, id, stamped(id, stamp)))
   // A new instruction ends every grant made for the old one.

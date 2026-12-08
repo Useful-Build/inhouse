@@ -1,8 +1,11 @@
 // The Tools page's server side: route C reads the tools (the hub's accounts, the product's
 // `connector_accounts` rows and the catalog, merged, never inventing a tool), route D pauses or resumes one, route E
-// disconnects an OAuth one. Routes D and E take the hub's account id (`:accountId`), as route A does. Connect is
-// in `api/connect.ts`, not here. Writes are an Admin's; a Member reads (the composer
-// needs the list).
+// disconnects a connection (a built-in tool's credentials are the deployment's config: not disconnectable). Routes D
+// and E take the hub's account id (`:accountId`). A sign-in's return is in `api/connect.ts`, not here. Writes are an
+// Admin's; a Member reads (the composer needs the list).
+//
+// Slack (open-tools T3b) is a connection by address: it is listed with the connections below, and the hub's accounts
+// name the brand's Slack connection (connector `slack`), whose channel route C lists where notices reach the team.
 //
 // The gateway and the D1 side arrive as ports (`ToolsDeps`), built per request by the wiring
 // (`toolsHandlers(resolve)`), so the merge rules and the guards run in plain tests with a fake hub.
@@ -88,6 +91,8 @@ export interface RuntimeConnection {
   paused: boolean
   /** How many of its tools the hub hides because they changed since they were confirmed. */
   changed: number
+  /** A personal connection's owner (the hub's word); null for everyone's. */
+  owner: string | null
 }
 
 /** Route C's sync of the connections (the hub's list into the copy), and what it read. */
@@ -109,7 +114,7 @@ export function toolsConnectionsOf(env: { HUB_CONNECT?: unknown }, store: Pick<T
         ok: true,
         listed: r.listed.map(({ hub, text }) => ({
           id: hub.accountId, name: text.name, about: text.about, state: hub.state, path: hub.path, trusted: hub.trusted,
-          paused: hub.paused, changed: hub.tools.filter(t => t.hidden === 'changed').length,
+          paused: hub.paused, changed: hub.tools.filter(t => t.hidden === 'changed').length, owner: hub.owner,
         })),
       }
     },
@@ -201,17 +206,17 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
     else if (s.state === 'failed' && s.lastError) d.loginFailedAt = s.lastError.at
     if (connecting && row) d.liveBy = instant(row.lastStateAtMs + CONNECT_STATE_TTL_MS)
     if (connectedBy !== null) d.connectedBy = connectedBy
-    if (e.oauth) d.canDisconnect = isConnected
     if (s.revokeFailedAt !== null) d.revokeFailed = true
     if (isConnected) d.paused = s.paused
     if (acting.has(e.key)) d.acts = true
     details[e.key] = d
+  }
 
-    // Slack is also a channel: where notices reach the team, once it's usable.
-    if (e.key === 'slack' && s.state === 'active' && !s.needsReconnect) {
-      // `since` is required by the contract: with no time from the hub or the row, Slack isn't listed as a channel yet.
-      if (sinceMs !== null) channels.push({ key: e.key, name: e.name, desc: SLACK_CHANNEL_DESC, need: SLACK_CHANNEL_NEED, since: instant(sinceMs), site: e.site })
-    }
+  // The brand's Slack connection is also a channel: where notices reach the team, once it's usable. `since` is required
+  // by the contract: the hub's connection date, else Slack isn't listed as a channel yet.
+  const slack = input.accounts.find(a => a.connector === 'slack')
+  if (slack && slack.status.state === 'active' && !slack.status.needsReconnect && slack.status.connectedAt !== null) {
+    channels.push({ key: 'slack', name: 'Slack', desc: SLACK_CHANNEL_DESC, need: SLACK_CHANNEL_NEED, since: instant(slack.status.connectedAt.ms), site: 'slack.com' })
   }
 
   // Each tool connected by address the hub listed, by its account id, with the hub's word. Never in
@@ -219,7 +224,7 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
   for (const c of input.connections ?? []) {
     details[c.id] = {
       accountId: c.id, name: c.name, desc: c.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused,
-      connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed },
+      connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed, ...(c.owner !== null ? { personal: true as const } : {}) },
     }
   }
 
@@ -279,7 +284,11 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
       (deps.listView ?? deps.gateway).listAccounts(scopeOf(c, 'tools.list')), deps.accounts.list(), deps.accounts.enabledOperations(), syncedConnections(deps, c),
     ])
     if (!hub.ok) return hubFailure(hub.error)
-    return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, ...(connections === null ? { connectionsUnreadable: true } : { connections }) }))
+    // A personal connection is listed to its owner only: another person, an Admin included, never sees it here. The hub
+    // refuses them every call on it anyway; any Admin can still remove it (route 171) by its id.
+    const me = c.principal.kind === 'person' ? c.principal.memberId : null
+    const visible = connections?.filter(x => x.owner === null || x.owner === me)
+    return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, ...(visible === undefined ? { connectionsUnreadable: true } : { connections: visible }) }))
   }
 
   /**
@@ -309,48 +318,26 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
   }
 
   /**
-   * Route E, `POST /api/tools/:accountId/disconnect`: an Admin, OAuth tools only, and only a connected account (an
-   * empty or already disconnected one is 409 `not_connected`, no line). A retry after a failed row write finds the hub
-   * `disconnected` and the row not, so it calls the hub again: `disconnect` must be idempotent.
+   * Route E, `POST /api/tools/:accountId/disconnect`: an Admin, a connection only. A built-in tool's credentials are the
+   * deployment's config, so its id answers 409 `not_disconnectable`.
    */
   const disconnectTool: Handler = async c => {
     if (!actorOf(c)) return apiError('forbidden')
     if (isConnectionId(c.params.accountId)) return disconnectConnection(c, c.params.accountId)
-    const entry = entryOf(c.params.accountId)
-    if (!entry) return apiError('not_found')
+    if (!entryOf(c.params.accountId)) return apiError('not_found')
     const body = await readBody(c.request, NoBody)
     if ('error' in body) return body.error
-    if (!entry.oauth) return apiError('conflict', { reason: 'not_disconnectable' })
-    const deps = resolve(c)
-    const before = await deps.gateway.listAccounts(scopeOf(c, 'tools.disconnect'))
-    if (!before.ok) return hubFailure(before.error)
-    const was = before.value.find(a => a.accountId === entry.accountId)
-    if (!was || !was.configured) return apiError('conflict', { reason: 'not_configured' })
-    const state = was.status.state
-    let retry = false
-    if (state === 'disconnected') {
-      const row = (await deps.accounts.list()).find(r => r.accountId === entry.accountId)
-      // Only a row that still says connected or failed: a `connecting` row is a reconnect in flight, which a second
-      // hub disconnect would kill.
-      retry = row?.lastState === 'connected' || row?.lastState === 'failed'
-    }
-    if (state !== 'active' && state !== 'failed' && !retry) return apiError('conflict', { reason: 'not_connected' })
-    const r = await deps.gateway.disconnect(scopeOf(c, 'tools.disconnect'), entry.accountId)
-    if (!r.ok) return hubFailure(r.error)
-    // On a retry the hub finds no captured token and says `revoked: true`, which would hide a failed first revoke: keep
-    // the hub's record of it.
-    const revoked = retry ? r.value.revoked && was.status.revokeFailedAt === null : r.value.revoked
-    await deps.accounts.recordDisconnect(writer(c), entry.accountId, entry.key, { action: 'tools.disconnect', accountId: entry.accountId, revoked })
-    return apiJson({ revoked })
+    return apiError('conflict', { reason: 'not_disconnectable' })
   }
 
   /** The hub's record of a connection now, by the caller's actor: the view, or the answer that refuses the route. */
-  const connectionNow = async (c: HandlerContext, deps: ToolsDeps, accountId: string, job: string): Promise<{ view: ConnectionView } | { refused: Response }> => {
+  const connectionNow = async (c: HandlerContext, deps: ToolsDeps, accountId: string, job: string): Promise<{ view: ConnectionView; scope: ReturnType<typeof scopeOf> & { actingMemberId: string } } | { refused: Response }> => {
     const actor = actorOf(c)
     if (!deps.gateway.getConnection || !actor) return { refused: apiError('not_found') }
     const r = await deps.gateway.getConnection(scopeOf(c, job), { actor, accountId })
     if (!r.ok) return { refused: r.error.code === 'unknown_tool' ? apiError('not_found') : hubFailure(r.error) }
-    return { view: r.value }
+    // The hub checks a personal connection's owner again on the change itself, against this acting member.
+    return { view: r.value, scope: { ...scopeOf(c, job), actingMemberId: actor.memberId } }
   }
 
   /** Route D on a connection: the hub's record is the "before" state; a change writes one line, as for a tool. */
@@ -360,7 +347,7 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
     const deps = resolve(c)
     const was = await connectionNow(c, deps, accountId, 'tools.pause')
     if ('refused' in was) return was.refused
-    const r = await deps.gateway.setPaused(scopeOf(c, 'tools.pause'), accountId, body.ok.paused)
+    const r = await deps.gateway.setPaused(was.scope, accountId, body.ok.paused)
     if (!r.ok) return r.error.code === 'unknown_tool' ? apiError('not_found') : hubFailure(r.error)
     if (was.view.paused !== r.value.paused) {
       await deps.accounts.recordPause(writer(c), accountId, { action: 'tools.pause', accountId, paused: r.value.paused })
@@ -380,12 +367,17 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
     if ('refused' in was) return was.refused
     if (was.view.path === 'none') return apiError('conflict', { reason: 'not_disconnectable' })
     if (was.view.state === 'waiting_signin' || was.view.state === 'waiting_key') return apiError('conflict', { reason: 'not_connected' })
-    const r = await deps.gateway.disconnect(scopeOf(c, 'tools.disconnect'), accountId)
+    const r = await deps.gateway.disconnect(was.scope, accountId)
     if (!r.ok) return r.error.code === 'unknown_tool' ? apiError('not_found') : hubFailure(r.error)
-    // KNOWN GAP: if this row write fails (5xx), the hub has already dropped the credential (the connection is waiting
-    // again), so a retry answers 409 `not_connected` and this row and line are never written. Unlike a catalog tool's,
-    // nothing here reads the row; the hub's record stays the truth.
+    // If this row write fails (5xx), the hub has already dropped the credential (the connection is waiting again), so a
+    // retry answers 409 `not_connected` and this row and line are never written. The grants it would revoke can't
+    // outlive that: while signed out the hub's row isn't active, so a write is refused (`account_unavailable`), and the
+    // next sign-in moves the connect time (hub record.ts `signedInAtMs`), so the first sync revokes every grant and
+    // stops every card dated to the old login (notify-slack/routes.test.ts "a disconnect whose row write was lost").
     await deps.accounts.recordDisconnect(writer(c), accountId, CONNECTION_CONNECTOR, { action: 'tools.disconnect', accountId, revoked: r.value.revoked })
+    // The copy follows the hub now, as after a confirm or a trust change (kit.ts `refreshCopy`): the prompt reads the copy,
+    // and a connection signed out must stop being named by the next turn, not by the next sync. A failure is logged only.
+    await syncedConnections(deps, c)
     return apiJson({ revoked: r.value.revoked })
   }
 

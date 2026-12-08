@@ -13,13 +13,13 @@
 // the return leg (completeConnect, failConnect) is signin/core.ts's, over the same module.
 // - methods (gateway side) and objectOps (in the connection's own object): the ConnectGateway methods owned by later
 //   packages (contract.ts names each owner).
-import type { ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionState, ConnectionTools, DetectResult, HubErrorCode, HubResult, Instant, WriteToolInfo } from '../index/contract'
+import type { ApplyDefaultsRequest, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionState, ConnectionTools, DefaultsApplied, DetectResult, HubErrorCode, HubResult, Instant, WriteToolInfo } from '../index/contract'
 import { z } from 'zod'
 import { err } from '../index/errors'
-import { ConnectionToolsSchema } from '../index/schemas'
+import { ConnectionToolsSchema, DefaultsAppliedSchema } from '../index/schemas'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { driftAfterCall, driftBeforeCall } from './drift'
-import { confirmToolsOp, snapshotToolsOp } from './snapshot'
+import { applyDefaultsOp, confirmToolsOp, snapshotToolsOp } from './snapshot'
 import type { Envelope } from '../crypto/envelope'
 import type { KeyRingResult } from '../crypto/keyring'
 import type { McpCredential } from '../oauth/http'
@@ -132,26 +132,35 @@ export type MethodHooks = {
   checkConnection(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ listed: number }>>
   listConnectionTools(ctx: MethodHookContext, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionTools>>
   confirmConnectionTools(ctx: MethodHookContext, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
-  listWriteTools(ctx: MethodHookContext): Promise<HubResult<WriteToolInfo[]>>
+  applyConnectionDefaults(ctx: MethodHookContext, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>>
+  /** `as`: the run's acting member (the scope's `actingMemberId`); absent, no personal connection's tools. */
+  listWriteTools(ctx: MethodHookContext, as?: string): Promise<HubResult<WriteToolInfo[]>>
 }
 
 export const methodHooks: MethodHooks = {
   detectConnection: (ctx, req) => detectConnection(ctx, req),
   setTrusted: setTrustedMethod,
   // oauth/flow.ts: inside the connection's own object, so the Admin's right is checked in the same turn.
-  startConnectionSignIn: async (ctx, req) => startAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SIGNIN_START, { actor: req.actor }))),
+  startConnectionSignIn: async (ctx, req) => startAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SIGNIN_START, { actor: req.actor }, req.actor.memberId))),
   // key.ts: a key, or a hand-registered app, inside the connection's own object: checked, then saved.
   setConnectionCredential: setCredentialMethod,
   checkConnection: (ctx, req) => checkConnection(ctx, req),
   // snapshot.ts: each runs inside the connection's own object, through its `connectionOp`.
-  listConnectionTools: async (ctx, req) => toolsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SNAPSHOT_TOOLS, {}))),
-  confirmConnectionTools: async (ctx, req) => revAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CONFIRM_TOOLS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }))),
-  listWriteTools: listWriteToolsMethod, // confirmed write tools of live, unpaused connections
+  // Each acts as its Admin: a personal connection's own object answers its owner only.
+  listConnectionTools: async (ctx, req) => toolsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, SNAPSHOT_TOOLS, {}, req.actor.memberId))),
+  confirmConnectionTools: async (ctx, req) => revAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, CONFIRM_TOOLS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }, req.actor.memberId))),
+  applyConnectionDefaults: async (ctx, req) => defaultsAnswer(await settledAnswer(ctx.deps.object(req.accountId).connectionOp(req.accountId, APPLY_DEFAULTS, { generation: req.generation, ifRev: req.ifRev, tools: req.tools }, req.actor.memberId))),
+  listWriteTools: listWriteToolsMethod, // confirmed write tools of live, unpaused connections the acting member may use
 }
 
 /** What an operation inside a connection's own object gets (the SignIn object's `connectionOp`). */
 export type ObjectOpContext = {
   accountId: string
+  /**
+   * The member the operation acts for (`connectionOp`'s `as`), already checked against a personal connection's owner.
+   * Its reads and writes carry it on to each call (call.ts checks it again at the call's start). Absent: no one.
+   */
+  as?: string
   /** The record now (null: none, or a tombstone). Synchronous. */
   read(): ConnectionRecord | null
   /**
@@ -188,6 +197,11 @@ export type ObjectOpContext = {
   connectReturn(): ReturnConfig
   /** The named provider profiles a sign-in's start may match (oauth/providers/). Absent: the shipped list. */
   providerProfiles?: readonly ProviderProfile[]
+  /**
+   * The policies this deployment turns on (manifests/index.ts `enabledPolicies`): a sign-in asks their scopes, and the
+   * tools they show are listed and callable. Absent: none.
+   */
+  policies?(): Promise<readonly string[]>
 }
 
 /** Operations later packages run inside a connection's object (a trust flip, a confirm, a credential's save). */
@@ -196,6 +210,7 @@ export type ObjectOps = Readonly<Record<string, (ctx: ObjectOpContext, req: unkn
 /** The snapshot's operations' names (snapshot.ts). */
 export const SNAPSHOT_TOOLS = 'snapshotTools'
 export const CONFIRM_TOOLS = 'confirmTools'
+export const APPLY_DEFAULTS = 'applyDefaults'
 
 export const objectOps: ObjectOps = {
   setTrusted: setTrustedOp,
@@ -204,6 +219,7 @@ export const objectOps: ObjectOps = {
   checkConnector: ctx => checkConnectorOp(ctx), // route 167 for a built connector, its own check() with the key held
   [SNAPSHOT_TOOLS]: ctx => snapshotToolsOp(ctx), // route 168, refreshed first when stale
   [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req), // route 169
+  [APPLY_DEFAULTS]: (ctx, req) => applyDefaultsOp(ctx, req), // route 169's defaults on connect (defaults.ts)
   [READ_TOOLS]: ctx => readToolsOp(ctx), // read.ts: the ReadGateway's list, from the stored snapshot
   [READ_CALL]: (ctx, req) => readCallOp(ctx, req), // read.ts: one read by our name, through callFresh
   [WRITE_TOOLS]: ctx => writeToolsOp(ctx), // confirmed write tools from the stored snapshot
@@ -234,3 +250,8 @@ function revAnswer(r: HubResult<unknown>): HubResult<{ policyRev: number }> {
   return parsed.success ? { ok: true, value: parsed.data } : err('internal', 'confirm_answer')
 }
 const RevAnswerSchema = z.strictObject({ policyRev: z.int().min(1) })
+function defaultsAnswer(r: HubResult<unknown>): HubResult<DefaultsApplied> {
+  if (!r.ok) return r
+  const parsed = DefaultsAppliedSchema.safeParse(r.value)
+  return parsed.success ? { ok: true, value: parsed.data } : err('internal', 'defaults_answer')
+}

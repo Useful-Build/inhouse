@@ -47,9 +47,12 @@ describe('only the seam reads it (failure 3)', () => {
       .map(f => relative(hub, f))
     expect(importers).toEqual(['testing/index.ts'])
   })
-  it('the seam serves the eval workspace to the Slack fake from the env it is given, and only for the Slack MCP host', () => {
+  it('the seam serves the eval workspace to the Slack fakes from the env it is given, and only for Slack\'s two hosts', () => {
     const seam = code(src('./index.ts'))
-    expect(seam).toContain("if (host === 'mcp.slack.com') slackMcp.workspace = await evalSlackWorkspace(env as (Env & EvalSlackEnv) | undefined)")
+    expect(seam).toContain("if (host === 'mcp.slack.com' || host === 'slack.com') {")
+    expect(seam).toContain('const workspace = await evalSlackWorkspace(env as (Env & EvalSlackEnv) | undefined)')
+    expect(seam).toContain("if (host === 'mcp.slack.com') slackMcp.workspace = workspace")
+    expect(seam).toContain('else slackWeb.workspace = workspace?.channels ?? null')
     expect(seam.match(/evalSlackWorkspace\(/g)).toHaveLength(1)
   })
   it('the singleton test-fakes DO passes the hub\'s env to the seam, inside the test build\'s guard', () => {

@@ -1,8 +1,6 @@
 // SignInCore's types, constants and helpers, shared by its layers. core.ts is the entry and re-exports what it exported before.
 import type { AccountStatus, HubErrorCode, Instant, SignInState } from '../index/contract'
-import type { McpClientConfig, McpConnectorModule } from '../registry/registry'
-import { MCP_SCOPE, sameScopeSet } from '../registry/registry'
-import type { Endpoints, Random } from '../oauth/protocol'
+import type { Random } from '../oauth/protocol'
 import type { Envelope } from '../crypto/envelope'
 import type { KeyRingResult } from '../crypto/keyring'
 import type { ClientCredentialsConfig, ReadProvider, Upstream } from './provider'
@@ -15,36 +13,27 @@ import type { ReturnConfig } from '../oauth/flow'
 import type { ProviderProfile } from '../oauth/providers'
 
 export type SignInRecord = {
-  /** 1: H0's shape (client credentials). 2: P5's OAuth records, every field below written. 3 is a connection's (connections/record.ts). */
+  /**
+   * 1: H0's shape (client credentials). 2: every field below written (P5 wrote it for the static OAuth accounts, gone
+   * since open-tools T3b). 3 and 4 are a connection's (connections/record.ts).
+   */
   v: 1 | 2
   accountId: string
   state: SignInState
   generation: number
   token: Envelope | null
-  refresh: Envelope | null // P5's rotating providers; null for client credentials
+  /** Always null for client credentials (a v2 record from P5 may hold one). */
+  refresh: Envelope | null
   obtainedAtMs: number | null
   expiresAtMs: number | null
   scopes: string[]
   failures: number
   lastError: { code: HubErrorCode; atMs: number } | null
   // ---- P5 (p5-w1). Optional: a v1 record reads with the defaults in `normalize`. ----
-  kind?: 'client_credentials' | 'oauth_mcp'
   paused?: boolean
-  /** Bumped only by disconnect and by a successful completeConnect. */
-  connectEpoch?: number
   connectedBy?: string | null
   connectedAtMs?: number | null
-  /** Slack's team id at connect. */
-  workspace?: string | null
-  /** A dynamic client's registration (ClientCreds as JSON), sealed under field `client`. */
-  client?: Envelope | null
-  /** A dynamic connector's discovered endpoints, validated against its allowed hosts. */
-  endpoints?: Endpoints | null
   revokeFailedAtMs?: number | null
-  /** A refresh answer was lost: the next try is the last one with this refresh token. */
-  refreshUnclear?: boolean
-  /** A refresh answered Retry-After: no refresh before this time (with H0's backoff, whichever is later). */
-  retryAtMs?: number | null
 }
 
 /** A v1 or v2 record with every v2 field present (the v1 defaults filled in). */
@@ -52,17 +41,10 @@ export type SignInRecordV2 = Required<SignInRecord>
 
 export function normalize(r: SignInRecord): SignInRecordV2 {
   return {
-    kind: 'client_credentials',
     paused: false,
-    connectEpoch: 0,
     connectedBy: null,
     connectedAtMs: null,
-    workspace: null,
-    client: null,
-    endpoints: null,
     revokeFailedAtMs: null,
-    refreshUnclear: false,
-    retryAtMs: null,
     ...r,
   }
 }
@@ -84,9 +66,6 @@ export type AlarmControl = {
   get?(): Promise<number | null>
 }
 
-/** An OAuth account's provider: its connector module and this deployment's client settings. */
-export type McpProvider = { kind: 'oauth_mcp'; connector: McpConnectorModule; clientConfig: McpClientConfig }
-
 export type ConnectorScopes = { read: readonly string[]; required: readonly string[] }
 
 export type SignInDeps = {
@@ -101,10 +80,6 @@ export type SignInDeps = {
   /** The connector's scope lists for an account, from the registry. Null: no connector names this account. */
   scopesFor: (accountId: string) => Promise<ConnectorScopes | null>
   // ---- P5 (p5-w1), optional so H0's test kits compile unchanged ----
-  /** The OAuth provider for an account; null when the account isn't oauth_mcp or isn't configured. */
-  provider?: (accountId: string) => Promise<McpProvider | null>
-  /** The connector kind behind an account, from the registry. Absent: every account is client credentials (H0). */
-  kindFor?: (accountId: string) => Promise<'client_credentials' | 'oauth_mcp' | null>
   random?: Random
   // ---- P5 (p5-w4) ----
   /** The hub var `APP_ORIGIN` (the brand's product origin, from the ops repo); never from a request. */
@@ -127,25 +102,12 @@ export type SignInDeps = {
   // ---- Stage 1 M4-B ----
   /** The built connectors this deployment carries and how to run one over the hub's loader (signin/signin.ts). Absent: none. */
   connectors?: ConnectorTransport
+  /** The policies this deployment turns on for connections (manifests/index.ts `enabledPolicies`). Absent: none. */
+  policies?: () => Promise<readonly string[]>
 }
 
-/** A connection's account id (`mcp:<slug>`, N35): only the v3 paths below serve it. */
+/** A connection's account id (`mcp:<slug>`, N35): only the connection paths serve it. */
 export const isConnectionAccount = (accountId: unknown): accountId is string => typeof accountId === 'string' && CONNECTION_ACCOUNT_ID.test(accountId)
-
-/** A pending connect (the `state`'s item). The verifier is sealed under field `pkce`. */
-export type ConnectItem = {
-  v: 1
-  accountId: string
-  memberId: string
-  pkce: Envelope
-  scopes: string[]
-  redirectUri: string
-  resource: string
-  epochAtStart: number
-  startedAtMs: number
-}
-
-export type McpCallRequest = { accountId: string; upstream: string; args: Record<string, unknown> }
 
 /** H0's status fields; the stub's `status` returns the full AccountStatus through `accountStatus`. */
 export type CoreStatus = Omit<AccountStatus, 'paused' | 'kind' | 'connectedBy' | 'connectedAt' | 'revokeFailedAt' | 'needsReconnect'>
@@ -158,6 +120,8 @@ export type QueryRequest = {
 }
 
 export type GrantOutcome = { ok: true; generation: number } | { ok: false; code: HubErrorCode; detail?: string }
+
+export type Acquired = { ok: true; token: string; generation: number } | { ok: false; code: HubErrorCode; detail?: string }
 
 export const RECORD = 'record'
 export const PENDING = 'pending:'
@@ -191,30 +155,3 @@ export async function sha256Hex(text: string): Promise<string> {
   return [...digest].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** Slack keeps its exact-set rule; generic OAuth only requires that granted scopes cover what was requested (N41, F4). */
-export const scopesCovered = (profile: McpConnectorModule['profile'], granted: readonly string[], requested: readonly string[]): boolean =>
-  profile === 'slack' ? sameScopeSet(granted, requested) : requested.every(s => granted.includes(s))
-
-/** For an oauth_mcp record: active, a token, scopes matching its profile's rule, and not expiring within the margin. */
-export const usableMcp = (r: SignInRecord, nowMs: number, requested: readonly string[], profile: McpConnectorModule['profile'] = 'slack'): boolean =>
-  r.state === 'active' &&
-  r.token !== null &&
-  scopesCovered(profile, r.scopes, requested) &&
-  (r.expiresAtMs === null || nowMs < r.expiresAtMs - EXPIRY_MARGIN_MS)
-
-export const UPSTREAM_TOOL = /^[a-z][a-z0-9_]{0,63}$/
-
-export type Acquired = { ok: true; token: string; generation: number } | { ok: false; code: HubErrorCode; detail?: string }
-
-/** Scope handles for a message: handle-shaped values only, so nothing odd from an upstream rides along. */
-export function describeMcpScopes(granted: readonly string[], requested: readonly string[]): string {
-  const safe = (list: string[]) => list.filter(s => s.length <= 64 && MCP_SCOPE.test(s)).slice(0, 20)
-  const g = new Set(granted)
-  const q = new Set(requested)
-  const extra = safe([...g].filter(s => !q.has(s)))
-  const missing = safe([...q].filter(s => !g.has(s)))
-  const parts: string[] = []
-  if (extra.length) parts.push(`extra ${extra.join(',')}`)
-  if (missing.length) parts.push(`missing ${missing.join(',')}`)
-  return parts.join('; ')
-}

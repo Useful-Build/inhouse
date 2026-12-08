@@ -1,11 +1,85 @@
-// Known-server settings. A manifest names one exact MCP
-// endpoint (scheme, host, port, path), never an origin, and carries settings only: it never adds a destination, a
-// credential, a tool or a trust. Its settings hold across detect, the connection check, the list and every call.
-// Settings use the binding's own bounds (index/schemas.ts): at most 20, each a lower-case name and a value of 200 at most.
+// Known-server manifests. A manifest names one exact MCP endpoint (scheme, host, port, path), never an origin, and
+// carries its review's word on that server: settings, tool classes, the tools it hides, the arguments the hub sets on
+// every call, the rules an argument must keep, the scopes a sign-in asks and the policies that widen them. It never
+// adds a credential or a tool, nor a destination but one: a revocation address the server's metadata leaves out
+// (`bearerRevoke`), which only ever receives the connection's own token to end it. Everything else it says only narrows: a class only narrows a tool's mode
+// (one it doesn't class `read` can't be confirmed a read, connections/snapshot.ts `confirmed`), a hidden tool is never
+// stored, listed, confirmed or called, a fixed argument replaces whatever a caller sent, and a rule refuses a call
+// before it leaves. Its settings hold across detect, the connection check, the list and every call. Settings use the
+// binding's own bounds (index/schemas.ts): at most 20, each a lower-case name and a value of 200 at most.
+import type { ToolClass } from '../../../index/contract'
+
+/** A value the hub sets on a call, over the caller's: a JSON scalar or a list of strings. */
+export type FixedValue = string | number | boolean | readonly string[]
+
+/** By the server's tool name: each argument the hub sets on every call of that tool. */
+export type FixedArgs = Readonly<Record<string, Readonly<Record<string, FixedValue>>>>
+
+/**
+ * One argument's rule: a pattern its string must match whole. A bare pattern also requires the argument; an `optional`
+ * rule holds only when the caller sends it (an argument the tool may leave out, like a file shared to no channel).
+ */
+export type ArgRule = string | { pattern: string; optional: true }
+
+/** By the server's tool name: each argument's rule, or the call is refused. */
+export type ArgRules = Readonly<Record<string, Readonly<Record<string, ArgRule>>>>
+
+/**
+ * What a deployment policy turns on (connectors/mcp/manifests/index.ts `enabledPolicies`): more scopes, tools the
+ * manifest hides without it, and rules that replace the manifest's own for the same tool and argument.
+ */
+export type ManifestPolicy = { scopes: readonly string[]; shows: readonly string[]; rules?: ArgRules }
 
 export type McpManifest = {
   /** The exact endpoint, as a WHATWG URL's `href`. A second endpoint on the same origin is another server. */
   endpoint: string
   /** For example `{ plain_tools: 'yes' }` for a server with its own code mode. */
   settings: Readonly<Record<string, string>>
+  /**
+   * Each tool the review classed, by the server's own name. A tool it doesn't name is a `write`: Off on connect, and
+   * never a read (connections/defaults.ts).
+   */
+  tools: Readonly<Record<string, ToolClass>>
+  /** Tools the hub drops from every list and refuses by name, unless an enabled policy `shows` one. */
+  hidden?: readonly string[]
+  /** Arguments the hub sets on every call, over the caller's. A list leaves them out of the schema the model reads. */
+  fixed?: FixedArgs
+  /** Arguments a call must carry as a matching string (index.ts `ruleRefusal`). */
+  rules?: ArgRules
+  /**
+   * A call to any tool of this server may send only the arguments its stored input schema declares (plus its fixed
+   * ones); any other is refused before it leaves (index.ts `argRefusal`), so an argument the review never saw can't
+   * widen a call.
+   */
+  declaredArgsOnly?: true
+  /**
+   * The resource the server's protected-resource metadata names, when it isn't the endpoint itself (Slack's has no
+   * path). Detect and the sign-in hold the metadata to exactly this instead.
+   */
+  resource?: string
+  /** The scopes a sign-in asks: exactly these, never the server's `scopes_supported`. Absent: the server's word. */
+  scopes?: readonly string[]
+  /** By policy name: what it adds while this deployment turns it on. */
+  policies?: Readonly<Record<string, ManifestPolicy>>
+  /** The server speaks only the 2025 protocol: its era is pinned, never probed with `server/discover`. */
+  era?: 'legacy'
+  /**
+   * Slack: the argument a call names a channel by. A call that sends it leaves only once Slack's `conversations.info`,
+   * asked with the connection's own token, says that channel is public (a newer private channel can carry a `C` id, so
+   * a rule's pattern can't tell): every write, and every read unless `readsPrivateUnder`'s policy is on
+   * (connections/call.ts).
+   */
+  publicChannel?: { arg: string; readsPrivateUnder?: string }
+  /**
+   * Slack: a sign-in names its workspace (the token answer's `team.id`), and the connection is held to the first one it
+   * signed in to: a sign-in to another workspace is refused `workspace_mismatch` and dropped (oauth/flow.ts).
+   */
+  pinTeam?: true
+  /**
+   * Slack: its sign-in metadata names no revocation endpoint, so the review names Slack's own (`auth.revoke`): the
+   * token sent as a bearer, a JSON `{ ok }` answer, no client authentication. Detect takes it as the binding's `revoke`
+   * destination only when the metadata names none (connections/detect.ts), and the hub sends it nothing but the
+   * connection's own tokens, to end them: a refused sign-in's, a disconnect's, a remove's (oauth/flow.ts).
+   */
+  bearerRevoke?: string
 }

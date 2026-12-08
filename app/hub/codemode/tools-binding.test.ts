@@ -15,12 +15,11 @@ import { z } from 'zod'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { LIST_TTL_MS } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
-import type { CallerScope, HubResult } from '../index/contract'
+import type { CallerScope } from '../index/contract'
 import { ok } from '../index/errors'
 import type { Upstream } from '../oauth/http'
-import { buildRegistry, type ConnectorModule, type HubConnector, type McpToolResult, type ReadyGatewayDeps } from '../registry/registry'
+import { buildRegistry, type ConnectorModule, type HubConnector, type ReadyGatewayDeps } from '../registry/registry'
 import { connectors } from '../connectors/index'
-import { slackConnector } from '../connectors/mcp/slack/route'
 import * as G from '../connections/gateway'
 import { objectOps } from '../connections/hooks'
 import { connectionReads } from '../connections/read'
@@ -76,16 +75,15 @@ async function trust(slug: string, trusted: boolean): Promise<void> {
   expect(flipped.ok, JSON.stringify(flipped)).toBe(true)
 }
 
-/** The ready gateway's deps over this world's connections, Shopify and Slack answered by the given fakes. */
-function gateway(o: { shopify?: ScriptClient; slack?: (upstream: string, args: Record<string, unknown>) => Promise<HubResult<McpToolResult>>; modules?: readonly HubConnector[] } = {}): ReadyGatewayDeps {
+/** The ready gateway's deps over this world's connections, Shopify answered by the given fake. */
+function gateway(o: { shopify?: ScriptClient; modules?: readonly HubConnector[] } = {}): ReadyGatewayDeps {
   return {
     registry: buildRegistry(o.modules ?? (connectors as readonly HubConnector[])),
     isConfigured: () => true,
     shopifyFor: () => o.shopify ?? { graphql: async () => ok({ data: null }) },
     nowMs: () => w.clock.ms,
-    isReady: async () => ({ ready: true, policies: [] }),
-    mcpFor: () => ({ call: o.slack ?? (async () => ok({ content: [] })) }),
-    connections: connectionReads(w.deps()),
+    isReady: async () => ({ ready: true }),
+    connections: connectionReads(w.deps(), undefined),
   }
 }
 const apiFor = (deps: ReadyGatewayDeps, shopify?: ScriptClient) => new ScriptApi(shopify ?? deps.shopifyFor(deps.registry.modules[0]!), '2026-10', {}, scriptTools(deps, run))
@@ -223,16 +221,6 @@ describe('bytes are charged before any shaping (N47)', () => {
     // Past what is left, its client refuses, and the script gets the cap's message.
     await expect(api.call('shopify', 'orders_count', { size: MAX_READ_BYTES })).rejects.toThrow(CODE_BYTES_MESSAGE)
   })
-
-  it('a Slack read is charged its result as the proxy hands it over', async () => {
-    const result: McpToolResult = { content: [{ type: 'text', text: JSON.stringify({ messages: [{ text: 'Courier pickup is at 4pm on Fridays now' }] }) }] }
-    const asked: string[] = []
-    const deps = gateway({ slack: async upstream => (asked.push(upstream), ok(result)), modules: [shopifyLike, slackConnector] })
-    const api = apiFor(deps, sized)
-    expect(await api.call('slack', 'search_public', { keywords: ['courier'] })).toEqual(result)
-    expect(asked).toEqual(['slack_search_public'])
-    expect(api.bytes).toBe(enc.encode(JSON.stringify(result)).byteLength)
-  })
 })
 
 describe('only the brand\'s own read tools and trusted connections are reachable', () => {
@@ -306,7 +294,8 @@ describe('code_describe gives only the tools asked for (N47)', () => {
     expect(listed.filter(t => t.kind === 'connection').map(t => [t.server, t.tool, t.name])).toEqual([['opn', 'notes_search', 'opn_notes_search']])
     expect(listed.some(t => t.name === 'code_run' || t.name === 'shopify_script_run' || t.name === 'code_describe')).toBe(false)
     expect(listed.find(t => t.name === 'orders_search')).toMatchObject({ server: 'shopify', tool: 'orders_search', kind: 'own' })
-    expect(listed.find(t => t.name === 'slack_search_public')).toMatchObject({ server: 'slack', tool: 'search_public', kind: 'own' })
+    // Slack has no compiled tools (open-tools T3b): its reads are a connection's, trusted or not.
+    expect(listed.some(t => t.server === 'slack')).toBe(false)
     expect(describeTools(listed, { tools: ['desk_notes_search', 'opn_notes_search'] })).toMatchObject({ described: ['opn_notes_search'], missing: ['desk_notes_search'] })
   })
 

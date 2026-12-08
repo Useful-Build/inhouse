@@ -15,7 +15,7 @@ import { actor, call, me } from './kit.ts'
 import { answerOf, createChat, send } from './chat-kit.ts'
 import {
   CHANNEL, ensureDisconnected, fakeReset, fakeSet, fakeState, freshConnect, hook, hubCall, hubToolNames, admin, logMark, newRun, notifySend, seedFake,
-  setListedChannels, setStage, workerLogEntries,
+  setListedChannels, setStage, slackTool, workerLogEntries,
 } from './fakes-kit.ts'
 
 const dana = actor('memberA')
@@ -64,7 +64,7 @@ test('no token, refresh token or client secret is in a Worker log (both Workers)
   const c = await freshConnect(request)
   answers.push(c.start.text, c.callback.text, JSON.stringify(c.start.headers), JSON.stringify(c.callback.headers))
   answers.push((await call(request, admin, 'GET', '/api/tools')).text)
-  const slackRead = await hubCall(request, 'callTool', 'slack_search_public', { keywords: ['supplier'] })
+  const slackRead = await hubCall(request, 'callTool', slackTool('slack_search_public'), { keywords: ['supplier'] })
   expect(slackRead.ok, 'the Slack read answers').toBe(true)
   answers.push(JSON.stringify(slackRead))
   const shopifyRead = await hubCall(request, 'callTool', 'orders_search', { first: 1 })

@@ -7,10 +7,16 @@ import type { WriteOperationKey } from '../../shared/packs/installed.ts'
 /** C1's time format. */
 export type Instant = { iso: string; ms: number }
 
-/** Who is calling. Scope fields are for logs; the read/write decision is structural (which entrypoint was bound). */
+/**
+ * Who is calling. Scope fields are for logs; the read/write decision is structural (which entrypoint was bound).
+ * `actingMemberId`: the person a run acts for, as the product worked it out (a chat's or job's owner; a person's routine
+ * while its instruction is its creator's own; nobody for a system routine). The hub checks it against a personal
+ * connection's `owner` on every list and call (connections/record.ts `mayUse`); absent, no personal connection is listed
+ * or run (fails closed). A `server` scope carries it where a list is for one run (`listWriteTools`).
+ */
 export type CallerScope =
-  | { kind: 'run'; runId: string; principalId: string; requestId: string } // the runner, through the egress route
-  | { kind: 'server'; job: string; requestId: string } // product Worker code
+  | { kind: 'run'; runId: string; principalId: string; requestId: string; actingMemberId?: string } // the runner, through the egress route
+  | { kind: 'server'; job: string; requestId: string; actingMemberId?: string } // product Worker code
 
 export type HubErrorCode =
   | 'invalid_args'
@@ -53,14 +59,12 @@ export type HubError = { code: HubErrorCode; message: string; retryAfterMs?: num
 export type HubResult<T> = { ok: true; value: T } | { ok: false; error: HubError }
 
 /**
- * Whose word a tool's data is, the hub's alone: `own` for the brand's compiled connectors (Shopify,
- * Slack), `trusted` or `untrusted` for a runtime connection (default `untrusted`; only an Admin flips it).
+ * Whose word a tool's data is, the hub's alone: `own` for the brand's compiled connectors (Shopify), `trusted` or `untrusted` for a runtime connection (default `untrusted`; only an Admin flips it).
  */
 export type ToolTrust = 'own' | 'trusted' | 'untrusted'
 
 /**
- * `source` and `trust`: the hub account the tool reads (`shopify`, `slack:workspace`,
- * `mcp:<slug>`) and the hub's word on it. The hub fills both on every listed tool; a reader takes a missing `trust` as `untrusted` (fail closed).
+ * `source` and `trust`: the hub account the tool reads (`shopify:store`, `mcp:<slug>`) and the hub's word on it. The hub fills both on every listed tool; a reader takes a missing `trust` as `untrusted` (fail closed).
  */
 export type ToolInfo = { name: string; connector: string; description: string; inputSchema: Record<string, unknown>; source?: string; trust?: ToolTrust }
 
@@ -74,12 +78,12 @@ export type AccountStatus = {
   scopes: string[]
   lastError: { code: HubErrorCode; at: Instant } | null
   paused: boolean
-  /** `mcp_runtime`: a connection by address, `mcp:<slug>`, its record version 3. */
-  kind: 'client_credentials' | 'oauth_mcp' | 'mcp_runtime'
+  /** `mcp_runtime`: a connection by address, `mcp:<slug>`, its record version 3 or 4. */
+  kind: 'client_credentials' | 'mcp_runtime'
   connectedBy: string | null
   connectedAt: Instant | null
   revokeFailedAt: Instant | null
-  /** An OAuth account whose stored grant no longer equals the requested scopes, or whose token was rejected. */
+  /** A connection whose sign-in or key must be given again (`sign_in_again`, `needs_key`). */
   needsReconnect: boolean
 }
 
@@ -153,8 +157,6 @@ export interface ServerGateway {
  * `server` on every method. Nothing here returns a token, code, verifier, client secret or upstream body.
  */
 export interface ConnectGateway {
-  /** The sign-in returns to the hub's one configured address (`CONNECT_REDIRECT_URI`), never a caller's. */
-  startConnect(scope: CallerScope, req: { accountId: string; memberId: string }): Promise<HubResult<{ authorizeUrl: string; expiresAt: Instant }>>
   /**
    * `iss`, every `iss` value the return carried, in order, or null when it carried none. Required and parsed with
    * `ConnectReturnSchema`: a missing field is refused (`invalid_args`), never read as "none". A connection's sign-in
@@ -216,6 +218,8 @@ export interface ConnectGateway {
   listConnectionTools(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionTools>>
   /** Route 169: each tool by name, hash and generation, with `ifRev`. */
   confirmConnectionTools(scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
+  /** Route 169's defaults on connect (connections/defaults.ts), the one place they're decided. */
+  applyConnectionDefaults(scope: CallerScope, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>>
   /** Route 171: revokes what it can, removes the record, then the index. */
   removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>>
   /**
@@ -292,8 +296,12 @@ export type ConnectionBindingInput =
   | { transport: 'https'; path: ConnectionPath; destinations: ConnectionDestinations; key?: ConnectionKeyPlace; settings: Record<string, string> }
   | { transport: 'connector'; connector: string; settings: Record<string, string> }
 
-/** Route 161. `slug` names the account (`mcp:<slug>`) and its tools' `hubName`s; it is never reused after a remove. */
-export type PrepareConnectionRequest = { actor: ConnectionActor; slug: string; binding: ConnectionBindingInput }
+/**
+ * Route 161. `slug` names the account (`mcp:<slug>`) and its tools' `hubName`s; it is never reused after a remove.
+ * `personal`: the connection is the actor's own ("Only me"): its record holds the actor as `owner`, and only the actor's
+ * runs list or call it. Left out: everyone's. An actor can only make a connection their own, never another person's.
+ */
+export type PrepareConnectionRequest = { actor: ConnectionActor; slug: string; binding: ConnectionBindingInput; personal?: boolean }
 
 /** Route 163. Each field left out stays as it is; any change bumps `policyRev`. */
 export type UpdateConnectionRequest = { actor: ConnectionActor; accountId: string; ifRev: number; settings?: Record<string, string> }
@@ -325,12 +333,30 @@ export type ConnectionView = {
   paused: boolean
   state: ConnectionState
   list: ConnectionListFreshness | null
+  /**
+   * A personal connection's owner (a member id), set at prepare and never changed; null for everyone's. The id is
+   * never part of `accountId`. Only the owner's runs list or call it, and only the owner manages it (any Admin may remove
+   * it); the hub decides, never the product's copy.
+   */
+  owner: string | null
 }
 
-/** A tool's review state: `new` until an Admin confirms it, and never listed while it is. */
-export type ConnectionToolMode = 'new' | 'read' | 'write' | 'off'
+/**
+ * A tool's review state: `new` until an Admin confirms it, and never listed while it is. A write tool is `write` (shown
+ * as On: it runs on the switch, no per-call approval), `ask` (Ask each time: each call needs its own OK) or `off`. `ask`
+ * counts as a write wherever `write` does (listing, the confirmed cap); only `write` takes a `switch` send.
+ */
+export type ConnectionToolMode = 'new' | 'read' | 'write' | 'ask' | 'off'
 /** Why a tool is hidden: its hash isn't the confirmed one, it left the list, or it's outside the bounds. */
 export type ConnectionToolHidden = 'changed' | 'gone' | 'rejected'
+/**
+ * What a tool does, as the hub classes it: a reviewed manifest's word for a known server (`send` reaches outside the
+ * brand: an email, a public post, a share link), else the server's own hint (`readOnlyHint === true` is a `read`,
+ * anything else a `write`). A tool a manifest doesn't name is a `write`.
+ */
+export type ToolClass = 'read' | 'write' | 'send' | 'destructive'
+/** The mode a tool takes when the defaults apply (connections/defaults.ts): `read` On, `ask` Ask each time, `off` Off. */
+export type ToolStart = 'read' | 'ask' | 'off'
 
 /**
  * One tool of the stored snapshot, for the reviewer: exactly the text the model will see. `name` is the
@@ -348,10 +374,13 @@ export type ConnectionTool = {
   confirmedHash: string | null
   hidden: ConnectionToolHidden | null
   readOnlyHint: boolean | null
+  class: ToolClass
+  /** What the defaults would set it to; null for a tool that can't be confirmed (`gone`, `rejected`, `changed`). */
+  start: ToolStart | null
 }
 
-/** Route 168's answer. */
-export type ConnectionTools = { generation: number; policyRev: number; list: ConnectionListFreshness | null; tools: ConnectionTool[] }
+/** Route 168's answer. `manifest`: the classes are a reviewed manifest's, not the server's own hints. */
+export type ConnectionTools = { generation: number; policyRev: number; list: ConnectionListFreshness | null; manifest: boolean; tools: ConnectionTool[] }
 
 /** Route 169: each tool by name and the hash the reviewer saw, for this generation. */
 export type ConfirmToolsRequest = {
@@ -359,8 +388,16 @@ export type ConfirmToolsRequest = {
   accountId: string
   generation: number
   ifRev: number
-  tools: { name: string; defHash: string; mode: 'read' | 'write' | 'off' }[]
+  tools: { name: string; defHash: string; mode: 'read' | 'write' | 'ask' | 'off' }[]
 }
+
+/**
+ * Route 169's defaults: every tool the reviewer saw, by name and hash, takes its `start` mode in one confirm. Only on
+ * connect: refused once any tool of the connection has been confirmed.
+ */
+export type ApplyDefaultsRequest = { actor: ConnectionActor; accountId: string; generation: number; ifRev: number; tools: { name: string; defHash: string }[] }
+/** What the defaults set, counted by mode. */
+export type DefaultsApplied = { policyRev: number; read: number; ask: number; off: number }
 
 /** One connection as the sync reads it: the view, and each tool by name and hash only (no text, no schema). */
 export type ConnectionSummary = ConnectionView & {
@@ -384,6 +421,8 @@ export type WriteToolInfo = {
   generation: number
   policyRev: number
   trusted: boolean
+  /** `write`: On (runs on the switch); `ask`: Ask each time (each call needs its own OK). */
+  mode: 'write' | 'ask'
 }
 
 // ---- The facts an approval card shows ----
@@ -431,8 +470,8 @@ export type NoticeLinkKind = 'approval' | 'chat' | 'today' | 'activity' | 'routi
 
 export type SlackChannel = { id: string; name: string; isMember: boolean; shared: boolean; archived: boolean; private: boolean }
 
+/** The account is the brand's Slack connection, the hub's word (connectors/slack/connection.ts): the caller names none. */
 export type PostNoticeRequest = {
-  accountId: 'slack:workspace'
   channelId: string
   /** Bounded but unescaped (the hub escapes once). */
   title: string
@@ -444,13 +483,14 @@ export type PostNoticeRequest = {
 
 /**
  * Product Worker server code only, bound as `HUB_DELIVERY`; re-exported from index.ts by an orchestrator line.
- * `scope.kind` must be `server`. A refused channel is `connect_refused` with one of `shared_channel`, `archived`,
+ * `scope.kind` must be `server`. Each runs on the brand's Slack connection (ConnectGateway.listAccounts' `slack` row);
+ * with none, `not_configured`. A refused channel is `connect_refused` with one of `shared_channel`, `archived`,
  * `not_public`, `not_member`, `not_found` after the message's `: `. Nothing here returns a token or an upstream body.
  */
 export interface DeliveryGateway {
   postNotice(scope: CallerScope, req: PostNoticeRequest): Promise<HubResult<{ ts: string }>>
-  listChannels(scope: CallerScope, req: { accountId: 'slack:workspace'; cursor?: string }): Promise<HubResult<{ channels: SlackChannel[]; nextCursor: string | null }>>
-  checkChannel(scope: CallerScope, req: { accountId: 'slack:workspace'; channelId: string }): Promise<HubResult<SlackChannel>>
+  listChannels(scope: CallerScope, req: { cursor?: string }): Promise<HubResult<{ channels: SlackChannel[]; nextCursor: string | null }>>
+  checkChannel(scope: CallerScope, req: { channelId: string }): Promise<HubResult<SlackChannel>>
 }
 
 // ---- The write entrypoint's contract ----
@@ -481,22 +521,30 @@ export type { WriteOperationKey } from '../../shared/packs/installed.ts'
  *
  * `expect.generation`, `expect.defHash` and `expect.policyRev` pin an MCP write to the connection's
  * generation, the tool's confirmed hash and the connection's policy revision it was approved under; the hub checks all
- * three against the record at the send (a change is `sent: 'no'`). All three or none.
+ * three against the record at the send (a change is `sent: 'no'`). `expect.authority` says what let it out: `switch` (the
+ * tool is On, no per-call approval), accepted only while the tool is still `write`; `approval` (a person's OK), accepted
+ * while it is `write` or `ask`. All four or none.
  */
 export type WriteRequest = {
   actionId: string
   attempt: number
   requestId: string
   accountId: string
-  expect: { connectedAtMs: number; shop?: string; generation?: number; defHash?: string; policyRev?: number }
+  expect: { connectedAtMs: number; shop?: string; generation?: number; defHash?: string; policyRev?: number; authority?: 'switch' | 'approval' }
   operation: WriteOperationKey
   args: unknown
   item?: { n: number; of: number }
   idempotencyKey?: string
+  /**
+   * The person the write acts for (the row's asker): a personal connection's write goes out only when it is the
+   * connection's `owner`. Absent: no personal connection's write goes out (fails closed).
+   */
+  actingMemberId?: string
 }
 
 /**
- * `value.ref` is a safe ref only (tag names, a channel name, a message time), never an upstream body. `sent: 'no'` only
+ * `value.ref` is a safe ref only (tag names, a channel name, a message time), never an upstream body; a connected
+ * write's `value.result` is the server's text (`WRITE_RESULT_MAX_BYTES`). `sent: 'no'` only
  * when the hub is sure nothing went out; everything else is `'unknown'`.
  *
  * Throttled: an upstream that throttled the call and ran nothing (Shopify's `THROTTLED`, HTTP 429) is
@@ -505,7 +553,14 @@ export type WriteRequest = {
  * `THROTTLE_WAIT_MS.default` when it's absent, and clamps any value to `THROTTLE_WAIT_MS.min` to `.max`. A throttle
  * that may have run something is `sent: 'unknown'` like any other unclear answer.
  */
-export type WriteResult = { ok: true; value: { ref: string } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
+export type WriteResult = { ok: true; value: { ref: string; result?: string } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
+
+/**
+ * A connected write's `value.result`: the text parts of the server's answer, joined, at most this many UTF-8 bytes (cut
+ * at a character boundary). Outside data: the product hands it only to the waiting turn, framed as such, after its taint
+ * capture; a card, the audit log, Activity and a resume turn keep `ref` only.
+ */
+export const WRITE_RESULT_MAX_BYTES = 16 * 1024
 
 /** How long a batch waits before it tries a throttled item again (see `WriteResult`). */
 export const THROTTLE_WAIT_MS = { default: 2_000, min: 1_000, max: 60_000 } as const

@@ -27,7 +27,7 @@ const namesArb = fc.uniqueArray(serverNameArb, { minLength: 1, maxLength: 40 })
 
 const listed = (name: string): ListedTool => ({ tool: { name, description: '', inputSchema: { type: 'object' } } as ListedTool['tool'], defHash: sha(`def:${name}`), nameHash: sha(name), rejected: false })
 const recordOf = (slug: string, tools: ConnectionToolRecord[] = []): ConnectionRecord => ({
-  v: 3, kind: 'mcp_runtime', accountId: `mcp:${slug}`, slug, removed: false, generation: 1, policyRev: 1,
+  v: 4, kind: 'mcp_runtime', accountId: `mcp:${slug}`, slug, removed: false, generation: 1, policyRev: 1,
   binding: { transport: 'https', path: 'none', connector: null, destinations: null, key: null, era: null, settings: {} },
   key: null, client: null, token: null, refresh: null, tools, list: null, trusted: false, paused: false,
   state: 'needs_review', preparedBy: 'm', preparedAtMs: 0, lastError: null, listed: true,

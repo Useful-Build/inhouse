@@ -44,6 +44,8 @@ import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { ConnectionAboutSchema, ConnectionNameSchema, ConnectionSlugSchema } from '../../shared/contract/connections.ts'
 import { anyToolConnection } from '../db/tool-connections.ts'
 import { hubWriteTools } from '../do/brand-agent/write-tools.ts'
+import { actingMemberFor } from '../routines/acting.ts'
+import { z } from 'zod'
 
 export const NO_APPS_LINE = 'No apps are connected yet.'
 // The data rule is v2's (CONNECTED_APPS_LINE, #314), kept when v3 replaced that line: what any app's tool returns is data.
@@ -121,7 +123,7 @@ export async function promptConnections(db: D1Database, writes: boolean): Promis
   const rows = await all<{ slug: string; name: string; about: string; trusted: number; reads: number; writes: number }>(db, stmt(
     `SELECT c.slug, c.name, c.about, c.trusted,
        COALESCE(SUM(CASE WHEN t.mode = 'read' AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS reads,
-       COALESCE(SUM(CASE WHEN t.mode = 'write' AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS writes
+       COALESCE(SUM(CASE WHEN t.mode IN ('write', 'ask') AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS writes
      FROM tool_connections c
      LEFT JOIN tool_connection_tools t ON t.account_id = c.account_id AND t.generation = c.generation
      WHERE c.removed IS NULL AND c.paused = 0 AND c.state = 'live'
@@ -140,17 +142,21 @@ export async function promptConnections(db: D1Database, writes: boolean): Promis
 
 /** Slack's channel name rule. A stored name outside it never reaches the prompt (it could carry prompt text). */
 export const SLACK_CHANNEL_NAME = /^[a-z0-9_-]{1,80}$/
-const SLACK_ACCOUNT = 'slack:workspace'
 
 const isConnected = (a: AccountSummary): boolean =>
   a.configured && a.status.state === 'active' && !a.status.paused && !a.status.needsReconnect
+/**
+ * The brand's Slack connection (open-tools T3b): the account the hub marks `slack`. It is a connection by address, so
+ * the connections line names it, never the apps line; here it only says whether the listed channels reach anyone.
+ */
+const isBrandSlack = (a: AccountSummary): boolean => a.connector === 'slack'
 const slackConnected = (accounts: readonly AccountSummary[]): boolean =>
-  accounts.some(a => a.accountId === SLACK_ACCOUNT && isConnected(a))
+  accounts.some(a => isBrandSlack(a) && isConnected(a))
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 /** How many connected accounts the connector catalog doesn't know (named by nobody; logged loud per turn). */
 export const unknownConnected = (accounts: readonly AccountSummary[]): number =>
-  accounts.filter(a => isConnected(a) && catalogByAccount(a.accountId) === undefined).length
+  accounts.filter(a => isConnected(a) && !isBrandSlack(a) && catalogByAccount(a.accountId) === undefined).length
 
 /** "X", "X and Y", "X, Y and Z" (no Oxford comma). */
 export function joinNames(names: readonly string[]): string {
@@ -213,17 +219,47 @@ export async function enabledOperations(db: D1Database): Promise<WriteOperationK
   return rows.map(r => r.operation).filter((k): k is WriteOperationKey => { const e = operationEntry(k); return e !== null && e.connector !== 'mcp' })
 }
 
-/** The production deps from the product Worker's env. */
-export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string }): TurnPromptDeps {
+const OwnedList = z.object({ ok: z.literal(true), value: z.array(z.unknown()) })
+const Owned = z.object({ accountId: z.string(), owner: z.string().nullable() })
+
+/**
+ * The connections the acting member may use, by the hub's word now: everyone's, and their own personal ones. One the hub
+ * couldn't read, or an answer that can't be read, is left out (a personal connection must never be named to another
+ * person's run, an Admin's included). The hub refuses its calls anyway; this keeps the prompt from naming it.
+ */
+async function usableConnections(connect: Pick<ConnectGateway, 'listConnections'>, acting: string | null, requestId: string): Promise<Set<string>> {
+  const answer = OwnedList.safeParse(plainAnswer(await connect.listConnections({ kind: 'server', job: 'prompt.connections', requestId })))
+  if (!answer.success) throw new Error('prompt: the hub\'s connection list could not be read')
+  const usable = new Set<string>()
+  for (const e of answer.data.value) {
+    const c = Owned.safeParse(e)
+    if (c.success && (c.data.owner === null || c.data.owner === acting)) usable.add(c.data.accountId)
+  }
+  return usable
+}
+
+/**
+ * The production deps from the product Worker's env. `run`: the turn's owner and chat, which name the acting member
+ * (routines/acting.ts) whose personal connections the prompt may name; null names none.
+ */
+export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string }, run: { ownerId: string; chatId: string } | null): TurnPromptDeps {
   const gateway = (env.HUB_CONNECT as Pick<ConnectGateway, 'listAccounts'> | undefined) ?? null
   // Whether connected tools' writes can be asked for now: the hub lists at least one write tool an Admin confirmed
   // `write`, on a live, unpaused connection (BrandAgent's own read, do/brand-agent/write-tools.ts), the same read the
   // `actions` server lists them from, so the prompt never names a write it won't list. No binding, or an answer that
   // can't be read: none. No connection in the brand's copy: the hub isn't asked (one cheap read on every turn).
-  const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools'> | undefined) ?? null
-  const hubWrites = async () => connect !== null
+  const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools' | 'listConnections'> | undefined) ?? null
+  const hubWrites = async (actingMemberId: string | null) => connect !== null
     && (await anyToolConnection(env.DB))
-    && (await hubWriteTools({ connect, db: env.DB, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })).length > 0
+    && (await hubWriteTools({ connect, db: env.DB, actingMemberId, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })).length > 0
+  // A personal connection is named only to its owner's runs. No binding: none can be checked, so none is named.
+  const connections = async () => {
+    if (connect === null || !(await anyToolConnection(env.DB))) return { list: [], dropped: 0 }
+    const acting = run === null ? null : await actingMemberFor(env.DB, run)
+    const [usable, writes] = await Promise.all([usableConnections(connect, acting, `prompt-${crypto.randomUUID()}`), hubWrites(acting)])
+    const all = await promptConnections(env.DB, writes)
+    return { list: all.list.filter(c => usable.has(`mcp:${c.slug}`)), dropped: all.dropped }
+  }
   return {
     // In the test and eval builds only, the account read carries the test shop override the reads carry (`@test-shop`,
     // #337): the line then names the account the turn will read. Every other build gets the off module (the gateway as is).
@@ -231,7 +267,7 @@ export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB
     delivery: env.HUB_DELIVERY !== undefined,
     channels: async () => (await listedChannels(env.DB)).map(c => c.name),
     operations: () => enabledOperations(env.DB),
-    connections: async () => promptConnections(env.DB, await hubWrites()),
+    connections,
   }
 }
 

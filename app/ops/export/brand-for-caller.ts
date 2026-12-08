@@ -50,6 +50,16 @@ const everyRow = (): RowFilter => ({ where: '1', params: [] })
 const without = (row: Record<string, unknown>, cols: readonly string[]): Record<string, unknown> =>
   Object.fromEntries(Object.entries(row).filter(([k]) => !cols.includes(k)))
 /**
+ * An action without a connected tool's answer text: a switch write's `result_json` holds the tool's own answer (`result`,
+ * outbox/dispatch.ts) beside its safe ref, and only its asker's own chat ever got it (route 120's card shows the ref
+ * alone). Another person's, or a routine's, action goes out with the rest of `result_json` only.
+ */
+const answerless = (row: Record<string, unknown>): Record<string, unknown> => {
+  if (typeof row.result_json !== 'string') return row
+  const { result: _answer, ...rest } = JSON.parse(row.result_json) as Record<string, unknown>
+  return { ...row, result_json: JSON.stringify(rest) }
+}
+/**
  * Whether the caller may have a routine run's ids, by its routine's creator: route 33's rule (`mayReadRoutineTrace`), a
  * person's routine's run its creator only, a system routine's an Admin (route 95's only person); nobody when the run's routine can't be found (null).
  */
@@ -203,7 +213,7 @@ export const BRAND_FOR_CALLER: Readonly<Record<string, CallerPolicy>> = {
     why: "route 120: an Admin sees every card's facts, a chat's ids only for their own chat's",
     where: everyRow,
     project: (row, c) => (row.asked_by === c.memberId && row.origin !== 'routine' ? row
-      : without(row, ['chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id'])),
+      : answerless(without(row, ['chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id']))),
   },
   // Stage 1 M3-B. Route 125 shows a batch's items (position, line, outcome) to whoever sees its card: an Admin every
   // batch's. An item never carries its chat or call ids out (a collected item's call may be

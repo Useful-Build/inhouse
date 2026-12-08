@@ -187,10 +187,12 @@ const CURRENT = `g.revoked_at_ms IS NULL AND g.policy_rev = ?
  * The current grant for this holder, account, operation, scope and routine (null: a person's grant), or
  * null (a dead one isn't returned).
  */
-export function liveGrant(db: D1Database, key: { holder: string; accountId: string; operation: WriteOperationKey; scopeKey: string; routineId?: string | null }): Promise<GrantRow | null> {
+export function liveGrant(db: D1Database, key: { holder: string; accountId: string | null; operation: WriteOperationKey; scopeKey: string; routineId?: string | null }): Promise<GrantRow | null> {
+  // `accountId` null: on any account (a current grant's account is connected on the grant's generation, CURRENT).
   return first<GrantRow>(db, stmt(
-    `SELECT g.* FROM permission_grants g WHERE g.holder = ? AND g.account_id = ? AND g.operation = ? AND g.scope_key = ? AND IFNULL(g.routine_id, '') = ? AND ${CURRENT}`,
-    key.holder, key.accountId, key.operation, key.scopeKey, key.routineId ?? '', POLICY_REV,
+    `SELECT g.* FROM permission_grants g WHERE g.holder = ? AND (? IS NULL OR g.account_id = ?) AND g.operation = ? AND g.scope_key = ? AND IFNULL(g.routine_id, '') = ? AND ${CURRENT}
+     ORDER BY g.granted_at_ms DESC, g.id`,
+    key.holder, key.accountId, key.accountId, key.operation, key.scopeKey, key.routineId ?? '', POLICY_REV,
   ))
 }
 

@@ -39,6 +39,6 @@ export class MockConnections {
   /** Route 168: the stored tool snapshot, as the model reads it. A connection never listed has none. */
   tools(id: string): ConnectionToolsAnswer {
     const { detail, tools } = this.find(id)
-    return { generation: detail.generation, rev: detail.rev, list: this.freshness(detail.list), tools }
+    return { generation: detail.generation, rev: detail.rev, list: this.freshness(detail.list), manifest: false, tools }
   }
 }

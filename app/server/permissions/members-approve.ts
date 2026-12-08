@@ -1,29 +1,31 @@
-// Stage 2 S-40 (decision 10; Wasim, 2026-12-03, strictness decision 4): an Admin may mark one tool connected by address
-// "members can approve". A member's write to that tool is then a card the member answers themselves (`approver: 'asker'`)
-// instead of a card for the admins; it is still exact, every time (`unreviewed` is an effect flag, so no grant ever covers
-// it and no "Always allow" is offered). Every other connected tool, and every built-in operation, keeps its rule.
+// "Members can use changes" (decision 0033, after Stage 2 S-40's one-tool mark): an Admin marks any set of tools
+// connected by address. A member's write to a marked tool goes on as an Admin's would: run on the switch when the tool is
+// On (decide.ts step 4b), or a card the member answers themselves (`approver: 'asker'`) on Ask each time, still exact
+// every time (`unreviewed` is an effect flag, so no grant ever covers it). Every other connected tool, and every built-in
+// operation, keeps its rule: a member's write is a card for the admins.
 //
-// The mark is the brand setting `t:mcp_member_approve` (shared/contract/settings-table.ts): one account id, `mcp:<slug>`,
-// written through route 10 (an active Admin, db/settings.ts) with its `setting.changed` audit line.
-// Every card for a connected tool's write carries the mark's revision when it was made, if the mark named its tool then,
-// else 0, which no revision matches (`outbox_actions.mark_rev`, pinned by 0898's insert trigger when the insert gives no
-// value, so no app insert names it; PR #915 GPT H2). The mark covers a card only while it
-// still names the card's tool at that same revision: a card made before the mark, or under a mark written since (removed
-// and put back, or saved again), is never a member's to approve. It's read at the moment each decision is made:
+// The mark is the brand setting `t:mcp_member_approve` (shared/contract/settings-table.ts): a JSON string of account ids
+// (`mcp:<slug>`) joined by a newline, written through route 10 (an active Admin, db/settings.ts) with its
+// `setting.changed` audit line. A single id, as the one-tool mark stored it, is a set of one.
+// Every row for a connected tool's write carries the mark's revision when it was made, if the set held its tool then,
+// else 0, which no revision matches (`outbox_actions.mark_rev`, pinned by the insert trigger, 0898 and 0903, when the
+// insert gives no value, so no app insert names it). The mark covers a row only while the set still holds the row's
+// tool at that same revision: a row made before the mark, or under a mark written since (any change to the set,
+// another tool's included, is a new revision), is never a member's. That is stricter than it needs to be for a change
+// that only adds a tool, and fails closed. It's read at the moment each decision is made:
 //  - the request (`decideCore`, from `DecideFacts.membersApprove`, outbox/facts.ts);
 //  - the answer: a member's Approve passes only while the mark covers the card (outbox/store.ts, a single's answer and
 //    a batch's), so a mark changed while a card waits stops that member's answer;
-//  - inside the claim's own statement (claim-guard.ts), so a mark changed during the hold stops the send (the row lapses
-//    `approver_not_allowed`, claim.ts; `whyRefused` reads the revision too, so a mark put back between the claim and its
-//    read still names that reason).
-// A card the mark no longer covers never dead-ends (PR #915 review rounds 1 to 3): the setting's own write
-// (db/settings.ts), the insert of a new card (outbox/store.ts, for a mark removed after the request read it), a demotion
-// (db/members.ts, the demoted person's own cards), and every lapse back to waiting (claim.ts `lapseStmts`, gate.ts's
-// pause, sweep.ts's stale approvals) hand a member's waiting card to the admins (`REROUTE_TO_ADMINS_SQL`), as an unmarked
-// tool's card would have been, each with its `action.handed_over` line (`handedOverLines`). It stays theirs if the mark
-// comes back.
+//  - inside the claim's own statement (claim-guard.ts), so a mark changed during the hold stops the send (a card lapses
+//    `approver_not_allowed`, a switch row is withdrawn, claim.ts; `whyRefused` reads the revision too).
+// A card the mark no longer covers never dead-ends: the setting's own write (db/settings.ts), the insert of a new card
+// (outbox/store.ts, for a mark removed after the request read it), a demotion (db/members.ts, the demoted person's own
+// cards), and every lapse back to waiting (claim.ts `lapseStmts`, gate.ts's pause, sweep.ts's stale approvals) hand a
+// member's waiting card to the admins (`REROUTE_TO_ADMINS_SQL`), as an unmarked tool's card would have been, each with
+// its `action.handed_over` line (`handedOverLines`). It stays theirs if the mark comes back. A switch row is never a
+// card, so it is never handed over: it is withdrawn instead.
 // Only `mcp.tool.call` reads the mark: no other operation, whatever its account.
-import { CONNECTION_ID_PATTERN as CONNECTION_ID, MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table.ts'
+import { CONNECTION_ID_PATTERN as CONNECTION_ID, MEMBERS_APPROVE_SETTING, membersApproveTools as toolsOfStored } from '../../shared/contract/settings-table.ts'
 import { first, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { ADMINS_APPROVER } from '../outbox/card.ts'
@@ -33,61 +35,83 @@ export const MEMBERS_APPROVE_KEY = MEMBERS_APPROVE_SETTING
 export const MEMBERS_APPROVE_OPERATION = 'mcp.tool.call'
 
 /**
- * The marked tool from the stored text (`settings.value_json`, null when there's no row): the account id when the text is
- * exactly a JSON string holding one, else null. Exactly as `membersApproveSql` reads it: for an account id, the stored text
- * equals `'"' || account_id || '"'` only when this returns that id (claim-guard.property.test.ts, D7).
+ * The marked tools from the stored text (`settings.value_json`, null when there's no row): when the text is JSON holding
+ * a string, each of its newline-separated lines that is a connection's account id, else none. Exactly as
+ * `membersApproveSql` reads it: for an account id, the SQL matches only when this holds that id
+ * (claim-guard.property.test.ts, 0903.test.ts). Text that isn't JSON names no tool (fail closed), as `json_valid` says.
  */
-export function membersApproveStored(valueJson: string | null): string | null {
-  if (valueJson === null || !valueJson.startsWith('"') || !valueJson.endsWith('"')) return null
-  const id = valueJson.slice(1, -1)
-  return CONNECTION_ID.test(id) ? id : null
+export function membersApproveStored(valueJson: string | null): string[] {
+  if (valueJson === null) return []
+  let stored: unknown
+  try {
+    stored = JSON.parse(valueJson)
+  } catch {
+    return []
+  }
+  return toolsOfStored(stored)
 }
 
-/** Whether members may approve this write now: a connected tool's write (`mcp.tool.call`) and the mark names its account. */
-export const membersMayApprove = (marked: string | null | undefined, accountId: string, operation: string): boolean =>
-  operation === MEMBERS_APPROVE_OPERATION && marked !== null && marked !== undefined && marked === accountId && CONNECTION_ID.test(accountId)
+/** Whether members may use this write now: a connected tool's write (`mcp.tool.call`) and the mark holds its account. */
+export const membersMayApprove = (marked: readonly string[] | null | undefined, accountId: string, operation: string): boolean =>
+  operation === MEMBERS_APPROVE_OPERATION && marked !== null && marked !== undefined && CONNECTION_ID.test(accountId) && marked.includes(accountId)
 
 /**
- * Whether the mark covers this row now, as a SQL condition: the mark names the row's account at the revision the row was
- * pinned to (`alias.mark_rev`, 0898). Holds no parameter, so it drops into any statement (the claim's guard and the
- * answer's update read it in their own statement). `alias` is a plain SQL identifier of a table with `account_id`,
- * `operation` and `mark_rev`. Only `mcp.tool.call` matches. The account id must be a connection's (`CONNECTION_ID`, in
- * GLOB words), so a built-in account id never matches.
+ * Whether the mark covers this row now, as a SQL condition: the set holds the row's account at the revision the row was
+ * pinned to (`alias.mark_rev`). Holds no parameter, so it drops into any statement (the claim's guard and the answer's
+ * update read it in their own statement). `alias` is a plain SQL identifier of a table with `account_id`, `operation` and
+ * `mark_rev`. Only `mcp.tool.call` matches. The text is decoded only when valid JSON holding a string (CASE: a forged
+ * value never fails the statement), and the id is matched between newlines, so one id never matches inside another. The
+ * account id must be a connection's (`CONNECTION_ID`, in GLOB words), so a built-in account id never matches.
  */
 export function membersApproveSql(alias: string): string {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(alias)) throw new Error('membersApproveSql: alias must be a plain identifier')
-  return `EXISTS (SELECT 1 FROM settings mas WHERE mas.owner = 'brand' AND mas.key = '${MEMBERS_APPROVE_KEY}' AND ${alias}.operation = '${MEMBERS_APPROVE_OPERATION}'
-    AND mas.value_json = '"' || ${alias}.account_id || '"' AND mas.rev = ${alias}.mark_rev
-    AND ${alias}.account_id GLOB 'mcp:[a-z]*' AND substr(${alias}.account_id, 5) NOT GLOB '*[^a-z0-9]*' AND length(${alias}.account_id) BETWEEN 6 AND 28)`
+  // The set is decoded in a FROM subquery: SQLite doesn't count a FROM subquery toward the outer expression's depth (D1
+  // allows 100), and the claim's guard nests this deep inside its own statement. The match comes last for the same reason.
+  return `EXISTS (SELECT 1 FROM (SELECT rev, (CASE WHEN json_valid(value_json) THEN (CASE WHEN json_type(value_json) = 'text'
+      THEN char(10) || json_extract(value_json, '$') || char(10) ELSE '' END) ELSE '' END) AS ids
+    FROM settings WHERE owner = 'brand' AND key = '${MEMBERS_APPROVE_KEY}') mas
+    WHERE ${alias}.operation = '${MEMBERS_APPROVE_OPERATION}' AND mas.rev = ${alias}.mark_rev
+    AND ${alias}.account_id GLOB 'mcp:[a-z]*' AND substr(${alias}.account_id, 5) NOT GLOB '*[^a-z0-9]*' AND length(${alias}.account_id) BETWEEN 6 AND 28
+    AND instr(mas.ids, char(10) || ${alias}.account_id || char(10)) > 0)`
 }
 
-/** The mark now: its tool and the setting's revision, or null when it names no tool. */
-export interface MembersApproveMark { tool: string; rev: number }
+/**
+ * Whether the set holds this account now, at whatever revision, as a SQL condition with one parameter (the account id):
+ * the switch row's insert reads it, and the insert trigger pins the same revision in the same statement (0903).
+ */
+export const MARKED_NOW_SQL = `EXISTS (SELECT 1 FROM settings mnow WHERE mnow.owner = 'brand' AND mnow.key = '${MEMBERS_APPROVE_KEY}'
+  AND (CASE WHEN json_valid(mnow.value_json) THEN (CASE WHEN json_type(mnow.value_json) = 'text'
+    THEN instr(char(10) || json_extract(mnow.value_json, '$') || char(10), char(10) || ? || char(10)) > 0 ELSE 0 END) ELSE 0 END))`
+
+/** The mark now: its tools and the setting's revision, or null when it names none. */
+export interface MembersApproveMark { tools: readonly string[]; rev: number }
 
 /** The mark now, or null. Every reader outside a single statement calls this at the moment it decides. */
 export async function membersApproveMark(db: D1Database): Promise<MembersApproveMark | null> {
   const row = await first<{ value_json: string; rev: number }>(db, stmt(`SELECT value_json, rev FROM settings WHERE owner = 'brand' AND key = ?`, MEMBERS_APPROVE_KEY))
-  const tool = membersApproveStored(row?.value_json ?? null)
-  return row && tool !== null ? { tool, rev: row.rev } : null
+  const tools = membersApproveStored(row?.value_json ?? null)
+  return row && tools.length > 0 ? { tools, rev: row.rev } : null
 }
 
-/** The marked tool now, or null (the request's read: a new card is pinned to the revision at its insert). */
-export async function membersApproveTool(db: D1Database): Promise<string | null> {
-  return (await membersApproveMark(db))?.tool ?? null
+/** The marked tools now, or null (the request's read: a new row is pinned to the revision at its insert). */
+export async function membersApproveTools(db: D1Database): Promise<readonly string[] | null> {
+  return (await membersApproveMark(db))?.tools ?? null
 }
 
-/** `membersApproveSql` in TS, for a row read: the mark names its tool now, at the revision the row was pinned to. */
+/** `membersApproveSql` in TS, for a row read: the set holds its tool now, at the revision the row was pinned to. */
 export const markCovers = (mark: MembersApproveMark | null, row: { account_id: string; operation: string; mark_rev: number | null }): boolean =>
-  mark !== null && row.mark_rev === mark.rev && membersMayApprove(mark.tool, row.account_id, row.operation)
+  mark !== null && row.mark_rev === mark.rev && membersMayApprove(mark.tools, row.account_id, row.operation)
 
 /**
  * A row of `outbox_actions` that is a member's own card for a connected tool's write which the mark no longer covers: a
  * person card (no grant) asked by someone whose role is now member, that the mark doesn't cover (`membersApproveSql`: it
  * names another tool or none, or was written since the card was made). Nobody could answer it (the member's Approve is
- * refused, and it isn't an admins card), so it goes to the admins. Holds no parameter.
+ * refused, and it isn't an admins card), so it goes to the admins. Never a switch row (`verdict = 'run'`: a connected
+ * tool's write has no grant, so `run` is only ever the switch's), which is withdrawn rather than handed over. Holds no
+ * parameter.
  */
 export const REROUTE_TO_ADMINS_SQL = `(outbox_actions.operation = '${MEMBERS_APPROVE_OPERATION}' AND outbox_actions.approver_kind = 'person'
-  AND outbox_actions.grant_id IS NULL
+  AND outbox_actions.grant_id IS NULL AND outbox_actions.verdict <> 'run'
   AND EXISTS (SELECT 1 FROM members rtm WHERE rtm.id = outbox_actions.asked_by AND rtm.role = 'member')
   AND NOT ${membersApproveSql('outbox_actions')})`
 

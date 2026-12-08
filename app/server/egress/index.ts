@@ -16,7 +16,8 @@ import { eventsRoute } from './events.ts'
 import { filesRoute } from './files.ts'
 import { gatewayUpstream, scriptedUpstream } from './gateway.ts'
 import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubRouteDeps, type ReadGatewayLike } from './hub.ts'
-import { approvalsWiring, handleActions } from './actions.ts'
+import { actionsCaptureSource, approvalsWiring, handleActions, runOf } from './actions.ts'
+import { actingMemberFor } from '../routines/acting.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
 import { jsonAnswer, messagesError, readCapped, RUN_TOKEN_HEADER } from './http.ts'
@@ -151,7 +152,9 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
   }
   if (actions !== undefined) {
     const res = await handleActions(withoutToken(request), grant, actions)
-    return captureResponse(res, d, { route: 'mcp' }, opts.captureTaint)
+    // A switch write's own answer is captured as that connection's own, so writing back to it isn't a leak.
+    const accountId = actionsCaptureSource(res)
+    return captureResponse(res, d, { route: 'mcp', ...(accountId !== undefined ? { accountId } : {}) }, opts.captureTaint)
   }
   const path = url.pathname
   switch (route) {
@@ -232,7 +235,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     // only, each read carries the test shop override the eval harness set (`@test-shop`; the off module returns the hub as is).
     // With the leak guard's reads over the same taint store the capture writes (taint.ts).
     // With the proposals leg's deps, the actions route's own and BrandAgent's stored sets.
-    hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now())), scripts: { ...actions, rpc } },
+    hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()), g => actingMemberFor(env.DB, runOf(g))), scripts: { ...actions, rpc } },
     actions,
     waitUntil: p => ctx.waitUntil(p),
     setInterval: (fn, ms) => setInterval(fn, ms),

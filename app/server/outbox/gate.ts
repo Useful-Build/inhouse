@@ -1,7 +1,7 @@
 // Pause and the gate (N12). The pause flag lives in BrandAgent's SQLite; answers run in the Worker and write D1, which
 // can't read the flag. So the gate row (`outbox_gate`) is the truth for D1, and one batch keeps it in step: `paused` and
-// `do_gen` set to the object's state, `epoch` raised, and every `approved` row sent back to `waiting` with its use
-// released and its line. It runs from the outbox's pause hook on every Pause and every Resume, and from the sweep
+// `do_gen` set to the object's state, `epoch` raised, and every `approved` row sent back to `waiting` (a switch row
+// withdrawn, outbox/switch.ts) with its use released and its line. It runs from the outbox's pause hook on every Pause and every Resume, and from the sweep
 // whenever the gate and the object disagree. It's safe to repeat.
 // Why that holds: an answer is refused while the gate is paused; a claim needs the row's `approved_epoch` to equal the
 // gate's `epoch` (so no approval given before a Pause or a Resume is claimed after it) and the gate's `do_gen` to equal
@@ -20,7 +20,8 @@ import type { OutboxNotifier } from './notify.ts'
 import { handedOverLines, REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
 import { linesForStamped, UNRELEASED_USE } from './sql.ts'
 import type { OutboxGateRow } from './types.ts'
-import { LAPSE_TEXT } from './words.ts'
+import { isSwitchRow, SWITCH_APPROVED_SQL } from './switch.ts'
+import { LAPSE_TEXT, SWITCH_WITHDRAWN_TEXT } from './words.ts'
 
 /** The object's pause state, as the claim compares it: the flag and its generation (BrandAgent's `flags` table). */
 export interface PauseState { paused: boolean; pauseGen: number }
@@ -77,11 +78,15 @@ export function gateSyncStmts(s: PauseState, at: { nowMs: number; requestId: str
     // Stage 2 S-40 (PR #915 round 2): a member's card the mark no longer covers goes back to waiting as the admins', each
     // with its `action.handed_over` line.
     handedOverLines("state = 'approved' AND stamp = ?", [stamp], who),
+    // A switch row is withdrawn rather than sent back to wait: no one asked for a card (switch.ts). Every SET expression
+    // reads the row as it was, so the CASE sees `approved_by` before it's cleared.
     stmt(
-      `UPDATE outbox_actions SET ${REROUTE_TO_ADMINS_SET}state = 'waiting', rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
+      `UPDATE outbox_actions SET ${REROUTE_TO_ADMINS_SET}state = CASE WHEN ${SWITCH_APPROVED_SQL} THEN 'withdrawn' ELSE 'waiting' END,
+         final_at_ms = CASE WHEN ${SWITCH_APPROVED_SQL} THEN ? ELSE final_at_ms END,
+         rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
          approved_epoch = NULL, send_at_ms = NULL, grant_id = NULL, lapsed_reason = 'paused', updated_at_ms = ?
        WHERE state = 'approved' AND stamp = ?`,
-      at.nowMs, stamp,
+      at.nowMs, at.nowMs, stamp,
     ),
   ]
   return { stmts, returning }
@@ -118,10 +123,13 @@ export async function syncGate(d: { db: D1Database; state: () => PauseState; now
   const { stmts, returning } = gateSyncStmts(state, d, stamp)
   const approvers = approversOf(resultOf(stmts, await runBatch(d.db, stmts), returning))
   const gate = await readGate(d.db)
-  const lapsed = await all<{ id: string; rev: number; approver: string }>(d.db, stmt(
-    "SELECT id, rev, approver FROM outbox_actions WHERE stamp = ? AND state = 'waiting' AND lapsed_reason = 'paused'", stamp,
+  const lapsed = await all<{ id: string; rev: number; approver: string; operation: string; verdict: string }>(d.db, stmt(
+    "SELECT id, rev, approver, operation, verdict FROM outbox_actions WHERE stamp = ? AND state IN ('waiting', 'withdrawn') AND lapsed_reason = 'paused'", stamp,
   ))
-  await notifyAll(d.notify, lapsed.map(r => ({ kind: 'approval_lapsed' as const, to: approverBefore(approvers, r.id), actionId: r.id, key: `lapsed:${r.id}:${r.rev}`, body: LAPSE_TEXT.paused })))
+  await notifyAll(d.notify, lapsed.map(r => ({
+    kind: 'approval_lapsed' as const, to: approverBefore(approvers, r.id), actionId: r.id, key: `lapsed:${r.id}:${r.rev}`,
+    body: isSwitchRow(r) ? SWITCH_WITHDRAWN_TEXT.paused : LAPSE_TEXT.paused,
+  })))
   const moved = gate.stamp === stamp
   console.log({ event: 'outbox_gate_sync', paused: state.paused, pauseGen: state.pauseGen, moved, lapsed: lapsed.length })
   return { moved, lapsed: lapsed.length, state }

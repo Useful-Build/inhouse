@@ -517,6 +517,18 @@ describe('one wire-count test per recovery branch', () => {
     expect(new Set(ids).size).toBe(2)
   })
 
+  it('a read asked `once` is never sent again: lost is 1 POST, and so is state only (needs_input)', async () => {
+    const url = `${MODERN}/lossy/mcp`
+    await sdkListTools(deps, target(url))
+    expect(await sdkCallTool(deps, target(url), { tool: def('notes_read'), args: { id: 'n3' }, mode: 'read', once: true })).toMatchObject({ kind: 'error', reason: 'lost', sent: 'unknown' })
+    expect(calls(url)).toBe(1)
+    const input = `${MODERN}/input/mcp`
+    await sdkListTools(deps, target(input))
+    const state = def('ask_state', { type: 'object', properties: { topic: { type: 'string' } }, required: ['topic'] })
+    expect(await sdkCallTool(deps, target(input), { tool: state, args: { topic: 'stock' }, mode: 'read', once: true })).toMatchObject({ kind: 'error', reason: 'needs_input', sent: 'unknown' })
+    expect(calls(input)).toBe(1)
+  })
+
   it('a lost write is 1 POST: sent unknown, never re-sent (the write landed once)', async () => {
     const url = `${MODERN}/lossy/mcp`
     await sdkListTools(deps, target(url))

@@ -19,7 +19,7 @@ import { hubAccountFacts } from './hub-accounts.ts'
 
 const db = env.DB
 const SHOP = 'shopify:store'
-const SLACK = 'slack:workspace'
+const SLACK = 'mcp:teamslack'
 const HUB_GEN = 1_700_000_123_456
 
 const status = (o: { state?: 'active' | 'failed' | 'disconnected' | 'empty'; paused?: boolean; connectedAtMs?: number | null } = {}): AccountSummary['status'] => ({
@@ -48,7 +48,7 @@ describe('the copy into D1 (failures 1, 2, 3)', () => {
   it('copies the hub\'s connection date and the write store\'s handle, with one tools.connect line by the system', async () => {
     const mark = await lastLineId(db)
     expect(await read({ ok: true, value: [shopify(), slack()] })).toEqual([
-      { accountId: SHOP, paused: false, label: 'Shopify' }, { accountId: SLACK, paused: false, label: 'Slack' },
+      { accountId: SHOP, connector: 'shopify', paused: false, label: 'Shopify' }, { accountId: SLACK, connector: 'slack', paused: false, label: 'Slack' },
     ])
     expect(await row(SHOP)).toMatchObject({ connector: 'shopify', last_state: 'connected', connected_at_ms: HUB_GEN, shop: 'example-write', rev: 1 })
     expect(await row(SLACK)).toMatchObject({ connector: 'slack', last_state: 'connected', connected_at_ms: HUB_GEN + 1, shop: null })
@@ -56,7 +56,7 @@ describe('the copy into D1 (failures 1, 2, 3)', () => {
       ['tools.connect', 'm_system', { accountId: SHOP, outcome: 'ok' }], ['tools.connect', 'm_system', { accountId: SLACK, outcome: 'ok' }],
     ])
     // resolve reads the copied generation and shop: the scope and the generation are the hub's.
-    const facts = await outboxFacts({ db, hubAccounts: async () => [{ accountId: SHOP, paused: false, label: 'Shopify' }] }).resolveFacts(6_000)
+    const facts = await outboxFacts({ db, hubAccounts: async () => [{ accountId: SHOP, connector: 'shopify', paused: false, label: 'Shopify' }] }).resolveFacts(6_000)
     expect(facts.accounts.shopify).toMatchObject({ connectedAtMs: HUB_GEN, shop: 'example-write', connected: true })
     const r = await resolve(facts, { operation: 'shopify.order.tag_add', args: { orderIds: ['gid://shopify/Order/1'], tags: ['a'] } })
     expect(r).toMatchObject({ accountGen: HUB_GEN, scope: { shop: 'example-write' } })
@@ -98,13 +98,13 @@ describe('the copy into D1 (failures 1, 2, 3)', () => {
     await db.prepare("INSERT INTO connector_accounts (account_id, connector, last_state, last_state_at_ms, connected_at_ms, disconnected_at_ms) VALUES (?, 'slack', 'connected', 200, 200, 150)").bind(SLACK).run()
     await read({ ok: true, value: [slack({ connectedAtMs: 120 })] })
     expect(await row(SLACK)).toMatchObject({ connected_at_ms: 120, disconnected_at_ms: null })
-    const facts = await outboxFacts({ db, hubAccounts: async () => [{ accountId: SLACK, paused: false, label: 'Slack' }] }).resolveFacts(6_000)
+    const facts = await outboxFacts({ db, hubAccounts: async () => [{ accountId: SLACK, connector: 'slack', paused: false, label: 'Slack' }] }).resolveFacts(6_000)
     expect(facts.accounts.slack).toMatchObject({ connected: true, connectedAtMs: 120 })
   })
 
   it('a handle that isn\'t a store handle is no handle: Shopify is refused, the other accounts read as usual', async () => {
     expect(await read({ ok: true, value: [shopify({ shop: 'evil.example/../x' }), slack()] })).toEqual([
-      { accountId: SHOP, paused: false, label: 'Shopify' }, { accountId: SLACK, paused: false, label: 'Slack' },
+      { accountId: SHOP, connector: 'shopify', paused: false, label: 'Shopify' }, { accountId: SLACK, connector: 'slack', paused: false, label: 'Slack' },
     ])
     expect(await row(SHOP)).toMatchObject({ shop: null })
   })
@@ -112,7 +112,7 @@ describe('the copy into D1 (failures 1, 2, 3)', () => {
   it('a Shopify account with no write store configured keeps no handle: resolve refuses the write', async () => {
     await read({ ok: true, value: [shopify({ shop: '' })] })
     expect(await row(SHOP)).toMatchObject({ shop: null, connected_at_ms: HUB_GEN })
-    const facts = await outboxFacts({ db, hubAccounts: async () => [{ accountId: SHOP, paused: false, label: 'Shopify' }] }).resolveFacts(6_000)
+    const facts = await outboxFacts({ db, hubAccounts: async () => [{ accountId: SHOP, connector: 'shopify', paused: false, label: 'Shopify' }] }).resolveFacts(6_000)
     expect(await resolve(facts, { operation: 'shopify.order.tag_add', args: { orderIds: ['gid://shopify/Order/1'], tags: ['a'] } })).toMatchObject({ refuse: { reason: 'account_unavailable' } })
   })
 })
@@ -120,10 +120,10 @@ describe('the copy into D1 (failures 1, 2, 3)', () => {
 describe('fail closed (failures 4, 5)', () => {
   it('an account the hub doesn\'t call active, or paused, is answered paused and not copied', async () => {
     expect(await read({ ok: true, value: [shopify({ state: 'failed' }), slack({ paused: true })] })).toEqual([
-      { accountId: SHOP, paused: true, label: 'Shopify' }, { accountId: SLACK, paused: true, label: 'Slack' },
+      { accountId: SHOP, connector: 'shopify', paused: true, label: 'Shopify' }, { accountId: SLACK, connector: 'slack', paused: true, label: 'Slack' },
     ])
     expect(await row(SHOP)).toBeNull()
-    expect(await read({ ok: true, value: [shopify({ connectedAtMs: null })] })).toEqual([{ accountId: SHOP, paused: true, label: 'Shopify' }])
+    expect(await read({ ok: true, value: [shopify({ connectedAtMs: null })] })).toEqual([{ accountId: SHOP, connector: 'shopify', paused: true, label: 'Shopify' }])
   })
 
   it('a hub error, a malformed answer or a throwing binding answers no account at all', async () => {
@@ -139,7 +139,7 @@ describe('fail closed (failures 4, 5)', () => {
     if (dispose === undefined) return
     let disposed = 0
     const answer = { ok: true, value: [shopify()], [dispose]: () => { disposed++ } }
-    expect(await read(answer)).toEqual([{ accountId: SHOP, paused: false, label: 'Shopify' }])
+    expect(await read(answer)).toEqual([{ accountId: SHOP, connector: 'shopify', paused: false, label: 'Shopify' }])
     expect(disposed).toBe(1)
     expect(await read({ ok: true, value: [shopify()], stub: () => 1 })).toEqual([])
   })
@@ -151,7 +151,7 @@ describe('fail closed (failures 4, 5)', () => {
 describe('the shop\'s currency (M3-S2)', () => {
   const REFUND = { orderId: 'gid://shopify/Order/1', lines: [{ lineItemId: 'gid://shopify/LineItem/1', quantity: 1 }], amount: { minor: 100, currency: 'USD' }, restock: false, notifyCustomer: false }
   const resolveRefund = async () => {
-    const facts = await outboxFacts({ db, hubAccounts: async () => [{ accountId: SHOP, paused: false, label: 'Shopify' }] }).resolveFacts(6_000)
+    const facts = await outboxFacts({ db, hubAccounts: async () => [{ accountId: SHOP, connector: 'shopify', paused: false, label: 'Shopify' }] }).resolveFacts(6_000)
     return { facts, r: await resolve(facts, { operation: 'shopify.refund.create', args: REFUND }) }
   }
 

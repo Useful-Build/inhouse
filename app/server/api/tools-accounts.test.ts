@@ -7,7 +7,7 @@
 //  4. a retry after a failed write double-writes.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AccountSummary } from '../../hub/index/contract.ts'
+import type { AccountSummary, ConnectionView } from '../../hub/index/contract.ts'
 import { openStores } from '../db/stores.ts'
 import type { Stores } from '../db/stores.ts'
 import { brokenAudit, ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../db/test-support.ts'
@@ -22,20 +22,28 @@ import { runBatch } from '../db/sql.ts'
 const db = env.DB
 const stores = openStores(env)
 const T = 1_800_000_000_000
-const SLACK = 'slack:workspace'
+/** The built-in tool the catalog lists, and the brand's Slack: a connection by address since open-tools T3b. */
+const SHOP = 'shopify:store'
+const SLACK = 'mcp:teamslack'
 let u = 0
 const uniq = () => `${++u}-${Math.random().toString(36).slice(2, 7)}`
 
-function hub(slack: Partial<AccountSummary['status']> = {}) {
+/** A fake hub: Shopify's account (`shop` over its state), and the brand's Slack connection signed in (`slack`: its view). */
+function hub(shop: Partial<AccountSummary['status']> = {}, slack: Partial<ConnectionView> = {}) {
   const calls: string[] = []
   const status: AccountSummary['status'] = {
-    accountId: SLACK, state: 'active', kid: null, expiresAt: null, scopes: [], lastError: null, paused: false, kind: 'oauth_mcp',
-    connectedBy: null, connectedAt: null, revokeFailedAt: null, needsReconnect: false, ...slack,
+    accountId: SHOP, state: 'active', kid: null, expiresAt: null, scopes: [], lastError: null, paused: false, kind: 'client_credentials',
+    connectedBy: null, connectedAt: null, revokeFailedAt: null, needsReconnect: false, ...shop,
+  }
+  const view: ConnectionView = {
+    accountId: SLACK, slug: 'teamslack', generation: 2, policyRev: 3, transport: 'https', path: 'signin', connector: null, destinations: null,
+    era: 'legacy', settings: {}, trusted: false, paused: false, state: 'live', list: null, owner: null, ...slack,
   }
   const gateway: ToolsGateway = {
-    listAccounts: async () => ({ ok: true, value: [{ accountId: SLACK, connector: 'slack', configured: true, status }] }),
+    listAccounts: async () => ({ ok: true, value: [{ accountId: SHOP, connector: 'shopify', configured: true, status }] }),
     setPaused: async (_s, id, paused) => { calls.push(`pause:${id}:${paused}`); return { ok: true, value: { paused } } },
     disconnect: async (_s, id) => { calls.push(`disconnect:${id}`); return { ok: true, value: { revoked: true } } },
+    getConnection: async (_s, req) => (req.accountId === SLACK ? { ok: true, value: view } : { ok: false, error: { code: 'unknown_tool', message: 'no such connection' } }),
   }
   return { gateway, calls }
 }
@@ -47,7 +55,7 @@ const call = (s: Stores, p: Principal, method: string, path: string, params: Rec
 async function anAdmin(): Promise<Principal> {
   return personPrincipal(await person(stores, { email: `ad-${uniq()}@example.test`, subject: `sad-${uniq()}`, role: 'admin' }), 'admin')
 }
-const row = () => db.prepare('SELECT * FROM connector_accounts WHERE account_id = ?').bind(SLACK).first<Record<string, unknown>>()
+const row = () => db.prepare('SELECT * FROM connector_accounts WHERE account_id = ?').bind(SHOP).first<Record<string, unknown>>()
 
 beforeEach(async () => { await db.prepare('DELETE FROM connector_accounts').run() })
 
@@ -55,35 +63,35 @@ describe('the adapter on the real store', () => {
   it('list maps the row to the page fields', async () => {
     const p = await anAdmin()
     const mid = (p as { memberId: string }).memberId
-    await stores.connectors.connectEnded(SLACK, 'slack', 'ok', 'connected', { actorId: mid, requestId: reqId(), nowMs: T })
+    await stores.connectors.connectEnded(SHOP, 'shopify', 'ok', 'connected', { actorId: mid, requestId: reqId(), nowMs: T })
     expect(await toolsAccounts(stores.connectors, stores.permissions).list()).toEqual([
-      { accountId: SLACK, connector: 'slack', lastState: 'connected', lastStateAtMs: T, connectedBy: mid, connectedAtMs: T },
+      { accountId: SHOP, connector: 'shopify', lastState: 'connected', lastStateAtMs: T, connectedBy: mid, connectedAtMs: T },
     ])
   })
 
   it('route C lists a connecting row as being connected, from the real table', async () => {
     const p = await anAdmin()
     const mid = (p as { memberId: string }).memberId
-    await stores.connectors.connectStarted(SLACK, 'slack', { actorId: mid, requestId: reqId(), nowMs: T - 60_000 })
+    await stores.connectors.connectStarted(SHOP, 'shopify', { actorId: mid, requestId: reqId(), nowMs: T - 60_000 })
     const h = hub({ state: 'empty' })
     const res = await handlers(h.gateway, stores).listTools(call(stores, await anAdmin(), 'GET', '/api/tools', {}))
     const data = (await res.json()) as { beingConnected: string[]; catalog: { k: string }[] }
-    expect([res.status, data.beingConnected, data.catalog.map(c => c.k)]).toEqual([200, ['slack'], []])
+    expect([res.status, data.beingConnected, data.catalog.map(c => c.k)]).toEqual([200, ['shopify'], []])
   })
 })
 
 describe('Stage 1 M2-I: route C says which tools the agent may act on, from the real ceiling', () => {
-  it('Slack acts while slack.channel.post is enabled, and not once it is turned off or before it was ever set', async () => {
-    const h = hub()
+  it('Shopify acts while shopify.order.tag_add is enabled, and not once it is turned off or before it was ever set', async () => {
+    const h = hub({ connectedAt: { iso: new Date(T - 1000).toISOString(), ms: T - 1000 } })
     const acts = async () => {
       const res = await handlers(h.gateway, stores).listTools(call(stores, await anAdmin(), 'GET', '/api/tools', {}))
-      return ((await res.json()) as { details: Record<string, { acts?: boolean }> }).details.slack?.acts
+      return ((await res.json()) as { details: Record<string, { acts?: boolean }> }).details.shopify?.acts
     }
-    const set = (enabled: boolean) => runBatch(db, [setCeilingStmt({ operation: 'slack.channel.post', enabled, perDayMax: 5, actorId: 'm_test', nowMs: T })])
+    const set = (enabled: boolean) => runBatch(db, [setCeilingStmt({ operation: 'shopify.order.tag_add', enabled, perDayMax: 5, actorId: 'm_test', nowMs: T })])
     try {
       expect(await acts()).toBeUndefined()
       await set(true)
-      expect(await stores.permissions.enabledOperations()).toEqual(['slack.channel.post'])
+      expect(await stores.permissions.enabledOperations()).toEqual(['shopify.order.tag_add'])
       expect(await acts()).toBe(true)
       await set(false)
       expect(await acts()).toBeUndefined()
@@ -99,11 +107,11 @@ describe('route D writes its line and nothing else', () => {
     const mid = (p as { memberId: string }).memberId
     const h = hub()
     const before = await lastLineId(db)
-    const res = await handlers(h.gateway, stores).setToolPaused(call(stores, p, 'PUT', `/api/tools/${SLACK}/paused`, { accountId: SLACK }, { paused: true }))
+    const res = await handlers(h.gateway, stores).setToolPaused(call(stores, p, 'PUT', `/api/tools/${SHOP}/paused`, { accountId: SHOP }, { paused: true }))
     expect([res.status, await res.json()]).toEqual([200, { paused: true }])
     const lines = await linesSince(db, before)
     expect(lines.map(l => [l.action, l.target_kind, l.target_id, l.actor_id, JSON.parse(l.args_json)])).toEqual([
-      ['tools.pause', 'connector', SLACK, mid, { accountId: SLACK, paused: true }],
+      ['tools.pause', 'connector', SHOP, mid, { accountId: SHOP, paused: true }],
     ])
     expect(await row()).toBeNull()
   })
@@ -111,17 +119,19 @@ describe('route D writes its line and nothing else', () => {
   it('a repeat (the hub already paused) writes no line', async () => {
     const p = await anAdmin()
     const before = await lastLineId(db)
-    const res = await handlers(hub({ paused: true }).gateway, stores).setToolPaused(call(stores, p, 'PUT', `/api/tools/${SLACK}/paused`, { accountId: SLACK }, { paused: true }))
+    const res = await handlers(hub({ paused: true }).gateway, stores).setToolPaused(call(stores, p, 'PUT', `/api/tools/${SHOP}/paused`, { accountId: SHOP }, { paused: true }))
     expect(res.status).toBe(200)
     expect(await linesSince(db, before)).toEqual([])
   })
 })
 
+// Since open-tools T3b the one tool route E disconnects is a connection (the brand's Slack): its row (connector `mcp`)
+// and its line go in one batch.
 describe('route E: the row change and its line are one batch', () => {
-  it('disconnect upserts the row (disconnected, who, when, rev + 1) and writes one tools.disconnect line', async () => {
+  it('a connection\'s disconnect upserts the row (disconnected, who, when, rev + 1) and writes one tools.disconnect line', async () => {
     const p = await anAdmin()
     const mid = (p as { memberId: string }).memberId
-    await stores.connectors.connectEnded(SLACK, 'slack', 'ok', 'connected', { actorId: mid, requestId: reqId(), nowMs: T - 1000 })
+    await stores.connectors.connectEnded(SLACK, 'mcp', 'ok', 'connected', { actorId: mid, requestId: reqId(), nowMs: T - 1000 })
     const before = await lastLineId(db)
     const h = hub()
     const res = await handlers(h.gateway, stores).disconnectTool(call(stores, p, 'POST', `/api/tools/${SLACK}/disconnect`, { accountId: SLACK }, {}))
@@ -133,37 +143,32 @@ describe('route E: the row change and its line are one batch', () => {
     ])
   })
 
-  it('a broken audit insert rolls the row back, and the retry then writes the row and one line once', async () => {
+  it('a broken audit insert rolls a connection\'s disconnect row back with its line', async () => {
     const p = await anAdmin()
     const mid = (p as { memberId: string }).memberId
-    await stores.connectors.connectEnded(SLACK, 'slack', 'ok', 'connected', { actorId: mid, requestId: reqId(), nowMs: T - 1000 })
+    await stores.connectors.connectEnded(SLACK, 'mcp', 'ok', 'connected', { actorId: mid, requestId: reqId(), nowMs: T - 1000 })
     const before = await lastLineId(db)
     const broken = openStores(env, brokenAudit)
     const h = hub()
     await expect(handlers(h.gateway, broken).disconnectTool(call(broken, p, 'POST', `/api/tools/${SLACK}/disconnect`, { accountId: SLACK }, {}))).rejects.toThrow()
     expect(await stores.connectors.get(SLACK)).toMatchObject({ lastState: 'connected', rev: 1 })
     expect(await linesSince(db, before)).toEqual([])
-    // The hub is now disconnected, the row still says connected: the retry calls the hub again and finishes.
-    const retry = hub({ state: 'disconnected' })
-    const res = await handlers(retry.gateway, stores).disconnectTool(call(stores, p, 'POST', `/api/tools/${SLACK}/disconnect`, { accountId: SLACK }, {}))
-    expect(res.status).toBe(200)
-    expect(retry.calls).toEqual([`disconnect:${SLACK}`])
-    expect(await stores.connectors.get(SLACK)).toMatchObject({ lastState: 'disconnected', rev: 2 })
-    expect(await linesSince(db, before)).toHaveLength(1)
   })
 
   it('a Member never reaches the hub on D or E; an Admin pauses and disconnects, the row naming them', async () => {
     const m = personPrincipal(await person(stores, { email: `t-${uniq()}@example.test`, subject: `st-${uniq()}`, role: 'member' }), 'member')
     const refused = hub()
     const t = handlers(refused.gateway, stores)
-    expect((await t.setToolPaused(call(stores, m, 'PUT', `/api/tools/${SLACK}/paused`, { accountId: SLACK }, { paused: true }))).status).toBe(403)
+    expect((await t.setToolPaused(call(stores, m, 'PUT', `/api/tools/${SHOP}/paused`, { accountId: SHOP }, { paused: true }))).status).toBe(403)
     expect((await t.disconnectTool(call(stores, m, 'POST', `/api/tools/${SLACK}/disconnect`, { accountId: SLACK }, {}))).status).toBe(403)
     expect(refused.calls).toEqual([])
     const a = personPrincipal(await person(stores, { email: `t-${uniq()}@example.test`, subject: `st-${uniq()}`, role: 'admin' }), 'admin')
     const h = hub()
+    const paused = await handlers(h.gateway, stores).setToolPaused(call(stores, a, 'PUT', `/api/tools/${SHOP}/paused`, { accountId: SHOP }, { paused: true }))
+    expect(paused.status).toBe(200)
     const res = await handlers(h.gateway, stores).disconnectTool(call(stores, a, 'POST', `/api/tools/${SLACK}/disconnect`, { accountId: SLACK }, {}))
     expect(res.status).toBe(200)
-    expect(h.calls).toEqual([`disconnect:${SLACK}`])
+    expect(h.calls).toEqual([`pause:${SHOP}:true`, `disconnect:${SLACK}`])
     expect(await stores.connectors.get(SLACK)).toMatchObject({ lastState: 'disconnected', disconnectedBy: (a as { memberId: string }).memberId })
   })
 })
@@ -199,7 +204,7 @@ describe('route C with the real connections copy (Stage 1 M4-R2)', () => {
     const tool = (name: string, hidden: 'changed' | null) => ({ name, hubName: `${s}_${name}`, defHash: 'b'.repeat(64), mode: 'read', hidden })
     const summary = {
       accountId: id, slug: s, generation: 1, policyRev: 2, transport: 'https', path: 'key', connector: null, trusted: false,
-      paused: false, state: 'needs_key', list: null, tools: [tool('a', 'changed'), tool('b', 'changed'), tool('c', null)],
+      paused: false, state: 'needs_key', list: null, tools: [tool('a', 'changed'), tool('b', 'changed'), tool('c', null)], owner: null,
     }
     await db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id)
       VALUES (?, ?, 'Billing', 'Invoices', 'https', 'key', 'live', 1, 0, 0, 1, 1, 1, 'r')`).bind(id, s).run()

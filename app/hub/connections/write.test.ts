@@ -3,7 +3,7 @@
 // write, `listWriteTools`, and fast-check properties. Every "nothing left" assertion is read from the fixtures' request
 // log with a positive control in the same suite.
 import fc from 'fast-check'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { LIST_TTL_MS, MODERN_KEY } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
@@ -15,11 +15,20 @@ import * as G from './gateway'
 import { objectOps, type ConnectionHooks } from './hooks'
 import { checkRecord, withCredential, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { binding, ConnWorld, firstAdmin, run, server } from './testing/kit'
-import { writeResultOf, writeTool, writeToolsOf } from './write'
+import { cutUtf8, writeResultOf, writeTool, writeToolsOf } from './write'
+
+// The node project ships the deployable manifests (none); these tests also see the fixtures', as the workers project does,
+// so `/lossy-known/mcp` is a server a manifest knows and `/lossy/mcp` one it doesn't.
+vi.mock('../connectors/mcp/manifests/index', async importOriginal => {
+  const real = await importOriginal<typeof import('../connectors/mcp/manifests/index')>()
+  const { FIXTURE_MANIFESTS } = await import('../connectors/mcp/manifests/fixtures')
+  return { ...real, loadManifests: async () => [...real.MANIFESTS, ...FIXTURE_MANIFESTS] }
+})
 
 const MODERN_OPEN = `https://${HOSTS.modern}/open/mcp`
 const MODERN_KEYED = `https://${HOSTS.modern}/key/mcp`
 const MODERN_LOSSY = `https://${HOSTS.modern}/lossy/mcp`
+const MODERN_LOSSY_KNOWN = `https://${HOSTS.modern}/lossy-known/mcp`
 const MODERN_HEADER_DRIFT = `https://${HOSTS.modern}/header-drift/mcp`
 const LEGACY_OPEN = `https://${HOSTS.legacy}/mcp`
 const LEGACY_SSE = `https://${HOSTS.legacy}/sse/mcp`
@@ -103,7 +112,7 @@ function writeReq(
     kind: 'write',
     tool,
     args,
-    expect: { generation: r.generation, defHash: t.defHash, policyRev: r.policyRev },
+    expect: { generation: r.generation, defHash: t.defHash, policyRev: r.policyRev, authority: 'approval' },
   }
 }
 
@@ -125,15 +134,15 @@ describe.each([
   { era: 'modern' as const, url: MODERN_OPEN },
   { era: 'legacy' as const, url: LEGACY_OPEN },
 ])('wire counts for every branch ($era)', ({ era, url }) => {
-  it('clean answer: 1 tools/call POST, ok: true, safe ref omits upstream body', async () => {
+  it('clean answer: 1 tools/call POST, ok: true, safe ref omits upstream body, which travels apart as the result', async () => {
     await prepareAndConfirm(url)
     const res = await w.core(ID).connectionCall(ID, writeReq())
     expect(res).toMatchObject({ ok: true, value: { kind: 'write', era } })
     expect(toolCalls(url)).toBe(1)
     expect(era === 'modern' ? fx.modern.writes : fx.legacy.writes).toHaveLength(1)
     const mapped = writeResultOf('helpdesk_notes_write', res)
-    expect(mapped).toEqual({ ok: true, value: { ref: 'helpdesk_notes_write ran' } })
-    expect(JSON.stringify(mapped)).not.toContain('written')
+    expect(mapped).toEqual({ ok: true, value: { ref: 'helpdesk_notes_write ran', result: '{"written":true,"folder":"ops"}' } })
+    expect(mapped.ok && mapped.value.ref).not.toContain('written')
   })
 
   it('isError: 1 tools/call POST, upstream_rejected, sent: unknown', async () => {
@@ -325,7 +334,7 @@ describe.each([
 })
 
 describe('modern fixture plants directly (lossy, header-drift, revoked key)', () => {
-  it('/lossy/mcp: a write sends 1 POST and is sent: unknown; control: a read sends 2 POSTs and succeeds', async () => {
+  it('/lossy/mcp: a write sends 1 POST and is sent: unknown; a read of a server no manifest knows is sent once too', async () => {
     await prepareAndConfirm(MODERN_LOSSY)
     const wRes = await w.core(ID).connectionCall(ID, writeReq())
     expect(wRes).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
@@ -333,11 +342,24 @@ describe('modern fixture plants directly (lossy, header-drift, revoked key)', ()
     // The fixture actually executed the write once before dropping the answer; no second POST ran.
     expect(fx.modern.writes).toHaveLength(1)
 
-    // Control: a read on the same lossy fixture retries once (2 POSTs) and succeeds.
+    // Its read is a read only on the server's word: one POST, its lost answer not asked for again (sdk.test.ts has the
+    // control, a read sent twice when it may be).
     fx.log.clear()
     const rRes = await w.core(ID).connectionCall(ID, { kind: 'read', tool: 'notes_search', args: { query: 'mug' } })
-    expect(rRes.ok).toBe(true)
-    expect(toolCalls(MODERN_LOSSY)).toBe(2)
+    expect(rRes).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    expect(toolCalls(MODERN_LOSSY)).toBe(1)
+  })
+
+  it('/lossy-known/mcp: a read of a server a manifest knows is sent again when its answer is lost (2 POSTs, ok)', async () => {
+    await prepareAndConfirm(MODERN_LOSSY_KNOWN)
+    const rRes = await w.core(ID).connectionCall(ID, { kind: 'read', tool: 'notes_search', args: { query: 'mug' } })
+    expect(rRes.ok, JSON.stringify(rRes)).toBe(true)
+    expect(toolCalls(MODERN_LOSSY_KNOWN)).toBe(2)
+    // Its write still goes out once.
+    fx.log.clear()
+    const wRes = await w.core(ID).connectionCall(ID, writeReq())
+    expect(wRes).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    expect(toolCalls(MODERN_LOSSY_KNOWN)).toBe(1)
   })
 
   it('/header-drift/mcp: real HeaderMismatch gives 1 POST, definition_changed, sent: unknown, no list retry', async () => {
@@ -445,7 +467,7 @@ describe.each([
         kind: 'write',
         tool: 'notes_search',
         args: { query: 'mug' },
-        expect: { generation: record().generation, defHash: readTool.defHash, policyRev: record().policyRev },
+        expect: { generation: record().generation, defHash: readTool.defHash, policyRev: record().policyRev, authority: 'approval' },
       }),
     ).toMatchObject({ ok: false, error: { code: 'unknown_tool' }, sent: 'no' })
     expect(reached(url)).toEqual([])
@@ -595,7 +617,7 @@ describe('listWriteTools (N46)', () => {
   it('writeToolsOf lists 1 callable write tool when live, listed and unpaused; empty for every non-live state, unlisted or paused', () => {
     const hash = 'a'.repeat(64)
     const liveRec: ConnectionRecord = {
-      v: 3,
+      v: 4,
       kind: 'mcp_runtime',
       accountId: 'mcp:slug',
       slug: 'slug',
@@ -651,6 +673,18 @@ describe('listWriteTools (N46)', () => {
 })
 
 describe('exhaustive matrix and properties (fast-check)', () => {
+  it('the result cut keeps whole characters: a prefix of the text, within the bytes, and as long as fits', () => {
+    const bytes = (t: string) => new TextEncoder().encode(t).byteLength
+    fc.assert(fc.property(fc.string({ unit: 'binary', maxLength: 200 }), fc.nat(400), (text, max) => {
+      const cut = cutUtf8(text, max)
+      const chars = [...text]
+      const kept = [...cut].length
+      expect(bytes(cut)).toBeLessThanOrEqual(max)
+      expect(chars.slice(0, kept).join('')).toBe(cut)
+      if (kept < chars.length) expect(bytes(chars.slice(0, kept + 1).join(''))).toBeGreaterThan(max)
+    }))
+  })
+
   it('write invariant across all 140 era x gate x outcome combinations: refused => 0 POSTs & sent: no; sent => 1 POST & (ok iff clean, else sent: unknown)', async () => {
     const eras = ['modern', 'legacy'] as const
     const gates = ['pass', 'stale_gen', 'stale_hash', 'stale_rev', 'paused', 'not_write', 'hidden_changed'] as const
@@ -673,7 +707,7 @@ describe('exhaustive matrix and properties (fast-check)', () => {
           else if (gate === 'paused') await w.core(ID).setPaused(ID, true)
           else if (gate === 'not_write') {
             const readTool = record().tools.find(t => t.name === 'notes_search')!
-            req = { kind: 'write', tool: 'notes_search', args: { query: 'x' }, expect: { generation: record().generation, defHash: readTool.defHash, policyRev: record().policyRev } }
+            req = { kind: 'write', tool: 'notes_search', args: { query: 'x' }, expect: { generation: record().generation, defHash: readTool.defHash, policyRev: record().policyRev, authority: 'approval' } }
           } else if (gate === 'hidden_changed') {
             const r = record()
             put({ ...r, tools: r.tools.map(t => (t.name === 'notes_write' ? { ...t, hidden: 'changed' } : t)) })
@@ -777,7 +811,7 @@ describe('exhaustive matrix and properties (fast-check)', () => {
         ),
         ({ generation, listed, paused, trusted, state, policyRev, tools }) => {
           const rec: ConnectionRecord = {
-            v: 3,
+            v: 4,
             kind: 'mcp_runtime',
             accountId: 'mcp:slug',
             slug: 'slug',

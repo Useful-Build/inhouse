@@ -132,7 +132,12 @@ const evalSwitched: AppliedSwitches = new Set()
  */
 export async function testUpstreamFetch(req: Request, env?: Env): Promise<Response> {
   const host = new URL(req.url).host
-  if (host === 'mcp.slack.com') slackMcp.workspace = await evalSlackWorkspace(env as (Env & EvalSlackEnv) | undefined)
+  if (host === 'mcp.slack.com' || host === 'slack.com') {
+    const workspace = await evalSlackWorkspace(env as (Env & EvalSlackEnv) | undefined)
+    // The Web API fake answers `conversations.info` (a Slack call's public-channel check) from the same workspace.
+    if (host === 'mcp.slack.com') slackMcp.workspace = workspace
+    else slackWeb.workspace = workspace?.channels ?? null
+  }
   // Stage 1 M4-E (N51's run B): on the eval hub, every fixture request is logged to the eval D1 before it reaches the
   // fixture, and the fixtures take the switches the eval door set there (./eval-fixtures.ts). Every other hub: unchanged.
   // Only a tools/call's arguments are logged. The login server's own client-document fetch (`fetchClientDocument`

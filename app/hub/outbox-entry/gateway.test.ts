@@ -22,7 +22,9 @@ import {
   SHOPIFY_WRITE_ACCOUNT,
 } from '../packs/ecommerce-shopify/write/provider'
 import { postSlackOutboxAction, type SlackOutboxStub } from '../connectors/slack/outbox'
-import { connectSlack, deliveryWorld, SLACK, type DeliveryWorld } from '../connectors/slack/testing/kit'
+import { connectSlack, deliveryWorld, must, SLACK, signInSlack, type DeliveryWorld } from '../connectors/slack/testing/kit'
+import { removeConnection } from '../connections/gateway'
+import { firstAdmin, server } from '../connections/testing/kit'
 import {
   createShopifyWriteUpstream,
   SHOPIFY_WRITE_SHOP,
@@ -180,7 +182,7 @@ describe('WriteGateway schema & operation checks', () => {
 // Defence in depth: the hub refuses what the product's schema refuses, whatever stored the call (a card from before the
 // check, a forged row). Own `__proto__` keys are built through JSON.parse, the only way a body carries one.
 describe('WriteGateway MCP arguments', () => {
-  const PINS = { generation: 3, defHash: 'a'.repeat(64), policyRev: 7 }
+  const PINS = { generation: 3, defHash: 'a'.repeat(64), policyRev: 7, authority: 'approval' as const }
   const mcpReq = (args: unknown): WriteRequest => ({
     actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', attempt: 1, requestId: 'req-mcp-1', accountId: 'mcp:notes',
     expect: { connectedAtMs: CONNECTED_AT_MS, ...PINS }, operation: 'mcp.tool.call', args,
@@ -283,21 +285,14 @@ describe('ReadGateway isolation', () => {
     const registry = buildRegistry(connectors)
     const scope: CallerScope = { kind: 'run', runId: 'r1', principalId: 'p1', requestId: 'req-1' }
     let shopifyCalls = 0
-    let mcpCalls = 0
     const deps = {
       registry,
       isConfigured: () => true,
-      isReady: async () => ({ ready: true as const, policies: [] }),
+      isReady: async () => ({ ready: true as const }),
       shopifyFor: () => ({
         graphql: async () => {
           shopifyCalls++
           return ok({ data: {} })
-        },
-      }),
-      mcpFor: () => ({
-        call: async () => {
-          mcpCalls++
-          return ok({ content: [] })
         },
       }),
       nowMs: () => START_MS,
@@ -313,7 +308,7 @@ describe('ReadGateway isolation', () => {
       const r = await callReadyTool(deps, scope, writeName, {})
       expect(r).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
     }
-    expect(shopifyCalls + mcpCalls).toBe(0)
+    expect(shopifyCalls).toBe(0)
   })
 })
 
@@ -557,16 +552,19 @@ describe('Shopify write GraphQL errors and a rejected token', () => {
 })
 
 describe('Slack outbox operation (slack.channel.post)', () => {
+  /** The brand's Slack connection's own SignIn. */
+  const core = (w: DeliveryWorld) => w.w.core(SLACK)
+
   async function slackOutboxWorld() {
     const w = deliveryWorld()
     await connectSlack(w)
-    const status = await w.core.accountStatus(SLACK)
-    if (!status.ok || !status.value.connectedAt) throw new Error('expected connected Slack account')
-    const connectedAtMs = status.value.connectedAt.ms
+    const status = must(await w.stub.slackStatus(SLACK))
+    if (!status?.connectedAt) throw new Error('expected connected Slack account')
+    const connectedAtMs = status.connectedAt.ms
     const stub: SlackOutboxStub = {
-      status: id => w.core.accountStatus(id),
-      slackChannelInfo: (id, ch) => w.core.slackChannelInfo(id, ch),
-      slackPost: (id, req, e) => w.core.slackPost(id, req, e),
+      slackStatus: id => w.stub.slackStatus(id),
+      slackChannelInfo: (id, ch) => w.stub.slackChannelInfo(id, ch),
+      slackPost: (id, req, e) => w.stub.slackPost(id, req, e),
     }
     const deps: WriteGatewayDeps = {
       shopifyWrite: async () => ({ ok: false, error: { code: 'not_configured', message: 'connector not configured' }, sent: 'no' }),
@@ -602,18 +600,18 @@ describe('Slack outbox operation (slack.channel.post)', () => {
     expect(w.web.posts).toEqual([])
 
     // Paused before call
-    await w.core.setPaused(SLACK, true)
+    await core(w).setPaused(SLACK, true)
     const pausedRes = await runWriteAction(deps, baseSlackReq({ expect: { connectedAtMs } }))
     expect(pausedRes).toMatchObject({ ok: false, error: { code: 'paused' }, sent: 'no' })
     expect(w.web.posts).toEqual([])
-    await w.core.setPaused(SLACK, false)
+    await core(w).setPaused(SLACK, false)
 
     // Paused DURING the awaited slackChannelInfo call
     const raceStub: SlackOutboxStub = {
-      status: id => stub.status(id),
+      slackStatus: id => stub.slackStatus(id),
       slackChannelInfo: async (id, ch) => {
         const res = await stub.slackChannelInfo(id, ch)
-        await w.core.setPaused(SLACK, true)
+        await core(w).setPaused(SLACK, true)
         return res
       },
       slackPost: (id, req, e) => stub.slackPost(id, req, e),
@@ -640,17 +638,10 @@ describe('Slack outbox operation (slack.channel.post)', () => {
   }
 
   it.each([
-    ['a pause', 'paused', async (w: DeliveryWorld): Promise<void> => { await w.core.setPaused(SLACK, true) }],
-    ['a disconnect', 'not_configured', async (w: DeliveryWorld): Promise<void> => { await w.core.disconnect(SLACK) }],
-    [
-      'a disconnect and reconnect',
-      'connect_stale',
-      async (w: DeliveryWorld): Promise<void> => {
-        await w.core.disconnect(SLACK)
-        w.clock.ms += 60_000
-        await connectSlack(w)
-      },
-    ],
+    ['a pause', 'paused', async (w: DeliveryWorld): Promise<void> => { await core(w).setPaused(SLACK, true) }],
+    ['a disconnect', 'not_configured', async (w: DeliveryWorld): Promise<void> => { await core(w).disconnect(SLACK) }],
+    // The connection removed: a Slack added again is another connection (a removed slug is never prepared again).
+    ['a remove', 'not_configured', async (w: DeliveryWorld): Promise<void> => { must(await removeConnection(w.w.deps(), server, { actor: firstAdmin, accountId: SLACK })) }],
   ] as const)('%s landing during the SignIn\'s own conversations.info answers %s, sent: no, nothing posted', async (_, code, change) => {
     const { w, deps, connectedAtMs } = await slackOutboxWorld()
     const infos = onSignInChannelInfo(w, () => change(w))
@@ -660,12 +651,20 @@ describe('Slack outbox operation (slack.channel.post)', () => {
     expect(w.web.posts).toEqual([])
   })
 
+  it('a sign-in again during the check (the same workspace, which the connection is pinned to) keeps the approved post going', async () => {
+    const { w, deps, connectedAtMs } = await slackOutboxWorld()
+    onSignInChannelInfo(w, async () => { must((await signInSlack(w)).done) })
+    const r = await runWriteAction(deps, baseSlackReq({ expect: { connectedAtMs } }))
+    expect(r).toMatchObject({ ok: true })
+    expect(w.web.posts).toHaveLength(1)
+  })
+
   it('Slack delivery (no expectation) posts exactly as before, even across a reconnect', async () => {
     const { w } = await slackOutboxWorld()
-    await w.core.disconnect(SLACK)
-    w.clock.ms += 60_000
-    await connectSlack(w)
-    const r = await w.core.slackPost(SLACK, { channelId: 'C0TEST0001', title: 'T', text: 'x' })
+    await core(w).disconnect(SLACK)
+    w.w.clock.ms += 60_000
+    must((await signInSlack(w)).done)
+    const r = await core(w).slackPost(SLACK, { channelId: 'C0TEST0001', title: 'T', text: 'x' })
     expect(r).toMatchObject({ ok: true })
     expect(w.web.posts).toHaveLength(1)
   })
@@ -673,7 +672,7 @@ describe('Slack outbox operation (slack.channel.post)', () => {
   it('refuses a malformed expectation before any Slack call', async () => {
     const { w } = await slackOutboxWorld()
     const before = w.web.requests.length
-    const r = await w.core.slackPost(SLACK, { channelId: 'C0TEST0001', title: 'T', text: 'x' }, { connectedAtMs: Number.NaN })
+    const r = await core(w).slackPost(SLACK, { channelId: 'C0TEST0001', title: 'T', text: 'x' }, { connectedAtMs: Number.NaN })
     expect(r).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     expect(w.web.requests.length).toBe(before)
   })

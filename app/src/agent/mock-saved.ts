@@ -1,5 +1,5 @@
 // The mock's saved state (only known shapes are read back), what the server would keep, and the run types.
-import { problems, traces } from './data'
+import { problems } from './data'
 import { madeSkillBody } from './made-skill'
 import type { TraceKey } from './data'
 import type { MemberRecord, MemberRole, AgentState, ChatSendInput, RunFrame, ClockTime, Instant, MessagePart, RoutineCard, RoutineRun, SetAsideReason, SetAsideRecord, BrandSkillVisibility, SkillDef, StampRecord, MemoryLine } from './types'
@@ -291,13 +291,11 @@ export interface MockRun { runId: string; chatId: string; frames: RunFrame[]; li
 /** What `scriptNextTurn` can make the next turn do (a test hook: the real target scripts the same through its scripted model). */
 export type ScriptedTurn = 'turnBudget' | 'maxTurns' | 'capReached' | 'budgetBusyThenStart' | 'budgetBusyThenFail' | 'sessionDamaged' | 'crash'
 
-const TRACE_KEYS = Object.keys(traces)
-
 export const loadRunInfo = (): Map<string, RunInfo> => {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(RUNS_KEY) ?? '[]')
     if (!isArr(raw)) return new Map()
-    return new Map(raw.filter((e): e is [string, RunInfo] => isArr(e) && str(e[0]) && isRec(e[1]) && str(e[1].trace) && TRACE_KEYS.includes(e[1].trace)
+    return new Map(raw.filter((e): e is [string, RunInfo] => isArr(e) && str(e[0]) && isRec(e[1]) && str(e[1].trace)
       && (e[1].routine === undefined || str(e[1].routine)) && (e[1].kept === undefined || str(e[1].kept)) && (e[1].skill === undefined || str(e[1].skill))))
   } catch (e) {
     console.warn('Inhouse demo: could not read saved runs, their steps start empty.', e)

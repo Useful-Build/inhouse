@@ -70,6 +70,13 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 9007199254740991
+          },
+          "authority": {
+            "type": "string",
+            "enum": [
+              "switch",
+              "approval"
+            ]
           }
         },
         "required": [
@@ -114,6 +121,11 @@
       "idempotencyKey": {
         "type": "string",
         "pattern": "^[A-Za-z0-9_:-]{1,200}$"
+      },
+      "actingMemberId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
       }
     },
     "required": [
@@ -198,7 +210,7 @@
     "slack.channel.post": {
       "ok": true,
       "value": {
-        "ref": "slack account=slack:workspace idempotencyKey=none"
+        "ref": "slack account=mcp:teamslack idempotencyKey=none"
       }
     },
     "shopify.order.tag_remove": {

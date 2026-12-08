@@ -24,6 +24,7 @@ import type { ConnectReason } from './reasons'
 import { refuse } from './refusal'
 import type { GuardedSend } from './send'
 import { endpointWithSettings } from './settings'
+import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 
 /**
  * One list's result, as the check reads it. `refused`: the server turned the request away for want of a credential (a
@@ -137,12 +138,13 @@ export async function checkGateOp(ctx: ObjectOpContext): Promise<HubResult<{ rea
   return r.paused ? err('paused') : ok({ ready: true })
 }
 
-export type CheckOptions = { now?: () => number; timeoutMs?: number }
+/** `era`: a server the review pins to the 2025 protocol (manifests/types.ts `era`), never probed with `server/discover`. */
+export type CheckOptions = { now?: () => number; timeoutMs?: number; era?: 'legacy' }
 
 /** A list with no credential, from a fresh client with no session and no era cache, through the sender with no binding. */
 export async function anonymousListing(send: GuardedSend, endpoint: string, opts: CheckOptions = {}): Promise<Listing> {
   const deps = { upstream: upstreamOver(send), now: opts.now ?? Date.now, eras: new EraCache(), ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}) }
-  const out = await sdkListTools(deps, { endpoint, generation: 0, credential: null })
+  const out = await sdkListTools(deps, { endpoint, generation: 0, credential: null }, opts.era !== undefined ? { era: opts.era } : {})
   return listingOfSdk(out)
 }
 
@@ -158,24 +160,27 @@ export async function checkListOp(ctx: ObjectOpContext): Promise<HubResult<{ lis
 }
 
 /** Route 167's hub half: the connection check with the credential the record holds. */
-export async function checkConnection(ctx: MethodHookContext, req: { accountId: string }, opts: CheckOptions = {}): Promise<HubResult<{ listed: number }>> {
+export async function checkConnection(ctx: MethodHookContext, req: { accountId: string; actor: { memberId: string } }, opts: CheckOptions = {}): Promise<HubResult<{ listed: number }>> {
   const object = ctx.deps.object(req.accountId)
-  const viewed = await settledAnswer(object.getConnection(req.accountId))
+  // As its Admin: a personal connection's object answers its owner only, so nothing below runs for anyone else.
+  const as = req.actor.memberId
+  const viewed = await settledAnswer(object.getConnection(req.accountId, as))
   if (!viewed.ok) return viewed
   const view = viewed.value
   // A built connector's check is its own module's `check()` with the key held, inside the object (connector-check.ts).
-  if (view.transport === 'connector') return settledAnswer(object.connectionOp(req.accountId, 'checkConnector', {})) as Promise<HubResult<{ listed: number }>>
+  if (view.transport === 'connector') return settledAnswer(object.connectionOp(req.accountId, 'checkConnector', {}, as)) as Promise<HubResult<{ listed: number }>>
   if (view.transport !== 'https' || view.destinations === null) return err('not_built', 'connector')
   const endpoint = endpointWithSettings(view.destinations.mcp, view.settings)
   if (endpoint === null) return refuse('settings_invalid')
   // A connection with no credential has no call to refuse a paused or unlisted one: ask its object first, so nothing leaves.
   if (view.path === 'none') {
-    const gate = await settledAnswer(object.connectionOp(req.accountId, 'checkGate', {}))
+    const gate = await settledAnswer(object.connectionOp(req.accountId, 'checkGate', {}, as))
     if (!gate.ok) return gate
   }
-  const anonymous = () => anonymousListing(ctx.deps.send, endpoint, opts)
+  const era = manifestFor(view.destinations.mcp, await loadManifests())?.era
+  const anonymous = () => anonymousListing(ctx.deps.send, endpoint, { ...opts, ...(era !== undefined ? { era } : {}) })
   const credentialed = async (): Promise<Listing> => {
-    const op = await settledAnswer(object.connectionOp(req.accountId, 'checkList', {}))
+    const op = await settledAnswer(object.connectionOp(req.accountId, 'checkList', {}, as))
     if (op.ok) return { ok: true, listed: (op.value as { listed: number }).listed }
     return listingOfHubError(op.error)
   }

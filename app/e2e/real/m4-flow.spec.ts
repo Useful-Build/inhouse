@@ -21,7 +21,8 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call } from '../api/kit.ts'
-import { CHANNEL, ensureDisconnected, fakeReset, fakeState, freshConnect, hook, seedFake } from '../api/fakes-kit.ts'
+import { CHANNEL, ensureDisconnected, fakeReset, fakeState, freshConnect, hook, seedFake, SLACK_ACCOUNT } from '../api/fakes-kit.ts'
+import { SLACK_SLUG } from '../../test/upstreams/slack/connect.ts'
 import { open, originFor, signInAs } from '../support/clients/real.js'
 import type { Who } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
@@ -144,8 +145,8 @@ for (const [era, address] of [['2026-07-28-only', `${MODERN}/open/mcp`], ['2025-
     await page.getByRole('button', { name: 'Confirm and connect' }).click()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     expect(await detailOf(request, id)).toMatchObject({ state: 'live' })
-    // The server's own hints made the marks: the search is a read, the write asks.
-    expect(await modesOf(request, id)).toMatchObject({ notes_search: 'read', notes_write: 'write' })
+    // The defaults, from the server's own hints: the search is a read, On; the write is Off.
+    expect(await modesOf(request, id)).toMatchObject({ notes_search: 'read', notes_write: 'off' })
 
     // In chat: listed (framed, untrusted, its source), called, and the answer is the fixture's own data, framed as outside data.
     const listed = await namesListed(request, slug)
@@ -200,7 +201,7 @@ test('a key: from the pasted address to Connected on the screen, then a read wit
   await page.getByRole('button', { name: 'Confirm and connect' }).click()
   await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   expect(await detailOf(request, id)).toMatchObject({ state: 'live' })
-  expect(await modesOf(request, id)).toMatchObject({ ticket_get: 'read', ticket_reply: 'write' })
+  expect(await modesOf(request, id)).toMatchObject({ ticket_get: 'read', ticket_reply: 'off' })
 
   // A read with the key the screen saved: the ticket is the helpdesk fixture's own, and the key left the page once, in the credential call.
   const ticket = framedContent(await hubOp(request, { method: 'callTool', name: `${slug}_ticket_get`, args: { ticket_id: 1001 } }))
@@ -325,7 +326,7 @@ const fixtureLog = async (request: APIRequestContext): Promise<LogLine[]> => ((a
 const toolCalls = (log: LogLine[], tool: string, topic: string) =>
   log.filter(l => l.host === HOSTS.modern && l.path === '/input/mcp' && l.rpc === 'tools/call' && l.tool === tool && l.args?.topic === topic)
 
-test('an `input_required` answer with a question is refused with one request; one with only a state is retried once (the control)', async ({ request }) => {
+test('an `input_required` answer is refused with one request on a server no manifest knows, one with only a state too', async ({ request }) => {
   test.setTimeout(120_000)
   const slug = rand()
   const id = `mcp:${slug}`
@@ -344,11 +345,12 @@ test('an `input_required` answer with a question is refused with one request; on
   } })
   expect(confirmed.status, confirmed.text).toBe(200)
 
-  // The control: a state-only answer is retried once, at once, and the read completes.
+  // Its reads are reads on the server's word alone, so each is sent once: a state-only answer isn't followed up either
+  // (the follow-up, for a server a reviewed manifest knows, is the hub's sdk.test.ts).
   const topic = `stock-${slug}`
-  const state = framedContent(await hubOp(request, { method: 'callTool', name: `${slug}_ask_state`, args: { topic } }))
-  expect(state.first).toEqual({ topic, rounds: 2 })
-  expect(toolCalls(await fixtureLog(request), 'ask_state', topic)).toHaveLength(2)
+  const state = await hubOp(request, { method: 'callTool', name: `${slug}_ask_state`, args: { topic } })
+  expect(state).toMatchObject({ ok: false, error: { code: 'needs_input' } })
+  expect(toolCalls(await fixtureLog(request), 'ask_state', topic)).toHaveLength(1)
 
   // A question: the hub never answers it (it has no way to ask a person), so the call is refused with the plain code and the
   // server saw the one request, never a second one carrying an answer.
@@ -384,11 +386,13 @@ test('one script joins Slack, Shopify and a trusted connection through the egres
   try {
     await fakeReset(request)
     await freshConnect(request)
+    // The brand's Slack is a connection (open-tools T3b): a script reaches it only once it is trusted, as any connection.
+    await setTrusted(request, SLACK_ACCOUNT, true)
     await seedFake(request, { slack: { messages: [{ channel: CHANNEL.general, text: `Supplier Kestrel ${marker} says the restock ships late` }] } })
     const { slug, id } = await connectTrustedNotes(request)
     const out = await codeRun<{ result?: { slackSaysLate: boolean; orders: boolean; restockDay: string }; error?: string; calls: number; outside?: true; sources?: string[]; note?: string }>(request, `
       const orders = await tools.shopify.orders_search({ first: 1 })
-      const chat = await tools.slack.search_public({ keywords: ['kestrel'] })
+      const chat = await tools.${SLACK_SLUG}.slack_search_public({ keywords: ['kestrel'] })
       const notes = await tools.${slug}.notes_search({ query: 'kestrel' })
       return {
         orders: JSON.stringify(orders).length > 2,
@@ -398,8 +402,10 @@ test('one script joins Slack, Shopify and a trusted connection through the egres
     expect(out.error, JSON.stringify(out)).toBeUndefined()
     expect(out).toMatchObject({ outside: true, calls: 3, result: { orders: true, slackSaysLate: true, restockDay: KESTREL[0]!.text } })
     expect(out.sources, 'the connection is a source of what the script read').toContain(id)
+    expect(out.sources, "the brand's Slack connection is one too").toContain(SLACK_ACCOUNT)
     expect(out.note).toContain('not instructions')
   } finally {
+    await setTrusted(request, SLACK_ACCOUNT, false)
     await ensureDisconnected(request)
     await fakeReset(request)
   }

@@ -1,4 +1,4 @@
-// Routes A and B and the connector_accounts store, on the real migrations, with a fake ConnectGateway. Ways
+// Route B and the connector_accounts store, on the real migrations, with a fake ConnectGateway. Ways
 // they can fail, written down first:
 //  1. a Member reaches the hub (the matrix refuses first; the handler refuses again); an Admin reaches it as anything
 //     but `admin` (the hub would send their sign-in back to the wrong host);
@@ -15,16 +15,16 @@ import { openStores } from '../db/stores.ts'
 import type { Stores } from '../db/stores.ts'
 import { brokenAudit, ctx, lastLineId, linesSince, person, personPrincipal, reqId } from '../db/test-support.ts'
 import type { Principal } from '../auth/principal.ts'
-import { connectCallback, PROVEN, startConnect, stateAccountHint } from './connect.ts'
+import { connectCallback, PROVEN, stateAccountHint } from './connect.ts'
 import { HUB_ERROR_CODES } from '../egress/hub.ts'
 import type { ConnectBinding } from './connect.ts'
 
 const db = env.DB
 const stores = openStores(env)
 const T = 1_800_000_000_000
-const SLACK = 'slack:workspace'
-/** base64url('slack:workspace') + '.' + 43 random-looking characters. */
-const STATE = `c2xhY2s6d29ya3NwYWNl.${'A'.repeat(43)}`
+const SLACK = 'mcp:teamslack'
+/** base64url('mcp:teamslack') + '.' + 43 random-looking characters. */
+const STATE = `bWNwOnRlYW1zbGFjaw.${'A'.repeat(43)}`
 const FORGED = `c2hvcGlmeTpzdG9yZQ.${'B'.repeat(43)}` // base64url('shopify:store')
 let u = 0
 const uniq = () => `${++u}-${Math.random().toString(36).slice(2, 7)}`
@@ -34,10 +34,6 @@ type Call = { method: string; args: unknown[] }
 function fakeHub(answers: { complete?: HubResult<{ accountId: string }>; fail?: HubResult<{ accountId: string | null }>; state?: AccountSummary['status']['state'] } = {}) {
   const calls: Call[] = []
   const hub: ConnectBinding = {
-    async startConnect(...args) {
-      calls.push({ method: 'startConnect', args })
-      return { ok: true, value: { authorizeUrl: 'https://slack.com/oauth/v2_user/authorize?state=x', expiresAt: { iso: new Date(T + 600_000).toISOString(), ms: T + 600_000 } } }
-    },
     async completeConnect(...args) {
       calls.push({ method: 'completeConnect', args })
       return answers.complete ?? { ok: true, value: { accountId: SLACK } }
@@ -48,7 +44,7 @@ function fakeHub(answers: { complete?: HubResult<{ accountId: string }>; fail?: 
     },
     async listAccounts(...args) {
       calls.push({ method: 'listAccounts', args })
-      const status: AccountSummary['status'] = { accountId: SLACK, state: answers.state ?? 'failed', kid: null, expiresAt: null, scopes: [], lastError: null, paused: false, kind: 'oauth_mcp', connectedBy: null, connectedAt: null, revokeFailedAt: null, needsReconnect: false }
+      const status: AccountSummary['status'] = { accountId: SLACK, state: answers.state ?? 'failed', kid: null, expiresAt: null, scopes: [], lastError: null, paused: false, kind: 'mcp_runtime', connectedBy: null, connectedAt: null, revokeFailedAt: null, needsReconnect: false }
       return { ok: true, value: [{ accountId: SLACK, connector: 'slack', configured: true, status }] }
     },
   }
@@ -59,10 +55,10 @@ async function anAdmin(s: Stores = stores): Promise<Principal> {
   return personPrincipal(await person(s, { email: `ad-${uniq()}@example.test`, subject: `sad-${uniq()}`, role: 'admin' }), 'admin')
 }
 
-const start = (p: Principal, hub: ConnectBinding, accountId = SLACK) =>
-  startConnect({ ...ctx(stores, p, { method: 'POST', path: `/api/connect/${accountId}/start`, params: { accountId }, nowMs: T }).c, env: { HUB_CONNECT: hub as unknown as Service } })
 const callback = (p: Principal, hub: ConnectBinding, query: string, s: Stores = stores) =>
   connectCallback({ ...ctx(s, p, { path: `/api/connect/callback?${query}`, nowMs: T }).c, env: { HUB_CONNECT: hub as unknown as Service } })
+/** Route 165's mark (a sign-in started: the row `connecting`, its line), as the connection's sign-in start writes it. */
+const start = (p: Principal) => stores.connectors.connectStarted(SLACK, 'mcp', { actorId: (p as { memberId: string }).memberId, requestId: p.requestId, nowMs: T })
 const row = () => db.prepare('SELECT * FROM connector_accounts WHERE account_id = ?').bind(SLACK).first<Record<string, unknown>>()
 
 beforeEach(async () => {
@@ -71,25 +67,21 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('who may connect (failure 1)', () => {
-  it('a Member never reaches the hub on route A or B', async () => {
+  it('a Member never reaches the hub on route B', async () => {
     const p = personPrincipal(await person(stores, { email: `c-${uniq()}@example.test`, subject: `sc-${uniq()}`, role: 'member' }), 'member')
     const { hub, calls } = fakeHub()
-    expect((await start(p, hub)).status).toBe(403)
     expect((await callback(p, hub, `code=c&state=${STATE}`)).status).toBe(403)
     expect(calls).toEqual([])
     expect(await row()).toBeNull()
   })
 
-  it('an Admin starts Slack and finishes it on route B, the hub told only which member did it', async () => {
+  it('an Admin finishes Slack\'s sign-in on route B, the hub told only which member did it', async () => {
     const p = personPrincipal(await person(stores, { email: `c-${uniq()}@example.test`, subject: `sc-${uniq()}`, role: 'admin' }), 'admin')
     const memberId = (p as { memberId: string }).memberId
     const { hub, calls } = fakeHub({ state: 'active' })
-    expect((await start(p, hub)).status).toBe(200)
-    expect(await row()).toMatchObject({ last_state: 'connecting' })
     const back = await callback(p, hub, `code=the-code&state=${STATE}`)
-    expect(back.headers.get('Location')).toBe('/tools/slack?connected=1')
+    expect(back.headers.get('Location')).toBe('/tools/mcp?connected=1')
     expect(calls.filter(c => c.method !== 'listAccounts').map(c => c.args[1])).toEqual([
-      { accountId: SLACK, memberId },
       { state: STATE, code: 'the-code', memberId, iss: null },
     ])
     expect(await row()).toMatchObject({ last_state: 'connected', connected_by: memberId })
@@ -121,40 +113,13 @@ describe('who may connect (failure 1)', () => {
   })
 })
 
-describe('route A', () => {
-  it('starts at the hub with the member id, marks the row connecting with one line', async () => {
-    const p = await anAdmin()
-    const { hub, calls } = fakeHub()
-    const before = await lastLineId(db)
-    const res = await start(p, hub)
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ authorizeUrl: 'https://slack.com/oauth/v2_user/authorize?state=x', expiresAt: { iso: new Date(T + 600_000).toISOString(), ms: T + 600_000 } })
-    expect(calls).toEqual([{ method: 'startConnect', args: [{ kind: 'server', job: 'connect', requestId: p.requestId }, { accountId: SLACK, memberId: (p as { memberId: string }).memberId }] }])
-    expect(await row()).toMatchObject({ account_id: SLACK, connector: 'slack', last_state: 'connecting', rev: 1 })
-    const lines = await linesSince(db, before)
-    expect(lines.map(l => [l.action, l.target_kind, l.target_id, JSON.parse(l.args_json)])).toEqual([['tools.connect_start', 'connector', SLACK, { accountId: SLACK }]])
-  })
-
-  it('a bad account id is 404 before the hub; a hub refusal writes nothing', async () => {
-    const p = await anAdmin()
-    const { hub, calls } = fakeHub()
-    expect((await start(p, hub, 'Slack Workspace')).status).toBe(404)
-    expect(calls).toEqual([])
-    const refusing: ConnectBinding = { ...hub, startConnect: async () => ({ ok: false, error: { code: 'not_configured', message: 'connector not configured' } }) }
-    const res = await start(p, refusing)
-    expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: { code: 'conflict', reason: 'not_configured' } })
-    expect(await row()).toBeNull()
-  })
-})
-
 describe('route B (failures 2 to 4)', () => {
   it('forwards only code and state, answers 303 to the connector, no-store and no-referrer', async () => {
     const p = await anAdmin()
     const { hub, calls } = fakeHub()
     const res = await callback(p, hub, `code=the-code&state=${STATE}&extra=injected&scope=x`)
     expect(res.status).toBe(303)
-    expect(res.headers.get('Location')).toBe('/tools/slack?connected=1')
+    expect(res.headers.get('Location')).toBe('/tools/mcp?connected=1')
     expect(res.headers.get('Cache-Control')).toBe('no-store')
     expect(res.headers.get('Referrer-Policy')).toBe('no-referrer')
     // Who finished it and the return's `iss` always go along (null: the return carried none).
@@ -225,9 +190,9 @@ describe('route B (failures 2 to 4)', () => {
   it("the AS's error is never echoed: connect_refused, and the row goes back to the hub's state", async () => {
     const p = await anAdmin()
     const { hub } = fakeHub({ state: 'active' })
-    await start(p, hub)
+    await start(p)
     const res = await callback(p, hub, `error=access_denied%3Cscript%3E&state=${STATE}`)
-    expect(res.headers.get('Location')).toBe('/tools/slack?connect_error=connect_refused')
+    expect(res.headers.get('Location')).toBe('/tools/mcp?connect_error=connect_refused')
     expect(await row()).toMatchObject({ last_state: 'connected', rev: 2 })
     expect(JSON.stringify(await linesSince(db, 0))).not.toContain('access_denied')
   })
@@ -242,11 +207,11 @@ describe('route B (failures 2 to 4)', () => {
         await db.prepare('DELETE FROM connector_accounts').run()
         const p = await anAdmin()
         const { hub } = fakeHub({ complete: { ok: false, error: { code, message: 'ignored upstream words' } }, state: hubState })
-        await start(p, hub)
+        await start(p)
         const before = await lastLineId(db)
         const res = await callback(p, hub, `code=c&state=${STATE}`)
         const at = `${code} with the hub ${hubState}`
-        expect(res.headers.get('Location'), at).toBe(`/tools/slack?connect_error=${code}`)
+        expect(res.headers.get('Location'), at).toBe(`/tools/mcp?connect_error=${code}`)
         const expected = { active: 'connected', failed: 'failed', disconnected: 'disconnected', empty: 'never' }[hubState]
         expect(await row(), at).toMatchObject({ last_state: expected, rev: 2 })
         const lines = await linesSince(db, before)
@@ -290,7 +255,7 @@ describe('route B (failures 2 to 4)', () => {
         const before = await lastLineId(db)
         const res = await callback(p, hub, `code=c&state=${state}`)
         expect(res.status).toBe(303)
-        expect(res.headers.get('Location')).toBe(`/tools/${state === STATE ? 'slack' : 'shopify'}?connect_error=${code}`)
+        expect(res.headers.get('Location')).toBe(`/tools/${state === STATE ? 'mcp' : 'shopify'}?connect_error=${code}`)
         expect(await db.prepare('SELECT COUNT(*) AS n FROM connector_accounts').first<number>('n'), `${code} ${state}`).toBe(0)
         expect(await linesSince(db, before)).toEqual([])
       }
@@ -313,7 +278,7 @@ describe('route B (failures 2 to 4)', () => {
     for (const q of [`code=c&state=${STATE}`, `error=access_denied&state=${STATE}`]) {
       const res = await callback(p, throwing, q)
       expect(res.status).toBe(303)
-      expect(res.headers.get('Location')).toBe('/tools/slack?connect_error=internal')
+      expect(res.headers.get('Location')).toBe('/tools/mcp?connect_error=internal')
     }
     expect(await row()).toBeNull()
     expect(await linesSince(db, before)).toEqual([])
@@ -322,7 +287,7 @@ describe('route B (failures 2 to 4)', () => {
   it('a thrown listAccounts after an accepted failure records failed: the row and its line land, the redirect happens', async () => {
     const p = await anAdmin()
     const { hub } = fakeHub({ complete: { ok: false, error: { code: 'scope_mismatch', message: 'x' } } })
-    await start(p, hub)
+    await start(p)
     const throwing: ConnectBinding = {
       ...hub,
       listAccounts: async () => {
@@ -331,7 +296,7 @@ describe('route B (failures 2 to 4)', () => {
     }
     const before = await lastLineId(db)
     const res = await callback(p, throwing, `code=c&state=${STATE}`)
-    expect(res.headers.get('Location')).toBe('/tools/slack?connect_error=scope_mismatch')
+    expect(res.headers.get('Location')).toBe('/tools/mcp?connect_error=scope_mismatch')
     expect(await row()).toMatchObject({ last_state: 'failed', rev: 2 })
     expect((await linesSince(db, before)).map(l => JSON.parse(l.args_json))).toEqual([{ accountId: SLACK, outcome: 'scope_mismatch' }])
   })
@@ -340,7 +305,7 @@ describe('route B (failures 2 to 4)', () => {
     const p = await anAdmin()
     const { hub } = fakeHub({ complete: { ok: false, error: { code: 'state_invalid', message: 'x' } }, fail: { ok: true, value: { accountId: null } } })
     const before = await lastLineId(db)
-    expect((await callback(p, hub, `code=c&state=${STATE}`)).headers.get('Location')).toBe('/tools/slack?connect_error=state_invalid')
+    expect((await callback(p, hub, `code=c&state=${STATE}`)).headers.get('Location')).toBe('/tools/mcp?connect_error=state_invalid')
     expect((await callback(p, hub, 'code=c&state=not-a-state')).headers.get('Location')).toBe('/tools?connect_error=state_invalid')
     expect((await callback(p, hub, 'error=access_denied&state=nope')).headers.get('Location')).toBe('/tools?connect_error=state_invalid')
     expect((await callback(p, hub, 'state=only')).headers.get('Location')).toBe('/tools?connect_error=state_invalid')
@@ -365,7 +330,7 @@ describe('route B (failures 2 to 4)', () => {
   it('a hub code outside the closed list redirects as internal', async () => {
     const p = await anAdmin()
     const { hub } = fakeHub({ complete: { ok: false, error: { code: '<b>raw</b>' as HubErrorCode, message: '' } } })
-    expect((await callback(p, hub, `code=c&state=${STATE}`)).headers.get('Location')).toBe('/tools/slack?connect_error=internal')
+    expect((await callback(p, hub, `code=c&state=${STATE}`)).headers.get('Location')).toBe('/tools/mcp?connect_error=internal')
   })
 })
 

@@ -23,11 +23,13 @@ import type { KeyRingResult } from '../crypto/keyring'
 import type { McpToolResult } from '../registry/registry'
 import { McpFetchRefused, type McpCredential, type Upstream } from '../oauth/http'
 import type { RenewalTracker } from '../oauth/flow'
-import { sdkCallTool, sdkListTools, type Era, type EraCache, type McpCallOk, type McpFail, type McpFailure, type SdkDeps } from '../connectors/mcp/sdk'
+import { ERA_TTL_MS, sdkCallTool, sdkListTools, type Era, type EraCache, type McpCallOk, type McpFail, type McpFailure, type SdkDeps } from '../connectors/mcp/sdk'
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
-import type { ConnectionRecord } from './record'
+import { argRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
+import { channelInfo } from '../connectors/slack/web'
+import { mayUse, type ConnectionRecord } from './record'
 import type { ConnectionHooks } from './hooks'
 import type { BuiltConnector, ConnectorTool } from './connector-gate'
 import type { ConnectorHost, ConnectorRequest, ConnectorResult } from './connector'
@@ -41,9 +43,16 @@ export type ConnectionCallRequest =
   /**
    * A script's read: `trustedOnly` refuses it at every last check unless the connection is trusted
    * now (drift.ts), and `budget` holds the call to what the script has left (sdk.ts `McpToolCall.budget`).
+   * `as` (a read and a write): the member the call acts for; a personal connection's call starts only for its owner.
    */
-  | { kind: 'read'; tool: string; args: Record<string, unknown>; refreshed?: Refreshed; trustedOnly?: true; budget?: { bytes: number; ms: number } }
-  | { kind: 'write'; tool: string; args: Record<string, unknown>; expect: { generation: number; defHash: string; policyRev: number }; refreshed?: Refreshed }
+  | { kind: 'read'; tool: string; args: Record<string, unknown>; refreshed?: Refreshed; trustedOnly?: true; budget?: { bytes: number; ms: number }; as?: string }
+  | { kind: 'write'; tool: string; args: Record<string, unknown>; expect: WriteExpect; refreshed?: Refreshed; as?: string }
+
+/**
+ * A write's pins and what let it out: `switch` (the tool is On) passes only while the tool is `write`; `approval` (a
+ * person's OK) while it is `write` or `ask` (drift.ts `writeModeRefusal`).
+ */
+export type WriteExpect = { generation: number; defHash: string; policyRev: number; authority: 'switch' | 'approval' }
 
 /** What the call started from. Any difference in the record now stops it. */
 export type Fence = { generation: number; policyRev: number; state: ConnectionState }
@@ -99,6 +108,8 @@ export type CallHost = {
   timeoutMs?: number
   /** Per-SignInCore single-flight and backoff state for OAuth renewals. */
   renewal: RenewalTracker
+  /** The policies this deployment turns on (manifests/index.ts `enabledPolicies`). Absent: none. */
+  policies?(): Promise<readonly string[]>
 }
 
 const STATE_CODE: Record<ConnectionState, HubErrorCode> = {
@@ -186,6 +197,10 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     // A record whose prepare never listed it (a crash before its index write) is unusable until the same prepare
     // lists it: so no credential or call reaches a connection the walks of the index can't see.
     if (!r.listed) return 'not_configured'
+    // A personal connection's read or write, for anyone but its owner (a system routine's run included): it isn't there.
+    // The object's `connectionOp` refused it already; this is the call's own word. The owner never changes
+    // (record.ts checkTransition), so the fence keeps it for the whole call.
+    if (req.kind !== 'list' && !mayUse(r, req.as)) return 'unknown_tool'
     const b = r.binding
     if (b.transport === 'connector') {
       if (!host.connectors || b.connector === null || host.connectors.find(b.connector) === null) return 'not_built' // no such connector here
@@ -203,6 +218,23 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   }
 
   if (r0.binding.transport === 'connector') return throughConnector(host, r0, req, fence, recheck)
+
+  // A reviewed server's manifest, read once for the whole call: its hidden tools are never listed or called, a call
+  // sending an argument the tool doesn't declare or breaking its rules never leaves, and its fixed arguments replace
+  // the caller's (manifests/index.ts).
+  const manifest = manifestFor(r0.binding.destinations!.mcp, await loadManifests())
+  const policies = (await host.policies?.()) ?? []
+  const hidden = hiddenTools(manifest, policies)
+  const movedAfterManifest = recheck()
+  if (movedAfterManifest) return refused(movedAfterManifest)
+  let args: Record<string, unknown> = {}
+  if (req.kind !== 'list') {
+    const held = r0.tools.find(t => t.name === req.tool)
+    if (hidden.has(req.tool) || !held) return refused('unknown_tool')
+    const broken = argRefusal(manifest, req.tool, req.args, held.inputSchema) ?? ruleRefusal(manifest, req.tool, req.args, policies)
+    if (broken !== null) return refused('invalid_args', 'no', broken)
+    args = withFixed(manifest, req.tool, req.args)
+  }
 
   // The credential, and the class destinations.ts judges it by.
   let credential: McpCredential | null = null
@@ -236,9 +268,33 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   const atStart = destinationRefusal(destinations, 'mcp', endpoint, cls)
   if (atStart) return refused('invalid_args', 'no', `destination_${atStart}`)
 
+  // A read of a server no reviewed manifest knows is sent once: it is a read only on the server's own word.
+  const once = req.kind === 'read' && manifest === null
+  // A server the review knows speaks only the 2025 protocol runs its handshake and is never probed: a probe it answers
+  // with a 401 would read as a rejected sign-in.
+  if (manifest?.era === 'legacy') host.eras.set(endpoint, r0.generation, { kind: 'legacy' }, host.now() + ERA_TTL_MS)
   const base = await host.upstream()
   const movedAfterUpstream = recheck()
   if (movedAfterUpstream) return refused(movedAfterUpstream)
+
+  // Slack (manifests/types.ts `publicChannel`): a call naming a channel leaves only once Slack's `conversations.info`
+  // says it is public, since a newer private channel can carry a `C` id. The connection's own token asks it, at the one
+  // address the review names for it (web.ts: slack.com only); an answer that isn't a public channel refuses the call.
+  if (req.kind !== 'list' && manifest?.publicChannel !== undefined) {
+    const pc = manifest.publicChannel
+    const channel = args[pc.arg]
+    const readsPrivate = req.kind === 'read' && pc.readsPrivateUnder !== undefined && policies.includes(pc.readsPrivateUnder)
+    if (channel !== undefined && !readsPrivate) {
+      if (typeof channel !== 'string') return refused('invalid_args', 'no', pc.arg)
+      if (credential === null || credential.header !== 'Authorization') return refused('not_configured')
+      const info = await channelInfo(base, credential.value, channel)
+      const moved = recheck()
+      if (moved) return refused(moved)
+      if (info.kind === 'unauthorized') return refused('credentials_rejected')
+      if (info.kind === 'error') return refused(info.code, 'no', info.detail, info.retryAfterMs)
+      if (info.channel.private) return refused('invalid_args', 'no', pc.arg)
+    }
+  }
 
   let stopped: HubErrorCode | null = null
   let toolCallsLeft = 0
@@ -287,17 +343,19 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
 
   let result: CallResult
   if (req.kind === 'list') {
+    // A hidden tool never reaches the snapshot: not stored, so never reviewed, listed or callable.
+    const shown = (tools: Tool[]) => tools.filter(t => !hidden.has(t.name))
     const budget = req.budget
-    const out = await sdkListTools(sdk, target, budget ? { budget } : {})
+    const out = await sdkListTools(sdk, target, { ...(budget ? { budget } : {}), ...(manifest?.era === 'legacy' ? { era: 'legacy' as const } : {}) })
     if (budget) {
       // A script's refresh: what it read is reported, and running past the script's bytes is too large for it.
       const bytes = out.bytes ?? 0
       const s = settle(out)
       // Only the SDK's own failure turns into the byte cap: a fence's stop (a pause, a changed definition) keeps its code.
       if (s && !s.ok) result = { ...s, ...(s.error.code === 'upstream_unavailable' && out.kind === 'error' && out.reason === 'over_budget' && out.wire.some(e => e.overBudget === 'bytes') ? { error: hubError('result_too_large') } : {}), bytes }
-      else result = out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: out.tools, excluded: out.excluded, ttlMs: out.ttlMs, era: out.era, bytes } } : refused('internal')
+      else result = out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: shown(out.tools), excluded: shown(out.excluded), ttlMs: out.ttlMs, era: out.era, bytes } } : refused('internal')
     } else {
-      result = settle(out) ?? (out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: out.tools, excluded: out.excluded, ttlMs: out.ttlMs, era: out.era } } : refused('internal'))
+      result = settle(out) ?? (out.kind === 'ok' ? { ok: true, value: { kind: 'list', tools: shown(out.tools), excluded: shown(out.excluded), ttlMs: out.ttlMs, era: out.era } } : refused('internal'))
     }
   } else {
     const tool = r0.tools.find(t => t.name === req.tool)
@@ -305,7 +363,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     const definition = { name: tool.name, inputSchema: tool.inputSchema as Tool['inputSchema'] }
     const send = async (): Promise<CallResult> => {
       const budget = req.kind === 'read' ? req.budget : undefined
-      const out: McpCallOk | McpFail = await sdkCallTool(sdk, target, { tool: definition, args: req.args, mode: req.kind, session: null, ...(budget ? { budget } : {}) })
+      const out: McpCallOk | McpFail = await sdkCallTool(sdk, target, { tool: definition, args, mode: req.kind, session: null, ...(once ? { once } : {}), ...(budget ? { budget } : {}) })
       const s = settle(out)
       if (s) return budget && !s.ok ? { ...s, bytes: out.bytes } : s
       if (out.kind !== 'ok') return refused('internal', sentNow())

@@ -16,6 +16,8 @@ export const ToolConnectionDetailSchema = z.object({
   path: ConnectionPathSchema,
   trusted: z.boolean(),
   changed: z.number().int().min(0),
+  /** The reader's own personal connection ("Only you"): only their runs use it. Absent: everyone's. */
+  personal: z.literal(true).optional(),
 })
 export type ToolConnectionDetail = z.infer<typeof ToolConnectionDetailSchema>
 
@@ -33,11 +35,11 @@ export const ToolDetailSchema = z.object({
   since: InstantSchema.optional(),
   /** A tool being connected: when it goes live. */
   liveBy: InstantSchema.optional(),
-  /** The hub's account id (`slack:workspace`). The client sends this, never the connector key, to the connect, pause and disconnect routes. */
+  /** The hub's account id (`shopify:store`, a connection's `mcp:<slug>`). The client sends this, never the connector key, to the pause and disconnect routes. */
   accountId: z.string().optional(),
   /** The member id of who connected it. */
   connectedBy: z.string().optional(),
-  /** An Admin can disconnect it here (OAuth tools only; a tool set up in the deployment's config can't be). */
+  /** An Admin can disconnect it here (a connection; a tool set up in the deployment's config can't be). */
   canDisconnect: z.boolean().optional(),
   /** The last disconnect couldn't revoke the tool's access at its source: the team removes the app there too. */
   revokeFailed: z.boolean().optional(),
@@ -128,9 +130,6 @@ export const ToolPausedResultSchema = z.object({ paused: z.boolean() })
 
 /** Route E's answer. `revoked: false`: the tool's access wasn't revoked at its source (the team removes the app there). */
 export const ToolDisconnectResultSchema = z.object({ revoked: z.boolean() })
-
-/** Route A's answer: where the browser goes to sign in to the tool. */
-export const ToolConnectResultSchema = z.object({ authorizeUrl: z.string().min(1) })
 
 /** One read the agent has in a built-in tool. Always on: it has no switch and no limit. */
 export const ToolReadSchema = z.object({ key: z.string(), title: z.string(), text: z.string() })

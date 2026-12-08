@@ -15,7 +15,7 @@ export type ValueRule =
   | { t: 'member' }
   | { t: 'hostlist' }
   | { t: 'timezone' }
-  | { t: 'connection' }
+  | { t: 'connections' }
 export interface SettingRow { scope: SettingScopeName; rule: ValueRule; auditSafe: boolean }
 
 // ---------- the option lists, copied exactly from src/screens/settings/content.ts and src/state/derive.ts ----------
@@ -128,6 +128,19 @@ export const MEMBER_ID_PATTERN = /^m_[A-Za-z0-9_-]{1,64}$/
 
 /** A tool connected by address, by its account id `mcp:<slug>` (connections.ts `ConnectionIdSchema`, written out here). */
 export const CONNECTION_ID_PATTERN = /^mcp:[a-z][a-z0-9]{1,23}$/
+/** The most tools one set of connected tools names (`{ t: 'connections' }`). */
+export const CONNECTION_SET_MAX = 50
+
+/**
+ * A set of connected tools as a setting stores it: account ids joined by a newline, each once, at most
+ * CONNECTION_SET_MAX; the empty text is the empty set. Null when the text isn't one (a bad id, a repeat, a blank line).
+ */
+export function parseConnectionSet(v: string): string[] | null {
+  if (v === '') return []
+  const ids = v.split('\n')
+  if (ids.length > CONNECTION_SET_MAX || new Set(ids).size !== ids.length) return null
+  return ids.every(id => CONNECTION_ID_PATTERN.test(id)) ? ids : null
+}
 
 const bool: ValueRule = { t: 'bool' }
 const text = (min: number, max: number): ValueRule => ({ t: 'text', min, max })
@@ -166,11 +179,11 @@ export const EXACT_ROWS: Record<string, SettingRow> = {
   't:webfetch_on': safe('brand', bool),
   // A host list is free text, so it's redacted in the log like any text.
   't:webfetch': spec('brand', { t: 'hostlist' }),
-  // The one tool connected by address whose writes a member may approve
-  // themselves, by its account id (`mcp:<slug>`), an Admin's to set (route 10). Each write still shows its exact card, every
-  // time; every other connected tool stays admin only. Unset or a reset: none (`membersApproveTool`). An account id is
-  // ours (audit lines already carry it), so it's logged as it is.
-  't:mcp_member_approve': safe('brand', { t: 'connection' }),
+  // "Members can use changes": the tools connected by address whose writes a member may use as an Admin would (run on a
+  // tool switched On, their own card on Ask each time), by account id (`mcp:<slug>`), joined by a newline, an Admin's
+  // to set (route 10). Every other connected tool stays admin only. Unset, empty or a reset: none (`membersApproveTools`).
+  // An account id is ours (audit lines already carry it), so it's logged as it is.
+  't:mcp_member_approve': safe('brand', { t: 'connections' }),
   // technical
   'stage': safe('technical', oneOf(STAGES)),
   // Free text until the server holds a closed list of model mode labels (a later phase makes it an enum): redacted in the log.
@@ -207,16 +220,17 @@ export const webSearchOn = (stored: unknown): boolean => stored === true
  */
 export const webFetchOn = (stored: unknown): boolean => stored === undefined || stored === null || stored === true
 
-/** The key of the connected tool whose writes members may approve. */
+/** The key of "Members can use changes": the connected tools whose writes members may use. */
 export const MEMBERS_APPROVE_SETTING = 't:mcp_member_approve'
 
 /**
- * The tool connected by address whose writes members may approve, from `t:mcp_member_approve` as stored:
- * its account id when that's one (`mcp:<slug>`), else null (missing, a reset, or any other value: none, fail closed). The
- * server reads the stored text the same way, in SQL too (server/permissions/members-approve.ts).
+ * The tools connected by address whose writes members may use, from `t:mcp_member_approve` as stored: each line of the
+ * text that is an account id (`mcp:<slug>`), once, in order; none when the value isn't text (missing, a reset, anything
+ * else: fail closed). Lenient on purpose, line by line, so it reads exactly what the server's SQL matches (an id between
+ * newlines, server/permissions/members-approve.ts `membersApproveSql`); only a valid set is ever written.
  */
-export const membersApproveTool = (stored: unknown): string | null =>
-  typeof stored === 'string' && CONNECTION_ID_PATTERN.test(stored) ? stored : null
+export const membersApproveTools = (stored: unknown): string[] =>
+  typeof stored === 'string' ? [...new Set(stored.split('\n').filter(id => CONNECTION_ID_PATTERN.test(id)))] : []
 
 /** An id inside a key (a model, a run-limit job). */
 const ID = '[A-Za-z0-9][A-Za-z0-9_-]{0,63}'
@@ -246,6 +260,6 @@ export function meetsRule(rule: ValueRule, value: unknown): boolean {
     case 'member': return typeof value === 'string' && (value === 'anyone' || MEMBER_ID_PATTERN.test(value))
     case 'hostlist': return typeof value === 'string' && parseHostlist(value) !== null
     case 'timezone': return typeof value === 'string' && TIME_ZONE_PATTERN.test(value)
-    case 'connection': return typeof value === 'string' && CONNECTION_ID_PATTERN.test(value)
+    case 'connections': return typeof value === 'string' && parseConnectionSet(value) !== null
   }
 }

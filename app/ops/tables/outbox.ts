@@ -10,6 +10,9 @@ import type { TableEntry } from './types.ts'
 
 export const outboxTables: readonly TableEntry[] = [
   { kind: 'd1', name: 'outbox_gate', retention: 'config', personKeys: [], export: false },
+  // `result_json` holds the safe ref and, for a connected tool's write that ran on its switch, the tool's own answer text
+  // (at most 16 KiB, outbox/dispatch.ts): it ages and goes with its row (the steps period; a person's deletion deletes the
+  // rows they asked). `approved_by` is a member id, a grant's (`grant:<id>`) or `switch`, never a person for the last two.
   { kind: 'd1', name: 'outbox_actions', retention: 'retention_period', personKeys: ['asked_by', 'approver', 'approved_by', 'resolved_by'], export: true },
   { kind: 'd1', name: 'outbox_items', retention: 'retention_period', personKeys: ['resolved_by'], export: true },
 ]

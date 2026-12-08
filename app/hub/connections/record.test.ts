@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CONNECTION_CAPS } from '../index/contract'
 import {
-  checkRecord, checkTransition, ConnectionRecordSchema, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot,
+  checkRecord, checkTransition, confirmedCount, connectTimeOf, ConnectionRecordSchema, isStoredConnection, upgraded, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot,
   type ConnectionRecord, type ConnectionToolRecord,
 } from './record'
 import { binding, START_MS } from './testing/kit'
@@ -25,7 +25,9 @@ describe('a record is whole and checked', () => {
   it('a prepared record has every field, untrusted, no credential, generation 1, waiting for its credential', () => {
     const r = fresh(binding(undefined, { path: 'signin' }))
     expect(checkRecord(r)).toEqual({ ok: true })
-    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).sort())
+    // Every field but the two a first sign-in sets (`workspace` for a pinned server, and `signedInAtMs`), and a personal
+    // connection's `owner` (this one is everyone's).
+    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => k !== 'workspace' && k !== 'signedInAtMs' && k !== 'owner').sort())
     expect(r).toMatchObject({ generation: 1, policyRev: 1, trusted: false, key: null, client: null, token: null, refresh: null, tools: [], state: 'waiting_signin' })
   })
 
@@ -103,6 +105,34 @@ describe('a changed binding makes a new generation and drops the credential', ()
   })
 })
 
+describe('a pinned workspace (Slack\'s team, manifests/types.ts `pinTeam`) never changes', () => {
+  it('set once, it stays: another, or none, is refused; a record with none may take one', () => {
+    const prev: ConnectionRecord = { ...fresh(), workspace: 'T0TEST0001' }
+    expect(checkRecord(prev)).toEqual({ ok: true })
+    expect(checkTransition(prev, { ...prev, workspace: 'T0TEST0002', generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'another workspace' })
+    const { workspace: _, ...none } = prev
+    expect(checkTransition(prev, { ...none, generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'another workspace' })
+    expect(checkTransition(prev, withoutCredential(prev))).toEqual({ ok: true })
+    expect(checkTransition(fresh(), { ...fresh(), workspace: 'T0TEST0001' })).toEqual({ ok: true })
+    expect(checkRecord({ ...fresh(), workspace: 'not a team' }).ok).toBe(false)
+  })
+})
+
+describe('the connect time (`signedInAtMs`) never goes back', () => {
+  it('a later one is taken; an earlier one, or none once set, is refused; a disconnect keeps it; before any, the prepare\'s', () => {
+    const prev: ConnectionRecord = { ...fresh(), signedInAtMs: START_MS + 10 }
+    expect(checkRecord(prev)).toEqual({ ok: true })
+    expect(connectTimeOf(prev)).toBe(START_MS + 10)
+    expect(connectTimeOf(fresh())).toBe(fresh().preparedAtMs)
+    expect(checkTransition(prev, { ...prev, signedInAtMs: START_MS + 11, generation: prev.generation + 1 })).toEqual({ ok: true })
+    expect(checkTransition(prev, { ...prev, signedInAtMs: START_MS + 9, generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'connect time went back' })
+    const { signedInAtMs: _, ...none } = prev
+    expect(checkTransition(prev, { ...none, generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'connect time went back' })
+    expect(withoutCredential(prev).signedInAtMs).toBe(START_MS + 10)
+    expect(checkRecord({ ...fresh(), signedInAtMs: -1 }).ok).toBe(false)
+  })
+})
+
 describe('caps: 200 tools in a snapshot, 100 confirmed', () => {
   it('200 tools store; 201 are refused, by withSnapshot and by the record check', () => {
     const r = fresh()
@@ -151,6 +181,7 @@ describe('#734 item 2: a write is checked against what it replaces, not only its
       ['paused', { ...prev, paused: true }],
       ['settings', { ...prev, binding: { ...prev.binding, settings: { plain_tools: 'on' } } }],
       ['mode', { ...prev, tools: [{ ...tool(1, 'read'), mode: 'off' }] }],
+      ['mode to Ask each time', { ...prev, tools: [{ ...tool(1, 'read'), mode: 'ask' }] }],
       ['confirmedHash', { ...prev, tools: [{ ...tool(1, 'read'), confirmedHash: 'f'.repeat(64) }] }],
       ['a confirm dropped', { ...prev, tools: [] }],
     ]
@@ -176,5 +207,36 @@ describe('#734 item 2: a write is checked against what it replaces, not only its
     const prev = { ...r(), lastError: { code: 'rate_limited' as const, atMs: START_MS } }
     expect(withCredential(prev, 'key', ENVELOPE, 'needs_review').lastError).toBeNull()
     expect(withoutCredential(prev).lastError).toBeNull()
+  })
+})
+
+describe('version 4: Ask each time is a confirmed write mode, and a version 3 record still reads', () => {
+  it('a tool on Ask each time counts toward the 100 confirmed, like On', () => {
+    const r = fresh()
+    const list = { fetchedAtMs: START_MS, ttlMs: 60_000, complete: true }
+    const tools = Array.from({ length: 101 }, (_, i) => tool(i, i % 2 === 0 ? 'ask' : 'write'))
+    expect(confirmedCount(tools)).toBe(101)
+    expect(withSnapshot(r, tools, list)).toEqual({ ok: false, reason: 'confirmed_cap' })
+    expect(withSnapshot(r, tools.slice(0, 100), list).ok).toBe(true)
+  })
+
+  it('a version 3 record reads as version 4 with its writes on Ask each time (never On), a tombstone unchanged, and a transition from it checks', () => {
+    const v4 = { ...fresh(), tools: [tool(1, 'ask'), tool(2, 'read')] }
+    // Stored before version 4, when every confirmed write asked on each call.
+    const v3 = { ...v4, v: 3 as const, tools: [tool(1, 'write'), tool(2, 'read')] }
+    expect(isStoredConnection(v3)).toBe(true)
+    expect(upgraded(v3)).toEqual(v4)
+    expect(checkTransition(v3, v4)).toEqual({ ok: true })
+    // Turning it On is an Admin's confirm, with its policy revision; in place it is refused.
+    expect(checkTransition(v3, { ...v4, tools: [tool(1, 'write'), tool(2, 'read')] })).toEqual({ ok: false, reason: 'policy changed in place' })
+    const tomb = tombstoneOf(v4, 'removed', START_MS, false)
+    expect(upgraded({ ...tomb, v: 3 as const })).toEqual(tomb)
+    // Anything else is not a stored connection: no silent read of a version this hub doesn't know.
+    for (const v of [2, 5]) expect(isStoredConnection({ ...v4, v }), String(v)).toBe(false)
+  })
+
+  it('a record written now is version 4, so a hub that knows only version 3 refuses it rather than misreading Ask', () => {
+    expect(fresh().v).toBe(4)
+    expect(tombstoneOf(fresh(), 'removed', START_MS, false).v).toBe(4)
   })
 })

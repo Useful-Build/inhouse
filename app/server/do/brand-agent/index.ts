@@ -100,7 +100,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         wakeBy: atMs => sweepBy(sql, sched, Math.min(atMs, now() + SWEEP_EVERY_MS)),
       })
       this.core = new AgentCore({
-        sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web) => turnSystemPrompt(turnPromptDeps(env), turnId, web), db: env.DB,
+        sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web, run) => turnSystemPrompt(turnPromptDeps(env, run ?? null), turnId, web), db: env.DB,
         modelUsable: modelUsable(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
         turnFacts: turnFactsOf(env.DB),
         onEvent: e => this.hub.onEvent(e),
@@ -278,9 +278,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   }
 
   /** The hub's confirmed write tools now (write-tools.ts). */
-  async writeTools(): Promise<ConnectionWriteTools[]> {
+  async writeTools(actingMemberId: string | null): Promise<ConnectionWriteTools[]> {
     return hubWriteTools({
-      connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listWriteTools'>, db: this.env.DB,
+      connect: this.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listWriteTools'>, db: this.env.DB, actingMemberId,
       requestId: `actions-write-tools-${crypto.randomUUID()}`, log: entry => console.log(entry),
     })
   }

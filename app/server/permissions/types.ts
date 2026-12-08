@@ -53,6 +53,12 @@ export interface Resolved {
   memberMay: boolean
   payloadHash: string
   policyRev: number
+  /**
+   * A connected tool's write only (`mcp.tool.call`): the tool's mode as the hub answered it now. `write` is On (the
+   * switch is the approval: `decideCore` runs it with authority `switch`); `ask` is Ask each time (an exact card every
+   * call). Absent for every other operation. Never in `payloadHash`: the mode is checked again at the send.
+   */
+  toolMode?: 'write' | 'ask'
 }
 
 export type RefuseReason =
@@ -72,6 +78,11 @@ export type RefuseReason =
 
 export type Verdict =
   | { verdict: 'run'; grantId: string }
+  /**
+   * A connected tool's write on a tool switched On, by a person who may use its changes: the switch is the approval, so
+   * the row goes in approved (`approved_by = 'switch'`, no grant) and sends after the hold unless Undone.
+   */
+  | { verdict: 'run'; authority: 'switch' }
   | { verdict: 'ask'; nudge: boolean }
   /**
    * `approver`: `asker` is M2's card, answered by the person who asked; `admins` is a card any active
@@ -106,12 +117,14 @@ export interface ConnectedAccountFacts {
 export interface ListedChannel { id: string; name: string }
 
 /**
- * One confirmed `write` tool of a connection, as the hub's `listWriteTools` answered it now. A write
+ * One confirmed write tool of a connection (On or Ask each time), as the hub's `listWriteTools` answered it now. A write
  * pins all three of `defHash`, the connection's `generation` and its `policyRev` from here, never from the request.
  */
 export interface ConnectionWriteToolFacts {
   /** The server's tool name (what the wire carries). */
   name: string
+  /** On (`write`: runs without a card) or Ask each time (`ask`: an exact card every call), as the hub has it now. */
+  mode: 'write' | 'ask'
   /** Ours, the name the agent calls (`<slug>_<tool>`, N45). */
   hubName: string
   defHash: string
@@ -195,10 +208,10 @@ export interface DecideFacts {
   /** This member's "Allow once" answers for the same operation and scope in the last 30 days. */
   allowOnceCount: number
   /**
-   * The tool connected by address whose writes members may approve (`t:mcp_member_approve`, read now by
-   * permissions/members-approve.ts), or null. Absent: none.
+   * The tools connected by address whose writes members may use ("Members can use changes", `t:mcp_member_approve`, read
+   * now by permissions/members-approve.ts), or null. Absent: none.
    */
-  membersApprove?: string | null
+  membersApprove?: readonly string[] | null
 }
 
 /** Async: `payloadHash` uses WebCrypto's digest (changed by M2-A; no call site existed). */

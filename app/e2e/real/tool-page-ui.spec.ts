@@ -124,17 +124,17 @@ async function readAs(page: Page, state: string) {
 }
 const hex = (n: number) => n.toString(16).padStart(64, '0')
 const tool = (name: string, o: Record<string, unknown> = {}) => ({
-  name, hubName: `e2e_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hex(name.length), mode: 'read', confirmedHash: hex(name.length), hidden: null, readOnlyHint: true, ...o,
+  name, hubName: `e2e_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hex(name.length), mode: 'read', confirmedHash: hex(name.length), hidden: null, readOnlyHint: true, class: 'read', start: 'read', ...o,
 })
 /** The stored tool list (route 168), set at the browser: a connection that lost its login can't be listed on the test build. */
 async function toolsAre(page: Page, tools: Record<string, unknown>[]) {
   const now = Date.now()
   await page.route(/\/api\/tools\/connections\/mcp%3A[a-z0-9]+\/tools$/, async route => {
     if (route.request().method() !== 'GET') { await route.fallback(); return }
-    await route.fulfill({ json: { generation: 1, rev: 1, list: { fetchedAt: { iso: new Date(now).toISOString(), ms: now }, ttlMs: 60_000, complete: true }, tools } })
+    await route.fulfill({ json: { generation: 1, rev: 1, list: { fetchedAt: { iso: new Date(now).toISOString(), ms: now }, ttlMs: 60_000, complete: true }, manifest: false, tools } })
   })
 }
-const TICKETS = [tool('list_tickets', { title: 'Read tickets' }), tool('send_reply', { mode: 'write', readOnlyHint: false, title: 'Reply to a ticket' })]
+const TICKETS = [tool('list_tickets', { title: 'Read tickets' }), tool('send_reply', { mode: 'write', readOnlyHint: false, class: 'write', start: 'off', title: 'Reply to a ticket' })]
 const status = (page: Page) => page.locator('[data-tool-status]')
 
 test.describe('a tool that lost its login, its key or a tool', () => {
@@ -224,7 +224,9 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(rows).toHaveCount(3)
     await expect(page.locator('[data-ability="close_ticket"]')).toContainText('Hidden')
     await expect(page.locator('[data-ability="list_tickets"]')).toContainText('On')
-    await expect(page.locator('[data-ability="send_reply"]')).toContainText('Asks first')
+    // TICKETS stores send_reply as `write` (On: it runs on the switch), so the switch shows On, never Ask each time.
+    await expect(page.locator('[data-ability="send_reply"]')).toHaveAttribute('data-switch', 'write')
+    await expect(page.locator('[data-ability="send_reply"]').getByRole('radio', { name: 'On' })).toBeChecked()
     await checkBothThemes(page, 'tool-page-tools-changed-admin')
     await notice.getByRole('button', { name: 'Review the change' }).click()
     await expect(main(page).getByRole('heading', { level: 1, name: `Connect ${name}` })).toBeVisible()

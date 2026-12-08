@@ -4,8 +4,8 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { z } from 'zod'
 import type { AccountStatus, AccountSummary, CallerScope, CallToolOptions, CardFacts, CardFactsRequest, HubError, HubErrorCode, HubResult, Instant, SignInState, ToolInfo, WriteOperationKey, WriteRequest, WriteResult } from './contract'
 import type {
-  CallToolValue, ConfirmToolsRequest, ConnectGateway, ConnectReturn, ConnectionActor, ConnectionBindingInput, ConnectionCredential, ConnectionDestinations, ConnectionKeyPlace,
-  ConnectionListFreshness, ConnectionState, ConnectionSummary, ConnectionTool, ConnectionTools, ConnectionView, DetectResult, PrepareConnectionRequest,
+  ApplyDefaultsRequest, CallToolValue, ConfirmToolsRequest, ConnectGateway, ConnectReturn, ConnectionActor, ConnectionBindingInput, ConnectionCredential, ConnectionDestinations, ConnectionKeyPlace,
+  ConnectionListFreshness, ConnectionState, ConnectionSummary, ConnectionTool, ConnectionTools, ConnectionView, DefaultsApplied, DetectResult, PrepareConnectionRequest,
   ScriptProposal, ToolTrust, UpdateConnectionRequest, WriteToolInfo,
 } from './contract'
 import { CONNECTION_CAPS, SCRIPT_PROPOSALS_MAX, THROTTLE_WAIT_MS, WRITE_OPERATIONS } from './contract'
@@ -27,7 +27,9 @@ import {
   CardFactsRequestSchema,
   CardFactsSchema,
   CallToolValueSchema,
+  ApplyDefaultsRequestSchema,
   ConfirmToolsRequestSchema,
+  DefaultsAppliedSchema,
   ConnectionActorSchema,
   ConnectReturnSchema,
   ConnectionBindingInputSchema,
@@ -95,6 +97,8 @@ describe('schemas.ts mirrors contract.ts', () => {
     expectTypeOf<z.infer<typeof PrepareConnectionRequestSchema>>().toEqualTypeOf<PrepareConnectionRequest>()
     expectTypeOf<z.infer<typeof UpdateConnectionRequestSchema>>().toEqualTypeOf<UpdateConnectionRequest>()
     expectTypeOf<z.infer<typeof ConfirmToolsRequestSchema>>().toEqualTypeOf<ConfirmToolsRequest>()
+    expectTypeOf<z.infer<typeof ApplyDefaultsRequestSchema>>().toEqualTypeOf<ApplyDefaultsRequest>()
+    expectTypeOf<z.infer<typeof DefaultsAppliedSchema>>().toEqualTypeOf<DefaultsApplied>()
     // Each new ConnectGateway method's request is the schema the entrypoint will parse it with.
     expectTypeOf<z.infer<typeof DetectRequestSchema>>().toEqualTypeOf<Req<'detectConnection'>>()
     expectTypeOf<z.infer<typeof PrepareConnectionRequestSchema>>().toEqualTypeOf<Req<'prepareConnection'>>()
@@ -106,6 +110,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     expectTypeOf<z.infer<typeof ConnectionRefRequestSchema>>().toEqualTypeOf<Req<'checkConnection'>>()
     expectTypeOf<z.infer<typeof ConnectionRefRequestSchema>>().toEqualTypeOf<Req<'listConnectionTools'>>()
     expectTypeOf<z.infer<typeof ConfirmToolsRequestSchema>>().toEqualTypeOf<Req<'confirmConnectionTools'>>()
+    expectTypeOf<z.infer<typeof ApplyDefaultsRequestSchema>>().toEqualTypeOf<Req<'applyConnectionDefaults'>>()
     expectTypeOf<z.infer<typeof ConnectionRefRequestSchema>>().toEqualTypeOf<Req<'removeConnection'>>()
     expectTypeOf<z.infer<typeof ConnectReturnSchema>>().toEqualTypeOf<ConnectReturn>()
     expectTypeOf<Partial<ConnectReturn>>().toEqualTypeOf<Partial<Pick<Req<'completeConnect'>, 'iss'>>>()
@@ -144,7 +149,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(WriteOperationKeySchema.options).toEqual([...WRITE_OPERATIONS])
     const req = { actionId: 'a_1', attempt: 1, requestId: 'q', accountId: 'shopify:store', expect: { connectedAtMs: 5 }, operation: 'shopify.order.tag_add', args: { orderId: '1', tags: ['x'] } }
     expect(WriteRequestSchema.safeParse(req).success).toBe(true)
-    expect(WriteRequestSchema.safeParse({ ...req, operation: 'slack.channel.post', accountId: 'slack:workspace' }).success).toBe(true)
+    expect(WriteRequestSchema.safeParse({ ...req, operation: 'slack.channel.post', accountId: 'mcp:teamslack' }).success).toBe(true)
     expect(WriteRequestSchema.safeParse({ ...req, operation: 'shopify.order.cancel' }).success).toBe(false)
     expect(WriteRequestSchema.safeParse({ ...req, scope: { shop: 'x' } }).success).toBe(false)
     expect(WriteRequestSchema.safeParse({ ...req, expect: {} }).success).toBe(false)
@@ -159,6 +164,10 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(WriteResultSchema.safeParse({ ok: false, error }).success).toBe(false)
     expect(WriteResultSchema.safeParse({ ok: false, error, sent: 'yes' }).success).toBe(false)
     expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x', body: {} } }).success).toBe(false)
+    // The server's text rides beside the ref, at most 16 KiB of UTF-8 (so a multibyte answer is counted in bytes).
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(16 * 1024) } }).success).toBe(true)
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(16 * 1024 + 1) } }).success).toBe(false)
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'é'.repeat(8 * 1024 + 1) } }).success).toBe(false)
   })
 
   // Ways it can go wrong, written first: an item past the batch's end, an item 0, a batch longer
@@ -205,7 +214,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     const many = Array.from({ length: SCRIPT_PROPOSALS_MAX.proposals + 1 }, () => ({ tool: 'shopify_order_tag_add', args: {} }))
     expect(CallToolValueSchema.safeParse({ data: null, proposals: many }).success).toBe(false)
     expect(CallToolValueSchema.safeParse({ data: null, proposals: [{ tool: 'x', args: {}, key: 'k' }] }).success).toBe(false)
-    expect(AccountStatusSchema.shape.kind.options).toEqual(['client_credentials', 'oauth_mcp', 'mcp_runtime'])
+    expect(AccountStatusSchema.shape.kind.options).toEqual(['client_credentials', 'mcp_runtime'])
     const tool = { name: 'orders_search', connector: 'shopify', description: 'Orders', inputSchema: {} }
     expect(ToolInfoSchema.safeParse(tool).success).toBe(true)
     expect(ToolInfoSchema.safeParse({ ...tool, source: 'mcp:helpdesk', trust: 'untrusted' }).success).toBe(true)
@@ -213,10 +222,10 @@ describe('schemas.ts mirrors contract.ts', () => {
   })
 
   // The pins are refused on every operation that doesn't read them, so a request that carries them is refused, never sent with them unread.
-  it('an MCP write pins generation, defHash and policyRev together, and only where an operation reads them', () => {
+  it('an MCP write pins generation, defHash, policyRev and authority together, and only where an operation reads them', () => {
     const req = { actionId: 'ac_1', attempt: 1, requestId: 'ac_1:1', accountId: 'shopify:store', expect: { connectedAtMs: 5 }, operation: 'shopify.order.tag_add', args: {} }
-    const pins = { generation: 3, defHash: 'a'.repeat(64), policyRev: 7 }
-    // `mcp.tool.call` reads them, and only it: with all three it parses, without them it doesn't; every
+    const pins = { generation: 3, defHash: 'a'.repeat(64), policyRev: 7, authority: 'switch' }
+    // `mcp.tool.call` reads them, and only it: with all four it parses, without them it doesn't; every
     // other operation refuses them.
     expect(PINNED_OPERATIONS).toEqual(['mcp.tool.call'])
     expect(WriteRequestSchema.safeParse(req).success).toBe(true)
@@ -230,7 +239,7 @@ describe('schemas.ts mirrors contract.ts', () => {
       expect(WriteRequestSchema.safeParse({ ...req, expect: { connectedAtMs: 5, ...rest } }).success, k).toBe(false)
       expect(WriteRequestSchema.safeParse({ ...req, expect: { connectedAtMs: 5, [k]: pins[k] } }).success, k).toBe(false)
     }
-    for (const bad of [{ defHash: 'A'.repeat(64) }, { defHash: 'a'.repeat(63) }, { generation: 0 }, { policyRev: 1.5 }])
+    for (const bad of [{ defHash: 'A'.repeat(64) }, { defHash: 'a'.repeat(63) }, { generation: 0 }, { policyRev: 1.5 }, { authority: 'grant' }])
       expect(WriteRequestSchema.safeParse({ ...req, expect: { connectedAtMs: 5, ...pins, ...bad } }).success, JSON.stringify(bad)).toBe(false)
   })
 
@@ -276,9 +285,13 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(SetTrustedRequestSchema.safeParse({ actor, accountId: 'mcp:helpdesk', trusted: true, ifRev: 2 }).success).toBe(true)
     const view = {
       accountId: 'mcp:helpdesk', slug: 'helpdesk', generation: 1, policyRev: 1, transport: 'https', path: 'signin', connector: null, destinations, era: 'modern',
-      settings: {}, trusted: false, paused: false, state: 'waiting_signin', list: null,
+      settings: {}, trusted: false, paused: false, state: 'waiting_signin', list: null, owner: null,
     }
     expect(ConnectionViewSchema.safeParse(view).success).toBe(true)
+    // The owner is always said: a member id, or null for everyone's; never left out.
+    expect(ConnectionViewSchema.safeParse({ ...view, owner: 'm_owner' }).success).toBe(true)
+    const { owner: _owner, ...noOwner } = view
+    expect(ConnectionViewSchema.safeParse(noOwner).success).toBe(false)
     expect(ConnectionViewSchema.safeParse({ ...view, key: 'sk_live_abc' }).success).toBe(false)
     expect(ConnectionSummarySchema.safeParse({ ...view, tools: [{ name: 'search', hubName: 'helpdesk_search', defHash: hash, mode: 'new', hidden: null }] }).success).toBe(true)
     expect(DetectResultSchema.safeParse({ outcome: 'blocked', reason: 'redirected', era: null, destinations, connector: null }).success).toBe(true)
@@ -287,7 +300,10 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations, connector: 'fixture-rest' }).success).toBe(true)
     expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations }).success).toBe(false)
     expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations, connector: 'Fixture Rest' }).success).toBe(false)
-    expect(WriteToolInfoSchema.safeParse({ accountId: 'mcp:helpdesk', name: 'reply', hubName: 'helpdesk_reply', description: 'Replies', inputSchema: {}, defHash: hash, generation: 1, policyRev: 2, trusted: false }).success).toBe(true)
+    expect(WriteToolInfoSchema.safeParse({ accountId: 'mcp:helpdesk', name: 'reply', hubName: 'helpdesk_reply', description: 'Replies', inputSchema: {}, defHash: hash, generation: 1, policyRev: 2, trusted: false, mode: 'ask' }).success).toBe(true)
+    // The mode is On or Ask each time, never absent and never a read or off mode.
+    expect(WriteToolInfoSchema.safeParse({ accountId: 'mcp:helpdesk', name: 'reply', hubName: 'helpdesk_reply', description: 'Replies', inputSchema: {}, defHash: hash, generation: 1, policyRev: 2, trusted: false }).success).toBe(false)
+    expect(WriteToolInfoSchema.safeParse({ accountId: 'mcp:helpdesk', name: 'reply', hubName: 'helpdesk_reply', description: 'Replies', inputSchema: {}, defHash: hash, generation: 1, policyRev: 2, trusted: false, mode: 'read' }).success).toBe(false)
     expect(ReturnIssSchema.safeParse(['https://login.example.com', 'https://login.example.com']).success).toBe(true)
     expect(ReturnIssSchema.safeParse(null).success).toBe(true)
     expect(ReturnIssSchema.safeParse([]).success).toBe(false)

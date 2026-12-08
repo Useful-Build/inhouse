@@ -395,7 +395,7 @@ export function taintStore(
 
   return {
     async capture(body: string, source: TaintSource): Promise<number> {
-      const accountId = source.route === 'hub' ? source.accountId : undefined
+      const accountId = source.route === 'hub' || source.route === 'mcp' ? source.accountId : undefined
       if (accountId !== undefined && !CONNECTION_ACCOUNT_ID.test(accountId)) {
         throw new Error('invalid connection accountId')
       }

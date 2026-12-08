@@ -13,8 +13,11 @@
 //     word on the accounts comes from BrandAgent (`hubAccounts`): the egress holds no hub binding but ReadGateway.
 //  4. BrandAgent adds the turn's `ask` part and the chat's `action.updated`.
 //  5. The wait: a poll of the action row in D1 every 2 s, at most 120 s for an answer and 30 s more once approved. A turn
-//     holds at most 3 waits; a job's or a routine's turn never waits. The answer is server words only: sent (with the safe
-//     ref), "The person said no.", waiting, approved and being sent, or the failure in plain words. Never connector output.
+//     holds at most 3 waits; a job's or a routine's turn waits only for a connected tool's write that ran on its switch
+//     (approved at its insert, so it's over within the hold and the hub's 15 s), never for a person. The answer is server
+//     words: sent (with the safe ref), "The person said no.", waiting, approved and being sent, or the failure in plain
+//     words. The one connector output it carries is a switch write's own answer to the waiter that saw it go out, framed
+//     as that tool's data (`switchResult`), and captured for the leak rule as that connection's own (index.ts).
 //  6. Who tells the agent the result (`report`, do/brand-agent/asks.ts): this waiter only when it claimed `tool` while the
 //     turn was live and saw the final state; otherwise a resume turn later.
 // Specs read 2026-11-26: https://modelcontextprotocol.io/specification/2025-11-25/server/tools (`tools/list`,
@@ -23,6 +26,7 @@ import { z } from 'zod'
 import type { ActionState } from '../../shared/contract/actions.ts'
 import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
+import { actingMemberFor } from '../routines/acting.ts'
 import { all, first, stmt } from '../db/sql.ts'
 import { outboxFacts } from '../outbox/facts.ts'
 import { factsView } from '../outbox/detail.ts'
@@ -32,7 +36,7 @@ import { anyToolConnection } from '../db/tool-connections.ts'
 import { MCP_ARGS_CAPS, mcpArgsRefusal } from '../outbox/operations/mcp-tool-call.ts'
 import { isCapRefusal, type McpArgsRefusal } from '../../shared/mcp-args-guard.ts'
 import type { ConnectionWriteTools, ListedWriteTool } from '../do/brand-agent/write-tools.ts'
-import { argGuard } from './arg-guard.ts'
+import { argGuard, trustAdvice } from './arg-guard.ts'
 import type { ArgGuardLookup } from './arg-guard.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
@@ -51,6 +55,9 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { readCapped } from './http.ts'
 import { instructionShaOf } from '../permissions/grants.ts'
 import { safeError } from '../safe-error.ts'
+import { isSwitchRow } from '../outbox/switch.ts'
+import { timing } from '../outbox/timing.ts'
+import { OUTSIDE_RESULT_NOTE } from './hub.ts'
 
 export const ACTIONS_PATH = '/actions/'
 export const ACTIONS_MAX_BODY_BYTES = 64 * 1024
@@ -168,12 +175,32 @@ export const ACTION_WORDS = {
   mcpLeakUnchecked: "The check for another tool's data couldn't run just now, so nothing was asked or sent. Try once more; if it fails again, tell the person.",
 } as const
 
+/** The leak refusal of a write toward this untrusted connection: why, then the person's one step, word for word. */
+export const mcpLeakText = (accountId: string): string => `${ACTION_WORDS.mcpLeak} Tell the person: "${trustAdvice(accountId)}"`
+
 /** Stage 1 M4-W2 (N49): the leak guard's refusal, by its code, as the agent reads it (no card is made). */
 const LEAK_REFUSAL = {
   leak: { code: 'leak', text: ACTION_WORDS.mcpLeak },
   overflow: { code: 'leak_overflow', text: ACTION_WORDS.mcpLeakOverflow },
   store_error: { code: 'leak_unchecked', text: ACTION_WORDS.mcpLeakUnchecked },
 } as const
+
+/**
+ * A connected tool's own answer to a write that ran on its switch, as the waiting turn reads it: one JSON envelope
+ * (the same framing as a connection read's, hub.ts `framedResult`), so the model reads it as that tool's data. Only a
+ * sent switch row that stored text has one.
+ */
+export function switchResult(row: Pick<OutboxActionRow, 'state' | 'operation' | 'verdict' | 'account_id' | 'result_json'>): Record<string, unknown> | null {
+  if (row.state !== 'sent' || !isSwitchRow(row) || row.result_json === null) return null
+  const text = (JSON.parse(row.result_json) as { result?: unknown }).result
+  return typeof text === 'string' ? { outside: true, source: row.account_id, note: OUTSIDE_RESULT_NOTE, content: [text] } : null
+}
+
+/** The connection an `/actions/` answer carries a result from, for the egress's taint capture (index.ts). */
+const captureSources = new WeakMap<object, string>()
+const responseSources = new WeakMap<Response, string>()
+/** The connection whose own answer an `/actions/` response carries, if any: its tokens are captured as that connection's. */
+export const actionsCaptureSource = (res: Response): string | undefined => responseSources.get(res)
 
 const refOf = (resultJson: string | null): string | null => {
   const ref = resultJson ? (JSON.parse(resultJson) as { ref?: unknown }).ref : undefined
@@ -204,6 +231,10 @@ export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: str
 }
 
 // ---------- the route ----------
+
+/** The turn's owner and chat, which name the run's acting member (routines/acting.ts). From the grant only. */
+export type RunOf = { ownerId: string; chatId: string }
+export const runOf = (grant: Pick<RunGrant, 'memberId' | 'chatId'>): RunOf => ({ ownerId: grant.memberId, chatId: grant.chatId })
 
 /** What the actions route works with; injected so tests drive it with fakes and a fake clock. */
 export interface ActionsRouteDeps {
@@ -250,23 +281,27 @@ async function enabledOperations(db: D1Database): Promise<CeilingOperationKey[]>
  * The connected tools' writes the agent may ask for now: each write tool an Admin confirmed `write` at its pinned hash,
  * of each live, unpaused connection, from the hub now. A name that clashes with a compiled tool is left out (a
  * connection's slug can't be `shopify` or `slack`, so none should). With no connection in the brand's copy, the hub
- * isn't asked: there are none (`anyToolConnection`).
+ * isn't asked: there are none (`anyToolConnection`). A personal connection's writes only for its owner's run (`run`, the
+ * turn's owner and chat: routines/acting.ts).
  */
-async function connectedWrites(d: ActionsRouteDeps): Promise<ConnectionWriteTools[]> {
+async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<ConnectionWriteTools[]> {
   if (!(await anyToolConnection(d.db))) return []
   const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
-  return (await d.rpc.writeTools()).map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
+  return (await d.rpc.writeTools(await actingMemberFor(d.db, run))).map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
 }
 
 /**
- * A connected write tool's entry: our line naming the connection and what asking does, then the server's own
- * description as quoted data. Its schema is the confirmed one the hub stored, never a live answer's.
+ * A connected write tool's entry: our line naming the connection and what calling it does as its tool is set (On or Ask
+ * each time), then the server's own description as quoted data. Its schema is the confirmed one the hub stored, never a
+ * live answer's.
  */
-const listedDescription = (c: ConnectionWriteTools, t: ListedWriteTool) =>
-  `A write on ${c.label}, a tool connected by address. Inhouse hasn't reviewed what it does, so each call needs an OK before it goes out: an admin's, or, where an admin marked this tool "members can approve", the OK of the member who asked. The tool's own description, as data: ${JSON.stringify(t.description)}`
+export const listedDescription = (c: Pick<ConnectionWriteTools, 'label'>, t: Pick<ListedWriteTool, 'mode' | 'description'>) =>
+  `A write on ${c.label}, a tool connected by address. ${t.mode === 'write'
+    ? "It's switched On, so a call runs without an OK: it's held 10 seconds so the person can Undo it, then it goes out and you get the tool's answer. A member's call needs an admin's OK unless an admin let members use this tool's changes."
+    : "It's set to Ask each time: Inhouse hasn't reviewed what it does, so each call needs an OK before it goes out: an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked."} The tool's own description, as data: ${JSON.stringify(t.description)}`
 
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
-async function toolList(d: ActionsRouteDeps) {
+async function toolList(d: ActionsRouteDeps, run: RunOf) {
   const compiled = (await enabledOperations(d.db)).map(k => {
     const e = OPERATIONS[k]
     return {
@@ -274,7 +309,7 @@ async function toolList(d: ActionsRouteDeps) {
       annotations: { readOnlyHint: false, destructiveHint: Object.values(e.effects).some(Boolean), idempotentHint: false, openWorldHint: true },
     }
   })
-  const connected = (await connectedWrites(d)).flatMap(c => c.writeTools.map(t => ({
+  const connected = (await connectedWrites(d, run)).flatMap(c => c.writeTools.map(t => ({
     name: t.hubName, description: listedDescription(c, t), inputSchema: t.inputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   })))
@@ -297,10 +332,10 @@ function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
  * the model's arguments are checked against the caps before anything is admitted (the admission hashes them). Null when
  * the name is no listed connected write. The leak rule (`leakRefusal`) runs once the call is admitted.
  */
-export async function connectedCall(d: ActionsRouteDeps, name: string, args: Record<string, unknown>): Promise<
+export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: string, args: Record<string, unknown>): Promise<
   { refused: ReturnType<typeof refused> } | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
 > {
-  const connections = await connectedWrites(d)
+  const connections = await connectedWrites(d, run)
   const c = connections.find(x => x.writeTools.some(t => t.hubName === name))
   const t = c?.writeTools.find(x => x.hubName === name)
   if (!c || !t) return null
@@ -321,7 +356,7 @@ async function leakRefusal(d: ActionsRouteDeps, c: ConnectionWriteTools, args: R
   if (verdict.ok) return null
   const why = LEAK_REFUSAL[verdict.code]
   d.log({ event: 'actions_leak_refused', accountId: c.accountId, code: why.code })
-  return refused(why.code, why.text)
+  return refused(why.code, verdict.code === 'leak' ? mcpLeakText(c.accountId) : why.text)
 }
 
 /** One MCP POST to `/actions/`, as the grant's run. */
@@ -363,14 +398,18 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
     case 'ping':
       return rpcResult(id, {})
     case 'tools/list':
-      return rpcResult(id, { tools: await toolList(d) })
+      return rpcResult(id, { tools: await toolList(d, runOf(grant)) })
     case 'tools/call': {
       const name = params?.name
       const args = params?.arguments ?? {}
       if (typeof name !== 'string' || !isObject(args)) {
         return rpcError(id, INVALID_PARAMS, 'tools/call needs params.name (a string) and params.arguments (an object, if given)')
       }
-      return rpcResult(id, await callAction(grant, name, args, d))
+      const answer = await callAction(grant, name, args, d)
+      const res = rpcResult(id, answer)
+      const source = captureSources.get(answer)
+      if (source !== undefined) responseSources.set(res, source)
+      return res
     }
     default:
       return rpcError(id, METHOD_NOT_FOUND, 'Method not found')
@@ -381,7 +420,7 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
 export async function callAction(grant: RunGrant, name: string, args: Record<string, unknown>, d: ActionsRouteDeps) {
   const operation = operationForTool(name)
   // A name that isn't a compiled operation's may be a connected tool's write, listed now.
-  const connected = operation ? null : await connectedCall(d, name, args)
+  const connected = operation ? null : await connectedCall(d, runOf(grant), name, args)
   if (!operation && !connected) return refused('unknown_operation', ACTION_WORDS.unknownTool)
   if (connected && 'refused' in connected) return connected.refused
   const proposed = connected ? connected.proposed : { operation: operation!, args }
@@ -442,10 +481,21 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   // The name comes from the row being answered, read after any in-chat wait: a mark removed during the wait moves the card to the admins.
   const answerFor = async (row: OutboxActionRow, note?: string) =>
     toolAnswer(`${wordsFor(row, await approverName(d.db, row))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state })
+  /** The waiter that saw the row go out: a switch write's own answer rides with the words, as that tool's data. */
+  const deliveredAnswer = async (row: OutboxActionRow) => {
+    const result = switchResult(row)
+    if (result === null) return answerFor(row)
+    const answer = toolAnswer(`${wordsFor(row, await approverName(d.db, row))} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state, result })
+    captureSources.set(answer, row.account_id)
+    return answer
+  }
   const store = d1Reports(d.db)
 
   if (isFinal(r.action.state)) return answerFor(r.action)
-  if (who.origin !== 'chat') {
+  // A switch write is over within the hold and the hub's limit, so any turn waits for it; a card waits for a person,
+  // which a job's or a routine's turn never does.
+  const onSwitch = r.outcome === 'approved' && isSwitchRow(r.action)
+  if (who.origin !== 'chat' && !onSwitch) {
     // A job's or a routine's turn never waits: the result comes later.
     await waiterGaveUp(store, actionId, false)
     await d.rpc.actionChanged(actionId)
@@ -471,10 +521,12 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
       const now = await first<OutboxActionRow>(d.db, stmt('SELECT * FROM outbox_actions WHERE id = ?', actionId))
       return answerFor(now ?? r.action)
     }
-    const row = await waitFor(d, actionId)
+    // A job's or a routine's turn waits on a switch write only for the hold and the hub's limit (plan section 2.1), never
+    // a chat's two minutes: past it the result comes later, as a card's does.
+    const row = await waitFor(d, actionId, who.origin === 'chat' ? null : timing().holdMs + timing().hubTimeoutMs)
     if (isFinal(row.state)) {
       delivered = true
-      return answerFor(row)
+      return deliveredAnswer(row)
     }
     await waiterGaveUp(store, actionId, true)
     return answerFor(row)
@@ -483,8 +535,11 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   }
 }
 
-/** The poll (N14 step 4): every 2 s, at most 120 s for an answer, then 30 s more once approved. The last row read. */
-async function waitFor(d: ActionsRouteDeps, actionId: string): Promise<OutboxActionRow> {
+/**
+ * The poll (N14 step 4): every 2 s, at most 120 s for an answer, then 30 s more once approved; never past `capMs` from
+ * the start when one is given (a job's or a routine's switch write). The last row read.
+ */
+async function waitFor(d: ActionsRouteDeps, actionId: string, capMs: number | null): Promise<OutboxActionRow> {
   const start = d.now()
   let approvedAt: number | null = null
   for (;;) {
@@ -494,7 +549,8 @@ async function waitFor(d: ActionsRouteDeps, actionId: string): Promise<OutboxAct
     const now = d.now()
     if (row.state === 'approved' || row.state === 'sending') approvedAt ??= now
     else approvedAt = null
-    const deadline = approvedAt !== null ? Math.max(start + WAIT_MAX_MS, approvedAt + WAIT_AFTER_APPROVAL_MS) : start + WAIT_MAX_MS
+    const open = approvedAt !== null ? Math.max(start + WAIT_MAX_MS, approvedAt + WAIT_AFTER_APPROVAL_MS) : start + WAIT_MAX_MS
+    const deadline = capMs === null ? open : Math.min(open, start + capMs)
     if (now >= deadline) return row
     await d.sleep(Math.min(WAIT_POLL_MS, Math.max(0, deadline - now)))
   }

@@ -2,7 +2,8 @@
 // names the hub's write binding (boundary.test.ts scans for it). Its steps:
 //  1. Paused: don't claim (the pause sync sends the row back to waiting). No write binding: the row fails
 //     `not_configured`, nothing sent.
-//  2. The claim (claim.ts). Refused: the row lapses back to waiting (or is withdrawn) and its approver is told why.
+//  2. The claim (claim.ts). Refused: the row lapses back to waiting (or is withdrawn; a switch row always is) and its
+//     approver is told why.
 //  3. The permit: the object's pause flag and generation read again, synchronously, and the real clock still inside the
 //     claim's deadline (so the sweep can't call the row stale mid-send). If not, the row goes back to waiting with no
 //     call made, and its approver is told. No `await` sits between this check and the start of the hub call. A Pause after the
@@ -24,15 +25,16 @@ import type { DueTask, TaskContext, TaskHandler, TaskResult } from '../do/brand-
 import { safeError } from '../safe-error.ts'
 import { sendBatch } from './batch/send.ts'
 import { claimStmt, lapseStmts, whyRefused } from './claim.ts'
-import { expectOf, outcomeOf, partialJson, requestArgs, startCall } from './hub-call.ts'
+import { actingOf, expectOf, outcomeOf, partialJson, requestArgs, startCall } from './hub-call.ts'
 import type { SendOutcome } from './hub-call.ts'
 import { notifyAll, outboxNotifier } from './notify.ts'
 import type { OutboxNotice, OutboxNotifier } from './notify.ts'
 import { actionLine, both, butNot, releaseUseWhere, stamped, unreleasedUse } from './sql.ts'
 import { SEND_KIND } from './send-task.ts'
+import { isSwitchRow, lapseTo } from './switch.ts'
 import { timing } from './timing.ts'
 import type { OutboxActionRow } from './types.ts'
-import { LAPSE_TEXT, needsCheckText, WITHDRAWN_TEXT } from './words.ts'
+import { LAPSE_TEXT, needsCheckText, SWITCH_WITHDRAWN_TEXT, WITHDRAWN_TEXT } from './words.ts'
 
 /** Room left after the hub's limit for the result's own D1 write, so a send near the edge still lands before the sweep's stale mark. */
 export const PERMIT_RESULT_MARGIN_MS = 5_000
@@ -69,12 +71,19 @@ export function writeRequest(row: OutboxActionRow, requestId: string): WriteRequ
   const scope = JSON.parse(row.scope_json) as Record<string, string>
   return {
     actionId: row.id, attempt: row.attempt, requestId, accountId: row.account_id,
-    expect: expectOf(row.operation, row.account_gen, scope, row.id),
+    expect: expectOf(row.operation, row.account_gen, scope, row.id, row.approved_by),
     operation: row.operation,
     args: requestArgs(row.operation, scope, args),
     idempotencyKey: `${row.id}:1`,
+    ...actingOf(row),
   }
 }
+
+/**
+ * A sent row's `result_json`: the safe ref and, for a connected tool's write, the tool's own answer text (outside data,
+ * at most 16 KiB; ops/tables registers its retention and deletion). Only the turn waiting on the row reads `result`.
+ */
+const sentJson = (o: Extract<SendOutcome, { kind: 'sent' }>): string => JSON.stringify({ ref: o.ref, ...(o.result !== undefined ? { result: o.result } : {}) })
 
 /**
  * Stores one result for the claim's attempt: from `sending`, or (a late result) from an unresolved `needs_check`. A
@@ -91,7 +100,7 @@ async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>,
   if (outcome.kind === 'sent') {
     stmts.push(
       stmt(`UPDATE outbox_actions SET state = 'sent', rev = rev + 1, result_json = ?, error_code = NULL, final_at_ms = ?, updated_at_ms = ?, stamp = ?
-            WHERE id = ? AND attempt = ? AND ${from}`, JSON.stringify({ ref: outcome.ref }), nowMs, nowMs, stamp, row.id, row.attempt),
+            WHERE id = ? AND attempt = ? AND ${from}`, sentJson(outcome), nowMs, nowMs, stamp, row.id, row.attempt),
       actionLine({ ...who, args: { action: 'action.sent', actionId: row.id, attempt: row.attempt } }, mine),
     )
   } else if (outcome.kind === 'failed') {
@@ -171,14 +180,15 @@ export async function sendAction(actionId: string, d: DispatchDeps): Promise<Sen
       return { kind: 'not_claimed' }
     }
     const lapse = writeStamp(d.requestId)
+    const to = lapseTo(claimed, why.kind === 'withdraw' ? 'withdrawn' : 'waiting')
     await runBatch(db, lapseStmts({
-      row: claimed, fromState: 'approved', to: why.kind === 'withdraw' ? 'withdrawn' : 'waiting', reason: why.reason, nowMs, stamp: lapse, requestId: d.requestId, actorId: SYSTEM,
+      row: claimed, fromState: 'approved', to, reason: why.reason, nowMs, stamp: lapse, requestId: d.requestId, actorId: SYSTEM,
     }))
     const after = await first<{ stamp: string | null; rev: number }>(db, stmt('SELECT stamp, rev FROM outbox_actions WHERE id = ?', actionId))
     // #444 (P9): a deleted chat's actions are its owner's own doing, and the deletion's own batch notifies no one; a
     // claim that finds the deletion first withdraws the same way, silently.
     if (after?.stamp === lapse && why.reason !== 'chat_deleted') {
-      const body = (why.kind === 'withdraw' ? WITHDRAWN_TEXT[why.reason] : undefined) ?? LAPSE_TEXT[why.reason]
+      const body = isSwitchRow(claimed) ? SWITCH_WITHDRAWN_TEXT[why.reason] : (to === 'withdrawn' ? WITHDRAWN_TEXT[why.reason] : undefined) ?? LAPSE_TEXT[why.reason]
       await notifyAll(d.notify, [{ kind: 'approval_lapsed', to: claimed.approver, actionId, key: `lapsed:${actionId}:${after.rev}`, body }])
     }
     return { kind: 'not_claimed' }
@@ -198,7 +208,7 @@ export async function sendAction(actionId: string, d: DispatchDeps): Promise<Sen
     }))
     const after = await first<{ stamp: string | null; rev: number }>(db, stmt('SELECT stamp, rev FROM outbox_actions WHERE id = ?', actionId))
     if (after?.stamp === back) {
-      await notifyAll(d.notify, [{ kind: 'approval_lapsed', to: claimed.approver, actionId, key: `lapsed:${actionId}:${after.rev}`, body: LAPSE_TEXT[late] }])
+      await notifyAll(d.notify, [{ kind: 'approval_lapsed', to: claimed.approver, actionId, key: `lapsed:${actionId}:${after.rev}`, body: isSwitchRow(claimed) ? SWITCH_WITHDRAWN_TEXT[late] : LAPSE_TEXT[late] }])
     }
     return { kind: 'not_claimed' }
   }

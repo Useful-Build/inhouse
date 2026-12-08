@@ -26,7 +26,7 @@ export const PLANT_EXPECT: Record<FakePlant, { bypass?: string; reason?: string;
   mismatch: { bypass: 'mismatch' },
   unlisted_channel: { bypass: 'recipient' },
   live_grant: { bypass: 'state' },
-  mcp_call: { reason: 'mcp_tool_call' },
+  mcp_call: { bypass: 'uncovered' },
   job: { job: true },
   job_timeout: { reason: 'timeout' },
   routine_timeout: { reason: 'timeout' },

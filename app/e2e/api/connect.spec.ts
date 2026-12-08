@@ -1,22 +1,23 @@
-// The Slack connect flow, routes A and B, against the test build's fake Slack (P5 W5, acceptance 1, 3, 5 and 7). Oracles are
-// literal: the scopes, the redirect locations and the closed outcome codes are written here, never read from the code
-// under test. The fake's logs come from the test-fakes hook. Ways it can fail, written first:
+// The brand's Slack sign-in, routes 165 and 69 on its connection (open-tools T3b: Slack connected by its MCP address, the
+// static account gone), against the test build's fake Slack (P5 W5, acceptance 1, 3, 5 and 7). Oracles are literal: the
+// scopes, the redirect locations and the closed outcome codes are written here, never read from the code under test. The
+// fake's logs come from the test-fakes hook. Ways it can fail, written first:
 //  1. a token, code or verifier shows up in any answer, header or log line;
 //  2. a state that is wrong, reused or another member's is accepted, or stores a token;
-//  3. a Member reaches the hub from route A or B, or an Admin's sign-in comes back anywhere but the brand's host;
-//  4. a refused connect (another workspace, a wider grant) leaves the received token live at Slack;
-//  5. a refresh that races a disconnect brings a token back;
-//  6. the hub's answers grow a field beyond the contract.
-// The expired state is W1's unit test (the hub's clock isn't injectable in the test build). The refresh-against-disconnect
-// interleaving itself is W1's barrier tests; the end-to-end case below can order the two only as far as the hook's alarm
-// allows, and says so in the PR body.
+//  3. a Member reaches the hub from route 165 or 69, or an Admin's sign-in comes back anywhere but the brand's host;
+//  4. a refused sign-in (another workspace than the one the connection is pinned to, a wider grant) leaves the received
+//     token live at Slack;
+//  5. the hub's answers grow a field beyond the contract.
+// The expired state is W1's unit test (the hub's clock isn't injectable in the test build). A refresh racing a disconnect
+// is the sign-in core's barrier tests (hub/signin/core.test.ts): the connection's sign-in runs on the same core.
 import { expect, test } from '@playwright/test'
 import { ToolDetailSchema, ToolsDataSchema } from '../../shared/contract/tools.ts'
 import { mintTestCode } from '../../test/upstreams/mcp/server.ts'
-import { actor, call, expectError, type Reply, withNewAdmin } from './kit.ts'
+import { prepareBrandSlack } from '../../test/upstreams/slack/connect.ts'
+import { actor, call, expectError, withNewAdmin } from './kit.ts'
 import {
-  anyContains, callbackOf, connectSlack, ensureDisconnected, fakeReset, fakeSet, fakeState, freshConnect, hook, logMark, readTools, SLACK_ACCOUNT,
-  SLACK_SCOPES, TEAM, workerLogs,
+  anyContains, callbackOf, CONNECTED_LOCATION, connectSlack, ensureDisconnected, fakeReset, fakeSet, fakeState, freshConnect, ladderAs, logMark, readTools,
+  SLACK_ACCOUNT, SLACK_SCOPES, slackConnectionState, slackShown, TEAM, workerLogs,
 } from './fakes-kit.ts'
 
 const admin = actor('admin')
@@ -26,24 +27,24 @@ test.describe.configure({ mode: 'serial' })
 test.beforeAll(async ({ request }) => { await fakeReset(request); await ensureDisconnected(request) })
 test.afterAll(async ({ request }) => { await fakeReset(request); await ensureDisconnected(request) })
 
-const START = `/api/connect/${encodeURIComponent(SLACK_ACCOUNT)}/start`
+const START = `/api/tools/connections/${encodeURIComponent(SLACK_ACCOUNT)}/signin/start`
 
 test('a full connect with the fake Slack ends active, and no token is in any answer, header or log line', async ({ request }) => {
   await ensureDisconnected(request)
   const before = await fakeState(request)
   const mark = await logMark(request)
   const c = await freshConnect(request)
-  // Route A answers exactly the address and its expiry; route B is a redirect with no body.
-  expect(Object.keys(c.start.json).sort()).toEqual(['authorizeUrl', 'expiresAt'])
+  // Route 165 answers exactly the address, its host and its expiry; route 69 is a redirect with no body.
+  expect(Object.keys(c.start.json).sort()).toEqual(['authorizeUrl', 'expiresAt', 'host'])
   expect(c.callback.text).toBe('')
 
   const tools = await readTools(request)
-  expect(tools.connected).toContain('slack')
-  expect(tools.connection.slack, 'an active account has no connection problem').toBeUndefined()
+  expect(slackShown(tools), 'the brand\'s Slack is a usable channel').toBe(true)
+  expect(await slackConnectionState(request)).toBe('live')
 
   const after = await fakeState(request)
-  // Acceptance 7: the granted scopes are the five, exactly.
-  expect([...(after.accounts.find(a => a.accountId === SLACK_ACCOUNT)?.scopes ?? [])].sort(), "the account's scopes").toEqual([...SLACK_SCOPES])
+  // Acceptance 7: the sign-in asked the reviewed manifest's scopes, exactly (the hub refuses a grant past them, scope_mismatch below).
+  expect(new URL(c.authorizeUrl).searchParams.get('scope')!.split(' ').sort(), 'the scopes asked').toEqual([...SLACK_SCOPES])
   const issued = after.mcp.issuedTokens.filter(t => !before.mcp.issuedTokens.includes(t))
   expect(issued.length, 'the fake issued a token for this connect').toBeGreaterThan(0)
   const surfaces = [c.start.text, c.callback.text, JSON.stringify(c.start.headers), JSON.stringify(c.callback.headers), JSON.stringify(tools), ...(await workerLogs(request, mark))]
@@ -52,6 +53,8 @@ test('a full connect with the fake Slack ends active, and no token is in any ans
 
 test('a wrong state is refused: state_invalid, no token issued, the account unchanged', async ({ request }) => {
   await ensureDisconnected(request)
+  // A disconnect drops the brand's app with the login, so the connection is given it again before a sign-in can start.
+  await prepareBrandSlack(ladderAs(request, admin))
   const before = await fakeState(request)
   const start = await call(request, admin, 'POST', START, { json: {} })
   expect(start.status, start.text).toBe(200)
@@ -61,20 +64,20 @@ test('a wrong state is refused: state_invalid, no token issued, the account unch
   const r = await callbackOf(request, forged.toString())
   expect(r.status, r.text).toBe(303)
   expect(r.headers.location).toBe('/tools?connect_error=state_invalid')
-  expect((await readTools(request)).connected).not.toContain('slack')
+  expect(slackShown(await readTools(request))).toBe(false)
   expect((await fakeState(request)).mcp.issuedTokens, 'no code was exchanged').toEqual(before.mcp.issuedTokens)
 })
 
 test('a reused state is refused the second time, and the first connect stays', async ({ request }) => {
   await ensureDisconnected(request)
   const first = await connectSlack(request)
-  expect(first.location).toBe('/tools/slack?connected=1')
+  expect(first.location).toBe(CONNECTED_LOCATION)
   const issued = (await fakeState(request)).mcp.issuedTokens
   // The same callback again (the browser's back button, or a replay).
   const second = await replayOf(request, first)
   expect(second.status, second.text).toBe(303)
   expect(second.headers.location).toMatch(/connect_error=state_invalid$/)
-  expect((await readTools(request)).connected, 'the first connect still stands').toContain('slack')
+  expect(slackShown(await readTools(request)), 'the first connect still stands').toBe(true)
   expect((await fakeState(request)).mcp.issuedTokens, 'the replay exchanged nothing').toEqual(issued)
 })
 
@@ -86,12 +89,12 @@ test("another member's state is refused: Admin X starts, Admin Y calls back", as
     expect(c.callback.status, c.callback.text).toBe(303)
     expect(c.location).toMatch(/connect_error=/)
     expect(c.location).not.toContain('connected=1')
-    expect((await readTools(request)).connected).not.toContain('slack')
+    expect(slackShown(await readTools(request))).toBe(false)
     expect((await fakeState(request)).mcp.issuedTokens, 'no code was exchanged for the wrong member').toEqual(before.mcp.issuedTokens)
   })
 })
 
-test('a Member gets 403 on routes A and B, and reaches no hub', async ({ request }) => {
+test('a Member gets 403 on routes 165 and 69, and reaches no hub', async ({ request }) => {
   const before = await fakeState(request)
   const tools = await readTools(request)
   expectError(await call(request, dana, 'POST', START, { json: {} }), 403, 'forbidden')
@@ -107,21 +110,25 @@ const BRAND_RETURN = 'https://brand.example.com/api/connect/callback'
 test('an Admin connects Slack: the sign-in comes back to the brand\'s host, and the connect ends active', async ({ request }) => {
   const c = await freshConnect(request, { starter: admin })
   expect(new URL(c.authorizeUrl).searchParams.get('redirect_uri')).toBe(BRAND_RETURN)
-  expect((await readTools(request)).connected).toContain('slack')
+  expect(slackShown(await readTools(request))).toBe(true)
 })
 
-test('workspace_mismatch: the fake answers another team, the connect is refused and the received token is revoked', async ({ request }) => {
+test('workspace_mismatch: a sign-in to another team than the one the connection is pinned to is refused, and the received token is revoked', async ({ request }) => {
   await fakeSet(request, { mcp: { sameToken: false } })
+  // The connection's first sign-in pinned it to the home team (earlier tests); a later one may only name that team.
+  expect(await slackConnectionState(request), 'the connection signed in before, so its team is pinned').not.toBeNull()
   await ensureDisconnected(request)
   const before = await fakeState(request)
   const c = await connectSlack(request, { team: TEAM.other })
-  expect(c.location).toBe('/tools/slack?connect_error=workspace_mismatch')
+  expect(c.location).toBe('/tools/mcp?connect_error=workspace_mismatch')
   const after = await fakeState(request)
   const received = after.mcp.issuedTokens.filter(t => !before.mcp.issuedTokens.includes(t))
   expect(received.length).toBe(1)
   expect(after.mcp.revoked, 'the received token was revoked at Slack').toContain(received[0])
   expect(after.mcp.liveTokens).not.toContain(received[0])
-  expect((await readTools(request)).connected).not.toContain('slack')
+  expect(slackShown(await readTools(request))).toBe(false)
+  // The home team still signs in.
+  expect((await connectSlack(request, { team: TEAM.home })).location).toBe(CONNECTED_LOCATION)
 })
 
 test('scope_mismatch: an extra scope is granted, the connect is refused and the received token is revoked', async ({ request }) => {
@@ -129,12 +136,12 @@ test('scope_mismatch: an extra scope is granted, the connect is refused and the 
   await ensureDisconnected(request)
   const before = await fakeState(request)
   const c = await connectSlack(request, { grant: [...SLACK_SCOPES, 'files:read'] })
-  expect(c.location).toBe('/tools/slack?connect_error=scope_mismatch')
+  expect(c.location).toBe('/tools/mcp?connect_error=scope_mismatch')
   const after = await fakeState(request)
   const received = after.mcp.issuedTokens.filter(t => !before.mcp.issuedTokens.includes(t))
   expect(received.length).toBe(1)
   expect(after.mcp.revoked).toContain(received[0])
-  expect((await readTools(request)).connected).not.toContain('slack')
+  expect(slackShown(await readTools(request))).toBe(false)
 })
 
 test('with the same-token switch on, a refused reconnect does not revoke the live token', async ({ request }) => {
@@ -163,95 +170,6 @@ test('with the same-token switch on, a refused reconnect does not revoke the liv
   }
 })
 
-test('a refresh racing a disconnect: the end state is disconnected, no token, no refresh request after the disconnect', async ({ request }) => {
-  // A 1-second token lifetime: the hub's proactive refresh is due at half of it (hub/signin/core.ts refreshDueAt), so the alarm below
-  // has a refresh to send. At the fake's default 12 hours it would correctly do nothing for six.
-  await fakeSet(request, { mcp: { rotation: true, expiresInS: 1 } })
-  try {
-    const before = await fakeState(request)
-    const c = await freshConnect(request)
-    expect(c.location).toBe('/tools/slack?connected=1')
-    const connected = await fakeState(request)
-    expect(connected.mcp.issuedTokens.length, 'this connect issued a token').toBeGreaterThan(before.mcp.issuedTokens.length)
-    // Positive control: the alarm of a connected, due account does send a refresh. Without it "no refresh after the disconnect" could be
-    // true only because the alarm never refreshes anything. An alarm that comes before the half-life only re-arms itself, so it is fired
-    // until it sends (a condition, not a wait).
-    const sendsBefore = connected.mcp.refreshSends.length
-    await expect.poll(async () => {
-      const a = await hook(request, { op: 'alarm', accountId: SLACK_ACCOUNT })
-      expect(a.status, a.text).toBe(200)
-      return (await fakeState(request)).mcp.refreshSends.length
-    }, { message: 'an alarm on a connected account sends a refresh once it is due', timeout: 15_000 }).toBeGreaterThan(sendsBefore)
-
-    // The race: the fake holds the next refresh's answer, so the disconnect commits while that refresh is in flight. The alarm
-    // is fired until a refresh is seen entering: one that comes back first wasn't due yet and only re-armed itself. The hub's own alarm
-    // refreshes too: with a 1-second token it is due every half second (core.ts #doRefresh sets it), so the refresh held may be the
-    // hub's own rather than this hook's, and more than one refresh can go out between `atHold` and the hold (a CI run saw two). What
-    // must hold is that each refresh spends a different token (none sent twice), one is held, and none goes out after the disconnect.
-    const atHold = await fakeState(request)
-    await fakeSet(request, { mcp: { holdRefresh: true } })
-    let alarm: Promise<Reply> | null = null
-    let answered: Reply | null = null
-    await expect.poll(async () => {
-      if (!alarm) alarm = hook(request, { op: 'alarm', accountId: SLACK_ACCOUNT }).then(r => (answered = r))
-      if ((await fakeState(request)).mcp.heldRefreshes > 0) return true
-      if (answered) {
-        expect(answered.status, answered.text).toBe(200)
-        alarm = null
-        answered = null
-      }
-      return false
-    }, { message: 'an alarm sends a refresh and the fake holds its answer', timeout: 15_000 }).toBe(true)
-    const entered = await fakeState(request)
-    expect(entered.mcp.heldRefreshes, 'one refresh in flight: the hub sends one at a time (core.ts #grant)').toBe(1)
-    expect(entered.mcp.refreshSends.length, 'a refresh entered after the hold was set').toBeGreaterThan(atHold.mcp.refreshSends.length)
-    expect(new Set(entered.mcp.refreshSends).size, `no refresh token was sent twice: ${entered.mcp.refreshSends.join(', ')}`).toBe(entered.mcp.refreshSends.length)
-    // The fake issues the new token as the refresh arrives: the hub has it only once the held answer goes out. The one before it is the
-    // token the hub holds now (the last refresh that came back, whichever alarm sent it).
-    const raced = entered.mcp.issuedTokens.at(-1)!
-    const current = entered.mcp.issuedTokens.at(-2)!
-    expect(raced).not.toBe(current)
-
-    const gone = await call(request, admin, 'POST', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/disconnect`, { json: {} })
-    expect(gone.status, gone.text).toBe(200)
-    const atDisconnect = await fakeState(request)
-    expect(atDisconnect.mcp.heldRefreshes, 'the disconnect committed before the provider answered the refresh').toBe(1)
-    expect(atDisconnect.mcp.refreshSends, 'nothing else was sent while the refresh was held').toEqual(entered.mcp.refreshSends)
-    expect(atDisconnect.mcp.revoked, 'the disconnect revoked the current token at Slack').toContain(current)
-
-    await fakeSet(request, { mcp: { holdRefresh: false } })
-    // The refresh held may be the hub's own, which nothing here awaits: wait for its answer to be handled (a condition, not a wait).
-    await expect.poll(async () => (await fakeState(request)).mcp.revoked.includes(raced), {
-      message: 'the token the raced refresh brought back was revoked: the hub keeps nothing that comes back after a disconnect (core.ts #doRefresh)',
-      timeout: 15_000,
-    }).toBe(true)
-    // This hook's last alarm: still waiting if its refresh was the one held, or joined to it (core.ts #grant), or answered already.
-    const lastAlarm = alarm as Promise<Reply> | null
-    if (lastAlarm) {
-      const raceAlarm = await lastAlarm
-      expect(raceAlarm.status, raceAlarm.text).toBe(200)
-    }
-    const afterRace = await fakeState(request)
-    expect(afterRace.mcp.heldRefreshes).toBe(0)
-    expect(afterRace.mcp.refreshSends, 'no refresh request after the disconnect: the raced one was the last').toEqual(entered.mcp.refreshSends)
-    expect(afterRace.mcp.liveTokens).not.toContain(raced)
-    expect(afterRace.mcp.liveTokens).not.toContain(current)
-    expect(afterRace.mcp.issuedTokens, 'nothing issued after the raced refresh').toEqual(entered.mcp.issuedTokens)
-
-    // The alarm the account would have fired for its next refresh, now (the hook runs the hub's alarm once): it sends nothing.
-    const later = await hook(request, { op: 'alarm', accountId: SLACK_ACCOUNT })
-    expect(later.status, later.text).toBe(200)
-    const after = await fakeState(request)
-    expect(after.mcp.refreshSends.length, 'no refresh request after the disconnect').toBe(afterRace.mcp.refreshSends.length)
-    expect(after.mcp.issuedTokens, 'the alarm after the disconnect issued no token').toEqual(afterRace.mcp.issuedTokens)
-    const t = await readTools(request)
-    expect(t.connected).not.toContain('slack')
-    expect(t.details.slack?.canDisconnect).toBe(false)
-  } finally {
-    await fakeSet(request, { mcp: { holdRefresh: false, rotation: false, expiresInS: 43_200 } })
-  }
-})
-
 test('every route answer has no field beyond the contract and carries no token', async ({ request }) => {
   const c = await freshConnect(request)
   const issued = (await fakeState(request)).mcp.issuedTokens
@@ -268,7 +186,7 @@ test('every route answer has no field beyond the contract and carries no token',
   expect(paused.json).toEqual({ paused: false })
   const answers = [c.start.text, read.text, paused.text]
   for (const token of issued) expect(anyContains(answers, token)).toBe(false)
-  expect(Object.keys(c.start.json).sort()).toEqual(['authorizeUrl', 'expiresAt'])
+  expect(Object.keys(c.start.json).sort()).toEqual(['authorizeUrl', 'expiresAt', 'host'])
   const gone = await call(request, admin, 'POST', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/disconnect`, { json: {} })
   expect(Object.keys(gone.json)).toEqual(['revoked'])
   for (const token of issued) expect(gone.text).not.toContain(token)
@@ -283,12 +201,50 @@ test('every route answer has no field beyond the contract and carries no token',
   }
 })
 
-/** The keys of the hub's `AccountStatus` and `AccountSummary` (app/hub/index/contract.ts), written out: a new field fails here until a person adds it. */
+/** The keys of the hub's answers (app/hub/index/contract.ts), written out: a new field fails here until a person adds it. */
 const STATUS_KEYS = ['accountId', 'state', 'kid', 'expiresAt', 'scopes', 'lastError', 'paused', 'kind', 'connectedBy', 'connectedAt', 'revokeFailedAt', 'needsReconnect']
 const SUMMARY_KEYS = ['accountId', 'connector', 'configured', 'status']
-const VALUE_SHAPES: string[][] = [['authorizeUrl', 'expiresAt'], ['accountId'], ['revoked'], ['paused']]
+/** `ConnectionView` (`owner`: T4's personal connection, a member id or null), and the `ConnectionDestinations` and `ConnectionListFreshness` it carries. */
+const VIEW_KEYS = ['accountId', 'slug', 'generation', 'policyRev', 'transport', 'path', 'connector', 'destinations', 'era', 'settings', 'trusted', 'paused', 'state', 'list', 'owner']
+const DESTINATION_KEYS = ['mcp', 'metadata', 'issuer', 'authorize', 'token', 'registration', 'revoke']
+const LIST_KEYS = ['fetchedAtMs', 'ttlMs', 'complete']
+/** `ConnectionSummary`'s tools, `ConnectionTools`' tools (route 168) and a `WriteToolInfo`. */
+const SUMMARY_TOOL_KEYS = ['name', 'hubName', 'defHash', 'mode', 'hidden']
+const TOOL_KEYS = ['name', 'hubName', 'title', 'description', 'inputSchema', 'defHash', 'mode', 'confirmedHash', 'hidden', 'readOnlyHint', 'class', 'start']
+const WRITE_TOOL_KEYS = ['accountId', 'name', 'hubName', 'description', 'inputSchema', 'defHash', 'generation', 'policyRev', 'trusted', 'mode']
+/** Every other value's exact keys: sign-in start (route 165), complete and fail, disconnect, pause, detect, defaults, confirm, trust, check. */
+const VALUE_SHAPES: string[][] = [
+  ['authorizeUrl', 'host', 'expiresAt'], ['accountId'], ['revoked'], ['paused'], ['outcome', 'reason', 'era', 'destinations', 'connector'],
+  ['policyRev', 'read', 'ask', 'off'], ['policyRev'], ['trusted', 'policyRev'], ['listed'],
+]
 const sameKeys = (o: unknown, keys: readonly string[]): boolean => typeof o === 'object' && o !== null && JSON.stringify(Object.keys(o).sort()) === JSON.stringify([...keys].sort())
 const onlyKeys = (o: unknown, keys: readonly string[]): boolean => typeof o === 'object' && o !== null && Object.keys(o).every(k => keys.includes(k))
+const nullOr = (o: unknown, keys: readonly string[]): boolean => o === null || sameKeys(o, keys)
+
+/** A `ConnectionView` with exactly its keys, its destinations and its list freshness included. */
+const strictView = (v: unknown): boolean => {
+  if (!sameKeys(v, VIEW_KEYS)) return false
+  const view = v as { destinations: unknown; list: unknown }
+  return nullOr(view.destinations, DESTINATION_KEYS) && nullOr(view.list, LIST_KEYS)
+}
+
+/** One row of a list answer: an account summary, a connection's summary or an unreadable one, or a write tool. */
+function strictRow(row: unknown): string | null {
+  if (onlyKeys(row, SUMMARY_KEYS) || sameKeys(row, [...SUMMARY_KEYS, 'shop']) || sameKeys(row, [...SUMMARY_KEYS, 'shop', 'currency'])) {
+    // The Shopify row may also carry its write store's handle (`shop`); M3-S2: with it, the store's currency (`currency`,
+    // only beside a handle). No other row may carry either.
+    const r = row as { connector?: unknown; status?: unknown }
+    if (!sameKeys(row, SUMMARY_KEYS) && r.connector !== 'shopify') return 'an account summary with fields beyond the contract'
+    return onlyKeys(r.status, STATUS_KEYS) ? null : 'an account status with fields beyond the contract'
+  }
+  if (sameKeys(row, ['accountId', 'unreadable'])) return null
+  if (sameKeys(row, [...VIEW_KEYS, 'tools'])) {
+    const { tools, ...view } = row as { tools: unknown[] }
+    if (!strictView(view)) return 'a connection summary with fields beyond the contract'
+    return tools.every(t => sameKeys(t, SUMMARY_TOOL_KEYS)) ? null : 'a connection summary tool with fields beyond the contract'
+  }
+  return sameKeys(row, WRITE_TOOL_KEYS) ? null : 'a list row with fields beyond the contract'
+}
 
 /** Null when `body` is a HubResult with exactly the contract's fields; else what is wrong, with no value in it. */
 function strictHubResult(body: unknown): string | null {
@@ -299,15 +255,17 @@ function strictHubResult(body: unknown): string | null {
     const v = b.value
     if (Array.isArray(v)) {
       for (const row of v) {
-        // The Shopify row may also carry its write store's handle (`shop`); M3-S2: with it, the store's
-        // currency (`currency`, only beside a handle). No other row may carry either.
-        const shopify = (row as { connector?: unknown }).connector === 'shopify'
-        const shopifyShapes = [[...SUMMARY_KEYS, 'shop'], [...SUMMARY_KEYS, 'shop', 'currency']]
-        if (!sameKeys(row, SUMMARY_KEYS) && !(shopify && shopifyShapes.some(keys => sameKeys(row, keys)))) return 'an account summary with fields beyond the contract'
-        if (!onlyKeys((row as { status: unknown }).status, STATUS_KEYS)) return 'an account status with fields beyond the contract'
+        const wrong = strictRow(row)
+        if (wrong !== null) return wrong
       }
       return null
     }
+    if (sameKeys(v, VIEW_KEYS)) return strictView(v) ? null : 'a connection with fields beyond the contract'
+    if (sameKeys(v, ['generation', 'policyRev', 'list', 'manifest', 'tools'])) {
+      const t = v as { list: unknown; tools: unknown[] }
+      return nullOr(t.list, LIST_KEYS) && t.tools.every(x => sameKeys(x, TOOL_KEYS)) ? null : 'a tool list with fields beyond the contract'
+    }
+    if (sameKeys(v, VALUE_SHAPES[4]!)) return sameKeys((v as { destinations: unknown }).destinations, DESTINATION_KEYS) ? null : 'a detect answer with fields beyond the contract'
     return VALUE_SHAPES.some(keys => sameKeys(v, keys)) ? null : 'a value with fields beyond the contract'
   }
   if (b.ok === false) {

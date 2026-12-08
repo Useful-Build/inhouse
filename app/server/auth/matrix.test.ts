@@ -195,7 +195,6 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   'POST /api/routines/:id/delete': ['ok', 'ok', 'no', 'no', 'no'],
   'POST /api/routines/:id/restore': ['ok', 'ok', 'no', 'no', 'no'],
   // Routes 68 and 69: an Admin; a Member is refused even a GET.
-  'POST /api/connect/:accountId/start': ['no', 'ok', 'no', 'no', 'no'],
   'GET /api/connect/callback': ['no', 'ok', 'no', 'no', 'no'],
   // Routes 70 to 72: everyone reads the Tools page; an Admin pauses, resumes and disconnects.
   'GET /api/tools': ['ok', 'ok', 'no', 'no', 'no'],

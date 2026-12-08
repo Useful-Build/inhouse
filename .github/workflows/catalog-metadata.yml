@@ -1,0 +1,90 @@
+# Checks the tool catalog's sign-in metadata every night (app/scripts/catalog-metadata.mjs): each catalog server's
+# resource metadata and login server addresses, registration and S256 PKCE, against what the catalog's review recorded
+# (app/shared/catalog.ts). A moved one fails here before a brand meets it at Connect. Read-only GETs of public metadata:
+# no secret, no package install, no Actions cache.
+# On a failure it opens an issue "Catalog metadata moved" labelled catalog (or comments on the open one) and assigns it;
+# the next passing run closes it. Run by hand: gh workflow run catalog-metadata
+name: catalog-metadata
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: catalog-metadata
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    env:
+      TITLE: Catalog metadata moved
+      LABEL: catalog
+      # Assigned on every new issue, so a failure always reaches a person.
+      ASSIGNEE: wasimjalali
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No cache (AGENTS.md, "No Actions cache"). The script has no dependencies, so nothing is installed.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: app/.nvmrc
+          package-manager-cache: false
+
+      # One try, no retries: a moved document is worth an issue, and the next night's run closes it once fixed.
+      - name: Check every catalog entry's live metadata
+        id: check
+        working-directory: app
+        run: |
+          report="$RUNNER_TEMP/report.txt"
+          if node scripts/catalog-metadata.mjs > "$report" 2>&1; then ok=true; else ok=false; fi
+          cat "$report"
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+
+      - name: Open, update or close the issue
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OK: ${{ steps.check.outputs.ok }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ "$OK" = true ] || [ "$OK" = false ] || { echo "::error::The check gave no result"; exit 1; }
+          numbers=$(gh api --paginate "repos/$REPO/issues?state=open&labels=$LABEL&per_page=100" \
+            --jq '.[] | select(.pull_request == null and .title == env.TITLE) | .number')
+          open=$(head -n 1 <<< "$numbers")
+          now=$(date -u '+%Y-%m-%d %H:%M UTC')
+          if [ "$OK" = true ]; then
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --repo "$REPO" --body "Matching again at $now: $RUN_URL"
+              gh issue close "$open" --repo "$REPO" --reason completed
+              echo "Closed #$open"
+            fi
+            exit 0
+          fi
+          body=$(printf '%s\n\n```\n%s\n```\n\nReview the entry in app/shared/catalog.ts and its manifest before Connect meets it.\n\nRun: %s\n' "Failed at $now." "$(cat "$RUNNER_TEMP/report.txt")" "$RUN_URL")
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$REPO" --body "$body"
+            echo "Commented on #$open"
+          else
+            gh label create "$LABEL" --repo "$REPO" --force --color FBCA04 --description "Opened by the catalog metadata check"
+            gh issue create --repo "$REPO" --title "$TITLE" --label "$LABEL" --assignee "$ASSIGNEE" --body "$body"
+          fi
+
+      - name: Fail the run when an entry moved
+        env:
+          OK: ${{ steps.check.outputs.ok }}
+        run: |
+          [ "$OK" = true ] || { echo "::error::Catalog metadata moved"; exit 1; }

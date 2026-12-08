@@ -1,5 +1,5 @@
 // The demo's sample data as the mock serves it: people by member id, each scenario's snapshot and the notices.
-import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, traces, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
+import { activityFixed, auditLog, chatList, chatScript, helpGuides, defaultModel, library, memory, meta as sampleMeta, models, people, problemById, checkFailedSummary, problems, quietDaySummary, routines, scenarios, seedRoutine, seedTable, skillSuggestions, skillSuggestionsTitle, skills, tools as sampleTools, usage, usageAtCap, usageHistory } from './data'
 import { draftTimes, routineIdOf, sampleAt } from './data'
 import type { ProblemSeed, TraceKey } from './data'
 import type { ApprovalRule, AuditLine, MemberRecord, ResourceKey, ResourceStatus, AgentData, AgentNotification, AgentState, ChatThread, Instant, MessagePart, NoticePage, RoutineDef, Scenario, SeedTurn, StageIndex, TablePart, ToolSetup, ToolsData, UsageData } from './types'
@@ -169,8 +169,6 @@ function loadChats(): ChatThread[] {
   return out
 }
 export const chats = loadChats()
-// Every trace a scripted answer names exists, checked at load rather than when someone happens to ask.
-for (const t of [...chatScript.scripted.map(x => x.trace), chatScript.fallback.trace, chatScript.firstDayTrace, chatScript.loadingTrace, 'generic', 'stuck', 'query', 'morning', 'draft', 'web-fetch', 'web-search', 'web-lookup']) traceKey(t)
 
 /** The sample routines, each with its id, and the one the stuck orders chat set up. Ids must not repeat. */
 function routineDefs(): RoutineDef[] {
@@ -360,10 +358,10 @@ export type HandedOver = { id: string; atMs: number }
 export const APPROVAL_SENT_BACK = 'Approval sent back'
 /** The outbox's notice title for a card waiting on the admins (server/notices/templates.ts). */
 export const APPROVAL_WAITING = 'Approval waiting'
-/** A trace named in the sample data ("routine (without the approval step)" names `routine`). An unknown one stops the app. */
+/**
+ * A trace named in the sample data ("routine (without the approval step)" names `routine`). The traces load on demand (traces.ts),
+ * so an unknown name isn't caught here: agent/traces.test.ts checks every name the sample data uses.
+ */
 export function traceKey(t: string): TraceKey {
-  const k = t.split(' ')[0]
-  // Not TRACE_KEYS: the chats are loaded (and call this) before that constant is set.
-  if (!Object.hasOwn(traces, k)) throw new Error(`Sample data: unknown trace "${t}".`)
-  return k
+  return t.split(' ')[0]
 }

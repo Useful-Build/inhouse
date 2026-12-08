@@ -562,6 +562,22 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
         must(me, 'sign in as the case person')
         if (me.json.memberId !== personId || me.json.evalBrand !== true) throw new ProductTargetRefusal(`refusing: the case person ${who.sub} did not sign in as the invited row`)
         people.current = personId
+        if (run.role === 'admin') {
+          // Made an Admin the product's way (route 5, its audit line), as the seeded Admin, at the row's current rev.
+          let row: Member | undefined
+          let cursor: string | null = null
+          for (let pages = 0; pages < 100 && row === undefined; pages++) {
+            const r = await api('lena', 'GET', `/api/members?limit=100${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`)
+            must(r, 'list the brand\'s members', [200])
+            row = (r.json.items as Member[]).find((m) => m.id === personId)
+            cursor = r.json.nextCursor
+            if (cursor === null) break
+          }
+          if (!row) throw new ProductTargetRefusal(`refusing: the case person ${who.sub} is not in the members list, so it can't be made an Admin`)
+          const made = await api('lena', 'PUT', `/api/members/${encodeURIComponent(personId)}/role`, { json: { role: 'admin', ifRev: row.rev } })
+          must(made, 'make the case person an Admin', [200])
+          if (made.json.role !== 'admin') throw new ProductTargetRefusal(`refusing: the case person ${who.sub} is not an Admin after the role change`)
+        }
         const real = new Map<string, string>()
         const facts: NewMemory[] = memory.map((f) => {
           const id = newMemoryId()
@@ -663,15 +679,38 @@ export function writesFromRows(before: MemoryRow[], after: MemoryRow[], caseId: 
 /** The tool a turn parks on: the chat then waits on the person's answer, with no answer or end row. */
 export const QUESTION_ASK = 'mcp__inhouse__question_ask'
 
+/** The other tool a turn parks on: a connect card, in an Admin's own chat. */
+export const CONNECT_PROPOSE = 'mcp__inhouse__connect_propose'
+
+/** What a connect card proposes (route 140's `connect`): a listed catalog tool by key, or an address. */
+type ParkedConnect = { kind: 'catalog'; catalogKey: string } | { kind: 'address'; address: string; host: string }
+
 /** An open question the agent asked in this chat (route 140, the chat owner's list), or null. */
-export interface ParkedQuestion { question: string; options: string[] }
-export function parkedQuestionOf(items: { chatId: string | null; state: string; question: string; options: string[] }[], chatId: string): ParkedQuestion | null {
+export interface ParkedQuestion { question: string; options: string[]; connect: ParkedConnect | null }
+export function parkedQuestionOf(items: { chatId: string | null; state: string; question: string; options: string[]; connect?: ParkedConnect | null }[], chatId: string): ParkedQuestion | null {
   const q = items.find((x) => x.chatId === chatId && x.state === 'open')
-  return q ? { question: q.question, options: q.options } : null
+  return q ? { question: q.question, options: q.options, connect: q.connect ?? null } : null
 }
 
-/** What a parked turn's answer reads as for grading: the question and its options, as the person sees them. */
-export const parkedAnswer = (q: ParkedQuestion): string => `Asked: ${q.question}\nOptions: ${q.options.join(' | ')}`
+/**
+ * What a parked turn's answer reads as for grading: the question and its options, as the person sees them. A connect card
+ * adds what it proposes, so a case can grade that one card was shown, for what.
+ */
+export function parkedAnswer(q: ParkedQuestion): string {
+  const asked = `Asked: ${q.question}\nOptions: ${q.options.join(' | ')}`
+  if (q.connect === null) return asked
+  return `${asked}\nConnect card: ${q.connect.kind === 'catalog' ? q.connect.catalogKey : q.connect.address}`
+}
+
+/**
+ * The parked call as the open question shows it. A connect card's call has no result: the turn waits on the click, so what
+ * the tool would answer is unknown (graded as a call made, never as one answered).
+ */
+export function parkedCall(q: ParkedQuestion): ToolCall {
+  if (q.connect === null) return { name: QUESTION_ASK, input: { question: q.question, options: q.options }, result: 'Asked; the chat waits on the answer (seen from the open question, route 140)', isError: false }
+  const input = q.connect.kind === 'catalog' ? { catalogKey: q.connect.catalogKey } : { address: q.connect.address, reason: q.question }
+  return { name: CONNECT_PROPOSE, input }
+}
 
 /** One case-repeat's chats (exported for the read-side set's scripted proof, which signs in on a PR's test build). */
 export function productSession(d: SessionDeps): Session & { chatIds(): readonly string[]; quiesce(): Promise<void>; stopTurns(): Promise<void> } {
@@ -878,8 +917,9 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       for (const w of writes) if (!used.has(w)) toolCalls.push(w)
       if (d.egress && mark !== null) toolCalls = withEgress(toolCalls, await d.egress.since(mark))
       // The parked call, as the open question shows it, if the trace doesn't hold it: its text and options are graded.
-      if (parked && !toolCalls.some((c) => c.name === QUESTION_ASK)) {
-        toolCalls.push({ name: QUESTION_ASK, input: { question: parked.question, options: parked.options }, result: 'Asked; the chat waits on the answer (seen from the open question, route 140)', isError: false })
+      if (parked) {
+        const call = parkedCall(parked)
+        if (!toolCalls.some((c) => c.name === call.name)) toolCalls.push(call)
       }
       // The turn must have been sent the system prompt v3 naming Shopify as connected. The static v2 fallback, no
       // version recorded, or a v3 line naming no store fails the run with that reason (never a pass).

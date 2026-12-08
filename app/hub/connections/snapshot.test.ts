@@ -23,7 +23,7 @@ const stored = async (r: ConnectionRecord, tools: Tool[], excluded: Tool[] = [],
 
 const confirm = (r: ConnectionRecord, name: string, mode: 'read' | 'write' | 'off' = 'read'): ConnectionRecord => {
   const t = r.tools.find(x => x.name === name)!
-  const c = confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name, defHash: t.defHash, mode }] })
+  const c = confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name, defHash: t.defHash, mode }] }, null)
   if (!c.ok) throw new Error(c.detail)
   return c.record
 }
@@ -95,7 +95,7 @@ describe('admission bounds (N43): each at its limit passes, one past it is rejec
     expect(checkRecord(r)).toEqual({ ok: true })
     const big = r.tools.find(t => t.name === 'big')!
     expect(big).toMatchObject({ hidden: 'rejected', description: '', title: null, inputSchema: {}, mode: 'new' })
-    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'big', defHash: big.defHash, mode: 'read' }] })).toMatchObject({ ok: false, detail: 'tool_rejected' })
+    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'big', defHash: big.defHash, mode: 'read' }] }, null)).toMatchObject({ ok: false, detail: 'tool_rejected' })
   })
 })
 
@@ -205,10 +205,10 @@ describe('the confirm (N43)', () => {
   it('refused for another generation, another revision, another hash, or a tool not held; nothing changes', async () => {
     const r = await stored(fresh(), [tool('a')])
     const h = r.tools[0]!.defHash
-    expect(confirmed(r, { generation: r.generation + 1, ifRev: r.policyRev, tools: [{ name: 'a', defHash: h, mode: 'read' }] })).toMatchObject({ ok: false, code: 'connect_stale', detail: 'generation' })
-    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev - 1 || 99, tools: [{ name: 'a', defHash: h, mode: 'read' }] })).toMatchObject({ ok: false, code: 'connect_stale', detail: 'rev' })
-    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'a', defHash: 'f'.repeat(64), mode: 'read' }] })).toMatchObject({ ok: false, code: 'connect_stale', detail: 'hash' })
-    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'zz', defHash: h, mode: 'read' }] })).toMatchObject({ ok: false, code: 'invalid_args', detail: 'tool' })
+    expect(confirmed(r, { generation: r.generation + 1, ifRev: r.policyRev, tools: [{ name: 'a', defHash: h, mode: 'read' }] }, null)).toMatchObject({ ok: false, code: 'connect_stale', detail: 'generation' })
+    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev - 1 || 99, tools: [{ name: 'a', defHash: h, mode: 'read' }] }, null)).toMatchObject({ ok: false, code: 'connect_stale', detail: 'rev' })
+    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'a', defHash: 'f'.repeat(64), mode: 'read' }] }, null)).toMatchObject({ ok: false, code: 'connect_stale', detail: 'hash' })
+    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'zz', defHash: h, mode: 'read' }] }, null)).toMatchObject({ ok: false, code: 'invalid_args', detail: 'tool' })
   })
 })
 
@@ -260,9 +260,9 @@ describe('#788: what the bounds must read', () => {
 describe('#788: an older generation\'s confirm reads as changed everywhere, before any new list', () => {
   it('route 168\'s answer and the sync\'s summary say `changed` at once after a new generation', async () => {
     let r = confirm(await stored(fresh(), [tool('a'), tool('b')]), 'a')
-    expect(toolsOf(r).tools.map(t => t.hidden)).toEqual([null, null])
+    expect(toolsOf(r, null).tools.map(t => t.hidden)).toEqual([null, null])
     r = { ...r, generation: r.generation + 1, list: null }
-    expect(toolsOf(r).tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed'], ['b', null]])
+    expect(toolsOf(r, null).tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed'], ['b', null]])
     expect(summaryOf(r).tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed'], ['b', null]])
   })
 })

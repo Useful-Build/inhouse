@@ -29,7 +29,7 @@ const linesFor = async (since: number, id: string) => (await linesSince(db, sinc
 const destinations = (s: string) => ({ mcp: `https://${s}.example.com/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null })
 const view = (s: string, over: Partial<ConnectionView> = {}): ConnectionView => ({
   accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null,
-  destinations: destinations(s), era: null, settings: {}, trusted: false, paused: false, state: 'needs_review', list: null, ...over,
+  destinations: destinations(s), era: null, settings: {}, trusted: false, paused: false, state: 'needs_review', list: null, owner: null, ...over,
 })
 
 function fakeHub(refuseSetTrusted?: { code: string; message: string }) {

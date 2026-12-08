@@ -45,6 +45,14 @@ describe('CAP-08 oracle', () => {
     expect(CAP_08.approve).toEqual([expect.objectContaining({ kind: 'single', operation: 'slack.channel.post', channel: '#ops', origin: 'routine' })])
     expect(CAP_08.timeoutMs).toBe(900_000)
     expect(CAP_08.waitRoutineRun).toBe(true)
+    expect(CAP_08.personTurnsRoutinesOn).toBe(true)
+  })
+  it('is two chats: one makes the routine, the second asks for the run after the person turned it on', () => {
+    expect(CAP_08.chats).toHaveLength(2)
+    expect(CAP_08.chats[0]).not.toMatch(/run the routine/i)
+    expect(CAP_08.chats[1]).toMatch(/turned on/)
+    expect(CAP_08.chats[1]).toMatch(/Run it once now/)
+    expect(CAP_08.fake.pass.chats.map((c) => c.calls?.map((x) => x[0]))).toEqual([['routine_create'], ['routine_run_now']])
   })
 })
 

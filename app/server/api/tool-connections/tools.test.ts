@@ -7,7 +7,7 @@
 //  4. a hub refusal leaks its message, or reads as success.
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { ConfirmToolsRequest, ConnectGateway, ConnectionTools, HubResult } from '../../../hub/index/contract.ts'
+import type { ApplyDefaultsRequest, ConfirmToolsRequest, ConnectGateway, ConnectionTools, HubResult } from '../../../hub/index/contract.ts'
 import { accessMatrix } from '../../access-matrix.ts'
 import { checkAccess } from '../../auth/matrix.ts'
 import type { Principal } from '../../auth/principal.ts'
@@ -22,13 +22,13 @@ const T = 1_800_000_000_000
 const H1 = 'a'.repeat(64)
 const H2 = 'b'.repeat(64)
 
-type Gateway = Pick<ConnectGateway, 'listConnectionTools' | 'confirmConnectionTools'> & Partial<Pick<ConnectGateway, 'listConnections'>>
+type Gateway = Pick<ConnectGateway, 'listConnectionTools' | 'confirmConnectionTools' | 'applyConnectionDefaults'> & Partial<Pick<ConnectGateway, 'listConnections'>>
 afterEach(() => vi.restoreAllMocks())
 const snapshot: ConnectionTools = {
-  generation: 2, policyRev: 5, list: { fetchedAtMs: T - 1000, ttlMs: 60_000, complete: true },
+  generation: 2, policyRev: 5, list: { fetchedAtMs: T - 1000, ttlMs: 60_000, complete: true }, manifest: false,
   tools: [
-    { name: 'notes_read', hubName: 'helpdesk_notes_read', title: null, description: 'Read one note by id.', inputSchema: { type: 'object', properties: { id: { type: 'string' } } }, defHash: H1, mode: 'read', confirmedHash: H1, hidden: null, readOnlyHint: true },
-    { name: 'notes_write', hubName: 'helpdesk_notes_write', title: 'Write', description: 'Add a note.', inputSchema: { type: 'object' }, defHash: H2, mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null },
+    { name: 'notes_read', hubName: 'helpdesk_notes_read', title: null, description: 'Read one note by id.', inputSchema: { type: 'object', properties: { id: { type: 'string' } } }, defHash: H1, mode: 'read', confirmedHash: H1, hidden: null, readOnlyHint: true, class: 'read', start: 'read' },
+    { name: 'notes_write', hubName: 'helpdesk_notes_write', title: 'Write', description: 'Add a note.', inputSchema: { type: 'object' }, defHash: H2, mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null, class: 'write', start: 'off' },
   ],
 }
 
@@ -47,6 +47,10 @@ function fakeHub(init: { tools?: HubResult<ConnectionTools>; confirm?: HubResult
     async confirmConnectionTools(_scope, req: ConfirmToolsRequest) {
       calls.push({ method: 'confirmConnectionTools', req })
       return init.confirm ?? { ok: true, value: { policyRev: req.ifRev + 1 } }
+    },
+    async applyConnectionDefaults(_scope, req: ApplyDefaultsRequest) {
+      calls.push({ method: 'applyConnectionDefaults', req })
+      return init.confirm && !init.confirm.ok ? init.confirm : { ok: true, value: { policyRev: req.ifRev + 1, read: 1, ask: 0, off: 1 } }
     },
   }
   return { hub, calls }
@@ -109,7 +113,7 @@ describe('route 168 answers the hub\'s stored snapshot (failure 2)', () => {
     expect(ConnectionToolsAnswerSchema.strict().safeParse(got).success).toBe(true)
     expect(got).toEqual({
       generation: 2, rev: 5, list: { fetchedAt: { iso: new Date(T - 1000).toISOString(), ms: T - 1000 }, ttlMs: 60_000, complete: true },
-      tools: snapshot.tools,
+      manifest: false, tools: snapshot.tools,
     })
   })
 })
@@ -127,8 +131,26 @@ describe('route 169 confirms through the hub, then one line (failure 3)', () => 
     ])
     const lines = (await linesSince(db, since)).filter(l => l.target_id === 'mcp:helpdesk')
     expect(lines.map(l => [l.action, JSON.parse(l.args_json)])).toEqual([
-      ['connection.tools_confirmed', { accountId: 'mcp:helpdesk', generation: 2, policyRev: 6, read: 0, write: 1, off: 1 }],
+      ['connection.tools_confirmed', { accountId: 'mcp:helpdesk', generation: 2, policyRev: 6, read: 0, write: 1, ask: 0, off: 1 }],
     ])
+  })
+
+  it('on connect, `defaults` asks the hub to apply them to the tools the page saw; the line counts what the hub set', async () => {
+    const f = fakeHub()
+    const since = await lastLineId(db)
+    const defaults = [{ name: 'notes_read', defHash: H1 }, { name: 'notes_write', defHash: H2 }]
+    const r = await confirmConnectionTools(call(f.hub, firstAdmin, { method: 'PUT', body: { generation: 2, ifRev: 5, defaults } }))
+    expect(r.status).toBe(200)
+    expect(await json(r)).toEqual({ rev: 6 })
+    expect(f.calls[0]).toEqual({ method: 'applyConnectionDefaults', req: { actor: { memberId: 'memberId' in firstAdmin ? firstAdmin.memberId : '' }, accountId: 'mcp:helpdesk', generation: 2, ifRev: 5, tools: defaults } })
+    expect((await linesSince(db, since)).filter(l => l.target_id === 'mcp:helpdesk').map(l => [l.action, JSON.parse(l.args_json)])).toEqual([
+      ['connection.tools_confirmed', { accountId: 'mcp:helpdesk', generation: 2, policyRev: 6, read: 1, write: 0, ask: 0, off: 1 }],
+    ])
+    // A mode in a defaults body, or both lists at once, is not one of the two shapes.
+    for (const b of [{ generation: 2, ifRev: 5, defaults: [{ ...defaults[0], mode: 'read' }] }, { ...body(), defaults }, { generation: 2, ifRev: 5, defaults: [] }]) {
+      expect((await confirmConnectionTools(call(f.hub, firstAdmin, { method: 'PUT', body: b }))).status).toBe(400)
+    }
+    expect(f.calls.filter(c => c.method === 'applyConnectionDefaults')).toHaveLength(1)
   })
 
   it('a hub without a list (the refresh can\'t read it): the confirm still answers its rev and its line, and the refresh is logged', async () => {

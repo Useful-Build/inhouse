@@ -3,10 +3,12 @@
 // - 168 answers the hub's stored snapshot: exactly the text the model reads, never a live list. When it is stale the hub
 //   refreshes it first (through connectionCall, so pause, the fence and the destination rule hold) and answers what it
 //   stored; a refresh that fails answers the snapshot as it was, with its stale `list`.
-// - 169 confirms each tool `read`, `write` or `off` by name and the hash the reviewer saw, for the generation it read,
-//   against `ifRev` (the hub's `policyRev`). The hub decides and records; a stale generation, revision or hash is 409.
-//   Then one `connection.tools_confirmed` line, counts by mode, and this connection's copy is synced from the hub before
-//   the answer (`refreshCopy`), so the tool rows the prompt reads are current at once; a failure there is logged only.
+// - 169 confirms each tool `read`, `write`, `ask` or `off` by name and the hash the reviewer saw, for the generation it
+//   read, against `ifRev` (the hub's `policyRev`); or, on connect, applies the defaults to every tool the page showed
+//   (`defaults`: the hub's `applyConnectionDefaults` decides each mode, hub/connections/defaults.ts). The hub decides and
+//   records; a stale generation, revision or hash is 409. Then one `connection.tools_confirmed` line, counts by mode as
+//   the hub set them, and this connection's copy is synced from the hub before the answer (`refreshCopy`), so the tool
+//   rows the prompt reads are current at once; a failure there is logged only.
 import { ConfirmToolsInputSchema, ConnectionIdSchema, ConnectionToolsAnswerSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionToolsAnswer } from '../../../shared/contract/connections.ts'
 import type { ConnectGateway, ConnectionTools } from '../../../hub/index/contract.ts'
@@ -16,7 +18,7 @@ import { settledAnswer } from '../../../shared/rpc-answer.ts'
 import { actorOf, connectionFailure, refreshCopy, scopeOf } from './kit.ts'
 import type { ConnectionsCtx } from './kit.ts'
 
-type ToolsGateway = Pick<ConnectGateway, 'listConnectionTools' | 'confirmConnectionTools'>
+type ToolsGateway = Pick<ConnectGateway, 'listConnectionTools' | 'confirmConnectionTools' | 'applyConnectionDefaults'>
 const gatewayOf = (c: ConnectionsCtx): ToolsGateway => c.env.HUB_CONNECT as unknown as ToolsGateway
 
 /** The `:id` as a connection's account id, or null (404: it names nothing). */
@@ -32,9 +34,10 @@ export function toolsAnswerOf(t: ConnectionTools): ConnectionToolsAnswer {
   return ConnectionToolsAnswerSchema.parse({
     generation: t.generation, rev: t.policyRev,
     list: t.list === null ? null : { fetchedAt: instant(t.list.fetchedAtMs), ttlMs: t.list.ttlMs, complete: t.list.complete },
+    manifest: t.manifest,
     tools: t.tools.map(x => ({
       name: x.name, hubName: x.hubName, title: x.title, description: x.description, inputSchema: x.inputSchema, defHash: x.defHash,
-      mode: x.mode, confirmedHash: x.confirmedHash, hidden: x.hidden, readOnlyHint: x.readOnlyHint,
+      mode: x.mode, confirmedHash: x.confirmedHash, hidden: x.hidden, readOnlyHint: x.readOnlyHint, class: x.class, start: x.start,
     })),
   } satisfies ConnectionToolsAnswer)
 }
@@ -58,11 +61,21 @@ export async function confirmConnectionTools(c: ConnectionsCtx): Promise<Respons
   if (!id) return apiError('not_found')
   const body = await readBody(c.request, ConfirmToolsInputSchema)
   if ('error' in body) return body.error
-  const { generation, ifRev, tools } = body.ok
-  const r = await settledAnswer(gatewayOf(c).confirmConnectionTools(scopeOf(c, 'tool_connections.confirm'), { actor, accountId: id, generation, ifRev, tools }))
-  if (!r.ok) return connectionFailure(r.error)
-  const count = (mode: 'read' | 'write' | 'off') => tools.filter(t => t.mode === mode).length
-  await storesOf(c).toolConnections.toolsConfirmed({ accountId: id, generation, policyRev: r.value.policyRev, read: count('read'), write: count('write'), off: count('off') }, writer(c))
+  const { generation, ifRev } = body.ok
+  const scope = scopeOf(c, 'tool_connections.confirm')
+  let counts: { policyRev: number; read: number; write: number; ask: number; off: number }
+  if ('defaults' in body.ok) {
+    const r = await settledAnswer(gatewayOf(c).applyConnectionDefaults(scope, { actor, accountId: id, generation, ifRev, tools: body.ok.defaults }))
+    if (!r.ok) return connectionFailure(r.error)
+    counts = { ...r.value, write: 0 }
+  } else {
+    const tools = body.ok.tools
+    const r = await settledAnswer(gatewayOf(c).confirmConnectionTools(scope, { actor, accountId: id, generation, ifRev, tools }))
+    if (!r.ok) return connectionFailure(r.error)
+    const count = (mode: 'read' | 'write' | 'ask' | 'off') => tools.filter(t => t.mode === mode).length
+    counts = { policyRev: r.value.policyRev, read: count('read'), write: count('write'), ask: count('ask'), off: count('off') }
+  }
+  await storesOf(c).toolConnections.toolsConfirmed({ accountId: id, generation, ...counts }, writer(c))
   await refreshCopy(c, id, 'tool_connections.confirm')
-  return apiJson({ rev: r.value.policyRev })
+  return apiJson({ rev: counts.policyRev })
 }

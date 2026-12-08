@@ -1,0 +1,225 @@
+// Ship spec for open tools (docs/plans/2026-12-07-open-tools-and-chat-fixes.md, decision 0033): Shopify's tool list, a
+// connected tool's Off / Ask each time / On switch and its Members mark, the connect ladder with Who uses it, and a routine
+// the agent made waiting switched off for a person. Real people on the TEST BUILD (`build=test`): the product Worker, the
+// test hub, the recorded Shopify and the MCP fixtures (test/upstreams/mcp). Desktop 1440x900. Each test is titled
+// `S<n>: ...` (the card before its clip).
+//
+// What runs where. No scenario runs a turn, so none needs a container. S4's routine is saved as `routine_create` saves one
+// (switched off, the creator's own words) straight into the local D1, so it skips on a deployed test build
+// (E2E_TEST_BUILD_REMOTE); the agent's own refusal to turn a routine on or run it while off is proven by
+// server/mcp/tools/routines/tools.test.ts and the capability eval's CAP-08. Each test makes and removes its own
+// connections and routine; nothing reads another test's leftovers.
+//
+// Run (the ship workflow with build=test, or the local test build):
+//   SHIP=1 BASE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=... npx playwright test e2e/ship/open-tools.spec.ts --project=ship-desktop
+import type { APIRequestContext, Page } from '@playwright/test'
+import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
+import { writeSql } from '../api/db.ts'
+import { hubCall, readTools } from '../api/fakes-kit.ts'
+import { actor, call } from '../api/kit.ts'
+import { memberIdOf, needsLocalD1, retireRoutines, routineId, routineRow, trackRoutine } from '../api/watch-kit.ts'
+import { open, signInAs } from '../support/clients/real.js'
+import type { Who } from '../support/clients/real.js'
+import { settleAnimations } from '../support/settle-animations.js'
+import { expect, test } from '../support/test-build/index.js'
+
+const admin = actor('admin')
+const dana = actor('memberA')
+const OPEN = `https://${HOSTS.modern}/open/mcp`
+const main = (page: Page) => page.getByRole('main')
+const uid = () => crypto.randomUUID().replaceAll('-', '').slice(0, 8)
+/** As the connect page makes a slug from a name (shared/catalog.ts `slugOfName`), written out: a spec doesn't import what it checks. */
+const slugOf = (name: string) => name.toLowerCase().replaceAll(/[^a-z0-9]/g, '').slice(0, 24)
+
+/** Waits for finite animations to end, then attaches a screenshot named by the item. */
+async function shot(page: Page, name: string) {
+  await settleAnimations(page)
+  await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' })
+}
+
+/** A real load as `who`: away first, so a hash-only change can't keep the app of the one before. */
+async function openAs(page: Page, context: Parameters<typeof signInAs>[0], who: Who, hash: string) {
+  await page.goto('about:blank')
+  await signInAs(context, who)
+  await open(page, who, hash)
+}
+
+/** The connections each test made, removed after it. */
+const made: string[] = []
+test.afterEach(async ({ request, context }) => {
+  // A removal tells an open page its tools changed: unrouted first, so a read still out when the context closes is dropped.
+  for (const p of context.pages()) await p.unrouteAll({ behavior: 'ignoreErrors' })
+  for (const id of made.splice(0)) {
+    const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
+    expect([200, 404], r.text).toContain(r.status)
+  }
+})
+
+/** A brand-wide connection on the open fixture, its write tool set to Ask each time, as an Admin's API calls make it. */
+async function connectNotes(request: APIRequestContext, name: string): Promise<string> {
+  const slug = slugOf(name)
+  const id = `mcp:${slug}`
+  const r = await call(request, admin, 'POST', '/api/tools/connections', { json: {
+    slug, name, about: 'Team notes',
+    binding: { transport: 'https', path: 'none', destinations: { mcp: OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, settings: {} },
+  } })
+  expect(r.status, r.text).toBe(201)
+  made.push(id)
+  const snap = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
+  expect(snap.status, snap.text).toBe(200)
+  const tools = (snap.json.tools as { name: string; defHash: string }[]).map(t => ({ name: t.name, defHash: t.defHash, mode: t.name === 'notes_write' ? 'ask' : 'read' }))
+  const confirmed = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: { generation: snap.json.generation, ifRev: snap.json.rev, tools } })
+  expect(confirmed.status, confirmed.text).toBe(200)
+  return id
+}
+
+test('S1: Shopify\'s tool page lists every read and change with its state; an Admin gets a switch on each change, a Member reads the same rows', async ({ page, context, request }) => {
+  // Shopify is usable as a brand's is once the hub has read the store, so its reads show On.
+  const read = await hubCall(request, 'callTool', 'orders_search', { first: 1 })
+  expect(read.ok, `the store answers a read: ${JSON.stringify(read.error ?? null)}`).toBe(true)
+  expect((await readTools(request)).connected, 'Shopify shows as connected').toContain('shopify')
+
+  await openAs(page, context, 'admin', '#/tools/shopify')
+  const rows = main(page).locator('[data-ability]')
+  await expect(rows).toHaveCount(12)
+  for (const [key, title] of [['orders_search', 'Find orders'], ['products_search', 'Find products'], ['inventory_levels_get', 'Check stock']]) {
+    await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText(title)
+    await expect(main(page).locator(`[data-ability="${key}"]`)).toContainText('On')
+    await expect(main(page).locator(`[data-ability="${key}"]`).getByRole('switch')).toHaveCount(0)
+  }
+  // Each of the six changes has its own switch and a way to its limits.
+  await expect(main(page).getByRole('switch')).toHaveCount(6)
+  await expect(main(page).locator('[data-ability="shopify.order.tag_add"]').getByRole('switch', { name: 'Add tags to orders' })).toBeVisible()
+  await expect(main(page).getByRole('button', { name: 'Edit limits: Add tags to orders' })).toBeVisible()
+  await shot(page, 'S1-shopify-admin')
+
+  await openAs(page, context, 'dana', '#/tools/shopify')
+  await expect(rows).toHaveCount(12)
+  await expect(main(page).getByRole('switch')).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: /^Edit limits/ })).toHaveCount(0)
+  await expect(main(page).locator('[data-ability="shopify.order.tag_add"]')).toContainText(/On|Off/)
+  await shot(page, 'S1-shopify-member')
+})
+
+test('S2: a connected tool\'s page sets each tool Off, Ask each time or On, and an Admin decides whether Members can use its changes', async ({ page, context, request }) => {
+  const name = `Notes desk ${uid()}`
+  const id = await connectNotes(request, name)
+
+  await openAs(page, context, 'admin', `#/tools/${id}`)
+  await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
+  // A read is on with no switch; the write has the three-way switch, set where the Admin left it.
+  await expect(page.locator('[data-ability="notes_search"]')).toContainText('On')
+  await expect(page.locator('[data-ability="notes_search"]').getByRole('radio')).toHaveCount(0)
+  const write = page.locator('[data-ability="notes_write"]')
+  await expect(write).toHaveAttribute('data-switch', 'ask')
+  await expect(write.getByRole('radio')).toHaveText(['Off', 'Ask each time', 'On'])
+  await expect(write.getByRole('radio', { name: 'Ask each time', exact: true })).toBeChecked()
+  const members = page.locator('[data-members-approve]')
+  await expect(members).toHaveAttribute('data-members-approve', 'off')
+  await expect(members.getByRole('switch', { name: `Members can use changes in ${name}` })).not.toBeChecked()
+  await shot(page, 'S2-tool-ask')
+
+  // On runs it without a card, so it asks first and says what On means.
+  await write.getByRole('radio', { name: 'On', exact: true }).click()
+  const confirm = page.getByRole('dialog', { name: /^Turn on / }).or(page.getByRole('alertdialog', { name: /^Turn on / }))
+  await expect(confirm).toContainText('Each use waits 10 seconds so it can be undone')
+  await shot(page, 'S2-turn-on')
+  await confirm.getByRole('button', { name: 'Turn on' }).click()
+  await expect(write).toHaveAttribute('data-switch', 'write')
+  await expect(write.getByRole('radio', { name: 'On', exact: true })).toBeChecked()
+  // The hub holds it: the stored mode is On.
+  await expect.poll(async () => {
+    const r = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
+    return (r.json.tools as { name: string; mode: string }[]).find(t => t.name === 'notes_write')?.mode
+  }, { message: 'notes_write is stored as On' }).toBe('write')
+
+  // A Member sees the tool with nothing to switch, and the plain words for how their changes go.
+  await openAs(page, context, 'dana', `#/tools/${id}`)
+  await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
+  await expect(members).toContainText(`Your changes in ${name} work as an admin set each tool`)
+  await expect(main(page).getByRole('radio')).toHaveCount(0)
+  await expect(main(page).getByRole('switch')).toHaveCount(0)
+  await shot(page, 'S2-tool-member')
+})
+
+test('S3: Tools, Connect a tool: paste an address, pick who uses it, review what each tool starts as, and a tool for only you is listed only to you', async ({ page, context }) => {
+  await openAs(page, context, 'admin', '#/tools')
+  await main(page).getByRole('button', { name: 'Connect a tool' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Connect a tool' })).toBeVisible()
+
+  // Step 1: the address, and who uses it (Everyone by default).
+  await page.getByLabel('Address', { exact: true }).fill(OPEN)
+  const who = page.getByRole('group', { name: 'Who uses it' })
+  await expect(who.getByRole('radio', { name: 'Everyone', exact: true })).toBeChecked()
+  await who.getByRole('radio', { name: 'Only me', exact: true }).click()
+  await expect(page.locator('[data-step="address"]')).toContainText('Only your chats and routines can use it.')
+  await shot(page, 'S3-address')
+  await page.getByRole('button', { name: 'Check address' }).click()
+
+  // Step 2: it answers with no sign-in. Named before it is saved, so the run never meets a name taken before.
+  const signin = page.locator('[data-step="signin"]')
+  await expect(signin).toContainText('answers with no sign-in')
+  const name = `My notes ${uid()}`
+  const id = `mcp:${slugOf(name)}`
+  await signin.getByRole('button', { name: 'Edit name' }).click()
+  await page.getByLabel('Name', { exact: true }).fill(name)
+  await page.getByRole('button', { name: 'Continue to the tools' }).click()
+  made.push(id)
+
+  // Step 3: the review says what each tool starts as before anything is saved.
+  const review = page.locator('[data-step="review"]')
+  await expect(review).toHaveAttribute('data-state', 'now')
+  await expect(review).toContainText(new RegExp(`Review the \\d tools ${name} offers`))
+  await expect(review).toContainText('Reads are on.')
+  await expect(review).toContainText(/2 on, \d ask each time, \d off/)
+  await shot(page, 'S3-review')
+  await page.getByRole('button', { name: 'Confirm and connect' }).click()
+
+  // Step 4: connected, and its page says only you use it.
+  await expect(page.locator('[data-step="connected"]')).toHaveAttribute('data-state', 'now')
+  await page.getByRole('button', { name: `Open ${name}` }).click()
+  await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
+  await expect(main(page)).toContainText('Only you.')
+  await shot(page, 'S3-connected-page')
+
+  // The Tools list marks it "Only you"; Dana's list doesn't have it at all.
+  await main(page).getByRole('button', { name: 'Tools' }).first().click()
+  await expect(page.locator(`[data-mcp-row="${id}"] [data-only-you]`)).toHaveText('Only you')
+  await shot(page, 'S3-tools-list-admin')
+  await openAs(page, context, 'dana', '#/tools')
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeVisible()
+  await expect(page.locator(`[data-mcp-row="${id}"]`)).toHaveCount(0)
+})
+
+test.describe('a routine the agent made', () => {
+  test.afterAll(() => { retireRoutines() })
+
+  test('S4: a routine the agent made waits switched off on the Routines page until the person turns it on', async ({ page, context, request }) => {
+    needsLocalD1()
+    // Saved as routine_create saves it: an agent routine, switched off, the creator's own words.
+    const danaId = await memberIdOf(request, dana)
+    const id = routineId()
+    const name = `Morning stock check ${uid()}`
+    const now = Date.now()
+    writeSql(
+      `INSERT INTO routines (id, origin, kind, name, instruction, prompt_ref, days_mask, hour, minute, missed, catch_up_within_min, need, enabled, creator_id, instruction_by, checked_until_ms, created_at_ms, updated_at_ms, rev)
+       VALUES (?, 'team', 'agent', ?, ?, NULL, 127, 7, 0, 'skip', 360, 0, 0, ?, ?, ?, ?, ?, 1)`,
+      id, name, 'Every morning at 7, list the products under 10 in stock.', danaId, danaId, now, now, now,
+    )
+    trackRoutine(id)
+
+    await openAs(page, context, 'dana', '#/routines')
+    const sw = main(page).getByRole('switch', { name: `${name} on or off` })
+    await expect(sw).toBeVisible()
+    await expect(sw).not.toBeChecked()
+    await shot(page, 'S4-routine-off')
+
+    await sw.click()
+    await expect(sw).toBeChecked()
+    await expect.poll(() => routineRow(id)?.enabled, { message: 'the routine is stored on' }).toBe(1)
+    // It holds after a reload: the server's word, not the page's.
+    await page.reload()
+    await expect(main(page).getByRole('switch', { name: `${name} on or off` })).toBeChecked()
+    await shot(page, 'S4-routine-on')
+  })
+})

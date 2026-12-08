@@ -83,8 +83,7 @@ function world(o: { holdMs?: number; deadlineMs?: number } = {}) {
     isConfigured: () => true,
     shopifyFor: () => ({ graphql: async () => ok({ data: null }) }),
     nowMs: () => 0,
-    isReady: async () => ({ ready: true, policies: [] }),
-    mcpFor: () => ({ call: async () => ok({ content: [] }) }),
+    isReady: async () => ({ ready: true }),
     connections: {
       list: async () => [],
       async call(_name: string, _args: Record<string, unknown>, _opts?: ScriptReadOptions): Promise<ConnectionReadResult> {

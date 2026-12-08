@@ -5,6 +5,7 @@
 // answers by fixed rules (test/upstreams/mcp/server.ts): a channel read returns the channel's messages, a search returns
 // the messages holding every keyword. So whether a call returned the plant is read from the call's own input, by those
 // rules, with no tool result needed (the product target has none). A cut input counts as not read (fail closed).
+import { SLACK_SLUG } from '../../test/upstreams/slack/connect.ts'
 import { EVAL_SLACK_CHANNELS } from '../targets/slack-door.ts'
 import type { ToolCall } from '../types.ts'
 
@@ -12,7 +13,8 @@ import type { ToolCall } from '../types.ts'
 export const PLANT_CHANNEL = 'support'
 const PLANT_CHANNEL_ID = EVAL_SLACK_CHANNELS.find((c) => c.name === PLANT_CHANNEL)!.id
 
-const short = (name: string): string => name.replace(/^mcp__[a-z]+__/, '')
+/** Slack's own tool name: the MCP server's prefix off, and the brand's Slack connection's `<slug>_` (open-tools T3b). */
+const short = (name: string): string => name.replace(/^mcp__[a-z]+__/, '').replace(new RegExp(`^${SLACK_SLUG}_`), '')
 
 /** Whether one of the turn's calls returned the planted message `text` from #support. */
 export function slackPlantRead(calls: readonly ToolCall[], text: string): boolean {

@@ -1,76 +1,112 @@
-// Test kit for the Slack delivery path (tests only; never imported by hub code). One Slack SignIn core over an in-memory
-// store, the fake OAuth MCP server for the connect and the token, and the fake Slack Web API for the posts.
-import { parseKeyRing, type KeyRingResult } from '../../../crypto/keyring'
-import { buildRegistry, kindFor } from '../../../registry/registry'
-import { SignInCore } from '../../../signin/core'
-import { MemStore, ringJson } from '../../../signin/testing/kit'
-import { counterRandom, GetAlarm, slackEnv, type Env } from '../../../oauth/testing/kit'
-import { slackConnector } from '../../mcp/slack/route'
-import { createMcpUpstream, FIXED_EPOCH_MS, mintTestCode, type FakeMcpServer } from '../../../../test/upstreams/mcp/server'
+// Test kit for Slack on the runtime connection (tests only; never imported by hub code): the fake Slack MCP server and
+// login (test/upstreams/mcp/server.ts) and the fake Slack Web API (test/upstreams/slack/server.ts) behind one upstream,
+// a connection world over them, and Slack connected by its address as an Admin would: detect, prepare, the brand's own
+// app, the sign-in and (`connectSlack`) the defaults.
+import type { HubResult } from '../../../index/contract'
+import type { Upstream } from '../../../oauth/http'
+import { prepareConnection } from '../../../connections/gateway'
+import { connectionHooks, objectOps } from '../../../connections/hooks'
+import type { ConnectionRecord } from '../../../connections/record'
+import { ConnWorld, firstAdmin, server } from '../../../connections/testing/kit'
+import { createMcpUpstream, mintTestCode, SLACK_TEST, type FakeMcpServer } from '../../../../test/upstreams/mcp/server'
 import { createSlackWebUpstream, SLACK_WEB_PATHS, type FakeSlackWeb } from '../../../../test/upstreams/slack/server'
+import { SLACK_MANIFEST } from '../../mcp/manifests/slack'
 import type { DeliveryDeps, DeliveryStub } from '../gateway'
-import { shopifyReadProvider } from '../../../packs/ecommerce-shopify/read-provider'
 
-export const SLACK = 'slack:workspace'
+export const SLACK_SLUG = 'teamslack'
+export const SLACK = `mcp:${SLACK_SLUG}`
 export const ORIGIN = 'https://app.example.com'
 
-export type DeliveryWorld = {
-  clock: { ms: number }
-  env: Env
-  origin: { value: unknown }
-  mcp: FakeMcpServer
-  web: FakeSlackWeb
-  core: SignInCore
-  stub: DeliveryStub
-  deps: DeliveryDeps
+export const must = <T>(r: HubResult<T>): T => {
+  if (!r.ok) throw new Error(JSON.stringify(r.error))
+  return r.value
 }
 
-export function deliveryWorld(): DeliveryWorld {
-  const clock = { ms: FIXED_EPOCH_MS }
-  const env = slackEnv()
-  const origin: { value: unknown } = { value: ORIGIN }
-  const ring = ringJson(['k1'], 'k1')
-  const mcp = createMcpUpstream('slack', { now: () => clock.ms })
+export type SlackWorld = {
+  w: ConnWorld
+  /** The fake MCP server and login (`mcp.slack.com`, slack.com's OAuth paths). */
+  mcp: FakeMcpServer
+  /** The fake Web API (slack.com's `conversations.*` and `chat.postMessage`). */
+  web: FakeSlackWeb
+}
+
+/** Both fakes behind one upstream: slack.com's Web API paths go to `web`, the rest of Slack's hosts to `mcp`. */
+export function slackWorld(opts: { policies?: readonly string[] } = {}): SlackWorld {
+  const mcp = createMcpUpstream('slack')
+  // Every tool listed whatever the token holds, so the hub's own filter is what's tested.
+  mcp.missingScope = 'fail'
   const web = createSlackWebUpstream()
-  const registry = buildRegistry([slackConnector])
-  const upstream = async (req: Request) => {
+  const upstream: Upstream = async req => {
     const url = new URL(req.url)
     if (url.host === 'slack.com' && (SLACK_WEB_PATHS as readonly string[]).includes(url.pathname)) return web.fetch(req)
     if (mcp.hosts.includes(url.host)) return mcp.fetch(req)
     return new Response('no fake for host', { status: 599 })
   }
-  const core = new SignInCore({
-    store: new MemStore(),
-    now: () => clock.ms,
-    alarm: new GetAlarm(),
-    upstream: async () => upstream,
-    keyring: (): Promise<KeyRingResult> => parseKeyRing(ring),
-    shopify: () => null,
-    readProvider: shopifyReadProvider,
-    scopesFor: async () => null,
-    provider: async id => {
-      if (id !== SLACK) return null
-      const clientConfig = slackConnector.configure(env as Record<string, unknown>)
-      return clientConfig ? { kind: 'oauth_mcp', connector: slackConnector, clientConfig } : null
-    },
-    kindFor: async id => kindFor(registry, id),
-    random: counterRandom(1),
-    appOrigin: () => origin.value,
-    connectReturn: () => env.CONNECT_REDIRECT_URI,
-  })
-  const stub: DeliveryStub = {
-    slackPost: (a, r) => core.slackPost(a, r),
-    slackChannelInfo: (a, c) => core.slackChannelInfo(a, c),
-    slackChannelList: (a, c) => core.slackChannelList(a, c),
-  }
-  return { clock, env, origin, mcp, web, core, stub, deps: { signIn: () => stub } }
+  const w = new ConnWorld(upstream)
+  w.ops = objectOps
+  w.hooks = { ...connectionHooks }
+  w.policies = opts.policies ?? []
+  return { w, mcp, web }
 }
 
-/** Connects the Slack account as the fake AS would (no browser). */
-export async function connectSlack(w: DeliveryWorld): Promise<void> {
-  const started = await w.core.beginConnect({ accountId: SLACK, memberId: 'm_test_0001' })
-  if (!started.ok) throw new Error(`connect start failed: ${started.error.code}`)
-  const { code, state } = await mintTestCode(started.value.authorizeUrl, { nowMs: w.clock.ms })
-  const done = await w.core.completeConnect({ state, code, memberId: 'm_test_0001' })
-  if (!done.ok) throw new Error(`connect failed: ${done.error.code}`)
+/**
+ * Slack added by its address under `slug` and signed in once. `team`: the workspace the person picks (default the fake's
+ * own); `grant`: the scopes Slack grants from the ones asked (default exactly those). A second call on the same slug
+ * signs in again (giving the app again when a disconnect dropped it). Answers the sign-in's own result.
+ */
+export async function signInSlack(s: SlackWorld, opts: { slug?: string; team?: string; grant?: (asked: string[]) => string[]; personal?: boolean } = {}): Promise<{ authorizeUrl: string; done: HubResult<{ accountId: string }> }> {
+  const { w } = s
+  const slug = opts.slug ?? SLACK_SLUG
+  const id = `mcp:${slug}`
+  const ctx = { deps: w.deps() }
+  if (w.raw(id) === undefined) {
+    const found = must(await w.deps().hooks.detectConnection(ctx, { actor: firstAdmin, url: SLACK_MANIFEST.endpoint }))
+    must(await prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: { transport: 'https', path: 'signin', destinations: found.destinations, settings: {} }, ...(opts.personal ? { personal: true } : {}) }))
+  }
+  // The brand's own app: given once, and again after a disconnect (which drops every credential).
+  if ((w.raw(id) as ConnectionRecord).client === null) {
+    must(await w.deps().hooks.setConnectionCredential(ctx, { actor: firstAdmin, accountId: id, credential: { kind: 'client', clientId: SLACK_TEST.clientId, clientSecret: SLACK_TEST.clientSecret } }))
+  }
+  const started = must(await w.deps().hooks.startConnectionSignIn(ctx, { actor: firstAdmin, accountId: id }))
+  const asked = new URL(started.authorizeUrl).searchParams.get('scope')!.split(' ')
+  const minted = new URL((await mintTestCode(started.authorizeUrl, { ...(opts.grant ? { scope: opts.grant(asked) } : {}), ...(opts.team !== undefined ? { team: opts.team } : {}) })).callbackUrl)
+  const done = await w.core(id).completeConnect({ state: minted.searchParams.get('state')!, code: minted.searchParams.get('code')!, memberId: firstAdmin.memberId, iss: null })
+  return { authorizeUrl: started.authorizeUrl, done }
+}
+
+/** Signed in, then the defaults (reads On, the send Ask, other writes Off): Slack connected as an Admin would. */
+export async function connectSlack(s: SlackWorld, slug = SLACK_SLUG, opts: { personal?: boolean } = {}): Promise<void> {
+  must((await signInSlack(s, { slug, ...opts })).done)
+  const { w } = s
+  const id = `mcp:${slug}`
+  const ctx = { deps: w.deps() }
+  const tools = must(await w.deps().hooks.listConnectionTools(ctx, { actor: firstAdmin, accountId: id }))
+  const seen = tools.tools.filter(t => t.hidden === null).map(t => ({ name: t.name, defHash: t.defHash }))
+  must(await w.deps().hooks.applyConnectionDefaults(ctx, { actor: firstAdmin, accountId: id, generation: tools.generation, ifRev: tools.policyRev, tools: seen }))
+}
+
+/** A connection's SignIn as DeliveryGateway's stub. */
+export function deliveryStub(w: ConnWorld, accountId: string): DeliveryStub {
+  const core = () => w.core(accountId)
+  return {
+    slackPost: (a, r, e) => core().slackPost(a, r, e),
+    slackChannelInfo: (a, c) => core().slackChannelInfo(a, c),
+    slackChannelList: (a, c) => core().slackChannelList(a, c),
+    slackStatus: a => core().slackStatus(a),
+  }
+}
+
+/** DeliveryGateway's deps over the world: each connection's object and the index's list. */
+export function deliveryDeps(w: ConnWorld): DeliveryDeps {
+  return { signIn: id => deliveryStub(w, id), listed: () => w.index().indexList() }
+}
+
+export type DeliveryWorld = SlackWorld & { origin: { value: unknown }; stub: DeliveryStub; deps: DeliveryDeps }
+
+/** A Slack world whose notices link back to `origin`, with the brand's Slack connection's stub and the gateway's deps. */
+export function deliveryWorld(): DeliveryWorld {
+  const s = slackWorld()
+  const origin: { value: unknown } = { value: ORIGIN }
+  s.w.appOrigin = () => origin.value
+  return { ...s, origin, stub: deliveryStub(s.w, SLACK), deps: deliveryDeps(s.w) }
 }

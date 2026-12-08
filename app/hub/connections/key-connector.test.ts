@@ -107,7 +107,7 @@ describe('a built connector through connectionCall', () => {
     const calls: Call[] = []
     const { core, goLive, record } = await setup(transport(calls))
     await goLive()
-    const expectPins = { generation: record().generation, defHash: 'b'.repeat(64), policyRev: record().policyRev }
+    const expectPins = { generation: record().generation, defHash: 'b'.repeat(64), policyRev: record().policyRev, authority: 'approval' as const }
     const r = await core.connectionCall(ID, { kind: 'write', tool: 'order_note', args: { id: 'o-1' }, expect: expectPins })
     expect(r).toMatchObject({ ok: true, value: { kind: 'write' } })
     expect(calls.map(c => c.req.kind)).toEqual(['write'])

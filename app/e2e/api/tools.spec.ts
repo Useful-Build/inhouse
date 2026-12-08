@@ -1,19 +1,21 @@
-// The connector tools through the hub, pause, disconnect, reconnect, the scope policy and the system prompt (P5 W5,
-// acceptance 2, 4 and 6), against the test build's fakes. The hub's ReadGateway is reached through the test-fakes hook's `hub`
-// op (the egress route needs a run token a spec can't mint); the prompt through its `prompt` op (the trace's steps carry no
-// system prompt). Expected values are literals. Ways it can fail, written first:
-//  1. a tool the allowlist doesn't list reaches the model or the upstream, or a write is callable;
-//  2. a paused, disconnected or scope-mismatched account still lists or answers a tool;
-//  3. the prompt names an app that isn't usable, or leaves one out;
-//  4. a same-token reconnect revokes the live token or breaks the account;
+// The brand's Slack connection's tools through the hub, pause, disconnect, reconnect, the private-search policy and the
+// system prompt (P5 W5, acceptance 2, 4 and 6; open-tools T3b: Slack is a connection by Slack's MCP address), against
+// the test build's fakes. The hub's ReadGateway is reached through the test-fakes hook's `hub` op (the egress route needs
+// a run token a spec can't mint); the prompt through its `prompt` op (the trace's steps carry no system prompt).
+// Expected values are literals. Ways it can fail, written first:
+//  1. a tool the reviewed manifest hides reaches the model or the upstream, or a write is callable as a read;
+//  2. a paused or disconnected connection still lists or answers a tool, or a tool the policy showed outlives it;
+//  3. the prompt names a connection that isn't usable, or leaves one out;
+//  4. a same-token reconnect revokes the live token or breaks the connection;
 //  5. a paused Slack still takes a post;
 //  6. a hub tool is always loaded, or a runner route reaches the delivery binding.
 import { expect, test } from '@playwright/test'
 import { actor, call, expectError } from './kit.ts'
 import { ToolsDataSchema } from '../../shared/contract/tools.ts'
 import {
-  CHANNEL, connectSlack, ensureDisconnected, fakeReset, fakeSet, fakeState, freshConnect, hook, hubCall, hubToolNames, admin, newRun, NOTES_ACCOUNT,
-  notifySend, readTools, setListedChannels, setStage, SHOPIFY_ACCOUNT, SLACK_ACCOUNT, sourceOf, sourcesUnder, turnPrompt,
+  CHANNEL, CONNECTED_LOCATION, connectSlack, ensureDisconnected, fakeReset, fakeSet, fakeState, freshConnect, hook, hubCall, hubToolNames, admin,
+  newRun, notifySend, readTools, setListedChannels, setStage, SHOPIFY_ACCOUNT, SLACK_ACCOUNT, slackShown, slackTool, slackToolsIn, sourceOf,
+  sourcesUnder, turnPrompt,
 } from './fakes-kit.ts'
 
 const dana = actor('memberA')
@@ -21,7 +23,9 @@ test.describe.configure({ mode: 'serial' })
 
 const acct = (id: string) => encodeURIComponent(id)
 const SEARCH = { keywords: ['supplier'] }
-const slackNames = (names: string[]) => names.filter(n => n.startsWith('slack_'))
+const SEARCH_PUBLIC = slackTool('slack_search_public')
+const SEARCH_PRIVATE = slackTool('slack_search_public_and_private')
+const slackNames = async (request: Parameters<typeof hubToolNames>[0]) => slackToolsIn(await hubToolNames(request))
 
 test.beforeAll(async ({ request }) => { await fakeReset(request); await ensureDisconnected(request) })
 test.afterAll(async ({ request }) => {
@@ -30,70 +34,57 @@ test.afterAll(async ({ request }) => {
   await ensureDisconnected(request)
 })
 
-/** The apps a prompt's "Connected apps:" line names, by their display names (empty: no such line). */
-function namedApps(prompt: string): string[] {
-  const m = /Connected apps: (.+?)\. Search for their tools/.exec(prompt)
-  if (!m) return []
-  return m[1]!.split(/, | and /)
-}
+/** Whether a prompt's connections line names the brand's Slack connection (its name and its tools' start). */
+const slackNamed = (prompt: string): boolean => /Tools connected by address: [^\n]*Slack \(tools named `teamslack_\*`/.test(prompt)
 
 test('the system prompt names exactly the usable apps: before a connect, after it and after a disconnect', async ({ request }) => {
   await ensureDisconnected(request)
-  expect(namedApps(await turnPrompt(request)), 'Slack is not named before it is connected').not.toContain('Slack')
+  expect(slackNamed(await turnPrompt(request)), 'Slack is not named before it is connected').toBe(false)
   await freshConnect(request)
-  expect(namedApps(await turnPrompt(request))).toContain('Slack')
+  expect(slackNamed(await turnPrompt(request))).toBe(true)
   const gone = await call(request, admin, 'POST', `/api/tools/${acct(SLACK_ACCOUNT)}/disconnect`, { json: {} })
   expect(gone.status, gone.text).toBe(200)
-  expect(namedApps(await turnPrompt(request)), 'a disconnected app is not named').not.toContain('Slack')
+  expect(slackNamed(await turnPrompt(request)), 'a disconnected connection is not named').toBe(false)
 })
 
 test('a tool outside the allowlist and a write are absent from the read list and refused by the hub route, and the fake sees no call for either', async ({ request }) => {
-  await ensureDisconnected(request)
-  const c = await connectSlack(request, { account: NOTES_ACCOUNT })
-  expect(c.location).toBe('/tools/notes?connected=1')
+  // The fake lists every Slack tool whatever the grant (`missingScope: 'fail'`), so the reviewed manifest's hidden ones
+  // (the file read, and private search with the policy off) reach the hub's list and must stop there.
+  await fakeSet(request, { mcp: { missingScope: 'fail' } })
+  try {
+    await freshConnect(request)
+    let names: string[] = []
+    for (let i = 0; i < 3; i++) names = await slackNames(request)
+    expect(names).toEqual(expect.arrayContaining([SEARCH_PUBLIC, slackTool('slack_read_channel')]))
+    for (const hidden of ['slack_read_file', 'slack_search_public_and_private']) expect(names, `${hidden} is hidden by the manifest`).not.toContain(slackTool(hidden))
+    expect(names, 'a write is never on the read list').not.toContain(slackTool('slack_send_message'))
 
-  // The hub lists its allowlist from the registry and never asks the upstream for its tools/list (a tool upstream added later is
-  // hidden by construction, not by filtering), so the check is on what the hub answers and on what it never sends.
-  let names: string[] = []
-  for (let i = 0; i < 3; i++) names = await hubToolNames(request)
-  expect(names).toEqual(expect.arrayContaining(['notes_search', 'notes_read']))
-  expect(names, 'notes_export is hidden by design').not.toContain('notes_export')
-  expect(names).not.toContain('notes_delete')
-
-  const requestsBefore = (await fakeState(request)).notes.requests.length
-  const callsBefore = (await fakeState(request)).notes.toolCalls.length
-  // The runner's hub route runs only what the hub's read list names, so the hidden tool is refused there.
-  const unknown = await hubCall(request, 'callTool', 'notes_export', {})
-  expect(unknown).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
-  expect(await hubCall(request, 'callTool', 'notes_delete', { id: 'n1' })).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
-  const after = await fakeState(request)
-  expect(after.notes.requests.length, 'no request at all reached the fake for the hidden tool or the write').toBe(requestsBefore)
-  expect(after.notes.toolCalls.length, 'no tools/call reached the fake for the hidden tool or the write').toBe(callsBefore)
-  expect(after.notes.toolCalls.map(t => t.name)).not.toContain('notes_export')
-  expect(after.notes.toolCalls.map(t => t.name)).not.toContain('notes_delete')
-
-  // A Slack write is refused the same way (the runner's hub route has no other answer to give).
-  await freshConnect(request)
-  const slackCalls = (await fakeState(request)).mcp.toolCalls.length
-  expect(await hubCall(request, 'callTool', 'slack_send_message', { channel_id: CHANNEL.general, message: 'hello' })).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
-  expect((await fakeState(request)).mcp.toolCalls.length, 'the write never reached Slack').toBe(slackCalls)
-  const gone = await call(request, admin, 'POST', `/api/tools/${acct(NOTES_ACCOUNT)}/disconnect`, { json: {} })
-  expect([200, 404, 409], gone.text).toContain(gone.status)
+    const callsBefore = (await fakeState(request)).mcp.toolCalls.length
+    // The runner's hub route runs only what the hub's read list names, so the hidden tool and the write are refused there.
+    expect(await hubCall(request, 'callTool', slackTool('slack_read_file'), { file_id: 'F0TEST0001' })).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
+    expect(await hubCall(request, 'callTool', slackTool('slack_send_message'), { channel_id: CHANNEL.general, message: 'hello' })).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
+    const after = await fakeState(request)
+    expect(after.mcp.toolCalls.length, 'no tools/call reached the fake for the hidden tool or the write').toBe(callsBefore)
+    expect(after.mcp.toolCalls.map(t => t.name)).not.toContain('slack_read_file')
+    expect(after.mcp.toolCalls.map(t => t.name)).not.toContain('slack_send_message')
+  } finally {
+    await fakeSet(request, { mcp: { missingScope: 'hide' } })
+  }
 })
 
 test('pause hides: a paused tool leaves the list and answers paused; unpaused it is back', async ({ request }) => {
   await freshConnect(request)
-  expect(slackNames(await hubToolNames(request))).toContain('slack_search_public')
+  expect(await slackNames(request)).toContain(SEARCH_PUBLIC)
   const paused = await call(request, admin, 'PUT', `/api/tools/${acct(SLACK_ACCOUNT)}/paused`, { json: { paused: true } })
   expect(paused.json).toEqual({ paused: true })
-  expect((await readTools(request)).details.slack?.paused).toBe(true)
-  expect(slackNames(await hubToolNames(request)), 'no Slack tool while paused').toEqual([])
+  expect((await readTools(request)).details[SLACK_ACCOUNT]?.paused).toBe(true)
+  expect(await slackNames(request), 'no Slack tool while paused').toEqual([])
   // A paused tool isn't on the read list, so the runner's hub route refuses it before the hub.
-  expect(await hubCall(request, 'callTool', 'slack_search_public', SEARCH)).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
+  expect(await hubCall(request, 'callTool', SEARCH_PUBLIC, SEARCH)).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
   const back = await call(request, admin, 'PUT', `/api/tools/${acct(SLACK_ACCOUNT)}/paused`, { json: { paused: false } })
   expect(back.json).toEqual({ paused: false })
-  expect(slackNames(await hubToolNames(request))).toContain('slack_search_public')
-  expect((await hubCall(request, 'callTool', 'slack_search_public', SEARCH)).ok).toBe(true)
+  expect(await slackNames(request)).toContain(SEARCH_PUBLIC)
+  expect((await hubCall(request, 'callTool', SEARCH_PUBLIC, SEARCH)).ok).toBe(true)
 })
 
 test('disconnect: revoked true, then no Slack tool is listed; a Shopify disconnect is a 409', async ({ request }) => {
@@ -101,40 +92,42 @@ test('disconnect: revoked true, then no Slack tool is listed; a Shopify disconne
   const gone = await call(request, admin, 'POST', `/api/tools/${acct(SLACK_ACCOUNT)}/disconnect`, { json: {} })
   expect(gone.status, gone.text).toBe(200)
   expect(gone.json).toEqual({ revoked: true })
-  expect(slackNames(await hubToolNames(request))).toEqual([])
-  expect((await readTools(request)).connected).not.toContain('slack')
+  expect(await slackNames(request)).toEqual([])
+  expect(slackShown(await readTools(request))).toBe(false)
   expectError(await call(request, admin, 'POST', `/api/tools/${acct(SHOPIFY_ACCOUNT)}/disconnect`, { json: {} }), 409, 'conflict', 'not_disconnectable')
 })
 
 test('reconnect after a disconnect: a full connect ends active and the Slack tools are listed again', async ({ request }) => {
   await freshConnect(request)
   await call(request, admin, 'POST', `/api/tools/${acct(SLACK_ACCOUNT)}/disconnect`, { json: {} })
-  expect(slackNames(await hubToolNames(request))).toEqual([])
+  expect(await slackNames(request)).toEqual([])
   const again = await connectSlack(request)
-  expect(again.location).toBe('/tools/slack?connected=1')
-  expect((await readTools(request)).connected).toContain('slack')
-  expect(slackNames(await hubToolNames(request))).toContain('slack_search_public')
+  expect(again.location).toBe(CONNECTED_LOCATION)
+  expect(slackShown(await readTools(request))).toBe(true)
+  expect(await slackNames(request)).toContain(SEARCH_PUBLIC)
 })
 
-test('a scope policy change after a connect hides every Slack tool, shows a reconnect, drops Slack from the prompt, and flipping back restores it', async ({ request }) => {
-  await freshConnect(request)
-  expect(namedApps(await turnPrompt(request))).toContain('Slack')
-  const flip = await hook(request, { op: 'var', name: 'SLACK_PRIVATE_SEARCH', value: 'on' })
-  expect(flip.status, flip.text).toBe(200)
+test('the private-search policy: a tool it showed leaves the read list and the hub route at once when it goes off, and the public tools stay', async ({ request }) => {
+  const on = await hook(request, { op: 'var', name: 'SLACK_PRIVATE_SEARCH', value: 'on' })
+  expect(on.status, on.text).toBe(200)
   try {
-    expect(slackNames(await hubToolNames(request)), 'every Slack tool is hidden').toEqual([])
+    // Signed in under the policy: the sign-in asks the private scopes, so private search is listed and takes its default.
+    await freshConnect(request)
+    expect(await slackNames(request)).toEqual(expect.arrayContaining([SEARCH_PUBLIC, SEARCH_PRIVATE]))
+    const off = await hook(request, { op: 'var', name: 'SLACK_PRIVATE_SEARCH', value: 'off' })
+    expect(off.status, off.text).toBe(200)
+    const callsBefore = (await fakeState(request)).mcp.toolCalls.length
+    expect(await slackNames(request), 'private search is gone with the policy').not.toContain(SEARCH_PRIVATE)
     // A hidden tool isn't on the read list, so the runner's hub route refuses it before the hub.
-    expect(await hubCall(request, 'callTool', 'slack_search_public', SEARCH)).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
-    const t = await readTools(request)
-    expect(t.connection.slack, 'the account needs a reconnect').toMatchObject({ status: 'disconnected' })
-    expect(namedApps(await turnPrompt(request)), 'the prompt no longer names Slack').not.toContain('Slack')
+    expect(await hubCall(request, 'callTool', SEARCH_PRIVATE, SEARCH)).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
+    expect((await fakeState(request)).mcp.toolCalls.length, 'nothing reached Slack').toBe(callsBefore)
+    expect(await slackNames(request), 'the public tools stay').toContain(SEARCH_PUBLIC)
+    expect((await hubCall(request, 'callTool', SEARCH_PUBLIC, SEARCH)).ok).toBe(true)
+    expect(slackNamed(await turnPrompt(request)), 'the prompt still names Slack').toBe(true)
   } finally {
     const back = await hook(request, { op: 'var', name: 'SLACK_PRIVATE_SEARCH', value: 'off' })
     expect(back.status, back.text).toBe(200)
   }
-  expect(slackNames(await hubToolNames(request)), 'flipping back restores the tools').toContain('slack_search_public')
-  expect((await readTools(request)).connection.slack).toBeUndefined()
-  expect(namedApps(await turnPrompt(request))).toContain('Slack')
 })
 
 test('a same-token reconnect keeps an active account working and revokes nothing', async ({ request }) => {
@@ -142,11 +135,11 @@ test('a same-token reconnect keeps an active account working and revokes nothing
   await fakeReset(request)
   await fakeSet(request, { mcp: { sameToken: true } })
   const first = await connectSlack(request)
-  expect(first.location).toBe('/tools/slack?connected=1')
+  expect(first.location).toBe(CONNECTED_LOCATION)
   const revokedBefore = (await fakeState(request)).mcp.revoked.length
   const second = await connectSlack(request)
-  expect(second.location, 'reconnecting an active account').toBe('/tools/slack?connected=1')
-  expect((await hubCall(request, 'callTool', 'slack_search_public', SEARCH)).ok, 'the next Slack read succeeds').toBe(true)
+  expect(second.location, 'reconnecting an active account').toBe(CONNECTED_LOCATION)
+  expect((await hubCall(request, 'callTool', SEARCH_PUBLIC, SEARCH)).ok, 'the next Slack read succeeds').toBe(true)
   expect((await fakeState(request)).mcp.revoked.length, 'the fake saw no revoke').toBe(revokedBefore)
   await fakeSet(request, { mcp: { sameToken: false } })
 })

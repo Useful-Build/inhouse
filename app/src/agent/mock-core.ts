@@ -14,7 +14,7 @@ import type { Can } from '../../shared/contract/me'
 import type { MockActions } from './mock-actions'
 import type { DemoNotify } from './mock-notify'
 import type { MockJobs } from './mock-jobs'
-import { MEMBERS_APPROVE_SETTING, membersApproveTool } from '../../shared/contract/settings-table'
+import { MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../shared/contract/settings-table'
 import { skillMaker } from '../state/derive'
 import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, DATA_FOR, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, DATA_OVERRIDE_KEY, SEND_HOLD_MS, problemOf, TOO_LATE, memberIdOf, isNoData, ID_BY_NAME } from './mock-data'
 import type { SentBack, HandedOver } from './mock-data'
@@ -52,6 +52,16 @@ export class MockAgentCore {
   /** The sample skills' instructions once `loadSkill` has loaded them (by skill name), and the load while it runs. */
   protected skillBodies: Awaited<ReturnType<typeof loadSkillBodies>> | null = null
   protected skillBodiesLoad: Promise<void> | null = null
+  /** The recorded traces (traces.ts, a chunk of its own), once loaded: with the first chat run, or the first trace that opens. */
+  protected recorded: typeof import('./traces') | null = null
+  private tracesLoad: Promise<void> | null = null
+  protected loadTraces(): Promise<void> {
+    this.tracesLoad ??= import('./traces').then(
+      m => { this.recorded = m },
+      (err: unknown) => { this.tracesLoad = null; throw err },
+    )
+    return this.tracesLoad
+  }
   private noticeListeners = new Set<(n: AgentNotice) => void>()
   private holdTimers: Record<string, ReturnType<typeof setTimeout>> = {}
   protected mockRuns = new Map<string, MockRun>()
@@ -502,7 +512,7 @@ export class MockAgentCore {
       session: SESSION,
       role: () => (this.demo.viewAs === 'member' ? 'member' : 'admin'),
       paused: () => this.state.paused !== null,
-      membersApprove: () => membersApproveTool(this.state.settings[MEMBERS_APPROVE_SETTING]),
+      membersApprove: () => membersApproveTools(this.state.settings[MEMBERS_APPROVE_SETTING]),
       changed: u => { this.actionListeners.forEach(l => l(u)) },
       handedOver: u => { this.handedOver = [{ id: `n-handed-over-${u.actionId}-${u.rev}`, atMs: u.atMs }, ...this.handedOver]; this.listeners.forEach(l => l()) },
       sentBack: u => { this.sentBack = [{ ...u, id: `n-sent-back-${u.actionId}-${u.rev}` }, ...this.sentBack]; this.listeners.forEach(l => l()) },
@@ -596,7 +606,8 @@ export class MockAgentCore {
 
   protected loadEngine = async (): Promise<ChatEngine> => {
     if (!this.engine) {
-      const { ChatEngine: Engine } = await import('./mock-chat')
+      // The recorded traces come with the engine: a run's end reads its last trace at once (`traceOf` is synchronous).
+      const [{ ChatEngine: Engine }] = await Promise.all([import('./mock-chat'), this.loadTraces()])
       this.engine ??= new Engine(this as unknown as Host)
     }
     return this.engine

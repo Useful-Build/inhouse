@@ -16,7 +16,7 @@ import { INDEX_OBJECT } from './index'
 import { objectOps } from './hooks'
 import { checkRecord, checkTransition, ConnectionRecordSchema, ConnectionTombstoneSchema, isStoredConnection, type ConnectionRecord } from './record'
 import { admin, binding, ConnWorld, firstAdmin, KEYED, run, server } from './testing/kit'
-import { notesConnector } from '../connectors/mcp/testing/notes-connector'
+import { fixtureConnector } from '../registry/testing/fixture-connector'
 
 const ID = 'mcp:helpdesk'
 const world = () => new ConnWorld(createMcpFixtures().fetch)
@@ -70,7 +70,11 @@ describe('a record is written whole', () => {
       expect(isStoredConnection(put)).toBe(true)
       const removed = (put as { removed: boolean }).removed
       const shape = removed ? ConnectionTombstoneSchema.shape : ConnectionRecordSchema.shape
-      expect(Object.keys(put as object).sort()).toEqual(Object.keys(shape).sort())
+      // Every field, the two a sign-in sets (`workspace` for a pinned server, `signedInAtMs`) only when it has, and a
+      // personal connection's `owner` only on one.
+      const setBySignIn = (k: string) => k === 'workspace' || k === 'signedInAtMs' || k === 'owner'
+      expect(Object.keys(put as object).filter(k => !setBySignIn(k)).sort()).toEqual(Object.keys(shape).filter(k => !setBySignIn(k)).sort())
+      expect(Object.keys(put as object).filter(k => !(k in shape))).toEqual([])
       expect(checkRecord(put as ConnectionRecord)).toEqual({ ok: true })
     }
     // Generations and policy revisions never go back across the puts.
@@ -130,7 +134,7 @@ describe('version 1 and 2 records still read, and never mix with a connection\'s
     const accountId = v === 1 ? 'shopify' : 'slack'
     const token = await seal(ring.ring, accountId, 'token', 'tok-legacy')
     const base: SignInRecord = { v, accountId, state: 'active', generation: 4, token, refresh: null, obtainedAtMs: w.clock.ms, expiresAtMs: w.clock.ms + 3_600_000, scopes: ['read_orders'], failures: 0, lastError: null }
-    const record: SignInRecord = v === 1 ? base : { ...base, kind: 'oauth_mcp', paused: false, connectEpoch: 2, connectedBy: 'mem_1', connectedAtMs: w.clock.ms, workspace: 'T1', client: null, endpoints: null, revokeFailedAtMs: null, refreshUnclear: false, retryAtMs: null }
+    const record: SignInRecord = v === 1 ? base : { ...base, paused: false, connectedBy: 'mem_1', connectedAtMs: w.clock.ms, revokeFailedAtMs: null }
     w.store(accountId).put('record', record)
     return { w, accountId, record }
   }
@@ -162,8 +166,6 @@ describe('version 1 and 2 records still read, and never mix with a connection\'s
     const core = w.core(ID)
     expect(await core.query({ accountId: ID, document: '{ shop { currencyCode } }', apiVersion: '2026-10' })).toMatchObject({ ok: false, error: { code: 'not_configured' } })
     expect(await core.warm(ID)).toMatchObject({ ok: false, error: { code: 'not_configured' } })
-    expect(await core.beginConnect({ accountId: ID, memberId: 'm' })).toMatchObject({ ok: false, error: { code: 'not_configured' } })
-    expect(await core.mcpCall({ accountId: ID, upstream: 'notes_search', args: {} })).toMatchObject({ ok: false, error: { code: 'not_configured' } })
     expect(await core.slackChannelInfo(ID, 'C123')).toMatchObject({ ok: false, error: { code: 'not_configured' } })
     expect(await core.ready(ID)).toEqual({ ok: true, value: { ready: false, code: 'not_configured' } })
     expect(await core.accountStatus(ID)).toMatchObject({ ok: true, value: { kind: 'mcp_runtime', state: 'active', paused: false, connectedBy: firstAdmin.memberId } })
@@ -188,6 +190,7 @@ describe('the new methods: scope and actor', () => {
     checkConnection: (d, s) => G.checkConnection(d, s, ref),
     listConnectionTools: (d, s) => G.listConnectionTools(d, s, ref),
     confirmConnectionTools: (d, s) => G.confirmConnectionTools(d, s, { ...ref, generation: 1, ifRev: 1, tools: [{ name: 'notes_search', defHash: 'a'.repeat(64), mode: 'read' }] }),
+    applyConnectionDefaults: (d, s) => G.applyConnectionDefaults(d, s, { ...ref, generation: 1, ifRev: 1, tools: [{ name: 'notes_search', defHash: 'a'.repeat(64) }] }),
     removeConnection: (d, s) => G.removeConnection(d, s, ref),
     listConnections: (d, s) => G.listConnections(d, s),
     listWriteTools: (d, s) => G.listWriteTools(d, s),
@@ -245,7 +248,8 @@ describe('the new methods: scope and actor', () => {
 
   it('prepare refuses a compiled connector\'s name, a private address, a connector transport and a key path with no key place', async () => {
     const w = world()
-    w.modules = [...w.modules, notesConnector]
+    // A compiled connector named `notes` (the hub's own names are the schema's reserved slugs).
+    w.modules = [...w.modules, { ...fixtureConnector, id: 'notes', accountId: 'notes:space', tools: [] }]
     expect(await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'notes', binding: binding() })).toEqual({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: slug' } })
     expect(w.stores.has('mcp:notes')).toBe(false)
     expect(await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: 'helpdesk', binding: binding('https://10.0.0.7/mcp') })).toMatchObject({ ok: false, error: { message: 'invalid arguments: destination_address' } })
