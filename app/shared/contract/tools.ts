@@ -16,6 +16,8 @@ export const ToolConnectionDetailSchema = z.object({
   path: ConnectionPathSchema,
   trusted: z.boolean(),
   changed: z.number().int().min(0),
+  /** The reader's own personal connection ("Only you"): only their runs use it. Absent: everyone's. */
+  personal: z.literal(true).optional(),
 })
 export type ToolConnectionDetail = z.infer<typeof ToolConnectionDetailSchema>
 

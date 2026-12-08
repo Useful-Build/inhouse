@@ -37,7 +37,7 @@ function hub(shop: Partial<AccountSummary['status']> = {}, slack: Partial<Connec
   }
   const view: ConnectionView = {
     accountId: SLACK, slug: 'teamslack', generation: 2, policyRev: 3, transport: 'https', path: 'signin', connector: null, destinations: null,
-    era: 'legacy', settings: {}, trusted: false, paused: false, state: 'live', list: null, ...slack,
+    era: 'legacy', settings: {}, trusted: false, paused: false, state: 'live', list: null, owner: null, ...slack,
   }
   const gateway: ToolsGateway = {
     listAccounts: async () => ({ ok: true, value: [{ accountId: SHOP, connector: 'shopify', configured: true, status }] }),
@@ -204,7 +204,7 @@ describe('route C with the real connections copy (Stage 1 M4-R2)', () => {
     const tool = (name: string, hidden: 'changed' | null) => ({ name, hubName: `${s}_${name}`, defHash: 'b'.repeat(64), mode: 'read', hidden })
     const summary = {
       accountId: id, slug: s, generation: 1, policyRev: 2, transport: 'https', path: 'key', connector: null, trusted: false,
-      paused: false, state: 'needs_key', list: null, tools: [tool('a', 'changed'), tool('b', 'changed'), tool('c', null)],
+      paused: false, state: 'needs_key', list: null, tools: [tool('a', 'changed'), tool('b', 'changed'), tool('c', null)], owner: null,
     }
     await db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id)
       VALUES (?, ?, 'Billing', 'Invoices', 'https', 'key', 'live', 1, 0, 0, 1, 1, 1, 'r')`).bind(id, s).run()

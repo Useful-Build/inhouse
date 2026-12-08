@@ -87,6 +87,11 @@ export const PrepareConnectionInputSchema = z.object({
   name: ConnectionNameSchema,
   about: ConnectionAboutSchema,
   binding: ConnectionBindingSchema,
+  /**
+   * "Only me": the connection is the Admin's own. Only their own runs (their chats, the routines they wrote) list or
+   * call it, and only they manage it; any Admin can remove it. Absent or false: "Everyone".
+   */
+  personal: z.boolean().optional(),
 }).strict()
 export type PrepareConnectionInput = z.infer<typeof PrepareConnectionInputSchema>
 
@@ -113,6 +118,8 @@ export const ConnectionDetailSchema = z.object({
   paused: z.boolean(),
   state: ConnectionStateSchema,
   list: ListFreshnessSchema.nullable(),
+  /** The reader's own personal connection ("Only you"). Absent: everyone's. */
+  personal: z.literal(true).optional(),
 })
 export type ConnectionDetail = z.infer<typeof ConnectionDetailSchema>
 

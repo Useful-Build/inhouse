@@ -6,6 +6,7 @@ import { ActionFailCodeSchema } from '../../shared/contract/audit.ts'
 import type { NeedsCheckWhySchema } from '../../shared/contract/audit.ts'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { safeError } from '../safe-error.ts'
+import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { operationEntry } from './operations/index.ts'
 import type { OperationConnector, WriteOperationKey } from './operations/types.ts'
 import { partialOf } from '../../shared/partial-send.ts'
@@ -86,6 +87,13 @@ export function requestArgs(operation: WriteOperationKey, scope: Record<string, 
   return args
 }
 
+
+/**
+ * The member a write acts for: its asker, a person (a routine's asker is its creator). The hub sends a personal
+ * connection's write only when this is its owner; the list the write was proposed from held only the run's own.
+ */
+export const actingOf = (row: { asked_by: string }): { actingMemberId?: string } =>
+  row.asked_by !== SYSTEM_MEMBER_ID ? { actingMemberId: row.asked_by } : {}
 /**
  * What the hub is asked to check: the account generation the write was approved on and, for every Shopify operation, the
  * store it was approved for (`expect.shop`, its scope; M2-G): the hub refuses when its write app points at another store.

@@ -158,6 +158,11 @@ round were checked against `main` and dropped.
   widening, ledger) and filter (#932).
 - `hub/packs/ecommerce-shopify/figures-tools.test.ts`: the title says "and on a test order" but no spec has one;
   retitle or add it (#932).
+- Personal connections: one whose owner is removed stays (no run uses it, and no screen lists it to anyone) until an
+  Admin removes it by id. List orphans to Admins for removal, or remove them with the member. Each also counts toward
+  the brand's 20 connections where other Admins can't see it, so the cap can refuse with no visible reason.
+- Personal connections: the prompt reads the hub's `listConnections` on every turn with a connection, to know whose each
+  is. If that read shows up in turn start time, copy `owner` into `tool_connections` (an additive migration).
 
 ## Tests and CI
 

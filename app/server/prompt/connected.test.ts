@@ -500,7 +500,7 @@ describe('v6: no team line; member_find and its names are data', () => {
   }
 
   it('the builder reads no members: its deps are the accounts, the channels, the operations and (v7) the connections only', () => {
-    const d = turnPromptDeps({ DB: {} as D1Database })
+    const d = turnPromptDeps({ DB: {} as D1Database }, null)
     expect(Object.keys(d).sort()).toEqual(['channels', 'connections', 'delivery', 'gateway', 'operations'])
   })
 

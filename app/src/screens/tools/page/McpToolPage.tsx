@@ -20,7 +20,7 @@ import { AbilityList } from './AbilityList'
 import type { AbilityItem } from './AbilityList'
 import { MembersApprove } from './MembersApprove'
 import { ToolMark } from './ToolMark'
-import { SWITCH_OPTIONS, abilityRows, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, switchToast, whoIs } from './view'
+import { LIBRARY_NOTE, SWITCH_OPTIONS, abilityRows, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, switchToast, whoIs } from './view'
 import type { AbilityRow, SwitchMode } from './view'
 
 const CARD = 'rounded-2xl border border-border bg-card'
@@ -151,6 +151,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     if (connection.path === 'key') info.push(['API key', lost === 'key' ? `Refused by ${name}. It can't be viewed.` : listed ? "Saved. It can't be viewed." : 'Not added yet'])
     if (connection.path === 'none') info.push(['Sign-in', 'None needed'])
     if (conn.destinations !== null) info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <span key="a" className="font-mono">{connection.path === 'key' ? hostOf(conn.destinations.mcp) : shortAddress(conn.destinations.mcp)}</span>])
+    if (connection.personal === true) info.push(['Who uses it', `Only you. ${LIBRARY_NOTE}`])
     if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
   }
   const controls = who === 'admin' && (listed || isReview(connection.state))

@@ -31,12 +31,12 @@ const slug = () => `t${++u}${Math.random().toString(36).slice(2, 7)}`
 
 const conn = (s: string, over: Partial<HubConnection> = {}): HubConnection => ({
   accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null, trusted: false,
-  paused: false, state: 'needs_review', list: null, tools: [], ...over,
+  paused: false, state: 'needs_review', list: null, tools: [], owner: null, ...over,
 })
 const view = (s: string, over: Partial<ConnectionView> = {}): ConnectionView => ({
   accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null,
   destinations: { mcp: `https://${s}.example.com/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null },
-  era: null, settings: {}, trusted: false, paused: false, state: 'needs_review', list: null, ...over,
+  era: null, settings: {}, trusted: false, paused: false, state: 'needs_review', list: null, owner: null, ...over,
 })
 /** A hub whose list answers `value` (or the given result), recording each scope it was asked with. */
 const hubOf = (answer: unknown) => {

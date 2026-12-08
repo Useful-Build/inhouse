@@ -26,7 +26,7 @@ const CANARY = 'CANARY-hub-text-41c2'
 type View = { path: 'signin' | 'key' | 'none'; state: string }
 const view = (v: View) => ({
   accountId: ID, slug: 'signdesk', generation: 1, policyRev: 1, transport: 'https', connector: null, destinations: null, era: null, settings: {},
-  trusted: false, paused: false, list: null, ...v,
+  trusted: false, paused: false, list: null, owner: null, ...v,
 })
 const refused = (code: string, message: string) => ({ ok: false, error: { code, message } }) as HubResult<never>
 

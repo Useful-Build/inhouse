@@ -91,6 +91,8 @@ export interface RuntimeConnection {
   paused: boolean
   /** How many of its tools the hub hides because they changed since they were confirmed. */
   changed: number
+  /** A personal connection's owner (the hub's word); null for everyone's. */
+  owner: string | null
 }
 
 /** Route C's sync of the connections (the hub's list into the copy), and what it read. */
@@ -112,7 +114,7 @@ export function toolsConnectionsOf(env: { HUB_CONNECT?: unknown }, store: Pick<T
         ok: true,
         listed: r.listed.map(({ hub, text }) => ({
           id: hub.accountId, name: text.name, about: text.about, state: hub.state, path: hub.path, trusted: hub.trusted,
-          paused: hub.paused, changed: hub.tools.filter(t => t.hidden === 'changed').length,
+          paused: hub.paused, changed: hub.tools.filter(t => t.hidden === 'changed').length, owner: hub.owner,
         })),
       }
     },
@@ -222,7 +224,7 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
   for (const c of input.connections ?? []) {
     details[c.id] = {
       accountId: c.id, name: c.name, desc: c.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused,
-      connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed },
+      connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed, ...(c.owner !== null ? { personal: true as const } : {}) },
     }
   }
 
@@ -282,7 +284,11 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
       (deps.listView ?? deps.gateway).listAccounts(scopeOf(c, 'tools.list')), deps.accounts.list(), deps.accounts.enabledOperations(), syncedConnections(deps, c),
     ])
     if (!hub.ok) return hubFailure(hub.error)
-    return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, ...(connections === null ? { connectionsUnreadable: true } : { connections }) }))
+    // A personal connection is listed to its owner only: another person, an Admin included, never sees it here. The hub
+    // refuses them every call on it anyway; any Admin can still remove it (route 171) by its id.
+    const me = c.principal.kind === 'person' ? c.principal.memberId : null
+    const visible = connections?.filter(x => x.owner === null || x.owner === me)
+    return apiJson(buildToolsData({ accounts: hub.value, rows, nowMs: c.nowMs, enabled, ...(visible === undefined ? { connectionsUnreadable: true } : { connections: visible }) }))
   }
 
   /**

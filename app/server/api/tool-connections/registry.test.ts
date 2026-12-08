@@ -27,7 +27,7 @@ const slug = () => `r${++u}${Math.random().toString(36).slice(2, 7)}`
 const destinations = (s: string) => ({ mcp: `https://${s}.example.com/mcp`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null })
 const view = (s: string, over: Partial<ConnectionView> = {}): ConnectionView => ({
   accountId: `mcp:${s}`, slug: s, generation: 1, policyRev: 1, transport: 'https', path: 'none', connector: null, destinations: destinations(s),
-  era: null, settings: {}, trusted: false, paused: false, state: 'needs_review', list: null, ...over,
+  era: null, settings: {}, trusted: false, paused: false, state: 'needs_review', list: null, owner: null, ...over,
 })
 const prepareBody = (s: string, over: Record<string, unknown> = {}) => ({
   slug: s, name: 'Help desk', about: 'Tickets and replies',
@@ -49,7 +49,7 @@ function fakeHub(init: { refuse?: Partial<Record<keyof ConnectionsGateway, { cod
       const r = refused<ConnectionView>('prepareConnection')
       if (r) return r
       const id = `mcp:${req.slug}`
-      const v = held.get(id) ?? view(req.slug)
+      const v = held.get(id) ?? view(req.slug, req.personal ? { owner: req.actor.memberId } : {})
       held.set(id, v)
       return { ok: true, value: v }
     },
@@ -194,6 +194,21 @@ describe('the routes (failure 3)', () => {
     const again = await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
     expect(again.status).toBe(201)
     expect(await linesFor(since, `mcp:${s}`)).toHaveLength(1)
+  })
+
+  it('161: "Only me" asks the hub for the Admin\'s own connection, and the detail says it is theirs; "Everyone" sends no flag', async () => {
+    const f = fakeHub()
+    const mine = slug()
+    const r = await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(mine, { personal: true }) }))
+    expect(r.status).toBe(201)
+    expect(ConnectionDetailSchema.parse(await json(r)).personal).toBe(true)
+    const team = slug()
+    const t = await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(team, { personal: false }) }))
+    expect(ConnectionDetailSchema.parse(await json(t)).personal).toBeUndefined()
+    expect(f.calls.map(c => c.req)).toEqual([
+      { actor: { memberId: mid(firstAdmin) }, slug: mine, binding: prepareBody(mine).binding, personal: true },
+      { actor: { memberId: mid(firstAdmin) }, slug: team, binding: prepareBody(team).binding },
+    ])
   })
 
   it('161: a body off the schema is 400 before the hub; a hub refusal is answered by its code alone, nothing written', async () => {

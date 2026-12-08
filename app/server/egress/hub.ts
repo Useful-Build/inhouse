@@ -75,11 +75,16 @@ export interface HubRouteDeps {
    * is ever admitted to propose, so `code_run` is always a plain read.
    */
   scripts?: ScriptRouteDeps
+  /**
+   * The run's acting member (routines/acting.ts), whose personal connections the hub lists and runs for this call.
+   * Absent, or null: no personal connection, anyone's.
+   */
+  actingMember?: (grant: RunGrant) => Promise<string | null>
 }
 
-/** The real deps for the egress (the dispatch passes `env.HUB` and the taint store's reads). */
-export function hubRouteDeps(hub: ReadGatewayLike, log: (e: Record<string, unknown>) => void, guard?: ArgGuardLookup): HubRouteDeps {
-  return { hub, now: () => Date.now(), requestId: () => crypto.randomUUID(), log, ...(guard ? { guard } : {}) }
+/** The real deps for the egress (the dispatch passes `env.HUB`, the taint store's reads and the acting member's read). */
+export function hubRouteDeps(hub: ReadGatewayLike, log: (e: Record<string, unknown>) => void, guard?: ArgGuardLookup, actingMember?: HubRouteDeps['actingMember']): HubRouteDeps {
+  return { hub, now: () => Date.now(), requestId: () => crypto.randomUUID(), log, ...(guard ? { guard } : {}), ...(actingMember ? { actingMember } : {}) }
 }
 
 /**
@@ -289,8 +294,10 @@ export async function handleHub(request: Request, grant: RunGrant, deps: HubRout
   const params = message.params
   if (params !== undefined && !isObject(params)) return done('bad_params', rpcError(id, INVALID_PARAMS, 'params must be an object'))
 
-  // The run's ids from the grant, a fresh request id per call; never a chat id, a token or anything from the body.
-  const scope = (): CallerScope => ({ kind: 'run', runId: grant.runId, principalId: grant.memberId, requestId: deps.requestId() })
+  // The run's ids from the grant, a fresh request id per call; never a chat id, a token or anything from the body. The
+  // acting member is read once per call that reaches the hub, from the grant only.
+  const acting = (message.method === 'tools/list' || message.method === 'tools/call') && deps.actingMember ? await deps.actingMember(grant) : null
+  const scope = (): CallerScope => ({ kind: 'run', runId: grant.runId, principalId: grant.memberId, requestId: deps.requestId(), ...(acting !== null ? { actingMemberId: acting } : {}) })
 
   switch (message.method) {
     case 'initialize': {

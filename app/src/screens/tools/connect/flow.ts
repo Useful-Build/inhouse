@@ -115,6 +115,12 @@ export function credentialProblem(value: string, max: number): string | null {
 export const keyPlaceLine = (place: { header: string; prefix: string }): string => `${place.header}: ${place.prefix}<key>`
 
 /** The ladder's four steps. */
+/** Who a new connection is for: the team's, or the Admin's own. Chosen before it's made, and kept for its life. */
+export type WhoUses = 'everyone' | 'me'
+
+/** Said once the address step is done, beside the address. */
+export const WHO_SUMMARY: Record<WhoUses, string> = { everyone: 'Everyone', me: 'Only you' }
+
 export type StepId = 'address' | 'signin' | 'review' | 'connected'
 export const STEP_IDS: readonly StepId[] = ['address', 'signin', 'review', 'connected']
 
