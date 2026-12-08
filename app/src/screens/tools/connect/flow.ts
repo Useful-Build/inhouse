@@ -61,14 +61,16 @@ export function movedTo(asked: string, mcp: string): string | null {
 type SignInAddresses = Pick<DetectAnswer['destinations'], 'metadata' | 'issuer' | 'authorize' | 'token' | 'registration' | 'revoke'>
 const SIGNIN_PARTS: [keyof SignInAddresses, string][] = [['issuer', 'Login server'], ['authorize', 'Sign-in page'], ['token', 'Token address'], ['registration', 'Registration'], ['revoke', 'Sign-out address'], ['metadata', 'Details read from']]
 
-/** What changed in a sign-in's addresses, part by part, as a person reads them ("None" for one that's gone or new). */
+/**
+ * What changed in a sign-in's addresses, part by part, as a person reads them ("None" for one that's gone or new).
+ * Compared as the hub compares them (record.ts `sameBinding`): each address in its normal form (a pathless one ends in
+ * `/`), the metadata addresses in any order, so an address only spelled another way is no change.
+ */
 export function signInChanges(before: SignInAddresses, after: SignInAddresses): { label: string; was: string; now: string }[] {
   const read = (v: string | readonly string[] | null): string => (v === null ? 'None' : typeof v === 'string' ? shortAddress(v) : v.length === 0 ? 'None' : v.map(shortAddress).join(', '))
-  return SIGNIN_PARTS.flatMap(([k, label]) => {
-    const was = read(before[k])
-    const now = read(after[k])
-    return JSON.stringify(before[k]) === JSON.stringify(after[k]) ? [] : [{ label, was, now }]
-  })
+  const href = (a: string): string => { try { return new URL(a).href } catch { return a } }
+  const key = (v: string | readonly string[] | null): string => JSON.stringify(v === null ? null : typeof v === 'string' ? href(v) : v.map(href).sort())
+  return SIGNIN_PARTS.flatMap(([k, label]) => (key(before[k]) === key(after[k]) ? [] : [{ label, was: read(before[k]), now: read(after[k]) }]))
 }
 
 const SKIP_LABELS = new Set(['mcp', 'api', 'www', 'app', 'apps', 'server'])

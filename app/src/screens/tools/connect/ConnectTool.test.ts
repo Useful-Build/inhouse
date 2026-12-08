@@ -720,6 +720,29 @@ describe('a connection that is already there', () => {
     expect(host.querySelector('[data-signin-change]')).toBeNull()
     expect(button('Sign in at login.kestreldesk.com')).toBeDefined()
   })
+  test('the review shows the change alone (no app form beside it), and the confirmed login server decides whether the app form comes back', async () => {
+    const NEW = { ...SIGNIN, authorize: 'https://login.kestreldesk.com/authorize', token: 'https://login.kestreldesk.com/token' }
+    for (const [outcome, appAfter] of [['signin', false], ['signin_needs_app', true]] as const) {
+      fake.read.mockResolvedValue(conn({ state: 'sign_in_again', generation: 4 }))
+      // The login server took no app, then refused the app's ID because its details changed.
+      fake.startSignIn.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'no_client' }))
+      fake.giveCredential.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'signin_changed' }))
+      useUi.setState({ connectKey: 'kestreldesk' })
+      await show()
+      await press('Sign in at auth.kestreldesk.com')
+      await fill('connect-client-id', 'app-123')
+      await press(/^Save app and sign in/)
+      fake.detect.mockResolvedValueOnce(found({ outcome, destinations: NEW }))
+      await press('Review the new sign-in details')
+      expect(host.querySelector('[data-signin-change]'), outcome).not.toBeNull()
+      expect(host.querySelector('#connect-client-id'), outcome).toBeNull()
+      fake.prepare.mockResolvedValueOnce(conn({ state: 'waiting_signin', generation: 5, destinations: NEW }))
+      await press('Confirm the new details')
+      expect(host.querySelector('#connect-client-id') !== null, outcome).toBe(appAfter)
+      expect(button('Sign in at login.kestreldesk.com') !== undefined, outcome).toBe(!appAfter)
+      act(() => root.unmount()); root = createRoot(host)
+    }
+  })
   test('the address no longer asks for a sign-in: nothing is offered to confirm, and the tool is to be connected again', async () => {
     fake.read.mockResolvedValue(conn({ state: 'sign_in_again' }))
     fake.startSignIn.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'signin_changed' }))

@@ -127,6 +127,13 @@ describe('addresses on screen', () => {
     ])
     expect(signInChanges(before, { ...before, metadata: [] })).toEqual([{ label: 'Details read from', was: 'a.example.com/.well-known/oauth-protected-resource/mcp', now: 'None' }])
   })
+
+  test('signInChanges reads an address spelled another way as no change: a pathless one with or without its `/`, metadata in another order', () => {
+    const meta = ['https://a.example.com/.well-known/oauth-protected-resource/mcp', 'https://a.example.com/.well-known/oauth-protected-resource']
+    const stored = { metadata: meta, issuer: 'https://id.example.com/', authorize: 'https://id.example.com/authorize', token: 'https://id.example.com/token', registration: null, revoke: null }
+    expect(signInChanges(stored, { ...stored, issuer: 'https://id.example.com', metadata: [...meta].reverse() })).toEqual([])
+    expect(signInChanges(stored, { ...stored, issuer: 'https://id2.example.com' })).toEqual([{ label: 'Login server', was: 'id.example.com', now: 'id2.example.com' }])
+  })
 })
 
 describe('the closed lists', () => {

@@ -96,8 +96,9 @@ export function ConnectTool() {
   const [rereview, setRereview] = useState(false)
   // The login server takes no Inhouse app by itself: the registered-app card stays until its ID and secret are saved.
   const [needsApp, setNeedsApp] = useState(false)
-  // The sign-in's details changed since it was set up: what detect reads now, for an Admin to confirm (null until asked).
-  const [renewed, setRenewed] = useState<DetectAnswer['destinations'] | null>(null)
+  // The sign-in's details changed since it was set up: what detect reads now, for an Admin to confirm (null until asked),
+  // and whether that login server takes no Inhouse app by itself (what `needsApp` becomes once they're confirmed).
+  const [renewed, setRenewed] = useState<{ destinations: DetectAnswer['destinations']; needsApp: boolean } | null>(null)
   // Bumped each time a connection is opened or the flow starts again, so an answer for an earlier one is ignored.
   const seq = useRef(0)
   // The latest connection, read by the route effect and the actions: state set a moment ago isn't in their closures yet.
@@ -305,7 +306,7 @@ export function ConnectTool() {
       if (kind === 'refused') { setNotice({ at: 'signin', n: noticeOfReason(d.reason, 'signin') }); return }
       // Only a sign-in at the same address can move to new details; anything else is a new connection.
       if ((kind !== 'signin' && kind !== 'app') || d.destinations.mcp !== c.destinations.mcp) { setNotice({ at: 'signin', n: NO_SIGNIN_NOW }); return }
-      setRenewed(d.destinations)
+      setRenewed({ destinations: d.destinations, needsApp: kind === 'app' })
     } catch (e) { if (alive.current) say('signin', e, 'detect') }
     finally { if (alive.current) setBusy(b => (b === 'detect' ? null : b)) }
   }
@@ -313,17 +314,18 @@ export function ConnectTool() {
   /** An Admin confirmed the new details: the same slug moves to them at a new generation, and signs in again from here. */
   async function confirmRenewed(): Promise<void> {
     const c = conn
-    if (c === null || renewed === null || c.transport !== 'https') return
+    const r = renewed
+    if (c === null || r === null || c.transport !== 'https') return
     setBusy('prepare')
     try {
       const next = await agent.connections.prepare({
         slug: c.slug, name: c.name, about: c.about, rebind: { generation: c.generation },
-        binding: { transport: 'https', path: 'signin', destinations: renewed, settings: c.settings },
+        binding: { transport: 'https', path: 'signin', destinations: r.destinations, settings: c.settings },
         ...(c.personal ? { personal: true } : {}),
       })
       if (!alive.current) return
       connRef.current = next
-      setConn(next); setRenewed(null); setNotice(null)
+      setConn(next); setRenewed(null); setNotice(null); setNeedsApp(r.needsApp)
     } catch (e) { if (alive.current) say('signin', e, 'prepare') }
     finally { if (alive.current) setBusy(b => (b === 'prepare' ? null : b)) }
   }
@@ -515,12 +517,12 @@ export function ConnectTool() {
           )}
           {kind === 'signin' && renewed === null && <SignInBody name={shownName ?? name} host={loginHost} busy={held} onSignIn={() => { void signIn() }} />}
           {renewed !== null && conn !== null && conn.destinations !== null && (
-            <SignInChange changes={signInChanges(conn.destinations, renewed)} busy={working} onConfirm={() => { void confirmRenewed() }} onCancel={() => setRenewed(null)} />
+            <SignInChange changes={signInChanges(conn.destinations, renewed.destinations)} busy={working} onConfirm={() => { void confirmRenewed() }} onCancel={() => setRenewed(null)} />
           )}
           {notice?.at === 'signin' && notice.n.reason === REASON_SIGNIN_CHANGED && renewed === null && conn !== null && conn.transport === 'https' && conn.path === 'signin' && (
             <Button className="mt-3" variant="outline" size="lg" disabled={working} onClick={() => { void reviewSignIn() }}>Review the new sign-in details</Button>
           )}
-          {kind === 'app' && <AppBody name={shownName ?? name} host={loginHost} busy={held} onSave={(id, secret) => { void saveApp(id, secret) }} />}
+          {kind === 'app' && renewed === null && <AppBody name={shownName ?? name} host={loginHost} busy={held} onSave={(id, secret) => { void saveApp(id, secret) }} />}
           {kind === 'key' && (mcpHost !== null || builtKey) && (
             <KeyBody name={shownName ?? name} host={builtKey ? null : mcpHost} busy={held}
               place={conn === null ? place : undefined} onPlace={conn === null ? setPlace : undefined} onSave={k => { void saveKey(k) }} />
