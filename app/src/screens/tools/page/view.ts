@@ -137,3 +137,13 @@ export function membersApproveWords(name: string, on: boolean, mayChange: boolea
     ? { title: 'You can use changes', text: `Your changes in ${name} work as an admin set each tool: Always allow runs them, Needs approval shows you the card first.` }
     : { title: 'An admin approves changes', text: `Each change in ${name} waits for an admin's approval.` }
 }
+
+/**
+ * Whether the agent may send what it read in other tools to this one (route 164). The egress guard refuses such a call
+ * to a tool that isn't trusted and tells the person to mark it here, so both states are said, to an Admin and a Member alike.
+ */
+export function trustWords(name: string, trusted: boolean): { title: string; text: string } {
+  return trusted
+    ? { title: 'Trusted', text: `Your Inhouse agent may send what it reads in your other tools, such as a customer's email or an order number, to ${name}. Its scripts can read from ${name} too.` }
+    : { title: 'Not trusted', text: `Your Inhouse agent won't send what it reads in your other tools to ${name}, and its scripts can't read from ${name}. It still uses what ${name} gives it.` }
+}
