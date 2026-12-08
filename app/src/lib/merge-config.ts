@@ -31,7 +31,7 @@ export const appMergeConfig: ConfigExtension<string, string> = {
       'border-w': [{ border: ['hairline'] }],
       'grid-cols': [{ 'grid-cols': ['cards-sm', 'cards', 'cards-lg', 'library-list', 'usage-totals', 'trace-stats', 'trace'] }],
       // The stacking layers (--app-z-*): z has no theme scale in tailwind-merge.
-      z: [{ z: ['raised', 'sidebar', 'composer', 'window-scrim', 'window', 'bar', 'trace-scrim', 'trace', 'confirm-scrim', 'confirm', 'toast', 'dev'] }],
+      z: [{ z: ['raised', 'sidebar', 'composer', 'panel', 'window-scrim', 'window', 'bar', 'trace-scrim', 'trace', 'confirm-scrim', 'confirm', 'toast', 'dev'] }],
     },
   },
 }

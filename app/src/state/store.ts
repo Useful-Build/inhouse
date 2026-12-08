@@ -24,7 +24,7 @@ import { SESSION_KEY, sessionOf, restoreSession, loadSession } from './store-ses
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvals } from './store-approvals'
-export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, openRun } from './store-types'
+export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, openRun, shownPanel } from './store-types'
 export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft } from './store-types'
 export { isStoppedNote } from './store-helpers'
 export { SESSION_KEY } from './store-session'
@@ -404,7 +404,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     },
     clearToast,
     openSidePanel: (chatId, file) => set(s => ({ sidePanel: openPanel(s.sidePanel, chatId, file) })),
-    closeSidePanel: () => set(s => ({ sidePanel: closePanel(s.sidePanel) })),
+    closeSidePanel: () => set(s => ({ sidePanel: closePanel(s.sidePanel), panelFull: false })),
+    setPanelFull: full => set({ panelFull: full }),
     openTrace: id => { rememberTrigger(); set({ traceId: id }) },
     // Leaving a chat never stops its answer: the run keeps writing to that chat.
     newChat: (prefill = '') => {

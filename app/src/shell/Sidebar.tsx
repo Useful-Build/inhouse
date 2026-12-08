@@ -1,8 +1,9 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import { chatAnswering, chatEntries, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
-import { Avatar, Button, Icon, IconButton, InhouseMark, NavItem } from '../ui'
+import { Avatar, Button, Icon, IconButton, InhouseMark, NavItem, ResizeHandle } from '../ui'
+import { SIDEBAR_WIDTH, readWidth, saveWidth } from '../state/pane-width'
 import { keepForToast } from '../ui/dialogs'
 import { AccountMenu } from '../overlays/Menus'
 import { useAsksCount, useWaiting } from './asks-count'
@@ -69,6 +70,14 @@ export function Sidebar() {
     document.documentElement.dataset.side = side
     return () => { delete document.documentElement.dataset.side }
   }, [side])
+  // The width the person dragged the desktop sidebar to. It is the `--app-sidebar` token on <html>, so the column, the
+  // room windows center in and the Skyspace cove all follow it; the phone drawer keeps the token's own width.
+  const [width, setWidth] = useState(() => readWidth(SIDEBAR_WIDTH))
+  useLayoutEffect(() => {
+    if (phone) return
+    document.documentElement.style.setProperty('--app-sidebar', `${width}px`)
+    return () => { document.documentElement.style.removeProperty('--app-sidebar') }
+  }, [phone, width])
   const { go, newChat, openChat, openChatList, patch, toggleSidebar } = useUi.getState()
   // A blank new chat is the New chat row's page: the row is selected, and the marker glides to it.
   const newChatOpen = page === 'chats' && !chatList && fresh
@@ -228,7 +237,15 @@ export function Sidebar() {
       </aside>
   )
 
-  if (!phone) return aside
+  // On its right edge, a handle resizes it (the rail has none). It comes after the sidebar on the sidebar's layer, so its
+  // hit area takes the pointer on both sides of the edge.
+  if (!phone) return (
+    <>
+      {aside}
+      <ResizeHandle label="Resize sidebar" controls="sidebar" width={width} min={SIDEBAR_WIDTH.min} max={SIDEBAR_WIDTH.max} side="left"
+        onResize={setWidth} onDone={w => saveWidth(SIDEBAR_WIDTH, w)} className="z-sidebar" />
+    </>
+  )
   return (
     <Sheet open={sideOpen} onOpenChange={open => patch({ sideOpen: open })}>
       <SheetContent ref={drawer} side="left" showCloseButton={false} aria-describedby={undefined}

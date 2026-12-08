@@ -240,6 +240,60 @@ test('Sidebar: collapse to the rail, move through it by its tooltips, stay colla
   await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toHaveAttribute('aria-expanded', 'true')
 })
 
+test('Sidebar: its edge shows a line on hover and drags, takes arrow keys, keeps its width after a reload; the rail has no handle', async ({ fx, page }) => {
+  await start(page, fx)
+  const handle = page.getByRole('separator', { name: 'Resize sidebar' })
+  await expect(handle).toHaveAttribute('aria-valuenow', '252')
+  await expect(handle).toHaveAttribute('aria-controls', 'sidebar')
+  const box = (await handle.boundingBox())!
+  const y = box.y + box.height / 2
+  // The line on the edge shows only on hover.
+  const line = handle.locator('i')
+  const lineColour = () => line.evaluate(el => getComputedStyle(el).backgroundColor)
+  expect(await lineColour()).toBe('rgba(0, 0, 0, 0)')
+  await page.mouse.move(box.x + box.width / 2, y)
+  await expect.poll(lineColour).not.toBe('rgba(0, 0, 0, 0)')
+  expect(await handle.evaluate(el => getComputedStyle(el).cursor)).toBe('col-resize')
+  // A drag 60px right widens the sidebar by 60px, and the page's column narrows with it.
+  const column = page.locator('[data-page-column]')
+  const columnBefore = (await column.boundingBox())!.width
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 60, y, { steps: 5 })
+  await page.mouse.up()
+  await expect(handle).toHaveAttribute('aria-valuenow', '312')
+  expect(Math.round((await side(page).boundingBox())!.width)).toBe(312)
+  expect(Math.round(columnBefore - (await column.boundingBox())!.width)).toBe(60)
+  // Past its widest it stops there.
+  const wide = (await handle.boundingBox())!
+  await page.mouse.move(wide.x + wide.width / 2, y)
+  await page.mouse.down()
+  await page.mouse.move(wide.x + 600, y, { steps: 5 })
+  await page.mouse.up()
+  await expect(handle).toHaveAttribute('aria-valuenow', '420')
+  // From the keyboard: an arrow moves it 16px, Shift 64px, Home and End go to the narrowest and widest.
+  await handle.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(handle).toHaveAttribute('aria-valuenow', '404')
+  await page.keyboard.press('Shift+ArrowLeft')
+  await expect(handle).toHaveAttribute('aria-valuenow', '340')
+  await page.keyboard.press('Home')
+  await expect(handle).toHaveAttribute('aria-valuenow', '200')
+  await page.keyboard.press('ArrowRight')
+  await expect(handle).toHaveAttribute('aria-valuenow', '216')
+  expect(Math.round((await side(page).boundingBox())!.width)).toBe(216)
+  await shot(page, 'sidebar-resized')
+
+  await page.reload()
+  await expect(page.getByRole('separator', { name: 'Resize sidebar' })).toHaveAttribute('aria-valuenow', '216')
+  expect(Math.round((await side(page).boundingBox())!.width)).toBe(216)
+  // Collapsing still makes the rail, with no handle; expanding brings back the width it had.
+  await page.getByRole('button', { name: 'Sidebar', exact: true }).click()
+  await expect.poll(async () => (await side(page).boundingBox())!.width).toBeLessThan(80)
+  await expect(page.getByRole('separator', { name: 'Resize sidebar' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Sidebar', exact: true }).click()
+  await expect.poll(async () => Math.round((await side(page).boundingBox())!.width)).toBe(216)
+})
+
 test('Notifications: one read by clicking it drops the count in the bell, Mark all as read shows the empty state', async ({ fx, page }) => {
   await start(page, fx)
   const bell = header(page).getByRole('button', { name: /^Notifications/ })

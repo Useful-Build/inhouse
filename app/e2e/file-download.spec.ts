@@ -50,7 +50,7 @@ test('Side panel: a page the agent saves opens beside the chat by itself, in its
   const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
   await expect(panel).toBeVisible()
   // The Library's frame, unchanged: only its own script runs, with no origin of its own.
-  await expect(panel.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts')
+  await expect(panel.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox')
   await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
   await expect(panel.getByRole('note')).toHaveCount(0)
   // The answer ends with the page still beside it; the sheet saved with it didn't take its place.
@@ -79,6 +79,130 @@ test('Side panel: a page the agent saves opens beside the chat by itself, in its
   await expect(large.getByRole('img', { name: 'refunds-by-product.svg' })).toBeVisible()
   await large.getByRole('button', { name: 'Close' }).click()
   await expect(large).toHaveCount(0)
+})
+
+test('Side panel: a split beside the chat, edge to edge; its edge drags (over the page too) and takes arrow keys, and the width is kept', async ({ page }) => {
+  await ask(page, "Make a dashboard of this week's numbers")
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+  // The panel runs the window's full height to its right edge; the page's column ends where it starts.
+  const view = page.viewportSize()!
+  const at = (await panel.boundingBox())!
+  expect([Math.round(at.y), Math.round(at.x + at.width), Math.round(at.height)]).toEqual([0, view.width, view.height])
+  const column = page.locator('[data-page-column]')
+  const col = (await column.boundingBox())!
+  expect(Math.round(col.x + col.width)).toBe(Math.round(at.x))
+  const handle = page.getByRole('separator', { name: 'Resize panel' })
+  await expect(handle).toHaveAttribute('aria-valuenow', String(Math.round(at.width)))
+  await expect(handle).toHaveAttribute('aria-controls', 'side-panel')
+  const width = async () => Math.round((await panel.boundingBox())!.width)
+  const from = await width()
+
+  // Dragged 120px left it widens by 120px; then 200px right, across the page in the frame, it narrows by 200px.
+  const h = (await handle.boundingBox())!
+  const x = h.x + h.width / 2, y = h.y + h.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 120, y, { steps: 5 })
+  await page.mouse.move(x + 80, y, { steps: 8 })
+  await page.mouse.up()
+  expect(await width()).toBe(from - 80)
+  await expect(handle).toHaveAttribute('aria-valuenow', String(from - 80))
+  // The chat keeps its least width: a drag far left stops with 380px left for it.
+  const h2 = (await handle.boundingBox())!
+  await page.mouse.move(h2.x + h2.width / 2, y)
+  await page.mouse.down()
+  await page.mouse.move(0, y, { steps: 5 })
+  await page.mouse.up()
+  expect(Math.round((await column.boundingBox())!.width)).toBe(380)
+
+  // From the keyboard: the arrow toward the chat widens it 16px, the other narrows it, Home is its narrowest.
+  await handle.focus()
+  await page.keyboard.press('Home')
+  await expect(handle).toHaveAttribute('aria-valuenow', '360')
+  await page.keyboard.press('ArrowLeft')
+  await expect(handle).toHaveAttribute('aria-valuenow', '376')
+  await page.keyboard.press('Shift+ArrowLeft')
+  await expect(handle).toHaveAttribute('aria-valuenow', '440')
+  await page.keyboard.press('ArrowRight')
+  await expect(handle).toHaveAttribute('aria-valuenow', '424')
+  expect(await width()).toBe(424)
+
+  // Closed and opened again from its card, it keeps the width it was left at.
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(panel).toHaveCount(0)
+  await page.getByRole('log', { name: 'Conversation' }).getByRole('button', { name: 'Open weekly-numbers-dashboard.html' }).click()
+  await expect(panel).toBeVisible()
+  expect(await width()).toBe(424)
+})
+
+test('Side panel: Full screen covers the chat up to the sidebar; Escape outside the page and Exit full screen bring it back', async ({ page }) => {
+  await ask(page, "Make a dashboard of this week's numbers")
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+  const field = page.getByRole('textbox', { name: 'Message Inhouse' })
+  const split = (await panel.boundingBox())!.width
+  const view = page.viewportSize()!
+  const sidebar = (await page.getByRole('complementary', { name: 'Sidebar' }).boundingBox())!
+
+  await panel.getByRole('button', { name: 'Full screen', exact: true }).click()
+  const exit = panel.getByRole('button', { name: 'Exit full screen' })
+  await expect(exit).toBeFocused()
+  const full = (await panel.boundingBox())!
+  expect([Math.round(full.x), Math.round(full.width), Math.round(full.height)]).toEqual([Math.round(sidebar.width), view.width - Math.round(sidebar.width), view.height])
+  await expect(field).toBeHidden()
+  await expect(page.getByRole('separator', { name: 'Resize panel' })).toHaveCount(0)
+  await expect(page.getByRole('complementary', { name: 'Sidebar' })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('side-panel-full-screen.png') })
+
+  // Escape pressed inside the page stays the page's: the panel stays full screen.
+  await panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' }).click()
+  await page.keyboard.press('Escape')
+  await expect(exit).toBeVisible()
+  // Outside the frame it leaves full screen, and the chat is back as it was.
+  await exit.focus()
+  await page.keyboard.press('Escape')
+  await expect(panel.getByRole('button', { name: 'Full screen', exact: true })).toBeFocused()
+  await expect(field).toBeVisible()
+  expect(Math.round((await panel.boundingBox())!.width)).toBe(Math.round(split))
+
+  await panel.getByRole('button', { name: 'Full screen', exact: true }).click()
+  await expect(field).toBeHidden()
+  await exit.click()
+  await expect(field).toBeVisible()
+  // Closing at full screen brings the chat back too, and the panel opens again at its split width.
+  await panel.getByRole('button', { name: 'Full screen', exact: true }).click()
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(field).toBeVisible()
+  await page.getByRole('log', { name: 'Conversation' }).getByRole('button', { name: 'Open weekly-numbers-dashboard.html' }).click()
+  await expect(panel.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible()
+})
+
+test('Side panel: the page takes the pointer: hovering a day shades it, a click writes its numbers', async ({ page }) => {
+  await ask(page, "Make a dashboard of this week's numbers")
+  const frame = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' }).frameLocator('iframe')
+  const thu = frame.locator('[data-day="Thu"]')
+  await expect(thu).toBeAttached()
+  const fill = () => thu.evaluate(el => getComputedStyle(el).fill)
+  const rest = await fill()
+  await thu.hover()
+  await expect.poll(fill).not.toBe(rest)
+  await thu.click()
+  await expect(frame.locator('#picked')).toHaveText('Thu: $9,180 this week, $8,510 last week (+8%)')
+})
+
+test('Chat title: the whole first question shows in the top bar on one line, with no ellipsis while it fits', async ({ page }) => {
+  await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
+  await page.goto('/?demo#/today')
+  const question = 'Create for me a nice dashboard about this week\'s numbers, by channel and by product'
+  const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
+  await field.fill(question)
+  await page.locator('[data-composer] [data-composer-send]').click()
+  const title = page.locator('[data-topbar-title]')
+  await expect(title).toHaveText(question)
+  expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height < 30)).toBe(true)
+  // The sidebar's row carries the same title (cut there only by its own width).
+  await expect(page.getByRole('group', { name: 'Recent chats' }).getByText(question)).toBeVisible()
 })
 
 // Plain Playwright `test`, not the CSP guard: the page in the frame loads a CDN script on purpose, and the frame's

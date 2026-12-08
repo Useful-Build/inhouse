@@ -117,6 +117,10 @@ export const defaultChatId = (data: AgentData): string | null => data.chat.chats
 export const openChatKey = (s: Pick<UiState, 'fresh' | 'chatId'>, data: AgentData): string | null =>
   s.fresh ? null : s.chatId ?? defaultChatId(data)
 
+/** The file the chat's side panel shows: only beside its own chat, open on the Chats page, on a desktop. */
+export const shownPanel = (s: Pick<UiState, 'phone' | 'page' | 'chatList' | 'fresh' | 'chatId' | 'sidePanel'>): PanelFile | null =>
+  s.phone || s.page !== 'chats' || s.chatList || s.sidePanel.open === null || s.sidePanel.open.chatId !== openChatKey(s, agent.read()) ? null : s.sidePanel.open.file
+
 /** The open chat's run, or undefined when it isn't answering (a new chat, or no chat at all, never is). */
 export const openRun = (s: Pick<UiState, 'fresh' | 'chatId' | 'runs'>): ChatRun | undefined => {
   const key = openChatKey(s, agent.read())
@@ -336,11 +340,14 @@ export interface UiState {
 export interface UiState {
   /** The chat's side panel (side-panel.ts): the page or sheet it shows, and the files it opened by itself. Not saved. */
   sidePanel: SidePanel
+  /** The side panel fills the room right of the sidebar, over the chat (its Full screen). Off when it closes. Not saved. */
+  panelFull: boolean
 }
 export interface UiActions {
   /** Opens the side panel on a file of chat `chatId` (its chip). */
   openSidePanel(chatId: string, file: PanelFile): void
   closeSidePanel(): void
+  setPanelFull(full: boolean): void
 }
 
 export interface UiActions {

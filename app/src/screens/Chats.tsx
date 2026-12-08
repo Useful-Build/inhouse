@@ -1,18 +1,19 @@
 // Chats: the thread (one card per answer), hover actions under each answer and your own messages, the "···" menu,
 // long messages that fold, Retry on a stopped answer, the time and model markers, Jump to latest, the queued messages and
 // the ask box. Scrolling is Message Scroller's (src/ui/agent/thread.tsx).
-import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { agent, demo } from '../agent'
 import { showLocalAnswerControls, showSendToChannel } from '../lib/product-flow'
 import { traceOf, useTraces } from './chat/traces'
 import { CONNECTION_TEXT, NOTICE_TEXT, historyWanted } from './chat/notes'
 import type { ChatMessage } from '../agent/types'
 import { Composer, PHONE_QUERY } from '../components/Composer'
-import { fileIcon, fileSize } from '@/lib/file-meta'
 import { emptyToolsNote, listNames, readingTools, toolDetail } from '../state/derive'
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
-import { isStoppedNote, openAnswering, openChatKey, openRun, useCtx, useUi } from '../state/store'
+import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
+import { PanelSlot } from '../shell/panel-slot'
 import { panelKind } from '../state/side-panel'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
@@ -26,7 +27,7 @@ import { answerText, turnKey, turnLayout, turnSlots } from './chat/bubbles'
 import type { FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
-import { FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
+import { FileCard, FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
 import { filesOfTurns } from './chat/view'
 import { statusText } from './chat/status'
 import { NOTICE } from '../../shared/contract/chat-codes'
@@ -55,13 +56,15 @@ function Rate({ icon, label, on, onClick }: { icon: string; label: string; on: b
 
 export function Chats() {
   const chatList = useUi(s => s.chatList)
-  // The side panel shows only beside its own chat, on a desktop.
-  const panel = useUi(s => (s.phone || s.sidePanel.open === null || s.sidePanel.open.chatId !== openChatKey(s, agent.read()) ? null : s.sidePanel.open.file))
+  // The side panel shows only beside its own chat, on a desktop. It sits beside the page's column, in the slot App keeps
+  // for it (a portal keeps it in this tree), so the split runs the window's full height; the thread here narrows with it.
+  const panel = useUi(shownPanel)
+  const slot = useContext(PanelSlot)
   if (chatList) return <ChatList />
   return (
     <div className="flex min-h-0 flex-1">
       <Thread />
-      {panel && <Suspense fallback={null}><SidePanel file={panel} /></Suspense>}
+      {panel && slot && createPortal(<Suspense fallback={null}><SidePanel file={panel} /></Suspense>, slot)}
     </div>
   )
 }
@@ -149,6 +152,8 @@ function Thread() {
   const thinkingText = statusText(thinking, view)
   const editingId = useUi(s => s.editMsg?.id)
   const { ask, patch, showToast, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf, newChat, openSidePanel } = useUi.getState()
+  // The file the side panel shows, so its card under the answer shows it open.
+  const shownFileId = useUi(s => shownPanel(s)?.fileId ?? null)
   const [menuId, setMenuId] = useState<string | null>(null)
   // Edit of a queued message over a draft asks first.
   const [replacing, setReplacing] = useState<QueuedMsg | null>(null)
@@ -570,8 +575,8 @@ function Thread() {
                               {files.map(f => <OutputImage key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} />)}
                             </div>
                           )}
-                          <div className="mt-1.5 flex flex-wrap gap-1.5 self-start">
-                            {files.map(f => <FileChip key={f.fileId} fileId={f.fileId} icon={fileIcon(f.name)} name={f.name} meta={fileSize(f.bytes)} tap={phone}
+                          <div className="mt-1.5 flex w-full max-w-md flex-col gap-2 self-start">
+                            {files.map(f => <FileCard key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} bytes={f.bytes} tap={phone} open={f.fileId === shownFileId}
                               onOpen={!phone && openId !== null && panelKind(f.contentType) !== null ? () => openSidePanel(openId, f) : undefined} />)}
                           </div>
                         </>

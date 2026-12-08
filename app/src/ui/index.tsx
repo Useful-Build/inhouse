@@ -452,3 +452,4 @@ export function Window({ onClose, label, size, layer, className, children, initi
 export * from './page'
 // oxlint-disable-next-line react/only-export-components -- chrome.tsx only exports components
 export * from './chrome'
+export * from './resize-handle'

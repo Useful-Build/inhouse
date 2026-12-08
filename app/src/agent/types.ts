@@ -433,3 +433,5 @@ export interface AgentClient {
 
 /** The longest chat title a person can set. Longer titles are cut. */
 export const CHAT_TITLE_MAX = 80
+/** The longest a chat's title may be (`ChatTitleSchema`'s most): a first question up to this long is its chat's title whole. */
+export const CHAT_TITLE_LONGEST = 200
