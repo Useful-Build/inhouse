@@ -31,6 +31,8 @@ export const RoutineCardSchema = z.object({
   /** When it runs next. */
   next: InstantSchema,
   note: z.string(),
+  /** False when the routine was saved off (a routine the agent makes or rewrites is off until a person turns it on); missing reads as on. */
+  enabled: z.boolean().optional(),
   /** Original request, for routines created in a chat. */
   what: z.string().optional(),
   /** What the agent did with it in this chat; missing reads as created. */

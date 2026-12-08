@@ -1,7 +1,7 @@
 // Deterministic mock agent. Reads only from sample-data, uses no randomness and
 // makes no model calls: same input, same output, same timings. The real client (http/) implements
 // the same AgentClient interface.
-import { problems, traceDisconnectedVariant, traces } from './data'
+import { problems } from './data'
 import { draftTimes, loadSkillBodies } from './data'
 import type { CreateChatInput, MemberRecord, MemberRole, ResourceKey, AgentClient, AgentErrorCode, ActiveRun, ChatList, ChatPage, ChatSendInput, ChatSummary, LinkState, RunFrame, SendTurnResult, Instant, MessagePart, BrandSkillVisibility, Trace } from './types'
 import { CHAT_TITLE_MAX } from './types'
@@ -202,8 +202,11 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
 
   // ----- traces -----
 
-  getTrace(id: string): Promise<Trace | null> { return Promise.resolve(this.traceOf(id)) }
-  private traceOf(id: string): Trace | null {
+  getTrace(id: string): Promise<Trace | null> { return this.loadTraces().then(() => this.traceOf(id)) }
+  /** The trace for `id`, or null before `loadTraces` has finished. */
+  traceOf(id: string): Trace | null {
+    if (!this.recorded) return null
+    const { traces, traceDisconnectedVariant } = this.recorded
     const problem = id.startsWith(DRAFT_TRACE) ? problems.find(p => p.id === id.slice(DRAFT_TRACE.length)) : undefined
     // A finding opens the routine run that found it (the morning check, as the product's does); a draft opens how it was made.
     const finding = problem && !hasDraft(this.read().problems.find(p => p.id === problem.id) ?? { ...problem, draftedAt: draftTimes[problem.id] })

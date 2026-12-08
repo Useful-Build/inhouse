@@ -87,12 +87,12 @@ describe('the routine card in the chat', () => {
     expect(made.cards).toHaveLength(1)
     expect(made.cards[0]!.card).toEqual({
       id, name: NAME, freq: 'Weekly', day: 'Monday, Thursday', time: { hour: 7, minute: 30 },
-      next: { iso: '2026-06-04T11:30:00.000Z', ms: Date.parse('2026-06-04T11:30:00.000Z') }, note: '', change: 'created',
+      next: { iso: '2026-06-04T11:30:00.000Z', ms: Date.parse('2026-06-04T11:30:00.000Z') }, note: '', change: 'created', enabled: false,
     })
     const s2 = scope(ALEX)
     const changed = await callWithCards('routine_update', { routine_id: id, time: ['08:00', '14:00'], enabled: false }, s2)
     expect(changed.cards).toHaveLength(1)
-    expect(changed.cards[0]).toMatchObject({ turnId: s2.turnId, card: { id, name: NAME, time: { hour: 8, minute: 0 }, times: [{ hour: 8, minute: 0 }, { hour: 14, minute: 0 }], change: 'updated' } })
+    expect(changed.cards[0]).toMatchObject({ turnId: s2.turnId, card: { id, name: NAME, time: { hour: 8, minute: 0 }, times: [{ hour: 8, minute: 0 }, { hour: 14, minute: 0 }], change: 'updated', enabled: false } })
   })
 
   it('a refused call sends no card: a routine run, a stranger\'s routine, a routine that is not there, a schedule it cannot read', async () => {

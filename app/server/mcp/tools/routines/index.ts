@@ -73,6 +73,7 @@ function cardOf(r: RoutineRow, tz: BrandFacts['tz'], nowMs: number, change: 'cre
     id: r.id, name: r.name, ...freqAndDay(r.days_mask, r.month_day), time: { hour: r.hour, minute: r.minute },
     ...(r.more_times === null ? {} : { times: timesOf(r).map(parseTime) }),
     next: { iso: new Date(n.dueAtMs).toISOString(), ms: n.dueAtMs }, note: '', change,
+    ...(r.enabled === 1 ? {} : { enabled: false }),
   }
 }
 

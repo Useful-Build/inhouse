@@ -23,6 +23,9 @@ describe('routineCardView', () => {
     expect(v).toMatchObject({ name: 'Stock check', status: 'on', toggle: null })
     expect(v.line).not.toBeNull()
   })
+  test('a routine saved off (the agent makes them off) reads Switched off from the first, with no next run', () => {
+    expect(routineCardView({ ...card, enabled: false }, none)).toMatchObject({ name: 'Stock check', status: 'off', line: 'Switched off', toggle: null })
+  })
   test('once the list holds it, the list wins: name, schedule and switch', () => {
     const on = routineCardView(card, { ...none, live, on: true })
     expect(on).toMatchObject({ name: 'Stock check (weekdays)', status: 'on', toggle: { on: true, turnsTo: false, allowed: true } })

@@ -28,7 +28,11 @@ export function routineCardView(
   const kicker = card.change === 'updated' ? 'Updated routine' : 'Created routine'
   const live = from.live
   if (from.deleted) return { kicker, name: live?.name ?? card.name, when: whenOf(live ?? card), line: null, status: 'deleted', toggle: null }
-  if (!live) return { kicker, name: card.name, when: whenOf(card), line: fmtNextRun(card.next, display()), status: 'on', toggle: null }
+  if (!live) {
+    // Saved off (the agent's routines start off): no next run to show until a person turns it on.
+    const off = card.enabled === false
+    return { kicker, name: card.name, when: whenOf(card), line: off ? 'Switched off' : fmtNextRun(card.next, display()), status: off ? 'off' : 'on', toggle: null }
+  }
   const sw = routineSwitch({ on: from.on ?? true }, from.paused)
   return {
     kicker, name: live.name, when: whenOf(live), status: sw.on ? 'on' : 'off',
