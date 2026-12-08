@@ -92,9 +92,16 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     await open(page, 'admin', '#/approvals')
     const card = page.locator('section[aria-labelledby="agent-actions"]').locator(`[data-action-id="${actionId}"]`)
     await expect(card.getByRole('heading', { name: title })).toBeVisible()
-    // Every value, in order, by name, whole: the folder, the draft (joiners and all) and each of the 150 tags.
-    const rows = await card.locator('[data-arg]').evaluateAll(els => els.map(e => [e.querySelector('[data-arg-label]')?.textContent, e.querySelector('[data-arg-value]')?.textContent]))
-    expect(rows).toEqual([['Folder', 'ops'], ['Text', text], ...TAGS.map((t, k) => [`tags[${k}]`, t])])
+    // Every value, in order, by name, whole: the folder, the draft (joiners and all) and each of the 150 tags. The first 40
+    // rows show at first, and "Show all 152 details" shows the rest in place.
+    const all = [['Folder', 'ops'], ['Text', text], ...TAGS.map((t, k) => [`tags[${k}]`, t])]
+    const rows = card.locator('[data-arg]')
+    const read = () => rows.evaluateAll(els => els.map(e => [e.querySelector('[data-arg-label]')?.textContent, e.querySelector('[data-arg-value]')?.textContent]))
+    await expect(rows).toHaveCount(40)
+    expect(await read()).toEqual(all.slice(0, 40))
+    await card.getByRole('button', { name: `Show all ${all.length} details` }).click()
+    await expect(rows).toHaveCount(all.length)
+    expect(await read()).toEqual(all)
     await expect(card.locator('[data-card-joiners]')).toHaveText('Some of this text has joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown.')
     // The draft is folded: clamped on screen, its whole text on the card, and "Show all" under it.
     const value = card.locator('[data-arg-value]').nth(1)
