@@ -431,7 +431,7 @@ describe('review the tools', () => {
     expect(id).toBe('mcp:kestreldesk')
     expect(body.generation).toBe(2)
     expect(body.ifRev).toBe(3)
-    expect(Object.fromEntries(body.tools.map((t: { name: string; mode: string }) => [t.name, t.mode]))).toEqual({ get_ticket: 'read', list_tickets: 'write', close_ticket: 'read', send_reply: 'read' })
+    expect(Object.fromEntries(body.tools.map((t: { name: string; mode: string }) => [t.name, t.mode]))).toEqual({ get_ticket: 'read', list_tickets: 'ask', close_ticket: 'read', send_reply: 'read' })
     for (const t of body.tools as { name: string; defHash: string }[]) expect(t.defHash).toBe(TICKETS.find(x => x.name === t.name)!.defHash)
   })
   test('Confirm leads to Connected with what was confirmed; Back to Tools goes to the list', async () => {
@@ -509,7 +509,7 @@ describe('a connection that is already there', () => {
   })
   test('a live connection opens at Connected with the counts it has confirmed', async () => {
     fake.read.mockResolvedValue(conn({ state: 'live' }))
-    fake.tools.mockResolvedValue(snapshot([tool('a', { mode: 'read' }), tool('b', { mode: 'read' }), tool('c', { mode: 'write' }), tool('d', { mode: 'off' })]))
+    fake.tools.mockResolvedValue(snapshot([tool('a', { mode: 'read' }), tool('b', { mode: 'read' }), tool('c', { mode: 'ask' }), tool('e', { mode: 'write' }), tool('d', { mode: 'off' })]))
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     expect(step('connected').getAttribute('data-state')).toBe('now')
@@ -528,7 +528,7 @@ describe('a connection that is already there', () => {
     expect([...host.querySelectorAll('[data-tool]')].map(r => r.getAttribute('data-tool')).sort()).toEqual(['close_ticket', 'get_ticket'])
     await press('Confirm and connect')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 2, ifRev: 3, tools: [
-      { name: 'get_ticket', defHash: hash('get_ticket'.length), mode: 'read' }, { name: 'close_ticket', defHash: hash(2), mode: 'write' },
+      { name: 'get_ticket', defHash: hash('get_ticket'.length), mode: 'read' }, { name: 'close_ticket', defHash: hash(2), mode: 'ask' },
     ] })
     expect(step('connected').getAttribute('data-state')).toBe('now')
     expect(fake.retry).toHaveBeenCalledWith('tools')

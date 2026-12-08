@@ -131,8 +131,8 @@ export interface MockActionsHost {
   session: string
   /** Whether the agent is paused: no approval is taken then (the outbox's gate). */
   paused(): boolean
-  /** The connected tool an Admin marked "members can approve" now (`t:mcp_member_approve`), or null. */
-  membersApprove(): string | null
+  /** The connected tools an Admin let members use the changes of now (`t:mcp_member_approve`, a set; empty for none). */
+  membersApprove(): readonly string[]
   /** A card changed by itself (a Pause sent it back): the `action.updated` the real client hears. */
   changed(u: { actionId: string; rev: number }): void
   /** A card in its hold was sent back by a Pause: the approver's bell notice ("Approval sent back"). */
@@ -573,7 +573,7 @@ export class MockActions {
    */
   private memberApproves(row: Row): boolean {
     if (row.card.approverKind !== 'person') return false
-    const marked = this.h.membersApprove() === raw.closeTicket.connection.accountId
+    const marked = this.h.membersApprove().includes(raw.closeTicket.connection.accountId)
     if (marked && !row.markMoved) return false
     if (row.card.state === 'waiting') {
       this.toAdmins(row)

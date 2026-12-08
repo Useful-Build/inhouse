@@ -244,7 +244,7 @@ describe('a write: sent is no only when no tools/call left', () => {
     w.hooks.write = ctx => ctx.send()
     fx.log.clear()
     const now = record()
-    return { kind: 'write', tool: 'notes_write', args: { folder: 'inbox', text: 'hello' }, expect: { generation: now.generation, defHash: 'a'.repeat(64), policyRev: now.policyRev } } as const
+    return { kind: 'write', tool: 'notes_write', args: { folder: 'inbox', text: 'hello' }, expect: { generation: now.generation, defHash: 'a'.repeat(64), policyRev: now.policyRev, authority: 'approval' } } as const
   }
   const toolCalls = () => reached(OPEN).filter(e => e.rpc === 'tools/call').length
 

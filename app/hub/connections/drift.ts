@@ -2,7 +2,8 @@
 //
 // `beforeCall` is part of call.ts's last check: synchronous, run at the start, after every await and on every hop right
 // before the send, with no await between it and the send. A read or a write passes only when, in the record read now:
-// - the tool is in the snapshot and confirmed for exactly this kind (`read` or `write`; `new` and `off` never run);
+// - the tool is in the snapshot and confirmed for exactly this kind (`read`, or for a write `write` or `ask`, and a
+//   `switch` write only `write`: `writeModeRefusal`; `new` and `off` never run);
 // - it isn't hidden (`changed`, `gone`, `rejected`), its hash is the confirmed one and the confirm is this generation's
 //   (call.ts's fence already holds the generation, `policyRev`, state and pause it started from);
 // - a write's pinned hash (`expect.defHash`) is the tool's hash now;
@@ -31,6 +32,17 @@ import { hubError } from '../index/errors'
 import type { AfterCallContext, BeforeCallContext } from './hooks'
 import type { CallResult } from './call'
 import { freshForCall, listFailed, markedStale, readList, withList } from './snapshot'
+import { isWriteMode, type ConnectionToolRecord } from './record'
+
+/**
+ * A write's mode against what let it out: `switch` only while the tool is On (`write`), `approval` while it is On or Ask
+ * each time (`ask`). A mode flipped during the hold bumps `policyRev` too (snapshot.ts `confirmed`), so the fence stops it
+ * first; this is the rule itself, at every last check.
+ */
+export function writeModeRefusal(mode: ConnectionToolRecord['mode'], authority: 'switch' | 'approval'): HubErrorCode | null {
+  if (!isWriteMode(mode)) return 'unknown_tool'
+  return authority === 'switch' && mode !== 'write' ? 'write_refused' : null
+}
 
 export function driftBeforeCall(ctx: BeforeCallContext): HubErrorCode | null {
   const { record: r, request: req } = ctx
@@ -39,7 +51,11 @@ export function driftBeforeCall(ctx: BeforeCallContext): HubErrorCode | null {
   if (req.kind === 'read' && req.trustedOnly === true && !r.trusted) return 'unknown_tool'
   const t = r.tools.find(x => x.name === req.tool)
   // Not in the snapshot, or not confirmed for this kind: as if it weren't there (nothing lists it).
-  if (!t || t.mode !== req.kind) return 'unknown_tool'
+  if (!t) return 'unknown_tool'
+  if (req.kind === 'write') {
+    const why = writeModeRefusal(t.mode, req.expect.authority)
+    if (why !== null) return why
+  } else if (t.mode !== req.kind) return 'unknown_tool'
   if (t.hidden !== null || t.confirmedHash === null || t.confirmedHash !== t.defHash || t.confirmedGen !== r.generation) return 'definition_changed'
   if (req.kind === 'write' && req.expect.defHash !== t.defHash) return 'definition_changed'
   // A built connector's mark is the floor (snapshot.ts `confirmed` holds it at the confirm): a read of a tool its code

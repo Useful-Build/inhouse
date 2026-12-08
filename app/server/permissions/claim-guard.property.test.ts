@@ -27,6 +27,10 @@
 // ceiling row for it, which both sides ignore, and:
 //  D8. a forged ceiling row (any switch and limits) and a leftover `t:mcp_writes` row never change `decideCore` or the
 //      guard: the card's own approval decides, never a grant.
+// The mark is a set (0903): the draws add stored sets, read as `membersApproveStored` reads them. A tool switched On runs
+// on the switch (decision 0033: approved at insert, `approved_by = 'switch'`, verdict `run`, no grant), and:
+//  D9. a switch row passes exactly when `decideCore`, the tool On, says `run` on the switch and its policy is current;
+//      as an admins card, not `run`, or naming a grant it never passes, nor does another operation's switch row.
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -122,10 +126,15 @@ const resolvedArb = (table: GuardTable): fc.Arbitrary<Resolved> => fc.record({
   records: recordsArb,
   units: unitsArb,
   policyRev: policyRevArb,
-}).map(x => {
+  // Drawn for every operation: only the connected tools' write reads it, and the guard never does (the hub checks it).
+  toolMode: fc.constantFrom(undefined, 'ask' as const, 'write' as const),
+}).map(({ toolMode, ...x }) => {
   const e = table[x.operation]
   const scope = SCOPE[x.operation]
-  return { ...x, accountId: ACCOUNT[x.operation], scope, scopeKey: scopeKey(scope), effects: { ...e.effects }, memberMay: e.memberMay, args: {}, payloadHash: '0'.repeat(64) }
+  return {
+    ...x, accountId: ACCOUNT[x.operation], scope, scopeKey: scopeKey(scope), effects: { ...e.effects }, memberMay: e.memberMay, args: {}, payloadHash: '0'.repeat(64),
+    ...(toolMode !== undefined ? { toolMode } : {}),
+  }
 })
 const caseArb = tableArb.chain(table => fc.tuple(resolvedArb(table), ctxArb(ASKER, false)).chain(([r, ctx]) => ceilingsArb(r.operation).chain(ceilings => fc.record({
   table: fc.constant(table),
@@ -191,7 +200,7 @@ describe('claimGuardSql agrees with decideCore', () => {
         const id = `ac_claim_${i}`
         await useFor(id, g.id)
         const v = decideCore({ ceiling: c.ceilings, grants: [g], allowOnceCount: 0 }, c.ctx, c.r)
-        const want = v.verdict === 'run' && v.grantId === g.id
+        const want = v.verdict === 'run' && 'grantId' in v && v.grantId === g.id
         const got = await passes(rowOf(c.r, c.ctx, { id, verdict: 'run', grant_id: g.id, approved_by: `grant:${g.id}`, mark_rev: await pinnedMarkRev(db, c.r.accountId) }), c.table)
         tally.push(`${want}/${got}${g.routine ? '/routine' : ''}`)
         expect(got).toBe(want)
@@ -217,7 +226,8 @@ describe('claimGuardSql agrees with decideCore', () => {
       const v = decideCore({ ceiling: c.ceilings, grants: c.grants, allowOnceCount: 0 }, c.ctx, c.r)
       const want = v.verdict !== 'refuse' && c.r.policyRev === POLICY_REV
       const verdict = v.verdict === 'refuse' ? 'ask' : v.verdict === 'run' ? 'ask' : v.verdict
-      // The row the decision makes, approved by who may approve it (an admins card by an active admin).
+      // The row the decision makes, approved by who may approve it (an admins card by an active admin). A switch `run`
+      // stored as a person's approval: the asker may use the tool, so the asker's own approval passes too.
       const admins = v.verdict === 'exact' && v.approver === 'admins'
       const got = await passes(rowOf(c.r, c.ctx, { verdict, ...(admins ? { approver_kind: 'admins', approved_by: OTHER } : {}) }), c.table)
       tally.push(`${want}/${got}${admins ? '/admins' : ''}`)
@@ -270,17 +280,24 @@ describe('claimGuardSql agrees with decideCore', () => {
   })
 })
 
-describe('the mark "members can approve" at the claim (D7, Stage 2 S-40)', () => {
-  /** Stored texts: none, the connection the rows name, another, and near misses that must read as none. */
-  const MARKS = [null, '"mcp:notes"', '"mcp:other"', '"mcp:NOTES"', '"shopify:store"', '"mcp:notes" ', 'mcp:notes', 'true', 'null', '"mcp:n"'] as const
-  /** A member's connected write with the real flags (`unreviewed`, `memberMay: false`), as the request would resolve it. */
-  const mcpCase = () => {
+describe('the mark "members can use changes" at the claim (D7, D9)', () => {
+  /**
+   * Stored texts: none, the connection the rows name, another, sets of two (the rows' connection first or second, or
+   * only its longer near miss), and near misses that must read as none.
+   */
+  const MARKS = [
+    null, '"mcp:notes"', '"mcp:other"', '"mcp:other\\nmcp:notes"', '"mcp:notes\\nmcp:other"', '"mcp:notesdesk\\nmcp:other"',
+    '"mcp:NOTES"', '"shopify:store"', '"mcp:notes" ', 'mcp:notes', 'true', 'null', '"mcp:n"', '["mcp:notes"]',
+  ] as const
+  /** A connected write with the real flags (`unreviewed`, `memberMay: false`), as the request would resolve it. */
+  const mcpCase = (role: 'member' | 'admin' = 'member', toolMode?: 'write' | 'ask') => {
     const scope = SCOPE['mcp.tool.call']
     const r: Resolved = {
       operation: 'mcp.tool.call', args: {}, accountId: ACCOUNT['mcp.tool.call'], accountGen: 1_000, scope, scopeKey: scopeKey(scope), records: 1, units: 1,
       effects: { ...OPERATIONS['mcp.tool.call'].effects }, memberMay: OPERATIONS['mcp.tool.call'].memberMay, payloadHash: '0'.repeat(64), policyRev: POLICY_REV,
+      ...(toolMode ? { toolMode } : {}),
     }
-    const ctx = { asker: { memberId: ASKER, role: 'member' }, origin: 'chat', chatId: 'c_chat', nowMs: 1_800_000_000_000, routine: null } as DecideCtx & { asker: Asker }
+    const ctx = { asker: { memberId: ASKER, role }, origin: 'chat', chatId: 'c_chat', nowMs: 1_800_000_000_000, routine: null } as DecideCtx & { asker: Asker }
     return { table: OPERATIONS as GuardTable, r, ctx, ceilings: {} as Ceilings, grants: [] as GrantFacts[] }
   }
 
@@ -296,20 +313,21 @@ describe('the mark "members can approve" at the claim (D7, Stage 2 S-40)', () =>
         await useFor(id, g.id)
         const v = decideCore({ ceiling: c.ceilings, grants: [g], allowOnceCount: 0, membersApprove }, c.ctx, c.r)
         const got = await passes(rowOf(c.r, c.ctx, { id, verdict: 'run', grant_id: g.id, approved_by: `grant:${g.id}`, mark_rev: await pinnedMarkRev(db, c.r.accountId) }), c.table)
-        expect(got).toBe(v.verdict === 'run' && v.grantId === g.id)
+        expect(got).toBe(v.verdict === 'run' && 'grantId' in v && v.grantId === g.id)
       }
       const v = decideCore({ ceiling: c.ceilings, grants: c.grants, allowOnceCount: 0, membersApprove }, c.ctx, c.r)
       const admins = v.verdict === 'exact' && v.approver === 'admins'
       const want = v.verdict !== 'refuse' && !admins && c.r.policyRev === POLICY_REV
       // The row made now, so pinned as 0898's insert trigger pins it (the mark's revision, if it names the row's tool).
       const got = await passes(rowOf(c.r, c.ctx, { verdict: v.verdict === 'exact' ? 'exact' : 'ask', mark_rev: await pinnedMarkRev(db, c.r.accountId) }), c.table)
-      tally.push(`${want}/${got}${c.r.accountId === membersApprove ? '/marked' : ''}`)
+      tally.push(`${want}/${got}${membersApprove.includes(c.r.accountId) ? '/marked' : ''}`)
       expect(got).toBe(want)
     }), {
-      // 150 random runs plus fixed examples: the real connected write by a member, its tool marked (passes as theirs),
-      // another tool marked and a forged mark (an admins card, so their own approval fails).
-      numRuns: 153,
-      examples: [[mcpCase(), '"mcp:notes"'], [mcpCase(), '"mcp:other"'], [mcpCase(), '"mcp:notes" ']],
+      // 150 random runs plus fixed examples: the real connected write by a member, its tool marked alone or in a set
+      // (passes as theirs), another tool marked, a forged mark and a near miss in a set (an admins card, so their own
+      // approval fails).
+      numRuns: 155,
+      examples: [[mcpCase(), '"mcp:notes"'], [mcpCase(), '"mcp:other\\nmcp:notes"'], [mcpCase(), '"mcp:other"'], [mcpCase(), '"mcp:notes" '], [mcpCase(), '"mcp:notesdesk\\nmcp:other"']],
     })
     expect(tally).toContain('true/true/marked')
     expect(tally).toContain('false/false')
@@ -322,7 +340,7 @@ describe('the mark "members can approve" at the claim (D7, Stage 2 S-40)', () =>
     const before = rowOf(c.r, c.ctx, { verdict: 'exact' })
     expect(await passes(before)).toBe(false)
     await membersApproveSetting(db, '"mcp:notes"')
-    expect(decideCore({ ceiling: c.ceilings, grants: [], allowOnceCount: 0, membersApprove: 'mcp:notes' }, c.ctx, c.r)).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' })
+    expect(decideCore({ ceiling: c.ceilings, grants: [], allowOnceCount: 0, membersApprove: ['mcp:notes'] }, c.ctx, c.r)).toEqual({ verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' })
     expect(await passes(before)).toBe(false)
     const own = rowOf(c.r, c.ctx, { verdict: 'exact', mark_rev: await pinnedMarkRev(db, 'mcp:notes') })
     expect(own.mark_rev).toBeGreaterThan(0)
@@ -344,10 +362,69 @@ describe('the mark "members can approve" at the claim (D7, Stage 2 S-40)', () =>
     }
   })
 
+  it('D9: a switch row passes exactly when decideCore, the tool On, runs it on the switch and its policy is current', async () => {
+    const tally: string[] = []
+    await fc.assert(fc.asyncProperty(caseArb, fc.constantFrom(...MARKS), async (raw, mark) => {
+      const c = { ...raw, grants: storable(raw.grants) }
+      await writeState(c)
+      await membersApproveSetting(db, mark)
+      const membersApprove = membersApproveStored(mark)
+      // The guard reads no mode (the hub checks it at the send), so the row is compared with the decision made On.
+      const v = decideCore({ ceiling: c.ceilings, grants: c.grants, allowOnceCount: 0, membersApprove }, c.ctx, { ...c.r, toolMode: 'write' })
+      const want = v.verdict === 'run' && 'authority' in v && c.r.policyRev === POLICY_REV
+      const row = rowOf(c.r, c.ctx, { id: 'ac_claim_sw', verdict: 'run', approved_by: 'switch', mark_rev: await pinnedMarkRev(db, c.r.accountId) })
+      const got = await passes(row, c.table)
+      const mcp = c.r.operation === 'mcp.tool.call'
+      tally.push(`${want}/${got}${mcp ? `/mcp/${c.ctx.asker.role}` : ''}`)
+      expect(got).toBe(want)
+      // Only a switch row: as an admins card, or with any verdict but `run`, it never passes.
+      expect(await passes({ ...row, approver_kind: 'admins' }, c.table)).toBe(false)
+      for (const verdict of ['ask', 'exact'] as const) expect(await passes({ ...row, verdict }, c.table)).toBe(false)
+      // A connected tool's write never on a grant, even one with its use reserved.
+      if (mcp) {
+        for (const g of c.grants) {
+          await useFor(`ac_claim_sw_${g.id}`, g.id)
+          expect(await passes({ ...row, id: `ac_claim_sw_${g.id}`, grant_id: g.id }, c.table)).toBe(false)
+        }
+      }
+    }), {
+      // 150 random runs plus fixed examples: an admin's On tool (passes), a member's with the tool in a set of two
+      // (passes), a member's with another tool marked (doesn't), and a member's under an old revision of the mark below.
+      numRuns: 153,
+      examples: [[mcpCase('admin', 'write'), null], [mcpCase('member', 'write'), '"mcp:other\\nmcp:notes"'], [mcpCase('member', 'write'), '"mcp:other"']],
+    })
+    expect(tally).toContain('true/true/mcp/admin')
+    expect(tally).toContain('true/true/mcp/member')
+    expect(tally).toContain('false/false/mcp/member')
+    expect(tally).toContain('false/false')
+  })
+
+  it('D9: a switch row stops at the claim once its asker is removed or demoted, or the mark it was made under moves', async () => {
+    const c = mcpCase('member', 'write')
+    await writeState(c)
+    await membersApproveSetting(db, '"mcp:other\\nmcp:notes"')
+    const row = rowOf(c.r, c.ctx, { verdict: 'run', approved_by: 'switch', mark_rev: await pinnedMarkRev(db, 'mcp:notes') })
+    expect(row.mark_rev).toBeGreaterThan(0)
+    expect(await passes(row)).toBe(true)
+    // The set rewritten (even still holding the tool) is a new revision: a row made under the old one stops.
+    await membersApproveSetting(db, '"mcp:notes"')
+    expect(await passes(row)).toBe(false)
+    expect(await passes({ ...row, mark_rev: await pinnedMarkRev(db, 'mcp:notes') })).toBe(true)
+    // An admin's switch row needs no mark; demoted to a member with no mark, or removed, it stops; so does an old policy.
+    await membersApproveSetting(db, null)
+    const adminRow = { ...row, mark_rev: 0 }
+    for (const [role, status, want] of [['admin', 'active', true], ['member', 'active', false], ['admin', 'removed', false]] as const) {
+      await person(db, ASKER, role, status)
+      expect(await passes(adminRow), `${role} ${status}`).toBe(want)
+    }
+    expect(await passes({ ...adminRow, policy_rev: POLICY_REV + 1 })).toBe(false)
+  })
+
   it('reads the stored text as membersApproveStored does, for any text, any account id and any operation (only mcp.tool.call)', async () => {
     const ids = fc.oneof(fc.constantFrom('mcp:notes', 'mcp:ab', `mcp:${'a'.repeat(24)}`, `mcp:${'a'.repeat(25)}`, 'mcp:a', 'mcp:Notes', 'mcp:1ab', 'shopify:store', 'MCP:notes', 'mcp:no-tes', 'mcp:notes '),
       fc.stringMatching(/^mcp:[a-z0-9A-Z_]{0,26}$/))
-    const texts = fc.oneof(ids.map(id => JSON.stringify(id)), fc.string(), fc.constantFrom('true', 'null', '"mcp:notes" ', ' "mcp:notes"', '"mcp:no\\u0074es"'))
+    const texts = fc.oneof(ids.map(id => JSON.stringify(id)), fc.array(ids, { maxLength: 4 }).map(set => JSON.stringify(set.join('\n'))), fc.string(),
+      fc.constantFrom('true', 'null', '"mcp:notes" ', ' "mcp:notes"', '"mcp:no\\u0074es"', '"mcp:other\\nmcp:notes"', '"\\nmcp:notes\\n"', '["mcp:notes"]'))
     // PR #915 round 1 (Sonnet L4): the mark covers only a connected tool's write, whatever another operation's account.
     const ops = fc.oneof({ weight: 3, arbitrary: fc.constant('mcp.tool.call') }, fc.constantFrom(...OPERATION_KEYS.filter(k => k !== 'mcp.tool.call')), fc.constantFrom('MCP.tool.call', 'mcp.tool.call ', ''))
     await fc.assert(fc.asyncProperty(texts, ids, ops, async (text, id, op) => {
@@ -683,7 +760,7 @@ describe('a connection\'s write at the claim (Stage 1 M4-W2, N46)', () => {
     const WHO = ['asker', 'other_admin', 'other_member', 'nobody'] as const
     const tally = new Set<string>()
     await fc.assert(fc.asyncProperty(
-      forgedArb, fc.constantFrom('member' as const, 'admin' as const), fc.constantFrom(null, '"mcp:notes"', '"mcp:other"'), fc.constantFrom(null, 'false', 'true'), fc.constantFrom(...WHO),
+      forgedArb, fc.constantFrom('member' as const, 'admin' as const), fc.constantFrom(null, '"mcp:notes"', '"mcp:other"', '"mcp:other\\nmcp:notes"'), fc.constantFrom(null, 'false', 'true'), fc.constantFrom(...WHO),
       async (forged, role, mark, switchText, who) => {
         const askerCtx = { ...ctx, asker: { memberId: ASKER, role } }
         await writeState({ r, ctx: askerCtx, ceilings: forged ? { 'mcp.tool.call': forged } : {}, grants: [] })
@@ -697,7 +774,7 @@ describe('a connection\'s write at the claim (Stage 1 M4-W2, N46)', () => {
         if (v.verdict !== 'exact') throw new Error(`a connected write is always an exact card, got ${JSON.stringify(v)}`)
         const approvedBy = who === 'nobody' ? null : who === 'asker' ? ASKER : OTHER
         const byAdmin = who === 'other_admin' || (who === 'asker' && role === 'admin')
-        const marked = membersApprove === r.accountId
+        const marked = membersApprove.includes(r.accountId)
         // The card's approver rule: an admins card needs an active admin; the asker's own card (an admin's, or a member's
         // under the mark) needs an active person who may approve it (an admin, or a member under the mark it was made at).
         const want = v.approver === 'admins' ? byAdmin : who !== 'nobody' && (byAdmin || marked)

@@ -17,6 +17,12 @@ import type { RevokeReason } from '../../shared/contract/audit.ts'
 
 export const POLICY_REV = 4
 
+/**
+ * `outbox_actions.approved_by` of a switch row (decision 0033): a connected tool's write run on its switch, approved at
+ * its insert. Never a member id (those start `m_`) and never a grant's (`grant:<id>`).
+ */
+export const SWITCH_APPROVER = 'switch'
+
 /** "Always allow" is offered first after this many "Allow once" answers for the same operation and scope... */
 export const NUDGE_AFTER = 3
 /** ...within this window. */

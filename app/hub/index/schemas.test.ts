@@ -159,6 +159,10 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(WriteResultSchema.safeParse({ ok: false, error }).success).toBe(false)
     expect(WriteResultSchema.safeParse({ ok: false, error, sent: 'yes' }).success).toBe(false)
     expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x', body: {} } }).success).toBe(false)
+    // The server's text rides beside the ref, at most 16 KiB of UTF-8 (so a multibyte answer is counted in bytes).
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(16 * 1024) } }).success).toBe(true)
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(16 * 1024 + 1) } }).success).toBe(false)
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'é'.repeat(8 * 1024 + 1) } }).success).toBe(false)
   })
 
   // Ways it can go wrong, written first: an item past the batch's end, an item 0, a batch longer
@@ -213,10 +217,10 @@ describe('schemas.ts mirrors contract.ts', () => {
   })
 
   // The pins are refused on every operation that doesn't read them, so a request that carries them is refused, never sent with them unread.
-  it('an MCP write pins generation, defHash and policyRev together, and only where an operation reads them', () => {
+  it('an MCP write pins generation, defHash, policyRev and authority together, and only where an operation reads them', () => {
     const req = { actionId: 'ac_1', attempt: 1, requestId: 'ac_1:1', accountId: 'shopify:store', expect: { connectedAtMs: 5 }, operation: 'shopify.order.tag_add', args: {} }
-    const pins = { generation: 3, defHash: 'a'.repeat(64), policyRev: 7 }
-    // `mcp.tool.call` reads them, and only it: with all three it parses, without them it doesn't; every
+    const pins = { generation: 3, defHash: 'a'.repeat(64), policyRev: 7, authority: 'switch' }
+    // `mcp.tool.call` reads them, and only it: with all four it parses, without them it doesn't; every
     // other operation refuses them.
     expect(PINNED_OPERATIONS).toEqual(['mcp.tool.call'])
     expect(WriteRequestSchema.safeParse(req).success).toBe(true)
@@ -230,7 +234,7 @@ describe('schemas.ts mirrors contract.ts', () => {
       expect(WriteRequestSchema.safeParse({ ...req, expect: { connectedAtMs: 5, ...rest } }).success, k).toBe(false)
       expect(WriteRequestSchema.safeParse({ ...req, expect: { connectedAtMs: 5, [k]: pins[k] } }).success, k).toBe(false)
     }
-    for (const bad of [{ defHash: 'A'.repeat(64) }, { defHash: 'a'.repeat(63) }, { generation: 0 }, { policyRev: 1.5 }])
+    for (const bad of [{ defHash: 'A'.repeat(64) }, { defHash: 'a'.repeat(63) }, { generation: 0 }, { policyRev: 1.5 }, { authority: 'grant' }])
       expect(WriteRequestSchema.safeParse({ ...req, expect: { connectedAtMs: 5, ...pins, ...bad } }).success, JSON.stringify(bad)).toBe(false)
   })
 
@@ -287,7 +291,10 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations, connector: 'fixture-rest' }).success).toBe(true)
     expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations }).success).toBe(false)
     expect(DetectResultSchema.safeParse({ outcome: 'not_mcp', reason: 'not_mcp', era: null, destinations, connector: 'Fixture Rest' }).success).toBe(false)
-    expect(WriteToolInfoSchema.safeParse({ accountId: 'mcp:helpdesk', name: 'reply', hubName: 'helpdesk_reply', description: 'Replies', inputSchema: {}, defHash: hash, generation: 1, policyRev: 2, trusted: false }).success).toBe(true)
+    expect(WriteToolInfoSchema.safeParse({ accountId: 'mcp:helpdesk', name: 'reply', hubName: 'helpdesk_reply', description: 'Replies', inputSchema: {}, defHash: hash, generation: 1, policyRev: 2, trusted: false, mode: 'ask' }).success).toBe(true)
+    // The mode is On or Ask each time, never absent and never a read or off mode.
+    expect(WriteToolInfoSchema.safeParse({ accountId: 'mcp:helpdesk', name: 'reply', hubName: 'helpdesk_reply', description: 'Replies', inputSchema: {}, defHash: hash, generation: 1, policyRev: 2, trusted: false }).success).toBe(false)
+    expect(WriteToolInfoSchema.safeParse({ accountId: 'mcp:helpdesk', name: 'reply', hubName: 'helpdesk_reply', description: 'Replies', inputSchema: {}, defHash: hash, generation: 1, policyRev: 2, trusted: false, mode: 'read' }).success).toBe(false)
     expect(ReturnIssSchema.safeParse(['https://login.example.com', 'https://login.example.com']).success).toBe(true)
     expect(ReturnIssSchema.safeParse(null).success).toBe(true)
     expect(ReturnIssSchema.safeParse([]).success).toBe(false)

@@ -159,7 +159,7 @@ export function settingStore({ db, hashKey, members, hook = s => s }: SettingSto
         { atMs: at.nowMs, actorId: at.actorId, args: await lineArgs(w.scope, w.key, w.value), target: { kind: 'setting', id: w.key }, requestId: at.requestId },
         { table: 'settings', where: 'owner = ? AND key = ?', params: [w.owner, w.key], stamp },
       )
-      // The mark moved, removed or written again hands each member's waiting card it
+      // "Members can use changes" changed in any way (a tool added or taken off, removed, written again) hands each member's waiting card it
       // no longer covers to the admins (a card is covered only at the revision it was made under), in the same batch and
       // only when this write landed, so no card is left that nobody can answer; each with its `action.handed_over` line.
       const landed = 'EXISTS (SELECT 1 FROM settings WHERE owner = ? AND key = ? AND req_id = ?)'

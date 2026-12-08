@@ -233,12 +233,21 @@ describe('an Admin\'s export holds no other person\'s chat, run or turn ids (one
       send.bind(BASE, me, `n_mine${tag}`, JSON.stringify({ action: 'notify.send', runId: mine.run }), `req-${token()}`),
       send.bind(BASE, other, `n_theirs${tag}`, JSON.stringify({ action: 'notify.send', runId: theirs.run }), `req-${token()}`),
     ])
+    // A connected tool's answer to a switch write (`result_json`'s `result`): the asker's own export only.
+    const answerOf = (who: string) => JSON.stringify({ ref: `ref_${who}`, result: `ANSWER_${who}${tag}` })
+    await db.batch([
+      db.prepare('UPDATE outbox_actions SET result_json = ? WHERE id = ?').bind(answerOf('mine'), `ac_mine${tag}`),
+      db.prepare('UPDATE outbox_actions SET result_json = ? WHERE id = ?').bind(answerOf('theirs'), `ac_theirs${tag}`),
+      db.prepare('UPDATE outbox_actions SET result_json = ? WHERE id = ?').bind(answerOf('routine'), `ac_routine${tag}`),
+    ])
     const mineRoutine = await insertRoutine(routine({ creator_id: me, checked_until_ms: BASE, source_chat_id: mine.chat }))
     const theirRoutine = await insertRoutine(routine({ creator_id: other, checked_until_ms: BASE, source_chat_id: theirs.chat }))
 
     const x = await exportFor({ kind: 'person', memberId: me })
     // Nothing of the other Admin's or of the routine's chat leaks, in any store.
-    for (const id of [...Object.values(theirs), ...Object.values(routineChat), `${routineChat.tool}q`]) expect(x.text.includes(id), id).toBe(false)
+    for (const id of [...Object.values(theirs), ...Object.values(routineChat), `${routineChat.tool}q`, `ANSWER_theirs${tag}`, `ANSWER_routine${tag}`]) expect(x.text.includes(id), id).toBe(false)
+    expect(JSON.parse(x.rows('outbox_actions').find(r => r.id === `ac_theirs${tag}`)!.result_json as string)).toEqual({ ref: 'ref_theirs' })
+    expect(JSON.parse(x.rows('outbox_actions').find(r => r.id === `ac_mine${tag}`)!.result_json as string)).toEqual({ ref: 'ref_mine', result: `ANSWER_mine${tag}` })
     // Their rows are still there, with who, what and how much.
     expect(x.rows('usage_turns').find(r => r.member_id === other)).toEqual({ member_id: other, model: 'sonnet', month, reserved_micro: 250000, settled_micro: 200000, final: 1, source: null, runner_cost_micro: null })
     expect(x.rows('memories').find(r => r.text === `THEIRFACT${tag}`)).not.toHaveProperty('source_chat_id')

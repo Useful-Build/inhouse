@@ -43,7 +43,13 @@ export type ConnectionCallRequest =
    * now (drift.ts), and `budget` holds the call to what the script has left (sdk.ts `McpToolCall.budget`).
    */
   | { kind: 'read'; tool: string; args: Record<string, unknown>; refreshed?: Refreshed; trustedOnly?: true; budget?: { bytes: number; ms: number } }
-  | { kind: 'write'; tool: string; args: Record<string, unknown>; expect: { generation: number; defHash: string; policyRev: number }; refreshed?: Refreshed }
+  | { kind: 'write'; tool: string; args: Record<string, unknown>; expect: WriteExpect; refreshed?: Refreshed }
+
+/**
+ * A write's pins and what let it out: `switch` (the tool is On) passes only while the tool is `write`; `approval` (a
+ * person's OK) while it is `write` or `ask` (drift.ts `writeModeRefusal`).
+ */
+export type WriteExpect = { generation: number; defHash: string; policyRev: number; authority: 'switch' | 'approval' }
 
 /** What the call started from. Any difference in the record now stops it. */
 export type Fence = { generation: number; policyRev: number; state: ConnectionState }

@@ -66,11 +66,11 @@ const T0 = 1_800_000_000_000
 const HASH = 'b'.repeat(64)
 const NOTES: ConnectionWriteTools = {
   accountId: 'mcp:notes', label: 'Notes desk', generation: 7, policyRev: 3, paused: false, live: true, trusted: true,
-  writeTools: [{ name: 'notes_write', hubName: 'notes_notes_write', defHash: HASH, description: 'Add a note.', inputSchema: { type: 'object' } }],
+  writeTools: [{ name: 'notes_write', mode: 'ask', hubName: 'notes_notes_write', defHash: HASH, description: 'Add a note.', inputSchema: { type: 'object' } }],
 }
 const DESK: ConnectionWriteTools = {
   ...NOTES, accountId: 'mcp:desk', label: 'Desk',
-  writeTools: [{ name: 'desk_write', hubName: 'desk_desk_write', defHash: 'c'.repeat(64), description: 'Add a line.', inputSchema: { type: 'object' } }],
+  writeTools: [{ name: 'desk_write', mode: 'ask', hubName: 'desk_desk_write', defHash: 'c'.repeat(64), description: 'Add a line.', inputSchema: { type: 'object' } }],
 }
 const MEMBER = { memberId: ASKER, role: 'member' as const }
 const AN_ADMIN = { memberId: ADMIN, role: 'admin' as const }
@@ -371,7 +371,7 @@ describe('every lapse back to waiting, and every way in, hands over a card the m
     let read = false
     const racing = openOutbox({
       db, requestId: fresh('race'), now: () => T0, schedule: async () => {},
-      facts: { ...facts, decideFacts: async (r, ctx) => { const f = await facts.decideFacts(r, ctx); expect(f.membersApprove).toBe('mcp:notes'); await markVia(null); read = true; return f } },
+      facts: { ...facts, decideFacts: async (r, ctx) => { const f = await facts.decideFacts(r, ctx); expect(f.membersApprove).toEqual(['mcp:notes']); await markVia(null); read = true; return f } },
     })
     const made = await racing.request(requestCtx({ nowMs: T0, asker: MEMBER }), { operation: 'mcp.tool.call', args: { connection: 'mcp:notes', tool: 'notes_write', arguments: { text: 'race' } } }, { mode: 'tool' })
     expect(read).toBe(true)

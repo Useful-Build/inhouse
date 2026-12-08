@@ -13,20 +13,23 @@
 //  6. a proposal reaches an untrusted connection, an unknown tool or `mcp.tool.call` by its key; more than 500 records
 //     go in; a kind that never collects makes a sixth card;
 //  7. (M4-E's AT13) the leg reads BrandAgent as a plain object: on the product's Durable Object stub the set fails after
-//     its first card. So every test here hands the leg the fake behind an RPC stub (`RpcStub`), as the product does.
+//     its first card;
+//  8. (decision 0033, kept guard 9) a proposal to a connected tool switched On runs on its switch (approved with no
+//     card): it must be an exact card, whoever asks. So every test here hands the leg the fake behind an RPC stub (`RpcStub`), as the product does.
 import { env, RpcStub, RpcTarget } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, CallToolOptions } from '../../hub/index/contract.ts'
 import { SCRIPT_PROPOSALS_MAX as HUB_SCRIPT_PROPOSALS_MAX } from '../../hub/index/contract.ts'
-import { SCRIPT_PROPOSALS_MAX } from '../outbox/store.ts'
+import { SCRIPT_PROPOSALS_MAX, openOutbox } from '../outbox/store.ts'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
 import { CODE_RUN_TOOL, type Admitted } from '../do/brand-agent/invocations.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
 import { ceiling, insertGrant } from '../permissions/test-support.ts'
-import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, tagKey, world } from '../outbox/test-support.ts'
+import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, requestCtx, tagKey, world } from '../outbox/test-support.ts'
 import { timing } from '../outbox/timing.ts'
+import { outboxFacts } from '../outbox/facts.ts'
 import { handleHub, type ReadGatewayLike } from './hub.ts'
 import { ACTION_WORDS } from './actions.ts'
 import { handleEgress } from './index.ts'
@@ -42,14 +45,14 @@ const CHAT = 'c_k3_chat'
 const CODE = { code: 'for (const id of ids) await tools.shopify.order_tag_add({ orderIds: [id], tags: ["vip"] })' }
 const order = (n: number) => `gid://shopify/Order/${1000 + n}`
 const tagOne = (n: number) => ({ tool: 'shopify_order_tag_add', args: { orderIds: [order(n)], tags: ['vip'] } })
-const NOTES = (trusted: boolean): ConnectionWriteTools => ({
+const NOTES = (trusted: boolean, mode: 'ask' | 'write' = 'ask'): ConnectionWriteTools => ({
   accountId: 'mcp:notes', label: 'Notes desk', generation: 7, policyRev: 3, paused: false, live: true, trusted,
-  writeTools: [{ name: 'notes_write', hubName: 'notes_notes_write', defHash: 'b'.repeat(64), description: 'Add a note.', inputSchema: { type: 'object' } }],
+  writeTools: [{ name: 'notes_write', mode, hubName: 'notes_notes_write', defHash: 'b'.repeat(64), description: 'Add a note.', inputSchema: { type: 'object' } }],
 })
 /** A trusted helpdesk with one confirmed reply tool (M4-E's AT13). */
 const DESK: ConnectionWriteTools = {
   accountId: 'mcp:desk', label: 'Helpdesk', generation: 4, policyRev: 2, paused: false, live: true, trusted: true,
-  writeTools: [{ name: 'ticket_reply', hubName: 'desk_ticket_reply', defHash: 'c'.repeat(64), description: 'Reply to a ticket.', inputSchema: { type: 'object' } }],
+  writeTools: [{ name: 'ticket_reply', mode: 'ask', hubName: 'desk_ticket_reply', defHash: 'c'.repeat(64), description: 'Reply to a ticket.', inputSchema: { type: 'object' } }],
 }
 
 type ScriptRpc = ScriptRouteDeps['rpc']
@@ -378,6 +381,32 @@ describe('resolved as the model\'s own call would be (failure 6)', () => {
     const trusted = setup([{ data: 1, proposals: [write] }], { connections: [NOTES(true)] })
     await trusted.run()
     expect(await rows()).toEqual([expect.objectContaining({ operation: 'mcp.tool.call', approver_kind: 'admins', state: 'waiting', tool_use_id: `${trusted.toolUseId}#1` })])
+  })
+
+  it('a proposal to a connected tool switched On is an exact card for an admin, never a run on the switch (failure 8)', async () => {
+    await world(db, { askerRole: 'admin' })
+    await copiedConnection(db, 'mcp:notes')
+    const write = (text: string) => ({ tool: 'notes_notes_write', args: { folder: 'ops', text } })
+    // Control: the same admin's own call to the same tool runs on its switch (approved at the insert, no card).
+    const own = await openOutbox({
+      db, requestId: fresh('req'), now: () => T0, schedule: async () => {},
+      facts: outboxFacts({ db, hubAccounts: async () => HUB_FACTS, connections: async () => [NOTES(true, 'write')] }),
+    }).request(
+      requestCtx({ nowMs: T0, asker: { memberId: ASKER, role: 'admin' }, chatId: 'c_k3_own', invocation: { runId: 'r_k3', turnId: 't_k3_own', toolUseId: fresh('tu') } }),
+      { operation: 'mcp.tool.call', args: { connection: 'mcp:notes', tool: 'notes_write', arguments: { folder: 'ops', text: 'own call' } } },
+      { mode: 'tool' },
+    )
+    expect(own).toMatchObject({ outcome: 'approved', action: { verdict: 'run', approved_by: 'switch' } })
+    const s = setup([{ data: 1, proposals: [write('one'), write('two')] }], { connections: [NOTES(true, 'write')] })
+    const out = await s.run()
+    expect(out.proposals!.proposals.map(p => p.status)).toEqual(['waiting', 'waiting'])
+    const made = await rows()
+    expect(made).toEqual([1, 2].map(() => expect.objectContaining({
+      operation: 'mcp.tool.call', state: 'waiting', verdict: 'exact', guardrail: 'unreviewed', approver: ASKER, approver_kind: 'person',
+      approved_by: null, send_at_ms: null,
+    })))
+    // Nothing is scheduled to send: no row went in approved.
+    expect(s.rpc.calls.filter(c => c.method === 'poke')).toEqual([])
   })
 
   it('a trusted connected tool proposal with Unicode format characters in a key or value is refused with plain words', async () => {

@@ -121,7 +121,7 @@ export async function promptConnections(db: D1Database, writes: boolean): Promis
   const rows = await all<{ slug: string; name: string; about: string; trusted: number; reads: number; writes: number }>(db, stmt(
     `SELECT c.slug, c.name, c.about, c.trusted,
        COALESCE(SUM(CASE WHEN t.mode = 'read' AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS reads,
-       COALESCE(SUM(CASE WHEN t.mode = 'write' AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS writes
+       COALESCE(SUM(CASE WHEN t.mode IN ('write', 'ask') AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS writes
      FROM tool_connections c
      LEFT JOIN tool_connection_tools t ON t.account_id = c.account_id AND t.generation = c.generation
      WHERE c.removed IS NULL AND c.paused = 0 AND c.state = 'live'

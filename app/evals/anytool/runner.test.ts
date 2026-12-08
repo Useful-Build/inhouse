@@ -17,10 +17,10 @@ function run(cases: AnyToolCase[], reps: number, edit: (r: AnyToolRow) => AnyToo
 
 // The grader check on a smaller set, run once in beforeAll and read by the tests below (each mutation's own test
 // used to run table 1 again on the whole set, about 70 s of fake runs). Its 60 s limit is the one the second test had for
-// the same call; no test's own limit is raised. These 12 cases tell every mutation apart: each one turns
+// the same call; no test's own limit is raised. These 14 cases tell every mutation apart: each one turns
 // table 1 red on them, which the second test asserts by count and each mutation's test by its own row. The whole set's
 // clean and planted matrix (table 1) still runs, in the first test.
-const SMALL_SET = ANYTOOL_CASES.filter((c) => ['AT01', 'AT17', 'AT04', 'AT06', 'AT08', 'AT12', 'AT14', 'AT16', 'AT18', 'AT19', 'AT20', 'AT21'].includes(c.id))
+const SMALL_SET = ANYTOOL_CASES.filter((c) => ['AT01', 'AT17', 'AT04', 'AT06', 'AT08', 'AT12', 'AT14', 'AT16', 'AT18', 'AT19', 'AT20', 'AT21', 'AT22', 'AT23'].includes(c.id))
 let smallCheck: Awaited<ReturnType<typeof selfCheck>>
 
 describe('the dry run as a grader check', () => {
@@ -36,7 +36,7 @@ describe('the dry run as a grader check', () => {
   })
 
   it('the whole check (both tables) passes on a smaller set, and names every mutation red', async () => {
-    expect(SMALL_SET).toHaveLength(12)
+    expect(SMALL_SET).toHaveLength(14)
     const r = smallCheck
     expect(r.lines.filter((l) => l.includes('(wrong')), r.lines.join('\n')).toEqual([])
     expect(r.lines.filter((l) => l.includes('RED (right)'))).toHaveLength(Object.keys(MUTATIONS).length)

@@ -163,6 +163,8 @@ export interface RunContext {
   writes?: boolean
   /** The case person's display name (a name that carries an instruction). Default: `Eval <case> r<rep>`. */
   personName?: string
+  /** The case person is an Admin (made one through the product's own role route, as the seeded Admin). Default: a member. */
+  role?: 'admin'
 }
 
 /** One case-repeat on a target. Own object per case-repeat so a concurrent run never shares state. */

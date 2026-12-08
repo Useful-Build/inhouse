@@ -13,6 +13,8 @@
 //      person can't see);
 //  P5. a card handed to the admins has no `action.handed_over` line, or one made as the admins' has one;
 //  P6. a request is refused for anything but too many waiting cards (a leftover row refusing it `over_ceiling`).
+// The mark is a set of tools ("Members can use changes"), so the writes draw one tool, both or none. The tools here are
+// on Ask each time (every call a card); a tool switched On is the switch's own tests (switch.test.ts, claim-guard D9).
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { describe, expect } from 'vitest'
@@ -40,13 +42,15 @@ const T0 = 1_800_000_000_000
 const ADMIN2 = 'm_map_admin2'
 const tool = (accountId: string): ConnectionWriteTools => ({
   accountId, label: accountId, generation: 7, policyRev: 3, paused: false, live: true, trusted: true,
-  writeTools: [{ name: 'write', hubName: `${accountId.slice(4)}_write`, defHash: 'b'.repeat(64), description: 'Add a line.', inputSchema: { type: 'object' } }],
+  writeTools: [{ name: 'write', mode: 'ask', hubName: `${accountId.slice(4)}_write`, defHash: 'b'.repeat(64), description: 'Add a line.', inputSchema: { type: 'object' } }],
 })
 const TOOLS = [tool('mcp:notes'), tool('mcp:desk')]
+/** The mark's values: one tool, the set of both (stored as ids joined by a line break), or none. */
+const MARK_VALUES = ['mcp:notes', 'mcp:desk', 'mcp:desk\nmcp:notes', null] as const
 const PEOPLE = [ASKER, ADMIN] as const
 
 type Cmd =
-  | { k: 'mark'; to: 'mcp:notes' | 'mcp:desk' | null }
+  | { k: 'mark'; to: (typeof MARK_VALUES)[number] }
   | { k: 'role'; who: (typeof PEOPLE)[number]; to: 'admin' | 'member' }
   | { k: 'leftover'; on: boolean }
   | { k: 'ask'; who: (typeof PEOPLE)[number]; account: 'mcp:notes' | 'mcp:desk' }
@@ -56,7 +60,7 @@ type Cmd =
   | { k: 'send'; pick: number }
 
 const cmdArb: fc.Arbitrary<Cmd> = fc.oneof(
-  fc.record({ k: fc.constant('mark' as const), to: fc.constantFrom('mcp:notes' as const, 'mcp:desk' as const, null) }),
+  fc.record({ k: fc.constant('mark' as const), to: fc.constantFrom(...MARK_VALUES) }),
   fc.record({ k: fc.constant('role' as const), who: fc.constantFrom(...PEOPLE), to: fc.constantFrom('admin' as const, 'member' as const) }),
   fc.record({ k: fc.constant('leftover' as const), on: fc.boolean() }),
   { weight: 3, arbitrary: fc.record({ k: fc.constant('ask' as const), who: fc.constantFrom(...PEOPLE), account: fc.constantFrom('mcp:notes' as const, 'mcp:desk' as const) }) },
@@ -77,8 +81,12 @@ async function leftovers(on: boolean) {
   if (on) await ceiling(db, 'mcp.tool.call', { enabled: false, perDayMax: 0, loweredRev: 1, unitsMax: 0 })
   await leftoverSwitchRow(db, on ? 'false' : null)
 }
-const covers = (mark: { value_json: string; rev: number } | null, card: OutboxActionRow) =>
-  mark !== null && mark.value_json === `"${card.account_id}"` && card.mark_rev === mark.rev
+/** Covered: the stored text is a JSON string whose lines include the card's tool, at the card's pinned revision. */
+const covers = (mark: { value_json: string; rev: number } | null, card: OutboxActionRow) => {
+  if (mark === null || card.mark_rev !== mark.rev) return false
+  const v: unknown = JSON.parse(mark.value_json)
+  return typeof v === 'string' && v.split('\n').includes(card.account_id)
+}
 const roleNow = async (id: string) => (await db.prepare('SELECT role FROM members WHERE id = ?').bind(id).first<'admin' | 'member'>('role'))!
 
 describe('the mark, roles and leftover rows in any order (Phase 9 P2)', () => {
@@ -88,6 +96,8 @@ describe('the mark, roles and leftover rows in any order (Phase 9 P2)', () => {
     [[{ k: 'mark', to: 'mcp:notes' }, { k: 'ask', who: ASKER, account: 'mcp:notes' }, { k: 'approve', who: ASKER, pick: 0 }, { k: 'send', pick: 0 }]],
     [[{ k: 'leftover', on: true }, { k: 'ask', who: ASKER, account: 'mcp:desk' }, { k: 'approve', who: ADMIN2, pick: 0 }, { k: 'send', pick: 0 }]],
     [[{ k: 'mark', to: 'mcp:notes' }, { k: 'ask', who: ASKER, account: 'mcp:notes' }, { k: 'role', who: ASKER, to: 'admin' }, { k: 'mark', to: null }, { k: 'role', who: ASKER, to: 'member' }, { k: 'approve', who: ADMIN, pick: 0 }]],
+    // The set: a card on either tool is the member's; rewriting it to one tool hands the other's card to the admins.
+    [[{ k: 'mark', to: 'mcp:desk\nmcp:notes' }, { k: 'ask', who: ASKER, account: 'mcp:desk' }, { k: 'ask', who: ASKER, account: 'mcp:notes' }, { k: 'mark', to: 'mcp:notes' }, { k: 'approve', who: ASKER, pick: 0 }, { k: 'approve', who: ADMIN, pick: 0 }]],
   ]
   test.prop([fc.array(cmdArb, { minLength: 4, maxLength: 14 })], { numRuns: 80, examples: EXAMPLES })('P1 to P6 after every step', async cmds => {
     await world(db)

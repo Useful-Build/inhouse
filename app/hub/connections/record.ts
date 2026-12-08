@@ -1,4 +1,4 @@
-// A connection's record: version 3, `kind: 'mcp_runtime'`, one per `mcp:<slug>` SignIn object,
+// A connection's record: version 4, `kind: 'mcp_runtime'`, one per `mcp:<slug>` SignIn object,
 // under the object's one `record` key. The hub's record is the truth for everything the hub enforces; the product's D1
 // copy is never an input to a decision.
 //
@@ -10,6 +10,11 @@
 // - A changed binding drops every credential (a key, a sign-in's tokens, a client) and never widens what was confirmed:
 //   confirms are pinned to the generation they were made in (`confirmedGen`), so a new generation needs a new confirm.
 // - The caps (CONNECTION_CAPS): 200 tools in a snapshot, 100 confirmed tools. The index holds the 20 a brand.
+// - Version 4 adds the tool mode `ask` (Ask each time) and makes `write` mean On (decision 0033). A version 3 record or
+//   tombstone is read as version 4 (`upgraded`) and written back as 4 on its next write. A version 3 `write` was
+//   confirmed when every call asked, so it reads as `ask`: no Admin chose On for it, and On is only ever their choice. A hub rolled back to before
+//   version 4 doesn't recognise a version 4 record, so that connection is unavailable until the hub rolls forward (fails
+//   closed).
 import { z } from 'zod'
 import type {
   ConnectionBindingInput, ConnectionDestinations, ConnectionEra, ConnectionKeyPlace, ConnectionListFreshness, ConnectionPath, ConnectionState,
@@ -55,7 +60,7 @@ export type ConnectionToolRecord = {
 }
 
 export type ConnectionRecord = {
-  v: 3
+  v: 4
   kind: 'mcp_runtime'
   accountId: string
   slug: string
@@ -91,7 +96,7 @@ export type ConnectionRecord = {
  * again, its generation continuing. A `removed` slug never is.
  */
 export type ConnectionTombstone = {
-  v: 3
+  v: 4
   kind: 'mcp_runtime'
   accountId: string
   slug: string
@@ -105,6 +110,8 @@ export type ConnectionTombstone = {
 }
 
 export type StoredConnection = ConnectionRecord | ConnectionTombstone
+/** A version 3 record or tombstone as stored before version 4 (`upgraded` reads it as version 4). */
+export type LegacyStoredConnection = (Omit<ConnectionRecord, 'v'> & { v: 3 }) | (Omit<ConnectionTombstone, 'v'> & { v: 3 })
 
 /** The longest ciphertext a stored envelope may hold (a caller checks a sealed value against it before it writes). */
 export const ENVELOPE_CT_MAX = 65_536
@@ -140,7 +147,7 @@ const ToolSchema = z.strictObject({
 
 /** The stored record, strictly: every field, nothing more (a record is written whole). */
 export const ConnectionRecordSchema = z.strictObject({
-  v: z.literal(3),
+  v: z.literal(4),
   kind: z.literal('mcp_runtime'),
   accountId: z.string().regex(CONNECTION_ACCOUNT_ID),
   slug: z.string().regex(CONNECTION_SLUG),
@@ -167,7 +174,7 @@ export const ConnectionRecordSchema = z.strictObject({
   .refine(r => new Set(r.tools.map(t => t.name)).size === r.tools.length && new Set(r.tools.map(t => t.hubName)).size === r.tools.length, 'each tool once')
 
 export const ConnectionTombstoneSchema = z.strictObject({
-  v: z.literal(3),
+  v: z.literal(4),
   kind: z.literal('mcp_runtime'),
   accountId: z.string().regex(CONNECTION_ACCOUNT_ID),
   slug: z.string().regex(CONNECTION_SLUG),
@@ -179,14 +186,30 @@ export const ConnectionTombstoneSchema = z.strictObject({
   revoked: z.boolean(),
 }).refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
 
-/** A confirmed tool: a `read` or `write` mode an Admin set for a hash. */
+/** A write tool's mode: On (`write`) or Ask each time (`ask`). `ask` counts as a write wherever `write` does. */
+export const isWriteMode = (mode: ConnectionToolMode): mode is 'write' | 'ask' => mode === 'write' || mode === 'ask'
+
+/** A confirmed tool: a `read`, `write` or `ask` mode an Admin set for a hash. */
 export function confirmedCount(tools: readonly Pick<ConnectionToolRecord, 'mode' | 'confirmedHash'>[]): number {
-  return tools.filter(t => (t.mode === 'read' || t.mode === 'write') && t.confirmedHash !== null).length
+  return tools.filter(t => (t.mode === 'read' || isWriteMode(t.mode)) && t.confirmedHash !== null).length
 }
 
-/** Whether a stored value is a version 3 record or tombstone (any other record is a version 1 or 2 SignIn record). */
-export const isStoredConnection = (raw: unknown): raw is StoredConnection =>
-  typeof raw === 'object' && raw !== null && (raw as { v?: unknown }).v === 3 && (raw as { kind?: unknown }).kind === 'mcp_runtime'
+/**
+ * Whether a stored value is a connection's record or tombstone, version 4 or the version 3 it reads (any other record is
+ * a version 1 or 2 SignIn record). Read it through `upgraded`.
+ */
+export const isStoredConnection = (raw: unknown): raw is StoredConnection | LegacyStoredConnection =>
+  typeof raw === 'object' && raw !== null && ((raw as { v?: unknown }).v === 3 || (raw as { v?: unknown }).v === 4) && (raw as { kind?: unknown }).kind === 'mcp_runtime'
+
+/**
+ * A stored connection as version 4. A version 3 `write` was confirmed under "every call asks", so it reads as `ask`
+ * (its hash and generation kept, so the confirm still stands); nothing else changes.
+ */
+export function upgraded(raw: StoredConnection | LegacyStoredConnection): StoredConnection {
+  if (raw.v === 4) return raw
+  if (raw.removed) return { ...raw, v: 4 }
+  return { ...raw, v: 4, tools: raw.tools.map(t => (t.mode === 'write' ? { ...t, mode: 'ask' as const } : t)) }
+}
 
 export type RecordCheck = { ok: true } | { ok: false; reason: string }
 
@@ -223,6 +246,10 @@ const holdsCredential = (r: ConnectionRecord) => r.key !== null || r.client !== 
 export function checkTransition(prev: unknown, next: StoredConnection): RecordCheck {
   if (prev === undefined) return { ok: true }
   if (!isStoredConnection(prev)) return { ok: false, reason: 'another kind of record' }
+  return transition(upgraded(prev), next)
+}
+
+function transition(prev: StoredConnection, next: StoredConnection): RecordCheck {
   if (prev.accountId !== next.accountId || prev.slug !== next.slug) return { ok: false, reason: 'another account' }
   if (next.generation < prev.generation || next.policyRev < prev.policyRev) return { ok: false, reason: 'went back' }
   if (prev.removed && !next.removed) {
@@ -277,7 +304,7 @@ export const sameBinding = (a: ConnectionBinding, b: ConnectionBinding): boolean
 export function preparedRecord(p: { slug: string; input: ConnectionBindingInput; memberId: string; nowMs: number; after: ConnectionTombstone | null }): ConnectionRecord {
   const binding = bindingOf(p.input)
   return {
-    v: 3,
+    v: 4,
     kind: 'mcp_runtime',
     accountId: `mcp:${p.slug}`,
     slug: p.slug,
@@ -360,7 +387,7 @@ export function withSnapshot(r: ConnectionRecord, tools: ConnectionToolRecord[],
 
 /** What a remove leaves: a new generation and policy revision past every in-flight call's, and no credential. */
 export function tombstoneOf(r: ConnectionRecord, reason: ConnectionTombstone['reason'], nowMs: number, revoked: boolean): ConnectionTombstone {
-  return { v: 3, kind: 'mcp_runtime', accountId: r.accountId, slug: r.slug, removed: true, reason, generation: r.generation + 1, policyRev: r.policyRev + 1, removedAtMs: nowMs, revoked }
+  return { v: 4, kind: 'mcp_runtime', accountId: r.accountId, slug: r.slug, removed: true, reason, generation: r.generation + 1, policyRev: r.policyRev + 1, removedAtMs: nowMs, revoked }
 }
 
 /** The connection with no credential (contract.ts ConnectionView). */

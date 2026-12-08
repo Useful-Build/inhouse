@@ -180,7 +180,7 @@ describe('WriteGateway schema & operation checks', () => {
 // Defence in depth: the hub refuses what the product's schema refuses, whatever stored the call (a card from before the
 // check, a forged row). Own `__proto__` keys are built through JSON.parse, the only way a body carries one.
 describe('WriteGateway MCP arguments', () => {
-  const PINS = { generation: 3, defHash: 'a'.repeat(64), policyRev: 7 }
+  const PINS = { generation: 3, defHash: 'a'.repeat(64), policyRev: 7, authority: 'approval' as const }
   const mcpReq = (args: unknown): WriteRequest => ({
     actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', attempt: 1, requestId: 'req-mcp-1', accountId: 'mcp:notes',
     expect: { connectedAtMs: CONNECTED_AT_MS, ...PINS }, operation: 'mcp.tool.call', args,

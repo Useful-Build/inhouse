@@ -2,7 +2,7 @@
 // They write rows directly: no route writes the ceiling in M2, and the grant writer is the outbox's.
 import type { MemberRole } from '../../shared/contract/members.ts'
 import { CEILING_LIMIT_DEFAULTS } from './ceiling.ts'
-import { MEMBERS_APPROVE_KEY } from './members-approve.ts'
+import { MEMBERS_APPROVE_KEY, membersApproveStored } from './members-approve.ts'
 import type { CeilingFacts, GrantFacts, WriteOperationKey } from './types.ts'
 import { scopeKeyOf } from './resolve.ts'
 
@@ -35,8 +35,8 @@ export async function resetPermissions(db: D1Database): Promise<void> {
 }
 
 /**
- * `t:mcp_member_approve` stored as this exact text (`settings.value_json`: `'"mcp:notes"'`, or any forged
- * text), or reset (null, stored as `null`). As the settings store does, the row is never deleted and every write moves
+ * `t:mcp_member_approve` stored as this exact text (`settings.value_json`: `'"mcp:notes"'`, a set such as
+ * `'"mcp:notes\\nmcp:other"'`, or any forged text), or reset (null, stored as `null`). As the settings store does, the row is never deleted and every write moves
  * its revision (a card is covered only at the revision it was pinned to, 0898), so a mark removed and put back is a new
  * revision here too.
  */
@@ -47,11 +47,14 @@ export async function membersApproveSetting(db: D1Database, valueJson: string | 
   ).bind(valueJson ?? 'null').run()
 }
 
-/** The revision 0898's insert trigger pins on a connected tool's row for `accountId` now: the mark's if it names it, else 0. */
+/**
+ * The revision 0903's insert trigger pins on a connected tool's row for `accountId` now: the mark's if its set holds
+ * the tool (read as the server reads it, `membersApproveStored`), else 0.
+ */
 export async function pinnedMarkRev(db: D1Database, accountId: string): Promise<number> {
-  const rev = await db.prepare(`SELECT rev FROM settings WHERE owner = 'brand' AND key = '${MEMBERS_APPROVE_KEY}' AND value_json = ?`)
-    .bind(JSON.stringify(accountId)).first<number>('rev')
-  return rev ?? 0
+  const row = await db.prepare(`SELECT rev, value_json FROM settings WHERE owner = 'brand' AND key = '${MEMBERS_APPROVE_KEY}'`)
+    .first<{ rev: number; value_json: string }>()
+  return row && membersApproveStored(row.value_json).includes(accountId) ? row.rev : 0
 }
 
 /** The key of the removed master switch for connected tools' writes (one-door slice 4); a brand's D1 may still hold a row. */

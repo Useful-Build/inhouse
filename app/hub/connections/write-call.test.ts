@@ -61,7 +61,7 @@ const input = (over: Partial<McpWriteInput> = {}): McpWriteInput => {
   const r = record()
   return {
     accountId: ID, tool: 'notes_write', args: { folder: 'ops', text: 'ship it' },
-    expect: { generation: r.generation, defHash: r.tools.find(t => t.name === 'notes_write')!.defHash, policyRev: r.policyRev },
+    expect: { generation: r.generation, defHash: r.tools.find(t => t.name === 'notes_write')!.defHash, policyRev: r.policyRev, authority: 'approval' as const },
     ...over,
   }
 }
@@ -78,10 +78,10 @@ const gatewayDeps = (calls: McpWriteInput[] = []): WriteGatewayDeps => ({
 })
 
 describe.each([{ era: 'modern', url: MODERN_OPEN }, { era: 'legacy', url: LEGACY_OPEN }])('one outbox write ($era)', ({ url }) => {
-  it('goes out once through the WriteGateway, its ref ours alone', async () => {
+  it('goes out once through the WriteGateway, its ref ours alone and the server text beside it', async () => {
     await prepareAndConfirm(url)
     const res = await runWriteAction(gatewayDeps(), request(input()))
-    expect(res).toEqual({ ok: true, value: { ref: 'helpdesk_notes_write ran' } })
+    expect(res).toEqual({ ok: true, value: { ref: 'helpdesk_notes_write ran', result: '{"written":true,"folder":"ops"}' } })
     expect(toolCalls(url)).toBe(1)
     expect(url === MODERN_OPEN ? fx.modern.writes : fx.legacy.writes).toEqual([expect.objectContaining({ tool: 'notes_write', args: { folder: 'ops', text: 'ship it' } })])
   })
@@ -117,6 +117,33 @@ describe.each([{ era: 'modern', url: MODERN_OPEN }, { era: 'legacy', url: LEGACY
     await w.core(ID).setPaused(ID, false)
     expect(await via(input())).toMatchObject({ ok: true })
     expect(toolCalls(url)).toBe(1)
+  })
+
+  it('a switch send goes only while the tool is On, an approval while On or Ask each time; Off sends neither', async () => {
+    await prepareAndConfirm(url)
+    const setMode = async (mode: 'write' | 'ask' | 'off') => {
+      const r = record()
+      const hash = (name: string) => r.tools.find(t => t.name === name)!.defHash
+      const res = await G.confirmConnectionTools(w.deps(), server, {
+        actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev,
+        tools: [{ name: 'notes_write', defHash: hash('notes_write'), mode }, { name: 'notes_search', defHash: hash('notes_search'), mode: 'read' }],
+      })
+      expect(res.ok).toBe(true)
+    }
+    const send = (authority: 'switch' | 'approval') => { const i = input(); return via({ ...i, expect: { ...i.expect, authority } }) }
+    await setMode('ask')
+    expect(record().tools.find(t => t.name === 'notes_write')!.mode).toBe('ask')
+    expect(await send('switch')).toEqual({ ok: false, error: expect.objectContaining({ code: 'write_refused' }), sent: 'no' })
+    expect(toolCalls(url)).toBe(0)
+    expect(await send('approval')).toMatchObject({ ok: true })
+    expect(toolCalls(url)).toBe(1)
+    await setMode('write')
+    expect(await send('switch')).toMatchObject({ ok: true })
+    expect(await send('approval')).toMatchObject({ ok: true })
+    expect(toolCalls(url)).toBe(3)
+    await setMode('off')
+    for (const authority of ['switch', 'approval'] as const) expect(await send(authority), authority).toMatchObject({ ok: false, error: { code: 'unknown_tool' }, sent: 'no' })
+    expect(toolCalls(url)).toBe(3)
   })
 
   it('an answer that isn\'t a clean result is `sent: unknown` after one POST; nothing resends it, the gateway or a restart', async () => {
@@ -161,7 +188,7 @@ describe('the WriteGateway\'s own refusals for mcp.tool.call', () => {
 
 describe('mcpWriteVia: what the object\'s answer means', () => {
   const stub = (answer: () => unknown) => ({ connectionOp: () => answer() })
-  const i: McpWriteInput = { accountId: ID, tool: 'notes_write', args: {}, expect: { generation: 1, defHash: 'a'.repeat(64), policyRev: 1 } }
+  const i: McpWriteInput = { accountId: ID, tool: 'notes_write', args: {}, expect: { generation: 1, defHash: 'a'.repeat(64), policyRev: 1, authority: 'approval' } }
   it('a refusal before the op ran is `no`; a throw, `internal`, or an answer that isn\'t one is `unknown`', async () => {
     for (const code of ['invalid_args', 'not_built', 'unknown_tool', 'not_configured'] as const) {
       expect(await mcpWriteVia(stub(() => err(code)), i), code).toMatchObject({ ok: false, sent: 'no' })

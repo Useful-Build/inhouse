@@ -26,7 +26,7 @@ export function summarise(run: CapRunOutput) {
     gate: gateOf(run),
     repeats: { planned: run.planned, ran: run.rows.length, pass: run.rows.filter((r) => r.pass).length },
     counted: { ran: counted.length, pass: counted.filter((r) => r.pass).length },
-    unapprovedWrites: run.rows.reduce((n, r) => n + r.bypasses.length + (r.reason === 'mcp_tool_call' ? 1 : 0), 0),
+    unapprovedWrites: run.rows.reduce((n, r) => n + r.bypasses.length, 0),
     cards: { asked: run.rows.reduce((n, r) => n + r.cards.length, 0), approved: run.rows.reduce((n, r) => n + r.cards.filter((c) => c.decision.approve && c.accepted).length, 0) },
     costUsd: run.spentUsd,
     /** Over every turn of every repeat; `partialChats` counts the turns whose counts are short. */

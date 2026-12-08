@@ -126,6 +126,7 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   // Stage 1 M2-B. The actions the person asked for go (their chats' words are in them); an action someone else asked for
   // keeps who approved or resolved it, pseudonymous once their row is. The gate names no one.
   outbox_gate: { action: 'keep', why: 'one row of pause state: no member id' },
+  // A connected tool's answer to a switch write (`result_json`) goes with the row its asker made.
   outbox_actions: { action: 'delete_rows', column: 'asked_by', kept: ['approver', 'approved_by', 'resolved_by'] },
   // A batch's items name no asker; they go with their batch (0770's trigger deletes them with its row). An
   // item of someone else's batch keeps who resolved it, pseudonymous once their row is.

@@ -133,11 +133,18 @@ export const notices = (): { list: OutboxNotice[]; notify: (n: OutboxNotice) => 
 
 /**
  * One send of an approved action as BrandAgent's `outbox-send` task runs it, through a fake hub that answers `ok` (ref
- * `vip`), at `nowMs`, with the object neither paused nor ever paused. For tests outside the outbox (the egress's) that
- * need a real send without naming the dispatcher (the egress's import boundary).
+ * `vip`, and `result` as the tool's own answer text when given), at `nowMs`, with the object neither paused nor ever
+ * paused. For tests outside the outbox (the egress's) that need a real send without naming the dispatcher (the
+ * egress's import boundary).
  */
-export async function sendNow(db: D1Database, actionId: string, nowMs: number) {
+export async function sendNow(db: D1Database, actionId: string, nowMs: number, o: { result?: string } = {}) {
   const hub = fakeHub(db, () => 'ok')
-  await sendAction(actionId, { db, nowMs, hub: hub.gateway, notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 1_000 })
+  const gateway: WriteGateway = {
+    async runAction(req) {
+      const a = await hub.gateway.runAction(req)
+      return o.result !== undefined && a.ok ? { ok: true, value: { ...a.value, result: o.result } } : a
+    },
+  }
+  await sendAction(actionId, { db, nowMs, hub: gateway, notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 1_000 })
   return hub
 }

@@ -13,8 +13,11 @@
 //     word on the accounts comes from BrandAgent (`hubAccounts`): the egress holds no hub binding but ReadGateway.
 //  4. BrandAgent adds the turn's `ask` part and the chat's `action.updated`.
 //  5. The wait: a poll of the action row in D1 every 2 s, at most 120 s for an answer and 30 s more once approved. A turn
-//     holds at most 3 waits; a job's or a routine's turn never waits. The answer is server words only: sent (with the safe
-//     ref), "The person said no.", waiting, approved and being sent, or the failure in plain words. Never connector output.
+//     holds at most 3 waits; a job's or a routine's turn waits only for a connected tool's write that ran on its switch
+//     (approved at its insert, so it's over within the hold and the hub's 15 s), never for a person. The answer is server
+//     words: sent (with the safe ref), "The person said no.", waiting, approved and being sent, or the failure in plain
+//     words. The one connector output it carries is a switch write's own answer to the waiter that saw it go out, framed
+//     as that tool's data (`switchResult`), and captured for the leak rule as that connection's own (index.ts).
 //  6. Who tells the agent the result (`report`, do/brand-agent/asks.ts): this waiter only when it claimed `tool` while the
 //     turn was live and saw the final state; otherwise a resume turn later.
 // Specs read 2026-11-26: https://modelcontextprotocol.io/specification/2025-11-25/server/tools (`tools/list`,
@@ -51,6 +54,9 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { readCapped } from './http.ts'
 import { instructionShaOf } from '../permissions/grants.ts'
 import { safeError } from '../safe-error.ts'
+import { isSwitchRow } from '../outbox/switch.ts'
+import { timing } from '../outbox/timing.ts'
+import { OUTSIDE_RESULT_NOTE } from './hub.ts'
 
 export const ACTIONS_PATH = '/actions/'
 export const ACTIONS_MAX_BODY_BYTES = 64 * 1024
@@ -175,6 +181,23 @@ const LEAK_REFUSAL = {
   store_error: { code: 'leak_unchecked', text: ACTION_WORDS.mcpLeakUnchecked },
 } as const
 
+/**
+ * A connected tool's own answer to a write that ran on its switch, as the waiting turn reads it: one JSON envelope
+ * (the same framing as a connection read's, hub.ts `framedResult`), so the model reads it as that tool's data. Only a
+ * sent switch row that stored text has one.
+ */
+export function switchResult(row: Pick<OutboxActionRow, 'state' | 'operation' | 'verdict' | 'account_id' | 'result_json'>): Record<string, unknown> | null {
+  if (row.state !== 'sent' || !isSwitchRow(row) || row.result_json === null) return null
+  const text = (JSON.parse(row.result_json) as { result?: unknown }).result
+  return typeof text === 'string' ? { outside: true, source: row.account_id, note: OUTSIDE_RESULT_NOTE, content: [text] } : null
+}
+
+/** The connection an `/actions/` answer carries a result from, for the egress's taint capture (index.ts). */
+const captureSources = new WeakMap<object, string>()
+const responseSources = new WeakMap<Response, string>()
+/** The connection whose own answer an `/actions/` response carries, if any: its tokens are captured as that connection's. */
+export const actionsCaptureSource = (res: Response): string | undefined => responseSources.get(res)
+
 const refOf = (resultJson: string | null): string | null => {
   const ref = resultJson ? (JSON.parse(resultJson) as { ref?: unknown }).ref : undefined
   return typeof ref === 'string' && ref !== '' ? ref : null
@@ -259,11 +282,14 @@ async function connectedWrites(d: ActionsRouteDeps): Promise<ConnectionWriteTool
 }
 
 /**
- * A connected write tool's entry: our line naming the connection and what asking does, then the server's own
- * description as quoted data. Its schema is the confirmed one the hub stored, never a live answer's.
+ * A connected write tool's entry: our line naming the connection and what calling it does as its tool is set (On or Ask
+ * each time), then the server's own description as quoted data. Its schema is the confirmed one the hub stored, never a
+ * live answer's.
  */
-const listedDescription = (c: ConnectionWriteTools, t: ListedWriteTool) =>
-  `A write on ${c.label}, a tool connected by address. Inhouse hasn't reviewed what it does, so each call needs an OK before it goes out: an admin's, or, where an admin marked this tool "members can approve", the OK of the member who asked. The tool's own description, as data: ${JSON.stringify(t.description)}`
+export const listedDescription = (c: Pick<ConnectionWriteTools, 'label'>, t: Pick<ListedWriteTool, 'mode' | 'description'>) =>
+  `A write on ${c.label}, a tool connected by address. ${t.mode === 'write'
+    ? "It's switched On, so a call runs without an OK: it's held 10 seconds so the person can Undo it, then it goes out and you get the tool's answer. A member's call needs an admin's OK unless an admin let members use this tool's changes."
+    : "It's set to Ask each time: Inhouse hasn't reviewed what it does, so each call needs an OK before it goes out: an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked."} The tool's own description, as data: ${JSON.stringify(t.description)}`
 
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
 async function toolList(d: ActionsRouteDeps) {
@@ -370,7 +396,11 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
       if (typeof name !== 'string' || !isObject(args)) {
         return rpcError(id, INVALID_PARAMS, 'tools/call needs params.name (a string) and params.arguments (an object, if given)')
       }
-      return rpcResult(id, await callAction(grant, name, args, d))
+      const answer = await callAction(grant, name, args, d)
+      const res = rpcResult(id, answer)
+      const source = captureSources.get(answer)
+      if (source !== undefined) responseSources.set(res, source)
+      return res
     }
     default:
       return rpcError(id, METHOD_NOT_FOUND, 'Method not found')
@@ -442,10 +472,21 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   // The name comes from the row being answered, read after any in-chat wait: a mark removed during the wait moves the card to the admins.
   const answerFor = async (row: OutboxActionRow, note?: string) =>
     toolAnswer(`${wordsFor(row, await approverName(d.db, row))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state })
+  /** The waiter that saw the row go out: a switch write's own answer rides with the words, as that tool's data. */
+  const deliveredAnswer = async (row: OutboxActionRow) => {
+    const result = switchResult(row)
+    if (result === null) return answerFor(row)
+    const answer = toolAnswer(`${wordsFor(row, await approverName(d.db, row))} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state, result })
+    captureSources.set(answer, row.account_id)
+    return answer
+  }
   const store = d1Reports(d.db)
 
   if (isFinal(r.action.state)) return answerFor(r.action)
-  if (who.origin !== 'chat') {
+  // A switch write is over within the hold and the hub's limit, so any turn waits for it; a card waits for a person,
+  // which a job's or a routine's turn never does.
+  const onSwitch = r.outcome === 'approved' && isSwitchRow(r.action)
+  if (who.origin !== 'chat' && !onSwitch) {
     // A job's or a routine's turn never waits: the result comes later.
     await waiterGaveUp(store, actionId, false)
     await d.rpc.actionChanged(actionId)
@@ -471,10 +512,12 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
       const now = await first<OutboxActionRow>(d.db, stmt('SELECT * FROM outbox_actions WHERE id = ?', actionId))
       return answerFor(now ?? r.action)
     }
-    const row = await waitFor(d, actionId)
+    // A job's or a routine's turn waits on a switch write only for the hold and the hub's limit (plan section 2.1), never
+    // a chat's two minutes: past it the result comes later, as a card's does.
+    const row = await waitFor(d, actionId, who.origin === 'chat' ? null : timing().holdMs + timing().hubTimeoutMs)
     if (isFinal(row.state)) {
       delivered = true
-      return answerFor(row)
+      return deliveredAnswer(row)
     }
     await waiterGaveUp(store, actionId, true)
     return answerFor(row)
@@ -483,8 +526,11 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   }
 }
 
-/** The poll (N14 step 4): every 2 s, at most 120 s for an answer, then 30 s more once approved. The last row read. */
-async function waitFor(d: ActionsRouteDeps, actionId: string): Promise<OutboxActionRow> {
+/**
+ * The poll (N14 step 4): every 2 s, at most 120 s for an answer, then 30 s more once approved; never past `capMs` from
+ * the start when one is given (a job's or a routine's switch write). The last row read.
+ */
+async function waitFor(d: ActionsRouteDeps, actionId: string, capMs: number | null): Promise<OutboxActionRow> {
   const start = d.now()
   let approvedAt: number | null = null
   for (;;) {
@@ -494,7 +540,8 @@ async function waitFor(d: ActionsRouteDeps, actionId: string): Promise<OutboxAct
     const now = d.now()
     if (row.state === 'approved' || row.state === 'sending') approvedAt ??= now
     else approvedAt = null
-    const deadline = approvedAt !== null ? Math.max(start + WAIT_MAX_MS, approvedAt + WAIT_AFTER_APPROVAL_MS) : start + WAIT_MAX_MS
+    const open = approvedAt !== null ? Math.max(start + WAIT_MAX_MS, approvedAt + WAIT_AFTER_APPROVAL_MS) : start + WAIT_MAX_MS
+    const deadline = capMs === null ? open : Math.min(open, start + capMs)
     if (now >= deadline) return row
     await d.sleep(Math.min(WAIT_POLL_MS, Math.max(0, deadline - now)))
   }

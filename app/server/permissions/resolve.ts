@@ -39,12 +39,15 @@ export const resolve: ResolveFn = async (f, p) => {
   // policy revision come in through the entry's scope the same way.
   let accountId: string
   let accountGen: number
+  let toolMode: 'write' | 'ask' | undefined
   if (entry.connector === 'mcp') {
-    const named = typeof args === 'object' && args !== null ? (args as { connection?: unknown }).connection : undefined
+    const { connection: named, tool } = typeof args === 'object' && args !== null ? (args as { connection?: unknown; tool?: unknown }) : {}
     const c = f.connections.find(x => x.accountId === named)
     if (!c || !c.live || c.paused || !Number.isSafeInteger(c.generation) || c.generation < 1) return refuse('account_unavailable')
     accountId = c.accountId
     accountGen = c.generation
+    // The tool's mode now (the hub's word): On or Ask each time. A tool it doesn't list is refused by the entry's scope.
+    toolMode = c.writeTools.find(t => t.name === tool)?.mode
   } else {
     const account = f.accounts[entry.connector]
     if (!account || !account.connected || account.paused || account.connectedAtMs === null) return refuse('account_unavailable')
@@ -77,5 +80,6 @@ export const resolve: ResolveFn = async (f, p) => {
     memberMay: entry.memberMay,
     payloadHash: await payloadHashOf({ operation: entry.key, accountId, accountGen, scope, args }),
     policyRev: POLICY_REV,
+    ...(toolMode !== undefined ? { toolMode } : {}),
   }
 }

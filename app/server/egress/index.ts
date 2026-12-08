@@ -16,7 +16,7 @@ import { eventsRoute } from './events.ts'
 import { filesRoute } from './files.ts'
 import { gatewayUpstream, scriptedUpstream } from './gateway.ts'
 import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubRouteDeps, type ReadGatewayLike } from './hub.ts'
-import { approvalsWiring, handleActions } from './actions.ts'
+import { actionsCaptureSource, approvalsWiring, handleActions } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
 import { jsonAnswer, messagesError, readCapped, RUN_TOKEN_HEADER } from './http.ts'
@@ -151,7 +151,9 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
   }
   if (actions !== undefined) {
     const res = await handleActions(withoutToken(request), grant, actions)
-    return captureResponse(res, d, { route: 'mcp' }, opts.captureTaint)
+    // A switch write's own answer is captured as that connection's own, so writing back to it isn't a leak.
+    const accountId = actionsCaptureSource(res)
+    return captureResponse(res, d, { route: 'mcp', ...(accountId !== undefined ? { accountId } : {}) }, opts.captureTaint)
   }
   const path = url.pathname
   switch (route) {

@@ -327,8 +327,12 @@ export type ConnectionView = {
   list: ConnectionListFreshness | null
 }
 
-/** A tool's review state: `new` until an Admin confirms it, and never listed while it is. */
-export type ConnectionToolMode = 'new' | 'read' | 'write' | 'off'
+/**
+ * A tool's review state: `new` until an Admin confirms it, and never listed while it is. A write tool is `write` (shown
+ * as On: it runs on the switch, no per-call approval), `ask` (Ask each time: each call needs its own OK) or `off`. `ask`
+ * counts as a write wherever `write` does (listing, the confirmed cap); only `write` takes a `switch` send.
+ */
+export type ConnectionToolMode = 'new' | 'read' | 'write' | 'ask' | 'off'
 /** Why a tool is hidden: its hash isn't the confirmed one, it left the list, or it's outside the bounds. */
 export type ConnectionToolHidden = 'changed' | 'gone' | 'rejected'
 
@@ -359,7 +363,7 @@ export type ConfirmToolsRequest = {
   accountId: string
   generation: number
   ifRev: number
-  tools: { name: string; defHash: string; mode: 'read' | 'write' | 'off' }[]
+  tools: { name: string; defHash: string; mode: 'read' | 'write' | 'ask' | 'off' }[]
 }
 
 /** One connection as the sync reads it: the view, and each tool by name and hash only (no text, no schema). */
@@ -384,6 +388,8 @@ export type WriteToolInfo = {
   generation: number
   policyRev: number
   trusted: boolean
+  /** `write`: On (runs on the switch); `ask`: Ask each time (each call needs its own OK). */
+  mode: 'write' | 'ask'
 }
 
 // ---- The facts an approval card shows ----
@@ -481,14 +487,16 @@ export type { WriteOperationKey } from '../../shared/packs/installed.ts'
  *
  * `expect.generation`, `expect.defHash` and `expect.policyRev` pin an MCP write to the connection's
  * generation, the tool's confirmed hash and the connection's policy revision it was approved under; the hub checks all
- * three against the record at the send (a change is `sent: 'no'`). All three or none.
+ * three against the record at the send (a change is `sent: 'no'`). `expect.authority` says what let it out: `switch` (the
+ * tool is On, no per-call approval), accepted only while the tool is still `write`; `approval` (a person's OK), accepted
+ * while it is `write` or `ask`. All four or none.
  */
 export type WriteRequest = {
   actionId: string
   attempt: number
   requestId: string
   accountId: string
-  expect: { connectedAtMs: number; shop?: string; generation?: number; defHash?: string; policyRev?: number }
+  expect: { connectedAtMs: number; shop?: string; generation?: number; defHash?: string; policyRev?: number; authority?: 'switch' | 'approval' }
   operation: WriteOperationKey
   args: unknown
   item?: { n: number; of: number }
@@ -496,7 +504,8 @@ export type WriteRequest = {
 }
 
 /**
- * `value.ref` is a safe ref only (tag names, a channel name, a message time), never an upstream body. `sent: 'no'` only
+ * `value.ref` is a safe ref only (tag names, a channel name, a message time), never an upstream body; a connected
+ * write's `value.result` is the server's text (`WRITE_RESULT_MAX_BYTES`). `sent: 'no'` only
  * when the hub is sure nothing went out; everything else is `'unknown'`.
  *
  * Throttled: an upstream that throttled the call and ran nothing (Shopify's `THROTTLED`, HTTP 429) is
@@ -505,7 +514,14 @@ export type WriteRequest = {
  * `THROTTLE_WAIT_MS.default` when it's absent, and clamps any value to `THROTTLE_WAIT_MS.min` to `.max`. A throttle
  * that may have run something is `sent: 'unknown'` like any other unclear answer.
  */
-export type WriteResult = { ok: true; value: { ref: string } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
+export type WriteResult = { ok: true; value: { ref: string; result?: string } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
+
+/**
+ * A connected write's `value.result`: the text parts of the server's answer, joined, at most this many UTF-8 bytes (cut
+ * at a character boundary). Outside data: the product hands it only to the waiting turn, framed as such, after its taint
+ * capture; a card, the audit log, Activity and a resume turn keep `ref` only.
+ */
+export const WRITE_RESULT_MAX_BYTES = 16 * 1024
 
 /** How long a batch waits before it tries a throttled item again (see `WriteResult`). */
 export const THROTTLE_WAIT_MS = { default: 2_000, min: 1_000, max: 60_000 } as const

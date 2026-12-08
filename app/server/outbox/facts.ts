@@ -5,7 +5,7 @@
 // through `hubAccounts` (the caller's binding; N12: the hub checks them again at the send).
 import { all, first, stmt } from '../db/sql.ts'
 import { memberHolder } from '../permissions/decide.ts'
-import { MEMBERS_APPROVE_OPERATION, membersApproveTool } from '../permissions/members-approve.ts'
+import { MEMBERS_APPROVE_OPERATION, membersApproveTools } from '../permissions/members-approve.ts'
 import { NUDGE_WINDOW_MS } from '../permissions/policy.ts'
 import type { CeilingFacts, CeilingOperationKey, ConnectedAccountFacts, ConnectionFacts, DecideCtx, DecideFacts, GrantFacts, Resolved, ResolveFacts, WriteOperationKey } from '../permissions/types.ts'
 import { isCeilingOperation } from '../../shared/packs/installed.ts'
@@ -132,8 +132,8 @@ export function outboxFacts(d: {
             ctx.asker.memberId, ctx.asker.memberId, r.operation, r.scopeKey, ctx.nowMs - NUDGE_WINDOW_MS,
           ))
           : Promise.resolve({ n: 0 }),
-        // Stage 2 S-40: the connected tool marked "members can approve", read now, and only for the one operation that reads it.
-        r.operation === MEMBERS_APPROVE_OPERATION ? membersApproveTool(db) : Promise.resolve(null),
+        // "Members can use changes": the marked tools, read now, and only for the one operation that reads them.
+        r.operation === MEMBERS_APPROVE_OPERATION ? membersApproveTools(db) : Promise.resolve(null),
       ])
       const ceiling: Partial<Record<CeilingOperationKey, CeilingFacts>> = {}
       for (const c of ceilings) {

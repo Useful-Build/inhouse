@@ -4,10 +4,13 @@
 //  - "Needs a new key", "Sign in again" and "Tools changed" show nothing, show the wrong notice, or leave the person with no next step;
 //  - a connected tool with nothing wrong shows a notice;
 //  - an Admin's button doesn't open the ladder at this connection, or one tool's answers show under another.
-// The one connected tool members may approve (`t:mcp_member_approve`):
-//  - an Admin gets no switch, or the switch writes another key or value, or doesn't take the mark off; a Member gets a switch,
-//    or no plain words for where it stands; a tool marked elsewhere doesn't say turning it on moves it here; a tool that
-//    isn't connected yet shows the row.
+// The connected tools members may use the changes of (`t:mcp_member_approve`, a set):
+//  - an Admin gets no switch, or the switch writes another key or value, drops the set's other tools, or doesn't take
+//    this one out; a Member gets a switch, or no plain words for where it stands; a tool that isn't connected yet shows
+//    the row.
+// Each write tool's switch (Off, Ask each time, On; decision 0033):
+//  - a Member gets one; an Admin's pick isn't saved through route 169 at the read generation, revision and hash, or saves
+//    more than that one tool; On goes without saying what it means first; a failed save says it saved.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -16,7 +19,7 @@ import { AgentError } from '../../../agent/types'
 
 type Can = { editTechnical: boolean; editBrandSettings: boolean }
 const fake = vi.hoisted(() => ({
-  read: vi.fn(), tools: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
+  read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
   go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
   me: null as { name: string; can: Can; role?: string } | null,
   settings: {} as Record<string, string>,
@@ -30,7 +33,7 @@ vi.mock('../../../agent', () => ({
     getSnapshot: () => fake.memo(fake.settings, () => ({ settings: fake.settings })),
     read: () => fake.memo(fake.details, () => ({ tools: { details: fake.details } })),
     setSetting: fake.setSetting,
-    connections: { read: fake.read, tools: fake.tools },
+    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools },
   },
   demo: null,
   now: () => Date.now(),
@@ -69,7 +72,8 @@ const detailFor = (c: Partial<NonNullable<ToolDetail['connection']>>, name = 'Ke
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  for (const f of [fake.read, fake.tools, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
+  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
+  fake.confirmTools.mockResolvedValue({ rev: 2 })
   fake.setSetting.mockResolvedValue(undefined)
   fake.settings = {}
   fake.details = {}
@@ -164,7 +168,7 @@ describe('an Admin', () => {
 describe('what the agent can do', () => {
   test('an Admin sees the tools by what they do: reads on, writes that ask first, a changed one hidden; the page says so once', async () => {
     fake.tools.mockResolvedValue(snapshot([
-      tool('list_tickets', { title: 'Read tickets' }), tool('send_reply', { mode: 'write', readOnlyHint: false }), tool('close_ticket', { mode: 'read', hidden: 'changed' }),
+      tool('list_tickets', { title: 'Read tickets' }), tool('send_reply', { mode: 'ask', readOnlyHint: false }), tool('close_ticket', { mode: 'read', hidden: 'changed' }),
     ]))
     await show({ state: 'live', changed: 1 })
     expect(status()).toBe('Connected')
@@ -174,7 +178,10 @@ describe('what the agent can do', () => {
     expect(rows.map(r => r[0])).toEqual(['list_tickets', 'send_reply', 'close_ticket'])
     expect(rows[0]![1]).toContain('Read tickets')
     expect(rows[0]![1]).toContain('On')
-    expect(rows[1]![1]).toContain('Asks first')
+    // The write's switch, at Ask each time; the read and the hidden tool have none.
+    expect(host.querySelector('[data-ability="send_reply"]')!.getAttribute('data-switch')).toBe('ask')
+    expect(rows[1]![1]).toContain('Ask each time')
+    expect(host.querySelector('[data-ability="list_tickets"]')!.hasAttribute('data-switch')).toBe(false)
     expect(rows[2]![1]).toContain('Hidden')
     expect(rows[2]![1]).toContain('Hidden since it changed')
   })
@@ -189,6 +196,66 @@ describe('what the agent can do', () => {
     expect(host.querySelectorAll('[data-ability]')).toHaveLength(6)
     await press('Show all 9')
     expect(host.querySelectorAll('[data-ability]')).toHaveLength(9)
+  })
+})
+
+describe('each write tool\'s switch (decision 0033)', () => {
+  const tools = () => snapshot([tool('list_tickets'), tool('send_reply', { mode: 'ask', readOnlyHint: false, defHash: hash(77), confirmedHash: hash(77) })])
+  const option = (name: string) => [...host.querySelectorAll('[data-ability="send_reply"] [role="radio"]')].find(b => b.textContent === name) as HTMLButtonElement | undefined
+  const pick = async (name: string) => {
+    const b = option(name)
+    if (!b) throw new Error(`no option ${name}`)
+    await act(async () => { b.click() })
+    await flush()
+  }
+
+  test('an Admin sees Off, Ask each time and On; Off saves that one tool at the hash, generation and revision read, then reads again', async () => {
+    fake.tools.mockResolvedValue(tools())
+    await show({ state: 'live' })
+    expect([...host.querySelectorAll('[data-ability="send_reply"] [role="radio"]')].map(b => b.textContent)).toEqual(['Off', 'Ask each time', 'On'])
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets'), tool('send_reply', { mode: 'off', readOnlyHint: false, defHash: hash(77), confirmedHash: hash(77) })]))
+    await pick('Off')
+    expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [{ name: 'send_reply', defHash: hash(77), mode: 'off' }] })
+    expect(fake.toast).toHaveBeenCalledWith("send_reply is off. Your Inhouse agent won't use it.")
+    expect(host.querySelector('[data-ability="send_reply"]')!.getAttribute('data-switch')).toBe('off')
+  })
+
+  test('On asks first and says what it means; Cancel saves nothing, Turn on saves it On', async () => {
+    fake.tools.mockResolvedValue(tools())
+    await show({ state: 'live' })
+    // The question opens in its own window, outside the page.
+    const inWindow = async (name: string) => {
+      const b = [...document.body.querySelectorAll('button')].find(x => x.textContent === name)
+      if (!b) throw new Error(`no button ${name}`)
+      await act(async () => { b.click() })
+      await flush()
+    }
+    await pick('On')
+    expect(fake.confirmTools).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Turn on send_reply?')
+    expect(document.body.textContent).toContain('without asking first. Each use waits 10 seconds so it can be undone')
+    await inWindow('Cancel')
+    expect(fake.confirmTools).not.toHaveBeenCalled()
+    await pick('On')
+    await inWindow('Turn on')
+    expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [{ name: 'send_reply', defHash: hash(77), mode: 'write' }] })
+    expect(fake.toast).toHaveBeenCalledWith(expect.stringContaining('send_reply is on.'))
+  })
+
+  test('a failed save says so and shows the tool as it is now', async () => {
+    fake.tools.mockResolvedValue(tools())
+    fake.confirmTools.mockRejectedValue(new AgentError('conflict', 'stale'))
+    await show({ state: 'live' })
+    await pick('Off')
+    expect(fake.toast).toHaveBeenCalledWith("That change to send_reply didn't save. The page shows how it's set now.", { icon: 'info', ms: 8000 })
+    expect(host.querySelector('[data-ability="send_reply"]')!.getAttribute('data-switch')).toBe('ask')
+  })
+
+  test('a Member reads the tag, with no switch', async () => {
+    fake.me = { name: 'Max', can: MEMBER }
+    fake.tools.mockResolvedValue(snapshot([tool('send_reply', { mode: 'write', readOnlyHint: false })]))
+    await show({ state: 'live' })
+    expect(host.querySelector('[role="radio"]')).toBeNull()
   })
 })
 
@@ -279,28 +346,31 @@ describe('who approves its changes (Stage 2 S-40)', () => {
   test('an Admin marks it with one switch: the brand setting, this tool\'s id; on, a click takes the mark off', async () => {
     await show({ state: 'live' })
     expect(row()!.getAttribute('data-members-approve')).toBe('off')
-    expect(row()!.textContent).toContain('Members can approve changes')
-    expect(row()!.textContent).toContain('Off: an admin approves every change in Kestrel Desk. On, members approve every change they ask for here.')
+    expect(row()!.textContent).toContain('Members can use changes')
+    expect(row()!.textContent).toContain('Off: an admin approves every change a member asks for in Kestrel Desk.')
     expect(sw()!.getAttribute('aria-checked')).toBe('false')
     await flip()
     expect(fake.setSetting).toHaveBeenCalledWith('t:mcp_member_approve', 'mcp:kestreldesk')
-    expect(fake.toast).toHaveBeenCalledWith('Members can approve their own changes in Kestrel Desk.')
+    expect(fake.toast).toHaveBeenCalledWith('Members can use changes in Kestrel Desk.')
     fake.settings = { 't:mcp_member_approve': 'mcp:kestreldesk' }
     await show({ state: 'live' })
     expect(row()!.getAttribute('data-members-approve')).toBe('on')
-    expect(row()!.textContent).toContain('Every change a member asks for in Kestrel Desk is theirs to approve, each from its own card.')
+    expect(row()!.textContent).toContain("A member's change in Kestrel Desk works as yours does: On runs it, Ask each time shows them its card.")
     await flip()
     expect(fake.setSetting).toHaveBeenLastCalledWith('t:mcp_member_approve', null)
   })
 
-  test('marked on another connected tool, the Admin is told turning it on moves it here; a removed tool holds nothing', async () => {
+  test('with other tools in the set, turning it on adds this one and turning it off takes out only this one', async () => {
     fake.settings = { 't:mcp_member_approve': 'mcp:larkdesk' }
-    fake.details = { 'mcp:larkdesk': { name: 'Larkdesk', connection: { id: 'mcp:larkdesk' } } }
     await show({ state: 'live' })
-    expect(row()!.textContent).toContain('Turning this on moves it here from Larkdesk.')
-    fake.details = {}
+    expect(row()!.getAttribute('data-members-approve')).toBe('off')
+    await flip()
+    expect(fake.setSetting).toHaveBeenLastCalledWith('t:mcp_member_approve', 'mcp:larkdesk\nmcp:kestreldesk')
+    fake.settings = { 't:mcp_member_approve': 'mcp:larkdesk\nmcp:kestreldesk\nmcp:owldesk' }
     await show({ state: 'live' })
-    expect(row()!.textContent).toContain('On, members approve every change they ask for here.')
+    expect(row()!.getAttribute('data-members-approve')).toBe('on')
+    await flip()
+    expect(fake.setSetting).toHaveBeenLastCalledWith('t:mcp_member_approve', 'mcp:larkdesk\nmcp:owldesk')
   })
 
   test('a Member reads where it stands in plain words, with no switch', async () => {
@@ -310,7 +380,7 @@ describe('who approves its changes (Stage 2 S-40)', () => {
     expect(row()!.textContent).toBe("An admin approves changesEach change in Kestrel Desk waits for an admin's approval.")
     fake.settings = { 't:mcp_member_approve': 'mcp:kestreldesk' }
     await show({ state: 'live' })
-    expect(row()!.textContent).toBe('You can approve changesYou approve your own changes in Kestrel Desk. Each one still shows its card first.')
+    expect(row()!.textContent).toBe('You can use changesYour changes in Kestrel Desk work as an admin set each tool: On runs them, Ask each time shows you the card first.')
     // A forged value reads as no mark.
     fake.settings = { 't:mcp_member_approve': 'kestreldesk' }
     await show({ state: 'live' })

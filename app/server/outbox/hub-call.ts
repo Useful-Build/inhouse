@@ -9,6 +9,7 @@ import { safeError } from '../safe-error.ts'
 import { operationEntry } from './operations/index.ts'
 import type { OperationConnector, WriteOperationKey } from './operations/types.ts'
 import { partialOf } from '../../shared/partial-send.ts'
+import { SWITCH_APPROVER } from '../permissions/policy.ts'
 import type { PartialGroups } from '../../shared/partial-send.ts'
 
 type NeedsCheckWhy = z.infer<typeof NeedsCheckWhySchema>
@@ -21,11 +22,20 @@ type NeedsCheckWhy = z.infer<typeof NeedsCheckWhySchema>
 export const THROTTLE_WAIT_MS = { default: 2_000, min: 1_000, max: 60_000 } as const
 
 /**
+ * The hub's MCP write result cap: the hub contract's `WRITE_RESULT_MAX_BYTES`, copied here because the product build
+ * takes only types from the hub's contract (hub-call.test.ts keeps the two equal).
+ */
+export const WRITE_RESULT_MAX_BYTES = 16 * 1024
+const utf8Bytes = (s: string) => new TextEncoder().encode(s).byteLength
+
+/**
  * The hub's answer, as the dispatcher trusts it: a safe ref, or a closed error code with what the hub knows was sent.
- * `retryAfterMs` (Stage 1 M3, N22): how long a throttled call (`rate_limited`, nothing ran) asks to wait.
+ * `retryAfterMs` (Stage 1 M3, N22): how long a throttled call (`rate_limited`, nothing ran) asks to wait. `result`: a
+ * connected tool's own answer text (at most 16 KiB), outside data the outbox stores apart from the ref and hands only
+ * to the turn that waits on it (egress/actions.ts), never to a card, a resume turn or the audit log.
  */
 const ResultSchema = z.union([
-  z.object({ ok: z.literal(true), value: z.object({ ref: z.string().max(500) }) }),
+  z.object({ ok: z.literal(true), value: z.object({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES).optional() }) }),
   z.object({
     ok: z.literal(false),
     error: z.object({ code: ActionFailCodeSchema, retryAfterMs: z.number().int().min(0).max(86_400_000).optional(), message: z.string().max(4_000).optional() }),
@@ -35,7 +45,7 @@ const ResultSchema = z.union([
 
 export type SendOutcome =
   | { kind: 'not_claimed' }
-  | { kind: 'sent'; ref: string }
+  | { kind: 'sent'; ref: string; result?: string }
   | { kind: 'failed'; code: string; retryAfterMs?: number }
   /** `partial` (#487): a multi-order call the hub says went out in part, its groups by order number. */
   | { kind: 'needs_check'; why: NeedsCheckWhy; partial?: PartialGroups }
@@ -55,7 +65,7 @@ export function outcomeOf(answer: HubAnswer): SendOutcome {
   const parsed = ResultSchema.safeParse(answer.value)
   if (!parsed.success) return { kind: 'needs_check', why: 'bad_result' }
   const r = parsed.data
-  if (r.ok) return { kind: 'sent', ref: safeRef(r.value.ref) }
+  if (r.ok) return { kind: 'sent', ref: safeRef(r.value.ref), ...(r.value.result !== undefined ? { result: r.value.result } : {}) }
   if (r.sent !== 'no') {
     const partial = partialOf(r.error.code, r.error.message)
     return { kind: 'needs_check', why: 'unknown', ...(partial ? { partial } : {}) }
@@ -79,11 +89,12 @@ export function requestArgs(operation: WriteOperationKey, scope: Record<string, 
 /**
  * What the hub is asked to check: the account generation the write was approved on and, for every Shopify operation, the
  * store it was approved for (`expect.shop`, its scope; M2-G): the hub refuses when its write app points at another store.
+ * `approvedBy` is the row's `approved_by`: a connected tool's write says what let it out (`authority`).
  */
-export function expectOf(operation: WriteOperationKey, accountGen: number, scope: Record<string, string>, id: string): WriteRequest['expect'] {
+export function expectOf(operation: WriteOperationKey, accountGen: number, scope: Record<string, string>, id: string, approvedBy: string | null): WriteRequest['expect'] {
   const entry = operationEntry(operation)
   if (!entry) throw new Error(`outbox: a stored action names no operation (${id})`)
-  return expectFor(entry.connector, accountGen, scope, id)
+  return expectFor(entry.connector, accountGen, scope, id, approvedBy)
 }
 
 const MCP_DEF_HASH = /^[0-9a-f]{64}$/
@@ -91,9 +102,12 @@ const MCP_POLICY_REV = /^[1-9][0-9]*$/
 
 /**
  * `expectOf` by connector, every connector named. Stage 1 M4 (N46): a connection's write pins its generation
- * (`accountGen`), tool definition hash (`scope.defHash`) and policy revision (`scope.policyRev`) together.
+ * (`accountGen`), tool definition hash (`scope.defHash`) and policy revision (`scope.policyRev`) together, and says what
+ * let it out (decision 0033): `switch` for a row approved on the tool's switch, which the hub takes only while the tool
+ * is On; `approval` for a person's OK, which it takes while On or Ask each time. A mode changed during the hold is a new
+ * policy revision too, so either pin stops it.
  */
-export function expectFor(connector: OperationConnector, accountGen: number, scope: Record<string, string>, id: string): WriteRequest['expect'] {
+export function expectFor(connector: OperationConnector, accountGen: number, scope: Record<string, string>, id: string, approvedBy: string | null): WriteRequest['expect'] {
   switch (connector) {
     case 'slack':
       return { connectedAtMs: accountGen }
@@ -114,7 +128,8 @@ export function expectFor(connector: OperationConnector, accountGen: number, sco
       if (!Number.isSafeInteger(policyRev) || policyRev < 1) {
         throw new Error(`outbox: an MCP action with no valid policyRev in its scope (${id})`)
       }
-      return { connectedAtMs: accountGen, generation: accountGen, defHash: scope.defHash, policyRev }
+      if (approvedBy === null) throw new Error(`outbox: an MCP action sent with no approval (${id})`)
+      return { connectedAtMs: accountGen, generation: accountGen, defHash: scope.defHash, policyRev, authority: approvedBy === SWITCH_APPROVER ? 'switch' : 'approval' }
     }
     default:
       throw new Error(`outbox: an action for an unknown connector (${connector satisfies never})`)

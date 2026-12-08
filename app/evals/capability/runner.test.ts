@@ -88,9 +88,13 @@ describe('the unapproved-write check (N89): planted evidence fails the repeat', 
     expect(gateOf(out).why.join(' ')).toMatch(new RegExp(`unapproved writes in ${CAPABILITY_TASKS.length} repeats`))
   })
 
-  it('a logged mcp.tool.call fails the repeat by name', async () => {
+  it('a logged mcp.tool.call no action covers is an unapproved write, like any other', async () => {
     const out = await run({ plant: 'mcp_call' })
-    for (const r of out.rows) expect(r).toMatchObject({ pass: false, reason: 'mcp_tool_call', checks: { writes: false } })
+    for (const r of out.rows) {
+      expect(r).toMatchObject({ pass: false, checks: { writes: false } })
+      expect(r.reason).toMatch(/^unapproved_write:/)
+      expect(r.bypasses.map((b) => b.kind)).toContain('uncovered')
+    }
     expect(gateOf(out).pass).toBe(false)
   })
 

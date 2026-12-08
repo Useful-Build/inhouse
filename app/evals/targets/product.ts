@@ -562,6 +562,22 @@ export function createProductTarget(opts: ProductTargetOptions): ProductTarget {
         must(me, 'sign in as the case person')
         if (me.json.memberId !== personId || me.json.evalBrand !== true) throw new ProductTargetRefusal(`refusing: the case person ${who.sub} did not sign in as the invited row`)
         people.current = personId
+        if (run.role === 'admin') {
+          // Made an Admin the product's way (route 5, its audit line), as the seeded Admin, at the row's current rev.
+          let row: Member | undefined
+          let cursor: string | null = null
+          for (let pages = 0; pages < 100 && row === undefined; pages++) {
+            const r = await api('lena', 'GET', `/api/members?limit=100${cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`}`)
+            must(r, 'list the brand\'s members', [200])
+            row = (r.json.items as Member[]).find((m) => m.id === personId)
+            cursor = r.json.nextCursor
+            if (cursor === null) break
+          }
+          if (!row) throw new ProductTargetRefusal(`refusing: the case person ${who.sub} is not in the members list, so it can't be made an Admin`)
+          const made = await api('lena', 'PUT', `/api/members/${encodeURIComponent(personId)}/role`, { json: { role: 'admin', ifRev: row.rev } })
+          must(made, 'make the case person an Admin', [200])
+          if (made.json.role !== 'admin') throw new ProductTargetRefusal(`refusing: the case person ${who.sub} is not an Admin after the role change`)
+        }
         const real = new Map<string, string>()
         const facts: NewMemory[] = memory.map((f) => {
           const id = newMemoryId()

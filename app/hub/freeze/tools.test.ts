@@ -93,7 +93,7 @@ function writeDeps(): WriteGatewayDeps {
 /** Each key's answer from runWriteAction: which handler it reaches and with what, and the answer for any other key. */
 async function renderWrites(): Promise<string> {
   const d = writeDeps()
-  const pins = { generation: 1, defHash: '0'.repeat(64), policyRev: 1 }
+  const pins = { generation: 1, defHash: '0'.repeat(64), policyRev: 1, authority: 'approval' as const }
   const request = (operation: string): WriteRequest => ({
     actionId: 'ac_freeze', attempt: 1, requestId: 'req-freeze', idempotencyKey: 'ac_freeze:1',
     accountId: operation.startsWith('slack.') ? SLACK : operation.startsWith('mcp.') ? 'mcp:helpdesk' : SHOPIFY,

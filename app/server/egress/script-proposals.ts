@@ -186,7 +186,8 @@ export async function requestProposals(admitted: Admitted, proposals: StoredScri
         invocation: { runId: admitted.runId, turnId: admitted.turnId, toolUseId: proposalKey(admitted.toolUseId, n) },
       },
       a.proposed,
-      { mode: 'tool', ...(plan.collect[k] ? { collect: true as const } : {}) },
+      // A connected write's switch never runs a script's proposal: it's a card (decision 0033, kept guard 9).
+      { mode: 'tool', script: true, ...(plan.collect[k] ? { collect: true as const } : {}) },
     )
     if (r.outcome === 'refused') {
       outcomes[a.i] = { n, tool, status: 'refused', message: r.text }

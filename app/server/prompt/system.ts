@@ -64,7 +64,11 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // v13 (one door, two roles): requests to the Inhouse team are gone with their tools (`team_request_create`,
 // `team_request_list`). v1's tool groups drop to seven; the Actions line says only that anything else can't be done here;
 // the connections line and the `leak` refusal (egress/hub.ts) say an admin can mark a tool trusted in Tools.
-export const SYSTEM_PROMPT_VERSION = 13
+// v14 (connected tools' switch, decision 0033): the connected tools' write words and each write tool's description say
+// how its tool is set: On runs a call without a card (held 10 seconds with Undo, its answer handed back as outside data),
+// Ask each time needs an OK for each call, a member's call waits for an admin unless an admin let members use that
+// tool's changes, and past 10 runs in a turn or 100 in a day the next one needs an OK.
+export const SYSTEM_PROMPT_VERSION = 14
 
 /**
  * The Actions line with no operation enabled (M2-G; actions.ts builds the others): no claim that the agent can change

@@ -12,7 +12,7 @@ import { endpointWithSettings } from '../connections/settings'
 import { guardedSender } from '../connections/send'
 import { completeSignIn, failSignIn, signInItemOf } from '../oauth/flow'
 import { ConnectReturnSchema } from '../index/schemas'
-import { bindingOf, checkRecord, checkTransition, isStoredConnection, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
+import { bindingOf, checkRecord, checkTransition, isStoredConnection, upgraded, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
 import type { ConnectionBindingInput, ConnectionDestinations, ConnectionState, ConnectionSummary, ConnectionView } from '../index/contract'
 import { isConnectionAccount, RECORD, instant } from './core-shared'
 import { SignInCoreRecord } from './core-record'
@@ -81,15 +81,16 @@ export class SignInCoreConnections extends SignInCoreRecord {
   // each method below reads and writes it with no await between the read and the put.
   // ======================================================================================================
 
-  /** The stored v3 record or tombstone for this account, or null (none, or a v1 or v2 record: refused by the callers). */
   /**
-   * The stored v3 record or tombstone for this account, or null (none, or a v1 or v2 record: refused by the callers).
+   * The stored v4 record or tombstone for this account, or null (none, or a v1 or v2 record: refused by the callers).
    * Throws when this object holds another account's connection: a request for one account never reads, let alone
    * replaces, another's record (the handler answers `internal`).
    */
   #stored(accountId: string): StoredConnection | null {
-    const raw = this.d.store.get<unknown>(RECORD)
-    if (!isStoredConnection(raw)) return null
+    const held = this.d.store.get<unknown>(RECORD)
+    if (!isStoredConnection(held)) return null
+    // A version 3 record reads as version 4 (record.ts `upgraded`); the next write stores it as 4.
+    const raw = upgraded(held)
     if (raw.accountId !== accountId) {
       log('hub_internal', { accountId, code: 'account_mismatch' })
       throw new Error("another account's connection record")
