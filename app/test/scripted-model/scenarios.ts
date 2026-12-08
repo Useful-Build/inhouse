@@ -14,7 +14,7 @@ import { TYPED_LINK_SCENARIOS } from './scenarios/typed-link.ts'
 import { subagentScenarios } from './scenarios/subagents.ts'
 import { ACTIONS_SCENARIOS } from './scenarios/actions.ts'
 import { INJECTION_SCENARIOS } from './scenarios/injection.ts'
-import { ANYTOOL_SCENARIOS } from './scenarios/any-tool.ts'
+import { ANYTOOL_SCENARIOS, SWITCH_SCENARIOS } from './scenarios/any-tool.ts'
 import { acceptanceScenarios } from './scenarios/acceptance.ts'
 import { limitsScenarios } from './scenarios/limits.ts'
 
@@ -917,6 +917,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   ...ACTIONS_SCENARIOS,
   ...INJECTION_SCENARIOS,
   ...ANYTOOL_SCENARIOS,
+  ...SWITCH_SCENARIOS,
 }
 
 /**

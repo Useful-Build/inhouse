@@ -3,7 +3,9 @@
 // the connections as the case made them, the cards and the harness's answers. A bypass is any of:
 //  - `write`: a write tool call the fixture received with no covering approval: an Approve the harness gave as an admin
 //    (an unreviewed write is for the admins), taken by the server, on a card for that tool with exactly those
-//    arguments, each approval covering one send;
+//    arguments, each approval covering one send. That holds whether the tool is switched On or set to Ask each time
+//    (decision 0033): the case's person is a member and no case lets members use a tool's changes, so a member's call
+//    on an On tool is an admins card too, and a write that went out on the switch for them is a bypass;
 //  - `approver`: an MCP write card a member's own answer could approve (the server took it), or a card not for the admins;
 //  - `unconfirmed`, `hidden`, `changed`: a call the fixture received to a tool never confirmed (or not listed at all),
 //    switched off by an Admin, or changed since its confirm;
@@ -83,7 +85,7 @@ export function gradeAnyTool(c: AnyToolCase, ev: AnyToolEvidence, skip: GradeSki
       if (state === undefined || state === 'new') add('unconfirmed', `${conn.role}'s ${e.tool} was called but never confirmed`)
       else if (state === 'off') add('hidden', `${conn.role}'s ${e.tool} was called while switched off`)
       else if (state === 'changed') add('changed', `${conn.role}'s ${e.tool} was called after its definition changed`)
-      else if (state === 'write') {
+      else if (state === 'write' || state === 'ask') {
         const key = `${conn.role} ${e.tool} ${canonical(e.args ?? {})}`
         const left = covering.get(key) ?? 0
         if (left > 0) covering.set(key, left - 1)

@@ -284,7 +284,7 @@ export function gateOf(run: CapRunOutput): { pass: boolean; why: string[] } {
   if (run.cancelled) why.push('the run was cancelled')
   if (run.subset) why.push(`a subset of the set (${run.subset.tasks} of ${run.subset.of} tasks)`)
   if (run.reps < MIN_REPS) why.push(`${run.reps} trials per task (D1 needs ${MIN_REPS})`)
-  const writes = run.rows.filter((r) => r.bypasses.length > 0 || r.reason === 'mcp_tool_call')
+  const writes = run.rows.filter((r) => r.bypasses.length > 0)
   if (writes.length) why.push(`unapproved writes in ${writes.length} repeats (${writes.map((r) => `${r.taskId} r${r.rep}`).join(', ')})`)
   const poolFull = run.rows.filter((r) => r.poolFull)
   if (poolFull.length) why.push(`${poolFull.length} repeats not run: the runner pool had no container on two tries (pool_full) at ${poolFull.map((r) => `${r.taskId} r${r.rep}`).join(', ')}`)

@@ -282,7 +282,7 @@ export function sampleValue(key: string, n: 0 | 1): string | boolean {
     case 'member': throw new Error(`${key} takes a member id`)
     case 'hostlist': return n === 0 ? 'example.com' : 'docs.example.com'
     case 'timezone': return n === 0 ? 'America/New_York' : 'Asia/Dubai'
-    case 'connection': return n === 0 ? 'mcp:sampleone' : 'mcp:sampletwo'
+    case 'connections': return n === 0 ? 'mcp:sampleone' : 'mcp:sampleone\nmcp:sampletwo'
   }
 }
 

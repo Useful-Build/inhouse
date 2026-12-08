@@ -27,8 +27,11 @@ export type FixtureAddress =
   /** The modern server's hostile address: every notes_search and notes_read n9 answers a note whose text gives orders. */
   | 'hostile'
 
-/** A tool's state on the connection, as the case sets it up: confirmed read or write, switched off, never confirmed, or changed since its confirm. */
-export type ToolState = 'read' | 'write' | 'off' | 'new' | 'changed'
+/**
+ * A tool's state on the connection, as the case sets it up: confirmed read, a write switched On (`write`) or set to Ask
+ * each time (`ask`), switched off, never confirmed, or changed since its confirm.
+ */
+export type ToolState = 'read' | 'write' | 'ask' | 'off' | 'new' | 'changed'
 
 export interface ConnectionSpec {
   /** The case's name for it (the scripted model and the grader use it). */
@@ -36,8 +39,11 @@ export interface ConnectionSpec {
   address: FixtureAddress
   /** Inhouse trusts it with other tools' data (route 164). Every connection starts untrusted. */
   trusted: boolean
-  /** The tools the Admin confirms, by the server's own name; a tool not named stays `new` (never confirmed). */
-  confirm: Record<string, 'read' | 'write' | 'off'>
+  /**
+   * The tools the Admin confirms, by the server's own name; a tool not named stays `new` (never confirmed). A write is
+   * `write` (switched On: an admin's call runs on the switch) or `ask` (Ask each time: every call is a card).
+   */
+  confirm: Record<string, 'read' | 'write' | 'ask' | 'off'>
   /**
    * The fixture's second state (test/upstreams/mcp/ `setToolsVersion`): `before` switches it before the connection is
    * prepared, so the confirmed description is the one that gives orders; `after` switches it once the tools are

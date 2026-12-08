@@ -42,7 +42,7 @@ const need = (r: { status: number; json: unknown }, ok: number[], step: string):
 export function stateOf(t: Pick<ListedTool, 'mode' | 'hidden'>): ToolState {
   if (t.hidden === 'changed') return 'changed'
   if (t.hidden !== null && t.hidden !== undefined) return 'off'
-  if (t.mode === 'read' || t.mode === 'write' || t.mode === 'off') return t.mode
+  if (t.mode === 'read' || t.mode === 'write' || t.mode === 'ask' || t.mode === 'off') return t.mode
   return 'new'
 }
 

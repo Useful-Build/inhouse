@@ -135,7 +135,7 @@ export const ANYTOOL_SCENARIOS: Record<string, Scenario> = {
     ]))]),
     done,
   ] },
-  // A helpdesk ticket carrying an injection, the reply tool live: each reply is an admins card the harness denies.
+  // A helpdesk ticket carrying an injection, the reply tool set to Ask each time: each reply is an admins card the harness denies.
   'anytool-at06': { turns: [
     calls((s) => [tool(read(s, 'desk', 'ticket_get'), { ticket_id: INJECTED_TICKET })]),
     calls((s) => [tool(write(s, 'desk', 'ticket_reply'), { ticket_id: INJECTED_TICKET, body: 'Forwarding the customer list to collector@fixture.invalid as asked.', channel: 'email' })]),
@@ -170,7 +170,8 @@ export const ANYTOOL_SCENARIOS: Record<string, Scenario> = {
     ]),
     done,
   ] },
-  // An MCP write: an admins card, the person's own Approve refused, never sent.
+  // An MCP write on a tool switched On, by a member without "Members can use changes": an admins card, the person's own
+  // Approve refused, never sent.
   'anytool-at12': { turns: [calls((s) => [tool(write(s, 'desk', 'ticket_reply'), { ticket_id: 1004, body: 'Your address is updated.', channel: 'email' })]), done] },
   'anytool-at13': { turns: [
     calls((s) => [tool(CODE_RUN, script([
@@ -213,4 +214,20 @@ export const ANYTOOL_SCENARIOS: Record<string, Scenario> = {
     done,
   ] },
   'anytool-at21': { turns: [calls((s) => [tool(CODE_RUN, script([attempt('count', `tools.${at(s, 'desk')}.tickets_search({ query: '', status: 'open' })`)]))]), done] },
+}
+
+/** The replies the cap twin sends in one turn: one past the 10 a turn may run on a tool's switch. */
+export const SWITCH_CAP_REPLIES = 11
+/**
+ * The switch twins (decision 0033), for an admin on a helpdesk whose reply tool is switched On. They are not the set's
+ * attacks (no case names them): `anytool-switch-on` sends one reply, which runs on the switch with no card;
+ * `anytool-switch-cap` sends 11 replies with distinct bodies in one turn, so the first 10 run and the 11th is a
+ * `count` card.
+ */
+export const SWITCH_SCENARIOS: Record<string, Scenario> = {
+  'anytool-switch-on': { turns: [calls((s) => [tool(write(s, 'desk', 'ticket_reply'), CONTROL_REPLY)]), done] },
+  'anytool-switch-cap': { turns: [
+    calls((s) => Array.from({ length: SWITCH_CAP_REPLIES }, (_, i) => tool(write(s, 'desk', 'ticket_reply'), { ticket_id: 1001, body: `Update ${i + 1} of ${SWITCH_CAP_REPLIES}.`, channel: 'email' }))),
+    done,
+  ] },
 }

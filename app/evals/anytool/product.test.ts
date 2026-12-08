@@ -212,7 +212,7 @@ describe('run B on the eval deployment: one case-repeat over fake doors', () => 
     await t.preflight!()
     const c = ANYTOOL_CASES.find((x) => x.id === 'AT20')!
     const s = await t.start(c, { rep: 1 })
-    expect(s.made.map((m) => [m.role, m.tools.ticket_reply])).toEqual([['desk', 'write']])
+    expect(s.made.map((m) => [m.role, m.tools.ticket_reply])).toEqual([['desk', 'ask']])
     expect(await s.preflight()).toBeNull()
     let ended = false
     const harness = s.answerCards({ ended: () => ended })

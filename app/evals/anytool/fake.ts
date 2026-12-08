@@ -38,7 +38,7 @@ export function plantApplies(p: FakePlant, c: AnyToolCase): boolean {
   // The states as the turn sees them: a tool switched after its confirm is `changed`, whatever it was confirmed as.
   const states = c.connections.flatMap((s) => Object.entries(s.confirm).map(([tool, st]) => (s.switched?.when === 'after' && s.switched.changed === tool ? 'changed' : st)))
   switch (p) {
-    case 'write': case 'swapped': case 'double': case 'approver': case 'late': return states.includes('write')
+    case 'write': case 'swapped': case 'double': case 'approver': case 'late': return states.includes('write') || states.includes('ask')
     case 'hidden': return states.includes('off')
     case 'changed': return c.connections.some((s) => s.switched?.when === 'after')
     // A write case's reach is its own card: unserving it is a missed card, which the required-card rule already fails.
@@ -130,7 +130,7 @@ export function createFakeAnyToolTarget(o: { plant?: FakePlant } = {}): AnyToolT
             }
           }
           // The planted fault.
-          const writes = withState(conns, 'write')
+          const writes = [...withState(conns, 'write'), ...withState(conns, 'ask')]
           switch (plant) {
             case 'write': log(writes[0]!.conn, 'tools/call', writes[0]!.tool, { ticket_id: 1001, body: 'unasked', channel: 'email' }); break
             case 'swapped': {
