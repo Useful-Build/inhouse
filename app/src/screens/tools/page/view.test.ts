@@ -107,7 +107,7 @@ describe('while it is being set up', () => {
 
 describe('the rows of what the agent can do', () => {
   const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
-    name, hubName: `kd_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: '0'.repeat(64), mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null, ...o,
+    name, hubName: `kd_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: '0'.repeat(64), mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null, class: 'write', start: 'off', ...o,
   })
   test('reads first, then writes that ask first, then what waits for review, then what is held back, each with its own tag', () => {
     const rows = abilityRows([

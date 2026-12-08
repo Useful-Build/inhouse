@@ -4,8 +4,8 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { z } from 'zod'
 import type { AccountStatus, AccountSummary, CallerScope, CallToolOptions, CardFacts, CardFactsRequest, HubError, HubErrorCode, HubResult, Instant, SignInState, ToolInfo, WriteOperationKey, WriteRequest, WriteResult } from './contract'
 import type {
-  CallToolValue, ConfirmToolsRequest, ConnectGateway, ConnectReturn, ConnectionActor, ConnectionBindingInput, ConnectionCredential, ConnectionDestinations, ConnectionKeyPlace,
-  ConnectionListFreshness, ConnectionState, ConnectionSummary, ConnectionTool, ConnectionTools, ConnectionView, DetectResult, PrepareConnectionRequest,
+  ApplyDefaultsRequest, CallToolValue, ConfirmToolsRequest, ConnectGateway, ConnectReturn, ConnectionActor, ConnectionBindingInput, ConnectionCredential, ConnectionDestinations, ConnectionKeyPlace,
+  ConnectionListFreshness, ConnectionState, ConnectionSummary, ConnectionTool, ConnectionTools, ConnectionView, DefaultsApplied, DetectResult, PrepareConnectionRequest,
   ScriptProposal, ToolTrust, UpdateConnectionRequest, WriteToolInfo,
 } from './contract'
 import { CONNECTION_CAPS, SCRIPT_PROPOSALS_MAX, THROTTLE_WAIT_MS, WRITE_OPERATIONS } from './contract'
@@ -27,7 +27,9 @@ import {
   CardFactsRequestSchema,
   CardFactsSchema,
   CallToolValueSchema,
+  ApplyDefaultsRequestSchema,
   ConfirmToolsRequestSchema,
+  DefaultsAppliedSchema,
   ConnectionActorSchema,
   ConnectReturnSchema,
   ConnectionBindingInputSchema,
@@ -95,6 +97,8 @@ describe('schemas.ts mirrors contract.ts', () => {
     expectTypeOf<z.infer<typeof PrepareConnectionRequestSchema>>().toEqualTypeOf<PrepareConnectionRequest>()
     expectTypeOf<z.infer<typeof UpdateConnectionRequestSchema>>().toEqualTypeOf<UpdateConnectionRequest>()
     expectTypeOf<z.infer<typeof ConfirmToolsRequestSchema>>().toEqualTypeOf<ConfirmToolsRequest>()
+    expectTypeOf<z.infer<typeof ApplyDefaultsRequestSchema>>().toEqualTypeOf<ApplyDefaultsRequest>()
+    expectTypeOf<z.infer<typeof DefaultsAppliedSchema>>().toEqualTypeOf<DefaultsApplied>()
     // Each new ConnectGateway method's request is the schema the entrypoint will parse it with.
     expectTypeOf<z.infer<typeof DetectRequestSchema>>().toEqualTypeOf<Req<'detectConnection'>>()
     expectTypeOf<z.infer<typeof PrepareConnectionRequestSchema>>().toEqualTypeOf<Req<'prepareConnection'>>()
@@ -106,6 +110,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     expectTypeOf<z.infer<typeof ConnectionRefRequestSchema>>().toEqualTypeOf<Req<'checkConnection'>>()
     expectTypeOf<z.infer<typeof ConnectionRefRequestSchema>>().toEqualTypeOf<Req<'listConnectionTools'>>()
     expectTypeOf<z.infer<typeof ConfirmToolsRequestSchema>>().toEqualTypeOf<Req<'confirmConnectionTools'>>()
+    expectTypeOf<z.infer<typeof ApplyDefaultsRequestSchema>>().toEqualTypeOf<Req<'applyConnectionDefaults'>>()
     expectTypeOf<z.infer<typeof ConnectionRefRequestSchema>>().toEqualTypeOf<Req<'removeConnection'>>()
     expectTypeOf<z.infer<typeof ConnectReturnSchema>>().toEqualTypeOf<ConnectReturn>()
     expectTypeOf<Partial<ConnectReturn>>().toEqualTypeOf<Partial<Pick<Req<'completeConnect'>, 'iss'>>>()

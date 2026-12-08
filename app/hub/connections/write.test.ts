@@ -325,7 +325,7 @@ describe.each([
 })
 
 describe('modern fixture plants directly (lossy, header-drift, revoked key)', () => {
-  it('/lossy/mcp: a write sends 1 POST and is sent: unknown; control: a read sends 2 POSTs and succeeds', async () => {
+  it('/lossy/mcp: a write sends 1 POST and is sent: unknown; a read of a server no manifest knows is sent once too', async () => {
     await prepareAndConfirm(MODERN_LOSSY)
     const wRes = await w.core(ID).connectionCall(ID, writeReq())
     expect(wRes).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
@@ -333,11 +333,12 @@ describe('modern fixture plants directly (lossy, header-drift, revoked key)', ()
     // The fixture actually executed the write once before dropping the answer; no second POST ran.
     expect(fx.modern.writes).toHaveLength(1)
 
-    // Control: a read on the same lossy fixture retries once (2 POSTs) and succeeds.
+    // Its read is a read only on the server's word: one POST, its lost answer not asked for again (sdk.test.ts has the
+    // control, a read sent twice when it may be).
     fx.log.clear()
     const rRes = await w.core(ID).connectionCall(ID, { kind: 'read', tool: 'notes_search', args: { query: 'mug' } })
-    expect(rRes.ok).toBe(true)
-    expect(toolCalls(MODERN_LOSSY)).toBe(2)
+    expect(rRes).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    expect(toolCalls(MODERN_LOSSY)).toBe(1)
   })
 
   it('/header-drift/mcp: real HeaderMismatch gives 1 POST, definition_changed, sent: unknown, no list retry', async () => {

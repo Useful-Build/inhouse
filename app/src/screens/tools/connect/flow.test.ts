@@ -12,12 +12,13 @@ import { ConnectionStateSchema, DetectInputSchema, DetectOutcomeSchema, RESERVED
 import type { ConnectionTool } from '../../../agent/types'
 import {
   RESERVED_SLUGS, STEP_IDS, credentialProblem, confirmTools, foundOf, groupTools, hostOf, keyPlaceLine, keyPlaceProblem, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress,
-  signInHost, slugOfId, slugOfName, startMarks, stepOfState, summaryOf, tally,
+  signInHost, slugOfId, slugOfName, startMarks, stepOfState, summaryOf, tally, firstConnect, startGroups, defaultTools, countModes, countsLine, connectedLine,
 } from './flow'
 
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
 const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
-  name, hubName: `x_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hash(name.length), mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null, ...o,
+  name, hubName: `x_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hash(name.length), mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null,
+  class: o.readOnlyHint === true ? 'read' : 'write', start: (o.hidden ?? null) !== null ? null : o.readOnlyHint === true ? 'read' : 'off', ...o,
 })
 
 describe('parseAddress', () => {
@@ -128,6 +129,27 @@ describe('the key\'s place', () => {
     for (const ok of ['Bearer ', 'Token ', 'Api-Key ', 'B2 ']) expect(keyPlaceProblem({ header: 'Authorization', prefix: ok }), ok).toBeNull()
     for (const bad of ['', '2fa ', '.x ', '~x ', '+x ', 'a_b ', 'a.b ', ' Bearer ', 'Bearer  ', 'Bearer']) expect(keyPlaceProblem({ header: 'Authorization', prefix: bad }), bad).toBe('Use a word and a space, such as "Bearer ".')
     expect(keyPlaceProblem({ header: 'X-Key', prefix: 'a\nb' })).toBe('The prefix is 32 plain characters at most.')
+  })
+})
+
+describe('the defaults on connect, as the hub gave them', () => {
+  test('only before any tool was confirmed; the lists follow `start`, capped reads are counted, and only confirmable tools are sent', () => {
+    const tools = [
+      tool('b_read', { class: 'read', start: 'read' }), tool('a_read', { class: 'read', start: 'read' }), tool('capped', { class: 'read', start: 'off' }),
+      tool('send', { class: 'send', start: 'ask' }), tool('drop', { class: 'destructive', start: 'off' }), tool('gone_one', { hidden: 'gone', start: null }),
+    ]
+    expect(firstConnect(tools)).toBe(true)
+    expect(firstConnect([...tools, tool('done', { mode: 'off', confirmedHash: hash(4) })])).toBe(false)
+    const g = startGroups(tools)
+    expect([g.on, g.ask, g.off].map(l => l.map(t => t.name))).toEqual([['a_read', 'b_read'], ['send'], ['capped', 'drop']])
+    expect([g.left, g.capped]).toEqual([1, 1])
+    expect(defaultTools(tools).map(t => t.name)).toEqual(['b_read', 'a_read', 'capped', 'send', 'drop'])
+  })
+  test('the counts in words: only what is there, and nothing at all says so', () => {
+    expect(countsLine(countModes(['read', 'read', 'off']))).toBe('2 reads on, 1 off.')
+    expect(countsLine(countModes(['read', 'write', 'ask', 'ask']))).toBe('1 read on, 1 write on, 2 ask each time.')
+    expect(countsLine(countModes([]))).toBe('Nothing is on yet.')
+    expect(connectedLine('Desk', countModes(['off']))).toBe("Your Inhouse agent can't read anything in Desk yet. 1 tool is off until an admin turns it on from the tool's page.")
   })
 })
 

@@ -22,7 +22,7 @@ import { settledAnswer } from '../../shared/rpc-answer'
 import { isConnectionAccount } from '../signin/core'
 
 export {
-  checkConnection, confirmConnectionTools, detectConnection, getConnection, listConnections, listConnectionTools, listWriteTools, prepareConnection,
+  applyConnectionDefaults, checkConnection, confirmConnectionTools, detectConnection, getConnection, listConnections, listConnectionTools, listWriteTools, prepareConnection,
   reencryptConnections, removeConnection, setConnectionCredential, setTrusted, startConnectionSignIn, teardownConnections, updateConnection,
 } from '../connections/gateway'
 

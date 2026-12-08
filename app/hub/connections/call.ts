@@ -27,6 +27,7 @@ import { sdkCallTool, sdkListTools, type Era, type EraCache, type McpCallOk, typ
 import { destinationRefusal, type CredentialClass, type ResolvePublic } from './destinations'
 import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
+import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 import type { ConnectionRecord } from './record'
 import type { ConnectionHooks } from './hooks'
 import type { BuiltConnector, ConnectorTool } from './connector-gate'
@@ -242,6 +243,8 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   const atStart = destinationRefusal(destinations, 'mcp', endpoint, cls)
   if (atStart) return refused('invalid_args', 'no', `destination_${atStart}`)
 
+  // A read of a server no reviewed manifest knows is sent once: it is a read only on the server's own word.
+  const once = req.kind === 'read' && manifestFor(r0.binding.destinations!.mcp, await loadManifests()) === null
   const base = await host.upstream()
   const movedAfterUpstream = recheck()
   if (movedAfterUpstream) return refused(movedAfterUpstream)
@@ -311,7 +314,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     const definition = { name: tool.name, inputSchema: tool.inputSchema as Tool['inputSchema'] }
     const send = async (): Promise<CallResult> => {
       const budget = req.kind === 'read' ? req.budget : undefined
-      const out: McpCallOk | McpFail = await sdkCallTool(sdk, target, { tool: definition, args: req.args, mode: req.kind, session: null, ...(budget ? { budget } : {}) })
+      const out: McpCallOk | McpFail = await sdkCallTool(sdk, target, { tool: definition, args: req.args, mode: req.kind, session: null, ...(once ? { once } : {}), ...(budget ? { budget } : {}) })
       const s = settle(out)
       if (s) return budget && !s.ok ? { ...s, bytes: out.bytes } : s
       if (out.kind !== 'ok') return refused('internal', sentNow())

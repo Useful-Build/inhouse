@@ -84,6 +84,7 @@ describe('a run scope is refused on every new method', () => {
     checkConnection: ref,
     listConnectionTools: ref,
     confirmConnectionTools: { ...ref, generation: 1, ifRev: 1, tools: [{ name: 'search', defHash: 'a'.repeat(64), mode: 'read' }] },
+    applyConnectionDefaults: { ...ref, generation: 1, ifRev: 1, tools: [{ name: 'search', defHash: 'a'.repeat(64) }] },
     removeConnection: ref,
     listConnections: undefined,
     listWriteTools: undefined,

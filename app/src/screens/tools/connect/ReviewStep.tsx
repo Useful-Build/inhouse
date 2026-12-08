@@ -1,7 +1,8 @@
-// Step 3: review the tools. Reads and writes in two lists, grouped by the server's own hint to start; the
-// team decides in the boxes. A checked tool is a read; any other is a write and always asks an admin. Each row opens to
-// the exact text the agent reads: the stored description, word for word, and what the tool can be given. The text is the
-// server's, so it shows as plain text, never as markup or a link.
+// Step 3: review the tools. On connect (`DefaultsReview`) the lists are what the hub will set, in its own words
+// (route 168's `start`): reads On, sends Ask each time, the rest Off, and Confirm applies exactly that. After connect
+// (`ReviewStep`, a changed or new tool) reads and writes are in two lists, grouped by the hub's class to start; the team
+// decides in the boxes. Each row opens to the exact text the agent reads: the stored description, word for word, and
+// what the tool can be given. The text is the server's, so it shows as plain text, never as markup or a link.
 import { useId, useState } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
@@ -9,17 +10,21 @@ import { display } from '../../../state/display'
 import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { Button, Icon } from '../../../ui'
 import type { ConnectionTool } from '../../../agent/types'
-import { groupTools, summaryOf, tally } from './flow'
+import { groupTools, startGroups, summaryOf, tally } from './flow'
 
-function ToolRow({ tool, checked, onCheck, open, onOpen }: { tool: ConnectionTool; checked: boolean; onCheck: (on: boolean) => void; open: boolean; onOpen: () => void }) {
+/** A row's box: checked is a read. `locked`: a tool a reviewed manifest doesn't class a read can't be one (the hub refuses it). */
+type Box = { checked: boolean; onCheck: (on: boolean) => void; locked: boolean }
+
+function ToolRow({ tool, box, open, onOpen }: { tool: ConnectionTool; box: Box | null; open: boolean; onOpen: () => void }) {
   const id = useId()
   const hasArgs = Object.keys(tool.inputSchema).length > 0
   return (
     <li data-tool={tool.name} className={cn('flex items-start gap-3.5 px-4.5 py-2.5', open && 'bg-muted')}>
-      <Checkbox id={`${id}-box`} className="mt-1" checked={checked} onCheckedChange={v => onCheck(v === true)} aria-label={`${tool.name}: only reads`} />
+      {box !== null && <Checkbox id={`${id}-box`} className="mt-1" checked={box.checked} disabled={box.locked} onCheckedChange={v => box.onCheck(v === true)} aria-label={`${tool.name}: only reads`} />}
       <div className="min-w-0 flex-1">
         <div className="font-mono text-sm leading-snug font-strong wrap-anywhere">{tool.name}</div>
         {!open && <p className="mt-0.5 text-sm text-pretty whitespace-pre-line text-muted-foreground">{summaryOf(tool)}</p>}
+        {tool.class === 'destructive' && <p data-destructive className="mt-0.5 text-sm text-warning-text">This tool can delete things.</p>}
         {tool.hidden === 'changed' && <p className="mt-0.5 text-sm text-warning-text">This tool changed since you last confirmed it. Read it again.</p>}
         {open && (
           <div id={`${id}-text`} className="mt-2.5">
@@ -41,8 +46,8 @@ function ToolRow({ tool, checked, onCheck, open, onOpen }: { tool: ConnectionToo
   )
 }
 
-function Group({ title, hint, tools, marks, onMark, openName, onOpen }: {
-  title: string; hint: string; tools: ConnectionTool[]; marks: Record<string, boolean>; onMark: (name: string, on: boolean) => void; openName: string | null; onOpen: (name: string) => void
+function Group({ title, hint, tools, boxOf, openName, onOpen }: {
+  title: string; hint: string; tools: ConnectionTool[]; boxOf: (t: ConnectionTool) => Box | null; openName: string | null; onOpen: (name: string) => void
 }) {
   const id = useId()
   return (
@@ -52,14 +57,64 @@ function Group({ title, hint, tools, marks, onMark, openName, onOpen }: {
         <span className="ml-auto text-muted-foreground">{hint}</span>
       </div>
       <ul className="m-0 list-none p-0 pb-1.5">
-        {tools.map(t => <ToolRow key={t.name} tool={t} checked={marks[t.name] === true} onCheck={on => onMark(t.name, on)} open={openName === t.name} onOpen={() => onOpen(t.name)} />)}
+        {tools.map(t => <ToolRow key={t.name} tool={t} box={boxOf(t)} open={openName === t.name} onOpen={() => onOpen(t.name)} />)}
       </ul>
     </section>
   )
 }
 
-export function ReviewStep({ name, tools, start, marks, onMark, takenAtMs, busy, onConfirm }: {
+/** The footer: the tally, when the list was taken, and Confirm. */
+function Footer({ tally: line, takenAtMs, busy, disabled, onConfirm }: { tally: string; takenAtMs: number | null; busy: boolean; disabled: boolean; onConfirm: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-divider px-4.5 py-3.5">
+      <span aria-live="polite" className="min-w-0 flex-1 basis-40 text-sm text-muted-foreground">
+        {line}
+        {takenAtMs !== null && ` · Taken ${fmtDayWord(takenAtMs, Date.now(), display())} at ${fmtTime(takenAtMs, display())}`}
+      </span>
+      <Button size="lg" className="w-full sm:w-auto" disabled={busy || disabled} onClick={onConfirm}>Confirm and connect</Button>
+    </div>
+  )
+}
+
+const leftOut = (left: number) => left > 0 && (
+  <p className="m-0 border-t border-divider px-4.5 py-3 text-sm text-pretty text-muted-foreground">{left === 1 ? '1 more tool is left out because it' : `${left} more tools are left out because they`} didn't pass our checks.</p>
+)
+
+/** On connect: what the hub will set each tool to, with no boxes. Confirm applies exactly that (route 169's `defaults`). */
+export function DefaultsReview({ name, tools, manifest, takenAtMs, busy, onConfirm }: {
   name: string; tools: ConnectionTool[]
+  /** The classes are a reviewed manifest's; false: each tool describes itself. */
+  manifest: boolean
+  takenAtMs: number | null; busy: boolean; onConfirm: () => void
+}) {
+  const [openName, setOpenName] = useState<string | null>(null)
+  const { on, ask, off, left, capped } = startGroups(tools)
+  const total = on.length + ask.length + off.length
+  const toggle = (n: string) => setOpenName(o => (o === n ? null : n))
+  const noBox = () => null
+  return (
+    <div className="mt-2">
+      <div className="overflow-hidden rounded-xl border border-border">
+        <div className="px-4.5 pt-4 pb-3.5">
+          <h3 className="text-md font-semibold">{total === 1 ? `Review the 1 tool ${name} offers` : `Review the ${total} tools ${name} offers`}</h3>
+          <p className="mt-0.5 text-sm text-pretty text-muted-foreground">
+            {manifest ? 'Reads are on and sends ask each time.' : 'This tool describes itself. Reads are on.'} Everything else is off until an admin turns it on from the tool's page.
+          </p>
+          {capped > 0 && <p data-capped className="mt-1.5 text-sm text-pretty text-muted-foreground">{`Only the first 100 reads are on. The other ${capped} ${capped === 1 ? 'starts' : 'start'} off.`}</p>}
+        </div>
+        {on.length > 0 && <Group title="On" hint="Reads" tools={on} boxOf={noBox} openName={openName} onOpen={toggle} />}
+        {ask.length > 0 && <Group title="Ask each time" hint="An admin approves each use" tools={ask} boxOf={noBox} openName={openName} onOpen={toggle} />}
+        {off.length > 0 && <Group title="Off" hint="Not used until an admin turns it on" tools={off} boxOf={noBox} openName={openName} onOpen={toggle} />}
+        {leftOut(left)}
+        <Footer tally={`${on.length} on, ${ask.length} ask each time, ${off.length} off`} takenAtMs={takenAtMs} busy={busy} disabled={total === 0} onConfirm={onConfirm} />
+      </div>
+    </div>
+  )
+}
+
+/** After connect (a changed or new tool): the boxes decide which are reads. */
+export function ReviewStep({ name, tools, manifest, start, marks, onMark, takenAtMs, busy, onConfirm }: {
+  name: string; tools: ConnectionTool[]; manifest: boolean
   /** What each tool started as (the server's own hint): the two lists keep this grouping, so a row doesn't jump when its box is checked. */
   start: Record<string, boolean>; marks: Record<string, boolean>; onMark: (name: string, on: boolean) => void
   /** When the snapshot was taken (ms), or null. */
@@ -70,6 +125,7 @@ export function ReviewStep({ name, tools, start, marks, onMark, takenAtMs, busy,
   const count = tally(tools, marks)
   const total = reads.length + writes.length
   const toggle = (n: string) => setOpenName(o => (o === n ? null : n))
+  const boxOf = (t: ConnectionTool): Box => ({ checked: marks[t.name] === true, onCheck: on => onMark(t.name, on), locked: manifest && t.class !== 'read' })
   return (
     <div className="mt-2">
       <div className="overflow-hidden rounded-xl border border-border">
@@ -77,16 +133,10 @@ export function ReviewStep({ name, tools, start, marks, onMark, takenAtMs, busy,
           <h3 className="text-md font-semibold">{total === 1 ? `Review the 1 tool ${name} offers` : `Review the ${total} tools ${name} offers`}</h3>
           <p className="mt-0.5 text-sm text-pretty text-muted-foreground">Check the ones that only read. The rest are writes, and a write always asks an admin first.</p>
         </div>
-        {reads.length > 0 && <Group title="Reads" hint="Uncheck any that can change something" tools={reads} marks={marks} onMark={onMark} openName={openName} onOpen={toggle} />}
-        {writes.length > 0 && <Group title="Writes" hint="Always ask an admin" tools={writes} marks={marks} onMark={onMark} openName={openName} onOpen={toggle} />}
-        {left > 0 && <p className="m-0 border-t border-divider px-4.5 py-3 text-sm text-pretty text-muted-foreground">{left === 1 ? '1 more tool is left out because it' : `${left} more tools are left out because they`} didn't pass our checks.</p>}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-divider px-4.5 py-3.5">
-          <span aria-live="polite" className="min-w-0 flex-1 basis-40 text-sm text-muted-foreground">
-            {`${count.reads} ${count.reads === 1 ? 'read' : 'reads'}, ${count.writes} ${count.writes === 1 ? 'write' : 'writes'}`}
-            {takenAtMs !== null && ` · Taken ${fmtDayWord(takenAtMs, Date.now(), display())} at ${fmtTime(takenAtMs, display())}`}
-          </span>
-          <Button size="lg" className="w-full sm:w-auto" disabled={busy || total === 0} onClick={onConfirm}>Confirm and connect</Button>
-        </div>
+        {reads.length > 0 && <Group title="Reads" hint="Uncheck any that can change something" tools={reads} boxOf={boxOf} openName={openName} onOpen={toggle} />}
+        {writes.length > 0 && <Group title="Writes" hint="Always ask an admin" tools={writes} boxOf={boxOf} openName={openName} onOpen={toggle} />}
+        {leftOut(left)}
+        <Footer tally={`${count.reads} ${count.reads === 1 ? 'read' : 'reads'}, ${count.writes} ${count.writes === 1 ? 'write' : 'writes'}`} takenAtMs={takenAtMs} busy={busy} disabled={total === 0} onConfirm={onConfirm} />
       </div>
     </div>
   )

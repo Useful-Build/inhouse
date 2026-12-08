@@ -8,14 +8,14 @@
 // - The methods later packages own delegate to `hooks.ts`'s `methodHooks`, which answer `not_built` until filled.
 // - Every object answer is read through `settledAnswer` (copied as plain data and released).
 import type {
-  CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
-  ConnectionView, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, WriteToolInfo,
+  ApplyDefaultsRequest, CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
+  ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, WriteToolInfo,
 } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import {
-  CallerScopeSchema, ConfirmToolsRequestSchema, ConnectionRefRequestSchema, DetectRequestSchema, PrepareConnectionRequestSchema, SetCredentialRequestSchema,
+  ApplyDefaultsRequestSchema, CallerScopeSchema, ConfirmToolsRequestSchema, ConnectionRefRequestSchema, DetectRequestSchema, PrepareConnectionRequestSchema, SetCredentialRequestSchema,
   SetTrustedRequestSchema, UpdateConnectionRequestSchema,
 } from '../index/schemas'
 import type { Registry } from '../registry/registry'
@@ -283,6 +283,11 @@ export async function listConnectionTools(deps: ConnectionGatewayDeps, scope: Ca
 export async function confirmConnectionTools(deps: ConnectionGatewayDeps, scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>> {
   const r = refusal(scope, ConfirmToolsRequestSchema, req)
   return r.ok ? deps.hooks.confirmConnectionTools({ deps }, r.req) : r.error
+}
+
+export async function applyConnectionDefaults(deps: ConnectionGatewayDeps, scope: CallerScope, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>> {
+  const r = refusal(scope, ApplyDefaultsRequestSchema, req)
+  return r.ok ? deps.hooks.applyConnectionDefaults({ deps }, r.req) : r.error
 }
 
 /** Every confirmed `write` tool of every live, unpaused connection (`methodHooks.listWriteTools`). */

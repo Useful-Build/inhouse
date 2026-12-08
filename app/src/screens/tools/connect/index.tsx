@@ -14,11 +14,12 @@ import { AppBody, ConnectorBody, Details, KeyBody, OpenBody, SignInBody } from '
 import { Ladder, Step } from './Ladder'
 import type { StepState } from './Ladder'
 import { NoticeCard } from './NoticeCard'
-import { ReviewStep } from './ReviewStep'
+import { DefaultsReview, ReviewStep } from './ReviewStep'
 import {
-  DEFAULT_KEY_PLACE, STEP_IDS, confirmTools, detailsOk, foundOf, hostOf, idOfSlug, nameOfHost, parseAddress, settingsFor, shortAddress, signInHost, slugOfName, startMarks, stepOfState, tally,
+  DEFAULT_KEY_PLACE, STEP_IDS, confirmTools, countModes, countsLine, defaultTools, detailsOk, firstConnect, foundOf, hostOf, idOfSlug, nameOfHost, parseAddress, settingsFor, shortAddress, signInHost,
+  slugOfName, startMarks, stepOfState,
 } from './flow'
-import type { Found, StepId } from './flow'
+import type { Found, ModeCounts, StepId } from './flow'
 import { leaveFor } from './leave'
 import { forgetPending, rememberPending } from './pending'
 import { needsClient, noticeOf, noticeOfReason } from './words'
@@ -56,8 +57,8 @@ export function ConnectTool() {
   const [marks, setMarks] = useState<Record<string, boolean>>({})
   const [notice, setNotice] = useState<{ at: StepId | 'page'; n: Notice } | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
-  const [done, setDone] = useState<{ reads: number; writes: number; atMs: number | null } | null>(null)
-  // A live connection whose tools changed (the tool page's "Review the change"): it opens at the review again, with the changed tools in the lists.
+  const [done, setDone] = useState<(ModeCounts & { atMs: number | null }) | null>(null)
+  // A live connection whose tools changed or grew (the tool page's "Review the change"): it opens at the review again, with those tools in the lists.
   const [rereview, setRereview] = useState(false)
   // The login server takes no Inhouse app by itself: the registered-app card stays until its ID and secret are saved.
   const [needsApp, setNeedsApp] = useState(false)
@@ -91,10 +92,10 @@ export function ConnectTool() {
       if (!alive.current || mine !== seq.current) return false
       const m = startMarks(t.tools)
       setSnap(t); setStart(m); setMarks(m)
-      setRereview(c.state === 'live' && t.tools.some(x => x.hidden === 'changed'))
+      setRereview(c.state === 'live' && t.tools.some(x => x.hidden === 'changed' || (x.hidden === null && x.mode === 'new')))
       if (c.state === 'live') {
         const confirmed = t.tools.filter(x => x.hidden === null)
-        setDone({ reads: confirmed.filter(x => x.mode === 'read').length, writes: confirmed.filter(x => x.mode === 'ask').length, atMs: null })
+        setDone({ ...countModes(confirmed.map(x => x.mode)), atMs: null })
       }
       return true
     } catch (e) {
@@ -260,10 +261,14 @@ export function ConnectTool() {
 
   async function confirm(): Promise<void> {
     if (conn === null || snap === null) return
-    const counts = tally(snap.tools, marks)
+    // On connect the hub's defaults, exactly as the page showed them; after connect the boxes.
+    const fresh = firstConnect(snap.tools)
+    const sent = fresh ? null : confirmTools(snap.tools, marks)
+    const counts = countModes(sent === null ? snap.tools.flatMap(t => (t.start === null ? [] : [t.start])) : sent.map(t => t.mode))
     setBusy('confirm'); setNotice(null)
     try {
-      await agent.connections.confirmTools(conn.id, { generation: snap.generation, ifRev: snap.rev, tools: confirmTools(snap.tools, marks) })
+      const at = { generation: snap.generation, ifRev: snap.rev }
+      await agent.connections.confirmTools(conn.id, sent === null ? { ...at, defaults: defaultTools(snap.tools) } : { ...at, tools: sent })
       const now = await agent.connections.read(conn.id)
       if (!alive.current) return
       connRef.current = now
@@ -360,10 +365,12 @@ export function ConnectTool() {
           {here('signin')}
         </Step>
 
-        <Step id="review" n={3} state={stateOf('review')} title="Review the tools" summary={done !== null ? `${done.reads} ${done.reads === 1 ? 'read' : 'reads'}, ${done.writes} ${done.writes === 1 ? 'write' : 'writes'} confirmed.` : undefined}>
+        <Step id="review" n={3} state={stateOf('review')} title="Review the tools" summary={done !== null ? countsLine(done) : undefined}>
           {snap !== null && snap.tools.length > 0
-            ? <ReviewStep name={shownName ?? name} tools={snap.tools} start={start} marks={marks} onMark={(n, on) => setMarks(m => ({ ...m, [n]: on }))}
-                takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
+            ? firstConnect(snap.tools)
+              ? <DefaultsReview name={shownName ?? name} tools={snap.tools} manifest={snap.manifest} takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
+              : <ReviewStep name={shownName ?? name} tools={snap.tools} manifest={snap.manifest} start={start} marks={marks} onMark={(n, on) => setMarks(m => ({ ...m, [n]: on }))}
+                  takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
             : busy === 'tools' || (snap === null && notice === null) ? <p role="status" className="mt-1 text-sm text-muted-foreground">Reading its tools.</p>
             : snap !== null ? <p className="mt-1 text-sm text-pretty text-muted-foreground">{shownName ?? 'The tool'} offers no tools we can list.</p> : null}
           {notice?.at === 'review' && snap === null && conn !== null && <Button className="mt-3" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn, 'review') }}>Read the tools again</Button>}
@@ -381,7 +388,7 @@ export function ConnectTool() {
             </>
           )}
           {done !== null && shownName !== null
-            ? <ConnectedStep name={shownName} reads={done.reads} writes={done.writes} atMs={done.atMs} by={me.name || null} onOpen={() => { if (conn !== null) openTool(conn.id) }} onBack={() => go('apps')} onAnother={() => { resetFlow(); setAddress(''); go('connect', { connectKey: '' }) }} />
+            ? <ConnectedStep name={shownName} counts={done} atMs={done.atMs} by={me.name || null} onOpen={() => { if (conn !== null) openTool(conn.id) }} onBack={() => go('apps')} onAnother={() => { resetFlow(); setAddress(''); go('connect', { connectKey: '' }) }} />
             : notice?.at === 'connected' ? null : <p role="status" className="mt-1 text-sm text-muted-foreground">Reading what was confirmed.</p>}
         </Step>
       </Ladder>
