@@ -82,4 +82,15 @@ describe('Copy details', () => {
     expect(text).toBe(["We couldn't check that address", CONNECT_REASON_TEXT.firewall_page, 'Reason: firewall_page', 'Host: mcp.kestreldesk.com', 'When: today at 10:41 AM'].join('\n'))
     expect(detailsText(noticeOf(null, 'detect'), null, 'now')).toBe(["We couldn't check that address", 'Something went wrong. Try again.', 'When: now'].join('\n'))
   })
+
+  test("carries what the login server said on a refused sign-in, there alone: never in the notice's title, sentence or advice", () => {
+    const n = returnNoticeOf('connect_refused', null, 'Xero', { error: 'invalid_request', description: 'The redirect_uri is not registered for this client.' })
+    expect([n.title, n.text, n.advice].join(' ')).not.toMatch(/invalid_request|redirect_uri/)
+    expect(detailsText(n, 'login.xero.com', 'now')).toBe([
+      "Xero didn't connect", "Xero didn't finish the sign-in. It may have been cancelled on Xero's page.",
+      'Xero said: invalid_request (The redirect_uri is not registered for this client.)', 'Host: login.xero.com', 'When: now',
+    ].join('\n'))
+    expect(returnNoticeOf('connect_refused', 'list_unreadable', 'Stripe', { error: 'access_denied', description: null }).said).toBe('Stripe said: access_denied')
+    expect(returnNoticeOf('connect_refused', null, 'Stripe').said).toBeUndefined()
+  })
 })

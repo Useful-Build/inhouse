@@ -3,6 +3,7 @@
 // Plain words, no dashes, no exclamation marks.
 import { REASON_NO_CLIENT, connectReasonText, isConnectReasonCode } from '../../../../shared/connect-reasons'
 import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
+import type { VendorError } from '../../../../shared/vendor-error'
 import { CONNECT_REFUSAL, NOT_FOUND } from '../../../../shared/contract/error-codes'
 import { AgentError } from '../../../agent/types'
 
@@ -10,7 +11,11 @@ import { AgentError } from '../../../agent/types'
 export type Where = 'detect' | 'prepare' | 'signin' | 'credential' | 'confirm' | 'load' | 'tools' | 'connector'
 
 /** A refusal as the screen shows it: the title, one sentence, what to do, and the short reason name for the team (the fixed code only). */
-export interface Notice { title: string; text: string; advice: string | null; reason: ConnectReasonCode | null }
+export interface Notice {
+  title: string; text: string; advice: string | null; reason: ConnectReasonCode | null
+  /** The login server's own bounded error ("<name> said: <code> (<description>)"), for Copy details only, never on the page. */
+  said?: string
+}
 
 const CHECK_ADDRESS = "Check the address against the tool's docs, or ask its team for their MCP details."
 const LATER = 'Try again in a moment.'
@@ -19,12 +24,13 @@ const ADVICE: Partial<Record<ConnectReasonCode, string | null>> = {
   address_not_https: CHECK_ADDRESS, address_not_public: CHECK_ADDRESS, address_unresolved: CHECK_ADDRESS, firewall_page: CHECK_ADDRESS, redirected: CHECK_ADDRESS,
   not_mcp: CHECK_ADDRESS, metadata_address_refused: CHECK_ADDRESS, metadata_unreadable: CHECK_ADDRESS, metadata_mismatch: CHECK_ADDRESS, list_unreadable: CHECK_ADDRESS,
   version_unsupported: CHECK_ADDRESS, server_refused: CHECK_ADDRESS, destination_refused: CHECK_ADDRESS,
+  address_secret_query: 'Take that part out of the address, and add the key in the next step instead.',
   timed_out: LATER, unreachable: LATER, answer_too_large: LATER, rate_limited: LATER,
   credential_rejected: 'Check you copied all of it, then try again.',
   no_client: "Register an app on the tool's login server, then paste its ID and secret here.",
   client_not_accepted: "Ask the tool's team to allow Inhouse, or check its docs for another way to connect.",
   signin_refused: 'Try signing in again.',
-  signin_changed: 'Start again from the address.',
+  signin_changed: 'Review the new sign-in details, then sign in again.',
   issuer_mismatch: 'Start again from the address.',
   settings_invalid: null,
 }
@@ -68,16 +74,24 @@ export function noticeOfReason(reason: string | null, at: Where): Notice {
   return { title: TITLE[at], text: "We couldn't reach the tool.", advice: LATER, reason: null }
 }
 
-/** The lines "Copy details" puts on the clipboard: the title, the sentence, the short reason name, the host and the time. Never an address's path, a key or a login. */
+/**
+ * The lines "Copy details" puts on the clipboard: the title, the sentence, the short reason name, what the login server
+ * said (bounded, when it said something), the host and the time. Never an address's path, a key or a login.
+ */
 export function detailsText(n: Notice, host: string | null, when: string): string {
-  return [n.title, n.text, ...(n.reason ? [`Reason: ${n.reason}`] : []), ...(host ? [`Host: ${host}`] : []), `When: ${when}`].join('\n')
+  return [n.title, n.text, ...(n.reason ? [`Reason: ${n.reason}`] : []), ...(n.said ? [n.said] : []), ...(host ? [`Host: ${host}`] : []), `When: ${when}`].join('\n')
+}
+
+/** The address no longer asks for a sign-in (or answers at another address): new details can't be confirmed in place. */
+export const NO_SIGNIN_NOW: Notice = {
+  title: "We couldn't start the sign-in", text: 'That address no longer asks for a sign-in the same way.', advice: 'Remove the tool, then connect it again from its address.', reason: null,
 }
 
 /** The login server takes no Inhouse app by itself: the screen asks for a registered app's ID and secret instead. */
 export const needsClient = (error: unknown): boolean => error instanceof AgentError && error.reason === REASON_NO_CLIENT
 
 const SIGN_IN_AGAIN = 'Try signing in again.'
-/** What a code the sign-in's return carries says when it has no listed reason. The tool's own words never show. */
+/** What a code the sign-in's return carries says when it has no listed reason. The tool's own words never show on the page. */
 const RETURN_TEXT: Record<string, (name: string) => { text: string, advice: string }> = {
   connect_refused: name => ({ text: `${name} didn't finish the sign-in. It may have been cancelled on ${name}'s page.`, advice: SIGN_IN_AGAIN }),
   scope_mismatch: name => ({ text: `${name} gave Inhouse different permissions than the ones it needs.`, advice: `Sign in again and allow what ${name} asks for.` }),
@@ -90,9 +104,10 @@ const RETURN_TEXT: Record<string, (name: string) => { text: string, advice: stri
  * The notice for a sign-in that came back refused (App.tsx carries its codes to the connect page): the tool's name, why
  * from the fixed lists (a listed reason first), and what to do next. A code or reason off the lists reads as a plain failure.
  */
-export function returnNoticeOf(code: string, reason: string | null, name: string): Notice {
+export function returnNoticeOf(code: string, reason: string | null, name: string, vendor: VendorError | null = null): Notice {
   const title = `${name} didn't connect`
-  if (reason !== null && isConnectReasonCode(reason)) return { title, text: connectReasonText(reason) ?? '', advice: ADVICE[reason] ?? SIGN_IN_AGAIN, reason }
-  const said = Object.hasOwn(RETURN_TEXT, code) ? RETURN_TEXT[code]!(name) : { text: 'Something went wrong while signing in.', advice: SIGN_IN_AGAIN }
-  return { title, ...said, reason: null }
+  const said = vendor === null ? {} : { said: `${name} said: ${vendor.error}${vendor.description !== null ? ` (${vendor.description})` : ''}` }
+  if (reason !== null && isConnectReasonCode(reason)) return { title, text: connectReasonText(reason) ?? '', advice: ADVICE[reason] ?? SIGN_IN_AGAIN, reason, ...said }
+  const line = Object.hasOwn(RETURN_TEXT, code) ? RETURN_TEXT[code]!(name) : { text: 'Something went wrong while signing in.', advice: SIGN_IN_AGAIN }
+  return { title, ...line, reason: null, ...said }
 }
