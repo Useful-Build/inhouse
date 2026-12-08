@@ -77,6 +77,8 @@ export type ProfileSpec = {
   host?: string
   /** Advertised `code_challenge_methods_supported`; defaults to S256 only. The authorize endpoint takes S256 whatever it says. */
   pkce?: string[]
+  /** Lists `offline_access` in the login server's `scopes_supported` (as OpenID providers do). */
+  offlineAccess?: boolean
 }
 
 const base: ProfileSpec = {
@@ -146,7 +148,9 @@ export const PROFILES = {
   /** Plain listed before S256 (Canva): S256 is the one sent. */
   'pkce-both': { ...base, pkce: ['plain', 'S256'] },
   /** A fixture manifest pins its scopes (hub/connectors/mcp/manifests/fixtures.ts), as Slack's review does. */
-  'scopes-pinned': base,
+  'scopes-pinned': { ...base, offlineAccess: true },
+  /** Lists `offline_access` in its metadata, beside the resource's scopes. */
+  offline: { ...base, offlineAccess: true },
   /** The ID page and no registration (the client source a server like Xero's leaves): the page is the client. */
   'cimd-only': { ...base, registration: 'none' },
   /** Registration offered and refused, and the ID page taken: the page is the client. */
@@ -339,7 +343,7 @@ export class FixtureLoginServer {
       grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: p.pkce ?? ['S256'],
       token_endpoint_auth_methods_supported: p.authMethods,
-      scopes_supported: [...SCOPES],
+      scopes_supported: p.offlineAccess === true ? [...SCOPES, 'offline_access'] : [...SCOPES],
     }
     if (p.registration !== 'none') doc.registration_endpoint = `${ep}/register`
     if (p.cimd) doc.client_id_metadata_document_supported = true
