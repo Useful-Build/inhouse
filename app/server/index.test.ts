@@ -11,9 +11,10 @@
 //     is /oauth/client.json/x there; and a path that doesn't decode is never handed on.
 // That `run_worker_first` sends these paths here at all is the configs' (scripts/check-product-config.test.mjs)
 // and the test build's (e2e/api/connect-signin.spec.ts).
-import { env } from 'cloudflare:workers'
+import { env, tracing } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import worker from './index.ts'
+import { withSpan } from './trace/span.ts'
 
 const BRAND = 'https://brand.example.com'
 const CONFIG = JSON.stringify({ teamDomain: 'https://example-team.cloudflareaccess.com', origin: BRAND, aud: 'a1'.repeat(32), serviceTokens: {} })
@@ -105,5 +106,30 @@ describe('the open paths themselves, and their neighbours', () => {
       expect(await r.text(), path).toBe(ASSET_BODY)
       expect(assets, path).toHaveBeenCalledTimes(1)
     }
+  })
+})
+
+describe('custom spans', () => {
+  it('the main module hands the runtime\'s tracing to the span helper, so every handler it exports is traced', () => {
+    const enter = vi.spyOn(tracing, 'enterSpan')
+    expect(withSpan('test.installed', {}, () => 1)).toBe(1)
+    expect(enter).toHaveBeenCalledWith('test.installed', expect.any(Function))
+  })
+})
+
+describe('the request id', () => {
+  it('every /api answer names it in X-Request-Id, a fresh one each time; nothing else carries it', async () => {
+    const ids: string[] = []
+    // Without a sign-in (401) and on a path no route has: the refusals carry it too.
+    for (const path of ['/api/me', '/api/nope', '/api/x%zz']) {
+      const r = await serve(path).res
+      const id = r.headers.get('X-Request-Id')
+      expect(id, path).toMatch(/^[0-9a-f-]{36}$/)
+      expect(r.headers.get('X-Content-Type-Options'), path).toBe('nosniff')
+      ids.push(id!)
+    }
+    expect(new Set(ids).size).toBe(ids.length)
+    expect((await serve('/oauth/client.json').res).headers.get('X-Request-Id')).toBeNull()
+    expect((await serve('/index.html').res).headers.get('X-Request-Id')).toBeNull()
   })
 })

@@ -4,7 +4,7 @@
 // credential change or a trust flip that lands during an await is missed and the request still leaves; an await
 // between the last check and the send; a credential sent to where a redirect points; a write stopped before its POST
 // reported `sent: 'unknown'`, or one stopped after it reported `sent: 'no'`.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
@@ -248,9 +248,17 @@ describe('a write: sent is no only when no tools/call left', () => {
   }
   const toolCalls = () => reached(OPEN).filter(e => e.rpc === 'tools/call').length
 
-  it('the control: one POST, the result', async () => {
+  it('the control: one POST, the result, one mcp_call line with the tool and its class only', async () => {
     const req = await liveWithWriteTool()
-    expect(await w.core(ID).connectionCall(ID, req)).toMatchObject({ ok: true, value: { kind: 'write' } })
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      expect(await w.core(ID).connectionCall(ID, req)).toMatchObject({ ok: true, value: { kind: 'write' } })
+      const lines = spy.mock.calls.map(c => JSON.parse(String(c[0])) as Record<string, unknown>).filter(l => l.event === 'mcp_call')
+      expect(lines).toEqual([{ event: 'mcp_call', accountId: ID, upstreamTool: 'notes_write', outcome: 'write', code: 'ok', ms: expect.any(Number) }])
+      expect(JSON.stringify(lines)).not.toContain('hello')
+    } finally {
+      spy.mockRestore()
+    }
     expect(toolCalls()).toBe(1)
   })
 

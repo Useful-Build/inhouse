@@ -56,7 +56,7 @@ export interface Harness {
   restart(): Harness
   /** Moves the clock and runs every due task (one alarm pass, as many as are due). */
   tick(ms: number): Promise<void>
-  submit(chatId: string, key: string, o?: Partial<SendTurnInput> & { member?: string }): ReturnType<AgentCore['submitTurn']>
+  submit(chatId: string, key: string, o?: Partial<SendTurnInput> & { member?: string; requestId?: string }): ReturnType<AgentCore['submitTurn']>
   turns(): TurnRow[]
   turn(id: string): TurnRow
   /** The run's stored chat events, in seq order, with their seqs. */
@@ -186,11 +186,12 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
           }
         },
         submit(chatId, key, o = {}) {
-          const { member = MEMBER, ...input } = o
+          const { member = MEMBER, requestId, ...input } = o
           const t: SubmitTurn = {
             chatId, by: { kind: 'person', memberId: member }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
             sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
             input: { clientTurnKey: key, text: `question ${key}`, priority: 'next', model: 'sonnet', attachments: [], ...input },
+            ...(requestId === undefined ? {} : { requestId }),
           }
           return core.submitTurn(t)
         },

@@ -18,6 +18,7 @@ import {
 } from '../../../shared/protocol/index.ts'
 import type { RunnerTurnStatus } from '../brand-agent/ports.ts'
 import { safeError } from '../../safe-error.ts'
+import { withSpan } from '../../trace/span.ts'
 
 export const RUNNER_PORT = 8080
 export const PROXY_PORT = 8081
@@ -96,6 +97,17 @@ export interface RunnerDeps<B> {
  * - `ambiguous`: no answer (a network error, the 15 s abort), an untyped 5xx (a proxy's 502 or 504, a bare 500), or any other
  *   answer the runner didn't type (a 2xx other than 202, a 3xx, a 4xx without `ErrorBody`).
  */
+/** Which kind of answer an admission got, as its span names it. */
+function admitOutcome(r: AdmitResult): string {
+  if ('accepted' in r) return 'accepted'
+  if ('refused' in r) return r.refused
+  if ('placementError' in r) return 'placement_error'
+  if ('rejected' in r) return 'rejected'
+  if ('unavailable' in r) return 'unavailable'
+  if ('ambiguous' in r) return 'ambiguous'
+  return 'protocol_none'
+}
+
 export type AdmitResult =
   | { accepted: true; gen: number; protocol: number }
   | { refused: RunRefusalCode; gen: number }
@@ -169,7 +181,16 @@ export class RunnerCore<B> {
     if (!this.#monitoring) this.#watch(this.#d.state.gen())
   }
 
-  async admit(rs: RunStart): Promise<AdmitResult> {
+  /** The run's admission in a span: the runner, the turn, and which answer it got (never the start's content). */
+  admit(rs: RunStart): Promise<AdmitResult> {
+    return withSpan('runner.admit', { 'inhouse.runner': this.#d.name, 'inhouse.turn_id': rs.runId }, async span => {
+      const r = await this.#admit(rs)
+      span.setAttribute('inhouse.outcome', admitOutcome(r))
+      return r
+    })
+  }
+
+  async #admit(rs: RunStart): Promise<AdmitResult> {
     let up: { gen: number; protocol: number | null }
     try {
       up = await this.#up()
@@ -323,7 +344,7 @@ export class RunnerCore<B> {
 
   /** The container running with a negotiated version; one start at a time. */
   #up(): Promise<{ gen: number; protocol: number | null }> {
-    return (this.#booting ??= this.#boot().finally(() => (this.#booting = undefined)))
+    return (this.#booting ??= withSpan('runner.boot', { 'inhouse.runner': this.#d.name }, () => this.#boot()).finally(() => (this.#booting = undefined)))
   }
 
   async #boot(): Promise<{ gen: number; protocol: number | null }> {

@@ -516,8 +516,10 @@ export class AgentCore extends AgentCoreIngest {
   checkRunToken(tokenHash: string, route: EgressRoute): RunGrant | { refused: TokenRefusal } {
     const grant = this.d.tokens.check(tokenHash, route, this.d.now())
     if ('refused' in grant) return grant
-    // The connections the person switched off for this message, read from the turn itself on every call.
-    return { ...grant, ...connectionsOffFrom(this.turn(grant.turnId)?.connections_off_json ?? null) }
+    // The connections the person switched off for this message and the request that sent it, read from the turn itself
+    // on every call.
+    const t = this.turn(grant.turnId)
+    return { ...grant, ...connectionsOffFrom(t?.connections_off_json ?? null), ...(t?.request_id ? { requestId: t.request_id } : {}) }
   }
 
   noteCountTokens(turnId: string): boolean {

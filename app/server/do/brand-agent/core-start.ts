@@ -15,6 +15,7 @@ import type { StartWithoutToken, StoredAttachment } from './run-start.ts'
 import { callsMicro } from './turn-calls.ts'
 import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
+import { withSpan } from '../../trace/span.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { notSavedLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
 import type { FileRefusalReason } from '../../../shared/contract/attachments.ts'
@@ -23,6 +24,9 @@ import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_B
 import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
 import { AgentCoreState } from './core-state.ts'
 import { AgentCoreStatics as AgentCore } from './core-shared.ts'
+
+/** A turn's ids as its spans carry them. */
+const turnAttrs = (t: TurnRow) => ({ 'inhouse.turn_id': t.turn_id, 'inhouse.run_id': t.run_id, 'inhouse.chat_id': t.chat_id, 'inhouse.request_id': t.request_id ?? undefined })
 
 export class AgentCoreStart extends AgentCoreState {
 
@@ -130,8 +134,8 @@ export class AgentCoreStart extends AgentCoreState {
       `INSERT INTO turns (turn_id, run_id, chat_id, owner_id, ord, client_key, payload_hash, gen, state, priority, text, quote,
         attachments_json, model, picker_id, side_model, effort, max_turns, web_fetch_json, answer_position, created_at_ms,
         output_format_json, on_end_json, resume_json, web_search, source, subagent_model, web_fetch_on, web_fetch_typed_json,
-        connections_off_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        connections_off_json, request_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       turnId, runId, t.chatId, member, ord + 1, t.input.clientTurnKey, hash, t.input.priority, t.input.text,
       t.input.quote ?? null, JSON.stringify(atts), t.model, t.pickerId, t.sideModel, t.effort, t.maxTurns,
       // A list, or the JSON text `null` for any public host (open mode, M3-F). SQL NULL is only a turn stored before P8a S.
@@ -146,6 +150,7 @@ export class AgentCoreStart extends AgentCoreState {
       t.webFetchOn === false ? 'off' : null,
       typed.length === 0 ? null : JSON.stringify(typed),
       offJson,
+      t.requestId ?? null,
     )
     if (extra?.job !== undefined) this.jobs.admitted(extra.job, turnId)
     // A person's own message in a job's chat (Q4 = B: the job carries on; one rule in jobs/ M1-I could change).
@@ -219,7 +224,10 @@ export class AgentCoreStart extends AgentCoreState {
     // The run's cost from the tally (8.3): closed calls at their price, any still open at their worst case; in cents.
     let micro = 0
     for (const r of this.sql.exec<{ turn_id: string }>('SELECT turn_id FROM turns WHERE run_id = ?', runId).toArray()) micro += callsMicro(this.sql, r.turn_id)
-    this.emit(runId, null, { type: 'run.finished', runId, turns, durationMs: Math.max(0, now - run.started_at_ms), cost: { minor: Math.round(micro / 10_000), currency: 'USD' } })
+    const durationMs = Math.max(0, now - run.started_at_ms)
+    withSpan('run.finished', { 'inhouse.run_id': runId, 'inhouse.chat_id': run.chat_id, 'inhouse.turns': turns, 'inhouse.duration_ms': durationMs, 'inhouse.cost_micro': micro }, () => {
+      this.emit(runId, null, { type: 'run.finished', runId, turns, durationMs, cost: { minor: Math.round(micro / 10_000), currency: 'USD' } })
+    })
     this.sql.exec("UPDATE runs SET state = 'ended', ended_at_ms = ? WHERE run_id = ?", now, runId)
     this.sql.exec('UPDATE chat_state SET live_run_id = NULL WHERE chat_id = ? AND live_run_id = ?', run.chat_id, runId)
     this.d.live?.changed(['chat'], run.owner_id)
@@ -234,7 +242,9 @@ export class AgentCoreStart extends AgentCoreState {
       `UPDATE turns SET state = 'starting', gen = ?, starting_deadline_ms = ?, claimed_at_ms = ?, placed = 0, pool_queued = 0,
         runner = NULL, runner_last_seq = -1, watch_json = NULL WHERE turn_id = ?`, gen, now + STARTING_DEADLINE_MS, now, t.turn_id)
     this.watchTask(t.turn_id, now + WATCH_EVERY_MS)
-    void this.start(t.turn_id, gen).catch(err => console.error({ event: 'turn_start_failed', error: safeError(err) }))
+    // The start's awaited steps in one span (files, model, prompt, reserve, mint, place), its child spans under it.
+    void withSpan('turn.start', { ...turnAttrs(t), 'inhouse.gen': gen, 'inhouse.queue_wait_ms': Math.max(0, now - t.created_at_ms) }, () => this.start(t.turn_id, gen))
+      .catch(err => console.error({ event: 'turn_start_failed', turnId: t.turn_id, requestId: t.request_id, error: safeError(err) }))
   }
 
   // ---------- start (4.4) ----------
@@ -465,7 +475,11 @@ export class AgentCoreStart extends AgentCoreState {
     }
     this.sql.exec('UPDATE turns SET placed = 1, pool_queued = 0 WHERE turn_id = ? AND gen = ?', turnId, gen)
     await this.beforeStep?.('place', turnId)
-    const answer = await this.d.ports.pool.place(rs, gen)
+    const answer = await withSpan('turn.place', turnAttrs(t), async span => {
+      const a = await this.d.ports.pool.place(rs, gen)
+      span.setAttribute('inhouse.outcome', 'admitted' in a ? 'admitted' : 'queued' in a ? 'queued' : 'ambiguous' in a ? 'ambiguous' : a.refused)
+      return a
+    })
     this.placed(turnId, gen, answer, tokenHash)
   }
 
@@ -489,7 +503,7 @@ export class AgentCoreStart extends AgentCoreState {
         // admitted there (a 404 the runner takes as done), so stop it again now that it is (round 2 low). The token
         // stays: the grace still flushes through `store` and `events`.
         if (named !== null && t.fenced === 1) {
-          void this.d.ports.pool.stop(named, turnId).catch(err => console.error({ event: 'turn_fenced_stop_failed', error: safeError(err) }))
+          void this.d.ports.pool.stop(named, turnId).catch(err => console.error({ event: 'turn_fenced_stop_failed', turnId, requestId: t.request_id, error: safeError(err) }))
         }
         return
       }
@@ -498,7 +512,7 @@ export class AgentCoreStart extends AgentCoreState {
       this.d.tokens.revokeToken(tokenHash, 'fenced')
       const newerThere = t.runner === named && (t.state === 'starting' || t.state === 'live' || t.state === 'ending')
       if (named !== null && !newerThere) {
-        void this.d.ports.pool.stop(named, turnId).catch(err => console.error({ event: 'turn_undo_stop_failed', error: safeError(err) }))
+        void this.d.ports.pool.stop(named, turnId).catch(err => console.error({ event: 'turn_undo_stop_failed', turnId, requestId: t.request_id, error: safeError(err) }))
       }
       return
     }
@@ -534,13 +548,16 @@ export class AgentCoreStart extends AgentCoreState {
 
   protected goLive(t: TurnRow, runner: string | null) {
     const now = this.d.now()
-    this.sql.exec(
-      `UPDATE turns SET state = 'live', runner = COALESCE(?, runner), pool_queued = 0, last_push_ms = COALESCE(last_push_ms, ?),
-        last_progress_ms = COALESCE(last_progress_ms, ?), started_at_ms = ?, watch_json = NULL WHERE turn_id = ?`,
-      runner, now, now, now, t.turn_id)
-    this.emit(t.run_id, t.turn_id, { type: 'turn.started', turnId: t.turn_id, model: t.picker_id })
-    // The first check no later than the server's cut (a short `JOB_CUT_MS` cuts on time).
-    this.watchTask(t.turn_id, Math.min(now + WATCH_EVERY_MS, this.jobs.cutAt(this.turn(t.turn_id)!) ?? Number.POSITIVE_INFINITY))
+    // The turn went live: the runner, and the time from its claim to here (the start steps and the placement).
+    withSpan('turn.live', { ...turnAttrs(t), 'inhouse.runner': runner ?? t.runner ?? undefined, 'inhouse.start_ms': t.claimed_at_ms === null ? undefined : Math.max(0, now - t.claimed_at_ms) }, () => {
+      this.sql.exec(
+        `UPDATE turns SET state = 'live', runner = COALESCE(?, runner), pool_queued = 0, last_push_ms = COALESCE(last_push_ms, ?),
+          last_progress_ms = COALESCE(last_progress_ms, ?), started_at_ms = ?, watch_json = NULL WHERE turn_id = ?`,
+        runner, now, now, now, t.turn_id)
+      this.emit(t.run_id, t.turn_id, { type: 'turn.started', turnId: t.turn_id, model: t.picker_id })
+      // The first check no later than the server's cut (a short `JOB_CUT_MS` cuts on time).
+      this.watchTask(t.turn_id, Math.min(now + WATCH_EVERY_MS, this.jobs.cutAt(this.turn(t.turn_id)!) ?? Number.POSITIVE_INFINITY))
+    })
   }
 
   /** `budget_busy`: back to `queued`, tried again in 15 s, failed after 2 minutes of waiting (4.4 step 2). */

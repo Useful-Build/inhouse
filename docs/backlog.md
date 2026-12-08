@@ -107,6 +107,10 @@ round were checked against `main` and dropped.
   land. Add a live-caller guard in each statement, 403 on refusal (one-door slice 2 review).
 - Admin-versus-second-Admin refusal unit tests on the write and control routes 23, 25 to 31, 39 and 49 (one-door slice 1
   review).
+- **An outbox send doesn't carry its turn's request id**: the send is its own scheduler task (`server/outbox/dispatch.ts`
+  `outboxSend`), often after a person's approval, and mints `outbox-send-<uuid>` for `WriteRequest.requestId`. The
+  action's own rows and audit lines from the turn do carry it (`egress/actions.ts`). Joining the send needs the request
+  id stored on `outbox_actions` (a migration); until then join by action id (tracing phase 1).
 
 ## Files, Library and skills
 

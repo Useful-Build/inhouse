@@ -77,6 +77,15 @@ describe('the upgrade (4.10, socket expiry)', () => {
     expect(h.hub.open(JSON.stringify({ ...owner, extra: 1 }), '1')).toEqual({ refuse: 'unauthorized' })
   }))
 
+  it('keeps the upgrade\'s request id on the socket for its log lines; a malformed one is not kept', () => inAgent(async h => {
+    const kept = h.hub.open(JSON.stringify(owner), '1', 'b5c1e2a0-0000-4000-8000-000000000001')
+    expect(kept).toMatchObject({ accept: { requestId: 'b5c1e2a0-0000-4000-8000-000000000001' } })
+    for (const bad of ['', 'has space', 'x'.repeat(65), null]) {
+      const a = h.hub.open(JSON.stringify(owner), '1', bad)
+      expect('accept' in a && a.accept, String(bad)).not.toHaveProperty('requestId')
+    }
+  }))
+
   it('leases: min(expMs, now + 60 min); the smoke member 15 minutes', () => inAgent(async h => {
     const lease = (p: SocketPrincipal) => {
       const a = h.connect(p).answer

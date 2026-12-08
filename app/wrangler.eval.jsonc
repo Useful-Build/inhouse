@@ -115,8 +115,12 @@
 	// The eval deployment answers only on its own sandbox routes: no workers.dev URL and no preview URLs.
 	"workers_dev": false,
 	"preview_urls": false,
+	// Workers Logs and Traces (developers.cloudflare.com/workers/observability/traces/): every request traced and
+	// logged, kept in this account for 7 days. Custom spans: server/trace/span.ts.
 	"observability": {
-		"enabled": true
+		"enabled": true,
+		"logs": { "enabled": true, "head_sampling_rate": 1 },
+		"traces": { "enabled": true, "head_sampling_rate": 1 }
 	},
 	"upload_source_maps": true
 }

@@ -35,6 +35,7 @@ import { isSwitchRow, lapseTo } from './switch.ts'
 import { timing } from './timing.ts'
 import type { OutboxActionRow } from './types.ts'
 import { LAPSE_TEXT, needsCheckText, SWITCH_WITHDRAWN_TEXT, WITHDRAWN_TEXT } from './words.ts'
+import { setAttrs, withSpan } from '../trace/span.ts'
 
 /** Room left after the hub's limit for the result's own D1 write, so a send near the edge still lands before the sweep's stale mark. */
 export const PERMIT_RESULT_MARGIN_MS = 5_000
@@ -130,8 +131,16 @@ async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>,
   return applied
 }
 
-/** One send of one approved action (steps 1 to 6 above). */
-export async function sendAction(actionId: string, d: DispatchDeps): Promise<SendOutcome> {
+/** One send of one approved action (steps 1 to 6 above), in a span with what came of it. */
+export function sendAction(actionId: string, d: DispatchDeps): Promise<SendOutcome> {
+  return withSpan('outbox.send', { 'inhouse.action_id': actionId, 'inhouse.request_id': d.requestId }, async span => {
+    const outcome = await sendOne(actionId, d)
+    setAttrs(span, { 'inhouse.outcome': outcome.kind, 'inhouse.code': outcome.kind === 'failed' ? outcome.code : undefined, 'inhouse.why': outcome.kind === 'needs_check' ? outcome.why : undefined })
+    return outcome
+  })
+}
+
+async function sendOne(actionId: string, d: DispatchDeps): Promise<SendOutcome> {
   const { db, nowMs } = d
   if (d.gate.paused) {
     // Stage 1 M3-B (N22): a batch already sending stops at once (its pending items move to a new card); nothing else

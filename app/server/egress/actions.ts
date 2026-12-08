@@ -55,6 +55,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { readCapped } from './http.ts'
 import { instructionShaOf } from '../permissions/grants.ts'
 import { safeError } from '../safe-error.ts'
+import { setAttrs, withSpan } from '../trace/span.ts'
 import { isSwitchRow } from '../outbox/switch.ts'
 import { timing } from '../outbox/timing.ts'
 import { OUTSIDE_RESULT_NOTE } from './hub.ts'
@@ -412,7 +413,17 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
       if (typeof name !== 'string' || !isObject(args)) {
         return rpcError(id, INVALID_PARAMS, 'tools/call needs params.name (a string) and params.arguments (an object, if given)')
       }
-      const answer = await callAction(grant, name, args, d)
+      // The write in a span: the turn, the compiled operation (a connected tool's write is `mcp.tool.call`; never the
+      // model's own text), and what came of it (the refusal code or the action's state, and its id).
+      const answer = await withSpan('egress.action', {
+        'inhouse.turn_id': grant.turnId, 'inhouse.request_id': grant.requestId, 'inhouse.operation': operationForTool(name) ?? 'mcp.tool.call',
+      }, async span => {
+        const a = await callAction(grant, name, args, d)
+        const data: Record<string, unknown> = a.structuredContent ?? {}
+        const outcome = typeof data.error === 'string' ? data.error : typeof data.status === 'string' ? data.status : undefined
+        setAttrs(span, { 'inhouse.outcome': outcome, 'inhouse.action_id': typeof data.approval_id === 'string' ? data.approval_id : undefined })
+        return a
+      })
       const res = rpcResult(id, answer)
       const source = captureSources.get(answer)
       if (source !== undefined) responseSources.set(res, source)
@@ -451,7 +462,8 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     d.log({ event: 'actions_not_admitted', turnId: grant.turnId, why: 'replay_without_action' })
     return refused('not_admitted', ACTION_WORDS.notAdmitted)
   }
-  const requestId = d.requestId()
+  // The turn's request id on the action's rows and audit lines (a fresh one for a turn no request sent).
+  const requestId = grant.requestId ?? d.requestId()
   const nowMs = d.now()
   const who = await askerFor(d.db, admitted)
   const port = openOutbox({

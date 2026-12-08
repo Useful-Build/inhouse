@@ -15,6 +15,7 @@ import type { HandlerEnv, Route } from './routes.ts'
 import type { LiveList } from '../shared/contract/keys.ts'
 import type { Principal } from './auth/principal.ts'
 import { safeError } from './safe-error.ts'
+import { withSpan } from './trace/span.ts'
 
 export interface ApiParts {
   authenticate: typeof authenticate
@@ -27,6 +28,9 @@ export interface ApiParts {
   /** The sockets' live notice (BrandAgent `listsChanged`): a write row's lists after its 2xx, the person lists to `ownerId` only. */
   changed: (env: Env, lists: readonly LiveList[], ownerId: string | null) => Promise<void>
 }
+
+/** The caller as a span names it: a person's role, or the service token's name. */
+const roleOf = (p: Principal): string => (p.kind === 'person' ? p.role : p.name)
 
 /** Whose person lists a write changed: the caller's own, when it has a member row. */
 const ownerOf = (p: Principal): string | null => ('memberId' in p ? p.memberId : null)
@@ -74,8 +78,15 @@ export async function api(parts: ApiParts, request: Request, env: Env, ctx: Exec
   const handlerStores = row.class === 'report' ? undefined : closedAfterRefusal(stores, () => gate.refusal !== null)
   let response: Response
   try {
-    response = await found.route.handler({
-      request, env: handlerEnv(env), ctx, principal, params: found.params, requestId, nowMs, stores: handlerStores, access: { requireObject: gate.requireObject },
+    // The handler's span: its route (the pattern, never the path's ids), who asked by role, and its status.
+    response = await withSpan('api.request', {
+      'inhouse.request_id': requestId, 'inhouse.route': `${found.route.method} ${found.route.pattern}`, 'inhouse.role': roleOf(principal),
+    }, async span => {
+      const res = await found.route.handler({
+        request, env: handlerEnv(env), ctx, principal, params: found.params, requestId, nowMs, stores: handlerStores, access: { requireObject: gate.requireObject },
+      })
+      span.setAttribute('http.response.status_code', res.status)
+      return res
     })
   } catch (err) {
     // A refusal answers 403 whatever the handler threw after it (a closed store's StoresClosed included).

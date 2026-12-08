@@ -79,6 +79,8 @@ export interface TurnRow {
   web_fetch_typed_json: string | null
   // The connections switched off for the message (JSON list, sorted), null for none.
   connections_off_json: string | null
+  // The `/api` request that sent the turn, null when none did (schema.ts).
+  request_id: string | null
   created_at_ms: number; claimed_at_ms: number | null; started_at_ms: number | null; ended_at_ms: number | null
 }
 

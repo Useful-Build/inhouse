@@ -32,6 +32,7 @@ import type { Exists } from './sql.ts'
 import { insertAction } from './insert.ts'
 import { switchCapRoom } from './switch.ts'
 import { timing } from './timing.ts'
+import { withSpan } from '../trace/span.ts'
 import type {
   OutboxActionRow, OutboxActor, OutboxChange, OutboxPort, OutboxRefusal, OutboxRefuseReason, OutboxRequestCtx, OutboxRequestResult,
 } from './types.ts'
@@ -149,7 +150,16 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
    * run is the exact card the tool's write always is without its switch. A script's proposal (`script`) never runs on
    * the switch either (decision 0033, kept guard 9: connected writes never run from `code_run`); a grant's run stands.
    */
-  async function decide(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only', script: boolean): Promise<Verdict> {
+  function decide(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only', script: boolean): Promise<Verdict> {
+    // The decision in a span: where the ask came from, how it was asked, and the verdict (never the write's content).
+    return withSpan('outbox.decide', { 'inhouse.request_id': d.requestId, 'inhouse.origin': ctx.origin, 'inhouse.mode': mode, 'inhouse.script': script }, async span => {
+      const v = await decideOn(facts, ctx, r, mode, script)
+      span.setAttribute('inhouse.outcome', v.verdict)
+      return v
+    })
+  }
+
+  async function decideOn(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only', script: boolean): Promise<Verdict> {
     const f = await facts.decideFacts(r, ctx satisfies DecideCtx)
     const v = decideCore(f, ctx, r)
     if (script && v.verdict === 'run' && 'authority' in v) return { verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' }

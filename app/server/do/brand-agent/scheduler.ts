@@ -15,6 +15,7 @@ import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { BrandAgentPorts, ChatStatus, DeferDecision, InternalSubmit, Refusal } from './ports.ts'
 import type { RunTokens } from './tokens.ts'
 import { safeError } from '../../safe-error.ts'
+import { markError, withSpan } from '../../trace/span.ts'
 
 export interface DueTask {
   id: string
@@ -273,14 +274,20 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
         console.error({ event: 'due_task_quarantined', kind: task.kind, why: 'unknown_kind' })
         continue
       }
-      let result: TaskResult
-      try {
-        const answer: unknown = await handler(task, o.context(o.now()))
-        if (!isResult(answer)) throw new TypeError('the handler answered neither done nor retryAtMs')
-        result = answer
-      } catch (err) {
-        result = { retryAtMs: o.now() + backoffMs(task.attempts), error: safeError(err) }
-      }
+      // Each run of a task in its own span: the task, its attempt, and whether it finished or will be tried again.
+      const result = await withSpan(`task.${task.kind}`, { 'inhouse.task_id': task.id, 'inhouse.attempts': task.attempts }, async (span): Promise<TaskResult> => {
+        let r: TaskResult
+        try {
+          const answer: unknown = await handler(task, o.context(o.now()))
+          if (!isResult(answer)) throw new TypeError('the handler answered neither done nor retryAtMs')
+          r = answer
+        } catch (err) {
+          r = { retryAtMs: o.now() + backoffMs(task.attempts), error: safeError(err) }
+          markError(span, err)
+        }
+        span.setAttribute('inhouse.outcome', 'done' in r ? 'done' : 'retry')
+        return r
+      })
       o.afterHandler?.(task, result)
       let applied = false
       try {

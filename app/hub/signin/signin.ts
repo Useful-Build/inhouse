@@ -6,6 +6,8 @@
 import { enabledPolicies } from '../connectors/mcp/manifests/index'
 import { DurableObject } from 'cloudflare:workers'
 import { safeError } from '../../server/safe-error'
+import { setAttrs, withSpan } from '../../server/trace/span'
+import { SIGNIN_START } from '../oauth/flow'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { connectors } from '../connectors/index'
 import type { ConnectReturn, HubResult } from '../index/contract'
@@ -195,6 +197,18 @@ export const signInName = (accountId: string, testShop: string | null): string =
 /** The SignIn storage key holding a test shop object's handle (outside the core's `record` and `pending:` keys). */
 const TEST_SHOP_KEY = 'test-shop'
 
+/** A sign-in step in its span, with the account (given, or the one the answer names) and the outcome code. */
+function signInSpan<T>(name: string, accountId: string | null, fn: () => Promise<HubResult<T>>): Promise<HubResult<T>> {
+  return withSpan(name, { 'inhouse.account_id': accountId ?? undefined }, async span => {
+    const r = await fn()
+    const v: unknown = r.ok ? r.value : null
+    const named = typeof v === 'object' && v !== null && 'accountId' in v && typeof v.accountId === 'string' ? v.accountId : undefined
+    setAttrs(span, { 'inhouse.outcome': r.ok ? 'ok' : r.error.code, 'inhouse.account_id': accountId === null ? named : undefined })
+    if (!r.ok) span.setStatus({ code: 'error', message: r.error.code })
+    return r
+  })
+}
+
 export class SignIn extends DurableObject<Env> {
   readonly #core: SignInCore
   /** The test build's extra built connectors (hub/testing/connectors.ts), loaded before any call; always empty in a deployable build. */
@@ -327,11 +341,13 @@ export class SignIn extends DurableObject<Env> {
   setPaused(accountId: string, paused: boolean, as?: string) {
     return this.#guard(() => this.#core.setPaused(accountId, paused, as))
   }
+  // The sign-in's steps in spans (the code exchange, the error reply, the start): the account and our outcome code only,
+  // never the state, the authorization code, a token or the vendor's text.
   completeConnect(req: { state: string; code: string; memberId: string } & Partial<ConnectReturn>) {
-    return this.#guard(() => this.#core.completeConnect(req))
+    return signInSpan('connect.complete', null, () => this.#guard(() => this.#core.completeConnect(req)))
   }
   failConnect(req: { state: string; memberId: string } & Partial<ConnectReturn>) {
-    return this.#guard(() => this.#core.failConnect(req))
+    return signInSpan('connect.fail', null, () => this.#guard(() => this.#core.failConnect(req)))
   }
   // ---- P5 (p5-w2) ----
   /** Code mode's per-run and per-day script caps (cm: keys). */
@@ -396,7 +412,8 @@ export class SignIn extends DurableObject<Env> {
     }
   }
   connectionOp(accountId: string, op: string, req: unknown, as?: string) {
-    return this.#forAccount(accountId, () => this.#core.connectionOp(accountId, op, req, as))
+    const run = () => this.#forAccount(accountId, () => this.#core.connectionOp(accountId, op, req, as))
+    return op === SIGNIN_START ? signInSpan('connect.start', accountId, run) : run()
   }
   indexAdd(entry: { accountId: string; slug: string; generation: number }) {
     return this.#guard(() => (this.#isIndex() ? this.#core.indexAdd(entry) : err('invalid_args', 'index')))

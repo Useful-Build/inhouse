@@ -57,6 +57,8 @@
 //   as it reads it (core.ts `claimTypedLink`), and the list goes NULL when empty. NULL: none (every turn stored before it).
 // - `turns.connections_off_json`: the JSON list of the connections (`mcp:<slug>`) the person switched off for this
 //   message, sorted. The run grant carries it, so the hub neither lists nor runs them for the turn. NULL: none.
+// - `turns.request_id`: the `/api` request that sent the turn (route 29's `X-Request-Id`). The run grant carries it, so
+//   the turn's hub calls and outbox writes name the same request its logs and spans do. NULL: no request sent it.
 
 import { TURN_ROWS_TABLE } from './projection.ts'
 
@@ -85,7 +87,7 @@ export function createAgentTables(sql: SqlStorage): void {
     outcome TEXT, failure TEXT, cancel_why TEXT, output_format_json TEXT, on_end_json TEXT, structured_output_json TEXT,
     resume_json TEXT, abandoned TEXT, held_json TEXT, web_search TEXT, prompt_version INTEGER, prompt_apps TEXT,
     job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, source TEXT,
-    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT,
+    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT,
     pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0,
     created_at_ms INTEGER NOT NULL, claimed_at_ms INTEGER, started_at_ms INTEGER, ended_at_ms INTEGER,
     UNIQUE (chat_id, client_key))`)
@@ -113,6 +115,8 @@ export function createAgentTables(sql: SqlStorage): void {
   if (!have.has('cheaper_on')) sql.exec('ALTER TABLE turns ADD COLUMN cheaper_on INTEGER NOT NULL DEFAULT 1')
   // The connections switched off for the message, the same way (NULL on an older turn: none).
   if (!have.has('connections_off_json')) sql.exec('ALTER TABLE turns ADD COLUMN connections_off_json TEXT')
+  // The request id, the same way (NULL on an older turn, and on one submitted from inside the object).
+  if (!have.has('request_id')) sql.exec('ALTER TABLE turns ADD COLUMN request_id TEXT')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_run ON turns(run_id, state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_state ON turns(state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_owner ON turns(owner_id, state)')

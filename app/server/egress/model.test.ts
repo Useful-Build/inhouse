@@ -25,15 +25,19 @@ const settle = (h: Harness) => Promise.all(h.waits)
 describe('the gateway request (failure 1)', () => {
   it('is exactly this: the binding URL + /v1/messages, the cf-aig headers, no x-api-key, no token', async () => {
     const forwarded = new Headers({ 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'x-api-key': 'sk-caller', authorization: 'Bearer caller' })
-    const req = gatewayRequest('https://gateway.ai.cloudflare.com/v1/acct-test/gw-test/anthropic/', '/v1/messages', { body: '{"a":1}', headers: forwarded, signal: new AbortController().signal }, 'gw-token-test')
+    const req = gatewayRequest('https://gateway.ai.cloudflare.com/v1/acct-test/gw-test/anthropic/', '/v1/messages', { body: '{"a":1}', headers: forwarded, signal: new AbortController().signal, meta: { turnId: 't_1', requestId: 'req-1' } }, 'gw-token-test')
     expect(req.url).toBe('https://gateway.ai.cloudflare.com/v1/acct-test/gw-test/anthropic/v1/messages')
     expect(req.method).toBe('POST')
     expect(req.redirect).toBe('manual')
     expect([...req.headers].sort()).toEqual([
       ['anthropic-version', '2023-06-01'], ['cf-aig-authorization', 'Bearer gw-token-test'], ['cf-aig-collect-log-payload', 'false'],
-      ['cf-aig-max-attempts', '1'], ['cf-aig-skip-cache', 'true'], ['content-type', 'application/json'],
+      ['cf-aig-max-attempts', '1'], ['cf-aig-metadata', '{"turn_id":"t_1","request_id":"req-1"}'], ['cf-aig-skip-cache', 'true'],
+      ['content-type', 'application/json'],
     ])
     expect(await req.text()).toBe('{"a":1}')
+    // A turn no request sent names its turn only.
+    const bare = gatewayRequest('https://g.example/a', '/v1/messages', { body: '', headers: new Headers(), signal: new AbortController().signal, meta: { turnId: 't_2' } }, 'x')
+    expect(bare.headers.get('cf-aig-metadata')).toBe('{"turn_id":"t_2"}')
   })
 
   it('through the route: the body clamped, only the Messages headers forwarded, the run token nowhere', async () => {
@@ -57,8 +61,11 @@ describe('the gateway request (failure 1)', () => {
     expect(r.url).toBe('https://gateway.ai.cloudflare.com/v1/acct-test/gw-test/anthropic/v1/messages')
     expect([...r.headers].sort()).toEqual([
       ['anthropic-beta', 'claude-code-20250219,interleaved-thinking-2025-05-14'], ['anthropic-version', '2023-06-01'], ['cf-aig-authorization', 'Bearer gw-token-test'],
-      ['cf-aig-collect-log-payload', 'false'], ['cf-aig-max-attempts', '1'], ['cf-aig-skip-cache', 'true'], ['content-type', 'application/json'],
+      ['cf-aig-collect-log-payload', 'false'], ['cf-aig-max-attempts', '1'], ['cf-aig-metadata', JSON.stringify({ turn_id: GRANT.turnId })],
+      ['cf-aig-skip-cache', 'true'], ['content-type', 'application/json'],
     ])
+    // The gate's own count names the turn too, so the gateway's log joins both to the turn's trace.
+    expect(seen[0]!.headers.get('cf-aig-metadata')).toBe(JSON.stringify({ turn_id: GRANT.turnId }))
     const sent = await r.text()
     expect(JSON.parse(sent)).toEqual({ ...small, max_tokens: 32_000 })
     expect(sent).not.toContain(TOKEN)
@@ -455,9 +462,9 @@ describe('the test build hook', () => {
     expect(scenarioOf({ model: 'm', messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }] })).toBe('hello')
     const up = scriptedUpstream()
     const body = JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 10, tools: [{ name: 'Bash' }], messages: [{ role: 'user', content: 'hi' }] })
-    const res = await up('/v1/messages', { body, headers: new Headers(), signal: new AbortController().signal })
+    const res = await up('/v1/messages', { body, headers: new Headers(), signal: new AbortController().signal, meta: { turnId: 't_1' } })
     expect(((await res.json()) as { content: unknown }).content).toEqual([{ type: 'text', text: 'Hello from the scripted model.' }])
-    expect((await up('/v1/messages/count_tokens', { body, headers: new Headers(), signal: new AbortController().signal })).status).toBe(400)
+    expect((await up('/v1/messages/count_tokens', { body, headers: new Headers(), signal: new AbortController().signal, meta: { turnId: 't_1' } })).status).toBe(400)
   })
 
   // Q2 on a sandbox deploy: a resumed session's resend (`scenario:hello`) played the first prompt's `ask` at turn 2 and
@@ -472,7 +479,7 @@ describe('the test build hook', () => {
     const said = (text: string) => ({ role: 'assistant' as const, content: [{ type: 'text', text }] })
     const send = async (messages: unknown[]) => {
       const body = JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 10, tools: [{ name: 'Bash' }, { name: 'mcp__inhouse__question_ask' }], messages })
-      const res = await up('/v1/messages', { body, headers: new Headers(), signal: new AbortController().signal })
+      const res = await up('/v1/messages', { body, headers: new Headers(), signal: new AbortController().signal, meta: { turnId: 't_1' } })
       return { status: res.status, content: ((await res.json()) as { content?: unknown }).content }
     }
     const firstRun = [ask('please scenario:ask now'), asked, result('toolu_scripted_ask'), said('Noted, thanks.')]

@@ -26,6 +26,11 @@ export interface RunGrant {
    * hub neither lists nor runs for the turn. Absent: none. Never stored with the token: read from the turn on each check.
    */
   connectionsOff?: readonly string[]
+  /**
+   * The `/api` request that sent the turn (`turns.request_id`), which the turn's hub calls and outbox writes carry.
+   * Absent: no request sent it. Never stored with the token: read from the turn on each check.
+   */
+  requestId?: string
 }
 
 /** `closed`: this route is closed for the turn (its other routes may still be open). */

@@ -30,6 +30,10 @@ import type { AgentErrorCode } from '../../../shared/contract/common.ts'
 
 /** The header route 34 sets (after deleting any incoming copy) with the principal it verified. */
 export const PRINCIPAL_HEADER = 'x-inhouse-principal'
+/** The upgrade's `/api` request id (route 34 sets it), kept on the socket so its errors are logged under it. */
+export const SOCKET_REQUEST_ID_HEADER = 'x-inhouse-request-id'
+/** What a request id may look like: the Worker's UUIDs; anything else is not kept. */
+const REQUEST_ID = /^[A-Za-z0-9-]{1,64}$/
 /** A socket's lease is at most this long (CHOICE, 4.10: bounds any missed revocation). */
 export const LEASE_MAX_MS = 60 * 60_000
 /** The smoke member's socket lease (it carries no `expMs`; p3-w1.md, socket expiry). */
@@ -61,6 +65,8 @@ export interface SocketAttachment {
   runs: Record<string, number>
   /** Set when the object closed it (a closing socket can still be listed for a while, docs). */
   closed?: true
+  /** The upgrade's `/api` request id, for the socket's log lines. Absent on a socket opened before it was kept. */
+  requestId?: string
 }
 
 /** The part of a WebSocket the hub uses (the runtime's hibernatable WebSocket has all of it). */
@@ -153,8 +159,8 @@ export class SocketHub implements LiveNotices {
 
   // ---------- the upgrade ----------
 
-  /** Route 34's upgrade: the principal header and the browser's `?v=`. */
-  open(header: string | null, v: string | null): OpenAnswer {
+  /** Route 34's upgrade: the principal header, the browser's `?v=` and the upgrade's request id. */
+  open(header: string | null, v: string | null, requestId: string | null = null): OpenAnswer {
     const now = this.d.now()
     let parsed: unknown
     try {
@@ -169,7 +175,7 @@ export class SocketHub implements LiveNotices {
     const version = v !== null && /^\d{1,6}$/.test(v) ? Number(v) : null
     if (version === null || !acceptsChatVersion(version)) return { close: CLOSE_VERSION, reason: 'version' }
     const leaseEndsMs = Math.min(p.data.expMs ?? now + SMOKE_LEASE_MS, now + LEASE_MAX_MS)
-    const att: SocketAttachment = { p: p.data, leaseEndsMs, runs: {} }
+    const att: SocketAttachment = { p: p.data, leaseEndsMs, runs: {}, ...(requestId !== null && REQUEST_ID.test(requestId) ? { requestId } : {}) }
     const code = this.verdict(att, now)
     if (code !== null) {
       // A member the removed set refuses may have been re-invited since (P2 keeps the id): the sweep checks D1 now.
@@ -177,6 +183,11 @@ export class SocketHub implements LiveNotices {
       return { close: code, reason: 'reauth' }
     }
     return { accept: att, tags: [`m:${p.data.memberId}`] }
+  }
+
+  /** The request id the socket was opened under, or null (none kept, or no attachment). */
+  requestIdOf(ws: HubSocket): string | null {
+    return this.read(ws)?.requestId ?? null
   }
 
   /** The socket was accepted with this attachment: store it and make sure its lease end is checked. */
