@@ -240,20 +240,15 @@ describe('table-driven fixture tests: nine rows (E1 to E7, E10, E12)', () => {
       },
     },
     {
-      row: 'E6 (F2): 401 incorrect_client_credentials on renewal -> client_fault, keeps login',
+      row: 'E6 (F2): 401 incorrect_client_credentials on renewal of a registered client -> Sign in again, registration dropped',
       profile: 'e6-refresh',
-      handledBy: 'our code (exceptions.ts + flow.ts keep login live and tokens intact)',
+      handledBy: 'our code (exceptions.ts classifies it; flow.ts ends the login and drops the registration; an ID page or app client keeps it, renewal.property.test.ts)',
       run: async ({ w, fx }) => {
         const id = await signInAndLive(w, fx, 'e6ref', 'e6-refresh')
-        const before = raw(w, id)
         advancePastExpiry(w, fx)
         const out = await w.core(id).connectionCall(id, { kind: 'list' })
-        expect(out).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
-        const after = raw(w, id)
-        expect(after.state).toBe('live')
-        expect(after.token).toEqual(before.token)
-        expect(after.refresh).toEqual(before.refresh)
-        expect(after.lastError?.code).toBe('client_fault')
+        expect(out).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
+        expect(raw(w, id)).toMatchObject({ state: 'sign_in_again', token: null, refresh: null })
       },
     },
     {
@@ -271,19 +266,15 @@ describe('table-driven fixture tests: nine rows (E1 to E7, E10, E12)', () => {
       },
     },
     {
-      row: 'E7 (F2): renewal invalid_client -> keeps tool connected, reports client_fault',
+      row: 'E7 (F2): renewal invalid_client on a registered client -> Sign in again, registration dropped',
       profile: 'e7-client',
       handledBy: 'our code (exceptions.ts + flow.ts)',
       run: async ({ w, fx }) => {
         const id = await signInAndLive(w, fx, 'e7client', 'e7-client')
-        const before = raw(w, id)
         advancePastExpiry(w, fx)
         const out = await w.core(id).connectionCall(id, { kind: 'list' })
-        expect(out).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
-        const after = raw(w, id)
-        expect(after.state).toBe('live')
-        expect(after.token).toEqual(before.token)
-        expect(after.refresh).toEqual(before.refresh)
+        expect(out).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
+        expect(raw(w, id)).toMatchObject({ state: 'sign_in_again', token: null, refresh: null })
       },
     },
     {

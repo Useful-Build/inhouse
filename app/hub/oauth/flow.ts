@@ -43,7 +43,9 @@
 //   still holds the generation the sign-in started under; only then are they written, in one synchronous step (a new
 //   generation, `needs_review`). On any failure they are dropped and revoked where the server can.
 // - Renewal keeps the generation: the same login, so the tools' confirms still hold; a new refresh token is saved
-//   at once. Only `invalid_grant` ends the login (`sign_in_again`); anything else keeps it. Single flight per object.
+//   at once. `invalid_grant` ends the login (`sign_in_again`), and so does a client fault on a client we registered,
+//   which also drops that registration so the next sign-in registers again; anything else keeps it. Single flight per
+//   object.
 // - A wider scope is always a fresh sign-in by a person: a 403 `insufficient_scope` is answered `scope_mismatch` and
 //   never refreshes, re-signs or re-sends (call.ts and the SDK's `onInsufficientScope: 'throw'`).
 //
@@ -1002,9 +1004,20 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
       log('signin_grant', { accountId: r.accountId, code: 'credentials_rejected', generation: r.generation, state: 'sign_in_again' })
       return err('credentials_rejected')
     }
+    if (outcome.kind === 'client_fault' && (login.clientSource === 'registered' || login.clientSource === 'saved')) {
+      // A client we registered that the token endpoint refuses is gone on its side: no renewal will ever work with it.
+      // The registration is dropped (so the next sign-in registers again) and the login ends: "Sign in again".
+      tracker.backoff.delete(key)
+      const forgotten = clients.registered?.clientId === login.clientId
+        ? await seal(ring, r.accountId, 'client', JSON.stringify({ ...clients, registered: null } satisfies StoredClients))
+        : null
+      ctx.update(x => (same(x) ? { ...loginEnded(x), ...(forgotten !== null && sameEnvelope(x.client, r.client) ? { client: forgotten } : {}) } : null))
+      log('signin_grant', { accountId: r.accountId, code: 'registration_dropped', generation: r.generation, state: 'sign_in_again' })
+      return err('credentials_rejected')
+    }
     if (outcome.kind === 'client_fault') {
-      // E6 / E7: client fault keeps the connection live and its credentials intact, and backs off so repeated calls
-      // don't hammer the token endpoint (Opus M1).
+      // E6 / E7: a fault with our ID page or an Admin's own app keeps the connection live and its credentials intact
+      // (the app's secret can be fixed), and backs off so repeated calls don't hammer the token endpoint (Opus M1).
       const prev = tracker.backoff.get(key)
       const failures = (prev?.failures ?? 0) + 1
       const waitMs = renewalBackoffMs(failures)
