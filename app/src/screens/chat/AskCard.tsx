@@ -37,6 +37,8 @@ import { detailRows } from './item-detail'
 import { argRows, folds, hasJoiners, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING } from './ask-look'
+import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
+import type { LevelTool } from './allow-tool'
 
 /** How often a waiting batch reads itself: items joining it keep its rev, so no `action.updated` names them. */
 export const BATCH_REFRESH_MS = 5000
@@ -166,6 +168,21 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
   }), [actionId, load])
 
   const card = read?.card ?? null
+  // "Always allow this tool" was pressed: the tool's level, set once this use has settled.
+  const pendingLevel = useRef<{ accountId: string; tool: LevelTool } | null>(null)
+  useEffect(() => {
+    const pending = pendingLevel.current
+    if (pending === null || card === null || !settledForLevel(card.state)) return
+    pendingLevel.current = null
+    const { accountId, tool } = pending
+    const undone = card.state === 'undone'
+    // Undo's own toast waited for this one (`send`): with no level set, it still says the use was taken back.
+    const notSet = (text: string) => { setRefusal(text); if (undone) showToast(answeredToast('undo'), { icon: 'check', ms: 4000 }) }
+    setLevelAfter(accountId, tool).then(
+      r => { if (r === 'set') showToast(levelSetToast(tool.name, undone), { icon: 'check', ms: 6000 }); else notSet(levelChangedText(tool.name)) },
+      (e: unknown) => { console.warn("Inhouse: the tool's level was not set.", e); notSet(levelFailedText(tool.name)) },
+    )
+  }, [card, showToast])
   const left = card && read ? holdLeftMs(card, now - read.at) : null
   // The hold's countdown ticks once a second; at its end, and while it goes out, the card is read again until it settles:
   // with backoff (ask-card.ts `settleDelayMs`), never giving up, and on through a read that failed.
@@ -211,10 +228,11 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
     setBusy(true)
     setRefusal(null)
     const covers = coversOf(shown)
-    const sent = b.kind === 'answer' ? agent.answerAction(shown.id, shown.rev, b.choice, covers)
-      : b.kind === 'undo' ? agent.undoAction(shown.id, shown.rev)
-        : b.kind === 'withdraw' ? agent.withdrawAction(shown.id, shown.rev)
-          : agent.resolveAction(shown.id, shown.rev, b.outcome, item)
+    const sent = b.kind === 'level' ? approveForLevel(shown)
+      : b.kind === 'answer' ? agent.answerAction(shown.id, shown.rev, b.choice, covers)
+        : b.kind === 'undo' ? agent.undoAction(shown.id, shown.rev)
+          : b.kind === 'withdraw' ? agent.withdrawAction(shown.id, shown.rev)
+            : agent.resolveAction(shown.id, shown.rev, b.outcome, item)
     const before = state.current
     sent.then(next => {
       take(next)
@@ -228,6 +246,14 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
       }
       // The sidebar's badge counts what waits on this person: read it again (once: `take` already did if the state moved).
       if (state.current === before) void readAsks()
+      // "Always allow this tool": the level waits for this use to leave its hold (allow-tool.ts says why).
+      if (b.kind === 'level') {
+        pendingLevel.current = { accountId: shown.tool.accountId, tool: shown.levelTool! }
+        showToast(levelPendingToast(shown.levelTool!.name), { icon: 'check', ms: 6000 })
+        return
+      }
+      // Undo while a level waits: the level's own toast says it was taken back, and that the level still goes on.
+      if (b.kind === 'undo' && pendingLevel.current !== null) return
       const words = b.kind === 'answer' && b.choice === 'approve' && covers ? batchApprovedToast(covers.upTo)
         : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'undo' ? 'undo' : b.kind === 'withdraw' ? 'withdraw' : b.outcome, { shown, answered: next })
       showToast(b.kind === 'undo' && allowedAlways ? `${words} ${ALWAYS_STAYS}` : words, { icon: 'check', ms: 4000 })

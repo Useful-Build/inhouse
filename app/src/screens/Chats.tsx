@@ -566,7 +566,7 @@ function Thread() {
                     {streaming && thinkingText !== '' && <StatusLine text={thinkingText} steps={view?.liveSteps} className={slots.length > 0 ? 'mt-3' : undefined} />}
                     {/* The files this answer saved, each with Download. */}
                     {(() => {
-                      const files = filesOfTurns(view, new Set(b.ms.map(m => m.trace)))
+                      const files = filesOfTurns(view, history?.files, new Set(b.ms.map(m => m.trace)))
                       return files.length > 0 && (
                         <>
                           {/* An image the agent made shows under its answer; its chip keeps Download. */}
