@@ -135,7 +135,11 @@ export async function connectCallback(c: ConnectCtx): Promise<Response> {
         outcome = 'connect_refused'
         confirmed = r.value.accountId
         said = vendorError(error, q.get('error_description'))
-      } else outcome = r.ok ? 'state_invalid' : asOutcome(r.error.code)
+      } else {
+        outcome = r.ok ? 'state_invalid' : asOutcome(r.error.code)
+        // The hub's own refusal of the return (an `iss` that isn't the login server's) names its listed reason too.
+        if (!r.ok && outcome === 'connect_refused') refusal = reasonOf(r.error)
+      }
     } else if (!state || !code) {
       outcome = 'state_invalid'
     } else {

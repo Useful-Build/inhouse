@@ -159,8 +159,14 @@ export function ConnectTool() {
       setConn(c); setName(c.name); setAbout(c.about)
       // Back from a sign-in the tool or Inhouse refused: say why beside the "Sign in" step, once.
       const refused = takeReturnRefusal(slug)
-      if (refused !== null) setNotice({ at: 'signin', n: returnNoticeOf(refused.code, refused.reason, c.name, refused.vendor ?? null) })
       const at = stepOfState(c.state)
+      if (refused !== null) {
+        const n = returnNoticeOf(refused.code, refused.reason, c.name, refused.vendor ?? null)
+        // The connection moved past its sign-in meanwhile (another tab, another Admin): that step is folded, so the
+        // refusal is a toast instead (App.tsx held it back for this page), never silent.
+        if (at === 'signin') setNotice({ at: 'signin', n })
+        else useUi.getState().showToast(`${n.title}. ${n.text}`, { icon: 'error', key: 'connect-return' })
+      }
       if (at === 'review' || at === 'connected') await loadTools(c)
     } catch (e) { if (alive.current && mine === seq.current) say('page', e, 'load') }
     finally { if (alive.current && mine === seq.current) setBusy(b => (b === 'load' ? null : b)) }

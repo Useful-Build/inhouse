@@ -364,6 +364,15 @@ export function withOfflineAccess(scopes: readonly string[], serverScopes: unkno
 }
 const OFFLINE_ACCESS = 'offline_access'
 
+/**
+ * The scopes a sign-in asks: the server's (`scopesFrom`) and the ones a call was refused for (record.ts `stepUp`), at
+ * most 40. The refused ones are always kept: the server's give way at the end when together they'd pass 40.
+ */
+export function withStepUpScopes(server: readonly string[], stepUp: readonly string[]): string[] {
+  const step = scopeTokens(stepUp).filter(s => !server.includes(s))
+  return scopeTokens([...server.slice(0, MAX_SCOPES - step.length), ...step])
+}
+
 /** Scope tokens (RFC 6749 section 3.3), deduplicated, at most 40. */
 export function scopesFrom(challenge: string | undefined, supported: readonly string[] | undefined): string[] {
   return scopeTokens(challenge !== undefined && challenge.trim().length > 0 ? challenge.split(' ') : (supported ?? []))
@@ -507,7 +516,7 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     if (!Array.isArray(md.code_challenge_methods_supported) || !md.code_challenge_methods_supported.includes('S256')) return refuse('metadata_unreadable')
     // A reviewed manifest's scopes are asked exactly (no `im:*` for Slack, whatever the server offers); else the server's,
     // with any a call was refused for (record.ts `stepUp`).
-    const scopes = scopesOf(manifest, policies) ?? withOfflineAccess(scopeTokens([...scopesFrom(challenge.scope, prm.scopes_supported), ...(r0.stepUp ?? [])]), md.scopes_supported)
+    const scopes = scopesOf(manifest, policies) ?? withOfflineAccess(withStepUpScopes(scopesFrom(challenge.scope, prm.scopes_supported), r0.stepUp ?? []), md.scopes_supported)
     // E8's template branch: the authorize and token addresses are shared by every tenant, so `iss` is the only tenant check
     // and is required whatever the shared document advertises (fail closed).
     const issSupported = !generic || (md as { authorization_response_iss_parameter_supported?: unknown }).authorization_response_iss_parameter_supported === true

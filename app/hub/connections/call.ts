@@ -338,9 +338,10 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     const moved = recheck()
     if (moved) return refused(moved, sentNow())
     if (out.kind === 'error') {
-      // A server that refuses for want of a scope says which: the next sign-in asks for it too. Never a sign-in, a
-      // renewal or a resend here: a wider grant is always a person signing in again.
-      if (out.scopes !== undefined) host.commit(fence, r => withStepUp(r, out.scopes!))
+      // A server that refuses for want of a scope says which: the next sign-in asks for it too (a sign-in connection
+      // only: a key or an open one has no sign-in to ask it). Never a sign-in, a renewal or a resend here: a wider
+      // grant is always a person signing in again.
+      if (out.scopes !== undefined && r0.binding.path === 'signin') host.commit(fence, r => withStepUp(r, out.scopes!))
       return refused(codeOf(out.reason, r0.binding.path), sentNow(), undefined, out.retryAfterMs)
     }
     return null

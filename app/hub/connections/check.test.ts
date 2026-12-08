@@ -51,8 +51,8 @@ const lines = (fx: McpFixtures, host = HOSTS.modern) => fx.log.entries.filter(e 
 
 describe('the rule (runCheck)', () => {
   const listed = (n: number): (() => Promise<Listing>) => async () => ({ ok: true, listed: n })
-  const refused: () => Promise<Listing> = async () => ({ ok: false, reason: 'credential_rejected', refused: true })
-  const down: () => Promise<Listing> = async () => ({ ok: false, reason: 'unreachable', refused: false })
+  const refused: () => Promise<Listing> = async () => ({ ok: false, reason: 'credential_rejected' })
+  const down: () => Promise<Listing> = async () => ({ ok: false, reason: 'unreachable' })
 
   it('one list: its count passes, whatever a list with no credential would say', async () => {
     expect(await runCheck(listed(3))).toEqual({ ok: true, value: { listed: 3 } })
@@ -76,10 +76,10 @@ describe('the rule (runCheck)', () => {
       expect(l.ok === false && 'reason' in l && (CONNECT_REASONS as readonly string[]).includes(l.reason), code).toBe(true)
     }
     // An unreadable answer from the hub is the same reason as one the SDK reads as malformed, and not a refusal.
-    expect(listingOfHubError({ code: 'upstream_malformed', message: 'x' })).toEqual({ ok: false, reason: 'list_unreadable', refused: false })
+    expect(listingOfHubError({ code: 'upstream_malformed', message: 'x' })).toEqual({ ok: false, reason: 'list_unreadable' })
     // Only a 401 or a 403 counts as a refusal for want of a credential; any other rejection is not proof.
-    for (const reason of ['unauthorized', 'forbidden', 'insufficient_scope'] as const) expect(listingOfSdk({ kind: 'error', reason, sent: 'no', wire: [] })).toMatchObject({ refused: true })
-    for (const reason of ['rejected', 'unavailable', 'lost', 'rate_limited', 'malformed', 'too_large', 'over_budget'] as const) expect(listingOfSdk({ kind: 'error', reason, sent: 'no', wire: [] })).toMatchObject({ refused: false })
+    for (const reason of ['unauthorized', 'forbidden', 'insufficient_scope'] as const) expect(listingOfSdk({ kind: 'error', reason, sent: 'no', wire: [] })).toEqual({ ok: false, reason: 'credential_rejected' })
+    for (const reason of ['rejected', 'unavailable', 'lost', 'rate_limited', 'malformed', 'too_large', 'over_budget'] as const) expect(listingOfSdk({ kind: 'error', reason, sent: 'no', wire: [] })).not.toMatchObject({ reason: 'credential_rejected' })
   })
 })
 
