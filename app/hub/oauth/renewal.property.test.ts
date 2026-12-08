@@ -5,7 +5,7 @@
 //    non-5xx, non-429 status ends the login (`sign_in_again`, tokens dropped).
 // 2. `invalid_client` (and E6 provider codes) on our ID page's client keeps the tool connected (`live`) with
 //    credentials intact and reports `client_fault`. On a client we registered it ends the login and drops that
-//    registration, so the next sign-in registers again (the named case below).
+//    registration, so the next sign-in registers again; a bare 401 (no client-fault code) on one keeps both.
 // 3. `invalid_grant` (and E7 provider codes, even on HTTP 200 or 401) ends the login (`sign_in_again`).
 // 4. A 503, a 429 or a network outage keeps the old credential intact, backs off (honouring Retry-After), never starts
 //    a new sign-in, and retries cleanly once the outage clears.
@@ -153,14 +153,14 @@ describe('property: end-to-end renewal through SignInCore and flow.ts', () => {
     malformed: fc.boolean(),
   })
 
-  test.prop([tokenResponseArb], { numRuns: 40 })(
-    'keeps login and credentials intact unless the server answered an ended-grant error on 200..499 (non-429)',
-    async ({ status, error, malformed }) => {
-      const { w, fx, id } = await liveStdWorld()
+  test.prop([tokenResponseArb, fc.constantFrom<P>('cimd-only', 'std')], { numRuns: 60 })(
+    'keeps login, credentials and registration intact unless the server answered an ended-grant error, or a registered client a client-fault code',
+    async ({ status, error, malformed }, p) => {
+      const { w, fx, id } = await liveStdWorld('ren', p)
       const before = w.raw(id) as ConnectionRecord
       const base = fx.fetch
       w.upstream = async req => {
-        if (!req.url.endsWith(TOKEN('cimd-only'))) return base(req)
+        if (!req.url.endsWith(TOKEN(p))) return base(req)
         if (malformed) return new Response('<html>not json</html>', { status, headers: { 'content-type': 'text/html' } })
         if (error === null) return new Response(JSON.stringify({ ok: false }), { status, headers: { 'content-type': 'application/json' } })
         return new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json' } })
@@ -171,8 +171,10 @@ describe('property: end-to-end renewal through SignInCore and flow.ts', () => {
       const effectiveError = malformed ? null : error
       const expected = classifyRenewal({ status, error: effectiveError })
       const after = w.raw(id) as ConnectionRecord
+      // Only a registered client refused by a client-fault code is dropped (the sealed clients change).
+      const drops = p === 'std' && expected.kind === 'client_fault' && isClientFaultError(effectiveError)
 
-      if (expected.kind === 'ended') {
+      if (expected.kind === 'ended' || drops) {
         expect(after.state).toBe('sign_in_again')
         expect(after.token).toBeNull()
         expect(after.refresh).toBeNull()
@@ -184,6 +186,8 @@ describe('property: end-to-end renewal through SignInCore and flow.ts', () => {
         expect(after.generation).toBe(before.generation)
         expect(!out.ok && out.error.code).toBe(expected.code)
       }
+      if (drops) expect(after.client).not.toEqual(before.client)
+      else expect(after.client).toEqual(before.client)
       expect(consoleNoise).toEqual([])
     },
   )
@@ -228,6 +232,15 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
     const again = await w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor: firstAdmin, accountId: id })
     expect(again.ok).toBe(true)
     expect(fx.as.registrations.length).toBe(registrations + 1)
+  })
+
+  it('a bare 401 (a proxy\'s page, no client-fault code) on a client we registered keeps the login and the registration', async () => {
+    const { w, fx, id } = await liveStdWorld('bare401', 'std')
+    const before = w.raw(id) as ConnectionRecord
+    const base = fx.fetch
+    w.upstream = async req => (req.url.endsWith(TOKEN('std')) ? new Response('<html>401 Unauthorized</html>', { status: 401, headers: { 'content-type': 'text/html' } }) : base(req))
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
+    expect(w.raw(id)).toMatchObject({ state: 'live', token: before.token, refresh: before.refresh, client: before.client })
   })
 
   it('renewed() preserves M4-H list-refresh lastError (freshForCall stays false) and 503 renewal does not write lastError (Opus M2)', async () => {

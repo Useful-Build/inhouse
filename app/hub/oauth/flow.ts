@@ -68,7 +68,7 @@ import type { KeyRing, KeyRingResult } from '../crypto/keyring'
 import { EraCache, SDK_CLIENT_INFO, sdkListTools } from '../connectors/mcp/sdk'
 import { jsonObject, McpFetchRefused, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type McpCredential, type Upstream } from './http'
 import { newState, STATE_TTL_MS } from './protocol'
-import { classifyCodeExchange, classifyRenewal, isDpopTokenType, parseGrantedScopes, renewalBackoffMs } from './exceptions'
+import { classifyCodeExchange, classifyRenewal, isClientFaultError, isDpopTokenType, parseGrantedScopes, renewalBackoffMs } from './exceptions'
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
 import { sanitiseResponse, type SanitiseKind, type TokenErrorTracker } from './normalise'
 import { omitsResource, PROVIDER_PROFILES, templateIssuerFor, templateIssuerOf } from './providers'
@@ -1010,15 +1010,21 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
       log('signin_grant', { accountId: r.accountId, code: 'credentials_rejected', generation: r.generation, state: 'sign_in_again' })
       return err('credentials_rejected')
     }
-    if (outcome.kind === 'client_fault' && (login.clientSource === 'registered' || login.clientSource === 'saved')) {
-      // A client we registered that the token endpoint refuses is gone on its side: no renewal will ever work with it.
-      // The registration is dropped (so the next sign-in registers again) and the login ends: "Sign in again".
+    if (outcome.kind === 'client_fault' && isClientFaultError(evidence.error) && (login.clientSource === 'registered' || login.clientSource === 'saved')) {
+      // A client we registered that the token endpoint refuses by name (`invalid_client` and its provider aliases) is
+      // gone on its side: no renewal will ever work with it. The registration is dropped (so the next sign-in registers
+      // again) and the login ends: "Sign in again". A bare 401 (a proxy's page, no code) proves nothing: it backs off below.
       tracker.backoff.delete(key)
       const forgotten = clients.registered?.clientId === login.clientId
         ? await seal(ring, r.accountId, 'client', JSON.stringify({ ...clients, registered: null } satisfies StoredClients))
         : null
-      ctx.update(x => (same(x) ? { ...loginEnded(x), ...(forgotten !== null && sameEnvelope(x.client, r.client) ? { client: forgotten } : {}) } : null))
-      log('signin_grant', { accountId: r.accountId, code: 'registration_dropped', generation: r.generation, state: 'sign_in_again' })
+      let dropped = false
+      ctx.update(x => {
+        if (!same(x)) return null
+        dropped = forgotten !== null && sameEnvelope(x.client, r.client)
+        return { ...loginEnded(x), ...(dropped ? { client: forgotten! } : {}) }
+      })
+      log('signin_grant', { accountId: r.accountId, code: dropped ? 'registration_dropped' : 'registration_kept', generation: r.generation, state: 'sign_in_again' })
       return err('credentials_rejected')
     }
     if (outcome.kind === 'client_fault') {

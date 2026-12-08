@@ -249,6 +249,10 @@ describe('table-driven fixture tests: nine rows (E1 to E7, E10, E12)', () => {
         const out = await w.core(id).connectionCall(id, { kind: 'list' })
         expect(out).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
         expect(raw(w, id)).toMatchObject({ state: 'sign_in_again', token: null, refresh: null })
+        // The registration went with it: the next start registers again.
+        const registrations = fx.as.registrations.length
+        await start(w, id)
+        expect(fx.as.registrations.length).toBe(registrations + 1)
       },
     },
     {
@@ -275,6 +279,10 @@ describe('table-driven fixture tests: nine rows (E1 to E7, E10, E12)', () => {
         const out = await w.core(id).connectionCall(id, { kind: 'list' })
         expect(out).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
         expect(raw(w, id)).toMatchObject({ state: 'sign_in_again', token: null, refresh: null })
+        // The registration went with it: the next start registers again.
+        const registrations = fx.as.registrations.length
+        await start(w, id)
+        expect(fx.as.registrations.length).toBe(registrations + 1)
       },
     },
     {
