@@ -37,16 +37,19 @@ function Row({ k, children, joined }: { k: string; children: ReactNode; /** Foll
 
 /** The name the tool will have (its tools start with it) and what it's for, which the team can change before it's saved. */
 export function Details({ name, about, onChange }: { name: string; about: string; onChange: (name: string, about: string) => void }) {
-  const [open, setOpen] = useState(false)
+  const [toggled, setToggled] = useState(false)
   const nameBad = nameProblem(name)
   const aboutBad = aboutProblem(about)
+  // A name or line that can't be saved holds the step's button, so its fields are always open then: the reason is never hidden.
+  const bad = nameBad !== null || aboutBad !== null
+  const open = toggled || bad
   return (
     <>
       <dl className="m-0 mt-3.5">
         <Row k="Called">
           <span className="flex items-center gap-2">
             <span className="min-w-0 flex-1">{name === '' ? 'No name yet' : name}</span>
-            <Button variant="ghost" size="sm" aria-expanded={open} aria-label={open ? 'Done editing name' : 'Edit name'} onClick={() => setOpen(o => !o)}>{open ? 'Done' : 'Edit'}</Button>
+            <Button variant="ghost" size="sm" disabled={bad} aria-expanded={open} aria-label={open ? 'Done editing name' : 'Edit name'} onClick={() => setToggled(o => !o)}>{open ? 'Done' : 'Edit'}</Button>
           </span>
         </Row>
       </dl>
