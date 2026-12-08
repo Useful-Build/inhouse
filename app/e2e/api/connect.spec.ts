@@ -204,8 +204,8 @@ test('every route answer has no field beyond the contract and carries no token',
 /** The keys of the hub's answers (app/hub/index/contract.ts), written out: a new field fails here until a person adds it. */
 const STATUS_KEYS = ['accountId', 'state', 'kid', 'expiresAt', 'scopes', 'lastError', 'paused', 'kind', 'connectedBy', 'connectedAt', 'revokeFailedAt', 'needsReconnect']
 const SUMMARY_KEYS = ['accountId', 'connector', 'configured', 'status']
-/** `ConnectionView`, and the `ConnectionDestinations` and `ConnectionListFreshness` it carries. */
-const VIEW_KEYS = ['accountId', 'slug', 'generation', 'policyRev', 'transport', 'path', 'connector', 'destinations', 'era', 'settings', 'trusted', 'paused', 'state', 'list']
+/** `ConnectionView` (`owner`: T4's personal connection, a member id or null), and the `ConnectionDestinations` and `ConnectionListFreshness` it carries. */
+const VIEW_KEYS = ['accountId', 'slug', 'generation', 'policyRev', 'transport', 'path', 'connector', 'destinations', 'era', 'settings', 'trusted', 'paused', 'state', 'list', 'owner']
 const DESTINATION_KEYS = ['mcp', 'metadata', 'issuer', 'authorize', 'token', 'registration', 'revoke']
 const LIST_KEYS = ['fetchedAtMs', 'ttlMs', 'complete']
 /** `ConnectionSummary`'s tools, `ConnectionTools`' tools (route 168) and a `WriteToolInfo`. */
