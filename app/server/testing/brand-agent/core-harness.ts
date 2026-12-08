@@ -136,11 +136,11 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
       })
       hub = new SocketHub({
         sql, now, burst: o.burst,
-        sockets: () => sockets.filter(ws => !ws.gone),
+        sockets: tag => sockets.filter(ws => !ws.gone && (tag === undefined || ws.tags.includes(tag))),
         wakeBy: atMs => sweepBy(sql, sched, Math.min(atMs, now() + SWEEP_EVERY_MS)),
       })
       core = new AgentCore({
-        onEvent: e => hub.onEvent(e), sockets: hub,
+        onEvent: e => hub.onEvent(e), sockets: hub, live: hub,
         sql, scheduler: sched, tokens, ports: { pool, usage, files }, now, systemPrompt: o.systemPrompt ?? 'You are a test agent.', db: o.db ?? env.DB,
         // The eval build's trace (server/eval-trace/), off unless a test asks for it.
         evalTrace: o.evalTrace ?? false,
@@ -169,6 +169,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
           const answer = hub.open(JSON.stringify(p), v)
           if (!('accept' in answer)) return { ws: null, answer }
           const ws = new FakeSocket(`ws-${sockets.length + 1}`)
+          ws.tags = answer.tags
           sockets.push(ws)
           hub.accepted(ws, answer.accept)
           return { ws, answer }

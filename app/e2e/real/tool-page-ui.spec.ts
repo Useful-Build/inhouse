@@ -58,7 +58,11 @@ async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who
 const admin = actor('admin')
 /** The connections each test made, removed after it. */
 const made: string[] = []
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ request, context }) => {
+  // Each removal below tells the open page its tools changed (S2b's live notice), and the page reads `GET /api/tools`
+  // again through this test's route handlers. Unrouted first, so a read still out when the context closes is dropped
+  // instead of failing a handler on a disposed response.
+  for (const p of context.pages()) await p.unrouteAll({ behavior: 'ignoreErrors' })
   for (const id of made.splice(0)) {
     const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
     expect([200, 404], r.text).toContain(r.status)

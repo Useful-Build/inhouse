@@ -14,7 +14,7 @@
 //  11. the chat doesn't show the question: no card in the asking turn (or two), none in the stored history, or a chat
 //      that stays open isn't told when the question is answered, expires or is withdrawn.
 import { env } from 'cloudflare:workers'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { RunEventBody } from '../../shared/protocol/index.ts'
 import type { SendTurnResult } from '../../shared/contract/runs.ts'
 import { MEMBER, OTHER, SEC, d1Chat, ev, inAgent, settle } from '../testing/brand-agent/core-harness.ts'
@@ -257,7 +257,15 @@ describe('expiry (failure 5)', () => {
     const id = qid(a.turnId)
     await h.tick(QUESTION_TTL_MS - 2 * SEC)
     expect((await row(id)).state).toBe('open')
+    // The bell row is written before the update that tells open bells to read it.
+    const prepared = vi.spyOn(db, 'prepare')
+    const updated = vi.spyOn(h.core, 'questionUpdated')
     await h.tick(2 * SEC)
+    const noticeAt = prepared.mock.calls.findIndex(c => String(c[0]).includes('INSERT INTO notices'))
+    expect(noticeAt).toBeGreaterThanOrEqual(0)
+    expect(updated.mock.calls).toEqual([[`c-exp`, id, 'expired']])
+    expect(prepared.mock.invocationCallOrder[noticeAt]).toBeLessThan(updated.mock.invocationCallOrder[0])
+    prepared.mockRestore(); updated.mockRestore()
     const r: QuestionRow = await row(id)
     expect(r).toMatchObject({ state: 'expired', answer: null, ended_at_ms: h.clock.now })
     expect(await lines('question.expired', id)).toEqual([{ questionId: id }])

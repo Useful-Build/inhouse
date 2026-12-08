@@ -9,12 +9,9 @@ import { CONFIRMATION_SHEET } from '../../ui/agent'
 import { cn } from '@/lib/utils'
 import { useUi } from '../../state/store'
 import { QuestionCard } from '../approvals/QuestionCard'
+import { openQuestions } from '../approvals/open-questions'
 
 type Read = { state: 'loading' } | { state: 'open'; question: Question } | { state: 'settled' } | { state: 'error' }
-
-let reading: Promise<Question[]> | null = null
-/** One read of route 140 for the cards asking at once: it makes the server check every wait. */
-const openQuestions = (): Promise<Question[]> => (reading ??= agent.questions().finally(() => { reading = null }))
 
 export function ChatQuestion({ questionId }: { questionId: string }) {
   const followActiveRuns = useUi(s => s.followActiveRuns)

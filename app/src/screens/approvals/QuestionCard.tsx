@@ -1,6 +1,7 @@
 // A question the agent asked this person: the question, its 2 to 4 options as buttons, and what
 // happened once answered. The answer is the option's text, exactly. Answered by someone else, expired or withdrawn:
-// the card says so. Kept but not delivered (503): the same answer can be sent again.
+// the card says so. Kept but not delivered (503): the same answer can be sent again. A live notice that Approvals changed
+// reads the open questions again: one no longer there (answered in another tab, expired) stops offering its options.
 import { useEffect, useId, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
@@ -12,6 +13,10 @@ import { Button, Icon } from '../../ui'
 import { CONFIRMATION_SHEET } from '../../ui/agent'
 import { questionOutcome } from './question-words'
 import { readAsks } from '../../shell/asks-count'
+import { openQuestions } from './open-questions'
+
+const GONE_TEXT = "Your Inhouse agent isn't waiting for this answer any more."
+
 
 export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: () => void }) {
   const [q, setQ] = useState(question)
@@ -31,6 +36,16 @@ export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Q
     setQ(prev => (prev.state === 'open' ? { ...prev, state: u.state } : prev))
     void readAsks()
   }), [question.id, mine])
+  // Settled where no followed run says so (another tab, another page): it is no longer among the open questions. How it
+  // settled isn't in that list, so the card says only that it isn't waiting; a `question.updated` that follows says which.
+  const [gone, setGone] = useState(false)
+  const open = q.state === 'open' && !gone
+  useEffect(() => agent.onApprovalsChanged(() => {
+    if (!open || mine) return
+    openQuestions().then(list => {
+      if (!pressing.current && !list.some(x => x.id === question.id)) setGone(true)
+    }, (e: unknown) => console.warn('Inhouse: could not read the questions again.', e))
+  }), [question.id, open, mine])
 
   const answer = (choice: string) => {
     if (pressing.current) return
@@ -55,9 +70,9 @@ export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Q
     }).finally(() => { pressing.current = false; setBusy(null) })
   }
 
-  const outcome = questionOutcome(q, mine)
+  const outcome = questionOutcome(q, mine) ?? (gone ? GONE_TEXT : null)
   return (
-    <div role="group" aria-labelledby={titleId} data-question={q.state} className={cn(CONFIRMATION_SHEET, 'flex w-full flex-col')}>
+    <div role="group" aria-labelledby={titleId} data-question={open || q.state !== 'open' ? q.state : 'settled'} className={cn(CONFIRMATION_SHEET, 'flex w-full flex-col')}>
       <div className="flex items-start gap-3">
         <span aria-hidden="true" className="flex size-10 flex-none items-center justify-center rounded-full border border-border bg-draft-kind text-foreground-3">
           <Icon name="forum" size={20} />
@@ -73,7 +88,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Q
           </button>
         )}
       </div>
-      {q.state === 'open' && (
+      {open && (
         <div className="mt-3 flex flex-wrap gap-2">
           {q.options.map(o => (
             <Button key={o} variant="soft" disabled={busy !== null} onClick={() => answer(o)} className="h-auto min-h-8 py-1.5 text-left whitespace-normal wrap-anywhere">{o}</Button>

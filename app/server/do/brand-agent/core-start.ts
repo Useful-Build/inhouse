@@ -115,6 +115,8 @@ export class AgentCoreStart extends AgentCoreState {
       this.sql.exec("INSERT INTO runs (run_id, chat_id, owner_id, state, last_seq, started_at_ms) VALUES (?, ?, ?, 'live', 0, ?)", runId, t.chatId, member, now)
       this.sql.exec('UPDATE chat_state SET live_run_id = ?, last_at_ms = ? WHERE chat_id = ?', runId, now, t.chatId)
       this.emit(runId, null, { type: 'run.started', runId, chatId: t.chatId })
+      this.d.live?.runStarted(runId, t.chatId, member)
+      this.d.live?.changed(['chat'], member)
     }
     const turnId = newId('t_')
     const atts: StoredAttachment[] = files.map(f => ({ fileId: f.id, name: f.name, path: f.path }))
@@ -186,7 +188,7 @@ export class AgentCoreStart extends AgentCoreState {
    * when nothing is queued and no file confirm is pending. Idempotent. The turn it claimed, or null.
    */
   advance(runId: string): string | null {
-    const run = this.sql.exec<{ state: string; chat_id: string; started_at_ms: number }>('SELECT state, chat_id, started_at_ms FROM runs WHERE run_id = ?', runId).toArray()[0]
+    const run = this.sql.exec<{ state: string; chat_id: string; owner_id: string; started_at_ms: number }>('SELECT state, chat_id, owner_id, started_at_ms FROM runs WHERE run_id = ?', runId).toArray()[0]
     if (!run || run.state !== 'live' || this.holding.has(runId)) return null
     if (this.count(`run_id = ? AND state IN ${ACTIVE}`, runId) > 0) return null
     // A question's resume first: a turn queued behind the asking turn before it deferred must never run on the
@@ -216,6 +218,7 @@ export class AgentCoreStart extends AgentCoreState {
     this.emit(runId, null, { type: 'run.finished', runId, turns, durationMs: Math.max(0, now - run.started_at_ms), cost: { minor: Math.round(micro / 10_000), currency: 'USD' } })
     this.sql.exec("UPDATE runs SET state = 'ended', ended_at_ms = ? WHERE run_id = ?", now, runId)
     this.sql.exec('UPDATE chat_state SET live_run_id = NULL WHERE chat_id = ? AND live_run_id = ?', run.chat_id, runId)
+    this.d.live?.changed(['chat'], run.owner_id)
     return null
   }
 

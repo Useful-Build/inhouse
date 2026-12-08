@@ -39,6 +39,12 @@ const parts: SocketParts = {
     if (m.type === 'refused') return { type: 'refused', runId: m.runId!, code: m.code as never }
     return null
   },
+  parseNotice: raw => {
+    const m = raw as { type?: string; lists?: string[]; runId?: string; chatId?: string }
+    if (m.type === 'changed') return { type: 'changed', lists: m.lists! }
+    if (m.type === 'run.started') return { type: 'run.started', runId: m.runId!, chatId: m.chatId! }
+    return null
+  },
 }
 
 function rig(o: { reauth?: () => Promise<boolean> } = {}) {
@@ -46,19 +52,23 @@ function rig(o: { reauth?: () => Promise<boolean> } = {}) {
   const timers: { fn: () => void; ms: number }[] = []
   const reauths: number[] = []
   const links: LinkState[] = []
+  const notices: unknown[] = []
+  let reopens = 0
   const socket = new ChatSocket({
     open: () => { const s = new FakeSocket(); sockets.push(s); return s },
     parts: () => Promise.resolve(parts),
     onReauth: () => { reauths.push(1); return o.reauth ? o.reauth() : Promise.resolve(true) },
     after: (fn, ms) => { timers.push({ fn, ms }); return timers.length },
     cancel: () => undefined,
+    onNotice: n => notices.push(n),
+    onReopen: () => { reopens++ },
   })
   socket.onLink(s => links.push(s))
   const got: number[] = []
   const attach = (fromSeq = 0, onRefused?: (c: string) => void) => socket.attach(RUN, (f: RunFrame) => got.push(f.seq), fromSeq, onRefused as never)
   /** Lets the chunk load and the socket open. */
   const settle = () => new Promise<void>(r => setTimeout(r, 0))
-  return { socket, sockets, timers, reauths, links, got, attach, settle }
+  return { socket, sockets, timers, reauths, links, got, attach, settle, notices, reopens: () => reopens }
 }
 
 describe('following a run', () => {
@@ -315,5 +325,67 @@ describe('what each close code does (design 4.10)', () => {
     ws.drop(1006)
     expect(t.timers).toEqual([])
     expect(t.sockets).toHaveLength(1)
+  })
+})
+
+describe('kept open for live notices', () => {
+  test('opens with no run followed, hands each notice on, and stays open when the last run detaches', async () => {
+    const t = rig()
+    t.socket.keep(true)
+    await t.settle()
+    expect(t.sockets).toHaveLength(1)
+    const ws = t.sockets[0]
+    ws.open()
+    ws.say({ type: 'changed', lists: ['routines'] })
+    ws.say({ type: 'run.started', runId: RUN, chatId: 'c1' })
+    ws.say({ type: 'something_newer' })
+    expect(t.notices).toEqual([{ type: 'changed', lists: ['routines'] }, { type: 'run.started', runId: RUN, chatId: 'c1' }])
+    const off = t.attach(0)
+    expect(ws.sent).toEqual([{ type: 'attach', runId: RUN, fromSeq: 0 }])
+    off()
+    expect(ws.sent.at(-1)).toEqual({ type: 'detach', runId: RUN })
+    expect(ws.closedWith).toBeNull()
+    // Let go with no run followed: it closes.
+    t.socket.keep(false)
+    expect(ws.closedWith).toBe(1000)
+  })
+
+  test('a drop reconnects without saying held (no run is followed) and says it reopened; the first open never does', async () => {
+    const t = rig()
+    t.socket.keep(true)
+    await t.settle()
+    t.sockets[0].open()
+    expect(t.reopens()).toBe(0)
+    t.sockets[0].drop(1006)
+    expect(t.links).toEqual([])
+    expect(t.timers).toHaveLength(1)
+    t.timers[0].fn()
+    expect(t.sockets).toHaveLength(2)
+    t.sockets[1].open()
+    expect(t.reopens()).toBe(1)
+  })
+
+  test("a lease's end (4401) with the sign-in fine reconnects and reopens; with it gone nothing is kept", async () => {
+    const fine = rig()
+    fine.socket.keep(true)
+    await fine.settle()
+    fine.sockets[0].open()
+    fine.sockets[0].drop(4401)
+    await fine.settle()
+    fine.timers[0].fn()
+    fine.sockets[1].open()
+    expect(fine.reopens()).toBe(1)
+
+    const gone = rig({ reauth: () => Promise.resolve(false) })
+    gone.socket.keep(true)
+    await gone.settle()
+    gone.sockets[0].open()
+    gone.sockets[0].drop(4401)
+    await gone.settle()
+    expect(gone.timers).toEqual([])
+    // A run followed later opens a socket for itself again: keeping was dropped with the sign-in, not the socket.
+    gone.attach(0)
+    await gone.settle()
+    expect(gone.sockets).toHaveLength(2)
   })
 })

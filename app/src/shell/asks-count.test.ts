@@ -29,6 +29,7 @@ vi.mock('../agent', () => ({
     listNotifications: () => fake.notifications,
     subscribe: (l: () => void) => { fake.meListeners.add(l); return () => fake.meListeners.delete(l) },
     onActionUpdated: (l: (u: { actionId: string; rev: number }) => void) => { fake.actionListeners.add(l); return () => fake.actionListeners.delete(l) },
+    onApprovalsChanged: () => () => undefined,
     onLink: (l: (s: string) => void) => { fake.linkListeners.add(l); return () => fake.linkListeners.delete(l) },
   },
 }))

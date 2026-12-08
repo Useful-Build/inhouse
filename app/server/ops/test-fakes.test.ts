@@ -41,7 +41,7 @@ function setup(mode?: { compiled: boolean; flag: string | undefined }) {
     : routes.map(r => (r.method === 'POST' && r.pattern === '/api/ops/test-fakes' ? { ...r, handler: testFakesHandler(mode.compiled) } : r))
   const parts: ApiParts = {
     authenticate: (r, e, st, n, id) => authenticate(r, e, st, n, id, good.keys),
-    checkOrigin, checkAccess, stores: () => s.stores, routes: table, accessMatrix,
+    checkOrigin, checkAccess, stores: () => s.stores, routes: table, accessMatrix, changed: async () => {},
   }
   const env = { ...baseEnv, ...authEnv() } as Env & { INHOUSE_TEST_BUILD?: string }
   if (mode !== undefined) {

@@ -68,7 +68,10 @@ function trackMade(page: Page) {
     made.push(((await r.json()) as { id: string }).id)
   })
 }
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ request, context }) => {
+  // A removal tells an open page its tools changed (S2b's live notice): unrouted first, so a read it starts that is still
+  // out when the context closes is dropped instead of failing a route handler on a disposed response.
+  for (const p of context.pages()) await p.unrouteAll({ behavior: 'ignoreErrors' })
   for (const id of made.splice(0)) {
     const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
     expect([200, 404], r.text).toContain(r.status)

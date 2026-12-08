@@ -1,6 +1,7 @@
 // AgentCore, part 1 of 4: its parts, reads and events, and the fence and endings the later parts call. core.ts is the entry: the class is split in layers, each extending the one before.
 import type { MessagePart } from '../../../shared/contract/chat.ts'
 import type { QuestionState } from '../../../shared/contract/questions.ts'
+import type { LiveList } from '../../../shared/contract/keys.ts'
 import type { ChatEvent, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { OnEnd, Refusal, SubmitTurn, TurnEndPayload } from './ports.ts'
 import type { OutputFormat } from '../../../shared/protocol/index.ts'
@@ -68,6 +69,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       },
       chatDeleted: chatId => this.sql.exec('SELECT 1 FROM chat_deletion WHERE chat_id = ? AND deleted = 1', chatId).toArray().length > 0,
       memberRemoved: memberId => this.sql.exec("SELECT 1 FROM authority WHERE kind = 'member' AND id = ?", memberId).toArray().length > 0,
+      changed: (lists, ownerId) => this.changed(lists, ownerId),
       turnsMicro: ids => ids.reduce((sum, id) => sum + callsMicro(this.sql, id), 0),
     })
   }
@@ -177,11 +179,18 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       turnId, questionId).toArray().length > 0
     if (!had) this.addPart(turnId, { type: 'question', questionId })
     this.chatEvent(chatId, { type: 'question.updated', questionId, state: 'open' })
+    this.changed(['approvals', 'notifications'], null)
   }
 
   /** A question of this chat was settled: answered, expired or withdrawn. */
   questionUpdated(chatId: string, questionId: string, state: QuestionState): void {
     this.chatEvent(chatId, { type: 'question.updated', questionId, state })
+    this.changed(['approvals', 'notifications'], null)
+  }
+
+  /** Lists this object's own work changed (a run's end, a routine's slot, the outbox, a sync): the sockets' notice. */
+  changed(lists: readonly LiveList[], ownerId: string | null): void {
+    this.d.live?.changed(lists, ownerId)
   }
 
   /**

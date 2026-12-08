@@ -1,7 +1,9 @@
 // HttpAgent, part 1 of 3: the state it holds, the socket and every read. client.ts is the entry: the class is split in layers, each extending the one before.
 import { deviceTimeZone } from '../../lib/format'
 import { AgentError } from '../types'
-import type { AgentData, AgentNotice, LibraryFile, Me, MemberRecord, RefreshList, ResourceKey, ResourceStatus, RoutineDef } from '../types'
+import type { AgentData, AgentNotice, LibraryFile, LiveHandlers, Me, MemberRecord, RefreshList, ResourceKey, ResourceStatus, RoutineDef } from '../types'
+import { LIVE_LISTS, isLiveList } from '../../../shared/contract/keys'
+import type { LiveList } from '../../../shared/contract/keys'
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { Problem } from '../../../shared/contract/problem'
 import type { SetAsideRecord } from '../../../shared/contract/state'
@@ -17,12 +19,12 @@ import { readRoutines } from './routines'
 import { listedModels, readModels } from './models'
 import { readPause } from './pause'
 import { ChatSocket } from './stream/socket'
-import type { SocketLike, SocketParts } from './stream/socket'
+import type { SocketLike, SocketNotice, SocketParts } from './stream/socket'
 import { readTools } from './tools'
 import { readUsage, readUsageMonths } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
-import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, RECENT_CHATS, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, replaceChat, byRecent, replaceById, SOCKET_VERSION, HttpAgentBase } from './client-shared'
+import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, RECENT_CHATS, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CATCH_UP_EVERY_MS, replaceChat, byRecent, replaceById, SOCKET_VERSION, HttpAgentBase } from './client-shared'
 import type { Slices, HttpAgentOptions, Loaded } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
@@ -73,9 +75,15 @@ export class HttpAgentReads extends HttpAgentBase {
             const r = SOCKET.message.safeParse(raw)
             return r.success && (r.data.type === 'attached' || r.data.type === 'refused') ? r.data : null
           },
+          parseNotice: raw => {
+            const r = SOCKET.message.safeParse(raw)
+            return r.success && (r.data.type === 'changed' || r.data.type === 'run.started') ? r.data : null
+          },
         }
       },
       onReauth: () => this.reauth(),
+      onNotice: n => this.liveNotice(n),
+      onReopen: () => this.catchUpNow(),
       ...(o.after ? { after: o.after } : {}),
     })
     // A chunk that fails to load is reported where a write needs it, not here.
@@ -193,29 +201,56 @@ export class HttpAgentReads extends HttpAgentBase {
   /** `me` first (the settings UI fails closed until it arrives), then the settings of every scope this person can read. Fails `meta` on any error. */
   private async loadMeta(): Promise<boolean> {
     try {
-      const me = await this.http.call({ method: 'GET', path: '/api/me', schema: 'me' })
-      this.takeMe(me)
-      const scopes = ['personal', 'brand', 'technical']
-      const lists = await Promise.all(scopes.map(scope => this.http.call({ method: 'GET', path: `/api/settings/${scope}`, schema: 'settings' })))
-      const settings: Record<string, string> = {}
-      const toggles: Record<string, boolean> = {}
-      const revs: Record<string, number> = {}
-      for (const { items } of lists) for (const r of items) {
-        revs[r.key] = r.rev
-        this.confirmed.set(`setting:${r.key}`, r.value)
-        if (typeof r.value === 'string') settings[r.key] = r.value
-        else if (typeof r.value === 'boolean') toggles[r.key] = r.value
-      }
+      const read = await this.readMeta()
       // The resources this client has nothing for yet are ready and empty, as `meta` is.
-      // A routine's switch (`r:<id>`) comes from route 52, not the settings: a settings reload keeps it.
-      for (const [key, on] of Object.entries(this.s.state.toggles)) if (key.startsWith('r:')) toggles[key] = on
-      this.patch({ revs, state: { ...this.s.state, settings, toggles }, res: { ...this.s.res, ...NOTHING_TO_READ, meta: { status: 'ready' } } })
+      this.patch({ revs: read.revs, state: { ...this.s.state, settings: read.settings, toggles: read.toggles }, res: { ...this.s.res, ...NOTHING_TO_READ, meta: { status: 'ready' } } })
+      if (this.liveOn) this.socket.keep(true)
+      // A first load (or a reload) reads every list: it counts as caught up, so the focus a new page gets reads nothing more.
+      this.caughtUpAt = this.now()
       return true
     } catch (e) {
       // Signed out (401) or not on the team (a 403 with reason not invited or removed): `meta` says so, and nothing else is read.
       this.failStatus('meta', e)
       return false
     }
+  }
+
+  /**
+   * Route 2 and the settings of every scope this person can read. A setting with a write still on its way keeps what is
+   * on screen (its own answer settles it), so a read that crossed it never shows the old value for a moment.
+   */
+  private async readMeta(): Promise<{ settings: Record<string, string>; toggles: Record<string, boolean>; revs: Record<string, number> }> {
+    const me = await this.http.call({ method: 'GET', path: '/api/me', schema: 'me' })
+    this.takeMe(me)
+    const scopes = ['personal', 'brand', 'technical']
+    const lists = await Promise.all(scopes.map(scope => this.http.call({ method: 'GET', path: `/api/settings/${scope}`, schema: 'settings' })))
+    const settings: Record<string, string> = {}
+    const toggles: Record<string, boolean> = {}
+    const revs: Record<string, number> = {}
+    const held = this.s.state
+    for (const { items } of lists) for (const r of items) {
+      if (this.depthOf(`setting:${r.key}`) > 0) {
+        if (r.key in held.settings) settings[r.key] = held.settings[r.key]!
+        if (r.key in held.toggles) toggles[r.key] = held.toggles[r.key]!
+        if (r.key in this.s.revs) revs[r.key] = this.s.revs[r.key]!
+        continue
+      }
+      revs[r.key] = r.rev
+      this.confirmed.set(`setting:${r.key}`, r.value)
+      if (typeof r.value === 'string') settings[r.key] = r.value
+      else if (typeof r.value === 'boolean') toggles[r.key] = r.value
+    }
+    // A routine's switch (`r:<id>`) comes from route 52, not the settings: a settings reload keeps it.
+    for (const [key, on] of Object.entries(held.toggles)) if (key.startsWith('r:')) toggles[key] = on
+    return { settings, toggles, revs }
+  }
+  /** `meta` again (a live notice, a catch-up): who is signed in, the settings and the pause. A failure leaves what is shown. */
+  private async refreshMeta() {
+    try {
+      const read = await this.readMeta()
+      this.patch({ revs: read.revs, state: { ...this.s.state, settings: read.settings, toggles: read.toggles } })
+    } catch (e) { this.afterRefreshFailed(e, 'the settings') }
+    await this.loadPause()
   }
 
   private async loadMembers() {
@@ -260,7 +295,51 @@ export class HttpAgentReads extends HttpAgentBase {
     return p
   }
   private loadList(list: RefreshList): Promise<void> {
-    return { library: () => this.loadLibrary(true), problems: () => this.loadProblems(true), activity: () => this.loadActivity(true), notifications: () => this.loadNotifications(true), skills: () => this.loadSkills(true, true), routines: () => this.loadRoutines(true) }[list]()
+    return {
+      library: () => this.loadLibrary(true), problems: () => this.loadProblems(true), activity: () => this.loadActivity(true), notifications: () => this.loadNotifications(true),
+      skills: () => this.loadSkills(true, true), routines: () => this.loadRoutines(true), memory: () => this.loadMemory(true), tools: () => this.loadTools(true),
+      chat: () => this.loadChats(true), members: () => this.refreshMembers(), meta: () => this.refreshMeta(),
+    }[list]()
+  }
+
+  // ---------- live updates ----------
+
+  /** What the app does with the live notices, while `live` holds the socket open. */
+  private liveOn: LiveHandlers | null = null
+  private approvalsListeners = new Set<() => void>()
+  /** When every list was last read again (`catchUp`'s 30 seconds count from it). */
+  private caughtUpAt = -Infinity
+
+  live = (on: LiveHandlers): (() => void) => {
+    this.liveOn = on
+    // Signed in already: open now. Otherwise the first `meta` read that succeeds opens it (loadMeta).
+    if (this.s.res.meta.status === 'ready') this.socket.keep(true)
+    return () => {
+      if (this.liveOn !== on) return
+      this.liveOn = null
+      this.socket.keep(false)
+    }
+  }
+  onApprovalsChanged = (l: () => void): (() => void) => { this.approvalsListeners.add(l); return () => { this.approvalsListeners.delete(l) } }
+  catchUp = (): void => {
+    if (this.now() - this.caughtUpAt < CATCH_UP_EVERY_MS) return
+    this.catchUpNow()
+  }
+  /** Every list again, then the active runs (`caughtUp`): after a reconnect, whatever the 30 seconds say. */
+  protected catchUpNow() {
+    if (this.s.res.meta.status !== 'ready') return
+    this.caughtUpAt = this.now()
+    for (const list of LIVE_LISTS) this.liveRead(list)
+    this.liveOn?.caughtUp()
+  }
+  /** A notice: its lists read again (one read at a time per list: a notice while one is out asks one more after it), or a run to follow. */
+  private liveNotice(n: SocketNotice) {
+    if (n.type === 'run.started') { this.liveOn?.runStarted({ runId: n.runId, chatId: n.chatId }); return }
+    for (const name of n.lists) if (isLiveList(name)) this.liveRead(name)
+  }
+  private liveRead(list: LiveList) {
+    if (list === 'approvals') this.approvalsListeners.forEach(l => l())
+    else void this.refreshList(list, true)
   }
   /**
    * After a run (U-15): usage and the bell always; any other list only when the run's events touched it (`touchedBy`). A
@@ -274,28 +353,40 @@ export class HttpAgentReads extends HttpAgentBase {
   /**
    * Route 43. A 403 that isn't "left the team" is nothing to show, not an error.
    */
-  private async loadMemory() {
+  private async loadMemory(refresh = false) {
     try {
       const memory = await readMemory(this.http)
       this.patch({ memory, res: { ...this.s.res, memory: { status: 'ready' } } })
     } catch (e) {
+      if (refresh) return this.afterRefreshFailed(e, 'the memory')
       if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('memory', { status: 'ready' })
       this.failStatus('memory', e)
     }
   }
 
   /** Route 22, the first page. */
-  private async loadChats() {
+  private async loadChats(refresh = false) {
     try {
+      // What the server had confirmed of each held chat when this read began: only those can this read judge gone.
+      const before = new Map(this.s.chats.map(c => [c.id, this.confirmed.get(`chat:${c.id}`)]))
       const page = await readChats(this.http, { limit: CHAT_PAGE })
-      this.patch({ chats: this.mergeChats(page.items), chatsNext: page.nextCursor, res: { ...this.s.res, chat: { status: 'ready' } } })
+      // A refresh keeps the paging where it is: the pages already read stay merged in.
+      const gone = refresh ? { before, complete: page.nextCursor === null } : undefined
+      this.patch({ chats: this.mergeChats(page.items, gone), ...(refresh ? {} : { chatsNext: page.nextCursor }), res: { ...this.s.res, chat: { status: 'ready' } } })
     } catch (e) {
+      if (refresh) return this.afterRefreshFailed(e, 'the chats')
       if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('chat', { status: 'ready' })
       this.failStatus('chat', e)
     }
   }
-  /** Chats as the server sent them, merged into what is held: a record never goes back to an older rev (a write's answer may be newer than a page read before it). */
-  protected mergeChats(items: ChatSummary[]): ChatSummary[] {
+  /**
+   * Chats as the server sent them, merged into what is held: a record never goes back to an older rev (a write's answer
+   * may be newer than a page read before it). On a refresh (`gone`), a held chat missing from the first page was deleted
+   * (another tab, another device) when the page covers where it would sort, or is the whole list, and the server had
+   * confirmed it before the read began with nothing written to it since. Anything else stays: a chat made a moment ago,
+   * not yet saved or saved during the read, and one that is only on a later page.
+   */
+  protected mergeChats(items: ChatSummary[], gone?: { before: Map<string, unknown>; complete: boolean }): ChatSummary[] {
     let list = this.s.chats
     for (const c of items) {
       const have = list.find(x => x.id === c.id)
@@ -303,7 +394,17 @@ export class HttpAgentReads extends HttpAgentBase {
       this.confirmed.set(`chat:${c.id}`, c)
       list = replaceChat(list, c)
     }
-    // Nothing held is dropped for being absent from a page: a chat made a moment ago may not be on it yet.
+    if (gone) {
+      const listed = new Set(items.map(c => c.id))
+      const oldest = items.at(-1)
+      list = list.filter(h => {
+        // One deleted here stays, marked: route 22 lists none, and the trash and Undo read it from this list.
+        if (listed.has(h.id) || h.deleted) return true
+        const was = gone.before.get(h.id)
+        if (was === undefined || this.confirmed.get(`chat:${h.id}`) !== was) return true
+        return !(gone.complete || (oldest !== undefined && byRecent(h, oldest) < 0))
+      })
+    }
     return [...list].sort(byRecent)
   }
 
@@ -422,8 +523,11 @@ export class HttpAgentReads extends HttpAgentBase {
   }
 
   /** Route C: the tools, with each one's pause. */
-  protected async loadTools() {
-    try { this.patch({ tools: await readTools(this.http), res: { ...this.s.res, tools: { status: 'ready' } } }) } catch (e) { this.failStatus('tools', e) }
+  protected async loadTools(refresh = false) {
+    try { this.patch({ tools: await readTools(this.http), res: { ...this.s.res, tools: { status: 'ready' } } }) } catch (e) {
+      if (refresh) return this.afterRefreshFailed(e, 'the tools')
+      this.failStatus('tools', e)
+    }
   }
 
   /** Route 38. */
@@ -560,7 +664,7 @@ export class HttpAgentReads extends HttpAgentBase {
     this.confirmed.set(`member:${m.id}`, m)
     if (m.id === this.s.me?.memberId) this.confirmed.set(`photo:${m.id}`, m.photo)
   }
-  private depthOf = (field: string) => this.depth.get(field) ?? 0
+  protected depthOf = (field: string) => this.depth.get(field) ?? 0
   /** A row as the server sent it, unless a newer one is already known: a page served before a write must not lower the rev or bring back a photo. */
   private newest = (m: MemberRecord): MemberRecord => {
     const c = this.confirmed.get(`member:${m.id}`) as MemberRecord | undefined

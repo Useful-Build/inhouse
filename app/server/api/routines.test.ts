@@ -56,7 +56,7 @@ const testEnv = { ...env, BRAND_AGENT: { getByName: () => agent } } as unknown a
 
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
 async function send(principal: Principal, method: 'GET' | 'PUT' | 'POST', path: string, body?: unknown) {
-  const parts: ApiParts = { authenticate: async () => ({ principal }), checkOrigin: () => null, checkAccess, stores: e => openStores(e), routes, accessMatrix }
+  const parts: ApiParts = { authenticate: async () => ({ principal }), checkOrigin: () => null, checkAccess, stores: e => openStores(e), routes, accessMatrix, changed: async () => {} }
   const req = new Request(`http://brand.localhost:8787${path}`, {
     method, body: body === undefined ? undefined : JSON.stringify(body),
     headers: body === undefined ? {} : { 'Content-Type': 'application/json', Origin: 'http://brand.localhost:8787' },

@@ -8,6 +8,18 @@ export const RESOURCE_KEYS = [
   'models', 'chat', 'library',
 ] as const
 
+/**
+ * The lists a live `changed` notice on the chat socket names (names only, never rows): each one a tab reads again
+ * through its own route, so the route decides what that person sees. `approvals` is Approvals' cards and questions.
+ */
+export const LIVE_LISTS = [
+  'meta', 'members', 'memory', 'tools', 'routines', 'skills', 'library', 'problems', 'activity', 'notifications', 'chat', 'approvals',
+] as const
+export type LiveList = (typeof LIVE_LISTS)[number]
+export const isLiveList = (name: string): name is LiveList => (LIVE_LISTS as readonly string[]).includes(name)
+/** The lists only their owner's sockets hear of: a person's chats are their own (one door). Every other list goes to every socket. */
+export const PERSON_LISTS: readonly LiveList[] = ['chat']
+
 /** The actions the UI asks `me().can` about, each tied to one access-matrix row. */
 export const CAN_KEYS = [
   'invite', 'changeRole', 'remove', 'editBrandSettings', 'editTechnical', 'approveMemory', 'exportData',

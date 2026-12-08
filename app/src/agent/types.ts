@@ -33,8 +33,16 @@ import type {
 
 export type { Stage, StageIndex, Scenario, Effort, AgentErrorCode, ErrorReason, ResourceKey, ResourceStatus, Instant, Money, ClockTime, Prose } from '../../shared/contract/common'
 export type { AgentMeta } from '../../shared/contract/meta'
-/** The lists the agent's work fills, which `refresh` reads again (the resource each shows by). */
-export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'skills' | 'routines'>
+/** The lists `refresh` reads again (the resource each shows by): the ones the agent's work fills, and what a live notice names. */
+export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'skills' | 'routines' | 'memory' | 'tools' | 'chat' | 'members' | 'meta'>
+
+/** What the app does with the live notices (`live`): follow a run of this person's that started, and catch up after a gap. */
+export interface LiveHandlers {
+  /** A run of this person's started (another tab, or a chat a question's answer resumed). */
+  runStarted(run: { runId: string; chatId: string }): void
+  /** Every list was read again after a gap (the socket reconnected, the window came back): read the active runs again too. */
+  caughtUp(): void
+}
 export type { ProblemSource, ProblemFact, Draft, DraftItem, Problem } from '../../shared/contract/problem'
 export type { AvailableChannel, AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 export type { ToolDetail, CatalogTool, ToolChannel, ToolList, ToolRead, ToolSetup, ToolsData } from '../../shared/contract/tools'
@@ -193,6 +201,16 @@ export interface AgentClient {
   /** The chat socket's state: `live`, `held` (the server restarts: reconnecting), or `reload` (this build can't read the server's frames). */
   link(): LinkState
   onLink(listener: (state: LinkState) => void): () => void
+  /**
+   * Live updates: keeps the chat socket open while someone is signed in, whether or not a run is followed. A `changed`
+   * notice reads its lists again (one read at a time per list); `run.started` goes to `on.runStarted`; after a reconnect
+   * every list is read again and `on.caughtUp` runs. Returns the stop. The demo has no socket: nothing happens.
+   */
+  live(on: LiveHandlers): () => void
+  /** The window got focus or the tab was shown: every list is read again, at most once per 30 seconds, then `caughtUp`. Nothing in the demo. */
+  catchUp(): void
+  /** A live notice said Approvals' cards and questions changed (they have no snapshot here): the screens showing them read again. The demo never calls it. */
+  onApprovalsChanged(listener: () => void): () => void
   /** `id` is a run id, a turn id, or a `trace` on a message, problem or activity line. Null when the steps aren't available. */
   getTrace(id: string): Promise<Trace | null>
   /** The owner's recovery for a chat whose session is damaged: the history stays, the next message starts the session fresh. */

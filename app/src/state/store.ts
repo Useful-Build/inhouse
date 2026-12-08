@@ -14,6 +14,7 @@ import { rememberTrigger } from '../ui/dialogs'
 import { activeMode } from './derive'
 import { setSetupHidden } from './setup-hidden'
 import { closePanel, fileSaved, fileTracker, openPanel } from './side-panel'
+import { startLive } from './store-live'
 import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
@@ -260,6 +261,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     }
   }
   void agent.activeRuns().then(followRuns, logFailure('could not read the answers being written'))
+  // Live updates (store-live.ts): runs started elsewhere are followed, and a catch-up reads the active runs again.
+  const readActive = startLive(followRuns)
 
   /** Sends `q` into chat `cid`, open or not: a new run, or a turn queued in the chat's live run. Synchronous up to and including
    *  adding the person's message (when it starts a run): regenerate() reads it right after calling ask(). */
@@ -599,7 +602,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       showToast(pinned ? 'Chat pinned' : 'Chat unpinned', { icon: 'keep', ms: 4000 })
     },
     openModelMenu: () => set(s => ({ modelMenuAsk: s.modelMenuAsk + 1 })),
-    followActiveRuns: () => { void agent.activeRuns().then(followRuns).catch(logFailure('could not follow the answers being written')) },
+    followActiveRuns: readActive,
     loadHistory: (chatId, more = false) => {
       const have = own(get().history, chatId)
       if (have?.state === 'loading' || (have && have.state !== 'error' && !more) || (more && (!have || have.next === null))) return
