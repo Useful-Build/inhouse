@@ -14,7 +14,7 @@
 //   what one person can see, so the card says everyone in the brand can use it.
 // - `proven`: the day a live sign-in, one read and one test write worked on house (the catalog's proof). An entry is
 //   listed only once proven (`listedCatalog`); until then it can still be connected by pasting its address.
-// Every catalog connection starts untrusted (the leak guard is on); an Admin marks it trusted on its tool page.
+// Every catalog connection starts untrusted (the leak guard is on); an Admin can trust it on the connect review.
 
 export const CATALOG_KEYS = [
   'klaviyo', 'notion', 'linear', 'airtable', 'xero', 'canva', 'mailchimp', 'gorgias', 'stripe', 'paypal', 'intercom', 'customerio', 'square',
@@ -112,7 +112,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     endpoint: 'https://mcp.gorgias.com/mcp',
     signIn: { issuer: 'https://mcp.gorgias.com/', authorize: 'https://mcp.gorgias.com/authorize', token: 'https://mcp.gorgias.com/token', registration: 'https://mcp.gorgias.com/register' },
     client: 'dcr', first: false, brandWide: true, seesAsOne: false,
-    source: { url: 'https://docs.gorgias.com/en-US/connect-your-ai-assistant-to-the-gorgias-mcp-6310546', read: READ, note: 'It lists its tools to a request with no credential, which the connection check refuses today (open_without_credential).' },
+    source: { url: 'https://docs.gorgias.com/en-US/connect-your-ai-assistant-to-the-gorgias-mcp-6310546', read: READ, note: 'It lists its tools to a request with no credential too; the sign-in still goes only to its endpoint.' },
     proven: null,
   },
   {

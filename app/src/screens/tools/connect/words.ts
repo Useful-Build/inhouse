@@ -19,10 +19,10 @@ const ADVICE: Partial<Record<ConnectReasonCode, string | null>> = {
   address_not_https: CHECK_ADDRESS, address_not_public: CHECK_ADDRESS, address_unresolved: CHECK_ADDRESS, firewall_page: CHECK_ADDRESS, redirected: CHECK_ADDRESS,
   not_mcp: CHECK_ADDRESS, metadata_address_refused: CHECK_ADDRESS, metadata_unreadable: CHECK_ADDRESS, metadata_mismatch: CHECK_ADDRESS, list_unreadable: CHECK_ADDRESS,
   version_unsupported: CHECK_ADDRESS, server_refused: CHECK_ADDRESS, destination_refused: CHECK_ADDRESS,
-  timed_out: LATER, unreachable: LATER, answer_too_large: LATER, rate_limited: LATER, anonymous_unproven: LATER,
+  timed_out: LATER, unreachable: LATER, answer_too_large: LATER, rate_limited: LATER,
   credential_rejected: 'Check you copied all of it, then try again.',
-  open_without_credential: 'Ask its team to protect it, then try again.',
   no_client: "Register an app on the tool's login server, then paste its ID and secret here.",
+  client_not_accepted: "Ask the tool's team to allow Inhouse, or check its docs for another way to connect.",
   signin_refused: 'Try signing in again.',
   signin_changed: 'Start again from the address.',
   issuer_mismatch: 'Start again from the address.',
@@ -75,3 +75,24 @@ export function detailsText(n: Notice, host: string | null, when: string): strin
 
 /** The login server takes no Inhouse app by itself: the screen asks for a registered app's ID and secret instead. */
 export const needsClient = (error: unknown): boolean => error instanceof AgentError && error.reason === REASON_NO_CLIENT
+
+const SIGN_IN_AGAIN = 'Try signing in again.'
+/** What a code the sign-in's return carries says when it has no listed reason. The tool's own words never show. */
+const RETURN_TEXT: Record<string, (name: string) => { text: string, advice: string }> = {
+  connect_refused: name => ({ text: `${name} didn't finish the sign-in. It may have been cancelled on ${name}'s page.`, advice: SIGN_IN_AGAIN }),
+  scope_mismatch: name => ({ text: `${name} gave Inhouse different permissions than the ones it needs.`, advice: `Sign in again and allow what ${name} asks for.` }),
+  workspace_mismatch: () => ({ text: "That's a different workspace from the one this tool is connected to.", advice: SIGN_IN_AGAIN }),
+  state_invalid: () => ({ text: 'That sign-in link expired before it came back.', advice: SIGN_IN_AGAIN }),
+  connect_stale: () => ({ text: 'Something changed here while you signed in.', advice: SIGN_IN_AGAIN }),
+}
+
+/**
+ * The notice for a sign-in that came back refused (App.tsx carries its codes to the connect page): the tool's name, why
+ * from the fixed lists (a listed reason first), and what to do next. A code or reason off the lists reads as a plain failure.
+ */
+export function returnNoticeOf(code: string, reason: string | null, name: string): Notice {
+  const title = `${name} didn't connect`
+  if (reason !== null && isConnectReasonCode(reason)) return { title, text: connectReasonText(reason) ?? '', advice: ADVICE[reason] ?? SIGN_IN_AGAIN, reason }
+  const said = Object.hasOwn(RETURN_TEXT, code) ? RETURN_TEXT[code]!(name) : { text: 'Something went wrong while signing in.', advice: SIGN_IN_AGAIN }
+  return { title, ...said, reason: null }
+}

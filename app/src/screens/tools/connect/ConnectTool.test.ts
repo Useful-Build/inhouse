@@ -19,7 +19,7 @@ import type { ConnectionDetail, ConnectionTool, ConnectionToolsAnswer, DetectAns
 import { AgentError } from '../../../agent/types'
 
 const fake = vi.hoisted(() => ({
-  detect: vi.fn(), prepare: vi.fn(), answerQuestion: vi.fn(), read: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), retry: vi.fn(),
+  detect: vi.fn(), prepare: vi.fn(), answerQuestion: vi.fn(), read: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), retry: vi.fn(),
   leave: vi.fn(), clipboard: vi.fn(),
   /** The open questions route 140 lists: the chat card's own, unless a test settles it. */
   questions: vi.fn(),
@@ -31,7 +31,7 @@ const fake = vi.hoisted(() => ({
 vi.mock('../../../agent', () => ({
   agent: {
     subscribe: () => () => undefined, me: () => fake.me, retry: fake.retry, answerQuestion: fake.answerQuestion, questions: fake.questions,
-    connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools },
+    connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted },
   },
   get demo() { return fake.demo },
 }))
@@ -45,8 +45,13 @@ vi.mock('../../../../shared/catalog', async importOriginal => {
 vi.mock('./known-servers', async importOriginal => ({ ...(await importOriginal<typeof import('./known-servers')>()), settingsFor: (e: string) => (e.includes('parcelwise') ? { plain_tools: 'a=b' } : {}) }))
 vi.mock('../../../state/store', async () => {
   const { create } = await import('zustand')
-  const useUi = create<{ connectKey: string; page: string; chat?: string; go: (page: string, extra?: { connectKey?: string }) => void; openChat: (id: string) => void }>(set => ({
-    connectKey: '', page: 'connect', go: (page, extra) => set({ page, ...extra }), openChat: id => set({ page: 'chats', chat: id }),
+  type Toast = { text: string; icon?: string }
+  const useUi = create<{
+    connectKey: string; page: string; chat?: string; toasts: Toast[]
+    go: (page: string, extra?: { connectKey?: string }) => void; openChat: (id: string) => void; showToast: (text: string, opts?: { icon?: string }) => void
+  }>(set => ({
+    connectKey: '', page: 'connect', toasts: [], go: (page, extra) => set({ page, ...extra }), openChat: id => set({ page: 'chats', chat: id }),
+    showToast: (text, opts) => set(s => ({ toasts: [...s.toasts, { text, icon: opts?.icon }] })),
   }))
   return { useUi }
 })
@@ -83,7 +88,7 @@ const TICKETS = [
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  for (const f of [fake.answerQuestion, fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.retry, fake.leave, fake.clipboard]) f.mockReset()
+  for (const f of [fake.answerQuestion, fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.setTrusted, fake.retry, fake.leave, fake.clipboard]) f.mockReset()
   fake.me = { name: 'Sam', can: { editTechnical: true } }
   fake.listed = null
   fake.questions.mockReset().mockResolvedValue([{ id: 'q_CCCCCCCCCCCCCCCCCCCCCC', state: 'open' }])
@@ -220,7 +225,7 @@ describe('a sign-in', () => {
     const body = step('signin')
     expect(body.getAttribute('data-state')).toBe('now')
     expect(body.querySelector('p')?.textContent?.startsWith('auth.kestreldesk.com is where you sign in.')).toBe(true)
-    expect(body.textContent).toContain('Someone with a Kestreldesk account signs in once, and the password stays with Kestreldesk.')
+    expect(body.textContent).toContain('Someone signs in once with their Kestreldesk account, and the password stays with Kestreldesk.')
     const names = [...body.querySelectorAll('button')].map(label)
     expect(names).toContain('Sign in at auth.kestreldesk.com')
     // The host comes before the button in the page.
@@ -539,6 +544,99 @@ describe('review the tools', () => {
   })
 })
 
+describe("trust with other tools' data (a catalog tool's review)", () => {
+  const KLAVIYO = destinations({ ...SIGNIN, mcp: 'https://mcp.klaviyo.com/mcp' })
+  const reviewing = async (d = KLAVIYO) => {
+    fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: d, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    useUi.setState({ connectKey: 'klaviyo' })
+    await show()
+  }
+  const box = () => host.querySelector<HTMLButtonElement>('[data-trust] [role="checkbox"]')
+  test('a catalog tool offers it, off, with what it means; an address of any other tool does not', async () => {
+    await reviewing()
+    const row = host.querySelector('[data-trust]')!
+    expect(row.querySelector('label')?.textContent).toBe("Trust with other tools' data")
+    expect(row.textContent).toContain('Lets your Inhouse agent send Klaviyo what it reads in your other tools. Left off, that data never goes to Klaviyo.')
+    expect(box()?.getAttribute('aria-checked')).toBe('false')
+    expect(box()?.getAttribute('aria-describedby')).toBe(row.querySelector('p')?.id)
+    act(() => root.unmount()); root = createRoot(host)
+    await reviewing(SIGNIN)
+    expect(host.querySelector('[data-trust]')).toBeNull()
+  })
+  test('left alone, Confirm sends the defaults only: the trust stays as the hub holds it', async () => {
+    await reviewing()
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo' }))
+    await press('Confirm and connect')
+    expect(fake.setTrusted).not.toHaveBeenCalled()
+    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ generation: 2, ifRev: 3 })
+  })
+  test('checked, Confirm trusts it first at the revision read, then confirms the tools at the revision that moved to', async () => {
+    await reviewing()
+    await act(async () => { box()!.click() })
+    expect(box()?.getAttribute('aria-checked')).toBe('true')
+    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 4 })
+    fake.confirmTools.mockResolvedValue({ rev: 5 })
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo', trusted: true }))
+    await press('Confirm and connect')
+    expect(fake.setTrusted).toHaveBeenCalledWith('mcp:klaviyo', { trusted: true, ifRev: 3 })
+    expect(fake.confirmTools).toHaveBeenCalledWith('mcp:klaviyo', expect.objectContaining({ generation: 2, ifRev: 4 }))
+    expect(fake.setTrusted.mock.invocationCallOrder[0]!).toBeLessThan(fake.confirmTools.mock.invocationCallOrder[0]!)
+    expect(step('connected').getAttribute('data-state')).toBe('now')
+  })
+  test('a trust the hub refuses as stale confirms nothing: the tools are read again and the next Confirm trusts at the new revision', async () => {
+    await reviewing()
+    await act(async () => { box()!.click() })
+    fake.setTrusted.mockRejectedValueOnce(new AgentError('conflict', 'x'))
+    fake.tools.mockResolvedValueOnce({ ...snapshot(TICKETS), rev: 7 })
+    await press('Confirm and connect')
+    expect(fake.confirmTools).not.toHaveBeenCalled()
+    expect(notice()?.textContent).toContain("The tool's list changed while you were reviewing it. It's been read again.")
+    expect(box()?.getAttribute('aria-checked')).toBe('true')
+    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 8 })
+    fake.confirmTools.mockResolvedValue({ rev: 9 })
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo', trusted: true }))
+    await press('Confirm and connect')
+    expect(fake.setTrusted).toHaveBeenLastCalledWith('mcp:klaviyo', { trusted: true, ifRev: 7 })
+    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ ifRev: 8 })
+  })
+  test('checked and left unconfirmed, the choice never carries to the next connection opened: not to another tool, not to another catalog tool', async () => {
+    await reviewing()
+    await act(async () => { box()!.click() })
+    // An address of a tool not in the catalog: no box, and Confirm sends no trust.
+    fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: SIGNIN }))
+    await act(async () => useUi.setState({ connectKey: 'kestreldesk' }))
+    await flush()
+    expect(host.querySelector('[data-trust]')).toBeNull()
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: SIGNIN }))
+    await press('Confirm and connect')
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+    expect(fake.setTrusted).not.toHaveBeenCalled()
+    // Another catalog tool opens with the box as the hub holds it (off), not as it was left on the first.
+    fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
+    await act(async () => useUi.setState({ connectKey: 'klaviyo' }))
+    await flush()
+    expect(box()?.getAttribute('aria-checked')).toBe('false')
+  })
+  test('trusted, then the confirm fails for another reason: the retry confirms at the revision the trust moved to, with no trust call and no conflict', async () => {
+    await reviewing()
+    await act(async () => { box()!.click() })
+    fake.setTrusted.mockResolvedValueOnce({ trusted: true, rev: 4 })
+    fake.confirmTools.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    await press('Confirm and connect')
+    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ ifRev: 4 })
+    expect(box()?.getAttribute('aria-checked')).toBe('true')
+    fake.confirmTools.mockResolvedValueOnce({ rev: 5 })
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo', trusted: true }))
+    await press('Confirm and connect')
+    expect(fake.setTrusted).toHaveBeenCalledTimes(1)
+    expect(fake.confirmTools.mock.calls[1]![1]).toMatchObject({ generation: 2, ifRev: 4 })
+    expect(step('connected').getAttribute('data-state')).toBe('now')
+  })
+})
+
 describe('a connection that is already there', () => {
   test('waiting for a login opens at the sign-in step; waiting for a key opens at the key step with no place to edit', async () => {
     fake.read.mockResolvedValueOnce(conn({ state: 'waiting_signin' }))
@@ -553,6 +651,29 @@ describe('a connection that is already there', () => {
     expect(field('connect-key').type).toBe('password')
     expect(text()).toContain('Where the tool expects it')
     expect(button('Edit')).toBeUndefined()
+  })
+  test('back from a refused sign-in: the sign-in step says why, with the tool\'s name, once; Sign in is right there', async () => {
+    const { rememberReturnRefusal } = await import('./pending')
+    fake.read.mockResolvedValue(conn({ state: 'waiting_signin' }))
+    rememberReturnRefusal({ slug: 'kestreldesk', code: 'connect_refused', reason: 'list_unreadable' })
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(step('signin').textContent).toContain("Kestreldesk didn't connect")
+    expect(step('signin').textContent).toContain(CONNECT_REASON_TEXT.list_unreadable)
+    expect(button('Sign in at auth.kestreldesk.com')).toBeDefined()
+    // Once: the next open of the same connection says nothing.
+    await act(async () => root.unmount()); root = createRoot(host)
+    await show()
+    expect(step('signin').textContent).not.toContain("didn't connect")
+  })
+  test('back from a refused sign-in to a connection that moved past it meanwhile: a toast says why, once, never silent', async () => {
+    const { rememberReturnRefusal } = await import('./pending')
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    rememberReturnRefusal({ slug: 'kestreldesk', code: 'connect_stale', reason: null })
+    useUi.setState({ connectKey: 'kestreldesk', toasts: [] })
+    await show()
+    expect(useUi.getState().toasts.map(t => [t.text, t.icon])).toEqual([["Kestreldesk didn't connect. Something changed here while you signed in.", 'error']])
+    expect(text()).not.toContain("didn't connect")
   })
   test('Sign in from a prepared connection starts the sign-in for that one, with no second prepare', async () => {
     fake.read.mockResolvedValue(conn({ state: 'sign_in_again' }))
