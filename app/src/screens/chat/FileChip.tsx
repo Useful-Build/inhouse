@@ -9,6 +9,7 @@ import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { fileIcon, fileKind, fileSize, fileType, typeTone } from '@/lib/file-meta'
 import { AttachmentChip, Icon, IconButton, Window } from '../../ui'
+import { Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@/components/ui/attachment'
 import { TAP } from '../../ui/fields'
 
 const downloadFailedText = (name: string, e: unknown) =>
@@ -48,24 +49,22 @@ export function FileCard({ fileId, name, contentType, bytes, open, tap, onOpen }
     try { await downloadSaved(fileId, name) } finally { setBusy(false) }
   }
   return (
-    <div data-file-card data-open={open || undefined}
-      className={cn('relative flex w-full max-w-md min-w-0 items-center gap-3 rounded-2xl border border-border bg-card py-2.5 pr-2 pl-2.5 transition-colors duration-150 motion-reduce:transition-none',
-        onOpen && 'hover:bg-accent', open && 'border-brand bg-brand-tint hover:bg-brand-tint')}>
-      <span aria-hidden="true" className={cn('flex size-10 flex-none items-center justify-center rounded-xl', typeTone(fileType(name)))}>
+    <Attachment data-file-card data-open={open || undefined} state={busy ? 'processing' : 'done'}
+      className={cn('w-full flex-nowrap rounded-2xl py-2.5 pr-2 pl-2.5', open && 'border-brand bg-brand-tint has-[>button]:hover:bg-brand-tint')}>
+      <AttachmentMedia aria-hidden="true" className={cn('size-10 rounded-xl', typeTone(fileType(name)))}>
         <Icon name={fileIcon(name)} size={20} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold text-foreground">{name}</span>
-        <span className="block truncate text-xs text-muted-foreground">{fileKind(name, contentType)} · {fileSize(bytes)}</span>
-      </span>
-      {/* The card's own button, stretched over it; Download sits above it. Named as the chip's was, so lists and specs find it. */}
-      {onOpen && (
-        <button type="button" data-file-open aria-label={`Open ${name}`} aria-current={open || undefined} onClick={onOpen}
-          className="absolute inset-0 cursor-pointer rounded-2xl focus-visible:outline-offset-2" />
-      )}
-      <IconButton icon="download" label={`Download ${name}`} size={18} box="icon-sm" disabled={busy} aria-busy={busy || undefined}
-        onClick={() => { void download() }} className={cn('relative z-raised flex-none', tap && TAP)} />
-    </div>
+      </AttachmentMedia>
+      <AttachmentContent>
+        <AttachmentTitle className="text-sm font-semibold text-foreground">{name}</AttachmentTitle>
+        <AttachmentDescription>{fileKind(name, contentType)} · {fileSize(bytes)}</AttachmentDescription>
+      </AttachmentContent>
+      {/* The whole card is its button (Attachment's trigger); Download sits above it. Named as the chip's was, so lists and specs find it. */}
+      {onOpen && <AttachmentTrigger data-file-open aria-label={`Open ${name}`} aria-current={open || undefined} onClick={onOpen} className="cursor-pointer" />}
+      <AttachmentActions>
+        <IconButton icon="download" label={`Download ${name}`} size={18} box="icon-sm" disabled={busy} aria-busy={busy || undefined}
+          onClick={() => { void download() }} className={cn(tap && TAP)} />
+      </AttachmentActions>
+    </Attachment>
   )
 }
 

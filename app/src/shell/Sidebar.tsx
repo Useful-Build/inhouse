@@ -3,7 +3,7 @@ import { STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import { chatAnswering, chatEntries, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { Avatar, Button, Icon, IconButton, InhouseMark, NavItem, ResizeHandle } from '../ui'
-import { SIDEBAR_WIDTH, readWidth, saveWidth } from '../state/pane-width'
+import { SIDEBAR_WIDTH, readWidth, saveWidth, showSidebarWidth } from '../state/pane-width'
 import { keepForToast } from '../ui/dialogs'
 import { AccountMenu } from '../overlays/Menus'
 import { useAsksCount, useWaiting } from './asks-count'
@@ -70,14 +70,9 @@ export function Sidebar() {
     document.documentElement.dataset.side = side
     return () => { delete document.documentElement.dataset.side }
   }, [side])
-  // The width the person dragged the desktop sidebar to. It is the `--app-sidebar` token on <html>, so the column, the
-  // room windows center in and the Skyspace cove all follow it; the phone drawer keeps the token's own width.
+  // The width the person dragged the desktop sidebar to (showSidebarWidth); the phone drawer keeps the token's own width.
   const [width, setWidth] = useState(() => readWidth(SIDEBAR_WIDTH))
-  useLayoutEffect(() => {
-    if (phone) return
-    document.documentElement.style.setProperty('--app-sidebar', `${width}px`)
-    return () => { document.documentElement.style.removeProperty('--app-sidebar') }
-  }, [phone, width])
+  useLayoutEffect(() => { showSidebarWidth(phone ? null : width) }, [phone, width])
   const { go, newChat, openChat, openChatList, patch, toggleSidebar } = useUi.getState()
   // A blank new chat is the New chat row's page: the row is selected, and the marker glides to it.
   const newChatOpen = page === 'chats' && !chatList && fresh

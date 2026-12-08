@@ -280,11 +280,13 @@ test('Sidebar: its edge shows a line on hover and drags, takes arrow keys, keeps
   await expect(handle).toHaveAttribute('aria-valuenow', '200')
   await page.keyboard.press('ArrowRight')
   await expect(handle).toHaveAttribute('aria-valuenow', '216')
-  expect(Math.round((await side(page).boundingBox())!.width)).toBe(216)
+  // A key's step eases (side-move), as a collapse does; a drag follows the pointer at once.
+  await expect.poll(async () => Math.round((await side(page).boundingBox())!.width)).toBe(216)
   await shot(page, 'sidebar-resized')
 
   await page.reload()
   await expect(page.getByRole('separator', { name: 'Resize sidebar' })).toHaveAttribute('aria-valuenow', '216')
+  // Drawn at its kept width from the first frame: no ease from the default as the page opens.
   expect(Math.round((await side(page).boundingBox())!.width)).toBe(216)
   // Collapsing still makes the rail, with no handle; expanding brings back the width it had.
   await page.getByRole('button', { name: 'Sidebar', exact: true }).click()

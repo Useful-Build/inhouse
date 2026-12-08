@@ -46,6 +46,16 @@ export function saveWidth(pane: PaneWidth, width: number): void {
   catch (e) { console.warn('Inhouse: could not save a pane width.', e) }
 }
 
+/**
+ * Shows the desktop sidebar at `width` (the `--app-sidebar` token on <html>, which its column, the room windows center in
+ * and the Skyspace cove read), or at the token's own width with null (the phone drawer). main.tsx applies the saved
+ * width before the first render, so the sidebar never eases from the default to it as the page opens.
+ */
+export function showSidebarWidth(width: number | null): void {
+  if (width === null) document.documentElement.style.removeProperty('--app-sidebar')
+  else document.documentElement.style.setProperty('--app-sidebar', `${width}px`)
+}
+
 /** How far one arrow key press moves a separator, in CSS pixels (Shift moves it further). */
 export const KEY_STEP = 16
 export const KEY_STEP_BIG = 64
