@@ -32,7 +32,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { MCP_PROTOCOL_VERSIONS } from '../mcp/server/index.ts'
 import { readCapped } from './http.ts'
 import { safeError } from '../safe-error.ts'
-import { setAttrs, withSpan } from '../trace/span.ts'
+import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { argGuard, trustAdvice, type ArgGuardLookup } from './arg-guard.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
 
@@ -259,8 +259,8 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   // `errorName`: the safe name of what the binding threw, logged with the request id (the model reads only `internal`).
   const done = (code: HubLogCode, response: Response, errorName?: string): Response => {
     const ms = Math.max(0, deps.now() - started)
-    setAttrs(span, { 'inhouse.method': method, 'inhouse.tool': tool, 'inhouse.outcome': code, 'inhouse.ms': ms })
-    if (code !== 'ok') span.setStatus({ code: 'error', message: code })
+    setAttrs(span, { 'inhouse.method': method, 'inhouse.tool': tool, 'inhouse.ms': ms })
+    markOutcome(span, code, code !== 'ok')
     if (errorName !== undefined) console.error({ event: 'egress_hub_binding_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, method, error: errorName })
     const line: HubEgressLog = { event: 'egress_hub', method, ...(tool !== undefined ? { tool } : {}), code, ms, turnId: grant.turnId }
     // The runtime allowlist behind the type: a field nobody listed never reaches the log.

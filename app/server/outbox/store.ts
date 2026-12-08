@@ -32,7 +32,7 @@ import type { Exists } from './sql.ts'
 import { insertAction } from './insert.ts'
 import { switchCapRoom } from './switch.ts'
 import { timing } from './timing.ts'
-import { withSpan } from '../trace/span.ts'
+import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import type {
   OutboxActionRow, OutboxActor, OutboxChange, OutboxPort, OutboxRefusal, OutboxRefuseReason, OutboxRequestCtx, OutboxRequestResult,
 } from './types.ts'
@@ -237,6 +237,125 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     const after = await row(before.id)
     if (after && after.stamp === stamp) return { action: after }
     if (!after || after.rev !== input.ifRev || after.state !== 'needs_check' || item.state !== 'needs_check') return refusal('conflict')
+    return refusal('forbidden')
+  }
+
+  async function answerOne(actor: OutboxActor, actionId: string, input: Parameters<OutboxPort['answer']>[2]): Promise<OutboxChange> {
+    const nowMs = d.now()
+    const before = await row(actionId)
+    if (!before || !mayView(before, actor)) return refusal('not_found')
+    // Stage 1 M3-X (N25): an admins card is any active admin's to answer, never its member asker's.
+    if (before.approver_kind === 'admins' ? actor.role !== 'admin' : before.approver !== actor.memberId) return refusal('forbidden', 'not_owner')
+    // M2-D (N11): a card whose chat was deleted can't be answered (its deletion withdraws it; this covers the race).
+    if (await chatDeleted(before.chat_id)) return refusal('conflict')
+    const kind = kindOf(before)
+    if (before.kind === 'batch') return answerBatch(actor, before, input, nowMs)
+    // Stage 1 M3 (N33): `upTo` and `totals` belong to a batch's answer only.
+    if (input.upTo !== undefined || input.totals !== undefined) return refusal('invalid')
+    if ((input.choice === 'once' || input.choice === 'always') && kind !== 'ask') return refusal('invalid')
+    if (input.choice === 'approve' && kind !== 'exact') return refusal('invalid')
+    const entry = operationEntry(before.operation)
+    if (!entry) throw new Error(`outbox: a stored action names no operation (${actionId})`)
+    const stamp = writeStamp(d.requestId)
+    const mine = stamped(actionId, stamp)
+    const approving = input.choice !== 'deny'
+    const mcp = entry.connector === 'mcp'
+    const sendAt = nowMs + timing().holdMs
+    // Stage 2 S-40: a member's Approve on a connected tool's write passes only while the mark "members can approve" still
+    // covers the card (members-approve.ts: its tool, at the revision the card was made under), read in the update itself:
+    // a mark changed while the card waited stops it. A connected tool's write has no ceiling row, so no ceiling limit is
+    // read for it.
+    // The card's kind, in SQL: an `ask` card takes Allow once and Always allow, an exact one Approve (card.ts `kindOf`;
+    // Stage 2 S-41: a routine's card is an ask card only when it carries its routine).
+    // Only a single action is answered here (a batch's answer is `answerBatch`'s).
+    const kindSql = input.choice === 'approve' ? "kind = 'single' AND (verdict = 'exact' OR (origin = 'routine' AND routine_id IS NULL))"
+      : input.choice === 'deny' ? "kind = 'single'" : "kind = 'single' AND verdict <> 'exact' AND (origin <> 'routine' OR routine_id IS NOT NULL)"
+    const stmts: Stmt[] = [approving
+      ? stmt(
+        `UPDATE outbox_actions SET state = 'approved', rev = rev + 1, approved_by = ?, approved_rev = rev + 1, approved_at_ms = ?,
+           approved_epoch = (SELECT epoch FROM outbox_gate WHERE id = 1), send_at_ms = ?, grant_id = NULL, lapsed_reason = NULL,
+           updated_at_ms = ?, stamp = ?
+         WHERE id = ? AND rev = ? AND state = 'waiting' AND ${ANSWERER} AND expires_at_ms > ? AND ${kindSql}
+           AND ${mayDo('?', entry.memberMay, mcp ? membersApproveSql('outbox_actions') : undefined)}
+           AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED}${mcp ? '' : ` AND ${WITHIN_UNITS_MAX}`}`,
+        actor.memberId, nowMs, sendAt, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, nowMs, actor.memberId,
+      )
+      : stmt(
+        `UPDATE outbox_actions SET state = 'denied', rev = rev + 1, final_at_ms = ?, updated_at_ms = ?, stamp = ?
+         WHERE id = ? AND rev = ? AND state = 'waiting' AND ${ANSWERER} AND ${kindSql}
+           AND EXISTS (SELECT 1 FROM members m WHERE m.id = ? AND m.kind = 'person' AND m.status = 'active') AND ${CHAT_NOT_DELETED}`,
+        nowMs, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, actor.memberId,
+      )]
+    const line = (permissionId?: string) => ({
+      ...at(actor.memberId, nowMs),
+      args: { action: 'action.answered' as const, actionId, choice: input.choice, ...(permissionId ? { permissionId } : {}), approverKind: before.approver_kind },
+    })
+    // Stage 2 S-41: "Always allow for this routine" on a routine's card makes a grant for that routine only, and only
+    // while its instruction is the one the card was made under (the grant's insert checks the text it was read as). A
+    // routine changed since the card was made gets no grant: the answer stands as Allow once for this card.
+    const routine = input.choice === 'always' && before.origin === 'routine' ? await routineForGrant(before) : undefined
+    if (input.choice === 'always' && routine !== null) {
+      // The grant (or the live one already there), the action's use under it and `grant_id`, all only under this
+      // answer's stamp. Which grant is found in SQL by its key when the batch runs, never read before it. `grant_id`
+      // is set only where the use was reserved: otherwise the person's own approval of this revision stands, and the
+      // grant is there for the next one.
+      const scope = JSON.parse(before.scope_json) as Record<string, string>
+      const key = { holder: memberHolder(actor.memberId), accountId: before.account_id, operation: before.operation, scopeKey: before.scope_key, routineId: routine?.id ?? null, instructionSha: routine?.instructionSha ?? null }
+      const grant = alwaysAllowStmts({
+        holderMemberId: actor.memberId, grantedRole: actor.role,
+        resolved: { accountId: before.account_id, accountGen: before.account_gen, operation: before.operation, scope, scopeKey: before.scope_key, policyRev: before.policy_rev },
+        ...grantDefaults(entry.key), sourceAction: actionId, onlyIf: mine, at: { actorId: actor.memberId, requestId: d.requestId, nowMs },
+        ...(routine ? { routine } : {}),
+      })
+      const nextRev = input.ifRev + 1
+      const tz = await brandTimeZone(db)
+      const use = permissionUseKey(actionId, nextRev)
+      stmts.push(
+        ...grant.stmts.map(s => hook(s)),
+        // #493: a grant covers no call over the bulk threshold (claim-guard.ts), so a card over the threshold now (it was
+        // lowered while the card waited) keeps the person's own approval of this revision rather than a use that the
+        // claim could only refuse.
+        reserveUseByKeyWhere(key, { actionId, actionRev: nextRev, day: dayOfUse(nowMs, tz), units: before.units, atMs: nowMs }, both(mine, {
+          sql: 'SELECT 1 FROM outbox_actions a JOIN permission_ceiling pc ON pc.operation = a.operation WHERE a.id = ? AND a.records <= pc.bulk_threshold',
+          params: [actionId],
+        })),
+        stmt(
+          `UPDATE outbox_actions SET grant_id = (SELECT grant_id FROM permission_uses WHERE id = ? AND released_at_ms IS NULL)
+           WHERE id = ? AND stamp = ? AND EXISTS (SELECT 1 FROM permission_uses WHERE id = ? AND released_at_ms IS NULL)`,
+          use, actionId, stamp, use,
+        ),
+        // The line names the grant the batch found, so it's built in SQL from the row (ids and a closed code only).
+        stmt(
+          `INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id)
+           SELECT ?, ?, 'action.answered', 'action', a.id, json_object('actionId', a.id, 'choice', 'always', 'permissionId', a.grant_id, 'approverKind', a.approver_kind), ?
+           FROM outbox_actions a WHERE a.id = ? AND a.stamp = ? AND a.grant_id IS NOT NULL`,
+          nowMs, actor.memberId, d.requestId, actionId, stamp,
+        ),
+        hook(actionLine(line(), { sql: `${mine.sql} AND grant_id IS NULL`, params: mine.params })),
+      )
+    } else {
+      stmts.push(hook(actionLine(line(), mine)))
+    }
+    await runBatch(db, stmts)
+    const after = await row(actionId)
+    if (after && after.stamp === stamp) {
+      if (after.state === 'approved') await scheduleSend(actionId, after.send_at_ms as number)
+      // Stage 2 S-41: say when "Always allow for this routine" stood as Allow once because the instruction changed: none
+      // to grant at the read, or no live grant for the card's instruction once the batch ran (it changed in between).
+      const changed = routine === null || (routine !== undefined && after.grant_id === null && (await first<{ one: number }>(db, stmt(
+        `SELECT 1 AS one FROM permission_grants WHERE holder = ? AND account_id = ? AND operation = ? AND scope_key = ?
+           AND routine_id = ? AND instruction_sha = ? AND revoked_at_ms IS NULL`,
+        memberHolder(actor.memberId), before.account_id, before.operation, before.scope_key, routine.id, routine.instructionSha,
+      ))) === null)
+      return changed ? { action: after, routineChanged: true } : { action: after }
+    }
+    if (!after || after.rev !== input.ifRev || after.state !== 'waiting') return refusal('conflict')
+    if (after.expires_at_ms <= nowMs) return refusal('conflict')
+    if (await chatDeleted(after.chat_id)) return refusal('conflict')
+    if (approving && !(await gateOpen())) return refusal('conflict', 'paused')
+    if (approving && !mcp && (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM outbox_actions WHERE id = ? AND NOT ${WITHIN_UNITS_MAX}`, actionId))) !== null) {
+      return refusal('conflict', 'over_limit')
+    }
     return refusal('forbidden')
   }
 
@@ -497,123 +616,14 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       throw new Error('outbox: a waiting insert applied nothing and no row explains it')
     },
 
-    async answer(actor, actionId, input) {
-      const nowMs = d.now()
-      const before = await row(actionId)
-      if (!before || !mayView(before, actor)) return refusal('not_found')
-      // Stage 1 M3-X (N25): an admins card is any active admin's to answer, never its member asker's.
-      if (before.approver_kind === 'admins' ? actor.role !== 'admin' : before.approver !== actor.memberId) return refusal('forbidden', 'not_owner')
-      // M2-D (N11): a card whose chat was deleted can't be answered (its deletion withdraws it; this covers the race).
-      if (await chatDeleted(before.chat_id)) return refusal('conflict')
-      const kind = kindOf(before)
-      if (before.kind === 'batch') return answerBatch(actor, before, input, nowMs)
-      // Stage 1 M3 (N33): `upTo` and `totals` belong to a batch's answer only.
-      if (input.upTo !== undefined || input.totals !== undefined) return refusal('invalid')
-      if ((input.choice === 'once' || input.choice === 'always') && kind !== 'ask') return refusal('invalid')
-      if (input.choice === 'approve' && kind !== 'exact') return refusal('invalid')
-      const entry = operationEntry(before.operation)
-      if (!entry) throw new Error(`outbox: a stored action names no operation (${actionId})`)
-      const stamp = writeStamp(d.requestId)
-      const mine = stamped(actionId, stamp)
-      const approving = input.choice !== 'deny'
-      const mcp = entry.connector === 'mcp'
-      const sendAt = nowMs + timing().holdMs
-      // Stage 2 S-40: a member's Approve on a connected tool's write passes only while the mark "members can approve" still
-      // covers the card (members-approve.ts: its tool, at the revision the card was made under), read in the update itself:
-      // a mark changed while the card waited stops it. A connected tool's write has no ceiling row, so no ceiling limit is
-      // read for it.
-      // The card's kind, in SQL: an `ask` card takes Allow once and Always allow, an exact one Approve (card.ts `kindOf`;
-      // Stage 2 S-41: a routine's card is an ask card only when it carries its routine).
-      // Only a single action is answered here (a batch's answer is `answerBatch`'s).
-      const kindSql = input.choice === 'approve' ? "kind = 'single' AND (verdict = 'exact' OR (origin = 'routine' AND routine_id IS NULL))"
-        : input.choice === 'deny' ? "kind = 'single'" : "kind = 'single' AND verdict <> 'exact' AND (origin <> 'routine' OR routine_id IS NOT NULL)"
-      const stmts: Stmt[] = [approving
-        ? stmt(
-          `UPDATE outbox_actions SET state = 'approved', rev = rev + 1, approved_by = ?, approved_rev = rev + 1, approved_at_ms = ?,
-             approved_epoch = (SELECT epoch FROM outbox_gate WHERE id = 1), send_at_ms = ?, grant_id = NULL, lapsed_reason = NULL,
-             updated_at_ms = ?, stamp = ?
-           WHERE id = ? AND rev = ? AND state = 'waiting' AND ${ANSWERER} AND expires_at_ms > ? AND ${kindSql}
-             AND ${mayDo('?', entry.memberMay, mcp ? membersApproveSql('outbox_actions') : undefined)}
-             AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED}${mcp ? '' : ` AND ${WITHIN_UNITS_MAX}`}`,
-          actor.memberId, nowMs, sendAt, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, nowMs, actor.memberId,
-        )
-        : stmt(
-          `UPDATE outbox_actions SET state = 'denied', rev = rev + 1, final_at_ms = ?, updated_at_ms = ?, stamp = ?
-           WHERE id = ? AND rev = ? AND state = 'waiting' AND ${ANSWERER} AND ${kindSql}
-             AND EXISTS (SELECT 1 FROM members m WHERE m.id = ? AND m.kind = 'person' AND m.status = 'active') AND ${CHAT_NOT_DELETED}`,
-          nowMs, nowMs, stamp, actionId, input.ifRev, actor.memberId, actor.memberId, actor.memberId,
-        )]
-      const line = (permissionId?: string) => ({
-        ...at(actor.memberId, nowMs),
-        args: { action: 'action.answered' as const, actionId, choice: input.choice, ...(permissionId ? { permissionId } : {}), approverKind: before.approver_kind },
+    // A person's answer in a span: their role (never who), the choice, how long the card waited and the state it left.
+    answer(actor, actionId, input) {
+      return withSpan('approval.answer', { 'inhouse.request_id': d.requestId, 'inhouse.action_id': actionId, 'inhouse.role': actor.role, 'inhouse.choice': input.choice }, async span => {
+        const c = await answerOne(actor, actionId, input)
+        setAttrs(span, 'action' in c ? { 'inhouse.wait_ms': Math.max(0, d.now() - c.action.created_at_ms) } : { 'inhouse.reason': c.refused.reason ?? c.refused.code })
+        markOutcome(span, 'action' in c ? c.action.state : 'refused', false)
+        return c
       })
-      // Stage 2 S-41: "Always allow for this routine" on a routine's card makes a grant for that routine only, and only
-      // while its instruction is the one the card was made under (the grant's insert checks the text it was read as). A
-      // routine changed since the card was made gets no grant: the answer stands as Allow once for this card.
-      const routine = input.choice === 'always' && before.origin === 'routine' ? await routineForGrant(before) : undefined
-      if (input.choice === 'always' && routine !== null) {
-        // The grant (or the live one already there), the action's use under it and `grant_id`, all only under this
-        // answer's stamp. Which grant is found in SQL by its key when the batch runs, never read before it. `grant_id`
-        // is set only where the use was reserved: otherwise the person's own approval of this revision stands, and the
-        // grant is there for the next one.
-        const scope = JSON.parse(before.scope_json) as Record<string, string>
-        const key = { holder: memberHolder(actor.memberId), accountId: before.account_id, operation: before.operation, scopeKey: before.scope_key, routineId: routine?.id ?? null, instructionSha: routine?.instructionSha ?? null }
-        const grant = alwaysAllowStmts({
-          holderMemberId: actor.memberId, grantedRole: actor.role,
-          resolved: { accountId: before.account_id, accountGen: before.account_gen, operation: before.operation, scope, scopeKey: before.scope_key, policyRev: before.policy_rev },
-          ...grantDefaults(entry.key), sourceAction: actionId, onlyIf: mine, at: { actorId: actor.memberId, requestId: d.requestId, nowMs },
-          ...(routine ? { routine } : {}),
-        })
-        const nextRev = input.ifRev + 1
-        const tz = await brandTimeZone(db)
-        const use = permissionUseKey(actionId, nextRev)
-        stmts.push(
-          ...grant.stmts.map(s => hook(s)),
-          // #493: a grant covers no call over the bulk threshold (claim-guard.ts), so a card over the threshold now (it was
-          // lowered while the card waited) keeps the person's own approval of this revision rather than a use that the
-          // claim could only refuse.
-          reserveUseByKeyWhere(key, { actionId, actionRev: nextRev, day: dayOfUse(nowMs, tz), units: before.units, atMs: nowMs }, both(mine, {
-            sql: 'SELECT 1 FROM outbox_actions a JOIN permission_ceiling pc ON pc.operation = a.operation WHERE a.id = ? AND a.records <= pc.bulk_threshold',
-            params: [actionId],
-          })),
-          stmt(
-            `UPDATE outbox_actions SET grant_id = (SELECT grant_id FROM permission_uses WHERE id = ? AND released_at_ms IS NULL)
-             WHERE id = ? AND stamp = ? AND EXISTS (SELECT 1 FROM permission_uses WHERE id = ? AND released_at_ms IS NULL)`,
-            use, actionId, stamp, use,
-          ),
-          // The line names the grant the batch found, so it's built in SQL from the row (ids and a closed code only).
-          stmt(
-            `INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id)
-             SELECT ?, ?, 'action.answered', 'action', a.id, json_object('actionId', a.id, 'choice', 'always', 'permissionId', a.grant_id, 'approverKind', a.approver_kind), ?
-             FROM outbox_actions a WHERE a.id = ? AND a.stamp = ? AND a.grant_id IS NOT NULL`,
-            nowMs, actor.memberId, d.requestId, actionId, stamp,
-          ),
-          hook(actionLine(line(), { sql: `${mine.sql} AND grant_id IS NULL`, params: mine.params })),
-        )
-      } else {
-        stmts.push(hook(actionLine(line(), mine)))
-      }
-      await runBatch(db, stmts)
-      const after = await row(actionId)
-      if (after && after.stamp === stamp) {
-        if (after.state === 'approved') await scheduleSend(actionId, after.send_at_ms as number)
-        // Stage 2 S-41: say when "Always allow for this routine" stood as Allow once because the instruction changed: none
-        // to grant at the read, or no live grant for the card's instruction once the batch ran (it changed in between).
-        const changed = routine === null || (routine !== undefined && after.grant_id === null && (await first<{ one: number }>(db, stmt(
-          `SELECT 1 AS one FROM permission_grants WHERE holder = ? AND account_id = ? AND operation = ? AND scope_key = ?
-             AND routine_id = ? AND instruction_sha = ? AND revoked_at_ms IS NULL`,
-          memberHolder(actor.memberId), before.account_id, before.operation, before.scope_key, routine.id, routine.instructionSha,
-        ))) === null)
-        return changed ? { action: after, routineChanged: true } : { action: after }
-      }
-      if (!after || after.rev !== input.ifRev || after.state !== 'waiting') return refusal('conflict')
-      if (after.expires_at_ms <= nowMs) return refusal('conflict')
-      if (await chatDeleted(after.chat_id)) return refusal('conflict')
-      if (approving && !(await gateOpen())) return refusal('conflict', 'paused')
-      if (approving && !mcp && (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM outbox_actions WHERE id = ? AND NOT ${WITHIN_UNITS_MAX}`, actionId))) !== null) {
-        return refusal('conflict', 'over_limit')
-      }
-      return refusal('forbidden')
     },
 
     async undo(actor, actionId, input) {

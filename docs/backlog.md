@@ -37,6 +37,10 @@ round were checked against `main` and dropped.
   and `/diagram-frame.js` it sees, but it is unverified whether Access normalizes double-encoded (`%252F`) and
   repeated-slash spellings before it matches its Bypass paths. Live QA on house: probe `/oauth/client.json%252Fx` and
   `//oauth/client.json/x` unauthenticated and confirm Access asks for sign-in or the Worker returns 404.
+- **OAuth callback `code` and `state` in Workers traces**: the automatic request span records `url.full`, so
+  `/api/connect/callback`'s one-time code and state can land in the brand's own Workers traces (7 days), as in Workers
+  Logs today (tracing plan section 6.2 item 5). Revisit when Cloudflare offers URL or attribute redaction for auto
+  spans, or move the callback's parameters out of the query.
 - **Provenance is prompt-only**: a token-free address copied from a record passes the leak check (#921).
 - **Typed links across turns** (#919, skipped in #934): a routine whose WebFetch rule passed at start can spend a
   person's typed grant for the same URL on the same runner after an admin removes the host. Neither runner nor

@@ -37,14 +37,29 @@ export function withSpan<T>(name: string, attrs: SpanAttrs, fn: (span: Span) => 
       markError(span, err)
       throw err
     }
-    if (out instanceof Promise) {
-      return out.catch((err: unknown) => {
+    // Any thenable, not only a `Promise`: a Durable Object stub's RPC answer is a thenable of its own, and its rejection
+    // must mark the span too. `.then(undefined, ...)` keeps it a thenable without `Promise.resolve`'s copy.
+    if (isThenable(out)) {
+      return out.then(undefined, (err: unknown) => {
         markError(span, err)
         throw err
       }) as T
     }
     return out
   })
+}
+
+const isThenable = (v: unknown): v is PromiseLike<unknown> =>
+  (typeof v === 'object' || typeof v === 'function') && v !== null && typeof (v as { then?: unknown }).then === 'function'
+
+/**
+ * A step that answered with a failure as a value (a refusal, a 5xx, `needs_check`) rather than a throw: `inhouse.outcome`
+ * is our closed code, and a failure also sets the span's error status, so a filter on errors finds it. The code is ours
+ * (never vendor text).
+ */
+export function markOutcome(span: Span, outcome: string, failed: boolean): void {
+  span.setAttribute('inhouse.outcome', outcome)
+  if (failed) span.setStatus({ code: 'error', message: outcome })
 }
 
 /** `attrs` on `span`, undefined values left out (the runtime ignores them too; this keeps the rule ours). */

@@ -15,7 +15,7 @@ import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { BrandAgentPorts, ChatStatus, DeferDecision, InternalSubmit, Refusal } from './ports.ts'
 import type { RunTokens } from './tokens.ts'
 import { safeError } from '../../safe-error.ts'
-import { markError, withSpan } from '../../trace/span.ts'
+import { markError, markOutcome, withSpan } from '../../trace/span.ts'
 
 export interface DueTask {
   id: string
@@ -272,6 +272,7 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
           `unknown kind ${task.kind}`.slice(0, 500), task.id, task.gen,
         )
         console.error({ event: 'due_task_quarantined', kind: task.kind, why: 'unknown_kind' })
+        withSpan('task.unknown', { 'inhouse.task_id': task.id, 'inhouse.quarantine': true }, span => markOutcome(span, 'unknown_kind', true))
         continue
       }
       // Each run of a task in its own span: the task, its attempt, and whether it finished or will be tried again.
@@ -285,7 +286,10 @@ export function createScheduler<C>(o: SchedulerOptions<C>): SqlScheduler {
           r = { retryAtMs: o.now() + backoffMs(task.attempts), error: safeError(err) }
           markError(span, err)
         }
-        span.setAttribute('inhouse.outcome', 'done' in r ? 'done' : 'retry')
+        // A retry is a failure (thrown or answered); the last one allowed quarantines the task when it commits.
+        const done = 'done' in r
+        span.setAttribute('inhouse.quarantine', !done && task.attempts + 1 >= MAX_ATTEMPTS)
+        markOutcome(span, done ? 'done' : 'retry', !done)
         return r
       })
       o.afterHandler?.(task, result)

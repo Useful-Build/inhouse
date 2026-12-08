@@ -44,6 +44,7 @@ import { testControlsOn } from '../../ops/test-switch.ts'
 import { POKE_ID, TICK_KIND } from '../../routines/tick.ts'
 import { createRunTokens } from './tokens.ts'
 import { safeError } from '../../safe-error.ts'
+import { withSpan } from '../../trace/span.ts'
 import { PRINCIPAL_HEADER, SOCKET_REQUEST_ID_HEADER, SocketHub } from './sockets.ts'
 import { isLiveList } from '../../../shared/contract/keys.ts'
 import type { HubSocket } from './sockets.ts'
@@ -203,7 +204,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   }
   // The runtime answers a Close frame itself (`web_socket_auto_reply_to_close`, compatibility date 2026-11-13), and a
   // closed socket leaves `getWebSockets()`; nothing else is kept per socket.
-  async webSocketClose(): Promise<void> {}
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    // The browser's close code, under the upgrade's request id (no span is held open for the socket's life).
+    withSpan('socket.close', { 'inhouse.request_id': this.hub.requestIdOf(ws) ?? undefined, 'inhouse.close_code': code, 'inhouse.by': 'client' }, () => undefined)
+  }
   // A socket's error is logged under the request that opened it; the runtime closes the socket itself.
   async webSocketError(ws: WebSocket, error: unknown): Promise<void> {
     console.error({ event: 'socket_error', requestId: this.hub.requestIdOf(ws), error: safeError(error) })

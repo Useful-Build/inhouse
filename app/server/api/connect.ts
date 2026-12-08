@@ -21,7 +21,7 @@ import type { ConnectorLastState } from '../db/connector-accounts.ts'
 import type { HandlerEnv } from '../routes.ts'
 import { actorOf } from './tool-connections/kit.ts'
 import { safeError } from '../safe-error.ts'
-import { setAttrs, withSpan } from '../trace/span.ts'
+import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 
 /**
  * The ConnectGateway methods this route calls. The return's `iss` is required here,
@@ -149,8 +149,8 @@ async function callback(c: ConnectCtx, span: Span): Promise<Response> {
     confirmed = null
   }
   // Which step ran and our closed outcome code; never the state, the code or the vendor's error text.
-  setAttrs(span, { 'inhouse.step': error !== null ? 'fail' : 'complete', 'inhouse.outcome': outcome, 'inhouse.account_id': confirmed ?? undefined })
-  if (outcome !== 'ok') span.setStatus({ code: 'error', message: outcome })
+  setAttrs(span, { 'inhouse.step': error !== null ? 'fail' : 'complete', 'inhouse.account_id': confirmed ?? undefined })
+  markOutcome(span, outcome, outcome !== 'ok')
 
   if (confirmed) {
     const last = outcome === 'ok' ? 'connected' : await hubLastState(c, confirmed)

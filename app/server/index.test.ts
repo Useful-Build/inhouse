@@ -15,6 +15,7 @@ import { env, tracing } from 'cloudflare:workers'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import worker from './index.ts'
 import { withSpan } from './trace/span.ts'
+import { withRequestId } from './http.ts'
 
 const BRAND = 'https://brand.example.com'
 const CONFIG = JSON.stringify({ teamDomain: 'https://example-team.cloudflareaccess.com', origin: BRAND, aud: 'a1'.repeat(32), serviceTokens: {} })
@@ -131,5 +132,18 @@ describe('the request id', () => {
     expect(new Set(ids).size).toBe(ids.length)
     expect((await serve('/oauth/client.json').res).headers.get('X-Request-Id')).toBeNull()
     expect((await serve('/index.html').res).headers.get('X-Request-Id')).toBeNull()
+  })
+})
+
+describe('withRequestId on an upgrade', () => {
+  it('a 101 keeps its status and its socket, and gains the header; a plain answer keeps its body and headers', async () => {
+    const [client] = Object.values(new WebSocketPair())
+    const up = withRequestId(new Response(null, { status: 101, webSocket: client }), 'req-ws')
+    expect(up.status).toBe(101)
+    expect(up.webSocket).toBe(client)
+    expect(up.headers.get('X-Request-Id')).toBe('req-ws')
+    const plain = withRequestId(new Response('{"a":1}', { status: 409, headers: { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' } }), 'req-p')
+    expect([plain.status, plain.headers.get('Content-Type'), plain.headers.get('X-Content-Type-Options'), plain.headers.get('X-Request-Id'), await plain.text()])
+      .toEqual([409, 'application/json', 'nosniff', 'req-p', '{"a":1}'])
   })
 })

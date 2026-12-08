@@ -55,7 +55,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { readCapped } from './http.ts'
 import { instructionShaOf } from '../permissions/grants.ts'
 import { safeError } from '../safe-error.ts'
-import { setAttrs, withSpan } from '../trace/span.ts'
+import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { isSwitchRow } from '../outbox/switch.ts'
 import { timing } from '../outbox/timing.ts'
 import { OUTSIDE_RESULT_NOTE } from './hub.ts'
@@ -421,7 +421,9 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
         const a = await callAction(grant, name, args, d)
         const data: Record<string, unknown> = a.structuredContent ?? {}
         const outcome = typeof data.error === 'string' ? data.error : typeof data.status === 'string' ? data.status : undefined
-        setAttrs(span, { 'inhouse.outcome': outcome, 'inhouse.action_id': typeof data.approval_id === 'string' ? data.approval_id : undefined })
+        setAttrs(span, { 'inhouse.action_id': typeof data.approval_id === 'string' ? data.approval_id : undefined })
+        // A refusal is the rules doing their job; a write that failed or may not have gone out is an error.
+        if (outcome !== undefined) markOutcome(span, outcome, outcome === 'failed' || outcome === 'needs_check')
         return a
       })
       const res = rpcResult(id, answer)
@@ -544,7 +546,17 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     }
     // A job's or a routine's turn waits on a switch write only for the hold and the hub's limit (plan section 2.1), never
     // a chat's two minutes: past it the result comes later, as a card's does.
-    const row = await waitFor(d, actionId, who.origin === 'chat' ? null : timing().holdMs + timing().hubTimeoutMs)
+    // The wait in a span: how the write goes out (its switch, or a person's OK on a card), how long the turn waited, and
+    // the state it ended on (not final: the wait ran out and the result comes later).
+    const row = await withSpan('approval.wait', {
+      'inhouse.turn_id': grant.turnId, 'inhouse.request_id': grant.requestId, 'inhouse.action_id': actionId, 'inhouse.write_mode': onSwitch ? 'switch' : 'card', 'inhouse.origin': who.origin,
+    }, async span => {
+      const started = d.now()
+      const last = await waitFor(d, actionId, who.origin === 'chat' ? null : timing().holdMs + timing().hubTimeoutMs)
+      setAttrs(span, { 'inhouse.wait_ms': Math.max(0, d.now() - started), 'inhouse.final': isFinal(last.state) })
+      markOutcome(span, last.state, last.state === 'failed' || last.state === 'needs_check')
+      return last
+    })
     if (isFinal(row.state)) {
       delivered = true
       return deliveredAnswer(row)

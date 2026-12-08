@@ -614,6 +614,8 @@ export class AgentCore extends AgentCoreIngest {
       webSearch: parked.web_search === 'on',
       ...(parked.web_fetch_on === 'off' ? { webFetchOn: false } : {}),
       ...(parked.subagent_model === null ? {} : { subagentModel: parked.subagent_model }),
+      // The resume carries on the parked turn's request, so its calls join the same trace.
+      ...(parked.request_id === null ? {} : { requestId: parked.request_id }),
     }
     const answer = this.admit(turn, hash, [], {
       ...(parked.output_format_json === null ? {} : { outputFormat: JSON.parse(parked.output_format_json) as OutputFormat }),

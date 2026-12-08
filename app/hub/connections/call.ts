@@ -20,6 +20,7 @@ import type { Tool } from '@modelcontextprotocol/client'
 import type { ConnectionState, HubError, HubErrorCode } from '../index/contract'
 import { hubError } from '../index/errors'
 import { log } from '../index/log'
+import { markOutcome, withSpan } from '../../server/trace/span'
 import type { KeyRingResult } from '../crypto/keyring'
 import type { McpToolResult } from '../registry/registry'
 import { McpFetchRefused, type McpCredential, type Upstream } from '../oauth/http'
@@ -364,11 +365,18 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     const definition = { name: tool.name, inputSchema: tool.inputSchema as Tool['inputSchema'] }
     const send = async (): Promise<CallResult> => {
       const budget = req.kind === 'read' ? req.budget : undefined
-      const started = host.now()
-      const out: McpCallOk | McpFail = await sdkCallTool(sdk, target, { tool: definition, args, mode: req.kind, session: null, ...(once ? { once } : {}), ...(budget ? { budget } : {}) })
-      // One line per call to the connected server: its tool, read or write, and the SDK's failure class (a tool's own
-      // error, a timeout, a lost answer) apart from the hub's code `hub_call` names. Never its arguments or result.
-      log('mcp_call', { accountId: r0.accountId, upstreamTool: tool.name, outcome: req.kind, code: out.kind === 'ok' ? 'ok' : out.reason, ms: Math.max(0, host.now() - started) })
+      // One span and one line per call to the connected server: its tool, read or write, and the SDK's failure class (a
+      // tool's own error, a timeout, a lost answer) apart from the hub's code `hub_call` names. Never its arguments or result.
+      const out: McpCallOk | McpFail = await withSpan('mcp.call', { 'inhouse.account_id': r0.accountId, 'inhouse.tool': tool.name, 'inhouse.mode': req.kind }, async span => {
+        const started = host.now()
+        const o: McpCallOk | McpFail = await sdkCallTool(sdk, target, { tool: definition, args, mode: req.kind, session: null, ...(once ? { once } : {}), ...(budget ? { budget } : {}) })
+        const ms = Math.max(0, host.now() - started)
+        const code = o.kind === 'ok' ? 'ok' : o.reason
+        span.setAttribute('inhouse.ms', ms)
+        markOutcome(span, code, o.kind !== 'ok')
+        log('mcp_call', { accountId: r0.accountId, upstreamTool: tool.name, outcome: req.kind, code, ms })
+        return o
+      })
       const s = settle(out)
       if (s) return budget && !s.ok ? { ...s, bytes: out.bytes } : s
       if (out.kind !== 'ok') return refused('internal', sentNow())

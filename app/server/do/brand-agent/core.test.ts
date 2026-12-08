@@ -118,15 +118,15 @@ describe('admission (4.3)', () => {
     expect(ok(await h.submit('c2', 'key-off02', { connectionsOff: [] }))).toEqual(b)
   }))
 
-  it('the request that sent a turn is kept on it and rides on its grant; a turn no request sent has none', () => inAgent(async h => {
+  it('the request that sent a turn is kept on it and rides on its grant; a turn no request sent (a routine, a job) carries its own id', () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-req01', { requestId: 'req-1' }))
     const b = ok(await h.submit('c2', 'key-req02'))
     await settle()
     expect(h.turn(a.turnId).request_id).toBe('req-1')
-    expect(h.turn(b.turnId).request_id).toBeNull()
+    expect(h.turn(b.turnId).request_id).toBe(b.turnId)
     const hashOf = (turnId: string) => h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', turnId).one().token_hash
     expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId, requestId: 'req-1' })
-    expect(h.core.checkRunToken(hashOf(b.turnId), 'mcp')).not.toHaveProperty('requestId')
+    expect(h.core.checkRunToken(hashOf(b.turnId), 'mcp')).toMatchObject({ turnId: b.turnId, requestId: b.turnId })
   }))
 
   it('another person on the same chat id is not found', () => inAgent(async h => {

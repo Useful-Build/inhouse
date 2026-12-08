@@ -15,7 +15,7 @@ import type { StartWithoutToken, StoredAttachment } from './run-start.ts'
 import { callsMicro } from './turn-calls.ts'
 import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
 import { safeError } from '../../safe-error.ts'
-import { withSpan } from '../../trace/span.ts'
+import { markOutcome, withSpan } from '../../trace/span.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { notSavedLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
 import type { FileRefusalReason } from '../../../shared/contract/attachments.ts'
@@ -23,10 +23,7 @@ import type { JobSubmit } from './jobs/engine.ts'
 import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES } from './core-shared.ts'
 import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
 import { AgentCoreState } from './core-state.ts'
-import { AgentCoreStatics as AgentCore } from './core-shared.ts'
-
-/** A turn's ids as its spans carry them. */
-const turnAttrs = (t: TurnRow) => ({ 'inhouse.turn_id': t.turn_id, 'inhouse.run_id': t.run_id, 'inhouse.chat_id': t.chat_id, 'inhouse.request_id': t.request_id ?? undefined })
+import { AgentCoreStatics as AgentCore, turnAttrs } from './core-shared.ts'
 
 export class AgentCoreStart extends AgentCoreState {
 
@@ -150,7 +147,8 @@ export class AgentCoreStart extends AgentCoreState {
       t.webFetchOn === false ? 'off' : null,
       typed.length === 0 ? null : JSON.stringify(typed),
       offJson,
-      t.requestId ?? null,
+      // A turn no request sent (a routine, a job's step, an alarm's) takes its own id, so every turn has one join key.
+      t.requestId ?? turnId,
     )
     if (extra?.job !== undefined) this.jobs.admitted(extra.job, turnId)
     // A person's own message in a job's chat (Q4 = B: the job carries on; one rule in jobs/ M1-I could change).
@@ -477,7 +475,9 @@ export class AgentCoreStart extends AgentCoreState {
     await this.beforeStep?.('place', turnId)
     const answer = await withSpan('turn.place', turnAttrs(t), async span => {
       const a = await this.d.ports.pool.place(rs, gen)
-      span.setAttribute('inhouse.outcome', 'admitted' in a ? 'admitted' : 'queued' in a ? 'queued' : 'ambiguous' in a ? 'ambiguous' : a.refused)
+      const outcome = 'admitted' in a ? 'admitted' : 'queued' in a ? 'queued' : 'ambiguous' in a ? 'ambiguous' : a.refused
+      // A full or draining pool is capacity (the turn waits); an ambiguous answer or a refusal of the turn itself fails.
+      markOutcome(span, outcome, outcome === 'ambiguous' || outcome === 'rejected' || outcome === 'files')
       return a
     })
     this.placed(turnId, gen, answer, tokenHash)

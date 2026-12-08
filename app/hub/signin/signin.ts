@@ -6,7 +6,7 @@
 import { enabledPolicies } from '../connectors/mcp/manifests/index'
 import { DurableObject } from 'cloudflare:workers'
 import { safeError } from '../../server/safe-error'
-import { setAttrs, withSpan } from '../../server/trace/span'
+import { markOutcome, setAttrs, withSpan } from '../../server/trace/span'
 import { SIGNIN_START } from '../oauth/flow'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { connectors } from '../connectors/index'
@@ -203,8 +203,8 @@ function signInSpan<T>(name: string, accountId: string | null, fn: () => Promise
     const r = await fn()
     const v: unknown = r.ok ? r.value : null
     const named = typeof v === 'object' && v !== null && 'accountId' in v && typeof v.accountId === 'string' ? v.accountId : undefined
-    setAttrs(span, { 'inhouse.outcome': r.ok ? 'ok' : r.error.code, 'inhouse.account_id': accountId === null ? named : undefined })
-    if (!r.ok) span.setStatus({ code: 'error', message: r.error.code })
+    setAttrs(span, { 'inhouse.account_id': accountId === null ? named : undefined })
+    markOutcome(span, r.ok ? 'ok' : r.error.code, !r.ok)
     return r
   })
 }

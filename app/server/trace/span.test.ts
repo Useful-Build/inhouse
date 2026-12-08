@@ -1,6 +1,6 @@
 import { tracing } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { markError, setAttrs, installTracing, withSpan } from './span.ts'
+import { markError, markOutcome, setAttrs, installTracing, withSpan } from './span.ts'
 
 /** A span that records what was set on it, handed to `withSpan` through the runtime's own `enterSpan` seam. */
 function fakeSpan() {
@@ -64,6 +64,24 @@ describe('withSpan on the span it gets', () => {
   })
 })
 
+describe('a thenable that is not a Promise (a Durable Object stub\'s RPC answer)', () => {
+  /** A thenable of its own, like a stub's `JsRpcPromise`: `then` only, no `catch`, not `instanceof Promise`. */
+  const thenable = <T>(settle: (ok: (v: T) => void, fail: (e: unknown) => void) => void) => ({
+    then<A, B>(ok?: (v: T) => A, fail?: (e: unknown) => B) {
+      return new Promise<T>((res, rej) => settle(res, rej)).then(ok, fail)
+    },
+  })
+
+  it('its rejection marks the span and passes through unchanged; its value passes through', async () => {
+    const f = withFake()
+    const boom = new RangeError('stub text')
+    await expect(withSpan('rpc.reject', {}, () => thenable<number>((_, fail) => fail(boom)))).rejects.toBe(boom)
+    await expect(withSpan('rpc.ok', {}, () => thenable<number>(ok => ok(7)))).resolves.toBe(7)
+    expect(f.exceptions).toEqual([{ name: 'RangeError' }])
+    expect(f.statuses).toEqual([{ code: 'error', message: 'RangeError' }])
+  })
+})
+
 describe('before a Worker hands over tracing (plain Node, a module tested on its own)', () => {
   it('runs fn with a span that records nothing, and passes its answer and its throw through', async () => {
     installTracing(null)
@@ -79,6 +97,17 @@ describe('before a Worker hands over tracing (plain Node, a module tested on its
 })
 
 describe('setAttrs and markError', () => {
+  it('markOutcome sets the outcome, and the error status only for a failure', () => {
+    const ok = fakeSpan()
+    markOutcome(ok.span, 'refused', false)
+    expect(ok.attrs).toEqual({ 'inhouse.outcome': 'refused' })
+    expect(ok.statuses).toEqual([])
+    const bad = fakeSpan()
+    markOutcome(bad.span, 'needs_check', true)
+    expect(bad.attrs).toEqual({ 'inhouse.outcome': 'needs_check' })
+    expect(bad.statuses).toEqual([{ code: 'error', message: 'needs_check' }])
+  })
+
   it('setAttrs skips undefined values', () => {
     const f = fakeSpan()
     setAttrs(f.span, { a: 'x', b: undefined, c: 3 })

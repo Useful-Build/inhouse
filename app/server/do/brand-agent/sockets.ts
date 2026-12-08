@@ -27,6 +27,7 @@ import { LIVE_LISTS, PERSON_LISTS } from '../../../shared/contract/keys.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
 import type { ChatEvent, ChatFrameEnvelope, SocketServerMsg } from '../../../shared/contract/runs.ts'
 import type { AgentErrorCode } from '../../../shared/contract/common.ts'
+import { markOutcome, withSpan } from '../../trace/span.ts'
 
 /** The header route 34 sets (after deleting any incoming copy) with the principal it verified. */
 export const PRINCIPAL_HEADER = 'x-inhouse-principal'
@@ -139,6 +140,8 @@ export class SocketHub implements LiveNotices {
   }
 
   private shut(ws: HubSocket, att: SocketAttachment, code: number) {
+    // The object closing a socket (its lease ended, the person lost access): the close code, under the upgrade's request.
+    withSpan('socket.close', { 'inhouse.request_id': att.requestId, 'inhouse.close_code': code, 'inhouse.by': 'server' }, () => undefined)
     try {
       this.write(ws, { ...att, runs: {}, closed: true })
     } catch { /* a socket already gone keeps no attachment */ }
@@ -261,6 +264,10 @@ export class SocketHub implements LiveNotices {
     if (!run) return this.refuse(ws, runId, 'not_found')
     // A cursor is never ahead of the run: events up to a `fromSeq` past `last_seq` would otherwise never be sent.
     att.runs[runId] = Math.min(fromSeq, run.last_seq)
+    // The attach (or a resume from a later seq) as one short span: where the browser resumed from and where the run is.
+    withSpan('socket.attach', {
+      'inhouse.request_id': att.requestId, 'inhouse.run_id': runId, 'inhouse.from_seq': fromSeq, 'inhouse.last_seq': run.last_seq, 'inhouse.live': run.state === 'live',
+    }, span => markOutcome(span, 'attached', false))
     try {
       this.pump(ws, att, runId, run.chat_id)
       this.send(ws, { type: 'attached', runId, lastSeq: run.last_seq, live: run.state === 'live' })
@@ -270,6 +277,7 @@ export class SocketHub implements LiveNotices {
   }
 
   private refuse(ws: HubSocket, runId: string, code: AgentErrorCode) {
+    withSpan('socket.attach', { 'inhouse.request_id': this.requestIdOf(ws) ?? undefined, 'inhouse.run_id': runId }, span => markOutcome(span, code, false))
     this.send(ws, { type: 'refused', runId, code })
   }
 

@@ -23,7 +23,7 @@ import { codeModeFor } from '../codemode/run'
 import { decideTestShop } from './test-shop'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { safeError } from '../../server/safe-error'
-import { installTracing, withSpan } from '../../server/trace/span'
+import { installTracing, markOutcome, withSpan } from '../../server/trace/span'
 import { connectionDeps } from '../oauth/entry'
 import { reencryptConnections, teardownConnections } from '../connections/gateway'
 import { connectionReads } from '../connections/read'
@@ -112,8 +112,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       'inhouse.request_id': parsed.success ? parsed.data.requestId : undefined, 'inhouse.run_id': parsed.success && parsed.data.kind === 'run' ? parsed.data.runId : undefined,
     }, async span => {
       const result = await this.#callTool(scope, name, args, options)
-      span.setAttribute('inhouse.outcome', result.ok ? 'ok' : result.error.code)
-      if (!result.ok) span.setStatus({ code: 'error', message: result.error.code })
+      markOutcome(span, result.ok ? 'ok' : result.error.code, !result.ok)
       return result
     })
   }

@@ -14,6 +14,7 @@ import { gatewayRequest, gatewayUpstream } from './gateway.ts'
 import { handleEgress } from './index.ts'
 import { deferred, egressRequest, GRANT, harness, sseFeed, TOKEN, until, NO_CAPTURE } from './testing/harness.ts'
 import type { Harness } from './testing/harness.ts'
+import { recordSpans } from '../testing/trace.ts'
 
 const MSG = '/model/v1/messages'
 const small = { model: 'claude-sonnet-5-5', max_tokens: 1000, messages: [{ role: 'user', content: 'hi' }] }
@@ -70,6 +71,117 @@ describe('the gateway request (failure 1)', () => {
     expect(JSON.parse(sent)).toEqual({ ...small, max_tokens: 32_000 })
     expect(sent).not.toContain(TOKEN)
     expect(JSON.stringify([...r.headers])).not.toContain(TOKEN)
+  })
+})
+
+describe('the request id to the gateway', () => {
+  it('a grant with a request id names it in cf-aig-metadata on the send and the gate\'s count', async () => {
+    const seen: Request[] = []
+    const ai = { gateway: (id: string) => ({ getUrl: async (p: string) => `https://gateway.ai.cloudflare.com/v1/acct-test/${id}/${p}` }) }
+    const fetcher = (async (r: Request) => {
+      seen.push(r)
+      if (r.url.endsWith('/count_tokens')) return Response.json({ input_tokens: 5 })
+      return Response.json({ type: 'message', usage: { input_tokens: 1, output_tokens: 1 } })
+    }) as unknown as typeof fetch
+    const h = await harness({}, { ...GRANT, requestId: 'req-42' })
+    h.deps.upstream = gatewayUpstream({ AI: ai, AI_GATEWAY_ID: 'gw-test', AI_GATEWAY_TOKEN: 'gw-token-test' }, fetcher)
+    expect((await call(h, { ...small, max_tokens: 99_999 })).status).toBe(200)
+    expect(seen.map(r => r.headers.get('cf-aig-metadata'))).toEqual([
+      JSON.stringify({ turn_id: GRANT.turnId, request_id: 'req-42' }), JSON.stringify({ turn_id: GRANT.turnId, request_id: 'req-42' }),
+    ])
+  })
+})
+
+describe('the egress.model span (traced)', () => {
+  const WHOLE = { type: 'message', id: 'msg_1', content: [{ type: 'text', text: 'hi' }], usage: { input_tokens: 1000, output_tokens: 500 } }
+  /** The release held until the test lets it go, so the span's end can be seen to wait for it. */
+  const holdRelease = (h: Harness) => {
+    const gate = deferred()
+    const release = h.rpc.releaseModelCall.bind(h.rpc)
+    h.rpc.releaseModelCall = async (...a) => { const r = await release(...a); await gate.promise; return r }
+    return gate
+  }
+
+  it('a whole answer: the same bytes as untraced; the close sets usage and outcome; the span ends only after the release', async () => {
+    const plain = await harness()
+    plain.answer = async () => Response.json(WHOLE)
+    const untraced = await call(plain)
+    const untracedBody = await untraced.text()
+
+    const rec = recordSpans()
+    const h = await harness({}, { ...GRANT, requestId: 'req-w' })
+    h.answer = async () => Response.json(WHOLE)
+    const gate = holdRelease(h)
+    const answering = call(h)
+    await until(() => h.rpc.callsOf('releaseModelCall').length === 1, 'the release')
+    const span = rec.one('egress.model')
+    expect(span.ended).toBe(false)
+    gate.resolve()
+    const res = await answering
+    expect([res.status, await res.text()]).toEqual([untraced.status, untracedBody])
+    await settle(h)
+    expect(span.ended).toBe(true)
+    expect(span.attrs).toMatchObject({
+      'gen_ai.request.model': 'claude-sonnet-5-5', 'inhouse.turn_id': GRANT.turnId, 'inhouse.request_id': 'req-w', 'inhouse.outcome': 'tally',
+      'http.response.status_code': 200, 'gen_ai.usage.input_tokens': 1000, 'gen_ai.usage.output_tokens': 500, 'inhouse.cost_micro': 7_000,
+    })
+    expect(span.statuses).toEqual([])
+  })
+
+  it('a stream: the outcome and usage only once it closes; the span ends only after the body is fully read', async () => {
+    const rec = recordSpans()
+    const h = await harness()
+    const feed = sseFeed()
+    h.answer = async () => new Response(feed.stream, { headers: { 'content-type': 'text/event-stream' } })
+    const res = await call(h, { ...small, stream: true })
+    const reader = res.body!.getReader()
+    feed.send({ type: 'message_start', message: { usage: { input_tokens: 2000, output_tokens: 1 } } })
+    await reader.read()
+    const span = rec.one('egress.model')
+    expect(span.ended).toBe(false)
+    expect(span.attrs).not.toHaveProperty('inhouse.outcome')
+    expect(span.attrs).not.toHaveProperty('gen_ai.usage.output_tokens')
+    feed.send({ type: 'message_delta', usage: { output_tokens: 300 } })
+    feed.send({ type: 'message_stop' })
+    feed.end()
+    while (!(await reader.read()).done) { /* drain */ }
+    await settle(h)
+    expect(span.ended).toBe(true)
+    expect(span.attrs).toMatchObject({ 'inhouse.outcome': 'tally', 'inhouse.stream': true, 'gen_ai.usage.input_tokens': 2000, 'gen_ai.usage.output_tokens': 300 })
+    expect(span.statuses).toEqual([])
+  })
+
+  it('a cut stream (the caller went away) marks the span an error', async () => {
+    const rec = recordSpans()
+    const h = await harness()
+    const feed = sseFeed()
+    h.answer = async () => new Response(feed.stream, { headers: { 'content-type': 'text/event-stream' } })
+    const ac = new AbortController()
+    const res = await call(h, { ...small, stream: true }, { signal: ac.signal })
+    const reader = res.body!.getReader()
+    feed.send({ type: 'message_start', message: { usage: { input_tokens: 10, output_tokens: 1 } } })
+    await reader.read()
+    ac.abort()
+    await settle(h)
+    const span = rec.one('egress.model')
+    expect(span.ended).toBe(true)
+    expect(span.attrs['inhouse.outcome']).toBe('cut')
+    expect(span.statuses).toEqual([{ code: 'error', message: 'cut' }])
+  })
+
+  it('failures answered as values are errors too: the service\'s 529 (refused) and a 3xx', async () => {
+    const rec = recordSpans()
+    const h = await harness()
+    h.answer = async () => Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, { status: 529 })
+    await call(h)
+    await settle(h)
+    const g = await harness()
+    g.answer = async () => new Response(null, { status: 302, headers: { location: 'https://elsewhere.example.test/' } })
+    await call(g)
+    await settle(g)
+    const [refused, redirected] = rec.named('egress.model')
+    expect([refused!.attrs['inhouse.outcome'], refused!.attrs['http.response.status_code'], refused!.statuses]).toEqual(['refused', 529, [{ code: 'error', message: 'refused' }]])
+    expect([redirected!.attrs['inhouse.outcome'], redirected!.statuses]).toEqual(['redirected', [{ code: 'error', message: 'redirected' }]])
   })
 })
 

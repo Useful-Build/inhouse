@@ -35,7 +35,7 @@ import { isSwitchRow, lapseTo } from './switch.ts'
 import { timing } from './timing.ts'
 import type { OutboxActionRow } from './types.ts'
 import { LAPSE_TEXT, needsCheckText, SWITCH_WITHDRAWN_TEXT, WITHDRAWN_TEXT } from './words.ts'
-import { setAttrs, withSpan } from '../trace/span.ts'
+import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 
 /** Room left after the hub's limit for the result's own D1 write, so a send near the edge still lands before the sweep's stale mark. */
 export const PERMIT_RESULT_MARGIN_MS = 5_000
@@ -135,7 +135,9 @@ async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>,
 export function sendAction(actionId: string, d: DispatchDeps): Promise<SendOutcome> {
   return withSpan('outbox.send', { 'inhouse.action_id': actionId, 'inhouse.request_id': d.requestId }, async span => {
     const outcome = await sendOne(actionId, d)
-    setAttrs(span, { 'inhouse.outcome': outcome.kind, 'inhouse.code': outcome.kind === 'failed' ? outcome.code : undefined, 'inhouse.why': outcome.kind === 'needs_check' ? outcome.why : undefined })
+    setAttrs(span, { 'inhouse.code': outcome.kind === 'failed' ? outcome.code : undefined, 'inhouse.why': outcome.kind === 'needs_check' ? outcome.why : undefined })
+    // `failed` and `needs_check` (the 90 s hub call that may or may not have sent) are failures a filter on errors finds.
+    markOutcome(span, outcome.kind, outcome.kind === 'failed' || outcome.kind === 'needs_check')
     return outcome
   })
 }

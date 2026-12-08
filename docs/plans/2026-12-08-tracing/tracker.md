@@ -33,13 +33,13 @@ All new tracing code lives in `app/server/trace/`. One module per concern:
 | # | What | Lane | Builder | Branch | PR | Status | Verified |
 |---|---|---|---|---|---|---|---|
 | 0 | Plan, tracker, ROADMAP and docs index | 1 | orchestrator | `docs/tracing-plan` | | building | |
-| 1+2 | Phase 1: request id end to end, swallowed errors logged, Workers traces on, `span.ts`, spans at hook points, `cf-aig-metadata` | 4 | | | | | |
+| 1+2 | Phase 1: request id end to end, swallowed errors logged, Workers traces on, `span.ts`, spans at hook points, `cf-aig-metadata` | 4 | Opus | `feat/tracing-backbone` | #1125 | in review | light checks (typecheck, lint, touched unit tests, hub) |
 | 3 | `tool_result` pairing in `turn_trace` and the in-product trace (the #1108 class) | 3 | | | | | |
 | 4 | `scrub.ts` and its property tests | 3 | | | | | |
 | 5 | `langfuse.ts` (pure builder and sender) and its tests | 3 | | | | | |
 | 6 | Decision record: staff trace content | 4 | orchestrator | | | | |
-| 7 | Wire the exporter: generations, tools, approvals, turn root; `TRACE_EXPORT_KEY` | 4 | | | | waits for 1+2, 3, 4, 5 | |
-| 8 | Browser breadcrumbs on route 21 | 2 | | | | | |
+| 7 | Wire the exporter: generations, tools, approvals, turn root; `TRACE_EXPORT_KEY`. Also the hook points phase 1 left out: usage ledger reserve and settle amounts (`usage/ledger.ts`), the request id on the hub-side `mcp.call` span | 4 | | | | waits for 1+2, 3, 4, 5 | |
+| 8 | Browser breadcrumbs on route 21, and route 21's request id (phase 1 acceptance 4's second half; #1124 owns it, not #1125) | 2 | | `feat/tracing-client-breadcrumbs` | #1124 | | |
 | 9 | Delete job (90 days), dashboards and alerts notes, runbook | 3 | | | | waits for 7 | |
 
 ## Human steps for Wasim

@@ -248,8 +248,8 @@ export interface SubmitTurn {
   subagentModel?: string
   /**
    * The `/api` request that sent the turn (route 29's `X-Request-Id`), kept on the turn (`turns.request_id`) so its
-   * egress calls, hub calls and outbox writes carry it. Absent on a turn submitted from inside the object (a routine,
-   * a job's next step, a question's resume): no request sent it.
+   * egress calls, hub calls and outbox writes carry it. A resume carries its parked turn's. Absent (a routine, a job's
+   * next step): the turn's own id is stored instead, so every turn has one.
    */
   requestId?: string
 }

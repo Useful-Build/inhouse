@@ -27,8 +27,9 @@ export interface RunGrant {
    */
   connectionsOff?: readonly string[]
   /**
-   * The `/api` request that sent the turn (`turns.request_id`), which the turn's hub calls and outbox writes carry.
-   * Absent: no request sent it. Never stored with the token: read from the turn on each check.
+   * The turn's request id (`turns.request_id`: the `/api` request that sent it, or the turn's own id), which the turn's
+   * hub calls and outbox writes carry. Absent: a turn stored before it. Never stored with the token: read from the turn
+   * on each check.
    */
   requestId?: string
 }

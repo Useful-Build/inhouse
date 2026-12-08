@@ -14,7 +14,7 @@ import type { ModelCallUsage, ModelCallWorst } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { EgressDeps } from './deps.ts'
 import { safeError } from '../safe-error.ts'
-import { setAttrs, withSpan } from '../trace/span.ts'
+import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { PreSendError } from './gateway.ts'
 import type { CallMeta } from './gateway.ts'
 import { mapUpstreamError, messagesError, modelRequestHeaders, parseJson, readCapped, responseHeaders } from './http.ts'
@@ -282,12 +282,14 @@ class CallLease {
     const capCut = this.clamped && kind === 'tally' && this.stopReason() === 'max_tokens'
     if (this.span) {
       setAttrs(this.span, {
-        'inhouse.outcome': kind, 'http.response.status_code': this.upstreamStatus, 'inhouse.first_byte_ms': this.firstByteMs,
+        'http.response.status_code': this.upstreamStatus, 'inhouse.first_byte_ms': this.firstByteMs,
         'gen_ai.usage.input_tokens': usage.inputTokens, 'gen_ai.usage.output_tokens': usage.outputTokens,
         'gen_ai.usage.cache_read.input_tokens': usage.cacheReadTokens, 'gen_ai.usage.cache_creation.input_tokens': usage.cacheWrite5mTokens + usage.cacheWrite1hTokens,
         'inhouse.cost_micro': usage.micro, 'inhouse.cap_cut': capCut,
       })
-      if (kind === 'cut') this.span.setStatus({ code: 'error', message: 'cut' })
+      // Only a whole answer is a success: a cut, a refusal, a call never sent, and a 3xx (closed as `tally` at zero) fail.
+      const redirected = this.upstreamStatus !== undefined && this.upstreamStatus >= 300
+      markOutcome(this.span, kind === 'tally' && redirected ? 'redirected' : kind, kind !== 'tally' || redirected)
     }
     try {
       await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(capCut ? { capCut: true as const } : {}) })
