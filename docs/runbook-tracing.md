@@ -72,6 +72,9 @@ then fix the scrubber).
 - Runs once a day, at a minute between 04:30 and 07:30 UTC that is fixed per brand (from its key's public half), so
   brands don't hit the shared deletion budget at the same instant. The very first run is on the brand's first start
   with this task. No `TRACE_EXPORT_KEY`, no work.
+- The first run with a key has no cursor yet. It saves one at 90 days back and sends nothing: this task ships with the
+  exporter, so every turn older than that at the start predates it and has no trace. From then on a turn is sent
+  once it crosses 90 days.
 - Never reads from Langfuse: older traces are outside the API read window (30 or 90 days), so a list would come back
   empty. It reads this brand's turns from D1 (`usage_turns`, one row per turn that reached its start hold, kept for the
   deployment's life), takes up to 1,000 whose start is more than 90 days ago and after its cursor, computes each trace
@@ -84,8 +87,14 @@ then fix the scrubber).
   answers done. Never a retry loop.
 - Langfuse limits trace deletion per organization per day (50 calls on Hobby, 200 on Core), shared by every brand.
   One call per brand per day fits while the org has fewer brands than that.
-- The key is project-scoped, so a brand's task can only delete its own project's traces. To be checked in the sandbox
-  before the first brand: that a delete reaches a trace older than the plan's read window (the docs don't say).
+- The key is project-scoped, so a brand's task can only delete its own project's traces.
+- Any non-2xx answer (the OpenAPI spec lists 400, 401, 403, 404 and 405 with no body shape, and says nothing about ids
+  Langfuse doesn't hold) leaves the cursor where it is and logs `status:<code>`. If one id made Langfuse answer 4xx,
+  the task fails every day on the same ids and deletes nothing; fix the cause before the backlog grows.
+- To be checked in the sandbox project before the first brand gets a key, three delete calls, each expected to answer
+  2xx: (a) a known id older than the plan's read window (and that it is gone), (b) an id that was never stored, (c) the
+  same id twice. The docs say nothing on any of these. If (b) or (c) answers 4xx, the job needs a change before it
+  ships to a brand.
 
 Log lines to look for (Workers Observability, filter on `event`):
 

@@ -1,6 +1,7 @@
 // The Langfuse delete job across many days. Whatever the turns' times (ties, the exact cutoff), the call size and which
 // days Langfuse refuses: no run ever sends the id of a turn that started within the last
-// 90 days, and every turn older than 90 days is sent once the days with accepted deletes have caught up.
+// 90 days or before the first run's floor, and every turn between the floor and 90 days back is sent once the days with
+// accepted deletes have caught up.
 import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
@@ -37,6 +38,7 @@ describe('Langfuse retention across days', () => {
       }
       const atOf = new Map(await Promise.all(turns.map(async t => [await traceIdOf(t.id), t.at] as const)))
       const sentOk = new Set<string>()
+      const floor = cutoffMs(START)
       // The cursor travels as the task's payload does: JSON in and out.
       let payload: unknown = null
       const day = async (nowMs: number, ok: boolean) => {
@@ -47,6 +49,7 @@ describe('Langfuse retention across days', () => {
             const at = atOf.get(id)
             expect(at, id).toBeDefined()
             expect(at!, id).toBeLessThan(cutoffMs(nowMs))
+            expect(at!, id).toBeGreaterThanOrEqual(floor)
             if (ok) sentOk.add(id)
           }
           return new Response(null, { status: ok ? 200 : 429 })
@@ -58,7 +61,7 @@ describe('Langfuse retention across days', () => {
       // Catch up after the last day: enough accepted runs to cover every turn at `limit` a run.
       const end = START + DAYS * DAY
       for (let i = 0; i <= Math.ceil(turns.length / limit); i++) await day(end, true)
-      const due = [...atOf].filter(([, at]) => at < cutoffMs(end)).map(([id]) => id)
+      const due = [...atOf].filter(([, at]) => at >= floor && at < cutoffMs(end)).map(([id]) => id)
       expect(due.filter(id => !sentOk.has(id))).toEqual([])
     }), { numRuns: runs('default') })
   })

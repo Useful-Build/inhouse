@@ -193,6 +193,12 @@ round were checked against `main` and dropped.
   `'https://x.example.com'` in `app/server/trace/a.ts` yields an `adds an egress host` ledger item. Referee change
   (Lane 4), and the gate runs from `main`. From the #1127 review.
 
+## Tracing
+
+- Index `usage_turns(created_at_ms, turn_id)` (forward-only migration, no new table to register) if the table passes
+  about 1M rows: the daily Langfuse delete read scans it for the oldest 1,000 turns past 90 days, and an index adds a
+  write to every start hold (`ledger.reserve`), so it isn't worth it before then.
+
 ## Ops repo
 
 - `eval-run.yml`, morning-check suite: the paid step passes only `--budget` and `--model` to `run.mjs`, so `cases` and

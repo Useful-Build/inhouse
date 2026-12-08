@@ -42,9 +42,9 @@ All new tracing code lives in `app/server/trace/`. One module per concern:
 | 4 | `scrub.ts` and its property tests | 3 | | | | | |
 | 5 | `langfuse.ts` (pure builder and sender) and its tests | 3 | | | | | |
 | 6 | Decision record: staff trace content | 4 | orchestrator | | | | |
-| 7 | Wire the exporter: generations, tools, approvals, turn root; `TRACE_EXPORT_KEY` | 4 | | | | waits for 1+2, 3, 4, 5 | |
+| 7 | Wire the exporter: generations, tools, approvals, turn root; `TRACE_EXPORT_KEY` | 4 | | | | waits for 1+2, 3, 4, 5; required test: a `cap_reached` turn and a `job_budget` turn make no Langfuse calls (a refused turn has no `usage_turns` row, so a trace exported for it would never be deleted; export only after the start hold lands) | |
 | 8 | Browser breadcrumbs on route 21 | 2 | | | | | |
-| 9 | Delete job (90 days), dashboards and alerts notes, runbook | 3 | Opus 5.5 | `feat/tracing-retention` | #1127 | in review; PR 7 re-checks the runbook's "Find a turn's trace", "What each span means", "When export fails" (the exporter's failure event name) and the saved queries (the timeout `inhouse.outcome` value); sandbox check: a delete reaches an id older than the read window | typecheck, lint, unit (`server/trace`, `server/do/brand-agent`) |
+| 9 | Delete job (90 days), dashboards and alerts notes, runbook | 3 | Opus 5.5 | `feat/tracing-retention` | #1127 | in review; PR 7 re-checks the runbook's "Find a turn's trace", "What each span means", "When export fails" (the exporter's failure event name) and the saved queries (the timeout `inhouse.outcome` value); sandbox check before the first brand key, three delete calls on the sandbox project, each expecting 2xx: (a) a known id older than the read window (and gone afterwards), (b) an id never stored, (c) the same id twice; the first run starts at a 90-day floor, so only turns after the exporter shipped are ever sent | typecheck, lint, unit (`server/trace`, `server/do/brand-agent`) |
 
 ## Human steps for Wasim
 

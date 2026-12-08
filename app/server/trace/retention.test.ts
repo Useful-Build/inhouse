@@ -16,6 +16,8 @@ const NOW = Date.UTC(2026, 11, 8, 4, 30)
 const CUTOFF = Date.UTC(2026, 8, 9, 4, 30)
 const KEY = 'cGstbGYtdGVzdDpzay1sZi10ZXN0'
 const db = env.DB
+// A cursor from before every test turn, as the first run's floor is in production.
+const FROM = { at: 0, id: '' }
 
 type Call = { url: string; init: RequestInit }
 function fakeFetch(answer: (c: Call) => Response | Promise<Response> = () => new Response('{"message":"Traces deleted"}')) {
@@ -88,16 +90,37 @@ describe('a run', () => {
   it('does nothing without a key', async () => {
     await addTurns([{ id: 't_old', at: CUTOFF - DAY }])
     const { fetch, calls } = fakeFetch()
-    for (const key of [undefined, '', '  ']) expect(await deleteExpiredTraces({ key, nowMs: NOW, db, after: null, fetch })).toEqual({ kind: 'off' })
+    for (const key of [undefined, '', '  ']) expect(await deleteExpiredTraces({ key, nowMs: NOW, db, after: FROM, fetch })).toEqual({ kind: 'off' })
     expect(calls).toHaveLength(0)
   })
 
   it('sends only turns older than 90 days, by their trace ids, in one call, and moves the cursor to the last one', async () => {
     await addTurns([{ id: 't_91', at: NOW - 91 * DAY }, { id: 't_edge', at: CUTOFF }, { id: 't_89', at: NOW - 89 * DAY }, { id: 't_200', at: NOW - 200 * DAY }])
     const { fetch, calls } = fakeFetch()
-    expect(await deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: null, fetch })).toEqual({ kind: 'done', deleted: 2, next: { at: NOW - 91 * DAY, id: 't_91' } })
+    expect(await deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: FROM, fetch })).toEqual({ kind: 'done', deleted: 2, next: { at: NOW - 91 * DAY, id: 't_91' } })
     expect(calls).toHaveLength(1)
     expect(sent(calls[0])).toEqual([await traceIdOf('t_200'), await traceIdOf('t_91')])
+  })
+
+  it('on the first run starts at a floor 90 days back and sends nothing, however old the history', async () => {
+    await addTurns([{ id: 't_ancient', at: 1 }, { id: 't_pre', at: CUTOFF - DAY }, { id: 't_new', at: NOW - DAY }])
+    const { fetch, calls } = fakeFetch()
+    expect(await deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: null, fetch })).toEqual({ kind: 'done', deleted: 0, next: { at: CUTOFF, id: '' } })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('after the floor deletes only the turns that cross 90 days later, never the history before it', async () => {
+    await addTurns([{ id: 't_pre', at: CUTOFF - DAY }, { id: 't_at_floor', at: CUTOFF }, { id: 't_after', at: CUTOFF + DAY }])
+    const { fetch, calls } = fakeFetch()
+    const first = await deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: null, fetch })
+    if (first.kind !== 'done') throw new Error('expected done')
+    // A day on, nothing has crossed 90 days yet except what sits on the floor itself.
+    const next = await deleteExpiredTraces({ key: KEY, nowMs: NOW + DAY, db, after: first.next, fetch })
+    expect(next).toMatchObject({ kind: 'done', deleted: 1 })
+    expect(sent(calls[0])).toEqual([await traceIdOf('t_at_floor')])
+    // Two days on, t_after has crossed; t_pre is never sent.
+    await deleteExpiredTraces({ key: KEY, nowMs: NOW + 2 * DAY + 1, db, after: next.kind === 'done' ? next.next : null, fetch })
+    expect(calls.map(sent)).toEqual([[await traceIdOf('t_at_floor')], [await traceIdOf('t_after')]])
   })
 
   it('makes no call when nothing is old enough, and keeps the cursor', async () => {
@@ -111,7 +134,7 @@ describe('a run', () => {
     const at = CUTOFF - DAY
     await addTurns(Array.from({ length: MAX_DELETE_IDS + 3 }, (_, i) => ({ id: `t_${String(i).padStart(5, '0')}`, at })))
     const first = fakeFetch()
-    const out = await deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: null, fetch: first.fetch })
+    const out = await deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: FROM, fetch: first.fetch })
     expect(out).toEqual({ kind: 'done', deleted: MAX_DELETE_IDS, next: { at, id: 't_00999' } })
     const second = fakeFetch()
     await deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: out.kind === 'done' ? out.next : null, fetch: second.fetch })
@@ -122,18 +145,22 @@ describe('a run', () => {
     await addTurns([{ id: 't_old', at: CUTOFF - 1 }])
     for (const body of [null, '', 'not json']) {
       const { fetch } = fakeFetch(() => new Response(body))
-      expect(await deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: null, fetch })).toMatchObject({ kind: 'done', deleted: 1 })
+      expect(await deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: FROM, fetch })).toMatchObject({ kind: 'done', deleted: 1 })
     }
   })
 
   it('answers failed with a status or an error class, and never moves the cursor then', async () => {
     await addTurns([{ id: 't_old', at: CUTOFF - 1 }])
-    expect(await deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: null, fetch: fakeFetch(() => new Response('secret chat text', { status: 403 })).fetch }))
-      .toEqual({ kind: 'failed', step: 'delete', reason: 'status:403' })
-    expect(await deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: null, fetch: fakeFetch(() => { throw new TypeError('network') }).fetch }))
+    // The OpenAPI spec lists 400, 401, 403, 404 and 405 with no body schema and says nothing about unknown ids, so no
+    // 4xx is read as "accepted": each stops the cursor and names itself.
+    for (const status of [400, 401, 403, 404, 405]) {
+      expect(await deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: FROM, fetch: fakeFetch(() => new Response('secret chat text', { status })).fetch }))
+        .toEqual({ kind: 'failed', step: 'delete', reason: `status:${status}` })
+    }
+    expect(await deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: FROM, fetch: fakeFetch(() => { throw new TypeError('network') }).fetch }))
       .toEqual({ kind: 'failed', step: 'delete', reason: 'TypeError' })
     const broken = { prepare: () => { throw new Error('D1 down (test)') } } as unknown as D1Database
-    expect(await deleteExpiredTraces({ key: KEY, nowMs: NOW, db: broken, after: null, fetch: fakeFetch().fetch }))
+    expect(await deleteExpiredTraces({ key: KEY, nowMs: NOW, db: broken, after: FROM, fetch: fakeFetch().fetch }))
       .toEqual({ kind: 'failed', step: 'read', reason: 'Error' })
   })
 
@@ -148,7 +175,7 @@ describe('a run', () => {
       called()
     })
     let out: unknown = 'pending'
-    const run = deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: null, fetch: hung }).then(o => { out = o })
+    const run = deleteExpiredTraces({ key: KEY, nowMs: NOW, db, after: FROM, fetch: hung }).then(o => { out = o })
     await reached
     await vi.advanceTimersByTimeAsync(RUN_DEADLINE_MS - 1)
     expect(out).toBe('pending')
@@ -185,12 +212,30 @@ describe('the task', () => {
     for (const spy of Object.values(logs)) expect(spy).not.toHaveBeenCalled()
   })
 
+  it('with no key and no cursor yet, saves no floor: the exporter is off, so its first day is not today', async () => {
+    quiet()
+    const { ctx, scheduled } = fakeCtx(undefined)
+    await createLangfuseRetentionTask(fakeFetch().fetch)(task(), ctx)
+    expect(scheduled.map(s => s.payload)).toEqual([undefined])
+  })
+
+  it('on its first run with a key saves the 90-day floor as its cursor and sends no delete', async () => {
+    const logs = quiet()
+    await addTurns([{ id: 't_old', at: CUTOFF - 5 }])
+    const { fetch, calls } = fakeFetch()
+    const { ctx, scheduled } = fakeCtx(KEY)
+    await createLangfuseRetentionTask(fetch)(task(), ctx)
+    expect(calls).toHaveLength(0)
+    expect(scheduled.map(s => s.payload)).toEqual([undefined, { at: CUTOFF, id: '' }])
+    expect(logs.error).not.toHaveBeenCalled()
+  })
+
   it('after an accepted delete, re-arms again with the cursor moved on and logs one done line', async () => {
     const logs = quiet()
     await addTurns([{ id: 't_old', at: CUTOFF - 5 }])
     const { ctx, scheduled } = fakeCtx(KEY)
-    await createLangfuseRetentionTask(fakeFetch().fetch)(task(), ctx)
-    expect(scheduled.map(s => s.payload)).toEqual([undefined, { at: CUTOFF - 5, id: 't_old' }])
+    await createLangfuseRetentionTask(fakeFetch().fetch)(task(FROM), ctx)
+    expect(scheduled.map(s => s.payload)).toEqual([FROM, { at: CUTOFF - 5, id: 't_old' }])
     expect(new Set(scheduled.map(s => s.dueAtMs))).toEqual(new Set([nextRunMs(NOW, KEY)]))
     expect(logs.log.mock.calls).toEqual([[{ event: 'langfuse_retention_done', deleted: 1 }]])
   })
@@ -231,20 +276,20 @@ describe('the task', () => {
     await addTurns([{ id: 't_91', at: T0 - 91 * DAY }, { id: 't_soon', at: T0 - 89 * DAY + 3_600_000 }])
     await inAgent(async h => {
       const due = () => h.dueTasks().filter(t => t.id === LANGFUSE_RETENTION_TASK_ID)
-      // As on the object's start: the seed is due now, and the first run sends the 91-day turn only.
+      // As on the object's start: the seed is due now, and the first run only sets the floor: the 91-day turn predates it.
       h.core.ensureSeeds()
       await h.tick(0)
-      expect(calls.map(sent)).toEqual([[await traceIdOf('t_91')]])
+      expect(calls).toHaveLength(0)
       const slot = nextRunMs(h.clock.now, KEY)
       expect(due()).toEqual([{ id: LANGFUSE_RETENTION_TASK_ID, due_at_ms: slot }])
       // The alarm firing again before the slot runs nothing.
       await h.tick(0)
       await h.tick(slot - h.clock.now - 1)
-      expect(calls).toHaveLength(1)
-      // Two daily slots on: the 89-day turn has crossed 90 days and goes, once; the 91-day one is never sent again.
+      expect(calls).toHaveLength(0)
+      // Two daily slots on: the 89-day turn has crossed 90 days and goes, once; the 91-day one is never sent.
       await h.tick(1)
       await h.tick(DAY)
-      expect(calls.map(sent)).toEqual([[await traceIdOf('t_91')], [await traceIdOf('t_soon')]])
+      expect(calls.map(sent)).toEqual([[await traceIdOf('t_soon')]])
       expect(due()).toEqual([{ id: LANGFUSE_RETENTION_TASK_ID, due_at_ms: slot + 2 * DAY }])
     }, { handlers: { [LANGFUSE_RETENTION_TASK_ID]: withKey } })
   })
