@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../../test/upstreams/mcp/modern'
 import { fixtures, LEGACY, MODERN, signIn } from '../../testing/fixtures/kit'
-import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, TOKEN_TIMEOUT_MS, type WireEvent } from '../../oauth/http'
+import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, TOKEN_TIMEOUT_MS, type WireEvent } from '../../oauth/http'
 import { clientOptions, EraCache, ERA_TTL_MS, failureOf, sdkCallTool, sdkListTools, transportOptions, type McpTarget, type SdkDeps } from './sdk'
 
 let fx: McpFixtures
@@ -679,7 +679,7 @@ describe('planted bad answers write nothing to the console and carry no upstream
   })
 })
 
-describe('S-23: a read tool\'s call waits 45 s; its handshake, lists and writes keep 20 s', () => {
+describe('S-23: a tool\'s call waits 60 s, a read\'s or a write\'s; its handshake and lists keep 20 s', () => {
   /** Every timer delay set while `fn` runs, with the hub's default timeouts (no `timeoutMs` in the deps). */
   async function delaysOf(fn: (d: SdkDeps) => Promise<unknown>): Promise<number[]> {
     const spy = vi.spyOn(globalThis, 'setTimeout')
@@ -690,18 +690,18 @@ describe('S-23: a read tool\'s call waits 45 s; its handshake, lists and writes 
     return delays
   }
 
-  it('the read call\'s tools/call gets MCP_READ_TIMEOUT_MS; its handshake, a list and a write get MCP_TIMEOUT_MS', async () => {
+  it('a read\'s and a write\'s tools/call get MCP_CALL_TIMEOUT_MS; the handshake and a list get MCP_TIMEOUT_MS', async () => {
     const url = `${MODERN}/open/mcp`
     const list = await delaysOf(d => sdkListTools(d, target(url)))
     expect(list).toContain(MCP_TIMEOUT_MS)
-    expect(list).not.toContain(MCP_READ_TIMEOUT_MS)
+    expect(list).not.toContain(MCP_CALL_TIMEOUT_MS)
     const read = await delaysOf(async d => expect(await sdkCallTool(d, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'ok' }))
-    // One tools/call request at 45 s; the handshake before it keeps 20 s.
-    expect(read.filter(ms => ms === MCP_READ_TIMEOUT_MS)).toHaveLength(1)
+    // One tools/call request at 60 s; the handshake before it keeps 20 s.
+    expect(read.filter(ms => ms === MCP_CALL_TIMEOUT_MS)).toHaveLength(1)
     expect(read).toContain(MCP_TIMEOUT_MS)
     const write = await delaysOf(async d => expect(await sdkCallTool(d, target(url), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })).toMatchObject({ kind: 'ok' }))
     expect(write).toContain(MCP_TIMEOUT_MS)
-    expect(write).not.toContain(MCP_READ_TIMEOUT_MS)
-    expect([MCP_TIMEOUT_MS, MCP_READ_TIMEOUT_MS, TOKEN_TIMEOUT_MS]).toEqual([20_000, 45_000, 10_000])
+    expect(write.filter(ms => ms === MCP_CALL_TIMEOUT_MS)).toHaveLength(1)
+    expect([MCP_TIMEOUT_MS, MCP_CALL_TIMEOUT_MS, TOKEN_TIMEOUT_MS]).toEqual([20_000, 60_000, 10_000])
   })
 })

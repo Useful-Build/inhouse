@@ -26,6 +26,7 @@ import { OPERATIONS } from '../operations/index.ts'
 import type { OperationEntry } from '../operations/types.ts'
 import { insertItemsStmt } from './rows.ts'
 import { stopBatch } from './send.ts'
+import { timing } from '../timing.ts'
 import { afterNthCall, itemHub, itemsOf, pass, wideArgs } from './test-support.ts'
 import type { ItemMode } from './test-support.ts'
 
@@ -568,7 +569,7 @@ describe('the sweep and a restore (failure 4)', () => {
     const hub = itemHub(db, req => (req.item!.n === 1 ? 'hang' : 'ok'))
     const running = pass(db, b.id, { nowMs: now, hub: hub.gateway, timeoutMs: 60_000 })
     await expect.poll(async () => (await itemsOf(db, b.id))[0]!.state).toBe('sending')
-    now += 61_000
+    now += timing().staleSendingMs + 1_000
     const ensured: string[] = []
     await sweepOutbox({ db, nowMs: now, state: () => ({ paused: false, pauseGen: 0 }), scheduler: { ensure: t => { ensured.push(t.id) } }, notify: notices().notify, requestId: fresh('sweep') })
     expect(await rowOf(db, b.id)).toMatchObject({ state: 'sending' })

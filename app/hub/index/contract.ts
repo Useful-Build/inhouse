@@ -562,11 +562,11 @@ export type WriteRequest = {
 export type WriteResult = { ok: true; value: { ref: string; result?: string } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
 
 /**
- * A connected write's `value.result`: the text parts of the server's answer, joined, at most this many UTF-8 bytes (cut
- * at a character boundary). Outside data: the product hands it only to the waiting turn, framed as such, after its taint
+ * A connected write's `value.result`: the server's answer (its text parts and `structuredContent`), joined, at most this
+ * many UTF-8 bytes, cut as a read's answer is (registry/cut.ts; the same 128 KB as `MAX_RESULT_BYTES`). Outside data: the product hands it only to the waiting turn, framed as such, after its taint
  * capture; a card, the audit log, Activity and a resume turn keep `ref` only.
  */
-export const WRITE_RESULT_MAX_BYTES = 16 * 1024
+export const WRITE_RESULT_MAX_BYTES = 128 * 1024
 
 /** How long a batch waits before it tries a throttled item again (see `WriteResult`). */
 export const THROTTLE_WAIT_MS = { default: 2_000, min: 1_000, max: 60_000 } as const
