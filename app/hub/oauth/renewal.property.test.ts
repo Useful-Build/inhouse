@@ -3,8 +3,9 @@
 // Invariants proved here (plants in N53):
 // 1. Over every HTTP status (0, 200..599) and every error code (known + arbitrary), ONLY an ended-grant error on a
 //    non-5xx, non-429 status ends the login (`sign_in_again`, tokens dropped).
-// 2. `invalid_client` (and E6 provider codes) keeps the tool connected (`live`) with credentials intact and reports
-//    `client_fault`.
+// 2. `invalid_client` (and E6 provider codes) on our ID page's client keeps the tool connected (`live`) with
+//    credentials intact and reports `client_fault`. On a client we registered it ends the login and drops that
+//    registration, so the next sign-in registers again; a bare 401 (no client-fault code) on one keeps both.
 // 3. `invalid_grant` (and E7 provider codes, even on HTTP 200 or 401) ends the login (`sign_in_again`).
 // 4. A 503, a 429 or a network outage keeps the old credential intact, backs off (honouring Retry-After), never starts
 //    a new sign-in, and retries cleanly once the outage clears.
@@ -46,25 +47,29 @@ const errorArb = fc.oneof(
   fc.string({ minLength: 1, maxLength: 40 }),
 )
 
-function stdDestinations(): ConnectionDestinations {
-  const ep = endpointBaseOf('std')
-  const issuer = issuerOf('std')
+/** The renewal world's login server: our ID page's client (`cimd-only`) unless a case names the registering `std`. */
+type P = 'cimd-only' | 'std'
+const TOKEN = (p: P) => `/${p}/token`
+
+function destinationsOf(p: P): ConnectionDestinations {
+  const ep = endpointBaseOf(p)
+  const issuer = issuerOf(p)
   const iu = new URL(issuer)
   return {
-    mcp: `${MODERN}/as/std/mcp`,
+    mcp: `${MODERN}/as/${p}/mcp`,
     metadata: [
-      `${MODERN}/.well-known/oauth-protected-resource/as/std/mcp`,
+      `${MODERN}/.well-known/oauth-protected-resource/as/${p}/mcp`,
       `${iu.origin}/.well-known/oauth-authorization-server${iu.pathname}`,
     ],
     issuer,
     authorize: `${ep}/authorize`,
     token: `${ep}/token`,
-    registration: `${ep}/register`,
+    registration: p === 'std' ? `${ep}/register` : null,
     revoke: `${ep}/revoke`,
   }
 }
 
-async function liveStdWorld(slug = 'ren') {
+async function liveStdWorld(slug = 'ren', p: P = 'cimd-only') {
   const fx = fixtures()
   const w = new ConnWorld(fx.fetch)
   w.ops = objectOps
@@ -74,7 +79,7 @@ async function liveStdWorld(slug = 'ren') {
   const prepped = await prepareConnection(w.deps(), server, {
     actor: firstAdmin,
     slug,
-    binding: { transport: 'https', path: 'signin', destinations: stdDestinations(), settings: {} },
+    binding: { transport: 'https', path: 'signin', destinations: destinationsOf(p), settings: {} },
   })
   expect(prepped.ok).toBe(true)
   const id = `mcp:${slug}`
@@ -148,14 +153,14 @@ describe('property: end-to-end renewal through SignInCore and flow.ts', () => {
     malformed: fc.boolean(),
   })
 
-  test.prop([tokenResponseArb], { numRuns: 40 })(
-    'keeps login and credentials intact unless the server answered an ended-grant error on 200..499 (non-429)',
-    async ({ status, error, malformed }) => {
-      const { w, fx, id } = await liveStdWorld()
+  test.prop([tokenResponseArb, fc.constantFrom<P>('cimd-only', 'std')], { numRuns: 60 })(
+    'keeps login, credentials and registration intact unless the server answered an ended-grant error, or a registered client a client-fault code',
+    async ({ status, error, malformed }, p) => {
+      const { w, fx, id } = await liveStdWorld('ren', p)
       const before = w.raw(id) as ConnectionRecord
       const base = fx.fetch
       w.upstream = async req => {
-        if (!req.url.endsWith('/std/token')) return base(req)
+        if (!req.url.endsWith(TOKEN(p))) return base(req)
         if (malformed) return new Response('<html>not json</html>', { status, headers: { 'content-type': 'text/html' } })
         if (error === null) return new Response(JSON.stringify({ ok: false }), { status, headers: { 'content-type': 'application/json' } })
         return new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json' } })
@@ -166,8 +171,10 @@ describe('property: end-to-end renewal through SignInCore and flow.ts', () => {
       const effectiveError = malformed ? null : error
       const expected = classifyRenewal({ status, error: effectiveError })
       const after = w.raw(id) as ConnectionRecord
+      // Only a registered client refused by a client-fault code is dropped (the sealed clients change).
+      const drops = p === 'std' && expected.kind === 'client_fault' && isClientFaultError(effectiveError)
 
-      if (expected.kind === 'ended') {
+      if (expected.kind === 'ended' || drops) {
         expect(after.state).toBe('sign_in_again')
         expect(after.token).toBeNull()
         expect(after.refresh).toBeNull()
@@ -179,6 +186,8 @@ describe('property: end-to-end renewal through SignInCore and flow.ts', () => {
         expect(after.generation).toBe(before.generation)
         expect(!out.ok && out.error.code).toBe(expected.code)
       }
+      if (drops) expect(after.client).not.toEqual(before.client)
+      else expect(after.client).toEqual(before.client)
       expect(consoleNoise).toEqual([])
     },
   )
@@ -191,7 +200,7 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
     const base = fx.fetch
     let tokenCalls = 0
     w.upstream = async req => {
-      if (req.url.endsWith('/std/token')) {
+      if (req.url.endsWith(TOKEN('cimd-only'))) {
         tokenCalls++
         return Response.json({ error: 'invalid_client' }, { status: 401 })
       }
@@ -209,6 +218,29 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
     expect(after.token).toEqual(before.token)
     expect(after.refresh).toEqual(before.refresh)
     expect(after.lastError?.code).toBe('client_fault')
+  })
+
+  it('invalid_client on a client we registered ends the login and drops that registration, so the next sign-in registers again', async () => {
+    const { w, fx, id } = await liveStdWorld('invreg', 'std')
+    const registrations = fx.as.registrations.length
+    const base = fx.fetch
+    w.upstream = async req => (req.url.endsWith(TOKEN('std')) ? Response.json({ error: 'invalid_client' }, { status: 401 }) : base(req))
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
+    const after = w.raw(id) as ConnectionRecord
+    expect(after).toMatchObject({ state: 'sign_in_again', token: null, refresh: null })
+    w.upstream = base
+    const again = await w.deps().hooks.startConnectionSignIn({ deps: w.deps() }, { actor: firstAdmin, accountId: id })
+    expect(again.ok).toBe(true)
+    expect(fx.as.registrations.length).toBe(registrations + 1)
+  })
+
+  it('a bare 401 (a proxy\'s page, no client-fault code) on a client we registered keeps the login and the registration', async () => {
+    const { w, fx, id } = await liveStdWorld('bare401', 'std')
+    const before = w.raw(id) as ConnectionRecord
+    const base = fx.fetch
+    w.upstream = async req => (req.url.endsWith(TOKEN('std')) ? new Response('<html>401 Unauthorized</html>', { status: 401, headers: { 'content-type': 'text/html' } }) : base(req))
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
+    expect(w.raw(id)).toMatchObject({ state: 'live', token: before.token, refresh: before.refresh, client: before.client })
   })
 
   it('renewed() preserves M4-H list-refresh lastError (freshForCall stays false) and 503 renewal does not write lastError (Opus M2)', async () => {
@@ -231,7 +263,7 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
 
     // A 503 renewal does not overwrite ConnectionRecord.lastError (the tracker holds the backoff).
     const base = fx.fetch
-    w.upstream = async req => (req.url.endsWith('/std/token') ? Response.json({ error: 'temporarily_unavailable' }, { status: 503 }) : base(req))
+    w.upstream = async req => (req.url.endsWith(TOKEN('cimd-only')) ? Response.json({ error: 'temporarily_unavailable' }, { status: 503 }) : base(req))
     w.store(id).put('record', { ...r0, lastError: null })
     expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
     expect((w.raw(id) as ConnectionRecord).lastError).toBeNull()
@@ -242,7 +274,7 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
     const listErr = { code: 'result_too_large' as const, atMs: w2.clock.ms - 1_000 }
     w2.store(id2).put('record', { ...r2, lastError: listErr })
     const base2 = fx2.fetch
-    w2.upstream = async req => (req.url.endsWith('/std/token') ? Response.json({ error: 'invalid_client' }, { status: 401 }) : base2(req))
+    w2.upstream = async req => (req.url.endsWith(TOKEN('cimd-only')) ? Response.json({ error: 'invalid_client' }, { status: 401 }) : base2(req))
     expect(await w2.core(id2).connectionCall(id2, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'client_fault' }, sent: 'no' })
     expect((w2.raw(id2) as ConnectionRecord).lastError).toEqual(listErr)
   })
@@ -258,7 +290,7 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
     ] as const) {
       const { w, fx, id } = await liveStdWorld(`end${code.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10)}`)
       const base = fx.fetch
-      w.upstream = async req => (req.url.endsWith('/std/token') ? Response.json({ error: code }, { status }) : base(req))
+      w.upstream = async req => (req.url.endsWith(TOKEN('cimd-only')) ? Response.json({ error: code }, { status }) : base(req))
       const out = await w.core(id).connectionCall(id, { kind: 'list' })
       expect(out, code).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
       const after = w.raw(id) as ConnectionRecord
@@ -275,7 +307,7 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
     let fail = true
     let tokenCalls = 0
     w.upstream = async req => {
-      if (req.url.endsWith('/std/token')) {
+      if (req.url.endsWith(TOKEN('cimd-only'))) {
         tokenCalls++
         if (fail) return Response.json({ error: 'temporarily_unavailable' }, { status: 503, headers: { 'Retry-After': '15' } })
       }
@@ -310,7 +342,7 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
     let fail = true
     let tokenCalls = 0
     w.upstream = async req => {
-      if (req.url.endsWith('/std/token')) {
+      if (req.url.endsWith(TOKEN('cimd-only'))) {
         tokenCalls++
         if (fail) return Response.json({ error: 'slow_down' }, { status: 429, headers: { 'Retry-After': '20' } })
       }

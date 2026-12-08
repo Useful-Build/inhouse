@@ -67,4 +67,11 @@ describe('the catalog\'s manifests', () => {
     const named = MANIFESTS.filter(m => m.resource !== undefined).map(m => [m.endpoint, m.resource])
     expect(named).toEqual([['https://mcp.slack.com/mcp', 'https://mcp.slack.com'], ['https://mcp.airtable.com/mcp', 'https://mcp.airtable.com']])
   })
+
+  it('Xero\'s sign-in asks only reads: no `accounting.settings`, every other scope a `.read`, plus sign-in and renewal', () => {
+    const scopes = manifestFor('https://mcp.xero.com/mcp')?.scopes ?? []
+    expect(scopes).not.toContain('accounting.settings')
+    expect(scopes).toContain('offline_access')
+    for (const s of scopes.filter(s => s.startsWith('accounting.'))) expect(s).toMatch(/\.read$/)
+  })
 })
