@@ -69,7 +69,7 @@ const conn = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
 })
 const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
   name, hubName: `kestreldesk_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hash(name.length), mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null,
-  class: o.readOnlyHint === true ? 'read' : 'write', start: (o.hidden ?? null) !== null ? null : o.readOnlyHint === true ? 'read' : 'off', ...o,
+  class: o.readOnlyHint === true ? 'read' : 'write', start: (o.hidden ?? null) !== null ? null : o.readOnlyHint === true ? 'read' : 'ask', ...o,
 })
 const NOW = Date.now()
 const snapshot = (tools: ConnectionTool[]): ConnectionToolsAnswer => ({
@@ -427,30 +427,30 @@ describe('review the tools', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
   }
-  test('a connection that needs its review opens there: what the hub will set, On and Off, with no boxes, the tally and the snapshot time', async () => {
+  test('a connection that needs its review opens there: what the hub will set, read-only tools always allowed and the rest needing approval, with no boxes, the tally and the snapshot time', async () => {
     await reviewing()
     expect(fake.read).toHaveBeenCalledWith('mcp:kestreldesk')
     expect(step('review').getAttribute('data-state')).toBe('now')
     const heads = [...host.querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)
-    expect(heads).toEqual(['Review the 4 tools Kestreldesk offers', 'On 2', 'Off 2'])
+    expect(heads).toEqual(['Review the 4 tools Kestreldesk offers', 'Always allow 2', 'Needs approval 2'])
     expect([...host.querySelectorAll('[data-tool]')].map(r => r.getAttribute('data-tool'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
     expect(host.querySelector('[data-step="review"] [role="checkbox"]')).toBeNull()
-    expect(text()).toContain('2 on, 0 ask each time, 2 off')
-    expect(text()).toContain("This tool describes itself. Reads are on. Everything else is off until an admin turns it on from the tool's page.")
+    expect(text()).toContain('2 always allowed, 2 need approval, 0 blocked')
+    expect(text()).toContain("This tool describes itself. Read-only tools are always allowed. Every other tool needs approval before each use. An admin can change that from the tool's page.")
     expect(host.querySelector('[data-capped]')).toBeNull()
     expect(text()).toContain('Taken today at')
   })
-  test('a tool Inhouse knows: sends ask each time, a destructive tool is off with its warning line, and past 100 reads the rest are off and the page says so', async () => {
+  test('a tool Inhouse knows: a send and a destructive tool need approval (the destructive one with its warning line), and past 100 tools the rest are blocked and the page says so', async () => {
     const reads = Array.from({ length: 101 }, (_, i) => tool(`read_${String(i).padStart(3, '0')}`, { class: 'read', start: i < 100 ? 'read' : 'off' }))
-    await reviewing([...reads, tool('send_email', { class: 'send', start: 'ask' }), tool('drop_list', { class: 'destructive', start: 'off' })], true)
-    expect(text()).toContain("Reads are on and sends ask each time. Everything else is off until an admin turns it on from the tool's page.")
+    await reviewing([...reads, tool('send_email', { class: 'send', start: 'off' }), tool('drop_list', { class: 'destructive', start: 'off' })], true)
+    expect(text()).toContain("Read-only tools are always allowed. Every other tool needs approval before each use. An admin can change that from the tool's page.")
     expect(text()).not.toContain('This tool describes itself.')
     const heads = [...host.querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)
-    expect(heads).toEqual(['Review the 103 tools Kestreldesk offers', 'On 100', 'Ask each time 1', 'Off 2'])
-    expect(host.querySelector('[data-capped]')?.textContent).toBe('Only the first 100 reads are on. The other 1 starts off.')
+    expect(heads).toEqual(['Review the 103 tools Kestreldesk offers', 'Always allow 100', 'Blocked 3'])
+    expect(host.querySelector('[data-capped]')?.textContent).toBe("Only 100 tools can be in use at once. The other 3 start blocked until an admin allows them from the tool's page.")
     expect(host.querySelector('[data-tool="drop_list"] [data-destructive]')?.textContent).toBe('This tool can delete things.')
     expect(host.querySelectorAll('[data-destructive]')).toHaveLength(1)
-    expect(text()).toContain('100 on, 1 ask each time, 2 off')
+    expect(text()).toContain('100 always allowed, 0 need approval, 3 blocked')
   })
   test('a row opens to the exact text the agent reads, word for word and as plain text, and what it can be given', async () => {
     await reviewing([tool('x', { readOnlyHint: true, description: 'Lists <b>tickets</b> [a link](https://evil.example).\n  Keeps   spacing.', inputSchema: { properties: { status: { enum: ['open'] } } } })])
@@ -497,10 +497,10 @@ describe('review the tools', () => {
     // On connect it sends the defaults: each tool the page showed, at its hash, and no mode (the hub sets them).
     expect(fake.confirmTools.mock.calls[0]![1]).toEqual({ generation: 2, ifRev: 3, defaults: TICKETS.map(t => ({ name: t.name, defHash: t.defHash })) })
     expect([...host.querySelectorAll('[data-step]')].map(s => s.getAttribute('data-state'))).toEqual(['done', 'done', 'done', 'now'])
-    expect(step('connected').textContent).toContain("Your Inhouse agent can read Kestreldesk now. 2 tools are off until an admin turns them on from the tool's page.")
+    expect(step('connected').textContent).toContain('Your Inhouse agent can read Kestreldesk now. 2 tools need approval before each use.')
     expect(step('connected').textContent).toContain('2 tools')
     expect(step('connected').textContent).toContain('by Sam')
-    expect(step('review').textContent).toContain('2 reads on, 2 off.')
+    expect(step('review').textContent).toContain('2 always allowed, 2 need approval.')
     await press('Back to Tools')
     expect(useUi.getState().page).toBe('apps')
   })
@@ -570,7 +570,7 @@ describe('a connection that is already there', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     expect(step('connected').getAttribute('data-state')).toBe('now')
-    expect(step('connected').textContent).toContain("1 write runs without asking. 1 write asks an admin each time. 1 tool is off until an admin turns it on from the tool's page.")
+    expect(step('connected').textContent).toContain("1 write runs without asking. 1 tool needs approval before each use. 1 tool is blocked until an admin allows it from the tool's page.")
     expect(step('connected').textContent).not.toContain('Connected Today')
   })
   test('a live connection with a changed tool opens at the review again, the changed tool in the lists; Confirm sends it at its new hash, then Connected and the page reads the tools again', async () => {

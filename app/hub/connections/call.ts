@@ -29,6 +29,7 @@ import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
 import { argRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
 import { channelInfo } from '../connectors/slack/web'
+import { classedBy } from './defaults'
 import { mayUse, type ConnectionRecord } from './record'
 import type { ConnectionHooks } from './hooks'
 import type { BuiltConnector, ConnectorTool } from './connector-gate'
@@ -268,8 +269,8 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   const atStart = destinationRefusal(destinations, 'mcp', endpoint, cls)
   if (atStart) return refused('invalid_args', 'no', `destination_${atStart}`)
 
-  // A read of a server no reviewed manifest knows is sent once: it is a read only on the server's own word.
-  const once = req.kind === 'read' && manifest === null
+  // A read of a server whose tools no review classed is sent once: it is a read only on the server's own word.
+  const once = req.kind === 'read' && classedBy(manifest) === null
   // A server the review knows speaks only the 2025 protocol runs its handshake and is never probed: a probe it answers
   // with a 401 would read as a rejected sign-in.
   if (manifest?.era === 'legacy') host.eras.set(endpoint, r0.generation, { kind: 'legacy' }, host.now() + ERA_TTL_MS)

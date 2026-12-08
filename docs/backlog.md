@@ -103,6 +103,15 @@ round were checked against `main` and dropped.
   land. Add a live-caller guard in each statement, 403 on refusal (one-door slice 2 review).
 - Admin-versus-second-Admin refusal unit tests on the write and control routes 23, 25 to 31, 39 and 49 (one-door slice 1
   review).
+- **An approval that comes after the wait gives the agent no answer**: a connected tool's call that needs approval
+  hands its answer to the turn only while that turn waits (`server/egress/actions.ts` `sentResult`, 120 s and 30 s more
+  once approved). Approved later, the resume turn (`server/do/brand-agent/asks.ts`) carries the ref alone ("<tool> ran"),
+  so a lookup on a server that marks nothing read-only returns nothing. The resume's text is the person's turn, not
+  outside data, so the answer can't ride there: let the `approvals` tool's view return it framed and captured as that
+  connection's (2026-12-08 vendor live test, N2).
+- **The prompt still says only a switched-On call's answer comes back** (`server/prompt/actions.ts`
+  `CONNECTED_WRITE_WORDS`): an approved call's does too now, and the tool's listed description says so. Word it with the
+  next prompt edit, which runs the evals (2026-12-08 vendor live test, N2).
 
 ## Files, Library and skills
 

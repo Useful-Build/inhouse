@@ -170,8 +170,8 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, review what
   const review = page.locator('[data-step="review"]')
   await expect(review).toHaveAttribute('data-state', 'now')
   await expect(review).toContainText(new RegExp(`Review the \\d tools ${name} offers`))
-  await expect(review).toContainText('Reads are on.')
-  await expect(review).toContainText(/2 on, \d ask each time, \d off/)
+  await expect(review).toContainText('Read-only tools are always allowed.')
+  await expect(review).toContainText(/2 always allowed, \d needs? approval, 0 blocked/)
   await shot(page, 'S3-review')
   await page.getByRole('button', { name: 'Confirm and connect' }).click()
 

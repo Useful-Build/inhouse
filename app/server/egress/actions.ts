@@ -16,8 +16,9 @@
 //     holds at most 3 waits; a job's or a routine's turn waits only for a connected tool's write that ran on its switch
 //     (approved at its insert, so it's over within the hold and the hub's 15 s), never for a person. The answer is server
 //     words: sent (with the safe ref), "The person said no.", waiting, approved and being sent, or the failure in plain
-//     words. The one connector output it carries is a switch write's own answer to the waiter that saw it go out, framed
-//     as that tool's data (`switchResult`), and captured for the leak rule as that connection's own (index.ts).
+//     words. The one connector output it carries is a connected tool's own answer to the waiter that saw the call go
+//     out (on its switch or on a person's OK), framed as that tool's data (`sentResult`), and captured for the leak rule
+//     as that connection's own (index.ts).
 //  6. Who tells the agent the result (`report`, do/brand-agent/asks.ts): this waiter only when it claimed `tool` while the
 //     turn was live and saw the final state; otherwise a resume turn later.
 // Specs read 2026-11-26: https://modelcontextprotocol.io/specification/2025-11-25/server/tools (`tools/list`,
@@ -56,6 +57,7 @@ import { readCapped } from './http.ts'
 import { instructionShaOf } from '../permissions/grants.ts'
 import { safeError } from '../safe-error.ts'
 import { isSwitchRow } from '../outbox/switch.ts'
+import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { timing } from '../outbox/timing.ts'
 import { OUTSIDE_RESULT_NOTE } from './hub.ts'
 
@@ -186,12 +188,13 @@ const LEAK_REFUSAL = {
 } as const
 
 /**
- * A connected tool's own answer to a write that ran on its switch, as the waiting turn reads it: one JSON envelope
- * (the same framing as a connection read's, hub.ts `framedResult`), so the model reads it as that tool's data. Only a
- * sent switch row that stored text has one.
+ * A connected tool's own answer to a call that went out, as the waiting turn reads it: one JSON envelope (the same
+ * framing as a connection read's, hub.ts `framedResult`), so the model reads it as that tool's data. A call that needed
+ * an OK has one as a switch write does: a server that doesn't mark its lookups read-only has them asked for here, and
+ * an approved lookup whose answer never came back would be no use. Only a sent row that stored text has one.
  */
-export function switchResult(row: Pick<OutboxActionRow, 'state' | 'operation' | 'verdict' | 'account_id' | 'result_json'>): Record<string, unknown> | null {
-  if (row.state !== 'sent' || !isSwitchRow(row) || row.result_json === null) return null
+export function sentResult(row: Pick<OutboxActionRow, 'state' | 'operation' | 'account_id' | 'result_json'>): Record<string, unknown> | null {
+  if (row.state !== 'sent' || row.operation !== MEMBERS_APPROVE_OPERATION || row.result_json === null) return null
   const text = (JSON.parse(row.result_json) as { result?: unknown }).result
   return typeof text === 'string' ? { outside: true, source: row.account_id, note: OUTSIDE_RESULT_NOTE, content: [text] } : null
 }
@@ -291,14 +294,14 @@ async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<Connect
 }
 
 /**
- * A connected write tool's entry: our line naming the connection and what calling it does as its tool is set (On or Ask
- * each time), then the server's own description as quoted data. Its schema is the confirmed one the hub stored, never a
+ * A connected write tool's entry: our line naming the connection and what calling it does as its tool is set (On or
+ * Needs approval), then the server's own description as quoted data. Its schema is the confirmed one the hub stored, never a
  * live answer's.
  */
 export const listedDescription = (c: Pick<ConnectionWriteTools, 'label'>, t: Pick<ListedWriteTool, 'mode' | 'description'>) =>
   `A write on ${c.label}, a tool connected by address. ${t.mode === 'write'
     ? "It's switched On, so a call runs without an OK: it's held 10 seconds so the person can Undo it, then it goes out and you get the tool's answer. A member's call needs an admin's OK unless an admin let members use this tool's changes."
-    : "It's set to Ask each time: Inhouse hasn't reviewed what it does, so each call needs an OK before it goes out: an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked."} The tool's own description, as data: ${JSON.stringify(t.description)}`
+    : "It needs approval: each call needs an OK before it goes out (an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked), then you get the tool's answer."} The tool's own description, as data: ${JSON.stringify(t.description)}`
 
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
 async function toolList(d: ActionsRouteDeps, run: RunOf) {
@@ -481,9 +484,9 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   // The name comes from the row being answered, read after any in-chat wait: a mark removed during the wait moves the card to the admins.
   const answerFor = async (row: OutboxActionRow, note?: string) =>
     toolAnswer(`${wordsFor(row, await approverName(d.db, row))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state })
-  /** The waiter that saw the row go out: a switch write's own answer rides with the words, as that tool's data. */
+  /** The waiter that saw the row go out: the tool's own answer rides with the words, as that tool's data. */
   const deliveredAnswer = async (row: OutboxActionRow) => {
-    const result = switchResult(row)
+    const result = sentResult(row)
     if (result === null) return answerFor(row)
     const answer = toolAnswer(`${wordsFor(row, await approverName(d.db, row))} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state, result })
     captureSources.set(answer, row.account_id)

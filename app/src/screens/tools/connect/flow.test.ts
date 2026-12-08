@@ -12,7 +12,7 @@ import { ConnectionStateSchema, DetectInputSchema, DetectOutcomeSchema, RESERVED
 import type { ConnectionTool } from '../../../agent/types'
 import {
   RESERVED_SLUGS, STEP_IDS, credentialProblem, confirmTools, foundOf, groupTools, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress,
-  signInHost, slugOfId, slugOfName, startMarks, stepOfState, summaryOf, tally, firstConnect, startGroups, defaultTools, countModes, countsLine, connectedLine,
+  signInHost, slugOfId, slugOfName, startMarks, stepOfState, summaryOf, tally, firstConnect, startGroups, startTally, defaultTools, countModes, countsLine, connectedLine,
 } from './flow'
 
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
@@ -145,7 +145,7 @@ describe('the key\'s place', () => {
 })
 
 describe('the defaults on connect, as the hub gave them', () => {
-  test('only before any tool was confirmed; the lists follow `start`, capped reads are counted, and only confirmable tools are sent', () => {
+  test('only before any tool was confirmed; the lists follow `start`, every capped tool is counted, and only confirmable tools are sent', () => {
     const tools = [
       tool('b_read', { class: 'read', start: 'read' }), tool('a_read', { class: 'read', start: 'read' }), tool('capped', { class: 'read', start: 'off' }),
       tool('send', { class: 'send', start: 'ask' }), tool('drop', { class: 'destructive', start: 'off' }), tool('gone_one', { hidden: 'gone', start: null }),
@@ -154,14 +154,19 @@ describe('the defaults on connect, as the hub gave them', () => {
     expect(firstConnect([...tools, tool('done', { mode: 'off', confirmedHash: hash(4) })])).toBe(false)
     const g = startGroups(tools)
     expect([g.on, g.ask, g.off].map(l => l.map(t => t.name))).toEqual([['a_read', 'b_read'], ['send'], ['capped', 'drop']])
-    expect([g.left, g.capped]).toEqual([1, 1])
+    expect([g.left, g.capped]).toEqual([1, 2])
     expect(defaultTools(tools).map(t => t.name)).toEqual(['b_read', 'a_read', 'capped', 'send', 'drop'])
   })
   test('the counts in words: only what is there, and nothing at all says so', () => {
-    expect(countsLine(countModes(['read', 'read', 'off']))).toBe('2 reads on, 1 off.')
-    expect(countsLine(countModes(['read', 'write', 'ask', 'ask']))).toBe('1 read on, 1 write on, 2 ask each time.')
-    expect(countsLine(countModes([]))).toBe('Nothing is on yet.')
-    expect(connectedLine('Desk', countModes(['off']))).toBe("Your Inhouse agent can't read anything in Desk yet. 1 tool is off until an admin turns it on from the tool's page.")
+    expect(countsLine(countModes(['read', 'read', 'off']))).toBe('2 always allowed, 1 blocked.')
+    expect(countsLine(countModes(['read', 'write', 'ask', 'ask']))).toBe('2 always allowed, 2 need approval.')
+    expect(countsLine(countModes(['ask']))).toBe('1 needs approval.')
+    expect(countsLine(countModes([]))).toBe('Nothing is allowed yet.')
+    expect(connectedLine('Desk', countModes(['off']))).toBe("Your Inhouse agent can't use anything in Desk yet. 1 tool is blocked until an admin allows it from the tool's page.")
+    // A server that marks nothing read-only is usable all the same: each use asks first, and the line says so.
+    expect(connectedLine('Desk', countModes(['ask', 'ask']))).toBe('Your Inhouse agent can use Desk now. 2 tools need approval before each use.')
+    expect(connectedLine('Desk', countModes(['read', 'ask']))).toBe('Your Inhouse agent can read Desk now. 1 tool needs approval before each use.')
+    expect(startTally(2, 1, 0)).toBe('2 always allowed, 1 needs approval, 0 blocked')
   })
 })
 

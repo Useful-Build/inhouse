@@ -29,6 +29,7 @@ const MODERN_OPEN = `https://${HOSTS.modern}/open/mcp`
 const MODERN_KEYED = `https://${HOSTS.modern}/key/mcp`
 const MODERN_LOSSY = `https://${HOSTS.modern}/lossy/mcp`
 const MODERN_LOSSY_KNOWN = `https://${HOSTS.modern}/lossy-known/mcp`
+const MODERN_LOSSY_CATALOG = `https://${HOSTS.modern}/lossy-catalog/mcp`
 const MODERN_HEADER_DRIFT = `https://${HOSTS.modern}/header-drift/mcp`
 const LEGACY_OPEN = `https://${HOSTS.legacy}/mcp`
 const LEGACY_SSE = `https://${HOSTS.legacy}/sse/mcp`
@@ -360,6 +361,13 @@ describe('modern fixture plants directly (lossy, header-drift, revoked key)', ()
     const wRes = await w.core(ID).connectionCall(ID, writeReq())
     expect(wRes).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
     expect(toolCalls(MODERN_LOSSY_KNOWN)).toBe(1)
+  })
+
+  it('/lossy-catalog/mcp: a manifest that classes no tool makes no read ours: it is a read on the server\'s word, sent once', async () => {
+    await prepareAndConfirm(MODERN_LOSSY_CATALOG)
+    const rRes = await w.core(ID).connectionCall(ID, { kind: 'read', tool: 'notes_search', args: { query: 'mug' } })
+    expect(rRes).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    expect(toolCalls(MODERN_LOSSY_CATALOG)).toBe(1)
   })
 
   it('/header-drift/mcp: real HeaderMismatch gives 1 POST, definition_changed, sent: unknown, no list retry', async () => {

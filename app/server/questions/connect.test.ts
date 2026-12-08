@@ -104,11 +104,13 @@ describe('the proposal (failure 2)', () => {
     expect(words).toContain('`stripe` (Stripe)')
     expect(words).not.toContain('notion')
   })
-  it("what the agent reads once connected is what the hub applied: reads on only when some are, all off said plainly", () => {
+  it("what the agent reads once connected is what the hub applied: reads on only when some are, tools that ask still usable, all off said plainly", () => {
     expect(connectedText('Klaviyo', { read: 8, write: 0, ask: 0, off: 4 })).toBe('Connected Klaviyo (8 read tools on, 4 off). Find its tools with tool search and carry on with what they asked.')
     expect(connectedText('Klaviyo', { read: 1, write: 0, ask: 2, off: 0 })).toBe('Connected Klaviyo (1 read tool on, 2 that ask each time). Find its tools with tool search and carry on with what they asked.')
     const none = connectedText('Klaviyo', { read: 0, write: 0, ask: 0, off: 12 })
     expect(none).toContain('none of its 12 tools that read are on')
+    // No tool marked read-only, each one asking first: connected and usable, never "off until an Admin turns them on".
+    expect(connectedText('Mailchimp', { read: 0, write: 0, ask: 4, off: 0 })).toBe('Connected Mailchimp (4 that ask each time). Find its tools with tool search and carry on with what they asked.')
     expect(none).toContain('off until an Admin turns them on')
     expect(connectedText('the tool at mcp.example.com', null)).toContain('If none show, its tools are off until an Admin turns them on')
     // Neither unknown nor all-off ever says reads are on.

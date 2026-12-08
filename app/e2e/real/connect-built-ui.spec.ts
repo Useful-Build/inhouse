@@ -89,15 +89,15 @@ test('from the pasted address to a read: the connector detect named, its key, it
   expect(await page.content()).not.toContain(REST_KEY)
   expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain('test-only-rest-key')
 
-  // The review: the connector's two read-marked tools start On, its write-marked tool Off.
-  await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: 'On 2' })).toBeVisible()
-  await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: 'Off 1' })).toBeVisible()
+  // The review: the connector's two read-marked tools start Always allow, its write-marked tool Needs approval.
+  await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: 'Always allow 2' })).toBeVisible()
+  await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: 'Needs approval 1' })).toBeVisible()
   await expect(stepOf(page, 'review')).toContainText('orders_find')
   await expect(stepOf(page, 'review')).toContainText('order_note_add')
   await page.getByRole('button', { name: 'Confirm and connect' }).click()
   await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   await expect(stepOf(page, 'connected')).toContainText(`Your Inhouse agent can read ${name} now.`)
-  await expect(stepOf(page, 'connected')).toContainText("1 tool is off until an admin turns it on from the tool's page.")
+  await expect(stepOf(page, 'connected')).toContainText('1 tool needs approval before each use.')
   expect(await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}`).then(r => r.json)).toMatchObject({ state: 'live', transport: 'connector', connector: CONNECTOR, name })
 
   // A reload on the connection's own link opens it where it stands.

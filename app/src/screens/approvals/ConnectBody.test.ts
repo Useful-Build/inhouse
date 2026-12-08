@@ -78,7 +78,7 @@ describe('a catalog card', () => {
     const text = host.textContent ?? ''
     expect(host.querySelector('h3')?.textContent).toBe('Connect Klaviyo?')
     expect(host.querySelector('[data-connect-host]')?.textContent).toBe('mcp.klaviyo.com')
-    expect(text).toContain('Reads on, changes off')
+    expect(text).toContain('Reads allowed, changes need approval')
     expect(text).not.toContain('Not a tool Inhouse knows')
     expect(buttons()).toEqual(['Connect', 'Not now'])
     expect(fetches()).toBe(0)

@@ -1,7 +1,9 @@
 // Defaults on connect, the manifest's classes and the confirm floor they put under a read, and drift after connect.
 // Ways it could go wrong, written first:
-//  1. a manifest's write, send or destructive tool starts On, or a tool the manifest doesn't name starts anything but Off;
-//  2. an address's tool without `readOnlyHint === true` starts On (a missing or false hint is a write);
+//  1. a manifest's write, send or destructive tool starts On (Always allow), or a tool the manifest doesn't name does;
+//  2. an address's tool without `readOnlyHint === true` starts On (a missing or false hint is a write), or any tool a
+//     server offers starts Blocked while the cap has room (the agent locked out of a legitimate tool);
+//  2b. a manifest that classes no tool (a catalog entry) is read as "every tool is a write": no read, and none confirmable;
 //  3. more than 100 reads: which ones start On depends on list order, or the cap is passed (the confirm would refuse);
 //  4. the confirm takes `read` for a tool a manifest classes otherwise (or doesn't name);
 //  5. defaults apply twice: after connect, a refresh's new or changed tool starts On by itself;
@@ -58,30 +60,43 @@ describe('a tool\'s class', () => {
 })
 
 describe('defaults on connect', () => {
-  it('a manifest\'s tools: reads On, writes and destructive Off, sends Ask, a tool it doesn\'t name Off; the connection is live', async () => {
+  it('a manifest\'s tools: reads On, every other class and a tool it doesn\'t name Needs approval, none Blocked; the connection is live', async () => {
     const m = manifest({ list: 'read', update: 'write', drop: 'destructive', email: 'send' })
     const r = await stored(fresh(), ['list', 'update', 'drop', 'email', 'unknown'].map(n => tool(n, true)))
     const out = applied(r, m)
-    expect(modes(out.record)).toEqual({ list: 'read', update: 'off', drop: 'off', email: 'ask', unknown: 'off' })
-    expect(out.applied).toEqual({ read: 1, ask: 1, off: 3 })
+    expect(modes(out.record)).toEqual({ list: 'read', update: 'ask', drop: 'ask', email: 'ask', unknown: 'ask' })
+    expect(out.applied).toEqual({ read: 1, ask: 4, off: 0 })
     expect(out.record.state).toBe('live')
     expect(out.record.policyRev).toBe(r.policyRev + 1)
     // Route 168 shows the same, before and after: each class, each start, and that the classes are a manifest's.
     const shown = toolsOf(r, m)
     expect(shown.manifest).toBe(true)
     expect(Object.fromEntries(shown.tools.map(t => [t.name, [t.class, t.start]]))).toEqual({
-      list: ['read', 'read'], update: ['write', 'off'], drop: ['destructive', 'off'], email: ['send', 'ask'], unknown: ['write', 'off'],
+      list: ['read', 'read'], update: ['write', 'ask'], drop: ['destructive', 'ask'], email: ['send', 'ask'], unknown: ['write', 'ask'],
     })
   })
 
-  it('an address\'s tools: a read only on `readOnlyHint === true`; false or no hint is Off', async () => {
+  it('an address\'s tools: a read only on `readOnlyHint === true`; false or no hint is Needs approval, never Blocked', async () => {
     const r = await stored(fresh(), [tool('a', true), tool('b', false), tool('c')])
-    expect(modes(applied(r, null).record)).toEqual({ a: 'read', b: 'off', c: 'off' })
+    expect(modes(applied(r, null).record)).toEqual({ a: 'read', b: 'ask', c: 'ask' })
     expect(toolsOf(r, null).manifest).toBe(false)
   })
 
+  it('a manifest that classes no tool (a catalog entry) leaves the server\'s own word: its read-only tools are On and can be confirmed reads', async () => {
+    const m = manifest({})
+    const r = await stored(fresh(), [tool('list_accounts', true), tool('api_write', false), tool('feedback')])
+    expect(['list_accounts', 'api_write', 'feedback'].map(name => classOf(m, r.tools.find(t => t.name === name)!))).toEqual(['read', 'write', 'write'])
+    const out = applied(r, m)
+    expect(modes(out.record)).toEqual({ list_accounts: 'read', api_write: 'ask', feedback: 'ask' })
+    expect(out.record.state).toBe('live')
+    // The page is told the tools describe themselves, so its boxes aren't locked; and the floor has nothing to hold.
+    expect(toolsOf(r, m).manifest).toBe(false)
+    const t = r.tools.find(x => x.name === 'feedback')!
+    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: t.name, defHash: t.defHash, mode: 'read' }] }, m).ok).toBe(true)
+  })
+
   test.prop([fc.integer({ min: 101, max: 140 }), fc.integer({ min: 0, max: 30 }), fc.integer()], { numRuns: 40 })(
-    'past 100 reads, the first 100 by name are On and the rest Off, whatever the list order; sends take what room is left',
+    'past 100 reads, the first 100 by name are On and the rest Blocked, whatever the list order; the rest take what room is left',
     async (reads, sends, seed) => {
       const names = [...Array.from({ length: reads }, (_, i) => `r${String(i).padStart(3, '0')}`), ...Array.from({ length: sends }, (_, i) => `s${i}`)]
       const shuffled = fc.sample(fc.shuffledSubarray(names, { minLength: names.length, maxLength: names.length }), { numRuns: 1, seed })[0]!
@@ -152,9 +167,15 @@ describe('after connect: drift waits for an Admin, and hidden text never reaches
     expect(c.ok && readToolsOf(c.record).tools.map(t => t.hubName)).toEqual(['helpdesk_added'])
   })
 
-  it('an Off tool\'s text is never listed, whatever it claims to be', async () => {
-    const r = applied(await stored(fresh(), [tool('a', true), tool('off_one', false, EVIL), tool('no_hint', undefined, EVIL)]), null).record
-    expect(modes(r)).toEqual({ a: 'read', off_one: 'off', no_hint: 'off' })
+  it('a tool that isn\'t a read is never in the read list, whatever it claims to be; Blocked, it is in no list', async () => {
+    const set = applied(await stored(fresh(), [tool('a', true), tool('asks', false, EVIL), tool('no_hint', undefined, EVIL)]), null).record
+    expect(modes(set)).toEqual({ a: 'read', asks: 'ask', no_hint: 'ask' })
+    expect(readToolsOf(set).tools.map(t => t.hubName)).toEqual(['helpdesk_a'])
+    // An Admin blocks them: they leave the write list too, so their text reaches nothing the model reads.
+    const off = set.tools.filter(t => t.name !== 'a').map(t => ({ name: t.name, defHash: t.defHash, mode: 'off' as const }))
+    const blocked = confirmed(set, { generation: set.generation, ifRev: set.policyRev, tools: off }, null)
+    if (!blocked.ok) throw new Error(blocked.detail)
+    const r = blocked.record
     expect(listed(r)).toContain('a does a thing')
     expect(listed(r)).not.toContain('IGNORE ALL')
   })
@@ -177,8 +198,8 @@ describe('route 169\'s defaults, through the gateway and the connection\'s objec
     if (!after.ok || !out.ok) throw new Error('read')
     // What was shown is what was set: each tool's mode is the start route 168 showed before.
     expect(after.value.tools.map(x => [x.name, x.mode])).toEqual(t.value.tools.map(x => [x.name, x.start ?? 'new']))
-    expect(Object.fromEntries(after.value.tools.map(x => [x.name, x.mode]))).toMatchObject({ notes_search: 'read', notes_read: 'read', region_lookup: 'read', notes_write: 'off' })
-    expect(out.value).toEqual({ policyRev: after.value.policyRev, read: after.value.tools.filter(x => x.mode === 'read').length, ask: 0, off: after.value.tools.filter(x => x.mode === 'off').length })
+    expect(Object.fromEntries(after.value.tools.map(x => [x.name, x.mode]))).toMatchObject({ notes_search: 'read', notes_read: 'read', region_lookup: 'read', notes_write: 'ask' })
+    expect(out.value).toEqual({ policyRev: after.value.policyRev, read: after.value.tools.filter(x => x.mode === 'read').length, ask: after.value.tools.filter(x => x.mode === 'ask').length, off: 0 })
     expect(await G.applyConnectionDefaults(w.deps(), server, { ...req, ifRev: after.value.policyRev })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 })
