@@ -52,6 +52,7 @@ import { answerAction, getAction, listActionItems, listActions, resolveAction, u
 import { answerQuestionRoute, listQuestions } from './api/questions.ts'
 // Stage 1 M3-C: the Inhouse ceiling ("What the agent can do").
 import { getCeiling, putCeiling } from './api/ceiling.ts'
+import { getShopifyTools } from './api/tool-list.ts'
 // Stage 1 M4 (section 6 of the M4 plan): connecting a tool by address. M4-R2 lands every row; each owner fills its file.
 import { getConnection, prepareConnection, removeConnection, updateConnection } from './api/tool-connections/registry.ts'
 import { checkConnection, detectConnection } from './api/tool-connections/detect.ts'
@@ -278,6 +279,8 @@ export const routes: readonly Route[] = [
   // Stage 1 M3-C (rows 150 to 159): the Inhouse ceiling, read and set one operation at a time.
   /* 150 */ { method: 'GET', pattern: '/api/ceiling', handler: getCeiling },
   /* 151 */ { method: 'PUT', pattern: '/api/ceiling/:operation', handler: putCeiling, changes: [] },
+  // Row 152: what the agent does in Shopify (its reads and its writes with their state), read by a Member too.
+  /* 152 */ { method: 'GET', pattern: '/api/tools/shopify/tools', handler: getShopifyTools },
   // Stage 1 M4 (rows 160 to 171; 170, outside sign-in, is M4-O1b's): a tool connected by address. M4-R2's are 161 to 163
   // and 171; each other answers `not_built` until its package fills it (api/tool-connections/kit.ts).
   /* 160 */ { method: 'POST', pattern: '/api/tools/connections/detect', handler: detectConnection, changes: [] },

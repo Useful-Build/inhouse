@@ -269,6 +269,8 @@ export type Script = {
   /** Checked as the answer is about to be shown (not when it was planned): a part that replaces the whole answer and skips `after`. */
   refuse?: (replaces?: string) => MessagePart | null
   longJob?: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey }
+  /** Files the answer saves (demo-files.ts), each a `file` event after its parts, as the server sends one per saved output. */
+  files?: readonly { fileId: string; name: string; bytes: number; contentType: string }[]
 }
 
 /** What a run replayed and made: its recorded trace, and the routine or skill it created (Regenerate updates those in place).

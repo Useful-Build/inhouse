@@ -81,7 +81,7 @@ export function DocPage({ doc }: { doc: DocPreview }) {
  * keeps room to scroll past it. Content art: a page's white paper, the same in light and dark (a page that sets no
  * background expects white; no token is white in both themes).
  */
-export function PageFrame({ src, title, phone }: { src: string; title: string; phone: boolean }) {
+export function PageFrame({ src, title, phone, fill }: { src: string; title: string; phone: boolean; /** Fills the box it's in (the chat's side panel) instead of the viewer's height. */ fill?: boolean }) {
   const [answer, setAnswer] = useState<'waiting' | 'ok' | 'failed'>('waiting')
   const [loaded, setLoaded] = useState(false)
   useEffect(() => {
@@ -97,7 +97,7 @@ export function PageFrame({ src, title, phone }: { src: string; title: string; p
     )
     return () => ctl.abort()
   }, [src])
-  const box = phone ? 'aspect-square' : 'h-viewer-image'
+  const box = fill ? 'h-full' : phone ? 'aspect-square' : 'h-viewer-image'
   if (answer === 'failed') {
     return (
       <div role="status" className={`flex ${box} w-full items-center justify-center rounded-lg border border-border bg-card px-6 text-center text-sm text-muted-foreground`}>

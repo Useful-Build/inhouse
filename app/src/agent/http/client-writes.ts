@@ -4,7 +4,7 @@ import { NOT_FOUND, REASON } from '../../../shared/contract/error-codes'
 import { meetsRule, settingRow } from '../../../shared/contract/settings-table'
 import { AgentError } from '../types'
 import type { AgentClient, ConnectionsClient, BatchCovers, AgentErrorCode, ErrorReason, LibraryFile, MemberRecord, MemoryLine, WaitingMemory, RoutineDef } from '../types'
-import { libraryDownloadPath, uploadLibraryFile } from './library'
+import { libraryDownloadPath, libraryPreviewPath, uploadLibraryFile } from './library'
 import { findMemoryLine, forgetMemoryLine, readWaitingMemory, reviewLanded, reviewMemoryLine } from './memory'
 import { setRoutineToggle } from './routines'
 import { checkDataExport, dataExportUrl as dataExportPath } from './data-access'
@@ -12,6 +12,7 @@ import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '..
 import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../../shared/contract/actions'
 import type { Permission } from '../../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../../shared/contract/ceiling'
+import type { ToolList } from '../../../shared/contract/tools'
 import type { Question } from '../../../shared/contract/questions'
 import type { Job } from '../../../shared/contract/jobs'
 import { MESSAGE } from './transport'
@@ -397,6 +398,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   // The import is a statement of its own: chained with `.then`, Vite's preload helper wraps the call too and an API refusal reloads the page.
   ceiling = async (): Promise<CeilingList> => { const m = await import('./ceiling'); return this.plain(() => m.readCeiling(this.http)) }
   setCeiling = async (operation: string, input: UpdateCeilingInput): Promise<CeilingRow> => { const m = await import('./ceiling'); return this.plain(() => m.putCeilingRow(this.http, operation, input)) }
+  shopifyTools = async (): Promise<ToolList> => { const m = await import('./ceiling'); return this.plain(() => m.readShopifyTools(this.http)) }
   // ----- Connecting a tool by address (routes 160 to 169); ./connections loads on first call, as short as it can be -----
   readonly connections: ConnectionsClient = {
     detect: async (url) => { const m = await import('./connections'); return this.plain(() => m.detectAddress(this.http, url)) },
@@ -478,6 +480,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   }
   /** Row 64, on this page's origin. */
   fileDownloadUrl = (id: string): string | null => `${this.origin}${libraryDownloadPath(id)}`
+  filePreviewUrl = (id: string): string | null => `${this.origin}${libraryPreviewPath(id)}`
   undoHandled = (_id: string) => this.refuse<string>()
   redoHandled = (_id: string) => this.refuse()
   private lastOf(s: Slices, id: string): RoutineDef['last'] {

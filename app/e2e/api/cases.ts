@@ -210,6 +210,8 @@ export const CASES: Record<string, RouteCase> = {
     design: d('baseline', ['admin']), path: '/api/ceiling/e2e.nobody',
     json: { enabled: false, perDayMax: 1, unitsMax: 1, bulkThreshold: 1, batchMax: 1, ifRev: null }, passes: 404,
   },
+  // Row 152: the Shopify page's list, read by a member too.
+  'GET /api/tools/shopify/tools': { design: d('baseline', PEOPLE), path: '/api/tools/shopify/tools', passes: 200 },
   // Stage 1 M4 (section 6; M4-R2, M4-D, M4-L), rows 160 to 169 and 171: a tool connected by address. Connections are on in
   // every build. Prepare, edit and detect empty bodies are 400 before any hub call or write; a connection id
   // nobody has is 404 to read, check, trust (M4-L, valid body, nothing written), and remove.

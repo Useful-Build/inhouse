@@ -16,6 +16,7 @@ import { privacyRequestStore } from './stores.ts'
 const TOY = {
   id: 'toy-pack',
   connectors: ['toy'],
+  reads: [],
   operations: [{ key: 'toy.thing.do', order: 100, title: 'Do a toy thing', toolLabel: 'Toy', limits: { perDay: false, batch: false, money: false } }],
 } as const satisfies PackData
 

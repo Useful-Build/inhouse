@@ -19,6 +19,7 @@ import { channelOf, DRAFT_TRACE, RUNS_KEPT, RUNS_KEY, chats, STORAGE_KEY, SAVE_F
 import { readInvite, isRole, NOTIFY_REFUSED, nextChatRoutineId } from './mock-saved'
 import type { RunInfo, ScriptedTurn } from './mock-saved'
 import { MockAgentRecords } from './mock-records'
+import { demoFile } from './demo-files'
 export { dataOverrideActive, memberIdOf, ME_ID } from './mock-data'
 export { MOCK_MARKER } from './mock-saved'
 export type { Script, RunInfo, MockTurn, MockRun, ScriptedTurn } from './mock-saved'
@@ -102,8 +103,17 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   refresh = (): Promise<void> => Promise.resolve()
   uploadsFiles = (): boolean => false
   uploadFile = (): Promise<{ fileId: string; name: string }> => this.rejected('unknown', 'Files are not kept in the demo.', false)
-  /** The demo has no stored files: every id answers a small sample, named by the chip that asked. */
-  downloadFile = (): Promise<{ blob: Blob; name: string | null }> => Promise.resolve({ blob: new Blob(['A sample file from the demo.\n'], { type: 'text/plain' }), name: null })
+  /**
+   * The demo keeps no file: an answer's saved file (demo-files.ts) comes from its sample in the demo build, and every
+   * other id answers a small sample, named by the chip that asked.
+   */
+  downloadFile = async (fileId: string): Promise<{ blob: Blob; name: string | null }> => {
+    const saved = demoFile(fileId)
+    if (!saved) return { blob: new Blob(['A sample file from the demo.\n'], { type: 'text/plain' }), name: null }
+    const res = await fetch(saved.path)
+    if (!res.ok) return this.rejected('unavailable', `Couldn't read ${saved.name}.`, false)
+    return { blob: await res.blob(), name: saved.name }
+  }
   /** The demo has no model for speech: it checks the clip as the product's route does (so a broken encoder or a stray tap fails the same way), then after a short pause answers one sample sentence (src/agent/demo-dictation.ts). */
   dictate = async (wav: Blob, signal?: AbortSignal): Promise<string> => {
     const clip = readWav(new Uint8Array(await wav.arrayBuffer()))

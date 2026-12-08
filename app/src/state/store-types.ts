@@ -3,6 +3,7 @@ import type { StoreApi } from 'zustand'
 import { agent } from '../agent'
 import type { AgentData, AgentState, Attachment, ChatMessage, Instant, Scenario, SetAsideReason, SkillDef } from '../agent/types'
 import type { ChatView } from '../screens/chat/view'
+import type { PanelFile, SidePanel } from './side-panel'
 
 export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'settings'
 export type Pop = null | 'notif' | 'me' | 'help'
@@ -332,6 +333,16 @@ export interface UiState {
   /** Bumped to ask the chat's composer to open its model menu. */
   modelMenuAsk: number
 }
+export interface UiState {
+  /** The chat's side panel (side-panel.ts): the page or sheet it shows, and the files it opened by itself. Not saved. */
+  sidePanel: SidePanel
+}
+export interface UiActions {
+  /** Opens the side panel on a file of chat `chatId` (its chip). */
+  openSidePanel(chatId: string, file: PanelFile): void
+  closeSidePanel(): void
+}
+
 export interface UiActions {
   /** Puts text into the open composer (Today's, or the open chat's), replacing its draft. `focus` focuses it, caret at the end. */
   setComposerText(text: string, opts?: { focus?: boolean }): void

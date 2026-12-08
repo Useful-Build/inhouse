@@ -187,4 +187,9 @@ describe('upload and download', () => {
     expect(agent.fileDownloadUrl('f_abc')).toBe('/api/library/f_abc/download')
     expect(agent.fileDownloadUrl('../x?y')).toBe('/api/library/..%2Fx%3Fy/download')
   })
+  test("the preview URL is row 172's, the id kept in one segment", async () => {
+    const { agent } = await loaded(reads())
+    expect(agent.filePreviewUrl('f_abc')).toBe('/api/library/f_abc/preview')
+    expect(agent.filePreviewUrl('../x?y')).toBe('/api/library/..%2Fx%3Fy/preview')
+  })
 })
