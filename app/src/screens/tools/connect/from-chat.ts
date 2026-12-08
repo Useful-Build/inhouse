@@ -4,7 +4,7 @@
 //
 // The click signs in where the card said, or nowhere: detect's login server must be the catalog entry's, and the page the
 // browser leaves for must be on that host. A connection already set up under the entry's name is used only when it is
-// the entry's own endpoint. Its tools start as the hub's defaults (reads on, changes off, sends ask each time), and
+// the entry's own endpoint. Its tools start as the hub's defaults (read-only tools always allowed, the rest needing approval), and
 // the connection starts untrusted, as every catalog connection does.
 import type { ConnectionDetail, ConnectionTool, ConnectionsClient } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
@@ -96,10 +96,14 @@ export const STOP_TEXT: Record<Extract<CatalogStep, { stop: unknown }>['stop'], 
 export const proposalName = (p: ConnectProposal): string =>
   p.kind === 'catalog' ? (catalogEntry(p.catalogKey)?.name ?? p.catalogKey) : `the tool at ${p.host}`
 
-/** The card's line once connected, from what the hub applied: "Connected. 12 tools, 8 reads on." Never "on" when none are. */
+/**
+ * The card's line once connected, from what the hub applied: "Connected. 12 tools, 8 reads on." Never "on" when none
+ * are; a server that marks nothing read-only is still usable, each use asking first, so it never says to turn tools on.
+ */
 export function connectedSummary(c: ModeCounts): string {
   const n = c.read + c.write + c.ask + c.off
   const tools = `${n} ${n === 1 ? 'tool' : 'tools'}`
   if (c.read > 0) return `Connected. ${tools}, ${c.read} ${c.read === 1 ? 'read' : 'reads'} on.`
-  return `Connected. ${tools}, ${c.write + c.ask === 0 ? 'all off' : 'no reads on'}. Turn on what you need on its Tools page.`
+  if (c.write + c.ask > 0) return `Connected. ${tools}, each use needs approval.`
+  return `Connected. ${tools}, all blocked. Allow what you need on its Tools page.`
 }

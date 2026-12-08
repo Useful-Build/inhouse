@@ -2,6 +2,7 @@
 // `invalid_args`. schemas.test.ts asserts each schema's inferred type equals its plain contract type.
 import { z } from 'zod'
 import { WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
+import { CONNECTION_CAPS } from './contract.ts'
 
 const id = z.string().min(1).max(200)
 
@@ -171,7 +172,7 @@ export const WRITE_RESULT_MAX_BYTES = 128 * 1024
 const utf8Bytes = (t: string): number => new TextEncoder().encode(t).byteLength
 
 export const WriteResultSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional() }) }),
+  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional() }) }),
   // A write's `retryAfterMs` is a whole number of milliseconds up to a day (the batch clamps it).
   z.strictObject({ ok: z.literal(false), error: HubErrorSchema.extend({ retryAfterMs: z.int().min(0).max(86_400_000).optional() }), sent: z.enum(['no', 'unknown']) }),
 ])
@@ -348,6 +349,7 @@ export const ConnectionViewSchema = z.strictObject({
 })
 export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])
+export const ToolRefusalSchema = z.enum(['schema_too_large', 'schema_too_deep', 'schema_too_wide', 'schema_ref', 'schema_shape', 'text_too_long', 'header_rule', 'name'])
 export const ToolClassSchema = z.enum(['read', 'write', 'send', 'destructive'])
 export const ToolStartSchema = z.enum(['read', 'ask', 'off'])
 export const ConnectionToolSchema = z.strictObject({
@@ -363,13 +365,16 @@ export const ConnectionToolSchema = z.strictObject({
   readOnlyHint: z.boolean().nullable(),
   class: ToolClassSchema,
   start: ToolStartSchema.nullable(),
+  rejectedWhy: ToolRefusalSchema.nullable(),
+  added: z.boolean(),
 })
 export const ConnectionToolsSchema = z.strictObject({
   generation: z.int().min(1),
   policyRev: z.int().min(1),
   list: ConnectionListFreshnessSchema.nullable(),
   manifest: z.boolean(),
-  tools: z.array(ConnectionToolSchema).max(200),
+  tools: z.array(ConnectionToolSchema).max(CONNECTION_CAPS.snapshotTools),
+  notStored: z.int().min(0),
 })
 export const ConfirmToolsRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,
@@ -377,7 +382,7 @@ export const ConfirmToolsRequestSchema = z.strictObject({
   generation: z.int().min(1),
   ifRev,
   tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(DEF_HASH), mode: z.enum(['read', 'write', 'ask', 'off']) }))
-    .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
+    .min(1).max(CONNECTION_CAPS.snapshotTools).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
 })
 export const ApplyDefaultsRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,
@@ -385,7 +390,7 @@ export const ApplyDefaultsRequestSchema = z.strictObject({
   generation: z.int().min(1),
   ifRev,
   tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(DEF_HASH) }))
-    .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
+    .min(1).max(CONNECTION_CAPS.snapshotTools).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
 })
 export const DefaultsAppliedSchema = z.strictObject({ policyRev: z.int().min(1), read: z.int().min(0), ask: z.int().min(0), off: z.int().min(0) })
 export const ConnectionSummarySchema = ConnectionViewSchema.extend({
@@ -395,7 +400,8 @@ export const ConnectionSummarySchema = ConnectionViewSchema.extend({
     defHash: z.string().regex(DEF_HASH),
     mode: ConnectionToolModeSchema,
     hidden: ConnectionToolHiddenSchema.nullable(),
-  })).max(200),
+    added: z.literal(true).optional(),
+  })).max(CONNECTION_CAPS.snapshotTools),
 })
 export const WriteToolInfoSchema = z.strictObject({
   accountId: ConnectionAccountIdSchema,

@@ -246,7 +246,7 @@ export interface ConnectGateway {
  * value (8 MB at most on SQLite-backed objects, limits page checked 2026-12-08), and the runtime may keep a string in
  * two bytes a character, so this stays under half of that, with room for the rest of the record.
  */
-export const CONNECTION_CAPS = { perBrand: 20, snapshotTools: 200, confirmedTools: 100, snapshotBytes: 2 * 1024 * 1024 } as const
+export const CONNECTION_CAPS = { perBrand: 20, snapshotTools: 500, snapshotBytes: 2 * 1024 * 1024 } as const
 
 /**
  * What a sign-in's return forwards to the hub, always: every `iss` value it carried, in order, or null for none. An
@@ -365,6 +365,14 @@ export type ConnectionToolMode = 'new' | 'read' | 'write' | 'ask' | 'off'
 /** Why a tool is hidden: its hash isn't the confirmed one, it left the list, or it's outside the bounds. */
 export type ConnectionToolHidden = 'changed' | 'gone' | 'rejected'
 /**
+ * Why a `rejected` tool can't be used as it's written: a closed set, so a reviewer reads the cause and the tool's own
+ * text is never kept. `schema_*`: its input schema is too large, nested too deeply, has too many properties, points at
+ * a definition that isn't local or can't be found, or isn't a schema the walk can read. `text_too_long`: its
+ * description or title. `header_rule`: its `x-mcp-header` declarations break the 2026-07-28 rule. `name`: the server's
+ * name for it isn't one a call can carry (it shows under the nearest name the record can hold).
+ */
+export type ToolRefusal = 'schema_too_large' | 'schema_too_deep' | 'schema_too_wide' | 'schema_ref' | 'schema_shape' | 'text_too_long' | 'header_rule' | 'name'
+/**
  * What a tool does, as the hub classes it: a reviewed manifest's word for a known server (`send` reaches outside the
  * brand: an email, a public post, a share link), else the server's own hint (`readOnlyHint === true` is a `read`,
  * anything else a `write`). A tool a manifest doesn't name is a `write`.
@@ -392,10 +400,17 @@ export type ConnectionTool = {
   class: ToolClass
   /** What the defaults would set it to; null for a tool that can't be confirmed (`gone`, `rejected`, `changed`). */
   start: ToolStart | null
+  /** Why it is `rejected`; null for any other tool, and for one rejected before the reason was kept. */
+  rejectedWhy: ToolRefusal | null
+  /** The server added it after connect and the hub set it to Needs approval: no Admin has set its level yet. */
+  added: boolean
 }
 
-/** Route 168's answer. `manifest`: the classes are a reviewed manifest's, not the server's own hints. */
-export type ConnectionTools = { generation: number; policyRev: number; list: ConnectionListFreshness | null; manifest: boolean; tools: ConnectionTool[] }
+/**
+ * Route 168's answer. `manifest`: the classes are a reviewed manifest's, not the server's own hints. `notStored`: how
+ * many tools the server listed past the snapshot cap (none of their text is kept).
+ */
+export type ConnectionTools = { generation: number; policyRev: number; list: ConnectionListFreshness | null; manifest: boolean; tools: ConnectionTool[]; notStored: number }
 
 /** Route 169: each tool by name and the hash the reviewer saw, for this generation. */
 export type ConfirmToolsRequest = {
@@ -416,7 +431,7 @@ export type DefaultsApplied = { policyRev: number; read: number; ask: number; of
 
 /** One connection as the sync reads it: the view, and each tool by name and hash only (no text, no schema). */
 export type ConnectionSummary = ConnectionView & {
-  tools: { name: string; hubName: string; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null }[]
+  tools: { name: string; hubName: string; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null; added?: true }[]
 }
 
 /** One entry of the sync's read: a connection's summary, or one the hub listed but couldn't read now, and why. */
@@ -568,7 +583,7 @@ export type WriteRequest = {
  * `THROTTLE_WAIT_MS.default` when it's absent, and clamps any value to `THROTTLE_WAIT_MS.min` to `.max`. A throttle
  * that may have run something is `sent: 'unknown'` like any other unclear answer.
  */
-export type WriteResult = { ok: true; value: { ref: string; result?: string } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
+export type WriteResult = { ok: true; value: { ref: string; result?: string; isError?: true } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
 
 /**
  * A connected write's `value.result`: the server's answer (its text parts and `structuredContent`), joined, at most this
