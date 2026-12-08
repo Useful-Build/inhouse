@@ -26,7 +26,7 @@ import { rebound, type ConnectionRecord } from '../connections/record'
 import { admin, ConnWorld, firstAdmin, RETURN, server } from '../connections/testing/kit'
 import { buildRegistry } from '../registry/registry'
 import * as G from './gateway'
-import { clientIdPage, issRefusal, MAX_SCOPES, returnAddress, scopesFrom, signInCredential, type StoredClients } from './flow'
+import { clientIdPage, issRefusal, MAX_SCOPES, returnAddress, scopesFrom, signInCredential, withOfflineAccess, type StoredClients } from './flow'
 import { TOKEN_TIMEOUT_MS } from './http'
 import { ringJson } from '../signin/testing/kit'
 import { authorize, codeOf, complete, ENDPOINT, guardConsole, prep, raw, refusedWith, removeViaGateway, signIn, signinDestinations, start, started, storeApp, world } from './testing/flow-kit'
@@ -62,15 +62,15 @@ describe('a clean sign-in (control for every refusal below)', () => {
     expect(after.generation).toBe(before.generation + 1)
     expect(after.token).not.toBeNull()
     expect(after.refresh).not.toBeNull()
-    // The code went only to the token endpoint, with `resource`, and the check listed with the token, then without.
+    // The code went only to the token endpoint, with `resource`, and the check listed with the token.
     expect(fx.as.tokenRequests).toEqual([{ profile: 'std', grant: 'authorization_code', authMethod: 'client_secret_post', resourceSent: true, outcome: 'ok' }])
-    // The access token went only to the endpoint; the check's second half asked the endpoint with no credential, after.
+    // The access token went only to the endpoint, and nothing asked the endpoint without it.
     const modern = fx.log.entries.filter(e => e.host === HOSTS.modern)
     const bearers = modern.filter(e => e.credential === 'bearer')
     expect(bearers.length).toBeGreaterThan(0)
     expect(new Set(bearers.map(e => e.path))).toEqual(new Set(['/as/std/mcp']))
     expect(fx.log.entries.filter(e => e.credential === 'bearer' && e.host !== HOSTS.modern)).toEqual([])
-    expect(modern.filter(e => e.credential === 'none' && e.path === '/as/std/mcp' && e.seq > bearers.at(-1)!.seq).length).toBeGreaterThan(0)
+    expect(modern.filter(e => e.credential === 'none' && e.path === '/as/std/mcp' && e.seq > bearers[0]!.seq)).toEqual([])
     expect(fx.log.entries.some(e => e.rpc === 'tools/call')).toBe(false)
   })
 })
@@ -397,20 +397,39 @@ describe('staged, then saved (N40)', () => {
     expect(fx.as.revoked).toHaveLength(2)
   })
 
-  it('a server that answers the list with no credential isn\'t connected (open_without_credential)', async () => {
+  it('no list is sent to the server without the staged token: one that also answers with none is connected', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'openanon', signinDestinations('std'))
     const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
     const base = fx.fetch
-    let bearer = ''
+    const bare: string[] = []
     w.upstream = async req => {
-      const auth = req.headers.get('Authorization')
-      if (auth) bearer = auth
-      // The anonymous list is answered as if it carried the staged token.
-      return base(auth || req.method !== 'POST' || !req.url.startsWith(ENDPOINT('std')) ? req : new Request(req, { headers: { ...Object.fromEntries(req.headers), Authorization: bearer } }))
+      if (req.method === 'POST' && req.url.startsWith(ENDPOINT('std')) && !req.headers.get('Authorization')) bare.push(req.url)
+      return base(req)
     }
-    expect(refusedWith(await complete(w, id, cb))).toBe('open_without_credential')
-    expect(raw(w, id).token).toBeNull()
+    expect(await complete(w, id, cb)).toMatchObject({ ok: true })
+    expect(raw(w, id).token).not.toBeNull()
+    expect(bare).toEqual([])
+  })
+
+  it('a list that fails for a reason that says nothing of the token keeps the sign-in: the review lists again', async () => {
+    const answers: [string, () => Response][] = [
+      ['503', () => new Response('busy', { status: 503 })],
+      ['429', () => new Response('slow down', { status: 429, headers: { 'Retry-After': '1' } })],
+      ['400 JSON-RPC', () => Response.json({ jsonrpc: '2.0', id: 1, error: { code: -32603, message: 'internal' } }, { status: 400 })],
+      ['not JSON', () => new Response('<html>oops</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })],
+    ]
+    for (const [label, answer] of answers) {
+      const { w, fx } = world()
+      const id = await prep(w, `keep${answers.findIndex(a => a[0] === label)}x`, signinDestinations('std'))
+      const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+      const base = fx.fetch
+      w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? answer() : base(req))
+      expect(await complete(w, id, cb), label).toMatchObject({ ok: true })
+      expect(raw(w, id).token, label).not.toBeNull()
+      expect(raw(w, id).state, label).toBe('needs_review')
+      expect(fx.as.revoked, label).toEqual([])
+    }
   })
 
   it('a person who grants less than was asked still connects (optional scopes left out on the consent page): the login holds the grant', async () => {
@@ -438,6 +457,7 @@ describe('staged, then saved (N40)', () => {
     const { w, fx } = world()
     const id = await prep(w, 'pinnednarrow', signinDestinations('scopes-pinned'))
     const s = started(await start(w, id))
+    // Exactly the manifest's, though this login server lists `offline_access` too.
     expect(new URL(s.authorizeUrl).searchParams.get('scope')).toBe('notes:read notes:write')
     const cb = await authorize(fx, s.authorizeUrl)
     const base = fx.fetch
@@ -457,6 +477,29 @@ describe('scopes (N40): the challenge first, else the resource metadata, at most
     const { w } = world()
     const id = await prep(w, 'scopes', signinDestinations('std'))
     expect(new URL(started(await start(w, id)).authorizeUrl).searchParams.get('scope')).toBe('notes:read')
+  })
+
+  it('a login server that lists offline_access gets it asked too, with consent; one that doesn\'t, doesn\'t', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'offline', signinDestinations('offline'))
+    const url = new URL(started(await start(w, id)).authorizeUrl)
+    expect(url.searchParams.get('scope')).toBe('notes:read offline_access')
+    expect(url.searchParams.get('prompt')).toBe('consent')
+    expect(await complete(w, id, await authorize(fx, url.href))).toMatchObject({ ok: true })
+    const plain = new URL(started(await start(w, await prep(w, 'notoffline', signinDestinations('std')))).authorizeUrl)
+    expect(plain.searchParams.get('scope')).toBe('notes:read')
+    expect(plain.searchParams.get('prompt')).toBeNull()
+  })
+
+  it('offline_access: added only beside another scope, once, and never past 40', () => {
+    expect(withOfflineAccess(['a'], ['a', 'offline_access'])).toEqual(['a', 'offline_access'])
+    expect(withOfflineAccess(['a', 'offline_access'], ['offline_access'])).toEqual(['a', 'offline_access'])
+    expect(withOfflineAccess([], ['offline_access'])).toEqual([])
+    expect(withOfflineAccess(['a'], ['a'])).toEqual(['a'])
+    expect(withOfflineAccess(['a'], undefined)).toEqual(['a'])
+    expect(withOfflineAccess(['a'], 'offline_access')).toEqual(['a'])
+    const full = Array.from({ length: MAX_SCOPES }, (_, i) => `s${i}`)
+    expect(withOfflineAccess(full, ['offline_access'])).toEqual(full)
   })
 
   it('the rule', () => {
