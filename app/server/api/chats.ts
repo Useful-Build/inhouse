@@ -111,11 +111,11 @@ export const getChat: Handler = async c => {
   // (the client keys messages by id, so both is fine); read the other way round, it could be in neither.
   const runs = await brandAgent(c.env).chatRuns([chatId.data])
   const rows: StoredMessage[] = await stores.chats.messages(chatId.data, before, HISTORY_PAGE + 1)
-  const messages = rows.slice(0, HISTORY_PAGE)
-  const last = messages.at(-1)
+  const page = rows.slice(0, HISTORY_PAGE)
+  const last = page.at(-1)
   return apiJson({
     chat: summary(chat, new Set(runs.filter(r => r.live).map(r => r.chatId))),
-    messages,
+    messages: await stores.chats.withQuestionCards(chatId.data, page),
     nextCursor: rows.length > HISTORY_PAGE && last ? encodeCursor(`p${last.pos}`) : null,
     runs,
   })

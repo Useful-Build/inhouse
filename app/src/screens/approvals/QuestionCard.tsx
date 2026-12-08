@@ -1,7 +1,7 @@
 // A question the agent asked this person: the question, its 2 to 4 options as buttons, and what
 // happened once answered. The answer is the option's text, exactly. Answered by someone else, expired or withdrawn:
 // the card says so. Kept but not delivered (503): the same answer can be sent again.
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
 import { AgentError } from '../../agent/types'
@@ -13,7 +13,7 @@ import { CONFIRMATION_SHEET } from '../../ui/agent'
 import { questionOutcome } from './question-words'
 import { readAsks } from '../../shell/asks-count'
 
-export function QuestionCard({ question, onOpenChat }: { question: Question; onOpenChat?: (chatId: string) => void }) {
+export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: () => void }) {
   const [q, setQ] = useState(question)
   const [mine, setMine] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
@@ -23,6 +23,14 @@ export function QuestionCard({ question, onOpenChat }: { question: Question; onO
   const showToast = useUi(s => s.showToast)
   const titleId = useId()
   const headingRef = useRef<HTMLHeadingElement>(null)
+
+  // Settled from outside (answered on another page, expired, withdrawn): the card says so. This card's own answer reaches
+  // it through the route's reply, so an event that comes while it is sending, or after it answered, changes nothing.
+  useEffect(() => agent.onQuestionUpdated(u => {
+    if (u.questionId !== question.id || u.state === 'open' || pressing.current || mine) return
+    setQ(prev => (prev.state === 'open' ? { ...prev, state: u.state } : prev))
+    void readAsks()
+  }), [question.id, mine])
 
   const answer = (choice: string) => {
     if (pressing.current) return
@@ -35,6 +43,7 @@ export function QuestionCard({ question, onOpenChat }: { question: Question; onO
       // The option buttons are gone once answered: keep the keyboard on the card.
       headingRef.current?.focus()
       void readAsks()
+      onAnswered?.()
       showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check', ms: 4000 })
     }, (e: unknown) => {
       // A conflict: answered by someone else, expired or withdrawn, so it no longer waits on this person.

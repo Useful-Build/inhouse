@@ -260,7 +260,7 @@ export class HttpAgentReads extends HttpAgentBase {
     return p
   }
   private loadList(list: RefreshList): Promise<void> {
-    return { library: () => this.loadLibrary(true), problems: () => this.loadProblems(true), activity: () => this.loadActivity(true), notifications: () => this.loadNotifications(true), skills: () => this.loadSkills(true, true) }[list]()
+    return { library: () => this.loadLibrary(true), problems: () => this.loadProblems(true), activity: () => this.loadActivity(true), notifications: () => this.loadNotifications(true), skills: () => this.loadSkills(true, true), routines: () => this.loadRoutines(true) }[list]()
   }
   /**
    * After a run (U-15): usage and the bell always; any other list only when the run's events touched it (`touchedBy`). A
@@ -344,12 +344,13 @@ export class HttpAgentReads extends HttpAgentBase {
   }
 
   /** Route 52. */
-  protected async loadRoutines() {
+  protected async loadRoutines(refresh = false) {
     try {
       const list = await readRoutines(this.http)
       this.commit(this.withRoutines(this.s, list.routines, list.deleted, list.enabled))
       this.setStatus('routines', { status: 'ready' })
     } catch (e) {
+      if (refresh) return this.afterRefreshFailed(e, 'Routines')
       if (e instanceof AgentError && e.code === 'forbidden' && !HttpAgent.gone(e)) return this.setStatus('routines', { status: 'ready' })
       this.failStatus('routines', e)
     }

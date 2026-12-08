@@ -120,15 +120,20 @@ export const channelKey = (name: string): string => name.replace(/^#/, '').toLow
 
 /**
  * Whose bell a listed channel's notice reaches while `slack.channel.post` is off (Stage 1 M2-N, the orchestrator's
- * decision; as before M2-N, OC-W4-2): the chat's owner when that's an active brand person, else the admins (a chat whose
- * owner has since left, a routine whose creator is gone, an unknown chat).
+ * decision; as before M2-N, OC-W4-2): the chat's owner when that's an active brand person, the admins for a routine's
+ * chat (the system row's), else nobody (null). A person's chat is private to them, Admins included, so a chat whose
+ * owner has been removed (or isn't a person, or isn't there) never hands its text to every Admin's bell.
  */
-export async function runPerson(db: D1Database, chatId: string): Promise<string | 'admins'> {
+export async function runPerson(db: D1Database, chatId: string): Promise<string | 'admins' | null> {
   const row = await first<{ id: string; kind: string; status: string }>(db, stmt(
     'SELECT m.id AS id, m.kind AS kind, m.status AS status FROM chats c JOIN members m ON m.id = c.owner_id WHERE c.id = ?', chatId,
   ))
-  return row && row.kind === 'person' && row.status === 'active' ? row.id : 'admins'
+  if (row?.id === SYSTEM_MEMBER_ID) return 'admins'
+  return row && row.kind === 'person' && row.status === 'active' ? row.id : null
 }
+
+/** The agent's answer when a listed channel's notice has no bell to go to: the chat's owner is no longer active. */
+const OWNER_INACTIVE = { reason: 'owner_inactive', text: 'This chat’s owner is no longer an active member, so nothing was sent to Slack or a bell.' } as const
 
 /** What the agent reads when a listed channel's notice went to the bell because Slack posts are off. */
 export const SLACK_OFF_TEXT = 'Slack posts are turned off for this brand, so it went to the bell, not Slack.'
@@ -380,7 +385,7 @@ export async function notifyAgent(ctx: AgentNotifyCtx, scope: AgentScope, input:
     }
     out.recipients.push(await toBell(c, agentReserve('bell'), m, m, bell))
   }
-  let person: string | 'admins' | undefined
+  let person: string | 'admins' | null | undefined
   for (const name of channels) {
     const l = byKey.get(channelKey(name))
     if (!l) {
@@ -394,9 +399,13 @@ export async function notifyAgent(ctx: AgentNotifyCtx, scope: AgentScope, input:
     const a = ctx.slack ? await ctx.slack.propose(l, { title: bounded.title, text: bounded.text }) : NO_SLACK_LEG
     const instead = a.kind === 'refused' && Object.hasOwn(TO_BELL_INSTEAD, a.reason) ? TO_BELL_INSTEAD[a.reason]! : null
     if (instead) {
-      // The notice doesn't vanish: it reaches the run person's bell (the chat's owner if an active brand person, else the
-      // admins: `runPerson`, the rule before M2-N), and the agent is told why it didn't go to Slack.
-      person ??= await runPerson(ctx.db, scope.chatId)
+      // The notice doesn't vanish: it reaches the run person's bell (`runPerson`: the chat's owner, or the admins for a
+      // routine), and the agent is told why it didn't go to Slack. With no such person it's refused, nothing written.
+      if (person === undefined) person = await runPerson(ctx.db, scope.chatId)
+      if (person === null) {
+        out.recipients.push({ kind: 'slack', to: name, outcome: 'refused', refusal: OWNER_INACTIVE })
+        continue
+      }
       const toBellOutcome = await toBell(c, agentReserve('bell'), name, person, bell, 'channel_to_bell')
       // A bell that was refused too (its own caps) says only why the bell refused it.
       out.recipients.push(toBellOutcome.outcome === 'posted' ? { ...toBellOutcome, refusal: instead } : toBellOutcome)

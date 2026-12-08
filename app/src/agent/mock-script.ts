@@ -291,6 +291,10 @@ function skillFromRequest(q: string, tools: ToolsData): SkillCard {
 
 // ---------- a formatted answer (code block, wide table, list, quote, link) ----------
 
+/** Asked to be asked something ("ask me before you post"), the agent asks a question: an open one the person answers in the thread or on Approvals. */
+const QUESTION_ASK = /\bask me\b/i
+const QUESTION_LEAD = 'Before I go ahead, I have one question for you.'
+
 /** Asked for a query or formula, the agent answers in markdown: the one sample answer with a code block and a wide table. */
 const QUERY_ASK = /\b(sql|query|formula)\b/i
 const QUERY_ANSWER = [
@@ -775,6 +779,10 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
   }
   if (OUTSIDE_PAGE_ASK.test(q)) {
     return { thinking: ['Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(OUTSIDE_PAGE_ANSWER)], files: DEMO_FILES.filter(f => f.name === OUTSIDE_PAGE) }
+  }
+  // Only where the demo shows the agent's actions (the question lives with them); elsewhere this is an ordinary off-script ask.
+  if (QUESTION_ASK.test(q) && h.demo.scenario === 'Normal') {
+    return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'generic', parts: [text(QUESTION_LEAD), { type: 'question', questionId: '' }] }
   }
   if (QUERY_ASK.test(q)) {
     return { thinking: fb.thinking, delayMs: fb.delayMs, trace: 'query', parts: [text(QUERY_ANSWER)] }

@@ -165,6 +165,26 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
     ])
   })
 
+  it('a question asked in a turn stored without its card shows the card once, after the turn\'s last message, on the page that holds it', async () => {
+    const id = `c-${uniq()}`
+    await chat(id, alice)
+    await insertMessages(id, 52)
+    const turn = tid(id, 0)
+    const questionId = `q_${'Q'.repeat(22)}`
+    await db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms, expires_at_ms, req_id)
+      VALUES (?, ?, ?, 'tu_q', ?, 'owner', 'Which?', '["Yes","No"]', 'open', 1000, 9000000, 'req')`).bind(questionId, id, turn, alice).run()
+    const first = ChatPageSchema.parse((await get(me(alice), id)).body)
+    // The turn's last message (pos 1) is on the second page, so the first one holds no card.
+    expect(first.messages.some(m => m.role === 'agent' && m.part.type === 'question')).toBe(false)
+    const second = ChatPageSchema.parse((await get(me(alice), id, `?cursor=${first.nextCursor!}`)).body)
+    expect(second.messages.map(m => [m.id, m.pos])).toEqual([[`${turn}.0`, 1], [`${turn}.q`, 1], [`${turn}.u`, 0]])
+    expect(second.messages[1]).toEqual({ id: `${turn}.q`, role: 'agent', part: { type: 'question', questionId }, trace: turn, turnId: turn, runId: RUN, pos: 1, at: instant(10_001), model: 'sonnet' })
+    // Once the card is one of the turn's stored messages, nothing is added.
+    await db.prepare("UPDATE chat_messages SET part_json = ? WHERE id = ?").bind(JSON.stringify({ type: 'question', questionId }), `${turn}.0`).run()
+    const stored = ChatPageSchema.parse((await get(me(alice), id, `?cursor=${first.nextCursor!}`)).body)
+    expect(stored.messages.map(m => m.id)).toEqual([`${turn}.0`, `${turn}.u`])
+  })
+
   it('another member and an Admin get 404 before the object check; a deleted chat still reads', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice, { deleted: true })
@@ -289,6 +309,30 @@ describe('routes 25 and 26: rename and pin with ifRev (failures 1 and 3)', () =>
     expect((await rename(me(alice), id, { title: '', ifRev: 1 })).status).toBe(400)
     expect((await pin(me(alice), id, { pinned: 'yes', ifRev: 1 })).status).toBe(400)
     expect(await db.prepare('SELECT custom_title, pinned, rev FROM chats WHERE id = ?').bind(id).first()).toEqual({ custom_title: null, pinned: 0, rev: 1 })
+  })
+})
+
+// One door: Admins are equal and none reads or changes another's chat. A second Admin's writes on the first's chat
+// (a live one and a deleted one) are refused exactly as a Member's would be.
+describe("routes 23, 25 to 28: an Admin on another Admin's chat (failure 1)", () => {
+  it('is 404 before the object check and changes nothing; the owner still can', async () => {
+    const id = `c-${uniq()}`
+    const gone = `c-${uniq()}`
+    await chat(id, admin2)
+    await chat(gone, admin2, { deleted: true })
+    const rows = () => db.prepare('SELECT * FROM chats WHERE id IN (?, ?) ORDER BY id').bind(id, gone).all().then(r => r.results)
+    const before = await rows()
+    const p = me(admin, 'admin')
+    const refused = { status: 404, body: { error: { code: 'not_found' } }, objects: [] }
+    expect(await call(createChat, p, { method: 'POST', path: '/api/chats', body: { id, title: 'Mine' } })).toEqual(refused)
+    expect(await call(renameChat, p, { method: 'PUT', path: `/api/chats/${id}/title`, params: { id }, body: { title: 'Mine', ifRev: 1 } })).toEqual(refused)
+    expect(await call(pinChat, p, { method: 'PUT', path: `/api/chats/${id}/pin`, params: { id }, body: { pinned: true, ifRev: 1 } })).toEqual(refused)
+    expect(await call(deleteChats, p, { method: 'POST', path: '/api/chats/delete', body: { ids: [id] } })).toEqual(refused)
+    expect(await call(restoreChats, p, { method: 'POST', path: '/api/chats/restore', body: { ids: [gone] } })).toEqual(refused)
+    expect(await rows()).toEqual(before)
+    const owner = me(admin2, 'admin')
+    expect(await call(renameChat, owner, { method: 'PUT', path: `/api/chats/${id}/title`, params: { id }, body: { title: 'Theirs', ifRev: 1 } })).toMatchObject({ status: 200, objects: [{ ownerId: admin2 }] })
+    expect(await call(restoreChats, owner, { method: 'POST', path: '/api/chats/restore', body: { ids: [gone] } })).toMatchObject({ status: 200, objects: [{ ownerId: admin2 }] })
   })
 })
 

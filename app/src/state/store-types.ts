@@ -292,6 +292,8 @@ export interface UiActions {
   openModelMenu(): void
   /** Reads a chat's history (the newest page, or with `more` the page before what is shown). A chat with seed turns has none to read. */
   loadHistory(chatId: string, more?: boolean): void
+  /** Follows the answers the agent is writing now (an answered question's resume starts one the open chat didn't ask for). */
+  followActiveRuns(): void
   /** The recovery for a chat whose session is damaged: the history stays and the next message starts fresh. */
   resetSession(chatId: string): void
   /** Deletes with an Undo toast. Deleting the open chat opens the newest one left, or a new chat. */

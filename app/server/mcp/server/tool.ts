@@ -2,6 +2,7 @@
 // runs as the run's person only (`memberId` from the run token's grant, never from the arguments).
 import type { KeyedBucket } from '../../db/r2-keys.ts'
 import type { z } from 'zod'
+import type { RoutineCard } from '../../../shared/contract/chat.ts'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 
@@ -50,6 +51,8 @@ export interface ToolDeps {
   approvals?: ApprovalsWiring
   // The files bucket (Library and chat files) the Library tools read and copy through. Absent: they throw.
   bucket?: KeyedBucket
+  // A routine the agent made or changed: its card in the asking turn (the egress's BrandAgent hop). Absent: no card.
+  routineCard?: (scope: ToolScope, card: RoutineCard) => Promise<void>
 }
 
 /**

@@ -11,7 +11,7 @@ import { renderStmt, stmt } from '../db/sql.ts'
 /** The SQL statements, one string each, for the first Admin's invite at `nowMs`. Throws on a value the schema refuses. */
 export function firstAdminSql(input: { name: string; email: string; title?: string }, nowMs: number, requestId: string = `release-${crypto.randomUUID()}`): string[] {
   const invite = InviteInputSchema.parse({ ...input, role: 'admin' })
-  const built = newInviteStmts(invite, { actorId: SYSTEM_MEMBER_ID, requestId, nowMs })
+  const built = newInviteStmts(invite, { actorId: SYSTEM_MEMBER_ID, requestId, nowMs }, 'system')
   // The stamp is spent once its line is written, so running this same file again matches no row and adds no line.
   const spend = stmt('UPDATE members SET req_id = ? WHERE id = ? AND req_id = ?', requestId, built.id, built.stamp)
   return [...built.stmts, spend].map(renderStmt)

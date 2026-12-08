@@ -619,6 +619,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       showToast(pinned ? 'Chat pinned' : 'Chat unpinned', { icon: 'keep', ms: 4000 })
     },
     openModelMenu: () => set(s => ({ modelMenuAsk: s.modelMenuAsk + 1 })),
+    followActiveRuns: () => { void agent.activeRuns().then(followRuns).catch(logFailure('could not follow the answers being written')) },
     loadHistory: (chatId, more = false) => {
       const have = own(get().history, chatId)
       if (have?.state === 'loading' || (have && have.state !== 'error' && !more) || (more && (!have || have.next === null))) return

@@ -12,6 +12,7 @@ export const QUESTION_MAX_CHARS = 1000
 export const QUESTION_OPTION_MAX_CHARS = 200
 
 export const QuestionStateSchema = z.enum(['open', 'answered', 'expired', 'closed'])
+export type QuestionState = z.infer<typeof QuestionStateSchema>
 
 export const QuestionSchema = z.object({
   id: QuestionIdSchema,

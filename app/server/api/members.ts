@@ -1,7 +1,8 @@
 // Routes 3 to 6: the team list, invite, role change and removal. Access (Admin for every write;
 // every signed-in person reads the list) is the matrix's, before
 // these run. All Admins are equal: any Admin invites, promotes, demotes and removes any other. The rules on the object
-// (already a member, the last Admin, a stale ifRev) are the data layer's, inside its statements.
+// (already a member, the last Admin, a stale ifRev) are the data layer's, inside its statements, and so is the caller
+// still being an active Admin when the write lands (403 `forbidden` otherwise, as for a brand setting).
 import { InviteInputSchema, MemberIdSchema, MemberRemoveQuerySchema, RoleChangeInputSchema } from '../../shared/contract/members.ts'
 import { apiError, apiJson } from '../http.ts'
 import { encodeCursor, readBody, readPage, readQuery, storesOf, writer } from '../db/handler-kit.ts'
@@ -21,7 +22,7 @@ export async function inviteMember(c: ApiCtx): Promise<Response> {
   const body = await readBody(c.request, InviteInputSchema)
   if ('error' in body) return body.error
   const done = await storesOf(c).members.invite(body.ok, writer(c))
-  if ('refused' in done) return apiError('conflict', { reason: done.refused })
+  if ('refused' in done) return done.refused === 'not_admin' ? apiError('forbidden') : apiError('conflict', { reason: done.refused })
   return apiJson(done.ok, 201)
 }
 
@@ -40,6 +41,7 @@ export async function changeMemberRole(c: ApiCtx): Promise<Response> {
   if ('ok' in done) return apiJson(done.ok)
   if ('conflict' in done) return apiError('conflict', { current: done.conflict })
   switch (done.refused) {
+    case 'not_admin': return apiError('forbidden')
     case 'not_found': return apiError('not_found')
     case 'last_admin': return apiError('conflict', { reason: 'last_admin' })
     // Already that role at that rev: nothing to change, and no audit line.
@@ -74,6 +76,7 @@ export async function removeMember(c: ApiCtx & { env: Pick<Env, 'BRAND_AGENT'> }
   }
   if ('conflict' in done) return apiError('conflict', { current: done.conflict })
   switch (done.refused) {
+    case 'not_admin': return apiError('forbidden')
     case 'last_admin': return apiError('conflict', { reason: 'last_admin' })
     case 'not_found': return apiError('not_found')
   }

@@ -33,7 +33,7 @@ import type {
 export type { Stage, StageIndex, Scenario, Effort, AgentErrorCode, ErrorReason, ResourceKey, ResourceStatus, Instant, Money, ClockTime, Prose } from '../../shared/contract/common'
 export type { AgentMeta } from '../../shared/contract/meta'
 /** The lists the agent's work fills, which `refresh` reads again (the resource each shows by). */
-export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'skills'>
+export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'skills' | 'routines'>
 export type { ProblemSource, ProblemFact, Draft, DraftItem, Problem } from '../../shared/contract/problem'
 export type { AvailableChannel, AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 export type { ToolDetail, CatalogTool, ToolChannel, ToolSetup, ToolsData } from '../../shared/contract/tools'
@@ -370,6 +370,11 @@ export interface AgentClient {
   permissions(): Promise<Permission[]>
   /** Route 111: stops one permission, at the rev it was read at. Resolves to the list after it. A stale rev: `conflict` with the permission as it is now. */
   removePermission(id: string, ifRev: number): Promise<Permission[]>
+  /**
+   * Called with each `question.updated` the runs this client follows carry (a question of a followed chat was asked,
+   * answered, expired or withdrawn): its card reads again. Returns the unsubscribe. The demo never calls it.
+   */
+  onQuestionUpdated(listener: (u: { questionId: string; state: Question['state'] }) => void): () => void
   /** Route 140: the open questions asked of this person, oldest first. */
   questions(): Promise<Question[]>
   /**

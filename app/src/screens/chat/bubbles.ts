@@ -2,8 +2,8 @@
 // turn is live every part draws in its own place, in order: each text part as a quiet note bubble, each card where it came.
 // When the turn ends the last text part (with a table just before it) steps up into the answer card (the same element as
 // the first of them, so it never moves), and the notes
-// before it fold into the steps row ("4 updates · 9 steps"). With only one note nothing folds: a row that says "1 update"
-// costs more than the bubble it hides. Cards stay where they came: a draft or an action card is never pulled into the answer
+// before it fold into the steps row ("4 updates · 9 steps", also "1 update · 3 steps": the answer card stands alone, and the
+// row keeps the steps the note led to reachable). Cards stay where they came: a draft or an action card is never pulled into the answer
 // card, and keeps its element from live to the end (`turnSlots`).
 import type { ChatMessage } from '../../agent/types'
 import type { TurnStep } from './view'
@@ -23,9 +23,6 @@ export interface TurnLayout {
 /** A draft or an action card: a card of its own, never inside the answer card. */
 export const ownCard = (m: AgentMsg): boolean => m.part.type === 'approval' || m.part.type === 'ask'
 
-/** Notes fold only from two up (the mockup's rule). */
-export const FOLD_FROM = 2
-
 export function turnLayout(ms: readonly AgentMsg[]): TurnLayout {
   const last = ms.findLastIndex(m => m.part.type === 'text')
   // No text (an error, a card alone): everything in the card as before, drafts after it.
@@ -38,7 +35,7 @@ export function turnLayout(ms: readonly AgentMsg[]): TurnLayout {
   const notes = lead.filter(m => m.part.type === 'text')
   return {
     lead,
-    folded: notes.length >= FOLD_FROM ? notes : [],
+    folded: notes,
     answer: [...ms.slice(first, last + 1), ...tail.filter(m => !ownCard(m))],
     drafts: tail.filter(ownCard),
   }
