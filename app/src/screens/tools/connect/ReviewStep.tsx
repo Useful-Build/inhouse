@@ -28,6 +28,7 @@ function ToolRow({ tool, box, open, onOpen }: { tool: ConnectionTool; box: Box |
         {!open && <p className="mt-0.5 text-sm text-pretty whitespace-pre-line text-muted-foreground">{summaryOf(tool)}</p>}
         {tool.class === 'destructive' && <p data-destructive className="mt-0.5 text-sm text-warning-text">This tool can delete things.</p>}
         {tool.hidden === 'changed' && <p className="mt-0.5 text-sm text-warning-text">This tool changed since you last confirmed it. Read it again.</p>}
+        {tool.added === true && tool.hidden === null && <p data-added className="mt-0.5 text-sm text-warning-text">The server added this tool since you last confirmed. It needs approval before each use.</p>}
         {open && (
           <div id={`${id}-text`} className="mt-2.5">
             <div className="mb-1.5 text-xs text-muted-foreground">What the agent reads</div>

@@ -128,7 +128,7 @@ describe('route 168 answers the hub\'s stored snapshot (failure 2)', () => {
     expect(got.notStored).toBe(47)
   })
 
-  it('a tool the hub added after connect says so (audit row 39): Needs approval by no admin\'s word yet', async () => {
+  it('a tool the hub added after connect says so: Needs approval by no admin\'s word yet', async () => {
     const later = { ...snapshot.tools[1]!, name: 'notes_later', hubName: 'helpdesk_notes_later', mode: 'ask' as const, confirmedHash: H2, start: 'ask' as const, added: true }
     const got = await json(await listConnectionTools(call(fakeHub({ tools: { ok: true, value: { ...snapshot, tools: [...snapshot.tools, later] } } }).hub, firstAdmin, { method: 'GET' })))
     expect(got.tools.map((t: { name: string; mode: string; added: boolean }) => [t.name, t.mode, t.added])).toEqual([['notes_read', 'read', false], ['notes_write', 'new', false], ['notes_later', 'ask', true]])

@@ -213,7 +213,7 @@ describe('merging a list into the snapshot', () => {
   })
 })
 
-describe('a tool the server adds after connect (audit row 39)', () => {
+describe('a tool the server adds after connect', () => {
   const byName = (r: ConnectionRecord, name: string) => r.tools.find(t => t.name === name)!
 
   it('needs approval at once, whatever it says of itself: listed for approval, never a read, and no policy revision is spent', async () => {

@@ -236,11 +236,12 @@ export function tally(tools: readonly ConnectionTool[], marks: Record<string, bo
  * (every use waits for an approval, decision 0033); only a tool already On at this same definition, on this same
  * connection generation (`hidden === null`), stays On, so a review never turns a write On by itself: a rebind keeps the
  * hash but marks the tool `changed`, and it goes back to Ask each time. The tool page's Permissions tab sets one Always allow.
+ * A tool an Admin blocked stays Blocked the same way: a review of another tool never opens it again.
  */
-export function confirmTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { name: string; defHash: string; mode: 'read' | 'write' | 'ask' }[] {
+export function confirmTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { name: string; defHash: string; mode: 'read' | 'write' | 'ask' | 'off' }[] {
   return tools.filter(selectable).map(t => ({
     name: t.name, defHash: t.defHash,
-    mode: marks[t.name] === true ? 'read' as const : t.mode === 'write' && t.hidden === null && t.confirmedHash === t.defHash ? 'write' as const : 'ask' as const,
+    mode: marks[t.name] === true ? 'read' as const : (t.mode === 'write' || t.mode === 'off') && t.hidden === null && t.confirmedHash === t.defHash ? t.mode : 'ask' as const,
   }))
 }
 

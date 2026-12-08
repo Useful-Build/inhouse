@@ -131,7 +131,8 @@ export function ConnectTool() {
       if (!alive.current || mine !== seq.current) return false
       const m = startMarks(t.tools)
       setSnap(t); setStart(m); setMarks(m)
-      setRereview(c.state === 'live' && t.tools.some(x => x.hidden === 'changed' || (x.hidden === null && x.mode === 'new')))
+      // A tool the server added since is already Needs approval (`added`): no admin has seen it, so the review opens for it too.
+      setRereview(c.state === 'live' && t.tools.some(x => x.hidden === 'changed' || (x.hidden === null && (x.mode === 'new' || x.added === true))))
       if (c.state === 'live') {
         const confirmed = t.tools.filter(x => x.hidden === null)
         setDone({ ...countModes(confirmed.map(x => x.mode)), atMs: null })
