@@ -219,6 +219,8 @@ type StartOpts = {
   resume?: { sessionId: string; expect: NonNullable<RunStart['expect']> }
   /** Called with the run id once the run is admitted (a probe that stops it mid-run needs it). */
   onAdmitted?: (runId: string) => void
+  /** The types the run may save (text only by default). */
+  allowedTypes?: string[]
 }
 
 function startRun(opts: StartOpts): { run: Run; done: Promise<Run> } {
@@ -256,7 +258,7 @@ function startRun(opts: StartOpts): { run: Run; done: Promise<Run> } {
         maxBudgetUsd: 1,
         runToken: token,
         webFetchDomains: opts.webFetchDomains ?? [],
-        fileCaps: { maxFileBytes: 1_000_000, maxFilesPerTurn: 10, maxRestoreBytes: 1_000_000, allowedTypes: ['text/plain'] },
+        fileCaps: { maxFileBytes: 1_000_000, maxFilesPerTurn: 10, maxRestoreBytes: 1_000_000, allowedTypes: opts.allowedTypes ?? ['text/plain'] },
         ...(opts.outputFormat ? { outputFormat: opts.outputFormat } : {}),
         ...(opts.brandSkills ? { brandSkills: opts.brandSkills } : {}),
         ...(opts.helpers ? { agents: opts.helpers.agents, subagentModel: opts.helpers.subagentModel } : {}),
@@ -857,6 +859,48 @@ async function probeImageTools() {
     cc.code === 0 && found.includes('BIN sh') && found.includes('PKG dash') && found.length === 2,
     `found: ${JSON.stringify(found)} (sh and dash are the controls)`,
   )
+}
+
+// Two decks the way the slides skill makes them (python-pptx), saved to outputs/: a plain one, and the same deck with a
+// macro project added (the pre-flight's control: the conversion works, so a missing preview is the pre-flight's doing).
+const DECK_PREVIEW_PY = String.raw`
+import shutil, zipfile
+from pptx import Presentation
+from pptx.util import Inches
+prs = Presentation()
+prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+s = prs.slides.add_slide(prs.slide_layouts[0]); s.shapes.title.text = "Weekly numbers"; s.placeholders[1].text = "Probe deck"
+s = prs.slides.add_slide(prs.slide_layouts[1]); s.shapes.title.text = "At a glance"; s.placeholders[1].text = "Orders up 8%"
+prs.save("outputs/plain.pptx")
+shutil.copy("outputs/plain.pptx", "outputs/macro.pptx")
+with zipfile.ZipFile("outputs/macro.pptx", "a") as z: z.writestr("ppt/vbaProject.bin", b"not really macros")
+print("DECKS_MADE")
+`
+
+async function probeDeckPreview() {
+  const pptx = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  const r = await startRun({ chatId: 'p-deck', allowedTypes: [pptx], script: { steps: [bash(`python3 -I -c ${shq(DECK_PREVIEW_PY)} 2>&1`)] } })
+  const run = await r.done
+  checkRun('deck-preview', run, [0])
+  if (run.via !== 'root') return fact('deck-preview', 'UNPROVEN: runs go direct here, with no root to tell the session it takes previews')
+  const saved = new Map(run.events.flatMap((e) => (e.type === 'file_saved' ? [[e.path, e.sha256] as const] : [])))
+  const previewOf = (path: string) => run.events.find((e) => e.type === 'file_preview' && e.path === path) as { pages: number | null; sha256: string } | undefined
+  const plain = previewOf('outputs/plain.pptx')
+  const sent = egress.previews.filter((p) => p.path === 'outputs/plain.pptx')
+  record(
+    'deck-preview.converted',
+    (result(run, 0)?.text ?? '').includes('DECKS_MADE') && plain?.pages === 2 && plain.sha256 === saved.get('outputs/plain.pptx') &&
+      sent.length === 1 && sent[0]!.of === saved.get('outputs/plain.pptx') && sent[0]!.body.subarray(0, 5).toString('latin1') === '%PDF-',
+    `preview event ${JSON.stringify(plain)}, sent ${sent.map((p) => `${p.body.length} bytes for ${p.of.slice(0, 12)}`).join(', ')}, saved ${JSON.stringify([...saved])}`,
+  )
+  const macro = previewOf('outputs/macro.pptx')
+  record(
+    'deck-preview.macros-refused',
+    saved.has('outputs/macro.pptx') && macro?.pages === null && !egress.previews.some((p) => p.path === 'outputs/macro.pptx') && plain?.pages === 2,
+    `macro deck: saved ${saved.has('outputs/macro.pptx')}, preview ${JSON.stringify(macro)} | control, the plain deck: ${JSON.stringify(plain)}`,
+  )
+  const java = await runCommand('bash', ['-c', 'ls /usr/lib/jvm 2>/dev/null | wc -l; command -v java || echo none; test -x /opt/libreoffice26.8/program/soffice && echo SOFFICE'])
+  record('deck-preview.no-java', /^0\nnone\nSOFFICE$/.test(java.out.trim()), java.out.replace(/\s+/g, ' ').trim())
 }
 
 async function probeLongTmpdir() {
@@ -2026,6 +2070,7 @@ await step('claude-dir', probeClaudeDir)
 await step('facts', probeFacts)
 await step('image-tools', probeImageTools)
 await step('long-tmpdir', probeLongTmpdir)
+await step('deck-preview', probeDeckPreview)
 await step('code-review', probeCodeReview)
 await step('isolation', probeIsolation)
 await step('process-limit', probeProcessLimit)

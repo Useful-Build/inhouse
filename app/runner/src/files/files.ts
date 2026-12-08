@@ -30,6 +30,8 @@ import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../../shared/pro
 import { SNIFF_PREFIX_BYTES, sniffPrefix, sniffType } from '../../../shared/files/sniff.ts'
 import { PROBE_HEADER } from '../../../shared/files/probe.ts'
 import { MARKUP_MAX_BYTES, MARKUP_TYPES, safeMarkup } from '../../../shared/files/safe-markup.ts'
+import { PPTX_TYPE, PREVIEW_OF_HEADER, PREVIEW_TYPE } from '../../../shared/files/preview.ts'
+import type { Preview, PreviewResult } from './convert.ts'
 
 export const INPUTS = 'inputs'
 export const OUTPUTS = 'outputs'
@@ -40,7 +42,7 @@ export const REFUSALS_MAX = 50
 /** The most names in `files_restored.leftOut` (the schema's cap): past it, the last one says how many more. */
 export const LEFT_OUT_MAX = 1000
 
-type FileEvent = Extract<RunEventBody, { type: 'file_saved' | 'file_refused' | 'file_refused_more' | 'files_restored' }>
+type FileEvent = Extract<RunEventBody, { type: 'file_saved' | 'file_preview' | 'file_refused' | 'file_refused_more' | 'files_restored' }>
 type Refusal = Extract<FileEvent, { type: 'file_refused' }>
 
 /**
@@ -198,7 +200,11 @@ export function capLeftOut(names: string[], max = LEFT_OUT_MAX): string[] {
   return names.length <= max ? names : [...names.slice(0, max - 1), `and ${names.length - max + 1} more`]
 }
 
-export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string; caps: FileCaps; log: (entry: Record<string, unknown>) => void }) {
+export function createFiles(deps: {
+  fetch: Fetch; proxyUrl: string; cwd: string; caps: FileCaps; log: (entry: Record<string, unknown>) => void
+  /** Makes a saved deck's PDF preview (src/files/convert.ts); null when the run's Worker doesn't take previews. */
+  preview?: Preview | null
+}) {
   const base = deps.proxyUrl.replace(/\/$/, '')
   const { cwd, caps, log } = deps
 
@@ -636,12 +642,47 @@ export function createFiles(deps: { fetch: Fetch; proxyUrl: string; cwd: string;
           }
         }
         await emit({ type: 'file_saved', path: storedPath, bytes: size, contentType, sha256 })
+        if (contentType === PPTX_TYPE && deps.preview) await sendPreview(deps.preview, fh, size, sha256, storedPath, url, emit, signal)
       } finally {
         await fh.close().catch(() => undefined)
       }
     } finally {
       await closeDir(dir)
     }
+  }
+
+  /**
+   * A saved deck's preview: made from the same open file, sent to the deck's own path with `PREVIEW_OF_HEADER`, then
+   * `file_preview` says its pages, or null for none (refused, failed, too big for what the answer has left). Its bytes count
+   * toward the answer's total. A cut stops it with no word (the chat says "no preview" once the answer is done).
+   */
+  async function sendPreview(preview: Preview, fh: FileHandle, size: number, sha256: string, path: string, url: string, emit: (e: FileEvent) => unknown, signal: AbortSignal | undefined): Promise<void> {
+    const left = Math.min(caps.maxFileBytes, (caps.maxAnswerBytes ?? Infinity) - savedBytes)
+    const made: PreviewResult = left > 0 ? await preview(fh, size, sha256, left, signal) : { kind: 'none', reason: 'no room' }
+    if (signal?.aborted) throw new Cut()
+    let pages: number | null = null
+    if (made.kind === 'pdf') {
+      try {
+        const res = await untilAborted(
+          deps.fetch(`${base}${url}`, {
+            method: 'PUT',
+            headers: { 'content-type': PREVIEW_TYPE, 'content-length': String(made.pdf.length), 'x-inhouse-sha256': createHash('sha256').update(made.pdf).digest('hex'), [PREVIEW_OF_HEADER]: sha256 },
+            body: made.pdf,
+            signal,
+          }),
+          signal,
+        )
+        await res.body?.cancel().catch(() => undefined)
+        if (res.ok) {
+          pages = made.pages
+          savedBytes += made.pdf.length
+        } else log({ type: 'deck_preview_not_kept', status: res.status })
+      } catch (e) {
+        if (e instanceof Cut) throw e
+        log({ type: 'deck_preview_not_kept', ...errnoOf(e) })
+      }
+    }
+    await emit({ type: 'file_preview', path, sha256, pages })
   }
 
   return { restore, bringIn, save }

@@ -13,7 +13,7 @@ import { BrandSkillFiles, brandSkillBytes } from './brand-skills.ts'
 import { SKILLS_V5_BODY_MAX, SKILLS_V5_BYTES_MAX, SKILLS_V5_SKILLS_MAX } from './skill-caps.ts'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
 
-export const PROTOCOL_VERSION = 7
+export const PROTOCOL_VERSION = 8
 /**
  * The versions this side speaks. The rule: the current one and the one before, so a Worker one version ahead still runs
  * chats. v1 was never deployed, so the rule started at v2. v3 (brand skills) adds `RunStart.brandSkills`, optional:
@@ -21,9 +21,11 @@ export const PROTOCOL_VERSION = 7
  * v3 and v4, and v2 is no longer spoken. v5 adds `FileCaps.maxAnswerBytes`, optional, the same way, so one schema
  * reads v4 and v5, and v3 is no longer spoken. v6 widens `RunStart.brandSkills` (35 skills, 24,000-character bodies,
  * 384 KiB) in the same schema, so one schema reads v5 and v6, and v4 is no longer spoken. v7 adds
- * `RunStart.webFetchTyped`, optional, so one schema reads v6 and v7, and v5 is no longer spoken.
+ * `RunStart.webFetchTyped`, optional, so one schema reads v6 and v7, and v5 is no longer spoken. v8 adds the
+ * `file_preview` run event (a deck's PDF preview), which a runner sends only to a Worker at v8 or above, so one schema
+ * reads v7 and v8, and v6 is no longer spoken.
  */
-export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 6]
+export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 7]
 /** The first version whose `RunStart` may carry `brandSkills`. */
 export const BRAND_SKILLS_VERSION = 3
 /**
@@ -50,6 +52,11 @@ export const SKILL_CAPS_VERSION = 6
  * below it that carries one.
  */
 export const TYPED_LINKS_VERSION = 7
+/**
+ * The first version whose run may carry `file_preview` events and whose egress takes `PUT /previews/<path>`. A runner
+ * makes no preview for a Worker below it (it converts nothing), so an older Worker never sees either.
+ */
+export const PREVIEWS_VERSION = 8
 
 /** The start keys a runner below `HELPERS_VERSION` doesn't know (its strict schema would refuse the start). */
 export const HELPER_START_KEYS = ['agents', 'subagentModel', 'actions'] as const
@@ -468,6 +475,8 @@ export type AuditEntry = z.infer<typeof AuditEntry>
 const Usage = z.record(z.string(), z.unknown()).refine((u) => jsonBytes(u) <= USAGE_MAX_BYTES, { message: `usage over ${USAGE_MAX_BYTES} bytes` })
 
 const Sha256 = z.string().regex(/^[0-9a-f]{64}$/)
+/** The most pages a preview's count may say (a deck of more is still converted; the panel shows its first 50). */
+export const PREVIEW_PAGES_MAX = 10_000
 
 /**
  * The store's state after a run: what the next resume's `expect` is built from. `mainEntries: 0` (with `lastUuid` and
@@ -495,6 +504,12 @@ export const RunEventBody = z.discriminatedUnion('type', [
   /** `sha256`: the saved bytes' SHA-256, lower-case hex (the PUT's `x-inhouse-sha256`); the Worker confirms by it. */
   z.strictObject({ type: z.literal('file_saved'), path: FilePath, bytes: z.int().nonnegative(), contentType: z.string().max(128), sha256: Sha256 }),
   z.strictObject({ type: z.literal('file_refused'), path: FilePath, reason: FileRefusalReason, bytes: z.int().nonnegative().optional() }),
+  /**
+   * A saved deck's PDF preview (from `PREVIEWS_VERSION`), after its `file_saved`: `sha256` is the deck's, so the Worker
+   * finds the deck this run saved; `pages` is the PDF's page count once `PUT /previews/<path>` kept it, or null when no
+   * preview could be made (the card then offers the download alone).
+   */
+  z.strictObject({ type: z.literal('file_preview'), path: FilePath, sha256: Sha256, pages: z.int().positive().max(PREVIEW_PAGES_MAX).nullable() }),
   /** The refusals past the first 50 of a run, counted rather than sent one by one. */
   z.strictObject({ type: z.literal('file_refused_more'), count: z.int().positive() }),
   /**
