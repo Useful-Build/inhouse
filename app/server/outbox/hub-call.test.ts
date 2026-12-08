@@ -14,14 +14,14 @@ describe('the throttle wait', () => {
   })
 })
 
-// A connected tool's answer rides beside the safe ref, at most 16 KiB of UTF-8; anything longer is no result the
+// A connected tool's answer rides beside the safe ref, at most 128 KiB of UTF-8 (the hub cuts it as a read's); anything longer is no result the
 // dispatcher trusts (a check for a person), never cut here.
 describe('the sent result', () => {
   it('keeps the ref and the tool\'s text apart; over the cap is a check', () => {
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'done' } } })).toEqual({ kind: 'sent', ref: 'x ran', result: 'done' })
     expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran' } } })).toEqual({ kind: 'sent', ref: 'x ran' })
-    expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'é'.repeat(8 * 1024 + 1) } } })).toEqual({ kind: 'needs_check', why: 'bad_result' })
-    expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'a'.repeat(16 * 1024) } } })).toMatchObject({ kind: 'sent' })
+    expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'é'.repeat(64 * 1024 + 1) } } })).toEqual({ kind: 'needs_check', why: 'bad_result' })
+    expect(outcomeOf({ value: { ok: true, value: { ref: 'x ran', result: 'a'.repeat(128 * 1024) } } })).toMatchObject({ kind: 'sent' })
   })
 })
 
