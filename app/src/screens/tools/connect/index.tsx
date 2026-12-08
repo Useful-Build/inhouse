@@ -169,7 +169,7 @@ export function ConnectTool() {
       const refused = takeReturnRefusal(slug)
       const at = stepOfState(c.state)
       if (refused !== null) {
-        const n = returnNoticeOf(refused.code, refused.reason, c.name)
+        const n = returnNoticeOf(refused.code, refused.reason, c.name, refused.vendor ?? null)
         // The connection moved past its sign-in meanwhile (another tab, another Admin): that step is folded, so the
         // refusal is a toast instead (App.tsx held it back for this page), never silent.
         if (at === 'signin') setNotice({ at: 'signin', n })
