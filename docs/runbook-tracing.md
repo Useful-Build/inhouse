@@ -65,29 +65,39 @@ then fix the scrubber).
 |---|---|---|
 | Workers Logs and Traces | 7 days | Cloudflare's own window, in the brand's account |
 | Langfuse traces | 90 days | The `langfuse-retention` task in each brand's `BrandAgent` deletes them |
-| Langfuse access window | 30 days on Hobby, 90 on Core | The plan only hides older data in the UI; it deletes nothing, which is why the task exists |
+| Langfuse access window | 30 days on Hobby, 90 on Core | The plan only hides older data (UI and the Observations API v2 read window); it deletes nothing, which is why the task exists |
 
 **The delete task** (`app/server/trace/retention.ts`):
 
-- Runs once a day at 04:30 UTC (the very first run is on the brand's first start with this task). No
-  `TRACE_EXPORT_KEY`, no work.
-- Lists root observations that started more than 90 days ago (`GET /api/public/v2/observations`, at most 2 pages of
-  1,000), then deletes those traces in one bulk call (`DELETE /api/public/traces`, at most 1,000 ids). Langfuse deletes
-  a trace's observations and scores with it, asynchronously, usually within 15 minutes.
-- Each call times out after 10 s. A failure is one log line and the task still answers done; tomorrow's run picks up
-  where it left off. Never a retry loop.
+- Runs once a day, at a minute between 04:30 and 07:30 UTC that is fixed per brand (from its key's public half), so
+  brands don't hit the shared deletion budget at the same instant. The very first run is on the brand's first start
+  with this task. No `TRACE_EXPORT_KEY`, no work.
+- Never reads from Langfuse: older traces are outside the API read window (30 or 90 days), so a list would come back
+  empty. It reads this brand's turns from D1 (`usage_turns`, one row per turn that reached its start hold, kept for the
+  deployment's life), takes up to 1,000 whose start is more than 90 days ago and after its cursor, computes each trace
+  id (`traceIdOf`), and sends one bulk `DELETE /api/public/traces`. Langfuse deletes a trace's observations and scores
+  with it, asynchronously, usually within 15 minutes.
+- The cursor (the last deleted turn's start time and id) lives in the task's own row in `BrandAgent` storage and moves
+  only when Langfuse accepts the call. A failed or missed day re-sends the same ids next time; a backlog drains at
+  1,000 turns a day. Nothing newer than 90 days is ever read, so it's never sent.
+- One run has one 8 s deadline for the D1 read and the call together. A failure is one log line and the task still
+  answers done. Never a retry loop.
 - Langfuse limits trace deletion per organization per day (50 calls on Hobby, 200 on Core), shared by every brand.
-  One call per brand per day fits; at 1,000 traces per call that's far above a brand's daily turns.
-- The key is project-scoped, so a brand's task can only see and delete its own project's traces.
+  One call per brand per day fits while the org has fewer brands than that.
+- The key is project-scoped, so a brand's task can only delete its own project's traces. To be checked in the sandbox
+  before the first brand: that a delete reaches a trace older than the plan's read window (the docs don't say).
 
 Log lines to look for (Workers Observability, filter on `event`):
 
-- `langfuse_retention_done` with `pages` and `deleted`.
-- `langfuse_retention_failed` with `step` (`list`, `delete` or `run`) and `reason` (`status:<code>` or an error class
-  such as `TimeoutError`). No key or response body is ever logged.
+- `langfuse_retention_done` with `deleted` (0 when nothing was old enough; no call was made then).
+- `langfuse_retention_failed` with `step` (`read`, `delete` or `run`) and `reason` (`status:<code>` or an error class
+  such as `TimeoutError`). No key or response body is ever logged. `status:429` logs as a warning, everything else as
+  an error.
 
-`status:403` on `delete` means the key can't delete: the key's permission set must be Full access. `status:429` means
-the organization's daily deletion budget is spent; it resets on its own.
+`status:429` means the organization's daily deletion budget is spent; it resets on its own and the same ids go
+tomorrow. `status:403` on `delete` means the key isn't allowed to delete: Langfuse doesn't document which key preset
+may delete, but only Full access is described as all write rights (see the key step below), so check the key's
+preset first.
 
 ## Turn Langfuse on for a brand
 
@@ -95,8 +105,11 @@ Nothing about a brand's Langfuse project lives in this repo. Steps:
 
 1. In the Langfuse org (US region), create a project named for the brand. Wasim does this; Langfuse projects are free to
    create, but moving the org from Hobby to Core is a paid step and waits for his explicit yes.
-2. In the project's settings, create an API key with **Full access** (the export needs ingestion, the delete task needs
-   delete). Note the public and secret key only into the secret card, never into chat.
+2. In the project's settings, create an API key with **Full access**. Langfuse offers narrower presets (Viewer,
+   Developer, Application, Scores ingestion; [RBAC](https://langfuse.com/docs/administration/rbac), read 2026-12-08),
+   and Application would be enough for the export alone, but none of them is documented to delete traces, and the delete
+   task uses the same key. A key's preset can't be changed later. Note the public and secret key only into the secret
+   card, never into chat.
 3. The ops repo sets the product Worker secret `TRACE_EXPORT_KEY` to `base64(public:secret)` for that brand, through
    its own workflow (or a T3 secret card running `wrangler secret put`, which deploys a version).
 4. Check the brand's agreement names Langfuse (ClickHouse, Inc.) as a subprocessor, data stored in the US. A brand that
@@ -115,7 +128,7 @@ To rotate: create the new key, set the secret, check one new trace lands, then d
   in a loop. A turn's outcome and the in-product trace (route 33) don't depend on Langfuse.
 - What you lose is the Langfuse copy of those turns. Workers Observability still has every span for 7 days.
 - Check [Langfuse status](https://status.langfuse.com) first. Then filter Workers logs for the exporter's failure
-  event: a burst of `status:401` or `status:403` means a bad or revoked key (rotate it); `status:413` means a request
+  event (its name is to be confirmed when the exporter lands): a burst of `status:401` or `status:403` means a bad or revoked key (rotate it); `status:413` means a request
   over Langfuse's size limit (a bug in the cut, file it in `docs/backlog.md`); `TimeoutError` or `5xx` means Langfuse is
   slow or down (wait).
 - Turns that ran while Langfuse was down aren't backfilled.
@@ -145,9 +158,10 @@ on Hobby, 20 on Core), so on Hobby set only the first two:
 
 - `Turn by id`: traces where `inhouse.turn_id` equals a value.
 - `Request by id`: events and traces where `inhouse.request_id` equals a value.
-- `Tool timeouts`: `egress.hub` spans where `inhouse.outcome` is a timeout, grouped by connector, with duration.
+- `Tool timeouts`: `egress.hub` spans with a timeout outcome, grouped by connector, with duration (the
+  `inhouse.outcome` value for a timeout is pending: set the filter once the spans land).
 - `Failed writes`: `outbox.send` spans with an error outcome.
-- `Export failures`: log events from the exporter's failure event, count per hour (alert when over 10% of turns).
+- `Export failures`: log events from the exporter's failure event (name pending, as above), count per hour (alert when over 10% of turns).
 - `Langfuse retention`: events `langfuse_retention_done` and `langfuse_retention_failed`, last 7 days (one a day is
   healthy).
 

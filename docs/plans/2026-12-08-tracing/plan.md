@@ -256,10 +256,12 @@ Traces hold full content for staff debugging. The rule is simple: **business con
   Langfuse; in the product, each person keeps seeing only their own run trace (route 33).
 - **Retention:** Workers Logs and Traces 7 days. Langfuse: Core keeps a 90-day access window but deletes nothing.
   With content in traces we should delete, so a small `BrandAgent` task calls Langfuse's delete API for traces
-  older than 90 days (D6, decided). Pro ($199) does this natively. Confirmed 2026-12-08: API v4 has no trace list,
-  so the task lists root observations through Observations API v2 (`toStartTime` = 90 days back) and sends one bulk
-  `DELETE /api/public/traces` (up to 1,000 ids) a day. Deletion is async (about 15 minutes) and limited per
-  organization (50 calls a day on Hobby, 200 on Core). Project keys are project-scoped. Runbook:
+  older than 90 days (D6, decided). Pro ($199) does this natively. Confirmed 2026-12-08: the Observations API v2 read
+  window is 30 days on Hobby and 90 on Core, so the task can't list old traces. It computes their ids instead
+  (`traceIdOf` over this brand's `usage_turns` rows older than 90 days, a cursor in its task payload) and sends one bulk
+  `DELETE /api/public/traces` (up to 1,000 ids) a day per brand, at a per-brand minute. Deletion is async (about 15
+  minutes) and limited per organization (50 calls a day on Hobby, 200 on Core). Project keys are project-scoped; the
+  key needs Full access (the only preset described as all write rights), a Lane 4 item. Runbook:
   [runbook-tracing.md](../../runbook-tracing.md).
 - **Data agreement:** each brand agreement names Langfuse (ClickHouse, Inc.) as a subprocessor, data stored in the
   US (D4, decided). That's what makes this "under the data agreement" in 0032's words.
@@ -455,8 +457,9 @@ Nothing here signs up for a service or spends money. Each paid step waits for an
   [agent graphs](https://langfuse.com/docs/observability/features/agent-graphs), [sessions](https://langfuse.com/docs/observability/features/sessions),
   [Claude Agent SDK](https://langfuse.com/integrations/frameworks/claude-agent-sdk-js).
 - Langfuse, for the delete task (read 2026-12-08): [OpenAPI spec, API version 4](https://cloud.langfuse.com/generated/api/openapi.yml)
-  (`GET /api/public/v2/observations`, `DELETE /api/public/traces`), [data deletion](https://langfuse.com/docs/administration/data-deletion),
+  (`DELETE /api/public/traces`), [data deletion](https://langfuse.com/docs/administration/data-deletion),
   [public API](https://langfuse.com/docs/api-and-data-platform/features/public-api), [RBAC and API keys](https://langfuse.com/docs/administration/rbac),
+  [key permissions](https://langfuse.com/changelog/2026-10-16-project-api-key-permissions),
   [alerts](https://langfuse.com/docs/observability/features/alerts).
 - LangSmith: [pricing](https://www.langchain.com/pricing), [usage and billing](https://docs.langchain.com/langsmith/usage-and-billing),
   [OTel](https://docs.langchain.com/langsmith/trace-with-opentelemetry), [self-hosted](https://docs.langchain.com/langsmith/self-hosted),

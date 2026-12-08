@@ -1,157 +1,193 @@
 // Langfuse keeps traces for its plan's access window but deletes nothing on Hobby or Core, and our traces carry chat
 // content (decision 0034), so this brand's traces older than 90 days are deleted from here, once a day.
 //
-// How it finds them: the v4 public API has no trace list any more; Observations API v2 is the read path. A trace's
-// root observation starts when the turn starts, so root observations that started before the cutoff name exactly the
-// traces to delete. Deletion is one bulk call, at most 1,000 ids (Langfuse's cap per call); the deletion bucket is a few
-// dozen calls a day per organization, shared by every brand, so one call per brand per day is the budget.
-// Langfuse deletes asynchronously (usually within 15 minutes) and a repeated id is harmless, so a run that fails or
-// hits the cap just leaves the rest for tomorrow: the job is idempotent and never retries in a loop.
+// Where the ids come from: never from Langfuse. On Cloud the Observations API v2 read window is 30 days (Hobby) or 90
+// days (Core), so a list of traces older than 90 days comes back empty. A turn's trace id is a pure function of its
+// turn id (`traceIdOf`), so the ids come from this brand's own D1: `usage_turns` holds one row per turn that reached
+// its start hold, written before any model call (so before anything is exported), and is kept for the deployment's
+// life (registry class `account`; chat deletion and retention never remove it). The BrandAgent's own `turns` rows are
+// no source: they go with a deleted chat and with the brand's steps retention, which can be as short as 90 days.
+// A row's `created_at_ms` is the start hold's time, never earlier than its trace's start, so a row older than the
+// cutoff names a trace that started before it.
 //
-// The key is the exporter's (`TRACE_EXPORT_KEY`, `base64(public:secret)`), and Langfuse project keys are scoped to one
-// project, so this can only ever see and delete this brand's own traces. No key, no work.
-// https://cloud.langfuse.com/generated/api/openapi.yml (API version 4),
-// https://langfuse.com/docs/administration/data-deletion, https://langfuse.com/faq/all/api-limits,
-// https://langfuse.com/docs/api-and-data-platform/features/public-api (all read 2026-12-08)
+// Progress: a cursor (the last sent row's time and turn id) rides in this task's own payload in `due_tasks`. It moves
+// only after Langfuse accepted the delete, so a failed or missed day re-sends the same ids next time (Langfuse deletes
+// asynchronously and a repeated id is harmless); nothing newer than the cutoff is ever read, so it is never sent.
+//
+// One run is one D1 read and at most one bulk delete of up to 1,000 ids (Langfuse's cap per call), under one deadline.
+// The deletion bucket is per organization and shared by every brand (50 calls a day on Hobby, 200 on Core), so each
+// brand sends one call a day, at its own minute in a three-hour window, so brands don't race the bucket at one instant.
+//
+// The key is the exporter's (`TRACE_EXPORT_KEY`, `base64(public:secret)`), scoped to this brand's Langfuse project, so
+// this can only ever delete this brand's own traces. No key, no work.
+// https://cloud.langfuse.com/generated/api/openapi.yml (API version 4, `trace_deleteMultiple`),
+// https://langfuse.com/docs/administration/data-deletion, https://langfuse.com/faq/all/api-limits (all read 2026-12-08)
 import type { DueTask, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { withSeed } from '../do/brand-agent/scheduler.ts'
+import { LANGFUSE_HOST } from '../egress/langfuse.ts'
 import { nextDaily } from '../ops/backup-handlers.ts'
 import { safeError } from '../safe-error.ts'
 
-export const LANGFUSE_HOST = 'https://us.cloud.langfuse.com'
 export const RETENTION_DAYS = 90
 const DAY_MS = 86_400_000
 /** Langfuse's own cap on ids per bulk delete, and this job's cap per run. */
 export const MAX_DELETE_IDS = 1000
-/** Observations v2 returns at most 1,000 rows a page. */
-export const PAGE_LIMIT = 1000
-/** List pages per run: with the delete, at most three calls of 10 s each, so a run never holds the alarm long. */
-export const MAX_PAGES = 2
-export const CALL_TIMEOUT_MS = 10_000
+/**
+ * The whole run's budget, D1 read and delete together: under the scheduler's 10 s pass budget, which it checks only
+ * between tasks, so one slow Langfuse answer can't hold the tasks queued behind this one for longer.
+ */
+export const RUN_DEADLINE_MS = 8_000
 export const LANGFUSE_RETENTION_TASK_ID = 'langfuse-retention'
-/** After the 03:30 retention, so the brand's own cleanups don't share a pass. */
+/** The window's start: after the 03:30 retention, so the brand's own cleanups don't share a pass. */
 export const LANGFUSE_RETENTION_AT = { hour: 4, minute: 30 } as const
+/** Each brand's run lands at a stable minute in `[04:30, 07:30)` UTC. */
+export const SPREAD_MINUTES = 180
 
-/** Traces that started before this instant are deleted. */
+/** Traces whose turn started before this instant are deleted. */
 export const cutoffMs = (nowMs: number): number => nowMs - RETENTION_DAYS * DAY_MS
 
-export interface LangfuseRequest {
-  url: string
-  init: RequestInit
+// The trace id recipe the exporter uses (the tracker's shared contract): the first 32 hex of SHA-256 of the turn id.
+const encoder = new TextEncoder()
+export async function traceIdOf(turnId: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(turnId)))
+  return Array.from(digest, b => b.toString(16).padStart(2, '0')).join('').slice(0, 32)
 }
 
-const authHeader = (key: string) => ({ authorization: `Basic ${key}` })
+/** Where the last accepted delete stopped: the last row's `created_at_ms` and turn id. */
+export interface Cursor { at: number; id: string }
 
-/** One page of root observations that started before the cutoff, only the `core` fields (ids and times, no content). */
-export function listRequest(key: string, cutoff: number, cursor: string | null): LangfuseRequest {
-  const q = new URLSearchParams({ fields: 'core', isRootObservation: 'true', toStartTime: new Date(cutoff).toISOString(), limit: String(PAGE_LIMIT) })
-  if (cursor !== null) q.set('cursor', cursor)
-  return { url: `${LANGFUSE_HOST}/api/public/v2/observations?${q.toString()}`, init: { method: 'GET', headers: authHeader(key) } }
-}
-
-export function deleteRequest(key: string, traceIds: readonly string[]): LangfuseRequest {
-  return {
-    url: `${LANGFUSE_HOST}/api/public/traces`,
-    init: { method: 'DELETE', headers: { ...authHeader(key), 'content-type': 'application/json' }, body: JSON.stringify({ traceIds }) },
-  }
-}
-
-export interface ObservationRow {
-  traceId: string
-  startTime: string
-}
-
-/** A page's rows and next cursor, or null when the body isn't the documented shape. */
-export function parsePage(body: unknown): { rows: ObservationRow[]; cursor: string | null } | null {
-  if (typeof body !== 'object' || body === null) return null
-  const { data, meta } = body as { data?: unknown; meta?: unknown }
-  if (!Array.isArray(data)) return null
-  const rows: ObservationRow[] = []
-  for (const d of data) {
-    if (typeof d !== 'object' || d === null) return null
-    const { traceId, startTime } = d as { traceId?: unknown; startTime?: unknown }
-    if (typeof traceId !== 'string' || typeof startTime !== 'string') return null
-    rows.push({ traceId, startTime })
-  }
-  const c = typeof meta === 'object' && meta !== null ? (meta as { cursor?: unknown }).cursor : undefined
-  return { rows, cursor: typeof c === 'string' && c !== '' ? c : null }
+/**
+ * The cursor in a task payload. The payload is only ever written by this task; anything else (the seed's null, a
+ * payload from before the cursor existed) starts from the first row, which only re-sends ids Langfuse treats as done.
+ */
+export function cursorOf(payload: unknown): Cursor | null {
+  if (typeof payload !== 'object' || payload === null) return null
+  const { at, id } = payload as { at?: unknown; id?: unknown }
+  return typeof at === 'number' && Number.isSafeInteger(at) && typeof id === 'string' ? { at, id } : null
 }
 
 /**
- * The trace ids to delete, added to `into` (kept in insertion order, at most `MAX_DELETE_IDS`): only rows whose start
- * is a real time strictly before the cutoff. The server already filters by `toStartTime`; this is the second guard, so
- * a filter Langfuse ignored or changed can never delete a trace newer than 90 days.
+ * This brand's minute in the window, from the key's public half (`pk-lf-…`, not a secret): stable across runs and
+ * different per Langfuse project. A key that doesn't decode takes minute 0; its delete fails and logs on its own.
  */
-export function selectExpired(rows: readonly ObservationRow[], cutoff: number, into: Set<string>): Set<string> {
-  for (const r of rows) {
-    if (into.size >= MAX_DELETE_IDS) break
-    const start = Date.parse(r.startTime)
-    if (r.traceId !== '' && Number.isFinite(start) && start < cutoff) into.add(r.traceId)
+export function spreadMinute(key: string | undefined): number {
+  const trimmed = key?.trim()
+  if (!trimmed) return 0
+  let decoded: string
+  try {
+    decoded = atob(trimmed)
+  } catch {
+    return 0
   }
-  return into
+  const pub = decoded.split(':', 1)[0]
+  // FNV-1a: a cheap, stable spread; nothing here needs to be unpredictable.
+  let h = 0x811c9dc5
+  for (let i = 0; i < pub.length; i++) h = Math.imul(h ^ pub.charCodeAt(i), 0x01000193)
+  return (h >>> 0) % SPREAD_MINUTES
+}
+
+/** The next run after `nowMs`, at this brand's minute. */
+export function nextRunMs(nowMs: number, key: string | undefined): number {
+  const minutes = LANGFUSE_RETENTION_AT.hour * 60 + LANGFUSE_RETENTION_AT.minute + spreadMinute(key)
+  return nextDaily(nowMs, { hour: Math.floor(minutes / 60), minute: minutes % 60 })
+}
+
+/** The oldest turns past the cutoff and after the cursor, in cursor order, at most `limit`. */
+export async function expiredTurns(db: D1Database, cutoff: number, after: Cursor | null, limit: number): Promise<{ turn_id: string; created_at_ms: number }[]> {
+  const from = after ?? { at: -1, id: '' }
+  const { results } = await db.prepare(`SELECT turn_id, created_at_ms FROM usage_turns
+      WHERE created_at_ms < ? AND (created_at_ms > ? OR (created_at_ms = ? AND turn_id > ?))
+      ORDER BY created_at_ms, turn_id LIMIT ?`)
+    .bind(cutoff, from.at, from.at, from.id, limit).all<{ turn_id: string; created_at_ms: number }>()
+  return results
+}
+
+export function deleteRequest(key: string, traceIds: readonly string[]): { url: string; init: RequestInit } {
+  return {
+    url: `${LANGFUSE_HOST}/api/public/traces`,
+    init: { method: 'DELETE', headers: { authorization: `Basic ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ traceIds }) },
+  }
 }
 
 export type RetentionOutcome =
   | { kind: 'off' }
-  | { kind: 'done'; pages: number; deleted: number }
-  | { kind: 'failed'; step: 'list' | 'delete'; pages: number; reason: string }
+  | { kind: 'done'; deleted: number; next: Cursor | null }
+  | { kind: 'failed'; step: 'read' | 'delete'; reason: string }
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>
 
-/** `ok` with the parsed JSON, or a reason that names only a status or an error class (never a body or the key). */
-async function call(fetcher: Fetch, req: LangfuseRequest): Promise<{ ok: true; body: unknown } | { ok: false; reason: string }> {
-  let res: Response
-  try {
-    res = await fetcher(req.url, { ...req.init, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) })
-  } catch (err) {
-    return { ok: false, reason: safeError(err) }
-  }
-  if (!res.ok) {
-    await res.body?.cancel()
-    return { ok: false, reason: `status:${res.status}` }
-  }
-  try {
-    return { ok: true, body: await res.json() }
-  } catch (err) {
-    return { ok: false, reason: safeError(err) }
-  }
-}
-
-/** One bounded run: list up to `MAX_PAGES` pages, then one bulk delete. Never throws for a Langfuse failure. */
-export async function deleteExpiredTraces(deps: { key: string | undefined; nowMs: number; fetch: Fetch }): Promise<RetentionOutcome> {
+/**
+ * One bounded run: one D1 read, then at most one bulk delete, both inside `RUN_DEADLINE_MS`. Never throws for a
+ * Langfuse or D1 failure; a reason names only a status or an error class, never a body or the key.
+ */
+export async function deleteExpiredTraces(deps: {
+  key: string | undefined; nowMs: number; db: D1Database; after: Cursor | null; fetch: Fetch; limit?: number
+}): Promise<RetentionOutcome> {
   const key = deps.key?.trim()
   if (!key) return { kind: 'off' }
-  const cutoff = cutoffMs(deps.nowMs)
-  const ids = new Set<string>()
-  let cursor: string | null = null
-  let pages = 0
-  do {
-    const res = await call(deps.fetch, listRequest(key, cutoff, cursor))
-    pages++
-    if (!res.ok) return { kind: 'failed', step: 'list', pages, reason: res.reason }
-    const page = parsePage(res.body)
-    if (page === null) return { kind: 'failed', step: 'list', pages, reason: 'bad_shape' }
-    selectExpired(page.rows, cutoff, ids)
-    cursor = page.cursor
-  } while (cursor !== null && pages < MAX_PAGES && ids.size < MAX_DELETE_IDS)
-  if (ids.size === 0) return { kind: 'done', pages, deleted: 0 }
-  const del = await call(deps.fetch, deleteRequest(key, [...ids]))
-  if (!del.ok) return { kind: 'failed', step: 'delete', pages, reason: del.reason }
-  return { kind: 'done', pages, deleted: ids.size }
+  // A timer-backed abort rather than `AbortSignal.timeout`, so the one deadline also covers the D1 read (checked after
+  // it) and tests can drive it with fake timers.
+  const deadline = new AbortController()
+  const timer = setTimeout(() => deadline.abort(Object.assign(new Error('run deadline'), { name: 'TimeoutError' })), RUN_DEADLINE_MS)
+  try {
+    let rows: { turn_id: string; created_at_ms: number }[]
+    try {
+      rows = await expiredTurns(deps.db, cutoffMs(deps.nowMs), deps.after, deps.limit ?? MAX_DELETE_IDS)
+    } catch (err) {
+      return { kind: 'failed', step: 'read', reason: safeError(err) }
+    }
+    if (rows.length === 0) return { kind: 'done', deleted: 0, next: deps.after }
+    if (deadline.signal.aborted) return { kind: 'failed', step: 'delete', reason: 'TimeoutError' }
+    const ids = await Promise.all(rows.map(r => traceIdOf(r.turn_id)))
+    const req = deleteRequest(key, ids)
+    let res: Response
+    try {
+      res = await deps.fetch(req.url, { ...req.init, signal: deadline.signal })
+    } catch (err) {
+      return { kind: 'failed', step: 'delete', reason: safeError(err) }
+    }
+    // The body is never read: Langfuse answers `{ message }`, and an empty or odd 200 body is still an accepted delete.
+    await res.body?.cancel()
+    if (!res.ok) return { kind: 'failed', step: 'delete', reason: `status:${res.status}` }
+    const last = rows[rows.length - 1]
+    return { kind: 'done', deleted: ids.length, next: { at: last.created_at_ms, id: last.turn_id } }
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 type TraceEnv = Env & { TRACE_EXPORT_KEY?: string }
 
-/** The daily task, seeded (ensure semantics). Re-arms first, logs one line per run, and always answers `done`. */
+/**
+ * The daily task, seeded (ensure semantics). Re-arms first (same cursor), so an alarm that fires twice or a restart
+ * mid-run finds nothing due until tomorrow; after an accepted delete it re-arms again with the cursor moved on. One
+ * log line per run, and it always answers `done`.
+ */
 export function createLangfuseRetentionTask(fetcher: Fetch = (url, init) => fetch(url, init)): TaskHandler {
-  const handler = async (_task: DueTask, ctx: TaskContext): Promise<TaskResult> => {
-    ctx.scheduler.schedule({ id: LANGFUSE_RETENTION_TASK_ID, kind: LANGFUSE_RETENTION_TASK_ID, dueAtMs: nextDaily(ctx.nowMs, LANGFUSE_RETENTION_AT) })
+  const handler = async (task: DueTask, ctx: TaskContext): Promise<TaskResult> => {
+    const after = cursorOf(task.payload)
+    let armed = false
+    const arm = (key: string | undefined, cursor: Cursor | null) => {
+      ctx.scheduler.schedule({
+        id: LANGFUSE_RETENTION_TASK_ID, kind: LANGFUSE_RETENTION_TASK_ID, dueAtMs: nextRunMs(ctx.nowMs, key), ...(cursor === null ? {} : { payload: cursor }),
+      })
+      armed = true
+    }
     try {
-      const out = await deleteExpiredTraces({ key: (ctx.env as TraceEnv).TRACE_EXPORT_KEY, nowMs: ctx.nowMs, fetch: fetcher })
-      if (out.kind === 'done') console.log({ event: 'langfuse_retention_done', pages: out.pages, deleted: out.deleted })
-      if (out.kind === 'failed') console.error({ event: 'langfuse_retention_failed', step: out.step, pages: out.pages, reason: out.reason })
+      const key = (ctx.env as TraceEnv).TRACE_EXPORT_KEY
+      arm(key, after)
+      const out = await deleteExpiredTraces({ key, nowMs: ctx.nowMs, db: ctx.env.DB, after, fetch: fetcher })
+      if (out.kind === 'done') {
+        if (out.deleted > 0) arm(key, out.next)
+        console.log({ event: 'langfuse_retention_done', deleted: out.deleted })
+      }
+      // The org's deletion bucket is shared and self-heals by tomorrow: expected, so a warning, not an error.
+      if (out.kind === 'failed' && out.reason === 'status:429') console.warn({ event: 'langfuse_retention_failed', step: out.step, reason: out.reason })
+      else if (out.kind === 'failed') console.error({ event: 'langfuse_retention_failed', step: out.step, reason: out.reason })
     } catch (err) {
       console.error({ event: 'langfuse_retention_failed', step: 'run', reason: safeError(err) })
+      // A throw before the re-arm would end the daily chain (`done` deletes the row): keep it, at the window's start.
+      if (!armed) arm(undefined, after)
     }
     return { done: true }
   }

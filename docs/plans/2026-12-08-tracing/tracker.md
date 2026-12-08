@@ -25,7 +25,11 @@ All new tracing code lives in `app/server/trace/`. One module per concern:
   for generations). `toOtlpJson(spans, resource)` and `sendSpans(spans, config, fetch)`: scrubs every input, output
   and string attribute with `scrubDeep`, cuts any attribute over 1 MB with a marker, keeps each request under 4 MB,
   5 s timeout, returns `'sent' | 'failed'`, never throws. Endpoint is fixed:
-  `https://us.cloud.langfuse.com/api/public/otel/v1/traces`. Auth from the Worker secret `TRACE_EXPORT_KEY`
+  `https://us.cloud.langfuse.com/api/public/otel/v1/traces`, built from `LANGFUSE_HOST` in `server/egress/langfuse.ts`
+  so the egress gate sees it.
+- The delete job (PR 9) finds a trace by its turn's `usage_turns` row (D1): PR 7 exports a turn's spans only once its
+  start hold has landed (`ports.usage.reserve` answered), or that trace is never deleted. PR 9 carries a local copy of
+  `traceIdOf` (pinned by the same `'abc'` test vector); PR 7 makes it import the one in `langfuse.ts`. Auth from the Worker secret `TRACE_EXPORT_KEY`
   (Langfuse's `base64(public:secret)`); no secret, no export.
 
 ## PRs
@@ -40,7 +44,7 @@ All new tracing code lives in `app/server/trace/`. One module per concern:
 | 6 | Decision record: staff trace content | 4 | orchestrator | | | | |
 | 7 | Wire the exporter: generations, tools, approvals, turn root; `TRACE_EXPORT_KEY` | 4 | | | | waits for 1+2, 3, 4, 5 | |
 | 8 | Browser breadcrumbs on route 21 | 2 | | | | | |
-| 9 | Delete job (90 days), dashboards and alerts notes, runbook | 3 | Opus 5.5 | `feat/tracing-retention` | #1127 | in review | typecheck, lint, unit (`server/trace`, `server/do/brand-agent`, `server/ops`) |
+| 9 | Delete job (90 days), dashboards and alerts notes, runbook | 3 | Opus 5.5 | `feat/tracing-retention` | #1127 | in review; PR 7 re-checks the runbook's "Find a turn's trace", "What each span means", "When export fails" (the exporter's failure event name) and the saved queries (the timeout `inhouse.outcome` value); sandbox check: a delete reaches an id older than the read window | typecheck, lint, unit (`server/trace`, `server/do/brand-agent`) |
 
 ## Human steps for Wasim
 
