@@ -344,6 +344,10 @@ test('Side panel: in a window too narrow for the split (800px) the panel shows a
   // Nothing is pushed past the window's edge.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800)
   await page.screenshot({ path: test.info().outputPath('side-panel-narrow.png') })
+  // The sidebar's handle still takes keys here; that moves the sidebar, not the panel's kept width.
+  const sidebarHandle = page.getByRole('separator', { name: 'Resize sidebar' })
+  await sidebarHandle.focus()
+  await page.keyboard.press('ArrowRight')
   // With room for the split, the panel sits beside the chat again.
   await page.setViewportSize({ width: 1280, height: 800 })
   await expect(field).toBeVisible()
@@ -353,6 +357,15 @@ test('Side panel: in a window too narrow for the split (800px) the panel shows a
   await panel.getByRole('button', { name: 'Close' }).click()
   await expect(field).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800)
+  // On the next visit, with room for the split, it opens at the width it was kept at (640 at first), not one from the narrow
+  // window. (Within one visit the split remembers the pane's own last size.)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.reload()
+  await expect(field).toBeFocused()
+  await field.fill("Make a dashboard of this week's numbers")
+  await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
+  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(640)
 })
 
 test('Side panel: the page takes the pointer: hovering a day shades it, a click writes its numbers', async ({ page }) => {
