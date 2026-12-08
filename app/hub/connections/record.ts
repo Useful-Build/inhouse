@@ -11,7 +11,8 @@
 // - A changed binding drops every credential (a key, a sign-in's tokens, a client) and never widens what was confirmed:
 //   confirms are pinned to the generation they were made in (`confirmedGen`), so a new generation needs a new confirm.
 // - A pinned `workspace` (Slack's team, manifests/types.ts `pinTeam`) is set by the first sign-in and never changes.
-// - The caps (CONNECTION_CAPS): 200 tools in a snapshot, 2 MiB of their JSON, 100 confirmed tools. The index holds the 20 a brand.
+// - The caps (CONNECTION_CAPS): 500 tools in a snapshot and 2 MiB of their JSON; every stored tool may be confirmed. The
+//   index holds the 20 a brand.
 // - Version 4 adds the tool mode `ask` (Ask each time) and makes `write` mean On (decision 0033). A version 3 record or
 //   tombstone is read as version 4 (`upgraded`) and written back as 4 on its next write. A version 3 `write` was
 //   confirmed when every call asked, so it reads as `ask`: no Admin chose On for it, and On is only ever their choice. A hub rolled back to before
@@ -23,7 +24,7 @@
 import { z } from 'zod'
 import type {
   ConnectionBindingInput, ConnectionDestinations, ConnectionEra, ConnectionKeyPlace, ConnectionListFreshness, ConnectionPath, ConnectionState,
-  ConnectionSummary, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, ConnectionView, HubErrorCode,
+  ConnectionSummary, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, ConnectionView, HubErrorCode, ToolRefusal,
 } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
 import type { Envelope } from '../crypto/envelope'
@@ -31,7 +32,7 @@ import { bindingRefusal, hrefOf } from './destinations'
 import {
   CONNECTION_ACCOUNT_ID, CONNECTION_SLUG, ConnectionDestinationsSchema, ConnectionEraSchema, ConnectionListFreshnessSchema, ConnectionPathSchema,
   ConnectionStateSchema, ConnectionToolHiddenSchema, ConnectionToolModeSchema, ConnectionTransportSchema, HubErrorCodeSchema, HUB_TOOL_NAME,
-  MemberIdSchema, ServerToolNameSchema, TOOL_TEXT_MAX,
+  MemberIdSchema, ServerToolNameSchema, ToolRefusalSchema, TOOL_TEXT_MAX,
 } from '../index/schemas'
 
 /** What the hub reaches and how. Settings are policy, not binding: a settings change bumps `policyRev` only. */
@@ -62,6 +63,8 @@ export type ConnectionToolRecord = {
   confirmedHash: string | null
   confirmedGen: number | null
   hidden: ConnectionToolHidden | null
+  /** Why it is `rejected`; absent for any other tool, and on a record stored before the reason was kept. */
+  rejectedWhy?: ToolRefusal
 }
 
 export type ConnectionRecord = {
@@ -110,6 +113,8 @@ export type ConnectionRecord = {
    * prepare, never changed. Absent: everyone's.
    */
   owner?: string
+  /** How many tools the last stored list named past the snapshot cap (none of their text is kept). Absent: none. */
+  notStored?: number
 }
 
 /**
@@ -165,6 +170,7 @@ const ToolSchema = z.strictObject({
   confirmedHash: z.string().regex(DEF_HASH).nullable(),
   confirmedGen: gen.nullable(),
   hidden: ConnectionToolHiddenSchema.nullable(),
+  rejectedWhy: ToolRefusalSchema.optional(),
 })
 
 /** The stored record, strictly: every field, nothing more (a record is written whole). */
@@ -196,9 +202,9 @@ export const ConnectionRecordSchema = z.strictObject({
   workspace: z.string().regex(WORKSPACE_ID).optional(),
   signedInAtMs: z.int().nonnegative().optional(),
   owner: MemberIdSchema.optional(),
+  notStored: z.int().min(1).optional(),
 })
   .refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
-  .refine(r => confirmedCount(r.tools) <= CONNECTION_CAPS.confirmedTools, 'too many confirmed tools')
   .refine(r => new Set(r.tools.map(t => t.name)).size === r.tools.length && new Set(r.tools.map(t => t.hubName)).size === r.tools.length, 'each tool once')
 
 export const ConnectionTombstoneSchema = z.strictObject({
@@ -216,11 +222,6 @@ export const ConnectionTombstoneSchema = z.strictObject({
 
 /** A write tool's mode: On (`write`) or Ask each time (`ask`). `ask` counts as a write wherever `write` does. */
 export const isWriteMode = (mode: ConnectionToolMode): mode is 'write' | 'ask' => mode === 'write' || mode === 'ask'
-
-/** A confirmed tool: a `read`, `write` or `ask` mode an Admin set for a hash. */
-export function confirmedCount(tools: readonly Pick<ConnectionToolRecord, 'mode' | 'confirmedHash'>[]): number {
-  return tools.filter(t => (t.mode === 'read' || isWriteMode(t.mode)) && t.confirmedHash !== null).length
-}
 
 /**
  * Whether a stored value is a connection's record or tombstone, version 4 or the version 3 it reads (any other record is
@@ -425,11 +426,10 @@ export function withPolicy(r: ConnectionRecord, change: { paused?: boolean; trus
 
 const sortedEntries = (o: Record<string, string>) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 
-/** A snapshot stored: refused past 200 tools, 2 MiB of their JSON, or 100 confirmed. */
-export function withSnapshot(r: ConnectionRecord, tools: ConnectionToolRecord[], list: ConnectionListFreshness): { ok: true; record: ConnectionRecord } | { ok: false; reason: 'snapshot_cap' | 'confirmed_cap' } {
+/** A snapshot stored: refused past the caps (CONNECTION_CAPS: tools, and the bytes of their JSON). */
+export function withSnapshot(r: ConnectionRecord, tools: ConnectionToolRecord[], list: ConnectionListFreshness): { ok: true; record: ConnectionRecord } | { ok: false; reason: 'snapshot_cap' } {
   if (tools.length > CONNECTION_CAPS.snapshotTools) return { ok: false, reason: 'snapshot_cap' }
   if (new TextEncoder().encode(JSON.stringify(tools)).byteLength > CONNECTION_CAPS.snapshotBytes) return { ok: false, reason: 'snapshot_cap' }
-  if (confirmedCount(tools) > CONNECTION_CAPS.confirmedTools) return { ok: false, reason: 'confirmed_cap' }
   return { ok: true, record: { ...r, tools: tools.map(t => ({ ...t })), list: { ...list } } }
 }
 

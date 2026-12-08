@@ -139,6 +139,42 @@ describe('#646: a 2025 server that answers the probe in-band over an event strea
   })
 })
 
+describe('a server that declares no `tools` capability is still asked for its list', () => {
+  /** The legacy fixture, its `initialize` answer declaring nothing; `list`: what its `tools/list` answers instead of the fixture's. */
+  const undeclared = (list?: (id: unknown) => unknown): SdkDeps => ({
+    ...deps,
+    upstream: async req => {
+      const body = req.method === 'POST' ? ((await req.clone().json()) as { id?: unknown; method?: string }) : {}
+      if (body.method === 'tools/list' && list) { await fx.fetch(req); return Response.json(list(body.id)) }
+      const res = await fx.fetch(req)
+      if (body.method !== 'initialize') return res
+      const answer = (await res.json()) as { result: Record<string, unknown> }
+      return Response.json({ ...answer, result: { ...answer.result, capabilities: {} } }, { status: res.status, headers: res.headers })
+    },
+  })
+
+  it('its tools are listed, every page', async () => {
+    const url = `${LEGACY}/mcp`
+    const out = await sdkListTools(undeclared(), target(url))
+    expect(out).toMatchObject({ kind: 'ok', era: 'legacy' })
+    expect(out.kind === 'ok' && out.tools.map(t => t.name)).toEqual(['notes_search', 'notes_read', 'notes_write', 'region_lookup'])
+    expect(wire(url).filter(m => m === 'tools/list')).toHaveLength(2)
+  })
+
+  it('"Method not found" from one that declared none is no tools, not a failure; from one that declared them it is a failure', async () => {
+    const url = `${LEGACY}/mcp`
+    const notFound = (id: unknown) => ({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found' } })
+    expect(await sdkListTools(undeclared(notFound), target(url))).toMatchObject({ kind: 'ok', tools: [], excluded: [] })
+    const declared: SdkDeps = { ...deps, upstream: async req => {
+      const body = (await req.clone().json()) as { id?: unknown; method?: string }
+      return body.method === 'tools/list' ? Response.json(notFound(body.id)) : fx.fetch(req)
+    } }
+    expect(await sdkListTools(declared, target(url))).toMatchObject({ kind: 'error', reason: 'rejected' })
+    // Any other error from an undeclared server is a failure too.
+    expect(await sdkListTools(undeclared(id => ({ jsonrpc: '2.0', id, error: { code: -32603, message: 'Internal error' } })), target(url))).toMatchObject({ kind: 'error', reason: 'rejected' })
+  })
+})
+
 describe('#647: any 2026-07-28 error marks the server modern, whatever its id or content type', () => {
   const answer = (status: number, type: string, payload: (id: unknown) => string): SdkDeps => ({
     ...deps,

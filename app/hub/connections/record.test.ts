@@ -1,12 +1,12 @@
 // A connection's record (connections/record.ts). Ways it could go wrong, written first: a changed
 // binding keeps the old credential, or keeps the generation (an era cache, a confirm or an in-flight call would then
 // carry over); a learned era or a settings change bumps the generation (every confirm lost for nothing); a tombstone
-// lets the generation go back; the caps (200 tools, 100 confirmed) don't hold on the stored record itself.
+// lets the generation go back; the snapshot's cap (500 tools) doesn't hold on the stored record itself.
 import { describe, expect, it } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CONNECTION_CAPS } from '../index/contract'
 import {
-  checkRecord, checkTransition, confirmedCount, connectTimeOf, ConnectionRecordSchema, isStoredConnection, upgraded, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot,
+  checkRecord, checkTransition, connectTimeOf, ConnectionRecordSchema, isStoredConnection, upgraded, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot,
   type ConnectionRecord, type ConnectionToolRecord,
 } from './record'
 import { binding, START_MS } from './testing/kit'
@@ -25,9 +25,9 @@ describe('a record is whole and checked', () => {
   it('a prepared record has every field, untrusted, no credential, generation 1, waiting for its credential', () => {
     const r = fresh(binding(undefined, { path: 'signin' }))
     expect(checkRecord(r)).toEqual({ ok: true })
-    // Every field but the two a first sign-in sets (`workspace` for a pinned server, and `signedInAtMs`), and a personal
-    // connection's `owner` (this one is everyone's).
-    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => k !== 'workspace' && k !== 'signedInAtMs' && k !== 'owner').sort())
+    // Every field but the two a first sign-in sets (`workspace` for a pinned server, and `signedInAtMs`), a personal
+    // connection's `owner` (this one is everyone's), and `notStored` (only a list past the snapshot's caps sets it).
+    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => k !== 'workspace' && k !== 'signedInAtMs' && k !== 'owner' && k !== 'notStored').sort())
     expect(r).toMatchObject({ generation: 1, policyRev: 1, trusted: false, key: null, client: null, token: null, refresh: null, tools: [], state: 'waiting_signin' })
   })
 
@@ -133,27 +133,32 @@ describe('the connect time (`signedInAtMs`) never goes back', () => {
   })
 })
 
-describe('caps: 200 tools in a snapshot, 100 confirmed', () => {
-  it('200 tools store; 201 are refused, by withSnapshot and by the record check', () => {
+describe('caps: a snapshot holds 500 tools, and every one of them may be confirmed', () => {
+  it('500 tools store; 501 are refused, by withSnapshot and by the record check', () => {
     const r = fresh()
     const list = { fetchedAtMs: START_MS, ttlMs: 60_000, complete: true }
-    const two00 = Array.from({ length: CONNECTION_CAPS.snapshotTools }, (_, i) => tool(i))
-    const ok = withSnapshot(r, two00, list)
+    const atCap = Array.from({ length: CONNECTION_CAPS.snapshotTools }, (_, i) => tool(i))
+    expect(atCap).toHaveLength(500)
+    const ok = withSnapshot(r, atCap, list)
     expect(ok.ok).toBe(true)
     expect(ok.ok && checkRecord(ok.record)).toEqual({ ok: true })
-    const over = [...two00, tool(200)]
+    const over = [...atCap, tool(atCap.length)]
     expect(withSnapshot(r, over, list)).toEqual({ ok: false, reason: 'snapshot_cap' })
     expect(checkRecord({ ...r, tools: over }).ok).toBe(false)
   })
 
-  it('100 confirmed tools store; 101 are refused, by withSnapshot and by the record check', () => {
+  it('every tool in a full snapshot may be confirmed, a read, a write or one that asks: no second cap sits under the first', () => {
     const r = fresh()
     const list = { fetchedAtMs: START_MS, ttlMs: 60_000, complete: true }
-    const tools = Array.from({ length: 150 }, (_, i) => tool(i, i < CONNECTION_CAPS.confirmedTools ? 'read' : 'new'))
-    expect(withSnapshot(r, tools, list).ok).toBe(true)
-    const over = tools.map((t, i) => (i === 100 ? tool(i, 'write') : t))
-    expect(withSnapshot(r, over, list)).toEqual({ ok: false, reason: 'confirmed_cap' })
-    expect(checkRecord({ ...r, tools: over }).ok).toBe(false)
+    const tools = Array.from({ length: CONNECTION_CAPS.snapshotTools }, (_, i) => tool(i, (['read', 'write', 'ask'] as const)[i % 3]))
+    const ok = withSnapshot(r, tools, list)
+    expect(ok.ok).toBe(true)
+    expect(ok.ok && checkRecord(ok.record)).toEqual({ ok: true })
+  })
+
+  it('the count of tools a list left out is a whole number above 0, or absent', () => {
+    expect(checkRecord({ ...fresh(), notStored: 3 })).toEqual({ ok: true })
+    for (const bad of [0, -1, 1.5]) expect(checkRecord({ ...fresh(), notStored: bad }).ok, String(bad)).toBe(false)
   })
 
   it('a tool hidden as rejected is a record the check takes (#659: M4-H keeps it, counted, never listed)', () => {
@@ -211,15 +216,6 @@ describe('#734 item 2: a write is checked against what it replaces, not only its
 })
 
 describe('version 4: Ask each time is a confirmed write mode, and a version 3 record still reads', () => {
-  it('a tool on Ask each time counts toward the 100 confirmed, like On', () => {
-    const r = fresh()
-    const list = { fetchedAtMs: START_MS, ttlMs: 60_000, complete: true }
-    const tools = Array.from({ length: 101 }, (_, i) => tool(i, i % 2 === 0 ? 'ask' : 'write'))
-    expect(confirmedCount(tools)).toBe(101)
-    expect(withSnapshot(r, tools, list)).toEqual({ ok: false, reason: 'confirmed_cap' })
-    expect(withSnapshot(r, tools.slice(0, 100), list).ok).toBe(true)
-  })
-
   it('a version 3 record reads as version 4 with its writes on Ask each time (never On), a tombstone unchanged, and a transition from it checks', () => {
     const v4 = { ...fresh(), tools: [tool(1, 'ask'), tool(2, 'read')] }
     // Stored before version 4, when every confirmed write asked on each call.

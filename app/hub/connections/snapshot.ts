@@ -1,13 +1,15 @@
 // A connection's tool snapshot: what a list stores, the bounds a tool must keep, our names for its
 // tools, how fresh the list is, and the operations inside the connection's object that routes 168 and 169 run.
 //
-// - Only a complete list replaces the snapshot: every page, within the caps (200 tools in a snapshot, 100 confirmed). A
-//   failed or partial refresh changes no tool and marks nothing `gone` (drift.ts `listFailed`); the list stays stale, so
-//   calls stay blocked (`upstream_unavailable`) and a live connection shows `unavailable`.
+// - Only a complete list replaces the snapshot: every page. A failed or partial refresh changes no tool and marks
+//   nothing `gone` (drift.ts `listFailed`); the list stays stale, so calls stay blocked (`upstream_unavailable`) and a
+//   live connection shows `unavailable`. A list is never refused whole for one tool's sake: a tool past the snapshot cap
+//   (CONNECTION_CAPS.snapshotTools) is left out and counted (`notStored`), a second tool under one name is left out,
+//   and a tool whose name a call can't carry is kept as `rejected`.
 // - A tool the snapshot hasn't held is `new` and is never listed or called until an Admin confirms it. A tool
 //   whose hash isn't the confirmed one is `changed`; one the list no longer names is `gone` (kept only when it was
 //   reviewed: a `new` tool that leaves is dropped); one outside the admission bounds, or that the SDK left out, is
-//   `rejected` and its text isn't stored.
+//   `rejected`: its text isn't stored, only why (`rejectedWhy`, a closed set a reviewer reads).
 // - Defaults (`withDefaults`) apply on connect only, as one confirm, each tool's start from defaults.ts. After that
 //   every tool's mode is an Admin's word: a refresh never sets one.
 // - A confirm is by name, hash and generation, against the `policyRev` the reviewer read (`ifRev`), and holds only in the
@@ -21,7 +23,7 @@
 //   what is stored, which is exactly what the model reads, never a live answer.
 import type { Tool } from '@modelcontextprotocol/client'
 import { z } from 'zod'
-import type { ConnectionListFreshness, ConnectionState, ConnectionTool, ConnectionTools, DefaultsApplied, HubErrorCode, HubResult } from '../index/contract'
+import type { ConnectionListFreshness, ConnectionState, ConnectionTool, ConnectionTools, DefaultsApplied, HubErrorCode, HubResult, ToolRefusal } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
 import { HUB_TOOL_NAME, ServerToolNameSchema, TOOL_TEXT_MAX } from '../index/schemas'
@@ -29,7 +31,7 @@ import { canonicalJson, definitionHash } from './hash'
 import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
-import { confirmedCount, hiddenNow, isWriteMode, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
+import { hiddenNow, isWriteMode, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { hiddenTools, loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { classedBy, classOf, manifestOf, shownOf, startsOf } from './defaults'
@@ -52,8 +54,6 @@ export const TOOL_BOUNDS = {
   /** The tool's own description and title, in characters: what the record and the wire schemas hold (schemas.ts). */
   description: TOOL_TEXT_MAX.description,
   title: TOOL_TEXT_MAX.title,
-  /** A description inside the schema (a parameter's, a `$defs` entry's), in characters. */
-  nestedDescription: 2048,
 } as const
 
 /** The freshness rules. */
@@ -105,85 +105,102 @@ function pointer(root: unknown, ref: string): unknown {
   return node
 }
 
-/** Whether a schema keeps the bounds: size, depth, property count, nested descriptions, local references only. */
-export function schemaWithinBounds(schema: unknown): boolean {
-  if (!isObject(schema)) return false
+/**
+ * The first bound a schema breaks, or null: size, depth, property count, local references only, and a shape the walk
+ * can read. A nested description has no length rule of its own: the schema's bytes bound every one of them together,
+ * and a real server's parameter can carry a long one (a rule language, a query syntax).
+ */
+export function schemaRefusal(schema: unknown): ToolRefusal | null {
+  if (!isObject(schema)) return 'schema_shape'
   let text: string
   try {
     text = canonicalJson(schema)
   } catch {
-    return false
+    return 'schema_shape'
   }
-  if (new TextEncoder().encode(text).length > TOOL_BOUNDS.schemaBytes) return false
+  if (new TextEncoder().encode(text).length > TOOL_BOUNDS.schemaBytes) return 'schema_too_large'
   let properties = 0
   /** Each schema object is walked once: a `$ref` target where it was first reached, a recursive one not again. */
   const seen = new Set<object>()
-  const visit = (node: unknown, level: number): boolean => {
-    if (typeof node === 'boolean') return true
-    if (!isObject(node)) return false
-    if (seen.has(node)) return true
+  const each = (children: readonly unknown[], level: number): ToolRefusal | null => {
+    for (const child of children) {
+      const why = visit(child, level)
+      if (why !== null) return why
+    }
+    return null
+  }
+  const visit = (node: unknown, level: number): ToolRefusal | null => {
+    if (typeof node === 'boolean') return null
+    if (!isObject(node)) return 'schema_shape'
+    if (seen.has(node)) return null
     seen.add(node)
-    if (level > TOOL_BOUNDS.schemaDepth) return false
-    if (node.description !== undefined && (typeof node.description !== 'string' || node.description.length > TOOL_BOUNDS.nestedDescription)) return false
+    if (level > TOOL_BOUNDS.schemaDepth) return 'schema_too_deep'
+    if (node.description !== undefined && typeof node.description !== 'string') return 'schema_shape'
     if (node.$ref !== undefined) {
       // Local only, and resolved within a bounded number of hops (a reference to a reference to ...).
       let target: unknown = node
       for (let hop = 0; isObject(target) && target.$ref !== undefined; hop++) {
-        if (hop >= TOOL_BOUNDS.refHops || typeof target.$ref !== 'string') return false
+        if (hop >= TOOL_BOUNDS.refHops || typeof target.$ref !== 'string') return 'schema_ref'
         target = pointer(schema, target.$ref)
-        if (target === undefined) return false
+        if (target === undefined) return 'schema_ref'
       }
       // The target is held to the bounds wherever it lives (under a key the walk doesn't know, say `x_defs`).
-      if (!visit(target, level + 1)) return false
+      const why = visit(target, level + 1)
+      if (why !== null) return why
     }
     for (const k of SCHEMA_MAPS) {
       const m = node[k]
       if (m === undefined) continue
-      if (!isObject(m)) return false
+      if (!isObject(m)) return 'schema_shape'
       if (k === 'properties') properties += Object.keys(m).length
-      if (properties > TOOL_BOUNDS.schemaProperties) return false
-      for (const child of Object.values(m)) if (!visit(child, level + 1)) return false
+      if (properties > TOOL_BOUNDS.schemaProperties) return 'schema_too_wide'
+      const why = each(Object.values(m), level + 1)
+      if (why !== null) return why
     }
     // `dependencies` (draft 7): a schema, or a list of property names (not a schema), per name.
     if (node.dependencies !== undefined) {
-      if (!isObject(node.dependencies)) return false
-      for (const dep of Object.values(node.dependencies)) {
-        if (Array.isArray(dep)) continue
-        if (!visit(dep, level + 1)) return false
-      }
+      if (!isObject(node.dependencies)) return 'schema_shape'
+      const why = each(Object.values(node.dependencies).filter(dep => !Array.isArray(dep)), level + 1)
+      if (why !== null) return why
     }
     for (const k of SCHEMA_LISTS) {
       const l = node[k]
       if (l === undefined) continue
-      if (!Array.isArray(l)) return false
-      for (const child of l) if (!visit(child, level + 1)) return false
+      if (!Array.isArray(l)) return 'schema_shape'
+      const why = each(l, level + 1)
+      if (why !== null) return why
     }
     for (const k of SCHEMA_ONES) {
       const one = node[k]
       if (one === undefined) continue
       // `items` as a list is the 2019-09 tuple form.
-      if (k === 'items' && Array.isArray(one)) {
-        for (const child of one) if (!visit(child, level + 1)) return false
-      } else if (!visit(one, level + 1)) return false
+      const why = k === 'items' && Array.isArray(one) ? each(one, level + 1) : visit(one, level + 1)
+      if (why !== null) return why
     }
-    return true
+    return null
   }
   return visit(schema, 1)
 }
 
+/** Whether a schema keeps the bounds (`schemaRefusal`). */
+export const schemaWithinBounds = (schema: unknown): boolean => schemaRefusal(schema) === null
+
 /**
- * Whether a listed tool may be stored with its text. The name is checked apart: a name the record can't hold isn't
- * stored at all. A tool's `outputSchema` is never judged: the hub never stores it, never shows it to the model or a
- * reviewer, and never validates an answer against it (sdk.ts), so a large one no longer rejects a real tool. It still
- * counts in the definition's hash (hash.ts), so confirms made before this stay valid.
+ * Why a listed tool can't be stored with its text, or null. The name is checked apart (`nextTools`). A tool's
+ * `outputSchema` is never judged: the hub never stores it, never shows it to the model or a reviewer, and never
+ * validates an answer against it (sdk.ts), so a large one no longer rejects a real tool. It still counts in the
+ * definition's hash (hash.ts), so confirms made before this stay valid.
  */
-export function toolWithinBounds(t: Tool): boolean {
-  if (typeof t.description !== 'string' && t.description !== undefined) return false
-  if ((t.description ?? '').length > TOOL_BOUNDS.description) return false
-  if (t.title !== undefined && (typeof t.title !== 'string' || t.title.length > TOOL_BOUNDS.title)) return false
-  if (!schemaWithinBounds(t.inputSchema) || t.inputSchema.type !== 'object') return false
-  return true
+export function toolRefusal(t: Tool): ToolRefusal | null {
+  if (typeof t.description !== 'string' && t.description !== undefined) return 'schema_shape'
+  if ((t.description ?? '').length > TOOL_BOUNDS.description) return 'text_too_long'
+  if (t.title !== undefined && typeof t.title !== 'string') return 'schema_shape'
+  if (t.title !== undefined && t.title.length > TOOL_BOUNDS.title) return 'text_too_long'
+  return schemaRefusal(t.inputSchema) ?? (t.inputSchema.type !== 'object' ? 'schema_shape' : null)
 }
+
+/** Whether a listed tool may be stored with its text (`toolRefusal`). */
+export const toolWithinBounds = (t: Tool): boolean => toolRefusal(t) === null
 
 // ---------- names ----------
 
@@ -237,13 +254,14 @@ export function hubNamesFor(slug: string, adding: readonly { name: string; nameH
 // ---------- the snapshot ----------
 
 /** One listed tool, hashed and judged before the synchronous commit (hashing is async; the commit isn't). */
-export type ListedTool = { tool: Tool; defHash: string; nameHash: string; rejected: boolean }
+export type ListedTool = { tool: Tool; defHash: string; nameHash: string; rejected: boolean; why?: ToolRefusal }
 
 /** A list read whole (drift.ts reads it from connectionCall's answer). */
 export type ListRead = { tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: 'modern' | 'legacy' }
 
 /**
- * Every listed tool hashed and judged: the SDK's excluded ones are `rejected`, as is any outside the bounds.
+ * Every listed tool hashed and judged: the SDK's excluded ones are `rejected`, as is any outside the bounds, each with
+ * why (`why`).
  * `marked`: a built connector's list: each tool's read or write mark, which rides as its read-only hint, is hashed too,
  * so a mark that changes is a changed tool (`changed`, confirmed again) like a changed description.
  */
@@ -259,17 +277,17 @@ export async function readList(list: ListRead, marked = false): Promise<ListedTo
       } catch {
         // A definition JSON can't hold (it came from JSON, so this is defence only): rejected, with its name's hash.
         defHash = await sha256Hex(`unhashable:${String(def.name)}`)
-        out.push({ tool: t, defHash, nameHash: await sha256Hex(String(def.name)), rejected: true })
+        out.push({ tool: t, defHash, nameHash: await sha256Hex(String(def.name)), rejected: true, why: 'schema_shape' })
         continue
       }
-      let within: boolean
+      let why: ToolRefusal | null
       try {
-        within = toolWithinBounds(t)
+        why = excluded ? 'header_rule' : toolRefusal(t)
       } catch {
         // Anything the walk can't read is outside the bounds, never a failed list.
-        within = false
+        why = 'schema_shape'
       }
-      out.push({ tool: t, defHash, nameHash: await sha256Hex(String(def.name)), rejected: excluded || !within })
+      out.push({ tool: t, defHash, nameHash: await sha256Hex(String(def.name)), ...(why === null ? { rejected: false } : { rejected: true, why }) })
     }
   }
   return out
@@ -300,51 +318,82 @@ export function stateAfter(r: ConnectionRecord): ConnectionState {
   return liveTools(r) > 0 ? 'live' : 'needs_review'
 }
 
-/** Why a list can't be stored, or the tools it stores. Pure and synchronous: it runs inside the commit. */
-export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], manifest: McpManifest | null = null): { ok: true; tools: ConnectionToolRecord[] } | { ok: false; code: HubErrorCode } {
-  // A name the record can't hold isn't stored (and can't be called); the rest must be one each.
-  const storable = listed.filter(l => ServerToolNameSchema.safeParse(l.tool.name).success)
-  if (new Set(storable.map(l => l.tool.name)).size !== storable.length) return { ok: false, code: 'upstream_rejected' }
-  if (storable.length > CONNECTION_CAPS.snapshotTools) return { ok: false, code: 'result_too_large' }
+/** The nearest name the record can hold for a server's name a call can't carry, or null when nothing of it is left. */
+function shownName(name: unknown): string | null {
+  if (typeof name !== 'string') return null
+  const shown = name.replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 128)
+  return /[A-Za-z0-9]/.test(shown) ? shown : null
+}
+
+/** A stored tool's share of the snapshot's JSON, in UTF-8 bytes (its text and the comma after it). */
+const storedBytes = (t: ConnectionToolRecord): number => new TextEncoder().encode(JSON.stringify(t)).byteLength + 1
+
+/**
+ * The tools a list stores, and how many it named past the caps (`notStored`). Pure and synchronous: it runs inside the
+ * commit. One tool's fault never refuses the list:
+ * - a name a call can't carry (outside `ServerToolNameSchema`) is kept `rejected` under the nearest name the record can
+ *   hold, so a reviewer sees it was offered; never under a name another tool has;
+ * - of two tools under one name, the first by list order is kept (a call by that name is the server's to route);
+ * - past the caps (CONNECTION_CAPS: how many tools, and the bytes of their JSON), the tools the record already holds
+ *   stay (a longer list never drops a reviewed tool), then the rest by name, so what is stored doesn't depend on page
+ *   order. A tool too large for the room left is passed over, and a smaller one after it may still fit.
+ */
+export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], manifest: McpManifest | null = null): { ok: true; tools: ConnectionToolRecord[]; notStored: number } | { ok: false; code: HubErrorCode } {
   const held = new Map(r.tools.map(t => [t.name, t] as const))
-  const names = hubNamesFor(r.slug, storable.filter(l => !held.has(l.tool.name)).map(l => ({ name: l.tool.name, nameHash: l.nameHash })), r.tools)
-  const tools: ConnectionToolRecord[] = []
-  for (const l of storable) {
-    const prev = held.get(l.tool.name)
-    const hubName = prev?.hubName ?? names.get(l.tool.name)
-    if (hubName === undefined) return { ok: false, code: 'upstream_rejected' }
+  const entries = new Map<string, ListedTool>()
+  for (const l of listed) {
+    if (ServerToolNameSchema.safeParse(l.tool.name).success && !entries.has(l.tool.name)) entries.set(l.tool.name, l)
+  }
+  for (const l of listed) {
+    if (ServerToolNameSchema.safeParse(l.tool.name).success) continue
+    const name = shownName(l.tool.name)
+    const prev = name === null ? undefined : held.get(name)
+    if (name === null || entries.has(name) || (prev !== undefined && prev.rejectedWhy !== 'name')) continue
+    entries.set(name, { ...l, rejected: true, why: 'name' })
+  }
+  const names = hubNamesFor(r.slug, [...entries].filter(([name]) => !held.has(name)).map(([name, l]) => ({ name, nameHash: l.nameHash })), r.tools)
+  const recordOf = (name: string, l: ListedTool): ConnectionToolRecord | null => {
+    const prev = held.get(name)
+    const hubName = prev?.hubName ?? names.get(name)
+    if (hubName === undefined) return null
     const reviewed = { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null } as const
-    if (l.rejected) {
-      // Outside the bounds: no text from it is kept, and it can't be confirmed or called.
-      tools.push({ name: l.tool.name, hubName, title: null, description: '', inputSchema: {}, readOnlyHint: null, defHash: l.defHash, ...reviewed, hidden: 'rejected' })
-      continue
-    }
+    // Outside the bounds: no text from it is kept, only why, and it can't be confirmed or called.
+    if (l.rejected) return { name, hubName, title: null, description: '', inputSchema: {}, readOnlyHint: null, defHash: l.defHash, ...reviewed, hidden: 'rejected', ...(l.why ? { rejectedWhy: l.why } : {}) }
     // Changed since its confirm: another hash, or a confirm from an older generation (it holds only in its own,
     // so the screens, the copy and the line say so rather than calling the tool live).
     const changed = reviewed.confirmedHash !== null && (reviewed.confirmedHash !== l.defHash || reviewed.confirmedGen !== r.generation)
     const hint = l.tool.annotations?.readOnlyHint
-    tools.push({
-      name: l.tool.name,
+    return {
+      name,
       hubName,
       title: typeof l.tool.title === 'string' ? l.tool.title : null,
       description: l.tool.description ?? '',
       // What the model reads: a reviewed server's fixed arguments left out (the hash above is of the server's own).
-      inputSchema: withoutFixed(manifest, l.tool.name, l.tool.inputSchema as Record<string, unknown>),
+      inputSchema: withoutFixed(manifest, name, l.tool.inputSchema as Record<string, unknown>),
       readOnlyHint: typeof hint === 'boolean' ? hint : null,
       defHash: l.defHash,
       ...reviewed,
       hidden: changed ? 'changed' : null,
-    })
+    }
   }
   // A held tool the list doesn't name: `gone`, as it was (its text and review kept), unless it was never reviewed.
-  const named = new Set(storable.map(l => l.tool.name))
-  for (const t of r.tools) {
-    if (named.has(t.name)) continue
-    if (t.mode === 'new' && t.confirmedHash === null) continue
-    tools.push({ ...t, hidden: 'gone' })
+  const gone = r.tools.filter(t => !entries.has(t.name) && !(t.mode === 'new' && t.confirmedHash === null)).map(({ rejectedWhy: _, ...t }): ConnectionToolRecord => ({ ...t, hidden: 'gone' }))
+  let bytes = 2 + gone.reduce((n, t) => n + storedBytes(t), 0)
+  const stored = new Map<string, ConnectionToolRecord>()
+  const byRoom = [...entries.keys()].sort((a, b) => Number(held.has(b)) - Number(held.has(a)) || (a < b ? -1 : a > b ? 1 : 0))
+  for (const name of byRoom) {
+    const t = recordOf(name, entries.get(name)!)
+    if (t === null) return { ok: false, code: 'upstream_rejected' }
+    if (gone.length + stored.size >= CONNECTION_CAPS.snapshotTools || bytes + storedBytes(t) > CONNECTION_CAPS.snapshotBytes) {
+      // A confirmed tool is policy: it is never dropped for room (held tools go first, so only their own growth gets here).
+      if (held.get(name)?.confirmedHash != null) return { ok: false, code: 'result_too_large' }
+      continue
+    }
+    bytes += storedBytes(t)
+    stored.set(name, t)
   }
-  if (tools.length > CONNECTION_CAPS.snapshotTools) return { ok: false, code: 'result_too_large' }
-  return { ok: true, tools }
+  // In the server's own order, then the ones that left.
+  return { ok: true, tools: [...[...entries.keys()].flatMap(name => stored.get(name) ?? []), ...gone], notStored: entries.size - stored.size }
 }
 
 /**
@@ -361,7 +410,8 @@ export function withList(r: ConnectionRecord, listed: readonly ListedTool[], lis
   const fresh: ConnectionListFreshness = { fetchedAtMs: nowMs, ttlMs: listTtlMs(list), complete: true }
   const stored = withSnapshot(r, next.tools, fresh)
   if (!stored.ok) return listFailed(r, 'result_too_large', nowMs)
-  const withEra: ConnectionRecord = { ...stored.record, binding: { ...stored.record.binding, era: list.era }, lastError: null }
+  const { notStored: _, ...rest } = stored.record
+  const withEra: ConnectionRecord = { ...rest, binding: { ...rest.binding, era: list.era }, lastError: null, ...(next.notStored > 0 ? { notStored: next.notStored } : {}) }
   return { ...withEra, state: stateAfter(withEra) }
 }
 
@@ -516,8 +566,9 @@ export function toolsOf(r: ConnectionRecord, manifest: McpManifest | null): Conn
     tools: r.tools.map((t): ConnectionTool => ({
       name: t.name, hubName: t.hubName, title: t.title, description: t.description, inputSchema: structuredClone(t.inputSchema),
       defHash: t.defHash, mode: t.mode, confirmedHash: t.confirmedHash, hidden: hiddenNow(r, t), readOnlyHint: t.readOnlyHint,
-      class: classOf(manifest, t), start: starts.get(t.name) ?? null,
+      class: classOf(manifest, t), start: starts.get(t.name) ?? null, rejectedWhy: t.hidden === 'rejected' ? t.rejectedWhy ?? null : null,
     })),
+    notStored: r.notStored ?? 0,
   }
 }
 
@@ -567,7 +618,6 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpMani
     const a = asked.get(t.name)
     return a ? { ...t, mode: a.mode, confirmedHash: t.defHash, confirmedGen: r.generation, hidden: null } : t
   })
-  if (confirmedCount(tools) > CONNECTION_CAPS.confirmedTools) return { ok: false, code: 'invalid_args', detail: 'confirmed_cap' }
   const next: ConnectionRecord = { ...r, tools, policyRev: r.policyRev + 1 }
   // An `unavailable` connection stays so until a list recovers it (withList): a confirm doesn't make a stale list usable.
   return { ok: true, record: { ...next, state: r.state === 'unavailable' ? 'unavailable' : stateAfter(next) } }

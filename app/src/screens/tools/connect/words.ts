@@ -3,6 +3,8 @@
 // Plain words, no dashes, no exclamation marks.
 import { REASON_NO_CLIENT, connectReasonText, isConnectReasonCode } from '../../../../shared/connect-reasons'
 import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
+import { CONNECTION_TOOLS_MAX } from '../../../../shared/contract/connections'
+import type { ToolRefusal } from '../../../../shared/contract/connections'
 import { CONNECT_REFUSAL, NOT_FOUND } from '../../../../shared/contract/error-codes'
 import { AgentError } from '../../../agent/types'
 
@@ -75,3 +77,22 @@ export function detailsText(n: Notice, host: string | null, when: string): strin
 
 /** The login server takes no Inhouse app by itself: the screen asks for a registered app's ID and secret instead. */
 export const needsClient = (error: unknown): boolean => error instanceof AgentError && error.reason === REASON_NO_CLIENT
+
+const UNUSABLE = "We can't use this tool"
+const REFUSAL: Record<ToolRefusal, string> = {
+  schema_too_large: `${UNUSABLE}. What it can be given is larger than we can read.`,
+  schema_too_deep: `${UNUSABLE}. What it can be given is nested deeper than we can read.`,
+  schema_too_wide: `${UNUSABLE}. It takes more inputs than we can read.`,
+  schema_ref: `${UNUSABLE}. What it can be given points to a part we can't find or follow.`,
+  schema_shape: `${UNUSABLE}. What it can be given isn't written the way the standard asks.`,
+  text_too_long: `${UNUSABLE}. Its title or description is too long.`,
+  header_rule: `${UNUSABLE}. It asks to set a request header in a way we don't allow.`,
+  name: `${UNUSABLE}. Its name is too long or has characters a tool name can't have.`,
+}
+
+/** Why a tool its server offers is left out, in one line of ours. No reason: it was left out before reasons were kept. */
+export const refusalText = (why: ToolRefusal | null | undefined): string => (why ? REFUSAL[why] : `${UNUSABLE} as it's written.`)
+
+/** The tools a server listed past what one connection holds: they are in no list, so the page says how many. */
+export const notStoredText = (n: number): string =>
+  `${n === 1 ? "1 more tool isn't shown" : `${n} more tools aren't shown`}. One connection holds up to ${CONNECTION_TOOLS_MAX} tools.`

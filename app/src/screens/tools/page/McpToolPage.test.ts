@@ -196,10 +196,16 @@ describe('what the agent can do', () => {
     await show({ state: 'sign_in_again' })
     expect(host.querySelector('[data-ability]')!.textContent).toContain('Waiting for a sign-in')
   })
+  test('tools the server listed past what a connection holds are counted under the list', async () => {
+    fake.tools.mockResolvedValue({ ...snapshot([tool('list_tickets')]), notStored: 47 })
+    await show({ state: 'live' })
+    expect(host.querySelector('[data-not-stored]')?.textContent).toBe("47 more tools aren't shown. One connection holds up to 500 tools.")
+  })
   test('more than six are folded behind "Show all"', async () => {
     fake.tools.mockResolvedValue(snapshot(Array.from({ length: 9 }, (_, i) => tool(`tool_${i}`))))
     await show({ state: 'live' })
     expect(host.querySelectorAll('[data-ability]')).toHaveLength(6)
+    expect(host.querySelector('[data-not-stored]')).toBeNull()
     await press('Show all 9')
     expect(host.querySelectorAll('[data-ability]')).toHaveLength(9)
   })

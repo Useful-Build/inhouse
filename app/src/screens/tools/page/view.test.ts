@@ -127,6 +127,13 @@ describe('the rows of what the agent can do', () => {
   test('a hidden tool is never shown as on, whatever its confirmed mark', () => {
     for (const hidden of ['changed', 'gone', 'rejected'] as const) expect(abilityRows([tool('x', { mode: 'read', hidden })], 'live')[0]!.tag).not.toBe('On')
   })
+  test('a tool the hub left out says why in our words, never its own text; one left out before reasons were kept says only that', () => {
+    const rows = abilityRows([tool('wide', { hidden: 'rejected', rejectedWhy: 'schema_too_wide', description: 'The server said this.' }), tool('old', { hidden: 'rejected' })], 'live')
+    expect(rows.map(r => [r.name, r.tag, r.text])).toEqual([
+      ['old', 'Not used', "We can't use this tool as it's written."],
+      ['wide', 'Not used', "We can't use this tool. It takes more inputs than we can read."],
+    ])
+  })
   test('while the connection can not be read the tools are held, not off: each row says what it waits for', () => {
     const held = (state: State) => abilityRows([tool('x', { mode: 'read' })], state)[0]!.held
     expect(held('sign_in_again')).toBe('Waiting for a sign-in')

@@ -24,7 +24,7 @@
 // Only the listed columns are copied, each checked: no address, setting, key, token or other secret.
 import { z } from 'zod'
 import type { AuditArgs, ConnectOutcome } from '../../shared/contract/audit.ts'
-import { ConnectionIdSchema, ConnectionStateSchema } from '../../shared/contract/connections.ts'
+import { CONNECTION_TOOLS_MAX, ConnectionIdSchema, ConnectionStateSchema } from '../../shared/contract/connections.ts'
 import { MemberIdSchema } from '../../shared/contract/members.ts'
 import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
@@ -89,7 +89,7 @@ export const HubConnectionSchema = z.object({
   paused: z.boolean(),
   state: ConnectionStateSchema,
   list: z.object({ fetchedAtMs: z.number().int().min(0), ttlMs: z.number().int().min(0).max(3_600_000), complete: z.boolean() }).nullable(),
-  tools: z.array(HubToolSchema).max(200),
+  tools: z.array(HubToolSchema).max(CONNECTION_TOOLS_MAX),
   /** A personal connection's owner; null for everyone's. Only the hub enforces it; the product only hides it from others. */
   owner: MemberIdSchema.nullable(),
 }).refine(c => c.accountId === `mcp:${c.slug}`, 'the account id names the slug')

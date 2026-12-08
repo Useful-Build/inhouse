@@ -15,7 +15,7 @@ import { createMcpFixtures } from '../../test/upstreams/mcp/index'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import * as G from './gateway'
 import { objectOps } from './hooks'
-import { CONNECTION_CAPS, type ToolClass } from '../index/contract'
+import type { ToolClass } from '../index/contract'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { classOf, manifestOf } from './defaults'
 import { readToolsOf } from './read'
@@ -96,15 +96,16 @@ describe('defaults on connect', () => {
   })
 
   test.prop([fc.integer({ min: 101, max: 140 }), fc.integer({ min: 0, max: 30 }), fc.integer()], { numRuns: 40 })(
-    'past 100 reads, the first 100 by name are On and the rest Blocked, whatever the list order; the rest take what room is left',
+    'past 100 tools every one still starts by its class, whatever the list order: each read On, each other tool Needs approval, none Blocked',
     async (reads, sends, seed) => {
       const names = [...Array.from({ length: reads }, (_, i) => `r${String(i).padStart(3, '0')}`), ...Array.from({ length: sends }, (_, i) => `s${i}`)]
       const shuffled = fc.sample(fc.shuffledSubarray(names, { minLength: names.length, maxLength: names.length }), { numRuns: 1, seed })[0]!
       const m = manifest(Object.fromEntries(names.map(n => [n, n.startsWith('r') ? 'read' : 'send'])))
       const out = applied(await stored(fresh(), shuffled.map(n => tool(n))), m)
       const on = out.record.tools.filter(t => t.mode === 'read').map(t => t.name).sort()
-      expect(on).toEqual(names.filter(n => n.startsWith('r')).sort().slice(0, CONNECTION_CAPS.confirmedTools))
-      expect(out.applied).toEqual({ read: 100, ask: 0, off: reads + sends - 100 })
+      expect(on).toEqual(names.filter(n => n.startsWith('r')).sort())
+      expect(out.record.tools.filter(t => t.mode === 'ask').map(t => t.name).sort()).toEqual(names.filter(n => n.startsWith('s')).sort())
+      expect(out.applied).toEqual({ read: reads, ask: sends, off: 0 })
     },
   )
 

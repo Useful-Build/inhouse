@@ -15,6 +15,7 @@ import { useUi } from '../../../state/store'
 import { Button, DetailList, EmptyState, Icon, Page, PageHeader, SectionHeader, Segmented } from '../../../ui'
 import { Confirm, TAP } from '../../../ui/fields'
 import { hostOf, shortAddress, signInHost } from '../connect/flow'
+import { notStoredText } from '../connect/words'
 import { LONG_LABEL } from '../long-label'
 import { AbilityList } from './AbilityList'
 import type { AbilityItem } from './AbilityList'
@@ -26,7 +27,7 @@ import type { AbilityRow, SwitchMode } from './view'
 const CARD = 'rounded-2xl border border-border bg-card'
 const DESC = 'text-sm text-pretty text-muted-foreground'
 const LABEL = 'mt-7 mb-2.5'
-/** The rows shown before "Show all": a tool can list up to 200, and the page stays calm. */
+/** The rows shown before "Show all": a tool can list hundreds, and the page stays calm. */
 const FIRST_ROWS = 6
 
 type Connection = NonNullable<ToolDetail['connection']>
@@ -202,6 +203,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
           {snap !== null && rows.length === 0 && <p className={cn(DESC, 'mt-1')}>{name} offers no tools we can list.</p>}
           {rows.length > 0 && <AbilityList items={shown.map(abilityItem)} />}
           {rows.length > FIRST_ROWS && <Button className="mt-2" variant="ghost" size="lg" aria-expanded={all} onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</Button>}
+          {snap !== null && (snap.notStored ?? 0) > 0 && <p data-not-stored className={cn(DESC, 'mt-2')}>{notStoredText(snap.notStored ?? 0)}</p>}
         </>
       )}
 

@@ -145,16 +145,17 @@ describe('the key\'s place', () => {
 })
 
 describe('the defaults on connect, as the hub gave them', () => {
-  test('only before any tool was confirmed; the lists follow `start`, every capped tool is counted, and only confirmable tools are sent', () => {
+  test('only before any tool was confirmed; the lists follow `start`, a tool the hub left out is named apart with its reason, and only confirmable tools are sent', () => {
     const tools = [
       tool('b_read', { class: 'read', start: 'read' }), tool('a_read', { class: 'read', start: 'read' }), tool('capped', { class: 'read', start: 'off' }),
       tool('send', { class: 'send', start: 'ask' }), tool('drop', { class: 'destructive', start: 'off' }), tool('gone_one', { hidden: 'gone', start: null }),
+      tool('wide', { hidden: 'rejected', start: null, rejectedWhy: 'schema_too_wide' }), tool('bad_name', { hidden: 'rejected', start: null, rejectedWhy: 'name' }),
     ]
     expect(firstConnect(tools)).toBe(true)
     expect(firstConnect([...tools, tool('done', { mode: 'off', confirmedHash: hash(4) })])).toBe(false)
     const g = startGroups(tools)
     expect([g.on, g.ask, g.off].map(l => l.map(t => t.name))).toEqual([['a_read', 'b_read'], ['send'], ['capped', 'drop']])
-    expect([g.left, g.capped]).toEqual([1, 2])
+    expect(g.rejected.map(t => [t.name, t.rejectedWhy])).toEqual([['bad_name', 'name'], ['wide', 'schema_too_wide']])
     expect(defaultTools(tools).map(t => t.name)).toEqual(['b_read', 'a_read', 'capped', 'send', 'drop'])
   })
   test('the counts in words: only what is there, and nothing at all says so', () => {
@@ -185,12 +186,12 @@ describe('the review', () => {
     ])
     expect(marks).toEqual({ a: false, b: false, c: false, d: true, e: false, f: false })
   })
-  test('the lists keep the starting grouping; left-out tools are counted, never listed; the tally follows the boxes', () => {
+  test('the lists keep the starting grouping; a rejected tool is named apart and a gone one is in no list; the tally follows the boxes', () => {
     const start = startMarks(tools)
     const g = groupTools(tools, start)
     expect(g.reads.map(t => t.name)).toEqual(['get_ticket'])
     expect(g.writes.map(t => t.name)).toEqual(['close_ticket', 'list_tickets', 'moved', 'send_reply'])
-    expect(g.left).toBe(2)
+    expect(g.rejected.map(t => t.name)).toEqual(['bad_one'])
     // Control: a box checked later changes the tally and not the lists (the caller passes the starting marks to the lists).
     const later = { ...start, send_reply: true, list_tickets: true, get_ticket: false }
     expect(groupTools(tools, start).reads.map(t => t.name)).toEqual(['get_ticket'])

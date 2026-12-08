@@ -460,12 +460,13 @@ export function ConnectTool() {
         <Step id="review" n={3} state={stateOf('review')} title="Review the tools" summary={done !== null ? countsLine(done) : undefined}>
           {snap !== null && snap.tools.length > 0
             ? firstConnect(snap.tools)
-              ? <DefaultsReview name={shownName ?? name} tools={snap.tools} manifest={snap.manifest} takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
-              : <ReviewStep name={shownName ?? name} tools={snap.tools} manifest={snap.manifest} start={start} marks={marks} onMark={(n, on) => setMarks(m => ({ ...m, [n]: on }))}
+              ? <DefaultsReview name={shownName ?? name} tools={snap.tools} notStored={snap.notStored ?? 0} manifest={snap.manifest} takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
+              : <ReviewStep name={shownName ?? name} tools={snap.tools} notStored={snap.notStored ?? 0} manifest={snap.manifest} start={start} marks={marks} onMark={(n, on) => setMarks(m => ({ ...m, [n]: on }))}
                   takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
             : busy === 'tools' || (snap === null && notice === null) ? <p role="status" className="mt-1 text-sm text-muted-foreground">Reading its tools.</p>
             : snap !== null ? <p className="mt-1 text-sm text-pretty text-muted-foreground">{shownName ?? 'The tool'} offers no tools we can list.</p> : null}
-          {notice?.at === 'review' && snap === null && conn !== null && <Button className="mt-3" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn, 'review') }}>Read the tools again</Button>}
+          {/* Never a dead end: a list that couldn't be read, or came back empty, can be asked for again (route 168 reads the server's list afresh once its stored one is stale). */}
+          {conn !== null && busy !== 'tools' && ((notice?.at === 'review' && snap === null) || (snap !== null && snap.tools.length === 0)) && <Button className="mt-3" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn, 'review') }}>Read the tools again</Button>}
           {here('review')}
         </Step>
 

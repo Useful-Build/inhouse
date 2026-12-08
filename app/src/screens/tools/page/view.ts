@@ -3,6 +3,7 @@
 // asks of the person. Every line is ours, from the hub's state word; nothing the tool says.
 import type { ConnectionTool } from '../../../agent/types'
 import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
+import { refusalText } from '../connect/words'
 
 /**
  * Where a personal connection's files go: the Library is the team's, so a file the agent saves from someone's own tool is
@@ -147,7 +148,7 @@ export function abilityRows(tools: readonly ConnectionTool[], state: State): Abi
     const base = { name: t.name, title, text, held, mode: null, destructive: t.class === 'destructive' }
     if (t.hidden === 'changed') return { ...base, icon: 'block', tag: 'Hidden', order: 3, text: 'Hidden since it changed. An admin checks it first.', held: null }
     if (t.hidden === 'gone') return { ...base, icon: 'block', tag: 'Not used', order: 4, text: "The tool isn't offered any more.", held: null }
-    if (t.hidden === 'rejected') return { ...base, icon: 'block', tag: 'Not used', order: 4, text: "We can't use this tool as it's written.", held: null }
+    if (t.hidden === 'rejected') return { ...base, icon: 'block', tag: 'Not used', order: 4, text: refusalText(t.rejectedWhy), held: null }
     if (t.mode === 'read') return { ...base, icon: 'visibility', tag: 'On', order: 0 }
     if (t.mode === 'new') return { ...base, icon: 'hourglass_empty', tag: 'Waiting for review', order: 2 }
     // A write tool, or one turned off: its switch moves only while the connection can be read (a held row has none).

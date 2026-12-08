@@ -7,12 +7,10 @@
 //   whose review classed no tool yet (a catalog entry: `classedBy`), the server's own word: `readOnlyHint === true` is
 //   a `read`, anything else a `write`.
 // - The start: a `read` is Always allow (`read`), every other class Needs approval (`ask`), so no tool a server offers
-//   starts Blocked. Reads go first, then the rest, each in name order, while the confirmed cap
-//   (CONNECTION_CAPS.confirmedTools) has room; only what is past it starts Blocked (`off`).
+//   starts Blocked (`off`): every tool the snapshot holds may be in use.
 // - Defaults apply on connect only (`withDefaults` refuses once any tool was confirmed). A tool that appears or changes
 //   later is `new` or `changed` and waits for an Admin (snapshot.ts), whatever its class.
 import type { ToolClass, ToolStart } from '../index/contract'
-import { CONNECTION_CAPS } from '../index/contract'
 import { hiddenTools, loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import type { ObjectOpContext } from './hooks'
@@ -59,18 +57,6 @@ export function classOf(manifest: McpManifest | null, t: Pick<ConnectionToolReco
 
 const START: Readonly<Record<ToolClass, ToolStart>> = { read: 'read', send: 'ask', write: 'ask', destructive: 'ask' }
 
-/** Each confirmable tool's start (`hidden` null), by the server's name. Deterministic: name order, never list order. */
-export function startsOf(tools: readonly ConnectionToolRecord[], manifest: McpManifest | null): Map<string, ToolStart> {
-  const open = tools.filter(t => t.hidden === null).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-  const out = new Map<string, ToolStart>()
-  let room = CONNECTION_CAPS.confirmedTools
-  for (const want of ['read', 'ask'] as const) {
-    for (const t of open) {
-      if (START[classOf(manifest, t)] !== want) continue
-      out.set(t.name, room > 0 ? want : 'off')
-      room--
-    }
-  }
-  for (const t of open) if (!out.has(t.name)) out.set(t.name, 'off')
-  return out
-}
+/** Each confirmable tool's start (`hidden` null), by the server's name. */
+export const startsOf = (tools: readonly ConnectionToolRecord[], manifest: McpManifest | null): Map<string, ToolStart> =>
+  new Map(tools.filter(t => t.hidden === null).map(t => [t.name, START[classOf(manifest, t)]] as const))
