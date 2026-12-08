@@ -3,7 +3,7 @@ import { library, notifications } from './data'
 import { routineIdOf, sampleAt, sampleRuns } from './data'
 import type { ResourceKey, AgentErrorCode, AgentNotification, AgentState, LibraryFile, RoutineRun, Scenario, SetAsideReason, WaitingMemory } from './types'
 import { AgentError } from './types'
-import type { BatchCovers, ConnectionDetail, ConnectionsClient, ConnectionToolsAnswer } from './types'
+import type { BatchCovers, ConnectionDetail, ConnectionsClient } from './types'
 import { instantOf } from '../lib/format'
 import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys'
@@ -51,9 +51,9 @@ export class MockAgentRecords extends MockAgentCore {
   connectTool(key: string): Promise<{ authorizeUrl: string }> { return Promise.resolve({ authorizeUrl: `/tools/${encodeURIComponent(key)}?connected=1` }) }
   disconnectTool(_key: string): Promise<{ revoked: boolean }> { return this.rejected('unavailable', "Disconnecting isn't connected in this demo.", true) }
   /**
-   * The demo shows what a brand's people see, so the calls that set a tool up (detect, prepare, the tools' confirm)
-   * are refused, with no notice (the screen says it). An Admin or the team reads a connection and its tools on sample data
-   * (mock-connections.ts), as the product's routes 162 and 168 answer; a Member is refused, as they are. The Admin's own step is a refusing stub
+   * The demo shows what a brand's people see, so the calls that set a tool up (detect, prepare, the tools' confirm, trust)
+   * are refused, with no notice (the screen says it). An Admin reads a connection and its tools on sample data
+   * (mock-connections.ts), as the product's routes 162 and 168 answer; a Member reads only the tools, as route 168 lets them. The Admin's own step is a refusing stub
    * in the demo's style: no sign-in starts and no key is sent or kept.
    */
   readonly connections: ConnectionsClient = (() => {
@@ -61,12 +61,11 @@ export class MockAgentRecords extends MockAgentCore {
     const refuseStep = (words: string) => (): Promise<never> => this.rejected('unavailable', words, false)
     const load = this.demoConnections.bind(this)
     return {
-      detect: refuse, prepare: refuse, confirmTools: refuse,
-      setTrusted: refuse,
+      detect: refuse, prepare: refuse, confirmTools: refuse, setTrusted: refuse,
       startSignIn: refuseStep("Signing in isn't available in this demo."),
       giveCredential: refuseStep("Saving a key isn't available in this demo."),
       read: id => this.refuseMember<ConnectionDetail>() ?? load().then(c => c.read(id)),
-      tools: id => this.refuseMember<ConnectionToolsAnswer>() ?? load().then(c => c.tools(id)),
+      tools: id => load().then(c => c.tools(id)),
     }
   })()
   /** The demo's tools connected by address (mock-connections.ts): loaded with the first read of one, outside Today's first load. */

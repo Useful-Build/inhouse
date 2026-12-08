@@ -114,6 +114,10 @@ round were checked against `main` and dropped.
   denied), and `.mcp.json/<sub>` falls to the broad Edit allow before the kernel refuses it (#873).
 - `runner/image/lib/chart.umd.min.js` still ends with a `sourceMappingURL` line; strip it when inlining. Optionally
   vendor the python-pptx wheel. Spreadsheet formula injection is advisory only (no save-time scan) (#907).
+- Chat file notes after a reload: the `file.refused` note (a file the agent made that wasn't saved) and the
+  `files.restored` "left out" note are live only (`src/screens/chat/view.ts`, the BrandAgent emits them and stores
+  neither), so a page reload drops them; the saved files' chips stay (route 24's `files`). Storing them needs a stored
+  row per note (an end-row style event in `chat_messages`) (live test on the house deployment, chat files reload fix).
 - Built-in skill pages: retire `SkillPageV1Schema` and the `X-Inhouse-Skill-Page` header after one release cycle
   (#918). The Share dialog shows the live date and label, not the captured ones; `Skills.tsx` uses a dummy
   `{ id: '', rev: 0 }` in the demo.
@@ -173,6 +177,8 @@ round were checked against `main` and dropped.
 - `.github/workflows/targeted.yml`: the comment says the phone projects "exist only with PHONE set"; they now match no
   test unless `PHONE=1` (#927).
 - `e2e/live-scroll.spec.ts` "row above grows" hit twice in a day before #975; watch for a repeat.
+- `app/src/state/started-chat.test.ts` "one question from Today makes one chat" failed once in a full local `test:unit` run
+  ("the answer ended: expected [ 'chat-new-...' ] to deeply equal []") and passed alone; likely timing under load.
 
 ## Ops repo
 

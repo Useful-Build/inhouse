@@ -2,7 +2,7 @@
 // The egress guard refuses that for a tool that isn't trusted, and its refusal points here. An Admin flips it through
 // route 164 at the revision the page read (asked first when turning it on, since data then leaves for this tool); a Member
 // reads where it stands.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { agent } from '../../../agent'
 import { AgentError } from '../../../agent/types'
@@ -24,20 +24,29 @@ export function TrustData({ connectionId, name, trusted, rev, onSaved, className
   const [saving, setSaving] = useState(false)
   const words = trustWords(name, trusted)
   const mayChange = rev !== null
+  // Mounted per connection (`key`): an answer that lands after the page left this one says and does nothing.
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
   async function save(next: boolean, ifRev: number): Promise<void> {
     setAsking(false)
     setSaving(true)
     try {
       await agent.connections.setTrusted(connectionId, { trusted: next, ifRev })
-      showToast(next ? `${name} is trusted with your other tools' data.` : `${name} won't get your other tools' data now.`)
+      // The Tools list holds each tool's trust too: read it again so a return there shows the new word.
+      void agent.retry('tools')
+      if (alive.current) showToast(next ? `${name} is trusted with your other tools' data.` : `${name} won't get your other tools' data now.`)
     } catch (e) {
-      showToast(e instanceof AgentError && e.code === 'conflict'
-        ? 'Someone changed this tool meanwhile. The page shows how it is now.'
-        : `That change to ${name} didn't save. Try again.`, { icon: 'info', ms: 8000 })
+      if (alive.current) {
+        showToast(e instanceof AgentError && e.code === 'conflict'
+          ? 'Someone changed this tool meanwhile. The page shows how it is now.'
+          : `That change to ${name} didn't save. Try again.`, { icon: 'info', ms: 8000 })
+      }
     } finally {
-      setSaving(false)
-      onSaved()
+      if (alive.current) {
+        setSaving(false)
+        onSaved()
+      }
     }
   }
   const flip = () => {
@@ -61,7 +70,7 @@ export function TrustData({ connectionId, name, trusted, rev, onSaved, className
       {asking && rev !== null && (
         <Confirm label={`Trust ${name}`} title={`Trust ${name}?`} action="Trust it" onCancel={() => setAsking(false)} onConfirm={() => { void save(true, rev) }}>
           Your Inhouse agent may then send what it reads in your other tools, such as customers' emails and order numbers,
-          to {name}. Turn this on only if your team trusts {name} with that data.
+          to {name}, and its scripts can read from {name}. Turn this on only if your team trusts {name} with that data.
         </Confirm>
       )}
     </>

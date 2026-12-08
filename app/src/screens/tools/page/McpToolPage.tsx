@@ -1,9 +1,9 @@
 // The page of a tool connected by address. Status sits by the name and the page
 // says one thing at a time: one notice when a working tool lost its login, key or tools, and nothing at all when all is well.
-// A Member reads the status. An Admin gets the controls the other tools have, a switch on each write tool (Off, Ask each
-// time or On, decision 0033, saved through route 169 at the generation and revision the page read) and a way into the
-// connect ladder, where every credential step is done, and the trust switch (route 164) the egress guard's refusals point
-// to. Words are ours, from the hub's state word.
+// A tool that has worked has two tabs: Overview (the connection, with an Admin's Pause and Disconnect, and the trust
+// switch, route 164, that the egress guard's refusals point to) and Permissions (each tool's level, Permissions.tsx: an
+// Admin sets them, a Member reads them). An Admin also gets a way into the connect ladder, where every credential step is
+// done. Words are ours, from the hub's state word.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
@@ -13,23 +13,21 @@ import type { ConnectionDetail, ConnectionToolsAnswer, ToolDetail } from '../../
 import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { display } from '../../../state/display'
 import { useUi } from '../../../state/store'
-import { Button, DetailList, EmptyState, Icon, Page, PageHeader, SectionHeader, Segmented } from '../../../ui'
+import { Button, DetailList, EmptyState, Icon, Page, PageHeader, PageTabs, SectionHeader, TabPanel } from '../../../ui'
 import { Confirm, TAP } from '../../../ui/fields'
 import { hostOf, shortAddress, signInHost } from '../connect/flow'
 import { LONG_LABEL } from '../long-label'
-import { AbilityList } from './AbilityList'
-import type { AbilityItem } from './AbilityList'
 import { MembersApprove } from './MembersApprove'
-import { ToolMark } from './ToolMark'
+import { Permissions } from './Permissions'
 import { TrustData } from './TrustData'
-import { LIBRARY_NOTE, SWITCH_OPTIONS, abilityRows, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, switchToast, whoIs } from './view'
-import type { AbilityRow, SwitchMode } from './view'
+import { ToolMark } from './ToolMark'
+import { LIBRARY_NOTE, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, whoIs } from './view'
 
 const CARD = 'rounded-2xl border border-border bg-card'
 const DESC = 'text-sm text-pretty text-muted-foreground'
 const LABEL = 'mt-7 mb-2.5'
-/** The rows shown before "Show all": a tool can list up to 200, and the page stays calm. */
-const FIRST_ROWS = 6
+type Tab = 'overview' | 'permissions'
+const TABS: readonly (readonly [Tab, string])[] = [['overview', 'Overview'], ['permissions', 'Permissions']]
 
 type Connection = NonNullable<ToolDetail['connection']>
 
@@ -56,26 +54,24 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const conn = readConn !== null && readConn.id === connection.id ? readConn : null
   const snap = readSnap !== null && readSnap.id === connection.id ? readSnap.snap : null
   const [toolsFailed, setToolsFailed] = useState(false)
-  const [all, setAll] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  // A tool about to be switched On (it then runs without a card, so the Admin says so once), and the tool being saved.
-  const [turningOn, setTurningOn] = useState<AbilityRow | null>(null)
-  const [saving, setSaving] = useState<string | null>(null)
-  // Bumped to read the connection again after a trust save, so the row and the next revision are the hub's.
+  const [tab, setTab] = useState<Tab>('overview')
+  // Bumped to read the connection again after a save that moves its revision (a level or a trust change), so the next
+  // save goes at the hub's revision, never a stale one.
   const [reread, setReread] = useState(0)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
-  // The connection's addresses (to name the login page's host and where a key goes) and what the agent can do. An Admin
-  // reads them (routes 162 and 168); a Member's page has the status alone. Read again whenever the hub's word changes.
+  // The connection's addresses (to name the login page's host and where a key goes): an Admin's read (route 162). What
+  // the agent can do with each tool, once it has worked: everyone's read (route 168), for the Permissions tab. Read again
+  // whenever the hub's word changes.
   const reads = who !== 'member'
   const listed = isConnected(connection.state)
   // Signed in (or the key saved) from the review on: the state, not the tool list, says so, as the setup card does.
   const holdsCredential = listed || isReview(connection.state)
   useEffect(() => {
-    if (!reads) return
     let current = true
-    agent.connections.read(connection.id).then(c => { if (current && alive.current) setConn(c.id === connection.id ? c : null) }, () => { if (current && alive.current) setConn(null) })
+    if (reads) agent.connections.read(connection.id).then(c => { if (current && alive.current) setConn(c.id === connection.id ? c : null) }, () => { if (current && alive.current) setConn(null) })
     if (listed) {
       agent.connections.tools(connection.id).then(t => { if (current && alive.current) { setSnap({ id: connection.id, snap: t }); setToolsFailed(false) } }, () => { if (current && alive.current) { setSnap(null); setToolsFailed(true) } })
     }
@@ -105,50 +101,11 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     } catch { /* told by the agent's notice */ }
   }
 
-  /**
-   * Saves one tool's switch at the definition, generation and revision the page read; the rest stay as they are. Read
-   * again either way, so the row shows the hub's word: a stale read (someone changed it meanwhile) shows what holds now.
-   */
-  async function setMode(r: AbilityRow, mode: SwitchMode): Promise<void> {
-    setTurningOn(null)
-    const tool = snap?.tools.find(t => t.name === r.name)
-    if (snap === null || tool === undefined) return
-    setSaving(r.name)
-    let saved = true
-    try {
-      await agent.connections.confirmTools(connection.id, { generation: snap.generation, ifRev: snap.rev, tools: [{ name: tool.name, defHash: tool.defHash, mode }] })
-    } catch { saved = false }
-    try {
-      const t = await agent.connections.tools(connection.id)
-      if (alive.current) setSnap({ id: connection.id, snap: t })
-    } catch { /* the row keeps what was read; the next open reads it again */ }
-    if (!alive.current) return
-    setSaving(null)
-    if (saved) showToast(switchToast(r.title, mode))
-    else showToast(`That change to ${r.title} didn't save. The page shows how it's set now.`, { icon: 'info', ms: 8000 })
-  }
-  const pick = (r: AbilityRow, mode: SwitchMode) => { if (mode === 'write') setTurningOn(r); else void setMode(r, mode) }
-
-  const rows = listed && snap !== null ? abilityRows(snap.tools, connection.state) : []
-  const shown = all ? rows : rows.slice(0, FIRST_ROWS)
   const goConnect = () => go('connect', { connectKey: slug })
+  // The tab's own read after a change: kept for the connection it was read for. A level saved moved the connection's
+  // revision too, so the connection is read again (the trust switch then saves at the new one).
+  const onRead = (id: string, t: ConnectionToolsAnswer) => { if (alive.current) { setSnap({ id, snap: t }); setReread(n => n + 1) } }
 
-  /** A row of the tool's list as the shared list draws it: while the hub's word says the tool is lost, its line says so and no badge shows;
-   *  an Admin's row with a switch has the switch in place of the badge. */
-  const abilityItem = (r: AbilityRow): AbilityItem => {
-    const switched = who === 'admin' && r.mode !== null
-    return {
-      key: r.name, icon: r.icon, title: r.title, text: r.held ?? r.text,
-      tone: r.tag === 'On' && r.held === null ? 'on' : 'muted',
-      badge: r.held === null && !switched ? { label: r.tag, check: r.tag === 'On' } : null,
-      mode: r.mode ?? undefined,
-      note: r.destructive ? <p data-destructive className="mt-0.5 text-sm text-warning-text">This tool can delete things.</p> : undefined,
-      trailing: switched && r.mode !== null
-        ? <Segmented<SwitchMode> value={r.mode} options={SWITCH_OPTIONS} label={`When your Inhouse agent uses ${r.title}`} onChange={m => pick(r, m)}
-          className={cn('flex-none', saving === r.name && 'pointer-events-none opacity-60')} />
-        : undefined,
-    }
-  }
   const tag = <Badge variant={attention ? 'warning' : 'status'} size="md" data-tool-status>{status}</Badge>
   const checkedAt = snap?.list ?? conn?.list ?? null
   const info: [string, ReactNode][] = []
@@ -157,10 +114,25 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     if (connection.path === 'key') info.push(['API key', lost === 'key' ? `Refused by ${name}. It can't be viewed.` : holdsCredential ? "Saved. It can't be viewed." : 'Not added yet'])
     if (connection.path === 'none') info.push(['Sign-in', 'None needed'])
     if (conn.destinations !== null) info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <span key="a" className="font-mono">{connection.path === 'key' ? hostOf(conn.destinations.mcp) : shortAddress(conn.destinations.mcp)}</span>])
-    info.push(['Who uses it', connection.personal === true ? `Only you. ${LIBRARY_NOTE}` : 'Everyone'])
-    if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
   }
+  // These two need no read of the connection, so a Member's Overview has them too.
+  info.push(['Who uses it', connection.personal === true ? `Only you. ${LIBRARY_NOTE}` : 'Everyone'])
+  if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
   const controls = who === 'admin' && (listed || isReview(connection.state))
+  const overview = (info.length > 0 || controls) && (
+    <>
+      <SectionHeader title="Connection" className={LABEL} />
+      <div className={cn(CARD, 'px-5 py-2.5')}>
+        {info.length > 0 && <DetailList variant="relaxed" items={info} className="text-base" />}
+        {controls && (
+          <div className="flex flex-wrap gap-2 py-3">
+            {listed && <Button variant="secondary" size="lg" className={tap} onClick={onPause}>{paused ? 'Resume access' : 'Pause access'}</Button>}
+            {connection.path !== 'none' && <Button variant="outline" size="lg" className={tap} onClick={() => setConfirming(true)}>Disconnect</Button>}
+          </div>
+        )}
+      </div>
+    </>
+  )
 
   return (
     <Page className="pt-4.5" data-mcp-tool={toolKey}>
@@ -200,43 +172,22 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
 
       {paused && listed && <EmptyState className="mt-6">Access is paused. Resume it and you can ask about {name} again.</EmptyState>}
 
-      {reads && listed && (
-        <>
-          <SectionHeader title={`What your Inhouse agent can do with ${name}`} className={LABEL} />
-          {snap === null && !toolsFailed && <p role="status" className={cn(DESC, 'mt-1')}>Reading its tools.</p>}
-          {toolsFailed && <p role="status" className={cn(DESC, 'mt-1')}>{"We couldn't read its tools just now. Reload to try again."}</p>}
-          {snap !== null && rows.length === 0 && <p className={cn(DESC, 'mt-1')}>{name} offers no tools we can list.</p>}
-          {rows.length > 0 && <AbilityList items={shown.map(abilityItem)} />}
-          {rows.length > FIRST_ROWS && <Button className="mt-2" variant="ghost" size="lg" aria-expanded={all} onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</Button>}
-        </>
-      )}
-
-      {/* Who approves this tool's changes; the switch for whoever may change brand settings, words for a Member. */}
-      {listed && <MembersApprove connectionId={connection.id} name={name} mayChange={me?.can.editBrandSettings === true} className={LABEL} />}
-
-      {listed && <TrustData connectionId={connection.id} name={name} trusted={conn?.trusted ?? connection.trusted}
-        rev={who === 'admin' && conn !== null ? conn.rev : null} onSaved={() => { if (alive.current) setReread(n => n + 1) }} className={LABEL} />}
-
-      {(info.length > 0 || controls) && (
-        <>
-          <SectionHeader title="Connection" className={LABEL} />
-          <div className={cn(CARD, 'px-5 py-2.5')}>
-            {info.length > 0 && <DetailList variant="relaxed" items={info} className="text-base" />}
-            {controls && (
-              <div className="flex flex-wrap gap-2 py-3">
-                {listed && <Button variant="secondary" size="lg" className={tap} onClick={onPause}>{paused ? 'Resume access' : 'Pause access'}</Button>}
-                {connection.path !== 'none' && <Button variant="outline" size="lg" className={tap} onClick={() => setConfirming(true)}>Disconnect</Button>}
-              </div>
-            )}
-          </div>
-        </>
-      )}
-      {turningOn !== null && (
-        <Confirm label={`Turn on ${turningOn.title}`} title={`Turn on ${turningOn.title}?`} action="Turn on" onCancel={() => setTurningOn(null)} onConfirm={() => { void setMode(turningOn, 'write') }}>
-          Your Inhouse agent uses it in {name} without asking first. Each use waits 10 seconds so it can be undone, and
-          after 10 uses in one reply, or 100 in a day, it asks again.
-        </Confirm>
-      )}
+      {listed ? (
+        <PageTabs value={tab} onChange={setTab} tabs={TABS} label={name} className="mt-7">
+          <TabPanel value="overview">
+            {overview}
+            <TrustData key={connection.id} connectionId={connection.id} name={name} trusted={conn?.trusted ?? connection.trusted}
+              rev={who === 'admin' && conn !== null ? conn.rev : null} onSaved={() => { if (alive.current) setReread(n => n + 1) }} className={LABEL} />
+          </TabPanel>
+          <TabPanel value="permissions">
+            {snap === null && !toolsFailed && <p role="status" className={cn(DESC, 'mt-5')}>Reading its tools.</p>}
+            {toolsFailed && <p role="status" className={cn(DESC, 'mt-5')}>{"We couldn't read its tools just now. Reload to try again."}</p>}
+            {snap !== null && <Permissions connectionId={connection.id} name={name} state={connection.state} snap={snap} admin={who === 'admin'} onRead={onRead} />}
+            {/* Who approves this tool's changes; the switch for whoever may change brand settings, words for a Member. */}
+            <MembersApprove connectionId={connection.id} name={name} mayChange={me?.can.editBrandSettings === true} className={LABEL} />
+          </TabPanel>
+        </PageTabs>
+      ) : overview}
       {confirming && (
         <Confirm label={`Disconnect ${name}`} title={`Disconnect ${name}?`} action="Disconnect" onCancel={() => setConfirming(false)} onConfirm={() => { void disconnect() }}>
           Your Inhouse agent stops reading {name} and its access is removed. You can connect it again any time.

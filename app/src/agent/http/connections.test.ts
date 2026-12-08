@@ -66,10 +66,12 @@ describe('each route', () => {
     expect(await confirmConnectionTools(d.transport, 'mcp:ledgerline', defaults)).toEqual({ rev: 4 })
     expect(d.calls[0]).toEqual({ method: 'PUT', path: '/api/tools/connections/mcp%3Aledgerline/tools', body: defaults })
   })
-  test('164 puts the trust at the revision read, and a stale one keeps its conflict', async () => {
+  test('164 puts the trust at the revision read and reads the answer through the shared schema', async () => {
     const s = server(200, { trusted: true, rev: 5 })
     expect(await setConnectionTrusted(s.transport, 'mcp:ledgerline', { trusted: true, ifRev: 4 })).toEqual({ trusted: true, rev: 5 })
     expect(s.calls).toEqual([{ method: 'PUT', path: '/api/tools/connections/mcp%3Aledgerline/trusted', body: { trusted: true, ifRev: 4 } }])
+    await expect(setConnectionTrusted(server(200, { trusted: true }).transport, 'mcp:ledgerline', { trusted: true, ifRev: 4 })).rejects.toMatchObject({ code: 'unknown' })
+    // A stale revision keeps its conflict, for the page to say so.
     await expect(setConnectionTrusted(server(409, { error: { code: 'conflict', message: 'stale', current: null } }).transport, 'mcp:ledgerline', { trusted: false, ifRev: 4 }))
       .rejects.toMatchObject({ code: 'conflict' })
   })
@@ -88,7 +90,7 @@ describe('each route', () => {
 })
 
 describe('a body the shared schema refuses is never sent', () => {
-  test('a bad address, a key with a space, a header with a space, a tool listed twice, a revision below 1', async () => {
+  test('a bad address, a key with a space, a header with a space, a tool listed twice, a revision of 0', async () => {
     const s = server(200, {})
     await expect(detectAddress(s.transport, 'http://mcp.example.com/mcp')).rejects.toThrow()
     await expect(giveConnectionCredential(s.transport, 'mcp:ledgerline', { kind: 'key', key: 'two words' })).rejects.toThrow()
