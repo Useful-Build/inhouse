@@ -588,6 +588,20 @@ describe('routes D and E on a connection (Stage 1 M4-T)', () => {
     }
   })
 
+  it('disconnect copies the connection from the hub after the hub dropped it, so the prompt stops naming it at once; a failing copy changes nothing', async () => {
+    const order: string[] = []
+    const f = connFake(view())
+    f.deps.gateway.disconnect = async () => { order.push('hub:disconnect'); return { ok: true, value: { revoked: true } } }
+    f.deps.connections.sync = async () => { order.push('sync'); return { ok: true, listed: [] } }
+    expect((await post(f, admin)).status).toBe(200)
+    expect(order).toEqual(['hub:disconnect', 'sync'])
+    const broken = connFake(view())
+    broken.deps.connections.sync = async () => { throw new Error('D1 down') }
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect([(await post(broken, admin)).status, quiet.mock.calls.length]).toEqual([200, 1])
+    quiet.mockRestore()
+  })
+
   it('an unknown connection is 404 and nothing is written; an Admin pauses and disconnects, read as an Admin', async () => {
     const none = connFake(null)
     expect((await put(none, admin, { paused: true })).status).toBe(404)

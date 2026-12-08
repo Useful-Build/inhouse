@@ -375,6 +375,9 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
     // next sign-in moves the connect time (hub record.ts `signedInAtMs`), so the first sync revokes every grant and
     // stops every card dated to the old login (notify-slack/routes.test.ts "a disconnect whose row write was lost").
     await deps.accounts.recordDisconnect(writer(c), accountId, CONNECTION_CONNECTOR, { action: 'tools.disconnect', accountId, revoked: r.value.revoked })
+    // The copy follows the hub now, as after a confirm or a trust change (kit.ts `refreshCopy`): the prompt reads the copy,
+    // and a connection signed out must stop being named by the next turn, not by the next sync. A failure is logged only.
+    await syncedConnections(deps, c)
     return apiJson({ revoked: r.value.revoked })
   }
 

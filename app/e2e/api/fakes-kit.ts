@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { expect } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { mintTestCode, SLACK_TEST } from '../../test/upstreams/mcp/server.ts'
-import { applyBrandSlackDefaults, CONNECTED_LOCATION, prepareBrandSlack, SLACK_ACCOUNT, SLACK_SLUG, slackChannelShown } from '../../test/upstreams/slack/connect.ts'
+import { CONNECTED_LOCATION, prepareBrandSlack, reviewBrandSlack, SLACK_ACCOUNT, SLACK_SLUG, slackChannelShown } from '../../test/upstreams/slack/connect.ts'
 import type { LadderApi } from '../../test/upstreams/slack/connect.ts'
 import { actor, call, putSetting } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
@@ -139,19 +139,19 @@ export const ladderAs = (request: APIRequestContext, who: Actor): LadderApi => a
 /**
  * A sign-in on the brand's Slack connection with no browser: the connection prepared (the first time) and given the
  * brand's app (when it waits for one) by the seeded Admin, route 165 as the starter, `mintTestCode` on its authorize
- * URL, then route 69 as the finisher; a first sign-in that worked takes the defaults (routes 168 and 169).
+ * URL, then route 69 as the finisher; a sign-in that worked has its tools confirmed (routes 168 and 169).
  */
 export async function connectSlack(request: APIRequestContext, o: ConnectOptions = {}): Promise<Connected> {
   const starter = o.starter ?? admin
   const fail = (m: string) => new Error(`the brand's Slack: ${m}`)
-  const { fresh } = await prepareBrandSlack(ladderAs(request, admin), fail)
+  await prepareBrandSlack(ladderAs(request, admin), fail)
   const start = await call(request, starter, 'POST', `/api/tools/connections/${encodeURIComponent(SLACK_ACCOUNT)}/signin/start`, { json: {} })
   expect(start.status, start.text).toBe(200)
   const authorizeUrl = start.json.authorizeUrl as string
   const minted = await mintTestCode(authorizeUrl, { ...(o.grant ? { scope: o.grant } : {}), ...(o.team ? { team: o.team } : {}) })
   const callback = await callbackOf(request, minted.callbackUrl, o.finisher ?? starter)
   const location = callback.headers.location ?? ''
-  if (fresh && location === CONNECTED_LOCATION) await applyBrandSlackDefaults(ladderAs(request, admin), fail)
+  if (location === CONNECTED_LOCATION) await reviewBrandSlack(ladderAs(request, admin), fail)
   return { start, authorizeUrl, state: minted.state, callback, location }
 }
 

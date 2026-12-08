@@ -13,9 +13,10 @@
 import { expect, test } from '@playwright/test'
 import { ToolDetailSchema, ToolsDataSchema } from '../../shared/contract/tools.ts'
 import { mintTestCode } from '../../test/upstreams/mcp/server.ts'
+import { prepareBrandSlack } from '../../test/upstreams/slack/connect.ts'
 import { actor, call, expectError, withNewAdmin } from './kit.ts'
 import {
-  anyContains, callbackOf, CONNECTED_LOCATION, connectSlack, ensureDisconnected, fakeReset, fakeSet, fakeState, freshConnect, logMark, readTools,
+  anyContains, callbackOf, CONNECTED_LOCATION, connectSlack, ensureDisconnected, fakeReset, fakeSet, fakeState, freshConnect, ladderAs, logMark, readTools,
   SLACK_ACCOUNT, SLACK_SCOPES, slackConnectionState, slackShown, TEAM, workerLogs,
 } from './fakes-kit.ts'
 
@@ -52,6 +53,8 @@ test('a full connect with the fake Slack ends active, and no token is in any ans
 
 test('a wrong state is refused: state_invalid, no token issued, the account unchanged', async ({ request }) => {
   await ensureDisconnected(request)
+  // A disconnect drops the brand's app with the login, so the connection is given it again before a sign-in can start.
+  await prepareBrandSlack(ladderAs(request, admin))
   const before = await fakeState(request)
   const start = await call(request, admin, 'POST', START, { json: {} })
   expect(start.status, start.text).toBe(200)
@@ -201,8 +204,8 @@ test('every route answer has no field beyond the contract and carries no token',
 /** The keys of the hub's answers (app/hub/index/contract.ts), written out: a new field fails here until a person adds it. */
 const STATUS_KEYS = ['accountId', 'state', 'kid', 'expiresAt', 'scopes', 'lastError', 'paused', 'kind', 'connectedBy', 'connectedAt', 'revokeFailedAt', 'needsReconnect']
 const SUMMARY_KEYS = ['accountId', 'connector', 'configured', 'status']
-/** `ConnectionView`, and the `ConnectionDestinations` and `ConnectionListFreshness` it carries. */
-const VIEW_KEYS = ['accountId', 'slug', 'generation', 'policyRev', 'transport', 'path', 'connector', 'destinations', 'era', 'settings', 'trusted', 'paused', 'state', 'list']
+/** `ConnectionView` (`owner`: T4's personal connection, a member id or null), and the `ConnectionDestinations` and `ConnectionListFreshness` it carries. */
+const VIEW_KEYS = ['accountId', 'slug', 'generation', 'policyRev', 'transport', 'path', 'connector', 'destinations', 'era', 'settings', 'trusted', 'paused', 'state', 'list', 'owner']
 const DESTINATION_KEYS = ['mcp', 'metadata', 'issuer', 'authorize', 'token', 'registration', 'revoke']
 const LIST_KEYS = ['fetchedAtMs', 'ttlMs', 'complete']
 /** `ConnectionSummary`'s tools, `ConnectionTools`' tools (route 168) and a `WriteToolInfo`. */
