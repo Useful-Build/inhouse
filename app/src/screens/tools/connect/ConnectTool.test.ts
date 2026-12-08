@@ -300,7 +300,12 @@ describe('a sign-in', () => {
     expect(field('connect-name').value).toBe('Code')
     expect(host.querySelector('#connect-name-problem')?.textContent).toBe('Inhouse already uses that name.')
     expect(button(/^Sign in/)?.disabled).toBe(true)
+    // The first keystroke that makes it valid must not close the field under the person's hands.
+    await fill('connect-name', 'Code r')
+    expect(host.querySelector('#connect-name-problem')).toBeNull()
+    expect(field('connect-name').value).toBe('Code r')
     await fill('connect-name', 'Code review')
+    expect(field('connect-name').value).toBe('Code review')
     expect(host.querySelector('#connect-name-problem')).toBeNull()
     expect(button(/^Sign in/)?.disabled).toBe(false)
   })
