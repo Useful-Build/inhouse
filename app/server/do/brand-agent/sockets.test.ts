@@ -576,7 +576,7 @@ describe('round 1 fold', () => {
 describe('live notices (names only, two audiences)', () => {
   const notices = (ws: FakeSocket) => { const n = ws.notices; ws.notices = []; return n }
 
-  it("a run's start reaches its owner's sockets only: run.started and the chat list; its end the chat list again, and the spending to everyone", () => inAgent(async h => {
+  it("a run's start reaches its owner's sockets only: run.started and the chat list; its end the chat list again", () => inAgent(async h => {
     const mine = [accepted(h, owner), accepted(h, owner)]
     const others = [accepted(h, other), accepted(h, admin)]
     h.pool.placeAnswer = { refused: 'rejected', status: 400 }
@@ -593,6 +593,7 @@ describe('live notices (names only, two audiences)', () => {
       // Nothing of the run's own stream: the socket follows no run.
       expect(ws.out).toEqual([])
     }
+    // Everyone else hears only that the month's spending moved (the team's list), nothing of the run or its chat.
     for (const ws of others) expect(notices(ws)).toEqual([{ type: 'changed', lists: ['usage'] }])
   }))
 
