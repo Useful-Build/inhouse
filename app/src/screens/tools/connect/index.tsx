@@ -26,9 +26,9 @@ import {
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveFor } from './leave'
-import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberPending } from './pending'
+import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberPending, takeReturnRefusal } from './pending'
 import type { ChatConnect } from './pending'
-import { needsClient, noticeOf, noticeOfReason } from './words'
+import { needsClient, noticeOf, noticeOfReason, returnNoticeOf } from './words'
 import type { Notice, Where } from './words'
 
 /** What the page is waiting on, so each button can stand still while it does. */
@@ -157,6 +157,9 @@ export function ConnectTool() {
       if (!alive.current || mine !== seq.current) return
       connRef.current = c
       setConn(c); setName(c.name); setAbout(c.about)
+      // Back from a sign-in the tool or Inhouse refused: say why beside the "Sign in" step, once.
+      const refused = takeReturnRefusal(slug)
+      if (refused !== null) setNotice({ at: 'signin', n: returnNoticeOf(refused.code, refused.reason, c.name) })
       const at = stepOfState(c.state)
       if (at === 'review' || at === 'connected') await loadTools(c)
     } catch (e) { if (alive.current && mine === seq.current) say('page', e, 'load') }

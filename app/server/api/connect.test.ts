@@ -197,6 +197,19 @@ describe('route B (failures 2 to 4)', () => {
     expect(JSON.stringify(await linesSince(db, 0))).not.toContain('access_denied')
   })
 
+  it('a refusal with a listed reason carries it to the page; an unlisted one, or upstream words, never do', async () => {
+    const p = await anAdmin()
+    for (const [message, query] of [
+      ['connect refused by the provider: list_unreadable', 'connect_error=connect_refused&connect_reason=list_unreadable'],
+      ['connect refused by the provider: <b>not a reason</b>', 'connect_error=connect_refused'],
+      ['ignored upstream words', 'connect_error=connect_refused'],
+    ] as const) {
+      const { hub } = fakeHub({ complete: { ok: false, error: { code: 'connect_refused', message } }, state: 'empty' })
+      await start(p)
+      expect((await callback(p, hub, `code=c&state=${STATE}`)).headers.get('Location'), message).toBe(`/tools/mcp?${query}`)
+    }
+  })
+
   // Every accepted-state failure against every hub state, in a plain loop (8 x 4). `internal` is
   // not among them: it doesn't prove the hub took the state, so it writes nothing (next test).
   const accepted: HubErrorCode[] = ['scope_mismatch', 'workspace_mismatch', 'connect_stale', 'connect_refused', 'client_fault', 'upstream_unavailable', 'rate_limited', 'not_configured']

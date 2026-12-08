@@ -554,6 +554,20 @@ describe('a connection that is already there', () => {
     expect(text()).toContain('Where the tool expects it')
     expect(button('Edit')).toBeUndefined()
   })
+  test('back from a refused sign-in: the sign-in step says why, with the tool\'s name, once; Sign in is right there', async () => {
+    const { rememberReturnRefusal } = await import('./pending')
+    fake.read.mockResolvedValue(conn({ state: 'waiting_signin' }))
+    rememberReturnRefusal({ slug: 'kestreldesk', code: 'connect_refused', reason: 'list_unreadable' })
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(step('signin').textContent).toContain("Kestreldesk didn't connect")
+    expect(step('signin').textContent).toContain(CONNECT_REASON_TEXT.list_unreadable)
+    expect(button('Sign in at auth.kestreldesk.com')).toBeDefined()
+    // Once: the next open of the same connection says nothing.
+    await act(async () => root.unmount()); root = createRoot(host)
+    await show()
+    expect(step('signin').textContent).not.toContain("didn't connect")
+  })
   test('Sign in from a prepared connection starts the sign-in for that one, with no second prepare', async () => {
     fake.read.mockResolvedValue(conn({ state: 'sign_in_again' }))
     fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/a', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
