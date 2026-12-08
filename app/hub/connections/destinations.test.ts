@@ -42,7 +42,10 @@ describe('the destination rule', () => {
     ([d, url, cls, purpose]) => {
       const verdict = destinationRefusal(d, purpose, url, cls)
       if (verdict !== null) return
-      const href = hrefOf(url)
+      // The authorize address alone is asked with a query (it never takes a credential): its address without it is listed.
+      const u = new URL(url)
+      if (purpose === 'authorize') u.search = ''
+      const href = hrefOf(u.href)
       expect(url.startsWith('https://')).toBe(true)
       expect(addressesOf(d, purpose)).toContain(href)
       if (cls === 'none') return
@@ -62,6 +65,15 @@ describe('the destination rule', () => {
     for (const p of ['metadata', 'issuer', 'authorize', 'registration'] as const) {
       expect(CREDENTIAL_CLASSES.filter(c => purposeAllows(p, c))).toEqual(['none'])
     }
+  })
+
+  it('the authorize address is asked with a query, and only with no credential; any other purpose\'s query is not listed', () => {
+    const d: ConnectionDestinations = { mcp: 'https://mcp.example.com/mcp', metadata: [], issuer: null, authorize: 'https://login.example.com/authorize', token: 'https://login.example.com/token', registration: null, revoke: null }
+    expect(destinationRefusal(d, 'authorize', `${d.authorize}?client_id=x&state=y`, 'none')).toBeNull()
+    expect(destinationRefusal(d, 'authorize', `${d.authorize}?client_id=x`, 'code')).toBe('class')
+    expect(destinationRefusal(d, 'authorize', 'https://login.example.com/authorize/x?client_id=x', 'none')).toBe('not_listed')
+    expect(destinationRefusal(d, 'token', `${d.token}?a=1`, 'code')).toBe('not_listed')
+    expect(destinationRefusal(d, 'mcp', `${d.mcp}?a=1`, 'key')).toBe('not_listed')
   })
 
   it('a key named for the mcp purpose at a metadata address is refused (the plant: "a key sent to a metadata address")', () => {
