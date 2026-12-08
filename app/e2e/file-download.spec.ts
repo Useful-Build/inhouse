@@ -94,8 +94,9 @@ test('Side panel: a page the agent saves opens beside the chat by itself, in its
   expect(fitted.width).toBeLessThanOrEqual(roomBox.width)
   await zoom.getByRole('radio', { name: 'Actual size' }).click()
   await expect(room).toHaveAttribute('data-image-zoom', 'actual')
-  const natural = await picture.evaluate(el => (el as HTMLImageElement).naturalWidth)
-  await expect.poll(async () => Math.round((await picture.boundingBox())!.width)).toBe(natural)
+  // The demo's SVG has only a viewBox (640 x 400): that's its actual size, not the browser's stand-in for it.
+  await expect.poll(async () => Math.round((await picture.boundingBox())!.width)).toBe(640)
+  expect(Math.round((await picture.boundingBox())!.height)).toBe(400)
   await expect(large.getByRole('button', { name: 'Download refunds-by-product.svg' })).toBeVisible()
   // Escape closes it, and so does a click outside.
   await page.keyboard.press('Escape')

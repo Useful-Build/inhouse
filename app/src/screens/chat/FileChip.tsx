@@ -8,6 +8,7 @@ import { saveBlob } from '@/lib/save-file'
 import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { fileIcon, fileKind, fileSize, fileType, typeTone } from '@/lib/file-meta'
+import { svgSize } from '@/lib/svg-size'
 import { AttachmentChip, Icon, IconButton, Segmented, Window } from '../../ui'
 import { Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@/components/ui/attachment'
 import { TAP } from '../../ui/fields'
@@ -96,18 +97,29 @@ export function OutputImage({ fileId, name, contentType }: { fileId: string; nam
           className="block aspect-video w-full rounded-md object-contain" />
       </button>
       <figcaption className="truncate border-t border-divider px-4 py-2 text-xs text-foreground-3">{name}</figcaption>
-      {large && <ImageWindow fileId={fileId} name={name} src={src} onClose={() => setLarge(false)} />}
+      {large && <ImageWindow fileId={fileId} name={name} src={src} svg={contentType === 'image/svg+xml'} onClose={() => setLarge(false)} />}
     </figure>
   )
 }
 
 /**
  * The picture, large: fitted to the window, or at its actual size with the window scrolling it (the page's own scroll
- * on both axes). Escape, Close or a click outside closes it; Download saves it.
+ * on both axes). An SVG's actual size is the one its own tag gives (lib/svg-size.ts), read from the same file: in an
+ * <img> a browser gives an SVG with only a viewBox a small stand-in size. Escape, Close or a click outside closes it;
+ * Download saves it.
  */
-function ImageWindow({ fileId, name, src, onClose }: { fileId: string; name: string; src: string; onClose: () => void }) {
+function ImageWindow({ fileId, name, src, svg, onClose }: { fileId: string; name: string; src: string; svg: boolean; onClose: () => void }) {
   const [zoom, setZoom] = useState<'fit' | 'actual'>('fit')
   const [busy, setBusy] = useState(false)
+  const [own, setOwn] = useState<{ width: number; height: number } | null>(null)
+  useEffect(() => {
+    if (!svg) return
+    const ctl = new AbortController()
+    fetch(src, { credentials: 'same-origin', signal: ctl.signal })
+      .then(r => { if (!r.ok) throw new Error(`The picture answered ${r.status}.`); return r.text() })
+      .then(t => setOwn(svgSize(t)), e => { if (!ctl.signal.aborted) console.warn("Inhouse: couldn't read an SVG's size; Actual size uses the browser's.", e) })
+    return () => ctl.abort()
+  }, [src, svg])
   // The app's windows leave Escape to the screens (ui/index.tsx `Window`); this one is the picture's own, so it listens itself.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
@@ -129,7 +141,7 @@ function ImageWindow({ fileId, name, src, onClose }: { fileId: string; name: str
       {/* Auto margins centre the picture while it fits and let it scroll from its edge once it doesn't. */}
       <div role="region" aria-label={`${name}, ${zoom === 'fit' ? 'fitted' : 'actual size'}`} tabIndex={0} data-image-zoom={zoom}
         className="flex h-image-window min-h-0 overflow-auto bg-muted p-5.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-        <img src={src} alt={name}
+        <img src={src} alt={name} {...(zoom === 'actual' && own ? own : {})}
           className={cn('m-auto block rounded-lg', zoom === 'fit' ? 'max-h-full max-w-full object-contain' : 'max-w-none flex-none')} />
       </div>
     </Window>
