@@ -33,6 +33,8 @@ superseded.
 
 Active (being built, or partly built):
 
+- [2026-12-08 tracing and observability](plans/2026-12-08-tracing/plan.md): planned, decided; Cloudflare tracing
+  per brand plus Langfuse Cloud US.
 - [2026-12-07 open tools, a one-click catalog and the chat fixes](plans/2026-12-07-open-tools-and-chat-fixes.md):
   building (decision [0033](decisions/0033-connected-tools-switch-is-the-approval.md)).
 - [2026-12-06 one door, two roles](plans/2026-12-06-one-door-two-roles.md): Release 1 merged (#1038), Release 2
