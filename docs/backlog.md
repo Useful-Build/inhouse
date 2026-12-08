@@ -33,6 +33,10 @@ round were checked against `main` and dropped.
   fix: an agent-created routine, or one whose instruction the agent changed, starts off until a person turns it on.
 - **Links inside files** written through `/files/` aren't run through the answer-link check (from #921 and #948).
   Needs a decision: refuse the save or rewrite the link, and what an export of order links should do.
+- **Open-path 404 rests on Access's URL normalization** (#1083): the Worker 404s every spelling of `/oauth/client.json`
+  and `/diagram-frame.js` it sees, but it is unverified whether Access normalizes double-encoded (`%252F`) and
+  repeated-slash spellings before it matches its Bypass paths. Live QA on house: probe `/oauth/client.json%252Fx` and
+  `//oauth/client.json/x` unauthenticated and confirm Access asks for sign-in or the Worker returns 404.
 - **Provenance is prompt-only**: a token-free address copied from a record passes the leak check (#921).
 - **Typed links across turns** (#919, skipped in #934): a routine whose WebFetch rule passed at start can spend a
   person's typed grant for the same URL on the same runner after an admin removes the host. Neither runner nor
@@ -162,6 +166,10 @@ round were checked against `main` and dropped.
   line in view (#898).
 - After one Safari reload the avatar showed "M" instead of the person's initials (live test, 2026-12-06).
 - A tag holding curly quotes can still read ambiguously on a card even with the display escape (#937, #952).
+- **Composer tool switches** (from #1082): switching off a built-in tool (Shopify) in "Tools read in this chat" is
+  still the screen's alone; only tools connected by address reach the run (`connectionsOff`). A built-in needs the hub's
+  compiled reads and `code_run` to honour it too. The switches are also one map for the session, not per chat, though
+  the menu says "in this chat". Chats' empty state (`Chats.tsx`, `readingTools`) still names built-in tools only.
 
 ## Evals and prompts
 
@@ -175,6 +183,8 @@ round were checked against `main` and dropped.
 - `evals/capability/fake.ts`: the fake's `cardKind` doesn't model the server's `kindOf`, so a fake CAP-08 can't catch
   that drift; `cards.ts` doc wording reads as if "once" were a kind of Approve (#928).
 - `server/api/skills.test.ts`: the digest tests don't compare `version` with the bytes route 84 serves (#929).
+- **Switched-off connections in the prompt** (from #1082): the turn's prompt may still name a connection switched off
+  for the message (its tools aren't listed or run). Pass `connectionsOff` to the prompt's apps line (an eval run).
 - `server/prompt/turn-context.test.ts`: the margin test still uses `badName`; `too_large` is the longest reason now,
   and the property bound isn't a true bound (#910).
 
@@ -192,10 +202,24 @@ round were checked against `main` and dropped.
   the brand's 20 connections where other Admins can't see it, so the cap can refuse with no visible reason.
 - Personal connections: the prompt reads the hub's `listConnections` on every turn with a connection, to know whose each
   is. If that read shows up in turn start time, copy `owner` into `tool_connections` (an additive migration).
+- Scope step-up: the hub remembers a 403 `insufficient_scope`'s scopes on the record (`stepUp`) and the next sign-in
+  asks them, but the tool page doesn't say so. Add `stepUp` to the hub's `ConnectionView`, carry it through the server's
+  connection read, and show "Sign in again to allow this" on the tool page's sign-in line (audit row #22).
+- Xero: its MCP login (`mcp.xero.com`) takes only client IDs it has allow-listed (it accepts Claude's and ChatGPT's ID
+  pages, never fetched ours, and has no registration endpoint), so Inhouse can't sign in to it. Deferred until a client
+  asks for Xero: then register an Inhouse app with Xero (a vendor-account step, Wasim's call) or ask Xero to allow-list
+  our ID page (audit idea 5).
 - Registered clients: a sign-in started after the brand's host moved registers a new client and replaces the saved one.
   If the person abandons that sign-in, the live login's next renewal finds no client (`clientOf` null) and every call
   fails `credentials_rejected` while the tool still shows connected. End the login there ("Sign in again"), or keep the
   old registration until the new login is saved.
+- No aggregate byte cap across a brand's up to 20 connections in `connectionReads.list` (`hub/connections/read.ts`),
+  `listWriteToolsMethod` (`hub/connections/write.ts`) or the `tools/list` answers, so 20 connections at 2 MiB each can pass
+  Workers' 32 MiB RPC limit (it already could, at about 34 MiB, before the larger tool bounds). Past it, listing fails and
+  every MCP write is refused. Add an aggregate cap or page per call (hub tool bounds PR, review round 1).
+- `McpToolPage`: on an already-live connection with no changed tools, re-listed `new` tools show as "Waiting for review"
+  with no button to open the review, which is only reachable at `#/tools/connect/<slug>`. Add a "Review" button to that
+  state (hub tool bounds PR, house QA).
 
 ## Tests and CI
 

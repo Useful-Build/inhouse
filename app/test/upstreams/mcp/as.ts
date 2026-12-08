@@ -77,6 +77,11 @@ export type ProfileSpec = {
   host?: string
   /** Advertised `code_challenge_methods_supported`; defaults to S256 only. The authorize endpoint takes S256 whatever it says. */
   pkce?: string[]
+  /**
+   * The revocation endpoint is the token endpoint itself (Notion, Linear): one address, a POST with `grant_type` is a token
+   * request and one with only `token` a revocation. `<base>/revoke` answers nothing for such a profile.
+   */
+  revokeAtToken?: boolean
   /** Lists `offline_access` in the login server's `scopes_supported` (as OpenID providers do). */
   offlineAccess?: boolean
 }
@@ -150,6 +155,8 @@ export const PROFILES = {
   /** A fixture manifest pins its scopes (hub/connectors/mcp/manifests/fixtures.ts), as Slack's review does. */
   'scopes-pinned': { ...base, offlineAccess: true },
   /** Lists `offline_access` in its metadata, beside the resource's scopes. */
+  /** Revocation at the token endpoint's own address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom, Square). */
+  'revoke-at-token': { ...base, revokeAtToken: true },
   offline: { ...base, offlineAccess: true },
   /** The ID page and no registration (the client source a server like Xero's leaves): the page is the client. */
   'cimd-only': { ...base, registration: 'none' },
@@ -313,9 +320,10 @@ export class FixtureLoginServer {
     const profile = found && (found.host ?? HOSTS.login) === url.host ? found : undefined
     if (!m || !profile || id === undefined) return json({ error: 'not_found' }, 404)
     if (m[2] === 'authorize' && req.method === 'GET') return this.#authorize(id as ProfileId, profile, url)
+    if (m[2] === 'token' && req.method === 'POST' && profile.revokeAtToken === true && !new URLSearchParams(await req.clone().text()).has('grant_type')) return this.#revoke(req)
     if (m[2] === 'token' && req.method === 'POST') return this.#token(id as ProfileId, profile, req)
     if (m[2] === 'register' && req.method === 'POST' && profile.registration !== 'none') return this.#register(id as ProfileId, profile, req)
-    if (m[2] === 'revoke' && req.method === 'POST') return this.#revoke(req)
+    if (m[2] === 'revoke' && req.method === 'POST' && profile.revokeAtToken !== true) return this.#revoke(req)
     return json({ error: 'not_found' }, 404)
   }
 
@@ -338,7 +346,7 @@ export class FixtureLoginServer {
       issuer: issuerOf(id),
       authorization_endpoint: `${ep}/authorize`,
       token_endpoint: `${ep}/token`,
-      revocation_endpoint: `${ep}/revoke`,
+      revocation_endpoint: p.revokeAtToken === true ? `${ep}/token` : `${ep}/revoke`,
       response_types_supported: ['code'],
       grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: p.pkce ?? ['S256'],

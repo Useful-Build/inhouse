@@ -270,6 +270,18 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     expect((await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE audience_member_id = ? AND body LIKE '%slack paused%'").bind(OWNER).first<number>('n'))).toBe(1)
   })
 
+  it('Slack switched off for the message: no card, nothing to Slack; the chat owner\'s bell, and the agent is told', async () => {
+    const { scope } = await setup()
+    const w = wiring()
+    const r = await send({ to: { channels: ['ops-alerts'] }, title: 'T', text: 'slack switched off', format: 'message' }, { ...scope, connectionsOff: ['mcp:teamslack'] }, w.deps)
+    expect(text(r)).toBe('#ops-alerts: sent to the bell (not Slack): Slack is switched off for this message in the chat’s tools, so it went to the bell, not Slack.')
+    expect(await actions()).toEqual([])
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE audience_member_id = ? AND body LIKE '%slack switched off%'").bind(OWNER).first<number>('n'))).toBe(1)
+    // Another connection switched off leaves Slack's post as it was: a card.
+    const other = await send({ to: { channels: ['ops-alerts'] }, title: 'T', text: 'other off', format: 'message' }, { ...scope, connectionsOff: ['mcp:notes'] }, w.deps)
+    expect(text(other)).toMatch(/^#ops-alerts: waiting for a person's OK/)
+  })
+
   // A deleted chat's notice goes nowhere, even where the bell would otherwise take it.
   it('a deleted chat with Slack paused: refused chat_deleted, no bell, no card', async () => {
     const { scope } = await setup()

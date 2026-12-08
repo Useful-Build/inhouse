@@ -115,13 +115,6 @@ export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state'>, name
   return null
 }
 
-/** Two letters for the tile: the first letters of the first two words, else the first two letters. */
-export function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(w => w !== '')
-  const letters = words.length > 1 ? `${words[0]![0]}${words[1]![0]}` : (words[0] ?? '').slice(0, 2)
-  return letters.toUpperCase()
-}
-
 /**
  * The tool page's one approvals row, in words. An Admin lets members use the changes of any tools connected by address
  * (`t:mcp_member_approve`, a set); a Member reads where it stands. Either way each tool's level still decides: Always

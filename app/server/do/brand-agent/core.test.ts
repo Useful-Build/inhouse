@@ -101,6 +101,23 @@ describe('admission (4.3)', () => {
     expect(refusal(await h.submit('c1', 'key-q0011'))).toEqual({ code: 'rate_limited', reason: 'queue_full' })
   }))
 
+  it('the connections switched off for a message ride on its turn\'s grant, sorted and once each; another message\'s grant has none', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-off01', { connectionsOff: ['mcp:notes', 'mcp:desk', 'mcp:notes'] }))
+    await settle()
+    expect(h.turn(a.turnId).connections_off_json).toBe('["mcp:desk","mcp:notes"]')
+    const hashOf = (turnId: string) => h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', turnId).one().token_hash
+    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId, connectionsOff: ['mcp:desk', 'mcp:notes'] })
+    // The same send again is the same turn; the same key with another list is another payload.
+    expect(ok(await h.submit('c1', 'key-off01', { connectionsOff: ['mcp:desk', 'mcp:notes'] }))).toEqual(a)
+    expect(refusal(await h.submit('c1', 'key-off01', { connectionsOff: ['mcp:desk'] }))).toEqual({ code: 'conflict', reason: 'key_reused' })
+    const b = ok(await h.submit('c2', 'key-off02'))
+    await settle()
+    expect(h.turn(b.turnId).connections_off_json).toBeNull()
+    expect(h.core.checkRunToken(hashOf(b.turnId), 'mcp')).not.toHaveProperty('connectionsOff')
+    // An empty list hashes as no list: a send from before the field and its retry with `[]` are the same turn.
+    expect(ok(await h.submit('c2', 'key-off02', { connectionsOff: [] }))).toEqual(b)
+  }))
+
   it('another person on the same chat id is not found', () => inAgent(async h => {
     ok(await h.submit('c1', 'key-own01'))
     expect(refusal(await h.submit('c1', 'key-oth01', { member: OTHER }))).toEqual({ code: 'not_found' })

@@ -5,13 +5,15 @@
 // Rules this module keeps (the SignIn core writes through `checkRecord` only):
 // - A record is written whole, by one put: every field below is present on every write (the strict schema), but the
 //   optional `workspace`, which only a pinned server's first sign-in sets.
+// - `stepUp` remembers the scopes a server refused a call for (a 403 `insufficient_scope`), so the next sign-in asks
+//   for them too; a person still signs in again for them. A changed binding drops it (another server's scopes).
 // - `generation` is new on prepare and on any binding or credential change, and never reused after a remove: a remove
 //   leaves a tombstone holding the last generation, and a removed slug is never prepared again (contract.ts).
 // - `policyRev` only rises: a confirm, a trust flip, pause or a settings change.
 // - A changed binding drops every credential (a key, a sign-in's tokens, a client) and never widens what was confirmed:
 //   confirms are pinned to the generation they were made in (`confirmedGen`), so a new generation needs a new confirm.
 // - A pinned `workspace` (Slack's team, manifests/types.ts `pinTeam`) is set by the first sign-in and never changes.
-// - The caps (CONNECTION_CAPS): 200 tools in a snapshot, 100 confirmed tools. The index holds the 20 a brand.
+// - The caps (CONNECTION_CAPS): 200 tools in a snapshot, 2 MiB of their JSON, 100 confirmed tools. The index holds the 20 a brand.
 // - Version 4 adds the tool mode `ask` (Ask each time) and makes `write` mean On (decision 0033). A version 3 record or
 //   tombstone is read as version 4 (`upgraded`) and written back as 4 on its next write. A version 3 `write` was
 //   confirmed when every call asked, so it reads as `ask`: no Admin chose On for it, and On is only ever their choice. A hub rolled back to before
@@ -28,10 +30,11 @@ import type {
 import { CONNECTION_CAPS } from '../index/contract'
 import type { Envelope } from '../crypto/envelope'
 import { bindingRefusal, hrefOf } from './destinations'
+import { MAX_SCOPES, SCOPE_TOKEN, scopeTokens } from '../oauth/http'
 import {
   CONNECTION_ACCOUNT_ID, CONNECTION_SLUG, ConnectionDestinationsSchema, ConnectionEraSchema, ConnectionListFreshnessSchema, ConnectionPathSchema,
   ConnectionStateSchema, ConnectionToolHiddenSchema, ConnectionToolModeSchema, ConnectionTransportSchema, HubErrorCodeSchema, HUB_TOOL_NAME,
-  MemberIdSchema, ServerToolNameSchema,
+  MemberIdSchema, ServerToolNameSchema, TOOL_TEXT_MAX,
 } from '../index/schemas'
 
 /** What the hub reaches and how. Settings are policy, not binding: a settings change bumps `policyRev` only. */
@@ -110,6 +113,11 @@ export type ConnectionRecord = {
    * prepare, never changed. Absent: everyone's.
    */
   owner?: string
+  /**
+   * The scopes a call was refused for (a 403 `insufficient_scope`'s `scope`), scope tokens only, at most 40: the next
+   * sign-in asks for them beside the rest (oauth/flow.ts). Absent: none asked.
+   */
+  stepUp?: string[]
 }
 
 /**
@@ -156,8 +164,8 @@ const BindingSchema = z.strictObject({
 const ToolSchema = z.strictObject({
   name: ServerToolNameSchema,
   hubName: z.string().regex(HUB_TOOL_NAME),
-  title: z.string().max(200).nullable(),
-  description: z.string().max(1024),
+  title: z.string().max(TOOL_TEXT_MAX.title).nullable(),
+  description: z.string().max(TOOL_TEXT_MAX.description),
   inputSchema: z.record(z.string(), z.unknown()),
   readOnlyHint: z.boolean().nullable(),
   defHash: z.string().regex(DEF_HASH),
@@ -196,6 +204,7 @@ export const ConnectionRecordSchema = z.strictObject({
   workspace: z.string().regex(WORKSPACE_ID).optional(),
   signedInAtMs: z.int().nonnegative().optional(),
   owner: MemberIdSchema.optional(),
+  stepUp: z.array(z.string().regex(SCOPE_TOKEN)).min(1).max(MAX_SCOPES).optional(),
 })
   .refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
   .refine(r => confirmedCount(r.tools) <= CONNECTION_CAPS.confirmedTools, 'too many confirmed tools')
@@ -382,8 +391,9 @@ export function preparedRecord(p: { slug: string; input: ConnectionBindingInput;
  */
 export function rebound(r: ConnectionRecord, next: ConnectionBinding): ConnectionRecord {
   if (sameBinding(r.binding, next)) return r
+  const { stepUp: _, ...rest } = r
   return {
-    ...r,
+    ...rest,
     binding: { ...next, era: null, settings: { ...r.binding.settings } },
     generation: r.generation + 1,
     policyRev: r.policyRev + 1,
@@ -406,6 +416,12 @@ export function withCredential(r: ConnectionRecord, field: 'key' | 'client' | 't
   return { ...r, [field]: sealed, generation: r.generation + 1, list: null, state, lastError: null }
 }
 
+/** The scopes a refused call named added to those remembered (`stepUp`), at most 40; the same record when none is new. */
+export function withStepUp(r: ConnectionRecord, scopes: readonly string[]): ConnectionRecord {
+  const next = scopeTokens([...(r.stepUp ?? []), ...scopes])
+  return next.length === (r.stepUp?.length ?? 0) ? r : { ...r, stepUp: next }
+}
+
 /** Every credential dropped (a disconnect): a new generation, back to waiting for one, no inherited list backoff. */
 export function withoutCredential(r: ConnectionRecord): ConnectionRecord {
   return { ...r, key: null, client: null, token: null, refresh: null, generation: r.generation + 1, list: null, state: waitingState(r.binding), lastError: null }
@@ -425,9 +441,10 @@ export function withPolicy(r: ConnectionRecord, change: { paused?: boolean; trus
 
 const sortedEntries = (o: Record<string, string>) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 
-/** A snapshot stored: refused past 200 tools or 100 confirmed. */
+/** A snapshot stored: refused past 200 tools, 2 MiB of their JSON, or 100 confirmed. */
 export function withSnapshot(r: ConnectionRecord, tools: ConnectionToolRecord[], list: ConnectionListFreshness): { ok: true; record: ConnectionRecord } | { ok: false; reason: 'snapshot_cap' | 'confirmed_cap' } {
   if (tools.length > CONNECTION_CAPS.snapshotTools) return { ok: false, reason: 'snapshot_cap' }
+  if (new TextEncoder().encode(JSON.stringify(tools)).byteLength > CONNECTION_CAPS.snapshotBytes) return { ok: false, reason: 'snapshot_cap' }
   if (confirmedCount(tools) > CONNECTION_CAPS.confirmedTools) return { ok: false, reason: 'confirmed_cap' }
   return { ok: true, record: { ...r, tools: tools.map(t => ({ ...t })), list: { ...list } } }
 }

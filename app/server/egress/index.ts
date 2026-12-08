@@ -168,7 +168,10 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
       return auditRoute(request, path, grant, d)
     case 'mcp': {
       if (request.method !== 'POST') return jsonAnswer({ error: 'method' }, 405)
-      const res = await d.mcp(withoutToken(request), { memberId: grant.memberId, chatId: grant.chatId, runId: grant.runId, turnId: grant.turnId })
+      const res = await d.mcp(withoutToken(request), {
+        memberId: grant.memberId, chatId: grant.chatId, runId: grant.runId, turnId: grant.turnId,
+        ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}),
+      })
       return captureResponse(res, d, { route: 'mcp' }, opts.captureTaint)
     }
     case 'files':
