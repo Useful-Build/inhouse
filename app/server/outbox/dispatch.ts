@@ -8,7 +8,7 @@
 //     claim's deadline (so the sweep can't call the row stale mid-send). If not, the row goes back to waiting with no
 //     call made, and its approver is told. No `await` sits between this check and the start of the hub call. A Pause after the
 //     permit can't recall the call; its result is recorded as usual.
-//  4. The hub call, 15 s limit.
+//  4. The hub call, 90 s limit (timing.ts `hubTimeoutMs`).
 //  5. The result, stored with a compare on the claim's attempt: the hub's `ok` is `sent`; an error with `sent: 'no'` is
 //     `failed` (the use released); anything else (a throw, a timeout, `sent: 'unknown'`, an answer that doesn't parse)
 //     is `needs_check`. No retry, ever: an unclear send is never sent again by the system.

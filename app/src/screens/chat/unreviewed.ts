@@ -81,7 +81,7 @@ export const hasJoiners = (lines: readonly string[]): boolean => lines.some(l =>
 export const FOLD = { chars: 600, lines: 8, shownLines: 6 } as const
 
 /**
- * Audit row 55: a call may carry up to 5,000 values, so a card with more than this many argument rows shows the first ones and
+ * A call may carry up to 5,000 values, so a card with more than this many argument rows shows the first ones and
  * "Show all <n> details" under them, which shows the rest in place. Every row is the server's, in order; none is cut.
  */
 export const ARGS_SHOWN = 40

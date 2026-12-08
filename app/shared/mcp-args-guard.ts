@@ -6,7 +6,7 @@
 
 /**
  * The caps on one call's arguments: 256 KB of JSON (UTF-8), 16 levels and 5,000 values (a page, a campaign's HTML, a
- * batch of records; restrictiveness audit row 55). Levels: each argument's value is
+ * batch of records). Levels: each argument's value is
  * level 1 and every nesting adds one, its leaves included (`{ a: { b: 1 } }` is 2 levels). A value is a leaf, or an
  * empty object or list. `keyBytes`: the longest field name, in UTF-8 bytes. `cardBytes`: the card's lines together
  * (`cardLines`), in UTF-8 bytes, a backstop: each line repeats the names above its value, so short JSON with long names

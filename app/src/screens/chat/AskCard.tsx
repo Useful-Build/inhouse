@@ -72,7 +72,7 @@ function ArgValue({ row }: { row: ArgRow }) {
 }
 
 /**
- * Audit row 55: every argument as a row, the first `ARGS_SHOWN` at first when there are more, with "Show all <n> details" under
+ * Every argument as a row, the first `ARGS_SHOWN` at first when there are more, with "Show all <n> details" under
  * them. The button stays (as "Show fewer details") so focus never drops to the page.
  */
 function ArgList({ rows }: { rows: ArgRow[] }) {

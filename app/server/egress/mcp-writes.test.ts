@@ -115,7 +115,7 @@ function expectCardShows(args: Record<string, unknown>) {
   for (const l of lines) expect(l).not.toMatch(/[\n\r]/)
 }
 
-describe('the arguments (N46, S-39, audit row 55): 256 KB, 16 levels, 5,000 values, and every value on the card', () => {
+describe('the arguments (N46, S-39): 256 KB, 16 levels, 5,000 values, and every value on the card', () => {
   it('a body nested thousands deep is refused `levels`, never a stack overflow, through the route and the function', async () => {
     // #802 round 1 (Neon): `{"a":` + 15000 `[` + `1` + 15000 `]` + `}`, under the route's body limit.
     const body = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notes_notes_write","arguments":{"a":${'['.repeat(15_000)}1${']'.repeat(15_000)}}}}`

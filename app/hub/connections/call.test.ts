@@ -283,7 +283,7 @@ describe('a write: sent is no only when no tools/call left', () => {
   })
 })
 
-// Audit row 49. Ways it could break: a confirm of another tool still stops a call in flight (the old rule), or the narrower
+// Ways it could break: a confirm of another tool still stops a call in flight (the old rule), or the narrower
 // rule lets through a change that concerns the call: its own tool's mode or definition, the trust, the settings, a pause.
 describe('a read or a write in flight stops only on a change that concerns it', () => {
   async function liveWithTwoTools() {

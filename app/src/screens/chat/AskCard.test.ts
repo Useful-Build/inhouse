@@ -696,7 +696,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect([button.textContent, button.getAttribute('aria-expanded')]).toEqual(['Show all', 'false'])
     expect(document.activeElement).toBe(button)
   })
-  // Audit row 55: up to 5,000 values. Ways it could break: a row past the first is dropped (never reachable), the count is wrong,
+  // Up to 5,000 values. Ways it could break: a row past the first is dropped (never reachable), the count is wrong,
   // or the button moves focus away.
   test('4,000 values: the first 40 rows, then Show all 4,000 details shows every row in order, and the same button folds them back', async () => {
     const lines = Array.from({ length: 4000 }, (_, k) => `rows[${k}]: ${k}`)

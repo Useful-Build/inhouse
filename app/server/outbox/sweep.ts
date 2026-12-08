@@ -2,9 +2,9 @@
 //  1. repairs the gate when it and the object disagree (gate.ts: the sync that lapses every approved row);
 //  2. schedules the send of an approved row still unclaimed 30 s past its hold (its task was lost); the send task claims
 //     it with the same conditional update as always;
-//  3. moves a row `sending` for more than 60 s to `needs_check` (compare on its attempt), never back to `approved`.
+//  3. moves a row `sending` for more than 150 s (timing.ts `staleSendingMs`) to `needs_check` (compare on its attempt), never back to `approved`.
 //     Stage 1 M3-B (N22): item-aware. A batch row is exempt (its items take minutes); an item `sending` for more than
-//     60 s is `needs_check` instead (compare on its attempt), and a batch still sending whose task hasn't run for 30 s
+//     150 s is `needs_check` instead (compare on its attempt), and a batch still sending whose task hasn't run for 30 s
 //     (it was lost, or an item just went stale) is scheduled again, so it carries on or ends;
 //  4. expires a waiting card past its 7 days;
 //  5. lapses an approval not claimed within 10 minutes of being given (the approval age cap; the claim checks it too).

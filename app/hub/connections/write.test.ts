@@ -333,7 +333,7 @@ describe.each([
   })
 })
 
-// Audit row 44: a write's answer is kept as a read's is. Ways it could break: a long answer cut at the old 16 KiB, a
+// A write's answer is kept as a read's is. Ways it could break: a long answer cut at the old 16 KiB, a
 // structuredContent-only answer lost, the same JSON sent twice, or an answer past the cap refused when it went out already.
 describe('a write\'s answer is kept as a read\'s (128 KB, structuredContent kept)', () => {
   const answer = (content: { type: 'text'; text: string }[], structuredContent?: Record<string, unknown>) =>
