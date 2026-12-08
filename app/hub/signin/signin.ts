@@ -3,6 +3,7 @@
 // This module also holds the runtime glue the entrypoints share (the registry load and the upstream), since it's the
 // one place that may hold the guarded test branch: node tests never import this file (it imports cloudflare:workers).
 // Docs read 2026-11-20: SQLite storage API (ctx.storage.kv, transactionSync), Alarms, Durable Objects rules, lifecycle.
+import { enabledPolicies } from '../connectors/mcp/manifests/index'
 import { DurableObject } from 'cloudflare:workers'
 import { safeError } from '../../server/safe-error'
 import { settledAnswer } from '../../shared/rpc-answer'
@@ -279,6 +280,8 @@ export class SignIn extends DurableObject<Env> {
       connectors: { find: id => builtConnector(id, [...BUILT_CONNECTORS, ...this.#testConnectors]), call: (host, req) => connectorCall({ ...host, loader: env.LOADER }, req) },
       // The one return address a sign-in may use, from hub config only.
       connectReturn: () => (env as HubEnv & { CONNECT_REDIRECT_URI?: unknown }).CONNECT_REDIRECT_URI,
+      // The policies a reviewed server's manifest widens under (Slack's `privateSearch`), from hub config.
+      policies: async () => enabledPolicies(await envRecord(env)),
     })
   }
 

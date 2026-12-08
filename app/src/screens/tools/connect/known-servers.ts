@@ -4,7 +4,7 @@
 
 /** A known server's settings, matched by its exact endpoint. Mirrors the hub's `MANIFESTS`: known-servers.test.ts keeps them equal. */
 export interface KnownServer { endpoint: string; settings: Readonly<Record<string, string>> }
-export const KNOWN_SERVERS: readonly KnownServer[] = []
+export const KNOWN_SERVERS: readonly KnownServer[] = [{ endpoint: 'https://mcp.slack.com/mcp', settings: {} }]
 /** The settings prepare carries for this endpoint: the manifest's, or none (detect doesn't carry them). */
 export function settingsFor(endpoint: string, known: readonly KnownServer[] = KNOWN_SERVERS): Record<string, string> {
   let href: string

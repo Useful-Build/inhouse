@@ -23,6 +23,7 @@ import type { CallResult } from './call'
 import type { MethodHookContext, ObjectOpContext, WriteContext } from './hooks'
 import type { ConnectionRecord } from './record'
 import { callable } from './snapshot'
+import { shownNow } from './defaults'
 import { writeModeRefusal } from './drift'
 
 /** Object operation name registered under `objectOps` in hooks.ts. */
@@ -104,7 +105,7 @@ export function writeToolsOf(r: ConnectionRecord): WriteToolInfo[] {
 
 /** Object op (`objectOps.writeTools`): returns this connection's confirmed write tools from its stored snapshot. */
 export async function writeToolsOp(ctx: ObjectOpContext): Promise<HubResult<WriteToolInfo[]>> {
-  const r = ctx.read()
+  const r = await shownNow(ctx)
   if (!r) return err('unknown_tool')
   return ok(writeToolsOf(r))
 }

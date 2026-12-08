@@ -313,7 +313,7 @@ function namedAddress(raw: unknown, required: boolean): string | null {
  * The anonymous request was refused: key, or a sign-in the metadata describes. At most 4 metadata GETs in all. A document
  * of another issuer or another resource is never accepted, and nothing here follows a redirect.
  */
-async function signInKind(run: Run, target: URL, challenge: string | null, era: ConnectionEra | null): Promise<HubResult<DetectResult>> {
+async function signInKind(run: Run, target: URL, challenge: string | null, era: ConnectionEra | null, manifest: McpManifest | null): Promise<HubResult<DetectResult>> {
   const key = () => answer('key', null, era, destinationsOf(target.href))
   const { bearer, resourceMetadata } = bearerChallenge(challenge)
   if (!bearer) return key()
@@ -337,7 +337,9 @@ async function signInKind(run: Run, target: URL, challenge: string | null, era: 
   }
   if (resource === null || resourceAddress === null) return key()
 
-  if (typeof resource.resource !== 'string' || hrefOrNull(resource.resource) !== target.href) throw new Stop('metadata_mismatch')
+  // The resource is the endpoint itself, or exactly the one a reviewed manifest names (Slack's has no path).
+  const expected = manifest?.resource !== undefined ? hrefOrNull(manifest.resource) : target.href
+  if (typeof resource.resource !== 'string' || hrefOrNull(resource.resource) !== expected) throw new Stop('metadata_mismatch')
   const servers = resource.authorization_servers
   if (!Array.isArray(servers) || typeof servers[0] !== 'string') throw new Stop('metadata_unreadable')
   const issuerRaw = namedAddress(servers[0], true)!
@@ -416,7 +418,7 @@ async function detect(run: Run, url: string, manifests: readonly McpManifest[], 
   const discover = await run.post(probe, modernHeaders('server/discover'), 1, 'server/discover', modernParams())
   const early = blocked(discover, mcp, null)
   if (early) return early
-  if (discover.v === 'auth') return signInKind(run, target, discover.challenge, null)
+  if (discover.v === 'auth') return signInKind(run, target, discover.challenge, null, manifest)
 
   let era: ConnectionEra
   let list: Verdict
@@ -428,7 +430,7 @@ async function detect(run: Run, url: string, manifests: readonly McpManifest[], 
     const init = await run.post(probe, {}, 2, 'initialize', { protocolVersion: LEGACY_VERSION, capabilities: {}, clientInfo: SDK_CLIENT_INFO })
     const stopped = blocked(init, mcp, null)
     if (stopped) return stopped
-    if (init.v === 'auth') return signInKind(run, target, init.challenge, null)
+    if (init.v === 'auth') return signInKind(run, target, init.challenge, null, manifest)
     const started = rpcResult(init)
     if (started === null) {
       // Neither handshake got an MCP answer. A server that named a version we don't speak is that; any other is not MCP.
@@ -446,7 +448,7 @@ async function detect(run: Run, url: string, manifests: readonly McpManifest[], 
   // 3. The list, with no credential.
   const stopped = blocked(list, mcp, era)
   if (stopped) return stopped
-  if (list.v === 'auth') return signInKind(run, target, list.challenge, era)
+  if (list.v === 'auth') return signInKind(run, target, list.challenge, era, manifest)
   const result = rpcResult(list)
   if (result !== null && Array.isArray(result.tools)) return answer('open', null, era, destinationsOf(mcp))
   return refuse('list_unreadable')

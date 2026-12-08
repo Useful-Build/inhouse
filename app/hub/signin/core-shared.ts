@@ -127,6 +127,8 @@ export type SignInDeps = {
   // ---- Stage 1 M4-B ----
   /** The built connectors this deployment carries and how to run one over the hub's loader (signin/signin.ts). Absent: none. */
   connectors?: ConnectorTransport
+  /** The policies this deployment turns on for connections (manifests/index.ts `enabledPolicies`). Absent: none. */
+  policies?: () => Promise<readonly string[]>
 }
 
 /** A connection's account id (`mcp:<slug>`, N35): only the v3 paths below serve it. */

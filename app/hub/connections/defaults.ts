@@ -11,14 +11,32 @@
 //   later is `new` or `changed` and waits for an Admin (snapshot.ts), whatever its class.
 import type { ToolClass, ToolStart } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
-import { manifestFor } from '../connectors/mcp/manifests/index'
+import { hiddenTools, loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
+import type { ObjectOpContext } from './hooks'
 import type { ConnectionRecord, ConnectionToolRecord } from './record'
 
 /** The manifest for a record's endpoint, or null: a built connector, or an address no review knows. */
 export function manifestOf(r: Pick<ConnectionRecord, 'binding'>, manifests: readonly McpManifest[]): McpManifest | null {
   const mcp = r.binding.destinations?.mcp
   return mcp === undefined ? null : manifestFor(mcp, manifests)
+}
+
+/**
+ * The record less the tools its manifest hides under the policies on now (manifests/index.ts `hiddenTools`): what every
+ * list, the review and the prompt see. Read on every projection, never stored, so a policy turned off hides its tools
+ * at once.
+ */
+export function shownOf<R extends Pick<ConnectionRecord, 'tools'>>(r: R, hidden: ReadonlySet<string>): R {
+  return hidden.size === 0 ? r : { ...r, tools: r.tools.filter(t => !hidden.has(t.name)) }
+}
+
+/** The record now, less the tools its manifest hides under the policies on now (`shownOf`); null with no record. */
+export async function shownNow(ctx: Pick<ObjectOpContext, 'read' | 'policies'>): Promise<ConnectionRecord | null> {
+  const manifests = await loadManifests()
+  const policies = (await ctx.policies?.()) ?? []
+  const r = ctx.read()
+  return r ? shownOf(r, hiddenTools(manifestOf(r, manifests), policies)) : null
 }
 
 /** A tool's class (the module header). */

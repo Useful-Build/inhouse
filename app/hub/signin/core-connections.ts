@@ -366,6 +366,7 @@ export class SignInCoreConnections extends SignInCoreRecord {
       hooks: this.d.connectionHooks ?? defaultConnectionHooks,
       ...(this.d.connectors ? { connectors: this.d.connectors } : {}),
       ...(this.d.callTimeoutMs !== undefined ? { timeoutMs: this.d.callTimeoutMs } : {}),
+      ...(this.d.policies ? { policies: this.d.policies } : {}),
     }
   }
 
@@ -432,6 +433,7 @@ export class SignInCoreConnections extends SignInCoreRecord {
       random: this.random(),
       connectReturn: () => this.d.connectReturn?.() ?? null,
       ...(this.d.providerProfiles !== undefined ? { providerProfiles: this.d.providerProfiles } : {}),
+      ...(this.d.policies ? { policies: this.d.policies } : {}),
     }, req)
   }
 
