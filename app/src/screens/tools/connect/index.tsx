@@ -27,9 +27,9 @@ import {
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveFor } from './leave'
-import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberPending } from './pending'
+import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberPending, takeReturnRefusal } from './pending'
 import type { ChatConnect } from './pending'
-import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason } from './words'
+import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason, returnNoticeOf } from './words'
 import type { Notice, Where } from './words'
 
 /** What the page is waiting on, so each button can stand still while it does. */
@@ -166,7 +166,16 @@ export function ConnectTool() {
       if (!alive.current || mine !== seq.current) return
       connRef.current = c
       setConn(c); setName(c.name); setAbout(c.about)
+      // Back from a sign-in the tool or Inhouse refused: say why beside the "Sign in" step, once.
+      const refused = takeReturnRefusal(slug)
       const at = stepOfState(c.state)
+      if (refused !== null) {
+        const n = returnNoticeOf(refused.code, refused.reason, c.name)
+        // The connection moved past its sign-in meanwhile (another tab, another Admin): that step is folded, so the
+        // refusal is a toast instead (App.tsx held it back for this page), never silent.
+        if (at === 'signin') setNotice({ at: 'signin', n })
+        else useUi.getState().showToast(`${n.title}. ${n.text}`, { icon: 'error', key: 'connect-return' })
+      }
       if (at === 'review' || at === 'connected') await loadTools(c)
     } catch (e) { if (alive.current && mine === seq.current) say('page', e, 'load') }
     finally { if (alive.current && mine === seq.current) setBusy(b => (b === 'load' ? null : b)) }

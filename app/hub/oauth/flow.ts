@@ -43,9 +43,13 @@
 //   still holds the generation the sign-in started under; only then are they written, in one synchronous step (a new
 //   generation, `needs_review`). On any failure they are dropped and revoked where the server can.
 // - Renewal keeps the generation: the same login, so the tools' confirms still hold; a new refresh token is saved
-//   at once. Only `invalid_grant` ends the login (`sign_in_again`); anything else keeps it. Single flight per object.
+//   at once. `invalid_grant` ends the login (`sign_in_again`), and so does a client fault on a client we registered,
+//   which also drops that registration so the next sign-in registers again; anything else keeps it. Single flight per
+//   object.
 // - A wider scope is always a fresh sign-in by a person: a 403 `insufficient_scope` is answered `scope_mismatch` and
 //   never refreshes, re-signs or re-sends (call.ts and the SDK's `onInsufficientScope: 'throw'`).
+// - The grant: a server whose manifest pins the scopes must grant exactly them; any other may grant less than was asked
+//   (the person left optional ones out on its consent page), and the login holds what it granted.
 //
 // Docs read on the day (2026-11-29): MCP 2026-07-28 basic/authorization (the flow, `resource` on both requests, the
 // `iss` table, scope selection from the challenge, step-up) and authorization/client-registration (the source order, the
@@ -66,7 +70,7 @@ import type { KeyRing, KeyRingResult } from '../crypto/keyring'
 import { EraCache, SDK_CLIENT_INFO, sdkListTools } from '../connectors/mcp/sdk'
 import { jsonObject, McpFetchRefused, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type McpCredential, type Upstream } from './http'
 import { newState, STATE_TTL_MS } from './protocol'
-import { classifyCodeExchange, classifyRenewal, isDpopTokenType, parseGrantedScopes, renewalBackoffMs } from './exceptions'
+import { classifyCodeExchange, classifyRenewal, isClientFaultError, isDpopTokenType, parseGrantedScopes, renewalBackoffMs } from './exceptions'
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
 import { sanitiseResponse, type SanitiseKind, type TokenErrorTracker } from './normalise'
 import { omitsResource, PROVIDER_PROFILES, templateIssuerFor, templateIssuerOf } from './providers'
@@ -114,7 +118,8 @@ export type ConnectionSignInItem = {
 }
 
 const AUTH_METHOD = z.enum(['client_secret_basic', 'client_secret_post', 'none'])
-const RegisteredSchema = z.strictObject({ issuer: z.string(), clientId: z.string().min(1), clientSecret: z.string().nullable(), authMethod: AUTH_METHOD, expiresAtMs: z.number().nullable() })
+/** `redirectUri`: the return address it was registered with (absent on registrations saved before it was kept). */
+const RegisteredSchema = z.strictObject({ issuer: z.string(), clientId: z.string().min(1), clientSecret: z.string().nullable(), authMethod: AUTH_METHOD, expiresAtMs: z.number().nullable(), redirectUri: z.string().optional() })
 const AppSchema = z.strictObject({ clientId: z.string().min(1), clientSecret: z.string().nullable() })
 /**
  * The `client` envelope's plaintext: a registration saved for one issuer, and the app an Admin registered by hand (written
@@ -582,8 +587,10 @@ async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: Auth
   const clients = await storedClients(ring, r0)
   if (clients === null) return err('key_unavailable')
   const reg = clients.registered
-  // 1. A registration saved for this issuer, unexpired.
-  if (reg !== null && reg.issuer === issuer && (reg.expiresAtMs === null || ctx.now() < reg.expiresAtMs - RENEW_MARGIN_MS)) {
+  // 1. A registration saved for this issuer, unexpired, made for today's return address (the brand's host can move;
+  // a login server checks the redirect against the registration, so an old one would fail at the authorize page).
+  const back0 = returnAddress(ctx.connectReturn())
+  if (reg !== null && reg.issuer === issuer && (reg.expiresAtMs === null || ctx.now() < reg.expiresAtMs - RENEW_MARGIN_MS) && (reg.redirectUri === undefined || reg.redirectUri === back0)) {
     return ok({ clientId: reg.clientId, source: 'saved', secret: reg.clientSecret, method: reg.authMethod })
   }
   // 2. Registration, unless the start is past it (our ID page was chosen, so there was none or it was refused). A
@@ -603,7 +610,7 @@ async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: Auth
         const secret = typeof got.client_secret === 'string' && got.client_secret.length > 0 ? got.client_secret : null
         if (!authMethod.success || (authMethod.data !== 'none' && secret === null)) return refuse('signin_refused')
         const expires = typeof got.client_secret_expires_at === 'number' && got.client_secret_expires_at > 0 ? got.client_secret_expires_at * 1000 : null
-        const next: StoredClients = { ...clients, registered: { issuer, clientId: got.client_id, clientSecret: secret, authMethod: authMethod.data, expiresAtMs: expires } }
+        const next: StoredClients = { ...clients, registered: { issuer, clientId: got.client_id, clientSecret: secret, authMethod: authMethod.data, expiresAtMs: expires, redirectUri: back } }
         const sealed = await seal(ring, r0.accountId, 'client', JSON.stringify(next))
         // Client metadata, not the login: no new generation. Written only while the record is the one this start read
         // and still holds the clients it opened.
@@ -774,12 +781,15 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   if (isDpopTokenType(tokens.token_type)) return drop(refuse('signin_refused'))
   // E3 & E4: absent/null scope means it granted what was asked; comma-separated scopes were normalised in normalise.ts.
   const granted = tokens.scope === undefined ? item.scopes : parseGrantedScopes(tokens.scope)
-  if (!item.scopes.every(s => granted.includes(s))) return drop(err('scope_mismatch'))
   // A reviewed server whose manifest pins the scopes asked (they are `item.scopes`, manifests/index.ts `scopesOf`) is
-  // held to exactly them: a grant that carries more (a DM's `im:history`, a scope a policy since turned off asked) is
-  // refused and dropped, never stored.
+  // held to exactly them: a grant that carries less, or more (a DM's `im:history`, a scope a policy since turned off
+  // asked), is refused and dropped, never stored. Any other server asked for everything it offers, and its consent page
+  // lets the person leave some out (Mailchimp's "Send Campaigns", Customer.io's "Read sensitive profile data"): what
+  // they granted is the login, the server keeps its own required ones, and a tool that needs more is refused at its
+  // call (a 403 `insufficient_scope` is `scope_mismatch`, connections/call.ts).
   const manifest = manifestFor(r0.binding.destinations!.mcp, await loadManifests())
-  if (manifest?.scopes !== undefined && granted.some(s => !item.scopes.includes(s))) return drop(err('scope_mismatch'))
+  const pinned = manifest?.scopes !== undefined
+  if (pinned && (!item.scopes.every(s => granted.includes(s)) || granted.some(s => !item.scopes.includes(s)))) return drop(err('scope_mismatch'))
   // A server whose manifest pins the workspace (Slack's team, manifests/types.ts `pinTeam`): the answer must name one,
   // and the same one the connection's first sign-in named, or the sign-in is refused and dropped, never stored.
   const team = tokenErrors.team ?? null
@@ -1012,9 +1022,26 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
       log('signin_grant', { accountId: r.accountId, code: 'credentials_rejected', generation: r.generation, state: 'sign_in_again' })
       return err('credentials_rejected')
     }
+    if (outcome.kind === 'client_fault' && isClientFaultError(evidence.error) && (login.clientSource === 'registered' || login.clientSource === 'saved')) {
+      // A client we registered that the token endpoint refuses by name (`invalid_client` and its provider aliases) is
+      // gone on its side: no renewal will ever work with it. The registration is dropped (so the next sign-in registers
+      // again) and the login ends: "Sign in again". A bare 401 (a proxy's page, no code) proves nothing: it backs off below.
+      tracker.backoff.delete(key)
+      const forgotten = clients.registered?.clientId === login.clientId
+        ? await seal(ring, r.accountId, 'client', JSON.stringify({ ...clients, registered: null } satisfies StoredClients))
+        : null
+      let dropped = false
+      ctx.update(x => {
+        if (!same(x)) return null
+        dropped = forgotten !== null && sameEnvelope(x.client, r.client)
+        return { ...loginEnded(x), ...(dropped ? { client: forgotten! } : {}) }
+      })
+      log('signin_grant', { accountId: r.accountId, code: dropped ? 'registration_dropped' : 'registration_kept', generation: r.generation, state: 'sign_in_again' })
+      return err('credentials_rejected')
+    }
     if (outcome.kind === 'client_fault') {
-      // E6 / E7: client fault keeps the connection live and its credentials intact, and backs off so repeated calls
-      // don't hammer the token endpoint (Opus M1).
+      // E6 / E7: a fault with our ID page or an Admin's own app keeps the connection live and its credentials intact
+      // (the app's secret can be fixed), and backs off so repeated calls don't hammer the token endpoint (Opus M1).
       const prev = tracker.backoff.get(key)
       const failures = (prev?.failures ?? 0) + 1
       const waitMs = renewalBackoffMs(failures)

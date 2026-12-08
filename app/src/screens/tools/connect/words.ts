@@ -82,3 +82,24 @@ export const NO_SIGNIN_NOW: Notice = {
 
 /** The login server takes no Inhouse app by itself: the screen asks for a registered app's ID and secret instead. */
 export const needsClient = (error: unknown): boolean => error instanceof AgentError && error.reason === REASON_NO_CLIENT
+
+const SIGN_IN_AGAIN = 'Try signing in again.'
+/** What a code the sign-in's return carries says when it has no listed reason. The tool's own words never show. */
+const RETURN_TEXT: Record<string, (name: string) => { text: string, advice: string }> = {
+  connect_refused: name => ({ text: `${name} didn't finish the sign-in. It may have been cancelled on ${name}'s page.`, advice: SIGN_IN_AGAIN }),
+  scope_mismatch: name => ({ text: `${name} gave Inhouse different permissions than the ones it needs.`, advice: `Sign in again and allow what ${name} asks for.` }),
+  workspace_mismatch: () => ({ text: "That's a different workspace from the one this tool is connected to.", advice: SIGN_IN_AGAIN }),
+  state_invalid: () => ({ text: 'That sign-in link expired before it came back.', advice: SIGN_IN_AGAIN }),
+  connect_stale: () => ({ text: 'Something changed here while you signed in.', advice: SIGN_IN_AGAIN }),
+}
+
+/**
+ * The notice for a sign-in that came back refused (App.tsx carries its codes to the connect page): the tool's name, why
+ * from the fixed lists (a listed reason first), and what to do next. A code or reason off the lists reads as a plain failure.
+ */
+export function returnNoticeOf(code: string, reason: string | null, name: string): Notice {
+  const title = `${name} didn't connect`
+  if (reason !== null && isConnectReasonCode(reason)) return { title, text: connectReasonText(reason) ?? '', advice: ADVICE[reason] ?? SIGN_IN_AGAIN, reason }
+  const said = Object.hasOwn(RETURN_TEXT, code) ? RETURN_TEXT[code]!(name) : { text: 'Something went wrong while signing in.', advice: SIGN_IN_AGAIN }
+  return { title, ...said, reason: null }
+}

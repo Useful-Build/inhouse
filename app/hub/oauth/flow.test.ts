@@ -18,7 +18,7 @@ import { createMcpUpstream, mintTestCode, NOTES_TEST } from '../../test/upstream
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { CallerScope } from '../index/contract'
 import { parseKeyRing } from '../crypto/keyring'
-import { seal } from '../crypto/envelope'
+import { open, seal } from '../crypto/envelope'
 import { CLIENT_DOC_URL } from '../testing/fixtures/kit'
 import { prepareConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
@@ -34,6 +34,13 @@ import { LOGIN, MODERN } from '../testing/fixtures/kit'
 
 guardConsole()
 
+// The plain-Node build leaves the fixtures' manifests out (`__INHOUSE_HUB_TEST__` is false here); the sign-in reads them
+// as the test bundle does, so a fixture server's pinned scopes (`scopes-pinned`) hold.
+vi.mock('../connectors/mcp/manifests/index', async importOriginal => {
+  const real = await importOriginal<typeof import('../connectors/mcp/manifests/index')>()
+  const { FIXTURE_MANIFESTS } = await import('../connectors/mcp/manifests/fixtures')
+  return { ...real, loadManifests: async () => [...real.MANIFESTS, ...FIXTURE_MANIFESTS] }
+})
 
 describe('a clean sign-in (control for every refusal below)', () => {
   it('starts, returns, checks the staged tokens and saves them: needs_review, a new generation, nothing printed', async () => {
@@ -127,6 +134,19 @@ describe('where the client comes from, in order (N40)', () => {
     const s = started(await start(w, id))
     expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toMatch(/^reg-only-client-/)
     expect(fx.as.registrations).toHaveLength(1)
+  })
+
+  it('a saved registration made for another return address registers again (the brand\'s host moved)', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'regmoved', signinDestinations('reg-only'))
+    await signIn(w, fx, id)
+    const first = new URL(started(await start(w, id)).authorizeUrl).searchParams.get('client_id')
+    expect(fx.as.registrations).toHaveLength(1)
+    w.connectReturn = 'https://moved.example.com/api/connect/callback'
+    const u = new URL(started(await start(w, id)).authorizeUrl)
+    expect(fx.as.registrations).toHaveLength(2)
+    expect(u.searchParams.get('client_id')).not.toBe(first)
+    expect(u.searchParams.get('redirect_uri')).toBe('https://moved.example.com/api/connect/callback')
   })
 
   it('a registration offered and refused falls through to the app an Admin registered', async () => {
@@ -394,7 +414,7 @@ describe('staged, then saved (N40)', () => {
     expect(raw(w, id).token).toBeNull()
   })
 
-  it('a granted set that doesn\'t cover what was asked is scope_mismatch, dropped', async () => {
+  it('a person who grants less than was asked still connects (optional scopes left out on the consent page): the login holds the grant', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'narrow', signinDestinations('std'))
     const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
@@ -404,6 +424,29 @@ describe('staged, then saved (N40)', () => {
       if (!req.url.endsWith('/std/token')) return res
       const body = (await res.json()) as Record<string, unknown>
       return Response.json({ ...body, scope: 'other:scope' })
+    }
+    expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
+    const after = raw(w, id)
+    expect(after.state).toBe('needs_review')
+    const ring = await parseKeyRing(w.ringJson)
+    if (!ring.ok) throw new Error('ring')
+    const opened = await open(ring.ring, id, 'token', after.token!)
+    if (!opened.ok) throw new Error('token')
+    expect((JSON.parse(opened.plaintext) as { scopes: string[] }).scopes).toEqual(['other:scope'])
+  })
+
+  it('a server whose manifest pins its scopes must grant exactly them: less is scope_mismatch, dropped', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'pinnednarrow', signinDestinations('scopes-pinned'))
+    const s = started(await start(w, id))
+    expect(new URL(s.authorizeUrl).searchParams.get('scope')).toBe('notes:read notes:write')
+    const cb = await authorize(fx, s.authorizeUrl)
+    const base = fx.fetch
+    w.upstream = async req => {
+      const res = await base(req)
+      if (!req.url.endsWith('/scopes-pinned/token')) return res
+      const body = (await res.json()) as Record<string, unknown>
+      return Response.json({ ...body, scope: 'notes:read' })
     }
     expect(codeOf(await complete(w, id, cb))).toBe('scope_mismatch')
     expect(raw(w, id).token).toBeNull()

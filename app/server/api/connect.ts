@@ -20,6 +20,7 @@ import type { ApiCtx } from '../db/handler-kit.ts'
 import type { ConnectorLastState } from '../db/connector-accounts.ts'
 import type { HandlerEnv } from '../routes.ts'
 import { actorOf } from './tool-connections/kit.ts'
+import { reasonOf } from './tool-connections/detect.ts'
 
 /**
  * The ConnectGateway methods this route calls. The return's `iss` is required here,
@@ -100,7 +101,8 @@ function redirect(location: string): Response {
  * Route B, `GET /api/connect/callback`: the AS redirects the browser here. `completeConnect` (or `failConnect` on
  * `?error=`) with the signed-in Admin's member id, then `303` to `/tools/<connector>?connected=1`, to
  * `/tools/<connector>?connect_error=<code>` when the account is known, or `/tools?connect_error=<code>`. The code is
- * from the closed list, never upstream text. The row and its `tools.connect` line are written once, and only for a
+ * from the closed list, never upstream text; a `connect_refused` from the hub adds `&connect_reason=<reason>`, a listed
+ * reason (shared/connect-reasons.ts), so the page can say why. The AS's own `?error=` is never echoed. The row and its `tools.connect` line are written once, and only for a
  * state the hub accepted (a `state_invalid` writes nothing).
  */
 export async function connectCallback(c: ConnectCtx): Promise<Response> {
@@ -118,18 +120,25 @@ export async function connectCallback(c: ConnectCtx): Promise<Response> {
 
   let outcome: ConnectOutcome
   let confirmed: string | null = null
+  // A refused sign-in's reason, from the fixed list only (`reasonOf`), so the page can say what went wrong.
+  let refusal: string | null = null
   try {
     if (error !== null) {
       const r = await hub.failConnect(scope(c), { state: state ?? '', memberId, error: error.slice(0, 512), ...forwarded })
       if (r.ok && r.value.accountId) {
         outcome = 'connect_refused'
         confirmed = r.value.accountId
-      } else outcome = r.ok ? 'state_invalid' : asOutcome(r.error.code)
+      } else {
+        outcome = r.ok ? 'state_invalid' : asOutcome(r.error.code)
+        // The hub's own refusal of the return (an `iss` that isn't the login server's) names its listed reason too.
+        if (!r.ok && outcome === 'connect_refused') refusal = reasonOf(r.error)
+      }
     } else if (!state || !code) {
       outcome = 'state_invalid'
     } else {
       const r = await hub.completeConnect(scope(c), { state, code, memberId, ...forwarded })
       outcome = r.ok ? 'ok' : asOutcome(r.error.code)
+      if (!r.ok && outcome === 'connect_refused') refusal = reasonOf(r.error)
       if (r.ok) confirmed = r.value.accountId
       // Only an answer that proves the hub took the state's item (which names the prefix's account) makes the prefix
       // a write key (`PROVEN`). Anything else proves nothing: a forged state, or a refusal before the check, gives it.
@@ -147,7 +156,8 @@ export async function connectCallback(c: ConnectCtx): Promise<Response> {
   }
   const account = confirmed ?? stateAccountHint(state)
   if (outcome === 'ok' && account) return redirect(`/tools/${connectorOf(account)}?connected=1`)
-  return redirect(account ? `/tools/${connectorOf(account)}?connect_error=${outcome}` : `/tools?connect_error=${outcome}`)
+  const query = `connect_error=${outcome}${refusal !== null ? `&connect_reason=${refusal}` : ''}`
+  return redirect(account ? `/tools/${connectorOf(account)}?${query}` : `/tools?${query}`)
 }
 
 /** A hub code from the closed list, else `internal` (never a string from elsewhere). */

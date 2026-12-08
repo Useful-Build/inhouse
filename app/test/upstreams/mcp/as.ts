@@ -147,6 +147,8 @@ export const PROFILES = {
   'pkce-both': { ...base, pkce: ['plain', 'S256'] },
   /** The issuer is the MCP server's own origin, with no path (a 2025-03-26 server with no resource metadata). */
   origin: { ...base, host: HOSTS.originLogin, issuerPath: '' },
+  /** A fixture manifest pins its scopes (hub/connectors/mcp/manifests/fixtures.ts), as Slack's review does. */
+  'scopes-pinned': base,
   /** The ID page and no registration (the client source a server like Xero's leaves): the page is the client. */
   'cimd-only': { ...base, registration: 'none' },
   /** Registration offered and refused, and the ID page taken: the page is the client. */
@@ -169,9 +171,9 @@ export const SIGNIN_VECTORS: readonly { rows: string[]; profile: ProfileId; plan
   { rows: ['E4', 'F4'], profile: 'e4', plant: 'scope is comma-separated', reaction: 'split on the comma' },
   { rows: ['E5', 'F3'], profile: 'e5', plant: 'token endpoint errors come with status 200', reaction: "read the answer's error whatever the status" },
   { rows: ['E6', 'F2'], profile: 'e6-code', plant: '401 incorrect_client_credentials on the code exchange', reaction: "a client fault, not the account's" },
-  { rows: ['E6', 'F2'], profile: 'e6-refresh', plant: '401 incorrect_client_credentials on renewal', reaction: 'client fault: keep the login, report client_fault' },
+  { rows: ['E6', 'F2'], profile: 'e6-refresh', plant: '401 incorrect_client_credentials on renewal', reaction: 'client fault: a registered client ends the login and is dropped; an ID page or app client keeps it' },
   { rows: ['E7', 'F2'], profile: 'e7-grant', plant: 'renewal refused invalid_grant', reaction: 'the grant is over: Reconnect' },
-  { rows: ['E7', 'F2'], profile: 'e7-client', plant: 'renewal refused invalid_client', reaction: 'client fault: keep the login, report client_fault' },
+  { rows: ['E7', 'F2'], profile: 'e7-client', plant: 'renewal refused invalid_client', reaction: 'client fault: a registered client ends the login and is dropped; an ID page or app client keeps it' },
   { rows: ['E7', 'F2'], profile: 'e7-unavailable', plant: 'renewal answered 503 with Retry-After', reaction: 'temporary: retry later, keep the old credential' },
   { rows: ['E7', 'F2'], profile: 'e7-rate-limited', plant: 'renewal answered 429 slow_down with Retry-After', reaction: 'temporary: retry later, keep the old credential' },
   { rows: ['E8', 'F3'], profile: 'e8', plant: 'issuer published as .../{tenantid}/v2.0', reaction: "match the connection's tenant against the template, exactly" },
