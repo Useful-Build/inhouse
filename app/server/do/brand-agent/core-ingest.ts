@@ -3,8 +3,8 @@ import type { TurnFailure } from '../../../shared/contract/runs.ts'
 import type { PushAck, RunEvent, RunEventBody } from '../../../shared/protocol/index.ts'
 import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
-import { mapSdkMessage, outcomeOf } from './map-events.ts'
-import type { TurnOutcome } from './map-events.ts'
+import { mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import type { ToolResult, TurnOutcome } from './map-events.ts'
 import { activeRuns, runsHealth, traceOf } from './runs-read.ts'
 import type { RunScope, RunsHealth } from './ports.ts'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
@@ -12,9 +12,9 @@ import type { Trace } from '../../../shared/contract/trace.ts'
 import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst } from './ports.ts'
 import { safeError } from '../../safe-error.ts'
 import { recoverable } from './jobs/rules.ts'
-import { FIRST_ROUTES, LAST_ROUTES, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, turnAttrs } from './core-shared.ts'
+import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, turnAttrs } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
-import type { TurnRow, Waiting } from './core-shared.ts'
+import type { Resume, TurnRow, Waiting } from './core-shared.ts'
 import { AgentCoreStart } from './core-start.ts'
 
 declare const __INHOUSE_EVAL_BUILD__: boolean
@@ -221,6 +221,7 @@ export class AgentCoreIngest extends AgentCoreStart {
   private mapSdk(t: TurnRow, ev: Extract<RunEvent, { type: 'sdk' }>, now: number) {
     // A job turn's background tasks are its progress.
     if (t.job_id !== null) this.jobs.progress(t, ev.message, ev.truncated)
+    for (const r of mapToolResults(ev.message, ev.truncated)) this.recordToolOutcome(t, r)
     const blocks = mapSdkMessage(ev.message, ev.truncated)
     if (blocks.length === 0) return
     let parts = t.parts_n
@@ -237,6 +238,31 @@ export class AgentCoreIngest extends AgentCoreStart {
       }
     }
     this.sql.exec('UPDATE turns SET parts_n = ?, steps_n = ? WHERE turn_id = ?', parts, steps, t.turn_id)
+  }
+
+  /**
+   * Pairs a tool_result's outcome onto its recorded tool_use step; unrecorded steps (e.g. StructuredOutput) match no row.
+   * A deferred call's result comes in its resume turn, which never records the call's tool_use again, so that one id
+   * pairs onto the parked turn's step (the same chat's, never another's).
+   */
+  private recordToolOutcome(t: TurnRow, result: ToolResult): void {
+    let turnId = t.turn_id
+    if (t.resume_json !== null) {
+      const resume = JSON.parse(t.resume_json) as Resume
+      const parked = this.turn(parkedTurnIdOf(resume.questionId))
+      if (resume.toolUseId === result.toolUseId && parked?.chat_id === t.chat_id) turnId = parked.turn_id
+    }
+    const row = this.sql.exec<{ tool: string | null }>(
+      "SELECT json_extract(json, '$.tool') AS tool FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ? LIMIT 1",
+      turnId, result.toolUseId,
+    ).toArray()[0]
+    if (row === undefined) return
+    const o = toolOutcome(result, row.tool)
+    if (o === null) return
+    this.sql.exec(
+      "UPDATE turn_trace SET outcome = ?, error_text = ? WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?",
+      o.outcome, o.errorText ?? null, turnId, result.toolUseId,
+    )
   }
 
   protected trace(turnId: string, now: number, record: Record<string, string>) {

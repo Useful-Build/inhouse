@@ -3,6 +3,7 @@ import { agent, now } from '../agent'
 import type { ChatMessage } from '../agent/types'
 import { RELOAD_NOTE, STOPPED_NOTE } from '../screens/chat/notes'
 import { instantOf } from '../lib/format'
+import { reportError } from '../report-error'
 import { STARTED_CHAT_PREFIX } from './chatIds'
 import { closedPanel } from './side-panel'
 import { openChatKey, own, without } from './store-types'
@@ -18,8 +19,11 @@ export const TURN_ID = /^t_/
 let chatSeq = 0
 /** Now on the client entry's clock: the demo clock in the demo, the real clock in the product (agent/index.ts). */
 export const demoTime = () => new Date(now())
-/** A write the agent took back: it already told the person with a notice, so the console gets the detail. */
-export const logFailure = (what: string) => (e: unknown) => { console.warn(`Inhouse: ${what}.`, e) }
+/** A write the agent took back: it already told the person with a notice, so the console gets the detail and a report goes to the Worker (`reportError` keeps it to a few). */
+export const logFailure = (what: string) => (e: unknown) => {
+  console.warn(`Inhouse: ${what}.`, e)
+  reportError('failure', e, what)
+}
 /** A started chat's title: the question when it's short, else its first words cut at a word break. */
 const TITLE_MAX = 40
 const shortTitle = (text: string): string => {

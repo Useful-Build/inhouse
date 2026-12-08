@@ -1,6 +1,8 @@
 // POST /api/client-error: hardening's client error reports, logged to Workers Logs. Used by both Workers (the demo's
 // worker/index.ts and the product's server/index.ts), each passing its own parsed security headers.
 import { respond } from '../shared/security-headers.ts'
+import { ClientErrorBodySchema } from './client-error-schema.ts'
+import type { ReportTrace } from './scrub.ts'
 import { scrubReport, stripUrl } from './scrub.ts'
 
 const MAX_BODY = 8 * 1024
@@ -68,6 +70,8 @@ function crossSite(request: Request): boolean {
 // or a script from elsewhere doesn't survive. Frames are read from the raw stack (the scrubber would cut a URL's
 // `:line:col` with its query).
 // The client's own report (src/report-error.ts) is unchanged; it never leaves the request.
+// The `trace` context (request id, route template, label, code, breadcrumbs) is ids, codes and times by its schema's
+// patterns (client-error-schema.ts), so it is logged as it came.
 const NAME = /^([A-Z][A-Za-z0-9_]{0,63})(?::|$)/
 const V8_FRAME = /^\s*at (?:((?:new |async )?[\w$.<>[\]/-]{1,200}) \(([^\s()]+):(\d+):(\d+)\)|([^\s()]+):(\d+):(\d+))$/
 const OTHER_FRAME = /^([\w$.<>[\]/-]{0,200})@([^\s@]+):(\d+):(\d+)$/
@@ -94,7 +98,7 @@ function frameOf(origin: string, text: string): string | null {
 }
 
 /** The log line's fields: no message, and of the stack only its error name and its code locations. */
-export function loggedReport(input: unknown, origin: string) {
+export function loggedReport(input: unknown, origin: string, trace?: ReportTrace) {
   const report = scrubReport(input)
   const stack = (input as { stack?: unknown }).stack
   const lines = (typeof stack === 'string' ? stack.slice(0, MAX_STACK) : '').split('\n')
@@ -106,6 +110,7 @@ export function loggedReport(input: unknown, origin: string) {
     name: NAME.exec(lines[0] ?? '')?.[1] ?? 'unknown',
     frames,
     ...(report.demo ? { demo: true as const } : {}),
+    ...(trace ? { req: trace.req, route: trace.route, label: trace.label, code: trace.code, crumbs: trace.crumbs } : {}),
   }
 }
 
@@ -118,7 +123,10 @@ export async function clientError(request: Request, security: readonly [string, 
   let parsed: unknown
   try { parsed = JSON.parse(text) } catch { return respond(security, 400) }
   if (typeof parsed !== 'object' || parsed === null) return respond(security, 400)
-  const report = loggedReport(parsed, new URL(request.url).origin)
+  // Strict on the shape (a key it doesn't name refuses the report), lenient on the old error fields (scrubReport reads them).
+  const body = ClientErrorBodySchema.safeParse(parsed)
+  if (!body.success) return respond(security, 400)
+  const report = loggedReport(parsed, new URL(request.url).origin, body.data.trace)
   // One structured line per report, for Workers Logs (its fields are indexed, so filter on release, kind or name).
   console.error({ event: 'client_error', ...report, country: request.cf?.country ?? null })
   return respond(security, 204)

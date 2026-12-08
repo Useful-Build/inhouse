@@ -47,6 +47,8 @@ export const RESUME_RETRY_MS = 60_000
 
 /** P6's question id for a turn's deferral (one per turn: a deferred run stops there): `q_` and the turn id's random part. */
 export const questionIdOf = (turnId: string): string => `q_${turnId.slice(2)}`
+/** The turn that parked a question: `questionIdOf`'s inverse (turn ids are `t_` and the same random part). */
+export const parkedTurnIdOf = (questionId: string): string => `t_${questionId.slice(2)}`
 /** The resume turn's client key, so a second `resumeDeferred` for the question finds the first one's turn. */
 export const resumeKeyOf = (questionId: string): string => `resume_${questionId}`
 

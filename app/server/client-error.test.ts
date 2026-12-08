@@ -76,3 +76,67 @@ describe('client_error log line', () => {
     expect(line).toMatchObject({ kind: 'boundary', name: 'unknown', frames: [] })
   })
 })
+
+describe('client_error trace context', () => {
+  const trace = {
+    req: 'req-7f3a', route: '#/chats/:id', label: 'could-not-follow-the-answer-being-written', code: 'offline',
+    crumbs: [
+      { k: 'route', t: 1_800_000_000_000, p: '#/chats/:id' },
+      { k: 'socket.close', t: 1_800_000_001_000, n: 1006 },
+      { k: 'run.started', t: 1_800_000_002_000, id: 'r_ABC123' },
+      { k: 'fetch.fail', t: 1_800_000_003_000, n: 503, p: '/api/chats/:id/turns' },
+    ],
+  }
+
+  async function status(body: unknown): Promise<number> {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await reportClientError(new Request('https://brand.example/api/client-error', {
+      method: 'POST', body: JSON.stringify(body), headers: { 'CF-Connecting-IP': `198.51.100.${++ip}` },
+    }))
+    return res.status
+  }
+
+  it('logs the request id, route, label, code and breadcrumbs beside the allowlisted fields', async () => {
+    const line = await logged({ kind: 'failure', stack: 'Error: x\n    at f (https://brand.example/a.js:1:2)', url: 'https://brand.example/', release: 'abc123', trace })
+    expect(line).toMatchObject({ kind: 'failure', release: 'abc123', ...trace })
+    expect(line).not.toHaveProperty('message')
+  })
+
+  it('still takes a report without a trace (an older tab)', async () => {
+    const line = await logged({ kind: 'error', release: 'abc123' })
+    expect(line).not.toHaveProperty('crumbs')
+  })
+
+  it.each(['failure', 'attach', 'no-attach'])('takes the new report kind %s', async kind => {
+    expect((await logged({ kind, trace: { crumbs: [] } })).kind).toBe(kind)
+  })
+
+  it('refuses a trace with a key it does not name, at any level', async () => {
+    expect(await status({ kind: 'error', trace: { ...trace, message: CANARY } })).toBe(400)
+    expect(await status({ kind: 'error', trace: { ...trace, crumbs: [{ k: 'route', t: 1, title: CANARY }] } })).toBe(400)
+    expect(await status({ kind: 'error', note: CANARY })).toBe(400)
+  })
+
+  it('refuses a crumb kind, an id or a path that is not ours, and a text where a number goes', async () => {
+    const bad = (crumb: Record<string, unknown>) => status({ kind: 'error', trace: { crumbs: [{ k: 'route', t: 1, ...crumb }] } })
+    expect(await bad({ k: 'chat.title' })).toBe(400)
+    expect(await bad({ id: `Q3 plan for ${CANARY}` })).toBe(400)
+    expect(await bad({ p: '/api/files/Quarterly Plan.pdf?token=1' })).toBe(400)
+    expect(await bad({ n: 'offline' })).toBe(400)
+    expect(await bad({ n: 70_000 })).toBe(400)
+    expect(await bad({ t: -1 })).toBe(400)
+    expect(await status({ kind: 'error', trace: { crumbs: [], label: 'could not follow' } })).toBe(400)
+  })
+
+  it('refuses more than 10 breadcrumbs and an id or route over its size', async () => {
+    const crumb = { k: 'refetch', t: 1 }
+    expect(await status({ kind: 'error', trace: { crumbs: Array.from({ length: 10 }, () => crumb) } })).toBe(204)
+    expect(await status({ kind: 'error', trace: { crumbs: Array.from({ length: 11 }, () => crumb) } })).toBe(400)
+    expect(await status({ kind: 'error', trace: { crumbs: [], req: 'a'.repeat(65) } })).toBe(400)
+    expect(await status({ kind: 'error', trace: { crumbs: [], route: `#/${'a'.repeat(100)}` } })).toBe(400)
+  })
+
+  it('still refuses a body over 8 KB with a trace in it (the route turns the Worker\'s 413 into its `invalid`, reason `too_large`)', async () => {
+    expect(await status({ kind: 'error', message: 'x'.repeat(9 * 1024), trace })).toBe(400)
+  })
+})

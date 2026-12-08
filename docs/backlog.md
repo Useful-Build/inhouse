@@ -41,6 +41,9 @@ round were checked against `main` and dropped.
   `/api/connect/callback`'s one-time code and state can land in the brand's own Workers traces (7 days), as in Workers
   Logs today (tracing plan section 6.2 item 5). Revisit when Cloudflare offers URL or attribute redaction for auto
   spans, or move the callback's parameters out of the query.
+- **Tool error text isn't scrubbed** (tracing PR 3 review): `turn_trace.error_text` keeps a failed tool's raw text (up to
+  2 KiB), shown to the turn's owner in Technical. Route it through `scrubSecrets` once `server/trace/scrub.ts` lands, at
+  write time and at read time (route 33) for rows written before it.
 - **Provenance is prompt-only**: a token-free address copied from a record passes the leak check (#921).
 - **Typed links across turns** (#919, skipped in #934): a routine whose WebFetch rule passed at start can spend a
   person's typed grant for the same URL on the same runner after an admin removes the host. Neither runner nor
