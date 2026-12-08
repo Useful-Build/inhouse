@@ -5,10 +5,18 @@ vi.mock('../report-error', () => ({ reportError: (...a: unknown[]) => reportErro
 
 import { ATTACH_WITHIN_MS, attachSeen, expectAttach } from './store-live'
 
-const RUN = { runId: 'r_1', chatId: 'c_1' }
+// A fresh run id per test: a followed run is remembered for the life of the module.
+let n = 0
+let RUN = { runId: 'r_0', chatId: 'c_1' }
+let OTHER = { runId: 'r_0b', chatId: 'c_2' }
 
-beforeEach(() => { vi.useFakeTimers(); reportError.mockClear() })
-afterEach(() => { attachSeen(RUN.runId); attachSeen('r_2'); vi.useRealTimers() })
+beforeEach(() => {
+  vi.useFakeTimers(); reportError.mockClear()
+  n += 1
+  RUN = { runId: `r_${n}`, chatId: 'c_1' }
+  OTHER = { runId: `r_${n}b`, chatId: 'c_2' }
+})
+afterEach(() => { vi.clearAllTimers(); vi.useRealTimers() })
 
 describe('a run started for the open chat', () => {
   it('is reported when nothing follows it within 10 s', () => {
@@ -46,8 +54,31 @@ describe('a run started for the open chat', () => {
 
   it('waits for each run on its own', () => {
     expectAttach(RUN, () => true)
-    expectAttach({ runId: 'r_2', chatId: 'c_2' }, () => true)
-    attachSeen('r_2')
+    expectAttach(OTHER, () => true)
+    attachSeen(OTHER.runId)
+    vi.advanceTimersByTime(ATTACH_WITHIN_MS)
+    expect(reportError).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not reported when the store followed it before the notice came (the sending tab\'s own answer is first)', () => {
+    attachSeen(RUN.runId)
+    expectAttach(RUN, () => true)
+    vi.advanceTimersByTime(ATTACH_WITHIN_MS)
+    expect(reportError).not.toHaveBeenCalled()
+  })
+
+  it('names the run in the report, so a second miss is not taken for the first', () => {
+    expectAttach(RUN, () => true)
+    expectAttach(OTHER, () => true)
+    vi.advanceTimersByTime(ATTACH_WITHIN_MS)
+    const messages = reportError.mock.calls.map(c => (c[1] as Error).message)
+    expect(messages).toEqual([expect.stringContaining(RUN.runId), expect.stringContaining(OTHER.runId)])
+  })
+
+  it('remembers only the last 50 followed runs', () => {
+    attachSeen(RUN.runId)
+    for (let i = 0; i < 50; i++) attachSeen(`${RUN.runId}-x${i}`)
+    expectAttach(RUN, () => true)
     vi.advanceTimersByTime(ATTACH_WITHIN_MS)
     expect(reportError).toHaveBeenCalledTimes(1)
   })

@@ -414,6 +414,17 @@ describe('what a client error report learns from the socket', () => {
     vi.unstubAllGlobals()
   })
 
+  test('a crumb for the run that is let go, once', async () => {
+    const t = rig()
+    const detach = t.attach(0)
+    await t.settle()
+    t.sockets[0].open()
+    detach()
+    detach()
+    expect(traceOf().crumbs.map(({ k, id }) => ({ k, id })).filter(c => c.k === 'run.detach')).toEqual([{ k: 'run.detach', id: RUN }])
+    vi.unstubAllGlobals()
+  })
+
   test('a refused run is troubled with the server\'s code', async () => {
     const t = rig()
     t.attach(0)

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TraceSchema } from '../worker/client-error-schema'
-import { crumb, noteRequestId, noteRoute, resetBreadcrumbs, template, traceOf } from './breadcrumbs'
+import { API_WORDS, crumb, noteRequestId, noteRoute, resetBreadcrumbs, template, traceOf } from './breadcrumbs'
+import { SETTINGS_PAGES } from './screens/settings/menu'
+import { PAGE_SLUG } from './shell/page-slug'
+import routesSource from '../server/routes.ts?raw'
 
 beforeEach(() => {
   resetBreadcrumbs()
@@ -35,12 +38,35 @@ describe('templates', () => {
     expect(template('/api/chats/c_9f2k1/turns?cursor=abc')).toBe('/api/chats/:id/turns')
     expect(template('#/chats/c_9f2k1')).toBe('#/chats/:id')
     expect(template('#/library/Quarterly Plan.pdf')).toBe('#/library/:id')
-    expect(template('#/settings/billing')).toBe('#/settings/billing')
-    expect(template('/api/audit/export.csv')).toBe('/api/audit/:id')
+    expect(template('#/settings/team-audit')).toBe('#/settings/team-audit')
+    expect(template('/api/audit/export.csv')).toBe('/api/audit/export.csv')
+  })
+
+  it('does not let the name a person gave a skill, tool or connection through, in a hash or an API path', () => {
+    expect(template('#/skills/acme-q3-launch')).toBe('#/skills/:id')
+    expect(template('/api/skills/acme-q3-launch')).toBe('/api/skills/:id')
+    expect(template('#/tools/acme-erp')).toBe('#/tools/:id')
+    expect(template('#/tools/connect/acme-erp')).toBe('#/tools/connect/:id')
+    expect(template('#/settings/billing')).toBe('#/settings/:id')
+    expect(template('/api/chats/c_9f2k1/turns')).toBe('/api/chats/:id/turns')
+  })
+
+  it('knows every word of the route tables, so a route is never shown as :id', () => {
+    const table = routesSource.slice(routesSource.indexOf('export const routes'), routesSource.indexOf('export const webhookRoutes'))
+    const words = [...table.matchAll(/pattern: '([^']*)'/g)].flatMap(m => m[1]!.split('/')).filter(w => w !== '' && !w.startsWith(':'))
+    expect(words.length).toBeGreaterThan(50)
+    expect(words.filter(w => !API_WORDS.includes(w))).toEqual([])
+    for (const w of [...Object.values(PAGE_SLUG), ...SETTINGS_PAGES.map(p => p.id)]) expect(template(`#/${w}`)).toBe(`#/${w}`)
   })
 })
 
 describe('route crumbs', () => {
+  it('turns an empty hash into the home route, which the Worker schema takes', () => {
+    noteRoute('')
+    expect(traceOf().crumbs.map(c => c.p)).toEqual(['#/'])
+    expect(TraceSchema.safeParse(traceOf()).success).toBe(true)
+  })
+
   it('adds one per change of template, so a tidy of the same place and another chat of the same page add nothing', () => {
     noteRoute('#/chats/c_1a2b3')
     noteRoute('#/chats/c_9f2k1')

@@ -811,8 +811,8 @@ Notifications
 Crashes and error reports
   Path:     ?demo&crash=screen (a screen throws), ?demo&crash=rejection; /api/client-error, /api/unknown
   Selector: alert "Something went wrong." in main, Try again, the support line (`[data-support-line]`)
-  Expected: a broken screen shows its own boundary and the shell keeps working; under Try again, "Write to Inhouse support at the support address (`shared/support-contact.ts`)." as plain text (the whole-app screen says the same); each error sends one scrubbed report (no query, hash, email or token) with the release, the route template, the last request id and the last 10 breadcrumbs (kinds, ids, codes and times, never text); a store failure, a socket attach failure and a run that started for the open chat but wasn't followed in 10 s send one too, at most 1 per kind a minute and 10 a page load; other /api paths are 404 with the _headers security headers; no .map is served
-  Covered:  e2e/client-errors.spec.ts, src/breadcrumbs.test.ts, src/report-error.test.ts, src/state/store-live.test.ts, server/client-error.test.ts
+  Expected: a broken screen shows its own boundary and the shell keeps working; under Try again, "Write to Inhouse support at the support address (`shared/support-contact.ts`)." as plain text (the whole-app screen says the same); each error sends one scrubbed report (no query, hash, email or token) with the release, the route template (only the app's own page, tab and API words; a skill, tool or file name shows as `:id`), the last request id and the last 10 breadcrumbs (kinds, ids, codes and times, never text); a store failure, a socket attach failure and a run that started for the open chat but wasn't followed in 10 s send one too, at most 1 per kind a minute and 10 a page load; other /api paths are 404 with the _headers security headers; no .map is served
+  Covered:  e2e/client-errors.spec.ts, src/breadcrumbs.test.ts, src/breadcrumbs.property.test.ts, src/report-error.test.ts, src/state/store-live.test.ts, server/client-error.test.ts
 
 Route titles and focus
   Path:     sidebar -> any page; a deep link; the first load

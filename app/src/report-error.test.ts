@@ -74,6 +74,15 @@ describe('reportError', () => {
     expect(posts.map(p => p.body.kind)).toEqual(['failure', 'failure'])
   })
 
+  it('sends two no-attach reports for different runs a minute apart', async () => {
+    const { report } = await load()
+    const miss = (runId: string) => new Error(`A run started for the open chat and was not followed (${runId}).`)
+    report.reportError('no-attach', miss('r_1'))
+    vi.advanceTimersByTime(MINUTE)
+    report.reportError('no-attach', miss('r_2'))
+    expect(posts.map(p => p.body.kind)).toEqual(['no-attach', 'no-attach'])
+  })
+
   it('stops at 10 reports in a page load', async () => {
     const { report } = await load()
     for (let i = 0; i < 25; i++) { report.reportError('failure', new Error(`e${i}`)); vi.advanceTimersByTime(MINUTE) }

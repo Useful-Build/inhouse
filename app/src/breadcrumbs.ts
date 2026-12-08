@@ -3,17 +3,20 @@
 // worker's schema (worker/client-error-schema.ts) refuses anything else.
 import type { Crumb, CrumbKind, ReportTrace } from '../worker/scrub.ts'
 import { CRUMBS_MAX, slug } from '../worker/scrub.ts'
+import { SETTINGS_PAGES } from './screens/settings/menu'
+import { PAGE_SLUG } from './shell/page-slug'
 
 const ring: Crumb[] = []
 let requestId: string | undefined
 
 /** Records one thing that happened. The ring keeps the last CRUMBS_MAX. */
 export function crumb(k: CrumbKind, f: { id?: string; n?: number; p?: string } = {}): void {
+  // An empty id or path would fail the Worker's patterns and take the whole report with it, so it is left out.
   ring.push({
     k, t: Date.now(),
-    ...(f.id !== undefined ? { id: slug(f.id) } : {}),
+    ...(f.id ? { id: slug(f.id) } : {}),
     ...(f.n !== undefined ? { n: f.n } : {}),
-    ...(f.p !== undefined ? { p: f.p } : {}),
+    ...(f.p ? { p: f.p } : {}),
   })
   if (ring.length > CRUMBS_MAX) ring.shift()
 }
@@ -23,19 +26,37 @@ export function noteRequestId(id: string | null): void {
   if (id !== null && id !== '') requestId = slug(id)
 }
 
+/** The static words of the `/api` route table (server/routes.ts); breadcrumbs.test.ts fails when a route brings a word that isn't here. */
+export const API_WORDS = [
+  'actions', 'active', 'activity', 'alarm', 'answer', 'api', 'approved', 'aside', 'attachments', 'audit', 'available', 'brand',
+  'callback', 'cancel', 'ceiling', 'channels', 'chats', 'check', 'client-error', 'close', 'connect', 'connections', 'credential',
+  'data-access', 'delete', 'detect', 'dictation', 'disconnect', 'download', 'drain', 'enabled', 'export', 'export.csv', 'files',
+  'forgotten', 'health', 'interrupt', 'invites', 'items', 'job', 'jobs', 'library', 'me', 'members', 'memory', 'models',
+  'notifications', 'notify', 'ops', 'pause', 'paused', 'permissions', 'personal', 'photo', 'pin', 'preview', 'privacy-requests',
+  'questions', 'read', 'remove', 'reset', 'resolve', 'restore', 'resume', 'revive', 'role', 'routines', 'run', 'runs', 'session',
+  'settings', 'sharing', 'shopify', 'signin', 'skills', 'socket', 'start', 'stop', 'tasks', 'technical', 'test-fakes', 'title',
+  'today', 'tools', 'traces', 'trusted', 'turns', 'undo', 'uploads', 'usage', 'waiting', 'warmup', 'withdraw',
+]
+// The words of the app's own hash routes: its pages, its settings tabs, and the fixed names a chat or tools route can take.
+// A tool, skill, connection or file named by a person is none of these, so it shows as `:id` however it is spelled.
+const ROUTE_WORDS: ReadonlySet<string> = new Set([
+  ...API_WORDS, ...Object.values(PAGE_SLUG), ...SETTINGS_PAGES.map(p => p.id), 'all', 'new', 'connect',
+])
+
 /**
- * A path or hash with every segment that isn't a plain lower-case word shown as `:id` (`/api/chats/c_9f2/turns` is
- * `/api/chats/:id/turns`; `#/chats/c_9f2` is `#/chats/:id`), and without its query. Ids, titles and file names never pass.
+ * A path or hash with every segment that isn't one of our own route words shown as `:id` (`/api/chats/c_9f2/turns` is
+ * `/api/chats/:id/turns`; `#/skills/acme-q3-launch` is `#/skills/:id`), and without its query. Ids, titles, file names
+ * and the names people give skills and tools never pass.
  */
 export function template(raw: string): string {
   const [path = ''] = raw.split('?')
-  return path.split('/').map(s => (s === '' || s === '#' || /^#?[a-z][a-z-]{0,30}$/.test(s) ? s : ':id')).join('/').slice(0, 100)
+  return path.split('/').map(s => (s === '' || s === '#' || ROUTE_WORDS.has(s) ? s : ':id')).join('/').slice(0, 100)
 }
 
 let lastRoute = ''
 /** The app moved to `hash`: one crumb per change of template, so a tidy of the same place adds nothing. */
 export function noteRoute(hash: string): void {
-  const p = template(hash)
+  const p = template(hash || '#/') || '#/'
   if (p === lastRoute) return
   lastRoute = p
   crumb('route', { p })

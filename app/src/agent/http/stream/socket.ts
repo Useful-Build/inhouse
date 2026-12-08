@@ -125,6 +125,7 @@ export class ChatSocket {
   private detach(runId: string, sub: Sub) {
     if (this.subs.get(runId) !== sub) return
     this.subs.delete(runId)
+    crumb('run.detach', { id: runId })
     if (this.ws && this.opened) this.sendMsg({ type: 'detach', runId })
     if (!this.wanted()) this.shut()
   }

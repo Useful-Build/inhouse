@@ -7,7 +7,7 @@ export const REPORT_KINDS = ['error', 'rejection', 'boundary', 'route', 'failure
 export type ReportKind = (typeof REPORT_KINDS)[number]
 
 // What a report carries about the session before it, never content: kinds, ids, codes and times (client breadcrumbs).
-export const CRUMB_KINDS = ['route', 'socket.open', 'socket.close', 'socket.error', 'run.attach', 'run.started', 'refetch', 'fetch.fail'] as const
+export const CRUMB_KINDS = ['route', 'socket.open', 'socket.close', 'socket.error', 'run.attach', 'run.detach', 'run.started', 'refetch', 'fetch.fail'] as const
 export type CrumbKind = (typeof CRUMB_KINDS)[number]
 export const CRUMBS_MAX = 10
 /** An id, a label or a code: word characters, dots, colons and hyphens. */
