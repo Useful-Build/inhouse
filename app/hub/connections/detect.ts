@@ -478,10 +478,11 @@ async function detect(run: Run, url: string, manifests: readonly McpManifest[], 
   const mcp = target.href
 
   // 1. The 2026-07-28 probe. A first answer that moves the address to the same origin (a `/mcp` that wants `/mcp/`) is
-  // followed once: what detect answers is the new address, for the Admin to confirm. A known server's probe carries its
-  // setting, which a move could echo or drop, so a reviewed address is never moved.
+  // followed once: what detect answers is the new address, for the Admin to confirm. A reviewed (manifest) address is
+  // never moved, with settings or none: its manifest names that exact address, so the moved one would lose its pinned
+  // scopes, resource, hidden tools and rules.
   const discover = await run.post(probe, modernHeaders('server/discover'), 1, 'server/discover', modernParams())
-  if (discover.v === 'moved' && follow && probe === target.href) {
+  if (discover.v === 'moved' && follow && manifest === null) {
     const moved = sameOriginMove(target, discover.location)
     if (moved !== null) return detect(run, moved, manifests, built, false)
   }

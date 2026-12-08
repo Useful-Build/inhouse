@@ -150,7 +150,7 @@ export class SignInCoreConnections extends SignInCoreRecord {
     if (this.#holdsOtherRecord()) return err('invalid_args', 'account')
     const owner = req.personal === true ? req.memberId : undefined
     const stored = this.#stored(req.accountId)
-    if (req.rebind !== undefined) return this.#rebind(stored && !stored.removed ? stored : null, bindingOf(req.binding), owner, req.rebind.generation)
+    if (req.rebind !== undefined) return this.#rebind(req.accountId, stored && !stored.removed ? stored : null, bindingOf(req.binding), owner, req.rebind.generation)
     if (stored && !stored.removed) {
       const asked = bindingOf(req.binding)
       const same = sameBinding(stored.binding, asked) && JSON.stringify(stored.binding.settings) === JSON.stringify(asked.settings) && stored.owner === owner
@@ -165,16 +165,21 @@ export class SignInCoreConnections extends SignInCoreRecord {
    * New sign-in details for a sign-in connection whose metadata changed: the same endpoint, settings and owner, at the
    * generation the Admin reviewed. The record moves to a new generation with every credential dropped (record.ts
    * `rebound`), so a sign-in started, a tool confirmed or a write approved under the old details never holds. Its index
-   * entry stays (the record stays listed, as after a disconnect). The same details answer the record as it is.
+   * entry stays (the record stays listed, as after a disconnect). What it held is revoked at the old details where it
+   * can be, as a disconnect does (best effort: a failure is logged, the move stands). The same details answer the record
+   * as it is.
    */
-  #rebind(stored: ConnectionRecord | null, asked: ConnectionBinding, owner: string | undefined, generation: number): HubResult<{ view: ConnectionView; fresh: boolean }> {
+  async #rebind(accountId: string, stored: ConnectionRecord | null, asked: ConnectionBinding, owner: string | undefined, generation: number): Promise<HubResult<{ view: ConnectionView; fresh: boolean }>> {
     if (stored === null) return err('unknown_tool')
     if (stored.generation !== generation) return err('connect_stale', 'generation')
     const from = stored.binding
     if (from.transport !== 'https' || asked.transport !== 'https' || from.path !== 'signin' || asked.path !== 'signin') return err('invalid_args', 'rebind')
     if (asked.destinations === null || from.destinations === null || asked.destinations.mcp !== from.destinations.mcp || JSON.stringify(asked.settings) !== JSON.stringify(from.settings) || stored.owner !== owner) return err('invalid_args', 'rebind')
     const next = rebound(stored, asked)
-    if (next !== stored) this.#putConnection(next)
+    if (next === stored) return ok({ view: viewOf(next), fresh: false })
+    this.#putConnection(next)
+    const captured = { key: stored.key, client: stored.client, token: stored.token, refresh: stored.refresh }
+    if (Object.values(captured).some(e => e !== null)) await this.#revokeCaptured(accountId, stored, captured)
     return ok({ view: viewOf(next), fresh: false })
   }
 

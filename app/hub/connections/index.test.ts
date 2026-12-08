@@ -119,13 +119,20 @@ describe('prepare, list, remove', () => {
     expect((await prep(w, 'open')).ok).toBe(true)
     expect(await rebind(binding(), 1, 'open')).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
     expect(w.raw(id)).toMatchObject({ generation: 1, state: 'live' })
-    // The reviewed generation: the new details, a new generation, nothing signed in, still listed.
+    // The reviewed generation: the new details, a new generation, nothing signed in, still listed; what the old sign-in
+    // held is revoked at the old details, once.
+    const token = { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }
+    w.store(id).put('record', { ...(w.raw(id) as StoredConnection), token })
+    const revokedAt: unknown[] = []
+    w.hooks.revoke = async x => { revokedAt.push([x.binding.destinations, x.captured.token]); return true }
     const moved = await rebind(signin(after), 1)
     expect(moved).toMatchObject({ ok: true, value: { accountId: id, generation: 2, state: 'waiting_signin' } })
     expect(w.raw(id)).toMatchObject({ generation: 2, token: null, refresh: null, client: null, binding: { destinations: after } })
+    expect(revokedAt).toEqual([[before, token]])
     expect(await listedIds(w)).toEqual([id, 'mcp:open'].sort())
     // The same details again answer the record as it is; a write approved under the old details is refused unsent.
     expect(await rebind(signin(after), 2)).toEqual(moved)
+    expect(revokedAt).toHaveLength(1)
     let sent = 0
     const r = await writeTool({
       record: { ...(w.raw(id) as StoredConnection & { removed: false }), state: 'live' },

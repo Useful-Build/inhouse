@@ -262,10 +262,13 @@ describe('a web page, a challenge page or a redirect answered, not the tool', ()
       expect(value(await detect(r.ctx, 'https://site.example.com/mcp')), `${status}`).toMatchObject({ outcome: 'blocked', reason: 'redirected' })
       expect(r.seen.length, `${status}`).toBeLessThanOrEqual(2)
     }
-    const known = rig(fx.fetch)
-    const manifests = [{ endpoint: DETECT_HOSTILE.redirectSameOrigin.url, settings: { plain_tools: 'mode=tools' }, tools: {} }]
-    expect(value(await detectConnection(known.ctx, { url: DETECT_HOSTILE.redirectSameOrigin.url }, { manifests }))).toMatchObject({ outcome: 'blocked', reason: 'redirected' })
-    expect(known.seen).toHaveLength(1)
+    // A reviewed address, with a setting or none (every catalog manifest has none), is never moved.
+    for (const settings of [{ plain_tools: 'mode=tools' }, {}] as Record<string, string>[]) {
+      const known = rig(fx.fetch)
+      const manifests = [{ endpoint: DETECT_HOSTILE.redirectSameOrigin.url, settings, tools: {} }]
+      expect(value(await detectConnection(known.ctx, { url: DETECT_HOSTILE.redirectSameOrigin.url }, { manifests })), JSON.stringify(settings)).toMatchObject({ outcome: 'blocked', reason: 'redirected' })
+      expect(known.seen).toHaveLength(1)
+    }
   })
 
   it('a redirect on a metadata address is "not here", never followed, and the next address is tried (E10)', async () => {
