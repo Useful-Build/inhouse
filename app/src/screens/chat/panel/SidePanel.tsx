@@ -2,19 +2,17 @@
 // same address, sandbox and no-network CSP the Library's viewer shows it with, nothing more), or a sheet as a table.
 // What opens and closes it is the store's (state/side-panel.ts). It loads with the first file it shows, outside
 // Today's and the chat's first load.
-// It is the right half of a split: edge to edge beside the page's column (App's slot), one hairline between them, and a
-// handle on that line resizes it (the width is kept in this browser, and the chat always keeps CHAT_MIN_WIDTH). Full
-// screen covers the column, up to the sidebar; Escape outside the frame, or the same button, brings the chat back.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { RefObject } from 'react'
+// It is the right pane of the app's split (shell/split.tsx): edge to edge beside the page's column, one hairline between
+// them, and a handle on that line resizes it (the width is kept in this browser, and the chat always keeps CHAT_MIN_WIDTH).
+// Full screen covers the column, up to the sidebar; Escape outside the frame, or the same button, brings the chat back.
+import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { agent } from '../../../agent'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUi } from '../../../state/store'
 import { panelKind } from '../../../state/side-panel'
 import type { PanelFile } from '../../../state/side-panel'
-import { Icon, IconButton, ResizeHandle } from '../../../ui'
-import { CHAT_MIN_WIDTH, SIDE_PANEL_WIDTH, clampWidth, readWidth, saveWidth } from '../../../state/pane-width'
+import { Icon, IconButton } from '../../../ui'
 import { PageFrame } from '../../library/Previews'
 import { downloadSaved } from '../FileChip'
 import { parseCsv, sheetView } from './csv'
@@ -116,38 +114,10 @@ function Failed({ what }: { what: 'page' | 'sheet' }) {
   )
 }
 
-const PANEL_ID = 'side-panel'
-
-/**
- * The room the split has: the page's column and the panel together. Measured as they change (a window resize, the
- * sidebar's width, a drag); not while the panel is at full screen, where it covers the column. Null before the first.
- */
-function useRoom(panel: RefObject<HTMLElement | null>): number | null {
-  const [room, setRoom] = useState<number | null>(null)
-  useLayoutEffect(() => {
-    const el = panel.current
-    const column = document.querySelector<HTMLElement>('[data-page-column]')
-    if (!el || !column) throw new Error('The side panel shows beside the page column, which is missing.')
-    const measure = () => { if (el.dataset.full === undefined) setRoom(column.offsetWidth + el.offsetWidth) }
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(column)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [panel])
-  return room
-}
-
 export function SidePanel({ file }: { file: PanelFile }) {
   const [busy, setBusy] = useState(false)
   const full = useUi(s => s.panelFull)
   const { setPanelFull, closeSidePanel } = useUi.getState()
-  const [width, setWidth] = useState(() => readWidth(SIDE_PANEL_WIDTH))
-  const panel = useRef<HTMLElement>(null)
-  const room = useRoom(panel)
-  // The chat keeps its room first; in a window too narrow for both, the panel keeps its own least width.
-  const max = Math.max(SIDE_PANEL_WIDTH.min, Math.min(SIDE_PANEL_WIDTH.max, (room ?? Infinity) - CHAT_MIN_WIDTH))
-  const shown = clampWidth(width, SIDE_PANEL_WIDTH.min, max)
   const kind = panelKind(file.contentType)
   const download = async () => {
     setBusy(true)
@@ -165,27 +135,20 @@ export function SidePanel({ file }: { file: PanelFile }) {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [full, setPanelFull])
+  // It fills its pane; at full screen it spans from the sidebar to the window's edge.
   return (
-    <>
-      {!full && (
-        <ResizeHandle label="Resize panel" controls={PANEL_ID} width={shown} min={SIDE_PANEL_WIDTH.min} max={max} side="right"
-          onResize={setWidth} onDone={w => saveWidth(SIDE_PANEL_WIDTH, w)} className="z-raised" />
-      )}
-      {/* Its width is the person's (data, so an inline style); at full screen it spans from the sidebar to the window's edge. */}
-      <section ref={panel} id={PANEL_ID} aria-label={`File: ${file.name}`} data-side-panel data-full={full || undefined} data-surface="window"
-        style={full ? undefined : { width: shown }}
-        className={cn('flex min-h-0 flex-none flex-col border-l border-divider bg-card pt-2', full && 'fixed inset-y-0 right-0 left-(--app-side-offset) z-panel')}>
-        <div className="flex h-14.5 flex-none items-center gap-1 border-b border-divider pr-3 pl-4.5">
-          <span className="min-w-0 flex-1 truncate text-md font-semibold">{file.name}</span>
-          <IconButton icon={full ? 'close_fullscreen' : 'open_in_full'} label={full ? 'Exit full screen' : 'Full screen'} size={18}
-            onClick={() => setPanelFull(!full)} />
-          <IconButton icon="download" label={`Download ${file.name}`} disabled={busy} aria-busy={busy || undefined} onClick={() => { void download() }} />
-          <IconButton icon="close" label="Close" onClick={closeSidePanel} />
-        </div>
-        <div className="flex min-h-0 flex-1 flex-col">
-          {kind === 'page' ? <Page key={file.fileId} file={file} /> : <Sheet key={file.fileId} file={file} />}
-        </div>
-      </section>
-    </>
+    <section aria-label={`File: ${file.name}`} data-side-panel data-full={full || undefined} data-surface="window"
+      className={cn('flex h-full min-h-0 w-full flex-col bg-card pt-2', full && 'fixed inset-y-0 right-0 left-(--app-side-offset) z-panel border-l border-divider')}>
+      <div className="flex h-14.5 flex-none items-center gap-1 border-b border-divider pr-3 pl-4.5">
+        <span className="min-w-0 flex-1 truncate text-md font-semibold">{file.name}</span>
+        <IconButton icon={full ? 'close_fullscreen' : 'open_in_full'} label={full ? 'Exit full screen' : 'Full screen'} size={18}
+          onClick={() => setPanelFull(!full)} />
+        <IconButton icon="download" label={`Download ${file.name}`} disabled={busy} aria-busy={busy || undefined} onClick={() => { void download() }} />
+        <IconButton icon="close" label="Close" onClick={closeSidePanel} />
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {kind === 'page' ? <Page key={file.fileId} file={file} /> : <Sheet key={file.fileId} file={file} />}
+      </div>
+    </section>
   )
 }

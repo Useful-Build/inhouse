@@ -596,16 +596,16 @@
 }
 /* The phone drawer puts the sidebar's rows on a card: a hovered or open row takes the card's own hover step there. */
 @utility side-on-card { --app-side-hover: var(--accent); }
-/* Collapsing is a move, not a cut: the column narrows and the page follows. */
-@utility side-move {
-  transition: width .24s var(--app-side-ease);
+/* The app's split (shell/split.tsx, react-resizable-panels). Collapsing the sidebar is a move, not a cut: while the split
+ * sets data-side-moving, its panes ease and the page follows; a drag (the library's data-resizing) never eases. While a
+ * handle drags, no frame takes the pointer, so a page in the side panel can't swallow the moves, and the Skyspace cove
+ * follows the sidebar's edge at once instead of easing after it. */
+[data-group][data-side-moving]:not([data-resizing]) > [data-panel] {
+  transition: flex-grow .24s var(--app-side-ease);
   @media (prefers-reduced-motion: reduce) { transition: none; }
 }
-/* A separator drag runs (ResizeHandle sets data-resizing on <html>): no frame takes the pointer, so a page in the side
- * panel can't swallow the moves, and the sidebar and the cove follow the pointer at once instead of easing after it. */
-:root[data-resizing] { cursor: col-resize; user-select: none; }
-:root[data-resizing] iframe { pointer-events: none; }
-:root[data-resizing] .side-move, :root[data-resizing] .skyspace-cove, :root[data-resizing] .skyspace-inner { transition: none; }
+[data-group][data-resizing] iframe { pointer-events: none; }
+:root:has([data-group][data-resizing]) :is(.skyspace-cove, .skyspace-inner) { transition: none; }
 /* The hairline between the sidebar and the page, on the main column's left edge. It fades out at both ends. */
 @utility side-rule {
   &::before {

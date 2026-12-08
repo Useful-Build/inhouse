@@ -85,18 +85,20 @@ test('Side panel: a split beside the chat, edge to edge; its edge drags (over th
   await ask(page, "Make a dashboard of this week's numbers")
   const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
   await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
-  // The panel runs the window's full height to its right edge; the page's column ends where it starts.
+  // The panel runs the window's full height to its right edge; the page's column ends one hairline (the handle) before it.
   const view = page.viewportSize()!
   const at = (await panel.boundingBox())!
   expect([Math.round(at.y), Math.round(at.x + at.width), Math.round(at.height)]).toEqual([0, view.width, view.height])
   const column = page.locator('[data-page-column]')
   const col = (await column.boundingBox())!
-  expect(Math.round(col.x + col.width)).toBe(Math.round(at.x))
+  expect(Math.round(at.x - (col.x + col.width))).toBe(1)
   const handle = page.getByRole('separator', { name: 'Resize panel' })
-  await expect(handle).toHaveAttribute('aria-valuenow', String(Math.round(at.width)))
-  await expect(handle).toHaveAttribute('aria-controls', 'side-panel')
+  // The split's handle (react-resizable-panels) names the pane before it, the chat's column, and says its share.
+  await expect(handle).toHaveAttribute('aria-controls', 'page-pane')
+  await expect(handle).toHaveAttribute('aria-valuenow', /^\d+(\.\d+)?$/)
   const width = async () => Math.round((await panel.boundingBox())!.width)
-  const from = await width()
+  // It opens at 640px the first time.
+  expect(await width()).toBe(640)
 
   // Dragged 120px left it widens by 120px; then 200px right, across the page in the frame, it narrows by 200px.
   const h = (await handle.boundingBox())!
@@ -106,34 +108,34 @@ test('Side panel: a split beside the chat, edge to edge; its edge drags (over th
   await page.mouse.move(x - 120, y, { steps: 5 })
   await page.mouse.move(x + 80, y, { steps: 8 })
   await page.mouse.up()
-  expect(await width()).toBe(from - 80)
-  await expect(handle).toHaveAttribute('aria-valuenow', String(from - 80))
+  await expect.poll(width).toBe(560)
   // The chat keeps its least width: a drag far left stops with 380px left for it.
   const h2 = (await handle.boundingBox())!
   await page.mouse.move(h2.x + h2.width / 2, y)
   await page.mouse.down()
   await page.mouse.move(0, y, { steps: 5 })
   await page.mouse.up()
-  expect(Math.round((await column.boundingBox())!.width)).toBe(380)
+  await expect.poll(async () => Math.round((await column.boundingBox())!.width)).toBe(380)
 
-  // From the keyboard: the arrow toward the chat widens it 16px, the other narrows it, Home is its narrowest.
+  // From the keyboard: End gives the chat all it can have (the panel at its narrowest, 360px), an arrow moves the
+  // handle a twentieth of the window (72px at 1440), Home gives the panel all it can have.
   await handle.focus()
-  await page.keyboard.press('Home')
-  await expect(handle).toHaveAttribute('aria-valuenow', '360')
+  await page.keyboard.press('End')
+  await expect.poll(width).toBe(360)
   await page.keyboard.press('ArrowLeft')
-  await expect(handle).toHaveAttribute('aria-valuenow', '376')
-  await page.keyboard.press('Shift+ArrowLeft')
-  await expect(handle).toHaveAttribute('aria-valuenow', '440')
-  await page.keyboard.press('ArrowRight')
-  await expect(handle).toHaveAttribute('aria-valuenow', '424')
-  expect(await width()).toBe(424)
+  await expect.poll(width).toBe(432)
+  await page.keyboard.press('Home')
+  await expect.poll(async () => Math.round((await column.boundingBox())!.width)).toBe(380)
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(width).toBe(432)
 
   // Closed and opened again from its card, it keeps the width it was left at.
   await panel.getByRole('button', { name: 'Close' }).click()
   await expect(panel).toHaveCount(0)
   await page.getByRole('log', { name: 'Conversation' }).getByRole('button', { name: 'Open weekly-numbers-dashboard.html' }).click()
   await expect(panel).toBeVisible()
-  expect(await width()).toBe(424)
+  expect(await width()).toBe(432)
 })
 
 test('Side panel: Full screen covers the chat up to the sidebar; Escape outside the page and Exit full screen bring it back', async ({ page }) => {

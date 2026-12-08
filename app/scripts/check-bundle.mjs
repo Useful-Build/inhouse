@@ -1,7 +1,7 @@
 // The JS budget for Today's first load (production plan P-2). Run after `npm run build`.
 // Reads the built index.html, takes its module script and modulepreload links, follows each chunk's static imports
 // (dynamic `import()` calls are the lazy routes and don't count), and gzips what the browser needs before Today shows.
-// Fails when the total is over BUDGET_KB (default 279, in KiB gzipped): the split measured 226 KB on 2026-11-19
+// Fails when the total is over BUDGET_KB (default 293, in KiB gzipped): the split measured 226 KB on 2026-11-19
 // (247 KB before the split), with about 6% of room then. Raised to 241 on 2026-11-23 (Wasim's OK): blank New chat's
 // prompt cards load with the page (+0.7 KB, 240.3 KB, so 0.7 KB of room), because loading them lazily made the composer
 // jump on every load. Raised to 252 on 2026-11-25 (Wasim's OK) for the ui-base v2 round (`docs/history/UI_BASE_V2.md`): Today
@@ -15,6 +15,9 @@
 // on demand, outside it), measured 259.5 KB. Raised to 279 on 2026-12-05 (Wasim's standing product-owner OK for the night
 // of 2026-12-05): the composer's dictation (mic button and hook, +2.1 KB; the recorder and WAV encoder load on the first press)
 // and the Today redesign (+3.5 KB net after moving the sample answers out) together measure about 276.8 KB on main's 271.2 KB.
+// Raised to 293 on 2026-12-08 (Wasim's OK, "you can increase the limit a little bit"): the app's resizable split
+// (react-resizable-panels 4.27.0, via shadcn's Resizable) loads with the shell, so the chat isn't remounted when the side
+// panel opens; PR 1 of the split view measured 273.5 KB before it.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -23,7 +26,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 279)
+const budgetKb = Number(process.env.BUDGET_KB ?? 293)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

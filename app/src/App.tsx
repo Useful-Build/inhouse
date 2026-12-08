@@ -9,7 +9,7 @@ import { NOT_FOUND } from '../shared/contract/error-codes'
 import type { Page } from './state/store'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
 import { PanelSlot } from './shell/panel-slot'
-import { Sidebar } from './shell/Sidebar'
+import { AppSplit } from './shell/split'
 import { Banner, TopBar } from './shell/TopBar'
 import { Toasts } from './shell/Toasts'
 import { NotConnected } from './shell/NotConnected'
@@ -397,10 +397,11 @@ function Shell() {
   const fresh = useUi(s => s.fresh)
   const chatBlank = useChatIsBlank()
   const mainRef = useRef<HTMLElement>(null)
-  // The chat's side panel portals into this slot, beside the page's column (Chats). At full screen it covers the column,
-  // which is hidden and inert under it but kept as it is (the thread's place, a live answer).
+  // The chat's side panel portals into its pane's slot, beside the page's column (Chats). At full screen it covers the
+  // column, which is hidden and inert under it but kept as it is (the thread's place, a live answer).
   const [panelSlot, setPanelSlot] = useState<HTMLDivElement | null>(null)
-  const panelFull = useUi(s => s.panelFull && shownPanel(s) !== null)
+  const panelShown = useUi(s => shownPanel(s) !== null)
+  const panelFull = useUi(s => s.panelFull) && panelShown
   const setTab = useUi(s => s.setTab)
   const setMenu = useUi(s => s.setMenu)
   const tools = useAgentData().tools
@@ -467,9 +468,9 @@ function Shell() {
         className="fixed top-2.5 left-2.5 z-dev rounded-lg bg-primary px-3.5 py-2 text-sm font-strong text-primary-foreground not-focus:sr-only">
         Skip to content
       </a>
-      <Sidebar />
-      {/* On desktop one hairline stands between the sidebar and the page (side-rule), and the top bar keeps the same 8px of air above it as the sidebar's head, so the mark and the page's title share a line. */}
-      <div data-page-column inert={panelFull || undefined} className={cn('relative flex min-w-0 flex-1 flex-col', !phone && 'side-rule pt-2', panelFull && 'invisible')}>
+      <AppSplit panel={panelShown} slot={setPanelSlot} column={
+      // On desktop one hairline stands between the sidebar and the page (side-rule), and the top bar keeps the same 8px of air above it as the sidebar's head, so the mark and the page's title share a line.
+      <div data-page-column inert={panelFull || undefined} className={cn('relative flex h-full min-w-0 flex-col', !phone && 'side-rule pt-2', panelFull && 'invisible')}>
         {/* The top bar is the banner landmark: a header outside main, so it stays put while main scrolls. */}
         <div className="flex-none"><TopBar /></div>
         <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col overflow-auto outline-none">
@@ -488,7 +489,7 @@ function Shell() {
           </div>
         </main>
       </div>
-      {!phone && <div ref={setPanelSlot} data-panel-slot className="contents" />}
+      } />
       {problemOpened && <OverlayBoundary name="problem" what="this problem" open={problemOpen} close={closeProblem}><Suspense fallback={null}><ProblemPanel /></Suspense></OverlayBoundary>}
       {traceId && <OverlayBoundary name="trace" what="the trace" open close={closeTrace}><Suspense fallback={null}><TraceWindow /></Suspense></OverlayBoundary>}
       {helpOpen && <OverlayBoundary name="help" what="help" open close={closeHelp}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}

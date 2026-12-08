@@ -56,7 +56,7 @@ function Rate({ icon, label, on, onClick }: { icon: string; label: string; on: b
 
 export function Chats() {
   const chatList = useUi(s => s.chatList)
-  // The side panel shows only beside its own chat, on a desktop. It sits beside the page's column, in the slot App keeps
+  // The side panel shows only beside its own chat, on a desktop. It sits beside the page's column, in the slot the split keeps
   // for it (a portal keeps it in this tree), so the split runs the window's full height; the thread here narrows with it.
   const panel = useUi(shownPanel)
   const slot = useContext(PanelSlot)

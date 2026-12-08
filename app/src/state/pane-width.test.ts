@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 // The sidebar's and the side panel's saved widths. Ways it could break: a saved width outside the pane's limits (an old
-// value, a hand edit, junk) squeezes the page or the pane; blocked storage throws instead of starting at the default; a
-// key press moves the wrong way for a pane on the other side of its separator, or past a limit.
+// value, a hand edit, junk) squeezes the page or the pane; blocked storage throws instead of starting at the default.
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, expect, vi } from 'vitest'
-import { SIDE_PANEL_WIDTH, SIDEBAR_WIDTH, clampWidth, keyWidth, readWidth, saveWidth } from './pane-width'
+import { SIDE_PANEL_WIDTH, SIDEBAR_WIDTH, clampWidth, readWidth, saveWidth } from './pane-width'
 
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear() })
 
@@ -41,21 +40,4 @@ test("storage that can't be read or written says why and starts at the default",
   saveWidth(SIDEBAR_WIDTH, 300)
   expect(readWidth(SIDEBAR_WIDTH)).toBe(252)
   expect(warn).toHaveBeenCalledTimes(2)
-})
-
-test('the keys on a separator: the arrow toward the pane narrows it, Shift moves further, Home and End go to the limits', () => {
-  const left = { min: 200, max: 420, grows: 'ArrowRight' } as const
-  const right = { min: 360, max: 900, grows: 'ArrowLeft' } as const
-  expect(keyWidth('ArrowRight', false, 300, left)).toBe(316)
-  expect(keyWidth('ArrowLeft', false, 300, left)).toBe(284)
-  expect(keyWidth('ArrowLeft', true, 300, left)).toBe(236)
-  expect(keyWidth('ArrowLeft', false, 600, right)).toBe(616)
-  expect(keyWidth('ArrowRight', true, 600, right)).toBe(536)
-  expect(keyWidth('ArrowLeft', false, 205, left)).toBe(200)
-  expect(keyWidth('ArrowRight', true, 890, right)).toBe(826)
-  expect(keyWidth('ArrowLeft', true, 890, right)).toBe(900)
-  expect(keyWidth('Home', false, 600, right)).toBe(360)
-  expect(keyWidth('End', false, 300, left)).toBe(420)
-  expect(keyWidth('ArrowUp', false, 300, left)).toBeNull()
-  expect(keyWidth('a', false, 300, left)).toBeNull()
 })

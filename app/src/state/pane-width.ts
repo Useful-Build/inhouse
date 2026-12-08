@@ -14,9 +14,12 @@ export interface PaneWidth {
 /** The desktop sidebar: 252px as before; narrower than 200 cuts the nav labels, wider than 420 crowds the page. */
 export const SIDEBAR_WIDTH: PaneWidth = { key: 'inhouse.ui.sidebarWidth.v1', initial: 252, min: 200, max: 420 }
 
+/** The collapsed sidebar, the icon rail: index.css's `--app-sidebar-rail`. */
+export const SIDEBAR_RAIL = 62
+
 /**
- * The chat's side panel. Its widest is also held back by the room the chat needs (CHAT_MIN_WIDTH), measured as it shows.
- * 640px gives a saved page room for its own layout at the first open.
+ * The chat's side panel. Its widest is also held back by the room the chat needs (CHAT_MIN_WIDTH): the split's group keeps
+ * the page's column at least that wide. 640px gives a saved page room for its own layout at the first open.
  */
 export const SIDE_PANEL_WIDTH: PaneWidth = { key: 'inhouse.ui.sidePanelWidth.v1', initial: 640, min: 360, max: 1600 }
 
@@ -54,20 +57,4 @@ export function saveWidth(pane: PaneWidth, width: number): void {
 export function showSidebarWidth(width: number | null): void {
   if (width === null) document.documentElement.style.removeProperty('--app-sidebar')
   else document.documentElement.style.setProperty('--app-sidebar', `${width}px`)
-}
-
-/** How far one arrow key press moves a separator, in CSS pixels (Shift moves it further). */
-export const KEY_STEP = 16
-export const KEY_STEP_BIG = 64
-
-/**
- * The width a key on a separator asks for, or null for a key it doesn't handle. `grows` is the arrow that widens the
- * pane: ArrowRight for a pane left of its separator (the sidebar), ArrowLeft for one right of it (the side panel).
- * Home and End go to the narrowest and the widest.
- */
-export function keyWidth(key: string, shift: boolean, width: number, limits: { min: number; max: number; grows: 'ArrowLeft' | 'ArrowRight' }): number | null {
-  const step = shift ? KEY_STEP_BIG : KEY_STEP
-  const shrinks = limits.grows === 'ArrowRight' ? 'ArrowLeft' : 'ArrowRight'
-  const next = key === limits.grows ? width + step : key === shrinks ? width - step : key === 'Home' ? limits.min : key === 'End' ? limits.max : null
-  return next === null ? null : clampWidth(next, limits.min, limits.max)
 }
