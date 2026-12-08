@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '../../../ui'
 import { LONG_LABEL } from '../long-label'
-import { aboutProblem, credentialProblem, keyPlaceLine, keyPlaceProblem, nameProblem } from './flow'
+import { aboutProblem, credentialProblem, detailsOk, keyPlaceLine, keyPlaceProblem, nameProblem } from './flow'
 
 const SUB = 'mt-1 text-sm text-pretty text-foreground-3'
 const MONO = 'font-mono text-sm text-foreground'
@@ -37,16 +37,20 @@ function Row({ k, children, joined }: { k: string; children: ReactNode; /** Foll
 
 /** The name the tool will have (its tools start with it) and what it's for, which the team can change before it's saved. */
 export function Details({ name, about, onChange }: { name: string; about: string; onChange: (name: string, about: string) => void }) {
-  const [open, setOpen] = useState(false)
+  // Opens at once when what was filled in can't be saved, and stays open once the person types (fixing it never closes the field mid-typing).
+  const [toggled, setToggled] = useState(() => !detailsOk(name, about))
   const nameBad = nameProblem(name)
   const aboutBad = aboutProblem(about)
+  // A name or line that can't be saved holds the step's button, so its fields are always open then: the reason is never hidden.
+  const bad = nameBad !== null || aboutBad !== null
+  const open = toggled || bad
   return (
     <>
       <dl className="m-0 mt-3.5">
         <Row k="Called">
           <span className="flex items-center gap-2">
             <span className="min-w-0 flex-1">{name === '' ? 'No name yet' : name}</span>
-            <Button variant="ghost" size="sm" aria-expanded={open} aria-label={open ? 'Done editing name' : 'Edit name'} onClick={() => setOpen(o => !o)}>{open ? 'Done' : 'Edit'}</Button>
+            <Button variant="ghost" size="sm" disabled={bad} aria-expanded={open} aria-label={open ? 'Done editing name' : 'Edit name'} onClick={() => setToggled(o => !o)}>{open ? 'Done' : 'Edit'}</Button>
           </span>
         </Row>
       </dl>
@@ -54,12 +58,12 @@ export function Details({ name, about, onChange }: { name: string; about: string
         <div className="grid gap-3.5 border-b border-divider py-3">
           <div>
             <Label htmlFor="connect-name" className="mb-1.5 block text-sm font-strong">Name</Label>
-            <Input id="connect-name" autoComplete="off" value={name} aria-invalid={nameBad !== null} aria-describedby={nameBad ? 'connect-name-problem' : undefined} onChange={e => onChange(e.target.value, about)} />
+            <Input id="connect-name" autoComplete="off" value={name} aria-invalid={nameBad !== null} aria-describedby={nameBad ? 'connect-name-problem' : undefined} onChange={e => { setToggled(true); onChange(e.target.value, about) }} />
             {nameBad && <p id="connect-name-problem" role="alert" className="mt-1.5 text-sm text-destructive-text">{nameBad}</p>}
           </div>
           <div>
             <Label htmlFor="connect-about" className="mb-1.5 block text-sm font-strong">What it's for</Label>
-            <Input id="connect-about" autoComplete="off" value={about} aria-invalid={aboutBad !== null} aria-describedby={aboutBad ? 'connect-about-problem' : undefined} onChange={e => onChange(name, e.target.value)} />
+            <Input id="connect-about" autoComplete="off" value={about} aria-invalid={aboutBad !== null} aria-describedby={aboutBad ? 'connect-about-problem' : undefined} onChange={e => { setToggled(true); onChange(name, e.target.value) }} />
             {aboutBad && <p id="connect-about-problem" role="alert" className="mt-1.5 text-sm text-destructive-text">{aboutBad}</p>}
           </div>
         </div>

@@ -6,7 +6,10 @@ import { slugOfName } from '../../../../shared/catalog'
 export { KNOWN_SERVERS, settingsFor } from './known-servers'
 export type { KnownServer } from './known-servers'
 
-/** Slugs no connection may take, as the shared contract's list: connect.test.ts keeps the two equal. */
+/**
+ * Slugs no connection may take, as the shared contract's list: connect.test.ts keeps the two equal. `slack` stays: it is the
+ * brand's own server in a script (`tools.slack` and its compiled post), so a connection slug `slack` would share its names.
+ */
 export const RESERVED_SLUGS: readonly string[] = ['shopify', 'slack', 'code', 'inhouse', 'member', 'index']
 
 /** A connection's account id, `mcp:<slug>`. */
@@ -52,6 +55,8 @@ export { slugOfName }
 /** The tool's name before anyone edits it: the host's first useful label, capitalised ("mcp.kestreldesk.com" gives "Kestreldesk"). */
 export function nameOfHost(host: string): string {
   const labels = host.replace(/:\d+$/, '').toLowerCase().split('.').filter(l => l !== '')
+  // Slack's own server is named so its slug isn't the reserved `slack` ("Slack workspace" gives `slackworkspace`).
+  if (labels.length >= 2 && labels[labels.length - 2] === 'slack' && labels[labels.length - 1] === 'com') return 'Slack workspace'
   const body = labels.length > 2 ? labels.slice(0, -1) : labels.length === 2 ? [labels[0]!] : labels
   const label = body.find(l => !SKIP_LABELS.has(l)) ?? body[body.length - 1] ?? ''
   const words = label.replace(/[^a-z0-9]+/g, ' ').trim()

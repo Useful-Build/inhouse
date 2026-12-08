@@ -11,7 +11,7 @@ import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import { ConnectionStateSchema, DetectInputSchema, DetectOutcomeSchema, RESERVED_CONNECTION_SLUGS } from '../../../../shared/contract/connections'
 import type { ConnectionTool } from '../../../agent/types'
 import {
-  RESERVED_SLUGS, STEP_IDS, credentialProblem, confirmTools, foundOf, groupTools, hostOf, keyPlaceLine, keyPlaceProblem, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress,
+  RESERVED_SLUGS, STEP_IDS, credentialProblem, confirmTools, foundOf, groupTools, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress,
   signInHost, slugOfId, slugOfName, startMarks, stepOfState, summaryOf, tally, firstConnect, startGroups, defaultTools, countModes, countsLine, connectedLine,
 } from './flow'
 
@@ -53,6 +53,18 @@ describe('names', () => {
     expect(nameOfHost('helpdesk.mcp-fixtures.example.com')).toBe('Helpdesk')
     expect(nameOfHost('localhost')).toBe('Localhost')
     expect(nameOfHost('')).toBe('')
+  })
+  test("Slack's own server is named so it can be saved: its name is not the reserved slug, and every reserved host label is still refused", () => {
+    for (const host of ['mcp.slack.com', 'slack.com', 'mcp.slack.com:443']) {
+      const name = nameOfHost(host)
+      expect(name, host).toBe('Slack workspace')
+      expect(detailsOk(name, ''), host).toBe(true)
+      expect(slugOfName(name)).toBe('slackworkspace')
+    }
+    expect(detailsOk('Slack', '')).toBe(false)
+    // Any other host whose label is a reserved slug still lands on a name the screen refuses in words (and so must show them).
+    expect(nameProblem(nameOfHost('mcp.code.example.com'))).toBe('Inhouse already uses that name.')
+    expect(nameProblem(nameOfHost('slack.example.com'))).toBe('Inhouse already uses that name.')
   })
   test('the slug is the name\'s letters and digits, 24 at most; reserved, short and number-first names are refused in words', () => {
     expect(slugOfName("Kestrel Desk & Co's")).toBe('kestreldeskcos')
