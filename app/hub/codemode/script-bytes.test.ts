@@ -251,7 +251,7 @@ describe('a script\'s refresh, refused or not stored, is still the script\'s (#8
     }
     const api = apiFor()
     w.clock.ms += LIST_TTL_MS + 1
-    await api.call('opn', 'notes_search', { query: 'fern' }).catch((e: Error) => console.log('ERR', e.message, api.bytes))
+    await expect(api.call('opn', 'notes_search', { query: 'fern' })).rejects.toThrow()
     expect(bent).toBe(true)
     expect(api.bytes).toBe(wire)
     expect(toolCalls()).toEqual([])

@@ -183,13 +183,13 @@ export function connectedLine(name: string, c: ModeCounts): string {
 
 /**
  * What each tool starts as in a review after connect (a changed or new tool): a tool confirmed at this definition keeps
- * its mark; any other starts a read only when the hub classes it a read (a manifest's word, else the server's own hint).
+ * its mark; any other starts unchecked, whatever its class, so an Admin chooses each new or changed read.
  */
 export function startMarks(tools: readonly ConnectionTool[]): Record<string, boolean> {
   const marks: Record<string, boolean> = {}
   for (const t of tools) {
     if (!selectable(t)) continue
-    marks[t.name] = t.confirmedHash === t.defHash && (t.mode === 'read' || t.mode === 'write' || t.mode === 'ask') ? t.mode === 'read' : t.class === 'read'
+    marks[t.name] = t.confirmedHash === t.defHash && t.mode === 'read'
   }
   return marks
 }

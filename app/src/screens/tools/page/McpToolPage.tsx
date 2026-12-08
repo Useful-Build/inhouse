@@ -191,6 +191,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
                   <div className="min-w-0 flex-1 basis-40">
                     <div className={cn(NAME, 'wrap-anywhere')}>{r.title}</div>
                     <div className={cn(DESC, 'line-clamp-2 wrap-anywhere')}>{r.held ?? r.text}</div>
+                    {r.destructive && <p data-destructive className="mt-0.5 text-sm text-warning-text">This tool can delete things.</p>}
                   </div>
                   {who === 'admin' && r.mode !== null
                     ? <Segmented<SwitchMode> value={r.mode} options={SWITCH_OPTIONS} label={`When your Inhouse agent uses ${r.title}`} onChange={m => pick(r, m)}

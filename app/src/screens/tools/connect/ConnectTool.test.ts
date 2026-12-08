@@ -432,12 +432,15 @@ describe('review the tools', () => {
     // After connect (a rebind left every tool changed): the review has the boxes, and the defaults never apply again.
     await reviewing(TICKETS.map(t => ({ ...t, mode: 'ask' as const, confirmedHash: hash(40), hidden: 'changed' as const, start: null })))
     const before = [...host.querySelectorAll('[data-tool]')].map(r => r.getAttribute('data-tool'))
+    // Every changed tool starts unchecked, whatever the server says: each read is the team's to check.
+    expect(text()).toContain('0 reads, 4 writes')
     await press('list_tickets: only reads')
-    await press('send_reply: only reads')
-    expect([...host.querySelectorAll('[data-tool]')].map(r => r.getAttribute('data-tool'))).toEqual(before)
-    expect(text()).toContain('2 reads, 2 writes')
+    await press('get_ticket: only reads')
     await press('close_ticket: only reads')
     expect(text()).toContain('3 reads, 1 write')
+    await press('get_ticket: only reads')
+    expect([...host.querySelectorAll('[data-tool]')].map(r => r.getAttribute('data-tool'))).toEqual(before)
+    expect(text()).toContain('2 reads, 2 writes')
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     await press('Confirm and connect')
@@ -446,7 +449,7 @@ describe('review the tools', () => {
     expect(id).toBe('mcp:kestreldesk')
     expect(body.generation).toBe(2)
     expect(body.ifRev).toBe(3)
-    expect(Object.fromEntries(body.tools.map((t: { name: string; mode: string }) => [t.name, t.mode]))).toEqual({ get_ticket: 'read', list_tickets: 'ask', close_ticket: 'read', send_reply: 'read' })
+    expect(Object.fromEntries(body.tools.map((t: { name: string; mode: string }) => [t.name, t.mode]))).toEqual({ get_ticket: 'ask', list_tickets: 'read', close_ticket: 'read', send_reply: 'ask' })
     for (const t of body.tools as { name: string; defHash: string }[]) expect(t.defHash).toBe(TICKETS.find(x => x.name === t.name)!.defHash)
   })
   test('Confirm leads to Connected with what was confirmed; Back to Tools goes to the list', async () => {
@@ -550,7 +553,7 @@ describe('a connection that is already there', () => {
     expect(step('connected').getAttribute('data-state')).toBe('now')
     expect(fake.retry).toHaveBeenCalledWith('tools')
   })
-  test('a tool added after connect opens the review again, with the boxes (never the defaults); a known server\'s non-read can\'t be checked a read', async () => {
+  test('a tool added after connect opens the review again, with the boxes (never the defaults), unchecked until an admin checks it; a known server\'s non-read can\'t be checked a read', async () => {
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     const held = tool('get_ticket', { mode: 'read', class: 'read', confirmedHash: hash('get_ticket'.length), defHash: hash('get_ticket'.length) })
     fake.tools.mockResolvedValue({ ...snapshot([held, tool('new_read', { class: 'read', start: 'read' }), tool('new_send', { class: 'send', start: 'ask' })]), manifest: true })
@@ -559,9 +562,10 @@ describe('a connection that is already there', () => {
     await show()
     expect(step('review').getAttribute('data-state')).toBe('now')
     const box = (name: string) => host.querySelector(`[data-tool="${name}"] [role="checkbox"]`)!
-    expect([box('new_read').getAttribute('aria-checked'), box('new_send').getAttribute('aria-checked')]).toEqual(['true', 'false'])
+    expect([box('new_read').getAttribute('aria-checked'), box('new_send').getAttribute('aria-checked')]).toEqual(['false', 'false'])
     expect(box('new_send').hasAttribute('disabled')).toBe(true)
     expect(box('new_read').hasAttribute('disabled')).toBe(false)
+    await press('new_read: only reads')
     await press('Confirm and connect')
     expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ tools: [{ name: 'get_ticket', mode: 'read' }, { name: 'new_read', mode: 'read' }, { name: 'new_send', mode: 'ask' }] })
   })

@@ -1,7 +1,7 @@
 // Step 3: review the tools. On connect (`DefaultsReview`) the lists are what the hub will set, in its own words
 // (route 168's `start`): reads On, sends Ask each time, the rest Off, and Confirm applies exactly that. After connect
-// (`ReviewStep`, a changed or new tool) reads and writes are in two lists, grouped by the hub's class to start; the team
-// decides in the boxes. Each row opens to the exact text the agent reads: the stored description, word for word, and
+// (`ReviewStep`, a changed or new tool) reads and writes are in two lists: only a read confirmed at this definition
+// starts checked, so a new or changed tool is a read only when the team checks it. Each row opens to the exact text the agent reads: the stored description, word for word, and
 // what the tool can be given. The text is the server's, so it shows as plain text, never as markup or a link.
 import { useId, useState } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'

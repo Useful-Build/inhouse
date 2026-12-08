@@ -3,7 +3,7 @@
 // write, `listWriteTools`, and fast-check properties. Every "nothing left" assertion is read from the fixtures' request
 // log with a positive control in the same suite.
 import fc from 'fast-check'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { LIST_TTL_MS, MODERN_KEY } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
@@ -17,9 +17,18 @@ import { checkRecord, withCredential, type ConnectionRecord, type ConnectionTool
 import { binding, ConnWorld, firstAdmin, run, server } from './testing/kit'
 import { cutUtf8, writeResultOf, writeTool, writeToolsOf } from './write'
 
+// The node project ships the deployable manifests (none); these tests also see the fixtures', as the workers project does,
+// so `/lossy-known/mcp` is a server a manifest knows and `/lossy/mcp` one it doesn't.
+vi.mock('../connectors/mcp/manifests/index', async importOriginal => {
+  const real = await importOriginal<typeof import('../connectors/mcp/manifests/index')>()
+  const { FIXTURE_MANIFESTS } = await import('../connectors/mcp/manifests/fixtures')
+  return { ...real, loadManifests: async () => [...real.MANIFESTS, ...FIXTURE_MANIFESTS] }
+})
+
 const MODERN_OPEN = `https://${HOSTS.modern}/open/mcp`
 const MODERN_KEYED = `https://${HOSTS.modern}/key/mcp`
 const MODERN_LOSSY = `https://${HOSTS.modern}/lossy/mcp`
+const MODERN_LOSSY_KNOWN = `https://${HOSTS.modern}/lossy-known/mcp`
 const MODERN_HEADER_DRIFT = `https://${HOSTS.modern}/header-drift/mcp`
 const LEGACY_OPEN = `https://${HOSTS.legacy}/mcp`
 const LEGACY_SSE = `https://${HOSTS.legacy}/sse/mcp`
@@ -339,6 +348,18 @@ describe('modern fixture plants directly (lossy, header-drift, revoked key)', ()
     const rRes = await w.core(ID).connectionCall(ID, { kind: 'read', tool: 'notes_search', args: { query: 'mug' } })
     expect(rRes).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
     expect(toolCalls(MODERN_LOSSY)).toBe(1)
+  })
+
+  it('/lossy-known/mcp: a read of a server a manifest knows is sent again when its answer is lost (2 POSTs, ok)', async () => {
+    await prepareAndConfirm(MODERN_LOSSY_KNOWN)
+    const rRes = await w.core(ID).connectionCall(ID, { kind: 'read', tool: 'notes_search', args: { query: 'mug' } })
+    expect(rRes.ok, JSON.stringify(rRes)).toBe(true)
+    expect(toolCalls(MODERN_LOSSY_KNOWN)).toBe(2)
+    // Its write still goes out once.
+    fx.log.clear()
+    const wRes = await w.core(ID).connectionCall(ID, writeReq())
+    expect(wRes).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    expect(toolCalls(MODERN_LOSSY_KNOWN)).toBe(1)
   })
 
   it('/header-drift/mcp: real HeaderMismatch gives 1 POST, definition_changed, sent: unknown, no list retry', async () => {

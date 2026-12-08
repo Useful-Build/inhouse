@@ -185,6 +185,12 @@ describe('what the agent can do', () => {
     expect(rows[2]![1]).toContain('Hidden')
     expect(rows[2]![1]).toContain('Hidden since it changed')
   })
+  test('a tool a reviewed manifest classes destructive says it can delete things; no other row does', async () => {
+    fake.tools.mockResolvedValue({ ...snapshot([tool('purge_tickets', { mode: 'off', class: 'destructive' }), tool('send_reply', { mode: 'ask', class: 'send' })]), manifest: true })
+    await show({ state: 'live' })
+    expect(host.querySelector('[data-ability="purge_tickets"] [data-destructive]')!.textContent).toBe('This tool can delete things.')
+    expect(host.querySelectorAll('[data-destructive]')).toHaveLength(1)
+  })
   test('while the login is lost the rows say what they wait for, not "off"', async () => {
     fake.tools.mockResolvedValue(snapshot([tool('list_tickets')]))
     await show({ state: 'sign_in_again' })
