@@ -70,8 +70,9 @@ export function AppSplit({ column, panel, slot }: {
       if (!collapsed) requestAnimationFrame(() => { if (!s.isCollapsed()) saveWidth(SIDEBAR_WIDTH, s.getSize().inPixels) })
       if (collapsed !== useUi.getState().sideCollapsed) useUi.getState().toggleSidebar()
     }
+    // A forced panel's pane is 0 px wide (the panel covers the column instead): that isn't a width the person chose.
     const p = sidePanel.current
-    if (p) requestAnimationFrame(() => saveWidth(SIDE_PANEL_WIDTH, p.getSize().inPixels))
+    if (p && !forced) requestAnimationFrame(() => saveWidth(SIDE_PANEL_WIDTH, p.getSize().inPixels))
   }
 
   return (
