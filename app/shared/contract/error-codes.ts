@@ -50,6 +50,9 @@ export const RATE_LIMITED = 'rate_limited' satisfies AgentErrorCode
 export const CONNECT_ERROR_PARAM = 'connect_error'
 /** Beside it, a `connect_refused` sign-in's reason from the fixed list (shared/connect-reasons.ts), when the hub named one. */
 export const CONNECT_REASON_PARAM = 'connect_reason'
+/** Beside a refused return, the login server's own `error` code and cut description (shared/vendor-error.ts), for Copy details only. */
+export const CONNECT_VENDOR_ERROR_PARAM = 'connect_vendor_error'
+export const CONNECT_VENDOR_DETAIL_PARAM = 'connect_vendor_detail'
 /**
  * The refusal the connect screens tell apart (route 160 to 169): a route landed before the package that fills it. Apart
  * from REASON for the reason NOTIFY_REASON gives above (the entry never reads them).
