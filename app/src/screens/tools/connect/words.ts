@@ -24,12 +24,13 @@ const ADVICE: Partial<Record<ConnectReasonCode, string | null>> = {
   address_not_https: CHECK_ADDRESS, address_not_public: CHECK_ADDRESS, address_unresolved: CHECK_ADDRESS, firewall_page: CHECK_ADDRESS, redirected: CHECK_ADDRESS,
   not_mcp: CHECK_ADDRESS, metadata_address_refused: CHECK_ADDRESS, metadata_unreadable: CHECK_ADDRESS, metadata_mismatch: CHECK_ADDRESS, list_unreadable: CHECK_ADDRESS,
   version_unsupported: CHECK_ADDRESS, server_refused: CHECK_ADDRESS, destination_refused: CHECK_ADDRESS,
+  address_secret_query: 'Take that part out of the address, and add the key in the next step instead.',
   timed_out: LATER, unreachable: LATER, answer_too_large: LATER, rate_limited: LATER,
   credential_rejected: 'Check you copied all of it, then try again.',
   no_client: "Register an app on the tool's login server, then paste its ID and secret here.",
   client_not_accepted: "Ask the tool's team to allow Inhouse, or check its docs for another way to connect.",
   signin_refused: 'Try signing in again.',
-  signin_changed: 'Start again from the address.',
+  signin_changed: 'Review the new sign-in details, then sign in again.',
   issuer_mismatch: 'Start again from the address.',
   settings_invalid: null,
 }
@@ -79,6 +80,11 @@ export function noticeOfReason(reason: string | null, at: Where): Notice {
  */
 export function detailsText(n: Notice, host: string | null, when: string): string {
   return [n.title, n.text, ...(n.reason ? [`Reason: ${n.reason}`] : []), ...(n.said ? [n.said] : []), ...(host ? [`Host: ${host}`] : []), `When: ${when}`].join('\n')
+}
+
+/** The address no longer asks for a sign-in (or answers at another address): new details can't be confirmed in place. */
+export const NO_SIGNIN_NOW: Notice = {
+  title: "We couldn't start the sign-in", text: 'That address no longer asks for a sign-in the same way.', advice: 'Remove the tool, then connect it again from its address.', reason: null,
 }
 
 /** The login server takes no Inhouse app by itself: the screen asks for a registered app's ID and secret instead. */

@@ -19,9 +19,12 @@ export const ConnectionSlugSchema = z.string().regex(/^[a-z][a-z0-9]{1,23}$/)
 
 /**
  * The connection's name and about line: the only text a browser types here, kept in D1 and shown to the model as
- * our words. Letters, digits, spaces and a few marks; no line break, markup, backtick or bracket.
+ * our words. Letters, digits, spaces and a few marks ("HubSpot (EU)", "Zapier + Gmail"); no line break, markup,
+ * backtick, semicolon or `[ ] { } < >`. The prompt always names a connection with its slug after it, so a comma in a
+ * name never splits one name into two.
  */
-export const ConnectionNameSchema = z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,39}$/u)
+export const CONNECTION_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'()+\/,:-]{0,39}$/u
+export const ConnectionNameSchema = z.string().regex(CONNECTION_NAME)
 export const ConnectionAboutSchema = z.string().regex(/^[\p{L}\p{N} .,&'():;!?/-]{0,160}$/u)
 
 export const ConnectionStateSchema = z.enum(['waiting_signin', 'waiting_key', 'needs_review', 'live', 'sign_in_again', 'needs_key', 'unavailable'])
@@ -38,6 +41,8 @@ export const ToolStartSchema = z.enum(['read', 'ask', 'off'])
 
 /** An exact https address: no user part, query or fragment. Whether it's public is the hub's check. */
 const AddressSchema = z.string().max(2048).regex(/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/)
+/** The MCP endpoint's address: as above, and it may carry a query (a server's own options), part of the exact address. */
+const McpAddressSchema = z.string().max(2048).regex(/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/)
 /** A tool definition's hash: SHA-256, lower-case hex. */
 export const DefHashSchema = z.string().regex(/^[0-9a-f]{64}$/)
 /** The server's own tool name, as the wire carries it. */
@@ -49,7 +54,7 @@ const SettingsSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.st
 
 /** Every address a connection may reach, by purpose. The screen names them for the person connecting to confirm. */
 export const ConnectionDestinationsSchema = z.object({
-  mcp: AddressSchema,
+  mcp: McpAddressSchema,
   metadata: z.array(AddressSchema).max(4),
   issuer: AddressSchema.nullable(),
   authorize: AddressSchema.nullable(),
@@ -60,7 +65,7 @@ export const ConnectionDestinationsSchema = z.object({
 export type ConnectionDestinations = z.infer<typeof ConnectionDestinationsSchema>
 
 // ---- Route 160: `POST /api/tools/connections/detect` ----
-export const DetectInputSchema = z.object({ url: AddressSchema }).strict()
+export const DetectInputSchema = z.object({ url: McpAddressSchema }).strict()
 /**
  * `reason`: one of the fixed codes (`app/shared/connect-reasons.ts` says each in words) when it refuses.
  * `connector`: only on `not_mcp`, the id of the built connector the hub carries for that host: the id route 161 takes, never made from a name.
@@ -92,6 +97,11 @@ export const PrepareConnectionInputSchema = z.object({
    * call it, and only they manage it; any Admin can remove it. Absent or false: "Everyone".
    */
   personal: z.boolean().optional(),
+  /**
+   * New sign-in details for a connection that exists at this generation (its login server's metadata changed): an Admin
+   * reviewed what detect read again and confirms it. Same slug and endpoint, a new generation, every credential dropped.
+   */
+  rebind: z.object({ generation: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).strict().optional(),
 }).strict()
 export type PrepareConnectionInput = z.infer<typeof PrepareConnectionInputSchema>
 

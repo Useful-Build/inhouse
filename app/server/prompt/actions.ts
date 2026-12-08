@@ -37,7 +37,7 @@ const listItems = (items: readonly string[]): string =>
 /** "X", "X; and Y" style list for operations. */
 const listOps = (ops: readonly WriteOperationKey[]): string => listItems(ops.map(named))
 
-/** "X", "X and Y", "X, Y and Z" (no Oxford comma): connection names, which hold no comma (ConnectionNameSchema). */
+/** "X", "X and Y", "X, Y and Z" (no Oxford comma): connection names. A name may hold a comma, but each is followed by its slug, so the list still reads one way. */
 const joinNames = (names: readonly string[]): string =>
   names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
 

@@ -35,6 +35,7 @@ export const CONNECT_REASONS = [
   'address_not_https',
   'address_not_public',
   'address_unresolved',
+  'address_secret_query',
   // What answered instead of a tool.
   'firewall_page',
   'redirected',
@@ -61,6 +62,11 @@ export const CONNECT_REASONS = [
   'no_client',
   'client_not_accepted',
   'signin_refused',
+  // Setting it up (route 161's refusals, by the hub's fixed detail: server/api/tool-connections/kit.ts).
+  'connections_cap',
+  'slug_taken',
+  'slug_reserved',
+  'key_place_missing',
 ] as const
 
 export type ConnectReason = (typeof CONNECT_REASONS)[number]

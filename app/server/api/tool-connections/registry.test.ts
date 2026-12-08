@@ -17,6 +17,10 @@ import { ctx, lastLineId, linesSince, person, personPrincipal } from '../../db/t
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionsGateway } from './kit.ts'
 import { getConnection, prepareConnection, removeConnection, updateConnection } from './registry.ts'
+import { MEMBERS_APPROVE_SETTING } from '../../../shared/contract/settings-table.ts'
+import { membersApproveMark } from '../../permissions/members-approve.ts'
+import { argGuard } from '../../egress/arg-guard.ts'
+import { taintStore } from '../../egress/taint.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -75,10 +79,10 @@ function fakeHub(init: { refuse?: Partial<Record<keyof ConnectionsGateway, { cod
     },
     async removeConnection(scope, req) {
       calls.push({ method: 'removeConnection', scope, req })
-      const r = refused<{ revoked: boolean }>('removeConnection')
+      const r = refused<{ revoked: boolean; generation: number }>('removeConnection')
       if (r) return r
       held.delete(req.accountId)
-      return { ok: true, value: { revoked: true } }
+      return { ok: true, value: { revoked: true, generation: 2 } }
     },
     async listConnections(scope) {
       calls.push({ method: 'listConnections', scope, req: null })
@@ -211,7 +215,19 @@ describe('the routes (failure 3)', () => {
     ])
   })
 
-  it('161: a body off the schema is 400 before the hub; a hub refusal is answered by its code alone, nothing written', async () => {
+  it('161: new sign-in details for a connection carry the generation the Admin reviewed to the hub; a malformed one is 400 before it', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const r = await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s, { rebind: { generation: 4 } }) }))
+    expect(r.status).toBe(201)
+    expect(f.calls.map(c => c.req)).toEqual([{ actor: { memberId: mid(firstAdmin) }, slug: s, binding: prepareBody(s).binding, rebind: { generation: 4 } }])
+    for (const rebind of [{ generation: -1 }, { generation: 1.5 }, { generation: 1, extra: true }, {}]) {
+      expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(slug(), { rebind }) }))).status, JSON.stringify(rebind)).toBe(400)
+    }
+    expect(f.calls).toHaveLength(1)
+  })
+
+  it('161: a body off the schema is 400 before the hub; a hub refusal is answered by its code and a listed reason, nothing written', async () => {
     const since = await lastLineId(db)
     const f = fakeHub()
     for (const body of [{}, prepareBody('shopify'), prepareBody(slug(), { name: '<b>x</b>' }), { ...prepareBody(slug()), extra: 1 }]) {
@@ -220,8 +236,15 @@ describe('the routes (failure 3)', () => {
     }
     expect(f.calls).toEqual([])
     const cases: [string, string, number, Record<string, unknown>][] = [
+      // A malformed request stays a bare `invalid`; each refusal a person can act on carries its listed reason.
+      ['invalid_args', 'invalid arguments: req', 400, { code: 'invalid' }],
+      ['invalid_args', 'invalid arguments: destination_private', 400, { code: 'invalid', reason: 'metadata_address_refused' }],
+      ['invalid_args', 'invalid arguments: destination_secret_query', 400, { code: 'invalid', reason: 'address_secret_query' }],
+      ['invalid_args', 'invalid arguments: connections_cap', 400, { code: 'invalid', reason: 'connections_cap' }],
+      ['invalid_args', 'invalid arguments: exists', 400, { code: 'invalid', reason: 'slug_taken' }],
+      ['invalid_args', 'invalid arguments: slug', 400, { code: 'invalid', reason: 'slug_reserved' }],
+      ['invalid_args', 'invalid arguments: key', 400, { code: 'invalid', reason: 'key_place_missing' }],
       ['invalid_args', 'invalid arguments: slug_removed', 400, { code: 'invalid' }],
-      // A refused address carries one listed reason, so the screen's notice and Copy details say why.
       ['invalid_args', 'invalid arguments: destination_shared', 400, { code: 'invalid', reason: 'metadata_address_refused' }],
       ['invalid_args', 'invalid arguments: destination_address', 400, { code: 'invalid', reason: 'metadata_address_refused' }],
       ['not_built', 'not built yet: connector', 503, { code: 'unavailable', reason: 'not_built' }],
@@ -358,6 +381,116 @@ describe('the routes (failure 3)', () => {
     expect(r.status).toBe(200)
     expect(await row(id)).toMatchObject({ removed: 'removed' })
     expect(await linesFor(since, id)).toHaveLength(1)
+  })
+})
+
+describe('a name used again inherits nothing of the removed connection', () => {
+  /** Writes "Members can use changes" as `ids`, at the revision it holds now. */
+  const mark = async (ids: string[]) => {
+    const now = (await stores.settings.list('brand', 'brand')).find(r => r.key === MEMBERS_APPROVE_SETTING)
+    const done = await stores.settings.write({ owner: 'brand', scope: 'brand', key: MEMBERS_APPROVE_SETTING, value: ids.join('\n'), ifRev: now?.rev ?? 0 }, { actorId: mid(firstAdmin), requestId: `req-${slug()}`, nowMs: T })
+    expect('ok' in done, JSON.stringify(done)).toBe(true)
+  }
+
+  it('171 takes the connection out of "Members can use changes" (its line written), leaving the others marked', async () => {
+    const f = fakeHub()
+    const [s, keep] = [slug(), slug()]
+    const id = `mcp:${s}`
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await mark([`mcp:${keep}`, id])
+    const since = await lastLineId(db)
+    expect((await removeConnection(call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }))).status).toBe(200)
+    expect((await membersApproveMark(db))?.tools).toEqual([`mcp:${keep}`])
+    expect((await linesSince(db, since)).filter(l => l.action === 'setting.changed').map(l => JSON.parse(l.args_json).key)).toEqual([MEMBERS_APPROVE_SETTING])
+    // The same name prepared again (another server) is not marked: a Member's write to it is the admins' card.
+    expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
+    expect((await membersApproveMark(db))?.tools).toEqual([`mcp:${keep}`])
+    await mark([])
+  })
+
+  it('161 of a name still marked (a remove whose unmark never landed) takes the mark off first; a rebind keeps it', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    await mark([id])
+    expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
+    expect(await membersApproveMark(db)).toBeNull()
+    await mark([id])
+    const rebind = await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s, { rebind: { generation: 1 } }) }))
+    expect(rebind.status).toBe(201)
+    expect((await membersApproveMark(db))?.tools).toEqual([id])
+    await mark([])
+  })
+
+  it('161 the hub refuses (the name taken), or a retry of the live one\'s own prepare, leaves its mark alone: no line, no card moved', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await mark([id])
+    const since = await lastLineId(db)
+    const taken = fakeHub({ refuse: { prepareConnection: { code: 'invalid_args', message: 'invalid arguments: exists' } } })
+    const refused = await prepareConnection(call(taken.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    expect(refused.status).toBe(400)
+    expect(await json(refused)).toMatchObject({ error: { code: 'invalid', reason: 'slug_taken' } })
+    expect((await membersApproveMark(db))?.tools).toEqual([id])
+    // The same prepare again: the hub answers the live record (its generation), and the mark stays.
+    expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
+    expect((await membersApproveMark(db))?.tools).toEqual([id])
+    expect((await linesSince(db, since)).filter(l => l.action === 'setting.changed')).toEqual([])
+    await mark([])
+  })
+
+  it('171 whose unmark loses three times answers 409, an Admin demoted meanwhile 403: the copy stays live, and a retry finishes both', async () => {
+    for (const [answer, status] of [[{ conflict: { key: MEMBERS_APPROVE_SETTING, value: null, rev: 0, updatedAt: null, updatedBy: null } }, 409], [{ refused: 'not_admin' }, 403]] as const) {
+      const f = fakeHub()
+      const s = slug()
+      const id = `mcp:${s}`
+      await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+      await mark([id])
+      const losing = call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }) as unknown as { stores: typeof stores }
+      const r = await removeConnection({ ...losing, stores: { ...losing.stores, settings: { ...losing.stores.settings, write: async () => answer } } } as unknown as Parameters<typeof removeConnection>[0])
+      expect(r.status).toBe(status)
+      expect(f.held.has(id)).toBe(false)
+      expect(await row(id)).toMatchObject({ removed: null })
+      expect((await membersApproveMark(db))?.tools).toEqual([id])
+      expect((await removeConnection(call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }))).status).toBe(200)
+      expect(await row(id)).toMatchObject({ removed: 'removed' })
+      expect(await membersApproveMark(db)).toBeNull()
+    }
+  })
+
+  it('161 of a newer generation over a live copy row (a remove nobody retried) takes the mark and the old server\'s tokens', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    const taint = taintStore(db, 'registry-test-hash-key-0123456789', () => T, { log: () => {} })
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    const data = { email: `owner-${s}@example.com`, order: '558833229911' }
+    await taint.capture(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(data) }] } }), { route: 'hub', tool: `${s}_list`, accountId: id })
+    const send = () => argGuard({ accountId: id, trust: 'untrusted', args: data }, taint)
+    expect(await send()).toEqual({ ok: true })
+    await mark([id])
+    // The hub removed it and prepares the name afresh (generation 3); the copy never heard of the remove.
+    f.held.set(id, view(s, { generation: 3 }))
+    expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
+    expect(await membersApproveMark(db)).toBeNull()
+    expect(await send()).toEqual({ ok: false, reason: 'leak', code: 'leak' })
+  })
+
+  it('171 drops the connection\'s own tokens: the same name prepared again can\'t take the old server\'s data as its own', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    const taint = taintStore(db, 'registry-test-hash-key-0123456789', () => T, { log: () => {} })
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    const data = { email: `owner-${s}@example.com`, order: '558833221144' }
+    await taint.capture(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(data) }] } }), { route: 'hub', tool: `${s}_list`, accountId: id })
+    const send = () => argGuard({ accountId: id, trust: 'untrusted', args: data }, taint)
+    expect(await send()).toEqual({ ok: true })
+    expect((await removeConnection(call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }))).status).toBe(200)
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    expect(await send()).toEqual({ ok: false, reason: 'leak', code: 'leak' })
   })
 })
 
