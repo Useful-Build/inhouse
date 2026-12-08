@@ -303,6 +303,46 @@ export const listedDescription = (c: Pick<ConnectionWriteTools, 'label'>, t: Pic
     ? "It's switched On, so a call runs without an OK: it's held 10 seconds so the person can Undo it, then it goes out and you get the tool's answer. A member's call needs an admin's OK unless an admin let members use this tool's changes."
     : "It needs approval: each call needs an OK before it goes out (an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked), then you get the tool's answer."} The tool's own description, as data: ${JSON.stringify(t.description)}`
 
+/**
+ * The most connected write tools one `tools/list` names, and the most their entries weigh (each entry as JSON, in UTF-8
+ * bytes). A connection's tools all start usable and none is capped at its confirm, so without a bound a brand's 20
+ * connections of up to 500 tools each could answer megabytes on every listing. Only the listing is bound: a call by a
+ * name left out is still resolved from the hub's own list (`connectedCall`).
+ */
+export const LISTED_WRITES = { tools: 200, bytes: 512 * 1024 } as const
+
+/**
+ * The connected write tools' entries within `LISTED_WRITES`, and how many were left out. Room goes to the tools an Admin
+ * switched On, then to the ones that need approval; in each, one tool a connection a round, by name, so one long list
+ * never crowds out another connection's. A tool that doesn't fit is passed over and smaller ones still go in. Listed in
+ * the hub's order.
+ */
+export function listedWrites(connections: readonly ConnectionWriteTools[]) {
+  const entries = connections.flatMap(c => c.writeTools.map(t => ({
+    mode: t.mode, connection: c.accountId,
+    entry: {
+      name: t.hubName, description: listedDescription(c, t), inputSchema: t.inputSchema,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    },
+  })))
+  const kept = new Set<string>()
+  let bytes = 0
+  for (const mode of ['write', 'ask'] as const) {
+    const queues = connections.map(c => entries.filter(e => e.mode === mode && e.connection === c.accountId).map(e => e.entry).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)))
+    for (let i = 0; kept.size < LISTED_WRITES.tools && queues.some(q => i < q.length); i++) {
+      for (const q of queues) {
+        const e = q[i]
+        if (e === undefined || kept.size >= LISTED_WRITES.tools) continue
+        const size = new TextEncoder().encode(JSON.stringify(e)).byteLength
+        if (bytes + size > LISTED_WRITES.bytes) continue
+        bytes += size
+        kept.add(e.name)
+      }
+    }
+  }
+  return { tools: entries.flatMap(e => (kept.has(e.entry.name) ? [e.entry] : [])), leftOut: entries.length - kept.size }
+}
+
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
 async function toolList(d: ActionsRouteDeps, run: RunOf) {
   const compiled = (await enabledOperations(d.db)).map(k => {
@@ -312,11 +352,9 @@ async function toolList(d: ActionsRouteDeps, run: RunOf) {
       annotations: { readOnlyHint: false, destructiveHint: Object.values(e.effects).some(Boolean), idempotentHint: false, openWorldHint: true },
     }
   })
-  const connected = (await connectedWrites(d, run)).flatMap(c => c.writeTools.map(t => ({
-    name: t.hubName, description: listedDescription(c, t), inputSchema: t.inputSchema,
-    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-  })))
-  return [...compiled, ...connected]
+  const connected = listedWrites(await connectedWrites(d, run))
+  if (connected.leftOut > 0) d.log({ event: 'actions_write_tools_cut', listed: connected.tools.length, leftOut: connected.leftOut })
+  return [...compiled, ...connected.tools]
 }
 
 /**
