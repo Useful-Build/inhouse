@@ -456,20 +456,20 @@ describe('review the tools', () => {
     expect(host.querySelector('[data-step="review"] [role="checkbox"]')).toBeNull()
     expect(text()).toContain('2 always allowed, 2 need approval, 0 blocked')
     expect(text()).toContain("This tool describes itself. Read-only tools are always allowed. Every other tool needs approval before each use. An admin can change that from the tool's page.")
-    expect(host.querySelector('[data-capped]')).toBeNull()
+    expect(host.querySelector('[data-left-out]')).toBeNull()
+    expect(host.querySelector('[data-not-stored]')).toBeNull()
     expect(text()).toContain('Taken today at')
   })
-  test('a tool Inhouse knows: a send and a destructive tool need approval (the destructive one with its warning line), and past 100 tools the rest are blocked and the page says so', async () => {
-    const reads = Array.from({ length: 101 }, (_, i) => tool(`read_${String(i).padStart(3, '0')}`, { class: 'read', start: i < 100 ? 'read' : 'off' }))
-    await reviewing([...reads, tool('send_email', { class: 'send', start: 'off' }), tool('drop_list', { class: 'destructive', start: 'off' })], true)
+  test('a tool Inhouse knows: a send and a destructive tool need approval (the destructive one with its warning line), past 100 tools every one still starts by its class, and a tool the hub blocks is listed so', async () => {
+    const reads = Array.from({ length: 101 }, (_, i) => tool(`read_${String(i).padStart(3, '0')}`, { class: 'read', start: 'read' }))
+    await reviewing([...reads, tool('send_email', { class: 'send', start: 'ask' }), tool('drop_list', { class: 'destructive', start: 'ask' }), tool('held_back', { class: 'write', start: 'off' })], true)
     expect(text()).toContain("Read-only tools are always allowed. Every other tool needs approval before each use. An admin can change that from the tool's page.")
     expect(text()).not.toContain('This tool describes itself.')
     const heads = [...host.querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)
-    expect(heads).toEqual(['Review the 103 tools Kestreldesk offers', 'Always allow 100', 'Blocked 3'])
-    expect(host.querySelector('[data-capped]')?.textContent).toBe("Only 100 tools can be in use at once. The other 3 start blocked until an admin allows them from the tool's page.")
+    expect(heads).toEqual(['Review the 104 tools Kestreldesk offers', 'Always allow 101', 'Needs approval 2', 'Blocked 1'])
     expect(host.querySelector('[data-tool="drop_list"] [data-destructive]')?.textContent).toBe('This tool can delete things.')
     expect(host.querySelectorAll('[data-destructive]')).toHaveLength(1)
-    expect(text()).toContain('100 always allowed, 0 need approval, 3 blocked')
+    expect(text()).toContain('101 always allowed, 2 need approval, 1 blocked')
   })
   test('a row opens to the exact text the agent reads, word for word and as plain text, and what it can be given', async () => {
     await reviewing([tool('x', { readOnlyHint: true, description: 'Lists <b>tickets</b> [a link](https://evil.example).\n  Keeps   spacing.', inputSchema: { properties: { status: { enum: ['open'] } } } })])
@@ -536,10 +536,27 @@ describe('review the tools', () => {
     await press('Confirm and connect')
     expect(fake.confirmTools.mock.calls[1]![1]).toEqual({ generation: 5, ifRev: 9, defaults: [{ name: 'only_one', defHash: hash('only_one'.length) }] })
   })
-  test('tools the hub left out are counted and never listed or sent', async () => {
-    await reviewing([...TICKETS, tool('hidden_one', { hidden: 'rejected', readOnlyHint: true }), tool('gone_one', { hidden: 'gone' })])
-    expect(host.querySelector('[data-tool="hidden_one"]')).toBeNull()
-    expect(text()).toContain("2 more tools are left out because they didn't pass our checks.")
+  test('tools the hub left out are named with why, apart from the lists, and never sent; a tool that is gone is in no list', async () => {
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    fake.tools.mockResolvedValue({
+      ...snapshot([
+        ...TICKETS, tool('wide_one', { hidden: 'rejected', rejectedWhy: 'schema_too_wide', readOnlyHint: true }), tool('long_one', { hidden: 'rejected', rejectedWhy: 'text_too_long' }),
+        tool('old_one', { hidden: 'rejected', rejectedWhy: null }), tool('gone_one', { hidden: 'gone' }),
+      ]),
+      notStored: 47,
+    })
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    // The lists are the tools that can be used; the left-out ones aren't rows of them and take no part in the count.
+    expect([...host.querySelectorAll('[data-tool]')].map(r => r.getAttribute('data-tool'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
+    expect([...host.querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)).toEqual(['Review the 4 tools Kestreldesk offers', 'Always allow 2', 'Needs approval 2', 'Left out 3'])
+    expect([...host.querySelectorAll('[data-left-out] [data-rejected]')].map(r => [r.getAttribute('data-rejected'), r.getAttribute('data-why'), r.querySelector('p')?.textContent])).toEqual([
+      ['long_one', 'text_too_long', "We can't use this tool. Its title or description is too long."],
+      ['old_one', '', "We can't use this tool as it's written."],
+      ['wide_one', 'schema_too_wide', "We can't use this tool. It takes more inputs than we can read."],
+    ])
+    expect(text()).not.toContain('gone_one')
+    expect(host.querySelector('[data-not-stored]')?.textContent).toBe("47 more tools aren't shown. One connection holds up to 500 tools.")
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     await press('Confirm and connect')
@@ -555,6 +572,11 @@ describe('review the tools', () => {
     await press('Read the tools again')
     expect(text()).toContain('Kestreldesk offers no tools we can list.')
     expect(button('Confirm and connect')).toBeUndefined()
+    // An empty list is never a dead end: it can be read again, and a list that now names tools is reviewed.
+    fake.tools.mockResolvedValueOnce(snapshot(TICKETS))
+    await press('Read the tools again')
+    expect(text()).not.toContain('offers no tools we can list')
+    expect(button('Confirm and connect')).toBeDefined()
   })
 })
 

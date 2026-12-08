@@ -11,7 +11,7 @@ import { QuestionIdSchema } from './questions.ts'
 import type { WriteOperationKey } from '../../hub/index/contract.ts'
 import { WRITE_OPERATIONS } from '../packs/installed.ts'
 import { SettingKeySchema, SettingScopeSchema, SettingValueSchema, settingSpec } from './settings.ts'
-import { ConnectionIdSchema } from './connections.ts'
+import { CONNECTION_TOOLS_MAX, ConnectionIdSchema } from './connections.ts'
 
 /** An audit row formatted for display, also used by the demo. */
 export const AuditEntrySchema = z.object({ at: InstantSchema, who: z.string(), what: z.string(), detail: z.string() })
@@ -132,7 +132,7 @@ export type ConnectOutcome = z.infer<typeof ConnectOutcomeSchema>
 // A connection by address. Its account id (connections.ts `ConnectionIdSchema`), a revision, a count.
 const ConnectionAccountArgSchema = ConnectionIdSchema
 const CONNECTION_REV = z.number().int().min(1).max(999_999_999)
-const CONNECTION_TOOLS = z.number().int().min(0).max(200)
+const CONNECTION_TOOLS = z.number().int().min(0).max(CONNECTION_TOOLS_MAX)
 /** What a connection edit changed (route 163), never the new text. */
 export const ConnectionChangeSchema = z.enum(['name', 'about', 'admin_may_sign_in', 'settings'])
 // Notices. Ids, closed codes, a length and a hash only; never the notice's text, a title or a name.

@@ -1,6 +1,6 @@
 // Step 3: review the tools. On connect (`DefaultsReview`) the lists are what the hub will set, in its own words
-// (route 168's `start`): read-only tools Always allow, every other tool Needs approval, only what is past the cap
-// Blocked, and Confirm applies exactly that. After connect
+// (route 168's `start`): read-only tools Always allow, every other tool Needs approval, and Confirm applies exactly
+// that. A tool the hub left out is named under them with why, and tools past what a connection holds are counted. After connect
 // (`ReviewStep`, a changed or new tool) reads and writes are in two lists: only a read confirmed at this definition
 // starts checked, so a new or changed tool is a read only when the team checks it. Each row opens to the exact text the agent reads: the stored description, word for word, and
 // what the tool can be given. The text is the server's, so it shows as plain text, never as markup or a link.
@@ -12,6 +12,7 @@ import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { Button, Icon } from '../../../ui'
 import type { ConnectionTool } from '../../../agent/types'
 import { groupTools, startGroups, startTally, summaryOf, tally } from './flow'
+import { notStoredText, refusalText } from './words'
 
 /** A row's box: checked is a read. `locked`: a tool a reviewed manifest doesn't class a read can't be one (the hub refuses it). */
 type Box = { checked: boolean; onCheck: (on: boolean) => void; locked: boolean }
@@ -77,9 +78,31 @@ function Footer({ tally: line, takenAtMs, busy, disabled, onConfirm }: { tally: 
   )
 }
 
-const leftOut = (left: number) => left > 0 && (
-  <p className="m-0 border-t border-divider px-4.5 py-3 text-sm text-pretty text-muted-foreground">{left === 1 ? '1 more tool is left out because it' : `${left} more tools are left out because they`} didn't pass our checks.</p>
-)
+/** The tools the hub left out, each named with why, and how many the server listed past what one connection holds. */
+function LeftOut({ tools, notStored }: { tools: ConnectionTool[]; notStored: number }) {
+  const id = useId()
+  return (
+    <>
+      {tools.length > 0 && (
+        <section aria-labelledby={id} data-left-out>
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-t border-divider px-4.5 pt-3.5 pb-1.5 text-sm">
+            <h3 id={id} className="font-semibold">Left out <span className="font-normal text-muted-foreground">{tools.length}</span></h3>
+            <span className="ml-auto text-muted-foreground">Not used</span>
+          </div>
+          <ul className="m-0 list-none p-0 pb-1.5">
+            {tools.map(t => (
+              <li key={t.name} data-rejected={t.name} data-why={t.rejectedWhy ?? ''} className="px-4.5 py-2.5">
+                <div className="font-mono text-sm leading-snug font-strong wrap-anywhere">{t.name}</div>
+                <p className="mt-0.5 text-sm text-pretty text-muted-foreground">{refusalText(t.rejectedWhy)}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {notStored > 0 && <p data-not-stored className="m-0 border-t border-divider px-4.5 py-3 text-sm text-pretty text-muted-foreground">{notStoredText(notStored)}</p>}
+    </>
+  )
+}
 
 /** The leak guard's one choice at connect: whether another tool's data may go to this one (route 164). */
 export type TrustChoice = { trusted: boolean; onChange: (trusted: boolean) => void }
@@ -98,8 +121,10 @@ function TrustRow({ name, choice, busy }: { name: string; choice: TrustChoice; b
 }
 
 /** On connect: what the hub will set each tool to, with no boxes. Confirm applies exactly that (route 169's `defaults`). */
-export function DefaultsReview({ name, tools, manifest, trust, takenAtMs, busy, onConfirm }: {
+export function DefaultsReview({ name, tools, notStored, manifest, trust, takenAtMs, busy, onConfirm }: {
   name: string; tools: ConnectionTool[]
+  /** How many tools the server listed past what one connection holds. */
+  notStored: number
   /** The classes are a reviewed manifest's; false: each tool describes itself. */
   manifest: boolean
   /** A catalog tool's trust choice (an Admin's; Confirm sets it); null: not offered here. */
@@ -107,7 +132,7 @@ export function DefaultsReview({ name, tools, manifest, trust, takenAtMs, busy, 
   takenAtMs: number | null; busy: boolean; onConfirm: () => void
 }) {
   const [openName, setOpenName] = useState<string | null>(null)
-  const { on, ask, off, left, capped } = startGroups(tools)
+  const { on, ask, off, rejected } = startGroups(tools)
   const total = on.length + ask.length + off.length
   const toggle = (n: string) => setOpenName(o => (o === n ? null : n))
   const noBox = () => null
@@ -119,12 +144,11 @@ export function DefaultsReview({ name, tools, manifest, trust, takenAtMs, busy, 
           <p className="mt-0.5 text-sm text-pretty text-muted-foreground">
             {manifest ? '' : 'This tool describes itself. '}Read-only tools are always allowed. Every other tool needs approval before each use. An admin can change that from the tool's page.
           </p>
-          {capped > 0 && <p data-capped className="mt-1.5 text-sm text-pretty text-muted-foreground">{`Only 100 tools can be in use at once. The other ${capped} ${capped === 1 ? 'starts' : 'start'} blocked until an admin allows ${capped === 1 ? 'it' : 'them'} from the tool's page.`}</p>}
         </div>
         {on.length > 0 && <Group title="Always allow" hint="Read-only" tools={on} boxOf={noBox} openName={openName} onOpen={toggle} />}
         {ask.length > 0 && <Group title="Needs approval" hint="An admin approves each use" tools={ask} boxOf={noBox} openName={openName} onOpen={toggle} />}
         {off.length > 0 && <Group title="Blocked" hint="Not used until an admin allows it" tools={off} boxOf={noBox} openName={openName} onOpen={toggle} />}
-        {leftOut(left)}
+        <LeftOut tools={rejected} notStored={notStored} />
         {trust !== null && <TrustRow name={name} choice={trust} busy={busy} />}
         <Footer tally={startTally(on.length, ask.length, off.length)} takenAtMs={takenAtMs} busy={busy} disabled={total === 0} onConfirm={onConfirm} />
       </div>
@@ -133,15 +157,15 @@ export function DefaultsReview({ name, tools, manifest, trust, takenAtMs, busy, 
 }
 
 /** After connect (a changed or new tool): the boxes decide which are reads. */
-export function ReviewStep({ name, tools, manifest, start, marks, onMark, takenAtMs, busy, onConfirm }: {
-  name: string; tools: ConnectionTool[]; manifest: boolean
+export function ReviewStep({ name, tools, notStored, manifest, start, marks, onMark, takenAtMs, busy, onConfirm }: {
+  name: string; tools: ConnectionTool[]; notStored: number; manifest: boolean
   /** What each tool started as (the server's own hint): the two lists keep this grouping, so a row doesn't jump when its box is checked. */
   start: Record<string, boolean>; marks: Record<string, boolean>; onMark: (name: string, on: boolean) => void
   /** When the snapshot was taken (ms), or null. */
   takenAtMs: number | null; busy: boolean; onConfirm: () => void
 }) {
   const [openName, setOpenName] = useState<string | null>(null)
-  const { reads, writes, left } = groupTools(tools, start)
+  const { reads, writes, rejected } = groupTools(tools, start)
   const count = tally(tools, marks)
   const total = reads.length + writes.length
   const toggle = (n: string) => setOpenName(o => (o === n ? null : n))
@@ -155,7 +179,7 @@ export function ReviewStep({ name, tools, manifest, start, marks, onMark, takenA
         </div>
         {reads.length > 0 && <Group title="Reads" hint="Uncheck any that can change something" tools={reads} boxOf={boxOf} openName={openName} onOpen={toggle} />}
         {writes.length > 0 && <Group title="Writes" hint="Always ask an admin" tools={writes} boxOf={boxOf} openName={openName} onOpen={toggle} />}
-        {leftOut(left)}
+        <LeftOut tools={rejected} notStored={notStored} />
         <Footer tally={`${count.reads} ${count.reads === 1 ? 'read' : 'reads'}, ${count.writes} ${count.writes === 1 ? 'write' : 'writes'}`} takenAtMs={takenAtMs} busy={busy} disabled={total === 0} onConfirm={onConfirm} />
       </div>
     </div>

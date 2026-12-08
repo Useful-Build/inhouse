@@ -326,6 +326,9 @@ export function failureOf(event: WireEvent | undefined): { reason: McpFailure; r
   return { reason: 'malformed' }
 }
 
+/** JSON-RPC's "Method not found". */
+const METHOD_NOT_FOUND = -32601
+
 const lastSent = (record: WireEvent[], rpc?: string) => [...record].reverse().find(e => e.fate === 'sent' && (rpc === undefined || e.rpc === rpc))
 
 function fail(op: Op, reason: McpFailure, retryAfterMs?: number, scopes?: string[]): McpFail {
@@ -367,7 +370,9 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
     }
     const era = remember(deps, target, client)
     if (!era) return fail(op, 'malformed')
-    if (!client.getServerCapabilities()?.tools) return { kind: 'ok', tools: [], excluded: [], ttlMs: era === 'modern' ? 0 : null, era, wire: op.record, bytes: wireBytes(op.record) }
+    // The capability is a server's own word about itself, and real servers list tools without declaring it: the list
+    // is asked for either way. Only a server that declared none and doesn't know the method has no tools.
+    const declared = Boolean(client.getServerCapabilities()?.tools)
     const tools: Tool[] = []
     const excluded: Tool[] = []
     let ttlMs: number | null = null
@@ -379,6 +384,9 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
       try {
         res = await client.request({ method: 'tools/list', params: cursor === undefined ? {} : { cursor } }, requestOptions(op))
       } catch {
+        if (!declared && page === 0 && lastSent(op.record, 'tools/list')?.rpcCode === METHOD_NOT_FOUND) {
+          return { kind: 'ok', tools: [], excluded: [], ttlMs: era === 'modern' ? 0 : null, era, wire: op.record, bytes: wireBytes(op.record) }
+        }
         return failFrom(op, deps, target, 'tools/list')
       }
       // A tool whose x-mcp-header declarations break the rule is left out, and named. The rule is the

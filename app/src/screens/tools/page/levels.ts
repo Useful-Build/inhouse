@@ -11,6 +11,7 @@
 // read-only tool, anything else a write. The confirm's own floor uses the same class, so Always allow on a read-only
 // tool is always a mode the hub takes.
 import type { ConnectionTool } from '../../../agent/types'
+import { refusalText } from '../connect/words'
 import { lostOf } from './view'
 import type { State } from './view'
 
@@ -87,7 +88,7 @@ export function permissionGroups(tools: readonly ConnectionTool[], state: State)
   for (const t of tools) {
     const title = titleOf(t)
     if (t.hidden === 'gone') { out.notUsed.push({ name: t.name, title, reason: "The tool isn't offered any more.", tool: t }); continue }
-    if (t.hidden === 'rejected') { out.notUsed.push({ name: t.name, title, reason: "We can't use this tool as it's written.", tool: t }); continue }
+    if (t.hidden === 'rejected') { out.notUsed.push({ name: t.name, title, reason: refusalText(t.rejectedWhy), tool: t }); continue }
     const described = t.description.trim() !== '' ? t.description : ''
     const changed = t.hidden === 'changed'
     const level = changed ? null : levelOf(t.mode)

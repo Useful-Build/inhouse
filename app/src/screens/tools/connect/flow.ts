@@ -160,7 +160,7 @@ const STEP: Record<ConnectionDetail['state'], StepId> = {
 /** Where a prepared connection stands, by the hub's word. `live` is done; a list that can't be read just now is still the review. */
 export const stepOfState = (state: ConnectionDetail['state']): StepId => STEP[state]
 
-/** A tool the review can confirm: a tool the hub left out (`rejected`, `gone`) is only counted. */
+/** A tool the review can confirm: one the hub left out (`rejected`) is named with why, one that's `gone` isn't shown. */
 export const selectable = (t: ConnectionTool): boolean => t.hidden === null || t.hidden === 'changed'
 
 /**
@@ -170,20 +170,19 @@ export const selectable = (t: ConnectionTool): boolean => t.hidden === null || t
 export const firstConnect = (tools: readonly ConnectionTool[]): boolean => tools.every(t => t.confirmedHash === null)
 
 const byName = (a: ConnectionTool, b: ConnectionTool) => a.name.localeCompare(b.name)
+const rejectedTools = (tools: readonly ConnectionTool[]): ConnectionTool[] => tools.filter(t => t.hidden === 'rejected').sort(byName)
 
 /**
  * The connect review's lists, by the start the hub gave each tool (route 168's `start`, the hub's defaults.ts decides it):
- * Always allow, Needs approval and Blocked. `capped`: tools that start Blocked because only 100 can be in use. Left-out
- * tools are only counted.
+ * Always allow, Needs approval and Blocked. `rejected`: the tools the hub left out, each with its reason.
  */
-export function startGroups(tools: readonly ConnectionTool[]): { on: ConnectionTool[]; ask: ConnectionTool[]; off: ConnectionTool[]; left: number; capped: number } {
+export function startGroups(tools: readonly ConnectionTool[]): { on: ConnectionTool[]; ask: ConnectionTool[]; off: ConnectionTool[]; rejected: ConnectionTool[] } {
   const open = tools.filter(t => t.start !== null).sort(byName)
   return {
     on: open.filter(t => t.start === 'read'),
     ask: open.filter(t => t.start === 'ask'),
     off: open.filter(t => t.start === 'off'),
-    left: tools.length - open.length,
-    capped: open.filter(t => t.start === 'off').length,
+    rejected: rejectedTools(tools),
   }
 }
 
@@ -240,12 +239,12 @@ export function startMarks(tools: readonly ConnectionTool[]): Record<string, boo
 }
 
 /** The two lists, fixed when the snapshot loads (the server's own hint) so a row doesn't jump when it's checked; the person decides in the boxes. */
-export function groupTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { reads: ConnectionTool[]; writes: ConnectionTool[]; left: number } {
+export function groupTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { reads: ConnectionTool[]; writes: ConnectionTool[]; rejected: ConnectionTool[] } {
   const open = tools.filter(selectable).sort(byName)
   return {
     reads: open.filter(t => marks[t.name] === true),
     writes: open.filter(t => marks[t.name] !== true),
-    left: tools.length - open.length,
+    rejected: rejectedTools(tools),
   }
 }
 

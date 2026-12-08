@@ -10,7 +10,7 @@ import { CONNECTION_CAPS } from '../index/contract'
 import { ConnectionToolSchema, HUB_TOOL_NAME, WriteToolInfoSchema } from '../index/schemas'
 import { checkRecord, preparedRecord, summaryOf, type ConnectionRecord } from './record'
 import {
-  baseHubName, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, nextTools, readList, schemaWithinBounds, TOOL_BOUNDS, toolWithinBounds, withList,
+  baseHubName, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, readList, schemaWithinBounds, TOOL_BOUNDS, toolRefusal, toolWithinBounds, withList,
 } from './snapshot'
 import { binding } from './testing/kit'
 
@@ -33,7 +33,6 @@ describe('admission bounds (N43): each at its limit passes, one past it is rejec
   it.each([
     ['properties', props(TOOL_BOUNDS.schemaProperties), props(TOOL_BOUNDS.schemaProperties + 1)],
     ['depth', deep(TOOL_BOUNDS.schemaDepth), deep(TOOL_BOUNDS.schemaDepth + 1)],
-    ['a nested description', { type: 'object', properties: { a: { type: 'string', description: 'd'.repeat(TOOL_BOUNDS.nestedDescription) } } }, { type: 'object', properties: { a: { type: 'string', description: 'd'.repeat(TOOL_BOUNDS.nestedDescription + 1) } } }],
   ])('%s', (_name, ok, over) => {
     const wrap = (s: Record<string, unknown>) => ('properties' in s && s.type === 'object' ? s : { type: 'object', properties: s })
     expect(schemaWithinBounds(wrap(ok))).toBe(true)
@@ -169,20 +168,82 @@ describe('merging a list into the snapshot', () => {
     expect(r.tools.map(t => [t.name, t.hidden, t.mode])).toEqual([['a', null, 'off']])
   })
 
-  it('a listed name the record can\'t hold isn\'t stored; the same name twice refuses the list; past 200 refuses it', async () => {
-    const r = await stored(fresh(), [tool('ok'), tool('has space')])
-    expect(r.tools.map(t => t.name)).toEqual(['ok'])
-    const twice = nextTools(fresh(), await readList({ tools: [tool('a'), tool('a')], excluded: [], ttlMs: 0, era: 'modern' }))
-    expect(twice).toEqual({ ok: false, code: 'upstream_rejected' })
-    const many = nextTools(fresh(), await readList({ tools: Array.from({ length: 201 }, (_, i) => tool(`t${i}`)), excluded: [], ttlMs: 0, era: 'modern' }))
-    expect(many).toEqual({ ok: false, code: 'result_too_large' })
+  it('a name a call can\'t carry is kept as rejected under the nearest name the record can hold, never under another tool\'s name', async () => {
+    const r = await stored(fresh(), [tool('ok'), tool('has space'), tool('has/space'), tool('ok!'), tool('!!!')])
+    // `has/space` maps to the name `has space` already took, and `!!!` leaves nothing to show: neither is stored.
+    expect(r.tools.map(t => [t.name, t.hidden, t.rejectedWhy])).toEqual([['ok', null, undefined], ['has_space', 'rejected', 'name'], ['ok_', 'rejected', 'name']])
+    expect(r.tools[1]).toMatchObject({ description: '', inputSchema: {}, mode: 'new' })
+    expect(checkRecord(r)).toEqual({ ok: true })
+    // It can't be confirmed, and listed again it stays what it was; a real tool of that name is never displaced by it.
+    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'has_space', defHash: r.tools[1]!.defHash, mode: 'read' }] }, null)).toMatchObject({ ok: false })
+    expect((await stored(r, [tool('ok'), tool('has space')], [], T + 1)).tools.map(t => [t.name, t.rejectedWhy])).toEqual([['ok', undefined], ['has_space', 'name']])
+    expect((await stored(fresh(), [tool('has space'), tool('has_space')])).tools.map(t => [t.name, t.hidden])).toEqual([['has_space', null]])
   })
 
-  it('a list that can\'t be stored changes no tool and is recorded as a failure', async () => {
-    const r = confirm(await stored(fresh(), [tool('a')]), 'a')
-    const after = withList(r, await readList({ tools: [tool('a'), tool('a')], excluded: [], ttlMs: 0, era: 'modern' }), { era: 'modern', ttlMs: 0 }, T + 1)
-    expect(after.tools).toEqual(r.tools)
-    expect(after.lastError).toEqual({ code: 'upstream_rejected', atMs: T + 1 })
+  it('two tools under one name: the first by list order is kept, and the list is stored', async () => {
+    const r = await stored(fresh(), [tool('a', { description: 'first' }), tool('b'), tool('a', { description: 'second' })])
+    expect(r.tools.map(t => [t.name, t.description])).toEqual([['a', 'first'], ['b', 'b does a thing']])
+    expect(r.lastError).toBeNull()
+    expect(toolsOf(r, null).notStored).toBe(0)
+  })
+
+  it('past the tool cap the list is still stored: held tools stay, then the rest by name, and the rest are counted', async () => {
+    const cap = CONNECTION_CAPS.snapshotTools
+    const name = (i: number) => `t${String(i).padStart(4, '0')}`
+    // The record holds the two names that sort last; a longer list, in reverse order, never drops them.
+    const before = confirm(await stored(fresh(), [tool(name(cap + 8)), tool(name(cap + 9))]), name(cap + 9))
+    const r = await stored(before, Array.from({ length: cap + 10 }, (_, i) => tool(name(cap + 9 - i))), [], T + 1)
+    expect(r.lastError).toBeNull()
+    expect(r.tools).toHaveLength(cap)
+    expect(r.tools.slice(0, 2).map(t => [t.name, t.mode])).toEqual([[name(cap + 9), 'read'], [name(cap + 8), 'new']])
+    expect(r.tools.slice(2).map(t => t.name)).toEqual(Array.from({ length: cap - 2 }, (_, i) => name(cap - 3 - i)))
+    expect(r.notStored).toBe(10)
+    expect(toolsOf(r, null).notStored).toBe(10)
+    expect(checkRecord(r)).toEqual({ ok: true })
+    // A later list within the cap clears the count.
+    expect((await stored(r, [tool('a')], [], T + 2)).notStored).toBeUndefined()
+  })
+})
+
+describe('why a tool is rejected: a closed reason, kept with the tool and answered by route 168', () => {
+  const withRef = (ref: string) => ({ type: 'object', properties: { a: { $ref: ref } } })
+  it.each([
+    ['schema_too_large', tool('t', { inputSchema: { type: 'object', $comment: 'x'.repeat(TOOL_BOUNDS.schemaBytes) } as never })],
+    ['schema_too_deep', tool('t', { inputSchema: deep(TOOL_BOUNDS.schemaDepth + 1) as never })],
+    ['schema_too_wide', tool('t', { inputSchema: { type: 'object', properties: props(TOOL_BOUNDS.schemaProperties + 1) } as never })],
+    ['schema_ref', tool('t', { inputSchema: withRef('https://evil.example/schema.json') as never })],
+    ['schema_ref', tool('t', { inputSchema: withRef('#/$defs/missing') as never })],
+    ['schema_shape', tool('t', { inputSchema: { type: 'string' } as never })],
+    ['schema_shape', tool('t', { inputSchema: { type: 'object', properties: { a: 7 } } as never })],
+    ['text_too_long', tool('t', { description: 'd'.repeat(TOOL_BOUNDS.description + 1) })],
+    ['text_too_long', tool('t', { title: 't'.repeat(TOOL_BOUNDS.title + 1) })],
+  ] as const)('%s', async (why, t) => {
+    expect(toolRefusal(t)).toBe(why)
+    const r = await stored(fresh(), [tool('ok'), t])
+    expect(r.tools.map(x => [x.name, x.hidden, x.rejectedWhy])).toEqual([['ok', null, undefined], ['t', 'rejected', why]])
+    expect(toolsOf(r, null).tools.map(x => x.rejectedWhy)).toEqual([null, why])
+    for (const x of toolsOf(r, null).tools) expect(ConnectionToolSchema.safeParse(x).success).toBe(true)
+  })
+
+  it('a tool the SDK left out for its header declarations says so; one that is admitted again, or leaves, keeps no reason', async () => {
+    let r = await stored(fresh(), [tool('a')], [tool('h')])
+    expect(r.tools.find(t => t.name === 'h')).toMatchObject({ hidden: 'rejected', rejectedWhy: 'header_rule' })
+    r = await stored(r, [tool('a'), tool('h')], [], T + 1)
+    expect(r.tools.find(t => t.name === 'h')).toEqual(expect.not.objectContaining({ rejectedWhy: expect.anything() }))
+    expect(toolsOf(r, null).tools.find(t => t.name === 'h')).toMatchObject({ hidden: null, rejectedWhy: null })
+  })
+
+  it('a record stored before the reason was kept reads as rejected with no reason', async () => {
+    const listed = await readList({ tools: [tool('a')], excluded: [], ttlMs: 0, era: 'modern' })
+    const r = withList(fresh(), listed.map(l => ({ ...l, rejected: true })), { era: 'modern', ttlMs: 0 }, T)
+    expect(checkRecord(r)).toEqual({ ok: true })
+    expect(toolsOf(r, null).tools[0]).toMatchObject({ hidden: 'rejected', rejectedWhy: null })
+  })
+
+  it('a long parameter description is admitted: only the schema\'s bytes bound it (a real server\'s rule language runs past 4,000 characters)', async () => {
+    const ruleTool = tool('create_rule', { annotations: { readOnlyHint: false }, inputSchema: { type: 'object', properties: { code: { type: 'string', description: 'd'.repeat(4_170) } }, required: ['code'] } as never })
+    expect(toolRefusal(ruleTool)).toBeNull()
+    expect((await stored(fresh(), [ruleTool])).tools[0]).toMatchObject({ hidden: null, mode: 'new' })
   })
 })
 
@@ -231,9 +292,9 @@ describe('#788: what the bounds must read', () => {
     ['dependencies (schema form)', (s: unknown) => ({ type: 'object', dependencies: { a: s } })],
     ['additionalItems', (s: unknown) => ({ type: 'array', additionalItems: s })],
     ['contentSchema', (s: unknown) => ({ type: 'string', contentSchema: s })],
-  ])('%s is walked: its depth and nested descriptions count', (_name, wrap) => {
+  ])('%s is walked: its depth and its shape count', (_name, wrap) => {
     expect(schemaWithinBounds({ type: 'object', properties: { p: wrap({ type: 'string' }) } })).toBe(true)
-    expect(schemaWithinBounds({ type: 'object', properties: { p: wrap({ type: 'string', description: 'd'.repeat(TOOL_BOUNDS.nestedDescription + 1) }) } })).toBe(false)
+    expect(schemaWithinBounds({ type: 'object', properties: { p: wrap({ type: 'string', description: 7 }) } })).toBe(false)
     expect(schemaWithinBounds({ type: 'object', properties: { p: wrap(deep(TOOL_BOUNDS.schemaDepth - 1)) } })).toBe(false)
   })
 
@@ -270,7 +331,7 @@ describe('#788: an older generation\'s confirm reads as changed everywhere, befo
 
 describe('#788 round 2: a `$ref` target is walked wherever it lives', () => {
   it('a target under a key the walk doesn\'t know is still held to the bounds; a recursive one is walked once', () => {
-    expect(schemaWithinBounds({ type: 'object', x_defs: { a: { type: 'string', description: 'd'.repeat(TOOL_BOUNDS.nestedDescription + 1) } }, properties: { p: { $ref: '#/x_defs/a' } } })).toBe(false)
+    expect(schemaWithinBounds({ type: 'object', x_defs: { a: deep(TOOL_BOUNDS.schemaDepth) }, properties: { p: { $ref: '#/x_defs/a' } } })).toBe(false)
     expect(schemaWithinBounds({ type: 'object', x_defs: { a: { type: 'string', description: 'short' } }, properties: { p: { $ref: '#/x_defs/a' } } })).toBe(true)
     expect(schemaWithinBounds({ type: 'object', x_defs: { node: { type: 'object', properties: { child: { $ref: '#/x_defs/node' } } } }, properties: { root: { $ref: '#/x_defs/node' } } })).toBe(true)
   })
@@ -327,25 +388,51 @@ describe('a real server\'s long descriptions and richer schemas are admitted', (
     expect(confirm(after, 'slack_send_message', 'write').tools.find(t => t.name === 'slack_send_message')).toMatchObject({ mode: 'write', hidden: null })
   })
 
-  it('the hard caps still stand: a description, nested description, size and depth past each bound is rejected', () => {
+  it('the hard caps still stand: a description, size and depth past each bound is rejected', () => {
     expect(toolWithinBounds(tool('a', { description: 'd'.repeat(TOOL_BOUNDS.description + 1) }))).toBe(false)
-    expect(schemaWithinBounds({ type: 'object', properties: { a: { type: 'string', description: 'd'.repeat(TOOL_BOUNDS.nestedDescription + 1) } } })).toBe(false)
     expect(schemaWithinBounds({ type: 'object', $comment: 'x'.repeat(TOOL_BOUNDS.schemaBytes) })).toBe(false)
     expect(schemaWithinBounds(deep(TOOL_BOUNDS.schemaDepth + 1))).toBe(false)
   })
 
-  it('a snapshot past its byte cap is refused whole as too large: no tool changes, the failure is recorded', async () => {
+  it('a list past the snapshot\'s byte cap is still stored: what fits is kept, by name after the held tools, and the rest counted', async () => {
     // Each tool keeps every bound (about 60 KB of schema); together they pass the snapshot's 2 MiB.
     const fat = (name: string) => tool(name, { inputSchema: { type: 'object', $comment: 'x'.repeat(60_000) } as never })
     expect(toolWithinBounds(fat('t0'))).toBe(true)
     const n = Math.ceil(CONNECTION_CAPS.snapshotBytes / 60_000) + 1
-    const r = await stored(fresh(), [tool('a')])
-    const after = await stored(r, [tool('a'), ...Array.from({ length: n }, (_, i) => fat(`t${i}`))], [], T + 1)
-    expect(after.tools).toEqual(r.tools)
-    expect(after.lastError).toEqual({ code: 'result_too_large', atMs: T + 1 })
-    // Under the cap the same tools are stored.
-    const fewer = await stored(r, [tool('a'), ...Array.from({ length: 10 }, (_, i) => fat(`t${i}`))], [], T + 1)
+    const name = (i: number) => `t${String(i).padStart(3, '0')}`
+    const r = await stored(fresh(), [tool('zz')])
+    const after = await stored(r, [...Array.from({ length: n }, (_, i) => fat(name(i))), tool('zz')], [], T + 1)
+    expect(after.lastError).toBeNull()
+    expect(checkRecord(after)).toEqual({ ok: true })
+    expect(new TextEncoder().encode(JSON.stringify(after.tools)).byteLength).toBeLessThanOrEqual(CONNECTION_CAPS.snapshotBytes)
+    // The held tool stays though it sorts last, the first names fill the room, and the count says what was left out.
+    expect(after.tools.at(-1)!.name).toBe('zz')
+    expect(after.tools.slice(0, -1).map(t => t.name)).toEqual(Array.from({ length: after.tools.length - 1 }, (_, i) => name(i)))
+    expect(after.notStored).toBe(n + 1 - after.tools.length)
+    expect(after.notStored).toBeGreaterThan(0)
+    // Under the cap the same tools are all stored.
+    const fewer = await stored(r, [tool('zz'), ...Array.from({ length: 10 }, (_, i) => fat(name(i)))], [], T + 1)
     expect(fewer.tools).toHaveLength(11)
-    expect(fewer.lastError).toBeNull()
+    expect(fewer.notStored).toBeUndefined()
+  })
+
+  it('confirmed tools are never dropped for room: when their own new text passes the byte cap, the refresh fails and nothing changes', async () => {
+    const fat = (name: string) => tool(name, { inputSchema: { type: 'object', $comment: 'x'.repeat(60_000) } as never })
+    const names = Array.from({ length: Math.ceil(CONNECTION_CAPS.snapshotBytes / 60_000) + 1 }, (_, i) => `t${String(i).padStart(3, '0')}`)
+    const r = names.reduce((held, name) => confirm(held, name), await stored(fresh(), names.map(name => tool(name))))
+    const after = await stored(r, names.map(fat), [], T + 1)
+    expect(after.lastError).toMatchObject({ code: 'result_too_large' })
+    expect(after.tools).toEqual(r.tools)
+    expect(after.notStored).toBeUndefined()
+    // A tool nobody confirmed never takes a confirmed tool's room: the list fills the cap with unconfirmed tools, then
+    // the one confirmed tool (last by name) grows. It stays, waiting for review, and an unconfirmed one is left out.
+    const fill = Array.from({ length: Math.floor(CONNECTION_CAPS.snapshotBytes / 60_500) }, (_, i) => fat(names[i]!))
+    const full = await stored(fresh(), [...fill, tool('z')])
+    expect(full.notStored).toBeUndefined()
+    const grown = await stored(confirm(full, 'z'), [...fill, fat('z')], [], T + 1)
+    expect(grown.lastError).toBeNull()
+    expect(grown.tools.find(t => t.name === 'z')).toMatchObject({ mode: 'read', hidden: 'changed' })
+    expect(grown.tools.map(t => t.name)).toEqual([...fill.slice(0, -1).map(t => t.name), 'z'])
+    expect(grown.notStored).toBe(1)
   })
 })

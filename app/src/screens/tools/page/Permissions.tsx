@@ -13,6 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { agent } from '../../../agent'
 import type { ConnectionTool, ConnectionToolsAnswer } from '../../../agent/types'
 import { useUi } from '../../../state/store'
+import { notStoredText } from '../connect/words'
 import { Icon } from '../../../ui'
 import { Confirm } from '../../../ui/fields'
 import { GROUP_TITLE, LEVELS, bulkChanges, confirmTools, groupLevel, levelLook, permissionGroups, savedToast, turnsOnWrites, unchanged, unchangedToast, unreadToast } from './levels'
@@ -202,6 +203,8 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead }: 
       {groups.read.length > 0 && <Group kind="read" rows={groups.read} admin={admin} busy={busy} onPick={pick} />}
       {groups.write.length > 0 && <Group kind="write" rows={groups.write} admin={admin} busy={busy} onPick={pick} />}
       {groups.notUsed.length > 0 && <NotUsed rows={groups.notUsed} />}
+      {/* Tools the server listed past what one connection holds: counted, so the list never reads as all of them. */}
+      {(snap.notStored ?? 0) > 0 && <p data-not-stored className={cn(DESC, 'mt-3')}>{notStoredText(snap.notStored ?? 0)}</p>}
       {asking !== null && (
         <Confirm label={asked} title={`${asked}?`} action="Always allow" onCancel={() => setAsking(null)} onConfirm={() => { void save(asking) }}>
           Your Inhouse agent uses {writes === 1 ? 'it' : 'them'} in {name} without asking first. Each use waits 10 seconds so it can be
