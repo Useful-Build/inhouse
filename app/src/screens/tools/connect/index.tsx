@@ -69,7 +69,7 @@ export function ConnectTool() {
   // Read once: the card's chat and question stay the same while this page is open (only the slug fills in). Dropped when the
   // card is no longer open, so a card left behind never takes the page over again.
   const [fromChat, setFromChat] = useState(() => chatConnectHere(connectKey))
-  const [chatAnswer, setChatAnswer] = useState<'sent' | 'failed' | null>(null)
+  const [chatAnswer, setChatAnswer] = useState<'failed' | null>(null)
   // The card's way back as it now stands (its slug fills in), kept here so leaving the page can drop it, and a remount restore it.
   const card = useRef(fromChat)
   // Leaving for the tool's sign-in, whose return needs the way back.
@@ -347,14 +347,14 @@ export function ConnectTool() {
     if (c !== null) enter(c)
   }
 
-  /** Connected what a chat's card proposed: the card's Connect, which resumes that chat's turn. */
+  /** Connected what a chat's card proposed: the card's Connect, which resumes that chat's turn, and back to that chat to see it. */
   function answerCard(c: ConnectionDetail): void {
     const at = card.current
     if (at === null || at.slug !== c.slug) return
     card.current = null
     forgetChatConnect()
     agent.answerQuestion(at.questionId, 'Connect').then(
-      () => { if (alive.current) setChatAnswer('sent') },
+      () => { if (alive.current) openChat(at.chatId) },
       (e: unknown) => { console.warn('Inhouse: could not answer the chat card.', e); if (alive.current) setChatAnswer('failed') },
     )
   }
@@ -400,7 +400,11 @@ export function ConnectTool() {
   }
 
   if (me === null) return null
-  const back = <Button variant="quiet" onClick={() => go('apps')} className="gap-1"><Icon name="arrow_back" size={17} />Tools</Button>
+  // Opened from a chat's card, the way back is that chat at every step (its card still offers Connect and Not now until
+  // the connect finishes); otherwise Tools.
+  const back = fromChat !== null
+    ? <Button variant="quiet" onClick={() => openChat(fromChat.chatId)} className="gap-1"><Icon name="arrow_back" size={17} />Back to the chat</Button>
+    : <Button variant="quiet" onClick={() => go('apps')} className="gap-1"><Icon name="arrow_back" size={17} />Tools</Button>
   if (!manage) {
     return (
       <Page className="pt-4.5">
@@ -508,12 +512,7 @@ export function ConnectTool() {
           {done !== null && shownName !== null
             ? <ConnectedStep name={shownName} counts={done} atMs={done.atMs} by={me.name || null} onOpen={() => { if (conn !== null) openTool(conn.id) }} onBack={() => go('apps')} onAnother={() => { resetFlow(); setAddress(''); go('connect', { connectKey: '' }) }} />
             : notice?.at === 'connected' ? null : <p role="status" className="mt-1 text-sm text-muted-foreground">Reading what was confirmed.</p>}
-          {done !== null && fromChat !== null && (
-            <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
-              {chatAnswer !== null && <p role="status" className="m-0 min-w-0 flex-1 text-sm text-muted-foreground">{chatAnswer === 'sent' ? 'Your Inhouse agent carries on in the chat.' : "The chat isn't waiting for this any more."}</p>}
-              <Button size="lg" onClick={() => openChat(fromChat.chatId)}>Back to the chat</Button>
-            </div>
-          )}
+          {done !== null && chatAnswer === 'failed' && <p role="status" className="mt-3.5 text-sm text-muted-foreground">The chat isn't waiting for this any more.</p>}
         </Step>
       </Ladder>
     </Page>
