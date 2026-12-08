@@ -23,6 +23,7 @@ export function toolKeyOf(data: AgentData, name: string): string | null {
  */
 export const SCRIPT_STEP = 'Running a script'
 export const isScriptStep = (s: Pick<TraceStep, 'kind' | 'label'>): boolean => s.kind === 'tool' && s.label === SCRIPT_STEP
+export const isFailedStep = (s: Pick<TraceStep, 'kind' | 'outcome'>): boolean => s.kind === 'fail' || s.outcome === 'error'
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -129,6 +130,8 @@ export interface TraceRow {
   icon: IconName
   depth: number
   kind?: TraceStepKind
+  outcome?: TraceStep['outcome']
+  errorText?: string
   startMs?: number
   endMs?: number
   detail?: string
@@ -171,10 +174,15 @@ const stripModelAndTokens = (detail: string): string => {
   return cap1(rest || 'It worked this out itself, without reading a tool')
 }
 
-export const plainStepDetail = (s: Pick<TraceStep, 'kind' | 'detail'>): string => (
+/** A failed step's plain line: fixed words, since a tool's own error text is mechanics (stderr, connector JSON). */
+export const PLAIN_STEP_FAILED = 'This step ran into a problem'
+
+export const plainStepDetail = (s: Pick<TraceStep, 'kind' | 'detail' | 'outcome'>): string => (
   s.kind === 'model'
     ? stripModelAndTokens(s.detail)
-    : s.detail.replace('Input: ', 'Asked for: ').replace('Output: ', 'Got back: ')
+    : s.outcome === 'error'
+      ? PLAIN_STEP_FAILED
+      : s.detail.replace('Input: ', 'Asked for: ').replace('Output: ', 'Got back: ')
 )
 
 /**
@@ -245,7 +253,8 @@ export function mapTraceToTraceRows(
   const flat: TraceRow[] = trace.steps.map((s, i) => {
     const { tool: labelTool, text } = splitStep(s.label)
     const tool = s.kind === 'tool' && labelTool !== null ? toolKeyOf(data, labelTool) : null
-    const finishedStatus: TraceRowStatus = s.kind === 'fail' ? 'error' : s.kind === 'approval' ? 'pending' : 'done'
+    const failed = isFailedStep(s)
+    const finishedStatus: TraceRowStatus = failed ? 'error' : s.kind === 'approval' ? 'pending' : 'done'
     let status: TraceRowStatus
     if (t == null) {
       status = finishedStatus
@@ -262,9 +271,11 @@ export function mapTraceToTraceRows(
       title: tool !== null ? cap1(text) : s.label,
       status,
       tool,
-      icon: isScriptStep(s) ? 'code' : KIND_ICON[s.kind],
+      icon: failed && !isScriptStep(s) ? 'error' : isScriptStep(s) ? 'code' : KIND_ICON[s.kind],
       depth: Math.max(0, s.depth),
       kind: s.kind,
+      ...(s.outcome !== undefined ? { outcome: s.outcome } : {}),
+      ...(s.errorText !== undefined ? { errorText: s.errorText } : {}),
       startMs: s.startMs,
       endMs: s.endMs,
       detail: s.detail,
