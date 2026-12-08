@@ -12,12 +12,13 @@ import { ConnectionStateSchema, DetectInputSchema, DetectOutcomeSchema, RESERVED
 import type { ConnectionTool } from '../../../agent/types'
 import {
   RESERVED_SLUGS, STEP_IDS, credentialProblem, confirmTools, foundOf, groupTools, hostOf, keyPlaceLine, keyPlaceProblem, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress,
-  signInHost, slugOfId, slugOfName, startMarks, stepOfState, summaryOf, tally,
+  signInHost, slugOfId, slugOfName, startMarks, stepOfState, summaryOf, tally, firstConnect, startGroups, defaultTools, countModes, countsLine, connectedLine,
 } from './flow'
 
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
 const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
-  name, hubName: `x_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hash(name.length), mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null, ...o,
+  name, hubName: `x_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hash(name.length), mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null,
+  class: o.readOnlyHint === true ? 'read' : 'write', start: (o.hidden ?? null) !== null ? null : o.readOnlyHint === true ? 'read' : 'off', ...o,
 })
 
 describe('parseAddress', () => {
@@ -131,12 +132,33 @@ describe('the key\'s place', () => {
   })
 })
 
+describe('the defaults on connect, as the hub gave them', () => {
+  test('only before any tool was confirmed; the lists follow `start`, capped reads are counted, and only confirmable tools are sent', () => {
+    const tools = [
+      tool('b_read', { class: 'read', start: 'read' }), tool('a_read', { class: 'read', start: 'read' }), tool('capped', { class: 'read', start: 'off' }),
+      tool('send', { class: 'send', start: 'ask' }), tool('drop', { class: 'destructive', start: 'off' }), tool('gone_one', { hidden: 'gone', start: null }),
+    ]
+    expect(firstConnect(tools)).toBe(true)
+    expect(firstConnect([...tools, tool('done', { mode: 'off', confirmedHash: hash(4) })])).toBe(false)
+    const g = startGroups(tools)
+    expect([g.on, g.ask, g.off].map(l => l.map(t => t.name))).toEqual([['a_read', 'b_read'], ['send'], ['capped', 'drop']])
+    expect([g.left, g.capped]).toEqual([1, 1])
+    expect(defaultTools(tools).map(t => t.name)).toEqual(['b_read', 'a_read', 'capped', 'send', 'drop'])
+  })
+  test('the counts in words: only what is there, and nothing at all says so', () => {
+    expect(countsLine(countModes(['read', 'read', 'off']))).toBe('2 reads on, 1 off.')
+    expect(countsLine(countModes(['read', 'write', 'ask', 'ask']))).toBe('1 read on, 1 write on, 2 ask each time.')
+    expect(countsLine(countModes([]))).toBe('Nothing is on yet.')
+    expect(connectedLine('Desk', countModes(['off']))).toBe("Your Inhouse agent can't read anything in Desk yet. 1 tool is off until an admin turns it on from the tool's page.")
+  })
+})
+
 describe('the review', () => {
   const tools = [
-    tool('list_tickets', { readOnlyHint: true }), tool('get_ticket', { readOnlyHint: true }), tool('send_reply', { readOnlyHint: false }), tool('close_ticket'),
+    tool('list_tickets', { readOnlyHint: true }), tool('get_ticket', { readOnlyHint: true, mode: 'read', confirmedHash: hash(5), defHash: hash(5) }), tool('send_reply', { readOnlyHint: false }), tool('close_ticket'),
     tool('gone_one', { hidden: 'gone' }), tool('bad_one', { hidden: 'rejected' }), tool('moved', { hidden: 'changed', readOnlyHint: true }),
   ]
-  test('a tool starts as a read only when the server says it only reads; a confirmed tool at its hash keeps its mark; a changed one starts again', () => {
+  test('a tool starts as a read only when it was confirmed a read at this definition: a new one starts unchecked, whatever its class, and a changed one starts again', () => {
     const marks = startMarks([
       tool('a', { readOnlyHint: true }), tool('b', { readOnlyHint: false }), tool('c'),
       tool('d', { readOnlyHint: false, mode: 'read', confirmedHash: hash(1), defHash: hash(1) }),
@@ -144,18 +166,18 @@ describe('the review', () => {
       tool('f', { readOnlyHint: true, mode: 'read', confirmedHash: hash(3), defHash: hash(4) }),
       tool('g', { hidden: 'gone', readOnlyHint: true }),
     ])
-    expect(marks).toEqual({ a: true, b: false, c: false, d: true, e: false, f: true })
+    expect(marks).toEqual({ a: false, b: false, c: false, d: true, e: false, f: false })
   })
   test('the lists keep the starting grouping; left-out tools are counted, never listed; the tally follows the boxes', () => {
     const start = startMarks(tools)
     const g = groupTools(tools, start)
-    expect(g.reads.map(t => t.name)).toEqual(['get_ticket', 'list_tickets', 'moved'])
-    expect(g.writes.map(t => t.name)).toEqual(['close_ticket', 'send_reply'])
+    expect(g.reads.map(t => t.name)).toEqual(['get_ticket'])
+    expect(g.writes.map(t => t.name)).toEqual(['close_ticket', 'list_tickets', 'moved', 'send_reply'])
     expect(g.left).toBe(2)
     // Control: a box checked later changes the tally and not the lists (the caller passes the starting marks to the lists).
-    const later = { ...start, send_reply: true, list_tickets: false }
-    expect(groupTools(tools, start).reads.map(t => t.name)).toEqual(['get_ticket', 'list_tickets', 'moved'])
-    expect(tally(tools, later)).toEqual({ reads: 3, writes: 2 })
+    const later = { ...start, send_reply: true, list_tickets: true, get_ticket: false }
+    expect(groupTools(tools, start).reads.map(t => t.name)).toEqual(['get_ticket'])
+    expect(tally(tools, later)).toEqual({ reads: 2, writes: 3 })
   })
   test('the confirm names every tool the person saw, once, at the hash they saw, and none the hub left out', () => {
     const marks = { ...startMarks(tools), send_reply: true }

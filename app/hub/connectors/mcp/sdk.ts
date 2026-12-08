@@ -27,7 +27,8 @@
 //
 // Recovery is the hub's, never the SDK's, and each branch has a wire-count test (sdk.test.ts):
 // - a read whose answer was lost is sent once more, with a new id; so is a read answered `input_required` with only
-//   `requestState`; so is a read on a reused 2025 session the server no longer knows (404), on a new session;
+//   `requestState`; so is a read on a reused 2025 session the server no longer knows (404), on a new session; a read
+//   asked `once` (a server no reviewed manifest knows: its read-only word is its own) is sent once, like a write;
 // - a write is exactly one `tools/call` POST, whatever comes back (our fetch also caps it at one). A write on a 2025
 //   server starts its own session. `sent: 'no'` only when no `tools/call` POST left the hub.
 // No console output, and nothing from an upstream body, header or error message reaches a result.
@@ -407,6 +408,8 @@ export type McpToolCall = {
   args: Record<string, unknown>
   /** `read` only for a tool an Admin confirmed as a read. */
   mode: 'read' | 'write'
+  /** A read that is never sent again, whatever comes back (one `tools/call` POST, as a write). */
+  once?: true
   /** A 2025-era session from an earlier read on this endpoint and generation; ignored for a write. */
   session?: LegacySession | null
   /**
@@ -442,7 +445,9 @@ function textOf(result: Record<string, unknown>): { result: McpToolResult; dropp
  */
 export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToolCall): Promise<McpCallOk | McpFail> {
   const read = call.mode === 'read'
-  const op = operation(deps, target, CALL_METHODS, read ? 2 : 1, read ? call.budget : undefined, read)
+  /** Whether the recovery rules may send it a second time: a read not asked `once`. */
+  const again = read && call.once !== true
+  const op = operation(deps, target, CALL_METHODS, again ? 2 : 1, read ? call.budget : undefined, read)
   const reuse = read && call.session && call.session.endpoint === target.endpoint && call.session.generation === target.generation ? call.session : null
   let recovered = false
   let conn = connection(op, target, reuse)
@@ -478,13 +483,13 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
         if (spent) return spent
         const last = lastSent(op.record, 'tools/call')
         const f = failureOf(last)
-        if (read && !recovered && last && f.reason === 'lost') {
+        if (again && !recovered && last && f.reason === 'lost') {
           // A lost read is sent once more, on the same connection, with a new id (the SDK numbers each request).
           recovered = true
           if (op.abort.signal.aborted) op.abort = new AbortController()
           continue
         }
-        if (read && !recovered && usedSession && last?.status === 404) {
+        if (again && !recovered && usedSession && last?.status === 404) {
           // The server no longer knows the reused 2025 session (2025-11-25 transports, "Session Management" 4): the
           // call never ran there. Start a new session and send it once more.
           recovered = true
@@ -501,7 +506,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
       }
       if (isInputRequiredResult(res)) {
         const asks = typeof res.inputRequests === 'object' && res.inputRequests !== null && Object.keys(res.inputRequests).length > 0
-        if (read && !recovered && !asks && typeof res.requestState === 'string') {
+        if (again && !recovered && !asks && typeof res.requestState === 'string') {
           // State only (2026-07-28 basic/patterns/mrtr): retried at once, echoing the state, on a new id.
           recovered = true
           params = { name: call.tool.name, arguments: call.args, requestState: res.requestState }

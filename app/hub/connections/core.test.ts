@@ -188,6 +188,7 @@ describe('the new methods: scope and actor', () => {
     checkConnection: (d, s) => G.checkConnection(d, s, ref),
     listConnectionTools: (d, s) => G.listConnectionTools(d, s, ref),
     confirmConnectionTools: (d, s) => G.confirmConnectionTools(d, s, { ...ref, generation: 1, ifRev: 1, tools: [{ name: 'notes_search', defHash: 'a'.repeat(64), mode: 'read' }] }),
+    applyConnectionDefaults: (d, s) => G.applyConnectionDefaults(d, s, { ...ref, generation: 1, ifRev: 1, tools: [{ name: 'notes_search', defHash: 'a'.repeat(64) }] }),
     removeConnection: (d, s) => G.removeConnection(d, s, ref),
     listConnections: (d, s) => G.listConnections(d, s),
     listWriteTools: (d, s) => G.listWriteTools(d, s),

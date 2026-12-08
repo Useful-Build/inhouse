@@ -6,8 +6,8 @@
 import { safeError } from '../../server/safe-error'
 import { WorkerEntrypoint } from 'cloudflare:workers'
 import type {
-  AccountSummary, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
-  ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DetectResult, HubResult, Instant, PrepareConnectionRequest,
+  AccountSummary, ApplyDefaultsRequest, CallToolOptions, CallerScope, CardFacts, CardFactsRequest, ConfirmToolsRequest, ConnectGateway as ConnectApi, ConnectReturn, ConnectionActor,
+  ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionTools, ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest,
   UpdateConnectionRequest, WriteToolInfo,
 } from '../index/contract'
 import { CardFactsRequestSchema } from '../index/schemas'
@@ -195,6 +195,9 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   }
   async confirmConnectionTools(scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>> {
     return answered(this.env, async () => G.confirmConnectionTools(await connectionDeps(this.env), scope, req))
+  }
+  async applyConnectionDefaults(scope: CallerScope, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>> {
+    return answered(this.env, async () => G.applyConnectionDefaults(await connectionDeps(this.env), scope, req))
   }
   async removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>> {
     return answered(this.env, async () => G.removeConnection(await connectionDeps(this.env), scope, req))

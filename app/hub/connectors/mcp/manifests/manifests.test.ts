@@ -7,7 +7,7 @@ import { loadManifests, manifestFor, MANIFESTS } from './index'
 import type { McpManifest } from './types'
 
 describe('manifestFor', () => {
-  const list: McpManifest[] = [{ endpoint: 'https://mcp.example.com/mcp', settings: { plain_tools: 'yes' } }]
+  const list: McpManifest[] = [{ endpoint: 'https://mcp.example.com/mcp', settings: { plain_tools: 'yes' }, tools: {} }]
 
   it('matches the exact endpoint (in its one spelling) and nothing else on its origin', () => {
     expect(manifestFor('https://mcp.example.com/mcp', list)?.settings).toEqual({ plain_tools: 'yes' })

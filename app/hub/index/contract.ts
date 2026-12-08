@@ -216,6 +216,8 @@ export interface ConnectGateway {
   listConnectionTools(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<ConnectionTools>>
   /** Route 169: each tool by name, hash and generation, with `ifRev`. */
   confirmConnectionTools(scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
+  /** Route 169's defaults on connect (connections/defaults.ts), the one place they're decided. */
+  applyConnectionDefaults(scope: CallerScope, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>>
   /** Route 171: revokes what it can, removes the record, then the index. */
   removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>>
   /**
@@ -335,6 +337,14 @@ export type ConnectionView = {
 export type ConnectionToolMode = 'new' | 'read' | 'write' | 'ask' | 'off'
 /** Why a tool is hidden: its hash isn't the confirmed one, it left the list, or it's outside the bounds. */
 export type ConnectionToolHidden = 'changed' | 'gone' | 'rejected'
+/**
+ * What a tool does, as the hub classes it: a reviewed manifest's word for a known server (`send` reaches outside the
+ * brand: an email, a public post, a share link), else the server's own hint (`readOnlyHint === true` is a `read`,
+ * anything else a `write`). A tool a manifest doesn't name is a `write`.
+ */
+export type ToolClass = 'read' | 'write' | 'send' | 'destructive'
+/** The mode a tool takes when the defaults apply (connections/defaults.ts): `read` On, `ask` Ask each time, `off` Off. */
+export type ToolStart = 'read' | 'ask' | 'off'
 
 /**
  * One tool of the stored snapshot, for the reviewer: exactly the text the model will see. `name` is the
@@ -352,10 +362,13 @@ export type ConnectionTool = {
   confirmedHash: string | null
   hidden: ConnectionToolHidden | null
   readOnlyHint: boolean | null
+  class: ToolClass
+  /** What the defaults would set it to; null for a tool that can't be confirmed (`gone`, `rejected`, `changed`). */
+  start: ToolStart | null
 }
 
-/** Route 168's answer. */
-export type ConnectionTools = { generation: number; policyRev: number; list: ConnectionListFreshness | null; tools: ConnectionTool[] }
+/** Route 168's answer. `manifest`: the classes are a reviewed manifest's, not the server's own hints. */
+export type ConnectionTools = { generation: number; policyRev: number; list: ConnectionListFreshness | null; manifest: boolean; tools: ConnectionTool[] }
 
 /** Route 169: each tool by name and the hash the reviewer saw, for this generation. */
 export type ConfirmToolsRequest = {
@@ -365,6 +378,14 @@ export type ConfirmToolsRequest = {
   ifRev: number
   tools: { name: string; defHash: string; mode: 'read' | 'write' | 'ask' | 'off' }[]
 }
+
+/**
+ * Route 169's defaults: every tool the reviewer saw, by name and hash, takes its `start` mode in one confirm. Only on
+ * connect: refused once any tool of the connection has been confirmed.
+ */
+export type ApplyDefaultsRequest = { actor: ConnectionActor; accountId: string; generation: number; ifRev: number; tools: { name: string; defHash: string }[] }
+/** What the defaults set, counted by mode. */
+export type DefaultsApplied = { policyRev: number; read: number; ask: number; off: number }
 
 /** One connection as the sync reads it: the view, and each tool by name and hash only (no text, no schema). */
 export type ConnectionSummary = ConnectionView & {

@@ -5,7 +5,7 @@
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import type {
-  ConnectionEra, ConnectionPath, ConnectionState, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, DetectOutcome,
+  ConnectionEra, ConnectionPath, ConnectionState, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, DetectOutcome, ToolClass, ToolStart,
 } from '../../hub/index/contract.ts'
 
 /** A connection's account id, `mcp:<slug>` (the hub's `CONNECTION_ACCOUNT_ID`): the `:id` of routes 162 to 171. */
@@ -31,6 +31,10 @@ export const ConnectionEraSchema = z.enum(['modern', 'legacy'])
 export const DetectOutcomeSchema = z.enum(['open', 'signin', 'signin_needs_app', 'key', 'blocked', 'not_mcp'])
 export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])
+/** What a tool does: a reviewed manifest's class, else the server's own hint (`read` or `write`). */
+export const ToolClassSchema = z.enum(['read', 'write', 'send', 'destructive'])
+/** What the defaults set it to on connect: `read` On, `ask` Ask each time, `off` Off. */
+export const ToolStartSchema = z.enum(['read', 'ask', 'off'])
 
 /** An exact https address: no user part, query or fragment. Whether it's public is the hub's check. */
 const AddressSchema = z.string().max(2048).regex(/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/)
@@ -153,23 +157,40 @@ export const ConnectionToolSchema = z.object({
   hidden: ConnectionToolHiddenSchema.nullable(),
   /** The server's own read-only label: a hint, never the authority. */
   readOnlyHint: z.boolean().nullable(),
+  class: ToolClassSchema,
+  /** Null for a tool that can't be confirmed now (`changed`, `gone`, `rejected`). */
+  start: ToolStartSchema.nullable(),
 })
 export type ConnectionTool = z.infer<typeof ConnectionToolSchema>
 export const ConnectionToolsAnswerSchema = z.object({
   generation: z.number().int().min(1),
   rev: z.number().int().min(1),
   list: ListFreshnessSchema.nullable(),
+  /** The classes are a reviewed manifest's; false: each tool describes itself. */
+  manifest: z.boolean(),
   tools: z.array(ConnectionToolSchema).max(200),
 })
 export type ConnectionToolsAnswer = z.infer<typeof ConnectionToolsAnswerSchema>
 
 // ---- Route 169: `PUT /api/tools/connections/:id/tools` ----
-export const ConfirmToolsInputSchema = z.object({
-  generation: z.number().int().min(1),
-  ifRev: IfRevSchema,
-  tools: z.array(z.object({ name: ServerToolNameSchema, defHash: DefHashSchema, mode: z.enum(['read', 'write', 'ask', 'off']) }).strict())
-    .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
-}).strict()
+/**
+ * Each tool by name and mode, or `defaults`: on connect, every tool the page showed (by name and the hash it saw) takes
+ * the start the hub showed with it (route 168's `start`). The hub decides either way.
+ */
+export const ConfirmToolsInputSchema = z.union([
+  z.object({
+    generation: z.number().int().min(1),
+    ifRev: IfRevSchema,
+    tools: z.array(z.object({ name: ServerToolNameSchema, defHash: DefHashSchema, mode: z.enum(['read', 'write', 'ask', 'off']) }).strict())
+      .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
+  }).strict(),
+  z.object({
+    generation: z.number().int().min(1),
+    ifRev: IfRevSchema,
+    defaults: z.array(z.object({ name: ServerToolNameSchema, defHash: DefHashSchema }).strict())
+      .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
+  }).strict(),
+])
 export type ConfirmToolsInput = z.infer<typeof ConfirmToolsInputSchema>
 export const ConfirmToolsResultSchema = z.object({ rev: z.number().int().min(1) })
 export type ConfirmToolsResult = z.infer<typeof ConfirmToolsResultSchema>
@@ -188,5 +209,7 @@ const sameLists: [
   Same<z.infer<typeof DetectOutcomeSchema>, DetectOutcome>,
   Same<z.infer<typeof ConnectionToolModeSchema>, ConnectionToolMode>,
   Same<z.infer<typeof ConnectionToolHiddenSchema>, ConnectionToolHidden>,
-] = [true, true, true, true, true, true, true]
+  Same<z.infer<typeof ToolClassSchema>, ToolClass>,
+  Same<z.infer<typeof ToolStartSchema>, ToolStart>,
+] = [true, true, true, true, true, true, true, true, true]
 void sameLists

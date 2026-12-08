@@ -127,19 +127,76 @@ export const stepOfState = (state: ConnectionDetail['state']): StepId => STEP[st
 /** A tool the review can confirm: a tool the hub left out (`rejected`, `gone`) is only counted. */
 export const selectable = (t: ConnectionTool): boolean => t.hidden === null || t.hidden === 'changed'
 
-/** What each tool starts as: a tool confirmed at this definition keeps its mark; any other starts a read only when the server says it only reads. */
+/**
+ * Defaults apply on connect only: while no tool of the connection has been confirmed (the hub refuses them after). The
+ * review then shows what the hub will set and sends `defaults`; after that every change is an Admin's own box or switch.
+ */
+export const firstConnect = (tools: readonly ConnectionTool[]): boolean => tools.every(t => t.confirmedHash === null)
+
+const byName = (a: ConnectionTool, b: ConnectionTool) => a.name.localeCompare(b.name)
+
+/**
+ * The connect review's lists, by the start the hub gave each tool (route 168's `start`, the hub's defaults.ts decides it):
+ * On, Ask each time and Off. `capped`: reads that start Off because only 100 tools can be on. Left-out tools are only counted.
+ */
+export function startGroups(tools: readonly ConnectionTool[]): { on: ConnectionTool[]; ask: ConnectionTool[]; off: ConnectionTool[]; left: number; capped: number } {
+  const open = tools.filter(t => t.start !== null).sort(byName)
+  return {
+    on: open.filter(t => t.start === 'read'),
+    ask: open.filter(t => t.start === 'ask'),
+    off: open.filter(t => t.start === 'off'),
+    left: tools.length - open.length,
+    capped: open.filter(t => t.class === 'read' && t.start === 'off').length,
+  }
+}
+
+/** What the defaults send: each tool the page showed, at the hash it showed. The hub sets each one's mode. */
+export const defaultTools = (tools: readonly ConnectionTool[]): { name: string; defHash: string }[] =>
+  tools.filter(t => t.start !== null).map(t => ({ name: t.name, defHash: t.defHash }))
+
+/** How many tools a confirm left in each mode. */
+export type ModeCounts = { read: number; write: number; ask: number; off: number }
+export const countModes = (modes: readonly string[]): ModeCounts => ({
+  read: modes.filter(m => m === 'read').length, write: modes.filter(m => m === 'write').length, ask: modes.filter(m => m === 'ask').length, off: modes.filter(m => m === 'off').length,
+})
+/** The counts as a line: "2 reads on, 1 asks each time, 3 off." */
+export function countsLine(c: ModeCounts): string {
+  const parts = [
+    c.read > 0 ? `${c.read} ${c.read === 1 ? 'read' : 'reads'} on` : null,
+    c.write > 0 ? `${c.write} ${c.write === 1 ? 'write' : 'writes'} on` : null,
+    c.ask > 0 ? `${c.ask} ${c.ask === 1 ? 'asks' : 'ask'} each time` : null,
+    c.off > 0 ? `${c.off} off` : null,
+  ].filter(p => p !== null)
+  return parts.length === 0 ? 'Nothing is on yet.' : `${parts.join(', ')}.`
+}
+
+/** What the agent may do now, in words: reads, writes On, writes that ask, and tools left off. */
+export function connectedLine(name: string, c: ModeCounts): string {
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  return [
+    c.read > 0 ? `Your Inhouse agent can read ${name} now.` : `Your Inhouse agent can't read anything in ${name} yet.`,
+    c.write > 0 ? `${plural(c.write, 'write runs', 'writes run')} without asking.` : null,
+    c.ask > 0 ? `${plural(c.ask, 'write asks', 'writes ask')} an admin each time.` : null,
+    c.off > 0 ? `${plural(c.off, 'tool is', 'tools are')} off until an admin turns ${c.off === 1 ? 'it' : 'them'} on from the tool's page.` : null,
+  ].filter(p => p !== null).join(' ')
+}
+
+/**
+ * What each tool starts as in a review after connect (a changed or new tool): a tool confirmed at this definition keeps
+ * its mark; any other starts unchecked, whatever its class, so an Admin chooses each new or changed read.
+ */
 export function startMarks(tools: readonly ConnectionTool[]): Record<string, boolean> {
   const marks: Record<string, boolean> = {}
   for (const t of tools) {
     if (!selectable(t)) continue
-    marks[t.name] = t.confirmedHash === t.defHash && (t.mode === 'read' || t.mode === 'write' || t.mode === 'ask') ? t.mode === 'read' : t.readOnlyHint === true
+    marks[t.name] = t.confirmedHash === t.defHash && t.mode === 'read'
   }
   return marks
 }
 
 /** The two lists, fixed when the snapshot loads (the server's own hint) so a row doesn't jump when it's checked; the person decides in the boxes. */
 export function groupTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { reads: ConnectionTool[]; writes: ConnectionTool[]; left: number } {
-  const open = tools.filter(selectable).sort((a, b) => a.name.localeCompare(b.name))
+  const open = tools.filter(selectable).sort(byName)
   return {
     reads: open.filter(t => marks[t.name] === true),
     writes: open.filter(t => marks[t.name] !== true),

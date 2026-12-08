@@ -325,6 +325,8 @@ export const ConnectionViewSchema = z.strictObject({
 })
 export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])
+export const ToolClassSchema = z.enum(['read', 'write', 'send', 'destructive'])
+export const ToolStartSchema = z.enum(['read', 'ask', 'off'])
 export const ConnectionToolSchema = z.strictObject({
   name: ServerToolNameSchema,
   hubName: z.string().regex(HUB_TOOL_NAME),
@@ -336,11 +338,14 @@ export const ConnectionToolSchema = z.strictObject({
   confirmedHash: z.string().regex(DEF_HASH).nullable(),
   hidden: ConnectionToolHiddenSchema.nullable(),
   readOnlyHint: z.boolean().nullable(),
+  class: ToolClassSchema,
+  start: ToolStartSchema.nullable(),
 })
 export const ConnectionToolsSchema = z.strictObject({
   generation: z.int().min(1),
   policyRev: z.int().min(1),
   list: ConnectionListFreshnessSchema.nullable(),
+  manifest: z.boolean(),
   tools: z.array(ConnectionToolSchema).max(200),
 })
 export const ConfirmToolsRequestSchema = z.strictObject({
@@ -351,6 +356,15 @@ export const ConfirmToolsRequestSchema = z.strictObject({
   tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(DEF_HASH), mode: z.enum(['read', 'write', 'ask', 'off']) }))
     .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
 })
+export const ApplyDefaultsRequestSchema = z.strictObject({
+  actor: ConnectionActorSchema,
+  accountId: ConnectionAccountIdSchema,
+  generation: z.int().min(1),
+  ifRev,
+  tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(DEF_HASH) }))
+    .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
+})
+export const DefaultsAppliedSchema = z.strictObject({ policyRev: z.int().min(1), read: z.int().min(0), ask: z.int().min(0), off: z.int().min(0) })
 export const ConnectionSummarySchema = ConnectionViewSchema.extend({
   tools: z.array(z.strictObject({
     name: ServerToolNameSchema,

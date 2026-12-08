@@ -59,9 +59,9 @@ const detailOf = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
   destinations: SIGNIN, era: null, settings: {}, trusted: false, paused: false, state: 'waiting_signin', list: null, ...o,
 })
 const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
-  name, hubName: `kd_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hash(name.length), mode: 'read', confirmedHash: hash(name.length), hidden: null, readOnlyHint: true, ...o,
+  name, hubName: `kd_${name}`, title: null, description: `Does ${name}.`, inputSchema: {}, defHash: hash(name.length), mode: 'read', confirmedHash: hash(name.length), hidden: null, readOnlyHint: true, class: 'read', start: 'read', ...o,
 })
-const snapshot = (tools: ConnectionTool[]): ConnectionToolsAnswer => ({ generation: 1, rev: 1, list, tools })
+const snapshot = (tools: ConnectionTool[]): ConnectionToolsAnswer => ({ generation: 1, rev: 1, list, manifest: false, tools })
 
 /** What route C says of the connection: the page's status and notice follow it. */
 const detailFor = (c: Partial<NonNullable<ToolDetail['connection']>>, name = 'Kestrel Desk', about = 'Helpdesk tickets and customers'): { detail: ToolDetail; connection: NonNullable<ToolDetail['connection']> } => {
@@ -184,6 +184,12 @@ describe('what the agent can do', () => {
     expect(host.querySelector('[data-ability="list_tickets"]')!.hasAttribute('data-switch')).toBe(false)
     expect(rows[2]![1]).toContain('Hidden')
     expect(rows[2]![1]).toContain('Hidden since it changed')
+  })
+  test('a tool a reviewed manifest classes destructive says it can delete things; no other row does', async () => {
+    fake.tools.mockResolvedValue({ ...snapshot([tool('purge_tickets', { mode: 'off', class: 'destructive' }), tool('send_reply', { mode: 'ask', class: 'send' })]), manifest: true })
+    await show({ state: 'live' })
+    expect(host.querySelector('[data-ability="purge_tickets"] [data-destructive]')!.textContent).toBe('This tool can delete things.')
+    expect(host.querySelectorAll('[data-destructive]')).toHaveLength(1)
   })
   test('while the login is lost the rows say what they wait for, not "off"', async () => {
     fake.tools.mockResolvedValue(snapshot([tool('list_tickets')]))

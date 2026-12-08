@@ -116,9 +116,9 @@ export type RowTag = 'On' | 'Asks first' | 'Off' | 'Hidden' | 'Not used' | 'Wait
 export type SwitchMode = 'off' | 'ask' | 'write'
 /**
  * `mode`: the switch an Admin can move on this row, or null for a row with none (a read, a tool waiting for review, a
- * hidden one, or any row while the connection can't be read).
+ * hidden one, or any row while the connection can't be read). `destructive`: the hub classes it so (a reviewed manifest's word).
  */
-export interface AbilityRow { name: string; title: string; text: string; icon: string; tag: RowTag; held: string | null; mode: SwitchMode | null }
+export interface AbilityRow { name: string; title: string; text: string; icon: string; tag: RowTag; held: string | null; mode: SwitchMode | null; destructive: boolean }
 /** The switch's three positions, in the order they read. */
 export const SWITCH_OPTIONS: [SwitchMode, string][] = [['off', 'Off'], ['ask', 'Ask each time'], ['write', 'On']]
 /** What the toast says once a tool's switch is saved. */
@@ -138,7 +138,7 @@ export function abilityRows(tools: readonly ConnectionTool[], state: State): Abi
   const rows = tools.map((t): AbilityRow & { order: number } => {
     const text = t.description.trim() !== '' ? t.description : t.title ?? ''
     const title = t.title !== null && t.title.trim() !== '' ? t.title : t.name
-    const base = { name: t.name, title, text, held, mode: null }
+    const base = { name: t.name, title, text, held, mode: null, destructive: t.class === 'destructive' }
     if (t.hidden === 'changed') return { ...base, icon: 'block', tag: 'Hidden', order: 3, text: 'Hidden since it changed. An admin checks it first.', held: null }
     if (t.hidden === 'gone') return { ...base, icon: 'block', tag: 'Not used', order: 4, text: "The tool isn't offered any more.", held: null }
     if (t.hidden === 'rejected') return { ...base, icon: 'block', tag: 'Not used', order: 4, text: "We can't use this tool as it's written.", held: null }

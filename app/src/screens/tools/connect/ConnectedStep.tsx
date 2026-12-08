@@ -3,18 +3,16 @@ import { display } from '../../../state/display'
 import { fmtTime } from '../../../lib/format'
 import { Button } from '../../../ui'
 import { LONG_LABEL } from '../long-label'
+import { connectedLine, type ModeCounts } from './flow'
 
-export function ConnectedStep({ name, reads, writes, atMs, by, onOpen, onBack, onAnother }: {
-  name: string; reads: number; writes: number; atMs: number | null; by: string | null; onOpen: () => void; onBack: () => void; onAnother: () => void
+export function ConnectedStep({ name, counts, atMs, by, onOpen, onBack, onAnother }: {
+  name: string; counts: ModeCounts; atMs: number | null; by: string | null; onOpen: () => void; onBack: () => void; onAnother: () => void
 }) {
-  const line = reads > 0
-    ? `Your Inhouse agent can read ${name} now.${writes > 0 ? ` Its ${writes} ${writes === 1 ? 'write' : 'writes'} will ask an admin each time.` : ''}`
-    : `Your Inhouse agent can't read anything in ${name} yet.${writes > 0 ? ` Its ${writes} ${writes === 1 ? 'write' : 'writes'} will ask an admin each time.` : ''}`
   return (
     <div data-connected>
-      <p className="mt-1 text-sm text-pretty text-foreground-3">{line}</p>
+      <p className="mt-1 text-sm text-pretty text-foreground-3">{connectedLine(name, counts)}</p>
       <dl className="m-0 mt-3.5">
-        <div className="flex gap-4 border-t border-b border-divider py-2.5 text-sm"><dt className="w-28 flex-none text-muted-foreground">Reads</dt><dd className="m-0">{reads} {reads === 1 ? 'tool' : 'tools'}</dd></div>
+        <div className="flex gap-4 border-t border-b border-divider py-2.5 text-sm"><dt className="w-28 flex-none text-muted-foreground">Reads</dt><dd className="m-0">{counts.read} {counts.read === 1 ? 'tool' : 'tools'}</dd></div>
         {atMs !== null && (
           <div className="flex gap-4 border-b border-divider py-2.5 text-sm"><dt className="w-28 flex-none text-muted-foreground">Connected</dt><dd className="m-0">{`Today at ${fmtTime(atMs, display())}${by ? ` by ${by}` : ''}`}</dd></div>
         )}

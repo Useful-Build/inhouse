@@ -443,7 +443,7 @@ describe('known-server settings hold on every step', () => {
   })
 
   it('a legacy server\'s three steps carry it too, and the destination returned has no query', async () => {
-    const manifests = [{ endpoint: `${LEGACY}/mcp`, settings: { plain_tools: 'mode=tools' } }]
+    const manifests = [{ endpoint: `${LEGACY}/mcp`, settings: { plain_tools: 'mode=tools' }, tools: {} }]
     const fx = fixtures()
     const { ctx, seen } = rig(fx.fetch)
     const r = value(await detectConnection(ctx, { url: `${LEGACY}/mcp` }, { manifests }))
@@ -454,7 +454,7 @@ describe('known-server settings hold on every step', () => {
   it('a setting that isn\'t one name=value pair is `settings_invalid`, and nothing is sent', async () => {
     for (const bad of ['yes', 'mode=tools&x=1', 'mode=', '=tools', 'Mode=Tools ', 'a=b=c']) {
       const { ctx, seen } = rig(fixtures().fetch)
-      const r = await detectConnection(ctx, { url: `${MODERN}/open/mcp` }, { manifests: [{ endpoint: `${MODERN}/open/mcp`, settings: { plain_tools: bad } }] })
+      const r = await detectConnection(ctx, { url: `${MODERN}/open/mcp` }, { manifests: [{ endpoint: `${MODERN}/open/mcp`, settings: { plain_tools: bad }, tools: {} }] })
       expect(refusedWith(r), bad).toBe('settings_invalid')
       expect(seen, bad).toEqual([])
     }

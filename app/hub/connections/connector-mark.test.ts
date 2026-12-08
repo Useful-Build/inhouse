@@ -18,7 +18,7 @@ const addressRecord = (): ConnectionRecord => ({ ...preparedRecord({ slug: 'help
 const tool = (name: string, readOnlyHint: boolean): Tool => ({ name, description: `${name} does a thing`, inputSchema: { type: 'object' }, annotations: { readOnlyHint } }) as Tool
 const stored = async (r: ConnectionRecord, tools: Tool[], marked: boolean) => withList(r, await readList({ tools, excluded: [], ttlMs: 60_000, era: 'modern' }, marked), { era: 'modern', ttlMs: 60_000 }, T)
 const confirmAs = (r: ConnectionRecord, name: string, mode: 'read' | 'write' | 'off') =>
-  confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode }] })
+  confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode }] }, null)
 
 describe('the mark is hashed on a built connector, and only there', () => {
   it('the same tool marked read and marked write has two hashes; an address\'s tool has one whatever its hint', async () => {
@@ -52,7 +52,7 @@ describe('the floor at the confirm', () => {
     expect(confirmAs(r, 'w', 'off').ok).toBe(true)
     for (const mode of ['read', 'write', 'off'] as const) expect(confirmAs(r, 'r', mode).ok, mode).toBe(true)
     // One refused tool in a batch refuses the whole confirm: nothing is half applied.
-    const batch = confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'r', defHash: r.tools[1]!.defHash, mode: 'read' }, { name: 'w', defHash: r.tools[0]!.defHash, mode: 'read' }] })
+    const batch = confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'r', defHash: r.tools[1]!.defHash, mode: 'read' }, { name: 'w', defHash: r.tools[0]!.defHash, mode: 'read' }] }, null)
     expect(batch).toEqual({ ok: false, code: 'invalid_args', detail: 'mark' })
   })
 
