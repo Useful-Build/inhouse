@@ -10,7 +10,7 @@ import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
 import { AgentError } from '../../../agent/types'
 import type { ErrorReason } from '../../../agent/types'
 import { ToolRefusalSchema } from '../../../../shared/contract/connections'
-import { detailsText, noticeOf, noticeOfReason, notStoredText, refusalText } from './words'
+import { detailsText, noticeOf, noticeOfReason, notStoredText, refusalText, returnNoticeOf } from './words'
 import type { Where } from './words'
 
 const WHERE: Where[] = ['detect', 'prepare', 'signin', 'credential', 'confirm', 'load', 'tools', 'connector']
@@ -63,6 +63,17 @@ describe('a refusal with no reason', () => {
   })
   test('each step has its own title', () => {
     expect(new Set(WHERE.map(w => noticeOf(null, w).title)).size).toBe(WHERE.length)
+  })
+})
+
+describe('a sign-in that came back refused', () => {
+  test('names the tool, says why from the fixed lists (a listed reason first) and what to do; never the code or reason off the lists', () => {
+    expect(returnNoticeOf('connect_refused', 'list_unreadable', 'Customer.io')).toMatchObject({ title: "Customer.io didn't connect", text: CONNECT_REASON_TEXT.list_unreadable, reason: 'list_unreadable' })
+    expect(returnNoticeOf('connect_refused', null, 'Mailchimp')).toMatchObject({ text: "Mailchimp didn't finish the sign-in. It may have been cancelled on Mailchimp's page.", advice: 'Try signing in again.', reason: null })
+    expect(returnNoticeOf('scope_mismatch', null, 'Slack').advice).toBe('Sign in again and allow what Slack asks for.')
+    const odd = returnNoticeOf('made_up', 'made_up_too', 'Airtable')
+    expect(odd).toMatchObject({ text: 'Something went wrong while signing in.', reason: null })
+    expect(JSON.stringify(odd)).not.toContain('made_up')
   })
 })
 
