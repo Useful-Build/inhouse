@@ -21,7 +21,15 @@ import type { LapseReason } from './sql.ts'
  * What the request stored for the card (`card_json`): the operation's own words, the tool's label and the nudge, and
  * (Stage 2 A4) what "Always allow" covers, for an operation a grant can cover (absent on a card stored before).
  */
-export interface StoredCard { title: string; lines: string[]; label: string; nudge: boolean; always?: AlwaysWords }
+export interface StoredCard {
+  title: string; lines: string[]; label: string; nudge: boolean; always?: AlwaysWords
+  /**
+   * A connected tool's call made only because the tool was on Needs approval (its mode `ask` at the request, through the
+   * agent's own write tool): never a script's proposal or an `approval_request`, which card whatever the level. Only such
+   * a card offers "Always allow this tool". Absent on every other card, and on one stored before.
+   */
+  askMode?: true
+}
 
 /** "50 orders", "1 order"; just the number with no noun. */
 const counted = (n: number, noun?: Noun): string => `${n.toLocaleString('en-US')}${noun ? ` ${n === 1 ? noun.one : noun.many}` : ''}`
@@ -119,8 +127,9 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
   // Stage 2 S-41: a routine's ask card offers "Always allow for this routine".
   const alwaysForRoutine = kind === 'ask' && row.origin === 'routine'
   // A connected tool on Needs approval: an Admin who may approve the card can also set the tool to Always allow, at the
-  // definition this card was made for (the scope the outbox stored: its tool and hash).
-  const levelTool = row.operation === CONNECTED_TOOL_OPERATION && row.kind !== 'batch' && row.guardrail === 'unreviewed'
+  // definition this card was made for (the scope the outbox stored: its tool and hash). Never on a card the tool's level
+  // didn't cause (a script's proposal, an `approval_request`, a tool already Always allow past its cap).
+  const levelTool = row.operation === CONNECTED_TOOL_OPERATION && row.kind !== 'batch' && row.guardrail === 'unreviewed' && stored.askMode === true
     && viewer.role === 'admin' && own && waiting ? toolOfScope(row.scope_json) : null
   return ActionCardSchema.parse({
     id: row.id,

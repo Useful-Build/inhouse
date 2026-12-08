@@ -1,33 +1,53 @@
-// An Admin's "Always allow this tool" on a connected tool's card (`levelTool`): it approves this use and sets the tool to
-// Always allow (route 169), a level on the tool as its page sets it, never a grant. The tool is read first and must still be
-// at the definition the card was made for: one that changed or left the list changes nothing, and the card says so.
-// Approve goes before the level, so a refused answer leaves the tool as it was; a level the hub then refuses leaves this use
-// approved and says the tool still needs approval.
+// An Admin's "Always allow this tool" on a connected tool's card (`levelTool`): it approves this use, and once that use has
+// left its hold it sets the tool to Always allow (route 169), a level on the tool as its page sets it, never a grant.
+// The order matters: the approved call is sent at the policy revision pinned when the card was made, and any route 169
+// confirm moves that revision, so a level set during the hold would make the hub refuse the very use just approved
+// (its definition no longer matches). So the card approves first and sets the level only when the card has settled (sent, failed,
+// checked, or taken back). Should the page close before then, the tool stays on Needs approval: the safe side, and the
+// approval's toast says to keep the page open.
+// Both steps read the tool first: it must still be listed at the card's hash, not hidden, and still on Needs approval
+// (`ask`), so a tool another Admin set meanwhile is never overridden, and a changed definition is never allowed unseen.
 import { agent } from '../../agent'
+import { NEEDS_CHECK } from '../../../shared/contract/action-states'
 import type { ActionCard } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { modeFor } from '../tools/page/levels'
 
-export const TOOL_CHANGED = "This tool changed since the card was made, so nothing was set. Approve this use, or set the tool on its page."
+export type LevelTool = NonNullable<ActionCard['levelTool']>
 
-/** The answer's words: the level set, or this use approved with the tool left at Needs approval. */
-export const levelSetToast = (name: string): string => `Approved. ${name} is always allowed now, so your Inhouse agent won't ask next time.`
-export const levelNotSetText = (name: string): string => `This use is approved, but ${name} still needs approval. Set it on the tool's page.`
+export const TOOL_CHANGED = "This tool changed, or an admin set it, since the card was made, so nothing was done. Approve this use, or set the tool on its page."
 
-/** Approves `card` and sets its tool to Always allow; `levelSet` false when the approval went through and the level didn't. */
-export async function allowToolAlways(card: ActionCard): Promise<{ card: ActionCard; levelSet: boolean }> {
-  const want = card.levelTool
-  if (!want) throw new Error('allowToolAlways: the card names no tool to set')
-  const id = card.tool.accountId
-  const snap = await agent.connections.tools(id)
+/** The card states after which the use has left its hold (gone out, failed, checked, or taken back) or never will. */
+const SETTLED: ReadonlySet<ActionCard['state']> = new Set<ActionCard['state']>(['sent', 'failed', NEEDS_CHECK, 'undone', 'denied', 'withdrawn', 'expired'])
+export const settledForLevel = (state: ActionCard['state']): boolean => SETTLED.has(state)
+
+export const levelPendingToast = (name: string): string => `Approved. Once it has gone out, ${name} is set to Always allow. Keep this page open until then.`
+/** After the level was set; `undone`: the use was taken back in its hold, and the level still goes on. */
+export const levelSetToast = (name: string, undone: boolean): string =>
+  `${undone ? 'Taken back. Nothing went out. ' : ''}${name} is always allowed now, so your Inhouse agent won't ask next time.`
+export const levelChangedText = (name: string): string => `${name} wasn't set to Always allow: it changed, or an admin set it, since the card was made. Its page shows how it's set.`
+export const levelFailedText = (name: string): string => `${name} still needs approval: it couldn't be set to Always allow. Set it on the tool's page.`
+
+/** The tool as the hub holds it now, when it is still the one on the card and still on Needs approval; else null. */
+async function askingTool(accountId: string, want: LevelTool) {
+  const snap = await agent.connections.tools(accountId)
   const tool = snap.tools.find(t => t.name === want.name)
-  if (!tool || tool.defHash !== want.defHash || tool.hidden !== null) throw new AgentError('unavailable', TOOL_CHANGED)
-  const answered = await agent.answerAction(card.id, card.rev, 'approve')
-  try {
-    await agent.connections.confirmTools(id, { generation: snap.generation, ifRev: snap.rev, tools: [{ name: tool.name, defHash: tool.defHash, mode: modeFor(tool, 'allow') }] })
-    return { card: answered, levelSet: true }
-  } catch (e) {
-    console.warn('Inhouse: the card was approved, but the tool\'s level was not set.', e)
-    return { card: answered, levelSet: false }
-  }
+  return tool && tool.defHash === want.defHash && tool.hidden === null && tool.mode === 'ask' ? { snap, tool } : null
+}
+
+/** Approves `card` once its tool is checked; a tool that changed or was set meanwhile approves nothing. */
+export async function approveForLevel(card: ActionCard): Promise<ActionCard> {
+  const want = card.levelTool
+  if (!want) throw new Error('approveForLevel: the card names no tool to set')
+  if ((await askingTool(card.tool.accountId, want)) === null) throw new AgentError('unavailable', TOOL_CHANGED)
+  return agent.answerAction(card.id, card.rev, 'approve')
+}
+
+/** Sets the tool to Always allow after its use settled: `changed` when it is no longer the card's tool on Needs approval. */
+export async function setLevelAfter(accountId: string, want: LevelTool): Promise<'set' | 'changed'> {
+  const now = await askingTool(accountId, want)
+  if (now === null) return 'changed'
+  const { snap, tool } = now
+  await agent.connections.confirmTools(accountId, { generation: snap.generation, ifRev: snap.rev, tools: [{ name: tool.name, defHash: tool.defHash, mode: modeFor(tool, 'allow') }] })
+  return 'set'
 }
