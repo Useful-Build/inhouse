@@ -6,6 +6,7 @@ import { addNotice } from '../notices/store.ts'
 import { auditInsert } from '../db/audit.ts'
 import { stmt, storage } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
+import type { ConnectProposal } from '../../shared/contract/questions.ts'
 import type { AskedAs, QuestionRow, QuestionViewer } from './types.ts'
 
 /** The bell link for a question: the Questions section on Approvals. */
@@ -25,12 +26,16 @@ export interface NewQuestion {
   askedOf: string; askedAs: AskedAs
   question: string; options: string[]
   createdAtMs: number; expiresAtMs: number
+  /** A connect card's proposal (connect.ts); absent for any other question. */
+  connect?: ConnectProposal
 }
 
 export interface QuestionStore {
   get(id: string): Promise<QuestionRow | null>
   /** The question a tool call asked, by the call's id in its chat. */
   byToolUse(chatId: string, toolUseId: string): Promise<QuestionRow | null>
+  /** How many connect cards this chat was shown at or after `sinceMs`, leaving out the question `exceptId`. */
+  connectCardsSince(chatId: string, sinceMs: number, exceptId: string): Promise<number>
   /**
    * The open questions asked of this viewer and not past their expiry, oldest first. Not a chat in the trash (or gone):
    * its question stays open, so a restore brings it back.
@@ -69,6 +74,12 @@ export function questionStore(d: { db: D1Database }): QuestionStore {
   return {
     get: id => one(stmt('SELECT * FROM questions WHERE id = ?', id)),
     byToolUse: (chatId, toolUseId) => one(stmt('SELECT * FROM questions WHERE chat_id = ? AND tool_use_id = ?', chatId, toolUseId)),
+    async connectCardsSince(chatId, sinceMs, exceptId) {
+      const r = await storage('D1', () => prepare(db, stmt(
+        'SELECT COUNT(*) AS n FROM questions WHERE chat_id = ? AND connect_json IS NOT NULL AND created_at_ms >= ? AND id <> ?', chatId, sinceMs, exceptId,
+      )).first<{ n: number }>())
+      return r?.n ?? 0
+    },
     async openFor(viewer, nowMs) {
       const admin = viewer.role === 'admin' ? 1 : 0
       const r = await storage('D1', () => prepare(db, stmt(
@@ -90,8 +101,9 @@ export function questionStore(d: { db: D1Database }): QuestionStore {
     async create(q, at) {
       const insert = stmt(
         `INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, created_at_ms,
-          expires_at_ms, req_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?) ON CONFLICT DO NOTHING`,
-        q.id, q.chatId, q.turnId, q.toolUseId, q.askedOf, q.askedAs, q.question, JSON.stringify(q.options), q.createdAtMs, q.expiresAtMs, at.requestId)
+          expires_at_ms, req_id, connect_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+        q.id, q.chatId, q.turnId, q.toolUseId, q.askedOf, q.askedAs, q.question, JSON.stringify(q.options), q.createdAtMs, q.expiresAtMs, at.requestId,
+        q.connect === undefined ? null : JSON.stringify(q.connect))
       const line = auditInsert({
         atMs: at.nowMs, actorId: at.actorId, args: { action: 'question.asked', questionId: q.id, askedOf: q.askedAs, options: q.options.length },
         target: null, requestId: at.requestId,

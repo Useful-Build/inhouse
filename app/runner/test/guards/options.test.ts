@@ -280,9 +280,9 @@ describe('the guarded options', () => {
     const o = guards.apply({ ...base(c), hooks: { PreToolUse: [theirs], PostToolUse: [post] } }, c, run)
     const pre = o.hooks!.PreToolUse!
     // Ours, in order: the helper hook (every tool), WebFetch's, the outputs hook (the file tools), the defer hook
-    // (question_ask), the audit hook (every tool).
+    // (question_ask, connect_propose), the audit hook (every tool).
     expect(pre).toHaveLength(6)
-    expect(pre.map((m) => m.matcher)).toEqual([undefined, 'WebFetch', 'Write|Edit|NotebookEdit', 'mcp__inhouse__question_ask', undefined, undefined])
+    expect(pre.map((m) => m.matcher)).toEqual([undefined, 'WebFetch', 'Write|Edit|NotebookEdit', 'mcp__inhouse__question_ask|mcp__inhouse__connect_propose', undefined, undefined])
     for (const m of pre.slice(0, 5)) expect(m.onFailure).toBe('block')
     expect(pre[4]!.timeout).toBe(AUDIT_HOOK_TIMEOUT_S)
     expect(pre[5]).toBe(theirs)

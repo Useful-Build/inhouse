@@ -174,6 +174,9 @@ export function catalogEntryFor(address: string): CatalogEntry | null {
   return CATALOG.find(e => e.endpoint === href) ?? null
 }
 
+/** A connection's slug made from a tool's name, as the connect page makes it: a catalog entry's connection is `mcp:<slug>`. */
+export const slugOfName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24)
+
 /** The entries a brand is offered: proven ones only, the first entries before the rest. */
 export function listedCatalog(entries: readonly CatalogEntry[] = CATALOG): CatalogEntry[] {
   return entries.filter(e => e.proven !== null).sort((a, b) => Number(b.first) - Number(a.first))
