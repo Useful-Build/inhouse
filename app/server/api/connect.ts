@@ -121,7 +121,7 @@ export async function connectCallback(c: ConnectCtx): Promise<Response> {
   let outcome: ConnectOutcome
   let confirmed: string | null = null
   // A refused sign-in's reason, from the fixed list only (`reasonOf`), so the page can say what went wrong.
-  let reason: string | null = null
+  let refusal: string | null = null
   try {
     if (error !== null) {
       const r = await hub.failConnect(scope(c), { state: state ?? '', memberId, error: error.slice(0, 512), ...forwarded })
@@ -134,7 +134,7 @@ export async function connectCallback(c: ConnectCtx): Promise<Response> {
     } else {
       const r = await hub.completeConnect(scope(c), { state, code, memberId, ...forwarded })
       outcome = r.ok ? 'ok' : asOutcome(r.error.code)
-      if (!r.ok && outcome === 'connect_refused') reason = reasonOf(r.error)
+      if (!r.ok && outcome === 'connect_refused') refusal = reasonOf(r.error)
       if (r.ok) confirmed = r.value.accountId
       // Only an answer that proves the hub took the state's item (which names the prefix's account) makes the prefix
       // a write key (`PROVEN`). Anything else proves nothing: a forged state, or a refusal before the check, gives it.
@@ -152,7 +152,7 @@ export async function connectCallback(c: ConnectCtx): Promise<Response> {
   }
   const account = confirmed ?? stateAccountHint(state)
   if (outcome === 'ok' && account) return redirect(`/tools/${connectorOf(account)}?connected=1`)
-  const query = `connect_error=${outcome}${reason !== null ? `&connect_reason=${reason}` : ''}`
+  const query = `connect_error=${outcome}${refusal !== null ? `&connect_reason=${refusal}` : ''}`
   return redirect(account ? `/tools/${connectorOf(account)}?${query}` : `/tools?${query}`)
 }
 
