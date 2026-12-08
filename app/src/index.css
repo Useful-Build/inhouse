@@ -621,6 +621,17 @@
   @media (prefers-reduced-motion: reduce) { transition: none; }
 }
 
+/* Code (src/lib/highlight.ts): Shiki's token kinds on the tag palette, so code follows light and dark with one theme.
+ * The text's own colour is the block's. */
+[data-tok="keyword"] { color: var(--tag-violet-text); }
+[data-tok="string"], [data-tok="string-expression"], [data-tok="inserted"] { color: var(--tag-green-text); }
+[data-tok="comment"] { color: var(--foreground-3); }
+[data-tok="constant"], [data-tok="changed"] { color: var(--warning-text); }
+[data-tok="function"], [data-tok="link"] { color: var(--brand-text); }
+[data-tok="parameter"] { color: var(--tag-brown-text); }
+[data-tok="punctuation"] { color: var(--foreground-2); }
+[data-tok="deleted"] { color: var(--destructive-text); }
+
 /* ---------- motion ---------- */
 @keyframes ih-wind { 0% { -webkit-mask-position: -70% 0; mask-position: -70% 0; } 100% { -webkit-mask-position: 170% 0; mask-position: 170% 0; } }
 

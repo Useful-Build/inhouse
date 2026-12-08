@@ -2,17 +2,28 @@
 //  1. it doesn't open for a page the agent saves while this tab watches the answer;
 //  2. it opens twice for one file, or opens again after the person closed it;
 //  3. it opens for an answer replayed when the tab follows a run it didn't start (a reload, another tab);
-//  4. it opens on a phone, in a chat the person isn't looking at, or for a file it can't show;
+//  4. it opens on a phone, in a chat the person isn't looking at, or for a file it can't show (a picture, a Word file);
 //  5. the chip can't open it again.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { MockAgent } from '../agent/mock'
-import { closePanel, closedPanel, fileSaved, openPanel } from './side-panel'
+import { XLSX_TYPE, closePanel, closedPanel, fileSaved, openPanel, panelKind } from './side-panel'
 import type { PanelFile } from './side-panel'
 
 const page: PanelFile = { fileId: 'f_page', name: 'numbers.html', contentType: 'text/html', bytes: 10 }
 const sheet: PanelFile = { fileId: 'f_sheet', name: 'numbers.csv', contentType: 'text/csv', bytes: 10 }
 const picture: PanelFile = { fileId: 'f_pic', name: 'refunds.svg', contentType: 'image/svg+xml', bytes: 10 }
 const pdf: PanelFile = { fileId: 'f_pdf', name: 'report.pdf', contentType: 'application/pdf', bytes: 10 }
+const word: PanelFile = { fileId: 'f_doc', name: 'brief.docx', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', bytes: 10 }
+
+test('the kinds: a page, a sheet (CSV or Excel), a PDF, Markdown, and code for JSON and plain text; pictures, Word, PowerPoint and anything else none', () => {
+  const kinds = Object.fromEntries(['text/html', 'text/csv', XLSX_TYPE, 'application/pdf', 'text/markdown', 'application/json', 'text/plain',
+    'image/png', 'image/svg+xml', word.contentType, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/zip', 'text/html; charset=utf-8', ''].map(t => [t, panelKind(t)]))
+  expect(kinds).toEqual({
+    'text/html': 'page', 'text/csv': 'sheet', [XLSX_TYPE]: 'sheet', 'application/pdf': 'pdf', 'text/markdown': 'markdown', 'application/json': 'code', 'text/plain': 'code',
+    'image/png': null, 'image/svg+xml': null, [word.contentType]: null, 'application/vnd.openxmlformats-officedocument.presentationml.presentation': null,
+    'application/zip': null, 'text/html; charset=utf-8': null, '': null,
+  })
+})
 
 describe('fileSaved', () => {
   const live = (file: PanelFile, o: { viewing?: string | null; phone?: boolean; turnId?: string } = {}) =>
@@ -22,7 +33,8 @@ describe('fileSaved', () => {
     ['a page', page, {}, true],
     ['a sheet', sheet, {}, true],
     ['a picture (it shows under the answer)', picture, {}, false],
-    ['a PDF (it stays a download)', pdf, {}, false],
+    ['a PDF', pdf, {}, true],
+    ['a Word file (it stays a download)', word, {}, false],
     ['a page on a phone', page, { phone: true }, false],
     ['a page of a chat the person has left', page, { viewing: 'c2' }, false],
     ['a page while another page of the app is open', page, { viewing: null }, false],
@@ -40,7 +52,7 @@ describe('fileSaved', () => {
     s = openPanel(closePanel(s), 'c1', page)
     expect(s.open).toEqual({ chatId: 'c1', file: page })
     expect(fileSaved(fileSaved(closedPanel(), live(page, { turnId: 't1' })), live(sheet, { turnId: 't1' })).open?.file, 'an answer that saves two opens on its first').toEqual(page)
-    expect(openPanel(closedPanel(), 'c1', pdf).open, 'the chip opens only what the panel can show').toBeNull()
+    expect(openPanel(closedPanel(), 'c1', word).open, 'the chip opens only what the panel can show').toBeNull()
   })
 
   test('closed while its answer is still being written, a later file of that answer doesn\'t open it again; the next answer\'s does', () => {
