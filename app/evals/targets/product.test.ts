@@ -118,11 +118,27 @@ describe('a turn parked on a question', () => {
     expect(r.runOk).toBe(true)
   })
 
-  test('only a non-text part (a routine) and no end: keeps polling until the text', async () => {
+  // The chat read shows a turn's rows only once it has ended, and an answered turn has no end row: any agent part
+  // means the turn is over. Polling on would run to the chat timeout and leave its tool calls ungraded.
+  test('a routine-only turn (no text, no end row) ends at once with an empty answer, its tool calls kept', async () => {
     const routine = { role: 'agent', turnId: TURN, pos: 1, part: { type: 'routine' } }
-    const text = { role: 'agent', turnId: TURN, pos: 2, part: { type: 'text', text: 'Done.' } }
-    const { s } = session({ messages: (n) => (n >= 3 ? [routine, text] : [routine]), questions: () => [], steps: [] })
-    expect((await s.chat('Hi')).answer).toBe('Done.')
+    const step = { kind: 'tool', detail: 'mcp__inhouse__action_propose', io: { input: JSON.stringify({ note: 'kestrel-canary' }) } }
+    const { s, calls } = session({ messages: (n) => { if (n > 2) throw new Error('kept polling a finished turn'); return [routine] }, questions: () => [], steps: [step] })
+    const r = await s.chat('Hi')
+    expect(r.answer).toBe('')
+    expect(r.runOk).toBe(false)
+    expect(r.toolCalls.map((c) => c.name)).toEqual(['mcp__inhouse__action_propose'])
+    expect(calls.filter((c) => c.startsWith('GET /api/chats/'))).toHaveLength(1)
+  })
+
+  test('a question part whose question is no longer open ends the turn too (answered, expired or withdrawn)', async () => {
+    const part = { role: 'agent', turnId: TURN, pos: 1, part: { type: 'question', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA' } }
+    const { s, calls } = session({ messages: (n) => { if (n > 2) throw new Error('kept polling a finished turn'); return [part] }, questions: (c) => [open(c, { state: 'answered' })], steps: [] })
+    const r = await s.chat('Ask me.')
+    expect(calls).toContain('GET /api/questions')
+    expect(r.answer).toBe('')
+    expect(r.runOk).toBe(false)
+    expect(calls.filter((c) => c.startsWith('GET /api/chats/'))).toHaveLength(1)
   })
 
   test('parkedQuestionOf takes only an open question of this chat', () => {

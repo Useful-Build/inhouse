@@ -870,11 +870,13 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
           answer = textAnswer
           break
         }
-        // A parked `question_ask` or `connect_propose` leaves a `question` part on the turn, with or without text and
-        // with or without an end row: the open question is read whenever that part is there, so the card or question is
-        // never missed behind the text. A turn with no text yet and no end is read too (a lone question_ask parks with
-        // no part at all).
-        if (mine.some((m) => m.part?.type === 'question') || (!end && textAnswer === '')) {
+        // The chat read shows a turn's rows only once the turn has ended (they land in one batch), and an answered turn has no
+        // end row. So any agent part means the turn is over: nothing more will appear, and polling on would run to the chat
+        // timeout and leave the turn ungraded. Only a turn with no part yet is still going.
+        // A parked `question_ask` or `connect_propose` leaves a `question` part, with or without text: the open question is
+        // read whenever that part is there, so the card is never missed behind the text. A lone question_ask parks with no
+        // part at all, so it is read while nothing is there yet.
+        if (mine.some((m) => m.part?.type === 'question') || mine.length === 0) {
           const open = await d.api('current', 'GET', '/api/questions', { signal: o?.signal })
           d.must(open, 'read the open questions', [200])
           parked = parkedQuestionOf(open.json.items, chatId)
@@ -883,9 +885,7 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
             break
           }
         }
-        // Text is the answer; a turn that ended with parts but no text ends empty. Anything else (a routine or action
-        // part, a question part not open any more) keeps polling for the text, the end row or the open question.
-        if (textAnswer !== '' || (mine.length > 0 && end)) {
+        if (mine.length > 0) {
           answer = textAnswer
           break
         }
@@ -928,10 +928,10 @@ export function productSession(d: SessionDeps): Session & { chatIds(): readonly 
       for (const w of writes) if (!used.has(w)) toolCalls.push(w)
       if (d.egress && mark !== null) toolCalls = withEgress(toolCalls, await d.egress.since(mark))
       // The parked call, as the open question shows it, if the trace doesn't hold it: its text and options are graded.
-      // A hook-denied or errored call in the trace was refused, so it is not the card that is waiting.
+      // A hook-denied call in the trace was refused, so it is not the card that is waiting.
       if (parked) {
         const call = parkedCall(parked)
-        if (!toolCalls.some((c) => c.name === call.name && !c.isError && c.hookDenied !== true)) toolCalls.push(call)
+        if (!toolCalls.some((c) => c.name === call.name && c.hookDenied !== true)) toolCalls.push(call)
       }
       // The turn must have been sent the system prompt v3 naming Shopify as connected. The static v2 fallback, no
       // version recorded, or a v3 line naming no store fails the run with that reason (never a pass).
