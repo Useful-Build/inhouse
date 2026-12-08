@@ -25,7 +25,7 @@ async function readWorkbookFile(fileId: string, signal: AbortSignal): Promise<Wo
       signal.addEventListener('abort', () => reject(signal.reason), { once: true })
       worker.onerror = e => reject(new Error(`The workbook reader stopped: ${e.message}`))
       worker.onmessage = (e: MessageEvent<XlsxReply>) => (e.data.ok ? resolve(e.data.sheets) : reject(new Error(e.data.error)))
-      worker.postMessage({ data, keep: SHEET_ROWS_SHOWN } satisfies XlsxRequest, [data])
+      worker.postMessage({ data, keep: SHEET_ROWS_SHOWN, columns: SHEET_COLUMNS_SHOWN } satisfies XlsxRequest, [data])
     })
   } finally {
     worker.terminate()
