@@ -255,8 +255,13 @@ export interface AgentClient {
   restoreFiles(ids: string[]): Promise<void>
   /** Adds files to the Library and answers them. Rejects with an `AgentError` (the demo: `unavailable`, with a notice, since nothing is kept). */
   uploadFiles(files: File[]): Promise<LibraryFile[]>
-  /** Where a Library file downloads from, or null where it can't (the demo). */
+  /** Where a Library file downloads from, or null where it can't (the demo, but for the files its answers save). */
   fileDownloadUrl(id: string): string | null
+  /**
+   * Where an HTML page or an SVG picture shows from (route 172: the page for the sandboxed frame, the picture for an
+   * `<img>`), or null where it can't (the demo, but for the files its answers save).
+   */
+  filePreviewUrl(id: string): string | null
 
   /** Take a problem off Today and Approvals for a reason, stamped with the time. Null brings it back (Undo). Approving it clears it too. */
   setAside(id: string, reason: SetAsideReason | null): Promise<void>
