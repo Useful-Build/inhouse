@@ -236,8 +236,12 @@ export interface ConnectGateway {
 
 // ---- Connections by address ----
 
-/** The caps. */
-export const CONNECTION_CAPS = { perBrand: 20, snapshotTools: 200, confirmedTools: 100 } as const
+/**
+ * The caps. `snapshotBytes`: a snapshot's stored tools as JSON, in UTF-8 bytes. The whole record is one Durable Object
+ * value (8 MB at most on SQLite-backed objects, limits page checked 2026-12-08), and the runtime may keep a string in
+ * two bytes a character, so this stays under half of that, with room for the rest of the record.
+ */
+export const CONNECTION_CAPS = { perBrand: 20, snapshotTools: 200, confirmedTools: 100, snapshotBytes: 2 * 1024 * 1024 } as const
 
 /**
  * What a sign-in's return forwards to the hub, always: every `iss` value it carried, in order, or null for none. An
