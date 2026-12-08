@@ -433,8 +433,9 @@ export function withList(r: ConnectionRecord, listed: readonly ListedTool[], lis
   // A list read before the one stored now (its answer hashed while a newer one was stored): the newer one stays, its
   // tools and time with it. The list time never goes back.
   if (r.list !== null && nowMs < r.list.fetchedAtMs) return r
-  // A list read whole and refused (its confirmed tools no longer fit the snapshot) showed what changed: the held list is marked
-  // incomplete as well, so no grace and no token lets a call out on it (`listRefused`).
+  // A list read whole and refused (its confirmed tools no longer fit the snapshot, or a tool in it can't be given a hub
+  // name) showed what changed: the held list is marked incomplete as well, so no grace and no token lets a call out on
+  // it (`listRefused`).
   const next = nextTools(r, listed, manifest)
   if (!next.ok) return listRefused(r, next.code, nowMs)
   const fresh: ConnectionListFreshness = { fetchedAtMs: nowMs, ttlMs: listTtlMs(list), complete: true }
