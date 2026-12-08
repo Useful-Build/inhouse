@@ -148,6 +148,8 @@ export interface Harness {
   status: Map<string, ChatStatus>
   ctx(now: number, d1?: D1Database): TickContext
   tick(now: number, id?: string, d1?: D1Database): Promise<void>
+  /** The live notices the ends sent, one list of names per notice. */
+  changed: string[][]
   /** Delivers a turn's end to `routine-end` as the BrandAgent would (with its payload). */
   end(turn: FakeTurn, now: number, e?: Partial<Pick<TurnEndPayload, 'outcome' | 'failure' | 'structuredOutput'>>, d1?: D1Database): Promise<void>
 }
@@ -156,13 +158,14 @@ export function harness(): Harness {
   const runs = new FakeRuns()
   const scheduler = new FakeScheduler()
   const status = new Map<string, ChatStatus>()
+  const changed: string[][] = []
   const ctx = (now: number, d1: D1Database = db): TickContext => ({
     nowMs: now, env: { DB: d1 } as unknown as Env, scheduler, runs: { submit: t => runs.submit(t) },
     chats: { status: chatId => status.get(chatId) ?? { waiting: false, liveRunId: null } },
   })
   const task = (id: string, kind: string, now: number, payload: unknown = null): DueTask => ({ id, kind, gen: 1, dueAtMs: now, payload, attempts: 0 })
   return {
-    runs, scheduler, status, ctx,
+    runs, scheduler, status, ctx, changed,
     async tick(now, id = TICK_ID, d1) {
       await routineTick(task(id, TICK_KIND, now), ctx(now, d1))
     },
@@ -174,7 +177,7 @@ export function harness(): Harness {
         outcome: e.outcome ?? 'done', failure: e.failure ?? null, structuredOutput: e.structuredOutput ?? null,
       }
       turn.ended = true
-      const answer = await routineEnd(task(onEnd.id, onEnd.kind, now, payload), ctx(now, d1))
+      const answer = await routineEnd(task(onEnd.id, onEnd.kind, now, payload), { ...ctx(now, d1), agent: { changed: lists => { changed.push([...lists]) } } })
       if (!('done' in answer)) throw new Error('routine-end did not answer done')
     },
   }

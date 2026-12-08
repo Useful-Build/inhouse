@@ -145,6 +145,10 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
     return this.withAlertsPermission(list)
   })
   disconnect = (): void => undefined
+  // The demo has no socket and no server: nothing changes behind its back, so nothing is live.
+  live = (): (() => void) => () => undefined
+  catchUp = (): void => undefined
+  onApprovalsChanged = (): (() => void) => () => undefined
 
   // ----- skills -----
 

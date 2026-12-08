@@ -105,11 +105,17 @@ export const SocketClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('detach'), runId: RunIdSchema }),
 ])
 
-/** What the server sends: a frame, an attach's answer (the run's last seq and whether it's live), or a refusal. */
+/**
+ * What the server sends: a frame, an attach's answer (the run's last seq and whether it's live), a refusal, or a live
+ * notice: `changed` names lists to read again (`LIVE_LISTS`; a name this build doesn't know is the newer server's, and
+ * the browser skips it), `run.started` a run of this person's to follow. A notice carries names and ids, never rows.
+ */
 export const SocketServerMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('frame'), frame: ChatFrameEnvelopeSchema }),
   z.object({ type: z.literal('attached'), runId: RunIdSchema, lastSeq: z.number().int().min(0), live: z.boolean() }),
   z.object({ type: z.literal('refused'), runId: RunIdSchema, code: AgentErrorCodeSchema }),
+  z.object({ type: z.literal('changed'), lists: z.array(z.string().regex(/^[a-z]{1,32}$/)).min(1).max(32) }),
+  z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
 ])
 export type SocketServerMsg = z.infer<typeof SocketServerMsgSchema>
 

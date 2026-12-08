@@ -248,7 +248,7 @@ export function createAskTables(sql: SqlStorage): void {
 }
 
 /** The core's parts the asks use (core.ts). */
-export type AsksCore = Pick<AgentCore, 'turn' | 'isPaused' | 'chatEvent' | 'askPart' | 'submitTurn'>
+export type AsksCore = Pick<AgentCore, 'turn' | 'isPaused' | 'chatEvent' | 'askPart' | 'submitTurn' | 'changed'>
 
 export interface AsksParts {
   sql: SqlStorage
@@ -299,9 +299,13 @@ export class Asks {
     return added
   }
 
-  /** An action changed (a route, the egress, the dispatcher): its deliver task, due now. */
+  /**
+   * An action changed (a route, the egress, the dispatcher): its deliver task, due now, and the sockets' notice. Every
+   * change to an action comes through here, so its routes and tools declare none of their own.
+   */
   changed(actionId: string): void {
     this.p.scheduler.schedule({ id: deliverTaskId(actionId), kind: DELIVER_KIND, dueAtMs: this.p.now() })
+    this.p.core.changed(['approvals', 'problems', 'activity'], null)
   }
 
   /** A waiter starts. Refused when the turn isn't live, or already holds `MAX_WAITS_PER_TURN` live waits. */
@@ -534,7 +538,7 @@ export const asksSweep: TaskHandler = withSeed(async (task: DueTask, ctx: TaskCo
   await asksOf(ctx).sweep()
   ctx.scheduler.schedule({ id: task.id, kind: ASKS_SWEEP_KIND, dueAtMs: ctx.nowMs + ASKS_SWEEP_EVERY_MS })
   // The connections' copy on the sweep, at most every 5 minutes; it never fails the sweep.
-  await sweepToolConnections(ctx.sql, ctx.env, ctx.nowMs)
+  await sweepToolConnections(ctx.sql, ctx.env, ctx.nowMs, () => ctx.agent.changed(['tools'], null))
   return { done: true }
 }, { id: ASKS_SWEEP_KIND })
 

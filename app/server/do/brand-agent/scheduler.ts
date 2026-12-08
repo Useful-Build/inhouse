@@ -10,6 +10,7 @@
 // shared between the two passes.
 // https://developers.cloudflare.com/durable-objects/api/alarms/ and /api/sqlite-storage-api/ (read 2026-11-20)
 import type { QuestionState } from '../../../shared/contract/questions.ts'
+import type { LiveList } from '../../../shared/contract/keys.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { BrandAgentPorts, ChatStatus, DeferDecision, InternalSubmit, Refusal } from './ports.ts'
 import type { RunTokens } from './tokens.ts'
@@ -93,6 +94,8 @@ export interface AgentTasks {
   /** A question was asked (its card in the asking turn, once) or settled: the chat's `question.updated` (core-state.ts). */
   questionAsked(turnId: string, chatId: string, questionId: string): void
   questionUpdated(chatId: string, questionId: string, state: QuestionState): void
+  /** Lists this work changed: the sockets' live notice (core-state.ts `changed`). Never throws. */
+  changed(lists: readonly LiveList[], ownerId: string | null): void
   /** Stage 1 M1-B (jobs/engine.ts): a job's next step, its 8-hour cap, and its ledger close and notice. */
   jobStep(task: DueTask): Promise<TaskResult>
   jobDeadline(task: DueTask): Promise<TaskResult>

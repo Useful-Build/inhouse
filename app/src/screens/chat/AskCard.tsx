@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils'
 import { Button, Icon, IconTile } from '../../ui'
 import {
   ALWAYS_STAYS, alwaysCoversOf, alwaysLabel, answeredToast, batchApprovedToast, buttonsOf, coversOf, holdLeftMs, holdText, isTable, moreArrivedText, outcomeOf, previewRows,
-  refusalOf, riskLine, settleDelayMs, settling, showsFullList, subtitleOf, tableTotal,
+  OPEN_STATES, refusalOf, riskLine, settleDelayMs, settling, showsFullList, subtitleOf, tableTotal,
 } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
 import { readAsks } from '../../shell/asks-count'
@@ -153,6 +153,9 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
   useEffect(() => { if (!initial) void load() }, [initial, load])
   // An `action.updated` for this card, newer than what is on screen: read it again.
   useEffect(() => agent.onActionUpdated(u => { if (u.actionId === actionId && u.rev > rev.current) load() }), [actionId, load])
+  // A live notice that Approvals changed (answered in another tab or by an Admin, no run of it followed here): a card that
+  // can still move reads itself again; a settled one can't change, so it reads nothing.
+  useEffect(() => agent.onApprovalsChanged(() => { if (state.current !== null && OPEN_STATES.includes(state.current)) void load() }), [load])
 
   const card = read?.card ?? null
   const left = card && read ? holdLeftMs(card, now - read.at) : null

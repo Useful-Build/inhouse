@@ -2,6 +2,7 @@
 // every request here is an API call, the public client ID page, a path under an open path, or an asset request the
 // Worker passes to the assets binding. The API's request path, and its rules, are server/api.ts.
 import { accessMatrix } from './access-matrix.ts'
+import { brandAgent } from './do/brand-agent/client.ts'
 import { api } from './api.ts'
 import type { ApiParts } from './api.ts'
 import { authenticate, checkAccess, checkOrigin } from './auth/index.ts'
@@ -22,7 +23,11 @@ export { WebEgress } from './egress/webfetch.ts'
 export { DenyEgress } from './egress/deny.ts'
 
 // `stores`: the D1 data layer (server/db/). A handler reaches D1 and R2 only through them (routes.ts, STORE_BINDINGS).
-const parts: ApiParts = { authenticate, checkOrigin, checkAccess, stores: env => openStores(env), routes, accessMatrix }
+// `changed`: a write row's lists to the open tabs, through the BrandAgent that holds the sockets.
+const parts: ApiParts = {
+  authenticate, checkOrigin, checkAccess, stores: env => openStores(env), routes, accessMatrix,
+  changed: (env, lists, ownerId) => brandAgent(env).listsChanged(lists, ownerId),
+}
 
 // The paths Access lets through without a sign-in (a Bypass app each, set by the ops repo) are open with everything
 // under them, as an Access path covers its sub-paths. Below them only a 404 answers: `run_worker_first` sends these

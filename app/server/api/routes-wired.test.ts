@@ -53,7 +53,7 @@ function recorded(s: Stores): Stores {
 
 const parts = (table: readonly Route[] = routes, open: (e: Env) => Stores = e => openStores(e)): ApiParts => ({
   authenticate: (r, e, st, n, id) => authenticate(r, e, st, n, id, good.keys),
-  checkOrigin, checkAccess, stores: e => recorded(open(e)), routes: table, accessMatrix,
+  checkOrigin, checkAccess, stores: e => recorded(open(e)), routes: table, accessMatrix, changed: async () => {},
 })
 const send = (path: string, init: { method?: string; token: string; body?: unknown; raw?: BodyInit; type?: string; origin?: string; table?: readonly Route[]; open?: (e: Env) => Stores }) => {
   const origin = init.origin ?? BRAND.origin

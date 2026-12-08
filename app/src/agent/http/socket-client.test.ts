@@ -154,3 +154,74 @@ describe('the socket\'s address', () => {
     expect(urls).toEqual(['ws://app.test/api/socket?v=1', 'wss://app.test/api/socket?v=1'])
   })
 })
+
+describe('live notices', () => {
+  async function live() {
+    let clock = 5000
+    const sockets: FakeSocket[] = []
+    const timers: (() => void)[] = []
+    const s = server(reads({ chats: [chatRow('c1')] }))
+    const agent = new HttpAgent({ fetch: s.fetch, now: () => clock, origin: '', openSocket: () => { const w = new FakeSocket(); sockets.push(w); return w }, after: fn => timers.push(fn) })
+    await agent.whenLoaded()
+    const started: { runId: string; chatId: string }[] = []
+    let caughtUp = 0
+    const stop = agent.live({ runStarted: r => started.push(r), caughtUp: () => { caughtUp++ } })
+    await settle()
+    const count = (path: string) => s.calls.filter(c => c.method === 'GET' && c.path === path).length
+    return { agent, sockets, timers, started, caughtUp: () => caughtUp, stop, count, tick: (ms: number) => { clock += ms }, ...s }
+  }
+
+  test('live() keeps a socket open with no run followed, and stopping it closes the socket', async () => {
+    const t = await live()
+    expect(t.sockets).toHaveLength(1)
+    t.sockets[0].onopen?.()
+    expect(t.sockets[0].sent).toEqual([])
+    expect(t.agent.link()).not.toBe('held')
+    t.stop()
+    expect(t.sockets[0].closedWith).not.toBeNull()
+  })
+
+  test('a changed notice reads each named list once, skips names it doesn\'t know, and tells Approvals', async () => {
+    const t = await live()
+    t.sockets[0].onopen?.()
+    let approvals = 0
+    t.agent.onApprovalsChanged(() => { approvals++ })
+    const routines = t.count('/api/routines')
+    const chats = t.count('/api/chats?limit=50')
+    const memory = t.count('/api/memory')
+    t.sockets[0].say({ type: 'changed', lists: ['routines', 'chat', 'nope', 'approvals'] })
+    await settle(); await settle()
+    expect(t.count('/api/routines')).toBe(routines + 1)
+    expect(t.count('/api/chats?limit=50')).toBe(chats + 1)
+    expect(t.count('/api/memory')).toBe(memory)
+    expect(approvals).toBe(1)
+  })
+
+  test('run.started hands the run to the app', async () => {
+    const t = await live()
+    t.sockets[0].onopen?.()
+    t.sockets[0].say({ type: 'run.started', runId: RUN, chatId: 'c1' })
+    expect(t.started).toEqual([{ runId: RUN, chatId: 'c1' }])
+  })
+
+  test('catchUp reads every list at most once per 30 seconds, and a reopen after a drop catches up at once', async () => {
+    const t = await live()
+    t.sockets[0].onopen?.()
+    const routines = t.count('/api/routines')
+    t.agent.catchUp()
+    await settle(); await settle()
+    expect(t.count('/api/routines')).toBe(routines + 1)
+    expect(t.caughtUp()).toBe(1)
+    t.tick(29_000)
+    t.agent.catchUp()
+    expect(t.caughtUp()).toBe(1)
+    t.tick(1_000)
+    t.agent.catchUp()
+    expect(t.caughtUp()).toBe(2)
+    // The lease ends (or the network drops): the socket comes back, and what changed meanwhile is read again.
+    t.sockets[0].onclose?.({ code: 1006 })
+    t.timers.forEach(fn => fn())
+    t.sockets[1].onopen?.()
+    expect(t.caughtUp()).toBe(3)
+  })
+})

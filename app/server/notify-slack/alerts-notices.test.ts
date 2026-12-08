@@ -107,7 +107,7 @@ describe('"a routine failed" to the alerts channel', () => {
       s = { routineId: r.id, slotKey: row.slot_key, chatId: row.chat_id, turnId: turnIdFor(), runId: runIdFor() }
     }
     const payload = { turnId: s.turnId, runId: s.runId, chatId: s.chatId, ...e, structuredOutput: null }
-    await routineEnd({ id: endTaskId(s.slotKey), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }, { nowMs, env: envOf as unknown as Env, scheduler: new FakeScheduler() })
+    await routineEnd({ id: endTaskId(s.slotKey), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }, { nowMs, env: envOf as unknown as Env, scheduler: new FakeScheduler(), agent: { changed: () => {} } })
     return s
   }
 

@@ -59,6 +59,8 @@ export interface HttpAgentOptions extends TransportOptions {
 export const SOCKET_VERSION = 1
 /** The list's page size. */
 export const CHAT_PAGE = 50
+/** A window that gets focus again reads every list at most this often (`catchUp`). */
+export const CATCH_UP_EVERY_MS = 30_000
 
 
 /** No data has arrived: every list empty, `status` `loading`. */

@@ -12,12 +12,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Question } from '../../agent/types'
 
 const fake = vi.hoisted(() => ({
-  questions: vi.fn(), answerQuestion: vi.fn(), followed: 0, listeners: new Set<(u: { questionId: string; state: string }) => void>(),
+  questions: vi.fn(), answerQuestion: vi.fn(), followed: 0, listeners: new Set<(u: { questionId: string; state: string }) => void>(), approvals: new Set<() => void>(),
 }))
 vi.mock('../../agent', () => ({
   agent: {
     questions: fake.questions, answerQuestion: fake.answerQuestion,
     onQuestionUpdated: (l: (u: { questionId: string; state: string }) => void) => { fake.listeners.add(l); return () => { fake.listeners.delete(l) } },
+    onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
     me: () => ({ memberId: 'm_Admin' }),
   },
 }))
@@ -43,7 +44,7 @@ const question = (o: Partial<Question> = {}): Question => ({
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  fake.questions.mockReset(); fake.answerQuestion.mockReset(); fake.followed = 0; fake.listeners.clear()
+  fake.questions.mockReset(); fake.answerQuestion.mockReset(); fake.followed = 0; fake.listeners.clear(); fake.approvals.clear()
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = '' })
@@ -94,5 +95,15 @@ describe('ChatQuestion', () => {
     await act(async () => { fake.listeners.forEach(l => l({ questionId: Q, state: 'open' })) })
     await flush()
     expect([...host.querySelectorAll('button')].map(b => b.textContent)).toContain('Large')
+  })
+  test('a live notice that Approvals changed reads the questions again: one answered in another tab stops offering its options', async () => {
+    fake.questions.mockResolvedValueOnce([question()]).mockResolvedValueOnce([])
+    await show(Q)
+    expect([...host.querySelectorAll('button')].map(b => b.textContent)).toContain('Large')
+    await act(async () => { fake.approvals.forEach(l => l()) })
+    await flush()
+    expect(host.querySelectorAll('button')).toHaveLength(0)
+    expect(host.textContent).toContain("isn't waiting for this answer any more")
+    expect(fake.questions).toHaveBeenCalledTimes(2)
   })
 })

@@ -253,6 +253,15 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     }
   }
   void agent.activeRuns().then(followRuns, logFailure('could not read the answers being written'))
+  // Live updates: the socket stays open while someone is signed in. A run of this person's that started elsewhere (another
+  // tab, or a chat a question's answer resumed) is followed as one found at load; after a gap (a reconnect, the window
+  // back) every list is read again and so are the active runs. The demo has no socket, so none of it happens there.
+  const readActive = () => { void agent.activeRuns().then(followRuns).catch(logFailure('could not follow the answers being written')) }
+  agent.live({ runStarted: r => { void followRuns([r]).catch(logFailure('could not follow the answer being written')) }, caughtUp: readActive })
+  if (typeof window !== 'undefined') window.addEventListener('focus', () => agent.catchUp())
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') agent.catchUp() })
+  }
 
   /** Sends `q` into chat `cid`, open or not: a new run, or a turn queued in the chat's live run. Synchronous up to and including
    *  adding the person's message (when it starts a run): regenerate() reads it right after calling ask(). */
@@ -583,7 +592,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       showToast(pinned ? 'Chat pinned' : 'Chat unpinned', { icon: 'keep', ms: 4000 })
     },
     openModelMenu: () => set(s => ({ modelMenuAsk: s.modelMenuAsk + 1 })),
-    followActiveRuns: () => { void agent.activeRuns().then(followRuns).catch(logFailure('could not follow the answers being written')) },
+    followActiveRuns: readActive,
     loadHistory: (chatId, more = false) => {
       const have = own(get().history, chatId)
       if (have?.state === 'loading' || (have && have.state !== 'error' && !more) || (more && (!have || have.next === null))) return

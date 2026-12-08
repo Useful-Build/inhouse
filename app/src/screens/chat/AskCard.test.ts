@@ -46,6 +46,7 @@ vi.mock('../../agent', () => ({
     action: fake.action, answerAction: fake.answerAction, undoAction: fake.undoAction, resolveAction: fake.resolveAction,
     withdrawAction: fake.withdrawAction, actionItems: fake.actionItems,
     onActionUpdated: (l: (u: { actionId: string; rev: number }) => void) => { fake.listeners.add(l); return () => fake.listeners.delete(l) },
+    onApprovalsChanged: () => () => undefined,
     subscribe: () => () => undefined,
     me: () => ({ role: fake.role }),
   },

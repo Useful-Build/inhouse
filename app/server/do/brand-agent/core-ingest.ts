@@ -333,7 +333,11 @@ export class AgentCoreIngest extends AgentCoreStart {
           return
         }
         const gone = this.sql.exec('DELETE FROM turn_effects WHERE turn_id = ? AND seq = ?', turnId, row.seq).rowsWritten === 0
-        if (!gone && file) this.emit(row.run_id, turnId, { type: 'file', turnId, fileId: file.id, name: file.name, bytes: file.bytes, contentType: file.contentType })
+        if (!gone && file) {
+          this.emit(row.run_id, turnId, { type: 'file', turnId, fileId: file.id, name: file.name, bytes: file.bytes, contentType: file.contentType })
+          // A saved file is a Library file and an Activity line for the whole team.
+          this.d.live?.changed(['library', 'activity'], null)
+        }
         if (!gone) this.advance(row.run_id)
       }
     } finally {

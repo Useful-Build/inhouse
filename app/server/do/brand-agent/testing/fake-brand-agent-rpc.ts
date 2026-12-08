@@ -143,6 +143,7 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   }
   async askNoted(turnId: string, actionId: string): Promise<void> { this.log('askNoted', turnId, actionId) }
   async routineNoted(turnId: string, card: RoutineCard): Promise<void> { this.log('routineNoted', turnId, card) }
+  async listsChanged(lists: readonly string[], ownerId: string | null): Promise<void> { this.log('listsChanged', [...lists], ownerId) }
   async beginAskWait(turnId: string, actionId: string): Promise<AskWaitAnswer> {
     this.log('beginAskWait', turnId, actionId)
     return typeof this.askWaitAnswer === 'function' ? this.askWaitAnswer(turnId, actionId) : this.askWaitAnswer
