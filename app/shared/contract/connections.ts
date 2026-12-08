@@ -4,6 +4,7 @@
 // Nothing here carries a credential back: a key or a client secret goes in (route 166) and never comes out.
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
+import { CONNECTION_NAME } from '../catalog.ts'
 import type {
   ConnectionEra, ConnectionPath, ConnectionState, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, DetectOutcome, ToolClass, ToolStart,
 } from '../../hub/index/contract.ts'
@@ -19,11 +20,8 @@ export const ConnectionSlugSchema = z.string().regex(/^[a-z][a-z0-9]{1,23}$/)
 
 /**
  * The connection's name and about line: the only text a browser types here, kept in D1 and shown to the model as
- * our words. Letters, digits, spaces and a few marks ("HubSpot (EU)", "Zapier + Gmail"); no line break, markup,
- * backtick, semicolon or `[ ] { } < >`. The prompt always names a connection with its slug after it, so a comma in a
- * name never splits one name into two.
+ * our words. The name's characters are `CONNECTION_NAME` (catalog.ts, free of zod so the connect page can use it).
  */
-export const CONNECTION_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'()+\/,:-]{0,39}$/u
 export const ConnectionNameSchema = z.string().regex(CONNECTION_NAME)
 export const ConnectionAboutSchema = z.string().regex(/^[\p{L}\p{N} .,&'():;!?/-]{0,160}$/u)
 

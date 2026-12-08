@@ -174,6 +174,14 @@ export function catalogEntryFor(address: string): CatalogEntry | null {
   return CATALOG.find(e => e.endpoint === href) ?? null
 }
 
+/**
+ * A connection's name: letters, digits, spaces and a few marks ("HubSpot (EU)", "Zapier + Gmail"); no line break, markup,
+ * backtick, semicolon or `[ ] { } < >`. The prompt always names a connection with its slug after it, so a comma in a
+ * name never splits one name into two. Here rather than in the zod contract: the connect page checks a name with it,
+ * and a zod object built in the browser probes `new Function`, which the CSP blocks (shared/contract/jitless.ts).
+ */
+export const CONNECTION_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'()+\/,:-]{0,39}$/u
+
 /** A connection's slug made from a tool's name, as the connect page makes it: a catalog entry's connection is `mcp:<slug>`. */
 export const slugOfName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24)
 
