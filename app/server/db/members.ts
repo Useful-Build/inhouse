@@ -1,6 +1,8 @@
 // Members: sign-in binding, invite and re-invite, role change, removal, the last-Admin rule,
 // renaming (`g:name`) and pseudonymising. Every guard sits in the statement's WHERE (never a read, then a write); a
 // read only picks a candidate or explains a statement that matched nothing. Each write is one batch with its audit line.
+// An invite, re-invite, role change or removal also lands only while its caller is still an active Admin, read in the
+// same statement: a demotion or removal that commits after the route let the request through stops it (`not_admin`).
 import type { InviteInput, MemberRecord, MemberRole, MemberStatus } from '../../shared/contract/members.ts'
 import type { Principal } from '../auth/principal.ts'
 import type { SignIn, SignInRefusal } from '../auth/stores.ts'
@@ -11,6 +13,7 @@ import { photoUrl } from './photos.ts'
 import { revokeMemberGrantsStmts } from '../permissions/grants.ts'
 import { handedOverLines, REROUTE_TO_ADMINS_SQL } from '../permissions/members-approve.ts'
 import { ADMINS_APPROVER } from '../outbox/card.ts'
+import { BRAND_WRITER } from './settings.ts'
 import { all, first, runBatch, stmt } from './sql.ts'
 import type { Stmt } from './sql.ts'
 
@@ -65,6 +68,8 @@ export type Outcome<T, R extends string> = { ok: T } | { conflict: T } | { refus
 const OPEN = "status IN ('invited', 'active')"
 /** At least one other active Admin: the last-Admin guard, evaluated inside the statement. */
 const ANOTHER_ADMIN = "(SELECT COUNT(*) FROM members WHERE kind = 'person' AND role = 'admin' AND status = 'active' AND id <> ?) >= 1"
+/** The caller (`at.actorId`) is an active Admin, evaluated inside the statement. */
+const CALLER_ADMIN = `EXISTS (SELECT 1 FROM members bw WHERE bw.id = ? AND ${BRAND_WRITER})`
 
 const memberGuard = (id: string, stamp: string): Guard => ({ table: 'members', where: 'id = ?', params: [id], stamp })
 /** The member row this write stamped, as a condition for the lapses written with it. */
@@ -92,11 +97,14 @@ function demotedCardsStmts(id: string, stamp: string, at: At): Stmt[] {
 
 /**
  * A new `invited` row and its `member.invited` line: inserted only while no open row has this email (the partial unique
- * index backs it up). `title` missing is NULL, never ''.
+ * index backs it up) and, for `by: 'admin'`, while the caller is an active Admin. `by: 'system'` is only for the first
+ * Admin's invite (the release step's SQL, the seed and test fixtures), which no Admin is there to make. `title` missing
+ * is NULL, never ''.
  */
-export function newInviteStmts(input: InviteInput, at: At, id: string = newMemberId()): { id: string; stamp: string; stmts: Stmt[] } {
+export function newInviteStmts(input: InviteInput, at: At, by: 'admin' | 'system', id: string = newMemberId()): { id: string; stamp: string; stmts: Stmt[] } {
   const stamp = writeStamp(at.requestId)
   const email = input.email.trim().toLowerCase()
+  const caller = by === 'admin' ? { sql: ` AND ${CALLER_ADMIN}`, params: [at.actorId] } : { sql: '', params: [] }
   return {
     id,
     stamp,
@@ -104,8 +112,8 @@ export function newInviteStmts(input: InviteInput, at: At, id: string = newMembe
       stmt(
         `INSERT INTO members (id, kind, role, status, name, title, email_norm, created_at_ms, invited_by, req_id)
          SELECT ?, 'person', ?, 'invited', ?, ?, ?, ?, ?, ?
-         WHERE NOT EXISTS (SELECT 1 FROM members WHERE kind = 'person' AND email_norm = ? AND ${OPEN})`,
-        id, input.role, input.name, input.title ?? null, email, at.nowMs, at.actorId, stamp, email,
+         WHERE NOT EXISTS (SELECT 1 FROM members WHERE kind = 'person' AND email_norm = ? AND ${OPEN})${caller.sql}`,
+        id, input.role, input.name, input.title ?? null, email, at.nowMs, at.actorId, stamp, email, ...caller.params,
       ),
       auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'member.invited', memberId: id, role: input.role }, target: { kind: 'member', id }, requestId: at.requestId }, memberGuard(id, stamp)),
     ],
@@ -119,8 +127,9 @@ function reinviteStmts(removedId: string, input: InviteInput, at: At): Stmt[] {
     stmt(
       `UPDATE members SET status = 'invited', role = ?, name = ?, title = ?, invited_by = ?, removed_at_ms = NULL, rev = rev + 1, req_id = ?
        WHERE id = ? AND kind = 'person' AND status = 'removed' AND email_norm = ? AND pseudonymised_at_ms IS NULL
-         AND NOT EXISTS (SELECT 1 FROM members WHERE kind = 'person' AND email_norm = ? AND ${OPEN})`,
-      input.role, input.name, input.title ?? null, at.actorId, stamp, removedId, email, email,
+         AND NOT EXISTS (SELECT 1 FROM members WHERE kind = 'person' AND email_norm = ? AND ${OPEN})
+         AND ${CALLER_ADMIN}`,
+      input.role, input.name, input.title ?? null, at.actorId, stamp, removedId, email, email, at.actorId,
     ),
     auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'member.reinvited', memberId: removedId, role: input.role }, target: { kind: 'member', id: removedId }, requestId: at.requestId }, memberGuard(removedId, stamp)),
     // A removed Admin re-invited as a member is a demotion too: their own waiting cards the
@@ -147,6 +156,8 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
     return r && r.kind === 'person' ? r : null
   }
   const bySubject = (subject: string) => first<MemberRow>(db, stmt("SELECT * FROM members WHERE kind = 'person' AND subject = ?", subject))
+  /** Explains a member write that matched nothing: its caller is no longer an active Admin (checked before any other rule). */
+  const callerIsAdmin = async (at: At) => (await first<{ one: number }>(db, stmt(`SELECT 1 AS one WHERE ${CALLER_ADMIN}`, at.actorId))) !== null
 
   const personAnswer = (r: MemberRow, requestId: string): { ok: PersonPrincipal } | { refused: SignInRefusal } => {
     if (r.status === 'removed') return { refused: 'removed' }
@@ -241,7 +252,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
     },
 
     /** Invite: 409 `already_member` while an open row has the email; else re-invite the latest removed row, or a new one. */
-    async invite(input: InviteInput, at: At): Promise<{ ok: MemberRecord; reinvited: boolean } | { refused: 'already_member' }> {
+    async invite(input: InviteInput, at: At): Promise<{ ok: MemberRecord; reinvited: boolean } | { refused: 'already_member' | 'not_admin' }> {
       const email = input.email.trim().toLowerCase()
       const removed = await first<{ id: string }>(db, stmt(
         "SELECT id FROM members WHERE kind = 'person' AND status = 'removed' AND email_norm = ? AND pseudonymised_at_ms IS NULL ORDER BY removed_at_ms DESC, id DESC LIMIT 1",
@@ -253,7 +264,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
         id = removed.id
         results = await write(reinviteStmts(id, input, at))
       } else {
-        const built = newInviteStmts(input, at)
+        const built = newInviteStmts(input, at, 'admin')
         id = built.id
         try {
           results = await write(built.stmts)
@@ -263,22 +274,23 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
           throw err
         }
       }
-      if (results[0].meta.changes === 0) return { refused: 'already_member' }
+      if (results[0].meta.changes === 0) return { refused: (await callerIsAdmin(at)) ? 'already_member' : 'not_admin' }
       const r = await person(id)
       if (!r) throw new Error('invite: no row after the write')
       return { ok: memberRecord(r), reinvited: removed !== null }
     },
 
     /** A role change. Demoting needs another active Admin, checked in the statement. */
-    async changeRole(input: { id: string; role: MemberRole; ifRev: number }, at: At): Promise<Outcome<MemberRecord, 'not_found' | 'last_admin' | 'unchanged'>> {
+    async changeRole(input: { id: string; role: MemberRole; ifRev: number }, at: At): Promise<Outcome<MemberRecord, 'not_found' | 'last_admin' | 'unchanged' | 'not_admin'>> {
       const from: MemberRole = input.role === 'admin' ? 'member' : 'admin'
       const stamp = writeStamp(at.requestId)
       const [change] = await write([
         stmt(
           `UPDATE members SET role = ?, rev = rev + 1, req_id = ?
            WHERE id = ? AND rev = ? AND kind = 'person' AND ${OPEN} AND role = ?
-             AND (? = 'admin' OR status <> 'active' OR ${ANOTHER_ADMIN})`,
-          input.role, stamp, input.id, input.ifRev, from, input.role, input.id,
+             AND (? = 'admin' OR status <> 'active' OR ${ANOTHER_ADMIN})
+             AND ${CALLER_ADMIN}`,
+          input.role, stamp, input.id, input.ifRev, from, input.role, input.id, at.actorId,
         ),
         auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'member.role_changed', memberId: input.id, from, to: input.role }, target: { kind: 'member', id: input.id }, requestId: at.requestId }, memberGuard(input.id, stamp)),
         // Lowering a role ends the member's own "Always allow" grants, in this batch, only where the
@@ -288,6 +300,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
       ])
       const r = await person(input.id)
       if (change.meta.changes > 0 && r) return { ok: memberRecord(r) }
+      if (!(await callerIsAdmin(at))) return { refused: 'not_admin' }
       if (!r || r.status === 'removed') return { refused: 'not_found' }
       if (r.rev !== input.ifRev) return { conflict: memberRecord(r) }
       if (r.role === input.role) return { refused: 'unchanged' }
@@ -295,14 +308,15 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
     },
 
     /** Removal: never the last active Admin, checked in the statement. */
-    async remove(input: { id: string; ifRev: number }, at: At): Promise<Outcome<MemberRecord, 'not_found' | 'last_admin'>> {
+    async remove(input: { id: string; ifRev: number }, at: At): Promise<Outcome<MemberRecord, 'not_found' | 'last_admin' | 'not_admin'>> {
       const stamp = writeStamp(at.requestId)
       const [change] = await write([
         stmt(
           `UPDATE members SET status = 'removed', removed_at_ms = ?, rev = rev + 1, req_id = ?
            WHERE id = ? AND rev = ? AND kind = 'person' AND ${OPEN}
-             AND (role <> 'admin' OR status <> 'active' OR ${ANOTHER_ADMIN})`,
-          at.nowMs, stamp, input.id, input.ifRev, input.id,
+             AND (role <> 'admin' OR status <> 'active' OR ${ANOTHER_ADMIN})
+             AND ${CALLER_ADMIN}`,
+          at.nowMs, stamp, input.id, input.ifRev, input.id, at.actorId,
         ),
         auditInsert({ atMs: at.nowMs, actorId: at.actorId, args: { action: 'member.removed', memberId: input.id }, target: { kind: 'member', id: input.id }, requestId: at.requestId }, memberGuard(input.id, stamp)),
         // A removed member's grants end with the removal. A re-invite keeps the id, never the grants.
@@ -310,6 +324,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
       ])
       const r = await person(input.id)
       if (change.meta.changes > 0 && r) return { ok: memberRecord(r) }
+      if (!(await callerIsAdmin(at))) return { refused: 'not_admin' }
       if (!r || r.status === 'removed') return { refused: 'not_found' }
       if (r.rev !== input.ifRev) return { conflict: memberRecord(r) }
       return { refused: 'last_admin' }

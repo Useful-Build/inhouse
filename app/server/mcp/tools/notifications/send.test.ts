@@ -255,8 +255,9 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     expect([row!.origin, row!.job_id]).toEqual(['job', 'j_ns_1'])
     await person(db, OWNER, 'member', 'removed')
     const r = await send({ to: { channels: ['ops-alerts'] }, title: 'T', text: 'gone', format: 'message' }, scope, wiring().deps)
-    expect(text(r)).toBe('#ops-alerts: sent to the bell (not Slack): There’s no one here to approve a Slack post, so it went to the bell, not Slack.')
-    expect(await adminsBell('gone')).toBe(1)
+    // A person's chat is private to them, Admins included: with its owner gone the notice has no bell to go to.
+    expect(text(r)).toBe('#ops-alerts: refused: owner_inactive (This chat’s owner is no longer an active member, so nothing was sent to Slack or a bell.)')
+    expect(await adminsBell('gone')).toBe(0)
   })
 
   // A notice must never vanish. Each refusal that isn't about the call itself sends it to the bell instead.
@@ -291,16 +292,16 @@ describe('a post to a listed channel follows the same rule as any Slack post (M2
     expect(await adminsBell('inhouse deleted')).toBe(0)
   })
 
-  it("an Inhouse member's chat (no one to ask): the admins' bell, never a card", async () => {
+  it("an old Inhouse row's chat (no one to ask): refused owner_inactive, never the admins' bell or a card", async () => {
     const { scope } = await setup()
     const IH = 'm_ns_inhouse'
     await db.prepare("INSERT INTO members (id, kind, role, status, name, created_at_ms) VALUES (?, 'inhouse', NULL, 'active', 'I', 1) ON CONFLICT (id) DO NOTHING").bind(IH).run()
     const chatId = `c_${uniq()}`
     await db.prepare("INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, 'T', 1, 1)").bind(chatId, IH).run()
     const r = await send({ to: { channels: ['ops-alerts'] }, title: 'T', text: 'inhouse chat', format: 'message' }, { ...scope, memberId: IH, chatId }, wiring().deps)
-    expect(text(r)).toBe('#ops-alerts: sent to the bell (not Slack): There’s no one here to approve a Slack post, so it went to the bell, not Slack.')
+    expect(text(r)).toBe('#ops-alerts: refused: owner_inactive (This chat’s owner is no longer an active member, so nothing was sent to Slack or a bell.)')
     expect(await actions()).toEqual([])
-    expect(await adminsBell('inhouse chat')).toBe(1)
+    expect(await adminsBell('inhouse chat')).toBe(0)
   })
 
   it('L4: notification_send attributes a chat notice to the run person and a routine (m_system) notice to a routine', async () => {
