@@ -255,7 +255,7 @@ test('Sidebar: its edge shows a line on hover and drags, takes the keys, keeps i
   expect(await lineColour()).toBe('rgba(0, 0, 0, 0)')
   await page.mouse.move(x, y)
   await expect.poll(lineColour).not.toBe('rgba(0, 0, 0, 0)')
-  expect(await page.evaluate(() => getComputedStyle(document.body).cursor)).toBe('col-resize')
+  expect(await page.evaluate(() => getComputedStyle(document.body).cursor)).toBe('ew-resize')
   // A drag 60px right widens the sidebar by 60px, and the page's column narrows with it.
   const column = page.locator('[data-page-column]')
   const columnBefore = (await column.boundingBox())!.width

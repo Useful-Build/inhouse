@@ -138,7 +138,7 @@ export function SidePanel({ file }: { file: PanelFile }) {
   // It fills its pane; at full screen it spans from the sidebar to the window's edge.
   return (
     <section aria-label={`File: ${file.name}`} data-side-panel data-full={full || undefined} data-surface="window"
-      className={cn('flex h-full min-h-0 w-full flex-col bg-card pt-2', full && 'fixed inset-y-0 right-0 left-(--app-side-offset) z-panel border-l border-divider')}>
+      className={cn('flex h-full min-h-0 w-full flex-col bg-card pt-2', full && 'fixed inset-y-0 w-auto right-0 left-(--app-side-offset) z-panel border-l border-divider')}>
       <div className="flex h-14.5 flex-none items-center gap-1 border-b border-divider pr-3 pl-4.5">
         <span className="min-w-0 flex-1 truncate text-md font-semibold">{file.name}</span>
         <IconButton icon={full ? 'close_fullscreen' : 'open_in_full'} label={full ? 'Exit full screen' : 'Full screen'} size={18}
