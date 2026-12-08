@@ -37,6 +37,8 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
   let gen = 0
   let open = false
   let canEdit = false
+  /** A change elsewhere was told during a save: read once the save has answered. */
+  let missed = false
   const listeners = new Set<() => void>()
   const set = (p: Partial<NotifyState>) => {
     s = { ...s, ...p }
@@ -98,7 +100,28 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
       } else deps.toast(SAVE_FAILED)
     } finally {
       set({ busy: false })
+      if (missed) { missed = false; void changed() }
     }
+  }
+
+  /**
+   * The list changed elsewhere (another Admin's save, Slack connected or gone): read it again behind what the page
+   * shows. Never under a save: the change may be later than the one the save's answer holds, so it is read once the
+   * save has answered. An older list never replaces a newer one (the save's answer, or a later read that landed
+   * first); a failed read leaves the page as it is.
+   */
+  function changed(): Promise<void> {
+    if (!open || s.status !== 'ready') return Promise.resolve()
+    if (s.busy) { missed = true; return Promise.resolve() }
+    const g = gen
+    return deps.agent.listNotifyChannels().then(
+      l => {
+        if (g !== gen) return
+        if (s.busy) missed = true
+        else if (l.rev >= (s.list?.rev ?? 0)) set({ list: l })
+      },
+      (e: unknown) => { console.warn('Inhouse: could not read the channel list again.', e) },
+    )
   }
 
   const alertsOf = (l: NotifyChannelList) => l.channels.find(c => c.alerts)?.channelId ?? null
@@ -119,18 +142,7 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
       }
     },
     retry: (): Promise<void> => (open ? read() : Promise.resolve()),
-    /**
-     * The list changed elsewhere (another Admin's save, Slack connected or gone): read it again behind what the page
-     * shows. Not during a save, whose answer is the list; a failed read leaves the page as it is.
-     */
-    changed(): Promise<void> {
-      if (!open || s.status !== 'ready' || s.busy) return Promise.resolve()
-      const g = gen
-      return deps.agent.listNotifyChannels().then(
-        l => { if (g === gen && !s.busy) set({ list: l }) },
-        (e: unknown) => { console.warn('Inhouse: could not read the channel list again.', e) },
-      )
-    },
+    changed,
     add: (id: string) => save(l => ({ channelIds: [...l.channels.map(c => c.channelId), id], alertsChannelId: alertsOf(l) })),
     remove: (id: string) => save(l => ({ channelIds: l.channels.map(c => c.channelId).filter(x => x !== id), alertsChannelId: alertsOf(l) === id ? null : alertsOf(l) })),
     setAlerts: (id: string | null) => save(l => ({ channelIds: l.channels.map(c => c.channelId), alertsChannelId: id })),

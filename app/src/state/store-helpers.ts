@@ -75,11 +75,14 @@ export const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'a
  * A chat's newest history page, read again after a gap, into what was held: its messages take their place at the end
  * (each once, by id), and the older ones held stay in front with their cursor. When nothing held is on the new page,
  * more than a page was written meanwhile (turns between the two would be missing) or the held ones are gone: the
- * thread starts over from the new page.
+ * thread starts over from the new page. A page that holds some of what is held but not the newest of it was read
+ * before that message was stored (two gaps close together put two reads out, and the first may answer last): the
+ * history only grows at its end, so what is held is the newer, and stays.
  */
 export function newestPageInto(held: { messages: ChatMessage[]; next: string | null }, page: ChatMessage[], next: string | null): { messages: ChatMessage[]; next: string | null } {
   const ids = new Set(page.map(m => m.id))
   const older = held.messages.filter(m => !ids.has(m.id))
   if (older.length === 0 || older.length === held.messages.length) return { messages: page, next }
+  if (!ids.has(held.messages[held.messages.length - 1]!.id)) return held
   return { messages: [...older, ...page], next: held.next }
 }

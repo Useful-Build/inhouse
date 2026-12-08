@@ -68,16 +68,37 @@ describe('the Slack notices store', () => {
     await f.store.changed()
     expect(f.store.getSnapshot().list).toEqual(list)
     expect(seen).toEqual(['ready'])
-    // A save is out: its answer is the list, so a notice (its own, usually) reads nothing.
+    // A save is out: nothing is read under it. The notice is kept (it may be about a change later than the one the
+    // save's answer holds) and read once the save has answered.
     const before = reads
     const saving = f.store.remove('C0TEST0001')
     await f.store.changed()
     expect(reads).toBe(before)
+    list = { ...LIST, rev: 5, channels: [] }
     release!()
     await saving
+    await settle()
+    expect(reads).toBe(before + 1)
+    expect(f.store.getSnapshot().list).toEqual(list)
     close()
     await f.store.changed()
-    expect(reads).toBe(before)
+    expect(reads).toBe(before + 1)
+  })
+
+  it('an older answer never lands on a newer list', async () => {
+    let held = false
+    const out: ((l: List) => void)[] = []
+    const f = fake({ listNotifyChannels: () => (held ? new Promise<List>(r => { out.push(r) }) : Promise.resolve(LIST)) })
+    f.store.open(false)
+    await f.store.retry()
+    held = true
+    // Two notices, two reads out: the first left before the second change was written, and answers last.
+    const reads = [f.store.changed(), f.store.changed()]
+    const newer: List = { ...LIST, rev: 4, channels: [] }
+    out[1]!(newer)
+    out[0]!({ ...LIST, rev: 3 })
+    await Promise.all(reads)
+    expect(f.store.getSnapshot().list).toEqual(newer)
   })
 
   it('a stale save shows the current list the answer carried, and says so', async () => {

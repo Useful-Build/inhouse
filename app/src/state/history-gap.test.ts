@@ -6,6 +6,7 @@
 //    message twice;
 //  - more than a page written in the gap is glued onto the old page, with the turns between silently missing;
 //  - a read again that fails turns the thread into an error, or asks again in a loop;
+//  - two reads again answer out of order, and the older page puts the messages it lacks in front of the thread;
 //  - a run that starts in a chat opened by its link (older than the list's first page) is not followed.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { MockAgent } from '../agent/mock'
@@ -98,6 +99,28 @@ describe('a chat read before a gap', () => {
     expect(texts(l, id)).toEqual(['m0', 'm1', 'm2'])
   })
 
+  test('two reads again that answer out of order keep the newer page: the older one never lands on it', async () => {
+    const l = await load()
+    const id = l.mock.allChatIds()[0]
+    let slow!: (p: ReturnType<typeof page>) => void
+    vi.spyOn(l.mock, 'getChat').mockResolvedValueOnce(page(id, [1, 0], null))
+      .mockReturnValueOnce(new Promise(r => { slow = r as typeof slow }))
+      .mockResolvedValueOnce(page(id, [3, 2, 1, 0], null))
+    l.ui().loadHistory(id)
+    await settle()
+    // Two gaps close together (the window back, then the socket open again): the first read is still out at the second.
+    l.on.caughtUp()
+    l.ui().loadHistory(id)
+    l.on.caughtUp()
+    l.ui().loadHistory(id)
+    await settle()
+    expect(texts(l, id)).toEqual(['m0', 'm1', 'm2', 'm3'])
+    // The first read's page left before m3 was stored: landing now, it would put m3 in front of the rest.
+    slow(page(id, [2, 1, 0], null))
+    await settle()
+    expect(texts(l, id)).toEqual(['m0', 'm1', 'm2', 'm3'])
+  })
+
   test('a chat whose first read is still out, or failed, is not marked: its own read or its Retry is the way on', async () => {
     const l = await load()
     const [a, b] = l.mock.allChatIds()
@@ -141,6 +164,7 @@ describe('newestPageInto', () => {
     { name: 'older pages already read stay, and stay read', held: ['a', 'b', 'c', 'd'], next: null, page: ['d', 'e'], pageNext: 'c9', want: ['a', 'b', 'c', 'd', 'e'], wantNext: null },
     { name: 'more than a page was written: the thread starts over from the new page', held: ['a', 'b'], next: null, page: ['x', 'y'], pageNext: 'c5', want: ['x', 'y'], wantNext: 'c5' },
     { name: 'nothing was held', held: [], next: null, page: ['a'], pageNext: null, want: ['a'], wantNext: null },
+    { name: 'a page read before the newest message held was stored (an earlier read answering late) changes nothing', held: ['a', 'b', 'c', 'd'], next: 'c1', page: ['b', 'c'], pageNext: 'c0', want: ['a', 'b', 'c', 'd'], wantNext: 'c1' },
   ])('$name', c => {
     const got = newestPageInto({ messages: m(...c.held), next: c.next }, m(...c.page), c.pageNext)
     expect(ids(got)).toEqual(c.want)

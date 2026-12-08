@@ -145,7 +145,17 @@ round were checked against `main` and dropped.
   job's card (`JobStatus.tsx`) still re-check on a timer as well as on the notice; drop the timers once the notices
   have a release behind them. `usage` is read twice at the end of a person's own run (the run's end and the notice).
   The connect card's one-off question read, a skill page's own read and the batch sheet aren't on the notice. The
-  saved screen state (`localStorage`) is last-tab-wins across two tabs.
+  saved screen state (`localStorage`) is last-tab-wins across two tabs. A read on a notice that fails blanks two lists
+  that a first read's failure also blanks: memories waiting for review (`waiting-list.ts`, its error with Retry) and
+  Activity's action rows (`ActionRows.tsx`); keep what is shown instead. An older chat page being scrolled to
+  (`loadHistory` with `more`) while a read after a gap replaces the thread (more than a page was written meanwhile)
+  lands in front of the new page with the turns between missing; drop it when the thread's cursor has moved. A
+  refused sign-in return (`GET /api/connect/callback`) still sends `tools` to every tab (one read each); send it only
+  when the return connected something. A socket that dies before the server's first `pong` (the page's first 35
+  seconds) isn't found by the heartbeat. While a page loads, a change made between a list's first read and the
+  socket's first open is told to no one in that tab (a first open is no catch-up), and a notice for a list whose
+  first read is still out is dropped (`refreshList` reads again only a list that is ready): both wait for the next
+  notice or focus.
 - A tag holding curly quotes can still read ambiguously on a card even with the display escape (#937, #952).
 - **Composer tool switches** (from #1082): switching off a built-in tool (Shopify) in "Tools read in this chat" is
   still the screen's alone; only tools connected by address reach the run (`connectionsOff`). A built-in needs the hub's
