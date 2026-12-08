@@ -138,6 +138,15 @@ describe('approval_request (failures 1, 2, 6)', () => {
     expect(await linesSince(db, mark)).toEqual([])
   })
 
+  it('a Slack post while the brand\'s Slack is switched off for the message is refused in plain words, writing nothing; a Shopify write still asks', async () => {
+    const off = scope(ASKER, { connectionsOff: ['mcp:teamslack'] })
+    const r = await call('approval_request', { operation: 'slack_channel_post', args: { channel: 'C0TEST0001', title: 'T', text: 'x' } }, off)
+    expect(r).toMatchObject({ isError: true, structuredContent: { error: 'connection_off' } })
+    expect(text(r)).toBe('Slack is switched off for this message in the chat’s tools, so nothing was asked or posted to Slack.')
+    expect(await count('outbox_actions')).toBe(0)
+    expect((await request(1, scope(ASKER, { connectionsOff: ['mcp:teamslack'] }))).isError).toBeUndefined()
+  })
+
   it("returns the waiting card for a retry, a replay as it is, and refuses other arguments under the same call", async () => {
     const id = await made(1)
     const retry = await request(1)
