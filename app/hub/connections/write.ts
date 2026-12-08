@@ -6,8 +6,9 @@
 //   `requestState` follow-up, no resend after a restart. `sent: 'no'` only when no `tools/call` POST left the hub; every
 //   non-clean outcome after the POST left is `sent: 'unknown'`. A legacy (2025-11-25) write starts its own session
 //   (`sdkCallTool` with `mode: 'write', session: null`).
-// - `writeResultOf`: maps a `CallResult` to a `WriteResult` with a safe ref (`"<hubName> ran"`) and the server's text
-//   parts and `structuredContent`, cut as a read's answer is (128 KB and the leak check's tokens), as outside data.
+// - `writeResultOf`: maps a `CallResult` to a `WriteResult` with a safe ref (`"<hubName> ran"`, or
+//   `"<hubName> answered with an error"` for a tool that ran and said so) and the server's text parts and
+//   `structuredContent`, cut as a read's answer is (128 KB and the leak check's tokens), as outside data.
 // - `listWriteToolsMethod` / `writeToolsOp`: reads every confirmed write tool (On or Ask each time) of every live, unpaused connection from
 //   its stored snapshot (never calls upstream). Tolerates missing or broken connections without failing the list.
 //
@@ -81,18 +82,22 @@ export function cutUtf8(text: string, max: number): string {
 export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   if (!call.ok) return { ok: false, error: call.error, sent: call.sent }
   if (call.value.kind !== 'write') return { ok: false, error: hubError('internal'), sent: 'unknown' }
-  const ref = `${hubName} ran`
+  // A tool that ran and answered with an error of its own went out and was answered: the ref says so in our words, the
+  // result carries the mark, and its text reaches the waiting turn as any result does. Never `sent: 'unknown'`: nothing
+  // about it is unclear.
+  const ref = call.value.isError ? `${hubName} answered with an error` : `${hubName} ran`
+  const mark = call.value.isError ? { isError: true as const } : {}
   const texts = call.value.result.content.filter(c => c.type === 'text').map(c => c.text)
   // A text part that already is the structuredContent's JSON (the spec's echo for older clients) stands for it, so the
   // cut sees the answer once and a duplicate never takes room under the cap.
   const structured = call.value.structured
   const echoed = structured !== undefined && texts.includes(JSON.stringify(structured))
   const cut = cutConnectionAnswer({ texts, ...(structured !== undefined && !echoed ? { structuredContent: structured } : {}), dropped: 0 }, WRITE_RESULT_MAX_BYTES)
-  if (cut === null) return { ok: true, value: { ref } }
+  if (cut === null) return { ok: true, value: { ref, ...mark } }
   const parts = cut.structuredContent !== undefined ? [...cut.texts, JSON.stringify(cut.structuredContent)] : cut.texts
   const text = parts.join('\n\n')
   // The cut bounds the answer's JSON; the joined text is no longer than that, and the byte cut only backs it up.
-  return { ok: true, value: { ref, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}) } }
+  return { ok: true, value: { ref, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}), ...mark } }
 }
 
 /** Confirmed, unhidden `write` tools of one live, unpaused connection, from its stored snapshot (never calls upstream). */

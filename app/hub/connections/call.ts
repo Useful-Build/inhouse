@@ -65,8 +65,9 @@ export type CallOutcome =
   | { kind: 'list'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; bytes?: number }
   /** `structured`: the answer's `structuredContent`, a JSON object, when it carried one. */
   /** `bytes`: answer bytes read over the call, retries included, before any shaping (sdk.ts `wireBytes`). */
-  | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; bytes?: number }
-  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; bytes?: number }
+  /** `isError`: the tool ran and answered with an error of its own; `result` is that error's text (sdk.ts `McpCallOk`). */
+  | { kind: 'read'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; era: Era; bytes?: number }
+  | { kind: 'write'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; era: Era; bytes?: number }
 
 /**
  * `sent`: whether a `tools/call` may have left (`no` for every list, and for a call stopped before its POST). `bytes`
@@ -401,7 +402,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       const s = settle(out)
       if (s) return budget && !s.ok ? { ...s, bytes: out.bytes } : s
       if (out.kind !== 'ok') return refused('internal', sentNow())
-      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
+      return { ok: true, value: { kind: req.kind, result: out.result, dropped: out.dropped, ...(out.structured !== undefined ? { structured: out.structured } : {}), ...(out.isError ? { isError: true as const } : {}), era: out.era, ...(budget ? { bytes: out.bytes } : {}) } }
     }
     result = req.kind === 'read' ? await send() : await host.hooks.write({ record: r0, request: req, fence, send })
   }

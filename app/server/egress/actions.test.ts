@@ -17,7 +17,8 @@ import { WAIT_MAX_MS } from '../do/brand-agent/asks.ts'
 import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, outbox, rowOf, sendNow, tagArgs, tagKey, world } from '../outbox/test-support.ts'
 import { insertGrant, person } from '../permissions/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
-import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, LISTED_WRITES, approvalsWiring, askerFor, callAction, handleActions, listedWrites, sentResult } from './actions.ts'
+import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, LISTED_WRITES, approvalsWiring, askerFor, callAction, handleActions, listedWrites, sentResult, wordsFor } from './actions.ts'
+import { OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { OperationEntry } from '../outbox/operations/types.ts'
@@ -519,6 +520,19 @@ describe("a connected tool's own answer, for the waiter that saw the call go out
     expect(sentResult({ ...base, state: 'sent', result_json: JSON.stringify({ ref: 'r' }) })).toBeNull()
     // Another operation's row is never read as a tool's answer, whatever its result holds.
     expect(sentResult({ ...base, state: 'sent', operation: 'slack.channel.post' })).toBeNull()
+  })
+
+  it('a tool that answered with an error of its own is marked as one, and the words never say done', () => {
+    const errored = JSON.stringify({ ref: 'notes_notes_write answered with an error', result: 'Folder is locked.', toolError: true })
+    const row = { operation: 'mcp.tool.call' as const, account_id: 'mcp:notes', state: 'sent' as const, kind: 'single' as const, result_json: errored }
+    expect(sentResult(row)).toEqual({ outside: true, source: 'mcp:notes', note: OUTSIDE_RESULT_NOTE, content: ['Folder is locked.'], error: true, errorNote: OUTSIDE_ERROR_NOTE })
+    const words = wordsFor(row as never, 'Asker')
+    expect(words).toBe("It went out, but it didn't succeed: notes_notes_write answered with an error. Don't tell the person it's done.")
+    expect(words).not.toMatch(/Done|Folder is locked/)
+    // A plain sent row keeps its words and carries no mark.
+    const plain = { ...row, result_json: JSON.stringify({ ref: 'notes_notes_write ran', result: 'Saved.' }) }
+    expect(wordsFor(plain as never, 'Asker')).toBe('Done. It went out: notes_notes_write ran.')
+    expect(sentResult(plain)).not.toHaveProperty('error')
   })
 })
 

@@ -59,7 +59,7 @@ import { safeError } from '../safe-error.ts'
 import { isSwitchRow } from '../outbox/switch.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { timing } from '../outbox/timing.ts'
-import { OUTSIDE_RESULT_NOTE } from './hub.ts'
+import { OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
 
 export const ACTIONS_PATH = '/actions/'
 /** A call's body: the largest arguments a connected write may carry (`MCP_ARGS_CAPS.bytes`, 256 KB) and the JSON-RPC around them. */
@@ -118,6 +118,8 @@ export const isFinal = (s: ActionState) => (FINAL_STATES as readonly string[]).i
 /** What the agent reads about its action, in server words (N14 step 5). Never connector output: a sent ref is a safe ref. */
 export const ACTION_WORDS = {
   sent: (ref: string | null) => (ref ? `Done. It went out: ${ref}.` : 'Done. It went out.'),
+  /** A connected tool that ran and answered with an error of its own: it went out (never sent again), and it isn't done. */
+  sentError: (ref: string | null) => `It went out, but it didn't succeed: ${ref ?? 'the tool answered with an error'}. Don't tell the person it's done.`,
   denied: 'The person said no.',
   waiting: (name: string) => `Waiting for ${name}'s OK. It's in Approvals.`,
   approved: "Approved. It's being sent. You'll get the result.",
@@ -194,12 +196,14 @@ const LEAK_REFUSAL = {
  * A connected tool's own answer to a call that went out, as the waiting turn reads it: one JSON envelope (the same
  * framing as a connection read's, hub.ts `framedResult`), so the model reads it as that tool's data. A call that needed
  * an OK has one as a switch write does: a server that doesn't mark its lookups read-only has them asked for here, and
- * an approved lookup whose answer never came back would be no use. Only a sent row that stored text has one.
+ * an approved lookup whose answer never came back would be no use. Only a sent row that stored text has one. A tool's
+ * own error is marked as a read's is (`error` and our note), so the model never reads it as a result.
  */
 export function sentResult(row: Pick<OutboxActionRow, 'state' | 'operation' | 'account_id' | 'result_json'>): Record<string, unknown> | null {
   if (row.state !== 'sent' || row.operation !== MEMBERS_APPROVE_OPERATION || row.result_json === null) return null
   const text = (JSON.parse(row.result_json) as { result?: unknown }).result
-  return typeof text === 'string' ? { outside: true, source: row.account_id, note: OUTSIDE_RESULT_NOTE, content: [text] } : null
+  if (typeof text !== 'string') return null
+  return { outside: true, source: row.account_id, note: OUTSIDE_RESULT_NOTE, content: [text], ...(toolErrored(row.result_json) ? { error: true, errorNote: OUTSIDE_ERROR_NOTE } : {}) }
 }
 
 /** The connection an `/actions/` answer carries a result from, for the egress's taint capture (index.ts). */
@@ -213,9 +217,14 @@ const refOf = (resultJson: string | null): string | null => {
   return typeof ref === 'string' && ref !== '' ? ref : null
 }
 
+/** A sent row whose tool answered with an error of its own (dispatch.ts `sentJson`). */
+const toolErrored = (resultJson: string | null): boolean => resultJson !== null && (JSON.parse(resultJson) as { toolError?: unknown }).toolError === true
+
 export function wordsFor(row: OutboxActionRow, name: string): string {
   switch (row.state) {
-    case 'sent': return row.kind === 'batch' ? ACTION_WORDS.batchSent(refOf(row.result_json)) : ACTION_WORDS.sent(refOf(row.result_json))
+    case 'sent':
+      if (row.kind === 'batch') return ACTION_WORDS.batchSent(refOf(row.result_json))
+      return toolErrored(row.result_json) ? ACTION_WORDS.sentError(refOf(row.result_json)) : ACTION_WORDS.sent(refOf(row.result_json))
     case 'denied': return ACTION_WORDS.denied
     case 'waiting': return ACTION_WORDS.waiting(name)
     case 'approved':
