@@ -8,7 +8,8 @@
 // - `stepUp` remembers the scopes a server refused a call for (a 403 `insufficient_scope`), so the next sign-in asks
 //   for them too; a person still signs in again for them. A changed binding drops it (another server's scopes).
 // - `generation` is new on prepare and on any binding or credential change, and never reused after a remove: a remove
-//   leaves a tombstone holding the last generation, and a removed slug is never prepared again (contract.ts).
+//   leaves a tombstone past the last generation, and a prepare of that slug again starts after it (contract.ts), so no
+//   confirm, approval or pinned write of the removed connection holds for the new one.
 // - `policyRev` only rises: a confirm, a trust flip, pause or a settings change.
 // - A changed binding drops every credential (a key, a sign-in's tokens, a client) and never widens what was confirmed:
 //   confirms are pinned to the generation they were made in (`confirmedGen`), so a new generation needs a new confirm.
@@ -132,8 +133,8 @@ export type ConnectionRecord = {
 
 /**
  * What a remove leaves: the last generation and policy revision, so neither is ever reused, and no credential.
- * `abandoned`: a prepare the index refused (the cap) before anything was listed or held; only that slug may be prepared
- * again, its generation continuing. A `removed` slug never is.
+ * `abandoned`: a prepare the index refused (the cap) before anything was listed or held. Either kind may be prepared
+ * again, its generation continuing past the tombstone's.
  */
 export type ConnectionTombstone = {
   v: 4
@@ -287,8 +288,8 @@ const holdsCredential = (r: ConnectionRecord) => r.key !== null || r.client !== 
 
 /**
  * The change a write makes: checked against what the object holds, not only the new record's shape. The same
- * account and slug; the generation and policy revision never go back; a removed slug never comes back; a record that
- * replaces a tombstone (an abandoned prepare's) has a newer generation; a listed record never becomes unlisted. An
+ * account and slug; the generation and policy revision never go back; a record that replaces a tombstone (a removed
+ * connection's or an abandoned prepare's) has a newer generation; a listed record never becomes unlisted. An
  * object that holds a v1 or v2 record takes no connection record. Between two live records: a changed
  * binding comes with a newer generation and no credential at all (a new binding never keeps the old one's), and a
  * changed policy (trust, pause, the settings, a tool's mode or confirm) with a newer `policyRev`, so
@@ -303,10 +304,7 @@ export function checkTransition(prev: unknown, next: StoredConnection): RecordCh
 function transition(prev: StoredConnection, next: StoredConnection): RecordCheck {
   if (prev.accountId !== next.accountId || prev.slug !== next.slug) return { ok: false, reason: 'another account' }
   if (next.generation < prev.generation || next.policyRev < prev.policyRev) return { ok: false, reason: 'went back' }
-  if (prev.removed && !next.removed) {
-    if (prev.reason === 'removed') return { ok: false, reason: 'a removed slug' }
-    if (next.generation <= prev.generation) return { ok: false, reason: 'generation reused' }
-  }
+  if (prev.removed && !next.removed && next.generation <= prev.generation) return { ok: false, reason: 'generation reused' }
   if (!prev.removed && !next.removed) {
     if (prev.listed && !next.listed) return { ok: false, reason: 'unlisted' }
     if (!sameBinding(prev.binding, next.binding) && (next.generation <= prev.generation || holdsCredential(next))) return { ok: false, reason: 'binding changed in place' }
@@ -367,7 +365,8 @@ export const mayUse = (r: Pick<ConnectionRecord, 'owner'>, as: string | null | u
   r.owner === undefined || (typeof as === 'string' && as === r.owner)
 
 /**
- * A new connection: the first generation after any earlier one (an abandoned prepare's), untrusted, no credential.
+ * A new connection: the first generation after any earlier one (a removed connection's or an abandoned prepare's),
+ * untrusted, no credential.
  * `owner`: a personal connection's, else absent.
  */
 export function preparedRecord(p: { slug: string; input: ConnectionBindingInput; memberId: string; nowMs: number; after: ConnectionTombstone | null; owner?: string }): ConnectionRecord {

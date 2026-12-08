@@ -215,7 +215,7 @@ describe('the rows are the hub\'s word (failure 2)', () => {
     await sync([conn(s, [tool(s, 'a', { mode: 'read' })])], T + 3)
     expect((await toolRows(id)).map(r => [r.name, r.mode])).toEqual([['a', 'read']])
     // Route 171's remove: the tombstone and no tool row.
-    await openStores(env).toolConnections.removed(id, true, { actorId: 'm_system', requestId: reqId(), nowMs: T + 4 })
+    await openStores(env).toolConnections.removed(id, true, 0, { actorId: 'm_system', requestId: reqId(), nowMs: T + 4 })
     expect(await toolRows(id)).toEqual([])
   })
 })

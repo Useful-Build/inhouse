@@ -53,8 +53,8 @@ export type McpManifest = {
    */
   declaredArgsOnly?: true
   /**
-   * The resource the server's protected-resource metadata names, when it isn't the endpoint itself (Slack's has no
-   * path). Detect and the sign-in hold the metadata to exactly this instead.
+   * The resource the server's protected-resource metadata names, pinned for a reviewed server. Detect and the sign-in
+   * take this exact one besides the endpoint or a same-origin path prefix of it (destinations.ts `resourceCovers`).
    */
   resource?: string
   /** The scopes a sign-in asks: exactly these, never the server's `scopes_supported`. Absent: the server's word. */

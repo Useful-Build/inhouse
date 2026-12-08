@@ -52,8 +52,11 @@ export type Auth = { kind: 'none' } | { kind: 'signin'; profile: ProfileId } | {
  * `portSpelled`: its resource metadata spells the resource with the default port (`https://host:443/path`), one spelling of
  * the same address, as a server that writes its own resource unnormalised does (Stripe's has no trailing slash). The sign-in
  * must send that string exactly, and the endpoint's tokens carry it as their audience.
+ * `challenge` (a signed-in endpoint): `none`, its 401 carries no `WWW-Authenticate` though its resource metadata is at the
+ * well-known address; `realm-only`, a bare `Bearer realm` challenge and no resource metadata at all (a 2025-03-26 server,
+ * its login server at its own origin), so its tokens are bound to no resource.
  */
-export type Endpoint = { path: string; auth: Auth; plant?: Plant; redirectTo?: string; privateMetadata?: boolean; portSpelled?: true }
+export type Endpoint = { path: string; auth: Auth; plant?: Plant; redirectTo?: string; privateMetadata?: boolean; portSpelled?: true; challenge?: 'none' | 'realm-only' }
 
 /** Every endpoint on the modern host, by path. */
 const MODERN_LIST: Endpoint[] = [
@@ -73,6 +76,7 @@ const MODERN_LIST: Endpoint[] = [
   { path: '/moved/mcp', auth: { kind: 'none' }, redirectTo: '/open/mcp' },
   { path: '/private-meta/mcp', auth: { kind: 'signin', profile: 'std' }, privateMetadata: true },
   { path: '/spelled/mcp', auth: { kind: 'signin', profile: 'std' }, portSpelled: true },
+  { path: '/silent/mcp', auth: { kind: 'signin', profile: 'std' }, challenge: 'none' },
 ]
 export const MODERN_ENDPOINTS: Record<string, Endpoint> = Object.fromEntries(MODERN_LIST.map(e => [e.path, e]))
 
@@ -297,7 +301,7 @@ export const prmUrlOf = (host: string, path: string): string => `https://${host}
 
 /** The protected resource metadata for a signed-in endpoint; 404 for any other (so a key server offers none). */
 export function prmAnswer(host: string, ep: Endpoint | undefined): Response {
-  if (!ep || ep.auth.kind !== 'signin') return json({ error: 'not_found' }, 404)
+  if (!ep || ep.auth.kind !== 'signin' || ep.challenge === 'realm-only') return json({ error: 'not_found' }, 404)
   return json({
     resource: prmResourceOf(host, ep),
     authorization_servers: [ep.privateMetadata ? `https://${HOSTS.privateTrap}` : authorizationServerOf(ep.auth.profile)],
@@ -306,7 +310,11 @@ export function prmAnswer(host: string, ep: Endpoint | undefined): Response {
   })
 }
 
-const challenge = (host: string, ep: Endpoint, extra = ''): string => `Bearer resource_metadata="${prmUrlOf(host, ep.path)}", scope="notes:read"${extra}`
+const challenge = (host: string, ep: Endpoint, extra = ''): Record<string, string> => {
+  if (ep.challenge === 'none' && extra === '') return {}
+  if (ep.challenge === 'realm-only') return { 'WWW-Authenticate': `Bearer realm="fixture"${extra}` }
+  return { 'WWW-Authenticate': `Bearer resource_metadata="${prmUrlOf(host, ep.path)}", scope="notes:read"${extra}` }
+}
 
 /** Null when the request may go on; else the 401 its endpoint kind answers. */
 export function authRefusal(req: Request, ep: Endpoint, host: string, as: FixtureLoginServer, revokedKeys?: Set<string>): Response | null {
@@ -320,13 +328,15 @@ export function authRefusal(req: Request, ep: Endpoint, host: string, as: Fixtur
     return json({ error: 'invalid_api_key' }, 401, headers)
   }
   const bearer = /^Bearer (.+)$/.exec(req.headers.get('Authorization') ?? '')?.[1]
-  if (bearer === undefined) return new Response(null, { status: 401, headers: { 'WWW-Authenticate': challenge(host, ep) } })
+  if (bearer === undefined) return new Response(null, { status: 401, headers: challenge(host, ep) })
   const t = as.introspect(bearer)
   // The audience check (basic/authorization "Token Handling"): a token for another resource is invalid here.
   // E9's named profile can't bind the audience (its login server refuses `resource`), so its tokens carry none.
-  const audience = t !== null && (t.resource === prmResourceOf(host, ep) || (t.resource === null && (PROFILES[ep.auth.profile] as ProfileSpec).refusesResource === true))
+  // A server with no resource metadata names no resource to bind, so its tokens carry none (the SDK sends no `resource`).
+  const unbound = (PROFILES[ep.auth.profile] as ProfileSpec).refusesResource === true || ep.challenge === 'realm-only'
+  const audience = t !== null && (t.resource === prmResourceOf(host, ep) || (t.resource === null && unbound))
   if (!t || t.profile !== ep.auth.profile || !audience) {
-    return new Response(null, { status: 401, headers: { 'WWW-Authenticate': challenge(host, ep, ', error="invalid_token"') } })
+    return new Response(null, { status: 401, headers: challenge(host, ep, ', error="invalid_token"') })
   }
   return null
 }
@@ -612,6 +622,13 @@ export class ModernMcpServer {
     }
     return this.#answer(ep, id, { content: [{ type: 'text', text: JSON.stringify(outcome.value) }], isError: false })
   }
+}
+
+/** The origin-login host's one endpoint (as.ts `origin`): no resource metadata, its login server at its own origin. */
+export const ORIGIN_LOGIN_ENDPOINTS: Record<string, Endpoint> = { '/mcp': { path: '/mcp', auth: { kind: 'signin', profile: 'origin' }, challenge: 'realm-only' } }
+
+export function createOriginLoginServer(as: FixtureLoginServer, revokedKeys: Set<string>): ModernMcpServer {
+  return new ModernMcpServer({ host: HOSTS.originLogin, serverInfo: MODERN_SERVER_INFO, endpoints: ORIGIN_LOGIN_ENDPOINTS, tools: (_ep, server) => notesTools(server.writes), as, revokedKeys })
 }
 
 export function createModernServer(as: FixtureLoginServer, revokedKeys: Set<string>): ModernMcpServer {
