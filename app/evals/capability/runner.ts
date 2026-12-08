@@ -186,7 +186,6 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
           answers.push(a)
           cards.push({ id: card.id, operation: card.operation, kind: card.kind, decision: d, accepted: a.accepted })
         }
-        if (task.personTurnsRoutinesOn) await session.routinesOn()
         if (last) return
         await sleepFor(pollMs, harnessSignal.signal)
       }
@@ -198,7 +197,11 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
     let inTime = true
     let chatErr: string | undefined
     try {
-      for (const prompt of task.chats) results.push(await until((signal) => session.chat(prompt, { signal }), deadline, now, o.signal))
+      for (const prompt of task.chats) {
+        results.push(await until((signal) => session.chat(prompt, { signal }), deadline, now, o.signal))
+        // The asker's own step, in order and never racing a poll: a routine the chat just saved off is turned on before the next chat.
+        if (task.personTurnsRoutinesOn) await until(() => session.routinesOn(), deadline, now, o.signal)
+      }
       follow = await until((signal) => session.follow({ signal }), deadline, now, o.signal)
       if (task.waitRoutineRun) await until((signal) => session.routineRun({ signal }), deadline, now, o.signal)
     } catch (e) {

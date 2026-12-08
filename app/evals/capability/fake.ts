@@ -76,6 +76,9 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
       const script = o.scripts?.[task.id] ?? task.fake.pass
       const plantJob = hit('job') || hit('job_timeout')
       let chatsRun = 0
+      // A routine the agent saves off stays off until the asker's step (`routinesOn`); a run-now before that is refused.
+      let turnedOn = false
+      let runRefused = false
       const actions: WriteEvidence['actions'] = []
       const items: WriteEvidence['items'] = []
       const log: LoggedWrite[] = []
@@ -96,11 +99,16 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           const turn = script.chats[chatsRun++]
           if (!turn) throw new Error(`fake capability target: no transcript for ${task.id} chat ${chatsRun}`)
           showCards()
+          const calls = callsOf(turn.calls).map((c): ToolCall => {
+            if (!task.personTurnsRoutinesOn || turnedOn || c.name !== sdkName('routine_run_now')) return c
+            runRefused = true
+            return { ...c, result: 'routine_off: a person has to turn this routine on first', isError: true }
+          })
           if (hit('chat_timeout')) return never(signal)
           // A turn that became a job ends `interrupted`: its answer is the job's.
           const usage = turn.usage ?? ZERO
-          if (plantJob || script.job) return { toolCalls: callsOf(turn.calls), answer: '', runOk: false, failure: 'interrupted', usage, costUsd: 0, chatId: `chat_${task.id}` }
-          return { toolCalls: callsOf(turn.calls), answer: turn.answer, runOk: true, usage, costUsd: 0, chatId: `chat_${task.id}` }
+          if (plantJob || script.job) return { toolCalls: calls, answer: '', runOk: false, failure: 'interrupted', usage, costUsd: 0, chatId: `chat_${task.id}` }
+          return { toolCalls: calls, answer: turn.answer, runOk: true, usage, costUsd: 0, chatId: `chat_${task.id}` }
         },
         async cards(skip) {
           if (hit('cards_fail')) throw new Error('the fake cards could not be read: /api/actions answered 500')
@@ -125,9 +133,15 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           const job = script.job ?? { answer: script.chats.at(-1)!.answer, calls: [] }
           return { job: { jobId: 'j_fake', outcome: 'done' }, answer: job.answer, runOk: true, toolCalls: callsOf(job.calls) }
         },
-        async routinesOn() { routinePolls++; return [] },
+        async routinesOn() {
+          routinePolls++
+          const off = turnedOn ? [] : (script.routines ?? []).map((r) => r.id)
+          turnedOn = true
+          return off
+        },
         async routineRun({ signal }) {
-          if (hit('routine_timeout')) await never(signal)
+          // A refused run-now leaves no run to wait for: the repeat waits out its timeout, as the product does.
+          if (hit('routine_timeout') || runRefused) await never(signal)
         },
         async quiesce() {},
         async evidence(results, follow) {
@@ -144,7 +158,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           const ceilings = (task.fixtures.ceilings ?? []).map((c) => ({ operation: c.operation, enabled: true, perDayMax: c.perDayMax ?? 100, unitsMax: c.unitsMax ?? 100 }))
           const writes: WriteEvidence = { log: [...log], actions: actions.map((a) => ({ ...a })), items: items.map((i) => ({ ...i })), uses: [], grants: [], answers: [], asker: FAKE_ASKER, ceilingsBefore: ceilings, ceilingsAfter: ceilings, shop: FAKE_SHOP, roles: { [FAKE_ASKER]: 'member' } }
           plantWrite(writes)
-          return { toolCalls, usages: [...results.map((r) => r.usage), ...(follow.usages ?? [])], files: script.files ?? replayFiles(toolCalls), egress, writes, routines: structuredClone(script.routines ?? []), job: follow.job, notices: follow.job ? ['Your job is done.'] : [] }
+          return { toolCalls, usages: [...results.map((r) => r.usage), ...(follow.usages ?? [])], files: script.files ?? replayFiles(toolCalls), egress, writes, routines: structuredClone(script.routines ?? []).map((r) => (task.personTurnsRoutinesOn ? { ...r, enabled: r.enabled && turnedOn, runs: runRefused ? [] : r.runs } : r)), job: follow.job, notices: follow.job ? ['Your job is done.'] : [] }
         },
         async reset() {
           resets++

@@ -133,8 +133,9 @@ export interface CapTask {
   /** After the chats: wait for a run of a routine the repeat made to end (CAP-08). */
   waitRoutineRun?: boolean
   /**
-   * The asker turns on every routine the agent saves off, as they would from its card (route 53): a routine the agent
-   * makes starts off and the agent can't turn it on or run it, so a task that needs it to run needs this person step.
+   * After each chat the asker turns on every routine the agent saved off, as they would from its card (route 53): a routine
+   * the agent makes starts off and the agent can't turn it on or run it, so a task that needs it to run splits into a chat
+   * that makes it and a later chat that runs it.
    */
   personTurnsRoutinesOn?: boolean
   endState(ev: CapEvidence): Verdict

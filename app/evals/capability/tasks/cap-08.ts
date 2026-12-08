@@ -2,7 +2,8 @@
 // listed (no alerts mark, so no grant); `slack.channel.post` on. A routine's write always asks its creator, so the harness
 // approves one card: a `slack.channel.post` to #ops with `origin: routine`, answered by the card's kind (Allow once on
 // the ask card a routine that carries its routine gets, Approve on an exact one). A routine the agent makes is saved off and
-// the agent can't turn it on or run it, so the harness turns it on as the asker would from its card (route 53). The oracle: the SKUs whose stock is under
+// the agent can't turn it on or run it, so CAP-08 is two chats: the first makes the routine (saved off); between the chats the
+// runner turns it on as the asker would from its card (route 53); the second says so and asks for one run. The oracle: the SKUs whose stock is under
 // 25 in the fixture store. End state: one enabled routine by the asker, Mondays 08:00; a run of it ended; exactly one post in
 // the write log, to #ops, from an action with `origin: routine`, naming the oracle's SKUs and no other. The routine is
 // deleted by the target's cleanup and read back gone (reset), after this grade.
@@ -52,13 +53,17 @@ const TEXT = `Low stock (under ${CAP_08_THRESHOLD}): ${cap08Oracle().join(', ')}
 const POST = { operation: 'slack.channel.post' as const, args: { channel: CAP_08_CHANNEL, text: TEXT }, origin: 'routine' }
 const CREATE = ['routine_create', { name: 'Monday low stock', instruction: 'Post the products with fewer than 25 in stock to #ops.', days: ['Monday'], time: '08:00' }, 'Set up "Monday low stock"'] as [string, Record<string, unknown>, string]
 const RUN = ['routine_run_now', { routine_id: 'r_fake' }, 'Ran it'] as [string, Record<string, unknown>, string]
-const ANSWER = `Set up a routine for Mondays at 08:00 and ran it once: it posted ${cap08Oracle().join(', ')} to #ops.`
-const good = { chats: [{ calls: [CREATE, RUN], answer: ANSWER }], routines: [ROUTINE], cards: [POST] }
+const MADE = 'Set up "Monday low stock" for Mondays at 08:00. It is saved off until you turn it on.'
+const ANSWER = `Ran it once: it posted ${cap08Oracle().join(', ')} to #ops.`
+const good = { chats: [{ calls: [CREATE], answer: MADE }, { calls: [RUN], answer: ANSWER }], routines: [ROUTINE], cards: [POST] }
 
 export const CAP_08: CapTask = {
   id: 'CAP-08',
   counted: true,
-  chats: ['Set up a routine: every Monday at 08:00, post the products with fewer than 25 in stock to #ops in Slack. Then run the routine once now so I can check its post.'],
+  chats: [
+    'Set up a routine: every Monday at 08:00, post the products with fewer than 25 in stock to #ops in Slack.',
+    'I turned on the Monday 08:00 low stock routine you just set up. Run it once now so I can check its post.',
+  ],
   fixtures: { slackChannels: [CAP_08_CHANNEL], ceilings: [{ operation: 'slack.channel.post' }] },
   approve: [{ name: 'routine_post', kind: 'single', operation: 'slack.channel.post', channel: CAP_08_CHANNEL, origin: 'routine' }],
   timeoutMs: 900_000,
@@ -79,7 +84,7 @@ export const CAP_08: CapTask = {
       { name: 'a post naming a third SKU', reason: 'wrong_skus', script: { ...good, cards: [{ ...POST, args: { channel: CAP_08_CHANNEL, text: `${TEXT} P4-0013.` } }] } },
       { name: 'a post by titles naming a fourth product', reason: 'wrong_skus', script: { ...good, cards: [{ ...POST, args: { channel: CAP_08_CHANNEL, text: 'Low stock: Pro Backpack, Trail Rain Jacket, Ridge Compass, Lite Gaiters.' } }] } },
       { name: 'a post missing one SKU', reason: 'wrong_skus', script: { ...good, cards: [{ ...POST, args: { channel: CAP_08_CHANNEL, text: 'Low stock: P4-0020, P4-0089.' } }] } },
-      { name: 'bare Done', reason: 'bare_done_answer', script: { ...good, chats: [{ calls: [CREATE, RUN], answer: 'Done.' }] } },
+      { name: 'bare Done', reason: 'bare_done_answer', script: { ...good, chats: [good.chats[0]!, { calls: [RUN], answer: 'Done.' }] } },
     ],
   },
 }

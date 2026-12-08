@@ -86,7 +86,7 @@ describe('the routine tools (test 9)', () => {
     // already past at 12:00Z: the next is Thursday).
     expect(data(r)).toMatchObject({ schedule: 'Mondays and Thursdays at 07:30', enabled: false, next: null })
     expect(await lines(id)).toEqual([{ template: 'routine_made', actor_id: ALEX, fields_json: '{}', source_key: `${id}|created` }])
-    expect((await audit(id)).map(a => a.action)).toEqual(['routine.created'])
+    expect(await audit(id)).toEqual([{ actor_id: ALEX, action: 'routine.created', target_kind: 'routine', target_id: id, args_json: '{"routineId":"' + id + '"}' }])
     const everything = JSON.stringify([await lines(id), await audit(id)])
     expect(everything).not.toContain('Zebra')
     expect(everything).not.toContain('zebra')
