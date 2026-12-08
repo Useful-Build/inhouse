@@ -17,7 +17,7 @@ import { getFilePreview } from '../api/attachments.ts'
 import { FILE_CAPS } from './caps.ts'
 import { fileStore } from './store.ts'
 import { newFileId } from './bytes.ts'
-import { PPTX_TYPE, PREVIEW_OF_HEADER } from '../../shared/files/preview.ts'
+import { PPTX_TYPE, PREVIEW_MAX_BYTES, PREVIEW_OF_HEADER } from '../../shared/files/preview.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -52,10 +52,10 @@ async function setup(o: { deckBytes?: number } = {}) {
   }
   const deckId = await save('outputs/Q3 review.pptx', PPTX_TYPE, deck, o.deckBytes)
   const h = await harness({ files, bucket: env.FILES, newFileId }, { turnId, runId: 'r_preview', chatId, memberId: OWNER, sessionId: '00000000-0000-4000-8000-00000000000b', model: 'claude-sonnet-5-5', sideModel: 'claude-haiku-5-5', expiresAtMs: 4_102_444_800_000 })
-  const put = async (body: Uint8Array, over: { path?: string; of?: string; sha?: string } = {}) =>
+  const put = async (body: Uint8Array, over: { path?: string; of?: string; sha?: string; length?: number } = {}) =>
     handleEgress(egressRequest(`/files/${encodeURI(over.path ?? 'outputs/Q3 review.pptx')}`, {
       method: 'PUT', body: new TextDecoder().decode(body),
-      headers: { 'x-inhouse-sha256': over.sha ?? (await hex(body)), [PREVIEW_OF_HEADER]: over.of ?? deckSha, 'content-type': 'application/pdf' },
+      headers: { 'x-inhouse-sha256': over.sha ?? (await hex(body)), [PREVIEW_OF_HEADER]: over.of ?? deckSha, 'content-type': 'application/pdf', ...(over.length === undefined ? {} : { 'content-length': String(over.length) }) },
     }), h.deps, NO_CAPTURE)
   const row = () => db.prepare('SELECT preview_key, preview_bytes, preview_pages FROM chat_files WHERE id = ?').bind(deckId).first<{ preview_key: string | null; preview_bytes: number | null; preview_pages: number | null }>()
   const count = async () => (await db.prepare("SELECT COUNT(*) AS n FROM chat_files WHERE turn_id = ? AND kind = 'output'").bind(turnId).first<number>('n'))
@@ -94,6 +94,14 @@ describe("the preview PUT: kept on its deck's row within the answer's total, and
     expect(await s.row()).toEqual({ preview_key: null, preview_bytes: null, preview_pages: null })
     expect(await env.FILES.get(previewKey(s.chatId, s.deckId))).toBeNull()
     // Let go, the deck can still take a good one.
+    expect((await s.put(PDF)).status).toBe(201)
+  })
+
+  it('refuses a preview past the largest PDF the side panel opens (413), before any reservation', async () => {
+    const s = await setup()
+    const res = await s.put(PDF, { length: PREVIEW_MAX_BYTES + 1 })
+    expect(res.status).toBe(413)
+    expect(await s.row()).toEqual({ preview_key: null, preview_bytes: null, preview_pages: null })
     expect((await s.put(PDF)).status).toBe(201)
   })
 

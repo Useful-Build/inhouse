@@ -12,7 +12,7 @@
 // carries (files-io/image-text.ts, #913): one past its bounds, or not well formed, is refused as a file it can't read.
 // A PUT with `x-inhouse-preview-of` is a saved deck's PDF preview instead (`previewPut`): kept on the deck's row.
 import { PROBE_HEADER } from '../../shared/files/probe.ts'
-import { PPTX_TYPE, PREVIEW_OF_HEADER, PREVIEW_TYPE } from '../../shared/files/preview.ts'
+import { PPTX_TYPE, PREVIEW_MAX_BYTES, PREVIEW_OF_HEADER, PREVIEW_TYPE } from '../../shared/files/preview.ts'
 import { badFileName } from '../../shared/files/names.ts'
 import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../shared/protocol/file-refusals.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
@@ -182,7 +182,7 @@ class NotAPreview extends Error {}
 /**
  * A deck's PDF preview (`PREVIEW_OF_HEADER`): kept beside the deck this turn saved at `path` with that hash, never as a
  * file of its own (no slot of the turn's 50, no Library row), its bytes counted toward the answer's total from the
- * reservation on. A PDF only, of its declared length, under the one-file cap, checked against its claimed hash as any
+ * reservation on. A PDF only, of its declared length, under the one-file cap and PREVIEW_MAX_BYTES (the side panel opens no larger), checked against its claimed hash as any
  * output is; a deck with a preview already, or none at that path and hash, refuses it (409). The runner's
  * `file_preview` confirms it; a refusal after the reservation lets it go in the same `finally`.
  */
@@ -190,7 +190,7 @@ async function previewPut(request: Request, path: string, grant: RunGrant, d: Eg
   if (!SHA256.test(previewOf)) return jsonAnswer({ error: 'hash' }, 400)
   const declared = declaredLength(request)
   if (declared === null) return jsonAnswer({ error: 'length_required' }, 400)
-  if (declared > FILE_CAPS.maxFileBytes) return jsonAnswer({ error: 'too_large' }, 413)
+  if (declared > Math.min(FILE_CAPS.maxFileBytes, PREVIEW_MAX_BYTES)) return jsonAnswer({ error: 'too_large' }, 413)
   const slot = await d.files.reservePreview(
     { chatId: grant.chatId, turnId: grant.turnId, path, sha256: previewOf, contentType: PPTX_TYPE, bytes: declared },
     { max: FILE_CAPS.maxAnswerBytes },
@@ -199,7 +199,7 @@ async function previewPut(request: Request, path: string, grant: RunGrant, d: Eg
   let kept = false
   try {
     const saved = await streamFile(request, 'preview.pdf', {
-      max: FILE_CAPS.maxFileBytes, textMax: TEXT_READ_MAX_BYTES, sha256: claimed, exact: true,
+      max: Math.min(FILE_CAPS.maxFileBytes, PREVIEW_MAX_BYTES), textMax: TEXT_READ_MAX_BYTES, sha256: claimed, exact: true,
       // Async, so a refusal is the put's rejection (streamFile's `failed`), never a throw out of streamFile.
       put: async (body, contentType) => {
         if (contentType !== PREVIEW_TYPE) throw new NotAPreview()

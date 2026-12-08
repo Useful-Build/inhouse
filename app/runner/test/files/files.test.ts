@@ -34,7 +34,7 @@ import { sniffType } from '../../../shared/files/sniff.ts'
 import { HTML_STAMP } from '../../../shared/files/safe-markup.ts'
 import { badProxyPath, createProxy } from '../../src/proxy/server.ts'
 import { PROXY_URL, fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
-import { PPTX_TYPE } from '../../../shared/files/preview.ts'
+import { PPTX_TYPE, PREVIEW_MAX_BYTES } from '../../../shared/files/preview.ts'
 import type { Preview, PreviewResult } from '../../src/files/convert.ts'
 import { deck } from './support/zip.ts'
 
@@ -459,6 +459,13 @@ describe("a saved deck's preview", () => {
     await files(c, preview).f.save(new Map(), (e) => void events.push(e))
     return events
   }
+
+  it('offers the maker no more room than the largest PDF the side panel opens, whatever the answer has left', async () => {
+    out('q3.pptx', DECK)
+    const m = maker({ kind: 'none', reason: 'test' })
+    await saveWith(m.preview, deckCaps({ maxFileBytes: 4 * PREVIEW_MAX_BYTES, maxAnswerBytes: 8 * PREVIEW_MAX_BYTES }))
+    expect(m.calls.map((c) => c.maxBytes)).toEqual([PREVIEW_MAX_BYTES])
+  })
 
   it("sends the PDF to the deck's own path with the deck's hash, after its file_saved, then says its pages", async () => {
     out('q3.pptx', DECK)

@@ -30,7 +30,7 @@ import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../../shared/pro
 import { SNIFF_PREFIX_BYTES, sniffPrefix, sniffType } from '../../../shared/files/sniff.ts'
 import { PROBE_HEADER } from '../../../shared/files/probe.ts'
 import { MARKUP_MAX_BYTES, MARKUP_TYPES, safeMarkup } from '../../../shared/files/safe-markup.ts'
-import { PPTX_TYPE, PREVIEW_OF_HEADER, PREVIEW_TYPE } from '../../../shared/files/preview.ts'
+import { PPTX_TYPE, PREVIEW_MAX_BYTES, PREVIEW_OF_HEADER, PREVIEW_TYPE } from '../../../shared/files/preview.ts'
 import type { Preview, PreviewResult } from './convert.ts'
 
 export const INPUTS = 'inputs'
@@ -653,11 +653,11 @@ export function createFiles(deps: {
 
   /**
    * A saved deck's preview: made from the same open file, sent to the deck's own path with `PREVIEW_OF_HEADER`, then
-   * `file_preview` says its pages, or null for none (refused, failed, too big for what the answer has left). Its bytes count
+   * `file_preview` says its pages, or null for none (refused, failed, too big for what the answer has left or for the side panel, PREVIEW_MAX_BYTES). Its bytes count
    * toward the answer's total. A cut stops it with no word (the chat says "no preview" once the answer is done).
    */
   async function sendPreview(preview: Preview, fh: FileHandle, size: number, sha256: string, path: string, url: string, emit: (e: FileEvent) => unknown, signal: AbortSignal | undefined): Promise<void> {
-    const left = Math.min(caps.maxFileBytes, (caps.maxAnswerBytes ?? Infinity) - savedBytes)
+    const left = Math.min(caps.maxFileBytes, PREVIEW_MAX_BYTES, (caps.maxAnswerBytes ?? Infinity) - savedBytes)
     const made: PreviewResult = left > 0 ? await preview(fh, size, sha256, left, signal) : { kind: 'none', reason: 'no room' }
     if (signal?.aborted) throw new Cut()
     let pages: number | null = null
