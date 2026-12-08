@@ -123,6 +123,13 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(CallerScopeSchema.safeParse({ kind: 'run', runId: 'r', requestId: 'q' }).success).toBe(false)
     expect(CallerScopeSchema.safeParse({ kind: 'server', job: 'j', requestId: 'q', write: true }).success).toBe(false)
     expect(CallerScopeSchema.safeParse({ kind: 'admin', requestId: 'q' }).success).toBe(false)
+    // A run's switched-off connections: connection ids only, at least one and at most a brand's 20; never on a server scope.
+    const run = { kind: 'run', runId: 'r', principalId: 'p', requestId: 'q' }
+    expect(CallerScopeSchema.safeParse({ ...run, connectionsOff: ['mcp:notes'] }).success).toBe(true)
+    for (const bad of [[], ['shopify:store'], ['mcp:Notes'], ['notes'], Array.from({ length: 21 }, (_, i) => `mcp:n${i}x`)]) {
+      expect(CallerScopeSchema.safeParse({ ...run, connectionsOff: bad }).success, JSON.stringify(bad)).toBe(false)
+    }
+    expect(CallerScopeSchema.safeParse({ kind: 'server', job: 'j', requestId: 'q', connectionsOff: ['mcp:notes'] }).success).toBe(false)
     expect(CallerScopeSchema.safeParse({ kind: 'server', job: '', requestId: 'q' }).success).toBe(false)
   })
 
@@ -313,6 +320,6 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(ConnectReturnSchema.safeParse({ iss: ['https://login.example.com'] }).success).toBe(true)
     for (const bad of [{}, { iss: [] }, { iss: null, memberId: 'm_1' }])
       expect(ConnectReturnSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
-    expect(CONNECTION_CAPS).toEqual({ perBrand: 20, snapshotTools: 200, confirmedTools: 100 })
+    expect(CONNECTION_CAPS).toEqual({ perBrand: 20, snapshotTools: 200, confirmedTools: 100, snapshotBytes: 2 * 1024 * 1024 })
   })
 })

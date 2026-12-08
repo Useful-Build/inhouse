@@ -15,6 +15,7 @@ import type { CallerScope, ConnectGateway } from '../../../hub/index/contract.ts
 import { all, stmt } from '../../db/sql.ts'
 import type { ConnectionFacts, ConnectionWriteToolFacts } from '../../permissions/types.ts'
 import { safeError } from '../../safe-error.ts'
+import { TOOL_TEXT_MAX } from '../../../shared/contract/connections.ts'
 import { settledAnswer } from '../../../shared/rpc-answer.ts'
 
 /** One confirmed write tool as the `actions` server lists it: its facts, plus the confirmed text and schema it shows. */
@@ -30,7 +31,7 @@ const WriteToolsAnswer = z.discriminatedUnion('ok', [
       accountId: z.string().regex(/^mcp:[a-z][a-z0-9]{1,23}$/),
       name: z.string().regex(/^[A-Za-z0-9_.-]{1,128}$/),
       hubName: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/),
-      description: z.string().max(1024),
+      description: z.string().max(TOOL_TEXT_MAX.description),
       inputSchema: z.record(z.string(), z.unknown()),
       defHash: z.string().regex(/^[0-9a-f]{64}$/),
       generation: z.int().min(1),

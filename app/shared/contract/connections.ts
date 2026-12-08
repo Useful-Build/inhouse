@@ -154,11 +154,16 @@ export type ConnectionCredentialInput = z.infer<typeof ConnectionCredentialInput
 export const ConnectionCheckResultSchema = z.object({ listed: z.number().int().min(0) })
 
 // ---- Route 168: `GET /api/tools/connections/:id/tools`: the stored snapshot, exactly as the model would read it ----
+/**
+ * The longest description and title a stored tool keeps, in characters: the hub's `TOOL_TEXT_MAX` (hub/index/schemas.ts),
+ * written out (tool-text.test.ts pins them equal): a lower cap here would refuse a whole hub answer (route 168, the write list).
+ */
+export const TOOL_TEXT_MAX = { description: 8192, title: 512 } as const
 export const ConnectionToolSchema = z.object({
   name: ServerToolNameSchema,
   hubName: HubToolNameSchema,
-  title: z.string().max(200).nullable(),
-  description: z.string().max(1024),
+  title: z.string().max(TOOL_TEXT_MAX.title).nullable(),
+  description: z.string().max(TOOL_TEXT_MAX.description),
   inputSchema: z.record(z.string(), z.unknown()),
   defHash: DefHashSchema,
   mode: ConnectionToolModeSchema,

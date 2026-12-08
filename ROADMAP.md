@@ -16,6 +16,13 @@ chat scroll fix, and the rest of the Phase 9 list.
 
 Make Inhouse feel fast and never surprise the user.
 
+- **Restrictiveness audit: balanced, not locked down.** Inhouse is an internal tool for a brand's own trusted team, not
+  a public agent. Walk the whole setup (connect, sign-in, tools, permissions, approvals, the agent's limits, uploads,
+  pages) and list every restriction. Compare each one with other agents (Claude, ChatGPT, OpenBot and the like) and
+  ask: does it guard a real boundary (secrets, one brand's data kept from another, money, private network), or a
+  rare edge case that doesn't matter for a trusted team? Keep the real boundaries; loosen or remove the rest for a
+  more useful agent and a smoother experience, writing down each trade-off we accept. Many of today's rules will
+  likely never fire and were added out of habit.
 - **Speed: 10x faster navigation.** Opening a chat, switching between chats, loading old chats and moving between pages should feel instant. Measure today's times, target 10x faster, and guard the budgets so they can't regress.
 - **Efficiency.** Fewer model calls and tokens per answer, lighter bundles, cheaper backend work.
 - **Product behaviour.** Walk every main flow as an Admin and a Member and fix whatever surprises.

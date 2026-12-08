@@ -71,6 +71,9 @@ describe('each route', () => {
     expect(await setConnectionTrusted(s.transport, 'mcp:ledgerline', { trusted: true, ifRev: 4 })).toEqual({ trusted: true, rev: 5 })
     expect(s.calls).toEqual([{ method: 'PUT', path: '/api/tools/connections/mcp%3Aledgerline/trusted', body: { trusted: true, ifRev: 4 } }])
     await expect(setConnectionTrusted(server(200, { trusted: true }).transport, 'mcp:ledgerline', { trusted: true, ifRev: 4 })).rejects.toMatchObject({ code: 'unknown' })
+    // A stale revision keeps its conflict, for the page to say so.
+    await expect(setConnectionTrusted(server(409, { error: { code: 'conflict', message: 'stale', current: null } }).transport, 'mcp:ledgerline', { trusted: false, ifRev: 4 }))
+      .rejects.toMatchObject({ code: 'conflict' })
   })
   test('166 puts the key and resolves with nothing: the empty 204 is the answer, and no value comes back', async () => {
     const s = server(204, undefined)
@@ -109,6 +112,12 @@ describe('a refusal keeps its reason', () => {
       expect(e, reason).toBeInstanceOf(AgentError)
       expect(e, reason).toMatchObject({ code: 'invalid', reason })
     }
+  })
+  test('a refused prepare (an address the hub won\'t bind) keeps its reason, so the notice and Copy details can name it', async () => {
+    const s = server(400, { error: { code: 'invalid', reason: 'metadata_address_refused' } })
+    const e = await prepareConnection(s.transport, { slug: 'ledgerline', name: 'Ledgerline', about: '', binding: { transport: 'https', path: 'signin', destinations: DETECT.destinations, settings: {} } }).then(() => null, (x: unknown) => x)
+    expect(e).toBeInstanceOf(AgentError)
+    expect(e).toMatchObject({ code: 'invalid', reason: 'metadata_address_refused' })
   })
   test('a route not built keeps its reason; a reason nobody listed is dropped to the bare code', async () => {
     const built = await startConnectionSignIn(server(503, { error: { code: 'unavailable', reason: 'not_built' } }).transport, 'mcp:ledgerline').then(() => null, (x: unknown) => x)

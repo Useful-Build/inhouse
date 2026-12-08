@@ -6,14 +6,15 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import type { ToolDetail } from '../../../agent/types'
+import type { LogoKey } from '../../../../shared/known-logo'
 import { McpRow } from './McpRow'
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const detail = (personal: boolean): ToolDetail => ({
+const detail = (personal: boolean, logo?: LogoKey): ToolDetail => ({
   accountId: 'mcp:desk', name: 'Help desk', desc: 'Tickets', ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: false,
-  connection: { id: 'mcp:desk', state: 'live', path: 'none', trusted: false, changed: 0, ...(personal ? { personal: true as const } : {}) },
+  connection: { id: 'mcp:desk', state: 'live', path: 'none', trusted: false, changed: 0, ...(personal ? { personal: true as const } : {}), ...(logo === undefined ? {} : { logo }) },
 })
 
 let host: HTMLDivElement
@@ -27,4 +28,15 @@ test('the reader\'s own personal connection says Only you; everyone\'s says noth
     await act(async () => root.render(createElement(McpRow, { detail: d, connection: d.connection!, who: 'admin', onOpen: () => {} })))
     expect(host.querySelector('[data-only-you]')?.textContent ?? null, String(personal)).toBe(personal ? 'Only you' : null)
   }
+})
+
+test('a known vendor address shows its logo, not the initials; an unknown one keeps the initials', async () => {
+  const slack = { ...detail(false, 'slack'), name: 'Slack workspace' }
+  await act(async () => root.render(createElement(McpRow, { detail: slack, connection: slack.connection!, who: 'admin', onOpen: () => {} })))
+  expect(host.querySelector('img')?.getAttribute('src')).toBe('/logos/slack.svg')
+  expect(host.querySelector('[data-mcp-row] > span')?.textContent).toBe('')
+  const lark = { ...detail(false), name: 'Larkdesk' }
+  await act(async () => root.render(createElement(McpRow, { detail: lark, connection: lark.connection!, who: 'admin', onOpen: () => {} })))
+  expect(host.querySelector('img')).toBeNull()
+  expect(host.querySelector('[data-mcp-row] > span')?.textContent).toBe('LA')
 })

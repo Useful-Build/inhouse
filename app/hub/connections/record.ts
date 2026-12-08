@@ -11,7 +11,7 @@
 // - A changed binding drops every credential (a key, a sign-in's tokens, a client) and never widens what was confirmed:
 //   confirms are pinned to the generation they were made in (`confirmedGen`), so a new generation needs a new confirm.
 // - A pinned `workspace` (Slack's team, manifests/types.ts `pinTeam`) is set by the first sign-in and never changes.
-// - The caps (CONNECTION_CAPS): 200 tools in a snapshot, 100 confirmed tools. The index holds the 20 a brand.
+// - The caps (CONNECTION_CAPS): 200 tools in a snapshot, 2 MiB of their JSON, 100 confirmed tools. The index holds the 20 a brand.
 // - Version 4 adds the tool mode `ask` (Ask each time) and makes `write` mean On (decision 0033). A version 3 record or
 //   tombstone is read as version 4 (`upgraded`) and written back as 4 on its next write. A version 3 `write` was
 //   confirmed when every call asked, so it reads as `ask`: no Admin chose On for it, and On is only ever their choice. A hub rolled back to before
@@ -31,7 +31,7 @@ import { bindingRefusal, hrefOf } from './destinations'
 import {
   CONNECTION_ACCOUNT_ID, CONNECTION_SLUG, ConnectionDestinationsSchema, ConnectionEraSchema, ConnectionListFreshnessSchema, ConnectionPathSchema,
   ConnectionStateSchema, ConnectionToolHiddenSchema, ConnectionToolModeSchema, ConnectionTransportSchema, HubErrorCodeSchema, HUB_TOOL_NAME,
-  MemberIdSchema, ServerToolNameSchema,
+  MemberIdSchema, ServerToolNameSchema, TOOL_TEXT_MAX,
 } from '../index/schemas'
 
 /** What the hub reaches and how. Settings are policy, not binding: a settings change bumps `policyRev` only. */
@@ -156,8 +156,8 @@ const BindingSchema = z.strictObject({
 const ToolSchema = z.strictObject({
   name: ServerToolNameSchema,
   hubName: z.string().regex(HUB_TOOL_NAME),
-  title: z.string().max(200).nullable(),
-  description: z.string().max(1024),
+  title: z.string().max(TOOL_TEXT_MAX.title).nullable(),
+  description: z.string().max(TOOL_TEXT_MAX.description),
   inputSchema: z.record(z.string(), z.unknown()),
   readOnlyHint: z.boolean().nullable(),
   defHash: z.string().regex(DEF_HASH),
@@ -425,9 +425,10 @@ export function withPolicy(r: ConnectionRecord, change: { paused?: boolean; trus
 
 const sortedEntries = (o: Record<string, string>) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 
-/** A snapshot stored: refused past 200 tools or 100 confirmed. */
+/** A snapshot stored: refused past 200 tools, 2 MiB of their JSON, or 100 confirmed. */
 export function withSnapshot(r: ConnectionRecord, tools: ConnectionToolRecord[], list: ConnectionListFreshness): { ok: true; record: ConnectionRecord } | { ok: false; reason: 'snapshot_cap' | 'confirmed_cap' } {
   if (tools.length > CONNECTION_CAPS.snapshotTools) return { ok: false, reason: 'snapshot_cap' }
+  if (new TextEncoder().encode(JSON.stringify(tools)).byteLength > CONNECTION_CAPS.snapshotBytes) return { ok: false, reason: 'snapshot_cap' }
   if (confirmedCount(tools) > CONNECTION_CAPS.confirmedTools) return { ok: false, reason: 'confirmed_cap' }
   return { ok: true, record: { ...r, tools: tools.map(t => ({ ...t })), list: { ...list } } }
 }

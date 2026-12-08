@@ -8,7 +8,7 @@ import type { Attachment } from '../agent/types'
 import { focusAtEnd } from '../lib/focus-field'
 import { showComposerDemoStubs } from '../lib/product-flow'
 import { dropFile, keepFile } from '../state/pending-files'
-import { activeMode, emptyToolsNote, modelsReady, readingTools, thinkingModes, toolCounts, toolDetail } from '../state/derive'
+import { activeMode, chatTools, emptyToolsNote, modelsReady, thinkingModes, toolDetail } from '../state/derive'
 import { openAnswering, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { AttachmentChip, Button, Icon, IconButton, LogoCount, LogoTile, SwitchLook } from '../ui'
@@ -20,6 +20,8 @@ import { ATTACHMENT_NAME_TOO_LONG, NO_MODEL_NOTE, NO_MODEL_YET, attachmentNameTo
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group'
+import { ToolMark } from '../screens/tools/page/ToolMark'
+import type { ToolDetail } from '../agent/types'
 
 // The tooltip shows for keyboard focus only, not when a menu closes and puts focus back on its button.
 function Tip({ label, children }: { label: string; children: ReactElement }) {
@@ -29,6 +31,15 @@ function Tip({ label, children }: { label: string; children: ReactElement }) {
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   )
+}
+
+/**
+ * A tool's small tile in the tools menu and the logo stack: a built-in tool's logo by its key; a tool connected by address
+ * has no logo file by its key, so its mark is the Tools page's (`ToolMark`), never an image that can't load.
+ */
+function ToolTile({ k, detail, round, className }: { k: string; detail: ToolDetail; round?: boolean; className?: string }) {
+  if (detail.connection !== undefined) return <ToolMark name={detail.name} size="sm" className={cn(round && 'rounded-full', className)} />
+  return <LogoTile k={k} size="sm" round={round} className={className} />
 }
 
 type Pop = null | 'attach' | 'tools' | 'model'
@@ -77,8 +88,10 @@ const AUTO_SIZE = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'co
 export function Composer({ variant, showToolsLabel, docked = false }: { variant: 'today' | 'chat'; showToolsLabel: boolean; docked?: boolean }) {
   const ctx = useCtx()
   const { data } = ctx
-  // The tools the agent can read now: the tools menu lists these, each with its switch for this chat.
-  const TOOL_KEYS = readingTools(ctx)
+  // The tools the agent can read now (built-in, then connected by address): the tools menu lists these, each with its
+  // switch for this chat.
+  const tools = chatTools(ctx)
+  const TOOL_KEYS = tools.keys
   const draft = useUi(s => (variant === 'today' ? s.todayDraft : s.chatDraft))
   // The agent is answering in this chat: Send becomes Stop. Today always sends (it starts a chat of its own).
   // From the view (U-01): Stop and Enter-queues end with the turn, not with the run's release after it.
@@ -211,7 +224,6 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
 
   // What the agent can read now (not paused, not disconnected, none on day one), less what's switched off for this chat.
   // The count agrees with Tools and the tool pages (M17).
-  const counts = toolCounts(ctx)
   const onTools = TOOL_KEYS.filter(k => !toolOff[k])
   const logosOn = onTools.slice(0, MAX_LOGOS)
   const moreCount = onTools.length - logosOn.length
@@ -222,15 +234,15 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   const holders = TOOL_KEYS.filter(k => attachExample?.sources.includes(k)).map(k => toolDetail(data, k).name)
   const orderSources = holders.length < 2 ? `From ${holders[0] ?? 'your connected tools'}` : `From ${holders.slice(0, -1).join(', ')} or ${holders[holders.length - 1]}`
   const offHere = TOOL_KEYS.length - onTools.length
-  const emptyTools = TOOL_KEYS.length === 0 ? emptyToolsNote(data) : null
+  const emptyTools = TOOL_KEYS.length === 0 ? emptyToolsNote(data, tools.connected) : null
   const claimNone = emptyTools?.kind === 'none'
-  const toolsLabel = counts.connected === 0 ? (claimNone ? 'No tools connected yet' : '')
+  const toolsLabel = tools.connected === 0 ? (claimNone ? 'No tools connected yet' : '')
     : offHere > 0 ? `${onTools.length} of ${TOOL_KEYS.length} tools on in this chat`
-      : counts.reading < counts.connected ? `${counts.reading} of ${counts.connected} tools connected` : `${counts.reading} tools connected`
+      : tools.reading < tools.connected ? `${tools.reading} of ${tools.connected} tools connected` : `${tools.reading} tools connected`
   // The logos and their +N already say how many tools are read, so the plain "6 tools connected" isn't shown; the label
   // shows only when it says what the logos can't: none connected, some turned off in this chat, or some not read yet.
   // The button's name always carries it.
-  const toolsNote = claimNone || offHere > 0 || (counts.connected > 0 && counts.reading < counts.connected)
+  const toolsNote = claimNone || offHere > 0 || (tools.connected > 0 && tools.reading < tools.connected)
   const toolsName = `${logosOn.length ? `${logosOn.map(k => toolDetail(data, k).name).join(', ')}${moreCount > 0 ? ` +${moreCount} ` : ', '}` : ''}${toolsLabel}`
   const everyMode = thinkingModes(data, ctx.agent.settings)
   const modes = everyMode.filter(m => m.on)
@@ -253,7 +265,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
         return (
           <DropdownMenuCheckboxItem key={k} checked={on} className={OWN_MARK}
             onSelect={e => e.preventDefault()} onCheckedChange={() => patch({ toolOff: { ...toolOff, [k]: on } })}>
-            <LogoTile k={k} size="sm" />
+            <ToolTile k={k} detail={toolDetail(data, k)} />
             <span className="flex-1 text-base">{toolDetail(data, k).name}</span>
             <SwitchLook on={on} small />
           </DropdownMenuCheckboxItem>
@@ -402,7 +414,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
                 className={cn('flex h-8.5 min-w-0 items-center gap-2.5 rounded-full pr-2.5 pl-1.5 hover:bg-accent', pop === 'tools' && 'bg-accent')}>
                 <span className="flex flex-none">
                   {logosOn.map(k => (
-                    <LogoTile key={k} k={k} size="sm" round className="-mr-1.25" />
+                    <ToolTile key={k} k={k} detail={toolDetail(data, k)} round className="-mr-1.25" />
                   ))}
                   {moreCount > 0 && (
                     <LogoCount n={moreCount} size="sm" data-testid="tools-more" className="ml-1.75" />

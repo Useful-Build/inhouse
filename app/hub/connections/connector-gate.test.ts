@@ -6,6 +6,7 @@ import {
   BuiltConnectorSchema, CONNECTOR_LIMITS, connectorHeaderRefused, connectorWorkerCode, connectorWorkerId, containsKey, declaredHeaderRefused, keyForms, methodAllowed,
   OVERRIDE_HEADERS, readConnectorReturn, readToolList, requestPlan, validKey,
 } from './connector-gate'
+import { TOOL_TEXT_MAX } from '../index/schemas'
 
 const C = { hosts: ['api.tool.example'], key: { header: 'X-Api-Key', prefix: '' } }
 /** The same entry declaring the two plain headers some tests set (a connector may set only accept, content-type and what its entry declares). */
@@ -257,5 +258,11 @@ describe('what comes back', () => {
     const t = { name: 'orders_search', description: 'Search', inputSchema: { type: 'object' }, mark: 'read' }
     expect(readToolList([t])).toEqual([t])
     for (const bad of [[{ ...t, mark: 'admin' }], [{ ...t, mark: undefined }], [t, t], [{ ...t, name: 'bad name' }], [{ ...t, extra: 1 }], { tools: [t] }]) expect(readToolList(bad)).toBeNull()
+  })
+
+  it('a tool list takes a description up to the shared cap, so one long description does not fail the whole list', () => {
+    const t = { name: 'orders_search', description: 'd'.repeat(TOOL_TEXT_MAX.description), inputSchema: { type: 'object' }, mark: 'read' }
+    expect(readToolList([t])).toEqual([t])
+    expect(readToolList([{ ...t, description: `${t.description}d` }])).toBeNull()
   })
 })

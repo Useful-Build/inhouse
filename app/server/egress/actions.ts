@@ -29,7 +29,7 @@ import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { actingMemberFor } from '../routines/acting.ts'
 import { all, first, stmt } from '../db/sql.ts'
-import { outboxFacts } from '../outbox/facts.ts'
+import { outboxFacts, SLACK_SWITCHED_OFF_TEXT, slackSwitchedOff } from '../outbox/facts.ts'
 import { factsView } from '../outbox/detail.ts'
 import type { CardFactsReader } from '../outbox/detail.ts'
 import { operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
@@ -235,9 +235,13 @@ export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: str
 
 // ---------- the route ----------
 
-/** The turn's owner and chat, which name the run's acting member (routines/acting.ts). From the grant only. */
-export type RunOf = { ownerId: string; chatId: string }
-export const runOf = (grant: Pick<RunGrant, 'memberId' | 'chatId'>): RunOf => ({ ownerId: grant.memberId, chatId: grant.chatId })
+/**
+ * The turn's owner and chat, which name the run's acting member (routines/acting.ts), and the connections the person
+ * switched off for its message (none listed or called here). From the grant only.
+ */
+export type RunOf = { ownerId: string; chatId: string; connectionsOff?: readonly string[] }
+export const runOf = (grant: Pick<RunGrant, 'memberId' | 'chatId' | 'connectionsOff'>): RunOf =>
+  ({ ownerId: grant.memberId, chatId: grant.chatId, ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}) })
 
 /** What the actions route works with; injected so tests drive it with fakes and a fake clock. */
 export interface ActionsRouteDeps {
@@ -285,12 +289,15 @@ async function enabledOperations(db: D1Database): Promise<CeilingOperationKey[]>
  * of each live, unpaused connection, from the hub now. A name that clashes with a compiled tool is left out (a
  * connection's slug can't be `shopify` or `slack`, so none should). With no connection in the brand's copy, the hub
  * isn't asked: there are none (`anyToolConnection`). A personal connection's writes only for its owner's run (`run`, the
- * turn's owner and chat: routines/acting.ts).
+ * turn's owner and chat: routines/acting.ts). A connection switched off for the turn's message has none.
  */
-async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<ConnectionWriteTools[]> {
+export async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<ConnectionWriteTools[]> {
   if (!(await anyToolConnection(d.db))) return []
   const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
-  return (await d.rpc.writeTools(await actingMemberFor(d.db, run))).map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
+  const off = new Set(run.connectionsOff)
+  return (await d.rpc.writeTools(await actingMemberFor(d.db, run)))
+    .filter(c => !off.has(c.accountId))
+    .map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
 }
 
 /**
@@ -425,6 +432,8 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   // A name that isn't a compiled operation's may be a connected tool's write, listed now.
   const connected = operation ? null : await connectedCall(d, runOf(grant), name, args)
   if (!operation && !connected) return refused('unknown_operation', ACTION_WORDS.unknownTool)
+  // A post to the brand's Slack while the person switched that Slack connection off for the message.
+  if (operation && await slackSwitchedOff(operation, () => d.rpc.hubAccounts(), grant.connectionsOff)) return refused('connection_off', SLACK_SWITCHED_OFF_TEXT)
   if (connected && 'refused' in connected) return connected.refused
   const proposed = connected ? connected.proposed : { operation: operation!, args }
   const admitted = await d.rpc.admitAction(grant.turnId, `${ACTIONS_TOOL_PREFIX}${name}`, await auditInputSha256(args))

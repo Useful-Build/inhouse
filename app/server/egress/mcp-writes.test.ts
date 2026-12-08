@@ -39,6 +39,7 @@ import { runBatch } from '../db/sql.ts'
 import { ACTION_WORDS, actionsCaptureSource, callAction, handleActions, listedDescription, mcpLeakText, sentResult } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { taintStore } from './taint.ts'
+import { expectCardShows } from './testing/card-lines.ts'
 
 const db = env.DB
 const T0 = 1_800_000_000_000
@@ -76,41 +77,14 @@ const count = async () => (await db.prepare("SELECT COUNT(*) AS n FROM outbox_ac
 const methods = (rpc: FakeBrandAgentRpc) => rpc.calls.map(c => c.method)
 /** One JSON-RPC request posted to the `actions` route. */
 const rpcPost = (call: Record<string, unknown>, grant: RunGrant, deps: ActionsRouteDeps) => handleActions(new Request('https://egress.invalid/actions/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...call }) }), grant, deps)
-const list = async (deps: ActionsRouteDeps) =>
-  ((await (await rpcPost({ method: 'tools/list' }, grantOf('t_list'), deps)).json()) as { result: { tools: { name: string; description: string; inputSchema: unknown }[] } }).result.tools
+const list = async (deps: ActionsRouteDeps, grant = grantOf('t_list')) =>
+  ((await (await rpcPost({ method: 'tools/list' }, grant, deps)).json()) as { result: { tools: { name: string; description: string; inputSchema: unknown }[] } }).result.tools
 
 beforeEach(async () => {
   await world(db)
   // A connection in the brand's copy, so the routes ask the fake hub for its write tools at all.
   await copiedConnection(db, 'mcp:notes')
 })
-
-/**
- * The card shows every value, each on its own line, nothing cut. Each leaf (an empty container counts as one) must end
- * its line exactly as the card spells it (`: ` then its JSON, or `[]` / `{}`), so `1.0` can't pass for `1` or `[ ]` for
- * `[]` (round 1, Opus 7). That exact tail, read back, must also be the leaf as a value of its own type, so a text
- * "[]" can't pass for an empty list. Only the line's end is read: a `: ` inside the path or a string can't match.
- */
-function expectCardShows(args: Record<string, unknown>) {
-  const lines = argumentLines(args)
-  const leaves: unknown[] = []
-  const walk = (v: unknown) => {
-    if (Array.isArray(v)) { if (v.length === 0) leaves.push([]); v.forEach(walk) }
-    else if (v !== null && typeof v === 'object') { const e = Object.values(v); if (e.length === 0) leaves.push({}); e.forEach(walk) }
-    // As JSON carries it (the arguments arrive as JSON): -0 is 0 there.
-    else leaves.push(JSON.parse(JSON.stringify(v)) as unknown)
-  }
-  Object.values(args).forEach(walk)
-  expect(lines).toHaveLength(Math.max(1, leaves.length))
-  const spelled = (leaf: unknown) => (Array.isArray(leaf) ? '[]' : leaf !== null && typeof leaf === 'object' ? '{}' : JSON.stringify(leaf))
-  leaves.forEach((leaf, k) => {
-    const line = lines[k]!
-    const tail = spelled(leaf)
-    expect(line.endsWith(`: ${tail}`), `${line} ends with ": ${tail}"`).toBe(true)
-    expect(JSON.parse(line.slice(line.length - tail.length)) as unknown, line).toStrictEqual(leaf)
-  })
-  for (const l of lines) expect(l).not.toMatch(/[\n\r]/)
-}
 
 describe('the arguments (N46, S-39): 32 KB, 8 levels, 200 values, and every value on the card', () => {
   it('a body nested thousands deep is refused `levels`, never a stack overflow, through the route and the function', async () => {
@@ -288,6 +262,18 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     expect(text(r)).toContain("Waiting for an admin's OK")
     // Admission binds the call by its listed name and the model's own arguments.
     expect(w.rpc.calls.find(c => c.method === 'admitAction')!.args.slice(0, 2)).toEqual([w.turnId, 'mcp__actions__notes_notes_write'])
+  })
+
+  it('a connection switched off for the message has no write listed and none taken; another connection, or the next message, still has', async () => {
+    const desk: ConnectionWriteTools = { ...NOTES, accountId: 'mcp:desk', label: 'Desk', writeTools: [{ ...NOTES.writeTools[0]!, name: 'ticket_reply', hubName: 'desk_ticket_reply' }] }
+    const w = setup({ connections: [NOTES, desk] })
+    const grant = { ...grantOf(w.turnId), connectionsOff: ['mcp:notes'] }
+    expect((await list(w.deps, grant)).map(t => t.name).filter(n => !n.startsWith('shopify_'))).toEqual(['desk_ticket_reply'])
+    expect(await callAction(grant, 'notes_notes_write', ARGS, w.deps)).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
+    expect(await count()).toBe(0)
+    expect((await callAction(grant, 'desk_ticket_reply', ARGS, w.deps)).isError).toBeUndefined()
+    expect((await w.call('notes_notes_write', ARGS)).isError).toBeUndefined()
+    expect(await count()).toBe(2)
   })
 
   it('a named approver rule still holds: a member can\'t answer it, an admin can; an admin\'s own call is a card to themselves', async () => {
