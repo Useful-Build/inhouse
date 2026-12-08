@@ -244,6 +244,41 @@ describe('the pre-flight', () => {
     }
   })
 
+  // The round-3 re-check's findings (#1113, Sonnet).
+  it.each([
+    ['.xml', 'ppt/slides/slide2.xml'],
+    ['.svg', 'ppt/media/image1.svg'],
+  ])('refuses an object element whose prefix holds a character XML names allow and JS calls white space (%s)', async (_, name) => {
+    for (const c of ['\ufeff', '\u1680']) {
+      expect(await check(deck([{ name, data: `<p:sld xmlns:p="urn:p" xmlns:${c}q="urn:p"><${c}q:oleObj/></p:sld>` }]))).toBe('embedded object')
+    }
+  })
+
+  it.each([
+    ['.xml', 'ppt/slides/slide2.xml'],
+    ['.svg', 'ppt/media/image1.svg'],
+  ])('reads a part of nothing but "<" in time linear in its size (%s)', async (_, name) => {
+    const data = new Uint8Array(160_000).fill(0x3c)
+    expect(await check(deck([{ name, data }]))).toBeNull()
+  }, 1500)
+
+  it('passes a slide on one line whose text says "encoding"', async () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Text encoding: "utf-7" or 'latin1'</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`
+    expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: xml }]))).toBeNull()
+    expect(await check(deck([{ name: 'ppt/slides/slide2.dat', data: xml }]))).toBeNull()
+  })
+
+  it('refuses a part that opens like a declaration without being one, naming another encoding', async () => {
+    expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: `<?xmx encoding="utf-7"?>${UTF7_SLIDE}` }]))).toBe('part encoding')
+  })
+
+  it("skips the zip's empty directory entries, but not one whose name could reach out", async () => {
+    const dirs = ['ppt/', 'ppt/slides/', 'ppt/embeddings/'].map(name => ({ name, data: '', method: 0 }))
+    expect(await check(deck(dirs))).toBeNull()
+    expect(await check(deck([{ name: 'ppt/../', data: '', method: 0 }]))).toBe('part name')
+    expect(await check(deck([{ name: 'ppt/x/', data: 'x', method: 0 }]))).toBe('part name')
+  })
+
   it('refuses encryption, other compression, zip64 and an unzipped size past the cap', async () => {
     expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: 'x', flags: 1 }]))).toBe('encrypted')
     expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: 'x', method: 12 }]))).toBe('compression')

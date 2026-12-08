@@ -5,21 +5,23 @@
 // - a pre-flight of the zip (`preflight`) that fails closed, read from the central directory and each part's own bytes:
 //   - the zip: no zip64, split, encryption or compression but stored and deflate; at most ZIP_ENTRIES_MAX entries and
 //     UNZIPPED_MAX_BYTES unzipped; plain part names; every part's data inside the file, before the central directory; a
-//     stored part's two sizes equal;
+//     stored part's two sizes equal; a folder's own entry (a plain name ending in `/`, no data) is skipped;
 //   - by folder or name: nothing in ppt/embeddings/ or ppt/activeX/, no vbaProject.bin;
 //   - every relationships part (.rels), up to 1 MiB: strict UTF-8 in the one shape python-pptx writes, no refused type
 //     (`REFUSED_TYPES`: OLE object, package, control, ActiveX, macros, attached template, frame, subdocument, external
 //     link path), no target out of the package but a web or mail hyperlink;
 //   - every other .xml or .vml part, up to 16 MiB: its stated size, strict UTF-8 with no NUL, no DOCTYPE or entity, no
-//     `oleObj`, `control` or `OLEObject` element under any prefix;
+//     `oleObj`, `control` or `OLEObject` element (by its local name: a tag's name runs to XML's white space, `/`, `>` or
+//     `<`, and its prefix is anything before its last `:`; `objectRefusal`, one pass);
 //   - a part of any other name, by its first bytes (`headKind`), as libxml2 and LibreOffice's own encoding converter
 //     would read it (a slide can be named anything): UTF-16, UCS-4 or EBCDIC is refused; one that opens like 8-bit XML
 //     (`<`, white space or a UTF-8 byte-order mark) is read whole, up to 16 MiB, as bytes (so an SVG's Latin-1 or a
 //     font's scrambled bytes pass): no `oleObj`, `control` or `OLEObject` element, a DOCTYPE only with plain internal
 //     entities (no parameter or external entity, no `<`, `&` or `%` in a value); any other is binary to both;
-//   - every .rels, .xml or .vml part, and every 8-bit one: each `encoding` in its first line (or its whole XML
-//     declaration, if longer) names UTF-8 (in an 8-bit part also US-ASCII, ISO-8859-1 or Windows-1252), since the
-//     converter takes the first ` encoding` on that line wherever it sits (`encodingRefusal`);
+//   - every .rels, .xml or .vml part, and every 8-bit one, past a byte-order mark: if it opens with `<?xm`, the first
+//     ` encoding` on its first line (where the converter takes it, wherever it sits) is a declaration's own
+//     `encoding="…"`, and so is every `encoding` in an XML declaration that opens it (as libxml2 reads it, past that
+//     line); each names UTF-8 (in an 8-bit part also US-ASCII, ISO-8859-1 or Windows-1252) (`encodingRefusal`);
 //   - every part: not an OLE compound file by its first 8 bytes. A part whose first bytes can't be read, or whose data
 //     runs past a stated size under 8 bytes, is refused.
 //   It reads no further into the slides: what else the XML names (pictures, fonts, charts) is left to the sandbox;
@@ -109,7 +111,9 @@ export async function preflight(size: number, read: (offset: number, length: num
     if (at + 46 + nameLength > cd.length) return 'bad central directory'
     const name = cd.subarray(at + 46, at + 46 + nameLength).toString('latin1')
     at += 46 + nameLength + extraLength + commentLength
-    if (!plainName(name)) return 'part name'
+    // A folder's own entry, as some zip tools write one: a name ending in `/` and no data. Its name is checked, then it's skipped.
+    const folder = name.endsWith('/') && length === 0 && compressed === 0
+    if (!plainName(folder ? name.slice(0, -1) : name)) return 'part name'
     if (compressed === 0xffffffff || length === 0xffffffff || local === 0xffffffff) return 'zip64'
     if (flags & 0x1) return 'encrypted'
     if (method !== 0 && method !== 8) return 'compression'
@@ -117,6 +121,7 @@ export async function preflight(size: number, read: (offset: number, length: num
     if (method === 0 && compressed !== length) return 'part size'
     unzipped += length
     if (unzipped > UNZIPPED_MAX_BYTES) return 'too big unzipped'
+    if (folder) continue
     const lower = name.toLowerCase()
     if (lower.startsWith('ppt/embeddings/')) return 'embedded object'
     if (lower.startsWith('ppt/activex/')) return 'activex'
@@ -153,11 +158,12 @@ const DEFLATE_MAX_RATIO = 1032
 /** One XML part, unzipped: python-pptx writes slides of a few KB. */
 const XML_MAX_BYTES = 16 * 1024 * 1024
 /**
- * An element LibreOffice loads an object from, under any prefix XML allows (any characters but white space, `/`, `>`,
- * `!`, `?` and `:`) or none: an OLE object (`oleObj`, by its `r:id` whatever that relationship's type says, or by its own
- * `link`), an ActiveX control (`control`), VML's `OLEObject`.
+ * Elements LibreOffice loads an object from, by local name in any case: an OLE object (`oleObj`, by its `r:id` whatever
+ * that relationship's type says, or by its own `link`), VML's `OLEObject`, an ActiveX control (`control`).
  */
-const OBJECT_ELEMENT = /<(?:[^\s/>!?:]*:)?(oleObj|control|OLEObject)[\s/>]/i
+const OBJECT_NAMES = new Map([['oleobj', 'embedded object'], ['oleobject', 'embedded object'], ['control', 'activex']])
+/** Where a tag's name ends: XML's four white-space characters, `/`, `>`, and `<` (no name holds one). */
+const NAME_END = new Set([0x20, 0x09, 0x0d, 0x0a, 0x2f, 0x3e, 0x3c])
 
 const isOle = (head: Uint8Array) => head.length >= OLE_SIGNATURE.length && OLE_SIGNATURE.equals(head.subarray(0, OLE_SIGNATURE.length))
 
@@ -198,30 +204,50 @@ function headKind(h: Uint8Array): 'wide' | 'text' | null {
 /** Encodings named in a declaration: UTF-8 in a .rels, .xml or .vml part; also 8-bit ones ASCII maps to itself in. */
 const UTF8_NAMES = new Set(['utf-8', 'utf8'])
 const EIGHT_BIT_NAMES = new Set([...UTF8_NAMES, 'us-ascii', 'iso-8859-1', 'windows-1252'])
-const ENCODING_VALUE = /encoding\s*=\s*(["'])([^"']*)\1/iy
+/** An encoding named in a declaration's own form (XML's white space only; no charset name is longer). */
+const ENCODING_VALUE = /encoding[ \t\r\n]*=[ \t\r\n]*(["'])([^"']{0,64})\1/iy
 /** An entity a DOCTYPE may declare in an 8-bit part (SVG namespace names): internal, general, its value plain text. */
 const PLAIN_ENTITY = /<!ENTITY\s+[A-Za-z_][\w.:-]*\s+(?:"[^"<&%]*"|'[^'<&%]*')\s*>/y
 
 /**
- * Whether a part names an encoding outside `allowed`. LibreOffice's converter takes the first ` encoding` on a part's
- * first line, wherever it sits (a comment, an attribute value), and the quoted value after it; libxml2 reads the XML
- * declaration's, which may run past that line. So every `encoding` up to the later of the two ends must be one.
+ * Whether a part names an encoding outside `allowed`, to either reader. LibreOffice's converter, when a part opens with
+ * `<?xm`, takes the first ` encoding` on its first line wherever it sits (a comment, an attribute value) and the quoted
+ * value after it: that one must be a declaration's own `encoding="…"` naming one of `allowed`. libxml2 reads an XML
+ * declaration that opens the part, which may run past that line: every `encoding` in it must be one too. Past those,
+ * the word means nothing to either (a slide's text may say it). A leading byte-order mark is read past.
  */
 function encodingRefusal(text: string, allowed: Set<string>): boolean {
-  const lf = text.indexOf('\n')
-  const decl = text.indexOf('?>')
-  const region = text.slice(0, Math.max(lf < 0 ? text.length : lf, decl < 0 ? 0 : decl + 2))
-  for (const m of region.matchAll(/encoding/gi)) {
-    ENCODING_VALUE.lastIndex = m.index
-    const value = ENCODING_VALUE.exec(region)?.[2]
-    if (value === undefined || !allowed.has(value.toLowerCase())) return true
+  const body = text.startsWith('\ufeff') ? text.slice(1) : text.startsWith('\u00ef\u00bb\u00bf') ? text.slice(3) : text
+  const named = (at: number) => {
+    ENCODING_VALUE.lastIndex = at
+    const value = ENCODING_VALUE.exec(body)?.[2]
+    return value !== undefined && allowed.has(value.toLowerCase())
+  }
+  if (body.startsWith('<?xm')) {
+    const lf = body.indexOf('\n')
+    const first = body.slice(0, lf < 0 ? body.length : lf).indexOf(' encoding')
+    if (first >= 0 && !named(first + 1)) return true
+  }
+  if (body.startsWith('<?xml')) {
+    const end = body.indexOf('?>')
+    for (const m of body.slice(0, end < 0 ? body.length : end).matchAll(/encoding/gi)) if (!named(m.index)) return true
   }
   return false
 }
 
+/** Why a part holds an element LibreOffice loads an object from, under any prefix or none; read once, start to end. */
 function objectRefusal(text: string): string | null {
-  const object = OBJECT_ELEMENT.exec(text)
-  return object ? (object[1]!.toLowerCase() === 'control' ? 'activex' : 'embedded object') : null
+  for (let i = text.indexOf('<'); i >= 0;) {
+    let j = i + 1
+    while (j < text.length && !NAME_END.has(text.charCodeAt(j))) j++
+    if (j - i > 6) { // the shortest of the names is 6 characters
+      const name = text.slice(i + 1, j)
+      const why = OBJECT_NAMES.get(name.slice(name.lastIndexOf(':') + 1).toLowerCase())
+      if (why !== undefined) return why
+    }
+    i = text.indexOf('<', j)
+  }
+  return null
 }
 
 /**
