@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import type { ConnectionDestinations } from '../index/contract'
-import { bindingRefusal, CREDENTIAL_CLASSES, destinationRefusal, dohResolver, hrefOf, PURPOSES, purposeAllows, staticRefusal, type CredentialClass, type DestinationPurpose } from './destinations'
+import { bindingRefusal, CREDENTIAL_CLASSES, destinationRefusal, dohResolver, hrefOf, PURPOSES, purposeAllows, secretQuery, staticRefusal, type CredentialClass, type DestinationPurpose } from './destinations'
 
 /** Where each class may go: the one rule, written out again here as the oracle. */
 const ORACLE: Record<Exclude<CredentialClass, 'none'>, DestinationPurpose> = { key: 'mcp', access_token: 'mcp', client_secret: 'token', refresh_token: 'token', code: 'token', revocation: 'revoke' }
@@ -50,6 +50,27 @@ describe('the destination rule', () => {
       if (bindingRefusal(d) === null) for (const other of PURPOSES) if (other !== ORACLE[cls]) expect(addressesOf(d, other)).not.toContain(href)
     },
   )
+
+  const arbParam = fc.tuple(fc.constantFrom('project_ref', 'read_only', 'features', 'region'), fc.constantFrom('abc', 'true', 'eu', 'a b', ''))
+  const queryOf = (ps: readonly (readonly [string, string])[]) => (ps.length === 0 ? '' : `?${ps.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`)
+  test.prop([fc.array(arbParam, { maxLength: 3 }), fc.array(arbParam, { maxLength: 3 }), fc.constantFrom<CredentialClass>('key', 'access_token')])(
+    'a credential reaches an mcp address with a query only when the query is exactly the bound one',
+    (bound, asked, cls) => {
+      const d: ConnectionDestinations = { mcp: `https://mcp.example.com/mcp${queryOf(bound)}`, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
+      const url = `https://mcp.example.com/mcp${queryOf(asked)}`
+      expect(bindingRefusal(d)).toBeNull()
+      expect(destinationRefusal(d, 'mcp', url, cls) === null).toBe(hrefOf(url) === hrefOf(d.mcp))
+    },
+  )
+
+  it('an mcp address whose query names a secret is refused at prepare; any other query is taken', () => {
+    const at = (mcp: string): ConnectionDestinations => ({ mcp, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null })
+    for (const q of ['api_key=x', 'apiKey=x', 'access_token=x', 'TOKEN=x', 'client_secret=x', 'password=x', 'a=1&key=2']) {
+      expect(secretQuery(`https://mcp.example.com/mcp?${q}`), q).toBe(true)
+      expect(bindingRefusal(at(`https://mcp.example.com/mcp?${q}`)), q).toEqual({ purpose: 'mcp', refusal: 'secret_query' })
+    }
+    for (const q of ['project_ref=abc&read_only=true', 'region=eu', '']) expect(bindingRefusal(at(`https://mcp.example.com/mcp?${q}`)), q).toBeNull()
+  })
 
   it('every class but none has exactly one purpose; nothing credentialed goes to metadata, issuer, authorize or registration', () => {
     for (const cls of CREDENTIAL_CLASSES) {

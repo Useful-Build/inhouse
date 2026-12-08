@@ -11,7 +11,7 @@
 // Control for the "nothing happened" claims: the same log holds the lines detect is expected to send.
 import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
-import { DETECT_ADDRESSES, DETECT_HOSTILE, DETECT_KEY_VARIANTS } from '../../test/upstreams/mcp/detect'
+import { DETECT_ADDRESSES, DETECT_HOSTILE, DETECT_KEY_VARIANTS, DETECT_SIGNIN_VARIANTS } from '../../test/upstreams/mcp/detect'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { Upstream } from '../oauth/http'
 import type { DetectResult, HubResult } from '../index/contract'
@@ -21,8 +21,10 @@ import { MANIFESTS } from '../connectors/mcp/manifests/index'
 import { catalogEntry } from '../../shared/catalog'
 import { fixtureResolver } from './testing/kit'
 import { guardedSender } from './send'
-import { bearerChallenge, DETECT_LIMITS, detectConnection, issuerDocumentAddresses, type DetectLimits } from './detect'
+import { bearerChallenge, boundResourceMetadata, DETECT_LIMITS, detectConnection, issuerDocumentAddresses, originLoginDocument, type DetectLimits } from './detect'
+import { resourceCovers } from './destinations'
 import { CONNECT_REASONS } from './reasons'
+import { MCP_ADDRESS } from '../index/schemas'
 import type { MethodHookContext } from './hooks'
 
 type Seen = { method: string; url: string; headers: Record<string, string>; body: string | null }
@@ -126,8 +128,37 @@ describe('six addresses, six outcomes', () => {
     const fx = fixtures()
     const { ctx, seen } = rig(fx.fetch)
     for (const url of Object.values(DETECT_KEY_VARIANTS)) expect(value(await detect(ctx, url)), url).toMatchObject({ outcome: 'key', reason: null })
-    // The bare Bearer one looked for resource metadata at the two well-known addresses, and found none (control).
-    expect(seen.filter(s => s.method === 'GET').map(s => s.url)).toEqual([`${MODERN}/.well-known/oauth-protected-resource/key-bearer/mcp`, `${MODERN}/.well-known/oauth-protected-resource`])
+    // Each looked for resource metadata at the two well-known addresses, then for a login server at its own origin, and
+    // found none (control).
+    expect(seen.filter(s => s.method === 'GET').map(s => s.url)).toEqual(['key-bearer', 'key-none'].flatMap(k => [`${MODERN}/.well-known/oauth-protected-resource/${k}/mcp`, `${MODERN}/.well-known/oauth-protected-resource`, `${MODERN}/.well-known/oauth-authorization-server`]))
+  })
+
+  it('a sign-in the challenge doesn\'t show is found from the metadata: no challenge at all, and a login server at the endpoint\'s own origin', async () => {
+    const fx = fixtures()
+    const { ctx, seen } = rig(fx.fetch)
+    const silent = value(await detect(ctx, DETECT_SIGNIN_VARIANTS.noChallenge))
+    expect(silent).toMatchObject({ outcome: 'signin', destinations: { issuer: `${LOGIN}/std`, metadata: [`${MODERN}/.well-known/oauth-protected-resource/silent/mcp`, `${LOGIN}/.well-known/oauth-authorization-server/std`] } })
+    seen.length = 0
+    const ORIGIN = `https://${HOSTS.originLogin}`
+    const origin = value(await detect(ctx, DETECT_SIGNIN_VARIANTS.originLogin))
+    expect(origin).toEqual({
+      outcome: 'signin', reason: null, era: null, connector: null,
+      destinations: { mcp: `${ORIGIN}/mcp`, metadata: [`${ORIGIN}/.well-known/oauth-authorization-server`], issuer: ORIGIN, authorize: `${ORIGIN}/origin/authorize`, token: `${ORIGIN}/origin/token`, registration: `${ORIGIN}/origin/register`, revoke: `${ORIGIN}/origin/revoke` },
+    })
+    // The resource metadata was looked for first; only the origin's RFC 8414 document was read after it (no OpenID page).
+    expect(seen.filter(s => s.method === 'GET').map(s => s.url)).toEqual([`${ORIGIN}/.well-known/oauth-protected-resource/mcp`, `${ORIGIN}/.well-known/oauth-protected-resource`, `${ORIGIN}/.well-known/oauth-authorization-server`])
+    // The binding reads it back as "no resource metadata", and a binding with resource metadata as that address.
+    expect(boundResourceMetadata(origin.destinations)).toBeNull()
+    expect(boundResourceMetadata(silent.destinations)).toBe(`${MODERN}/.well-known/oauth-protected-resource/silent/mcp`)
+    expect(originLoginDocument(`${ORIGIN}/a/mcp?x=1`)).toBe(`${ORIGIN}/.well-known/oauth-authorization-server`)
+  })
+
+  it('a challenge that names another scheme, or a 403, is a key server\'s: no metadata is read', async () => {
+    for (const refusal of [new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'ApiKey realm="x"' } }), new Response(null, { status: 403 })]) {
+      const { ctx, seen } = rig(async () => refusal.clone())
+      expect(value(await detect(ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'key' })
+      expect(seen.filter(s => s.method === 'GET')).toEqual([])
+    }
   })
 
   it('a 2025-11-25 server is open, found by the fallback to initialize, on its own session', async () => {
@@ -143,9 +174,9 @@ describe('six addresses, six outcomes', () => {
 })
 
 describe('what it never does', () => {
-  const addresses = [...Object.values(DETECT_ADDRESSES), ...Object.values(DETECT_KEY_VARIANTS), ...Object.values(DETECT_HOSTILE).map(h => h.url), `${MODERN}/as/e10-redirect/mcp`, `${LEGACY}/mcp`]
+  const addresses = [...Object.values(DETECT_ADDRESSES), ...Object.values(DETECT_KEY_VARIANTS), ...Object.values(DETECT_SIGNIN_VARIANTS), ...Object.values(DETECT_HOSTILE).map(h => h.url), `${MODERN}/as/e10-redirect/mcp`, `${LEGACY}/mcp`]
 
-  it('follows no redirect, sends no credential, registers no client, calls no tool, deletes no session, and stays under its caps', async () => {
+  it('sends no credential, registers no client, calls no tool, deletes no session, and stays under its caps', async () => {
     const fx = fixtures()
     const { ctx, seen } = rig(fx.fetch)
     for (const url of addresses) {
@@ -154,8 +185,14 @@ describe('what it never does', () => {
       await detect(ctx, url)
       const posts = seen.filter(s => s.method === 'POST')
       const gets = seen.filter(s => s.method === 'GET')
-      expect(posts.length, `${url} POSTs`).toBeLessThanOrEqual(3)
-      expect(gets.length, `${url} GETs`).toBeLessThanOrEqual(4)
+      expect(posts.length, `${url} POSTs`).toBeLessThanOrEqual(DETECT_LIMITS.posts)
+      expect(gets.length, `${url} GETs`).toBeLessThanOrEqual(DETECT_LIMITS.gets)
+      // The only redirect followed is a same-origin move of the pasted address: nothing named on another host was asked.
+      for (const e of fx.log.entries) {
+        if (e.location === undefined) continue
+        const to = new URL(e.location, `https://${e.host}`)
+        if (to.host !== e.host) expect(fx.log.entries.filter(n => n.seq > e.seq && n.host === to.host && n.path === to.pathname), url).toEqual([])
+      }
       expect(seen.filter(s => s.method !== 'GET' && s.method !== 'POST'), url).toEqual([])
       for (const s of seen) {
         expect(Object.keys(s.headers).filter(h => ['authorization', 'x-api-key', 'cookie', 'proxy-authorization'].includes(h)), url).toEqual([])
@@ -201,17 +238,35 @@ describe('a web page, a challenge page or a redirect answered, not the tool', ()
     expect(value(await detect(ctx, 'https://site.example.com/mcp'))).toMatchObject({ outcome: 'blocked', reason: 'firewall_page' })
   })
 
-  for (const [name, h] of [['same origin', DETECT_HOSTILE.redirectSameOrigin], ['another origin', DETECT_HOSTILE.redirectCrossOrigin]] as const) {
+  for (const [name, h] of [['another origin', DETECT_HOSTILE.redirectCrossOrigin]] as const) {
     it(`an address that redirects (${name}) is \`blocked\` and the redirect is never followed`, async () => {
       const fx = fixtures()
       const { ctx, seen } = rig(fx.fetch)
       expect(value(await detect(ctx, h.url))).toMatchObject({ outcome: 'blocked', reason: 'redirected', era: null })
       // Control: the redirecting address was asked, once. The log holds nothing at the open server it points to.
       expect(seen).toHaveLength(1)
-      expect(fx.log.entries.map(e => `${e.host}${e.path} ${e.status}`)).toEqual([`${new URL(h.url).host}${new URL(h.url).pathname} ${h.url.includes(HOSTS.redirect) ? 307 : 308}`])
+      expect(fx.log.entries.map(e => `${e.host}${e.path} ${e.status}`)).toEqual([`${new URL(h.url).host}${new URL(h.url).pathname} 307`])
       expect(fx.log.entries.filter(e => e.path === '/open/mcp')).toEqual([])
     })
   }
+
+  it('a 307 or 308 to the same origin is followed once, and detect answers the new address for the Admin to confirm', async () => {
+    const fx = fixtures()
+    const { ctx, seen } = rig(fx.fetch)
+    expect(value(await detect(ctx, DETECT_HOSTILE.redirectSameOrigin.url))).toMatchObject({ outcome: 'open', era: 'modern', destinations: { mcp: `${MODERN}/open/mcp` } })
+    expect(seen.map(s => `${rpcOf(s)} ${new URL(s.url).pathname}`)).toEqual(['server/discover /moved/mcp', 'server/discover /open/mcp', 'tools/list /open/mcp'])
+    // A second move, a 302, a move to another scheme or port, or a move a reviewed address's probe got is never followed.
+    const moving = (status: number, to: (u: URL) => string): Upstream => async req => new Response(null, { status, headers: { Location: to(new URL(req.url)) } })
+    for (const [status, to] of [[308, (u: URL) => `${u.pathname}x`], [302, () => '/other/mcp'], [307, () => 'https://site.example.com:8443/mcp'], [308, () => 'http://site.example.com/mcp']] as const) {
+      const r = rig(moving(status, to))
+      expect(value(await detect(r.ctx, 'https://site.example.com/mcp')), `${status}`).toMatchObject({ outcome: 'blocked', reason: 'redirected' })
+      expect(r.seen.length, `${status}`).toBeLessThanOrEqual(2)
+    }
+    const known = rig(fx.fetch)
+    const manifests = [{ endpoint: DETECT_HOSTILE.redirectSameOrigin.url, settings: { plain_tools: 'mode=tools' }, tools: {} }]
+    expect(value(await detectConnection(known.ctx, { url: DETECT_HOSTILE.redirectSameOrigin.url }, { manifests }))).toMatchObject({ outcome: 'blocked', reason: 'redirected' })
+    expect(known.seen).toHaveLength(1)
+  })
 
   it('a redirect on a metadata address is "not here", never followed, and the next address is tried (E10)', async () => {
     const fx = fixtures()
@@ -290,8 +345,19 @@ describe('what a server\'s metadata may say', () => {
   const prm = (over: Record<string, unknown> = {}) => ({ resource: 'https://res.example.com/mcp', authorization_servers: ['https://login.example.com'], ...over })
   const doc = (over: Record<string, unknown> = {}) => ({ issuer: 'https://login.example.com', authorization_endpoint: 'https://login.example.com/authorize', token_endpoint: 'https://login.example.com/token', client_id_metadata_document_supported: true, code_challenge_methods_supported: ['S256'], ...over })
 
-  it('a resource that names another resource is not trusted', async () => {
-    expect(refusedWith(await detect(rig(world(prm({ resource: 'https://other.example.com/mcp' }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
+  it('a resource that names another resource is not trusted; one that names the endpoint\'s origin or a path prefix of it is', async () => {
+    for (const other of ['https://other.example.com/mcp', 'https://res.example.com/x', 'https://res.example.com/m', 'https://res.example.com/mcp/sub', 'https://res.example.com/?a=1']) {
+      expect(refusedWith(await detect(rig(world(prm({ resource: other }), doc())).ctx, 'https://res.example.com/mcp')), other).toBe('metadata_mismatch')
+    }
+    for (const covering of ['https://res.example.com', 'https://res.example.com/', 'https://res.example.com/mcp']) {
+      expect(value(await detect(rig(world(prm({ resource: covering }), doc())).ctx, 'https://res.example.com/mcp')), covering).toMatchObject({ outcome: 'signin' })
+    }
+    // The rule itself (the MCP SDK's): same origin, a whole-segment prefix, no query on the resource.
+    expect(resourceCovers('https://h.example.com', 'https://h.example.com/a/mcp?x=1')).toBe(true)
+    expect(resourceCovers('https://h.example.com/a', 'https://h.example.com/a/mcp')).toBe(true)
+    expect(resourceCovers('https://h.example.com/a', 'https://h.example.com/ab/mcp')).toBe(false)
+    expect(resourceCovers('https://h.example.com:8443/', 'https://h.example.com/mcp')).toBe(false)
+    expect(resourceCovers('not a url', 'https://h.example.com/mcp')).toBe(false)
   })
 
   it('another issuer\'s document is never taken (the issuer must equal the one asked for, as a plain string)', async () => {
@@ -354,7 +420,7 @@ describe('what a server\'s metadata may say', () => {
 })
 
 describe('the request and byte caps hold', () => {
-  it('3 POSTs at most, whatever answers: a server that answers every POST with something odd costs 2', async () => {
+  it('4 POSTs at most, whatever answers: a server that answers every POST with something odd costs 2', async () => {
     for (const odd of [() => new Response('{"hello":1}', { status: 404, headers: { 'Content-Type': 'application/json' } }), () => new Response('nope', { status: 400 }), () => new Response(null, { status: 405 })]) {
       const { ctx, seen } = rig(async () => odd())
       expect(value(await detect(ctx, 'https://site.example.com/mcp'))).toMatchObject({ outcome: 'not_mcp', reason: 'not_mcp' })
@@ -362,7 +428,7 @@ describe('the request and byte caps hold', () => {
     }
   })
 
-  it('4 metadata GETs at most, when every address answers a document or nothing', async () => {
+  it('6 metadata GETs at most, when every address answers a document or nothing', async () => {
     const seenUrls: string[] = []
     const upstream: Upstream = async req => {
       seenUrls.push(`${req.method} ${req.url}`)
@@ -370,8 +436,9 @@ describe('the request and byte caps hold', () => {
       return new Response(null, { status: 404 })
     }
     expect(value(await detect(rig(upstream).ctx, 'https://res.example.com/a/b/mcp')).outcome).toBe('key')
-    expect(seenUrls.filter(u => u.startsWith('GET')).length).toBeLessThanOrEqual(4)
-    // A resource that is found leaves 3 for the login server's three addresses, all absent: still 4 in all.
+    // Two resource-metadata addresses, then the origin's login-server document: 3.
+    expect(seenUrls.filter(u => u.startsWith('GET')).length).toBe(3)
+    // A resource that is found leaves the login server's three addresses, all absent: 4 in all.
     const gets: string[] = []
     const deep: Upstream = async req => {
       if (req.method === 'POST') return new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer resource_metadata="https://res.example.com/prm"' } })
@@ -381,6 +448,32 @@ describe('the request and byte caps hold', () => {
     }
     expect(value(await detect(rig(deep).ctx, 'https://res.example.com/mcp')).outcome).toBe('key')
     expect(gets).toHaveLength(4)
+    // The longest path: no pointer in the challenge, the resource metadata at the second well-known address, and a path
+    // issuer whose document is at its third discovery address (5 GETs): a sign-in.
+    const longest: string[] = []
+    const issuer = 'https://login.example.com/t/v2.0'
+    const far: Upstream = async req => {
+      if (req.method === 'POST') return new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer realm="x"' } })
+      longest.push(req.url)
+      if (req.url === 'https://res.example.com/.well-known/oauth-protected-resource') return Response.json({ resource: 'https://res.example.com', authorization_servers: [issuer] })
+      if (req.url === `${issuer}/.well-known/openid-configuration`) return Response.json({ issuer, authorization_endpoint: `${issuer}/a`, token_endpoint: `${issuer}/t`, registration_endpoint: `${issuer}/r`, code_challenge_methods_supported: ['S256'] })
+      return new Response(null, { status: 404 })
+    }
+    expect(value(await detect(rig(far).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'signin', destinations: { issuer } })
+    expect(longest).toHaveLength(5)
+  })
+
+  it('an open server\'s list as big as a call\'s answer (1 MiB) is read whole: open', async () => {
+    const tools = Array.from({ length: 2000 }, (_, i) => ({ name: `tool_${i}`, description: 'd'.repeat(480), inputSchema: { type: 'object' } }))
+    const big: Upstream = async req => {
+      const body = JSON.parse(await req.text()) as { id: number; method: string }
+      const result = body.method === 'tools/list' ? { tools } : { capabilities: { tools: {} }, serverInfo: { name: 's', version: '1' } }
+      return Response.json({ jsonrpc: '2.0', id: body.id, result })
+    }
+    const listed = JSON.stringify({ tools }).length
+    expect(listed).toBeGreaterThan(1024 * 1024)
+    expect(listed).toBeLessThan(DETECT_LIMITS.probeBytes)
+    expect(value(await detect(rig(big).ctx, 'https://site.example.com/mcp'))).toMatchObject({ outcome: 'open', era: 'modern' })
   })
 
   it('a request past the limits throws before it is sent (the guard itself)', async () => {
@@ -491,7 +584,7 @@ describe('what it logs', () => {
       // Control: refusals a server causes (a firewall page, a redirect, a timeout, a private metadata address) log nothing.
       const fx = fixtures()
       const { ctx } = rig(fx.fetch)
-      for (const url of [DETECT_ADDRESSES.blocked, DETECT_HOSTILE.redirectSameOrigin.url, DETECT_HOSTILE.privateMetadata.url, DETECT_ADDRESSES.not_mcp]) await detect(ctx, url)
+      for (const url of [DETECT_ADDRESSES.blocked, DETECT_HOSTILE.redirectCrossOrigin.url, DETECT_HOSTILE.privateMetadata.url, DETECT_ADDRESSES.not_mcp]) await detect(ctx, url)
       const hang: Upstream = req => new Promise((_, reject) => req.signal.addEventListener('abort', () => reject(new Error('aborted'))))
       await detect(rig(hang).ctx, 'https://site.example.com/mcp', { ...DETECT_LIMITS, requestMs: 20 })
       expect(lines(spy)).toEqual([])
@@ -536,6 +629,13 @@ describe('a reason carries no request or response text', () => {
         return new Response([204, 304].includes(a.status) ? null : a.body, { status: a.status, headers })
       }
       const r = await detect(rig(upstream).ctx, url)
+      // A same-origin move is the one address a server may name for `mcp` (an address, for the Admin to confirm): checked
+      // as one here, then set aside, so the rest of the answer is held to the rule.
+      if (r.ok && r.value.destinations.mcp !== url) {
+        expect(new URL(r.value.destinations.mcp).origin).toBe(new URL(url).origin)
+        expect(MCP_ADDRESS.test(r.value.destinations.mcp)).toBe(true)
+        r.value.destinations.mcp = url
+      }
       const text = JSON.stringify(r)
       expect(text).not.toContain(CANARY)
       if (r.ok) {
@@ -568,16 +668,16 @@ describe('the catalog\'s servers, replayed from their metadata as read on the da
     }
   }
 
-  it('Airtable: a resource with no path is taken only under its manifest, and its issuer\'s path is inserted after the well-known prefix', async () => {
+  it('Airtable: a resource with no path covers the endpoint on its origin, and its issuer\'s path is inserted after the well-known prefix', async () => {
     const upstream = replay('airtable', 'https://mcp.airtable.com', 'https://mcp.airtable.com/.well-known/oauth-protected-resource', 'https://airtable.com/.well-known/oauth-authorization-server/oauth2/v1')
     const { seen, ctx } = rig(upstream)
-    const found = value(await detectConnection(ctx, { url: 'https://mcp.airtable.com/mcp' }, { manifests: MANIFESTS }))
+    const found = value(await detectConnection(ctx, { url: 'https://mcp.airtable.com/mcp' }, { manifests: [] }))
     expect(found).toMatchObject({ outcome: 'signin', destinations: { issuer: 'https://airtable.com/oauth2/v1', authorize: 'https://airtable.com/oauth2/v1/authorize', registration: 'https://airtable.com/oauth2/v1/register' } })
     // RFC 8414 section 3.1: the issuer's path after the well-known prefix, never the origin's root document.
     expect(seen.map(s => s.url)).toContain('https://airtable.com/.well-known/oauth-authorization-server/oauth2/v1')
     expect(seen.map(s => s.url)).not.toContain('https://airtable.com/.well-known/oauth-authorization-server')
-    // Control: with no manifest the resource names another address than the endpoint, so it isn't trusted.
-    expect(refusedWith(await detectConnection(rig(upstream).ctx, { url: 'https://mcp.airtable.com/mcp' }, { manifests: [] }))).toBe('metadata_mismatch')
+    // Control: another origin's endpoint is not covered by it.
+    expect(refusedWith(await detectConnection(rig(upstream).ctx, { url: 'https://mcp2.airtable.com/mcp' }, { manifests: [] }))).toBe('metadata_mismatch')
   })
 
   it('Stripe: an endpoint with no path matches its resource spelled without the slash, and the issuer path /mcp is inserted', async () => {

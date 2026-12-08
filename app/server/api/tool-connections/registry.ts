@@ -34,8 +34,8 @@ export async function prepareConnection(c: ConnectionsCtx): Promise<Response> {
   if (!actor) return apiError('forbidden')
   const body = await readBody(c.request, PrepareConnectionInputSchema)
   if ('error' in body) return body.error
-  const { slug, name, about, binding, personal } = body.ok
-  const r = await settledAnswer(gatewayOf(c).prepareConnection(scopeOf(c, 'tool_connections.prepare'), { actor, slug, binding, ...(personal ? { personal: true } : {}) }))
+  const { slug, name, about, binding, personal, rebind } = body.ok
+  const r = await settledAnswer(gatewayOf(c).prepareConnection(scopeOf(c, 'tool_connections.prepare'), { actor, slug, binding, ...(personal ? { personal: true } : {}), ...(rebind !== undefined ? { rebind } : {}) }))
   if (!r.ok) return connectionFailure(r.error)
   await storesOf(c).toolConnections.prepared(r.value, { name, about }, answered(c))
   return apiJson(detailOf(r.value, { name, about }), 201)
@@ -89,7 +89,7 @@ export async function updateConnection(c: ConnectionsCtx): Promise<Response> {
 
 /**
  * Route 171, `DELETE /api/tools/connections/:id`: the hub revokes what it can and removes it; the copy keeps a
- * tombstone, with the `connection.removed` line. A connection neither the hub nor the copy holds is 404, nothing
+ * tombstone at the hub's tombstone generation (a later prepare of the slug replaces it), with the `connection.removed` line. A connection neither the hub nor the copy holds is 404, nothing
  * written (the hub's remove still runs, so an index entry whose record was lost goes too).
  */
 export async function removeConnection(c: ConnectionsCtx): Promise<Response> {
@@ -105,7 +105,7 @@ export async function removeConnection(c: ConnectionsCtx): Promise<Response> {
   if (!r.ok) return connectionFailure(r.error)
   const row = await store.get(id)
   if (!before.ok && (row === null || row.removed === 'removed')) return apiError('not_found')
-  await store.removed(id, r.value.revoked, writer(c))
+  await store.removed(id, r.value.revoked, r.value.generation, writer(c))
   return apiJson({ revoked: r.value.revoked })
 }
 

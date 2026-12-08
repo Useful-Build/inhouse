@@ -180,10 +180,15 @@ const FRESH = `(excluded.generation > tool_connections.generation
     OR (excluded.policy_rev = tool_connections.policy_rev AND (COALESCE(excluded.list_fetched_at_ms, -1) > COALESCE(tool_connections.list_fetched_at_ms, -1)
       OR (COALESCE(excluded.list_fetched_at_ms, -1) = COALESCE(tool_connections.list_fetched_at_ms, -1) AND excluded.synced_at_ms >= tool_connections.synced_at_ms))))))`
 /**
- * A 'removed' tombstone is permanent: a removed slug is never prepared again (the hub's record), and route 171 writes the
- * tombstone without a generation, so a sync that read a newer generation before the remove must not bring it back.
+ * A 'removed' tombstone holds the hub's tombstone generation (route 171), so nothing the removed connection wrote can
+ * bring it back: a sync or a retried prepare that read it before the remove carries a generation at or below it.
  */
 const NOT_REMOVED = `tool_connections.removed IS NOT 'removed'`
+/**
+ * An upsert's guard: the row isn't removed, or the incoming facts are a newer connection of the same slug (a prepare
+ * after the remove starts past the tombstone's generation, the hub's record), which replaces the tombstone.
+ */
+const NOT_REMOVED_OR_NEWER = `(${NOT_REMOVED} OR excluded.generation > tool_connections.generation)`
 
 /**
  * Whether the brand's copy holds any connection not removed for good: one cheap D1 read before asking the hub for its
@@ -195,9 +200,9 @@ export async function anyToolConnection(db: D1Database): Promise<boolean> {
   return (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM tool_connections WHERE ${NOT_REMOVED} LIMIT 1`))) !== null
 }
 
-/** What the copy's write would refuse, read in JS (FRESH and NOT_REMOVED, as the statement checks them). */
+/** What the copy's write would refuse, read in JS (FRESH and NOT_REMOVED_OR_NEWER, as the statement checks them). */
 export function copyRefused(row: ToolConnectionRow, c: ConnectionFacts, nowMs: number): boolean {
-  if (row.removed === 'removed') return true
+  if (row.removed === 'removed' && c.generation <= row.generation) return true
   if (c.generation !== row.generation) return c.generation < row.generation
   if (c.policyRev !== row.policy_rev) return c.policyRev < row.policy_rev
   const fetched = c.list?.fetchedAtMs ?? -1
@@ -216,17 +221,18 @@ export function copyStmt(c: ConnectionFacts, nowMs: number, stamp: string): Stmt
     `INSERT INTO tool_connections (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
      ON CONFLICT (account_id) DO UPDATE SET ${FACT_COLUMNS.map(k => `${k} = excluded.${k}`).join(', ')},
        removed = NULL, removed_at_ms = NULL, req_id = excluded.req_id, rev = tool_connections.rev + 1
-     WHERE ${NOT_REMOVED} AND ${FRESH}`,
+     WHERE ${NOT_REMOVED_OR_NEWER} AND ${FRESH}`,
     c.accountId, c.slug, c.slug, '', ...factValues(c, nowMs), stamp,
   )
 }
 
 /**
  * A tombstone: `absent` (the sync) only on a live row written before the sync asked the hub (`readAtMs`, so a sync whose
- * list was read before a prepare never tombstones the row the prepare wrote); `removed` (route 171) on any
- * row not already removed.
+ * list was read before a prepare never tombstones the row the prepare wrote); `removed` (route 171) on any row not
+ * already removed and older than the hub's tombstone (`generation`), raising the row to it, so an older remove never
+ * tombstones a newer prepare's row.
  */
-function tombstoneStmt(accountId: string, kind: 'absent' | 'removed', nowMs: number, stamp: string, readAtMs?: number): Stmt {
+function tombstoneStmt(accountId: string, kind: 'absent' | 'removed', nowMs: number, stamp: string, readAtMs?: number, generation = 0): Stmt {
   if (kind === 'absent') {
     return stmt(
       `UPDATE tool_connections SET removed = ?, removed_at_ms = ?, req_id = ?, rev = rev + 1
@@ -235,16 +241,16 @@ function tombstoneStmt(accountId: string, kind: 'absent' | 'removed', nowMs: num
     )
   }
   return stmt(
-    `UPDATE tool_connections SET removed = ?, removed_at_ms = ?, req_id = ?, rev = rev + 1
-     WHERE account_id = ? AND removed IS NOT 'removed'`,
-    kind, nowMs, stamp, accountId,
+    `UPDATE tool_connections SET removed = ?, removed_at_ms = ?, generation = max(generation, ?), req_id = ?, rev = rev + 1
+     WHERE account_id = ? AND removed IS NOT 'removed' AND (? = 0 OR generation < ?)`,
+    kind, nowMs, generation, stamp, accountId, generation, generation,
   )
 }
 
 /** A tombstone and, where it landed, the connection's tool rows gone with it (a removed connection lists no tool). */
-function tombstoneBatch(accountId: string, kind: 'absent' | 'removed', nowMs: number, stamp: string, readAtMs?: number): Stmt[] {
+function tombstoneBatch(accountId: string, kind: 'absent' | 'removed', nowMs: number, stamp: string, readAtMs?: number, generation = 0): Stmt[] {
   return [
-    tombstoneStmt(accountId, kind, nowMs, stamp, readAtMs),
+    tombstoneStmt(accountId, kind, nowMs, stamp, readAtMs, generation),
     stmt(`DELETE FROM tool_connection_tools WHERE account_id = ? AND EXISTS (${LANDED})`, accountId, accountId, stamp),
   ]
 }
@@ -467,7 +473,8 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     /**
      * Route 161: the hub prepared the connection (`view`). One batch: its facts, the typed name and about line, and the
      * `connection.prepared` line, written only when this generation's line isn't written yet (a retried prepare, which
-     * the hub answers again with the same record, writes none). Never over a 'removed' tombstone; the facts only forward.
+     * the hub answers again with the same record, writes none). Over a 'removed' tombstone only for a newer generation
+     * (the slug prepared again after its remove); the facts only forward.
      */
     async prepared(view: ConnectionView, text: ConnectionText, at: At): Promise<void> {
       const c = factsOfView(view)
@@ -480,7 +487,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
              ${freshFacts()}, removed = NULL, removed_at_ms = NULL,
              req_id = CASE WHEN tool_connections.prepared_generation IS excluded.prepared_generation THEN tool_connections.req_id ELSE excluded.req_id END,
              prepared_generation = excluded.prepared_generation, rev = tool_connections.rev + 1
-           WHERE ${NOT_REMOVED}`,
+           WHERE ${NOT_REMOVED_OR_NEWER}`,
           c.accountId, c.slug, text.name, text.about, ...factValues(c, at.nowMs), c.generation, stamp,
         ),
         line({ action: 'connection.prepared', accountId: c.accountId, transport: c.transport, path: c.path, generation: c.generation }, c.accountId, at, stamp),
@@ -490,7 +497,8 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     /**
      * Route 163: the hub's answer after the change, the text that changed, and the line naming each changed part (none:
      * no line). One batch. The hub answered it live, so an 'absent' tombstone goes; a 'removed' one stays (nothing is
-     * written). The text and the line always land; the facts only forward.
+     * written) unless the hub's answer is a newer generation of the slug. The text and the line always land; the facts
+     * only forward.
      */
     async changed(view: ConnectionView, text: Partial<ConnectionText>, parts: readonly ('name' | 'about' | 'settings')[], at: At): Promise<void> {
       const c = factsOfView(view)
@@ -503,7 +511,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
       await runBatch(db, [
         stmt(
           `INSERT INTO tool_connections (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
-           ON CONFLICT (account_id) DO UPDATE SET ${set.join(', ')} WHERE tool_connections.removed IS NOT 'removed'`,
+           ON CONFLICT (account_id) DO UPDATE SET ${set.join(', ')} WHERE ${NOT_REMOVED_OR_NEWER}`,
           c.accountId, c.slug, text.name ?? c.slug, text.about ?? '', ...factValues(c, at.nowMs), stamp,
         ),
         ...(parts.length > 0 ? [line({ action: 'connection.changed', accountId: c.accountId, changed: [...parts] }, c.accountId, at, stamp)] : []),
@@ -565,17 +573,17 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     },
 
     /**
-     * Route 171: the hub removed it. One batch: the `removed` tombstone and the `connection.removed` line, guarded on it;
-     * with no row (the hub prepared it and the copy never got it), the line alone.
+     * Route 171: the hub removed it. One batch: the `removed` tombstone at the hub's tombstone `generation` and the
+     * `connection.removed` line, guarded on it; with no row (the hub prepared it and the copy never got it), the line alone.
      */
-    async removed(accountId: string, revoked: boolean, at: At): Promise<void> {
+    async removed(accountId: string, revoked: boolean, generation: number, at: At): Promise<void> {
       const args: AuditArgs = { action: 'connection.removed', accountId, revoked }
       if ((await this.get(accountId)) === null) {
         await runBatch(db, [line(args, accountId, at, null)])
         return
       }
       const stamp = writeStamp(at.requestId)
-      await runBatch(db, [...tombstoneBatch(accountId, 'removed', at.nowMs, stamp), line(args, accountId, at, stamp)])
+      await runBatch(db, [...tombstoneBatch(accountId, 'removed', at.nowMs, stamp, undefined, generation), line(args, accountId, at, stamp)])
     },
   }
 }

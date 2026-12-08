@@ -79,9 +79,11 @@ function fakeHub() {
       if (h.view.trusted !== req.trusted) h.view = { ...h.view, trusted: req.trusted, policyRev: h.view.policyRev + 1 }
       return { ok: true, value: { trusted: h.view.trusted, policyRev: h.view.policyRev } }
     },
-    async removeConnection(_scope: CallerScope, req: { accountId: string }): Promise<HubResult<{ revoked: boolean }>> {
+    async removeConnection(_scope: CallerScope, req: { accountId: string }): Promise<HubResult<{ revoked: boolean; generation: number }>> {
+      // The hub's tombstone is one generation past the record it removes.
+      const generation = (held.get(req.accountId)?.view.generation ?? 0) + 1
       held.delete(req.accountId)
-      return { ok: true, value: { revoked: true } }
+      return { ok: true, value: { revoked: true, generation } }
     },
   }
   return { hub, held, state }

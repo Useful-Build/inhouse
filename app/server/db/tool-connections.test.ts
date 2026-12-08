@@ -203,7 +203,7 @@ describe('a sync of one connection (`only`, routes 169 and 164)', () => {
   it('a removed tombstone and an older revision are refused as in the full sync (nothing written)', async () => {
     const [a, b] = [slug(), slug()]
     await sync({ ok: true, value: [conn(a, { policyRev: 3 }), conn(b, { policyRev: 3 })] })
-    await store.removed(`mcp:${a}`, true, at())
+    await store.removed(`mcp:${a}`, true, 0, at())
     const before = await rowsOf([`mcp:${a}`, `mcp:${b}`])
     expect(await sync({ ok: true, value: [conn(a, { policyRev: 9 })] }, { only: `mcp:${a}` })).toMatchObject({ ok: true, writes: 0 })
     expect(await sync({ ok: true, value: [conn(b, { policyRev: 2, state: 'live' })] }, { only: `mcp:${b}` })).toMatchObject({ ok: true, writes: 0 })
@@ -281,7 +281,7 @@ describe('tombstones (failure 3)', () => {
   it('a `removed` tombstone (route 171) is never taken back by a list read before the remove', async () => {
     const a = slug()
     await sync({ ok: true, value: [conn(a, { generation: 3, policyRev: 4 })] })
-    await store.removed(`mcp:${a}`, true, at())
+    await store.removed(`mcp:${a}`, true, 0, at())
     expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: 'removed', removed_at_ms: T }])
     await sync({ ok: true, value: [conn(a, { generation: 3, policyRev: 4 })] })
     expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: 'removed' }])
@@ -314,7 +314,7 @@ describe('revisions only move forward (failure 4)', () => {
     expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ state: 'live', synced_at_ms: T + 10 }])
   })
 
-  it('a removed tombstone is permanent: a sync that read a newer generation before the remove never brings it back', async () => {
+  it('a removed tombstone holds the hub\'s tombstone generation: nothing read before the remove brings it back, a newer prepare of the slug does', async () => {
     const a = slug()
     const id = `mcp:${a}`
     await sync({ ok: true, value: [conn(a, { generation: 3, policyRev: 4 })] })
@@ -322,18 +322,20 @@ describe('revisions only move forward (failure 4)', () => {
     const seen: string[] = []
     const r = await sync({ ok: true, value: [conn(a, { generation: 4, policyRev: 5, state: 'live' })] }, {
       extend: hub => { seen.push(hub.accountId); return [] },
-      beforeBatch: async () => { await store.removed(id, true, at()) },
+      // The hub's tombstone is past the generation-4 record it removed.
+      beforeBatch: async () => { await store.removed(id, true, 5, at()) },
     })
     expect(r).toMatchObject({ ok: true, writes: 1 })
-    expect(await rowsOf([id])).toMatchObject([{ removed: 'removed', generation: 3 }])
-    // A later sync naming it at a newer generation runs nothing either (no extension, no write).
+    expect(await rowsOf([id])).toMatchObject([{ removed: 'removed', generation: 5 }])
+    // A later sync naming it at or below the tombstone runs nothing either (no extension, no write), nor a route 161 retry.
     seen.length = 0
     expect(await sync({ ok: true, value: [conn(a, { generation: 5, policyRev: 1, state: 'live' })] }, { extend: hub => { seen.push(hub.accountId); return [] } })).toMatchObject({ ok: true, writes: 0 })
     expect(seen).toEqual([])
-    expect(await rowsOf([id])).toMatchObject([{ removed: 'removed', generation: 3 }])
-    // And a route 161 write at a newer generation doesn't either.
+    await store.prepared(view(a, { generation: 4 }), { name: 'Stale', about: '' }, at())
+    expect(await rowsOf([id])).toMatchObject([{ removed: 'removed', generation: 5 }])
+    // The slug prepared again starts past the tombstone (the hub's record): route 161's write takes the row back.
     await store.prepared(view(a, { generation: 6 }), { name: 'Back', about: '' }, at())
-    expect(await rowsOf([id])).toMatchObject([{ removed: 'removed', generation: 3 }])
+    expect(await rowsOf([id])).toMatchObject([{ removed: null, generation: 6, name: 'Back' }])
   })
 
   it('a write that lands between the sync\'s read and its batch wins: the statement refuses the older facts, and a guarded line with them', async () => {
@@ -361,7 +363,7 @@ describe('revisions only move forward (failure 4)', () => {
   it('a stale or removed connection runs no extension and writes nothing', async () => {
     const [a, b] = [slug(), slug()]
     await sync({ ok: true, value: [conn(a, { generation: 3, policyRev: 4 }), conn(b, { generation: 2, policyRev: 1 })] }, { now: () => T + 10 })
-    await store.removed(`mcp:${b}`, true, at())
+    await store.removed(`mcp:${b}`, true, 0, at())
     const seen: string[] = []
     const ext: SyncExtension = hub => { seen.push(`${hub.accountId}:${hub.generation}:${hub.policyRev}`); return [stmt(NOTICE_INSERT_SQL, `tc_stale_${hub.slug}`, 'team', null, 'routine_failed', '{}', null, 'tool', null, T, 0, '{}', 'x')] }
     for (const stale of [conn(a, { generation: 2, policyRev: 9, state: 'live' }), conn(a, { generation: 3, policyRev: 3, state: 'live' }), conn(a, { generation: 3, policyRev: 4, state: 'live' })]) {
@@ -474,22 +476,27 @@ describe('the routes\' writes', () => {
     expect((await linesSince(db, since)).filter(l => l.target_id === `mcp:${a}`).map(l => l.action)).toEqual(['connection.changed'])
   })
 
-  it('route 161\'s write never takes back a removed tombstone', async () => {
+  it('route 161\'s write takes back a removed tombstone only at a generation past it', async () => {
     const a = slug()
     await store.prepared(view(a), { name: 'Notes', about: '' }, at())
-    await store.removed(`mcp:${a}`, true, at())
+    await store.removed(`mcp:${a}`, true, 2, at())
     await store.prepared(view(a), { name: 'Back', about: '' }, at())
-    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: 'removed', name: 'Notes' }])
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: 'removed', name: 'Notes', generation: 2 }])
+    await store.prepared(view(a, { generation: 3 }), { name: 'Back', about: '' }, at())
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: null, name: 'Back', generation: 3 }])
+    // And an older remove landing late never tombstones the newer row.
+    await store.removed(`mcp:${a}`, true, 2, at())
+    expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ removed: null, generation: 3 }])
   })
 
   it('route 171\'s write: a removed tombstone and one line; removing again writes nothing; no row: the line alone', async () => {
     const a = slug()
     await store.prepared(view(a), { name: 'Notes', about: '' }, at())
     const since = await lastLineId(db)
-    await store.removed(`mcp:${a}`, false, at())
-    await store.removed(`mcp:${a}`, false, at())
+    await store.removed(`mcp:${a}`, false, 0, at())
+    await store.removed(`mcp:${a}`, false, 0, at())
     const b = slug()
-    await store.removed(`mcp:${b}`, true, at())
+    await store.removed(`mcp:${b}`, true, 0, at())
     const lines = (await linesSince(db, since)).filter(l => [`mcp:${a}`, `mcp:${b}`].includes(l.target_id ?? ''))
     expect(lines.map(l => [l.action, l.target_id, JSON.parse(l.args_json)])).toEqual([
       ['connection.removed', `mcp:${a}`, { accountId: `mcp:${a}`, revoked: false }],

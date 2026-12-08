@@ -254,7 +254,11 @@ describe('schemas.ts mirrors contract.ts', () => {
       authorize: 'https://login.example.com/authorize', token: 'https://login.example.com/token', registration: null, revoke: null,
     }
     expect(DetectRequestSchema.safeParse({ actor, url: 'https://mcp.example.com:8443/v1/mcp' }).success).toBe(true)
-    for (const url of ['http://mcp.example.com/mcp', 'https://user@mcp.example.com/mcp', 'https://mcp.example.com/mcp?x=1', 'https://mcp.example.com/mcp#f', 'https://mcp.example.com/m cp', 'mcp.example.com', ''])
+    // The MCP address may carry a query (the server's own options); every other address stays without one.
+    expect(DetectRequestSchema.safeParse({ actor, url: 'https://mcp.example.com/mcp?x=1' }).success).toBe(true)
+    expect(PrepareConnectionRequestSchema.safeParse({ actor, slug: 'helpdesk', binding: { transport: 'https', path: 'none', destinations: { ...destinations, mcp: 'https://mcp.example.com/mcp?project_ref=a&read_only=true' }, settings: {} } }).success).toBe(true)
+    expect(PrepareConnectionRequestSchema.safeParse({ actor, slug: 'helpdesk', binding: { transport: 'https', path: 'none', destinations: { ...destinations, token: 'https://login.example.com/token?x=1' }, settings: {} } }).success).toBe(false)
+    for (const url of ['http://mcp.example.com/mcp', 'https://user@mcp.example.com/mcp', 'https://mcp.example.com/mcp#f', 'https://mcp.example.com/m cp', 'mcp.example.com', ''])
       expect(DetectRequestSchema.safeParse({ actor, url }).success, url).toBe(false)
     for (const kind of ['admin', 'inhouse', 'member']) expect(ConnectionActorSchema.safeParse({ kind, memberId: 'm_1' }).success, kind).toBe(false)
     const binding = { transport: 'https', path: 'key', destinations, key: { header: 'Authorization', prefix: 'Bearer ' }, settings: {} }

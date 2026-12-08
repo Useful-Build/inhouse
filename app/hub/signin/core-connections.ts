@@ -12,7 +12,7 @@ import { endpointWithSettings } from '../connections/settings'
 import { guardedSender } from '../connections/send'
 import { completeSignIn, failSignIn, signInItemOf } from '../oauth/flow'
 import { ConnectReturnSchema } from '../index/schemas'
-import { bindingOf, checkRecord, connectTimeOf, checkTransition, isStoredConnection, mayUse, upgraded, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
+import { bindingOf, checkRecord, connectTimeOf, checkTransition, isStoredConnection, mayUse, upgraded, preparedRecord, rebound, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, type ConnectionBinding, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
 import type { ConnectionBindingInput, ConnectionDestinations, ConnectionState, ConnectionSummary, ConnectionView } from '../index/contract'
 import { isConnectionAccount, RECORD, instant } from './core-shared'
 import { isSlackConnection } from '../connectors/slack/connection'
@@ -137,27 +137,45 @@ export class SignInCoreConnections extends SignInCoreRecord {
   }
 
   /**
-   * Route 161's object half: a new record (untrusted, no credential, the first generation after any abandoned prepare).
-   * The same request on a record that already exists answers it again (so a prepare that crashed before its index write
-   * can be retried); another request (another binding, or another owner) is refused. A removed slug is never prepared
-   * again. `personal`: the preparing member is its `owner`.
+   * Route 161's object half: a new record (untrusted, no credential, the first generation after any tombstone, removed
+   * or abandoned, so every confirm, approval and pinned write of the old one stays void). The same request on a record
+   * that already exists answers it again (so a prepare that crashed before its index write can be retried); another
+   * request (another binding, or another owner) is refused, unless it is a `rebind` (`#rebind`). `personal`: the
+   * preparing member is its `owner`.
    */
-  async prepareConnection(req: { accountId: string; slug: string; binding: ConnectionBindingInput; memberId: string; personal?: boolean }): Promise<HubResult<{ view: ConnectionView; fresh: boolean }>> {
+  async prepareConnection(req: { accountId: string; slug: string; binding: ConnectionBindingInput; memberId: string; personal?: boolean; rebind?: { generation: number } }): Promise<HubResult<{ view: ConnectionView; fresh: boolean }>> {
     if (typeof req !== 'object' || req === null || !isConnectionAccount(req.accountId) || req.accountId !== `mcp:${req.slug}`) return err('invalid_args', 'accountId')
     if (typeof req.memberId !== 'string' || req.memberId.length === 0) return err('invalid_args')
     if (req.personal !== undefined && typeof req.personal !== 'boolean') return err('invalid_args', 'personal')
     if (this.#holdsOtherRecord()) return err('invalid_args', 'account')
     const owner = req.personal === true ? req.memberId : undefined
     const stored = this.#stored(req.accountId)
+    if (req.rebind !== undefined) return this.#rebind(stored && !stored.removed ? stored : null, bindingOf(req.binding), owner, req.rebind.generation)
     if (stored && !stored.removed) {
       const asked = bindingOf(req.binding)
       const same = sameBinding(stored.binding, asked) && JSON.stringify(stored.binding.settings) === JSON.stringify(asked.settings) && stored.owner === owner
       return same ? ok({ view: viewOf(stored), fresh: false }) : err('invalid_args', 'exists')
     }
-    if (stored?.removed && stored.reason === 'removed') return err('invalid_args', 'slug_removed')
     const r = preparedRecord({ slug: req.slug, input: req.binding, memberId: req.memberId, nowMs: this.d.now(), after: stored, ...(owner !== undefined ? { owner } : {}) })
     this.#putConnection(r)
     return ok({ view: viewOf(r), fresh: true })
+  }
+
+  /**
+   * New sign-in details for a sign-in connection whose metadata changed: the same endpoint, settings and owner, at the
+   * generation the Admin reviewed. The record moves to a new generation with every credential dropped (record.ts
+   * `rebound`), so a sign-in started, a tool confirmed or a write approved under the old details never holds. Its index
+   * entry stays (the record stays listed, as after a disconnect). The same details answer the record as it is.
+   */
+  #rebind(stored: ConnectionRecord | null, asked: ConnectionBinding, owner: string | undefined, generation: number): HubResult<{ view: ConnectionView; fresh: boolean }> {
+    if (stored === null) return err('unknown_tool')
+    if (stored.generation !== generation) return err('connect_stale', 'generation')
+    const from = stored.binding
+    if (from.transport !== 'https' || asked.transport !== 'https' || from.path !== 'signin' || asked.path !== 'signin') return err('invalid_args', 'rebind')
+    if (asked.destinations === null || from.destinations === null || asked.destinations.mcp !== from.destinations.mcp || JSON.stringify(asked.settings) !== JSON.stringify(from.settings) || stored.owner !== owner) return err('invalid_args', 'rebind')
+    const next = rebound(stored, asked)
+    if (next !== stored) this.#putConnection(next)
+    return ok({ view: viewOf(next), fresh: false })
   }
 
   /**

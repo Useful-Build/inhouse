@@ -2,15 +2,19 @@
 // Ways it could go wrong, written first: the index written before the record (a crash between them lists an id whose
 // object holds nothing); parallel prepares passing the cap of 20; a prepare racing a remove leaving a
 // removed connection listed for good; a crash leaving something listed that a remove can't clear; a removed slug
-// prepared again with its generation starting over (a plant: "a generation reused after remove and prepare").
+// prepared again with its generation starting over (a plant: "a generation reused after remove and prepare"), so a write
+// approved for the removed connection would still hold on the new one; a late remove's unlisting taking out the newer
+// prepare's entry.
 import { describe, expect, it, vi } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
-import { CONNECTION_CAPS } from '../index/contract'
+import { CONNECTION_CAPS, type ConnectionBindingInput } from '../index/contract'
 import { createMcpFixtures } from '../../test/upstreams/mcp/index'
 import { getConnection, listConnections, prepareConnection, removeConnection } from './gateway'
 import { INDEX_OBJECT } from './index'
-import { isStoredConnection } from './record'
+import { isStoredConnection, type StoredConnection } from './record'
+import { writeTool } from './write'
 import { binding, ConnWorld, deferred, firstAdmin, server } from './testing/kit'
+import { signinDestinations } from '../oauth/testing/flow-kit'
 
 const world = () => new ConnWorld(createMcpFixtures().fetch)
 const prep = (w: ConnWorld, slug: string, b = binding()) => prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: b })
@@ -35,7 +39,7 @@ describe('prepare, list, remove', () => {
     expect(order).toEqual(['mcp:helpdesk.prepareConnection', `${INDEX_OBJECT}.indexAdd`])
     const listed = await listConnections(w.deps(), server)
     expect(listed.ok && listed.value.map(c => c.accountId)).toEqual(['mcp:helpdesk'])
-    expect(await remove(w, 'helpdesk')).toEqual({ ok: true, value: { revoked: true } })
+    expect(await remove(w, 'helpdesk')).toEqual({ ok: true, value: { revoked: true, generation: 2 } })
     const removeOrder = w.calls.filter(c => c.endsWith('.removeConnection') || c.endsWith('.indexRemove'))
     expect(removeOrder).toEqual(['mcp:helpdesk.removeConnection', `${INDEX_OBJECT}.indexRemove`])
     expect(await listConnections(w.deps(), server)).toEqual({ ok: true, value: [] })
@@ -43,15 +47,51 @@ describe('prepare, list, remove', () => {
     expect(await getConnection(w.deps(), server, { actor: firstAdmin, accountId: 'mcp:helpdesk' })).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
   })
 
-  it('a removed slug is never prepared again, and its generation never goes back', async () => {
+  it('a removed slug is prepared again past its tombstone, so its generation never goes back', async () => {
     const w = world()
     await prep(w, 'helpdesk')
     await remove(w, 'helpdesk')
-    const again = await prep(w, 'helpdesk')
-    expect(again).toMatchObject({ ok: false, error: { code: 'invalid_args', message: 'invalid arguments: slug_removed' } })
     expect(w.raw('mcp:helpdesk')).toMatchObject({ removed: true, generation: 2 })
-    expect(await listedIds(w)).toEqual([])
+    const again = await prep(w, 'helpdesk')
+    expect(again).toMatchObject({ ok: true, value: { accountId: 'mcp:helpdesk', generation: 3, trusted: false, state: 'needs_review' } })
+    expect(w.raw('mcp:helpdesk')).toMatchObject({ removed: false, generation: 3, tools: [], key: null, token: null })
+    expect(await listedIds(w)).toEqual(['mcp:helpdesk'])
   })
+
+  test.prop([fc.array(fc.constantFrom('prepare', 'remove', 'disconnect'), { minLength: 1, maxLength: 12 })])(
+    'whatever the order of prepares, removes and disconnects of one slug, each generation is new, and a write pinned to an earlier one never goes',
+    async ops => {
+      const w = world()
+      const id = 'mcp:helpdesk'
+      const seen: number[] = []
+      for (const op of ops) {
+        if (op === 'prepare') await prep(w, 'helpdesk')
+        else if (op === 'remove') await remove(w, 'helpdesk')
+        else await w.core(id).disconnect(id)
+        const raw = w.raw(id) as StoredConnection | undefined
+        if (raw === undefined) continue
+        const last = seen.at(-1) ?? 0
+        // A generation is only ever met again as itself (nothing happened); a change always moves it on.
+        expect(raw.generation, op).toBeGreaterThanOrEqual(last)
+        if (raw.generation !== last) seen.push(raw.generation)
+      }
+      const now = w.raw(id) as StoredConnection | undefined
+      if (now === undefined || now.removed) return
+      expect(await listedIds(w)).toEqual([id])
+      // An approval made under any earlier generation (the removed connection's included) is refused before a send.
+      let sent = 0
+      for (const generation of seen.filter(g => g < now.generation)) {
+        const r = await writeTool({
+          record: { ...now, state: 'live' },
+          request: { kind: 'write', tool: 'create_ticket', args: {}, expect: { generation, defHash: '0'.repeat(64), policyRev: now.policyRev, authority: 'approval' } },
+          fence: undefined as never,
+          send: async () => { sent++; return { ok: true, value: null as never } },
+        })
+        expect(r, `generation ${generation}`).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
+      }
+      expect(sent).toBe(0)
+    },
+  )
 
   it('the same prepare twice is one connection; another binding on a prepared slug is refused', async () => {
     const w = world()
@@ -60,6 +100,57 @@ describe('prepare, list, remove', () => {
     expect(b).toEqual(a)
     expect(await prep(w, 'helpdesk', binding(undefined, { path: 'key' }))).toMatchObject({ ok: false, error: { message: 'invalid arguments: exists' } })
     expect(await listedIds(w)).toEqual(['mcp:helpdesk'])
+  })
+
+  it('new sign-in details move a sign-in connection to a new generation under the same slug; anything else is refused', async () => {
+    const w = world()
+    const id = 'mcp:notes'
+    const signin = (d: ReturnType<typeof signinDestinations>) => ({ transport: 'https' as const, path: 'signin' as const, destinations: d, settings: {} })
+    const before = signinDestinations('std')
+    const after = signinDestinations('reg-only', { mcp: before.mcp })
+    const rebind = (b: ConnectionBindingInput, generation: number, slug = 'notes') => prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: b, rebind: { generation } })
+    const first = await prep(w, 'notes', signin(before))
+    expect(first).toMatchObject({ ok: true, value: { generation: 1 } })
+    w.store(id).put('record', { ...(w.raw(id) as StoredConnection), state: 'live' })
+    // Refused: another generation than the one reviewed, another endpoint, a slug with no connection, an open connection.
+    expect(await rebind(signin(after), 0)).toMatchObject({ ok: false, error: { code: 'connect_stale' } })
+    expect(await rebind(signin({ ...after, mcp: `${before.mcp}2` }), 1)).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
+    expect(await rebind(signin(after), 1, 'nothing')).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+    expect((await prep(w, 'open')).ok).toBe(true)
+    expect(await rebind(binding(), 1, 'open')).toMatchObject({ ok: false, error: { message: 'invalid arguments: rebind' } })
+    expect(w.raw(id)).toMatchObject({ generation: 1, state: 'live' })
+    // The reviewed generation: the new details, a new generation, nothing signed in, still listed.
+    const moved = await rebind(signin(after), 1)
+    expect(moved).toMatchObject({ ok: true, value: { accountId: id, generation: 2, state: 'waiting_signin' } })
+    expect(w.raw(id)).toMatchObject({ generation: 2, token: null, refresh: null, client: null, binding: { destinations: after } })
+    expect(await listedIds(w)).toEqual([id, 'mcp:open'].sort())
+    // The same details again answer the record as it is; a write approved under the old details is refused unsent.
+    expect(await rebind(signin(after), 2)).toEqual(moved)
+    let sent = 0
+    const r = await writeTool({
+      record: { ...(w.raw(id) as StoredConnection & { removed: false }), state: 'live' },
+      request: { kind: 'write', tool: 'create_ticket', args: {}, expect: { generation: 1, defHash: '0'.repeat(64), policyRev: 1, authority: 'approval' } },
+      fence: undefined as never,
+      send: async () => { sent++; return { ok: true, value: null as never } },
+    })
+    expect(r).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
+    expect(sent).toBe(0)
+  })
+
+  it('two connections to the same address are two connections: each lists its tools, and removing one leaves the other working', async () => {
+    const w = world()
+    expect((await prep(w, 'deska')).ok).toBe(true)
+    expect((await prep(w, 'deskb')).ok).toBe(true)
+    const list = async (id: string) => {
+      const r = await w.core(id).connectionCall(id, { kind: 'list' })
+      return r.ok && r.value.kind === 'list' ? r.value.tools.map(t => t.name) : r
+    }
+    const a = await list('mcp:deska')
+    expect(Array.isArray(a) && a.length > 0, JSON.stringify(a)).toBe(true)
+    expect(await list('mcp:deskb')).toEqual(a)
+    await remove(w, 'deska')
+    expect(await listedIds(w)).toEqual(['mcp:deskb'])
+    expect(await list('mcp:deskb')).toEqual(a)
   })
 
   it('20 connections a brand: the 21st is refused and lists nothing', async () => {
@@ -263,7 +354,7 @@ describe('Neon round 1, #1: a prepare the cap refused never abandons a record an
 describe('removing a slug never prepared (Fable round 1, low)', () => {
   it('writes nothing, burns nothing: the slug can be prepared after', async () => {
     const w = world()
-    expect(await remove(w, 'fresh')).toEqual({ ok: true, value: { revoked: true } })
+    expect(await remove(w, 'fresh')).toEqual({ ok: true, value: { revoked: true, generation: 0 } })
     expect(w.raw('mcp:fresh')).toBeUndefined()
     expect(await prep(w, 'fresh')).toMatchObject({ ok: true, value: { generation: 1 } })
     expect(await listedIds(w)).toEqual(['mcp:fresh'])
@@ -272,7 +363,7 @@ describe('removing a slug never prepared (Fable round 1, low)', () => {
   it('an entry whose object holds nothing (a lost object) is cleared, only up to its own generation', async () => {
     const w = world()
     await w.core(INDEX_OBJECT).indexAdd({ accountId: 'mcp:lost', slug: 'lost', generation: 3 })
-    expect(await remove(w, 'lost')).toEqual({ ok: true, value: { revoked: true } })
+    expect(await remove(w, 'lost')).toEqual({ ok: true, value: { revoked: true, generation: 0 } })
     expect(await listedIds(w)).toEqual([])
   })
 })
@@ -432,7 +523,7 @@ describe('Opus re-check of 29946cef: a prepare that indexed a moved record unlis
     await second.at.promise
     // A whole remove runs here: tombstone at gen 3, then the index entry (still at gen 1) taken out.
     w.around = (_a, _m, call) => call()
-    expect(await remove(w, 'foo')).toEqual({ ok: true, value: { revoked: true } })
+    expect(await remove(w, 'foo')).toEqual({ ok: true, value: { revoked: true, generation: 3 } })
     expect(await listedIds(w)).toEqual([])
     second.release.resolve()
     expect(await p).toMatchObject({ ok: false, error: { code: 'connect_stale', message: 'connect superseded by a newer change: removed' } })
@@ -484,7 +575,7 @@ describe('Neon re-check of 29946cef, #2: out of tries, the record is read once m
     // A whole remove: tombstone, then the entry taken out.
     const inner = w.around
     w.around = (_a, _m, call) => call()
-    expect(await remove(w, 'foo')).toEqual({ ok: true, value: { revoked: true } })
+    expect(await remove(w, 'foo')).toEqual({ ok: true, value: { revoked: true, generation: 5 } })
     expect(await listedIds(w)).toEqual([])
     w.around = inner
     lastAdd.release.resolve()

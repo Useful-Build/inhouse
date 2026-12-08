@@ -30,6 +30,7 @@ import { clientIdPage, issRefusal, MAX_SCOPES, returnAddress, scopesFrom, signIn
 import { TOKEN_TIMEOUT_MS } from './http'
 import { ringJson } from '../signin/testing/kit'
 import { authorize, codeOf, complete, ENDPOINT, guardConsole, prep, raw, refusedWith, removeViaGateway, signIn, signinDestinations, start, started, storeApp, world } from './testing/flow-kit'
+import { LOGIN, MODERN } from '../testing/fixtures/kit'
 
 guardConsole()
 
@@ -488,6 +489,45 @@ describe('done when: the notes fixture connects on the new path from a pasted ad
   })
 })
 
+describe('a server the challenge doesn\'t describe in full', () => {
+  it('no resource metadata: detect finds the login server at the endpoint\'s origin, and the sign-in starts there with no resource sent, end to end', async () => {
+    const { w, fx } = world()
+    const url = `https://${HOSTS.originLogin}/mcp`
+    const found = await w.deps().hooks.detectConnection({ deps: w.deps() }, { actor: firstAdmin, url })
+    expect(found.ok && found.value.outcome, JSON.stringify(found)).toBe('signin')
+    if (!found.ok) return
+    const id = await prep(w, 'origin', found.value.destinations)
+    const afterDetect = fx.log.seq
+    const s = started(await start(w, id))
+    expect(s.host).toBe(HOSTS.originLogin)
+    const u = new URL(s.authorizeUrl)
+    expect(`${u.origin}${u.pathname}`).toBe(`https://${HOSTS.originLogin}/origin/authorize`)
+    // No resource metadata names a resource, so none is sent (the SDK's rule); the token is bound to none.
+    expect(u.searchParams.has('resource')).toBe(false)
+    const cb = await authorize(fx, s.authorizeUrl)
+    expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
+    expect(raw(w, id).state).toBe('needs_review')
+    expect(fx.as.tokenRequests).toEqual([{ profile: 'origin', grant: 'authorization_code', authMethod: 'none', resourceSent: false, outcome: 'ok' }])
+    // The sign-in read the origin's login-server document, and no resource metadata address (detect already looked).
+    const read = fx.log.entries.filter(e => e.method === 'GET' && e.seq > afterDetect && e.path.startsWith('/.well-known/')).map(e => e.path)
+    expect(read).toContain('/.well-known/oauth-authorization-server')
+    expect(read.filter(p => p.startsWith('/.well-known/oauth-protected-resource'))).toEqual([])
+  })
+
+  it('a binding whose resource metadata now appears where none was confirmed refuses the start: signin_changed', async () => {
+    const { w } = world()
+    // Confirmed as "no resource metadata" (the origin's document alone), at an endpoint whose challenge names some.
+    const id = await prep(w, 'flipped', signinDestinations('std', { metadata: [`${MODERN}/.well-known/oauth-authorization-server`] }))
+    expect(refusedWith(await start(w, id))).toBe('signin_changed')
+  })
+
+  it('a resource that is a same-origin prefix of the endpoint is taken, and sent exactly as the metadata spells it', async () => {
+    const { w } = world()
+    const id = await prep(w, 'spelledp', signinDestinations('std', { mcp: `${MODERN}/spelled/mcp`, metadata: [`${MODERN}/.well-known/oauth-protected-resource/spelled/mcp`, `${LOGIN}/.well-known/oauth-authorization-server/std`] }))
+    const u = new URL(started(await start(w, id)).authorizeUrl)
+    expect(u.searchParams.get('resource')).toBe(`https://${HOSTS.modern}:443/spelled/mcp`)
+  })
+})
 
 describe('#795 round 1: what a review found', () => {
   it('a revocation address that never answers can\'t hold a remove: each POST gives up at the deadline, revoked false, the index entry goes', async () => {
@@ -510,7 +550,7 @@ describe('#795 round 1: what a review found', () => {
         await a
         await vi.advanceTimersByTimeAsync(TOKEN_TIMEOUT_MS)
       }
-      expect(await removing).toEqual({ ok: true, value: { revoked: false } })
+      expect(await removing).toEqual({ ok: true, value: { revoked: false, generation: 3 } })
     } finally {
       vi.useRealTimers()
     }

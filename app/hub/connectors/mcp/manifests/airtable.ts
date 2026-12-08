@@ -5,7 +5,7 @@ import type { McpManifest } from './types'
 export const AIRTABLE_MANIFEST: McpManifest = {
   endpoint: 'https://mcp.airtable.com/mcp',
   settings: {},
+  // Its resource metadata names https://mcp.airtable.com (read 2026-12-08): a same-origin prefix of the endpoint, which
+  // detect and the sign-in take as it is, so no `resource` is pinned here.
   tools: {},
-  // Its resource metadata names https://mcp.airtable.com, without the endpoint's path (read 2026-12-08); the sign-in sends it exactly so.
-  resource: 'https://mcp.airtable.com',
 }

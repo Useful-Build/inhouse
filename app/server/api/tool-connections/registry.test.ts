@@ -75,10 +75,10 @@ function fakeHub(init: { refuse?: Partial<Record<keyof ConnectionsGateway, { cod
     },
     async removeConnection(scope, req) {
       calls.push({ method: 'removeConnection', scope, req })
-      const r = refused<{ revoked: boolean }>('removeConnection')
+      const r = refused<{ revoked: boolean; generation: number }>('removeConnection')
       if (r) return r
       held.delete(req.accountId)
-      return { ok: true, value: { revoked: true } }
+      return { ok: true, value: { revoked: true, generation: 2 } }
     },
     async listConnections(scope) {
       calls.push({ method: 'listConnections', scope, req: null })
@@ -211,7 +211,19 @@ describe('the routes (failure 3)', () => {
     ])
   })
 
-  it('161: a body off the schema is 400 before the hub; a hub refusal is answered by its code alone, nothing written', async () => {
+  it('161: new sign-in details for a connection carry the generation the Admin reviewed to the hub; a malformed one is 400 before it', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const r = await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s, { rebind: { generation: 4 } }) }))
+    expect(r.status).toBe(201)
+    expect(f.calls.map(c => c.req)).toEqual([{ actor: { memberId: mid(firstAdmin) }, slug: s, binding: prepareBody(s).binding, rebind: { generation: 4 } }])
+    for (const rebind of [{ generation: -1 }, { generation: 1.5 }, { generation: 1, extra: true }, {}]) {
+      expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(slug(), { rebind }) }))).status, JSON.stringify(rebind)).toBe(400)
+    }
+    expect(f.calls).toHaveLength(1)
+  })
+
+  it('161: a body off the schema is 400 before the hub; a hub refusal is answered by its code and a listed reason, nothing written', async () => {
     const since = await lastLineId(db)
     const f = fakeHub()
     for (const body of [{}, prepareBody('shopify'), prepareBody(slug(), { name: '<b>x</b>' }), { ...prepareBody(slug()), extra: 1 }]) {
@@ -220,8 +232,14 @@ describe('the routes (failure 3)', () => {
     }
     expect(f.calls).toEqual([])
     const cases: [string, string, number, Record<string, unknown>][] = [
-      ['invalid_args', 'invalid arguments: slug_removed', 400, { code: 'invalid' }],
-      ['invalid_args', 'invalid arguments: destination_private', 400, { code: 'invalid' }],
+      // A malformed request stays a bare `invalid`; each refusal a person can act on carries its listed reason.
+      ['invalid_args', 'invalid arguments: req', 400, { code: 'invalid' }],
+      ['invalid_args', 'invalid arguments: destination_private', 400, { code: 'invalid', reason: 'metadata_address_refused' }],
+      ['invalid_args', 'invalid arguments: destination_secret_query', 400, { code: 'invalid', reason: 'address_secret_query' }],
+      ['invalid_args', 'invalid arguments: connections_cap', 400, { code: 'invalid', reason: 'connections_cap' }],
+      ['invalid_args', 'invalid arguments: exists', 400, { code: 'invalid', reason: 'slug_taken' }],
+      ['invalid_args', 'invalid arguments: slug', 400, { code: 'invalid', reason: 'slug_reserved' }],
+      ['invalid_args', 'invalid arguments: key', 400, { code: 'invalid', reason: 'key_place_missing' }],
       ['not_built', 'not built yet: connector', 503, { code: 'unavailable', reason: 'not_built' }],
       ['connect_stale', 'stale: generation', 409, { code: 'conflict' }],
       ['upstream_unavailable', 'x', 503, { code: 'unavailable' }],

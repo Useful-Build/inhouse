@@ -69,7 +69,7 @@ async function paste(page: Page, address: string) {
   await page.getByLabel('Address', { exact: true }).fill(address)
   await page.getByRole('button', { name: 'Check address' }).click()
 }
-/** Names the connection before it is saved (a removed slug is never prepared again). */
+/** Names the connection before it is saved (each test its own slug). */
 async function nameIt(page: Page): Promise<string> {
   const name = unique()
   await stepOf(page, 'signin').getByRole('button', { name: 'Edit name' }).click()

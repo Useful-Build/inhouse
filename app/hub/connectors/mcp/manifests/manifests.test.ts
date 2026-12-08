@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { FIXTURE_DOMAIN } from '../../../../test/upstreams/mcp/wire'
 import { CATALOG } from '../../../../shared/catalog'
 import { HTTPS_ADDRESS } from '../../../index/schemas'
+import { resourceCovers } from '../../../connections/destinations'
 import { FIXTURE_MANIFESTS } from './fixtures'
 import { loadManifests, manifestFor, MANIFESTS } from './index'
 import type { McpManifest } from './types'
@@ -58,13 +59,14 @@ describe('the catalog\'s manifests', () => {
       expect(matches[0]!.settings, e.key).toEqual({})
       // Unclassed, every tool is a write: Off on connect, never a read on the server's own word.
       expect(matches[0]!.tools, e.key).toEqual({})
-      // The nightly check reads the catalog's resource, the sign-in the manifest's: one word for both.
-      expect(matches[0]!.resource, e.key).toBe(e.resource)
+      // The nightly check reads the catalog's resource; the sign-in takes it because it covers the endpoint, or because
+      // the manifest pins it.
+      if (e.resource !== undefined) expect(resourceCovers(e.resource, e.endpoint) || matches[0]!.resource === e.resource, e.key).toBe(true)
     }
   })
 
-  it('a manifest names a resource only where the server\'s metadata names one other than the endpoint (Airtable\'s has no path)', () => {
+  it('a manifest pins a resource only for a reviewed server that needs it pinned (Slack\'s); a covering one needs none (Airtable\'s)', () => {
     const named = MANIFESTS.filter(m => m.resource !== undefined).map(m => [m.endpoint, m.resource])
-    expect(named).toEqual([['https://mcp.slack.com/mcp', 'https://mcp.slack.com'], ['https://mcp.airtable.com/mcp', 'https://mcp.airtable.com']])
+    expect(named).toEqual([['https://mcp.slack.com/mcp', 'https://mcp.slack.com']])
   })
 })

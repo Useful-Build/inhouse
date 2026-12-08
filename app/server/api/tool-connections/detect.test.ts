@@ -78,12 +78,15 @@ describe('route 160, detect', () => {
   it('a body that isn\'t an exact https address is 400, and the hub is never asked', async () => {
     const f = fakeHub()
     const bad: unknown[] = [
-      undefined, {}, { url: 7 }, { url: 'http://tool.example.com/mcp' }, { url: 'https://tool.example.com/mcp?x=1' }, { url: 'https://user:pw@tool.example.com/mcp' },
+      undefined, {}, { url: 7 }, { url: 'http://tool.example.com/mcp' }, { url: 'https://user:pw@tool.example.com/mcp' },
       { url: 'https://tool.example.com/mcp#f' }, { url: 'https://tool.example.com/mcp', extra: 1 }, { url: `https://tool.example.com/${'a'.repeat(3000)}` },
     ]
     for (const body of bad) expect((await detectConnection(call(f.hub, firstAdmin, body === undefined ? {} : { body }))).status, JSON.stringify(body)).toBe(400)
     expect((await detectConnection(call(f.hub, firstAdmin, { raw: '{not json' }))).status).toBe(400)
     expect(f.seen).toEqual([])
+    // A query is part of the exact address (restrictiveness audit row 2): asked as pasted.
+    expect((await detectConnection(call(f.hub, firstAdmin, { body: { url: 'https://tool.example.com/mcp?project_ref=abc' } }))).status).toBe(200)
+    expect(f.seen).toHaveLength(1)
   })
 
   it('an answer from the hub that fails the contract is never passed on, and never a 500: `metadata_unreadable` (failure 5)', async () => {

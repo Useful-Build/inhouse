@@ -64,7 +64,8 @@ import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifest
 import { sanitiseResponse, type SanitiseKind, type TokenErrorTracker } from './normalise'
 import { omitsResource, PROVIDER_PROFILES, templateIssuerFor, templateIssuerOf } from './providers'
 import { anonymousListing, listingOfSdk, runCheck, type Listing } from '../connections/check'
-import { destinationRefusal, hrefOf, type CredentialClass, type DestinationPurpose } from '../connections/destinations'
+import { destinationRefusal, hrefOf, resourceCovers, type CredentialClass, type DestinationPurpose } from '../connections/destinations'
+import { boundResourceMetadata } from '../connections/detect'
 import type { CredentialForContext, ObjectOpContext, RevokeContext } from '../connections/hooks'
 import { connectTimeOf, ENVELOPE_CT_MAX, type ConnectionRecord } from '../connections/record'
 import { refuse } from '../connections/refusal'
@@ -450,21 +451,26 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
       body: JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: SDK_CLIENT_INFO } }),
     })
     const challenge = probe.status === 401 ? extractWWWAuthenticateParams(probe) : {}
-    const resourceMetadata = challenge.resourceMetadataUrl?.href ?? d.metadata[0]!
-    if (!d.metadata.some(m => sameAddress(m, resourceMetadata))) return refuse('signin_changed')
+    // Null: a server with no resource metadata, whose login server detect found at its origin (the SDK's fallback).
+    const bound = boundResourceMetadata(d)
+    const resourceMetadata = challenge.resourceMetadataUrl?.href ?? bound
+    if (resourceMetadata !== null && (bound === null || !d.metadata.some(m => sameAddress(m, resourceMetadata)))) return refuse('signin_changed')
 
     // 2. The metadata, through the SDK, held to what was confirmed.
     const stops: StopTracker = { code: null }
     const metaTracker: TokenErrorTracker = { last: null }
     // The SDK's issuer echo check is skipped only on this one call, only under a matched E8 profile; the checks below
     // replace it (the generic one, or the profile's exact template).
-    const info = await discoverOAuthServerInfo(d.mcp, { resourceMetadataUrl: new URL(resourceMetadata), fetchFn: fetchOver(ctx.send, 'metadata', 'none', still, stops, metaTracker), ...(template !== null ? { skipIssuerMetadataValidation: true } : {}) })
+    // With no resource metadata bound, the SDK's own probes of the well-known addresses aren't the binding's (answered
+    // 404 here, never sent) and it falls back to the origin's login server, whose document is.
+    const info = await discoverOAuthServerInfo(d.mcp, { ...(resourceMetadata !== null ? { resourceMetadataUrl: new URL(resourceMetadata) } : {}), fetchFn: fetchOver(ctx.send, 'metadata', 'none', still, stops, metaTracker), ...(template !== null ? { skipIssuerMetadataValidation: true } : {}) })
     // The SDK swallows a stop in its resource-metadata step: the real one is answered, not "unreadable".
     if (stops.code) return stopAnswer(stops.code)
-    const prm = info.resourceMetadata
-    if (!prm) return refuse('metadata_unreadable')
-    // The endpoint itself, or exactly the resource a reviewed manifest names (Slack's has no path).
-    if (hrefOf(prm.resource) !== hrefOf(manifest?.resource ?? d.mcp)) return refuse('metadata_mismatch')
+    const prm = info.resourceMetadata ?? null
+    if (resourceMetadata !== null && prm === null) return refuse('metadata_unreadable')
+    if (resourceMetadata === null && prm !== null) return refuse('signin_changed')
+    // The endpoint or a same-origin path prefix of it, or exactly the resource a reviewed manifest names.
+    if (prm !== null && !resourceCovers(prm.resource, d.mcp) && hrefOf(prm.resource) !== hrefOf(manifest?.resource ?? d.mcp)) return refuse('metadata_mismatch')
     const md = info.authorizationServerMetadata
     if (!md) return refuse('metadata_unreadable')
     // The binding holds each address in its one spelling (record.ts `normalised`: a pathless issuer gains its `/`), so the
@@ -481,7 +487,8 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     const boundIssuer = generic ? md.issuer : template !== null ? templateIssuerOf(template, info.authorizationServerUrl, md.issuer) : null
     if (boundIssuer === null) return refuse('signin_changed')
     // E9: a named profile leaves `resource` out; the resource metadata above still had to name our endpoint.
-    const omitResource = omitsResource(boundIssuer, profiles)
+    // No resource metadata: no resource to name (the SDK sends none either).
+    const omitResource = prm === null || omitsResource(boundIssuer, profiles)
     if (!sameAddress(md.authorization_endpoint, authorize) || !sameAddress(md.token_endpoint, token) || !sameAddress(md.registration_endpoint, d.registration) || !sameAddress(revocationEndpoint, d.revoke)) {
       return refuse('signin_changed')
     }
@@ -489,7 +496,7 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     // PKCE S256 must be listed (MCP authorization: refuse when the server doesn't say it).
     if (!Array.isArray(md.code_challenge_methods_supported) || !md.code_challenge_methods_supported.includes('S256')) return refuse('metadata_unreadable')
     // A reviewed manifest's scopes are asked exactly (no `im:*` for Slack, whatever the server offers); else the server's.
-    const scopes = scopesOf(manifest, policies) ?? scopesFrom(challenge.scope, prm.scopes_supported)
+    const scopes = scopesOf(manifest, policies) ?? scopesFrom(challenge.scope, prm?.scopes_supported)
     // E8's template branch: the authorize and token addresses are shared by every tenant, so `iss` is the only tenant check
     // and is required whatever the shared document advertises (fail closed).
     const issSupported = !generic || (md as { authorization_response_iss_parameter_supported?: unknown }).authorization_response_iss_parameter_supported === true
@@ -510,7 +517,7 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
       redirectUrl: redirectUri,
       ...(scopes.length > 0 ? { scope: scopes.join(' ') } : {}),
       state,
-      ...(omitResource ? {} : { resource: prm.resource }),
+      ...(omitResource || prm === null ? {} : { resource: prm.resource }),
     })
     const authorizeUrl = started.authorizationUrl
     const at = new URL(authorizeUrl.href)
@@ -527,7 +534,7 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
       clientId: client.clientId,
       clientSource: client.source,
       authMethods: (md.token_endpoint_auth_methods_supported ?? []).filter((m): m is string => typeof m === 'string'),
-      resource: prm.resource,
+      resource: prm?.resource ?? d.mcp,
       ...(omitResource ? { omitResource: true as const } : {}),
       scopes,
       redirectUri,
