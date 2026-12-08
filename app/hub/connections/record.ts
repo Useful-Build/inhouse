@@ -69,6 +69,11 @@ export type ConnectionToolRecord = {
   hidden: ConnectionToolHidden | null
   /** Why it is `rejected`; absent for any other tool, and on a record stored before the reason was kept. */
   rejectedWhy?: ToolRefusal
+  /**
+   * The server added it after connect and a list set it to Needs approval (snapshot.ts `nextTools`): `ask`, at the hash
+   * and generation it arrived in, by no Admin's word. An Admin's confirm of it drops the mark.
+   */
+  added?: true
 }
 
 export type ConnectionRecord = {
@@ -180,7 +185,10 @@ const ToolSchema = z.strictObject({
   confirmedGen: gen.nullable(),
   hidden: ConnectionToolHiddenSchema.nullable(),
   rejectedWhy: ToolRefusalSchema.optional(),
+  added: z.literal(true).optional(),
 })
+  // The mark is only ever Needs approval at a confirmed hash: a list can't set a tool to Always allow or On.
+  .refine(t => t.added === undefined || (t.mode === 'ask' && t.confirmedHash !== null && t.confirmedGen !== null), 'an added tool asks')
 
 /** The stored record, strictly: every field, nothing more (a record is written whole). */
 /** A pinned workspace: a Slack team id. */
@@ -264,11 +272,16 @@ export function checkRecord(r: StoredConnection): RecordCheck {
   return { ok: true }
 }
 
-/** What a policy change compares: trust, pause, the settings, and every reviewed tool. */
+/**
+ * What a policy change compares: trust, pause, the settings, and every tool an Admin reviewed. A tool a list added as
+ * Needs approval (`added`) isn't an Admin's word yet, so its arrival is no policy change: no call or approved write that
+ * began before it is stopped by it (none can be for that tool), and its mark only ever means `ask` (ToolSchema). An
+ * Admin's confirm of it drops the mark and bumps `policyRev` like any confirm.
+ */
 const policyKey = (r: ConnectionRecord) =>
   JSON.stringify([
     r.trusted, r.paused, sortedEntries(r.binding.settings),
-    r.tools.filter(t => t.mode !== 'new' || t.confirmedHash !== null).map(t => [t.name, t.mode, t.confirmedHash, t.confirmedGen]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+    r.tools.filter(t => (t.mode !== 'new' || t.confirmedHash !== null) && t.added !== true).map(t => [t.name, t.mode, t.confirmedHash, t.confirmedGen]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
   ])
 
 const holdsCredential = (r: ConnectionRecord) => r.key !== null || r.client !== null || r.token !== null || r.refresh !== null
@@ -487,5 +500,5 @@ export function hiddenNow(r: Pick<ConnectionRecord, 'generation'>, t: Pick<Conne
 
 /** The sync's read: the view, and each tool by name and hash only. */
 export function summaryOf(r: ConnectionRecord): ConnectionSummary {
-  return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, mode: t.mode, hidden: hiddenNow(r, t) })) }
+  return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, mode: t.mode, hidden: hiddenNow(r, t), ...(t.added ? { added: true as const } : {}) })) }
 }
