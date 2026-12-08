@@ -1,8 +1,11 @@
 // The brand's Slack connection: the connection by address bound to Slack's hosted MCP server (manifests/slack.ts), which
 // since open-tools T3b also carries the built-in Slack (the notices, Settings > Slack channels and `slack.channel.post`,
 // through `conversations.info`, `conversations.list` and `chat.postMessage` in web.ts). There is no other Slack account.
-// - Which connection: every listed one bound to Slack's endpoint is a Slack connection; the brand's is the one connected
-//   first (the oldest `preparedAtMs`, then the account id), so connecting a second never moves the posts.
+// - Which connection: every listed one bound to Slack's endpoint is a Slack connection; the brand's is the signed-in one
+//   (AccountStatus `active`, paused or not) whose login is oldest (`connectedAt`, record.ts `signedInAtMs`, then the
+//   account id), else, with none signed in, the oldest of the rest (so its refusal is the one answered). Connecting a
+//   second never moves the posts, a paused one keeps them (a pause stops the posts, never hands them on), and an
+//   abandoned one (waiting for a sign-in, or asked to sign in again) never shadows one that works.
 // - When it posts: listed, not paused, and signed in (needs_review, live or unavailable: a sign-in that is waiting
 //   for a tool review, or whose tool list can't be read now, still holds the brand's own token). A tool review gates
 //   the MCP tools, not the built-in post.
@@ -27,12 +30,13 @@ export function slackRefusal(r: ConnectionRecord): HubErrorCode | null {
 /** The brand's Slack connection among the Slack ones (each with its status): the one connected first, or null. */
 export function brandSlack<T extends { accountId: string; status: AccountStatus }>(found: readonly T[]): T | null {
   const at = (x: T) => x.status.connectedAt?.ms ?? Number.MAX_SAFE_INTEGER
-  return [...found].sort((a, b) => at(a) - at(b) || (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0))[0] ?? null
+  const signedIn = (x: T) => (x.status.state === 'active' ? 0 : 1)
+  return [...found].sort((a, b) => signedIn(a) - signedIn(b) || at(a) - at(b) || (a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0))[0] ?? null
 }
 
 /**
- * The brand's Slack connection, read now: each listed connection's Slack status (null for another server's), then the
- * one connected first. Any listed connection that can't be read answers its error: a Slack connection that is down for
+ * The brand's Slack connection, read now: each listed connection's Slack status (null for another server's), then
+ * `brandSlack`'s pick. Any listed connection that can't be read answers its error: a Slack connection that is down for
  * a moment never hands the posts to another one.
  */
 export async function findBrandSlack(

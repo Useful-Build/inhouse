@@ -225,7 +225,7 @@ describe('alarm (failure 6)', () => {
     await connectSlackByAddress(gw.ConnectGateway, server)
     expect(await value({ op: 'alarm', accountId: SLACK_CONNECTION })).toEqual({ fired: true })
     // The control: the connection is as it was (an alarm changes no record).
-    expect(await env.SIGNIN.get(env.SIGNIN.idFromName(SLACK_CONNECTION)).slackStatus(SLACK_CONNECTION)).toMatchObject({ ok: true, value: { connected: true } })
+    expect(await env.SIGNIN.get(env.SIGNIN.idFromName(SLACK_CONNECTION)).slackStatus(SLACK_CONNECTION)).toMatchObject({ ok: true, value: { accountId: SLACK_CONNECTION, state: 'active', paused: false, needsReconnect: false } })
   })
 })
 

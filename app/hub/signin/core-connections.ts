@@ -12,7 +12,7 @@ import { endpointWithSettings } from '../connections/settings'
 import { guardedSender } from '../connections/send'
 import { completeSignIn, failSignIn, signInItemOf } from '../oauth/flow'
 import { ConnectReturnSchema } from '../index/schemas'
-import { bindingOf, checkRecord, checkTransition, isStoredConnection, upgraded, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
+import { bindingOf, checkRecord, connectTimeOf, checkTransition, isStoredConnection, upgraded, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
 import type { ConnectionBindingInput, ConnectionDestinations, ConnectionState, ConnectionSummary, ConnectionView } from '../index/contract'
 import { isConnectionAccount, RECORD, instant } from './core-shared'
 import { isSlackConnection } from '../connectors/slack/connection'
@@ -324,7 +324,8 @@ export class SignInCoreConnections extends SignInCoreRecord {
       lastError: s.lastError ? { code: s.lastError.code, at: instant(s.lastError.atMs) } : null,
       paused: s.paused,
       connectedBy: s.preparedBy,
-      connectedAt: instant(s.preparedAtMs),
+      // The current login's start (record.ts `signedInAtMs`): a disconnect then a sign-in moves it; before any, the prepare.
+      connectedAt: instant(connectTimeOf(s)),
       needsReconnect: s.state === 'sign_in_again' || s.state === 'needs_key',
     })
   }

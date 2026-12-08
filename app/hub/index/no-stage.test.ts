@@ -56,6 +56,8 @@ const SLACK_WRITES = [
 ]
 
 describe('ReadGateway refuses writes with no stage anywhere (M2-F)', () => {
+  // One world for every run (the default run count): a refused call changes nothing, and each run counts its own requests.
+  let allOn: Promise<SlackWorld> | undefined
   it('no hub source file reads a stage', () => {
     const root = fileURLToPath(new URL('..', import.meta.url).href)
     const files = globSync('**/*.ts', { cwd: root, exclude: f => f === 'node_modules' || f.endsWith('.test.ts') || f === 'worker-configuration.d.ts' })
@@ -65,10 +67,10 @@ describe('ReadGateway refuses writes with no stage anywhere (M2-F)', () => {
     expect(hits).toEqual([])
   })
 
-  test.prop([fc.constantFrom(...SLACK_WRITES), fc.boolean(), fc.constantFrom(RUN, SERVER), fc.dictionary(fc.string(), fc.jsonValue())], { numRuns: 40 })(
+  test.prop([fc.constantFrom(...SLACK_WRITES), fc.boolean(), fc.constantFrom(RUN, SERVER), fc.dictionary(fc.string(), fc.jsonValue())])(
     'a known Slack write is refused through ReadGateway for a run and for the server, with no upstream request',
     async (tool, prefixed, scope, args) => {
-      const s = await slackAllOn()
+      const s = await (allOn ??= slackAllOn())
       const before = [s.mcp.requests.length, s.web.requests.length]
       const name = prefixed ? `${SLACK_SLUG}_${tool}` : tool
       expect(['write_refused', 'unknown_tool']).toContain(codeOf(await callReadyTool(readyDeps(s), scope, name, args)))

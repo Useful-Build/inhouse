@@ -3,8 +3,9 @@
 //  1. two modules on one account give two rows, or the brand's Slack connection is missing or under another connector;
 //  2. a row other than Shopify's carries the write store's handle or currency, or a currency is read for a row with no store;
 //  3. a currency that can't be read fails the list, or a malformed one is passed on;
-//  4. a run scope reaches any ConnectGateway method, or an unreadable state reaches an object.
-import { describe, expect, it } from 'vitest'
+//  4. a run scope reaches any ConnectGateway method, or an unreadable state reaches an object;
+//  5. a Slack connection that can't be read fails the whole list (Shopify's writes and the Tools page with it).
+import { describe, expect, it, vi } from 'vitest'
 import type { CallerScope } from '../index/contract'
 import * as G from './gateway'
 import { connectors } from '../connectors/index'
@@ -61,6 +62,27 @@ describe('listAccounts and the gateway rules', () => {
   it('no Slack connection: no Slack row', async () => {
     const rows = must(await G.listAccounts(connectDeps(slackWorld()), SERVER))
     expect(rows.some(r => r.connector === 'slack')).toBe(false)
+  })
+
+  it('a Slack connection that can\'t be read drops only the Slack row, logged: Shopify\'s row still answers', async () => {
+    const s = await connected()
+    const base = connectDeps(s)
+    const lines: string[] = []
+    const spy = vi.spyOn(console, 'log').mockImplementation((l: unknown) => void lines.push(String(l)))
+    try {
+      const deps: G.ConnectDeps = {
+        ...base,
+        signIn: id => ({ ...base.signIn(id), slackStatus: async () => ({ ok: false, error: { code: 'internal', message: 'down' } }) }),
+      }
+      const rows = must(await G.listAccounts(deps, SERVER))
+      expect(rows.some(r => r.connector === 'slack')).toBe(false)
+      expect(rows.filter(r => r.accountId === SHOP).map(r => r.connector)).toEqual(['shopify'])
+      expect(lines.map(l => JSON.parse(l))).toContainEqual({ event: 'hub_internal', code: 'slack_status_unread', outcome: 'internal' })
+    } finally {
+      spy.mockRestore()
+    }
+    // The control: read again, the Slack row is back.
+    expect(must(await G.listAccounts(base, SERVER)).filter(r => r.connector === 'slack').map(r => r.accountId)).toEqual([SLACK])
   })
 
   it('the Shopify row carries the write store\'s handle when shopOf names one; no other row does', async () => {

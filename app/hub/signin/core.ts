@@ -40,7 +40,7 @@ import { slackRefusal } from '../connectors/slack/connection'
 import type { SlackChannel, SlackPostExpect, SlackPostRequest } from '../connectors/slack/contract'
 import { boundNotice, composeSlack, isAppOrigin } from '../../shared/notify/bound'
 import { linkPath } from '../../shared/notify/links'
-import { isStoredConnection, type ConnectionRecord } from '../connections/record'
+import { connectTimeOf, isStoredConnection, type ConnectionRecord } from '../connections/record'
 import { stateAccount } from '../oauth/protocol'
 import { normalize, isConnectionAccount, RECORD, instant, usable, refreshDueAt, sha256Hex, type SignInRecord, type CoreStatus, type QueryRequest } from './core-shared'
 export { normalize, isConnectionAccount, EXPIRY_MARGIN_MS, BACKOFF_MS, MAX_PENDING_TTL_MS, MAX_COUNTER_TTL_MS, REJECTED_COOLDOWN_MS, usable, refreshDueAt, backoffFor } from './core-shared'
@@ -357,15 +357,16 @@ export class SignInCore extends SignInCoreConnections {
   }
 
   /**
-   * Synchronous: the stored record against the outbox's expectation (the connection the post was approved on, by when it
-   * was connected: a removed and re-added connection is another). Null when the post may go.
+   * Synchronous: the stored record against the outbox's expectation (the connection the post was approved on, by its
+   * connect time, record.ts `connectTimeOf`: a removed and re-added connection, or one disconnected and signed in again, is
+   * another). Null when the post may go.
    */
   #postExpectRefusal(accountId: string, expect: SlackPostExpect): HubResult<never> | null {
     const r = this.slackRecord(accountId)
     if (!r) return err('not_configured')
     const refused = slackRefusal(r)
     if (refused) return err(refused)
-    if (r.preparedAtMs !== expect.connectedAtMs) return err('connect_stale', 'connectedAtMs')
+    if (connectTimeOf(r) !== expect.connectedAtMs) return err('connect_stale', 'connectedAtMs')
     return null
   }
 

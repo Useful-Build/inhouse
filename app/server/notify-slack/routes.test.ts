@@ -317,6 +317,28 @@ describe('routes F, G and H', () => {
       // Without the hub (unbound) nothing names the brand's Slack, so the mark makes no grant at all.
       await markAlertsWithout(p, hub)
     })
+    // Round 1 review (T3b, Medium 2): an Admin disconnects Slack and the row write after the hub's disconnect fails, so
+    // route E never revokes the grant. The hub moves the connect time on the next sign-in (record.ts `signedInAtMs`), so
+    // the first sync after it revokes every grant dated to the old login, with no retry of the lost write needed.
+    it('a disconnect whose row write was lost: the next sign-in\'s new connect time revokes the grant on the first sync', async () => {
+      await brand()
+      const { hub } = fakeHub()
+      const HUB_GEN = 9_000
+      const connect = {
+        async listAccounts() {
+          return { ok: true, value: [{ accountId: 'mcp:teamslack', connector: 'slack', status: { state: 'active', paused: false, connectedAt: { ms: HUB_GEN } } }] }
+        },
+      }
+      const p = await admin()
+      await db.prepare('DELETE FROM notify_channels').run()
+      const r = await putNotifyChannels({ ...routeCtx(p, hub, { method: 'PUT', path: '/api/notify/channels', body: { channelIds: ['C0TEST0001'], alertsChannelId: 'C0TEST0001', ifRev: await rev() } }), env: { HUB_DELIVERY: hub as unknown as Service, HUB_CONNECT: connect as unknown as Service } } as NotifyRouteCtx)
+      expect(r.status).toBe(200)
+      expect(await grants()).toMatchObject([{ account_gen: HUB_GEN, revoked_at_ms: null }])
+      // No recordDisconnect ran (the lost write); the hub's next sign-in answers a later connect time.
+      expect(await stores.connectors.syncFromHub('mcp:teamslack', 'slack', { connectedAtMs: HUB_GEN + 60_000, shop: null, currency: null }, { actorId: 'm_system', requestId: reqId(), nowMs: 70_000 })).toBe(true)
+      expect((await grants()).map(x => [x.revoke_reason, x.revoked_at_ms === null])).toEqual([['account_reconnected', false]])
+    })
+
     /**
      * Unmark, then mark with no HUB_CONNECT: the hub alone names the brand's Slack (a connection, open-tools T3b), so
      * with no hub to ask the mark is saved and gives no grant (fail closed).

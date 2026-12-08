@@ -157,8 +157,10 @@ export async function listAccounts(deps: ConnectDeps, scope: CallerScope): Promi
   // The brand's Slack connection (open-tools T3b): the built-in Slack's account, connector `slack`.
   if (deps.listedConnections) {
     const slack = await findBrandSlack(deps.listedConnections, accountId => settledAnswer(deps.signIn(accountId).slackStatus(accountId)))
-    if (!slack.ok) return slack
-    if (slack.value !== null) rows.push({ accountId: slack.value.accountId, connector: 'slack', configured: true, status: slack.value.status })
+    // A Slack connection that can't be read now drops only the Slack row (the built-in Slack then refuses, fail closed:
+    // the product's `account_unavailable`), logged; Shopify's row and the Tools page never fail with it.
+    if (!slack.ok) log('hub_internal', { code: 'slack_status_unread', outcome: slack.error.code })
+    else if (slack.value !== null) rows.push({ accountId: slack.value.accountId, connector: 'slack', configured: true, status: slack.value.status })
   }
   return ok(rows)
 }

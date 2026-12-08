@@ -70,8 +70,10 @@ describe('a record is written whole', () => {
       expect(isStoredConnection(put)).toBe(true)
       const removed = (put as { removed: boolean }).removed
       const shape = removed ? ConnectionTombstoneSchema.shape : ConnectionRecordSchema.shape
-      // Every field but a record's `workspace`, which only a pinned server's sign-in sets.
-      expect(Object.keys(put as object).sort()).toEqual(Object.keys(shape).filter(k => k !== 'workspace').sort())
+      // Every field, the two a sign-in sets (`workspace` for a pinned server, `signedInAtMs`) only when it has.
+      const setBySignIn = (k: string) => k === 'workspace' || k === 'signedInAtMs'
+      expect(Object.keys(put as object).filter(k => !setBySignIn(k)).sort()).toEqual(Object.keys(shape).filter(k => !setBySignIn(k)).sort())
+      expect(Object.keys(put as object).filter(k => !(k in shape))).toEqual([])
       expect(checkRecord(put as ConnectionRecord)).toEqual({ ok: true })
     }
     // Generations and policy revisions never go back across the puts.

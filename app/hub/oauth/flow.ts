@@ -62,7 +62,7 @@ import { omitsResource, PROVIDER_PROFILES, templateIssuerFor, templateIssuerOf }
 import { anonymousListing, listingOfSdk, runCheck, type Listing } from '../connections/check'
 import { destinationRefusal, hrefOf, type CredentialClass, type DestinationPurpose } from '../connections/destinations'
 import type { CredentialForContext, ObjectOpContext, RevokeContext } from '../connections/hooks'
-import { ENVELOPE_CT_MAX, type ConnectionRecord } from '../connections/record'
+import { connectTimeOf, ENVELOPE_CT_MAX, type ConnectionRecord } from '../connections/record'
 import { refuse } from '../connections/refusal'
 import type { GuardedSend } from '../connections/send'
 import { endpointWithSettings } from '../connections/settings'
@@ -621,9 +621,13 @@ export type ReturnHost = {
 const stillPending = (r: ConnectionRecord | null, item: ConnectionSignInItem): r is ConnectionRecord =>
   r !== null && r.generation === item.generation && r.binding.path === 'signin' && r.binding.destinations !== null && sameAddress(r.binding.destinations.token, item.token)
 
-/** A sign-in saved: a new generation (a new login; the tools are confirmed again), `needs_review`, no inherited error. */
-export function signedIn(r: ConnectionRecord, token: Envelope, refresh: Envelope | null): ConnectionRecord {
-  return { ...r, token, refresh, generation: r.generation + 1, list: null, state: 'needs_review', lastError: null }
+/**
+ * A sign-in saved: a new generation (a new login; the tools are confirmed again), `needs_review`, no inherited error.
+ * On a record holding no login, a new connect time (`signedInAtMs`), later than the last; over a live login, the same.
+ */
+export function signedIn(r: ConnectionRecord, token: Envelope, refresh: Envelope | null, nowMs: number): ConnectionRecord {
+  const signedInAtMs = r.token === null ? Math.max(nowMs, connectTimeOf(r) + 1) : connectTimeOf(r)
+  return { ...r, token, refresh, generation: r.generation + 1, list: null, state: 'needs_review', lastError: null, signedInAtMs }
 }
 
 /**
@@ -742,9 +746,9 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   // Saved in one synchronous step, only while nothing moved.
   const saved = host.update(r => {
     if (!stillPending(r, item)) return null
-    if (workspace === null) return signedIn(r, sealedToken, sealedRefresh)
+    if (workspace === null) return signedIn(r, sealedToken, sealedRefresh, host.now())
     // Read again at the save: a pin another sign-in set meanwhile holds this one too.
-    return r.workspace === undefined || r.workspace === workspace ? { ...signedIn(r, sealedToken, sealedRefresh), workspace } : null
+    return r.workspace === undefined || r.workspace === workspace ? { ...signedIn(r, sealedToken, sealedRefresh, host.now()), workspace } : null
   })
   if (!saved) return drop(err('connect_stale'))
   log('signin_grant', { accountId: item.accountId, code: 'ok', generation: saved.generation, kid: sealedToken.kid, state: saved.state })

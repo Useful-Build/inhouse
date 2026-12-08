@@ -133,11 +133,12 @@ describe('ConnectGateway answers plain data and releases every SignIn answer', (
     expect(r).toEqual(down)
     expectPlain(r, failing)
 
-    // The Slack row's own read failing fails the list too: posts never move to another connection by a gap.
+    // The Slack row's own read failing drops only that row (oauth/list-accounts.test.ts): the rest is still plain, and
+    // every SignIn answer read, the failed one included, released.
     const slackDown: Ledger = { handed: 0, released: 0 }
     const brokenSlack: G.ConnectDeps = { ...d, signIn: id => overRpc({ ...d.signIn(id), slackStatus: async () => down }, slackDown) }
     const r2 = await G.listAccounts(brokenSlack, SERVER)
-    expect(r2).toEqual(down)
+    expect(r2.ok && r2.value.map(r => [r.accountId, r.connector])).toEqual([['shopify:store', 'shopify']])
     expectPlain(r2, slackDown)
   })
 })

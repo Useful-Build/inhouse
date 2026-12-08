@@ -362,9 +362,11 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
     if (was.view.state === 'waiting_signin' || was.view.state === 'waiting_key') return apiError('conflict', { reason: 'not_connected' })
     const r = await deps.gateway.disconnect(scopeOf(c, 'tools.disconnect'), accountId)
     if (!r.ok) return r.error.code === 'unknown_tool' ? apiError('not_found') : hubFailure(r.error)
-    // KNOWN GAP: if this row write fails (5xx), the hub has already dropped the credential (the connection is waiting
-    // again), so a retry answers 409 `not_connected` and this row and line are never written. Unlike a catalog tool's,
-    // nothing here reads the row; the hub's record stays the truth.
+    // If this row write fails (5xx), the hub has already dropped the credential (the connection is waiting again), so a
+    // retry answers 409 `not_connected` and this row and line are never written. The grants it would revoke can't
+    // outlive that: while signed out the hub's row isn't active, so a write is refused (`account_unavailable`), and the
+    // next sign-in moves the connect time (hub record.ts `signedInAtMs`), so the first sync revokes every grant and
+    // stops every card dated to the old login (notify-slack/routes.test.ts "a disconnect whose row write was lost").
     await deps.accounts.recordDisconnect(writer(c), accountId, CONNECTION_CONNECTOR, { action: 'tools.disconnect', accountId, revoked: r.value.revoked })
     return apiJson({ revoked: r.value.revoked })
   }

@@ -328,6 +328,45 @@ describe('the brand\'s Slack connection (connection.ts)', () => {
     expect(code(await postToSlack(w.stub, SLACK, { channelId: 'C0TEST0001', title: 'T', text: 'x' }, { connectedAtMs: at }))).toBe('ok')
     expect(w.web.posts).toHaveLength(2)
   })
+
+  it('a disconnect then a sign-in moves the connect time, always later: a post held to the old login answers connect_stale, nothing posted', async () => {
+    const w = await connected()
+    const at = must(await w.stub.slackStatus(SLACK))!.connectedAt!.ms
+    // The clock stands still: the new time is still later than the old one.
+    expect(code(await core(w).disconnect(SLACK))).toBe('ok')
+    must((await signInSlack(w)).done)
+    const again = must(await w.stub.slackStatus(SLACK))!.connectedAt!.ms
+    expect(again).toBeGreaterThan(at)
+    expect(code(await postToSlack(w.stub, SLACK, { channelId: 'C0TEST0001', title: 'T', text: 'x' }, { connectedAtMs: at }))).toBe('connect_stale')
+    expect(w.web.posts).toEqual([])
+    // The control: a post held to the new login goes, and a later disconnect and sign-in moves it once more.
+    expect(code(await postToSlack(w.stub, SLACK, { channelId: 'C0TEST0001', title: 'T', text: 'x' }, { connectedAtMs: again }))).toBe('ok')
+    w.w.clock.ms += 60_000
+    expect(code(await core(w).disconnect(SLACK))).toBe('ok')
+    must((await signInSlack(w)).done)
+    expect(must(await w.stub.slackStatus(SLACK))!.connectedAt!.ms).toBe(w.w.clock.ms)
+  })
+
+  it('an older Slack connection left signed out never shadows a newer one that is signed in; with none signed in, the oldest answers', async () => {
+    const w = await connected()
+    w.w.clock.ms += 60_000
+    await connectSlack(w, 'laterslack')
+    const first = vi.spyOn(core(w), 'slackPost')
+    const second = vi.spyOn(core(w, 'mcp:laterslack'), 'slackPost')
+    expect(code(await core(w).disconnect(SLACK))).toBe('ok')
+    expect(code(await postNotice(w.deps, SERVER, { channelId: 'C0TEST0001', title: 'T', text: 'x', noticeId: NOTICE }))).toBe('ok')
+    expect([first.mock.calls.length, second.mock.calls.length]).toEqual([0, 1])
+    // The older one signs in again later: its login is now the newer, so the posts stay where they went.
+    w.w.clock.ms += 60_000
+    must((await signInSlack(w)).done)
+    expect(code(await postNotice(w.deps, SERVER, { channelId: 'C0TEST0001', title: 'T', text: 'x', noticeId: NOTICE }))).toBe('ok')
+    expect([first.mock.calls.length, second.mock.calls.length]).toEqual([0, 2])
+    // Neither signed in: the oldest answers its refusal, and nothing reaches Slack.
+    expect(code(await core(w).disconnect(SLACK))).toBe('ok')
+    expect(code(await core(w, 'mcp:laterslack').disconnect('mcp:laterslack'))).toBe('ok')
+    expect(code(await postNotice(w.deps, SERVER, { channelId: 'C0TEST0001', title: 'T', text: 'x', noticeId: NOTICE }))).toBe('not_configured')
+    expect(w.web.posts).toHaveLength(2)
+  })
 })
 
 describe('listChannels and checkChannel', () => {
