@@ -13,9 +13,9 @@
 //  - an open socket is asked every 25 s whether it is still there (`SOCKET_PING`, answered by the server's runtime). No
 //    message of any kind within 10 s means it died without a close (a laptop's sleep, a network change): it is dropped
 //    and opened again, which is a reopen, so what was missed is read again. A server from before the heartbeat (a
-//    rollback) never answers, and a new socket every 35 s would read every list again each time: so while no ping has
-//    been answered since the page loaded, silence drops one socket only (it may have died before its first answer),
-//    and a second silent socket stays.
+//    rollback) never answers, and a new socket every 35 s would read every list again each time: so silence drops a socket only
+//    when the page's first socket never answered (it may have died before its first answer) or when a ping was
+//    answered since the last such drop; the next socket that stays silent from its first ping is left alone.
 import { SOCKET_PING, SOCKET_PONG } from '../../../../shared/contract/keys'
 import type { AgentErrorCode, LinkState, RunFrame } from '../../types'
 import { closeOutcome } from './close'
@@ -97,7 +97,7 @@ export class ChatSocket {
   /** The heartbeat's pending timer, and whether anything arrived since the last ping. */
   private beatTimer: unknown = null
   private heard = false
-  /** The server has answered a ping since this page loaded: only then does silence mean a dead socket. */
+  /** The server has answered a ping since the last socket dropped for its silence: only then does silence mean a dead socket. */
   private answers = false
   /** A socket was dropped for a ping no server on this page has ever answered: the next such silence is an older server's. */
   private probed = false
@@ -171,6 +171,9 @@ export class ChatSocket {
         // server: it stays and isn't asked again, and each later one asks once more.
         if (!this.answers && this.probed) { this.beatTimer = null; return }
         this.probed = true
+        // An answer heard so far says nothing about the next socket's server (one rolled back under an open tab never
+        // answers again): the next socket earns its own, or stays.
+        this.answers = false
         // Dead without a close: dropped here, then handled as any other drop (reconnect, reopen, catch up).
         ws.onopen = ws.onmessage = ws.onclose = null
         try { ws.close() } catch { /* already closed */ }

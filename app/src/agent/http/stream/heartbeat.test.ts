@@ -6,6 +6,8 @@
 //  - a heartbeat outlives its socket (a close, a sign out) and pings or drops the next one;
 //  - a server that doesn't answer pings at all (one from before the heartbeat, after a rollback) has every tab's socket
 //    dropped every 35 seconds, each time reading every list again;
+//  - a server rolled back while a tab is open (it answered once, then never again) has that tab's sockets dropped
+//    every 35 seconds for as long as the tab stays open;
 //  - a socket that dies before its first ping is answered (a lid closed soon after the page loaded) is taken for that
 //    old server, and stays "open" with no notices.
 import { describe, expect, test } from 'vitest'
@@ -157,6 +159,29 @@ describe('the heartbeat', () => {
     t.beat(BEAT_EVERY_MS)
     t.beat(BEAT_WAIT_MS)
     expect(t.sockets[3].closed).toBe(true)
+  })
+
+  test('a server rolled back under an open tab (it answered, then never again) costs one drop: the next silent socket stays', async () => {
+    const t = rig()
+    t.socket.keep(true)
+    await t.settle()
+    t.sockets[0].onopen?.()
+    t.beat(BEAT_EVERY_MS)
+    t.sockets[0].onmessage?.({ data: SOCKET_PONG })
+    t.beat(BEAT_WAIT_MS)
+    // The server is replaced by one from before the heartbeat: silence from here on.
+    t.beat(BEAT_EVERY_MS)
+    t.beat(BEAT_WAIT_MS)
+    expect(t.sockets[0].closed).toBe(true)
+    t.reconnects[0]()
+    t.sockets[1].onopen?.()
+    t.beat(BEAT_EVERY_MS)
+    t.beat(BEAT_WAIT_MS)
+    // An answer heard on an earlier socket says nothing about this one's server: it stays, with its notices.
+    expect(t.sockets[1].closed).toBe(false)
+    expect(t.reconnects).toHaveLength(1)
+    expect(t.beats.size).toBe(0)
+    expect(t.reopens()).toBe(1)
   })
 
   test('a socket that closed, or that nothing keeps any more, has no heartbeat left', async () => {
