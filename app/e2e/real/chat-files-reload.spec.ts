@@ -9,6 +9,7 @@ import { expect, test } from '../support/test-build/index.js'
 import { open, signInAs } from '../support/clients/real.js'
 import { createChat } from '../api/chat-kit.ts'
 import { actor } from '../api/kit.ts'
+import { HTML_FILE_CSP } from '../../shared/files/safe-markup.ts'
 
 const RUN = 'r_Reloadfilesaaaaaaaaaaa'
 const TURN = 't_Reloadfilesaaaaaaaaaaa'
@@ -43,7 +44,11 @@ test('a reload keeps the files an answer saved: their chips, the picture, and th
       runs: [],
     } })
   })
-  await page.route(`**/api/library/${FILES[0]!.fileId}/preview`, route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!DOCTYPE html><h1>Weekly numbers</h1>' }))
+  // With the preview's own CSP, as route 172 sends it (server/http.ts HTML_PREVIEW_HEADERS): the guard checks the frame too.
+  await page.route(`**/api/library/${FILES[0]!.fileId}/preview`, route => route.fulfill({
+    status: 200, contentType: 'text/html', body: '<!DOCTYPE html><h1>Weekly numbers</h1>',
+    headers: { 'Content-Security-Policy': `${HTML_FILE_CSP}; frame-ancestors 'self'; sandbox allow-scripts` },
+  }))
   await page.route(`**/api/files/${FILES[1]!.fileId}`, route => route.fulfill({ status: 200, contentType: 'text/csv', body: 'Day,Orders\nMon,12\nTue,9\n' }))
   await page.route(`**/api/library/${FILES[2]!.fileId}/download`, route => route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1PX }))
   let socket: WebSocketRoute | null = null

@@ -27,9 +27,10 @@ afterEach(() => vi.restoreAllMocks())
 const snapshot: ConnectionTools = {
   generation: 2, policyRev: 5, list: { fetchedAtMs: T - 1000, ttlMs: 60_000, complete: true }, manifest: false,
   tools: [
-    { name: 'notes_read', hubName: 'helpdesk_notes_read', title: null, description: 'Read one note by id.', inputSchema: { type: 'object', properties: { id: { type: 'string' } } }, defHash: H1, mode: 'read', confirmedHash: H1, hidden: null, readOnlyHint: true, class: 'read', start: 'read' },
-    { name: 'notes_write', hubName: 'helpdesk_notes_write', title: 'Write', description: 'Add a note.', inputSchema: { type: 'object' }, defHash: H2, mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null, class: 'write', start: 'off' },
+    { name: 'notes_read', hubName: 'helpdesk_notes_read', title: null, description: 'Read one note by id.', inputSchema: { type: 'object', properties: { id: { type: 'string' } } }, defHash: H1, mode: 'read', confirmedHash: H1, hidden: null, readOnlyHint: true, class: 'read', start: 'read', rejectedWhy: null, added: false },
+    { name: 'notes_write', hubName: 'helpdesk_notes_write', title: 'Write', description: 'Add a note.', inputSchema: { type: 'object' }, defHash: H2, mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null, class: 'write', start: 'off', rejectedWhy: null, added: false },
   ],
+  notStored: 0,
 }
 
 function fakeHub(init: { tools?: HubResult<ConnectionTools>; confirm?: HubResult<{ policyRev: number }> } = {}) {
@@ -115,8 +116,22 @@ describe('route 168 answers the hub\'s stored snapshot (failure 2)', () => {
     expect(ConnectionToolsAnswerSchema.strict().safeParse(got).success).toBe(true)
     expect(got).toEqual({
       generation: 2, rev: 5, list: { fetchedAt: { iso: new Date(T - 1000).toISOString(), ms: T - 1000 }, ttlMs: 60_000, complete: true },
-      manifest: false, tools: snapshot.tools,
+      manifest: false, tools: snapshot.tools, notStored: 0,
     })
+  })
+
+  it('a tool the hub left out carries why, and the tools past what a connection holds are counted', async () => {
+    const out = { ...snapshot.tools[1]!, name: 'notes_bulk', hubName: 'helpdesk_notes_bulk', title: null, description: '', inputSchema: {}, hidden: 'rejected' as const, start: null, rejectedWhy: 'schema_too_wide' as const }
+    const tools: ConnectionTools = { ...snapshot, tools: [...snapshot.tools, out], notStored: 47 }
+    const got = await json(await listConnectionTools(call(fakeHub({ tools: { ok: true, value: tools } }).hub, firstAdmin, { method: 'GET' })))
+    expect(got.tools.map((t: { name: string; rejectedWhy: string | null }) => [t.name, t.rejectedWhy])).toEqual([['notes_read', null], ['notes_write', null], ['notes_bulk', 'schema_too_wide']])
+    expect(got.notStored).toBe(47)
+  })
+
+  it('a tool the hub added after connect says so: Needs approval by no admin\'s word yet', async () => {
+    const later = { ...snapshot.tools[1]!, name: 'notes_later', hubName: 'helpdesk_notes_later', mode: 'ask' as const, confirmedHash: H2, start: 'ask' as const, added: true }
+    const got = await json(await listConnectionTools(call(fakeHub({ tools: { ok: true, value: { ...snapshot, tools: [...snapshot.tools, later] } } }).hub, firstAdmin, { method: 'GET' })))
+    expect(got.tools.map((t: { name: string; mode: string; added: boolean }) => [t.name, t.mode, t.added])).toEqual([['notes_read', 'read', false], ['notes_write', 'new', false], ['notes_later', 'ask', true]])
   })
 })
 

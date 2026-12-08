@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { LIST_TTL_MS, MODERN_KEY } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
+import { CONNECTION_CAPS } from '../index/contract'
 import type { Upstream } from '../oauth/http'
 import type { ConnectionCallRequest } from './call'
 import * as G from './gateway'
@@ -419,11 +420,13 @@ describe('a failed refresh marks nothing gone, and past its 10-minute grace bloc
     expect(count(url, 'tools/call')).toBe(calls + 2)
   })
 
-  it('a list read whole and refused (a changed tool and a duplicate name) gets no grace: the next call is refused, and a later unreachable server doesn\'t bring it back', async () => {
+  it('a list read whole and refused (its confirmed tools outgrew the snapshot) gets no grace: the next call is refused, and a later unreachable server doesn\'t bring it back', async () => {
     const url = `${MODERN}/open/mcp`
     await prepare(url)
-    await tools()
-    await confirm({ notes_read: 'read' })
+    // A duplicate name or a list past the caps is stored now (the first kept, the rest counted), so the one list still
+    // refused whole is one whose confirmed tools no longer fit: enough of them to pass the byte cap once each grows.
+    const pads = Array.from({ length: Math.ceil(CONNECTION_CAPS.snapshotBytes / 60_000) + 1 }, (_, i) => `pad_${String(i).padStart(3, '0')}`)
+    let grown = false
     let down = false
     through = async (req, next) => {
       const body = (await req.clone().json().catch(() => ({}))) as { method?: string }
@@ -431,13 +434,18 @@ describe('a failed refresh marks nothing gone, and past its 10-minute grace bloc
       const res = await next(req)
       if (body.method !== 'tools/list' || !res.ok) return res
       const page = (await res.json()) as { result: { tools: Tool[] } }
-      const changed = page.result.tools.map(t => (t.name === 'notes_read' ? { ...t, description: 'Now it does something else.' } : t))
-      return Response.json({ ...page, result: { ...page.result, tools: [...changed, changed[0]!] } })
+      const padded = pads.map((name): Tool => ({ name, description: 'A pad.', inputSchema: { type: 'object', ...(grown ? { $comment: 'x'.repeat(60_000) } : {}) } }))
+      return Response.json({ ...page, result: { ...page.result, tools: [...page.result.tools, ...padded] } })
     }
+    await tools()
+    await confirm({ notes_read: 'read', ...Object.fromEntries(pads.map(name => [name, 'off' as const])) })
+    const held = record().tools
+    grown = true
     later(LIST_TTL_MS)
     const calls = count(url, 'tools/call')
     expect(await freshRead('notes_read')).toMatchObject({ ok: false, sent: 'no' })
-    expect(record()).toMatchObject({ state: 'unavailable', lastError: { code: 'upstream_rejected' }, list: { complete: false } })
+    expect(record()).toMatchObject({ state: 'unavailable', lastError: { code: 'result_too_large' }, list: { complete: false } })
+    expect(record().tools).toEqual(held)
     down = true
     later(LIST_TTL.retryAfterFailureMs)
     expect(await freshRead('notes_read')).toMatchObject({ ok: false, sent: 'no' })

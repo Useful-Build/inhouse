@@ -92,11 +92,14 @@ test('an Admin sets one tool and a whole group from the Permissions tab; a Membe
     await expect(reads).toHaveAttribute('data-level', 'mixed')
     await expect(reads.getByRole('button', { name: 'Permission for every read-only tool: Mixed' })).toBeVisible()
     expect((await modes(request, id)).notes_read).toBe('ask')
+    await expect(page.getByRole('menu')).toHaveCount(0)
 
     // The read-only group, back to Always allow in one go: reads run as reads, so nothing to confirm.
     await reads.getByRole('button', { name: 'Permission for every read-only tool: Mixed' }).click()
     await page.getByRole('menuitemradio', { name: /^Always allow/ }).click()
     await expect(reads).toHaveAttribute('data-level', 'allow')
+    // The group's menu has closed (its exit animation done) before the next one opens, so only one menu's items show.
+    await expect(page.getByRole('menu')).toHaveCount(0)
     const readNames = await reads.locator('[data-permission]').evaluateAll(els => els.map(e => e.getAttribute('data-permission')!))
     const afterReads = await modes(request, id)
     for (const name of readNames) expect(afterReads[name], name).toBe('read')
