@@ -207,7 +207,7 @@ export function Settings() {
   // The list shows only while `approves` (see `waiting` in env), so leaving the page needs no reset here.
   useEffect(() => { if (approves) void waitingStore.open() }, [approves, waitingStore])
   // A fact saved or decided elsewhere (the agent in a chat, another Admin) while the page is open: the waiting list again.
-  useEffect(() => (approves ? agent.onChanged(['memory'], () => void waitingStore.read()) : undefined), [approves, waitingStore])
+  useEffect(() => (approves ? agent.onChanged(['memory'], () => void waitingStore.changed()) : undefined), [approves, waitingStore])
   // The audit log is read again when its page opens and, while it is open, whenever a change may have added a line. One
   // read at a time: a change that lands while a read is out reads once more after it (one write often sends two notices,
   // and the read on its way may have left before the second line was written).

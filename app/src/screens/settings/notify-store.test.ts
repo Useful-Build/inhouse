@@ -85,19 +85,26 @@ describe('the Slack notices store', () => {
     expect(reads).toBe(before + 1)
   })
 
-  it('an older answer never lands on a newer list', async () => {
+  it('two notices never have two reads out: the second reads after the first has answered, so the list shown last left last', async () => {
     let held = false
     const out: ((l: List) => void)[] = []
     const f = fake({ listNotifyChannels: () => (held ? new Promise<List>(r => { out.push(r) }) : Promise.resolve(LIST)) })
     f.store.open(false)
     await f.store.retry()
     held = true
-    // Two notices, two reads out: the first left before the second change was written, and answers last.
-    const reads = [f.store.changed(), f.store.changed()]
-    const newer: List = { ...LIST, rev: 4, channels: [] }
+    // The second change (Slack's posting switched on) moves no revision: two reads side by side could not be told
+    // apart, and the older answer landing last would leave "off" on the page.
+    const reads = [f.store.changed(), f.store.changed(), f.store.changed()]
+    expect(out).toHaveLength(1)
+    out[0]!({ ...LIST, rev: 3, posting: { on: false } })
+    await settle()
+    // One more read for the two notices that came meanwhile.
+    expect(out).toHaveLength(2)
+    const newer: List = { ...LIST, rev: 3, posting: { on: true, perDay: 20 } }
     out[1]!(newer)
-    out[0]!({ ...LIST, rev: 3 })
     await Promise.all(reads)
+    await settle()
+    expect(out).toHaveLength(2)
     expect(f.store.getSnapshot().list).toEqual(newer)
   })
 

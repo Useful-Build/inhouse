@@ -29,7 +29,12 @@ export function Permissions() {
   // Only a brand person has permissions (route 110): nothing is read until `me()` is in.
   const brandPerson = useBrandPerson()
 
-  const read = useCallback(() => agent.permissions().then(items => setList({ status: 'ready', items }), (e: unknown) => setList({ status: 'error', error: e instanceof AgentError ? e.code : 'unknown' })), [])
+  // A read behind a list already shown (a change elsewhere, a catch-up before the network is back) that fails leaves the
+  // list as it is: only a page with nothing to show says it couldn't load.
+  const read = useCallback(() => agent.permissions().then(items => setList({ status: 'ready', items }), (e: unknown) => {
+    console.warn('Inhouse: could not read the auto-approvals.', e)
+    setList(s => (s.status === 'ready' ? s : { status: 'error', error: e instanceof AgentError ? e.code : 'unknown' }))
+  }), [])
   // Read again when a permission is given, removed or revoked anywhere (an answer on a card, another tab, a limit an Admin
   // changed); never under a removal that is still on its way.
   useLiveRead(['permissions'], read, { on: brandPerson, hold: busy !== null })

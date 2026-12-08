@@ -27,7 +27,15 @@ export function ShopifyAbilities({ readTag }: { readTag: string }) {
   // Read again when the viewer's role changes (the demo's "View as"), so a Member never keeps an Admin's switches.
   const role = useSyncExternalStore(agent.subscribe, () => agent.me()?.role ?? null)
 
-  const read = useCallback(() => agent.shopifyTools().then(list => setState({ status: 'ready', list }), (e: unknown) => setState({ status: 'error', error: e instanceof AgentError ? e.code : 'unknown' })), [])
+  // A read behind a list already shown (a change elsewhere, a catch-up before the network is back) that fails leaves the
+  // list as it is: only a page with nothing to show says it couldn't load.
+  const read = useCallback(() => agent.shopifyTools().then(list => setState({ status: 'ready', list }), (e: unknown) => {
+    console.warn("Inhouse: could not read the tool's abilities.", e)
+    setState(s => (s.status === 'ready' ? s : { status: 'error', error: e instanceof AgentError ? e.code : 'unknown' }))
+  }), [])
+  // Another role's list is never kept behind a failed read: a new role starts from nothing shown.
+  const [readAs, setReadAs] = useState(role)
+  if (readAs !== role) { setReadAs(role); setState({ status: 'loading' }) }
   // Read again when a limit or the connection changes elsewhere; never under a switch that is still saving.
   useLiveRead(['permissions', 'tools'], read, { key: role, hold: turningOff !== null || busy })
 

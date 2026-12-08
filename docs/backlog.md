@@ -145,9 +145,7 @@ round were checked against `main` and dropped.
   job's card (`JobStatus.tsx`) still re-check on a timer as well as on the notice; drop the timers once the notices
   have a release behind them. `usage` is read twice at the end of a person's own run (the run's end and the notice).
   The connect card's one-off question read, a skill page's own read and the batch sheet aren't on the notice. The
-  saved screen state (`localStorage`) is last-tab-wins across two tabs. A read on a notice that fails blanks two lists
-  that a first read's failure also blanks: memories waiting for review (`waiting-list.ts`, its error with Retry) and
-  Activity's action rows (`ActionRows.tsx`); keep what is shown instead. An older chat page being scrolled to
+  saved screen state (`localStorage`) is last-tab-wins across two tabs. An older chat page being scrolled to
   (`loadHistory` with `more`) while a read after a gap replaces the thread (more than a page was written meanwhile)
   lands in front of the new page with the turns between missing; drop it when the thread's cursor has moved. A
   refused sign-in return (`GET /api/connect/callback`) still sends `tools` to every tab (one read each); send it only

@@ -50,7 +50,12 @@ export function Ceiling() {
     returnTo.current = null
   }, [editing])
 
-  const read = useCallback(() => agent.ceiling().then(list => setState({ status: 'ready', list }), (e: unknown) => setState({ status: 'error', error: e instanceof AgentError ? e.code : 'unknown' })), [])
+  // A read behind a list already shown (a change elsewhere, a catch-up before the network is back) that fails leaves the
+  // list as it is: only a page with nothing to show says it couldn't load.
+  const read = useCallback(() => agent.ceiling().then(list => setState({ status: 'ready', list }), (e: unknown) => {
+    console.warn('Inhouse: could not read the action limits.', e)
+    setState(s => (s.status === 'ready' ? s : { status: 'error', error: e instanceof AgentError ? e.code : 'unknown' }))
+  }), [])
   // Read again when another Admin changes a limit; never under an open editor or a save (its row keeps the rev it was read at).
   useLiveRead(['permissions'], read, { on: reads, hold: editing !== null || turningOff !== null || busy })
 

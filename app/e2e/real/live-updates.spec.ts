@@ -29,7 +29,7 @@ const sameLoad = (page: Page) => page.evaluate(() => (window as unknown as { liv
  * Has each page of the context say when its chat socket opens (`listening`). A change made before that is told to no
  * one in the tab, and the page's first reads may or may not hold it: a test that changed something at once would pass
  * or fail by timing, and could pass with no live notice at all. So each test waits for the page's first read and for
- * its socket, and only then changes something.
+ * its socket, and only then changes something, and checks that the notice of the change was sent to the tab (`told`).
  */
 const watchSocket = (context: BrowserContext) => context.addInitScript(() => {
   const Native = window.WebSocket
@@ -37,10 +37,28 @@ const watchSocket = (context: BrowserContext) => context.addInitScript(() => {
     constructor(url: string | URL, protocols?: string | string[]) {
       super(url, protocols)
       this.addEventListener('open', () => { (window as unknown as { liveOpen?: true }).liveOpen = true })
+      // Every notice the tab is sent, in order: each list a `changed` names, and `run.started` by its type.
+      this.addEventListener('message', (e: MessageEvent) => {
+        if (typeof e.data !== 'string' || !e.data.startsWith('{')) return
+        const m = JSON.parse(e.data) as { type?: string; lists?: string[] }
+        const w = window as unknown as { liveTold?: string[] }
+        if (m.type === 'changed') (w.liveTold ??= []).push(...(m.lists ?? []))
+        else if (m.type === 'run.started') (w.liveTold ??= []).push('run.started')
+      })
     }
   }
 })
 const listening = (page: Page) => page.waitForFunction(() => (window as unknown as { liveOpen?: true }).liveOpen === true)
+/** How many notices the tab has been sent so far: a later `told` counts only what comes after. */
+const toldSoFar = (page: Page) => page.evaluate(() => (window as unknown as { liveTold?: string[] }).liveTold?.length ?? 0)
+/**
+ * The server sent this tab the notice (a list's name, or `run.started`) after the first `from` ones. Without it a
+ * test could pass on rows a catch-up read brought in (the window's focus, a socket that opened again), with no notice sent.
+ */
+const told = (page: Page, name: string, from = 0, timeout = 30_000) => expect.poll(
+  () => page.evaluate(([n, f]) => ((window as unknown as { liveTold?: string[] }).liveTold ?? []).slice(f as number).includes(n as string), [name, from] as const),
+  { timeout, message: `a "${name}" notice on the tab's socket` },
+).toBe(true)
 
 test.describe('a change made in another tab', () => {
   const OP = 'shopify.draft_order.create'
@@ -67,6 +85,7 @@ test.describe('a change made in another tab', () => {
     await switchOn(page).click()
     await expect(switchOn(page)).toBeChecked()
     await expect(switchOn(other)).toBeChecked()
+    await told(other, 'permissions')
 
     // The other tab moves to the audit log (a hash route: the same load), which reads the line of the switch above as it
     // opens (the log it loaded with is older than the switch).
@@ -101,6 +120,7 @@ test('a chat the person starts on another device joins their open sidebar', asyn
     const title = `Live ${crypto.randomUUID().slice(0, 8)}`
     ids.push(await createChat(request, dana, undefined, title))
     await expect(recent.getByText(title, { exact: true })).toBeVisible()
+    await told(page, 'chat')
     expect(await sameLoad(page)).toBe(true)
     // Deleted there, it leaves here too.
     expect((await call(request, dana, 'POST', '/api/chats/delete', { json: { ids: [ids.pop()!] } })).status).toBe(200)
@@ -128,6 +148,7 @@ test('a routine the agent makes in a chat appears on an open Routines page', { t
   await send(request, dana, chat, 'scenario:routine-create please set up a daily stock check')
   try {
     await expect(rows).toHaveCount(had.length + 1, { timeout: 180_000 })
+    await told(page, 'routines')
     expect(await sameLoad(page)).toBe(true)
   } finally {
     const now = (await call(request, dana, 'GET', '/api/routines')).json.routines as { id: string; name: string; rev: number }[]
@@ -161,8 +182,11 @@ test("an answer given after the asking run ended starts a turn the open chat sho
   const open_ = ((await call(request, dana, 'GET', '/api/questions')).json.items as { id: string; chatId: string }[]).find(q => q.chatId === chat)
   expect(open_, 'the open question of the chat').toBeDefined()
   // Answered on that other device: the resume turn is a new run, started by the server.
+  const before = await toldSoFar(page)
   const answered = await call(request, dana, 'POST', `/api/questions/${open_!.id}/answer`, { json: { choice: QUESTION_ASKED.options[1] } })
   expect(answered.status, answered.text).toBe(200)
   await expect(main(page).getByText(QUESTION_REPLY, { exact: false }).first()).toBeVisible({ timeout: 180_000 })
+  // The resume turn reached the tab as a run the server started, not as rows a later read found.
+  await told(page, 'run.started', before)
   expect(await sameLoad(page)).toBe(true)
 })

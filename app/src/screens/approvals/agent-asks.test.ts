@@ -272,6 +272,29 @@ describe('Settings: Always allowed', () => {
     await flush()
     expect(fake.permissions).toHaveBeenCalledTimes(2)
   })
+  test('a read behind the page that fails (a laptop awake before its network) leaves the list as it was, and says so in the console', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.permissions.mockResolvedValueOnce([permission()]).mockRejectedValueOnce(new AgentError('unavailable', 'x')).mockResolvedValueOnce([])
+    await show(createElement(Permissions))
+    await act(async () => { stale('permissions') })
+    await flush()
+    expect(fake.permissions).toHaveBeenCalledTimes(2)
+    expect(buttons()).toEqual(['Remove: Add tags to orders'])
+    expect(host.textContent).not.toContain("Couldn't load")
+    expect(warn).toHaveBeenCalledTimes(1)
+    // The next change reads again, and lands.
+    await act(async () => { stale('permissions') })
+    await flush()
+    expect(buttons()).toEqual([])
+    warn.mockRestore()
+  })
+  test('the first read failing still says so on the page, with Retry', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.permissions.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    await show(createElement(Permissions))
+    expect(buttons()).toContain('Retry')
+    warn.mockRestore()
+  })
   test('a change that lands while the read is out reads once more after it, never beside it', async () => {
     let answer: ((items: Permission[]) => void) | null = null
     fake.permissions.mockResolvedValueOnce([]).mockImplementationOnce(() => new Promise<Permission[]>(r => { answer = r })).mockResolvedValueOnce([permission()])
@@ -343,6 +366,20 @@ describe('Activity: Stop allowing this', () => {
     await show(createElement(ActionRows, { needle: '' }))
     expect(host.textContent).toContain('Add a tag to order 9001. Dana Kim said no. Nothing went out.')
     expect(buttons()).toEqual([])
+  })
+  test('a read behind the page that fails leaves the rows and their permissions as they were', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.actions.mockResolvedValueOnce([card({ state: 'sent', result: 'Sent.', can: NONE, permissionId: 'pg_BBBBBBBBBBBBBBBBBBBBBB' })]).mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    fake.permissions.mockResolvedValueOnce([permission()]).mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    await show(createElement(ActionRows, { needle: '' }))
+    const before = host.innerHTML
+    expect(buttons()).toEqual(['Stop allowing this: Add a tag to order 9001'])
+    await act(async () => { stale('activity') })
+    await flush()
+    expect(fake.actions).toHaveBeenCalledTimes(2)
+    expect(host.innerHTML).toBe(before)
+    expect(warn).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
   })
   test("a read that fails shows nothing, and says so in the console", async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
