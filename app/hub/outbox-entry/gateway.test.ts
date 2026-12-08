@@ -215,10 +215,10 @@ describe('WriteGateway MCP arguments', () => {
     expect(w.sent).toEqual([])
   })
 
-  /** `depth` nested 128-byte names over 196 values: under 32 KB of JSON; at 7 the card's lines pass 96 KB. */
+  /** `depth` nested 128-byte names over 1,200 values: about 160 KB of JSON; at 7 the card's lines pass 512 KB. */
   const chain = (depth: number): Record<string, unknown> => {
     const name = (k: number, c: string) => `${k}${c.repeat(128 - String(k).length)}`
-    let v: Record<string, unknown> = Object.fromEntries(Array.from({ length: 196 }, (_, j) => [name(j, 'v'), 1]))
+    let v: Record<string, unknown> = Object.fromEntries(Array.from({ length: 1200 }, (_, j) => [name(j, 'v'), 1]))
     for (let d = depth - 1; d >= 0; d--) v = { [name(d, 'n')]: v }
     return v
   }

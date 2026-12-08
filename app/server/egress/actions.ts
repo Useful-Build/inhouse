@@ -60,7 +60,8 @@ import { timing } from '../outbox/timing.ts'
 import { OUTSIDE_RESULT_NOTE } from './hub.ts'
 
 export const ACTIONS_PATH = '/actions/'
-export const ACTIONS_MAX_BODY_BYTES = 64 * 1024
+/** A call's body: the largest arguments a connected write may carry (`MCP_ARGS_CAPS.bytes`, 256 KB) and the JSON-RPC around them. */
+export const ACTIONS_MAX_BODY_BYTES = 512 * 1024
 export const ACTIONS_SERVER_INFO = { name: 'actions', version: '1.0.0' } as const
 
 const PARSE_ERROR = -32700

@@ -79,6 +79,14 @@ export const hasJoiners = (lines: readonly string[]): boolean => lines.some(l =>
  * card (only its height is clamped, to `FOLD.shownLines`), so nothing is cut and "Show all" shows the rest in place.
  */
 export const FOLD = { chars: 600, lines: 8, shownLines: 6 } as const
+
+/**
+ * Audit row 55: a call may carry up to 5,000 values, so a card with more than this many argument rows shows the first ones and
+ * "Show all <n> details" under them, which shows the rest in place. Every row is the server's, in order; none is cut.
+ */
+export const ARGS_SHOWN = 40
+/** The button under a long list of arguments: its count is every row on the card. */
+export const allArgsLabel = (count: string, open: boolean): string => (open ? 'Show fewer details' : `Show all ${count} details`)
 export const folds = (value: string): boolean => value.length > FOLD.chars || value.split('\n').length > FOLD.lines
 
 /**

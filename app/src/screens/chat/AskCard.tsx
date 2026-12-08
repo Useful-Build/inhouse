@@ -34,7 +34,7 @@ import { display } from '../../state/display'
 import type { BatchSheetProps } from './BatchSheet'
 import { ItemRowView, RowLine } from './ItemRow'
 import { detailRows } from './item-detail'
-import { argRows, folds, hasJoiners, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
+import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING } from './ask-look'
 
@@ -66,6 +66,35 @@ function ArgValue({ row }: { row: ArgRow }) {
         {open ? 'Show less' : 'Show all'}
       </Button>
     </div>
+  )
+}
+
+/**
+ * Audit row 55: every argument as a row, the first `ARGS_SHOWN` at first when there are more, with "Show all <n> details" under
+ * them. The button stays (as "Show fewer details") so focus never drops to the page.
+ */
+function ArgList({ rows }: { rows: ArgRow[] }) {
+  const id = useId()
+  const [all, setAll] = useState(false)
+  const long = rows.length > ARGS_SHOWN
+  const shown = all || !long ? rows : rows.slice(0, ARGS_SHOWN)
+  return (
+    <>
+      <ul id={id} className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm" data-card-rows data-card-args>
+        {shown.map((r, i) => (
+          <li key={`${i}|${r.label}`} className="flex flex-wrap gap-x-4 gap-y-0.5 border-b border-divider py-2.5" data-arg>
+            <span className={cn('shrink-0 basis-36 text-muted-foreground wrap-anywhere', r.rawLabel && 'font-mono text-xs leading-5')} data-arg-label>{r.label}</span>
+            <ArgValue row={r} />
+          </li>
+        ))}
+      </ul>
+      {long && (
+        <Button variant="link" size="sm" className="mx-4.5 h-auto px-0 pt-2 text-brand-text" aria-expanded={all} aria-controls={id}
+          onClick={() => setAll(a => !a)} data-args-show-all>
+          {allArgsLabel(fmtCount(rows.length, display()), all)}
+        </Button>
+      )}
+    </>
   )
 }
 
@@ -336,16 +365,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
         </ul>
       ))}
       {unreviewed && <p className="m-0 mx-4.5 mb-2.5 text-sm text-pretty text-muted-foreground" data-card-unreviewed>{unreviewedText(card)}</p>}
-      {args !== null && (
-        <ul className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm" data-card-rows data-card-args>
-          {args.map((r, i) => (
-            <li key={`${i}|${r.label}`} className="flex flex-wrap gap-x-4 gap-y-0.5 border-b border-divider py-2.5" data-arg>
-              <span className={cn('shrink-0 basis-36 text-muted-foreground wrap-anywhere', r.rawLabel && 'font-mono text-xs leading-5')} data-arg-label>{r.label}</span>
-              <ArgValue row={r} />
-            </li>
-          ))}
-        </ul>
-      )}
+      {args !== null && <ArgList rows={args} />}
       {unreviewed && hasJoiners(card.lines) && <p className="m-0 mx-4.5 mt-2.5 text-sm text-pretty text-muted-foreground" data-card-joiners>{JOINER_NOTE}</p>}
       {!batch && args === null && card.lines.length > 0 && (
         <ul className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm text-foreground-2" data-card-rows>

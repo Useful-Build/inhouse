@@ -26,7 +26,7 @@ export const THROTTLE_WAIT_MS = { default: 2_000, min: 1_000, max: 60_000 } as c
  * The hub's MCP write result cap: the hub contract's `WRITE_RESULT_MAX_BYTES`, copied here because the product build
  * takes only types from the hub's contract (hub-call.test.ts keeps the two equal).
  */
-export const WRITE_RESULT_MAX_BYTES = 16 * 1024
+export const WRITE_RESULT_MAX_BYTES = 128 * 1024
 const utf8Bytes = (s: string) => new TextEncoder().encode(s).byteLength
 
 /**

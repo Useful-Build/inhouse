@@ -35,9 +35,10 @@ import { openOutbox } from '../outbox/store.ts'
 import { ADMIN, ASKER, HUB_FACTS, OTHER, copiedConnection, fresh, requestCtx, rowOf, sendNow, world } from '../outbox/test-support.ts'
 import { ceiling, leftoverSwitchRow, membersApproveSetting } from '../permissions/test-support.ts'
 import { runBatch } from '../db/sql.ts'
-import { ACTION_WORDS, actionsCaptureSource, callAction, handleActions, listedDescription, mcpLeakText, switchResult } from './actions.ts'
+import { ACTION_WORDS, ACTIONS_MAX_BODY_BYTES, actionsCaptureSource, callAction, handleActions, listedDescription, mcpLeakText, switchResult } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { taintStore } from './taint.ts'
+import { timing } from '../outbox/timing.ts'
 
 const db = env.DB
 const T0 = 1_800_000_000_000
@@ -113,11 +114,11 @@ function expectCardShows(args: Record<string, unknown>) {
   for (const l of lines) expect(l).not.toMatch(/[\n\r]/)
 }
 
-describe('the arguments (N46, S-39): 32 KB, 8 levels, 200 values, and every value on the card', () => {
+describe('the arguments (N46, S-39, audit row 55): 256 KB, 16 levels, 5,000 values, and every value on the card', () => {
   it('a body nested thousands deep is refused `levels`, never a stack overflow, through the route and the function', async () => {
-    // #802 round 1 (Neon): `{"a":` + 15000 `[` + `1` + 15000 `]` + `}`, under the route's 64 KiB body limit.
+    // #802 round 1 (Neon): `{"a":` + 15000 `[` + `1` + 15000 `]` + `}`, under the route's body limit.
     const body = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notes_notes_write","arguments":{"a":${'['.repeat(15_000)}1${']'.repeat(15_000)}}}}`
-    expect(body.length).toBeLessThan(64 * 1024)
+    expect(body.length).toBeLessThan(ACTIONS_MAX_BODY_BYTES)
     const deep = (JSON.parse(body) as { params: { arguments: Record<string, unknown> } }).params.arguments
     expect(argsOverCaps(deep)).toBe('levels')
     const w = setup()
@@ -319,15 +320,15 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
   })
 
   it('the egress words say the true reason and its limit', () => {
-    expect(ACTION_WORDS.mcpTooLarge.bytes).toContain('over 32 KB')
-    expect(ACTION_WORDS.mcpTooLarge.levels).toContain('more than 8 levels deep')
-    expect(ACTION_WORDS.mcpTooLarge.values).toContain('more than 200 values')
+    expect(ACTION_WORDS.mcpTooLarge.bytes).toContain('over 256 KB')
+    expect(ACTION_WORDS.mcpTooLarge.levels).toContain('more than 16 levels deep')
+    expect(ACTION_WORDS.mcpTooLarge.values).toContain('more than 5000 values')
     expect(ACTION_WORDS.mcpChars.direction_chars).toContain('text-direction character')
     expect(ACTION_WORDS.mcpChars.tag_chars).toContain('tag character')
     expect(ACTION_WORDS.mcpChars.format_chars).toContain('Joiners, as in Persian, Arabic, Hindi or emoji, are fine.')
     expect(ACTION_WORDS.mcpChars.joiner_in_name).toContain('field name')
     expect(ACTION_WORDS.mcpTooLarge.key_bytes).toContain('over 128 bytes')
-    expect(ACTION_WORDS.mcpTooLarge.card_bytes).toContain('approval card over 96 KB')
+    expect(ACTION_WORDS.mcpTooLarge.card_bytes).toContain('approval card over 512 KB')
     expect(ACTION_WORDS.mcpChars.broken_text).toContain('half of a character')
     expect(ACTION_WORDS.mcpChars.control_chars).toContain('control character')
     expect(ACTION_WORDS.mcpChars.stacked_marks).toContain('8 or more combining marks')
@@ -341,7 +342,7 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     const w = setup()
     const big = Object.fromEntries(Array.from({ length: MCP_ARGS_CAPS.values + 1 }, (_, k) => [`v${k}`, k]))
     expect(await w.call('notes_notes_write', big)).toMatchObject({ isError: true, structuredContent: { error: 'too_large', message: ACTION_WORDS.mcpTooLarge.values } })
-    // A 16,000-character name over 199 values (under 32 KB, a 12.8 MB card) is refused for its name.
+    // A 16,000-character name over 199 values (about 16 KB, a 12.8 MB card) is refused for its name.
     const amplified = { ['k'.repeat(16_000)]: Array.from({ length: 199 }, () => 1) }
     expect(await w.call('notes_notes_write', amplified)).toMatchObject({ isError: true, structuredContent: { error: 'too_large', message: ACTION_WORDS.mcpTooLarge.key_bytes } })
     expect(methods(w.rpc)).not.toContain('admitAction')
@@ -760,7 +761,7 @@ describe('a tool switched On (decision 0033): the call runs on the switch and on
     expect(await db.prepare("SELECT origin, job_id, approved_by FROM outbox_actions WHERE operation = 'mcp.tool.call'").first()).toEqual({ origin: 'job', job_id: 'j_sw', approved_by: 'switch' })
   })
 
-  it('a job\'s waiter gives up at the hold plus the hub\'s limit (25 s), a chat\'s only at its two minutes (plan section 2.1)', async () => {
+  it('a job\'s waiter gives up at the hold plus the hub\'s limit (100 s), a chat\'s only at its two minutes (plan section 2.1)', async () => {
     const waited = async (jobId?: string) => {
       const s = setup({ connections: [ON_TOOL], ownerId: ADMIN, ...(jobId ? { jobId } : {}) })
       s.rpc.askWaitAnswer = { wait: true, untilMs: T0 + 300_000 }
@@ -773,7 +774,8 @@ describe('a tool switched On (decision 0033): the call runs on the switch and on
       expect(r.structuredContent).not.toHaveProperty('result')
       return now - T0
     }
-    expect(await waited('j_sw_cap')).toBe(25_000)
+    expect(await waited('j_sw_cap')).toBe(timing().holdMs + timing().hubTimeoutMs)
+    expect(timing().holdMs + timing().hubTimeoutMs).toBe(100_000)
     expect(await waited()).toBe(120_000)
   })
 

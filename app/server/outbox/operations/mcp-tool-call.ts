@@ -8,7 +8,7 @@
 //   the connection's `policyRev` from the facts (the hub's word now, `ResolveFacts.connections`), never from the request,
 //   and `resolve` takes the generation the same way (`accountGen`). The dispatcher pins all three on the send (hub-call.ts
 //   `expectFor`), so a trust flip, a pause, a new confirm or a changed tool during the hold stops it.
-// - Arguments (S-39): at most 32 KB of JSON, 8 levels and 200 values, no direction controls, tag characters or other
+// - Arguments (S-39, audit row 55): at most 256 KB of JSON, 16 levels and 5,000 values, no direction controls, tag characters or other
 //   format characters (the two joiners are allowed in values), no `__proto__`, `constructor` or `prototype` key, or the
 //   call is refused before any card (shared/mcp-args-guard.ts, the hub holds the same). The card lists every value with
 //   its name (`argumentLines`): nothing is ever cut or stripped, so what goes out is exactly what the card shows.

@@ -5,13 +5,15 @@
 // `__proto__` key, so a check on a parsed result can't see what was sent.
 
 /**
- * The caps on one call's arguments: 32 KB of JSON (UTF-8), 8 levels and 200 values. Levels: each argument's value is
+ * The caps on one call's arguments: 256 KB of JSON (UTF-8), 16 levels and 5,000 values (a page, a campaign's HTML, a
+ * batch of records; restrictiveness audit row 55). Levels: each argument's value is
  * level 1 and every nesting adds one, its leaves included (`{ a: { b: 1 } }` is 2 levels). A value is a leaf, or an
  * empty object or list. `keyBytes`: the longest field name, in UTF-8 bytes. `cardBytes`: the card's lines together
  * (`cardLines`), in UTF-8 bytes, a backstop: each line repeats the names above its value, so short JSON with long names
- * could otherwise make a card many times its size.
+ * could otherwise make a card many times its size. 512 KB keeps a card's row (its lines, escaped once more, and the
+ * arguments) well inside D1's 2 MB row.
  */
-export const MCP_ARGS_CAPS = { bytes: 32 * 1024, levels: 8, values: 200, keyBytes: 128, cardBytes: 96 * 1024 } as const
+export const MCP_ARGS_CAPS = { bytes: 256 * 1024, levels: 16, values: 5_000, keyBytes: 128, cardBytes: 512 * 1024 } as const
 
 /** Why arguments are refused: each names one thing that is truly in them (or one cap they truly pass). */
 export type McpArgsRefusal =
