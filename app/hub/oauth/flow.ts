@@ -509,25 +509,28 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     if (!chosen.ok) return chosen
     let client = chosen.value
 
-    // 4. PKCE (the SDK's helper), the state, the item.
-    const state = newState(r0.accountId, ctx.random)
-    const authorizeFor = (c: Chosen) => startAuthorization(boundIssuer, {
-      metadata: md,
-      clientInformation: clientInfo(c.clientId, null, null),
-      redirectUrl: redirectUri,
-      ...(scopes.length > 0 ? { scope: scopes.join(' ') } : {}),
-      state,
-      ...(omitResource ? {} : { resource: prm.resource }),
-    })
-    let started = await authorizeFor(client)
-    // Our ID page refused at the authorize address itself: the app registered by hand, or `client_not_accepted`.
-    if (client.source === 'cimd' && (await pageTurnedAway(ctx.send, started.authorizationUrl.href, still))) {
+    // 4. PKCE (the SDK's helper), the state, the item. Each call makes a new state and a new challenge.
+    const authorizeFor = async (c: Chosen) => {
+      const state = newState(r0.accountId, ctx.random)
+      const started = await startAuthorization(boundIssuer, {
+        metadata: md,
+        clientInformation: clientInfo(c.clientId, null, null),
+        redirectUrl: redirectUri,
+        ...(scopes.length > 0 ? { scope: scopes.join(' ') } : {}),
+        state,
+        ...(omitResource ? {} : { resource: prm.resource }),
+      })
+      return { state, started }
+    }
+    // Our ID page refused at the authorize address itself: the app registered by hand, or `client_not_accepted`. The
+    // probe takes a throwaway state and challenge, never the ones the browser is sent with.
+    if (client.source === 'cimd' && (await pageTurnedAway(ctx.send, (await authorizeFor(client)).started.authorizationUrl.href, still))) {
       log('connect_start', { accountId: r0.accountId, memberId: actor.memberId, outcome: 'cimd_refused' })
       const again = await chooseClient(ctx, r0, md, boundIssuer, ring, still, true)
       if (!again.ok) return again
       client = again.value
-      started = await authorizeFor(client)
     }
+    const { state, started } = await authorizeFor(client)
     const authorizeUrl = started.authorizationUrl
     const at = new URL(authorizeUrl.href)
     at.search = ''
