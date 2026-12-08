@@ -260,7 +260,7 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   'POST /api/tools/connections/:id/signin/start': ['no', 'ok', 'no', 'no', 'no'],
   'PUT /api/tools/connections/:id/credential': ['no', 'ok', 'no', 'no', 'no'],
   'POST /api/tools/connections/:id/check': ['no', 'ok', 'no', 'no', 'no'],
-  'GET /api/tools/connections/:id/tools': ['no', 'ok', 'no', 'no', 'no'],
+  'GET /api/tools/connections/:id/tools': ['ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/tools/connections/:id/tools': ['no', 'ok', 'no', 'no', 'no'],
   'DELETE /api/tools/connections/:id': ['no', 'ok', 'no', 'no', 'no'],
   // Row 170: the public client ID page, outside sign-in. A `webhook` row: no principal passes it through sign-in.

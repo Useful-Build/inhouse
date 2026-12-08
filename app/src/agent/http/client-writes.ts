@@ -408,6 +408,7 @@ export class HttpAgentWrites extends HttpAgentReads {
     giveCredential: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.giveConnectionCredential(this.http, id, input)) },
     tools: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTools(this.http, id)) },
     confirmTools: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.confirmConnectionTools(this.http, id, input)) },
+    setTrusted: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.setConnectionTrusted(this.http, id, input)) },
   }
   // ----- A chat's long job (routes 100 and 101); ./jobs loads on first use -----
   job = async (chatId: string): Promise<Job | null> => { const m = await import('./jobs'); return this.plain(() => m.readChatJob(this.http, chatId)) }

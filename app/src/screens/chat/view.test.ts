@@ -111,11 +111,11 @@ describe('saved files (the `file` event)', () => {
 
   test('filesOfTurns gives each turn its own files, and a block of two turns gets both', () => {
     const v = run(queued, file(T, F1), file(T2, F2, 'b.pdf'))
-    expect(filesOfTurns(v, new Set([T])).map(f => f.fileId)).toEqual([F1])
-    expect(filesOfTurns(v, new Set([T2])).map(f => f.fileId)).toEqual([F2])
-    expect(filesOfTurns(v, new Set([T, T2])).map(f => f.fileId)).toEqual([F1, F2])
-    expect(filesOfTurns(v, new Set(['t_Cccccccccccccccccccccc']))).toEqual([])
-    expect(filesOfTurns(undefined, new Set([T]))).toEqual([])
+    expect(filesOfTurns(v, undefined, new Set([T])).map(f => f.fileId)).toEqual([F1])
+    expect(filesOfTurns(v, undefined, new Set([T2])).map(f => f.fileId)).toEqual([F2])
+    expect(filesOfTurns(v, undefined, new Set([T, T2])).map(f => f.fileId)).toEqual([F1, F2])
+    expect(filesOfTurns(v, undefined, new Set(['t_Cccccccccccccccccccccc']))).toEqual([])
+    expect(filesOfTurns(undefined, undefined, new Set([T]))).toEqual([])
   })
 })
 

@@ -5,7 +5,7 @@ import { agent, demo as demoControls } from '../agent'
 import type { Attachment, ChatMessage, RunFrame } from '../agent/types'
 import { AgentError, SCENARIOS } from '../agent/types'
 import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
-import { NO_MODEL_TEXT, RELOAD_NOTE, RUN_FAILED, STOPPED_NOTE, emptyView, upsert } from '../screens/chat/notes'
+import { NO_MODEL_TEXT, RELOAD_NOTE, RUN_FAILED, STOPPED_NOTE, eachFileOnce, emptyView, upsert } from '../screens/chat/notes'
 import { heldFile, dropFile } from './pending-files'
 import type { AbortSet } from '../screens/chat/upload'
 import { instantOf } from '../lib/format'
@@ -607,7 +607,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const have = own(get().history, chatId)
       if (have?.state === 'loading' || (have && have.state !== 'error' && !more) || (more && (!have || have.next === null))) return
       const cursor = more ? have?.next ?? undefined : undefined
-      set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], next: have?.next ?? null, state: 'loading' } } }))
+      set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], files: have?.files ?? [], next: have?.next ?? null, state: 'loading' } } }))
       agent.getChat(chatId, cursor).then(async page => {
         // `runs`: the live run and any ended run whose turns aren't all stored yet (route 24). Each is replayed from its first event;
         // what the history already holds shows once (stable ids).
@@ -618,17 +618,18 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         const older: ChatMessage[] = sorted.some(m => m.role === 'event' && m.end !== undefined) ? (await loadChat()).historyMessages(sorted) : sorted
         set(s => {
           const cur = own(s.history, chatId)
-          return { history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, next: page.nextCursor, state: 'ready' } } }
+          const files = more ? eachFileOnce([...page.files, ...(cur?.files ?? [])]) : page.files
+          return { history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, files, next: page.nextCursor, state: 'ready' } } }
         })
       }).catch((e: unknown) => {
         // The read failed, or the chat code for the page's end rows didn't load: either way the page isn't shown.
         // A chat this tab just started whose save failed (or never reached the agent) has no history: it reads as empty, not as an error.
         if (e instanceof AgentError && e.code === NOT_FOUND && get().started.some(c => c.id === chatId)) {
-          set(s => ({ history: { ...s.history, [chatId]: { messages: [], next: null, state: 'ready' } } }))
+          set(s => ({ history: { ...s.history, [chatId]: { messages: [], files: [], next: null, state: 'ready' } } }))
           return
         }
         console.warn('Inhouse: could not read the chat history.', e)
-        set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], next: have?.next ?? null, state: 'error' } } }))
+        set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], files: have?.files ?? [], next: have?.next ?? null, state: 'error' } } }))
       })
     },
     resetSession: chatId => {
