@@ -166,6 +166,10 @@ round were checked against `main` and dropped.
 - Scope step-up: the hub remembers a 403 `insufficient_scope`'s scopes on the record (`stepUp`) and the next sign-in
   asks them, but the tool page doesn't say so. Add `stepUp` to the hub's `ConnectionView`, carry it through the server's
   connection read, and show "Sign in again to allow this" on the tool page's sign-in line (audit row #22).
+- Xero: its MCP login (`mcp.xero.com`) takes only client IDs it has allow-listed (it accepts Claude's and ChatGPT's ID
+  pages, never fetched ours, and has no registration endpoint), so Inhouse can't sign in to it. Deferred until a client
+  asks for Xero: then register an Inhouse app with Xero (a vendor-account step, Wasim's call) or ask Xero to allow-list
+  our ID page (audit idea 5).
 
 ## Tests and CI
 

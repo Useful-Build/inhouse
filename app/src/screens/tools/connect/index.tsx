@@ -159,7 +159,7 @@ export function ConnectTool() {
       setConn(c); setName(c.name); setAbout(c.about)
       // Back from a sign-in the tool or Inhouse refused: say why beside the "Sign in" step, once.
       const refused = takeReturnRefusal(slug)
-      if (refused !== null) setNotice({ at: 'signin', n: returnNoticeOf(refused.code, refused.reason, c.name) })
+      if (refused !== null) setNotice({ at: 'signin', n: returnNoticeOf(refused.code, refused.reason, c.name, refused.vendor ?? null) })
       const at = stepOfState(c.state)
       if (at === 'review' || at === 'connected') await loadTools(c)
     } catch (e) { if (alive.current && mine === seq.current) say('page', e, 'load') }

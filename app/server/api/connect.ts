@@ -21,6 +21,8 @@ import type { ConnectorLastState } from '../db/connector-accounts.ts'
 import type { HandlerEnv } from '../routes.ts'
 import { actorOf } from './tool-connections/kit.ts'
 import { reasonOf } from './tool-connections/detect.ts'
+import { CONNECT_VENDOR_DETAIL_PARAM, CONNECT_VENDOR_ERROR_PARAM } from '../../shared/contract/error-codes.ts'
+import { vendorError, type VendorError } from '../../shared/vendor-error.ts'
 
 /**
  * The ConnectGateway methods this route calls. The return's `iss` is required here,
@@ -102,8 +104,10 @@ function redirect(location: string): Response {
  * `?error=`) with the signed-in Admin's member id, then `303` to `/tools/<connector>?connected=1`, to
  * `/tools/<connector>?connect_error=<code>` when the account is known, or `/tools?connect_error=<code>`. The code is
  * from the closed list, never upstream text; a `connect_refused` from the hub adds `&connect_reason=<reason>`, a listed
- * reason (shared/connect-reasons.ts), so the page can say why. The AS's own `?error=` is never echoed. The row and its `tools.connect` line are written once, and only for a
- * state the hub accepted (a `state_invalid` writes nothing).
+ * reason (shared/connect-reasons.ts), so the page can say why. The AS's own `?error=` is echoed only once the hub accepted
+ * the state, and only bounded (shared/vendor-error.ts: a plain code and a cut description) for the page's Copy details;
+ * never in a log or audit line. The row and its `tools.connect` line are written once, and only for a state the hub
+ * accepted (a `state_invalid` writes nothing).
  */
 export async function connectCallback(c: ConnectCtx): Promise<Response> {
   const actor = actorOf(c)
@@ -122,12 +126,15 @@ export async function connectCallback(c: ConnectCtx): Promise<Response> {
   let confirmed: string | null = null
   // A refused sign-in's reason, from the fixed list only (`reasonOf`), so the page can say what went wrong.
   let refusal: string | null = null
+  // The login server's own error on a refused return, bounded, once the hub accepted the state (never from a forged one).
+  let said: VendorError | null = null
   try {
     if (error !== null) {
       const r = await hub.failConnect(scope(c), { state: state ?? '', memberId, error: error.slice(0, 512), ...forwarded })
       if (r.ok && r.value.accountId) {
         outcome = 'connect_refused'
         confirmed = r.value.accountId
+        said = vendorError(error, q.get('error_description'))
       } else outcome = r.ok ? 'state_invalid' : asOutcome(r.error.code)
     } else if (!state || !code) {
       outcome = 'state_invalid'
@@ -152,7 +159,9 @@ export async function connectCallback(c: ConnectCtx): Promise<Response> {
   }
   const account = confirmed ?? stateAccountHint(state)
   if (outcome === 'ok' && account) return redirect(`/tools/${connectorOf(account)}?connected=1`)
-  const query = `connect_error=${outcome}${refusal !== null ? `&connect_reason=${refusal}` : ''}`
+  const vendor = said === null ? ''
+    : `&${new URLSearchParams({ [CONNECT_VENDOR_ERROR_PARAM]: said.error, ...(said.description !== null ? { [CONNECT_VENDOR_DETAIL_PARAM]: said.description } : {}) })}`
+  const query = `connect_error=${outcome}${refusal !== null ? `&connect_reason=${refusal}` : ''}${vendor}`
   return redirect(account ? `/tools/${connectorOf(account)}?${query}` : `/tools?${query}`)
 }
 
