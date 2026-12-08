@@ -170,6 +170,8 @@ round were checked against `main` and dropped.
 - `.github/workflows/targeted.yml`: the comment says the phone projects "exist only with PHONE set"; they now match no
   test unless `PHONE=1` (#927).
 - `e2e/live-scroll.spec.ts` "row above grows" hit twice in a day before #975; watch for a repeat.
+- `app/src/state/started-chat.test.ts` "one question from Today makes one chat" failed once in a full local `test:unit` run
+  ("the answer ended: expected [ 'chat-new-...' ] to deeply equal []") and passed alone; likely timing under load.
 
 ## Ops repo
 

@@ -37,6 +37,7 @@ import { detailRows } from './item-detail'
 import { argRows, folds, hasJoiners, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING } from './ask-look'
+import { allowToolAlways, levelNotSetText, levelSetToast } from './allow-tool'
 
 /** How often a waiting batch reads itself: items joining it keep its rev, so no `action.updated` names them. */
 export const BATCH_REFRESH_MS = 5000
@@ -211,10 +212,13 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
     setBusy(true)
     setRefusal(null)
     const covers = coversOf(shown)
-    const sent = b.kind === 'answer' ? agent.answerAction(shown.id, shown.rev, b.choice, covers)
-      : b.kind === 'undo' ? agent.undoAction(shown.id, shown.rev)
-        : b.kind === 'withdraw' ? agent.withdrawAction(shown.id, shown.rev)
-          : agent.resolveAction(shown.id, shown.rev, b.outcome, item)
+    // "Always allow this tool": whether the tool's level was set as well as this use approved.
+    let levelSet = false
+    const sent = b.kind === 'level' ? allowToolAlways(shown).then(r => { levelSet = r.levelSet; return r.card })
+      : b.kind === 'answer' ? agent.answerAction(shown.id, shown.rev, b.choice, covers)
+        : b.kind === 'undo' ? agent.undoAction(shown.id, shown.rev)
+          : b.kind === 'withdraw' ? agent.withdrawAction(shown.id, shown.rev)
+            : agent.resolveAction(shown.id, shown.rev, b.outcome, item)
     const before = state.current
     sent.then(next => {
       take(next)
@@ -228,6 +232,12 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
       }
       // The sidebar's badge counts what waits on this person: read it again (once: `take` already did if the state moved).
       if (state.current === before) void readAsks()
+      if (b.kind === 'level') {
+        const name = shown.levelTool!.name
+        if (levelSet) showToast(levelSetToast(name), { icon: 'check', ms: 4000 })
+        else { setRefusal(levelNotSetText(name)); showToast(answeredToast('approve'), { icon: 'check', ms: 4000 }) }
+        return
+      }
       const words = b.kind === 'answer' && b.choice === 'approve' && covers ? batchApprovedToast(covers.upTo)
         : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'undo' ? 'undo' : b.kind === 'withdraw' ? 'withdraw' : b.outcome, { shown, answered: next })
       showToast(b.kind === 'undo' && allowedAlways ? `${words} ${ALWAYS_STAYS}` : words, { icon: 'check', ms: 4000 })
