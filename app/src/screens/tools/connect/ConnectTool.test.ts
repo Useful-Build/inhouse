@@ -234,7 +234,7 @@ describe('a sign-in', () => {
     const body = step('signin')
     expect(body.getAttribute('data-state')).toBe('now')
     expect(body.querySelector('p')?.textContent?.startsWith('auth.kestreldesk.com is where you sign in.')).toBe(true)
-    expect(body.textContent).toContain('Someone with a Kestreldesk account signs in once, and the password stays with Kestreldesk.')
+    expect(body.textContent).toContain('Someone signs in once with their Kestreldesk account, and the password stays with Kestreldesk.')
     const names = [...body.querySelectorAll('button')].map(label)
     expect(names).toContain('Sign in at auth.kestreldesk.com')
     // The host comes before the button in the page.

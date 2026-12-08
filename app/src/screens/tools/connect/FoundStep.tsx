@@ -80,7 +80,7 @@ export function SignInBody({ name, host, busy, onSignIn, children }: {
     <div>
       <p className={SUB}>
         {host !== null && <><span className={MONO}>{host}</span> is where you sign in. </>}
-        Someone with a {name} account signs in once, and the password stays with {name}.
+        Someone signs in once with their {name} account, and the password stays with {name}.
       </p>
       {children}
       <div className="mt-3.5 flex flex-wrap gap-2.5">
