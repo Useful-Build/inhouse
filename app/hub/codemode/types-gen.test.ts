@@ -3,7 +3,7 @@
 // - a tool or property description closes its JSDoc comment (`*/`), injects TS directives (`@ts-*`), leaves invisible
 //   control/format/tag characters raw, or stalls regexes on multi-megabyte inputs;
 // - a hostile property, server or tool name isn't quoted and injects TypeScript code or blows output size;
-// - a schema past bounds (16 KiB input, 32 KiB output, depth 8, 200 properties, cyclic/external $ref, $ref amplification,
+// - a schema past bounds (64 KiB input, 32 KiB output, depth 12, 200 properties, cyclic/external $ref, $ref amplification,
 //   billion-laughs DAG) throws, hangs, or blows up output size;
 // - generated declarations fail `tsc --strict` or mishandle additionalProperties, required keys, tuples, enums, or $refs.
 import { execFileSync } from 'node:child_process'
@@ -543,7 +543,7 @@ describe('types-gen: JSDoc escaping, invisible chars (#616), directives and N53 
 })
 
 describe('types-gen: bounds, amplification caps and never-throw guarantees', () => {
-  it('enforces MAX_SCHEMA_DEPTH (depth 8 allowed, depth 9 becomes unknown)', () => {
+  it('enforces MAX_SCHEMA_DEPTH (the deepest the hub admits is allowed, one past it becomes unknown)', () => {
     const makeNested = (levels: number): Record<string, unknown> => {
       let cur: Record<string, unknown> = { type: 'string' }
       for (let i = levels; i >= 1; i--) {
@@ -553,15 +553,28 @@ describe('types-gen: bounds, amplification caps and never-throw guarantees', () 
     }
 
     const atLimit = jsonSchemaToType(makeNested(MAX_SCHEMA_DEPTH))
-    expect(atLimit).toContain('l8: string;')
+    expect(atLimit).toContain(`l${MAX_SCHEMA_DEPTH}: string;`)
     expect(atLimit).not.toContain('unknown')
 
     const pastLimit = jsonSchemaToType(makeNested(MAX_SCHEMA_DEPTH + 1))
-    expect(pastLimit).toContain('l8: {\n')
-    expect(pastLimit).toContain('l9: unknown;')
+    expect(pastLimit).toContain(`l${MAX_SCHEMA_DEPTH}: {\n`)
+    expect(pastLimit).toContain(`l${MAX_SCHEMA_DEPTH + 1}: unknown;`)
   })
 
-  it('returns unknown when schema exceeds MAX_SCHEMA_BYTES (16 KiB) or MAX_SCHEMA_PROPERTIES (200)', () => {
+  it('gives real types to a schema past the old 16 KiB and depth 8 limits, up to what the hub admits', () => {
+    const nested = (levels: number): Record<string, unknown> =>
+      levels === 0 ? { type: 'string' } : { type: 'object', properties: { inner: nested(levels - 1) }, required: ['inner'] }
+    const out = jsonSchemaToType({ type: 'object', $comment: 'x'.repeat(40 * 1024), properties: { deep: nested(10), plain: { type: 'number' } } })
+    expect(out).not.toBe('unknown')
+    expect(out).toContain('plain?: number;')
+    expect(out).not.toContain('unknown')
+    expect(MAX_SCHEMA_BYTES).toBeGreaterThan(40 * 1024)
+    // The total output cap is untouched: 20 such tools, input and output, still fit it.
+    const many = generateToolsDeclarations(Array.from({ length: 20 }, (_, i) => ({ server: 'srv', name: `t_${i}`, inputSchema: nested(10), outputSchema: nested(10) })))
+    expect(many.length).toBeLessThanOrEqual(MAX_TOTAL_OUTPUT_CHARS)
+  })
+
+  it('returns unknown when schema exceeds MAX_SCHEMA_BYTES (64 KiB) or MAX_SCHEMA_PROPERTIES (200)', () => {
     const hugeSchema = {
       type: 'object',
       properties: {
