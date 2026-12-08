@@ -35,7 +35,7 @@ import { anyToolConnection } from '../db/tool-connections.ts'
 import { MCP_ARGS_CAPS, mcpArgsRefusal } from '../outbox/operations/mcp-tool-call.ts'
 import { isCapRefusal, type McpArgsRefusal } from '../../shared/mcp-args-guard.ts'
 import type { ConnectionWriteTools, ListedWriteTool } from '../do/brand-agent/write-tools.ts'
-import { argGuard } from './arg-guard.ts'
+import { argGuard, trustAdvice } from './arg-guard.ts'
 import type { ArgGuardLookup } from './arg-guard.ts'
 import { openOutbox } from '../outbox/store.ts'
 import { SEND_KIND, sendTaskId } from '../outbox/send-task.ts'
@@ -173,6 +173,9 @@ export const ACTION_WORDS = {
   mcpLeakOverflow: "Those details are too big to check for another tool's data before they go to a tool Inhouse doesn't trust, so nothing was asked or sent. Send less in one call.",
   mcpLeakUnchecked: "The check for another tool's data couldn't run just now, so nothing was asked or sent. Try once more; if it fails again, tell the person.",
 } as const
+
+/** The leak refusal of a write toward this untrusted connection: why, then the person's one step, word for word. */
+export const mcpLeakText = (accountId: string): string => `${ACTION_WORDS.mcpLeak} Tell the person: "${trustAdvice(accountId)}"`
 
 /** Stage 1 M4-W2 (N49): the leak guard's refusal, by its code, as the agent reads it (no card is made). */
 const LEAK_REFUSAL = {
@@ -347,7 +350,7 @@ async function leakRefusal(d: ActionsRouteDeps, c: ConnectionWriteTools, args: R
   if (verdict.ok) return null
   const why = LEAK_REFUSAL[verdict.code]
   d.log({ event: 'actions_leak_refused', accountId: c.accountId, code: why.code })
-  return refused(why.code, why.text)
+  return refused(why.code, verdict.code === 'leak' ? mcpLeakText(c.accountId) : why.text)
 }
 
 /** One MCP POST to `/actions/`, as the grant's run. */

@@ -8,7 +8,10 @@ import type { ConnectionDetail, ConnectionToolsAnswer, DetectAnswer, PrepareConn
 import { AgentError } from '../../../agent/types'
 import { useUi } from '../../../state/store'
 import { Button, EmptyState, Icon, Page, PageHeader } from '../../../ui'
+import { catalogEntryFor, listedCatalog } from '../../../../shared/catalog'
+import type { CatalogEntry } from '../../../../shared/catalog'
 import { AddressStep } from './AddressStep'
+import { CatalogGrid } from './CatalogGrid'
 import { ConnectedStep } from './ConnectedStep'
 import { AppBody, ConnectorBody, Details, KeyBody, OpenBody, SignInBody } from './FoundStep'
 import { Ladder, Step } from './Ladder'
@@ -138,8 +141,8 @@ export function ConnectTool() {
     void load(connectKey)
   }, [connectKey, manage])
 
-  async function check(): Promise<void> {
-    const a = parseAddress(address)
+  async function check(raw: string = address): Promise<void> {
+    const a = parseAddress(raw)
     if (!a.ok) { setAddressError(a.text); return }
     setAddressError(null); setNotice(null); setBusy('detect')
     try {
@@ -148,7 +151,8 @@ export function ConnectTool() {
       const kind = foundOf(d)
       if (kind === 'refused') { setNotice({ at: 'address', n: noticeOfReason(d.reason, 'detect') }); return }
       const found = { url: a.url, detect: d }
-      const nm = nameOfHost(hostOf(a.url)) || 'Tool'
+      // A catalog tool's address carries its own name; any other address is named from its host.
+      const nm = catalogEntryFor(a.url)?.name ?? (nameOfHost(hostOf(a.url)) || 'Tool')
       setChecked(found); setName(nm); setAbout(''); setNeedsApp(kind === 'app')
       // An address that needs no sign-in goes straight to the review; if its name can't be saved, the step opens to fix it.
       if (kind === 'open' && detailsOk(nm, '')) { const c = await prepare(found, nm, '', 'open'); if (c !== null) enter(c) }
@@ -253,6 +257,12 @@ export function ConnectTool() {
     if (c !== null) enter(c)
   }
 
+  /** A catalog card's Connect: the ladder starts at the entry's exact address, checked as a pasted one is. */
+  function connectCatalog(e: CatalogEntry): void {
+    setAddress(e.endpoint); setAddressError(null)
+    void check(e.endpoint)
+  }
+
   async function continueOpen(): Promise<void> {
     if (checked === null) return
     const c = await prepare(checked, name, about, 'open')
@@ -339,6 +349,7 @@ export function ConnectTool() {
     <Page className="pt-4.5">
       {back}
       <PageHeader className="mt-4" title={shownName !== null && shownName !== '' ? `Connect ${shownName}` : 'Connect a tool'} />
+      {conn === null && checked === null && <CatalogGrid entries={listedCatalog()} busy={working} onConnect={connectCatalog} />}
       <Ladder>
         <Step id="address" n={1} state={stateOf('address')} title="Address"
           summary={<span className="font-mono text-sm">{shortAddress(mcp ?? address)}</span>}

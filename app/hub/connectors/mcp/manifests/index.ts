@@ -3,11 +3,28 @@
 // are the truth after that (connections/record.ts). A setting's effect on the wire is connections/settings.ts's.
 // The functions below are the one reading of a manifest's hidden tools, fixed arguments, rules and scopes: the list
 // (connections/drift.ts), every call (connections/call.ts) and the sign-in (oauth/flow.ts) use them and nothing else.
+import { AIRTABLE_MANIFEST } from './airtable'
+import { CANVA_MANIFEST } from './canva'
+import { CUSTOMERIO_MANIFEST } from './customerio'
+import { GORGIAS_MANIFEST } from './gorgias'
+import { INTERCOM_MANIFEST } from './intercom'
+import { KLAVIYO_MANIFEST } from './klaviyo'
+import { LINEAR_MANIFEST } from './linear'
+import { MAILCHIMP_MANIFEST } from './mailchimp'
+import { NOTION_MANIFEST } from './notion'
+import { PAYPAL_MANIFEST } from './paypal'
 import { SLACK_MANIFEST } from './slack'
+import { SQUARE_MANIFEST } from './square'
+import { STRIPE_MANIFEST } from './stripe'
 import type { ArgRule, FixedValue, McpManifest } from './types'
+import { XERO_MANIFEST } from './xero'
 
-/** The reviewed servers in a deployable build. */
-export const MANIFESTS: readonly McpManifest[] = [SLACK_MANIFEST]
+/** The reviewed servers in a deployable build: the built-in Slack, then the catalog's (shared/catalog.ts), in its order. */
+export const MANIFESTS: readonly McpManifest[] = [
+  SLACK_MANIFEST,
+  KLAVIYO_MANIFEST, NOTION_MANIFEST, LINEAR_MANIFEST, AIRTABLE_MANIFEST, XERO_MANIFEST, CANVA_MANIFEST, MAILCHIMP_MANIFEST,
+  GORGIAS_MANIFEST, STRIPE_MANIFEST, PAYPAL_MANIFEST, INTERCOM_MANIFEST, CUSTOMERIO_MANIFEST, SQUARE_MANIFEST,
+]
 
 /**
  * The manifests this build knows. The hub's TEST bundle adds the fixtures' (./fixtures.ts: a server with its own code

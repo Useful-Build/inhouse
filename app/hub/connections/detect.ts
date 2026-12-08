@@ -362,6 +362,8 @@ async function signInKind(run: Run, target: URL, challenge: string | null, era: 
     }
   }
   if (doc === null || docAddress === null) return key()
+  // PKCE S256 must be listed: a login server offering plain alone is never signed in to (oauth/flow.ts refuses it too).
+  if (!Array.isArray(doc.code_challenge_methods_supported) || !doc.code_challenge_methods_supported.includes('S256')) throw new Stop('metadata_unreadable')
 
   const authorize = namedAddress(doc.authorization_endpoint, true)
   const token = namedAddress(doc.token_endpoint, true)

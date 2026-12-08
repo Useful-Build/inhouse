@@ -1,6 +1,6 @@
 # Tool logos
 
-Every file is the vendor's official mark, as an SVG square icon. Checked 2026-11-14. Each file was scanned for `<script`, `on*=` handlers, `href` to external URLs and `<foreignObject>`: none found. Embedded C2PA metadata was dropped.
+Every file is the vendor's official mark, as an SVG square icon, except a row marked stand-in. Checked 2026-11-14 unless the row says otherwise. Each file was scanned for `<script`, `on*=` handlers, `href` to external URLs and `<foreignObject>`: none found. Embedded C2PA metadata was dropped.
 
 | Key | Status | Source | Notes |
 |---|---|---|---|
@@ -17,3 +17,13 @@ Every file is the vendor's official mark, as an SVG square icon. Checked 2026-11
 | shipbob | official | The symbol in the ShipBob logo on [shipbob.com/press](https://www.shipbob.com/press) (`wp-content/uploads/2019/11/ShipBob-logo.svg`), with the wordmark path dropped and the view box set to the symbol | Brand blue `#175CFF`. |
 | shipstation | official | [shipstation.com](https://www.shipstation.com) site icon (`wp-content/uploads/2026/02/Station-Favicon-2026.svg`) | Green mark on the dark square, as the vendor publishes it. |
 
+| notion | official shape | [Simple Icons `notion`](https://github.com/simple-icons/simple-icons/blob/develop/icons/notion.svg) 16.40.0 (source listed there: [notion.so](https://www.notion.so)), coloured `#000000` | Checked 2026-12-08. |
+| linear | official shape | [Simple Icons `linear`](https://github.com/simple-icons/simple-icons/blob/develop/icons/linear.svg) 16.40.0 (source listed there: [linear.app](https://linear.app)), coloured `#5E6AD2` | Checked 2026-12-08. |
+| airtable | official shape | [Simple Icons `airtable`](https://github.com/simple-icons/simple-icons/blob/develop/icons/airtable.svg) 16.40.0 (source listed there: [airtable.com/newsroom](https://airtable.com/newsroom)), coloured `#18BFFF` | Checked 2026-12-08. |
+| mailchimp | official shape | [Simple Icons `mailchimp`](https://github.com/simple-icons/simple-icons/blob/develop/icons/mailchimp.svg) 16.40.0 (source listed there: [mailchimp.com/about/brand-assets](https://mailchimp.com/about/brand-assets)), coloured `#000000` | The brand yellow `#FFE01B` vanishes on the light tile, so the mark is black, as on Mailchimp's own yellow. Checked 2026-12-08. |
+| stripe | official shape | [Simple Icons `stripe`](https://github.com/simple-icons/simple-icons/blob/develop/icons/stripe.svg) 16.40.0 (source listed there: [stripe.com/newsroom/information](https://stripe.com/newsroom/information)), coloured `#635BFF` | Checked 2026-12-08. |
+| paypal | official shape | [Simple Icons `paypal`](https://github.com/simple-icons/simple-icons/blob/develop/icons/paypal.svg) 16.40.0 (source listed there: [paypal.com](https://www.paypal.com/us)), coloured `#002991` | Checked 2026-12-08. |
+| intercom | official shape | [Simple Icons `intercom`](https://github.com/simple-icons/simple-icons/blob/develop/icons/intercom.svg) 16.40.0 (source listed there: [intercom.com/press](https://www.intercom.com/press)), coloured `#000000` | The listed brand cyan `#6AFDEF` vanishes on the light tile. Checked 2026-12-08. |
+| square | official shape | [Simple Icons `square`](https://github.com/simple-icons/simple-icons/blob/develop/icons/square.svg) 16.40.0 (source listed there: [squareup.com](https://squareup.com)), coloured `#3E4348` | Checked 2026-12-08. |
+| customerio | official | [customer.io](https://customer.io) site icon (`/favicon.svg`), the dark variant only, paths and colours unchanged | The file stacks a light variant over the dark one; the light one was dropped. Checked 2026-12-08. |
+| canva | stand-in | Drawn here: a "C" stroke on Canva purple `#7D2AE8` | Canva's site serves only an `.ico` (its `favicon.svg` answers 403), Simple Icons has no Canva icon and Commons has no Canva file. Replace with the official mark before Canva is listed. |

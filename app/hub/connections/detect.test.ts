@@ -17,6 +17,8 @@ import type { Upstream } from '../oauth/http'
 import type { DetectResult, HubResult } from '../index/contract'
 import { fixtures, LEGACY, LOGIN, MODERN } from '../testing/fixtures/kit'
 import { FIXTURE_MANIFESTS } from '../connectors/mcp/manifests/fixtures'
+import { MANIFESTS } from '../connectors/mcp/manifests/index'
+import { catalogEntry } from '../../shared/catalog'
 import { fixtureResolver } from './testing/kit'
 import { guardedSender } from './send'
 import { bearerChallenge, DETECT_LIMITS, detectConnection, issuerDocumentAddresses, type DetectLimits } from './detect'
@@ -286,7 +288,7 @@ describe('what a server\'s metadata may say', () => {
     return new Response(null, { status: 404 })
   }
   const prm = (over: Record<string, unknown> = {}) => ({ resource: 'https://res.example.com/mcp', authorization_servers: ['https://login.example.com'], ...over })
-  const doc = (over: Record<string, unknown> = {}) => ({ issuer: 'https://login.example.com', authorization_endpoint: 'https://login.example.com/authorize', token_endpoint: 'https://login.example.com/token', client_id_metadata_document_supported: true, ...over })
+  const doc = (over: Record<string, unknown> = {}) => ({ issuer: 'https://login.example.com', authorization_endpoint: 'https://login.example.com/authorize', token_endpoint: 'https://login.example.com/token', client_id_metadata_document_supported: true, code_challenge_methods_supported: ['S256'], ...over })
 
   it('a resource that names another resource is not trusted', async () => {
     expect(refusedWith(await detect(rig(world(prm({ resource: 'https://other.example.com/mcp' }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
@@ -296,6 +298,14 @@ describe('what a server\'s metadata may say', () => {
     expect(refusedWith(await detect(rig(world(prm(), doc({ issuer: 'https://login.example.com/' }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
     expect(refusedWith(await detect(rig(world(prm(), doc({ issuer: 'https://evil.example.com' }))).ctx, 'https://res.example.com/mcp'))).toBe('metadata_mismatch')
     expect(value(await detect(rig(world(prm(), doc())).ctx, 'https://res.example.com/mcp'))).toMatchObject({ outcome: 'signin' })
+  })
+
+  it('PKCE S256 must be listed: plain alone, or no list, is refused; plain beside S256 (Canva) is a sign-in', async () => {
+    const run = (over: Record<string, unknown>) => detect(rig(world(prm(), doc(over))).ctx, 'https://res.example.com/mcp')
+    expect(refusedWith(await run({ code_challenge_methods_supported: ['plain'] }))).toBe('metadata_unreadable')
+    expect(refusedWith(await run({ code_challenge_methods_supported: undefined }))).toBe('metadata_unreadable')
+    expect(refusedWith(await run({ code_challenge_methods_supported: 'S256' }))).toBe('metadata_unreadable')
+    expect(value(await run({ code_challenge_methods_supported: ['plain', 'S256'] }))).toMatchObject({ outcome: 'signin' })
   })
 
   it('endpoints that are private, not https, carry a query, or are missing are refused with one reason each', async () => {
@@ -541,5 +551,40 @@ describe('a reason carries no request or response text', () => {
   it('every reason is a plain code the product accepts', () => {
     for (const c of CONNECT_REASONS) expect(c).toMatch(/^[a-z][a-z0-9_]{0,63}$/)
     expect(new Set(CONNECT_REASONS).size).toBe(CONNECT_REASONS.length)
+  })
+})
+
+describe('the catalog\'s servers, replayed from their metadata as read on the day (shared/catalog.ts)', () => {
+  /** A server answering as the catalog entry's metadata says: the challenge, its resource metadata, its login server's document. */
+  const replay = (key: 'airtable' | 'stripe', resource: string, resourceMetadata: string, documentAt: string): Upstream => {
+    const e = catalogEntry(key)!
+    return async req => {
+      if (req.method === 'POST') return new Response(null, { status: 401, headers: { 'WWW-Authenticate': `Bearer resource_metadata="${resourceMetadata}"` } })
+      if (req.url === resourceMetadata) return Response.json({ resource, authorization_servers: [e.signIn.issuer] })
+      if (req.url === documentAt) {
+        return Response.json({ issuer: e.signIn.issuer, authorization_endpoint: e.signIn.authorize, token_endpoint: e.signIn.token, registration_endpoint: e.signIn.registration, code_challenge_methods_supported: ['S256'], client_id_metadata_document_supported: e.client !== 'dcr' })
+      }
+      return new Response(null, { status: 404 })
+    }
+  }
+
+  it('Airtable: a resource with no path is taken only under its manifest, and its issuer\'s path is inserted after the well-known prefix', async () => {
+    const upstream = replay('airtable', 'https://mcp.airtable.com', 'https://mcp.airtable.com/.well-known/oauth-protected-resource', 'https://airtable.com/.well-known/oauth-authorization-server/oauth2/v1')
+    const { seen, ctx } = rig(upstream)
+    const found = value(await detectConnection(ctx, { url: 'https://mcp.airtable.com/mcp' }, { manifests: MANIFESTS }))
+    expect(found).toMatchObject({ outcome: 'signin', destinations: { issuer: 'https://airtable.com/oauth2/v1', authorize: 'https://airtable.com/oauth2/v1/authorize', registration: 'https://airtable.com/oauth2/v1/register' } })
+    // RFC 8414 section 3.1: the issuer's path after the well-known prefix, never the origin's root document.
+    expect(seen.map(s => s.url)).toContain('https://airtable.com/.well-known/oauth-authorization-server/oauth2/v1')
+    expect(seen.map(s => s.url)).not.toContain('https://airtable.com/.well-known/oauth-authorization-server')
+    // Control: with no manifest the resource names another address than the endpoint, so it isn't trusted.
+    expect(refusedWith(await detectConnection(rig(upstream).ctx, { url: 'https://mcp.airtable.com/mcp' }, { manifests: [] }))).toBe('metadata_mismatch')
+  })
+
+  it('Stripe: an endpoint with no path matches its resource spelled without the slash, and the issuer path /mcp is inserted', async () => {
+    const upstream = replay('stripe', 'https://mcp.stripe.com', 'https://mcp.stripe.com/.well-known/oauth-protected-resource', 'https://access.stripe.com/.well-known/oauth-authorization-server/mcp')
+    const { seen, ctx } = rig(upstream)
+    const found = value(await detectConnection(ctx, { url: 'https://mcp.stripe.com' }, { manifests: MANIFESTS }))
+    expect(found).toMatchObject({ outcome: 'signin', destinations: { mcp: 'https://mcp.stripe.com/', issuer: 'https://access.stripe.com/mcp', token: 'https://access.stripe.com/mcp/oauth2/token' } })
+    expect(seen.map(s => s.url)).toContain('https://access.stripe.com/.well-known/oauth-authorization-server/mcp')
   })
 })
