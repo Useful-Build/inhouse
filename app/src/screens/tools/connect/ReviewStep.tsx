@@ -104,13 +104,31 @@ function LeftOut({ tools, notStored }: { tools: ConnectionTool[]; notStored: num
   )
 }
 
+/** The leak guard's one choice at connect: whether another tool's data may go to this one (route 164). */
+export type TrustChoice = { trusted: boolean; onChange: (trusted: boolean) => void }
+
+function TrustRow({ name, choice, busy }: { name: string; choice: TrustChoice; busy: boolean }) {
+  const id = useId()
+  return (
+    <div data-trust className="flex items-start gap-3.5 border-t border-divider px-4.5 py-3.5">
+      <Checkbox id={id} className="mt-0.5" checked={choice.trusted} disabled={busy} onCheckedChange={v => choice.onChange(v === true)} aria-describedby={`${id}-hint`} />
+      <div className="min-w-0 flex-1 text-sm">
+        <label htmlFor={id} className="font-strong">Trust with other tools' data</label>
+        <p id={`${id}-hint`} className="mt-0.5 text-pretty text-muted-foreground">Lets your Inhouse agent send {name} what it reads in your other tools. Left off, that data never goes to {name}.</p>
+      </div>
+    </div>
+  )
+}
+
 /** On connect: what the hub will set each tool to, with no boxes. Confirm applies exactly that (route 169's `defaults`). */
-export function DefaultsReview({ name, tools, notStored, manifest, takenAtMs, busy, onConfirm }: {
+export function DefaultsReview({ name, tools, notStored, manifest, trust, takenAtMs, busy, onConfirm }: {
   name: string; tools: ConnectionTool[]
   /** How many tools the server listed past what one connection holds. */
   notStored: number
   /** The classes are a reviewed manifest's; false: each tool describes itself. */
   manifest: boolean
+  /** A catalog tool's trust choice (an Admin's; Confirm sets it); null: not offered here. */
+  trust: TrustChoice | null
   takenAtMs: number | null; busy: boolean; onConfirm: () => void
 }) {
   const [openName, setOpenName] = useState<string | null>(null)
@@ -131,6 +149,7 @@ export function DefaultsReview({ name, tools, notStored, manifest, takenAtMs, bu
         {ask.length > 0 && <Group title="Needs approval" hint="An admin approves each use" tools={ask} boxOf={noBox} openName={openName} onOpen={toggle} />}
         {off.length > 0 && <Group title="Blocked" hint="Not used until an admin allows it" tools={off} boxOf={noBox} openName={openName} onOpen={toggle} />}
         <LeftOut tools={rejected} notStored={notStored} />
+        {trust !== null && <TrustRow name={name} choice={trust} busy={busy} />}
         <Footer tally={startTally(on.length, ask.length, off.length)} takenAtMs={takenAtMs} busy={busy} disabled={total === 0} onConfirm={onConfirm} />
       </div>
     </div>
