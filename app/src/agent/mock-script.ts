@@ -327,6 +327,10 @@ const QUERY_ANSWER = [
 /** Asked for a dashboard, the agent saves one with its numbers as a sheet and a picture (demo-files.ts): the side panel opens on the page. */
 const SAVED_FILES_ASK = /\bdashboard\b/i
 const SAVED_FILES_ANSWER = "I made this week's numbers into a dashboard, with the daily figures as a sheet and refunds by product as a picture."
+/** Asked for every format, the agent saves the week's numbers as a workbook, a PDF, Markdown, JSON and a text log (demo-files.ts). */
+const EVERY_FORMAT_ASK = /\bevery format\b/i
+const EVERY_FORMAT_FILES: ReadonlySet<string> = new Set(['weekly-numbers.xlsx', 'weekly-summary.pdf', 'weekly-notes.md', 'weekly-numbers.json', 'sync-log.txt'])
+const EVERY_FORMAT_ANSWER = "I saved this week's numbers in every format: a workbook, a PDF summary, notes in Markdown, the figures as JSON and the sync log."
 /** Asked for a page that uses a CDN, the agent saves one that loads its chart library from outside, which Inhouse blocks. */
 const OUTSIDE_PAGE_ASK = /\bcdn\b/i
 const OUTSIDE_PAGE = 'refunds-chart.html'
@@ -775,7 +779,10 @@ export function buildScript(h: ScriptHost, q: string, chatId: string): Script {
     return { thinking: s.thinking, delayMs: s.delayMs, trace: 'stuck', parts: [text(seedText), { type: 'table', table: seedTable }] }
   }
   if (SAVED_FILES_ASK.test(q)) {
-    return { thinking: ['mcp__apps__shopify_orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE) }
+    return { thinking: ['mcp__apps__shopify_orders_search', 'Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(SAVED_FILES_ANSWER)], files: DEMO_FILES.filter(f => f.name !== OUTSIDE_PAGE && !EVERY_FORMAT_FILES.has(f.name)) }
+  }
+  if (EVERY_FORMAT_ASK.test(q)) {
+    return { thinking: ['Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(EVERY_FORMAT_ANSWER)], files: DEMO_FILES.filter(f => EVERY_FORMAT_FILES.has(f.name)) }
   }
   if (OUTSIDE_PAGE_ASK.test(q)) {
     return { thinking: ['Write'], delayMs: fb.delayMs, trace: 'generic', parts: [text(OUTSIDE_PAGE_ANSWER)], files: DEMO_FILES.filter(f => f.name === OUTSIDE_PAGE) }

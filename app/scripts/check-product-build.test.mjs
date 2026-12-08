@@ -1,6 +1,7 @@
 // scripts/check-product-build.mjs part 4: the test-build proof is always hard (exit 1 when the test build has no canary),
 // whatever the server folder holds. Part 6: the eval trace in the eval build only. Part 7: the test shop. Part 8: the test
-// issuer's header. Part 10: the diagram frame's wrapper page and its `_headers` block. Builds are fixtures in temp dirs.
+// issuer's header. Part 10: the diagram frame's wrapper page and its `_headers` block. Part 11: the side panel's viewers
+// out of the first load. Builds are fixtures in temp dirs.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,11 +25,32 @@ const put = (file, text) => { mkdirSync(dirname(file), { recursive: true }); wri
 const HEADERS = readFileSync(fileURLToPath(new URL('../public/_headers', import.meta.url)), 'utf8')
 const WRAPPER = { 'client/_headers': HEADERS, 'client/diagram-wrapper.html': '<!DOCTYPE html><html data-diagram-wrapper>' }
 
-/** A build folder as the Vite plugin writes it: client/, client-modules.json, one Worker folder, server-modules.json. */
-function build(dir, { html = '<p>ok</p>', clientModules = ['src/main.tsx'], workerJs = 'export default {}', serverModules = ['server/index.ts'], extra = {}, wrapper = WRAPPER } = {}) {
+/**
+ * Part 11: a client output whose first load (index.html's script and what it imports statically) carries no viewer, with
+ * PDF.js, Shiki and the highlighter in a chunk it loads later (`import("./PdfView.js")`) and SheetJS's worker file.
+ */
+const VIEWERS = {
+  files: {
+    'client/assets/index.js': 'import"./shell.js";const v=()=>import("./PdfView.js");',
+    'client/assets/shell.js': 'export const a=1',
+    'client/assets/PdfView.js': 'export default 1',
+    'client/assets/xlsx.worker-Ab12.js': 'self.onmessage=null',
+  },
+  chunks: {
+    'assets/index.js': ['src/main.tsx'],
+    'assets/shell.js': ['src/App.tsx', 'src/lib/highlight-lang.ts'],
+    'assets/PdfView.js': ['node_modules/pdfjs-dist/build/pdf.mjs', 'node_modules/react-pdf/dist/index.js', 'node_modules/shiki/dist/core.mjs', 'node_modules/@shikijs/core/dist/index.mjs', 'src/lib/highlight.ts', 'src/screens/chat/panel/PdfView.tsx'],
+  },
+}
+const VIEWER_SCRIPT = '<script type="module" crossorigin src="/assets/index.js"></script>'
+
+/** A build folder as the Vite plugin writes it: client/, client-modules.json, client-chunks.json, one Worker folder, server-modules.json. */
+function build(dir, { html = '<p>ok</p>', clientModules = ['src/main.tsx'], workerJs = 'export default {}', serverModules = ['server/index.ts'], extra = {}, wrapper = WRAPPER, viewers = VIEWERS } = {}) {
   for (const [rel, text] of Object.entries(wrapper)) put(join(dir, rel), text)
-  put(join(dir, 'client/index.html'), html)
+  put(join(dir, 'client/index.html'), html + VIEWER_SCRIPT)
   put(join(dir, 'client-modules.json'), JSON.stringify(clientModules))
+  for (const [rel, text] of Object.entries(viewers.files)) put(join(dir, rel), text)
+  if (viewers.chunks) put(join(dir, 'client-chunks.json'), JSON.stringify(viewers.chunks))
   put(join(dir, 'inhouse_product/wrangler.json'), '{}')
   put(join(dir, 'inhouse_product/index.js'), workerJs)
   put(join(dir, 'server-modules.json'), JSON.stringify(serverModules))
@@ -41,11 +63,11 @@ const EVAL = 'inhouse-eval-trace-canary-5d1e8a40'
 const EVAL_MODULE = 'server/eval-trace/on.ts'
 const EVAL_OK = { workerJs: `const f = 'eval (${EVAL})'; const h = '${HEADER}'`, serverModules: ['server/index.ts', EVAL_MODULE, 'server/eval-trace/off.ts'] }
 
-function run({ server = {}, productTest = {}, product: productOpts = {}, productEval = EVAL_OK, demoWrapper = WRAPPER } = {}) {
+function run({ server = {}, productTest = {}, product: productOpts = {}, productEval = EVAL_OK, demoWrapper = WRAPPER, demoViewers = VIEWERS } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'check-product-build-'))
   const product = build(join(tmp, 'product'), productOpts)
   // The demo build trips parts 1 to 3: a marker canary, a mock module and a public-demo/ file.
-  const demo = build(join(tmp, 'demo'), { html: 'inhouse-canary:mock', clientModules: ['src/agent/mock.ts'], extra: { 'client/avatars/a.png': 'x' }, wrapper: demoWrapper })
+  const demo = build(join(tmp, 'demo'), { html: 'inhouse-canary:mock', clientModules: ['src/agent/mock.ts'], extra: { 'client/avatars/a.png': 'x' }, wrapper: demoWrapper, viewers: demoViewers })
   const test = build(join(tmp, 'product-test'), productTest)
   // null: no eval build folder at all.
   const evalBuild = productEval === null ? join(tmp, 'product-eval') : build(join(tmp, 'product-eval'), productEval)
@@ -445,4 +467,49 @@ test('part 10: both builds with the page and the block pass it', () => {
   const r = run(ISSUER_OK)
   expect(r.stdout).toContain('ok    diagram wrapper: the product build serves it under its own block.')
   expect(r.stdout).toContain('ok    diagram wrapper: the demo build serves it under its own block.')
+})
+
+// Part 11: the side panel's viewers (PDF.js, react-pdf, SheetJS, Shiki, and the views and highlighter on them) load with
+// no chunk of Today's first load, and each build carries them later, or the scan proves nothing.
+const withChunk = (file, ids) => ({ ...VIEWERS, chunks: { ...VIEWERS.chunks, [file]: [...VIEWERS.chunks[file], ...ids] } })
+test.each([
+  ['PDF.js in the entry chunk', withChunk('assets/index.js', ['node_modules/pdfjs-dist/build/pdf.mjs']), 'node_modules/pdfjs-dist/build/pdf.mjs in assets/index.js'],
+  ['SheetJS in a chunk the entry imports', withChunk('assets/shell.js', ['node_modules/xlsx/xlsx.mjs']), 'node_modules/xlsx/xlsx.mjs in assets/shell.js'],
+  ['a Shiki package in a chunk the entry imports', withChunk('assets/shell.js', ['node_modules/@shikijs/langs/dist/sql.mjs']), 'node_modules/@shikijs/langs/dist/sql.mjs in assets/shell.js'],
+  ['the highlighter in a chunk the entry imports', withChunk('assets/shell.js', ['src/lib/highlight.ts']), 'src/lib/highlight.ts in assets/shell.js'],
+  ['the PDF view in the entry chunk', withChunk('assets/index.js', ['src/screens/chat/panel/PdfView.tsx']), 'src/screens/chat/panel/PdfView.tsx in assets/index.js'],
+])('part 11: a product build with %s fails', (_name, viewers, said) => {
+  const r = run({ ...ISSUER_OK, product: { viewers } })
+  expect(r.stderr).toContain('FAIL  viewers: the product build')
+  expect(r.stderr).toContain(said)
+  expect(r.status).toBe(1)
+})
+
+test('part 11: a leak in the demo build fails too', () => {
+  const r = run({ ...ISSUER_OK, demoViewers: withChunk('assets/shell.js', ['node_modules/react-pdf/dist/index.js']) })
+  expect(r.stderr).toContain('FAIL  viewers: the demo build')
+  expect(r.status).toBe(1)
+})
+
+test.each([
+  ['no PDF.js in any chunk', { ...VIEWERS, chunks: { ...VIEWERS.chunks, 'assets/PdfView.js': ['node_modules/shiki/dist/core.mjs', 'src/lib/highlight.ts'] } }, 'has no PDF.js in a later chunk'],
+  ['no Shiki in any chunk', { ...VIEWERS, chunks: { ...VIEWERS.chunks, 'assets/PdfView.js': ['node_modules/pdfjs-dist/build/pdf.mjs', 'src/lib/highlight.ts'] } }, 'has no Shiki in a later chunk'],
+  ["no SheetJS worker file", { files: Object.fromEntries(Object.entries(VIEWERS.files).filter(([f]) => !f.includes('xlsx'))), chunks: VIEWERS.chunks }, "has no SheetJS's worker file"],
+])('part 11: a product build with %s proves nothing and fails', (_name, viewers, said) => {
+  const r = run({ ...ISSUER_OK, product: { viewers } })
+  expect(r.stderr).toContain(said)
+  expect(r.status).toBe(1)
+})
+
+test('part 11: a build without client-chunks.json stops the check', () => {
+  const r = run({ ...ISSUER_OK, product: { viewers: { files: VIEWERS.files } } })
+  expect(r.stderr).toContain('client-chunks.json is missing')
+  expect(r.status).toBe(2)
+})
+
+test('part 11: both builds with the viewers loaded later pass it', () => {
+  const r = run(ISSUER_OK)
+  expect(r.stdout).toContain('ok    viewers: the product build loads none of them with Today.')
+  expect(r.stdout).toContain('ok    viewers: the demo build loads none of them with Today.')
+  expect(r.status).toBe(0)
 })

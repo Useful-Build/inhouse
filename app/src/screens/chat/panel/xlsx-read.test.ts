@@ -49,7 +49,7 @@ describe('readWorkbook', () => {
   const cell = fc.string({ unit: fc.constantFrom('a', 'Z', '1', ' ', ',', '"', '&', '<', 'é', '$'), minLength: 1, maxLength: 6 })
   const table = fc.integer({ min: 1, max: 6 }).chain(w => fc.array(fc.array(cell, { minLength: w, maxLength: w }), { minLength: 1, maxLength: 40 }))
 
-  test.prop([table, fc.integer({ min: 1, max: 50 })], { numRuns: 40 })('reads back the first rows it keeps and counts every row', (aoa, keep) => {
+  test.prop([table, fc.integer({ min: 1, max: 50 })])('reads back the first rows it keeps and counts every row', (aoa, keep) => {
     const [sheet] = readWorkbook(bytes(book([['Data', aoa]])), keep)
     expect(sheet.table.total).toBe(aoa.length)
     expect(sheet.table.rows).toEqual(aoa.slice(0, keep))

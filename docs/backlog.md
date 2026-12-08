@@ -118,6 +118,12 @@ round were checked against `main` and dropped.
   (#918). The Share dialog shows the live date and label, not the captured ones; `Skills.tsx` uses a dummy
   `{ id: '', rev: 0 }` in the demo.
 
+- SheetJS (`xlsx`) is vendored from cdn.sheetjs.com (`app/vendor/xlsx-0.20.3.tgz`), so `npm audit` and Dependabot
+  don't cover it: check https://cdn.sheetjs.com and its advisories by hand on each SheetJS release, and bump it as
+  `docs/adopted-libraries.md` says.
+- File cards don't say how many sheets a workbook has or pages a PDF has ("Excel sheet · 3 sheets · 24 KB"): that
+  needs each file read for its card, or the count stored at save.
+
 ## Chat and screens
 
 - Side panel page frame (`src/screens/library/Previews.tsx` `PageFrame`): a link in a saved page with no `target` sends

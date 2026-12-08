@@ -54,7 +54,7 @@ describe('highlight', () => {
     expect(await highlight('x'.repeat(HIGHLIGHT_MAX_CHARS + 1), 'json')).toBeNull()
   })
 
-  test.prop([fc.string({ unit: fc.constantFrom('a', '1', ' ', '"', '{', '}', ':', ',', '\n', '\t', '/', '#', 'é', '<'), maxLength: 80 }), fc.constantFrom(...LANGS)], { numRuns: 60 })(
+  test.prop([fc.string({ unit: fc.constantFrom('a', '1', ' ', '"', '{', '}', ':', ',', '\n', '\t', '/', '#', 'é', '<'), maxLength: 80 }), fc.constantFrom(...LANGS)])(
     'the highlighted text is the code, whatever the code and language', async (code, lang) => {
       const lines = (await highlight(code, lang))!
       expect(lines.map(l => l.map(t => t.text).join('')).join('\n')).toBe(code.replace(/\r\n?/g, '\n'))

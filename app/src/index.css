@@ -245,6 +245,7 @@
   --app-today-rest: calc(20vh + 66px);
   --app-chat-empty-top: 12vh;
   --app-viewer-image: 64vh;
+  --app-image-window: 74vh;      /* an answer's picture, enlarged: the window's room for it under its header */
   --app-card-name: 2.6em;         /* two lines of a file card's name */
   /* PR 6: Library */
   --app-card-meta: 2lh;           /* two lines of a file card's "from" line (read off the line's own height) */
@@ -441,6 +442,7 @@
   --spacing-today-rest: var(--app-today-rest);
   --spacing-chat-empty-top: var(--app-chat-empty-top);
   --spacing-viewer-image: var(--app-viewer-image);
+  --spacing-image-window: var(--app-image-window);
   --spacing-card-name: var(--app-card-name);
   --spacing-card-meta: var(--app-card-meta);
   --spacing-safe-bottom: var(--app-safe-bottom);

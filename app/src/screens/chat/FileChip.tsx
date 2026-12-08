@@ -1,6 +1,6 @@
 // A file in the conversation with its Download button: an attachment a person sent (a chip) or a file the agent saved (a
 // card). Fetches route 41 through the agent client (the sign-in goes with it) and saves what comes back; a refusal is a toast.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
@@ -8,7 +8,7 @@ import { saveBlob } from '@/lib/save-file'
 import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { fileIcon, fileKind, fileSize, fileType, typeTone } from '@/lib/file-meta'
-import { AttachmentChip, Icon, IconButton, Window } from '../../ui'
+import { AttachmentChip, Icon, IconButton, Segmented, Window } from '../../ui'
 import { Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@/components/ui/attachment'
 import { TAP } from '../../ui/fields'
 
@@ -38,9 +38,9 @@ export function FileChip({ fileId, icon, name, meta, tap, onOpen }: { fileId: st
 
 /**
  * A file the agent saved, under its answer: a card with the type's tile, the name and a quiet line with its kind and size.
- * With `onOpen` (a page or a sheet, on a desktop) the whole card is one button that opens it beside the chat, and `open`
- * marks the one the panel shows; Download stays its own button on the card's right. Without it (a phone, or a type that
- * only downloads) the card is just Download.
+ * With `onOpen` (a file the side panel shows, on a desktop) the whole card is one button that opens it beside the chat,
+ * and `open` marks the one the panel shows; Download stays its own button on the card's right. Without it (a phone, or a
+ * type that only downloads) the card is just Download.
  */
 export function FileCard({ fileId, name, contentType, bytes, open, tap, onOpen }: { fileId: string; name: string; contentType: string; bytes: number; open?: boolean; tap?: boolean; onOpen?: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -79,9 +79,9 @@ const imageSrc = (fileId: string, contentType: string): string | null =>
   contentType === 'image/svg+xml' ? agent.filePreviewUrl(fileId) : RASTER_TYPES.has(contentType) ? agent.fileDownloadUrl(fileId) : null
 
 /**
- * An image the agent saved, shown under its answer, from the same signed-in file routes the Library shows it from: same
- * origin, so no CSP change and no outside host. A click shows it large in a window. A read that fails hides the image;
- * its chip below still offers Download.
+ * An image the agent saved, shown under its answer at the column's full width in a framed card (as a diagram is), from
+ * the same signed-in file routes the Library shows it from: same origin, so no CSP change and no outside host. A click
+ * shows it large in a window. A read that fails hides the image; its card below still offers Download.
  */
 export function OutputImage({ fileId, name, contentType }: { fileId: string; name: string; contentType: string }) {
   const [failed, setFailed] = useState(false)
@@ -89,23 +89,49 @@ export function OutputImage({ fileId, name, contentType }: { fileId: string; nam
   const src = imageSrc(fileId, contentType)
   if (src === null || failed) return null
   return (
-    <>
-      <button type="button" aria-label={`Enlarge ${name}`} onClick={() => setLarge(true)} className="block w-full max-w-md cursor-zoom-in rounded-xl">
-        {/* A box of set size from the first paint: the answer doesn't move when the image arrives. */}
+    <figure data-output-figure className="m-0 min-w-0 overflow-hidden rounded-xl border border-border bg-card">
+      <button type="button" aria-label={`Enlarge ${name}`} onClick={() => setLarge(true)} className="block w-full cursor-zoom-in bg-muted p-3 focus-visible:-outline-offset-2">
+        {/* A box of set shape from the first paint: the answer doesn't move when the image arrives. */}
         <img data-output-image src={src} alt={name} loading="lazy" onError={() => setFailed(true)}
-          className="block h-64 w-full rounded-xl border border-border bg-card object-contain" />
+          className="block aspect-video w-full rounded-md object-contain" />
       </button>
-      {large && (
-        <Window onClose={() => setLarge(false)} label={`Image: ${name}`} size="lg">
-          <div className="flex items-center gap-2.5 border-b border-divider pt-3.5 pr-3.5 pb-3 pl-5.5">
-            <span className="min-w-0 flex-1 text-md font-semibold wrap-anywhere">{name}</span>
-            <IconButton icon="close" label="Close" onClick={() => setLarge(false)} />
-          </div>
-          <div className="min-h-0 flex-1 overflow-auto bg-muted p-5.5">
-            <img src={src} alt={name} className="mx-auto block max-h-viewer-image w-full rounded-lg object-contain" />
-          </div>
-        </Window>
-      )}
-    </>
+      <figcaption className="truncate border-t border-divider px-4 py-2 text-xs text-foreground-3">{name}</figcaption>
+      {large && <ImageWindow fileId={fileId} name={name} src={src} onClose={() => setLarge(false)} />}
+    </figure>
+  )
+}
+
+/**
+ * The picture, large: fitted to the window, or at its actual size with the window scrolling it (the page's own scroll
+ * on both axes). Escape, Close or a click outside closes it; Download saves it.
+ */
+function ImageWindow({ fileId, name, src, onClose }: { fileId: string; name: string; src: string; onClose: () => void }) {
+  const [zoom, setZoom] = useState<'fit' | 'actual'>('fit')
+  const [busy, setBusy] = useState(false)
+  // The app's windows leave Escape to the screens (ui/index.tsx `Window`); this one is the picture's own, so it listens itself.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+  const download = async () => {
+    setBusy(true)
+    try { await downloadSaved(fileId, name) } finally { setBusy(false) }
+  }
+  return (
+    <Window onClose={onClose} label={`Image: ${name}`} size="xl">
+      <div className="flex flex-wrap items-center gap-2.5 border-b border-divider py-3 pr-3.5 pl-5.5">
+        <span className="min-w-0 flex-1 text-md font-semibold wrap-anywhere">{name}</span>
+        <Segmented label="Zoom" value={zoom} onChange={setZoom} options={[['fit', 'Fit'], ['actual', 'Actual size']]} />
+        <IconButton icon="download" label={`Download ${name}`} disabled={busy} aria-busy={busy || undefined} onClick={() => { void download() }} />
+        <IconButton icon="close" label="Close" onClick={onClose} />
+      </div>
+      {/* Auto margins centre the picture while it fits and let it scroll from its edge once it doesn't. */}
+      <div role="region" aria-label={`${name}, ${zoom === 'fit' ? 'fitted' : 'actual size'}`} tabIndex={0} data-image-zoom={zoom}
+        className="flex h-image-window min-h-0 overflow-auto bg-muted p-5.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+        <img src={src} alt={name}
+          className={cn('m-auto block rounded-lg', zoom === 'fit' ? 'max-h-full max-w-full object-contain' : 'max-w-none flex-none')} />
+      </div>
+    </Window>
   )
 }
