@@ -592,7 +592,7 @@ describe('review the tools', () => {
     await press('Read the tools again')
     expect(text()).toContain('Kestreldesk offers no tools we can list.')
     expect(button('Confirm and connect')).toBeUndefined()
-    // An empty list is never a dead end (the live test's Gorgias): it can be read again, and a list that now names tools is reviewed.
+    // An empty list is never a dead end: it can be read again, and a list that now names tools is reviewed.
     fake.tools.mockResolvedValueOnce(snapshot(TICKETS))
     await press('Read the tools again')
     expect(text()).not.toContain('offers no tools we can list')

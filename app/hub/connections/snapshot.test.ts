@@ -424,5 +424,15 @@ describe('a real server\'s long descriptions and richer schemas are admitted', (
     expect(after.lastError).toMatchObject({ code: 'result_too_large' })
     expect(after.tools).toEqual(r.tools)
     expect(after.notStored).toBeUndefined()
+    // A tool nobody confirmed never takes a confirmed tool's room: the list fills the cap with unconfirmed tools, then
+    // the one confirmed tool (last by name) grows. It stays, waiting for review, and an unconfirmed one is left out.
+    const fill = Array.from({ length: Math.floor(CONNECTION_CAPS.snapshotBytes / 60_500) }, (_, i) => fat(names[i]!))
+    const full = await stored(fresh(), [...fill, tool('z')])
+    expect(full.notStored).toBeUndefined()
+    const grown = await stored(confirm(full, 'z'), [...fill, fat('z')], [], T + 1)
+    expect(grown.lastError).toBeNull()
+    expect(grown.tools.find(t => t.name === 'z')).toMatchObject({ mode: 'read', hidden: 'changed' })
+    expect(grown.tools.map(t => t.name)).toEqual([...fill.slice(0, -1).map(t => t.name), 'z'])
+    expect(grown.notStored).toBe(1)
   })
 })
