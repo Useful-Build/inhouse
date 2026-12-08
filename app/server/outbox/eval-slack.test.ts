@@ -248,10 +248,11 @@ describe('the door checks what it writes, and its reset clears it (failure 5)', 
 
 describe('connectSlack and disconnectSlack drive the product\'s own routes', () => {
   const C = '/api/tools/connections/mcp%3Ateamslack'
-  const api = (o: { connected: boolean[]; existing?: 'none' | 'waiting_signin' | 'live'; callback?: { status: number; location: string | null } }) => {
+  const api = (o: { connected: boolean[]; existing?: 'none' | 'waiting_signin' | 'live'; confirmed?: boolean; callback?: { status: number; location: string | null } }) => {
     const calls: string[] = []
     const bodies: Record<string, unknown> = {}
     let reads = 0
+    let signedIn = false
     const call: AdminApi = async (method, path, body) => {
       const key = `${method} ${path.split('?')[0]}`
       calls.push(key)
@@ -259,15 +260,24 @@ describe('connectSlack and disconnectSlack drive the product\'s own routes', () 
       const ok = (json: unknown, status = 200) => ({ status, json, location: null })
       if (path === '/api/tools') return ok({ channels: o.connected[reads++] ? [{ key: 'slack' }] : [] })
       if (path.endsWith('/disconnect')) return ok({})
-      if (key === `GET ${C}`) return (o.existing ?? 'none') === 'none' ? ok({ error: { code: 'not_found' } }, 404) : ok({ state: o.existing })
+      // Once the sign-in landed the connection waits for its tools to be confirmed, unless it was live and stays so.
+      if (key === `GET ${C}`) {
+        if (signedIn) return ok({ state: o.existing === 'live' ? 'live' : 'needs_review' })
+        return (o.existing ?? 'none') === 'none' ? ok({ error: { code: 'not_found' } }, 404) : ok({ state: o.existing })
+      }
       if (key === 'POST /api/tools/connections/detect') return ok({ outcome: 'signin_needs_app', destinations: { mcp: 'https://mcp.slack.com/mcp' } })
       if (key === 'POST /api/tools/connections') return ok({}, 201)
       if (key === `PUT ${C}/credential`) return { status: 204, json: null, location: null }
       if (key === `POST ${C}/signin/start`) {
         return ok({ authorizeUrl: `https://slack.com/oauth/v2_user/authorize?client_id=${SLACK_TEST.clientId}&redirect_uri=${encodeURIComponent(SLACK_TEST.redirectUri)}&state=st1&code_challenge=c` })
       }
-      if (key === `GET ${C}/tools`) return ok({ generation: 1, rev: 3, tools: [{ name: 'slack_search_public', defHash: 'h1', hidden: null }, { name: 'slack_hidden', defHash: 'h2', hidden: 'off' }] })
+      if (key === `GET ${C}/tools`) return ok({ generation: 1, rev: 3, tools: [
+        // After a disconnect the new generation lists a confirmed tool as `changed`, with no start.
+        { name: 'slack_search_public', defHash: 'h1', hidden: o.confirmed ? 'changed' : null, class: 'read', start: o.confirmed ? null : 'read', confirmedHash: o.confirmed ? 'h0' : null },
+        { name: 'slack_hidden', defHash: 'h2', hidden: 'gone', class: 'write', start: null, confirmedHash: null },
+      ] })
       if (key === `PUT ${C}/tools`) return ok({ rev: 4 })
+      signedIn = true
       return { status: o.callback?.status ?? 303, json: null, location: o.callback ? o.callback.location : '/tools/mcp?connected=1' }
     }
     return { call, calls, bodies }
@@ -278,7 +288,7 @@ describe('connectSlack and disconnectSlack drive the product\'s own routes', () 
     await connectSlack(a.call)
     expect(a.calls).toEqual([
       'GET /api/tools', `GET ${C}`, 'POST /api/tools/connections/detect', 'POST /api/tools/connections', `PUT ${C}/credential`,
-      `POST ${C}/signin/start`, 'GET /api/connect/callback', `GET ${C}/tools`, `PUT ${C}/tools`, 'GET /api/tools',
+      `POST ${C}/signin/start`, 'GET /api/connect/callback', `GET ${C}`, `GET ${C}/tools`, `PUT ${C}/tools`, 'GET /api/tools',
     ])
     expect(a.bodies['POST /api/tools/connections']).toMatchObject({ slug: 'teamslack', binding: { transport: 'https', path: 'signin', destinations: { mcp: 'https://mcp.slack.com/mcp' } } })
     expect(a.bodies[`PUT ${C}/credential`]).toEqual({ kind: 'client', clientId: SLACK_TEST.clientId, clientSecret: SLACK_TEST.clientSecret })
@@ -289,10 +299,20 @@ describe('connectSlack and disconnectSlack drive the product\'s own routes', () 
   it('again: disconnects the older sign-in, gives the app again after the disconnect dropped it, and signs in', async () => {
     const a = api({ connected: [true, true], existing: 'waiting_signin' })
     await connectSlack(a.call)
-    expect(a.calls).toEqual(['GET /api/tools', 'POST /api/tools/mcp%3Ateamslack/disconnect', `GET ${C}`, `PUT ${C}/credential`, `POST ${C}/signin/start`, 'GET /api/connect/callback', 'GET /api/tools'])
+    expect(a.calls).toEqual([
+      'GET /api/tools', 'POST /api/tools/mcp%3Ateamslack/disconnect', `GET ${C}`, `PUT ${C}/credential`, `POST ${C}/signin/start`, 'GET /api/connect/callback',
+      `GET ${C}`, `GET ${C}/tools`, `PUT ${C}/tools`, 'GET /api/tools',
+    ])
+    // A sign-in again over a live login leaves its confirmed tools as they are.
     const live = api({ connected: [false, true], existing: 'live' })
     await connectSlack(live.call)
-    expect(live.calls).toEqual(['GET /api/tools', `GET ${C}`, `POST ${C}/signin/start`, 'GET /api/connect/callback', 'GET /api/tools'])
+    expect(live.calls).toEqual(['GET /api/tools', `GET ${C}`, `POST ${C}/signin/start`, 'GET /api/connect/callback', `GET ${C}`, 'GET /api/tools'])
+  })
+
+  it('after a disconnect the tools still hold their earlier confirm: each shown tool is confirmed at its start, not given the defaults', async () => {
+    const a = api({ connected: [true, true], existing: 'waiting_signin', confirmed: true })
+    await connectSlack(a.call)
+    expect(a.bodies[`PUT ${C}/tools`]).toEqual({ generation: 1, ifRev: 3, tools: [{ name: 'slack_search_public', defHash: 'h1', mode: 'read' }] })
   })
 
   it('disconnectSlack (#583): route 72 when Slack is connected, then read back as gone', async () => {
