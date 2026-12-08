@@ -6,7 +6,8 @@
 import { fc, test } from '@fast-check/vitest'
 import type { Tool } from '@modelcontextprotocol/client'
 import { describe, expect, it } from 'vitest'
-import { HUB_TOOL_NAME } from '../index/schemas'
+import { CONNECTION_CAPS } from '../index/contract'
+import { ConnectionToolSchema, HUB_TOOL_NAME, WriteToolInfoSchema } from '../index/schemas'
 import { checkRecord, preparedRecord, summaryOf, type ConnectionRecord } from './record'
 import {
   baseHubName, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, nextTools, readList, schemaWithinBounds, TOOL_BOUNDS, toolWithinBounds, withList,
@@ -39,7 +40,7 @@ describe('admission bounds (N43): each at its limit passes, one past it is rejec
     expect(schemaWithinBounds(wrap(over))).toBe(false)
   })
 
-  it('size: 16 KiB of canonical JSON passes, a byte more is rejected', () => {
+  it('size: 64 KiB of canonical JSON passes, a byte more is rejected', () => {
     const overhead = JSON.stringify({ $comment: '', type: 'object' }).length
     const at = { type: 'object', $comment: 'x'.repeat(TOOL_BOUNDS.schemaBytes - overhead) }
     expect(new TextEncoder().encode(JSON.stringify({ $comment: at.$comment, type: 'object' })).length).toBe(TOOL_BOUNDS.schemaBytes)
@@ -49,7 +50,7 @@ describe('admission bounds (N43): each at its limit passes, one past it is rejec
     expect(schemaWithinBounds({ ...at, $comment: `${at.$comment.slice(1)}é` })).toBe(false)
   })
 
-  it('a description: 1,024 characters pass, 1,025 are rejected; a title past 200 is rejected', () => {
+  it('a description: 8,192 characters pass, 8,193 are rejected; a title past 512 is rejected', () => {
     expect(toolWithinBounds(tool('a', { description: 'd'.repeat(TOOL_BOUNDS.description) }))).toBe(true)
     expect(toolWithinBounds(tool('a', { description: 'd'.repeat(TOOL_BOUNDS.description + 1) }))).toBe(false)
     expect(toolWithinBounds(tool('a', { title: 't'.repeat(TOOL_BOUNDS.title) }))).toBe(true)
@@ -91,7 +92,7 @@ describe('admission bounds (N43): each at its limit passes, one past it is rejec
   })
 
   it('a rejected tool is stored with no text from it, can\'t be confirmed, and the record still passes its check', async () => {
-    const r = await stored(fresh(), [tool('ok'), tool('big', { description: 'd'.repeat(2000) })])
+    const r = await stored(fresh(), [tool('ok'), tool('big', { description: 'd'.repeat(TOOL_BOUNDS.description + 1) })])
     expect(checkRecord(r)).toEqual({ ok: true })
     const big = r.tools.find(t => t.name === 'big')!
     expect(big).toMatchObject({ hidden: 'rejected', description: '', title: null, inputSchema: {}, mode: 'new' })
@@ -214,8 +215,8 @@ describe('the confirm (N43)', () => {
 
 describe('#788: what the bounds must read', () => {
   it('a `__proto__` subtree is measured and walked like any other key', () => {
-    // Only its size breaks a bound (an enum of 5,000 short values, about 50 KB): no description, depth or property count.
-    const big = JSON.parse(`{"type":"object","properties":{"__proto__":{"type":"string","enum":${JSON.stringify(Array.from({ length: 5_000 }, (_, i) => `v${i}xxxx`))}}}}`)
+    // Only its size breaks a bound (an enum of 10,000 short values, about 115 KB): no description, depth or property count.
+    const big = JSON.parse(`{"type":"object","properties":{"__proto__":{"type":"string","enum":${JSON.stringify(Array.from({ length: 10_000 }, (_, i) => `v${i}xxxx`))}}}}`)
     expect(schemaWithinBounds(big)).toBe(false)
     const deepProto = JSON.parse(`{"type":"object","properties":{"__proto__":${JSON.stringify(deep(TOOL_BOUNDS.schemaDepth))}}}`)
     expect(schemaWithinBounds(deepProto)).toBe(false)
@@ -275,3 +276,76 @@ describe('#788 round 2: a `$ref` target is walked wherever it lives', () => {
   })
 })
 
+
+describe('a real server\'s long descriptions and richer schemas are admitted', () => {
+  /** Shaped like Slack's official tools (invented text, real lengths and constructs): a long tool description, long
+   * parameter descriptions, nullable and enum types, defaults, a closed object, and nesting past the old depth of 8. */
+  const words = (n: number) => 'Use Slack search modifiers such as in:#channel, from:@user, before:YYYY-MM-DD and has:link; mrkdwn applies. '.repeat(Math.ceil(n / 110)).slice(0, n)
+  const block = (levels: number): Record<string, unknown> => (levels === 1 ? { type: 'string', description: words(300) } : { type: 'object', description: words(300), properties: { inner: block(levels - 1) } })
+  const slackLike = (name: string): Tool => tool(name, {
+    title: 'Search public channels',
+    description: words(3_000),
+    inputSchema: {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      additionalProperties: false,
+      required: ['query'],
+      properties: {
+        query: { type: 'string', description: words(900), minLength: 1 },
+        sort: { type: ['string', 'null'], enum: ['score', 'timestamp', null], default: 'score', description: words(400) },
+        limit: { type: 'integer', minimum: 1, maximum: 100, default: 20, description: words(250) },
+        after: { type: 'string', format: 'date', description: words(600), examples: ['2026-01-31'] },
+        channel: { anyOf: [{ type: 'string', description: words(500) }, { type: 'null' }], description: words(300) },
+        blocks: { type: 'array', description: words(800), items: block(TOOL_BOUNDS.schemaDepth - 3) },
+      },
+    } as never,
+  })
+
+  it('admitted and stored with its text; the record, route 168\'s answer and the write list all hold it', async () => {
+    expect(toolWithinBounds(slackLike('slack_search_public'))).toBe(true)
+    const r = await stored(fresh(), [slackLike('slack_search_public'), slackLike('slack_send_message')])
+    expect(r.tools.map(t => [t.name, t.hidden, t.mode])).toEqual([['slack_search_public', null, 'new'], ['slack_send_message', null, 'new']])
+    expect(r.tools[0]!.description).toBe(words(3_000))
+    expect(checkRecord(r)).toEqual({ ok: true })
+    for (const t of toolsOf(r, null).tools) expect(ConnectionToolSchema.safeParse(t).success).toBe(true)
+    const t = r.tools[1]!
+    expect(WriteToolInfoSchema.safeParse({ accountId: r.accountId, name: t.name, hubName: t.hubName, description: t.description, inputSchema: t.inputSchema, defHash: t.defHash, generation: 1, policyRev: 2, trusted: false, mode: 'ask' }).success).toBe(true)
+  })
+
+  it('a tool stored as rejected under the old bounds is admitted by the next list: `new`, its text stored, its name kept, confirmable', async () => {
+    // What an older hub stored for a definition it rejected; the same definition, listed again under these bounds.
+    const listed = await readList({ tools: [tool('a'), slackLike('slack_send_message')], excluded: [], ttlMs: 60_000, era: 'modern' })
+    const before = withList(fresh(), listed.map(l => (l.tool.name === 'slack_send_message' ? { ...l, rejected: true } : l)), { era: 'modern', ttlMs: 60_000 }, T)
+    const was = before.tools.find(t => t.name === 'slack_send_message')!
+    expect(was).toMatchObject({ hidden: 'rejected', description: '', inputSchema: {}, mode: 'new', confirmedHash: null })
+    const after = withList(before, listed, { era: 'modern', ttlMs: 60_000 }, T + 1)
+    const now = after.tools.find(t => t.name === 'slack_send_message')!
+    expect(now).toMatchObject({ hidden: null, mode: 'new', confirmedHash: null, hubName: was.hubName, defHash: was.defHash, description: words(3_000) })
+    expect(Object.keys(now.inputSchema)).toContain('properties')
+    expect(checkRecord(after)).toEqual({ ok: true })
+    expect(toolsOf(after, null).tools.find(t => t.name === 'slack_send_message')).toMatchObject({ hidden: null, start: expect.anything() })
+    expect(confirm(after, 'slack_send_message', 'write').tools.find(t => t.name === 'slack_send_message')).toMatchObject({ mode: 'write', hidden: null })
+  })
+
+  it('the hard caps still stand: a description, nested description, size and depth past each bound is rejected', () => {
+    expect(toolWithinBounds(tool('a', { description: 'd'.repeat(TOOL_BOUNDS.description + 1) }))).toBe(false)
+    expect(schemaWithinBounds({ type: 'object', properties: { a: { type: 'string', description: 'd'.repeat(TOOL_BOUNDS.nestedDescription + 1) } } })).toBe(false)
+    expect(schemaWithinBounds({ type: 'object', $comment: 'x'.repeat(TOOL_BOUNDS.schemaBytes) })).toBe(false)
+    expect(schemaWithinBounds(deep(TOOL_BOUNDS.schemaDepth + 1))).toBe(false)
+  })
+
+  it('a snapshot past its byte cap is refused whole as too large: no tool changes, the failure is recorded', async () => {
+    // Each tool keeps every bound (about 60 KB of schema); together they pass the snapshot's 2 MiB.
+    const fat = (name: string) => tool(name, { inputSchema: { type: 'object', $comment: 'x'.repeat(60_000) } as never })
+    expect(toolWithinBounds(fat('t0'))).toBe(true)
+    const n = Math.ceil(CONNECTION_CAPS.snapshotBytes / 60_000) + 1
+    const r = await stored(fresh(), [tool('a')])
+    const after = await stored(r, [tool('a'), ...Array.from({ length: n }, (_, i) => fat(`t${i}`))], [], T + 1)
+    expect(after.tools).toEqual(r.tools)
+    expect(after.lastError).toEqual({ code: 'result_too_large', atMs: T + 1 })
+    // Under the cap the same tools are stored.
+    const fewer = await stored(r, [tool('a'), ...Array.from({ length: 10 }, (_, i) => fat(`t${i}`))], [], T + 1)
+    expect(fewer.tools).toHaveLength(11)
+    expect(fewer.lastError).toBeNull()
+  })
+})

@@ -82,11 +82,15 @@ test('a near path is not the page: it never answers the document', async ({ requ
   }
 })
 
-// An Access path covers its sub-paths, so on a brand host whatever answers under the two paths Access opens without a
-// sign-in answers past Access. There only a 404 may answer, never the single-page fallback (the app's page); the
-// diagram frame's script itself stays the static asset with its own headers.
+// An Access path covers its sub-paths and matches case-insensitively (#1077), so on a brand host whatever answers under
+// or on another spelling of the two paths Access opens without a sign-in answers past Access. There only a 404 may
+// answer, never the single-page fallback (the app's page); the diagram frame's script itself stays the static asset
+// with its own headers.
 test('under the client ID page and the diagram frame\'s script only a 404 answers, never the app\'s page', async ({ request }) => {
-  for (const path of ['/oauth/client.json/', '/oauth/client.json/x', '/oauth/client.json/x/index.html', '/diagram-frame.js/', '/diagram-frame.js/x', '/diagram-frame.js/x/index.html']) {
+  for (const path of [
+    '/oauth/client.json/', '/oauth/client.json/x', '/oauth/client.json/x/index.html', '/diagram-frame.js/', '/diagram-frame.js/x', '/diagram-frame.js/x/index.html',
+    '/OAUTH/CLIENT.JSON/x', '/Oauth/Client.json/x', '/DIAGRAM-FRAME.JS/x', '/OAUTH/CLIENT.JSON', '/DIAGRAM-FRAME.JS',
+  ]) {
     for (const method of ['GET', 'HEAD']) {
       const r = await fetchRaw(request, method, `${brand}${path}`, { Accept: 'text/html' })
       expect(r.status, `${method} ${path}`).toBe(404)
@@ -101,4 +105,16 @@ test('under the client ID page and the diagram frame\'s script only a 404 answer
   // The bundled script carries "<html" inside its own strings, so only the start of the body tells a script from a page.
   expect(script.text.length).toBeGreaterThan(0)
   expect(script.text.trimStart()).not.toMatch(/^<(?:!doctype\s+html|html\b)/i)
+})
+
+// Every other path with a dot now reaches the Worker first (`run_worker_first`'s `/*.*`), which hands it to the assets
+// binding: the single-page fallback still answers there, with the app's own security headers from _headers.
+test('another dotted path still answers the app\'s page with its security headers', async ({ request }) => {
+  for (const path of ['/x.y', '/brand.example/z']) {
+    const r = await fetchRaw(request, 'GET', `${brand}${path}`, { Accept: 'text/html' })
+    expect(r.status, path).toBe(200)
+    expect(r.headers['content-type'], path).toMatch(/^text\/html/)
+    expect(r.headers['content-security-policy'], path).toContain("frame-ancestors 'none'")
+    expect(r.headers['x-content-type-options'], path).toBe('nosniff')
+  }
 })

@@ -244,6 +244,9 @@ describe('the routes (failure 3)', () => {
       ['invalid_args', 'invalid arguments: exists', 400, { code: 'invalid', reason: 'slug_taken' }],
       ['invalid_args', 'invalid arguments: slug', 400, { code: 'invalid', reason: 'slug_reserved' }],
       ['invalid_args', 'invalid arguments: key', 400, { code: 'invalid', reason: 'key_place_missing' }],
+      ['invalid_args', 'invalid arguments: slug_removed', 400, { code: 'invalid' }],
+      ['invalid_args', 'invalid arguments: destination_shared', 400, { code: 'invalid', reason: 'metadata_address_refused' }],
+      ['invalid_args', 'invalid arguments: destination_address', 400, { code: 'invalid', reason: 'metadata_address_refused' }],
       ['not_built', 'not built yet: connector', 503, { code: 'unavailable', reason: 'not_built' }],
       ['connect_stale', 'stale: generation', 409, { code: 'conflict' }],
       ['upstream_unavailable', 'x', 503, { code: 'unavailable' }],
@@ -257,6 +260,26 @@ describe('the routes (failure 3)', () => {
       expect(await row(`mcp:${s}`)).toBeNull()
     }
     expect(await linesSince(db, since)).toEqual([])
+  })
+
+  it('161: a sign-in binding whose token and revoke share one address goes to the hub as typed and answers 201; the hub refusing an address answers 400 with its reason', async () => {
+    // The hub's rule itself (token and revoke may share; nothing else may) is hub/connections/destinations.test.ts's and,
+    // through the hub's own route, hub/oauth/flow-catalog.test.ts's; here the route neither refuses nor changes the pair.
+    const login = (s: string) => `https://${s}.example.com`
+    const signin = (s: string) => ({
+      transport: 'https', path: 'signin', settings: {},
+      destinations: { ...destinations(s), issuer: login(s), authorize: `${login(s)}/authorize`, token: `${login(s)}/token`, registration: `${login(s)}/register`, revoke: `${login(s)}/token` },
+    })
+    const f = fakeHub()
+    const shared = slug()
+    const r = await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(shared, { binding: signin(shared) }) }))
+    expect(r.status).toBe(201)
+    expect(f.calls.map(c => c.req)).toEqual([{ actor: { memberId: mid(firstAdmin) }, slug: shared, binding: signin(shared) }])
+    const refused = slug()
+    const t = await prepareConnection(call(fakeHub({ refuse: { prepareConnection: { code: 'invalid_args', message: 'invalid arguments: destination_shared' } } }).hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(refused, { binding: signin(refused) }) }))
+    expect(t.status).toBe(400)
+    expect(await json(t)).toEqual({ error: { code: 'invalid', reason: 'metadata_address_refused' } })
+    expect(await row(`mcp:${refused}`)).toBeNull()
   })
 
   it('162: the hub\'s word with the copy\'s text; the slug and an empty about line without a copy; 404 for nothing', async () => {
