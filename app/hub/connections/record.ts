@@ -5,6 +5,8 @@
 // Rules this module keeps (the SignIn core writes through `checkRecord` only):
 // - A record is written whole, by one put: every field below is present on every write (the strict schema), but the
 //   optional `workspace`, which only a pinned server's first sign-in sets.
+// - `stepUp` remembers the scopes a server refused a call for (a 403 `insufficient_scope`), so the next sign-in asks
+//   for them too; a person still signs in again for them. A changed binding drops it (another server's scopes).
 // - `generation` is new on prepare and on any binding or credential change, and never reused after a remove: a remove
 //   leaves a tombstone holding the last generation, and a removed slug is never prepared again (contract.ts).
 // - `policyRev` only rises: a confirm, a trust flip, pause or a settings change.
@@ -28,6 +30,7 @@ import type {
 import { CONNECTION_CAPS } from '../index/contract'
 import type { Envelope } from '../crypto/envelope'
 import { bindingRefusal, hrefOf } from './destinations'
+import { MAX_SCOPES, SCOPE_TOKEN, scopeTokens } from '../oauth/http'
 import {
   CONNECTION_ACCOUNT_ID, CONNECTION_SLUG, ConnectionDestinationsSchema, ConnectionEraSchema, ConnectionListFreshnessSchema, ConnectionPathSchema,
   ConnectionStateSchema, ConnectionToolHiddenSchema, ConnectionToolModeSchema, ConnectionTransportSchema, HubErrorCodeSchema, HUB_TOOL_NAME,
@@ -110,6 +113,11 @@ export type ConnectionRecord = {
    * prepare, never changed. Absent: everyone's.
    */
   owner?: string
+  /**
+   * The scopes a call was refused for (a 403 `insufficient_scope`'s `scope`), scope tokens only, at most 40: the next
+   * sign-in asks for them beside the rest (oauth/flow.ts). Absent: none asked.
+   */
+  stepUp?: string[]
 }
 
 /**
@@ -196,6 +204,7 @@ export const ConnectionRecordSchema = z.strictObject({
   workspace: z.string().regex(WORKSPACE_ID).optional(),
   signedInAtMs: z.int().nonnegative().optional(),
   owner: MemberIdSchema.optional(),
+  stepUp: z.array(z.string().regex(SCOPE_TOKEN)).min(1).max(MAX_SCOPES).optional(),
 })
   .refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
   .refine(r => confirmedCount(r.tools) <= CONNECTION_CAPS.confirmedTools, 'too many confirmed tools')
@@ -382,8 +391,9 @@ export function preparedRecord(p: { slug: string; input: ConnectionBindingInput;
  */
 export function rebound(r: ConnectionRecord, next: ConnectionBinding): ConnectionRecord {
   if (sameBinding(r.binding, next)) return r
+  const { stepUp: _, ...rest } = r
   return {
-    ...r,
+    ...rest,
     binding: { ...next, era: null, settings: { ...r.binding.settings } },
     generation: r.generation + 1,
     policyRev: r.policyRev + 1,
@@ -404,6 +414,12 @@ export function rebound(r: ConnectionRecord, next: ConnectionBinding): Connectio
  */
 export function withCredential(r: ConnectionRecord, field: 'key' | 'client' | 'token' | 'refresh', sealed: Envelope | null, state: ConnectionState): ConnectionRecord {
   return { ...r, [field]: sealed, generation: r.generation + 1, list: null, state, lastError: null }
+}
+
+/** The scopes a refused call named added to those remembered (`stepUp`), at most 40; the same record when none is new. */
+export function withStepUp(r: ConnectionRecord, scopes: readonly string[]): ConnectionRecord {
+  const next = scopeTokens([...(r.stepUp ?? []), ...scopes])
+  return next.length === (r.stepUp?.length ?? 0) ? r : { ...r, stepUp: next }
 }
 
 /** Every credential dropped (a disconnect): a new generation, back to waiting for one, no inherited list backoff. */
