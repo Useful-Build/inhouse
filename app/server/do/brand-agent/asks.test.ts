@@ -144,7 +144,7 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     expect(h.core.addPart(turnId, { type: 'routine', routine: card })).toBe(false)
   }))
 
-  it('the deliver task emits action.updated and one live notice for each new revision, once', () => inAgent(async h => {
+  it('the deliver task emits action.updated for each new revision, once', () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)
     const id = await action(h, turnId, chat)
     const notices = vi.spyOn(h.core, 'changed')
@@ -160,7 +160,7 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     expect(notices).toHaveBeenCalledTimes(2)
   }))
 
-  it('changed() schedules the deliver task now and sends no notice of its own', () => inAgent(async h => {
+  it('changed() schedules the deliver task now', () => inAgent(async h => {
     const notices = vi.spyOn(h.core, 'changed')
     asks(h).changed('ac_xxxxxxxxxxxxxxxxxxxxxx')
     expect(notices).not.toHaveBeenCalled()
