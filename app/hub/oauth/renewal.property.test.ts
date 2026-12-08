@@ -15,7 +15,7 @@ import type { ConnectionDestinations } from '../index/contract'
 import { prepareConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
 import type { ConnectionRecord } from '../connections/record'
-import { freshForCall } from '../connections/snapshot'
+import { freshForCall, LIST_TTL } from '../connections/snapshot'
 import { ConnWorld, firstAdmin, server } from '../connections/testing/kit'
 import { fixtures, MODERN } from '../testing/fixtures/kit'
 import { renewed } from './flow'
@@ -214,7 +214,8 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
   it('renewed() preserves M4-H list-refresh lastError (freshForCall stays false) and 503 renewal does not write lastError (Opus M2)', async () => {
     const { w, fx, id } = await liveStdWorld('lasterr')
     const r0 = w.raw(id) as ConnectionRecord
-    const listAt = w.clock.ms - 5_000
+    // Past a failed refresh's grace (snapshot.ts `failedGraceMs`): within it the last whole list holds whatever the error.
+    const listAt = w.clock.ms - (LIST_TTL.callFloorMs + LIST_TTL.failedGraceMs + 5_000)
     const errAt = w.clock.ms - 1_000
     const staleWithListError: ConnectionRecord = {
       ...r0,

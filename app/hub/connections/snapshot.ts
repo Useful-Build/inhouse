@@ -26,7 +26,7 @@ import { CONNECTION_CAPS } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
 import { HUB_TOOL_NAME, ServerToolNameSchema } from '../index/schemas'
 import { canonicalJson, definitionHash } from './hash'
-import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
+import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
 import { confirmedCount, hiddenNow, isWriteMode, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
@@ -56,14 +56,25 @@ export const LIST_TTL = {
   retryAfterFailureMs: 30_000,
   /**
    * How long a refresh made for one call lets that call out, whatever the list's own `ttlMs` (a server with no
-   * cache hint lists `ttlMs: 0`, and a short one may lapse during the call's own awaits). A read's `tools/call`
-   * may take MCP_READ_TIMEOUT_MS (45 s) and the answer is checked against this when it lands, so the grace covers a
-   * read's longest path: a handshake and a call, then on a session the server lost a new handshake and
-   * the call once more (2 x (20 s + 45 s)), and a margin. It was 30 s, under the 20 s request timeout.
+   * cache hint lists `ttlMs: 0`, and a short one may lapse during the call's own awaits). A `tools/call` may take
+   * MCP_CALL_TIMEOUT_MS (60 s) and the answer is checked against this when it lands, so the grace covers a read's
+   * longest path: a handshake and a call, then on a session the server lost a new handshake and the call once more
+   * (2 x (20 s + 60 s)), and a margin. It was 30 s, under the 20 s request timeout.
    */
-  callGraceMs: 2 * (MCP_TIMEOUT_MS + MCP_READ_TIMEOUT_MS) + 10_000,
+  callGraceMs: 2 * (MCP_TIMEOUT_MS + MCP_CALL_TIMEOUT_MS) + 10_000,
   /** Route 168 lists again at most this often, even for a list that is never fresh (a `ttlMs` of 0). */
   readFloorMs: 30_000,
+  /**
+   * A call takes a whole list as fresh for at least this long after it was fetched, whatever its `ttlMs` (audit row 50: a
+   * server with no cache hint lists `ttlMs: 0`, and was listed again before every call).
+   */
+  callFloorMs: 60_000,
+  /**
+   * After a failed refresh, a confirmed tool may still be called on the last whole list this long past its freshness
+   * (audit row 50). The tool's hash is pinned, a changed list never lands in it, and a modern server answers a changed
+   * definition with `HeaderMismatch`, which marks the list incomplete and ends the grace at once.
+   */
+  failedGraceMs: 600_000,
 } as const
 
 /** The states a connection's list may be refreshed in: a credential that works (or none needed). */
@@ -360,10 +371,12 @@ export function withList(r: ConnectionRecord, listed: readonly ListedTool[], lis
 
 /**
  * A refresh that failed (or a list that couldn't be stored): no tool changes and nothing is marked `gone`. The failure
- * is recorded (so it isn't tried again for 30 s), and a live connection whose list is stale now shows `unavailable`.
+ * is recorded (so it isn't tried again for 30 s), and a live connection whose list is stale and past its grace
+ * (`failedGraceMs`) now shows `unavailable`.
  */
 export function listFailed(r: ConnectionRecord, code: HubErrorCode, nowMs: number): ConnectionRecord {
-  const state: ConnectionState = r.state === 'live' && !isFresh(r, nowMs) ? 'unavailable' : r.state
+  // A live connection whose last whole list is still in its grace stays live: its confirmed tools still run (freshForCall).
+  const state: ConnectionState = r.state === 'live' && !isFresh(r, nowMs) && !inFailedGrace(r, nowMs) ? 'unavailable' : r.state
   return { ...r, lastError: { code, atMs: nowMs }, state }
 }
 
@@ -373,6 +386,17 @@ export function listFailed(r: ConnectionRecord, code: HubErrorCode, nowMs: numbe
  * by it), and so do the tools.
  */
 export const markedStale = (r: ConnectionRecord): ConnectionRecord => (r.list === null || !r.list.complete ? r : { ...r, list: { ...r.list, complete: false } })
+
+/** Whether a call may take the stored list as fresh: whole, and within its `ttlMs` or `callFloorMs`, the longer. */
+export const isFreshForCall = (r: Pick<ConnectionRecord, 'list'>, nowMs: number): boolean =>
+  r.list !== null && r.list.complete && nowMs < r.list.fetchedAtMs + Math.max(r.list.ttlMs, LIST_TTL.callFloorMs)
+
+/** Until when a whole list still lets a confirmed tool's call out after a failed refresh (`failedGraceMs`). */
+const graceUntil = (list: ConnectionListFreshness): number => list.fetchedAtMs + Math.max(list.ttlMs, LIST_TTL.callFloorMs) + LIST_TTL.failedGraceMs
+
+/** Whether a failed refresh's grace still holds for the stored list (whole, and within `failedGraceMs` of its freshness). */
+export const inFailedGrace = (r: Pick<ConnectionRecord, 'list'>, nowMs: number): boolean =>
+  r.list !== null && r.list.complete && nowMs < graceUntil(r.list)
 
 /** Whether a refresh should go out now: stale, refreshable, not paused, and no failure in the last 30 s (an address or a built connector). */
 export function shouldRefresh(r: ConnectionRecord, nowMs: number): boolean {
@@ -392,12 +416,15 @@ export const shouldRefreshForRead = (r: ConnectionRecord, nowMs: number): boolea
 export type Refreshed = { fetchedAtMs: number; untilMs?: number }
 
 /**
- * Whether a call may use the stored list: fresh, or the list the call started on (one a refresh made for it stored, or
- * one fresh when it began) or a newer one, with no failure since, until `callGraceMs` past that list's freshness, so a
- * call isn't stopped by its own awaits. A list marked incomplete (`markedStale`) or a failure since each end that.
+ * Whether a call may use the stored list: fresh for a call (`isFreshForCall`), or the list the call started on (one a
+ * refresh made for it stored, or one fresh when it began) or a newer one, with no failure since, until `callGraceMs` past
+ * that list's freshness, so a call isn't stopped by its own awaits. After a failed refresh, the last whole list for
+ * `failedGraceMs` (the caller's tool is a confirmed one: drift.ts checks its hash against it). A list marked incomplete
+ * (`markedStale`) ends each of these.
  */
 export function freshForCall(r: Pick<ConnectionRecord, 'list' | 'lastError'>, refreshed: Refreshed | undefined, nowMs: number): boolean {
-  if (isFresh(r, nowMs)) return true
+  if (isFreshForCall(r, nowMs)) return true
+  if (r.lastError !== null && inFailedGrace(r, nowMs)) return true
   if (!refreshed || r.list === null || !r.list.complete || r.lastError !== null) return false
   // The stored list is the one the call started on or a newer one (another call's refresh may store one while
   // this call is in flight); the hash checks run against it. Until the deadline the call started with.
@@ -406,7 +433,7 @@ export function freshForCall(r: Pick<ConnectionRecord, 'list' | 'lastError'>, re
 }
 
 /** A call's token for the list it starts on, its deadline fixed now from that list's own freshness. */
-const tokenOf = (list: ConnectionListFreshness): Refreshed => ({ fetchedAtMs: list.fetchedAtMs, untilMs: list.fetchedAtMs + list.ttlMs + LIST_TTL.callGraceMs })
+const tokenOf = (list: ConnectionListFreshness): Refreshed => ({ fetchedAtMs: list.fetchedAtMs, untilMs: list.fetchedAtMs + Math.max(list.ttlMs, LIST_TTL.callFloorMs) + LIST_TTL.callGraceMs })
 
 type RefreshCtx = Pick<ObjectOpContext, 'read' | 'call' | 'now' | 'commit'>
 
@@ -471,8 +498,8 @@ export async function refreshIfStale(ctx: RefreshCtx, opts: { forRead?: boolean;
 export async function callFresh(ctx: RefreshCtx, req: Exclude<ConnectionCallRequest, { kind: 'list' }>): Promise<CallResult> {
   const before = ctx.read()
   if (!before) return ctx.call(req)
-  // Fresh when it begins: the call keeps that list (or a newer one) through its own awaits.
-  if (isFresh(before, ctx.now())) return ctx.call({ ...req, refreshed: tokenOf(before.list!) })
+  // Fresh when it begins (for a call: `callFloorMs` at least): the call keeps that list (or a newer one) through its own awaits.
+  if (isFreshForCall(before, ctx.now())) return ctx.call({ ...req, refreshed: tokenOf(before.list!) })
   const budget = req.kind === 'read' ? req.budget : undefined
   if (budget) return scriptCallFresh(ctx, req as Extract<ConnectionCallRequest, { kind: 'read' }>, budget)
   const r = await refreshIfStale(ctx)

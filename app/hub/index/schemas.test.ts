@@ -164,10 +164,10 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(WriteResultSchema.safeParse({ ok: false, error }).success).toBe(false)
     expect(WriteResultSchema.safeParse({ ok: false, error, sent: 'yes' }).success).toBe(false)
     expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x', body: {} } }).success).toBe(false)
-    // The server's text rides beside the ref, at most 16 KiB of UTF-8 (so a multibyte answer is counted in bytes).
-    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(16 * 1024) } }).success).toBe(true)
-    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(16 * 1024 + 1) } }).success).toBe(false)
-    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'é'.repeat(8 * 1024 + 1) } }).success).toBe(false)
+    // The server's text rides beside the ref, at most 128 KiB of UTF-8 (so a multibyte answer is counted in bytes).
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(128 * 1024) } }).success).toBe(true)
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(128 * 1024 + 1) } }).success).toBe(false)
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'é'.repeat(64 * 1024 + 1) } }).success).toBe(false)
   })
 
   // Ways it can go wrong, written first: an item past the batch's end, an item 0, a batch longer
