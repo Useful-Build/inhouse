@@ -9,7 +9,12 @@ export const InstantSchema = z.strictObject({ iso: z.string(), ms: z.number() })
 
 export const CallerScopeSchema = z.discriminatedUnion('kind', [
   // `actingMemberId`: a member id (MemberIdSchema's bound, written out: it's declared below).
-  z.strictObject({ kind: z.literal('run'), runId: id, principalId: id, requestId: id, actingMemberId: id.optional() }),
+  // `connectionsOff`: connection account ids (CONNECTION_ACCOUNT_ID's rule, written out: it's declared below), at most a
+  // brand's 20 (CONNECTION_CAPS.perBrand).
+  z.strictObject({
+    kind: z.literal('run'), runId: id, principalId: id, requestId: id, actingMemberId: id.optional(),
+    connectionsOff: z.array(z.string().regex(/^mcp:[a-z][a-z0-9]{1,23}$/)).min(1).max(20).optional(),
+  }),
   z.strictObject({ kind: z.literal('server'), job: id, requestId: id, actingMemberId: id.optional() }),
 ])
 

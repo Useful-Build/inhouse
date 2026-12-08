@@ -161,15 +161,16 @@ async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: str
 /**
  * The ReadGateway's half for connections, over the gateway's deps (the index and each connection's object), for one
  * call's acting member (`as`, the scope's `actingMemberId`). Every object is asked as `as`, so a personal connection is
- * listed, read, scripted and proposed to only for its owner; absent, for no one.
+ * listed, read, scripted and proposed to only for its owner; absent, for no one. A connection in `off` (switched off for
+ * the run's message) is none of those, and its object is never asked.
  */
-export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefined): ConnectionReads {
+export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefined, off: ReadonlySet<string> = new Set()): ConnectionReads {
   return {
     async list(name) {
       if (name !== undefined) {
         // The per-call check: exactly one object, the one the name's slug names.
         const slug = slugOfName(name)
-        if (slug === null) return []
+        if (slug === null || off.has(`mcp:${slug}`)) return []
         const set = await readSetOf(deps, `mcp:${slug}`, as)
         return set ? toolsOf(set).filter(t => t.name === name) : []
       }
@@ -184,12 +185,12 @@ export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefi
         log('hub_internal', { code: `connection_index_unreadable_${listed.error.code}` })
         return []
       }
-      const sets = await Promise.all(listed.value.map(e => readSetOf(deps, e.accountId, as)))
+      const sets = await Promise.all(listed.value.filter(e => !off.has(e.accountId)).map(e => readSetOf(deps, e.accountId, as)))
       return sets.flatMap(s => (s ? toolsOf(s) : []))
     },
     async call(name, args, opts = {}) {
       const slug = slugOfName(name)
-      if (slug === null) return err('unknown_tool')
+      if (slug === null || off.has(`mcp:${slug}`)) return err('unknown_tool')
       const accountId = `mcp:${slug}`
       const req = { hubName: name, args, ...(opts.trustedOnly ? { trustedOnly: true } : {}), ...(opts.budget ? { budget: opts.budget } : {}) }
       const r = (await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_CALL, req, as))) as ConnectionReadResult
@@ -205,7 +206,7 @@ export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefi
     // the one object its slug names (write.ts `writeToolsOp`: the stored snapshot, never upstream). Anything else: null.
     async writeTool(name) {
       const slug = slugOfName(name)
-      if (slug === null) return null
+      if (slug === null || off.has(`mcp:${slug}`)) return null
       const accountId = `mcp:${slug}`
       // As readSetOf, an object that can't answer is no write (logged), never an error into the script.
       // A try around the whole call, so a throw before the promise exists is caught too.

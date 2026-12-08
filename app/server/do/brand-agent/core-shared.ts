@@ -77,6 +77,8 @@ export interface TurnRow {
   subagent_model: string | null
   // The typed links not read yet (JSON list), null for none.
   web_fetch_typed_json: string | null
+  // The connections switched off for the message (JSON list, sorted), null for none.
+  connections_off_json: string | null
   created_at_ms: number; claimed_at_ms: number | null; started_at_ms: number | null; ended_at_ms: number | null
 }
 

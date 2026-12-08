@@ -241,7 +241,7 @@ function Thread() {
 
   // The tools the agent can read now: not paused, not disconnected, none on day one.
   const connected = readingTools(ctx).map(k => toolDetail(ctx.data, k).name)
-  const emptyTools = connected.length === 0 ? emptyToolsNote(ctx.data) : null
+  const emptyTools = connected.length === 0 ? emptyToolsNote(ctx.data, ctx.data.tools.connected.length) : null
 
   const copy = (text: string) => copyText(text)
   /** What follows a question up to the next one: its answer and a stopped note, hidden with it when it's asked again. */
