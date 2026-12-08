@@ -28,7 +28,8 @@ import type { ToolList } from '../../shared/contract/tools'
 import type { Question } from '../../shared/contract/questions'
 import type { Job } from '../../shared/contract/jobs'
 import type {
-  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionToolsAnswer, DetectAnswer, PrepareConnectionInput,
+  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionToolsAnswer, ConnectionTrustedInput, ConnectionTrustedResult,
+  DetectAnswer, PrepareConnectionInput,
 } from '../../shared/contract/connections'
 
 export type { Stage, StageIndex, Scenario, Effort, AgentErrorCode, ErrorReason, ResourceKey, ResourceStatus, Instant, Money, ClockTime, Prose } from '../../shared/contract/common'
@@ -107,6 +108,8 @@ export interface ConnectionsClient {
   tools(id: string): Promise<ConnectionToolsAnswer>
   /** Route 169: confirms each tool as a read, a write or off. A stale generation or revision is `conflict`. */
   confirmTools(id: string, input: ConfirmToolsInput): Promise<ConfirmToolsResult>
+  /** Route 164: marks the connection trusted with other tools' data, or not, at the revision the page read. A stale one is `conflict`. */
+  setTrusted(id: string, input: ConnectionTrustedInput): Promise<ConnectionTrustedResult>
 }
 
 export const STAGES: Stage[] = ['Watch', 'Act', 'Run']

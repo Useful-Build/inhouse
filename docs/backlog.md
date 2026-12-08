@@ -158,6 +158,9 @@ round were checked against `main` and dropped.
   widening, ledger) and filter (#932).
 - `hub/packs/ecommerce-shopify/figures-tools.test.ts`: the title says "and on a test order" but no spec has one;
   retitle or add it (#932).
+- Tool page "Last read" for a tool connected by address: route C (`app/server/api/tools.ts`) has no recorded read time
+  for an MCP connection, so the page shows none (the 2026-12-08 vendor live test asked for it). Record the last
+  successful read per connection (hub or D1 copy) and show it in the page's Connection list.
 - Personal connections: one whose owner is removed stays (no run uses it, and no screen lists it to anyone) until an
   Admin removes it by id. List orphans to Admins for removal, or remove them with the member. Each also counts toward
   the brand's 20 connections where other Admins can't see it, so the cap can refuse with no visible reason.

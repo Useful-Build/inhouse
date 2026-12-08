@@ -1,9 +1,10 @@
-// Connecting a tool by address, over HTTP (routes 160 to 166, 168 and 169; 161 prepares, 162 reads).
+// Connecting a tool by address, over HTTP (routes 160 to 169; 161 prepares, 162 reads, 164 trusts).
 // The Admins' Tools screens call these; no zod here (the entry's size budget, schemas.ts): the transport parses each answer
 // with the lazily loaded schemas, and a body is built from them. This module loads on the first call, never with Today.
 // A credential goes in through `giveConnectionCredential` and never comes back: the route answers 204 with no body.
 import type {
-  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionToolsAnswer, DetectAnswer, PrepareConnectionInput,
+  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionToolsAnswer, ConnectionTrustedInput, ConnectionTrustedResult,
+  DetectAnswer, PrepareConnectionInput,
 } from '../../../shared/contract/connections'
 import type { Transport } from './transport'
 
@@ -45,4 +46,10 @@ export const readConnectionTools = (http: Transport, id: string): Promise<Connec
 export async function confirmConnectionTools(http: Transport, id: string, input: ConfirmToolsInput): Promise<ConfirmToolsResult> {
   const k = await http.contract()
   return http.call({ method: 'PUT', path: at(id, '/tools'), schema: 'connectionConfirmed', json: k.BODIES.connectionConfirm.parse(input) })
+}
+
+/** Route 164: trusts the connection with other tools' data, or stops, at the revision the page read. */
+export async function setConnectionTrusted(http: Transport, id: string, input: ConnectionTrustedInput): Promise<ConnectionTrustedResult> {
+  const k = await http.contract()
+  return http.call({ method: 'PUT', path: at(id, '/trusted'), schema: 'connectionTrusted', json: k.BODIES.connectionTrust.parse(input) })
 }

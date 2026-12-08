@@ -2,7 +2,8 @@
 // says one thing at a time: one notice when a working tool lost its login, key or tools, and nothing at all when all is well.
 // A Member reads the status. An Admin gets the controls the other tools have, a switch on each write tool (Off, Ask each
 // time or On, decision 0033, saved through route 169 at the generation and revision the page read) and a way into the
-// connect ladder, where every credential step is done. Words are ours, from the hub's state word.
+// connect ladder, where every credential step is done, and the trust switch (route 164) the egress guard's refusals point
+// to. Words are ours, from the hub's state word.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
@@ -20,6 +21,7 @@ import { AbilityList } from './AbilityList'
 import type { AbilityItem } from './AbilityList'
 import { MembersApprove } from './MembersApprove'
 import { ToolMark } from './ToolMark'
+import { TrustData } from './TrustData'
 import { LIBRARY_NOTE, SWITCH_OPTIONS, abilityRows, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, switchToast, whoIs } from './view'
 import type { AbilityRow, SwitchMode } from './view'
 
@@ -59,6 +61,8 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   // A tool about to be switched On (it then runs without a card, so the Admin says so once), and the tool being saved.
   const [turningOn, setTurningOn] = useState<AbilityRow | null>(null)
   const [saving, setSaving] = useState<string | null>(null)
+  // Bumped to read the connection again after a trust save, so the row and the next revision are the hub's.
+  const [reread, setReread] = useState(0)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
@@ -66,6 +70,8 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   // reads them (routes 162 and 168); a Member's page has the status alone. Read again whenever the hub's word changes.
   const reads = who !== 'member'
   const listed = isConnected(connection.state)
+  // Signed in (or the key saved) from the review on: the state, not the tool list, says so, as the setup card does.
+  const holdsCredential = listed || isReview(connection.state)
   useEffect(() => {
     if (!reads) return
     let current = true
@@ -74,7 +80,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       agent.connections.tools(connection.id).then(t => { if (current && alive.current) { setSnap({ id: connection.id, snap: t }); setToolsFailed(false) } }, () => { if (current && alive.current) { setSnap(null); setToolsFailed(true) } })
     }
     return () => { current = false }
-  }, [reads, listed, connection.id, connection.state, connection.changed])
+  }, [reads, listed, connection.id, connection.state, connection.changed, reread])
 
   const status = statusOf(who, connection, paused)
   const attention = needsAttention(connection)
@@ -147,11 +153,11 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const checkedAt = snap?.list ?? conn?.list ?? null
   const info: [string, ReactNode][] = []
   if (reads && conn !== null) {
-    if (connection.path === 'signin') info.push(['Sign-in', lost === 'login' ? 'Ended' : loginHost !== null && listed ? `Signed in at ${loginHost}` : 'Not signed in yet'])
-    if (connection.path === 'key') info.push(['API key', lost === 'key' ? `Refused by ${name}. It can't be viewed.` : listed ? "Saved. It can't be viewed." : 'Not added yet'])
+    if (connection.path === 'signin') info.push(['Sign-in', lost === 'login' ? 'Ended' : loginHost !== null && holdsCredential ? `Signed in at ${loginHost}` : 'Not signed in yet'])
+    if (connection.path === 'key') info.push(['API key', lost === 'key' ? `Refused by ${name}. It can't be viewed.` : holdsCredential ? "Saved. It can't be viewed." : 'Not added yet'])
     if (connection.path === 'none') info.push(['Sign-in', 'None needed'])
     if (conn.destinations !== null) info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <span key="a" className="font-mono">{connection.path === 'key' ? hostOf(conn.destinations.mcp) : shortAddress(conn.destinations.mcp)}</span>])
-    if (connection.personal === true) info.push(['Who uses it', `Only you. ${LIBRARY_NOTE}`])
+    info.push(['Who uses it', connection.personal === true ? `Only you. ${LIBRARY_NOTE}` : 'Everyone'])
     if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
   }
   const controls = who === 'admin' && (listed || isReview(connection.state))
@@ -207,6 +213,9 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
 
       {/* Who approves this tool's changes; the switch for whoever may change brand settings, words for a Member. */}
       {listed && <MembersApprove connectionId={connection.id} name={name} mayChange={me?.can.editBrandSettings === true} className={LABEL} />}
+
+      {listed && <TrustData connectionId={connection.id} name={name} trusted={conn?.trusted ?? connection.trusted}
+        rev={who === 'admin' && conn !== null ? conn.rev : null} onSaved={() => { if (alive.current) setReread(n => n + 1) }} className={LABEL} />}
 
       {(info.length > 0 || controls) && (
         <>

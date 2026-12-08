@@ -62,6 +62,7 @@ export class MockAgentRecords extends MockAgentCore {
     const load = this.demoConnections.bind(this)
     return {
       detect: refuse, prepare: refuse, confirmTools: refuse,
+      setTrusted: refuse,
       startSignIn: refuseStep("Signing in isn't available in this demo."),
       giveCredential: refuseStep("Saving a key isn't available in this demo."),
       read: id => this.refuseMember<ConnectionDetail>() ?? load().then(c => c.read(id)),

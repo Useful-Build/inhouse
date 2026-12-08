@@ -19,7 +19,7 @@ const LEDGER = 'mcp:ledgerline'
 const sample = connectionsRaw.connections as unknown as Record<string, { detail: { state: string; path: string; trusted: boolean }; tools: { hidden: string | null; mode: string }[] }>
 
 describe('the calls that set a tool up are refused in the demo', () => {
-  it('detect, prepare and confirming tools reject with an unavailable AgentError, and no notice is sent', async () => {
+  it('detect, prepare, confirming tools and trusting one reject with an unavailable AgentError, and no notice is sent', async () => {
     const a = new MockAgent()
     const sent: unknown[] = []
     a.onNotice(n => sent.push(n))
@@ -27,6 +27,7 @@ describe('the calls that set a tool up are refused in the demo', () => {
       ['detect', () => a.connections.detect('https://mcp.example.com/mcp')],
       ['prepare', () => a.connections.prepare({ slug: 'example', name: 'Example', about: '', binding: { transport: 'connector', connector: 'example', settings: {} } })],
       ['confirmTools', () => a.connections.confirmTools(LARK, { generation: 1, ifRev: 1, tools: [{ name: 'a', defHash: '0'.repeat(64), mode: 'read' }] })],
+      ['setTrusted', () => a.connections.setTrusted(LARK, { trusted: true, ifRev: 1 })],
     ]
     for (const [name, call] of calls) {
       const e = await call().then(() => null, (x: unknown) => x)
