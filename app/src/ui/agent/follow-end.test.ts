@@ -18,7 +18,9 @@
 //  - the reader-takes-over signal sent as an answer goes live is taken for the reader's own, so a send's new question
 //    (pinned after that signal) gives its room back with the answer's first line and lets go of the pin;
 //  - Message Scroller's own catching up with a resize (following the end, or pinning again after the composer changed
-//    the view's height) is read as the reader moving the view off the pin, and following or the pin is dropped.
+//    the view's height) is read as the reader moving the view off the pin, and following or the pin is dropped;
+//  - the room a turn's fold holds under its answer (the view moved off the pin) stays after a move Message Scroller
+//    doesn't hear, so the end of the thread is blank under the answer.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -409,4 +411,29 @@ test('the composer changing the view\'s height while the question is pinned keep
   flush()
   expect(wheels, 'a move off the pin at the same height is the reader taking over').toBeGreaterThan(0)
   expect(scrollTop, 'the view holds').toBe(PIN - 200)
+})
+
+test('a turn whose notes fold, with no scroll before it: the room the fold held goes with the next move, a script\'s included', () => {
+  ask()
+  const f = mount(false)
+  act(() => { pinned() })
+  scrollTo(PIN)
+  f.set(true)
+  flush()
+  grow(100)
+  f.set(false)
+  // The fold (FoldHold): Message Scroller lines the turn up where the card stays still, 80 px off the pin, with room held
+  // to the view's bottom, and the view is held (holdView's wheel).
+  act(() => { scroller.api.scrollToMessage('turn', { scrollMargin: ASKED_AT - (PIN - 80) }); holdView(vp) })
+  scrollTo(PIN - 80)
+  flush()
+  const room = spacerHeight
+  expect(room, 'room held under the folded answer').toBeGreaterThan(0)
+  // A scrollbar drag up past that room: no wheel, touch or key.
+  scrollTo(PIN - 80 - room - 200)
+  flush()
+  expect(spacerHeight, 'the room is given back').toBe(0)
+  expect(scrollTop, 'the view holds').toBe(PIN - 80 - room - 200)
+  toEnd()
+  expect(following(), 'the reader at the very end: following comes back').toBe(true)
 })

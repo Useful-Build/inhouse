@@ -194,12 +194,18 @@ test('Retry from the bottom after a stopped answer: the new answer is not follow
   expect(after.some(s => s.below > 1 && s.jump), 'the answer ran on below the view, with Jump to latest').toBe(true)
 })
 
-/** Moves the view by script, as a scrollbar drag does: no wheel, touch or key for Message Scroller to hear. */
-const dragBy = (page: Page, by: number) => log(page).evaluate((el, d) => {
+/**
+ * Moves the view by script, as a scrollbar drag does: no wheel, touch or key for Message Scroller to hear. Resolves once
+ * the browser has sent the move's scroll event: it comes with the next real frame, which can fall after the few app
+ * frames a case then runs, so the page would answer the move only after the case had looked.
+ */
+const dragBy = (page: Page, by: number) => log(page).evaluate((el, d) => new Promise<number>((resolve, reject) => {
   const v = el.closest('[data-slot=message-scroller-viewport]') as HTMLElement
-  v.scrollTop += d
-  return v.scrollTop
-}, by)
+  const from = v.scrollTop
+  v.addEventListener('scroll', () => resolve(v.scrollTop), { once: true })
+  v.scrollTop = from + d
+  if (v.scrollTop === from) reject(new Error(`the view can't move by ${d} from scrollTop ${from}`))
+}), by)
 /**
  * How far the newest question (it must be `q`) sits from where Message Scroller's pin puts it: the log's top padding plus
  * the turn before peeking above it (its default 64 px, `PIN_PEEK_PX`). 0 when pinned.
@@ -259,10 +265,12 @@ test('after a turn whose notes fold, the room the fold held goes with the next s
 })
 
 test('a chat opened again while its answer is live: a drag holds, the answer does not take the view back to the question', async ({ page }) => {
-  await openShort(page)
+  // A shorter view: the answer runs well past it while Stop still shows.
+  await openShort(page, 480)
   await send(page, PO_Q)
-  // Live, and running past the view.
-  await stepUntil(page, s => s.stop && s.jump)
+  // Live, and running well past the view, no room held. Message Scroller opens a chat at its last question only when
+  // that turn is taller than the view; one that fits opens at its end, and nothing pins it to drag away from.
+  await stepUntil(page, s => s.stop && s.spacer === 0 && s.below > 120)
   // Away and back: the thread mounts again with its answer live, and opens at its question.
   await page.evaluate(() => { location.hash = '#/today' })
   await expect.poll(async () => { await page.clock.runFor(50); return log(page).count() }, { intervals: [25] }).toBe(0)
