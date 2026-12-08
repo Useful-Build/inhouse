@@ -21,6 +21,14 @@ const leo = actor('memberB')
 // `killRunners` is brand-global (job-kit.ts): the cases run one at a time.
 test.describe.configure({ mode: 'serial' })
 
+/** The question parts of the chat's stored history, as the thread draws them (one card per question). */
+async function questionParts(request: APIRequestContext, who: Actor, chatId: string): Promise<string[]> {
+  const r = await call(request, who, 'GET', `/api/chats/${chatId}`)
+  expect(r.status, r.text).toBe(200)
+  return (r.json.messages as { role: string; part?: { type: string; questionId?: string } }[])
+    .flatMap(m => (m.role === 'agent' && m.part?.type === 'question' ? [m.part.questionId!] : []))
+}
+
 interface Q { id: string; state: string; question: string; options: string[]; chatId: string | null; answer: string | null }
 
 /** The open question of this chat in the owner's list, once it is there. */
@@ -67,6 +75,9 @@ test('a lone question waits across a container restart, and the answer resumes t
   await send(request, dana, chatId, 'scenario:question Should we restock?')
   const q = await questionOf(request, dana, chatId)
   expect(q).toMatchObject({ state: 'open', question: QUESTION_ASKED.question, options: QUESTION_ASKED.options, answer: null })
+  // The thread holds the question as a card, once, however many times the history is read.
+  await expect.poll(() => questionParts(request, dana, chatId), { message: 'the question card in the chat' }).toEqual([q.id])
+  expect(await questionParts(request, dana, chatId)).toEqual([q.id])
   // Another member never sees it, nor can answer it.
   expect(((await call(request, leo, 'GET', '/api/questions')).json.items as Q[]).map(x => x.id)).not.toContain(q.id)
   expect((await call(request, leo, 'POST', `/api/questions/${q.id}/answer`, { json: { choice: QUESTION_ASKED.options[1] } })).status).toBe(404)
@@ -80,6 +91,7 @@ test('a lone question waits across a container restart, and the answer resumes t
   expect(answered.json).toMatchObject({ id: q.id, state: 'answered', answer: QUESTION_ASKED.options[1] })
   const said = await agentSays(request, dana, chatId, QUESTION_REPLY)
   expect(said).toContain(QUESTION_ASKED.options[1])
+  expect(await questionParts(request, dana, chatId), 'still one card after the answer').toEqual([q.id])
   // Answering again with the same choice changes nothing; another choice is a conflict.
   expect((await call(request, dana, 'POST', `/api/questions/${q.id}/answer`, { json: { choice: QUESTION_ASKED.options[1] } })).status).toBe(200)
   expect((await call(request, dana, 'POST', `/api/questions/${q.id}/answer`, { json: { choice: QUESTION_ASKED.options[0] } })).status).toBe(409)

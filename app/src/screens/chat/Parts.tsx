@@ -5,9 +5,7 @@
 import { useContext, useLayoutEffect } from 'react'
 import type { MessagePart } from '../../agent/types'
 import { parseHostlist } from '../../../shared/contract/settings-table'
-import { draftView, whenOf } from '../../state/derive'
-import { fmtNextRun } from '../../lib/format'
-import { display } from '../../state/display'
+import { draftView } from '../../state/derive'
 import { useCtx, useUi } from '../../state/store'
 import { Button, Icon } from '../../ui'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -19,6 +17,8 @@ import { cn } from '@/lib/utils'
 import { SuggestionChip } from '../../ui/chat'
 import { CONFIRMATION_SHEET, Confirmation, ConfirmationButtons, ConfirmationResult } from '../../ui/agent'
 import { AskPart } from './ask-part'
+import { QuestionPart } from './question-part'
+import { RoutinePart } from './RoutinePart'
 
 const OPEN_LINK = 'flex flex-none items-center gap-0.5 text-base text-foreground-3 hover:text-foreground'
 /** A routine or skill inside the answer's card: an inset block a step off the card. */
@@ -109,7 +109,7 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
   const retryAnswer = useUi(s => s.retryAnswer)
   const openModelMenu = useUi(s => s.openModelMenu)
   const openTrace = useUi(s => s.openTrace)
-  const { S, agent } = useCtx()
+  const { agent } = useCtx()
 
   switch (part.type) {
     case 'text':
@@ -158,18 +158,7 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
       )
 
     case 'routine':
-      return (
-        <div className={cn(INSET, 'w-prose-measure')}>
-          <CardHead icon="event_repeat" tile={S === 2 ? 'bg-brand' : 'bg-primary'} kicker="Created routine" title={part.routine.name} openLabel="Open routine" onOpen={() => go('routines')} />
-          <div className="mt-3.5 flex items-center gap-2">
-            <span className="inline-flex h-7.5 items-center gap-1.5 rounded-lg bg-fill px-2.75 text-sm font-medium">
-              <Icon name="schedule" size={16} />{whenOf(part.routine)}
-            </span>
-          </div>
-          <div className="mt-3 text-sm text-muted-foreground">{fmtNextRun(part.routine.next, display())}</div>
-          <div className="mt-0.5 text-sm text-muted-foreground">{part.routine.note}</div>
-        </div>
-      )
+      return <RoutinePart card={part.routine} />
 
     case 'workRow':
       // No time of its own: the thread's time markers say when (UI_BASE_V2 decision 7), so a time never shows twice.
@@ -217,5 +206,9 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
     // Stage 1 M2-H: an action the agent proposed. The card reads itself (`action(id)`) and offers what `can` allows.
     case 'ask':
       return <AskPart actionId={part.actionId} />
+
+    // The question the agent asked: the person answers it here, or on Approvals.
+    case 'question':
+      return <QuestionPart questionId={part.questionId} />
   }
 }

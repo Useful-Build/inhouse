@@ -30,6 +30,7 @@ export const questionExpiry: TaskHandler = async (task, ctx) => {
     if (ctx.nowMs < row.expires_at_ms) return { retryAtMs: row.expires_at_ms, error: 'not_due' }
     if (waitingQuestionOf(ctx.sql, row.chat_id) !== row.id) {
       await store.withdraw(row.id, ctx.nowMs)
+      ctx.agent.questionUpdated(row.chat_id, row.id, 'closed')
       return { done: true }
     }
     // A chat in the trash: withdrawn, not expired (no line, no notice); the wait is given up through the resume, which
@@ -39,10 +40,12 @@ export const questionExpiry: TaskHandler = async (task, ctx) => {
     if (await store.chatGone(row.chat_id)) {
       await ctx.resumeDeferred(row.chat_id, 'deny', row.id)
       await store.withdraw(row.id, ctx.nowMs)
+      ctx.agent.questionUpdated(row.chat_id, row.id, 'closed')
       return { done: true }
     }
     await store.expire(row.id, { actorId: SYSTEM_MEMBER_ID, requestId: `question-${crypto.randomUUID()}`, nowMs: ctx.nowMs })
     row = (await store.get(questionId))!
+    ctx.agent.questionUpdated(row.chat_id, row.id, row.state)
   }
   if (row.state === 'expired') {
     await store.expiredNotice(row, ctx.nowMs)

@@ -1,4 +1,6 @@
 // AgentCore, part 1 of 4: its parts, reads and events, and the fence and endings the later parts call. core.ts is the entry: the class is split in layers, each extending the one before.
+import type { MessagePart } from '../../../shared/contract/chat.ts'
+import type { QuestionState } from '../../../shared/contract/questions.ts'
 import type { ChatEvent, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { OnEnd, Refusal, SubmitTurn, TurnEndPayload } from './ports.ts'
 import type { OutputFormat } from '../../../shared/protocol/index.ts'
@@ -144,19 +146,42 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   }
 
   /**
-   * The asking turn's `ask` part (`{ type: 'ask', actionId }`), the turn's next part, while the turn
-   * is still open (its parts are fixed into D1 when it ends). False for a turn that has ended.
+   * A part for an open turn (an `ask`, a `question` or a `routine` card), the turn's next part (its parts are fixed
+   * into D1 when it ends). False for a turn that has ended or never started.
    */
-  askPart(turnId: string, actionId: string): boolean {
+  addPart(turnId: string, part: MessagePart): boolean {
     const t = this.turn(turnId)
     if (!t || t.state === 'ended' || t.state === 'cancelled' || t.state === 'queued') return false
     const now = this.d.now()
     this.emit(t.run_id, t.turn_id, {
-      type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${t.parts_n}`, part: { type: 'ask', actionId }, model: t.picker_id,
+      type: 'part', turnId: t.turn_id, messageId: `${t.turn_id}.${t.parts_n}`, part, model: t.picker_id,
       at: { iso: new Date(now).toISOString(), ms: now },
     })
     this.sql.exec('UPDATE turns SET parts_n = parts_n + 1 WHERE turn_id = ?', t.turn_id)
     return true
+  }
+
+  /** The asking turn's `ask` part (`{ type: 'ask', actionId }`). */
+  askPart(turnId: string, actionId: string): boolean {
+    return this.addPart(turnId, { type: 'ask', actionId })
+  }
+
+  /**
+   * A deferred `question_ask` was asked: the asking turn's `question` part, once (the hook is retried), while the turn
+   * is still open, and the chat's `question.updated`. A turn already stored shows the card from D1's question row
+   * (db/chats.ts), so a late hook loses nothing.
+   */
+  questionAsked(turnId: string, chatId: string, questionId: string): void {
+    const had = this.sql.exec(
+      "SELECT 1 FROM events WHERE turn_id = ? AND json_extract(json, '$.type') = 'part' AND json_extract(json, '$.part.questionId') = ? LIMIT 1",
+      turnId, questionId).toArray().length > 0
+    if (!had) this.addPart(turnId, { type: 'question', questionId })
+    this.chatEvent(chatId, { type: 'question.updated', questionId, state: 'open' })
+  }
+
+  /** A question of this chat was settled: answered, expired or withdrawn. */
+  questionUpdated(chatId: string, questionId: string, state: QuestionState): void {
+    this.chatEvent(chatId, { type: 'question.updated', questionId, state })
   }
 
   /**

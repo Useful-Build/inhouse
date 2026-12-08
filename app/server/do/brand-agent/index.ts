@@ -7,6 +7,8 @@ import { apiError } from '../../http.ts'
 import { turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
+import type { RoutineCard } from '../../../shared/contract/chat.ts'
+import { RoutineCardSchema } from '../../../shared/contract/chat.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
 import type { Job } from '../../../shared/contract/jobs.ts'
 import { asksDeps, composePorts, jobDeps, p6Hooks, wireP6 } from './compose.ts'
@@ -434,5 +436,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** An answered question's resume (`resumeDeferred`, `allow`). A job waiting on the chat wakes when it ends (core.ts). */
   async questionResume(chatId: string, questionId: string): Promise<SendTurnResult | Refusal> {
     return this.core.resumeDeferred(chatId, 'allow', questionId)
+  }
+  /** A routine the agent made or changed: its card in the asking turn (the part of a turn that ended is never added). */
+  async routineNoted(turnId: string, card: RoutineCard): Promise<void> {
+    this.core.addPart(turnId, { type: 'routine', routine: RoutineCardSchema.parse(card) })
   }
 }
