@@ -31,14 +31,19 @@ const parts: ApiParts = {
 }
 
 // The paths Access lets through without a sign-in (a Bypass app each, set by the ops repo) are open with everything
-// under them, as an Access path covers its sub-paths, and Access matches paths case-insensitively (#1077), so
-// /OAUTH/CLIENT.JSON/x is open too. Under them, and on any other spelling of them, only a 404 answers: the config's
-// `run_worker_first` sends every path with a dot here (each of these has one), so the single-page fallback (the app's
-// page) is never served past Access. The exact paths themselves are the client ID page and the static script.
+// under them, as an Access path covers its sub-paths. Access matches case-insensitively and the assets binding
+// percent-decodes the path, so /OAUTH/CLIENT.JSON/x and /oauth/client.json%2Fx are open and routable too. The check
+// therefore reads the decoded, lowercased path. Under an open path, and on any other spelling of one, only a 404
+// answers: the config's `run_worker_first` sends every path with a dot here (each open path has one, and so does every
+// spelling of it), so the single-page fallback (the app's page) is never served past Access. The exact paths
+// themselves are the client ID page and the static script.
 const OPEN_PATHS = ['/oauth/client.json', '/diagram-frame.js']
 
+// A path that doesn't decode can't be told apart from a hidden spelling of an open path, so it gets the 404 too.
 function pastOpenPath(pathname: string): boolean {
-  const p = pathname.toLowerCase()
+  let decoded: string
+  try { decoded = decodeURIComponent(pathname) } catch { return true }
+  const p = decoded.toLowerCase()
   return OPEN_PATHS.some(o => p.startsWith(`${o}/`) || (p === o && pathname !== o))
 }
 
@@ -46,11 +51,13 @@ export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url)
     // The public Client ID Metadata Document, outside sign-in (server/public/serve.ts; the config's
-    // `run_worker_first` sends this one path here, ahead of the static assets).
+    // `run_worker_first` sends every dotted path here, this one included, ahead of the static assets).
     const open = await servePublic(publicRoutes, accessMatrix, request, env, crypto.randomUUID())
     if (open) return open
-    if (pastOpenPath(pathname)) return respond(SECURITY_HEADERS, 404)
-    if (pathname !== '/api' && !pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
+    // `/api/*` is the API's alone: its own router and sign-in decide, whatever its encoding.
+    if (pathname !== '/api' && !pathname.startsWith('/api/')) {
+      return pastOpenPath(pathname) ? respond(SECURITY_HEADERS, 404) : env.ASSETS.fetch(request)
+    }
     const requestId = crypto.randomUUID()
     // Shopify's privacy webhooks, the one exception to sign-in, authenticated by Shopify's HMAC (webhooks/serve.ts).
     const hook = await serveWebhook(webhookRoutes, accessMatrix, request, env, requestId)
