@@ -152,6 +152,8 @@ export const PROFILES = {
   'pkce-plain': { ...base, pkce: ['plain'] },
   /** Plain listed before S256 (Canva): S256 is the one sent. */
   'pkce-both': { ...base, pkce: ['plain', 'S256'] },
+  /** The issuer is the MCP server's own origin, with no path (a 2025-03-26 server with no resource metadata). */
+  origin: { ...base, host: HOSTS.originLogin, issuerPath: '' },
   /** A fixture manifest pins its scopes (hub/connectors/mcp/manifests/fixtures.ts), as Slack's review does. */
   'scopes-pinned': { ...base, offlineAccess: true },
   /** Lists `offline_access` in its metadata, beside the resource's scopes. */
@@ -207,7 +209,7 @@ const originOf = (p: ProfileSpec): string => `https://${p.host ?? HOSTS.login}`
 export function issuerOf(profile: ProfileId): string {
   const p: ProfileSpec = PROFILES[profile]
   if (p.template) return `${originOf(p)}/${p.issuerPath!.split('/')[0]}/{tenantid}/v2.0`
-  return `${originOf(p)}/${p.issuerPath ?? profile}`
+  return authorizationServerOf(profile)
 }
 
 /** Where a profile's authorize, token, register and revoke endpoints live (`<base>/authorize` and so on). */
@@ -223,7 +225,8 @@ export function recordedIssuerOf(profile: ProfileId, tenant = E8_TENANT): string
 /** What a protected resource's metadata names in `authorization_servers` (E8: the pinned discovery base). */
 export function authorizationServerOf(profile: ProfileId): string {
   const p: ProfileSpec = PROFILES[profile]
-  return `${originOf(p)}/${p.issuerPath ?? profile}`
+  // An issuer with no path is the origin itself, spelled with no `/` (as servers publish it).
+  return p.issuerPath === '' ? originOf(p) : `${originOf(p)}/${p.issuerPath ?? profile}`
 }
 
 export class FixtureLoginServer {
@@ -301,8 +304,8 @@ export class FixtureLoginServer {
     const path = url.pathname
     // Discovery (authorization-server-discovery: RFC 8414 insertion, OIDC insertion, OIDC appending).
     if (req.method === 'GET') {
-      let m = /^\/\.well-known\/oauth-authorization-server\/(.+)$/.exec(path)
-      if (m) return this.#meta(url.host, m[1]!, 'oauth')
+      let m = /^\/\.well-known\/oauth-authorization-server(?:\/(.+))?$/.exec(path)
+      if (m) return this.#meta(url.host, m[1] ?? '', 'oauth')
       m = /^\/\.well-known\/openid-configuration\/(.+)$/.exec(path)
       if (m) return this.#meta(url.host, m[1]!, 'oidcInsert')
       m = /^\/(.+)\/\.well-known\/openid-configuration$/.exec(path)
