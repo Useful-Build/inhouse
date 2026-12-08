@@ -23,6 +23,8 @@
 // - `resource` is the protected-resource metadata's own string, sent as it spells it on both requests (Stripe's and
 //   Airtable's have no path and no trailing slash); only the comparison with the endpoint normalises.
 // - Scopes: the 401 challenge's, else the resource metadata's `scopes_supported`, else none; at most 40 (the first 40).
+//   `offline_access` is added when the login server lists it and some scope is asked (the client SDK's rule, SEP-2207),
+//   so a server that gives a refresh token only for it does; a manifest that pins its scopes asks exactly those.
 // - The pending item (one use, 10 minutes) binds the issuer, whether it said it sends `iss`, the client, the resource,
 //   the scopes, the return address, the validated endpoints, the person, the generation and the PKCE
 //   verifier (sealed). The state's prefix only routes.
@@ -32,9 +34,12 @@
 // - Named provider profiles (providers/): E8, a template issuer on a pinned origin, binds the template with the
 //   connection's tenant; E9 leaves `resource` out of the authorize, code and renewal requests for a listed issuer only.
 //   Both are matched from the connection's confirmed issuer, never from an answer.
-// - Staged, then saved: the tokens are a candidate until the connection check passes with them while the record
-//   still holds the generation the sign-in started under; only then are they written, in one synchronous step (a new
-//   generation, `needs_review`). On any failure they are dropped and revoked where the server can.
+// - Staged, then saved: the tokens are a candidate until the connection check lists with them while the record still
+//   holds the generation the sign-in started under; only then are they written, in one synchronous step (a new
+//   generation, `needs_review`). A check that shows the token doesn't work (a 401 or 403), a refused hop or a protocol
+//   we can't speak drops and revokes them where the server can. A check that says nothing of the token (a timeout, a
+//   5xx, a 429, a list we can't read) keeps the sign-in: the review lists again (route 168) and says what it finds,
+//   rather than send the person through consent again for a server's bad moment.
 // - Renewal keeps the generation: the same login, so the tools' confirms still hold; a new refresh token is saved
 //   at once. Only `invalid_grant` ends the login (`sign_in_again`); anything else keeps it. Single flight per object.
 // - A wider scope is always a fresh sign-in by a person: a 403 `insufficient_scope` is answered `scope_mismatch` and
@@ -65,11 +70,12 @@ import { classifyCodeExchange, classifyRenewal, isDpopTokenType, parseGrantedSco
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
 import { sanitiseResponse, type SanitiseKind, type TokenErrorTracker } from './normalise'
 import { omitsResource, PROVIDER_PROFILES, templateIssuerFor, templateIssuerOf } from './providers'
-import { anonymousListing, listingOfSdk, runCheck, type Listing } from '../connections/check'
+import { failureOf, listingOfSdk, type Listing } from '../connections/check'
 import { destinationRefusal, hrefOf, type CredentialClass, type DestinationPurpose } from '../connections/destinations'
 import type { CredentialForContext, ObjectOpContext, RevokeContext } from '../connections/hooks'
 import { connectTimeOf, ENVELOPE_CT_MAX, type ConnectionRecord } from '../connections/record'
 import { refuse } from '../connections/refusal'
+import type { ConnectReason } from '../connections/reasons'
 import type { GuardedSend } from '../connections/send'
 import { endpointWithSettings } from '../connections/settings'
 
@@ -347,6 +353,16 @@ export function clientIdPage(c: ReturnConfig): string | null {
 
 // ---------- small rules ----------
 
+/**
+ * `offline_access` added to the scopes asked when the login server's metadata lists it and some scope is asked (the
+ * client SDK's `determineScope` rule): asked alone it could narrow a grant to just it. Never past 40.
+ */
+export function withOfflineAccess(scopes: readonly string[], serverScopes: unknown): string[] {
+  const listed = Array.isArray(serverScopes) && serverScopes.includes(OFFLINE_ACCESS)
+  return listed && scopes.length > 0 && scopes.length < MAX_SCOPES && !scopes.includes(OFFLINE_ACCESS) ? [...scopes, OFFLINE_ACCESS] : [...scopes]
+}
+const OFFLINE_ACCESS = 'offline_access'
+
 /** Scope tokens (RFC 6749 section 3.3), deduplicated, at most 40. */
 export function scopesFrom(challenge: string | undefined, supported: readonly string[] | undefined): string[] {
   const token = /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/
@@ -491,7 +507,7 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     // PKCE S256 must be listed (MCP authorization: refuse when the server doesn't say it).
     if (!Array.isArray(md.code_challenge_methods_supported) || !md.code_challenge_methods_supported.includes('S256')) return refuse('metadata_unreadable')
     // A reviewed manifest's scopes are asked exactly (no `im:*` for Slack, whatever the server offers); else the server's.
-    const scopes = scopesOf(manifest, policies) ?? scopesFrom(challenge.scope, prm.scopes_supported)
+    const scopes = scopesOf(manifest, policies) ?? withOfflineAccess(scopesFrom(challenge.scope, prm.scopes_supported), md.scopes_supported)
     // E8's template branch: the authorize and token addresses are shared by every tenant, so `iss` is the only tenant check
     // and is required whatever the shared document advertises (fail closed).
     const issSupported = !generic || (md as { authorization_response_iss_parameter_supported?: unknown }).authorization_response_iss_parameter_supported === true
@@ -613,8 +629,6 @@ export type ReturnHost = {
   keyring(): Promise<KeyRingResult>
   /** The guarded sender over the record's destinations as they are at each send. */
   send: GuardedSend
-  /** The guarded sender with no binding (the check's list with no credential). */
-  anonymous: GuardedSend
   /**
    * A guarded sender over destinations captured now: staged tokens are revoked at the binding the sign-in used,
    * even after a remove (no record) or a rebind (another server's addresses) lands mid-flow.
@@ -728,15 +742,15 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   const workspace = manifest?.pinTeam === true ? team : null
 
   // The connection check with the staged token, while the record still holds the sign-in's generation.
-  const endpoint = endpointWithSettings(r0.binding.destinations!.mcp, r0.binding.settings)
-  if (endpoint === null) return drop(refuse('settings_invalid'))
+  if (endpointWithSettings(r0.binding.destinations!.mcp, r0.binding.settings) === null) return drop(refuse('settings_invalid'))
   const staged = async (): Promise<Listing> => {
     // A server the review pins to the 2025 protocol is never probed here, with or without the token (connections/call.ts).
     const out = await sdkListTools({ upstream: mcpUpstream(host.send, 'access_token', still), now: host.now, eras: new EraCache(), ...(host.timeoutMs !== undefined ? { timeoutMs: host.timeoutMs } : {}) }, { endpoint: r0.binding.destinations!.mcp, generation: item.generation, credential: bearer(tokens.access_token) }, manifest?.era === 'legacy' ? { era: 'legacy' } : {})
     return still() ? listingOfSdk(out) : { ok: false, passthrough: { code: 'connect_stale', message: 'connect stale' } }
   }
-  const checked = await runCheck({ path: 'signin', withCredential: staged, withoutCredential: () => anonymousListing(host.anonymous, endpoint, { now: host.now, ...(host.timeoutMs !== undefined ? { timeoutMs: host.timeoutMs } : {}), ...(manifest?.era === 'legacy' ? { era: 'legacy' as const } : {}) }) })
-  if (!checked.ok) return drop(checked)
+  const listing = await staged()
+  if (!listing.ok && ('passthrough' in listing || !UNSURE.has(listing.reason))) return drop(failureOf(listing))
+  if (!listing.ok) log('connect_complete', { accountId: item.accountId, memberId: item.memberId, code: 'check_unsure', outcome: listing.reason })
 
   const login: SealedLogin = {
     v: 1,
@@ -765,6 +779,9 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   log('signin_grant', { accountId: item.accountId, code: 'ok', generation: saved.generation, kid: sealedToken.kid, state: saved.state })
   return ok({ accountId: item.accountId })
 }
+
+/** A first list's failures that say nothing of the staged token: the sign-in is kept, and the review lists again. */
+const UNSURE: ReadonlySet<ConnectReason> = new Set<ConnectReason>(['unreachable', 'timed_out', 'rate_limited', 'server_refused', 'list_unreadable', 'answer_too_large'])
 
 /**
  * A registration the login server no longer takes (`invalid_client` and the like at the code exchange) is dropped from

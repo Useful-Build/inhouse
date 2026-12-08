@@ -131,11 +131,10 @@ test('a pasted address becomes a confirmed list: detect, prepare, the key, its c
     expect(given.status, given.text).toBe(204)
     expect(given.text).toBe('')
     expect(await detail(request, id)).toMatchObject({ state: 'needs_review', generation: 2 })
-    // The check asked the server at its one address: with the key, then with none (which it refused). (No other address was
-    // asked and no tool was called: the hub's own tests read that from a fixture of their own; here other specs share this host.)
+    // The check asked the server at its one address, with the key. (No other address was asked, no list went without the
+    // key and no tool was called: the hub's own tests read that from a fixture of their own; here other specs share this host.)
     const sent = at(await logSince(request, before), HOSTS.helpdesk, '/mcp')
     expect(sent.some(l => l.endsWith(' key'))).toBe(true)
-    expect(sent.some(l => l.endsWith(' none'))).toBe(true)
 
     // The list, then a confirm: the connection is live, and the saved key still lists (a credentialed list through the hub).
     const s = await snapshot(request, id)

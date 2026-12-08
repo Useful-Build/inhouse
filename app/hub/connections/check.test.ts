@@ -3,9 +3,10 @@
 // hook standing in for the key and sign-in senders (their own tests prove their hooks). Every claim about what was sent is read
 // from the fixtures' request log. Ways it can fail, written first:
 //  1. a tool called (the fixture's call log and the log's `tools/call` lines);
-//  2. a credential on the second half's requests, or the second half skipped (an open server would pass the check);
-//  3. the second half reusing the first's session or era cache (it must be a fresh client);
-//  4. a settings query dropped from the request with no credential, or sent to another endpoint on the origin;
+//  2. a second list with no credential sent, or a server turned away because it also answers with none (or its answer
+//     with none isn't a 401 or 403): neither says anything of the credential, and both refused servers that work;
+//  3. an open connection's list sent with a credential, or reusing a session or era cache (it is a fresh client);
+//  4. a settings query dropped from the list, or sent to another endpoint on the origin;
 //  5. a refusal that isn't one listed reason, or that carries what a server said.
 // Control for the "nothing happened" claims: the log holds the lists the check is expected to send.
 import { describe, expect, it, vi } from 'vitest'
@@ -51,27 +52,17 @@ const lines = (fx: McpFixtures, host = HOSTS.modern) => fx.log.entries.filter(e 
 describe('the rule (runCheck)', () => {
   const listed = (n: number): (() => Promise<Listing>) => async () => ({ ok: true, listed: n })
   const refused: () => Promise<Listing> = async () => ({ ok: false, reason: 'credential_rejected', refused: true })
-  const unproven: () => Promise<Listing> = async () => ({ ok: false, reason: 'unreachable', refused: false })
-  const never: () => Promise<Listing> = async () => {
-    throw new Error('called')
-  }
+  const down: () => Promise<Listing> = async () => ({ ok: false, reason: 'unreachable', refused: false })
 
-  it('an open connection is one list and skips the second half', async () => {
-    expect(await runCheck({ path: 'none', withCredential: listed(3), withoutCredential: never })).toEqual({ ok: true, value: { listed: 3 } })
+  it('one list: its count passes, whatever a list with no credential would say', async () => {
+    expect(await runCheck(listed(3))).toEqual({ ok: true, value: { listed: 3 } })
   })
 
-  it('a credentialed connection passes only when the list with no credential is refused', async () => {
-    expect(await runCheck({ path: 'key', withCredential: listed(3), withoutCredential: refused })).toEqual({ ok: true, value: { listed: 3 } })
-    expect(refusedWith(await runCheck({ path: 'signin', withCredential: listed(3), withoutCredential: listed(3) }))).toBe('open_without_credential')
-    // A timeout or a 5xx is not a refusal: not proven.
-    expect(refusedWith(await runCheck({ path: 'key', withCredential: listed(3), withoutCredential: unproven }))).toBe('anonymous_unproven')
-  })
-
-  it('a failed first list ends it with that reason, before the second half is asked', async () => {
-    expect(refusedWith(await runCheck({ path: 'key', withCredential: refused, withoutCredential: never }))).toBe('credential_rejected')
+  it('a failed list ends it with that reason; a hub refusal is answered as it is', async () => {
+    expect(refusedWith(await runCheck(refused))).toBe('credential_rejected')
+    expect(refusedWith(await runCheck(down))).toBe('unreachable')
     const gone = { code: 'not_built' as const, message: 'not built yet' }
-    expect(await runCheck({ path: 'key', withCredential: async () => ({ ok: false, passthrough: gone }), withoutCredential: never })).toEqual({ ok: false, error: gone })
-    expect(await runCheck({ path: 'key', withCredential: listed(1), withoutCredential: async () => ({ ok: false, passthrough: gone }) })).toEqual({ ok: false, error: gone })
+    expect(await runCheck(async () => ({ ok: false, passthrough: gone }))).toEqual({ ok: false, error: gone })
   })
 
   it('every way the SDK or the hub can fail a list maps to one listed reason', () => {
@@ -127,32 +118,28 @@ describe('the check on the `none` path: it lists, and calls nothing', () => {
 })
 
 describe('the check with a credential', () => {
-  it('a key server: listed with the key, then refused with none, from a fresh client', async () => {
+  it('a key server: listed with the key, and nothing sent without it', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'keyed', binding(KEYED, { path: 'key' }))
     expect(await check(w, id)).toEqual({ ok: true, value: { listed: 4 } })
-    // The credentialed list, then the second half: its own probe with no credential, refused at once (no session or era reused).
     expect(lines(fx)).toEqual([
       'POST /key/mcp server/discover key',
       'POST /key/mcp tools/list key',
       'POST /key/mcp tools/list key',
-      'POST /key/mcp server/discover none',
     ])
     expect(fx.modern.calls).toEqual([])
   })
 
-  it('a server that answers with no credential is refused: `open_without_credential`', async () => {
+  it('a server that also answers with no credential is connected: the credential still goes only to it', async () => {
     const { w, fx } = world()
-    // The open fixture standing in for a server whose protection was never switched on, behind a key place.
+    // The open fixture standing in for a server that opens its list without a sign-in too, behind a key place.
     const id = await prep(w, 'unprotected', binding(OPEN, { path: 'key' }))
-    expect(refusedWith(await check(w, id))).toBe('open_without_credential')
-    // Control: the second half ran, with no credential, and listed.
-    const anon = fx.log.entries.filter(e => e.credential === 'none' && e.rpc === 'tools/list')
-    expect(anon.length).toBeGreaterThan(0)
+    expect(await check(w, id)).toEqual({ ok: true, value: { listed: 4 } })
+    expect(fx.log.entries.filter(e => e.credential === 'none')).toEqual([])
     expect(fx.log.entries.filter(e => e.rpc === 'tools/call')).toEqual([])
   })
 
-  it('a key the server refuses is `credential_rejected`, and the second half is never asked', async () => {
+  it('a key the server refuses is `credential_rejected`', async () => {
     const { w, fx } = world()
     w.hooks = { ...connectionHooks, credentialFor: KEY_HOOK('not-the-key') }
     const id = await prep(w, 'wrongkey', binding(KEYED, { path: 'key' }))
@@ -160,22 +147,16 @@ describe('the check with a credential', () => {
     expect(fx.log.entries.every(e => e.credential === 'key')).toBe(true)
   })
 
-  it('a second half that can\'t be answered is not proof: `anonymous_unproven`', async () => {
-    const fx = createMcpFixtures()
-    const upstream: Upstream = async req => (req.headers.get('X-Api-Key') === null ? new Response('busy', { status: 503 }) : fx.fetch(req))
-    const { w } = world(upstream, fx)
-    const id = await prep(w, 'flaky', binding(KEYED, { path: 'key' }))
-    expect(refusedWith(await check(w, id))).toBe('anonymous_unproven')
-  })
-
-  it('a rejection that isn\'t a 401 or a 403 is not proof either: a 400 JSON-RPC error with no credential is `anonymous_unproven`', async () => {
-    const fx = createMcpFixtures()
-    const upstream: Upstream = async req => (req.headers.get('X-Api-Key') === null
-      ? Response.json({ jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'bad params' } }, { status: 400 })
-      : fx.fetch(req))
-    const { w } = world(upstream, fx)
-    const id = await prep(w, 'quirky', binding(KEYED, { path: 'key' }))
-    expect(refusedWith(await check(w, id))).toBe('anonymous_unproven')
+  it('a server that answers a 503 or a 400 JSON-RPC error with no credential is connected: no list is sent without it', async () => {
+    for (const anon of [() => new Response('busy', { status: 503 }), () => Response.json({ jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'bad params' } }, { status: 400 })]) {
+      const fx = createMcpFixtures()
+      let bare = 0
+      const upstream: Upstream = async req => (req.headers.get('X-Api-Key') === null ? (bare++, anon()) : fx.fetch(req))
+      const { w } = world(upstream, fx)
+      const id = await prep(w, `quirky${bare}`, binding(KEYED, { path: 'key' }))
+      expect(await check(w, id)).toEqual({ ok: true, value: { listed: 4 } })
+      expect(bare).toBe(0)
+    }
   })
 
   it('what the hub itself can\'t answer is answered as it is: a key path with no key held (M4-B: `credential_rejected`, nothing sent), a connection nobody has', async () => {
@@ -210,7 +191,7 @@ describe('a paused or unlisted connection with no credential sends nothing', () 
   })
 })
 
-describe('the second half\'s upstream', () => {
+describe('the open connection\'s upstream', () => {
   it('sends a POST as a POST and refuses anything else instead of turning it into one', async () => {
     const send = vi.fn(async (_req: Parameters<GuardedSend>[0]) => ({ ok: true as const, response: new Response('{}') }))
     const up = upstreamOver(send as unknown as GuardedSend)
@@ -224,7 +205,7 @@ describe('the second half\'s upstream', () => {
   })
 })
 
-describe('known-server settings on the request with no credential', () => {
+describe('known-server settings on an open connection\'s list', () => {
   const settings = { plain_tools: 'mode=tools' }
   const spy = (fx: McpFixtures) => {
     const urls: string[] = []
@@ -235,7 +216,7 @@ describe('known-server settings on the request with no credential', () => {
     return { urls, upstream }
   }
 
-  it('the code-mode fixture lists plain tools, on both steps; a second endpoint on its origin is asked for nothing', async () => {
+  it('the code-mode fixture lists plain tools; a second endpoint on its origin is asked for nothing', async () => {
     const fx = createMcpFixtures()
     const { urls, upstream } = spy(fx)
     const { w } = world(upstream, fx)
@@ -296,7 +277,7 @@ describe('a refusal carries no request or response text', () => {
     60_000,
   )
 
-  it('the anonymous half reads nothing past the list: a body that is huge is `answer_too_large`', async () => {
+  it('the list with no credential reads nothing past the list: a body that is huge is `answer_too_large`', async () => {
     const send = guardedSender({ destinations: () => null, upstream: async () => async () => new Response(new Uint8Array(6 * 1024 * 1024), { status: 200, headers: { 'Content-Type': 'application/json' } }), resolvePublic: fixtureResolver, bound: false })
     expect(await anonymousListing(send, 'https://big.example.com/mcp')).toMatchObject({ ok: false, reason: 'answer_too_large' })
   })

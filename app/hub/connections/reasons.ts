@@ -54,8 +54,6 @@ export const CONNECT_REASONS = [
   'destination_refused',
   // The check.
   'credential_rejected',
-  'open_without_credential',
-  'anonymous_unproven',
   'settings_invalid',
   // A sign-in.
   'signin_changed',
