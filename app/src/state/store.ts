@@ -14,6 +14,7 @@ import { rememberTrigger } from '../ui/dialogs'
 import { activeMode } from './derive'
 import { setSetupHidden } from './setup-hidden'
 import { closePanel, fileSaved, openPanel } from './side-panel'
+import type { PanelFile } from './side-panel'
 import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
@@ -115,6 +116,14 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
    * only these turns' files open the side panel by themselves.
    */
   const sentTurns = new Set<string>()
+  /**
+   * Sends from this tab on their way, by chat, with the files the chat's run saved meanwhile for turns not yet known here
+   * (a send into a live run can see its turn's frames first): its answer opens the panel for its turn's files.
+   */
+  const inFlight = new Map<string, { sends: number; files: { turnId: string; file: PanelFile }[] }>()
+  /** A file saved for a turn this tab sent: the panel may open on it by itself (side-panel.ts). */
+  const autoOpen = (cid: string, turnId: string, file: PanelFile) =>
+    set(s => ({ sidePanel: fileSaved(s.sidePanel, { chatId: cid, viewing: s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null, phone: s.phone, turnId, file }) }))
   const cancelledSends = new Set<number>()
   /** The upload of a send that is still putting its files on the server, by the send's token: Stop ends it. */
   const uploadAborts = new Map<number, AbortSet>()
@@ -216,9 +225,10 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const done = f.event.type === 'run.finished'
     const ev = f.event
     // A file the view didn't have (the view keeps each file once, so a frame seen again changes nothing above).
-    if (ev.type === 'file' && sentTurns.has(ev.turnId)) {
+    if (ev.type === 'file') {
       const file = { fileId: ev.fileId, name: ev.name, contentType: ev.contentType, bytes: ev.bytes }
-      set(s => ({ sidePanel: fileSaved(s.sidePanel, { chatId: cid, viewing: s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null, phone: s.phone, turnId: ev.turnId, file }) }))
+      if (sentTurns.has(ev.turnId)) autoOpen(cid, ev.turnId, file)
+      else inFlight.get(cid)?.files.push({ turnId: ev.turnId, file })
     }
     set(s => {
       const views = { ...s.views, [cid]: next }
@@ -333,11 +343,21 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         refs = at.refs
       }
       rememberAttachments(o.atts)
-      const result = await agent.send(cid, {
-        clientTurnKey: key, text: q, ...(o.quote !== undefined ? { quote: o.quote } : {}), priority, model: mode.id,
-        ...(o.replacesRun !== undefined ? { replacesRun: o.replacesRun } : {}), ...(refs ? (refs.length ? { attachments: refs } : {}) : o.atts.length ? { attachments: o.atts.map(refOf) } : {}),
-      })
-      sentTurns.add(result.turnId)
+      const flight = inFlight.get(cid) ?? { sends: 0, files: [] }
+      inFlight.set(cid, flight)
+      flight.sends++
+      let result: Awaited<ReturnType<typeof agent.send>>
+      try {
+        result = await agent.send(cid, {
+          clientTurnKey: key, text: q, ...(o.quote !== undefined ? { quote: o.quote } : {}), priority, model: mode.id,
+          ...(o.replacesRun !== undefined ? { replacesRun: o.replacesRun } : {}), ...(refs ? (refs.length ? { attachments: refs } : {}) : o.atts.length ? { attachments: o.atts.map(refOf) } : {}),
+        })
+        sentTurns.add(result.turnId)
+        for (const f of flight.files) if (f.turnId === result.turnId) autoOpen(cid, result.turnId, f.file)
+        flight.files = flight.files.filter(f => f.turnId !== result.turnId)
+      } finally {
+        if (--flight.sends === 0) inFlight.delete(cid)
+      }
       failedSends.delete(`${local}.f`)
       // The person's message takes its stable id, so the run's own events upsert it instead of adding it again.
       // If the run's own `turn.queued` already put it in (the socket was attached to that run), the local copy just goes.

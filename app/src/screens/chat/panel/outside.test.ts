@@ -29,4 +29,28 @@ describe('loadsFromOutside', () => {
   ])('%s: %s', (_what, html, outside) => {
     expect(loadsFromOutside(`<!DOCTYPE html><html><head></head><body>${html}</body></html>`)).toBe(outside)
   })
+
+  // A page is read whole when the panel opens by itself, so input that made the old pattern backtrack (seconds at 64 KB,
+  // a hung tab at 5 MiB) must read in one pass. These are about 5 MiB each; the test's own timeout is the guard.
+  const MIB5 = 5 * 1024 * 1024
+  const big = (unit: string) => unit.repeat(Math.ceil(MIB5 / unit.length))
+  test.each([
+    ['unbalanced double quotes in tags', big('<a "'), false],
+    ['unbalanced single quotes in tags', big("<a '"), false],
+    ['a quoted value never closed', `<img alt="${big('x')}`, false],
+    ['a comment never closed', `<!--${big('<script src="https://cdn.example.test/x.js"></script>')}`, false],
+    ['a style element never closed, all spaces after url(', `<style>a{background:url(${big(' ')}`, false],
+    ['many tags, the last one loading', `${big('<p class="a">x</p>')}<img src="https://example.test/x.png">`, true],
+  ] as const)('reads a large page in one pass: %s', (_what, html, outside) => {
+    expect(loadsFromOutside(html)).toBe(outside)
+  })
+
+  test.each([
+    ['a quote that opens no value is part of a name, so the tag still ends', '<p "title>x</p><img src="https://example.test/x.png">', true],
+    ['an unclosed value swallows the rest of the page, as in the browser', '<p title="x><img src="https://example.test/x.png">', false],
+    ['the first of a repeated attribute is the one kept', '<img src="a.png" src="https://example.test/x.png">', false],
+    ['a style element\'s end tag in capitals', '<STYLE>p{}</STYLE><img src="https://example.test/x.png">', true],
+  ] as const)('%s', (_what, html, outside) => {
+    expect(loadsFromOutside(html)).toBe(outside)
+  })
 })

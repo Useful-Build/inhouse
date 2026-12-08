@@ -91,6 +91,8 @@ test('the HTML preview runs its own script in a sandbox that reads no cookie, ca
 })
 
 const AWAY = 'https://example.com/away'
+/** On the other address: compared by parsed origin, so a look-alike host never counts. */
+const onAway = (url: string) => URL.canParse(url) && new URL(url).origin === new URL(AWAY).origin
 /** A page that sends its own frame to another address as soon as it runs (the sandbox lets a frame navigate itself). */
 const LEAVES = `<!DOCTYPE html><html><body><p>leaving</p><script>setTimeout(() => { location.href = '${AWAY}' }, 0)</script></body></html>`
 
@@ -101,7 +103,7 @@ test('an HTML preview that sends its own frame to another address goes nowhere: 
   const left: string[] = []
   await context.route('https://example.com/**', r => { left.push(r.request().url()); return r.abort() })
   const tried: Request[] = []
-  page.on('request', r => { if (r.url().startsWith('https://example.com/')) tried.push(r) })
+  page.on('request', r => { if (onAway(r.url())) tried.push(r) })
   await open(page, 'dana', '#/library')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
   await page.evaluate(() => {
@@ -121,5 +123,5 @@ test('an HTML preview that sends its own frame to another address goes nowhere: 
   await expect.poll(async () => tried.length + (await violations()).length).toBeGreaterThan(0)
   expect((await violations()).every(d => d === 'frame-src' || d === 'default-src'), 'only the refused frame address').toBe(true)
   expect(left, 'no request reached the other address').toEqual([])
-  expect(page.frames().map(f => f.url()).filter(u => u.startsWith('https://example.com')), 'no frame is on the other address').toEqual([])
+  expect(page.frames().map(f => f.url()).filter(onAway), 'no frame is on the other address').toEqual([])
 })

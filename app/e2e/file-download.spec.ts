@@ -94,7 +94,8 @@ plainTest('Side panel: a page that loads something from the internet says Inhous
     document.addEventListener('securitypolicyviolation', e => { w.appViolations.push(`${e.violatedDirective} ${e.blockedURI}`) })
   })
   const panel = page.getByRole('region', { name: 'File: refunds-chart.html' })
-  await expect(panel.getByRole('note')).toHaveText('This page tried to load something from the internet, which Inhouse blocks.')
+  // The note's icon is a font ligature, so its name is in the note's text too: the words are checked, not the whole text.
+  await expect(panel.getByRole('note')).toContainText('This page tried to load something from the internet, which Inhouse blocks.')
   // The rest of the page still shows: only the outside script was stopped.
   await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Refund requests by day' })).toBeVisible()
   await page.screenshot({ path: plainTest.info().outputPath('side-panel-outside-note.png') })

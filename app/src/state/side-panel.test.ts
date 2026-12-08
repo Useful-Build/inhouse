@@ -42,6 +42,12 @@ describe('fileSaved', () => {
     expect(fileSaved(fileSaved(closedPanel(), live(page, { turnId: 't1' })), live(sheet, { turnId: 't1' })).open?.file, 'an answer that saves two opens on its first').toEqual(page)
     expect(openPanel(closedPanel(), 'c1', pdf).open, 'the chip opens only what the panel can show').toBeNull()
   })
+
+  test('closed while its answer is still being written, a later file of that answer doesn\'t open it again; the next answer\'s does', () => {
+    const s = closePanel(fileSaved(closedPanel(), live(page, { turnId: 't1' })))
+    expect(fileSaved(s, live(sheet, { turnId: 't1' })).open).toBeNull()
+    expect(fileSaved(s, live(sheet, { turnId: 't2' })).open?.file).toEqual(sheet)
+  })
 })
 
 // On the store: the same rule fed by the run's live frames.
@@ -81,6 +87,30 @@ describe('the store', () => {
     l.ui().closeSidePanel()
     await vi.advanceTimersByTimeAsync(60_000)
     expect(l.ui().sidePanel.open).toBeNull()
+  })
+
+  test('a page saved for a question sent into a live run, before the send came back, opens the panel once the send names its turn', async () => {
+    const l = await load()
+    const real = l.mock.send.bind(l.mock)
+    // The agent takes the second question at once, but its answer to the send is slow: the run's frames for that turn
+    // reach this tab first.
+    vi.spyOn(l.mock, 'send').mockImplementation(async (chatId, input) => {
+      const result = await real(chatId, input)
+      if (input.text === ASK) await new Promise(r => setTimeout(r, 10 * 60_000))
+      return result
+    })
+    void l.ui().ask('Which orders are stuck over 3 days?')
+    while (!l.ui().runs[l.ui().chatId!]?.runId) await vi.advanceTimersByTimeAsync(10)
+    const chatId = l.ui().chatId!
+    void l.ui().ask(ASK)
+    let early = false
+    while (!early) {
+      await vi.advanceTimersByTimeAsync(100)
+      early = l.ui().views[chatId]?.files.some(f => f.name === DASHBOARD) ?? false
+    }
+    expect(l.ui().sidePanel.open, 'not before the send names the turn').toBeNull()
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(l.ui().sidePanel.open).toMatchObject({ chatId, file: { name: DASHBOARD } })
   })
 
   test('a page an answer saved before this tab followed its run (the run replays from its first frame) doesn\'t open it', async () => {

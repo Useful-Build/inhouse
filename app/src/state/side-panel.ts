@@ -2,7 +2,7 @@
 // for a file the agent saves while this tab watches the answer being written, in the chat the person has open, once per
 // file: the store calls `fileSaved` only for a turn a send from this tab asked for, so a reload's replay or another
 // tab's question never opens it. An answer that saves several opens it on its first (a later answer's file takes its place). Closing it
-// keeps it closed for that file; the file's chip opens it again.
+// keeps it closed for that file and the rest of that answer; the file's chip opens it again.
 
 export interface PanelFile { fileId: string; name: string; contentType: string; bytes: number }
 
@@ -13,23 +13,24 @@ const KINDS: Readonly<Record<string, PanelKind>> = { 'text/html': 'page', 'text/
 export const panelKind = (contentType: string): PanelKind | null => KINDS[contentType] ?? null
 
 export interface SidePanel {
-  /** The file showing and the chat it belongs to, and the answer (turn) it opened by itself for; null while closed. */
-  open: { chatId: string; file: PanelFile; turnId?: string } | null
+  /** The file showing and the chat it belongs to; null while closed. */
+  open: { chatId: string; file: PanelFile } | null
   /** Files the panel has opened by itself: none opens by itself twice. */
   auto: readonly string[]
+  /** Answers (turns) the panel has opened by itself for: each opens it at most once, so one the person closed stays closed. */
+  turns: readonly string[]
 }
 
-export const closedPanel = (): SidePanel => ({ open: null, auto: [] })
+export const closedPanel = (): SidePanel => ({ open: null, auto: [], turns: [] })
 
 /**
  * A file the agent just saved for a turn this tab sent. `viewing` is the chat the person has open on the Chats page
  * (null on any other page or the list of chats). Opens the panel on it when it is a page or a sheet of that chat, on
- * a desktop, and it hasn't opened by itself before.
+ * a desktop, and neither the file nor its answer has opened it by itself before.
  */
 export function fileSaved(s: SidePanel, o: { chatId: string; viewing: string | null; phone: boolean; turnId: string; file: PanelFile }): SidePanel {
-  if (o.phone || o.viewing !== o.chatId || panelKind(o.file.contentType) === null || s.auto.includes(o.file.fileId)) return s
-  if (s.open?.turnId === o.turnId && s.open.chatId === o.chatId) return s
-  return { open: { chatId: o.chatId, file: o.file, turnId: o.turnId }, auto: [...s.auto, o.file.fileId] }
+  if (o.phone || o.viewing !== o.chatId || panelKind(o.file.contentType) === null || s.auto.includes(o.file.fileId) || s.turns.includes(o.turnId)) return s
+  return { open: { chatId: o.chatId, file: o.file }, auto: [...s.auto, o.file.fileId], turns: [...s.turns, o.turnId] }
 }
 
 /** The person opens a file from its chip. */

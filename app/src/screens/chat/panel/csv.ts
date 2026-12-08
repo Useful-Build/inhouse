@@ -44,3 +44,31 @@ export function parseCsv(text: string, keep: number): CsvTable {
   if (started) endRow()
   return { rows, total }
 }
+
+/** What the side panel's table shows of a sheet, and the line under it. */
+export interface SheetView {
+  head: string[]
+  /** The data rows shown, each as wide as `head`. */
+  rows: string[][]
+  note: string
+}
+
+/**
+ * The table for `t`, at most `columns` wide. `cut` says `t` was read from only the start of a larger file: its last row
+ * may be cut short, so it is left out, and the file's full count isn't known.
+ */
+export function sheetView(t: CsvTable, o: { cut: boolean; columns: number }): SheetView {
+  const [head = [], ...kept] = t.rows
+  const rows = o.cut && kept.length > 0 && t.rows.length === t.total ? kept.slice(0, -1) : kept
+  const total = Math.max(0, t.total - 1 - (o.cut ? 1 : 0))
+  const width = Math.max(head.length, ...rows.map(r => r.length))
+  const shown = Math.min(width, o.columns)
+  const cells = (r: string[]) => Array.from({ length: shown }, (_, i) => r[i] ?? '')
+  const lines: string[] = []
+  if (o.cut) lines.push(`Showing the first ${rows.length} rows.`)
+  else if (rows.length < total) lines.push(`Showing the first ${rows.length} of ${total} rows.`)
+  if (width > o.columns) lines.push(`Showing the first ${o.columns} of ${width} columns.`)
+  const count = `${total} ${total === 1 ? 'row' : 'rows'}`
+  const note = lines.length === 0 ? count : `${o.cut || rows.length < total ? '' : `${count}. `}${lines.join(' ')} Download to see all.`
+  return { head: cells(head), rows: rows.map(cells), note }
+}

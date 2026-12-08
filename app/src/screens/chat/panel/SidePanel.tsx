@@ -11,12 +11,16 @@ import type { PanelFile } from '../../../state/side-panel'
 import { Icon, IconButton } from '../../../ui'
 import { PageFrame } from '../../library/Previews'
 import { downloadSaved } from '../FileChip'
-import { parseCsv } from './csv'
-import type { CsvTable } from './csv'
+import { parseCsv, sheetView } from './csv'
+import type { SheetView } from './csv'
 import { loadsFromOutside } from './outside'
 
 /** The most rows a sheet shows, its header included: past it, the panel says how many there are and points to Download. */
 export const SHEET_ROWS_SHOWN = 501
+/** The most columns a sheet shows: past it, the panel says how many there are. */
+export const SHEET_COLUMNS_SHOWN = 50
+/** The most of a sheet's file the panel reads (2 MiB): a larger one shows its first rows and points to Download. */
+export const SHEET_BYTES_READ = 2 * 1024 * 1024
 
 export const OUTSIDE_NOTE = 'This page tried to load something from the internet, which Inhouse blocks.'
 
@@ -47,7 +51,11 @@ async function readOutside(src: string, signal: AbortSignal): Promise<boolean> {
   return loadsFromOutside(await res.text())
 }
 
-const readSheet = async (fileId: string): Promise<CsvTable> => parseCsv(await (await agent.downloadFile(fileId)).blob.text(), SHEET_ROWS_SHOWN)
+async function readSheet(fileId: string): Promise<SheetView> {
+  const { blob } = await agent.downloadFile(fileId)
+  const table = parseCsv(await blob.slice(0, SHEET_BYTES_READ).text(), SHEET_ROWS_SHOWN)
+  return sheetView(table, { cut: blob.size > SHEET_BYTES_READ, columns: SHEET_COLUMNS_SHOWN })
+}
 
 function OutsideNote({ src }: { src: string }) {
   const outside = useRead(src, readOutside)
@@ -76,25 +84,20 @@ function Sheet({ file }: { file: PanelFile }) {
   const table = useRead(file.fileId, readSheet)
   if (table.state === 'loading') return <Skeleton aria-hidden="true" className="h-full w-full rounded-lg" />
   if (table.state === 'failed') return <Failed what="sheet" />
-  const [head = [], ...rows] = table.value.rows
-  const width = Math.max(head.length, ...rows.map(r => r.length))
-  const cells = (r: string[]) => Array.from({ length: width }, (_, i) => r[i] ?? '')
-  const total = table.value.total - 1
+  const { head, rows, note } = table.value
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-card">
         <table className="w-full border-collapse text-sm">
           <thead className="sticky top-0">
-            <tr>{cells(head).map((h, i) => <th key={i} scope="col" className="mono-label border-b border-divider bg-muted px-3.5 py-2.5 text-left font-medium whitespace-nowrap">{h}</th>)}</tr>
+            <tr>{head.map((h, i) => <th key={i} scope="col" className="mono-label border-b border-divider bg-muted px-3.5 py-2.5 text-left font-medium whitespace-nowrap">{h}</th>)}</tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => <tr key={i}>{cells(r).map((c, k) => <td key={k} className="border-b border-divider px-3.5 py-2.25 whitespace-nowrap tabular-nums">{c}</td>)}</tr>)}
+            {rows.map((r, i) => <tr key={i}>{r.map((c, k) => <td key={k} className="border-b border-divider px-3.5 py-2.25 whitespace-nowrap tabular-nums">{c}</td>)}</tr>)}
           </tbody>
         </table>
       </div>
-      <p className="m-0 text-xs text-muted-foreground">
-        {rows.length < total ? `Showing the first ${rows.length} of ${total} rows. Download to see all.` : `${total} ${total === 1 ? 'row' : 'rows'}`}
-      </p>
+      <p className="m-0 text-xs text-muted-foreground">{note}</p>
     </div>
   )
 }
