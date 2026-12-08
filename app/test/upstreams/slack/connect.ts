@@ -38,9 +38,9 @@ async function step(api: LadderApi, fail: Fail, what: string, want: number, meth
 /**
  * The connection ready for a sign-in: the first time, route 160 detects Slack's address and route 161 prepares it; route
  * 166 gives the brand's own app when the connection waits for one (the first time, and after a disconnect, which drops
- * every credential). `fresh`: it was prepared now, so its tools still need their defaults.
+ * every credential).
  */
-export async function prepareBrandSlack(api: LadderApi, fail: Fail = plain): Promise<{ fresh: boolean }> {
+export async function prepareBrandSlack(api: LadderApi, fail: Fail = plain): Promise<void> {
   const existing = await api('GET', CONNECTION)
   if (existing.status !== 200 && existing.status !== 404) throw fail(`the connection answered ${existing.status}`)
   const fresh = existing.status === 404
@@ -55,7 +55,6 @@ export async function prepareBrandSlack(api: LadderApi, fail: Fail = plain): Pro
   if (state === 'waiting_signin') {
     await step(api, fail, 'app', 204, 'PUT', `${CONNECTION}/credential`, { kind: 'client', clientId: SLACK_TEST.clientId, clientSecret: SLACK_TEST.clientSecret })
   }
-  return { fresh }
 }
 
 /** Route 165: the sign-in's authorize address. */
@@ -65,25 +64,38 @@ export async function startBrandSlackSignIn(api: LadderApi, fail: Fail = plain):
   return start.authorizeUrl
 }
 
-/** Routes 168 and 169: every tool the list shows takes the hub's default start (reads On, the send Ask, other writes Off). */
-export async function applyBrandSlackDefaults(api: LadderApi, fail: Fail = plain): Promise<void> {
+/**
+ * A sign-in that landed leaves the connection in `needs_review` until its tools are confirmed (routes 168 and 169), the
+ * first time and after every disconnect alike. The first time, the hub's defaults decide (reads On, the send Ask, other
+ * writes Off). After a disconnect the tools still hold the earlier confirm, which the hub refuses defaults over, so each
+ * tool is confirmed by name and hash at the start the hub shows with it (the same modes). A connection that isn't
+ * `needs_review` (a sign-in again over a live login) is left as it is.
+ */
+export async function reviewBrandSlack(api: LadderApi, fail: Fail = plain): Promise<void> {
+  const connection = await step(api, fail, 'connection', 200, 'GET', CONNECTION)
+  if (connection.state !== 'needs_review') return
   const tools = await step(api, fail, 'tool list', 200, 'GET', `${CONNECTION}/tools`)
-  const listed = Array.isArray(tools.tools) ? tools.tools as { name: string; defHash: string; hidden: unknown }[] : []
-  await step(api, fail, 'defaults', 200, 'PUT', `${CONNECTION}/tools`, {
-    generation: tools.generation, ifRev: tools.rev, defaults: listed.filter(t => t.hidden === null).map(t => ({ name: t.name, defHash: t.defHash })),
+  const listed = Array.isArray(tools.tools) ? tools.tools as { name: string; defHash: string; hidden: unknown; start: 'read' | 'ask' | 'off' | null; confirmedHash: string | null }[] : []
+  const shown = listed.filter(t => t.hidden === null)
+  const again = shown.some(t => t.confirmedHash !== null)
+  await step(api, fail, 'confirm', 200, 'PUT', `${CONNECTION}/tools`, {
+    generation: tools.generation, ifRev: tools.rev,
+    ...(again
+      ? { tools: shown.filter(t => t.start !== null).map(t => ({ name: t.name, defHash: t.defHash, mode: t.start })) }
+      : { defaults: shown.map(t => ({ name: t.name, defHash: t.defHash })) }),
   })
 }
 
 /**
  * A whole sign-in that must work: prepared, started, the fake's stateless code standing in for the person's Slack
- * consent (no browser, no real Slack), route 69 landing on the connected page, and the defaults the first time.
+ * consent (no browser, no real Slack), route 69 landing on the connected page, and its tools confirmed (`reviewBrandSlack`).
  */
 export async function signInBrandSlack(api: LadderApi, o: { mint?: typeof mintTestCode; fail?: Fail } = {}): Promise<void> {
   const fail = o.fail ?? plain
-  const { fresh } = await prepareBrandSlack(api, fail)
+  await prepareBrandSlack(api, fail)
   const { callbackUrl } = await (o.mint ?? mintTestCode)(await startBrandSlackSignIn(api, fail))
   const cb = new URL(callbackUrl)
   const done = await api('GET', `${cb.pathname}${cb.search}`)
   if (done.status !== 303 || done.location !== CONNECTED_LOCATION) throw fail(`the sign-in return answered ${done.status} to ${JSON.stringify(done.location)}`)
-  if (fresh) await applyBrandSlackDefaults(api, fail)
+  await reviewBrandSlack(api, fail)
 }
