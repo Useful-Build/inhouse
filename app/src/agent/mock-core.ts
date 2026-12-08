@@ -14,7 +14,7 @@ import type { Can } from '../../shared/contract/me'
 import type { MockActions } from './mock-actions'
 import type { DemoNotify } from './mock-notify'
 import type { MockJobs } from './mock-jobs'
-import { MEMBERS_APPROVE_SETTING, membersApproveTool } from '../../shared/contract/settings-table'
+import { MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../shared/contract/settings-table'
 import { skillMaker } from '../state/derive'
 import { chats, ME_ID, SESSION, FINISHED, THINKING_STEP_MS, tools, traceKey, STORAGE_KEY, initialState, SAVE_FAILED, DATA_FOR, meta, SAMPLE_MEMBERS, APPROVAL_RULES, isSlackPost, channelOf, asFinding, RUNS_KEY, ACTIONS_KEY, DATA_OVERRIDE_KEY, SEND_HOLD_MS, problemOf, TOO_LATE, memberIdOf, isNoData, ID_BY_NAME } from './mock-data'
 import type { SentBack, HandedOver } from './mock-data'
@@ -502,7 +502,7 @@ export class MockAgentCore {
       session: SESSION,
       role: () => (this.demo.viewAs === 'member' ? 'member' : 'admin'),
       paused: () => this.state.paused !== null,
-      membersApprove: () => membersApproveTool(this.state.settings[MEMBERS_APPROVE_SETTING]),
+      membersApprove: () => membersApproveTools(this.state.settings[MEMBERS_APPROVE_SETTING]),
       changed: u => { this.actionListeners.forEach(l => l(u)) },
       handedOver: u => { this.handedOver = [{ id: `n-handed-over-${u.actionId}-${u.rev}`, atMs: u.atMs }, ...this.handedOver]; this.listeners.forEach(l => l()) },
       sentBack: u => { this.sentBack = [{ ...u, id: `n-sent-back-${u.actionId}-${u.rev}` }, ...this.sentBack]; this.listeners.forEach(l => l()) },

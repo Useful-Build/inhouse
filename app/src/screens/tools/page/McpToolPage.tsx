@@ -1,7 +1,8 @@
 // The page of a tool connected by address. Status sits by the name and the page
 // says one thing at a time: one notice when a working tool lost its login, key or tools, and nothing at all when all is well.
-// A Member reads the status. An Admin gets the controls the other tools have and a way into the connect
-// ladder, where every credential step is done. Words are ours, from the hub's state word.
+// A Member reads the status. An Admin gets the controls the other tools have, a switch on each write tool (Off, Ask each
+// time or On, decision 0033, saved through route 169 at the generation and revision the page read) and a way into the
+// connect ladder, where every credential step is done. Words are ours, from the hub's state word.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
@@ -11,13 +12,14 @@ import type { ConnectionDetail, ConnectionToolsAnswer, ToolDetail } from '../../
 import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { display } from '../../../state/display'
 import { useUi } from '../../../state/store'
-import { Button, DetailList, EmptyState, Icon, Page, PageHeader, SectionHeader } from '../../../ui'
+import { Button, DetailList, EmptyState, Icon, Page, PageHeader, SectionHeader, Segmented } from '../../../ui'
 import { Confirm, TAP } from '../../../ui/fields'
 import { hostOf, shortAddress, signInHost } from '../connect/flow'
 import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { ToolMark } from './ToolMark'
-import { abilityRows, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, whoIs } from './view'
+import { SWITCH_OPTIONS, abilityRows, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, switchToast, whoIs } from './view'
+import type { AbilityRow, SwitchMode } from './view'
 
 const CARD = 'rounded-2xl border border-border bg-card'
 const NAME = 'text-md font-strong'
@@ -52,6 +54,9 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const [toolsFailed, setToolsFailed] = useState(false)
   const [all, setAll] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  // A tool about to be switched On (it then runs without a card, so the Admin says so once), and the tool being saved.
+  const [turningOn, setTurningOn] = useState<AbilityRow | null>(null)
+  const [saving, setSaving] = useState<string | null>(null)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
@@ -91,6 +96,30 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
       showToast(revoked ? `${name} is disconnected.` : `${name} is disconnected, but its access wasn't removed on its side. Remove the app there too.`, revoked ? undefined : { icon: 'info', ms: 8000 })
     } catch { /* told by the agent's notice */ }
   }
+
+  /**
+   * Saves one tool's switch at the definition, generation and revision the page read; the rest stay as they are. Read
+   * again either way, so the row shows the hub's word: a stale read (someone changed it meanwhile) shows what holds now.
+   */
+  async function setMode(r: AbilityRow, mode: SwitchMode): Promise<void> {
+    setTurningOn(null)
+    const tool = snap?.tools.find(t => t.name === r.name)
+    if (snap === null || tool === undefined) return
+    setSaving(r.name)
+    let saved = true
+    try {
+      await agent.connections.confirmTools(connection.id, { generation: snap.generation, ifRev: snap.rev, tools: [{ name: tool.name, defHash: tool.defHash, mode }] })
+    } catch { saved = false }
+    try {
+      const t = await agent.connections.tools(connection.id)
+      if (alive.current) setSnap({ id: connection.id, snap: t })
+    } catch { /* the row keeps what was read; the next open reads it again */ }
+    if (!alive.current) return
+    setSaving(null)
+    if (saved) showToast(switchToast(r.title, mode))
+    else showToast(`That change to ${r.title} didn't save. The page shows how it's set now.`, { icon: 'info', ms: 8000 })
+  }
+  const pick = (r: AbilityRow, mode: SwitchMode) => { if (mode === 'write') setTurningOn(r); else void setMode(r, mode) }
 
   const rows = listed && snap !== null ? abilityRows(snap.tools, connection.state) : []
   const shown = all ? rows : rows.slice(0, FIRST_ROWS)
@@ -155,15 +184,18 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
           {rows.length > 0 && (
             <div className={cn(CARD, 'px-5')}>
               {shown.map((r, i) => (
-                <div key={r.name} data-ability={r.name} className={cn('flex items-center gap-3.5 py-4', i > 0 && 'border-t border-divider')}>
+                <div key={r.name} data-ability={r.name} data-switch={r.mode ?? undefined} className={cn('flex flex-wrap items-center gap-3.5 py-4', i > 0 && 'border-t border-divider')}>
                   <span className={cn('flex size-8.5 flex-none items-center justify-center rounded-lg', r.tag === 'On' && r.held === null ? 'bg-secondary text-foreground' : 'bg-fill text-muted-foreground')}>
                     <Icon name={r.icon} size={18} />
                   </span>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-40">
                     <div className={cn(NAME, 'wrap-anywhere')}>{r.title}</div>
                     <div className={cn(DESC, 'line-clamp-2 wrap-anywhere')}>{r.held ?? r.text}</div>
                   </div>
-                  {r.held === null && <Badge variant="outline" size="lg" className="gap-1">{r.tag === 'On' && <Icon name="check" size={13} />}{r.tag}</Badge>}
+                  {who === 'admin' && r.mode !== null
+                    ? <Segmented<SwitchMode> value={r.mode} options={SWITCH_OPTIONS} label={`When your Inhouse agent uses ${r.title}`} onChange={m => pick(r, m)}
+                      className={cn('flex-none', saving === r.name && 'pointer-events-none opacity-60')} />
+                    : r.held === null && <Badge variant="outline" size="lg" className="gap-1">{r.tag === 'On' && <Icon name="check" size={13} />}{r.tag}</Badge>}
                 </div>
               ))}
             </div>
@@ -188,6 +220,12 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
             )}
           </div>
         </>
+      )}
+      {turningOn !== null && (
+        <Confirm label={`Turn on ${turningOn.title}`} title={`Turn on ${turningOn.title}?`} action="Turn on" onCancel={() => setTurningOn(null)} onConfirm={() => { void setMode(turningOn, 'write') }}>
+          Your Inhouse agent uses it in {name} without asking first. Each use waits 10 seconds so it can be undone, and
+          after 10 uses in one reply, or 100 in a day, it asks again.
+        </Confirm>
       )}
       {confirming && (
         <Confirm label={`Disconnect ${name}`} title={`Disconnect ${name}?`} action="Disconnect" onCancel={() => setConfirming(false)} onConfirm={() => { void disconnect() }}>

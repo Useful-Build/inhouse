@@ -94,7 +94,7 @@ export function ConnectTool() {
       setRereview(c.state === 'live' && t.tools.some(x => x.hidden === 'changed'))
       if (c.state === 'live') {
         const confirmed = t.tools.filter(x => x.hidden === null)
-        setDone({ reads: confirmed.filter(x => x.mode === 'read').length, writes: confirmed.filter(x => x.mode === 'write').length, atMs: null })
+        setDone({ reads: confirmed.filter(x => x.mode === 'read').length, writes: confirmed.filter(x => x.mode === 'ask').length, atMs: null })
       }
       return true
     } catch (e) {

@@ -132,7 +132,7 @@ export function startMarks(tools: readonly ConnectionTool[]): Record<string, boo
   const marks: Record<string, boolean> = {}
   for (const t of tools) {
     if (!selectable(t)) continue
-    marks[t.name] = t.confirmedHash === t.defHash && (t.mode === 'read' || t.mode === 'write') ? t.mode === 'read' : t.readOnlyHint === true
+    marks[t.name] = t.confirmedHash === t.defHash && (t.mode === 'read' || t.mode === 'write' || t.mode === 'ask') ? t.mode === 'read' : t.readOnlyHint === true
   }
   return marks
 }
@@ -154,9 +154,16 @@ export function tally(tools: readonly ConnectionTool[], marks: Record<string, bo
   return { reads, writes: open.length - reads }
 }
 
-/** The confirm's tools: each one the person saw, at the hash they saw, as a read or a write. */
-export function confirmTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { name: string; defHash: string; mode: 'read' | 'write' }[] {
-  return tools.filter(selectable).map(t => ({ name: t.name, defHash: t.defHash, mode: marks[t.name] === true ? 'read' as const : 'write' as const }))
+/**
+ * The confirm's tools: each one the person saw, at the hash they saw, as a read or a write. A write starts Ask each time
+ * (every use waits for an approval, decision 0033); only a tool already On at this same definition stays On, so a review
+ * never turns a write On by itself. The tool page's switch turns one On.
+ */
+export function confirmTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { name: string; defHash: string; mode: 'read' | 'write' | 'ask' }[] {
+  return tools.filter(selectable).map(t => ({
+    name: t.name, defHash: t.defHash,
+    mode: marks[t.name] === true ? 'read' as const : t.mode === 'write' && t.confirmedHash === t.defHash ? 'write' as const : 'ask' as const,
+  }))
 }
 
 /** A closed row's text: the whole description (nothing is cut; the open row adds the stored text and schema), else the title. */

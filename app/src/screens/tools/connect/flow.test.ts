@@ -162,8 +162,17 @@ describe('the review', () => {
     const sent = confirmTools(tools, marks)
     expect(sent.map(t => t.name).sort()).toEqual(['close_ticket', 'get_ticket', 'list_tickets', 'moved', 'send_reply'])
     expect(sent.find(t => t.name === 'send_reply')).toEqual({ name: 'send_reply', defHash: tools[2]!.defHash, mode: 'read' })
-    expect(sent.find(t => t.name === 'close_ticket')!.mode).toBe('write')
+    // A write starts Ask each time; only one already On at this same definition stays On.
+    expect(sent.find(t => t.name === 'close_ticket')!.mode).toBe('ask')
     expect(sent.some(t => t.name === 'gone_one' || t.name === 'bad_one')).toBe(false)
+  })
+  test('a review never turns a write On: only a tool On at the definition shown stays On, a changed one goes back to Ask each time', () => {
+    const on = tool('send_reply', { mode: 'write', confirmedHash: hash(10), defHash: hash(10) })
+    const moved = tool('close_ticket', { mode: 'write', confirmedHash: hash(1), defHash: hash(12), hidden: 'changed' })
+    const asks = tool('add_note', { mode: 'ask', confirmedHash: hash(8), defHash: hash(8) })
+    const marks = startMarks([on, moved, asks])
+    expect(marks).toEqual({ send_reply: false, close_ticket: false, add_note: false })
+    expect(confirmTools([on, moved, asks], marks).map(t => [t.name, t.mode])).toEqual([['send_reply', 'write'], ['close_ticket', 'ask'], ['add_note', 'ask']])
   })
   test('property: whatever the boxes, the confirm sends each open tool once as a read exactly when its box is checked, and the tally agrees', () => {
     fc.assert(fc.property(fc.array(fc.tuple(fc.boolean(), fc.constantFrom(null, 'changed', 'gone', 'rejected' as const), fc.boolean()), { minLength: 1, maxLength: 25 }), rows => {

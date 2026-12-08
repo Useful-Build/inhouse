@@ -112,7 +112,21 @@ export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state'>, name
 
 /** A tool as a row on the page: what it does for the agent, by the confirmed mark and whether it's hidden. */
 export type RowTag = 'On' | 'Asks first' | 'Off' | 'Hidden' | 'Not used' | 'Waiting for review'
-export interface AbilityRow { name: string; title: string; text: string; icon: string; tag: RowTag; held: string | null }
+/** Where a write tool's switch stands (decision 0033): Off, Ask each time (a card for every use) or On (runs, with Undo). */
+export type SwitchMode = 'off' | 'ask' | 'write'
+/**
+ * `mode`: the switch an Admin can move on this row, or null for a row with none (a read, a tool waiting for review, a
+ * hidden one, or any row while the connection can't be read).
+ */
+export interface AbilityRow { name: string; title: string; text: string; icon: string; tag: RowTag; held: string | null; mode: SwitchMode | null }
+/** The switch's three positions, in the order they read. */
+export const SWITCH_OPTIONS: [SwitchMode, string][] = [['off', 'Off'], ['ask', 'Ask each time'], ['write', 'On']]
+/** What the toast says once a tool's switch is saved. */
+export function switchToast(tool: string, mode: SwitchMode): string {
+  if (mode === 'write') return `${tool} is on. Your Inhouse agent uses it without asking, and each use waits 10 seconds so it can be undone.`
+  if (mode === 'ask') return `${tool} asks each time. Every use waits for an approval.`
+  return `${tool} is off. Your Inhouse agent won't use it.`
+}
 
 /** What a row's tag says while the connection can't be read: the tool is held, not off. */
 const HELD: Record<'login' | 'key' | 'down', string> = { login: 'Waiting for a sign-in', key: 'Waiting for a new key', down: 'Unavailable now' }
@@ -124,14 +138,17 @@ export function abilityRows(tools: readonly ConnectionTool[], state: State): Abi
   const rows = tools.map((t): AbilityRow & { order: number } => {
     const text = t.description.trim() !== '' ? t.description : t.title ?? ''
     const title = t.title !== null && t.title.trim() !== '' ? t.title : t.name
-    const base = { name: t.name, title, text, held }
+    const base = { name: t.name, title, text, held, mode: null }
     if (t.hidden === 'changed') return { ...base, icon: 'block', tag: 'Hidden', order: 3, text: 'Hidden since it changed. An admin checks it first.', held: null }
     if (t.hidden === 'gone') return { ...base, icon: 'block', tag: 'Not used', order: 4, text: "The tool isn't offered any more.", held: null }
     if (t.hidden === 'rejected') return { ...base, icon: 'block', tag: 'Not used', order: 4, text: "We can't use this tool as it's written.", held: null }
     if (t.mode === 'read') return { ...base, icon: 'visibility', tag: 'On', order: 0 }
-    if (t.mode === 'write') return { ...base, icon: 'edit', tag: 'Asks first', order: 1, text: text !== '' ? text : 'An admin approves each use.' }
     if (t.mode === 'new') return { ...base, icon: 'hourglass_empty', tag: 'Waiting for review', order: 2 }
-    return { ...base, icon: 'block', tag: 'Off', order: 4 }
+    // A write tool, or one turned off: its switch moves only while the connection can be read (a held row has none).
+    const mode = held === null ? t.mode : null
+    if (t.mode === 'write') return { ...base, mode, icon: 'edit', tag: 'On', order: 1, text: text !== '' ? text : 'Runs without asking. Each use waits 10 seconds so it can be undone.' }
+    if (t.mode === 'ask') return { ...base, mode, icon: 'edit', tag: 'Asks first', order: 1, text: text !== '' ? text : 'An admin approves each use.' }
+    return { ...base, mode, icon: 'block', tag: 'Off', order: 4 }
   })
   return rows.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title)).map(({ order: _o, ...r }) => r)
 }
@@ -144,21 +161,17 @@ export function initialsOf(name: string): string {
 }
 
 /**
- * The tool page's one approvals row, in words. An Admin may mark one tool connected by
- * address "members can approve" (`t:mcp_member_approve`); a Member reads where it stands. Either way each change still shows
- * its card, every time. `elsewhere` is the name of another connected tool that holds the mark now (turning it on here moves
- * it), or null.
+ * The tool page's one approvals row, in words. An Admin lets members use the changes of any tools connected by address
+ * (`t:mcp_member_approve`, a set); a Member reads where it stands. Either way each tool's switch still decides: On runs
+ * the change, Ask each time shows its card.
  */
-export function membersApproveWords(name: string, on: boolean, mayChange: boolean, elsewhere: string | null): { title: string; text: string } {
+export function membersApproveWords(name: string, on: boolean, mayChange: boolean): { title: string; text: string } {
   if (mayChange) {
     // The mark covers every change in this tool, not one kind of change.
-    if (on) return { title: 'Members can approve changes', text: `Every change a member asks for in ${name} is theirs to approve, each from its own card.` }
-    return {
-      title: 'Members can approve changes',
-      text: `Off: an admin approves every change in ${name}. ${elsewhere !== null ? `Turning this on moves it here from ${elsewhere}.` : 'On, members approve every change they ask for here.'}`,
-    }
+    if (on) return { title: 'Members can use changes', text: `A member's change in ${name} works as yours does: On runs it, Ask each time shows them its card.` }
+    return { title: 'Members can use changes', text: `Off: an admin approves every change a member asks for in ${name}.` }
   }
   return on
-    ? { title: 'You can approve changes', text: `You approve your own changes in ${name}. Each one still shows its card first.` }
+    ? { title: 'You can use changes', text: `Your changes in ${name} work as an admin set each tool: On runs them, Ask each time shows you the card first.` }
     : { title: 'An admin approves changes', text: `Each change in ${name} waits for an admin's approval.` }
 }
