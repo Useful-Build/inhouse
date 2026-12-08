@@ -68,9 +68,6 @@ import { PROMPT_DIAGRAM_TYPES } from '../../shared/diagram-types.ts'
 // how its tool is set: On runs a call without a card (held 10 seconds with Undo, its answer handed back as outside data),
 // Ask each time needs an OK for each call, a member's call waits for an admin unless an admin let members use that
 // tool's changes, and past 10 runs in a turn or 100 in a day the next one needs an OK.
-// Fleet open-tools (wave 3, S4): the HTML pages line below tells the agent to inline everything in a saved page. It sits
-// under v14 for now; SYSTEM_PROMPT_VERSION is bumped once on the fleet's last commit, so the batched eval covers every
-// fleet prompt edit together.
 export const SYSTEM_PROMPT_VERSION = 14
 
 /**
