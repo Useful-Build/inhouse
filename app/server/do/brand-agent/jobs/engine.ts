@@ -20,6 +20,7 @@ import type { Actor, OnEnd, Refusal, SubmitTurn, UsageLedgerPort } from '../port
 import type { DueTask, Scheduler, TaskResult } from '../scheduler.ts'
 import { backoffMs } from '../scheduler.ts'
 import { mapTaskMessage } from '../map-events.ts'
+import { connectionsOffFrom } from '../run-start.ts'
 import type { TurnRow } from '../core.ts'
 import type { LiveList } from '../../../../shared/contract/keys.ts'
 import { safeError } from '../../../safe-error.ts'
@@ -413,7 +414,8 @@ export class JobEngine {
       maxTurns: settings.maxTurns, webFetchDomains: settings.webFetchDomains, webSearch: settings.webSearch,
       ...(settings.webFetchOn === undefined ? {} : { webFetchOn: settings.webFetchOn }),
       subagentModel: settings.subagentModel,
-      input: { clientTurnKey: jobTurnKey(jobId, n), text, priority: 'next', model: settings.pickerId, attachments: [] },
+      // The connections the person switched off for the job's first message stay off for each step after it.
+      input: { clientTurnKey: jobTurnKey(jobId, n), text, priority: 'next', model: settings.pickerId, attachments: [], ...connectionsOffFrom(root.connections_off_json) },
     }
     const answer = await this.h.submit(turn, { onEnd: { kind: STEP_KIND, id: stepTaskId(jobId, n + 1) }, job: { jobId, gen, n } })
     if (!('refused' in answer)) return { done: true }

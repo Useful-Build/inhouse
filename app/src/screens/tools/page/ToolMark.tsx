@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 import { LogoTile } from '../../../ui'
 import { initialsOf } from './view'
 
-const SIZE = { lg: 'size-11.5 rounded-xl text-md', xl: 'size-16 rounded-2xl text-xl' } as const
+const SIZE = { sm: 'size-5.5 rounded-sm text-2xs', lg: 'size-11.5 rounded-xl text-md', xl: 'size-16 rounded-2xl text-xl' } as const
 
 /** `logo`: the vendor logo its exact address earns (the server checked its file exists); without it, the initials. */
 export function ToolMark({ name, logo, size = 'lg', className }: { name: string; logo?: string | undefined; size?: keyof typeof SIZE; className?: string }) {

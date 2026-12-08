@@ -13,6 +13,7 @@ import { knownZone } from '../routines/brand.ts'
 import { DEFAULT_TZ } from '../usage/month.ts'
 import type { CardFactsReader, CardFactsView } from './detail.ts'
 import type { CardFactsRequest } from '../../hub/index/contract.ts'
+import { OPERATIONS } from './operations/index.ts'
 
 /**
  * The hub's fixed account ids. Shopify's is fixed; Slack's is the brand's Slack connection (`mcp:<slug>`, open-tools T3b),
@@ -26,6 +27,22 @@ export const ACCOUNT_IDS = { shopify: 'shopify:store' } as const
  * copied from the hub by M2-D's sync.
  */
 export interface HubAccountFacts { accountId: string; connector: 'shopify' | 'slack'; paused: boolean; label: string }
+
+/** What the agent reads when a Slack write is refused because Slack is switched off for the message. */
+export const SLACK_SWITCHED_OFF_TEXT = 'Slack is switched off for this message in the chat’s tools, so nothing was asked or posted to Slack.'
+
+/**
+ * Whether `operation` writes to the brand's Slack and that Slack is a connection the person switched off for the run's
+ * message (`connectionsOff`, the run's grant): the write is refused for that run. The hub is asked only when some
+ * connection is off and the operation is Slack's.
+ */
+export async function slackSwitchedOff(
+  operation: WriteOperationKey, hubAccounts: () => Promise<readonly HubAccountFacts[]>, off: readonly string[] | undefined,
+): Promise<boolean> {
+  if (off === undefined || off.length === 0 || OPERATIONS[operation].connector !== 'slack') return false
+  const slack = (await hubAccounts()).find(h => h.connector === 'slack')?.accountId
+  return slack !== undefined && off.includes(slack)
+}
 
 export interface OutboxFacts {
   resolveFacts(nowMs: number): Promise<ResolveFacts>
