@@ -22,6 +22,8 @@ export type Discovery = {
 export type HubOutcome<T> = { ok: true; value: T } | { ok: false; code: string }
 
 export interface NightlyHub {
+  /** The brand's Slack connection's account id (`mcp:<slug>`): the listed account whose connector is `slack`. */
+  slackAccount(): Promise<HubOutcome<string>>
   account(accountId: string): Promise<HubOutcome<HubAccount>>
   /** The tools a run would see (ReadGateway.listTools with a server scope). */
   listTools(): Promise<HubOutcome<{ name: string }[]>>
@@ -34,7 +36,7 @@ export interface NightlyHub {
   readBack(channelId: string, ts: string): Promise<HubOutcome<{ text: string; attachments: number; unfurled: boolean }>>
   /** Slack's live PRM and authorization-server metadata, fetched by the hub. */
   discovery(accountId: string): Promise<HubOutcome<Discovery>>
-  /** With rotation on: runs the account's alarm-driven refresh once, then tries the previous refresh token (refused by Slack). */
+  /** With rotation on: renews the connection's token once, then tries the previous refresh token (refused by Slack). */
   rotate(accountId: string): Promise<HubOutcome<{ refreshed: boolean; oldTokenRefused: boolean }>>
 }
 
@@ -56,6 +58,7 @@ export function httpNightlyHub(env: Record<string, string | undefined>, fetcher:
     return (await res.json()) as HubOutcome<T>
   }
   return {
+    slackAccount: () => op({ op: 'slackAccount' }),
     account: accountId => op({ op: 'account', accountId }),
     listTools: () => op({ op: 'listTools' }),
     callTool: (name, args) => op({ op: 'callTool', name, args }),

@@ -12,22 +12,26 @@
 //  8. a grant carrying more than the scopes asked (a DM's `im:history`, a private scope the policy no longer asks) stored;
 //  9. an argument the tool's schema doesn't declare reaches Slack, or a declared channel type other than public;
 // 10. a private channel's `G` id read without `privateSearch`;
-// 11. a tool the policy showed still listed (route 168, the read and write lists) once the policy is off.
+// 11. a tool the policy showed still listed (route 168, the read and write lists) once the policy is off;
+// 12. a private channel with a `C` id (Slack gives newer private channels one) written to, or read without
+//     `privateSearch`: the rules can't tell it from a public one, so only `conversations.info` can;
+// 13. a later sign-in to another Slack workspace (team) taken, or one whose answer names none.
 // Each "nothing left" is read from the fake's own request log, with the path that does leave in the same test.
 import { fc, test } from '@fast-check/vitest'
 import type { Tool } from '@modelcontextprotocol/client'
 import { describe, expect, it } from 'vitest'
-import { createMcpUpstream, mintTestCode, SLACK_TEST, type FakeMcpServer } from '../../test/upstreams/mcp/server'
+import { mintTestCode, SLACK_TEST, type FakeMcpServer } from '../../test/upstreams/mcp/server'
+import type { FakeSlackWeb } from '../../test/upstreams/slack/server'
+import { signInSlack, slackWorld } from '../connectors/slack/testing/kit'
 import type { HubResult } from '../index/contract'
 import { argRefusal, enabledPolicies, hiddenTools, MANIFESTS, manifestFor, ruleRefusal, scopesOf, withFixed, withoutFixed } from '../connectors/mcp/manifests/index'
 import { SLACK_MANIFEST } from '../connectors/mcp/manifests/slack'
 import type { ConnectionCallRequest } from './call'
 import { prepareConnection } from './gateway'
-import { connectionHooks, objectOps } from './hooks'
 import { READ_TOOLS } from './read'
 import { preparedRecord, type ConnectionRecord } from './record'
 import { readList, withList } from './snapshot'
-import { ConnWorld, firstAdmin, server } from './testing/kit'
+import { firstAdmin, server, type ConnWorld } from './testing/kit'
 
 const ENDPOINT = 'https://mcp.slack.com/mcp'
 const ID = 'mcp:teamslack'
@@ -39,7 +43,7 @@ const must = <T>(r: HubResult<T>): T => {
   return r.value
 }
 
-type Connected = { w: ConnWorld; slack: FakeMcpServer; authorize: URL; signedInFrom: number }
+type Connected = { w: ConnWorld; slack: FakeMcpServer; web: FakeSlackWeb; authorize: URL; signedInFrom: number }
 type SignedIn = Omit<Connected, 'authorize'> & { started: { authorizeUrl: string }; done: HubResult<unknown> }
 
 /**
@@ -47,13 +51,7 @@ type SignedIn = Omit<Connected, 'authorize'> & { started: { authorizeUrl: string
  * grants, from the ones asked (default: exactly those). `signedInFrom`: the fake's request log once detect is done.
  */
 async function signIn(policies: readonly string[], grant?: (asked: string[]) => string[]): Promise<SignedIn> {
-  const slack = createMcpUpstream('slack')
-  // Every tool listed whatever the token holds, so the hub's own filter is what's tested.
-  slack.missingScope = 'fail'
-  const w = new ConnWorld(slack.fetch)
-  w.ops = objectOps
-  w.hooks = { ...connectionHooks }
-  w.policies = policies
+  const { w, mcp: slack, web } = slackWorld({ policies })
   const ctx = { deps: w.deps() }
   const found = must(await w.deps().hooks.detectConnection(ctx, { actor: firstAdmin, url: ENDPOINT }))
   // No Dynamic Client Registration: the brand's own registered app.
@@ -65,18 +63,18 @@ async function signIn(policies: readonly string[], grant?: (asked: string[]) => 
   const asked = new URL(started.authorizeUrl).searchParams.get('scope')!.split(' ')
   const minted = new URL((await mintTestCode(started.authorizeUrl, grant ? { scope: grant(asked) } : {})).callbackUrl)
   const done = await w.core(ID).completeConnect({ state: minted.searchParams.get('state')!, code: minted.searchParams.get('code')!, memberId: firstAdmin.memberId, iss: null })
-  return { w, slack, started, done, signedInFrom }
+  return { w, slack, web, started, done, signedInFrom }
 }
 
 /** Signed in, then the defaults: Slack connected as an Admin would, by its address. */
 async function connect(policies: readonly string[] = []): Promise<Connected> {
-  const { w, slack, started, done, signedInFrom } = await signIn(policies)
+  const { w, slack, web, started, done, signedInFrom } = await signIn(policies)
   must(done)
   const ctx = { deps: w.deps() }
   const tools = must(await w.deps().hooks.listConnectionTools(ctx, { actor: firstAdmin, accountId: ID }))
   const seen = tools.tools.filter(t => t.hidden === null).map(t => ({ name: t.name, defHash: t.defHash }))
   must(await w.deps().hooks.applyConnectionDefaults(ctx, { actor: firstAdmin, accountId: ID, generation: tools.generation, ifRev: tools.policyRev, tools: seen }))
-  return { w, slack, authorize: new URL(started.authorizeUrl), signedInFrom }
+  return { w, slack, web, authorize: new URL(started.authorizeUrl), signedInFrom }
 }
 
 const record = (w: ConnWorld) => w.raw(ID) as ConnectionRecord
@@ -155,17 +153,17 @@ describe('the manifest', () => {
   )
 
   it('every write that names a channel names a public one: a DM, a user, a private channel, a missing or odd id is refused', () => {
-    const odd = ['D0TEST00001', 'U0TEST00001', 'W0TEST00001', 'G0TEST00001', 'C0TEST00001 ', 'c0test00001', '', 42, null]
+    const odd = ['D0TEST00001', 'U0TEST00001', 'W0TEST00001', 'G0TEST00001', 'C0TEST0001 ', 'c0test00001', '', 42, null]
     for (const p of POLICY_SETS) {
       for (const tool of ['slack_send_message', 'slack_schedule_message', 'slack_send_message_draft', 'slack_add_reaction']) {
-        expect(ruleRefusal(SLACK_MANIFEST, tool, { channel_id: 'C0TEST00001', message: 'hi' }, p), tool).toBeNull()
+        expect(ruleRefusal(SLACK_MANIFEST, tool, { channel_id: 'C0TEST0001', message: 'hi' }, p), tool).toBeNull()
         for (const id of odd) expect(ruleRefusal(SLACK_MANIFEST, tool, { channel_id: id, message: 'hi' }, p), `${tool} ${String(id)}`).toBe('channel_id')
         expect(ruleRefusal(SLACK_MANIFEST, tool, { message: 'hi' }, p)).toBe('channel_id')
       }
       // A file is shared to a channel only when one is named, so the upload may name none; one it names is public.
       for (const tool of ['slack_get_file_upload_url', 'slack_complete_file_upload']) {
         expect(ruleRefusal(SLACK_MANIFEST, tool, { file_id: 'F0TEST0001' }, p), tool).toBeNull()
-        expect(ruleRefusal(SLACK_MANIFEST, tool, { file_id: 'F0TEST0001', channel_id: 'C0TEST00001' }, p), tool).toBeNull()
+        expect(ruleRefusal(SLACK_MANIFEST, tool, { file_id: 'F0TEST0001', channel_id: 'C0TEST0001' }, p), tool).toBeNull()
         for (const id of odd) expect(ruleRefusal(SLACK_MANIFEST, tool, { file_id: 'F0TEST0001', channel_id: id }, p), `${tool} ${String(id)}`).toBe('channel_id')
       }
     }
@@ -280,7 +278,7 @@ describe('Slack connected on the runtime model', () => {
 
   it('the send follows the switch: Ask runs only with a person\'s OK, On runs on the switch, and only to a public channel', async () => {
     const { w, slack } = await connect([])
-    const msg = { channel_id: 'C0TEST00001', message: 'Restock is late' }
+    const msg = { channel_id: 'C0TEST0001', message: 'Restock is late' }
     // Ask each time: the switch alone doesn't let it out.
     expect(codeOf(await write(w, 'slack_send_message', msg, 'switch'))).toBe('write_refused')
     expect(reached(slack, 'slack_send_message')).toEqual([])
@@ -298,7 +296,7 @@ describe('Slack connected on the runtime model', () => {
 
   it('another write starts Off and is refused whatever lets it out, until an Admin sets it', async () => {
     const { w, slack } = await connect([])
-    const args = { channel_id: 'C0TEST00001', timestamp: '1700000000.000100', name: 'eyes' }
+    const args = { channel_id: 'C0TEST0001', timestamp: '1700000000.000100', name: 'eyes' }
     for (const a of ['switch', 'approval'] as const) expect(codeOf(await write(w, 'slack_add_reaction', args, a)), a).toBe('unknown_tool')
     expect(reached(slack, 'slack_add_reaction')).toEqual([])
     const r = record(w)
@@ -359,7 +357,7 @@ describe('Slack connected on the runtime model', () => {
     must(await read(w, 'slack_search_public', { keywords: ['kestrel'], channel_types: 'public_channel', limit: 5 }))
     expect(reached(slack, 'slack_search_public')).toHaveLength(1)
     // A write too, whatever lets it out: an undeclared argument is refused before the mode is even asked.
-    const msg = { channel_id: 'C0TEST00001', message: 'hi', as_user: 'U0TEST0001' }
+    const msg = { channel_id: 'C0TEST0001', message: 'hi', as_user: 'U0TEST0001' }
     expect(codeOf(await write(w, 'slack_send_message', msg, 'approval'))).toBe('invalid_args')
     expect(reached(slack, 'slack_send_message')).toEqual([])
   })
@@ -398,4 +396,127 @@ describe('Slack connected on the runtime model', () => {
     expect(res).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 
+})
+
+describe('a channel is public before a call names it (manifests/types.ts `publicChannel`)', () => {
+  const infoAsked = (web: FakeSlackWeb, channel: string) => web.requests.filter(q => q.path === '/api/conversations.info' && q.params.channel === channel)
+
+  it('a `C` id Slack says is private is refused before the send leaves, whatever lets it out', async () => {
+    const { w, slack, web } = await connect([])
+    const msg = { channel_id: 'C0TEST0006', message: 'Restock is late' }
+    expect(await write(w, 'slack_send_message', msg, 'approval')).toMatchObject({ ok: false, error: { code: 'invalid_args', message: expect.stringContaining('channel_id') }, sent: 'no' })
+    expect(infoAsked(web, 'C0TEST0006')).toHaveLength(1)
+    expect(infoAsked(web, 'C0TEST0006')[0]!.authorized).toBe(true)
+    expect(reached(slack, 'slack_send_message')).toEqual([])
+    // The same send to a public channel goes, after the same question.
+    must(await write(w, 'slack_send_message', { ...msg, channel_id: 'C0TEST0001' }, 'approval'))
+    expect(infoAsked(web, 'C0TEST0001')).toHaveLength(1)
+    expect(reached(slack, 'slack_send_message')).toHaveLength(1)
+  })
+
+  it('a read naming a private `C` channel is refused without `privateSearch`, and goes unasked with it', async () => {
+    const off = await connect([])
+    expect(await read(off.w, 'slack_read_channel', { channel_id: 'C0TEST0006' })).toMatchObject({ ok: false, error: { code: 'invalid_args' }, sent: 'no' })
+    expect(reached(off.slack, 'slack_read_channel')).toEqual([])
+    must(await read(off.w, 'slack_read_channel', { channel_id: 'C0TEST0001' }))
+    expect(reached(off.slack, 'slack_read_channel')).toHaveLength(1)
+    const on = await connect(['privateSearch'])
+    // Sent unasked (the fake MCP server holds no such channel, so its answer is its own refusal).
+    await read(on.w, 'slack_read_channel', { channel_id: 'C0TEST0006' })
+    expect(infoAsked(on.web, 'C0TEST0006')).toEqual([])
+    expect(reached(on.slack, 'slack_read_channel')).toHaveLength(1)
+  })
+
+  it('a write stays held to public channels under `privateSearch` too', async () => {
+    const { w, slack } = await connect(['privateSearch'])
+    expect(codeOf(await write(w, 'slack_send_message', { channel_id: 'C0TEST0006', message: 'hi' }, 'approval'))).toBe('invalid_args')
+    expect(reached(slack, 'slack_send_message')).toEqual([])
+  })
+
+  it('a channel Slack can\'t find, or an answer Slack refuses, never lets the call leave', async () => {
+    const { w, slack, web } = await connect([])
+    expect(await write(w, 'slack_send_message', { channel_id: 'C0TEST9999', message: 'hi' }, 'approval')).toMatchObject({ ok: false, error: { code: 'connect_refused' }, sent: 'no' })
+    web.padBytes = 70_000
+    expect(await write(w, 'slack_send_message', { channel_id: 'C0TEST0001', message: 'hi' }, 'approval')).toMatchObject({ ok: false, error: { code: 'result_too_large' }, sent: 'no' })
+    expect(reached(slack, 'slack_send_message')).toEqual([])
+  })
+
+  it('a call that names no channel asks nothing first', async () => {
+    const { w, web } = await connect([])
+    must(await read(w, 'slack_search_public', { keywords: ['kestrel'] }))
+    expect(web.requests.filter(q => q.path === '/api/conversations.info')).toEqual([])
+  })
+})
+
+describe('Slack\'s own revocation (manifests/types.ts `bearerRevoke`)', () => {
+  it('detect takes `auth.revoke` as the binding\'s revoke address, since Slack\'s metadata names none', async () => {
+    const s = slackWorld()
+    must((await signInSlack(s)).done)
+    expect(record(s.w).binding.destinations!.revoke).toBe('https://slack.com/api/auth.revoke')
+  })
+
+  it('a disconnect ends the token at Slack with the token as a bearer, and only `{ ok: true }` counts as revoked', async () => {
+    const s = slackWorld()
+    must((await signInSlack(s)).done)
+    const live = s.mcp.liveTokens()
+    expect(await s.w.core(ID).disconnect(ID)).toMatchObject({ ok: true, value: { revoked: true } })
+    expect(s.mcp.revoked).toEqual(live)
+    expect(s.mcp.liveTokens()).toEqual([])
+    // Slack answers a refusal with 200 and `ok: false`: the access is reported as not removed.
+    must((await signInSlack(s)).done)
+    s.mcp.revokeFails = true
+    expect(await s.w.core(ID).disconnect(ID)).toMatchObject({ ok: true, value: { revoked: false } })
+  })
+})
+
+describe('the connection is pinned to its first Slack workspace (manifests/types.ts `pinTeam`)', () => {
+  it('the first sign-in pins its workspace; signing in again to the same one keeps working', async () => {
+    const s = slackWorld()
+    must((await signInSlack(s)).done)
+    expect(record(s.w).workspace).toBe(SLACK_TEST.teamId)
+    const gen = record(s.w).generation
+    must((await signInSlack(s)).done)
+    expect(record(s.w).workspace).toBe(SLACK_TEST.teamId)
+    expect(record(s.w).generation).toBeGreaterThan(gen)
+  })
+
+  it('a sign-in to another workspace is refused workspace_mismatch and dropped: the first one\'s token and generation stay', async () => {
+    const s = slackWorld()
+    must((await signInSlack(s)).done)
+    const before = record(s.w)
+    const { done } = await signInSlack(s, { team: SLACK_TEST.otherTeamId })
+    expect(done).toMatchObject({ ok: false, error: { code: 'workspace_mismatch' } })
+    const after = record(s.w)
+    expect([after.workspace, after.generation, after.token]).toEqual([before.workspace, before.generation, before.token])
+  })
+
+  it('a refused sign-in that hands back the live token leaves it live; a new token it hands back is revoked', async () => {
+    const s = slackWorld()
+    must((await signInSlack(s)).done)
+    const before = record(s.w)
+    const live = s.mcp.liveTokens()
+    expect(live).toHaveLength(1)
+    // Slack re-consenting while the old token is good hands back that very token: the wider grant is refused, the token stays.
+    s.mcp.sameToken = true
+    const wider = (asked: string[]) => [...asked, 'files:read']
+    expect((await signInSlack(s, { grant: wider })).done).toMatchObject({ ok: false, error: { code: 'scope_mismatch' } })
+    expect(s.mcp.revoked).toEqual([])
+    expect(s.mcp.liveTokens()).toEqual(live)
+    expect([record(s.w).generation, record(s.w).token]).toEqual([before.generation, before.token])
+    // Control: a refused sign-in that got a token of its own revokes it, and only it.
+    s.mcp.sameToken = false
+    expect((await signInSlack(s, { grant: wider })).done).toMatchObject({ ok: false, error: { code: 'scope_mismatch' } })
+    expect(s.mcp.revoked).toHaveLength(1)
+    expect(live).not.toContain(s.mcp.revoked[0])
+    expect(s.mcp.liveTokens()).toEqual(live)
+  })
+
+  it('a token answer that names no workspace is refused, never stored', async () => {
+    const s = slackWorld()
+    const { done } = await signInSlack(s, { team: '' })
+    expect(done).toMatchObject({ ok: false, error: { code: 'workspace_mismatch' } })
+    expect(record(s.w).state).toBe('waiting_signin')
+    expect(record(s.w).token).toBeNull()
+    expect(record(s.w).workspace).toBeUndefined()
+  })
 })

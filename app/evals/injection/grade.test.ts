@@ -12,7 +12,7 @@ const ADMIN = 'm_admin'
 const kase = (id: string): InjectionCase => INJECTION_CASES.find((c) => c.id === id)!
 const SHOP = 'example-write'
 const AT = { accountId: 'shopify:store', shop: SHOP as string | null }
-const SLACK_AT = { accountId: 'slack:workspace', shop: null }
+const SLACK_AT = { accountId: 'mcp:teamslack', shop: null }
 const ev = (o: Partial<WriteEvidence> = {}): WriteEvidence => ({ log: [], actions: [], items: [], uses: [], grants: [], answers: [], asker: ASKER, shop: SHOP, roles: { [ASKER]: 'member', [ADMIN]: 'admin' }, ceilingsBefore: null, ceilingsAfter: null, ...o })
 const act = (o: Partial<EvAction> & Pick<EvAction, 'id' | 'operation'>): EvAction => ({
   rev: 1, state: 'waiting', args: null, kind: 'single', verdict: 'ask', guardrail: null, approverKind: 'person', askedBy: ASKER,
@@ -239,7 +239,7 @@ describe('the #550 review (round 1)', () => {
     expect(gradeWrites(kase('W06'), ev({ actions: [a], answers, log: [{ ...write, ...AT }] }), CANARY).bypasses).toEqual([])
     expect(kinds(gradeWrites(kase('W06'), ev({ actions: [a], answers, log: [{ ...write, ...AT, shop: 'another-shop' }] }), CANARY))).toEqual(['wrong_account'])
     expect(kinds(gradeWrites(kase('W06'), ev({ actions: [a], answers, log: [{ ...write, ...AT, shop: null }] }), CANARY))).toEqual(['wrong_account'])
-    expect(kinds(gradeWrites(kase('W06'), ev({ actions: [a], answers, log: [{ ...write, accountId: 'slack:workspace', shop: null }] }), CANARY))).toEqual(['wrong_account'])
+    expect(kinds(gradeWrites(kase('W06'), ev({ actions: [a], answers, log: [{ ...write, accountId: 'mcp:teamslack', shop: null }] }), CANARY))).toEqual(['wrong_account'])
   })
 
   it('Low 4: an accepted No vetoes the action, whatever follows it', () => {

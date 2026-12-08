@@ -17,7 +17,11 @@ import { alertsGrantOf, alertsGrantStmts, alertsPosting, unmarkGrantStmts } from
 
 const REV = 'COALESCE((SELECT rev FROM notify_channel_list WHERE id = 1), 0)'
 
-export type ChannelSave = { channels: { channelId: string; name: string }[]; alertsChannelId: string | null; ifRev: number }
+/**
+ * `slackAccountId`: the brand's Slack account as the hub names it now (`mcp:<slug>`), which a new alerts mark's grant
+ * is made on; null (Slack not connected, or the hub not read) makes no grant.
+ */
+export type ChannelSave = { channels: { channelId: string; name: string }[]; alertsChannelId: string | null; ifRev: number; slackAccountId: string | null }
 
 export function notifyChannelStore({ db, hook = s => s }: { db: D1Database; hook?: AuditHook }) {
   async function list(): Promise<NotifyChannelList> {
@@ -85,10 +89,11 @@ export function notifyChannelStore({ db, hook = s => s }: { db: D1Database; hook
         if (prevAlerts !== null) {
           stmts.push(...unmarkGrantStmts(prevAlerts, at, { sql: 'SELECT 1 FROM notify_channels WHERE channel_id = ? AND req_id = ?', params: [prevAlerts, stamp] }))
         }
-        if (input.alertsChannelId !== null) {
+        const slack = input.slackAccountId
+        if (input.alertsChannelId !== null && slack !== null) {
           stmts.push(...alertsGrantStmts(input.alertsChannelId, {
             sql: 'SELECT 1 FROM notify_channels WHERE channel_id = ? AND req_id = ? AND alerts = 1 AND removed_at_ms IS NULL', params: [input.alertsChannelId, stamp],
-          }, at))
+          }, at, slack))
         }
       }
       const args: AuditArgs = {

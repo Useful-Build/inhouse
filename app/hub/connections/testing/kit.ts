@@ -67,6 +67,8 @@ export class ConnWorld {
   providerProfiles: readonly ProviderProfile[] | undefined = undefined
   /** The deployment's enabled policies (manifests/index.ts `enabledPolicies`); read at each call. */
   policies: readonly string[] = []
+  /** The product's origin, for a Slack notice's link (signin/core.ts `slackPost`); unset, none. */
+  appOrigin: (() => unknown) | undefined = undefined
   /** Every object and index call, in order. */
   readonly calls: string[] = []
   modules: readonly HubConnector[] = connectors as readonly HubConnector[]
@@ -105,6 +107,7 @@ export class ConnWorld {
         connectReturn: () => this.connectReturn,
         ...(this.providerProfiles !== undefined ? { providerProfiles: this.providerProfiles } : {}),
         policies: async () => this.policies,
+        ...(this.appOrigin !== undefined ? { appOrigin: this.appOrigin } : {}),
       })
       this.cores.set(accountId, c)
     }

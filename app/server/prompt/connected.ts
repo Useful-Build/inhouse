@@ -140,17 +140,21 @@ export async function promptConnections(db: D1Database, writes: boolean): Promis
 
 /** Slack's channel name rule. A stored name outside it never reaches the prompt (it could carry prompt text). */
 export const SLACK_CHANNEL_NAME = /^[a-z0-9_-]{1,80}$/
-const SLACK_ACCOUNT = 'slack:workspace'
 
 const isConnected = (a: AccountSummary): boolean =>
   a.configured && a.status.state === 'active' && !a.status.paused && !a.status.needsReconnect
+/**
+ * The brand's Slack connection (open-tools T3b): the account the hub marks `slack`. It is a connection by address, so
+ * the connections line names it, never the apps line; here it only says whether the listed channels reach anyone.
+ */
+const isBrandSlack = (a: AccountSummary): boolean => a.connector === 'slack'
 const slackConnected = (accounts: readonly AccountSummary[]): boolean =>
-  accounts.some(a => a.accountId === SLACK_ACCOUNT && isConnected(a))
+  accounts.some(a => isBrandSlack(a) && isConnected(a))
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 /** How many connected accounts the connector catalog doesn't know (named by nobody; logged loud per turn). */
 export const unknownConnected = (accounts: readonly AccountSummary[]): number =>
-  accounts.filter(a => isConnected(a) && catalogByAccount(a.accountId) === undefined).length
+  accounts.filter(a => isConnected(a) && !isBrandSlack(a) && catalogByAccount(a.accountId) === undefined).length
 
 /** "X", "X and Y", "X, Y and Z" (no Oxford comma). */
 export function joinNames(names: readonly string[]): string {

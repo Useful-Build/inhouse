@@ -8,13 +8,18 @@
 //  3. the copy changes what the method answered.
 // The stubs here hand answers over as Workers RPC does: the data plus a counted disposer.
 import { describe, expect, it } from 'vitest'
+import type { CallerScope } from './contract'
 import * as G from '../oauth/gateway'
-import { connectDeps, MEMBER, SERVER, SLACK, world } from '../oauth/testing/kit'
+import { connectors } from '../connectors/index'
+import { buildRegistry, type HubConnector } from '../registry/registry'
+import { firstAdmin } from '../connections/testing/kit'
 import { checkChannel, listChannels, postNotice, type DeliveryDeps } from '../connectors/slack/gateway'
 import { postSlackOutboxAction } from '../connectors/slack/outbox'
-import { connectSlack, deliveryWorld } from '../connectors/slack/testing/kit'
+import { connectSlack, deliveryStub, deliveryWorld, must, SLACK, slackWorld, type SlackWorld } from '../connectors/slack/testing/kit'
 import { shopifyWriteVia } from '../outbox-entry/gateway'
 
+const SERVER: CallerScope = { kind: 'server', job: 'test', requestId: 'req-rpc' }
+const MEMBER = firstAdmin.memberId
 const DISPOSE = (Symbol as unknown as { dispose: symbol }).dispose
 
 type Ledger = { handed: number; released: number }
@@ -48,60 +53,77 @@ function expectPlain(r: unknown, ledger: Ledger): void {
   expect(ledger.released).toBe(ledger.handed)
 }
 
-describe('ConnectGateway answers plain data and releases every SignIn answer', () => {
-  const setup = () => {
-    const w = world()
-    const ledger: Ledger = { handed: 0, released: 0 }
-    const base = connectDeps(w)
-    const d: G.ConnectDeps = { ...base, signIn: id => overRpc(base.signIn(id), ledger) }
-    const plain: G.ConnectDeps = base
-    return { d, plain, ledger }
+/** ConnectGateway's deps over a Slack world: each object's SignIn, and the index for what is listed. */
+function connectDeps(s: SlackWorld): G.ConnectDeps {
+  const { w } = s
+  const listed = async () => must(await w.index().indexList()).map(e => e.accountId)
+  return {
+    registry: buildRegistry(connectors as readonly HubConnector[]),
+    isConfigured: () => true,
+    signIn: id => {
+      const core = w.core(id)
+      return {
+        completeConnect: r => core.completeConnect(r),
+        failConnect: r => core.failConnect(r),
+        disconnect: a => core.disconnect(a),
+        setPaused: (a, p) => core.setPaused(a, p),
+        status: a => core.accountStatus(a),
+        slackStatus: a => core.slackStatus(a),
+      } satisfies G.ConnectStub
+    },
+    connectionListed: async id => (await listed()).includes(id),
+    listedConnections: () => w.index().indexList(),
   }
-  const stateOf = (r: Awaited<ReturnType<typeof G.startConnect>>) => {
-    if (!r.ok) throw new Error(r.error.code)
-    return new URL(r.value.authorizeUrl).searchParams.get('state')!
-  }
+}
 
-  it('startConnect', async () => {
-    const { d, ledger } = setup()
-    const r = await G.startConnect(d, SERVER, { accountId: SLACK, memberId: MEMBER })
-    expect(r.ok).toBe(true)
-    expectPlain(r, ledger)
-  })
+describe('ConnectGateway answers plain data and releases every SignIn answer', () => {
+  /** Slack added and signed in once, so its object holds a record. */
+  const setup = async () => {
+    const s = slackWorld()
+    await connectSlack(s)
+    const ledger: Ledger = { handed: 0, released: 0 }
+    const base = connectDeps(s)
+    const d: G.ConnectDeps = { ...base, signIn: id => overRpc(base.signIn(id), ledger) }
+    return { s, d, ledger }
+  }
+  /** A sign-in started now: its state. */
+  const stateOf = async (s: SlackWorld) => {
+    const started = must(await s.w.deps().hooks.startConnectionSignIn({ deps: s.w.deps() }, { actor: firstAdmin, accountId: SLACK }))
+    return new URL(started.authorizeUrl).searchParams.get('state')!
+  }
 
   it('completeConnect (the SignIn answer, passed on before the fix)', async () => {
-    const { d, plain, ledger } = setup()
-    const state = stateOf(await G.startConnect(plain, SERVER, { accountId: SLACK, memberId: MEMBER }))
-    const r = await G.completeConnect(d, SERVER, { state, code: 'not-a-real-code', memberId: MEMBER, iss: null })
+    const { s, d, ledger } = await setup()
+    const r = await G.completeConnect(d, SERVER, { state: await stateOf(s), code: 'not-a-real-code', memberId: MEMBER, iss: null })
     expect(r.ok).toBe(false)
     expectPlain(r, ledger)
   })
 
   it('failConnect (the SignIn answer, passed on before the fix)', async () => {
-    const { d, plain, ledger } = setup()
-    const state = stateOf(await G.startConnect(plain, SERVER, { accountId: SLACK, memberId: MEMBER }))
-    const r = await G.failConnect(d, SERVER, { state, memberId: MEMBER, error: 'access_denied', iss: null })
+    const { s, d, ledger } = await setup()
+    const r = await G.failConnect(d, SERVER, { state: await stateOf(s), memberId: MEMBER, error: 'access_denied', iss: null })
     expect(r).toEqual({ ok: true, value: { accountId: SLACK } })
     expectPlain(r, ledger)
   })
 
   it('disconnect', async () => {
-    const { d, ledger } = setup()
+    const { d, ledger } = await setup()
     const r = await G.disconnect(d, SERVER, SLACK)
     expectPlain(r, ledger)
   })
 
   it('setPaused (the SignIn answer, passed on before the fix)', async () => {
-    const { d, ledger } = setup()
+    const { d, ledger } = await setup()
     const r = await G.setPaused(d, SERVER, SLACK, true)
     expect(r).toEqual({ ok: true, value: { paused: true } })
     expectPlain(r, ledger)
   })
 
   it('listAccounts, read whole and when a status read fails (passed on before the fix)', async () => {
-    const { d, ledger } = setup()
+    const { d, ledger } = await setup()
     const rows = await G.listAccounts(d, SERVER)
-    expect(rows.ok && rows.value.length).toBe(2)
+    // Shopify's account, and the brand's Slack connection's row.
+    expect(rows.ok && rows.value.map(r => [r.accountId, r.connector])).toEqual([['shopify:store', 'shopify'], [SLACK, 'slack']])
     expectPlain(rows, ledger)
 
     const failing: Ledger = { handed: 0, released: 0 }
@@ -110,6 +132,14 @@ describe('ConnectGateway answers plain data and releases every SignIn answer', (
     const r = await G.listAccounts(broken, SERVER)
     expect(r).toEqual(down)
     expectPlain(r, failing)
+
+    // The Slack row's own read failing drops only that row (oauth/list-accounts.test.ts): the rest is still plain, and
+    // every SignIn answer read, the failed one included, released.
+    const slackDown: Ledger = { handed: 0, released: 0 }
+    const brokenSlack: G.ConnectDeps = { ...d, signIn: id => overRpc({ ...d.signIn(id), slackStatus: async () => down }, slackDown) }
+    const r2 = await G.listAccounts(brokenSlack, SERVER)
+    expect(r2.ok && r2.value.map(r => [r.accountId, r.connector])).toEqual([['shopify:store', 'shopify']])
+    expectPlain(r2, slackDown)
   })
 })
 
@@ -118,27 +148,27 @@ describe('DeliveryGateway answers plain data and releases every SignIn answer', 
     const w = deliveryWorld()
     await connectSlack(w)
     const ledger: Ledger = { handed: 0, released: 0 }
-    const d: DeliveryDeps = { signIn: () => overRpc(w.stub, ledger) }
+    const d: DeliveryDeps = { listed: w.deps.listed, signIn: id => overRpc(deliveryStub(w.w, id), ledger) }
     return { d, ledger }
   }
 
   it('postNotice (the SignIn answer, passed on before the fix)', async () => {
     const { d, ledger } = await setup()
-    const r = await postNotice(d, SERVER, { accountId: SLACK, noticeId: 'n_AAAAAAAAAAAAAAAAAAAAAA', channelId: 'C0TEST0001', title: 'T', text: 'x' })
+    const r = await postNotice(d, SERVER, { noticeId: 'n_AAAAAAAAAAAAAAAAAAAAAA', channelId: 'C0TEST0001', title: 'T', text: 'x' })
     expect(r.ok).toBe(true)
     expectPlain(r, ledger)
   })
 
   it('listChannels (the SignIn answer, passed on before the fix)', async () => {
     const { d, ledger } = await setup()
-    const r = await listChannels(d, SERVER, { accountId: SLACK })
+    const r = await listChannels(d, SERVER, {})
     expect(r.ok).toBe(true)
     expectPlain(r, ledger)
   })
 
   it('checkChannel (the SignIn answer, passed on before the fix)', async () => {
     const { d, ledger } = await setup()
-    const r = await checkChannel(d, SERVER, { accountId: SLACK, channelId: 'C0TEST0003' })
+    const r = await checkChannel(d, SERVER, { channelId: 'C0TEST0003' })
     expect(r).toEqual({ ok: true, value: { id: 'C0TEST0003', name: 'partner-shared', isMember: true, shared: true, archived: false, private: false } })
     expectPlain(r, ledger)
   })
@@ -148,15 +178,15 @@ describe('WriteGateway answers plain data and releases every SignIn answer', () 
   it('the Slack outbox post: status, channel check, status again and the post, each released', async () => {
     const w = deliveryWorld()
     await connectSlack(w)
-    const status = await w.core.accountStatus(SLACK)
-    if (!status.ok || !status.value.connectedAt) throw new Error('expected a connected Slack account')
+    const status = must(await w.stub.slackStatus(SLACK))
+    if (!status?.connectedAt) throw new Error('expected a connected Slack account')
     const ledger: Ledger = { handed: 0, released: 0 }
     const stub = overRpc({
-      status: (id: string) => w.core.accountStatus(id),
-      slackChannelInfo: (id: string, ch: string) => w.core.slackChannelInfo(id, ch),
+      slackStatus: (id: string) => w.stub.slackStatus(id),
+      slackChannelInfo: (id: string, ch: string) => w.stub.slackChannelInfo(id, ch),
       slackPost: w.stub.slackPost,
     }, ledger)
-    const r = await postSlackOutboxAction(stub, { accountId: SLACK, expect: { connectedAtMs: status.value.connectedAt.ms }, args: { channelId: 'C0TEST0001', text: 'x' } })
+    const r = await postSlackOutboxAction(stub, { accountId: SLACK, expect: { connectedAtMs: status.connectedAt.ms }, args: { channelId: 'C0TEST0001', text: 'x' } })
     expect(r).toMatchObject({ ok: true, value: { ref: expect.stringMatching(/^#ops-alerts \(\d+\.\d+\)$/) } })
     expect(ledger.handed).toBe(4)
     expectPlain(r, ledger)
@@ -165,15 +195,15 @@ describe('WriteGateway answers plain data and releases every SignIn answer', () 
   it('the Slack outbox post refused at the channel check (its error read from the SignIn answer)', async () => {
     const w = deliveryWorld()
     await connectSlack(w)
-    const status = await w.core.accountStatus(SLACK)
-    if (!status.ok || !status.value.connectedAt) throw new Error('expected a connected Slack account')
+    const status = must(await w.stub.slackStatus(SLACK))
+    if (!status?.connectedAt) throw new Error('expected a connected Slack account')
     const ledger: Ledger = { handed: 0, released: 0 }
     const stub = overRpc({
-      status: (id: string) => w.core.accountStatus(id),
+      slackStatus: (id: string) => w.stub.slackStatus(id),
       slackChannelInfo: async () => ({ ok: false as const, error: { code: 'upstream_rejected' as const, message: 'no' } }),
       slackPost: w.stub.slackPost,
     }, ledger)
-    const r = await postSlackOutboxAction(stub, { accountId: SLACK, expect: { connectedAtMs: status.value.connectedAt.ms }, args: { channelId: 'C0TEST0001', text: 'x' } })
+    const r = await postSlackOutboxAction(stub, { accountId: SLACK, expect: { connectedAtMs: status.connectedAt.ms }, args: { channelId: 'C0TEST0001', text: 'x' } })
     expect(r).toEqual({ ok: false, error: { code: 'upstream_rejected', message: 'no' }, sent: 'no' })
     expectPlain(r, ledger)
   })

@@ -4,28 +4,27 @@
 //  2. `state` answers the live arrays (a later request changes an earlier answer) or misses a fake's log;
 //  3. `set` doesn't reach the fake the switch names (profile), or a channel patch lands on the wrong channel;
 //  4. `reset` leaves a switch, a log, a patched channel, a var override or the `notes_export` list count behind;
-//  5. `var` doesn't reach the Slack config (the requested scopes don't change), or outlives `reset`;
-//  6. `alarm` doesn't run the account's alarm body (a due refresh isn't sent);
+//  5. `var` doesn't reach the Slack config (the scopes a Slack sign-in asks don't change), or outlives `reset`;
+//  6. `alarm` doesn't run the object's alarm body;
 //  7. `logs` misses the hub's own lines, or `since` doesn't cut;
 //  8. `seed` plants text somewhere the reads don't return it, accepts a channel or order it can't plant in, or outlives
 //     `reset`; `state`'s shopify tokens, ConnectGateway answers or connected accounts' scopes are wrong.
 // Expected values are literals or a fresh fake's own defaults.
-import { createExecutionContext, env, runInDurableObject } from 'cloudflare:test'
+import { createExecutionContext, env } from 'cloudflare:test'
 import { ConnectGateway as ConnectGatewayClass } from '../oauth/entry'
 import { exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CallerScope, ConnectGateway, HubResult } from '../index/contract'
+import type { CallerScope, ConnectGateway } from '../index/contract'
 import { mcpFixtures, notesMcp, shopifyIssuedTokens, slackMcp, slackWeb, testUpstreamFetch, testUpstreams } from './index'
 import { HUB_FAKES_CANARY, MCP_SWITCHES, WEB_SWITCHES } from './fakes'
 import { flushTestLogs, TEST_FAKES_DO_NAME, upstreamFor } from '../signin/signin'
 import { log } from '../index/log'
-import { FakeMcpServer, mintTestCode, SLACK_MESSAGES } from '../../test/upstreams/mcp/server'
+import { FakeMcpServer, SLACK_MESSAGES } from '../../test/upstreams/mcp/server'
 import { TEST_CLIENT_ID, TEST_CLIENT_SECRET } from '../../test/upstreams/shopify/server'
 import { dataset as fixture } from '../../test/upstreams/shopify/recordings/fixture/dataset'
 import type { Dataset } from '../../test/upstreams/shopify/dataset'
 import { FakeSlackWeb, WEB_CHANNELS } from '../../test/upstreams/slack/server'
-import { NOTES_ACCOUNT } from '../connectors/mcp/testing/notes-connector'
-import type { SignInRecord } from '../signin/core'
+import { connectSlackByAddress, SLACK_CONNECTION } from './slack-connection'
 
 const server: CallerScope = { kind: 'server', job: 'test-fakes', requestId: 'req-f' }
 const run: CallerScope = { kind: 'run', runId: 'run-1', principalId: 'p-1', requestId: 'req-r' }
@@ -60,7 +59,7 @@ describe('refusals (failure 1)', () => {
   })
 
   it('the op is a strict discriminated union: an unknown op, or extra keys on a known one, is invalid_args (A9 1)', async () => {
-    for (const bad of [{ op: 'runnerEnv', needles: ['x'] }, { op: 'STATE' }, { op: 'reset', all: true }, { op: 'alarm', accountId: 'slack:workspace', now: 1 },
+    for (const bad of [{ op: 'runnerEnv', needles: ['x'] }, { op: 'STATE' }, { op: 'reset', all: true }, { op: 'alarm', accountId: SLACK_CONNECTION, now: 1 },
       { op: 'seed', slack: { messages: [{ channel: 'C0TEST0001', text: 'x', ts: '1' }] } }, { op: 'set', web: { channels: [{ id: 'C0TEST0001', patch: { purpose: 'x' } }] } }]) {
       expect(await call(bad), JSON.stringify(bad)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
     }
@@ -97,8 +96,8 @@ describe('state (failure 2)', () => {
     await testUpstreamFetch(new Request('https://mcp.slack.com/.well-known/oauth-protected-resource'))
     const s = await value<{ mcp: { requests: unknown[] }; notes: { requests: unknown[] }; web: { requests: unknown[]; posts: unknown[]; violations: unknown[] } }>({ op: 'state' })
     expect(s).toEqual({
-      mcp: { requests: [{ host: 'mcp.slack.com', path: '/.well-known/oauth-protected-resource', method: 'GET' }], revoked: [], refreshSends: [], heldRefreshes: 0, toolCalls: [], issuedTokens: [...slackMcp.tokens.keys()], liveTokens: slackMcp.liveTokens() },
-      notes: { requests: [], revoked: [], refreshSends: [], heldRefreshes: 0, toolCalls: [], issuedTokens: [...notesMcp.tokens.keys()], liveTokens: notesMcp.liveTokens() },
+      mcp: { requests: [{ host: 'mcp.slack.com', path: '/.well-known/oauth-protected-resource', method: 'GET' }], revoked: [], refreshSends: [], toolCalls: [], issuedTokens: [...slackMcp.tokens.keys()], liveTokens: slackMcp.liveTokens() },
+      notes: { requests: [], revoked: [], refreshSends: [], toolCalls: [], issuedTokens: [...notesMcp.tokens.keys()], liveTokens: notesMcp.liveTokens() },
       web: { requests: [{ path: '/api/auth.test', method: 'POST', params: {}, authorized: false }], posts: [], violations: [] },
       shopify: { requests: [], issuedTokens: [...shopifyIssuedTokens] },
       shopifyWrite: {
@@ -136,19 +135,16 @@ describe('state (failure 2)', () => {
 
 describe('state: tokens and the Shopify log (failure 2)', () => {
   it('issuedTokens lists every token the fake issued, liveTokens drops a revoked one; shopify logs the store\'s requests', async () => {
-    const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001' })
-    if (!started.ok) throw new Error(started.error.code)
-    const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', iss: null })
-    const s1 = await value<{ notes: { issuedTokens: string[]; liveTokens: string[] } }>({ op: 'state' })
-    const token = s1.notes.issuedTokens.at(-1)!
-    expect(token).toMatch(/^notes-at-/)
-    expect(s1.notes.liveTokens).toContain(token)
-    expect(await gw.ConnectGateway.disconnect(server, NOTES_ACCOUNT)).toEqual({ ok: true, value: { revoked: true } })
-    const s2 = await value<{ notes: { issuedTokens: string[]; liveTokens: string[]; revoked: string[] } }>({ op: 'state' })
-    expect(s2.notes.issuedTokens).toContain(token)
-    expect(s2.notes.liveTokens).not.toContain(token)
-    expect(s2.notes.revoked).toEqual([token])
+    const id = await connectSlackByAddress(gw.ConnectGateway, server)
+    const s1 = await value<{ mcp: { issuedTokens: string[]; liveTokens: string[] } }>({ op: 'state' })
+    const token = s1.mcp.issuedTokens.at(-1)!
+    expect(token).toMatch(/^xoxp-test-/)
+    expect(s1.mcp.liveTokens).toContain(token)
+    expect(await gw.ConnectGateway.disconnect(server, id)).toEqual({ ok: true, value: { revoked: true } })
+    const s2 = await value<{ mcp: { issuedTokens: string[]; liveTokens: string[]; revoked: string[] } }>({ op: 'state' })
+    expect(s2.mcp.issuedTokens).toContain(token)
+    expect(s2.mcp.liveTokens).not.toContain(token)
+    expect(s2.mcp.revoked).toEqual([token])
     await testUpstreamFetch(new Request('https://example-fixture.myshopify.com/admin/api/2026-01/graphql.json', { method: 'POST', body: '{}' }))
     expect((await value<{ shopify: { requests: unknown } }>({ op: 'state' })).shopify.requests).toEqual([{ path: '/admin/api/2026-01/graphql.json', method: 'POST' }])
     await value({ op: 'reset' })
@@ -207,13 +203,15 @@ describe('reset (failure 4)', () => {
 })
 
 describe('var (failure 5)', () => {
+  // The scopes a sign-in of the brand's Slack connection asks for (asked again on each start).
   const scopesAsked = async () => {
-    const r = (await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })) as HubResult<{ authorizeUrl: string }>
+    const r = await gw.ConnectGateway.startConnectionSignIn(server, { actor: { memberId: 'mem_test_0001' }, accountId: SLACK_CONNECTION })
     if (!r.ok) throw new Error(r.error.code)
     return (new URL(r.value.authorizeUrl).searchParams.get('scope') ?? '').split(/[ ,]/).sort()
   }
-  it('SLACK_PRIVATE_SEARCH on adds the private scopes to a Slack connect; reset takes it back to the config\'s off', async () => {
-    const off = ['channels:history', 'channels:read', 'chat:write', 'search:read.public', 'users:read']
+  it('SLACK_PRIVATE_SEARCH on adds the private scopes to a Slack sign-in; reset takes it back to the config\'s off', async () => {
+    await connectSlackByAddress(gw.ConnectGateway, server)
+    const off = ['canvases:write', 'channels:history', 'channels:read', 'channels:write', 'chat:write', 'files:write', 'lists:write', 'reactions:write', 'search:read.public', 'search:read.users', 'users:read']
     expect(await scopesAsked()).toEqual(off)
     expect(await value({ op: 'var', name: 'SLACK_PRIVATE_SEARCH', value: 'on' })).toEqual({ name: 'SLACK_PRIVATE_SEARCH', value: 'on' })
     expect(await scopesAsked()).toEqual([...off, 'groups:history', 'search:read.private'].sort())
@@ -223,52 +221,18 @@ describe('var (failure 5)', () => {
 })
 
 describe('alarm (failure 6)', () => {
-  it('runs the account\'s alarm once: a due rotating token is refreshed at the fake', async () => {
-    await value({ op: 'set', mcp: { profile: 'notes', rotation: true } })
-    const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001' })
-    if (!started.ok) throw new Error(started.error.code)
-    const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', iss: null })).toEqual({ ok: true, value: { accountId: NOTES_ACCOUNT } })
-    const stub = env.SIGNIN.get(env.SIGNIN.idFromName(NOTES_ACCOUNT))
-    await runInDurableObject(stub, (_i, s) => {
-      const r = s.storage.kv.get<SignInRecord>('record')!
-      const now = Date.now()
-      s.storage.kv.put('record', { ...r, obtainedAtMs: now - 7 * 3600_000, expiresAtMs: now + 5 * 3600_000 })
-    })
-    expect(await value({ op: 'alarm', accountId: NOTES_ACCOUNT })).toEqual({ fired: true })
-    expect((await value<{ notes: { refreshSends: unknown[] } }>({ op: 'state' })).notes.refreshSends).toHaveLength(1)
+  it('runs the object\'s alarm once: a connection\'s object sweeps its one-time items and answers', async () => {
+    await connectSlackByAddress(gw.ConnectGateway, server)
+    expect(await value({ op: 'alarm', accountId: SLACK_CONNECTION })).toEqual({ fired: true })
+    // The control: the connection is as it was (an alarm changes no record).
+    expect(await env.SIGNIN.get(env.SIGNIN.idFromName(SLACK_CONNECTION)).slackStatus(SLACK_CONNECTION)).toMatchObject({ ok: true, value: { accountId: SLACK_CONNECTION, state: 'active', paused: false, needsReconnect: false } })
   })
-
-  // `holdRefresh` holds the refresh answer at the fake; `set` back to false (or `reset`) lets it go.
-  for (const letGo of [{ op: 'set', mcp: { profile: 'notes', holdRefresh: false } }, { op: 'reset' }] as const) {
-    it(`a held refresh answers the alarm only after ${letGo.op === 'set' ? 'holdRefresh: false' : 'reset'}`, async () => {
-      await value({ op: 'set', mcp: { profile: 'notes', rotation: true } })
-      const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001' })
-      if (!started.ok) throw new Error(started.error.code)
-      const { code, state } = await mintTestCode(started.value.authorizeUrl)
-      expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', iss: null })).toEqual({ ok: true, value: { accountId: NOTES_ACCOUNT } })
-      await runInDurableObject(env.SIGNIN.get(env.SIGNIN.idFromName(NOTES_ACCOUNT)), (_i, s) => {
-        const r = s.storage.kv.get<SignInRecord>('record')!
-        const now = Date.now()
-        s.storage.kv.put('record', { ...r, obtainedAtMs: now - 7 * 3600_000, expiresAtMs: now + 5 * 3600_000 })
-      })
-      await value({ op: 'set', mcp: { profile: 'notes', holdRefresh: true } })
-      let fired: unknown
-      const alarm = value({ op: 'alarm', accountId: NOTES_ACCOUNT }).then(v => (fired = v))
-      await expect.poll(async () => (await value<{ notes: { heldRefreshes: number } }>({ op: 'state' })).notes.heldRefreshes).toBe(1)
-      expect(fired, 'the alarm waits on the held answer').toBeUndefined()
-      await value(letGo)
-      await alarm
-      expect(fired).toEqual({ fired: true })
-      expect((await value<{ notes: { heldRefreshes: number } }>({ op: 'state' })).notes.heldRefreshes).toBe(0)
-    })
-  }
 })
 
 describe('logs (failure 7)', () => {
   it('answers the hub\'s own log lines from `since` on', async () => {
     const before = await value<{ lines: string[]; next: number }>({ op: 'logs' })
-    await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
+    await connectSlackByAddress(gw.ConnectGateway, server)
     const after = await value<{ lines: string[]; next: number }>({ op: 'logs', since: before.next })
     expect(after.lines.length).toBeGreaterThan(0)
     expect(after.lines.every(l => typeof l === 'string' && JSON.parse(l).event)).toBe(true)
@@ -313,24 +277,19 @@ describe('seed and the rest of state (failure 8)', () => {
     expect((await value<{ shopify: { issuedTokens: string[] } }>({ op: 'state' })).shopify.issuedTokens).toContain(token)
   })
 
-  it('connect.bodies holds each ConnectGateway answer as JSON, not the hook\'s own; accounts lists a connected account\'s scopes', async () => {
-    const started = await gw.ConnectGateway.startConnect(server, { accountId: NOTES_ACCOUNT, memberId: 'mem_test_0001' })
-    if (!started.ok) throw new Error(started.error.code)
-    const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    const done = await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', iss: null })
+  it('connect.bodies holds each ConnectGateway answer as JSON, not the hook\'s own; accounts lists only compiled accounts', async () => {
+    const started = await gw.ConnectGateway.getConnection(server, { actor: { memberId: 'mem_test_0001' }, accountId: SLACK_CONNECTION })
+    const listed = await gw.ConnectGateway.listConnections(server)
     const s = await value<{ connect: { bodies: string[] }; accounts: { accountId: string; scopes: string[] }[] }>({ op: 'state' })
-    expect(s.connect.bodies).toEqual([JSON.stringify(started), JSON.stringify(done)])
-    const notes = s.accounts.find(a => a.accountId === NOTES_ACCOUNT)
-    expect(notes).toBeDefined()
-    const status = await env.SIGNIN.get(env.SIGNIN.idFromName(NOTES_ACCOUNT)).status(NOTES_ACCOUNT)
-    expect(status.ok && notes!.scopes).toEqual(status.ok ? status.value.scopes : null)
-    expect(s.accounts.every(a => a.accountId !== 'slack:workspace')).toBe(true)
+    expect(s.connect.bodies).toEqual([JSON.stringify(started), JSON.stringify(listed)])
+    // `accounts` is the compiled connectors' accounts that are connected: the recorded store is, once a Shopify read ran.
+    expect(s.accounts.every(a => a.accountId === 'shopify:store')).toBe(true)
   })
 })
 
 describe('singleton test-fakes DO isolation', () => {
   it('an account SignIn DO refuses test-fakes DO methods and fetch', async () => {
-    const accountDo = env.SIGNIN.get(env.SIGNIN.idFromName('slack:workspace'))
+    const accountDo = env.SIGNIN.get(env.SIGNIN.idFromName(SLACK_CONNECTION))
     expect((await accountDo.fetch(new Request('https://mcp.slack.com/.well-known/oauth-protected-resource'))).status).toBe(404)
     expect(await accountDo.testFakesOp({ op: 'state' })).toMatchObject({ ok: false, error: { code: 'not_configured' } })
     expect(await accountDo.testGetVars()).toEqual({})
@@ -344,10 +303,7 @@ describe('singleton test-fakes DO isolation', () => {
   })
 
   it('a fake upstream throw tunnels back as TypeError without crashing the singleton DO', async () => {
-    const started = await gw.ConnectGateway.startConnect(server, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
-    if (!started.ok) throw new Error(started.error.code)
-    const { code, state } = await mintTestCode(started.value.authorizeUrl)
-    expect(await gw.ConnectGateway.completeConnect(server, { state, code, memberId: 'mem_test_0001', iss: null })).toEqual({ ok: true, value: { accountId: 'slack:workspace' } })
+    await connectSlackByAddress(gw.ConnectGateway, server)
     await value({ op: 'set', web: { throwNextPost: true } })
     const upstream = await upstreamFor(env)
     await expect(upstream(new Request('https://slack.com/api/chat.postMessage', {
@@ -357,7 +313,7 @@ describe('singleton test-fakes DO isolation', () => {
     }))).rejects.toThrow(TypeError)
     // The singleton DO kept its state intact (not reset by an unhandled DO exception).
     expect((await value<{ web: { posts: unknown[] } }>({ op: 'state' })).web.posts).toHaveLength(1)
-    await gw.ConnectGateway.disconnect(server, 'slack:workspace')
+    await gw.ConnectGateway.disconnect(server, SLACK_CONNECTION)
   })
 })
 
@@ -389,14 +345,14 @@ describe('test log flush and answer recording (non-throwing, loud)', () => {
 
   it('a failed append resolves, logging the error name and the number of lines lost, never their content', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    log('connect_start', { accountId: 'slack:workspace' })
-    log('connect_start', { accountId: 'slack:workspace' })
+    log('connect_start', { accountId: SLACK_CONNECTION })
+    log('connect_start', { accountId: SLACK_CONNECTION })
     await expect(flushTestLogs(failingEnv())).resolves.toBeUndefined()
     expect(spy).toHaveBeenCalledTimes(1)
     const msg = String(spy.mock.calls[0]![0])
     expect(msg).toMatch(/2 lines/)
     expect(msg).toMatch(/TypeError/)
-    expect(msg).not.toMatch(/secret-detail|slack:workspace|connect_start/)
+    expect(msg).not.toMatch(/secret-detail|mcp:teamslack|connect_start/)
     // The chain survives the failure: the next flush still works.
     const before = await value<{ next: number }>({ op: 'logs' })
     log('connect_start', { accountId: 'after-failure' })
@@ -407,7 +363,7 @@ describe('test log flush and answer recording (non-throwing, loud)', () => {
   it('a ConnectGateway method still returns a HubResult when recording its answer fails, and says so', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const gate = new ConnectGatewayClass(createExecutionContext(), failingEnv())
-    const r = await gate.startConnect(run, { accountId: 'slack:workspace', memberId: 'mem_test_0001' })
+    const r = await gate.startConnectionSignIn(run, { actor: { memberId: 'mem_test_0001' }, accountId: SLACK_CONNECTION })
     expect(r).toMatchObject({ ok: false })
     const msgs = spy.mock.calls.map(c => String(c[0]))
     expect(msgs.some(m => /recording a ConnectGateway answer failed/.test(m) && /TypeError/.test(m))).toBe(true)

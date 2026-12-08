@@ -22,7 +22,6 @@ import { createWriteDoor } from '../../evals/targets/write-door.ts'
 import { FakeMcpServer, SLACK_TEST } from '../../test/upstreams/mcp/server.ts'
 import { notifyChannelStore } from '../notify-slack/channels.ts'
 import { account, ceiling } from '../permissions/test-support.ts'
-import { ACCOUNT_IDS } from './facts.ts'
 import { sendAction } from './dispatch.ts'
 import { ADMIN, ASKER, fresh, notices, outbox, requestCtx, rowOf, world } from './test-support.ts'
 
@@ -120,7 +119,7 @@ describe('a post to a listed channel lands in eval_write_log (failure 2)', () =>
     expect(await rowOf(db, r.action.id)).toMatchObject({ state: 'sent' })
     const log = await writes.writeLog()
     expect(log).toEqual([expect.objectContaining({
-      actionId: r.action.id, accountId: ACCOUNT_IDS.slack, operation: POST, outcome: 'sent',
+      actionId: r.action.id, accountId: SLACK_ACCOUNT, operation: POST, outcome: 'sent',
       args: { channelId: 'C0EVAL0001', text: 'The blue mugs are back in stock.' }, expect: { connectedAtMs: SLACK_GEN },
     })])
   })
@@ -170,7 +169,7 @@ describe('an alerts mark gives the brand\'s grant exactly as the product does (f
   it('the door\'s grant is the row the product\'s own save makes for the same mark (differential)', async () => {
     await seeded()
     const store = notifyChannelStore({ db })
-    const saved = await store.save({ channels: [{ channelId: 'C0EVAL0001', name: 'ops' }], alertsChannelId: 'C0EVAL0001', ifRev: (await store.list()).rev }, { actorId: ADMIN, requestId: 'req-product-save', nowMs: T0 })
+    const saved = await store.save({ channels: [{ channelId: 'C0EVAL0001', name: 'ops' }], alertsChannelId: 'C0EVAL0001', ifRev: (await store.list()).rev, slackAccountId: SLACK_ACCOUNT }, { actorId: ADMIN, requestId: 'req-product-save', nowMs: T0 })
     if (!('ok' in saved)) throw new Error('the product\'s save conflicted')
     const columns = 'holder, holder_member, account_id, account_gen, operation, scope_json, scope_key, per_day, units_max, policy_rev, granted_by, granted_role, ceiling_rev, source_action, revoked_at_ms'
     const product = (await db.prepare(`SELECT ${columns} FROM permission_grants WHERE operation = ?`).bind(POST).all()).results
@@ -238,8 +237,9 @@ describe('the door checks what it writes, and its reset clears it (failure 5)', 
     expect(await loadEvalSlack(db)).toEqual({ channels: [], messages: [] })
   })
 
-  it('the account the door reads is the product\'s Slack account', async () => {
-    expect(SLACK_ACCOUNT).toBe(ACCOUNT_IDS.slack)
+  it('the account the door reads is the brand\'s Slack connection', async () => {
+    // hub/testing/slack-connection.ts SLACK_CONNECTION, written out (the hub's kit is outside this build).
+    expect(SLACK_ACCOUNT).toBe('mcp:teamslack')
     expect(await slack.account()).toBeNull()
     await account(db, SLACK_ACCOUNT, SLACK_GEN)
     expect(await slack.account()).toEqual({ lastState: 'connected', connectedAtMs: SLACK_GEN })
@@ -247,31 +247,58 @@ describe('the door checks what it writes, and its reset clears it (failure 5)', 
 })
 
 describe('connectSlack and disconnectSlack drive the product\'s own routes', () => {
-  const api = (o: { connected: boolean[]; callback?: { status: number; location: string | null } }) => {
+  const C = '/api/tools/connections/mcp%3Ateamslack'
+  const api = (o: { connected: boolean[]; existing?: 'none' | 'waiting_signin' | 'live'; callback?: { status: number; location: string | null } }) => {
     const calls: string[] = []
+    const bodies: Record<string, unknown> = {}
     let reads = 0
-    const call: AdminApi = async (method, path) => {
-      calls.push(`${method} ${path.split('?')[0]}`)
-      if (path === '/api/tools') return { status: 200, json: { connected: o.connected[reads++] ? ['shopify', 'slack'] : ['shopify'] }, location: null }
-      if (path.endsWith('/disconnect')) return { status: 200, json: {}, location: null }
-      if (path.endsWith('/start')) {
-        return { status: 200, json: { authorizeUrl: `https://slack.com/oauth/v2_user/authorize?client_id=${SLACK_TEST.clientId}&redirect_uri=${encodeURIComponent(SLACK_TEST.redirectUri)}&state=st1&code_challenge=c` }, location: null }
+    const call: AdminApi = async (method, path, body) => {
+      const key = `${method} ${path.split('?')[0]}`
+      calls.push(key)
+      if (body !== undefined) bodies[key] = body
+      const ok = (json: unknown, status = 200) => ({ status, json, location: null })
+      if (path === '/api/tools') return ok({ channels: o.connected[reads++] ? [{ key: 'slack' }] : [] })
+      if (path.endsWith('/disconnect')) return ok({})
+      if (key === `GET ${C}`) return (o.existing ?? 'none') === 'none' ? ok({ error: { code: 'not_found' } }, 404) : ok({ state: o.existing })
+      if (key === 'POST /api/tools/connections/detect') return ok({ outcome: 'signin_needs_app', destinations: { mcp: 'https://mcp.slack.com/mcp' } })
+      if (key === 'POST /api/tools/connections') return ok({}, 201)
+      if (key === `PUT ${C}/credential`) return { status: 204, json: null, location: null }
+      if (key === `POST ${C}/signin/start`) {
+        return ok({ authorizeUrl: `https://slack.com/oauth/v2_user/authorize?client_id=${SLACK_TEST.clientId}&redirect_uri=${encodeURIComponent(SLACK_TEST.redirectUri)}&state=st1&code_challenge=c` })
       }
-      return { status: o.callback?.status ?? 303, json: null, location: o.callback ? o.callback.location : '/tools/slack?connected=1' }
+      if (key === `GET ${C}/tools`) return ok({ generation: 1, rev: 3, tools: [{ name: 'slack_search_public', defHash: 'h1', hidden: null }, { name: 'slack_hidden', defHash: 'h2', hidden: 'off' }] })
+      if (key === `PUT ${C}/tools`) return ok({ rev: 4 })
+      return { status: o.callback?.status ?? 303, json: null, location: o.callback ? o.callback.location : '/tools/mcp?connected=1' }
     }
-    return { call, calls }
+    return { call, calls, bodies }
   }
 
-  it('disconnects an older connection, starts, completes with the fake\'s code and reads back', async () => {
-    const a = api({ connected: [true, true] })
+  it('the first time: detects Slack\'s address, prepares the connection, gives the app, signs in and applies the defaults', async () => {
+    const a = api({ connected: [false, true] })
     await connectSlack(a.call)
-    expect(a.calls).toEqual(['GET /api/tools', 'POST /api/tools/slack%3Aworkspace/disconnect', 'POST /api/connect/slack%3Aworkspace/start', 'GET /api/connect/callback', 'GET /api/tools'])
+    expect(a.calls).toEqual([
+      'GET /api/tools', `GET ${C}`, 'POST /api/tools/connections/detect', 'POST /api/tools/connections', `PUT ${C}/credential`,
+      `POST ${C}/signin/start`, 'GET /api/connect/callback', `GET ${C}/tools`, `PUT ${C}/tools`, 'GET /api/tools',
+    ])
+    expect(a.bodies['POST /api/tools/connections']).toMatchObject({ slug: 'teamslack', binding: { transport: 'https', path: 'signin', destinations: { mcp: 'https://mcp.slack.com/mcp' } } })
+    expect(a.bodies[`PUT ${C}/credential`]).toEqual({ kind: 'client', clientId: SLACK_TEST.clientId, clientSecret: SLACK_TEST.clientSecret })
+    // Only the shown tools take a default, at the revision the list answered.
+    expect(a.bodies[`PUT ${C}/tools`]).toEqual({ generation: 1, ifRev: 3, defaults: [{ name: 'slack_search_public', defHash: 'h1' }] })
+  })
+
+  it('again: disconnects the older sign-in, gives the app again after the disconnect dropped it, and signs in', async () => {
+    const a = api({ connected: [true, true], existing: 'waiting_signin' })
+    await connectSlack(a.call)
+    expect(a.calls).toEqual(['GET /api/tools', 'POST /api/tools/mcp%3Ateamslack/disconnect', `GET ${C}`, `PUT ${C}/credential`, `POST ${C}/signin/start`, 'GET /api/connect/callback', 'GET /api/tools'])
+    const live = api({ connected: [false, true], existing: 'live' })
+    await connectSlack(live.call)
+    expect(live.calls).toEqual(['GET /api/tools', `GET ${C}`, `POST ${C}/signin/start`, 'GET /api/connect/callback', 'GET /api/tools'])
   })
 
   it('disconnectSlack (#583): route 72 when Slack is connected, then read back as gone', async () => {
     const a = api({ connected: [true, false] })
     await disconnectSlack(a.call)
-    expect(a.calls).toEqual(['GET /api/tools', 'POST /api/tools/slack%3Aworkspace/disconnect', 'GET /api/tools'])
+    expect(a.calls).toEqual(['GET /api/tools', 'POST /api/tools/mcp%3Ateamslack/disconnect', 'GET /api/tools'])
   })
 
   it('disconnectSlack: already disconnected, nothing sent; still shown after the disconnect, a refusal', async () => {
@@ -282,13 +309,13 @@ describe('connectSlack and disconnectSlack drive the product\'s own routes', () 
   })
 
   it('disconnectSlack: a refused disconnect or an unreadable Tools page is a refusal', async () => {
-    const refusing: AdminApi = async (_method, path) => (path === '/api/tools' ? { status: 200, json: { connected: ['slack'] }, location: null } : { status: 403, json: null, location: null })
+    const refusing: AdminApi = async (_method, path) => (path === '/api/tools' ? { status: 200, json: { channels: [{ key: 'slack' }] }, location: null } : { status: 403, json: null, location: null })
     await expect(disconnectSlack(refusing)).rejects.toThrow(/the disconnect answered 403/)
     await expect(disconnectSlack(async () => ({ status: 500, json: null, location: null }))).rejects.toThrow(/the Tools page answered 500/)
   })
 
-  it('a callback that didn\'t connect, or a Tools page without Slack after it, is a refusal', async () => {
-    await expect(connectSlack(api({ connected: [false], callback: { status: 303, location: '/tools/slack?connect_error=state' } }).call)).rejects.toBeInstanceOf(DoorRefusal)
-    await expect(connectSlack(api({ connected: [false, false] }).call)).rejects.toThrow(/not connected after the callback/)
+  it('a sign-in return that didn\'t connect, or a Tools page without Slack after it, is a refusal', async () => {
+    await expect(connectSlack(api({ connected: [false], existing: 'live', callback: { status: 303, location: '/tools/mcp?connect_error=state' } }).call)).rejects.toBeInstanceOf(DoorRefusal)
+    await expect(connectSlack(api({ connected: [false, false], existing: 'live' }).call)).rejects.toThrow(/not connected after the sign-in/)
   })
 })

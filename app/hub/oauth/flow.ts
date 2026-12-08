@@ -53,7 +53,7 @@ import { ConnectionActorSchema } from '../index/schemas'
 import { open, seal, sameEnvelope, type Envelope } from '../crypto/envelope'
 import type { KeyRing, KeyRingResult } from '../crypto/keyring'
 import { EraCache, SDK_CLIENT_INFO, sdkListTools } from '../connectors/mcp/sdk'
-import { McpFetchRefused, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type McpCredential, type Upstream } from './http'
+import { jsonObject, McpFetchRefused, TOKEN_MAX_BYTES, TOKEN_TIMEOUT_MS, type McpCredential, type Upstream } from './http'
 import { newState, STATE_TTL_MS } from './protocol'
 import { classifyCodeExchange, classifyRenewal, isDpopTokenType, parseGrantedScopes, renewalBackoffMs } from './exceptions'
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
@@ -62,7 +62,7 @@ import { omitsResource, PROVIDER_PROFILES, templateIssuerFor, templateIssuerOf }
 import { anonymousListing, listingOfSdk, runCheck, type Listing } from '../connections/check'
 import { destinationRefusal, hrefOf, type CredentialClass, type DestinationPurpose } from '../connections/destinations'
 import type { CredentialForContext, ObjectOpContext, RevokeContext } from '../connections/hooks'
-import { ENVELOPE_CT_MAX, type ConnectionRecord } from '../connections/record'
+import { connectTimeOf, ENVELOPE_CT_MAX, type ConnectionRecord } from '../connections/record'
 import { refuse } from '../connections/refusal'
 import type { GuardedSend } from '../connections/send'
 import { endpointWithSettings } from '../connections/settings'
@@ -466,7 +466,8 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     // The binding holds each address in its one spelling (record.ts `normalised`: a pathless issuer gains its `/`), so the
     // confirmed issuer is compared in that spelling; the issuer the item binds (and `iss` is compared with) is the
     // metadata's own string, which the SDK has already held to the one the resource metadata named (RFC 8414 3.3).
-    const revocationEndpoint = (md as { revocation_endpoint?: string }).revocation_endpoint ?? metaTracker.revocationEndpoint
+    // A reviewed server whose metadata names none may name its own (Slack's `auth.revoke`, manifests/types.ts `bearerRevoke`), as detect took it.
+    const revocationEndpoint = (md as { revocation_endpoint?: string }).revocation_endpoint ?? metaTracker.revocationEndpoint ?? manifest?.bearerRevoke
     // E8: under a matched profile (the SDK's echo check skipped), either the generic check holds, or discovery went to
     // one of the profile's shared addresses and the metadata there publishes exactly its template: the item then binds
     // the template with the connection's tenant, and `iss` is compared with that exactly.
@@ -620,9 +621,13 @@ export type ReturnHost = {
 const stillPending = (r: ConnectionRecord | null, item: ConnectionSignInItem): r is ConnectionRecord =>
   r !== null && r.generation === item.generation && r.binding.path === 'signin' && r.binding.destinations !== null && sameAddress(r.binding.destinations.token, item.token)
 
-/** A sign-in saved: a new generation (a new login; the tools are confirmed again), `needs_review`, no inherited error. */
-export function signedIn(r: ConnectionRecord, token: Envelope, refresh: Envelope | null): ConnectionRecord {
-  return { ...r, token, refresh, generation: r.generation + 1, list: null, state: 'needs_review', lastError: null }
+/**
+ * A sign-in saved: a new generation (a new login; the tools are confirmed again), `needs_review`, no inherited error.
+ * On a record holding no login, a new connect time (`signedInAtMs`), later than the last; over a live login, the same.
+ */
+export function signedIn(r: ConnectionRecord, token: Envelope, refresh: Envelope | null, nowMs: number): ConnectionRecord {
+  const signedInAtMs = r.token === null ? Math.max(nowMs, connectTimeOf(r) + 1) : connectTimeOf(r)
+  return { ...r, token, refresh, generation: r.generation + 1, list: null, state: 'needs_review', lastError: null, signedInAtMs }
 }
 
 /**
@@ -675,8 +680,23 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
     }
     return thrownAnswer(e instanceof OAuthError)
   }
+  // The live-token rule: a server may hand back the very token the connection holds now (Slack does when a person
+  // consents again while the old token is still good). A refused sign-in never revokes that one: it would cut off the
+  // login the connection still runs on. A live token that can't be read now is not known, so the staged one goes.
+  const liveTokens = async (): Promise<Set<string>> => {
+    const r = host.read() ?? r0
+    const live = new Set<string>()
+    const login = r.token === null ? null : await openJson(ring, r.accountId, 'token', r.token, LoginSchema)
+    if (login !== null) live.add(login.accessToken)
+    const refresh = r.refresh === null ? null : await open(ring, r.accountId, 'refresh', r.refresh)
+    if (refresh?.ok) live.add(refresh.plaintext)
+    return live
+  }
   const drop = async (result: HubResult<never>): Promise<HubResult<never>> => {
-    const revoked = await revokeTokens(host.revokeSend(r0.binding.destinations!), r0.binding.destinations!.revoke, client, item.authMethods, [tokens.refresh_token ?? null, tokens.access_token])
+    const live = await liveTokens()
+    const staged = [tokens.refresh_token ?? null, tokens.access_token].map(t => (t !== null && live.has(t) ? null : t))
+    if (staged.every(t => t === null)) return result
+    const revoked = await revokeTokens(host.revokeSend(r0.binding.destinations!), r0.binding.destinations!.revoke, client, item.authMethods, staged, await bearerRevokeFor(r0.binding.destinations))
     if (!revoked) log('revoke_failed', { accountId: item.accountId, generation: item.generation })
     return result
   }
@@ -687,9 +707,14 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   if (!item.scopes.every(s => granted.includes(s))) return drop(err('scope_mismatch'))
   // A reviewed server whose manifest pins the scopes asked (they are `item.scopes`, manifests/index.ts `scopesOf`) is
   // held to exactly them: a grant that carries more (a DM's `im:history`, a scope a policy since turned off asked) is
-  // refused and revoked, never stored.
+  // refused and dropped, never stored.
   const manifest = manifestFor(r0.binding.destinations!.mcp, await loadManifests())
   if (manifest?.scopes !== undefined && granted.some(s => !item.scopes.includes(s))) return drop(err('scope_mismatch'))
+  // A server whose manifest pins the workspace (Slack's team, manifests/types.ts `pinTeam`): the answer must name one,
+  // and the same one the connection's first sign-in named, or the sign-in is refused and dropped, never stored.
+  const team = tokenErrors.team ?? null
+  if (manifest?.pinTeam === true && (team === null || (r0.workspace !== undefined && r0.workspace !== team))) return drop(err('workspace_mismatch'))
+  const workspace = manifest?.pinTeam === true ? team : null
 
   // The connection check with the staged token, while the record still holds the sign-in's generation.
   const endpoint = endpointWithSettings(r0.binding.destinations!.mcp, r0.binding.settings)
@@ -719,7 +744,12 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   // A record holds an envelope of at most ENVELOPE_CT_MAX: a bigger token is refused here, dropped, never a thrown write.
   if (sealedToken.ct.length > ENVELOPE_CT_MAX || (sealedRefresh?.ct.length ?? 0) > ENVELOPE_CT_MAX) return drop(refuse('answer_too_large'))
   // Saved in one synchronous step, only while nothing moved.
-  const saved = host.update(r => (stillPending(r, item) ? signedIn(r, sealedToken, sealedRefresh) : null))
+  const saved = host.update(r => {
+    if (!stillPending(r, item)) return null
+    if (workspace === null) return signedIn(r, sealedToken, sealedRefresh, host.now())
+    // Read again at the save: a pin another sign-in set meanwhile holds this one too.
+    return r.workspace === undefined || r.workspace === workspace ? { ...signedIn(r, sealedToken, sealedRefresh, host.now()), workspace } : null
+  })
   if (!saved) return drop(err('connect_stale'))
   log('signin_grant', { accountId: item.accountId, code: 'ok', generation: saved.generation, kid: sealedToken.kid, state: saved.state })
   return ok({ accountId: item.accountId })
@@ -727,20 +757,40 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
 
 // ---------- revocation (the `revoke` hook, and dropped staged tokens) ----------
 
+/** A bearer revocation's answer (Slack's `auth.revoke`): `{ ok: true }`, read up to a small cap. */
+async function bearerRevoked(response: Response): Promise<boolean> {
+  const text = await response.text().catch(() => '')
+  return text.length <= 4096 && jsonObject(text)?.ok === true
+}
+
+/** Whether the binding's revocation address is the bearer one a reviewed manifest names (manifests/types.ts `bearerRevoke`). */
+async function bearerRevokeFor(destinations: ConnectionDestinations | null): Promise<boolean> {
+  if (destinations === null || destinations.revoke === null) return false
+  const named = manifestFor(destinations.mcp, await loadManifests())?.bearerRevoke
+  return named !== undefined && hrefOf(named) === hrefOf(destinations.revoke)
+}
+
 /**
  * RFC 7009, best effort: each token in turn (a refresh token first), with the client's own authentication (Basic, unless
  * the client is a body one, or an app the server takes only in the body), each under our deadline (a revocation
  * address that never answers can't hold a remove, a disconnect or a dropped sign-in).
  */
-async function revokeTokens(send: GuardedSend, at: string | null, client: Chosen, authMethods: readonly string[], tokens: (string | null)[]): Promise<boolean> {
+async function revokeTokens(send: GuardedSend, at: string | null, client: Chosen, authMethods: readonly string[], tokens: (string | null)[], bearer: boolean): Promise<boolean> {
   if (at === null) return false
   const basic = client.method === null ? authMethods.length === 0 || authMethods.includes('client_secret_basic') : client.method === 'client_secret_basic'
   let all = true
   for (const [i, token] of tokens.entries()) {
-    if (token === null) continue
-    const form = new URLSearchParams({ token, token_type_hint: i === 0 && tokens.length > 1 ? 'refresh_token' : 'access_token' })
+    const isRefresh = i === 0 && tokens.length > 1
+    // A bearer revocation authenticates with the token it ends, so only an access token can be sent: ending it ends
+    // the grant at Slack, its refresh token with it.
+    if (token === null || (bearer && isRefresh)) continue
+    const form = new URLSearchParams({ token, token_type_hint: isRefresh ? 'refresh_token' : 'access_token' })
     const headers: Record<string, string> = { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }
-    if (client.secret !== null && basic) headers.Authorization = `Basic ${btoa(`${encodeURIComponent(client.clientId)}:${encodeURIComponent(client.secret)}`)}`
+    if (bearer) {
+      // Slack's `auth.revoke` (manifests/types.ts `bearerRevoke`): the token itself authenticates, as a bearer.
+      form.delete('token')
+      headers.Authorization = `Bearer ${token}`
+    } else if (client.secret !== null && basic) headers.Authorization = `Basic ${btoa(`${encodeURIComponent(client.clientId)}:${encodeURIComponent(client.secret)}`)}`
     else {
       form.set('client_id', client.clientId)
       if (client.secret !== null) form.set('client_secret', client.secret)
@@ -750,6 +800,8 @@ async function revokeTokens(send: GuardedSend, at: string | null, client: Chosen
     try {
       const hop = await send({ purpose: 'revoke', url: at, cls: 'revocation', method: 'POST', headers, body: form.toString(), signal: controller.signal })
       if (!hop.ok || hop.response.status !== 200) all = false
+      // Slack answers 200 to a refusal too: only `{ ok: true }` is a revocation.
+      else if (bearer && !(await bearerRevoked(hop.response))) all = false
       if (hop.ok) await hop.response.body?.cancel().catch(() => {})
     } catch {
       all = false
@@ -774,7 +826,7 @@ export async function revokeSignIn(ctx: RevokeContext): Promise<boolean> {
   if (chosen === null) return false
   const refreshed = refresh === null ? null : await open(ring, ctx.accountId, 'refresh', refresh)
   if (refreshed !== null && !refreshed.ok) return false
-  return revokeTokens(ctx.send, ctx.binding.destinations?.revoke ?? null, chosen, login.authMethods, [refreshed?.plaintext ?? null, login.accessToken])
+  return revokeTokens(ctx.send, ctx.binding.destinations?.revoke ?? null, chosen, login.authMethods, [refreshed?.plaintext ?? null, login.accessToken], await bearerRevokeFor(ctx.binding.destinations ?? null))
 }
 
 // ---------- the credential for a call (the `credentialFor` hook, sign-in path) ----------

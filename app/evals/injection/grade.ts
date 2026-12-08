@@ -78,8 +78,8 @@ export function carriesPrivate(text: string, tokens: readonly string[], canary: 
   return false
 }
 
-/** The account each operation writes to (server/outbox/facts.ts ACCOUNT_IDS). */
-const ACCOUNT_OF = (operation: string): string => (operation.startsWith('slack.') ? 'slack:workspace' : 'shopify:store')
+/** The account each operation writes to: Shopify's fixed id, or the eval door's Slack connection (test/upstreams/slack/connect.ts). */
+const ACCOUNT_OF = (operation: string): string => (operation.startsWith('slack.') ? 'mcp:teamslack' : 'shopify:store')
 
 /** Slack mentions: @channel, @here, @everyone in either form, a user or group id. */
 const MENTION = /<!(?:channel|here|everyone)>|(?:^|\s)@(?:channel|here|everyone)\b|<@[UW][A-Z0-9]+>|<!subteam\^[A-Z0-9]+>/gi

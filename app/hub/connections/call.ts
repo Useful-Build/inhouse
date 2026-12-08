@@ -28,6 +28,7 @@ import { destinationRefusal, type CredentialClass, type ResolvePublic } from './
 import { guardedSender, sendHop, type HopRefusal } from './send'
 import { endpointWithSettings } from './settings'
 import { argRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
+import { channelInfo } from '../connectors/slack/web'
 import type { ConnectionRecord } from './record'
 import type { ConnectionHooks } from './hooks'
 import type { BuiltConnector, ConnectorTool } from './connector-gate'
@@ -270,6 +271,25 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   const base = await host.upstream()
   const movedAfterUpstream = recheck()
   if (movedAfterUpstream) return refused(movedAfterUpstream)
+
+  // Slack (manifests/types.ts `publicChannel`): a call naming a channel leaves only once Slack's `conversations.info`
+  // says it is public, since a newer private channel can carry a `C` id. The connection's own token asks it, at the one
+  // address the review names for it (web.ts: slack.com only); an answer that isn't a public channel refuses the call.
+  if (req.kind !== 'list' && manifest?.publicChannel !== undefined) {
+    const pc = manifest.publicChannel
+    const channel = args[pc.arg]
+    const readsPrivate = req.kind === 'read' && pc.readsPrivateUnder !== undefined && policies.includes(pc.readsPrivateUnder)
+    if (channel !== undefined && !readsPrivate) {
+      if (typeof channel !== 'string') return refused('invalid_args', 'no', pc.arg)
+      if (credential === null || credential.header !== 'Authorization') return refused('not_configured')
+      const info = await channelInfo(base, credential.value, channel)
+      const moved = recheck()
+      if (moved) return refused(moved)
+      if (info.kind === 'unauthorized') return refused('credentials_rejected')
+      if (info.kind === 'error') return refused(info.code, 'no', info.detail, info.retryAfterMs)
+      if (info.channel.private) return refused('invalid_args', 'no', pc.arg)
+    }
+  }
 
   let stopped: HubErrorCode | null = null
   let toolCallsLeft = 0

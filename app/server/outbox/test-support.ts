@@ -52,8 +52,8 @@ export async function world(db: D1Database, o: { perDayMax?: number; askerRole?:
 }
 
 export const HUB_FACTS: HubAccountFacts[] = [
-  { accountId: 'shopify:store', paused: false, label: 'Shopify (Store A)' },
-  { accountId: 'slack:workspace', paused: false, label: 'Slack' },
+  { accountId: 'shopify:store', connector: 'shopify', paused: false, label: 'Shopify (Store A)' },
+  { accountId: 'mcp:teamslack', connector: 'slack', paused: false, label: 'Slack' },
 ]
 
 let n = 0

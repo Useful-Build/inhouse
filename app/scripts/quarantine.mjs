@@ -7,8 +7,7 @@
 // - the title is the test's describe titles and its own title joined by " › ", all plain strings: it must match exactly
 //   one test in the file, never one inside a loop (one entry would mute every case the loop makes);
 // - never a do-not-touch test (the codebase health plan's section 6): no API, real, smoke, ship or product spec, no
-//   phone smoke, a11y, visual or CSP spec, no spec the Firefox or WebKit projects run (read from playwright.config.ts),
-//   and never the connect spec's refresh racing a disconnect;
+//   phone smoke, a11y, visual or CSP spec, and no spec the Firefox or WebKit projects run (read from playwright.config.ts);
 // - going in and coming out are both PRs; coming out needs 20 green repeats (VERIFY.md section 4).
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -220,7 +219,6 @@ export function quarantineProblems(file, today, appDir) {
     if (e.file.split('/').includes('..')) return problems.push(`${at}: ${e.file} leaves e2e/`)
     for (const d of DO_NOT_TOUCH) if (d.pattern.test(e.file)) problems.push(`${at}: ${e.file} is ${d.why}, on the do-not-touch list: fix it the same day`)
     if (engines.some(re => re.test(e.file))) problems.push(`${at}: ${e.file} runs in the Firefox or WebKit project, on the do-not-touch list: fix it the same day`)
-    if (/refresh racing a disconnect/.test(e.title)) problems.push(`${at}: the refresh racing a disconnect is never quarantined`)
     const abs = join(appDir, e.file)
     if (!existsSync(abs)) return problems.push(`${at}: ${e.file} doesn't exist`)
     const matches = specTests(readFileSync(abs, 'utf8')).filter(t => t.title === e.title)

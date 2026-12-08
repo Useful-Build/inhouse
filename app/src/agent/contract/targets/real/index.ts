@@ -184,7 +184,7 @@ function realTarget(origin: string): ContractTarget {
         followUp: 'And which are over $500?',
         tooLate: 'Too late',
       },
-      // Slack, the one OAuth tool the test build connects (connectors.ts).
+      // The brand's Slack connection, by its id (connectors.ts).
       toolKey: CONNECTOR_TOOL_KEY,
       memoryKey: 'some-line',
       ...settingFixtures,

@@ -148,7 +148,6 @@ export const CASES: Record<string, RouteCase> = {
   // P5 W1, routes 68 and 69. The start names an account no connector has, so the hub answers unknown_tool (404) and
   // nothing is written; the callback with no code or state redirects to /tools?connect_error=state_invalid (303) and
   // writes nothing (connect.test.ts proves both).
-  'POST /api/connect/:accountId/start': { design: d('baseline', ['admin']), path: '/api/connect/nothing:here/start', json: {}, passes: 404 },
   // An Admin also returns here from a connection's sign-in; with no state, a 303.
   'GET /api/connect/callback': { design: d('baseline', ['admin']), path: '/api/connect/callback', passes: 303 },
   // P5 W3, routes 70 to 72. The read answers 200 from the hub's account list; the writes name an account no connector has, so

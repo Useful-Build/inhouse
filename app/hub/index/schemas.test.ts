@@ -149,7 +149,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(WriteOperationKeySchema.options).toEqual([...WRITE_OPERATIONS])
     const req = { actionId: 'a_1', attempt: 1, requestId: 'q', accountId: 'shopify:store', expect: { connectedAtMs: 5 }, operation: 'shopify.order.tag_add', args: { orderId: '1', tags: ['x'] } }
     expect(WriteRequestSchema.safeParse(req).success).toBe(true)
-    expect(WriteRequestSchema.safeParse({ ...req, operation: 'slack.channel.post', accountId: 'slack:workspace' }).success).toBe(true)
+    expect(WriteRequestSchema.safeParse({ ...req, operation: 'slack.channel.post', accountId: 'mcp:teamslack' }).success).toBe(true)
     expect(WriteRequestSchema.safeParse({ ...req, operation: 'shopify.order.cancel' }).success).toBe(false)
     expect(WriteRequestSchema.safeParse({ ...req, scope: { shop: 'x' } }).success).toBe(false)
     expect(WriteRequestSchema.safeParse({ ...req, expect: {} }).success).toBe(false)
@@ -214,7 +214,7 @@ describe('schemas.ts mirrors contract.ts', () => {
     const many = Array.from({ length: SCRIPT_PROPOSALS_MAX.proposals + 1 }, () => ({ tool: 'shopify_order_tag_add', args: {} }))
     expect(CallToolValueSchema.safeParse({ data: null, proposals: many }).success).toBe(false)
     expect(CallToolValueSchema.safeParse({ data: null, proposals: [{ tool: 'x', args: {}, key: 'k' }] }).success).toBe(false)
-    expect(AccountStatusSchema.shape.kind.options).toEqual(['client_credentials', 'oauth_mcp', 'mcp_runtime'])
+    expect(AccountStatusSchema.shape.kind.options).toEqual(['client_credentials', 'mcp_runtime'])
     const tool = { name: 'orders_search', connector: 'shopify', description: 'Orders', inputSchema: {} }
     expect(ToolInfoSchema.safeParse(tool).success).toBe(true)
     expect(ToolInfoSchema.safeParse({ ...tool, source: 'mcp:helpdesk', trust: 'untrusted' }).success).toBe(true)

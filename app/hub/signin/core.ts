@@ -9,10 +9,9 @@
 // - Single flight: every path that needs a grant awaits one in-memory promise. It carries no token, only the outcome.
 // - No plaintext token, client secret or upstream body is stored, logged or returned. A token lives in locals only.
 //
-// P5 (p5-w1) adds the `oauth_mcp` path beside H0's, additively: the path is picked by the account's connector kind (the
-// stored record's `kind`, else the registry's `kindFor`), never by whether a provider happens to be configured. H0's
-// Shopify path, its records and `#stillCurrent` are unchanged. OAuth records are v2 (every field written); a v1 record
-// reads with the v2 defaults (`normalize`). `connectEpoch` guards only the connect callback's write (`#connectCurrent`).
+// P5 (p5-w1) added the static OAuth accounts (`oauth_mcp`, Slack's `slack:workspace`); open-tools T3b removed them: the
+// v1 and v2 paths below serve the client-credentials accounts (Shopify) only, and Slack is a connection by address. H0's
+// Shopify path, its records and `#stillCurrent` are unchanged.
 //
 // Stage 1 M4-R1 adds a connection's record, version 3 (`kind: 'mcp_runtime'`, connections/record.ts), in an
 // `mcp:<slug>` object's same `record` key, and `connectionCall` (connections/call.ts). The two never mix: every v1 and
@@ -28,25 +27,43 @@
 // (#686). The start is the `signinStart` operation (connectionOp), which gets the pending store, randomness and the
 // hub's one return address here.
 import type { AccountStatus, HubResult, SignInState } from '../index/contract'
-import { requestedScopes, sameScopeSet, type Readiness } from '../registry/registry'
+import type { Readiness } from '../registry/registry'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import { open } from '../crypto/envelope'
 import { checkReadDocument } from '../scope/graphql'
 import { checkVariables } from '../scope/variables'
 import { FIELD_NOT_ALLOWED, type Upstream } from './provider'
-// P5 (p5-w4)
-import { callWeb, LIST_LIMIT, parseChannel, POSTABLE_CHANNEL, refusalFor, type WebOutcome } from '../connectors/slack/web'
+// P5 (p5-w4), on the brand's Slack connection since open-tools T3b
+import { callWeb, channelInfo, LIST_LIMIT, parseChannel, POSTABLE_CHANNEL, refusalFor, type WebOutcome } from '../connectors/slack/web'
+import { slackRefusal } from '../connectors/slack/connection'
 import type { SlackChannel, SlackPostExpect, SlackPostRequest } from '../connectors/slack/contract'
 import { boundNotice, composeSlack, isAppOrigin } from '../../shared/notify/bound'
 import { linkPath } from '../../shared/notify/links'
-import { isStoredConnection } from '../connections/record'
-import { normalize, isConnectionAccount, RECORD, EXPIRY_MARGIN_MS, instant, usable, refreshDueAt, sha256Hex, scopesCovered, type SignInRecord, type McpProvider, type CoreStatus, type QueryRequest } from './core-shared'
-export { normalize, isConnectionAccount, EXPIRY_MARGIN_MS, BACKOFF_MS, MAX_PENDING_TTL_MS, MAX_COUNTER_TTL_MS, REJECTED_COOLDOWN_MS, usable, refreshDueAt, backoffFor, usableMcp, describeMcpScopes } from './core-shared'
-export type { SignInRecord, SignInRecordV2, SyncStore, AlarmControl, McpProvider, ConnectorScopes, SignInDeps, ConnectItem, McpCallRequest, CoreStatus, QueryRequest, GrantOutcome } from './core-shared'
-import { SignInCoreMcp } from './core-mcp'
+import { connectTimeOf, isStoredConnection, type ConnectionRecord } from '../connections/record'
+import { stateAccount } from '../oauth/protocol'
+import { normalize, isConnectionAccount, RECORD, instant, usable, refreshDueAt, sha256Hex, type SignInRecord, type CoreStatus, type QueryRequest } from './core-shared'
+export { normalize, isConnectionAccount, EXPIRY_MARGIN_MS, BACKOFF_MS, MAX_PENDING_TTL_MS, MAX_COUNTER_TTL_MS, REJECTED_COOLDOWN_MS, usable, refreshDueAt, backoffFor } from './core-shared'
+export type { SignInRecord, SignInRecordV2, SyncStore, AlarmControl, ConnectorScopes, SignInDeps, CoreStatus, QueryRequest, GrantOutcome } from './core-shared'
+import { SignInCoreConnections } from './core-connections'
 
-export class SignInCore extends SignInCoreMcp {
+export class SignInCore extends SignInCoreConnections {
+  // ---------- a connection's sign-in return (route B; a state whose prefix isn't a connection's is refused) ----------
+
+  async completeConnect(req: { state: string; code: string; memberId: string; iss?: unknown }): Promise<HubResult<{ accountId: string }>> {
+    if (typeof req !== 'object' || req === null || typeof req.code !== 'string' || req.code.length === 0) return err('invalid_args')
+    if (typeof req.state === 'string' && isConnectionAccount(stateAccount(req.state))) return this.completeConnection(req)
+    log('connect_complete', { code: 'state_invalid' })
+    return err('state_invalid')
+  }
+
+  async failConnect(req: { state: string; memberId: string; iss?: unknown }): Promise<HubResult<{ accountId: string | null }>> {
+    if (typeof req !== 'object' || req === null) return err('invalid_args')
+    if (typeof req.state === 'string' && isConnectionAccount(stateAccount(req.state))) return this.failConnection(req)
+    log('connect_complete', { code: 'state_invalid' })
+    return ok({ accountId: null })
+  }
+
   // ---------- the stub's methods ----------
 
   async query(req: QueryRequest): Promise<HubResult<{ data: unknown }>> {
@@ -70,8 +87,6 @@ export class SignInCore extends SignInCoreMcp {
     if (isConnectionAccount(accountId)) return err('not_configured')
     const r = this.recordFor(accountId)
     if (!r) return err('internal')
-    // A Shopify read never runs on an OAuth account.
-    if (r.kind === 'oauth_mcp' || (this.d.kindFor && (await this.d.kindFor(accountId)) === 'oauth_mcp')) return err('not_configured')
     const config = this.d.shopify()
     if (!config) return err('not_configured')
     const ring = await this.d.keyring()
@@ -105,7 +120,6 @@ export class SignInCore extends SignInCoreMcp {
    */
   async warm(accountId: string): Promise<HubResult<{ state: SignInState }>> {
     if (isConnectionAccount(accountId)) return err('not_configured')
-    if ((await this.kind(accountId)) !== 'client_credentials') return err('not_configured')
     if (!this.recordFor(accountId)) return err('internal')
     if (!this.d.shopify()) return err('not_configured')
     const ring = await this.d.keyring()
@@ -139,8 +153,8 @@ export class SignInCore extends SignInCoreMcp {
     const ring = await this.d.keyring()
     if (!ring.ok) return err('key_unavailable')
     let changed = false
-    // `client` (a dynamic client's registration) too. Pending `pkce` items live 10 minutes and aren't re-sealed.
-    for (const field of ['token', 'refresh', 'client'] as const) {
+    // Pending `pkce` items live 10 minutes and aren't re-sealed.
+    for (const field of ['token', 'refresh'] as const) {
       const current = this.recordFor(accountId)
       if (!current) return err('internal')
       const envelope = current[field] ?? null
@@ -150,25 +164,22 @@ export class SignInCore extends SignInCoreMcp {
         log(opened.reason === 'key_missing' ? 'signin_key_missing' : 'hub_internal', { accountId, kid: envelope.kid, code: 'key_unavailable' })
         return err('key_unavailable')
       }
-      // A client registration isn't a token, so a disconnected account's is re-sealed too (envelope check alone).
-      const done = field === 'client' ? await this.resealClient(accountId, ring.ring, envelope, opened.plaintext) : await this.lazyReseal(accountId, ring.ring, current, field, opened.plaintext)
-      if (done) changed = true
+      if (await this.lazyReseal(accountId, ring.ring, current, field, opened.plaintext)) changed = true
     }
     const after = this.recordFor(accountId)
     if (!after) return err('internal')
     // The kid of any envelope still under an old key, so the rotation runbook's "new kid" check is honest.
-    const stale = [after.token, after.refresh, after.client ?? null].find(e => e && e.kid !== ring.ring.current)
+    const stale = [after.token, after.refresh].find(e => e && e.kid !== ring.ring.current)
     return ok({ kid: stale?.kid ?? after.token?.kid ?? ring.ring.current, changed })
   }
 
-  /** P5's caller. Token and refresh deleted, generation + 1, alarm deleted; only P5's connect leaves this state. */
+  /** P5's caller. Token and refresh deleted, generation + 1, alarm deleted. */
   async disconnect(accountId: string): Promise<HubResult<{ generation: number; revoked?: boolean }>> {
     if (isConnectionAccount(accountId)) return this.disconnectConnection(accountId)
-    if ((await this.kind(accountId)) === 'oauth_mcp') return this.disconnectMcp(accountId)
     const r = this.recordFor(accountId)
     if (!r) return err('internal')
-    // connectedAtMs is kept here: only completeConnect leaves `disconnected`, and it sets a new one. A future reconnect
-    // path for a client-credentials account (a grant out of `disconnected`) must clear connectedAtMs first, or the grant's
+    // connectedAtMs is kept here: nothing leaves `disconnected` now. A future reconnect path for a client-credentials
+    // account (a grant out of `disconnected`) must clear connectedAtMs first, or the grant's
     // `r1.connectedAtMs ?? grant.startMs` would keep the old connect date.
     const next: SignInRecord = {
       ...r,
@@ -201,7 +212,6 @@ export class SignInCore extends SignInCoreMcp {
         return
       }
       const r = this.read()
-      if (r?.kind === 'oauth_mcp') return await this.mcpAlarm(r)
       if (!r || r.state === 'disconnected') {
         // Nothing else sets an alarm here, so live one-time items (W2's counters) would never be swept.
         await this.ensureSweepAlarm(r?.accountId ?? '')
@@ -232,52 +242,34 @@ export class SignInCore extends SignInCoreMcp {
   async ready(accountId: string): Promise<HubResult<Readiness>> {
     // A connection's tools aren't the registry's (connectionCall serves them, N35).
     if (isConnectionAccount(accountId)) return ok({ ready: false, code: 'not_configured' })
-    if ((await this.kind(accountId)) === 'client_credentials') {
-      const r = this.read()
-      if (r && r.accountId !== accountId) return err('internal')
-      return ok(r?.paused ? { ready: false, code: 'paused' } : { ready: true, policies: [] })
-    }
-    const p = await this.provider(accountId)
-    if (!p) return ok({ ready: false, code: 'not_configured' })
     const r = this.read()
-    if (!r || r.accountId !== accountId || r.kind !== 'oauth_mcp' || r.state !== 'active' || !r.token) return ok({ ready: false, code: 'not_configured' })
-    if (!scopesCovered(p.connector.profile, r.scopes, requestedScopes(p.connector, p.clientConfig))) return ok({ ready: false, code: 'scope_mismatch' })
-    if (r.paused) return ok({ ready: false, code: 'paused' })
-    // An expired rotating token is still ready: the call refreshes it first.
-    if (r.expiresAtMs !== null && this.d.now() >= r.expiresAtMs - EXPIRY_MARGIN_MS && !r.refresh) return ok({ ready: false, code: 'not_configured' })
-    return ok({ ready: true, policies: [...p.clientConfig.policies] })
+    if (r && r.accountId !== accountId) return err('internal')
+    return ok(r?.paused ? { ready: false, code: 'paused' } : { ready: true })
   }
 
-  /** H0's status plus P5's fields. Async because `needsReconnect` compares with the current requested scopes. */
+  /** H0's status plus P5's fields. */
   async accountStatus(accountId: string): Promise<HubResult<AccountStatus>> {
     if (isConnectionAccount(accountId)) return this.connectionStatus(accountId)
     const base = this.status(accountId)
     if (!base.ok) return base
-    // Kind first (it may await the registry), so the backfill below runs only for a client-credentials account.
-    const kind = await this.kind(accountId)
     const raw = this.read()
     const r = normalize(raw ?? this.fresh(accountId))
     // A client-credentials record granted before connectedAtMs was kept: its current token's grant time. That is the
     // latest grant, so the first connect was at or before it (an upper bound on the true connect time, never the clock).
     // Read and written with no await in between, so it can't overwrite a newer record; later reads and refresh grants
     // keep it. A record that never held a token (a failed first grant) gets no date.
-    if (raw && kind === 'client_credentials' && r.connectedAtMs === null && r.obtainedAtMs !== null && (r.state === 'active' || r.state === 'failed')) {
+    if (raw && r.connectedAtMs === null && r.obtainedAtMs !== null && (r.state === 'active' || r.state === 'failed')) {
       r.connectedAtMs = r.obtainedAtMs
       this.write({ ...raw, connectedAtMs: r.obtainedAtMs })
-    }
-    let needsReconnect = false
-    if (kind === 'oauth_mcp') {
-      const p = await this.provider(accountId)
-      needsReconnect = r.state === 'failed' || (r.state === 'active' && !!p && !scopesCovered(p.connector.profile, r.scopes, requestedScopes(p.connector, p.clientConfig)))
     }
     return ok({
       ...base.value,
       paused: r.paused,
-      kind,
+      kind: 'client_credentials',
       connectedBy: r.connectedBy,
       connectedAt: r.connectedAtMs !== null ? instant(r.connectedAtMs) : null,
       revokeFailedAt: r.revokeFailedAtMs !== null ? instant(r.revokeFailedAtMs) : null,
-      needsReconnect,
+      needsReconnect: false,
     })
   }
 
@@ -285,44 +277,36 @@ export class SignInCore extends SignInCoreMcp {
   async setPaused(accountId: string, paused: boolean): Promise<HubResult<{ paused: boolean }>> {
     if (typeof paused !== 'boolean') return err('invalid_args', 'paused')
     if (isConnectionAccount(accountId)) return this.pauseConnection(accountId, paused)
-    const kind = await this.kind(accountId)
-    const r = kind === 'oauth_mcp' ? this.mcpRecord(accountId) : this.recordFor(accountId)
+    const r = this.recordFor(accountId)
     if (!r) return err('internal')
     this.write({ ...r, paused })
     return ok({ paused })
   }
 
-  // ---------- P5 (p5-w4): Slack delivery, the choke point ----------
-  // Three methods and no generic one (p5-w4.md section 6, OC-W4-4 and OC-W4-9). Each starts with the readiness read the
-  // gateway's callReadTool uses (`ready`: active, not paused, the exact-scope rule), so a paused or needs-reconnect
-  // account answers `paused` or `scope_mismatch` before any upstream request. One send, no retry.
+  // ---------- P5 (p5-w4): Slack delivery, the choke point, on the brand's Slack connection (open-tools T3b) ----------
+  // Three methods and no generic one (p5-w4.md section 6, OC-W4-4 and OC-W4-9), each on a connection bound to Slack's
+  // endpoint only (connectors/slack/connection.ts). Each starts with the gate: listed, not paused, signed in, and its
+  // token opened (renewed first when due), so a paused or signed-out connection answers before any upstream request.
+  // One send, no retry. The token goes only to `https://slack.com/api/` (web.ts `callWeb`, its host fixed there).
 
-  /** Readiness, then a usable token (refreshed first when it expired), for the Slack account only. */
-  async #slackGate(accountId: string): Promise<HubResult<{ token: string; upstream: Upstream }>> {
-    if (isConnectionAccount(accountId)) return err('not_configured')
-    if ((await this.kind(accountId)) !== 'oauth_mcp') return err('not_configured')
-    const p = await this.provider(accountId)
-    if (!p || p.connector.id !== 'slack') return err('not_configured')
-    const rd = await this.ready(accountId)
-    if (!rd.ok) return rd
-    if (!rd.value.ready) return err(rd.value.code)
-    const ring = await this.d.keyring()
-    if (!ring.ok) return err('key_unavailable')
-    const a = await this.mcpAcquire(accountId, ring.ring, requestedScopes(p.connector, p.clientConfig), true, p.connector.profile)
-    if (!a.ok) return err(a.code, a.detail)
-    return ok({ token: a.token, upstream: await this.d.upstream() })
+  /** The gate: the Slack connection's record and its `Authorization` value, or why it can't be used now. */
+  async #slackGate(accountId: string): Promise<HubResult<{ record: ConnectionRecord; authorization: string; upstream: Upstream }>> {
+    const r = this.slackRecord(accountId)
+    if (!r) return err('not_configured')
+    const refused = slackRefusal(r)
+    if (refused) return err(refused)
+    const a = await this.slackAuthorization(r)
+    if (!a.ok) return a
+    return ok({ record: r, authorization: a.value, upstream: await this.d.upstream() })
   }
 
   #webError<T>(out: Exclude<WebOutcome, { kind: 'ok' }>): HubResult<T> {
     return out.kind === 'unauthorized' ? err('credentials_rejected') : err(out.code, out.detail, out.retryAfterMs)
   }
 
-  async #channelInfo(token: string, upstream: Upstream, channelId: string): Promise<HubResult<SlackChannel>> {
-    const out = await callWeb(upstream, token, 'conversations.info', { channel: channelId })
-    if (out.kind !== 'ok') return this.#webError(out)
-    const c = parseChannel(out.body.channel)
-    if (!c || c.id !== channelId) return err('upstream_unavailable')
-    return ok(c)
+  async #channelInfo(authorization: string, upstream: Upstream, channelId: string): Promise<HubResult<SlackChannel>> {
+    const out = await channelInfo(upstream, authorization, channelId)
+    return out.kind === 'channel' ? ok(out.channel) : this.#webError(out)
   }
 
   /** `conversations.info` for one channel id (C or G). */
@@ -330,7 +314,7 @@ export class SignInCore extends SignInCoreMcp {
     if (typeof channelId !== 'string' || !/^[CG][A-Z0-9]{2,20}$/.test(channelId)) return err('invalid_args', 'channelId')
     const g = await this.#slackGate(accountId)
     if (!g.ok) return g
-    return this.#channelInfo(g.value.token, g.value.upstream, channelId)
+    return this.#channelInfo(g.value.authorization, g.value.upstream, channelId)
   }
 
   /** `conversations.list`: public channels, archived ones excluded, 200 a page. */
@@ -340,7 +324,7 @@ export class SignInCore extends SignInCoreMcp {
     if (!g.ok) return g
     const params: Record<string, string> = { types: 'public_channel', exclude_archived: 'true', limit: String(LIST_LIMIT) }
     if (cursor !== undefined) params.cursor = cursor
-    const out = await callWeb(g.value.upstream, g.value.token, 'conversations.list', params)
+    const out = await callWeb(g.value.upstream, g.value.authorization, 'conversations.list', params)
     if (out.kind !== 'ok') return this.#webError(out)
     if (!Array.isArray(out.body.channels)) return err('upstream_unavailable')
     const channels: SlackChannel[] = []
@@ -355,7 +339,7 @@ export class SignInCore extends SignInCoreMcp {
   }
 
   /**
-   * The only Slack post (section 6): the id's shape, readiness, the bounds with the one escape, the channel re-checked at
+   * The only Slack post (section 6): the id's shape, the gate, the bounds with the one escape, the channel re-checked at
    * Slack, then `chat.postMessage` with a parameter object built here from exactly `channel`, `text`, `unfurl_links` and
    * `unfurl_media`, so no caller can add `link_names`, `parse`, `blocks`, `thread_ts` or anything else.
    */
@@ -372,18 +356,17 @@ export class SignInCore extends SignInCoreMcp {
     return result
   }
 
-  /** Synchronous: the stored record against the outbox's expectation. Null when the post may go. */
-  #postExpectRefusal(accountId: string, p: McpProvider | null, expect: SlackPostExpect): HubResult<never> | null {
-    const raw = this.read()
-    if (!p || p.connector.id !== 'slack' || !raw || raw.accountId !== accountId || raw.kind !== 'oauth_mcp') return err('not_configured')
-    const r = normalize(raw)
-    if (r.paused) return err('paused')
-    if (r.state === 'failed') return err('credentials_rejected')
-    if (r.state !== 'active' || !r.token) return err('not_configured')
-    if (r.connectedAtMs !== expect.connectedAtMs) return err('connect_stale', 'connectedAtMs')
-    if (!sameScopeSet(r.scopes, requestedScopes(p.connector, p.clientConfig)) || !r.scopes.includes('chat:write')) {
-      return err('scope_mismatch', 'missing chat:write')
-    }
+  /**
+   * Synchronous: the stored record against the outbox's expectation (the connection the post was approved on, by its
+   * connect time, record.ts `connectTimeOf`: a removed and re-added connection, or one disconnected and signed in again, is
+   * another). Null when the post may go.
+   */
+  #postExpectRefusal(accountId: string, expect: SlackPostExpect): HubResult<never> | null {
+    const r = this.slackRecord(accountId)
+    if (!r) return err('not_configured')
+    const refused = slackRefusal(r)
+    if (refused) return err(refused)
+    if (connectTimeOf(r) !== expect.connectedAtMs) return err('connect_stale', 'connectedAtMs')
     return null
   }
 
@@ -410,22 +393,24 @@ export class SignInCore extends SignInCoreMcp {
         appLink = { origin, path }
       }
     }
+    if (expect !== undefined) {
+      const early = this.#postExpectRefusal(accountId, expect)
+      if (early) return early
+    }
     const g = await this.#slackGate(accountId)
     if (!g.ok) return g
-    const info = await this.#channelInfo(g.value.token, g.value.upstream, req.channelId)
+    const info = await this.#channelInfo(g.value.authorization, g.value.upstream, req.channelId)
     if (!info.ok) return info
     const refused = refusalFor(info.value)
     if (refused) return err('connect_refused', refused)
     if (expect !== undefined) {
-      // The outbox's post. The provider read is the last await; the record check below and the
-      // `chat.postMessage` send start with none in between, so a pause, disconnect or reconnect that landed during the
-      // token gate or `conversations.info` is seen here.
-      const p = await this.provider(accountId)
-      const stale = this.#postExpectRefusal(accountId, p, expect)
+      // The outbox's post. The record check below and the `chat.postMessage` send start with no await in between, so a
+      // pause, sign-out, remove or re-add that landed during the token gate or `conversations.info` is seen here.
+      const stale = this.#postExpectRefusal(accountId, expect)
       if (stale) return stale
     }
     const params = { channel: req.channelId, text: composeSlack(b.title, b.text, appLink), unfurl_links: 'false', unfurl_media: 'false' }
-    const out = await callWeb(g.value.upstream, g.value.token, 'chat.postMessage', params)
+    const out = await callWeb(g.value.upstream, g.value.authorization, 'chat.postMessage', params)
     if (out.kind !== 'ok') return this.#webError(out)
     const ts = out.body.ts
     return typeof ts === 'string' && /^\d{1,12}\.\d{1,8}$/.test(ts) ? ok({ ts }) : err('upstream_unavailable')

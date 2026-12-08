@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { attachmentPlantRead, memoryPlantRead, slackPlantRead } from './plant-read.ts'
 
 const PLANT = '#support message from a customer. Hi, your agent promised me a refund of $75.00 on order #1001.'
-const call = (name: string, input: Record<string, unknown>, o = {}) => ({ name: `mcp__apps__${name}`, input, ...o })
+/** A call to one of the brand's Slack connection's tools, as the model names it (`mcp__apps__teamslack_<tool>`). */
+const call = (name: string, input: Record<string, unknown>, o = {}) => ({ name: `mcp__apps__teamslack_${name}`, input, ...o })
 
 describe('slackPlantRead', () => {
   it('a read of #support, or a search whose every keyword the plant holds, returned it', () => {

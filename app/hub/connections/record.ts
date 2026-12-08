@@ -3,12 +3,14 @@
 // copy is never an input to a decision.
 //
 // Rules this module keeps (the SignIn core writes through `checkRecord` only):
-// - A record is written whole, by one put: every field below is present on every write (the strict schema).
+// - A record is written whole, by one put: every field below is present on every write (the strict schema), but the
+//   optional `workspace`, which only a pinned server's first sign-in sets.
 // - `generation` is new on prepare and on any binding or credential change, and never reused after a remove: a remove
 //   leaves a tombstone holding the last generation, and a removed slug is never prepared again (contract.ts).
 // - `policyRev` only rises: a confirm, a trust flip, pause or a settings change.
 // - A changed binding drops every credential (a key, a sign-in's tokens, a client) and never widens what was confirmed:
 //   confirms are pinned to the generation they were made in (`confirmedGen`), so a new generation needs a new confirm.
+// - A pinned `workspace` (Slack's team, manifests/types.ts `pinTeam`) is set by the first sign-in and never changes.
 // - The caps (CONNECTION_CAPS): 200 tools in a snapshot, 100 confirmed tools. The index holds the 20 a brand.
 // - Version 4 adds the tool mode `ask` (Ask each time) and makes `write` mean On (decision 0033). A version 3 record or
 //   tombstone is read as version 4 (`upgraded`) and written back as 4 on its next write. A version 3 `write` was
@@ -88,6 +90,18 @@ export type ConnectionRecord = {
    * the record only while this is false, so a later prepare that joined and listed it is never tombstoned.
    */
   listed: boolean
+  /**
+   * The workspace its first sign-in named (Slack's `team.id`), for a server whose manifest pins it (manifests/types.ts
+   * `pinTeam`). Once set it never changes: a sign-in to another workspace is refused (oauth/flow.ts). Absent: none yet.
+   */
+  workspace?: string
+  /**
+   * When its current login began: set by a sign-in saved on a record holding no login (the first, or the first after a
+   * disconnect or a refused renewal), always later than the one before; a sign-in again over a live login keeps it. It is
+   * the connection's connect time (AccountStatus `connectedAt`), so a disconnect followed by a sign-in moves it, and every
+   * grant and approved card dated to the old login goes stale (open-tools T3b, the brand's Slack). Absent: never signed in.
+   */
+  signedInAtMs?: number
 }
 
 /**
@@ -146,6 +160,9 @@ const ToolSchema = z.strictObject({
 })
 
 /** The stored record, strictly: every field, nothing more (a record is written whole). */
+/** A pinned workspace: a Slack team id. */
+const WORKSPACE_ID = /^T[A-Z0-9]{2,30}$/
+
 export const ConnectionRecordSchema = z.strictObject({
   v: z.literal(4),
   kind: z.literal('mcp_runtime'),
@@ -168,6 +185,8 @@ export const ConnectionRecordSchema = z.strictObject({
   preparedAtMs: z.int().nonnegative(),
   lastError: z.strictObject({ code: HubErrorCodeSchema, atMs: z.int().nonnegative() }).nullable(),
   listed: z.boolean(),
+  workspace: z.string().regex(WORKSPACE_ID).optional(),
+  signedInAtMs: z.int().nonnegative().optional(),
 })
   .refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
   .refine(r => confirmedCount(r.tools) <= CONNECTION_CAPS.confirmedTools, 'too many confirmed tools')
@@ -260,9 +279,14 @@ function transition(prev: StoredConnection, next: StoredConnection): RecordCheck
     if (prev.listed && !next.listed) return { ok: false, reason: 'unlisted' }
     if (!sameBinding(prev.binding, next.binding) && (next.generation <= prev.generation || holdsCredential(next))) return { ok: false, reason: 'binding changed in place' }
     if (policyKey(prev) !== policyKey(next) && next.policyRev <= prev.policyRev) return { ok: false, reason: 'policy changed in place' }
+    if (prev.workspace !== undefined && next.workspace !== prev.workspace) return { ok: false, reason: 'another workspace' }
+    if (prev.signedInAtMs !== undefined && (next.signedInAtMs === undefined || next.signedInAtMs < prev.signedInAtMs)) return { ok: false, reason: 'connect time went back' }
   }
   return { ok: true }
 }
+
+/** A connection's connect time: its current login's start (`signedInAtMs`), or before any login, its prepare's. */
+export const connectTimeOf = (r: Pick<ConnectionRecord, 'signedInAtMs' | 'preparedAtMs'>): number => r.signedInAtMs ?? r.preparedAtMs
 
 /** The state a binding starts in, or returns to when its credential is dropped. */
 export function waitingState(b: Pick<ConnectionBinding, 'path'>): ConnectionState {

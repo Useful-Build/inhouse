@@ -2,15 +2,15 @@
 // can fail, written first (each a planted break):
 //  1. a state naming a connection the index doesn't list wakes that connection's object (one object per made-up slug);
 //  2. deps that can't say whether a connection is listed let the return through (it must fail closed);
-//  3. a return on Slack's state misses Slack's object, or its member binding lets another person finish it.
-// A spy stands in for the objects and the index; the real Slack connector is the registry's.
+//  3. a state naming an account that isn't a connection (a compiled connector's, or the static Slack account removed
+//     in open-tools T3b) wakes an object.
+// A spy stands in for the objects and the index. The return address and the member binding of a connection's sign-in are
+// oauth/flow.test.ts's.
 import { describe, expect, it } from 'vitest'
-import { slackConnector } from '../connectors/mcp/slack/route'
-import { buildRegistry } from '../registry/registry'
+import { connectors } from '../connectors/index'
+import { buildRegistry, type HubConnector } from '../registry/registry'
 import type { CallerScope, HubResult } from '../index/contract'
 import * as G from './gateway'
-import { MEMBER as KIT_MEMBER, SLACK, world } from './testing/kit'
-import { mintTestCode, SLACK_TEST } from '../../test/upstreams/mcp/server'
 
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-routed' }
 const MEMBER = 'mem_test_routed'
@@ -21,7 +21,7 @@ function deps(listed: readonly string[] | null) {
   const asked: string[] = []
   const answer = async (): Promise<HubResult<never>> => ({ ok: false, error: { code: 'state_invalid', message: 'from the object' } })
   const d: G.ConnectDeps = {
-    registry: buildRegistry([slackConnector]),
+    registry: buildRegistry(connectors as readonly HubConnector[]),
     isConfigured: () => true,
     signIn: accountId => {
       woken.push(accountId)
@@ -56,46 +56,12 @@ describe('a sign-in return at the gateway', () => {
     expect(f.woken).toEqual([])
   })
 
-  it('a return on Slack\'s state reaches Slack\'s object (failure 3)', async () => {
-    const f = deps([])
-    await complete(f.d, 'slack:workspace')
-    await fail(f.d, 'slack:workspace')
-    expect(f.woken).toEqual(['slack:workspace', 'slack:workspace'])
-    // Slack isn't a connection: the index is never asked for it.
-    expect(f.asked).toEqual([])
-  })
-})
-
-describe('Slack\'s object: an Admin\'s connect comes back to the brand\'s host, bound to the member who started it (failure 3)', () => {
-  it('the start names the brand\'s return address, another member\'s return spends the state and saves nothing, and the Admin\'s own return completes', async () => {
-    const w = world()
-    const start = async () => {
-      const started = await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: KIT_MEMBER })
-      if (!started.ok) throw new Error(JSON.stringify(started))
-      expect(new URL(started.value.authorizeUrl).searchParams.get('redirect_uri')).toBe(SLACK_TEST.redirectUri)
-      return mintTestCode(started.value.authorizeUrl)
-    }
-    const first = await start()
-    expect(await w.core(SLACK).completeConnect({ state: first.state, code: first.code, memberId: 'mem_someone_else', iss: null })).toEqual({ ok: false, error: expect.objectContaining({ code: 'state_invalid' }) })
-    expect(await w.core(SLACK).completeConnect({ state: first.state, code: first.code, memberId: KIT_MEMBER, iss: null })).toEqual({ ok: false, error: expect.objectContaining({ code: 'state_invalid' }) })
-    const second = await start()
-    expect(await w.core(SLACK).completeConnect({ state: second.state, code: second.code, memberId: KIT_MEMBER, iss: null })).toEqual({ ok: true, value: { accountId: SLACK } })
-  })
-
-  it('no return address refuses the start before anything is written', async () => {
-    const w = world()
-    delete w.env.CONNECT_REDIRECT_URI
-    expect(await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: KIT_MEMBER })).toMatchObject({ ok: false, error: { code: 'not_configured' } })
-    expect(w.store(SLACK).record()).toBeUndefined()
-  })
-
-  it('a return address that isn\'t the product\'s callback (a bare origin, another path) fails closed as not configured', async () => {
-    for (const mistyped of ['https://brand.example.com', 'https://brand.example.com/', 'https://brand.example.com/api/connect', 'https://brand.example.com/api/connect/callback/']) {
-      const w = world()
-      w.env.CONNECT_REDIRECT_URI = mistyped
-      expect(await w.core(SLACK).beginConnect({ accountId: SLACK, memberId: KIT_MEMBER })).toMatchObject({ ok: false, error: { code: 'not_configured' } })
-      expect(w.store(SLACK).record()).toBeUndefined()
+  it('a state naming an account that isn\'t a connection wakes no object, listed or not (failure 3)', async () => {
+    for (const accountId of ['slack:workspace', 'shopify:store']) {
+      const f = deps([accountId])
+      expect(await complete(f.d, accountId), accountId).toMatchObject({ ok: false, error: { code: 'state_invalid' } })
+      expect(await fail(f.d, accountId), accountId).toEqual({ ok: true, value: { accountId: null } })
+      expect(f.woken, accountId).toEqual([])
     }
   })
 })
-

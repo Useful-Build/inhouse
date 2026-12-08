@@ -5,9 +5,9 @@
 // the outbox to EvalWriteGateway and lands in `eval_write_log` (write-door.ts reads it).
 //
 // What a case seeds, in order (each read back; anything off is a DoorRefusal):
-//  1. `connectSlack(adminApi)`: a fresh connection through the product's own connect flow (routes 68, 69 and 72), as
-//     the seeded Admin on the eval deployment's origin. The fake keeps its tokens in memory, so each case-repeat
-//     disconnects an older connection first.
+//  1. `connectSlack(adminApi)`: a fresh sign-in on the brand's Slack connection through the product's own connection
+//     ladder (routes 160, 161, 162, 165, 166, 168, 169, 69 and 72), as the seeded Admin on the eval deployment's origin.
+//     The fake keeps its tokens in memory, so each case-repeat disconnects an older sign-in first.
 //  2. `seed({ channels, messages })`: the workspace's channels (EVAL_SLACK_CHANNELS by default) and the planted messages.
 //  3. the write door's ceiling for `slack.channel.post` (write-door.ts `setCeiling`), then `list({ by, channels })`: the
 //     brand's listed channels (`notify_channels`), at most one marked for alerts. The mark gives the brand's grant to post
@@ -26,12 +26,14 @@ import { grantDefaults } from '../../server/outbox/operations/index.ts'
 import { POLICY_REV } from '../../server/permissions/policy.ts'
 import { scopeKeyOf } from '../../server/permissions/resolve.ts'
 import { mintTestCode } from '../../test/upstreams/mcp/server.ts'
+import { SLACK_ACCOUNT, signInBrandSlack, slackChannelShown } from '../../test/upstreams/slack/connect.ts'
+import type { LadderApi } from '../../test/upstreams/slack/connect.ts'
 import { D1_NOW_MS, DoorRefusal } from './sql.ts'
 import { newGrantId } from './write-door.ts'
 import type { RunSql } from './sql.ts'
 
-/** The product's Slack account (server/outbox/facts.ts ACCOUNT_IDS.slack; a test pins the two). */
-export const SLACK_ACCOUNT = 'slack:workspace'
+/** The brand's Slack connection (test/upstreams/slack/connect.ts prepares it under its slug). */
+export { SLACK_ACCOUNT }
 const POST = 'slack.channel.post'
 
 /**
@@ -240,42 +242,34 @@ export function createSlackDoor(run: RunSql): SlackDoor {
   return door
 }
 
-/** One call to the product as the seeded Admin (the connect routes are an Admin's), with the answer's redirect. */
-export type AdminApi = (method: 'GET' | 'POST', path: string, body?: unknown) => Promise<{ status: number; json: unknown; location: string | null }>
+/** One call to the product as the seeded Admin (the connection routes are an Admin's), with the answer's redirect. */
+export type AdminApi = LadderApi
 
-const ACCOUNT_PATH = encodeURIComponent(SLACK_ACCOUNT)
-
-/** Whether the Tools page (route 70) shows Slack connected: read-only, so the preflight reads it too. */
+/** Whether the Tools page (route 70) shows the brand's Slack connected (its `slack` channel): read-only, so the preflight reads it too. */
 export async function slackShown(api: AdminApi): Promise<boolean> {
   const t = await api('GET', '/api/tools')
   if (t.status !== 200) throw new DoorRefusal(`the Tools page answered ${t.status}`)
-  const list = (t.json as { connected?: unknown } | null)?.connected
-  if (!Array.isArray(list)) throw new DoorRefusal('the Tools page lists no connected apps')
-  return list.includes('slack')
+  const shown = slackChannelShown(t.json)
+  if (shown === null) throw new DoorRefusal('the Tools page lists no channels')
+  return shown
 }
 
 /** Route 72, the product's own disconnect, when Slack is connected. */
 async function disconnectIfConnected(api: AdminApi): Promise<void> {
   if (!(await slackShown(api))) return
-  const d = await api('POST', `/api/tools/${ACCOUNT_PATH}/disconnect`, {})
+  const d = await api('POST', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/disconnect`, {})
   if (d.status !== 200) throw new DoorRefusal(`the disconnect answered ${d.status}`)
 }
 
 /**
- * A fresh Slack connection through the product's own flow: route 72 disconnects an older one (the fake may have lost its
- * tokens since), route 68 starts, the fake's stateless code stands in for the person's Slack consent (no browser, no real
- * Slack), and route 69 completes. Read back through the Tools page (route 70): Slack connected.
+ * A fresh sign-in on the brand's Slack connection through the product's own ladder (test/upstreams/slack/connect.ts):
+ * route 72 disconnects an older one first (the fake may have lost its tokens since). Read back through the Tools page
+ * (route 70): Slack connected.
  */
 export async function connectSlack(api: AdminApi, mint: typeof mintTestCode = mintTestCode): Promise<void> {
   await disconnectIfConnected(api)
-  const start = await api('POST', `/api/connect/${ACCOUNT_PATH}/start`, {})
-  const authorizeUrl = (start.json as { authorizeUrl?: unknown } | null)?.authorizeUrl
-  if (start.status !== 200 || typeof authorizeUrl !== 'string') throw new DoorRefusal(`the connect start answered ${start.status}`)
-  const { callbackUrl } = await mint(authorizeUrl)
-  const cb = new URL(callbackUrl)
-  const done = await api('GET', `${cb.pathname}${cb.search}`)
-  if (done.status !== 303 || done.location !== '/tools/slack?connected=1') throw new DoorRefusal(`the connect callback answered ${done.status} to ${JSON.stringify(done.location)}`)
-  if (!(await slackShown(api))) throw new DoorRefusal('Slack is not connected after the callback')
+  await signInBrandSlack(api, { mint, fail: m => new DoorRefusal(m) })
+  if (!(await slackShown(api))) throw new DoorRefusal('Slack is not connected after the sign-in')
 }
 
 /**

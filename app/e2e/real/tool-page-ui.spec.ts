@@ -224,8 +224,9 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(rows).toHaveCount(3)
     await expect(page.locator('[data-ability="close_ticket"]')).toContainText('Hidden')
     await expect(page.locator('[data-ability="list_tickets"]')).toContainText('On')
-    await expect(page.locator('[data-ability="send_reply"]')).toHaveAttribute('data-switch', 'ask')
-    await expect(page.locator('[data-ability="send_reply"]').getByRole('radio', { name: 'Ask each time' })).toBeChecked()
+    // TICKETS stores send_reply as `write` (On: it runs on the switch), so the switch shows On, never Ask each time.
+    await expect(page.locator('[data-ability="send_reply"]')).toHaveAttribute('data-switch', 'write')
+    await expect(page.locator('[data-ability="send_reply"]').getByRole('radio', { name: 'On' })).toBeChecked()
     await checkBothThemes(page, 'tool-page-tools-changed-admin')
     await notice.getByRole('button', { name: 'Review the change' }).click()
     await expect(main(page).getByRole('heading', { level: 1, name: `Connect ${name}` })).toBeVisible()

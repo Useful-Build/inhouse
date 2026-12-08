@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CONNECTION_CAPS } from '../index/contract'
 import {
-  checkRecord, checkTransition, confirmedCount, ConnectionRecordSchema, isStoredConnection, upgraded, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot,
+  checkRecord, checkTransition, confirmedCount, connectTimeOf, ConnectionRecordSchema, isStoredConnection, upgraded, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot,
   type ConnectionRecord, type ConnectionToolRecord,
 } from './record'
 import { binding, START_MS } from './testing/kit'
@@ -25,7 +25,8 @@ describe('a record is whole and checked', () => {
   it('a prepared record has every field, untrusted, no credential, generation 1, waiting for its credential', () => {
     const r = fresh(binding(undefined, { path: 'signin' }))
     expect(checkRecord(r)).toEqual({ ok: true })
-    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).sort())
+    // Every field but the two a first sign-in sets (`workspace` for a pinned server, and `signedInAtMs`).
+    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => k !== 'workspace' && k !== 'signedInAtMs').sort())
     expect(r).toMatchObject({ generation: 1, policyRev: 1, trusted: false, key: null, client: null, token: null, refresh: null, tools: [], state: 'waiting_signin' })
   })
 
@@ -100,6 +101,34 @@ describe('a changed binding makes a new generation and drops the credential', ()
     expect(checkRecord(t)).toEqual({ ok: true })
     // A prepare after an abandoned one continues its generation.
     expect(preparedRecord({ slug: 'helpdesk', input: binding(), memberId: 'm', nowMs: 1, after: t }).generation).toBe(t.generation + 1)
+  })
+})
+
+describe('a pinned workspace (Slack\'s team, manifests/types.ts `pinTeam`) never changes', () => {
+  it('set once, it stays: another, or none, is refused; a record with none may take one', () => {
+    const prev: ConnectionRecord = { ...fresh(), workspace: 'T0TEST0001' }
+    expect(checkRecord(prev)).toEqual({ ok: true })
+    expect(checkTransition(prev, { ...prev, workspace: 'T0TEST0002', generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'another workspace' })
+    const { workspace: _, ...none } = prev
+    expect(checkTransition(prev, { ...none, generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'another workspace' })
+    expect(checkTransition(prev, withoutCredential(prev))).toEqual({ ok: true })
+    expect(checkTransition(fresh(), { ...fresh(), workspace: 'T0TEST0001' })).toEqual({ ok: true })
+    expect(checkRecord({ ...fresh(), workspace: 'not a team' }).ok).toBe(false)
+  })
+})
+
+describe('the connect time (`signedInAtMs`) never goes back', () => {
+  it('a later one is taken; an earlier one, or none once set, is refused; a disconnect keeps it; before any, the prepare\'s', () => {
+    const prev: ConnectionRecord = { ...fresh(), signedInAtMs: START_MS + 10 }
+    expect(checkRecord(prev)).toEqual({ ok: true })
+    expect(connectTimeOf(prev)).toBe(START_MS + 10)
+    expect(connectTimeOf(fresh())).toBe(fresh().preparedAtMs)
+    expect(checkTransition(prev, { ...prev, signedInAtMs: START_MS + 11, generation: prev.generation + 1 })).toEqual({ ok: true })
+    expect(checkTransition(prev, { ...prev, signedInAtMs: START_MS + 9, generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'connect time went back' })
+    const { signedInAtMs: _, ...none } = prev
+    expect(checkTransition(prev, { ...none, generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'connect time went back' })
+    expect(withoutCredential(prev).signedInAtMs).toBe(START_MS + 10)
+    expect(checkRecord({ ...fresh(), signedInAtMs: -1 }).ok).toBe(false)
   })
 })
 

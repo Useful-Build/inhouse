@@ -1412,15 +1412,11 @@ describe('tools (routes C to E and the connect start)', () => {
     expect(calls).toHaveLength(before)
   })
 
-  test('connect sends the account id of a connected or a catalog tool and answers the address', async () => {
-    const { agent, calls } = await loaded({
-      ...reads(),
-      [`POST /api/connect/${SLACK}/start`]: { body: { authorizeUrl: 'https://slack.com/oauth/v2/authorize?x=1', expiresAt: iso(9000) } },
-      'POST /api/connect/shopify:store/start': { body: { authorizeUrl: 'https://shop.example/auth' } },
-    })
-    expect(await agent.connectTool('slack')).toEqual({ authorizeUrl: 'https://slack.com/oauth/v2/authorize?x=1' })
-    expect(await agent.connectTool('shopify')).toEqual({ authorizeUrl: 'https://shop.example/auth' })
-    expect(calls.filter(c => c.method === 'POST').map(c => c.path)).toEqual([`/api/connect/${SLACK}/start`, '/api/connect/shopify:store/start'])
+  test('connect sends nothing and refuses as not_found: no tool connects by a start route (a connection signs in on its own page)', async () => {
+    const { agent, calls } = await loaded(reads())
+    const before = calls.length
+    expect(await errorOf(agent.connectTool('slack'))).toMatchObject({ code: 'not_found' })
+    expect(calls.slice(before)).toEqual([])
   })
 
   test('disconnect sends the account id, reads the tools again and answers revoked as the server said', async () => {

@@ -14,14 +14,18 @@ import { DEFAULT_TZ } from '../usage/month.ts'
 import type { CardFactsReader, CardFactsView } from './detail.ts'
 import type { CardFactsRequest } from '../../hub/index/contract.ts'
 
-/** The one account per connector Stage 1 writes to (the hub's account ids). */
-export const ACCOUNT_IDS = { shopify: 'shopify:store', slack: 'slack:workspace' } as const
+/**
+ * The hub's fixed account ids. Shopify's is fixed; Slack's is the brand's Slack connection (`mcp:<slug>`, open-tools T3b),
+ * which the hub names in its accounts answer (connector `slack`), so it is read from there (`HubAccountFacts`).
+ */
+export const ACCOUNT_IDS = { shopify: 'shopify:store' } as const
 
 /**
- * What the hub says about one account now: paused (or not active, which refuses the same way), and the label a person
- * reads. The shop handle and the generation are D1's (`connector_accounts`), copied from the hub by M2-D's sync.
+ * What the hub says about one account now: which built-in connector it carries, paused (or not active, which refuses
+ * the same way), and the label a person reads. The shop handle and the generation are D1's (`connector_accounts`),
+ * copied from the hub by M2-D's sync.
  */
-export interface HubAccountFacts { accountId: string; paused: boolean; label: string }
+export interface HubAccountFacts { accountId: string; connector: 'shopify' | 'slack'; paused: boolean; label: string }
 
 export interface OutboxFacts {
   resolveFacts(nowMs: number): Promise<ResolveFacts>
@@ -95,8 +99,11 @@ export function outboxFacts(d: {
       // The hub's word first: reading it copies the hub's connection date and shop into `connector_accounts` (M2-D), so
       // the rows are read only after that write, never beside it (the first request after a connect would see the old row).
       const hub = await d.hubAccounts()
+      // Slack's account is whichever connection the hub names as the brand's Slack now (none: Slack isn't connected).
+      const slackId = hub.find(h => h.connector === 'slack')?.accountId ?? null
+      const ids = [ACCOUNT_IDS.shopify, ...(slackId !== null ? [slackId] : [])]
       const [rows, channels, connections] = await Promise.all([
-        all<AccountRow>(db, stmt('SELECT account_id, last_state, connected_at_ms, disconnected_at_ms, shop, currency FROM connector_accounts WHERE account_id IN (?, ?)', ACCOUNT_IDS.shopify, ACCOUNT_IDS.slack)),
+        all<AccountRow>(db, stmt(`SELECT account_id, last_state, connected_at_ms, disconnected_at_ms, shop, currency FROM connector_accounts WHERE account_id IN (${ids.map(() => '?').join(', ')})`, ...ids)),
         all<{ channel_id: string; name: string }>(db, stmt('SELECT channel_id, name FROM notify_channels WHERE removed_at_ms IS NULL ORDER BY channel_id')),
         d.connections ? d.connections() : Promise.resolve([] as readonly ConnectionFacts[]),
       ])
@@ -106,7 +113,7 @@ export function outboxFacts(d: {
         nowMs,
         accounts: {
           shopify: accountFacts('shopify', row(ACCOUNT_IDS.shopify), hubOf(ACCOUNT_IDS.shopify)),
-          slack: accountFacts('slack', row(ACCOUNT_IDS.slack), hubOf(ACCOUNT_IDS.slack)),
+          slack: slackId !== null ? accountFacts('slack', row(slackId), hubOf(slackId)) : null,
         },
         listedChannels: channels.map(c => ({ id: c.channel_id, name: c.name })),
         // Stage 1 M4-W2 (N46): the hub's word on the runtime connections now, never the D1 copy.

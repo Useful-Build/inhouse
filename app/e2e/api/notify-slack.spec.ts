@@ -22,7 +22,7 @@ import { auditAfter, auditMax, readSql } from './db.ts'
 import { createChat } from './chat-kit.ts'
 import {
   CHANNEL, ensureDisconnected, expectNoRunnerPathToDelivery, fakeReset, fakeSet, fakeState, freshConnect, hook, hubCall, newRun, notifySend, setCeiling,
-  setListedChannels, setStage,
+  setListedChannels, setStage, slackTool,
 } from './fakes-kit.ts'
 
 const dana = actor('memberA')
@@ -157,12 +157,12 @@ test("a fresh connect, then the alerts mark, then the first post: it runs under 
   test.setTimeout(120_000)
   await freshConnect(request)
   await setListedChannels(request, [CHANNEL.opsAlerts, CHANNEL.general])
-  const productDate = readSql<{ connected_at_ms: number }>("SELECT connected_at_ms FROM connector_accounts WHERE account_id = 'slack:workspace'")[0]!.connected_at_ms
+  const productDate = readSql<{ connected_at_ms: number }>("SELECT connected_at_ms FROM connector_accounts WHERE account_id = 'mcp:teamslack'")[0]!.connected_at_ms
   await setCeiling(request, POST, true)
   try {
     await markAlerts(request, CHANNEL.opsAlerts)
     const g = readSql<{ id: string; account_gen: number }>("SELECT id, account_gen FROM permission_grants WHERE holder = 'brand' AND revoked_at_ms IS NULL")
-    const synced = readSql<{ connected_at_ms: number }>("SELECT connected_at_ms FROM connector_accounts WHERE account_id = 'slack:workspace'")[0]!.connected_at_ms
+    const synced = readSql<{ connected_at_ms: number }>("SELECT connected_at_ms FROM connector_accounts WHERE account_id = 'mcp:teamslack'")[0]!.connected_at_ms
     await test.info().attach('dates', { body: JSON.stringify({ productDate, synced, grant: g }), contentType: 'application/json' })
     expect(synced, "the mark copied the hub's date in (it differs from the product's own)").not.toBe(productDate)
     expect(g.map(x => x.account_gen), "the grant took the hub's date").toEqual([synced])
@@ -324,6 +324,6 @@ test('[static] the runner has no path to the delivery binding', async () => {
 
 test('a direct Slack write through the hub route is refused there (not on the read list) and posts nothing', async ({ request }) => {
   const before = (await fakeState(request)).web.posts.length
-  expect(await hubCall(request, 'callTool', 'slack_send_message', { channel_id: CHANNEL.general, message: 'hello' })).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
+  expect(await hubCall(request, 'callTool', slackTool('slack_send_message'), { channel_id: CHANNEL.general, message: 'hello' })).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
   expect((await fakeState(request)).web.posts.length).toBe(before)
 })

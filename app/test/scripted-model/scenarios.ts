@@ -536,11 +536,12 @@ export const SCENARIOS: Record<string, Scenario> = {
 
   /**
    * The connector tools through the runner (the canary spec): a Slack search, a notice to a listed channel and a Shopify read,
-   * one call after another, then an answer. The hub's tools are the `apps` server's (`mcp__apps__<tool>`, deferred like the others).
+   * one call after another, then an answer. The hub's tools are the `apps` server's (`mcp__apps__<tool>`, deferred like the others);
+   * the brand's Slack is a connection (`teamslack`, open-tools T3b), so its tools are `teamslack_<tool>`.
    */
   connectors: {
     turns: [
-      { content: [{ type: 'tool_use', id: 'toolu_scripted_conn_slack', name: 'mcp__apps__slack_search_public', input: { keywords: ['supplier'] } }], expect: mainLoop('mcp__apps__slack_search_public') },
+      { content: [{ type: 'tool_use', id: 'toolu_scripted_conn_slack', name: 'mcp__apps__teamslack_slack_search_public', input: { keywords: ['supplier'] } }], expect: mainLoop('mcp__apps__teamslack_slack_search_public') },
       {
         content: [{ type: 'tool_use', id: 'toolu_scripted_conn_notice', name: 'mcp__inhouse__notification_send', input: { to: { channels: ['#ops-alerts'] }, title: 'Stock low', text: 'Fern mug canary check', format: 'message' } }],
         expect: both(mainLoop('mcp__inhouse__notification_send'), resultOf('toolu_scripted_conn_slack')),
@@ -556,7 +557,7 @@ export const SCENARIOS: Record<string, Scenario> = {
   /** The supplier-delay question: a Slack search, then the orders. The answer names both sources. */
   'connectors-supplier': toolsThenAnswer(
     [
-      { id: 'toolu_scripted_sup_slack', name: `${APPS}slack_search_public`, input: { keywords: ['supplier'] } },
+      { id: 'toolu_scripted_sup_slack', name: `${APPS}teamslack_slack_search_public`, input: { keywords: ['supplier'] } },
       { id: 'toolu_scripted_sup_orders', name: `${APPS}orders_search`, input: { first: 5 } },
     ],
     'Kestrel Mills says the November restock of the Fern mug ships 2 weeks late. Sources: Slack #suppliers, Shopify orders.',

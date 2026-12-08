@@ -63,7 +63,7 @@ import { getClientId } from './api/tool-connections/client-id.ts'
 import type { PublicContext } from './api/tool-connections/client-id.ts'
 import { confirmConnectionTools, listConnectionTools } from './api/tool-connections/tools.ts'
 // P5 (p5-w1 section 9): an Admin connects an OAuth tool through the hub's ConnectGateway.
-import { connectCallback, startConnect } from './api/connect.ts'
+import { connectCallback } from './api/connect.ts'
 import { toolsConnectionsOf, toolsDepsOf, toolsHandlers } from './api/tools.ts'
 import { toolsAccounts } from './api/tools-accounts.ts'
 import { storesOf } from './db/handler-kit.ts'
@@ -227,8 +227,8 @@ export const routes: readonly Route[] = [
   /* 54 */ { method: 'POST', pattern: '/api/routines/:id/run', handler: runRoutineNow, changes: ['routines'] },
   /* 55 */ { method: 'POST', pattern: '/api/routines/:id/delete', handler: deleteRoutine, changes: ['routines'] },
   /* 56 */ { method: 'POST', pattern: '/api/routines/:id/restore', handler: restoreRoutine, changes: ['routines'] },
-  // P5 W1 (p5-w1.md section 9): connect start and the OAuth callback. P5's rows start at 68.
-  /* 68 */ { method: 'POST', pattern: '/api/connect/:accountId/start', handler: startConnect, changes: [] },
+  // P5 W1 (p5-w1.md section 9): the sign-in's return. P5's rows start at 68; 68, the static Slack account's connect start,
+  // is gone since open-tools T3b (a connection's sign-in starts at 165).
   /* 69 */ { method: 'GET', pattern: '/api/connect/callback', handler: connectCallback },
   // P5 W3: the Tools page (route C reads, D pauses or resumes, E disconnects), over W1's ConnectGateway and connector store.
   /* 70 */ { method: 'GET', pattern: '/api/tools', handler: tools.listTools },

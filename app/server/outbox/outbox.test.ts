@@ -383,7 +383,7 @@ describe('the result (failure 5)', () => {
 
   it('a Slack post names the listed channel by its id', async () => {
     await runBatch(db, [setCeilingStmt({ operation: 'slack.channel.post', enabled: true, perDayMax: 50, actorId: 'm_system', nowMs: now })])
-    await db.prepare("INSERT INTO connector_accounts (account_id, connector, last_state, last_state_at_ms, connected_at_ms) VALUES ('slack:workspace', 'slack', 'connected', 1, 2000)").run()
+    await db.prepare("INSERT INTO connector_accounts (account_id, connector, last_state, last_state_at_ms, connected_at_ms) VALUES ('mcp:teamslack', 'slack', 'connected', 1, 2000)").run()
     await channel(db, 'C0OUTBOX01', 'ops', ADMIN)
     const r = await outbox(db, clock).request(requestCtx({ nowMs: now }), { operation: 'slack.channel.post', args: { channel: '#ops', text: 'Restock is in' } }, { mode: 'tool' })
     if (r.outcome !== 'waiting') throw new Error(`expected a card, got ${r.outcome}`)
@@ -391,7 +391,7 @@ describe('the result (failure 5)', () => {
     now += 10_000
     const d = dispatch(r.action.id)
     await d.run
-    expect(d.hub.calls[0].req).toMatchObject({ operation: 'slack.channel.post', accountId: 'slack:workspace', args: { channelId: 'C0OUTBOX01', text: 'Restock is in' } })
+    expect(d.hub.calls[0].req).toMatchObject({ operation: 'slack.channel.post', accountId: 'mcp:teamslack', args: { channelId: 'C0OUTBOX01', text: 'Restock is in' } })
     expect(d.hub.calls[0].req.expect).not.toHaveProperty('shop')
     expect(d.hub.calls[0].req.args).toEqual({ channelId: 'C0OUTBOX01', text: 'Restock is in' })
   })

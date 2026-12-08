@@ -83,8 +83,7 @@ function world(up: Upstreams) {
     isConfigured: () => true,
     shopifyFor: () => shopify,
     nowMs: () => 0,
-    isReady: async () => ({ ready: true, policies: [] }),
-    mcpFor: () => ({ call: async () => ok({ content: [] }) }),
+    isReady: async () => ({ ready: true }),
     connections,
   }
   return new ScriptApi(shopify, '2026-10', {}, scriptTools(deps, run))

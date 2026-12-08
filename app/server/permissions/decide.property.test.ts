@@ -73,7 +73,7 @@ const effectsArb = fc.oneof(
 /** Made-up resolved entries: every flag drawn, not only the two real operations' values. */
 const resolvedArb: fc.Arbitrary<Resolved> = fc.record({
   operation: fc.constantFrom(...OPS),
-  accountId: fc.constantFrom('shopify:store', 'slack:workspace'),
+  accountId: fc.constantFrom('shopify:store', 'mcp:teamslack'),
   accountGen: fc.constantFrom(1_000, 2_000),
   // A tag call's key names its exact tag set (`tags=` digest).
   scopeKey: fc.constantFrom('shop=store-a', `shop=store-a&tags=${VIP_TAGS}`, `shop=store-a&tags=${RUSH_TAGS}`, 'channelId=C0123ABCD'),
@@ -143,7 +143,7 @@ const withinCeiling = (f: DecideFacts, r: Resolved) => { const c = ceilingOf(f, 
 const admitting = (f: DecideFacts, asker: Asker, r: Resolved, ctx: Pick<DecideCtx, 'origin' | 'routine'>) => covering(f, asker, r, ctx).filter(g => r.units <= g.unitsMax)
 
 /** Made-up entries on a connected tool's account, or a built-in one, with a mark (a set of connections) drawn as the server reads it. */
-const markCaseArb = fc.tuple(caseArb, fc.boolean(), fc.boolean(), fc.constantFrom<readonly string[] | null | undefined>(undefined, null, [], ['mcp:notes'], ['mcp:other'], ['shopify:store'], ['slack:workspace'], ['mcp:other', 'mcp:notes'], ['mcp:other', 'slack:workspace']))
+const markCaseArb = fc.tuple(caseArb, fc.boolean(), fc.boolean(), fc.constantFrom<readonly string[] | null | undefined>(undefined, null, [], ['mcp:notes'], ['mcp:other'], ['shopify:store'], ['mcp:teamslack'], ['mcp:other', 'mcp:notes'], ['mcp:other', 'mcp:teamslack']))
   .map(([c, onConnection, asMcp, mark]) => {
     const r: Resolved = onConnection ? { ...c.r, accountId: 'mcp:notes', ...(asMcp ? { operation: 'mcp.tool.call' as const } : {}) } : c.r
     return { ...c, r, f: { ...c.f, grants: c.f.grants.map(g => (onConnection ? { ...g, accountId: g.accountId === c.r.accountId ? 'mcp:notes' : g.accountId } : g)) }, mark }
@@ -154,7 +154,7 @@ describe('decideCore and the mark "members can approve" (Stage 2 S-40)', () => {
     fc.pre(!(mark ?? []).includes(r.accountId) || r.operation !== 'mcp.tool.call' || ctx.asker === null || ctx.asker.role === 'admin')
     expect(decideCore({ ...f, membersApprove: mark }, ctx, r)).toEqual(decideCore(f, ctx, r))
   })
-  test.prop([markCaseArb, fc.constantFrom(['mcp:notes'], ['mcp:other', 'mcp:notes'], ['mcp:notes', 'slack:workspace'])])('I17: a mark naming the account, alone or among others, gives a member the verdict of a role that may approve it', ({ r, ctx, f }, mark) => {
+  test.prop([markCaseArb, fc.constantFrom(['mcp:notes'], ['mcp:other', 'mcp:notes'], ['mcp:notes', 'mcp:teamslack'])])('I17: a mark naming the account, alone or among others, gives a member the verdict of a role that may approve it', ({ r, ctx, f }, mark) => {
     fc.pre(r.accountId === 'mcp:notes' && r.operation === 'mcp.tool.call' && ctx.asker !== null && ctx.asker.role === 'member')
     const v = decideCore({ ...f, membersApprove: mark }, ctx, r)
     expect(v).toEqual(decideCore(f, ctx, { ...r, memberMay: true }))
@@ -390,7 +390,7 @@ const facts = (over: Partial<ResolveFacts> = {}): ResolveFacts => ({
   accounts: {
     // The shop's currency, so a refund in it resolves.
     shopify: { accountId: 'shopify:store', connectedAtMs: 1_000, connected: true, paused: false, label: 'Shopify (Store A)', shop: 'store-a', currency: 'USD' },
-    slack: { accountId: 'slack:workspace', connectedAtMs: 2_000, connected: true, paused: false, label: 'Slack', shop: null, currency: null },
+    slack: { accountId: 'mcp:teamslack', connectedAtMs: 2_000, connected: true, paused: false, label: 'Slack', shop: null, currency: null },
   },
   listedChannels: [{ id: 'C0123ABCD', name: 'ops' }],
   // One live connection with one confirmed write tool, as the hub's `listWriteTools` answers it.

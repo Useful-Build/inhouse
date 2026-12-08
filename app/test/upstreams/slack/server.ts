@@ -67,7 +67,18 @@ export class FakeSlackWeb {
   pageSize = 200
   /** Pads each channel object in a list or info answer with a `purpose` this long (real objects are about 1 KB). */
   padBytes = 0
+  /**
+   * The workspace served in place of `channels`: null serves them. The eval hub sets it from its D1 before each request
+   * (hub/testing/index.ts testUpstreamFetch), so `conversations.info` knows the channels the eval door seeded.
+   */
+  workspace: { id: string; name: string; private: boolean }[] | null = null
   #ts = 0
+
+  /** The channels served now: the eval workspace's, as plain public or private member channels, or `channels`. */
+  #channels(): Map<string, FakeChannel> {
+    if (this.workspace === null) return this.channels
+    return new Map(this.workspace.map(c => [c.id, { ...base, id: c.id, name: c.name, is_private: c.private }]))
+  }
 
   get hosts(): string[] {
     return ['slack.com']
@@ -92,7 +103,7 @@ export class FakeSlackWeb {
       case '/api/auth.test':
         return json({ ok: true, team_id: 'T0TEST0001', user_id: 'U0TEST0001' })
       case '/api/conversations.info': {
-        const c = this.channels.get(params.channel ?? '')
+        const c = this.#channels().get(params.channel ?? '')
         return c ? json({ ok: true, channel: this.#padded(c) }) : json({ ok: false, error: 'channel_not_found' })
       }
       case '/api/conversations.list':
@@ -104,7 +115,7 @@ export class FakeSlackWeb {
 
   #list(params: Record<string, string>): Response {
     const types = (params.types ?? 'public_channel').split(',')
-    const all = [...this.channels.values()].filter(
+    const all = [...this.#channels().values()].filter(
       c => (types.includes('public_channel') && !c.is_private) || (types.includes('private_channel') && c.is_private),
     ).filter(c => !(params.exclude_archived === 'true' && c.is_archived))
     const start = params.cursor ? Number(params.cursor.replace(/^page_/, '')) : 0
@@ -139,7 +150,7 @@ export class FakeSlackWeb {
       this.failNextPost = null
       return json({ ok: false, error })
     }
-    const c = this.channels.get(params.channel!)
+    const c = this.#channels().get(params.channel!)
     if (!c) return json({ ok: false, error: 'channel_not_found' })
     if (c.is_archived) return json({ ok: false, error: 'is_archived' })
     if (!c.is_member) return json({ ok: false, error: 'not_in_channel' })

@@ -23,9 +23,10 @@ const golden = (name: string): string => {
 function account(accountId: string, o: Partial<AccountStatus> & { configured?: boolean } = {}): AccountSummary {
   const { configured = true, ...status } = o
   return {
-    accountId, connector: accountId.split(':')[0]!, configured,
+    // The brand's Slack is a connection (`mcp:<slug>`) the hub names `slack`.
+    accountId, connector: accountId.startsWith('mcp:') ? 'slack' : accountId.split(':')[0]!, configured,
     status: {
-      accountId, state: 'active', kid: 'k1', expiresAt: null, scopes: [], lastError: null, paused: false, kind: 'oauth_mcp',
+      accountId, state: 'active', kid: 'k1', expiresAt: null, scopes: [], lastError: null, paused: false, kind: 'mcp_runtime',
       connectedBy: null, connectedAt: null, revokeFailedAt: null, needsReconnect: false, ...status,
     },
   }
@@ -38,8 +39,8 @@ const ACCOUNTS: Readonly<Record<string, HubResult<AccountSummary[]>>> = {
   shopify: { ok: true, value: [account('shopify:store')] },
   'shopify-disconnected': { ok: true, value: [account('shopify:store', { state: 'disconnected' })] },
   'shopify-paused': { ok: true, value: [account('shopify:store', { paused: true })] },
-  slack: { ok: true, value: [account('slack:workspace')] },
-  both: { ok: true, value: [account('shopify:store'), account('slack:workspace')] },
+  slack: { ok: true, value: [account('mcp:teamslack')] },
+  both: { ok: true, value: [account('shopify:store'), account('mcp:teamslack')] },
 }
 
 /** The operations enabled for the brand, written out: every compiled one (never `mcp.tool.call`: enabledOperations). */

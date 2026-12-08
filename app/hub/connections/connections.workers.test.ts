@@ -6,10 +6,10 @@
 // sign-in and Slack's connect coming back to the brand's host.
 import { env, exports } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import type { CallerScope, ConnectionView, HubResult } from '../index/contract'
+import type { CallerScope, ConnectGateway, ConnectionView, HubResult } from '../index/contract'
 import { endpointBaseOf, issuerOf } from '../../test/upstreams/mcp/as'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
-import { mintTestCode } from '../../test/upstreams/mcp/server'
+import { connectSlackByAddress } from '../testing/slack-connection'
 import { authorizeAt } from '../testing/fakes'
 
 const server: CallerScope = { kind: 'server', job: 'test', requestId: 'req-r1' }
@@ -174,15 +174,13 @@ describe('an Admin runs every step, the product bypassed (who may call is the pr
     await connect.removeConnection!(server, { actor: admin, accountId: id })
   })
 
-  it('Slack: an Admin\'s start comes back to the brand\'s host, and the Admin\'s return finishes it', async () => {
-    const started = must<{ authorizeUrl: string }>(await connect.startConnect!(server, { accountId: 'slack:workspace', memberId: admin.memberId }))
-    expect(new URL(started.authorizeUrl).searchParams.get('redirect_uri')).toBe(BRAND_RETURN)
-    const { code, state } = await mintTestCode(started.authorizeUrl)
-    expect(await connect.completeConnect!(server, { state, code, memberId: admin.memberId, iss: null })).toEqual({ ok: true, value: { accountId: 'slack:workspace' } })
-    expect(await connect.disconnect!(server, 'slack:workspace')).toMatchObject({ ok: true })
-    // Another Admin's start comes back to the same one address.
-    const other = must<{ authorizeUrl: string }>(await connect.startConnect!(server, { accountId: 'slack:workspace', memberId: actor.memberId }))
+  it('Slack: an Admin\'s sign-in comes back to the brand\'s host, and the Admin\'s return finishes it', async () => {
+    const id = await connectSlackByAddress(connect as unknown as Required<ConnectGateway>, server, { memberId: admin.memberId })
+    expect(await connect.getConnection!(server, { actor: admin, accountId: id })).toMatchObject({ ok: true, value: { state: 'live' } })
+    // Another Admin's sign-in comes back to the same one address.
+    const other = must<{ authorizeUrl: string }>(await connect.startConnectionSignIn!(server, { actor, accountId: id }))
     expect(new URL(other.authorizeUrl).searchParams.get('redirect_uri')).toBe(BRAND_RETURN)
+    await connect.disconnect!(server, id)
   })
 })
 

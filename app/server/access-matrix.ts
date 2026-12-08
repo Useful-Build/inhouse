@@ -86,7 +86,6 @@ export const accessMatrix: readonly AccessRow[] = [
   // P5 W1 (p5-w1.md section 9): Admins only. Route B is a GET the AS redirects the browser to, on the app's host (the
   // hub's one return address): it needs the Access session like any route (401 before routing without one; a top-level
   // redirect carries it), so no open row. Its CSRF guard is the state's member binding at the hub.
-  /* 68 */ { method: 'POST', pattern: '/api/connect/:accountId/start', class: 'baseline', allow: ['admin'] },
   /* 69 */ { method: 'GET', pattern: '/api/connect/callback', class: 'baseline', allow: ['admin'] },
   // P5 W3 (p5-w3.md): the Tools page. Everyone reads; an Admin pauses, resumes and disconnects.
   /* 70 */ { method: 'GET', pattern: '/api/tools', class: 'baseline', allow: ['member', 'admin'] },

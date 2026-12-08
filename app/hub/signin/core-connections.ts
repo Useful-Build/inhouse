@@ -1,4 +1,4 @@
-// SignInCore, part 2 of 4: a connection's sign-in return leg, its record (v3) and connectionCall, and the `__connections__` index. core.ts is the entry.
+// SignInCore, part 2 of 3: a connection's sign-in return leg, its record (v3) and connectionCall, and the `__connections__` index. core.ts is the entry.
 import type { AccountStatus, HubResult, SignInState } from '../index/contract'
 import { stateAccount } from '../oauth/protocol'
 import { err, ok } from '../index/errors'
@@ -12,9 +12,10 @@ import { endpointWithSettings } from '../connections/settings'
 import { guardedSender } from '../connections/send'
 import { completeSignIn, failSignIn, signInItemOf } from '../oauth/flow'
 import { ConnectReturnSchema } from '../index/schemas'
-import { bindingOf, checkRecord, checkTransition, isStoredConnection, upgraded, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
+import { bindingOf, checkRecord, connectTimeOf, checkTransition, isStoredConnection, upgraded, preparedRecord, sameBinding, summaryOf, tombstoneOf, viewOf, withoutCredential, withPolicy, type ConnectionRecord, type ConnectionTombstone, type StoredConnection } from '../connections/record'
 import type { ConnectionBindingInput, ConnectionDestinations, ConnectionState, ConnectionSummary, ConnectionView } from '../index/contract'
 import { isConnectionAccount, RECORD, instant } from './core-shared'
+import { isSlackConnection } from '../connectors/slack/connection'
 import { SignInCoreRecord } from './core-record'
 
 export class SignInCoreConnections extends SignInCoreRecord {
@@ -323,9 +324,44 @@ export class SignInCoreConnections extends SignInCoreRecord {
       lastError: s.lastError ? { code: s.lastError.code, at: instant(s.lastError.atMs) } : null,
       paused: s.paused,
       connectedBy: s.preparedBy,
-      connectedAt: instant(s.preparedAtMs),
+      // The current login's start (record.ts `signedInAtMs`): a disconnect then a sign-in moves it; before any, the prepare.
+      connectedAt: instant(connectTimeOf(s)),
       needsReconnect: s.state === 'sign_in_again' || s.state === 'needs_key',
     })
+  }
+
+  // ---------- open-tools T3b: the brand's Slack connection (connectors/slack/connection.ts) ----------
+
+  /** The live record when this connection is bound to Slack's endpoint, else null (none, a tombstone, another server). */
+  protected slackRecord(accountId: string): ConnectionRecord | null {
+    if (!isConnectionAccount(accountId) || this.#holdsOtherRecord()) return null
+    const r = this.#connection(accountId)
+    return r !== null && isSlackConnection(r) ? r : null
+  }
+
+  /**
+   * The Slack connection's `Authorization` value for Slack's Web API (connectors/slack/web.ts), through the same
+   * `credentialFor` a call uses (renewed first when due). Lives in locals only: never logged, stored or answered.
+   */
+  protected async slackAuthorization(r: ConnectionRecord): Promise<HubResult<string>> {
+    const host = this.#callHost(r.accountId)
+    const c = await host.hooks.credentialFor({
+      record: r,
+      request: { kind: 'list' },
+      keyring: host.keyring,
+      nowMs: host.now(),
+      read: host.read,
+      send: guardedSender({ destinations: () => host.read()?.binding.destinations ?? null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: true }),
+      update: change => this.#update(r.accountId, change),
+      renewal: host.renewal,
+    })
+    return c.ok ? ok(c.value.credential.value) : c
+  }
+
+  /** The status of a connection bound to Slack's endpoint (ConnectGateway.listAccounts); null for any other connection. */
+  async slackStatus(accountId: string): Promise<HubResult<AccountStatus | null>> {
+    if (!isConnectionAccount(accountId)) return err('invalid_args', 'accountId')
+    return this.slackRecord(accountId) === null ? ok(null) : this.connectionStatus(accountId)
   }
 
   /** What connectionCall gets from this object (connections/call.ts). */

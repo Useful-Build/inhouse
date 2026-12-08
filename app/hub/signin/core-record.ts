@@ -1,22 +1,19 @@
-// SignInCore, part 1 of 4: its fields, the v1 and v2 record, grants, token access, the pending items, the alarm helpers and refresh. core.ts is the entry: the class is split in layers, each extending the one before.
+// SignInCore, part 1 of 3: its fields, the v1 and v2 record, grants, token access, the pending items, the alarm helpers and refresh. core.ts is the entry: the class is split in layers, each extending the one before.
 import type { HubErrorCode, HubResult } from '../index/contract'
-import { EraCache, type LegacySession } from '../connectors/mcp/sdk'
-import { constantTimeEqual } from '../oauth/http'
-import { defaultRandom, pinnedEndpoints, refreshTokens, revokeToken, type ClientCreds, type Endpoints, type Random, type TokenFail } from '../oauth/protocol'
+import { EraCache } from '../connectors/mcp/sdk'
+import { defaultRandom, type Random } from '../oauth/protocol'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
-import { open, sameEnvelope, seal, type Envelope, type EnvelopeField } from '../crypto/envelope'
+import { open, sameEnvelope, seal } from '../crypto/envelope'
 import type { KeyRing } from '../crypto/keyring'
 import { checkGrantedScopes, describeScopeMismatch } from '../scope/scopes'
 import { createRenewalTracker } from '../oauth/flow'
 import { isStoredConnection, type StoredConnection } from '../connections/record'
-import { normalize, isConnectionAccount, RECORD, PENDING, COUNTER, EXPIRY_MARGIN_MS, MAX_PENDING_TTL_MS, MAX_COUNTER_TTL_MS, REJECTED_COOLDOWN_MS, usable, refreshDueAt, backoffFor, sha256Hex, type SignInRecord, type McpProvider, type SignInDeps, type GrantOutcome, type Acquired } from './core-shared'
+import { isConnectionAccount, RECORD, PENDING, COUNTER, EXPIRY_MARGIN_MS, MAX_PENDING_TTL_MS, MAX_COUNTER_TTL_MS, REJECTED_COOLDOWN_MS, usable, refreshDueAt, backoffFor, sha256Hex, type SignInRecord, type SignInDeps, type GrantOutcome, type Acquired } from './core-shared'
 
 export class SignInCoreRecord {
   protected readonly d: SignInDeps
   #inflight: Promise<GrantOutcome> | null = null
-  /** The MCP session, in object memory only, keyed by the generation it started under. */
-  protected session: LegacySession | null = null
   /** Each endpoint's MCP era, in object memory only, by credential generation. */
   protected readonly eras = new EraCache()
   /** Per-object OAuth renewal single-flight and backoff state. */
@@ -68,40 +65,6 @@ export class SignInCoreRecord {
     return r
   }
 
-  /** A fresh OAuth record: v2, every field written. */
-  #freshMcp(accountId: string): SignInRecord {
-    return { ...normalize(this.fresh(accountId)), v: 2, kind: 'oauth_mcp' }
-  }
-
-  /** The OAuth record for this account, or a fresh one. Null on another account or a client-credentials record. */
-  protected mcpRecord(accountId: string): SignInRecord | null {
-    const r = this.read()
-    if (!r) return this.#freshMcp(accountId)
-    if (r.accountId !== accountId || r.kind !== 'oauth_mcp') {
-      log('hub_internal', { accountId, code: 'account_mismatch' })
-      return null
-    }
-    return r
-  }
-
-  /** The connector kind behind the account: the stored record's, else the registry's. Never the provider's presence. */
-  protected async kind(accountId: string): Promise<'client_credentials' | 'oauth_mcp'> {
-    const stored = this.read()?.kind
-    if (stored) return stored
-    if (!this.d.kindFor) return 'client_credentials'
-    return (await this.d.kindFor(accountId)) ?? 'client_credentials'
-  }
-
-  /**
-   * The connect callback's check (OC-W1-5): the record (or a fresh one) names this account and `connectEpoch` is the
-   * one the connect started under. Any state allowed. A disconnect between start and callback bumps the epoch and wins.
-   */
-  protected connectCurrent(accountId: string, epochAtStart: number): SignInRecord | null {
-    const r = this.read() ?? this.#freshMcp(accountId)
-    if (r.accountId !== accountId || r.kind !== 'oauth_mcp' || (r.connectEpoch ?? 0) !== epochAtStart) return null
-    return r
-  }
-
   /** A post-await write is allowed only if nothing moved the record underneath. */
   protected stillCurrent(accountId: string, generation: number): SignInRecord | null {
     const r = this.read() ?? this.fresh(accountId)
@@ -124,9 +87,6 @@ export class SignInCoreRecord {
   async #doGrant(accountId: string): Promise<GrantOutcome> {
     const r0 = this.recordFor(accountId)
     if (!r0) return { ok: false, code: 'internal' }
-    // An OAuth account refreshes; it can never reach the client-credentials grant.
-    if (r0.kind === 'oauth_mcp') return this.#doRefresh(accountId)
-    if (this.d.kindFor && (await this.d.kindFor(accountId)) === 'oauth_mcp') return { ok: false, code: 'not_configured' }
     if (r0.state === 'disconnected') return { ok: false, code: 'not_configured', detail: 'disconnected' }
     const g0 = r0.generation
     // A misconfiguration is a failed grant like any other: `failures` grows (so the alarm backs off) and status names it.
@@ -232,7 +192,7 @@ export class SignInCoreRecord {
     return { ok: false, code: 'upstream_unavailable' }
   }
 
-  protected async lazyReseal(accountId: string, ring: KeyRing, r: SignInRecord, field: Exclude<EnvelopeField, 'pkce' | 'key'>, plaintext: string) {
+  protected async lazyReseal(accountId: string, ring: KeyRing, r: SignInRecord, field: 'token' | 'refresh', plaintext: string) {
     const before = r[field] ?? null
     const resealed = await seal(ring, accountId, field, plaintext)
     const now = this.stillCurrent(accountId, r.generation)
@@ -241,19 +201,6 @@ export class SignInCoreRecord {
       return false
     }
     this.write({ ...now, [field]: resealed })
-    log('signin_reencrypt', { accountId, kid: resealed.kid, generation: now.generation })
-    return true
-  }
-
-  /** Re-seals a client registration if the stored envelope is still the one opened. No state or generation rule. */
-  protected async resealClient(accountId: string, ring: KeyRing, before: Envelope, plaintext: string): Promise<boolean> {
-    const resealed = await seal(ring, accountId, 'client', plaintext)
-    const now = this.read()
-    if (!now || now.accountId !== accountId || !sameEnvelope(now.client ?? null, before)) {
-      log('signin_grant_discarded', { accountId, kid: resealed.kid })
-      return false
-    }
-    this.write({ ...now, client: resealed })
     log('signin_reencrypt', { accountId, kid: resealed.kid, generation: now.generation })
     return true
   }
@@ -338,16 +285,9 @@ export class SignInCoreRecord {
     await this.d.alarm.set(this.d.now() + backoffFor(r.failures))
   }
 
-  // ======================================================================================================
-  // P5 (p5-w1): OAuth for connectors with an official MCP server. Brief sections 4 to 6.
-  // ======================================================================================================
-
+  /** The randomness a connection's sign-in start draws its state and verifier from. */
   protected random(): Random {
     return this.d.random ?? defaultRandom
-  }
-
-  protected async provider(accountId: string): Promise<McpProvider | null> {
-    return this.d.provider ? this.d.provider(accountId) : null
   }
 
   /** Sets the alarm to `ms` unless one is already set earlier (setAlarm overrides, so read it first). */
@@ -365,159 +305,5 @@ export class SignInCoreRecord {
     } catch {
       log('hub_internal', { accountId, code: 'alarm_op' })
     }
-  }
-
-  /** The client the hub authenticates as: the deployment's pre-registered one, or the sealed dynamic registration. */
-  protected async clientCreds(accountId: string, ring: KeyRing, p: McpProvider, r: SignInRecord): Promise<ClientCreds | null> {
-    if (p.connector.client === 'preregistered') {
-      if (!p.clientConfig.clientId) return null
-      return { clientId: p.clientConfig.clientId, clientSecret: p.clientConfig.clientSecret, authMethod: 'client_secret_post', expiresAtMs: null }
-    }
-    if (!r.client) return null
-    const opened = await open(ring, accountId, 'client', r.client)
-    if (!opened.ok) return null
-    try {
-      return JSON.parse(opened.plaintext) as ClientCreds
-    } catch {
-      return null
-    }
-  }
-
-  protected endpoints(p: McpProvider, r: SignInRecord): Endpoints | null {
-    return p.connector.client === 'preregistered' ? pinnedEndpoints(p.connector) : (r.endpoints ?? null)
-  }
-
-  /** Whether `token` equals the token stored for the account now (the live-token rule). Both stay in locals. */
-  protected async isLive(accountId: string, ring: KeyRing, token: string): Promise<boolean> {
-    const r = this.read()
-    if (!r || r.accountId !== accountId || !r.token) return false
-    const opened = await open(ring, accountId, 'token', r.token)
-    return opened.ok && constantTimeEqual(opened.plaintext, token)
-  }
-
-  /** Best effort, and never a value equal to the live stored token (OC-W1-15). */
-  protected async revokeUnlessLive(accountId: string, ring: KeyRing, p: McpProvider, r: SignInRecord, client: ClientCreds | null, token: string): Promise<void> {
-    if (await this.isLive(accountId, ring, token)) return
-    const endpoints = this.endpoints(p, r)
-    if (!endpoints) return
-    const ok = await revokeToken(await this.d.upstream(), p.connector, endpoints, client, token)
-    if (!ok) log('revoke_failed', { accountId })
-  }
-
-  // ---------- refresh ----------
-
-  /** Inside H0's single flight (`#grant`): one refresh at a time per account. */
-  async #doRefresh(accountId: string): Promise<GrantOutcome> {
-    const r0 = this.read()
-    if (!r0 || r0.accountId !== accountId) return { ok: false, code: 'internal' }
-    if (r0.state !== 'active' || !r0.refresh) return { ok: false, code: r0.state === 'disconnected' ? 'not_configured' : 'credentials_rejected' }
-    const g0 = r0.generation
-    const p = await this.provider(accountId)
-    if (!p) return { ok: false, code: 'not_configured' }
-    const ring = await this.d.keyring()
-    if (!ring.ok) return this.#refreshFailed(accountId, g0, { ok: false, code: 'key_unavailable', cls: 'not_consumed' })
-    const opened = await open(ring.ring, accountId, 'refresh', r0.refresh)
-    const client = await this.clientCreds(accountId, ring.ring, p, r0)
-    const endpoints = this.endpoints(p, r0)
-    if (!opened.ok || !client || !endpoints) return this.#refreshFailed(accountId, g0, { ok: false, code: opened.ok ? 'not_configured' : 'key_unavailable', cls: 'not_consumed' })
-
-    const upstream = await this.d.upstream()
-    const startMs = this.d.now()
-    const res = await refreshTokens(upstream, p.connector, endpoints, client, opened.plaintext)
-    if (!res.ok) return this.#refreshFailed(accountId, g0, res)
-    const t = res.tokens
-    const token = await seal(ring.ring, accountId, 'token', t.accessToken)
-    const refresh = t.refreshToken ? await seal(ring.ring, accountId, 'refresh', t.refreshToken) : r0.refresh
-    const r1 = this.stillCurrent(accountId, g0)
-    if (!r1) {
-      log('signin_grant_discarded', { accountId, generation: g0 })
-      await this.revokeUnlessLive(accountId, ring.ring, p, r0, client, t.accessToken)
-      return { ok: false, code: 'not_configured', detail: 'disconnected' }
-    }
-    // The pair in one put: never half saved.
-    const next: SignInRecord = {
-      ...r1,
-      generation: g0 + 1,
-      token,
-      refresh,
-      obtainedAtMs: startMs,
-      expiresAtMs: t.expiresInS !== null ? startMs + t.expiresInS * 1000 : null,
-      scopes: t.scopes ?? r1.scopes,
-      failures: 0,
-      lastError: null,
-      refreshUnclear: false,
-      retryAtMs: null,
-    }
-    this.write(next)
-    log('signin_grant', { accountId, code: 'ok', generation: next.generation, kid: token.kid, state: 'active' })
-    const due = refreshDueAt(next)
-    if (due !== null) {
-      try {
-        await this.d.alarm.set(due)
-      } catch {
-        log('hub_internal', { accountId, code: 'alarm_op', generation: next.generation })
-      }
-    }
-    return { ok: true, generation: next.generation }
-  }
-
-  /** The earliest time the next refresh may go out: H0's backoff after the last failure, and any Retry-After. */
-  protected refreshNotBefore(r: SignInRecord): number | null {
-    if (r.failures === 0 && !r.refreshUnclear) return null
-    const backoff = r.lastError ? r.lastError.atMs + backoffFor(r.failures) : 0
-    return Math.max(backoff, r.retryAtMs ?? 0)
-  }
-
-  /** The three refresh classes (section 4): not consumed keeps the record; unclear allows one more send; spent fails. */
-  #refreshFailed(accountId: string, g0: number, res: TokenFail): GrantOutcome {
-    const r = this.stillCurrent(accountId, g0)
-    if (!r) {
-      log('signin_grant_discarded', { accountId, generation: g0, code: res.code })
-      return { ok: false, code: res.code }
-    }
-    const nowMs = this.d.now()
-    const spent = res.cls === 'spent' || (res.cls === 'unclear' && r.refreshUnclear === true)
-    const next: SignInRecord = spent
-      ? {
-          ...r,
-          state: 'failed',
-          generation: r.generation + 1,
-          token: null,
-          refresh: null,
-          failures: r.failures + 1,
-          lastError: { code: 'credentials_rejected', atMs: nowMs },
-          refreshUnclear: false,
-        }
-      : {
-          ...r,
-          failures: r.failures + 1,
-          lastError: { code: res.code, atMs: nowMs },
-          refreshUnclear: res.cls === 'unclear' ? true : r.refreshUnclear === true,
-          retryAtMs: res.retryAfterMs !== undefined ? nowMs + res.retryAfterMs : null,
-        }
-    this.write(next)
-    log('signin_grant', { accountId, code: spent ? 'credentials_rejected' : res.code, generation: next.generation, state: next.state, failures: next.failures })
-    return spent ? { ok: false, code: 'credentials_rejected' } : { ok: false, code: res.code }
-  }
-
-  /** The alarm for an OAuth record: sweep (done), refresh a rotating token when due, else re-set at its due time. */
-  protected async mcpAlarm(r: SignInRecord): Promise<void> {
-    const accountId = r.accountId
-    const rotating = r.state === 'active' && r.refresh !== null && r.expiresAtMs !== null
-    if (rotating) {
-      const due = refreshDueAt(r)
-      const notBefore = this.refreshNotBefore(r)
-      if (notBefore !== null && this.d.now() < notBefore) {
-        // Backing off after a failed refresh (H0's schedule, or the upstream's Retry-After): wait until then.
-        await this.d.alarm.set(notBefore)
-      } else if (due !== null && this.d.now() < due && notBefore === null) {
-        // An early (sweep) alarm never costs the proactive refresh.
-        await this.d.alarm.set(due)
-      } else {
-        const outcome = await this.grant(accountId)
-        if (!outcome.ok) await this.scheduleBackoff()
-      }
-    }
-    await this.ensureSweepAlarm(accountId)
   }
 }

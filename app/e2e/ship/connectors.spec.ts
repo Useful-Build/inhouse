@@ -16,20 +16,21 @@
 //
 // What the scripted model cannot prove, and who does. S5 and S6 say "the agent no longer uses it" and "asking again says it's not
 // connected": a scripted answer would only repeat our own text, so these tests prove the agent's side from what decides it, the
-// hub's tool list, the refusal of a call, and the system prompt's apps line (which the model reads); the model's own wording is
-// the orchestrator's real-model live check and the release smoke.
+// hub's tool list, the refusal of a call, and the system prompt's connections line (which the model reads); the model's own
+// wording is the orchestrator's real-model live check and the release smoke.
 //
-// Sign-in at Slack. The recording never drives a live third-party login: the browser's navigation to Slack's authorize address
-// is answered by the test (a redirect to the callback with a code minted for the pre-consented test user, `mintTestCode`).
+// Sign-in at Slack. The recording never drives a live third-party login. Since open-tools T3b Slack is a tool connected by its
+// address (the brand's Slack connection, `#/tools/mcp:teamslack`): S1 connects it through the product's routes with a code minted
+// for the pre-consented test user (`mintTestCode`), and the browser's walk through the connect ladder is e2e/real/connect-ui.spec.ts's.
 //
 // Run (the ship workflow or the sandbox recording, with the test issuer key it holds):
 //   E2E_TEST_BUILD_REMOTE=1 SHIP=1 BASE_URL=... TEST_ISSUER_PRIVATE_JWK_FILE=...
 //   PHONE=1 npx playwright test e2e/ship/connectors.spec.ts --project=ship-desktop --project=ship-phone
 import type { APIRequestContext, Page } from '@playwright/test'
-import { mintTestCode } from '../../test/upstreams/mcp/server.ts'
 import { needsContainer } from '../api/chat-kit.ts'
 import {
-  CHANNEL, connectSlack, ensureDisconnected, fakeReset, fakeState, hubCall, hubToolNames, readTools, setListedChannels, setStage, SLACK_ACCOUNT, turnPrompt,
+  CHANNEL, CONNECTED_LOCATION, connectSlack, ensureDisconnected, fakeReset, fakeState, hubCall, hubToolNames, readTools, setListedChannels, setStage, SLACK_ACCOUNT,
+  slackShown, slackTool, slackToolsIn, turnPrompt,
 } from '../api/fakes-kit.ts'
 import { actor, call, putSetting } from '../api/kit.ts'
 import { originFor, signInAs } from '../support/clients/real.js'
@@ -51,7 +52,9 @@ const BELL_ANSWER = 'I sent the stock alert to your bell: Slack posts are turned
 const UNLISTED_ANSWER = "I couldn't send that: #design isn't one of the channels your admin listed."
 const NOTIFY_TOOL = 'mcp__inhouse__notification_send'
 const NOTICE_TEXT = 'The Fern mug is almost out. Restock it this week.'
-const CONNECTED_TOAST = 'The tool is connected.'
+/** The brand's Slack connection's own page (open-tools T3b: Slack is a tool connected by its address). */
+const SLACK_PAGE = `#/tools/${SLACK_ACCOUNT}`
+const SEARCH_PUBLIC = slackTool('slack_search_public')
 
 /** Waits for menus and windows to finish their finite animations, then attaches a screenshot named by the item. */
 async function shot(page: Page, name: string) {
@@ -100,9 +103,9 @@ const toast = (page: Page, text: string) => page.locator('[data-toast-stack] [da
 
 /** Slack connected, by the routes a person's connect uses (no browser): a test that needs it starts here, and S1 starts from none. */
 async function ensureConnected(request: APIRequestContext) {
-  if ((await readTools(request)).connected.includes('slack')) return
+  if (slackShown(await readTools(request))) return
   const c = await connectSlack(request)
-  expect(c.location, 'Slack connected for the test').toBe('/tools/slack?connected=1')
+  expect(c.location, 'Slack connected for the test').toBe(CONNECTED_LOCATION)
 }
 
 /**
@@ -121,6 +124,8 @@ function namedApps(prompt: string): string[] {
   const m = /Connected apps: (.+?)\. Search for their tools/.exec(prompt)
   return m ? m[1]!.split(/, | and /) : []
 }
+/** Whether a prompt's connections line names the brand's Slack connection (its name and its tools' start). */
+const slackNamed = (prompt: string): boolean => /Tools connected by address: [^\n]*Slack \(tools named `teamslack_\*`/.test(prompt)
 
 /**
  * The brand's Default model must be Fast (Sonnet) before any run: the scripted model answers only claude-sonnet-5-5, and an Opus
@@ -207,31 +212,18 @@ const auditMark = async (request: APIRequestContext) => {
 test('S1: As an Admin, connect Slack with the pre-consented test user and Tools shows it connected', async ({ context, page, request }) => {
   test.setTimeout(180_000)
   await ensureDisconnected(request)
-  // The browser's trip to Slack's sign-in page is answered here: a redirect back with a code for the pre-consented test user.
-  await page.route(/^https:\/\/slack\.com\/oauth\//, async route => {
-    const minted = await mintTestCode(route.request().url())
-    const back = new URL(minted.callbackUrl)
-    await route.fulfill({ status: 302, headers: { Location: `${originFor('admin')}${back.pathname}${back.search}` } })
-  })
-  await openAs(context, page, 'admin', '#/tools')
-  // The Connect buttons are in the catalog's order (the server's list); Slack's is the one at its index.
-  const offered = (await readTools(request)).catalog.filter(c => c.accountId)
-  const at = offered.findIndex(c => c.k === 'slack')
-  expect(at, `Slack is in the catalog of tools to connect: ${JSON.stringify(offered)}`).toBeGreaterThanOrEqual(0)
-  const connects = main(page).getByRole('button', { name: 'Connect', exact: true })
-  await expect(connects, 'one Connect button per tool offered').toHaveCount(offered.length)
-  await shot(page, 'S1-slack-not-connected')
-  await connects.nth(at).click()
-  // Back from the sign-in: the tool's page, with the connected line (a same-key toast replaces itself, so "once" is tools-return.spec.ts's).
-  await expect(page).toHaveURL(/#\/tools\/slack$/, { timeout: 60_000 })
-  await expect(toast(page, CONNECTED_TOAST)).toHaveCount(1)
-  await expect(main(page)).toContainText('Slack')
+  // Slack is a tool connected by its address (open-tools T3b): the routes an Admin's connect uses, with the pre-consented
+  // test user's code (`mintTestCode`) standing in for Slack's sign-in page. The browser's own walk through the connect
+  // ladder is e2e/real/connect-ui.spec.ts's, for every tool connected by address.
+  const c = await connectSlack(request)
+  expect(c.location, 'the sign-in came back connected').toBe(CONNECTED_LOCATION)
+  await openAs(context, page, 'admin', SLACK_PAGE)
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Slack' })).toBeVisible()
   await expect(main(page).getByRole('button', { name: 'Pause access' })).toBeVisible()
   await shot(page, 'S1-slack-connected')
   await goTo(page, '#/tools')
-  await expect(main(page).getByRole('heading', { level: 2, name: /^Connected/ })).toBeVisible()
-  await expect(main(page).getByRole('button', { name: /^Slack Team conversations/ }), 'Slack is in the Connected list').toBeVisible()
-  expect((await readTools(request)).connected, 'the server lists Slack as connected').toContain('slack')
+  await expect(main(page)).toContainText('Slack')
+  expect(slackShown(await readTools(request)), 'the server lists Slack as a usable channel').toBe(true)
   await shot(page, 'S1-tools-list')
 })
 
@@ -243,7 +235,7 @@ test('S2: Ask about a supplier delay and the orders it holds up and the answer c
   await ensureConnected(request)
   await ensureShopifyConnected(request)
   await openAs(context, page, 'dana', '#/today')
-  await askAndRead(page, request, 'connectors-supplier', 'what is the supplier delay and which orders does it hold up?', SUPPLIER_ANSWER, 'S2', ['mcp__apps__slack_search_public', 'mcp__apps__orders_search'])
+  await askAndRead(page, request, 'connectors-supplier', 'what is the supplier delay and which orders does it hold up?', SUPPLIER_ANSWER, 'S2', [`mcp__apps__${SEARCH_PUBLIC}`, 'mcp__apps__orders_search'])
   await shot(page, 'S2-answer-with-both-sources')
   // The path, not only the text: the run's trace records the Slack search, then the store's orders (asserted by name in askAndRead).
   await expect(log(page).getByText('Sources: Slack #suppliers, Shopify orders.')).toBeVisible()
@@ -364,7 +356,7 @@ async function quietly(name: string, step: () => Promise<void>) {
 test('S5: Pause the tool and the agent no longer uses it, then unpause', async ({ context, page, request }) => {
   test.setTimeout(240_000)
   await ensureConnected(request)
-  await openAs(context, page, 'admin', '#/tools/slack')
+  await openAs(context, page, 'admin', SLACK_PAGE)
   try {
     await pauseAndResume(page, request)
   } finally {
@@ -377,23 +369,23 @@ test('S5: Pause the tool and the agent no longer uses it, then unpause', async (
 })
 
 async function pauseAndResume(page: Page, request: APIRequestContext) {
-  expect(await hubToolNames(request), 'Slack tools are listed while connected').toContain('slack_search_public')
-  expect(namedApps(await turnPrompt(request))).toContain('Slack')
+  expect(await hubToolNames(request), 'Slack tools are listed while connected').toContain(SEARCH_PUBLIC)
+  expect(slackNamed(await turnPrompt(request))).toBe(true)
   await main(page).getByRole('button', { name: 'Pause access' }).click()
   await expect(toast(page, 'Access paused. Your Inhouse agent has stopped reading Slack.')).toBeVisible()
   await expect(main(page).getByRole('button', { name: 'Resume access' })).toBeVisible()
   await expect(main(page)).toContainText('Access is paused. Resume it and you can ask about Slack again.')
   await shot(page, 'S5-paused')
   // What the agent sees: no Slack tool, a refused call, and a prompt that doesn't name Slack.
-  await expect.poll(async () => (await hubToolNames(request)).filter(n => n.startsWith('slack_')), { message: 'the hub lists no Slack tool while paused' }).toEqual([])
+  await expect.poll(async () => slackToolsIn(await hubToolNames(request)), { message: 'the hub lists no Slack tool while paused' }).toEqual([])
   // Not on the read list, so the runner's hub route refuses it before the hub.
-  expect(await hubCall(request, 'callTool', 'slack_search_public', { keywords: ['supplier'] })).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
-  expect(namedApps(await turnPrompt(request)), 'the prompt does not name a paused app').not.toContain('Slack')
+  expect(await hubCall(request, 'callTool', SEARCH_PUBLIC, { keywords: ['supplier'] })).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
+  expect(slackNamed(await turnPrompt(request)), 'the prompt does not name a paused connection').toBe(false)
   await main(page).getByRole('button', { name: 'Resume access' }).click()
   await expect(toast(page, 'Your Inhouse agent can read Slack again')).toBeVisible()
   await expect(main(page).getByRole('button', { name: 'Pause access' })).toBeVisible()
-  await expect.poll(async () => (await hubToolNames(request)).filter(n => n.startsWith('slack_')).length, { message: 'the Slack tools are back' }).toBeGreaterThan(0)
-  expect(namedApps(await turnPrompt(request))).toContain('Slack')
+  await expect.poll(async () => slackToolsIn(await hubToolNames(request)).length, { message: 'the Slack tools are back' }).toBeGreaterThan(0)
+  expect(slackNamed(await turnPrompt(request))).toBe(true)
   await shot(page, 'S5-resumed')
 }
 
@@ -402,7 +394,7 @@ test('S6: Disconnect the tool and the agent is told it is not connected and what
   await ensureConnected(request)
   // Shopify is made usable first, whatever ran before: the prompt must then still offer it.
   await ensureShopifyConnected(request)
-  await openAs(context, page, 'admin', '#/tools/slack')
+  await openAs(context, page, 'admin', SLACK_PAGE)
   try {
     await main(page).getByRole('button', { name: 'Disconnect' }).click()
     const confirm = page.locator('[role="dialog"], [role="alertdialog"]').filter({ hasText: 'Disconnect Slack?' })
@@ -410,14 +402,15 @@ test('S6: Disconnect the tool and the agent is told it is not connected and what
     await shot(page, 'S6-confirm')
     await confirm.getByRole('button', { name: 'Disconnect', exact: true }).click()
     await expect(toast(page, 'Slack is disconnected.')).toBeVisible()
-    await expect(main(page).getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
+    await expect(main(page).getByRole('button', { name: 'Pause access' })).toHaveCount(0)
     await shot(page, 'S6-disconnected')
     // What the agent sees: no Slack tool, a refused call, and a prompt that offers exactly what is connected.
-    await expect.poll(async () => (await hubToolNames(request)).filter(n => n.startsWith('slack_')), { message: 'the hub lists no Slack tool once disconnected' }).toEqual([])
+    await expect.poll(async () => slackToolsIn(await hubToolNames(request)), { message: 'the hub lists no Slack tool once disconnected' }).toEqual([])
     // Not on the read list, so the runner's hub route refuses it before the hub.
-    expect(await hubCall(request, 'callTool', 'slack_search_public', { keywords: ['supplier'] })).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
-    const still = namedApps(await turnPrompt(request))
-    expect(still, 'a disconnected app is not named').not.toContain('Slack')
+    expect(await hubCall(request, 'callTool', SEARCH_PUBLIC, { keywords: ['supplier'] })).toMatchObject({ ok: false, error: { code: 'not_listed' }, refusedBy: 'egress' })
+    const prompt = await turnPrompt(request)
+    const still = namedApps(prompt)
+    expect(slackNamed(prompt), 'a disconnected connection is not named').toBe(false)
     expect(still, 'the prompt still offers what is connected').toContain('Shopify')
     const tools = await readTools(request)
     await attachJson('S6-prompt-and-tools', { apps: still, connected: tools.connected })
@@ -437,11 +430,10 @@ test('S7: As an Admin the Tools page has the Slack controls', async ({ context, 
   test.setTimeout(180_000)
   await ensureConnected(request)
   await openAs(context, page, 'admin', '#/tools')
-  await expect(main(page).getByRole('heading', { level: 2, name: /^Connected/ })).toBeVisible()
-  await expect(main(page).getByRole('button', { name: /^Slack Team conversations/ })).toBeVisible()
-  await shot(page, 'S7-admin-tools-list')
-  await goTo(page, '#/tools/slack')
   await expect(main(page)).toContainText('Slack')
+  await shot(page, 'S7-admin-tools-list')
+  await goTo(page, SLACK_PAGE)
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Slack' })).toBeVisible()
   for (const name of ['Pause access', 'Disconnect']) {
     await expect(main(page).getByRole('button', { name, exact: true }), `"${name}" for an Admin`).toBeVisible()
   }
@@ -456,6 +448,6 @@ test('S7: As an Admin the Tools page has the Slack controls', async ({ context, 
     expect(resumed.status).toBe(200)
   }
   const t = await readTools(request)
-  expect(t.connected).toContain('slack')
-  expect(t.details.slack?.paused).toBe(false)
+  expect(slackShown(t)).toBe(true)
+  expect(t.details[SLACK_ACCOUNT]?.paused).toBe(false)
 })

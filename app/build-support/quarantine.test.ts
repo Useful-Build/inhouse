@@ -98,11 +98,6 @@ describe('the quarantine check', () => {
     expect(() => engineMatchers("{ use: { ...devices['Desktop Safari'] }, testMatch: engines }")).toThrow('no regex literal for engines')
   })
 
-  it('fails the connect spec\'s refresh racing a disconnect by its title as well as its folder', () => {
-    const title = specTests(readFileSync(join(APP, 'e2e/api/connect.spec.ts'), 'utf8')).find(t => t.title?.startsWith('a refresh racing a disconnect'))!.title!
-    expect(problems([entry({ file: 'e2e/api/connect.spec.ts', title })])).toContain('entry 1: the refresh racing a disconnect is never quarantined')
-  })
-
   it('fails a title that matches no test, one that matches two, and a test inside a loop', () => {
     const dir = appWith([
       "import { test } from '@playwright/test'",

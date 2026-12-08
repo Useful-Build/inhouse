@@ -62,7 +62,8 @@ export async function hubAccountFacts(d: {
   const accounts = 'accounts' in d ? d.accounts : connectorAccountStore({ db: d.db })
   const out: HubAccountFacts[] = []
   for (const connector of ['shopify', 'slack'] as const) {
-    const a = parsed.data.value.find(x => x.accountId === ACCOUNT_IDS[connector])
+    // Shopify's fixed account; Slack's is the one row the hub marks `slack` (the brand's Slack connection, open-tools T3b).
+    const a = parsed.data.value.find(x => (connector === 'shopify' ? x.accountId === ACCOUNT_IDS.shopify : x.connector === 'slack'))
     if (!a) continue
     const active = a.status.state === 'active' && a.status.connectedAt !== null
     if (active) {
@@ -70,7 +71,7 @@ export async function hubAccountFacts(d: {
       await accounts.syncFromHub(a.accountId, connector, { connectedAtMs: a.status.connectedAt!.ms, shop: shopify ? a.shop ?? null : null, currency: shopify ? a.currency ?? null : null },
         { actorId: SYSTEM_MEMBER_ID, requestId: d.requestId, nowMs: d.nowMs })
     }
-    out.push({ accountId: a.accountId, paused: a.status.paused || !active, label: LABEL[connector] })
+    out.push({ accountId: a.accountId, connector, paused: a.status.paused || !active, label: LABEL[connector] })
   }
   return out
 }

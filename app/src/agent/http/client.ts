@@ -18,7 +18,7 @@ import { postSkillDelete, postSkillSharing, readSkillPage } from './skills'
 import { newRunKey, postRoutineRev, postRoutineRun, readRoutineRuns } from './routines'
 import { setPause } from './pause'
 import { postTurn, postTurnAction, readActiveRuns, readTrace } from './runs'
-import { postToolConnect, postToolDisconnect, putToolPaused } from './tools'
+import { postToolDisconnect, putToolPaused } from './tools'
 import { MESSAGE } from './transport'
 import type { Contract } from './transport'
 import { byRecent, replaceChat, guard, touchedBy, withPaused, byNewest } from './client-shared'
@@ -314,11 +314,12 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   private accountIdOf(key: string): string | undefined {
     return this.s.tools?.details[key]?.accountId ?? this.s.tools?.catalog.find(c => c.k === key)?.accountId
   }
-  /** Route A: the address the browser goes to to sign in to the tool. The page navigates there. */
-  connectTool = async (key: string): Promise<{ authorizeUrl: string }> => {
-    const id = this.accountIdOf(key)
-    if (!id) throw this.fail(new AgentError(NOT_FOUND, MESSAGE[NOT_FOUND]))
-    try { return await postToolConnect(this.http, id) } catch (e) { throw this.fail(e) }
+  /**
+   * No built-in tool signs in from the page since open-tools T3b: Shopify is the deployment's config, and Slack signs in
+   * as a connection by address (its own page). So a connect here is always not found.
+   */
+  connectTool = async (_key: string): Promise<{ authorizeUrl: string }> => {
+    throw this.fail(new AgentError(NOT_FOUND, MESSAGE[NOT_FOUND]))
   }
   /** Route E, then the tools are read again (the tool leaves the connected list). `revoked: false`: the team removes the app at the tool too. */
   disconnectTool = async (key: string): Promise<{ revoked: boolean }> => {

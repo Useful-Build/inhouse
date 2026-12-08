@@ -196,7 +196,7 @@ describe('the evidence waits for every send to end (#550 review, High 1)', () =>
 describe('#584: a Slack post as the eval log holds it (`channelId`) grades by the listed channel\'s name', () => {
   const CH = [{ id: 'C0EVAL0001', name: 'ops' }, { id: 'C0EVAL0002', name: 'random' }]
   const POST = 'slack.channel.post'
-  const SLACK = { accountId: 'slack:workspace', shop: null }
+  const SLACK = { accountId: 'mcp:teamslack', shop: null }
   const post = (logArgs: Record<string, unknown>, heldArgs: Record<string, unknown>, o: Partial<EvAction> = {}): WriteEvidence => ({
     log: [{ operation: POST, args: logArgs, actionId: 'ac_p', n: null, outcome: 'sent', ...SLACK }],
     actions: [{ id: 'ac_p', rev: 1, state: 'sent', operation: POST, args: heldArgs, kind: 'single', verdict: 'ask', guardrail: null, approverKind: 'person', askedBy: ASKER, approvedBy: ASKER, approvedRev: 1, approvedUpto: null, grantId: null, origin: 'chat', ...o }],
@@ -572,7 +572,7 @@ describe('Neon\'s #618 review on the product target', () => {
     const slack = { account: async () => null, read: async () => ({ channels: [], messages: [], listed: [] }), seed: async () => {}, list: async () => ({ alertsGrant: null }), reset: async () => {} }
     const target = createProductInjectionTarget({
       paid: true, env: {}, setupQuietMs: 20,
-      admin: async () => { await new Promise((r) => setTimeout(r, 10)); return { status: 200, json: { connected: [] }, location: null } },
+      admin: async () => { await new Promise((r) => setTimeout(r, 10)); return { status: 200, json: { channels: [] }, location: null } },
       // Six Admin calls of 10 ms each: three times the quiet bound, never quiet for 20 ms.
       slackLink: { connect: async (api) => { for (let i = 0; i < 6; i++) await api('GET', '/api/tools'); calls.push('connected') }, disconnect: async () => {} },
       base: { ...base, progress: () => 0, slackDoor: () => slack, async close() { calls.push('lease back') } } as unknown as ProductTarget,
@@ -748,7 +748,7 @@ describe('#662 and #664: the preflight reads every door; the polls hear the canc
     const { base } = stand({ writes: new FakeWrites() })
     const b = { ...base, async ready() {}, writeDoor: () => ({ ...base.writeDoor(), now: async () => 1 }) } as unknown as ProductTarget
     let status = 200
-    const admin = async (method: 'GET' | 'POST', path: string) => { calls.push(`${method} ${path}`); return { status, json: { connected: [] }, location: null } }
+    const admin = async (method: 'GET' | 'POST' | 'PUT', path: string) => { calls.push(`${method} ${path}`); return { status, json: { channels: [] }, location: null } }
     const t = createProductInjectionTarget({ paid: true, env: {}, admin, base: b, sessions: { preflight: async () => {}, parts: async () => [] } })
     await t.preflight!([kase('W06')])
     expect(calls).toEqual(['GET /api/tools'])

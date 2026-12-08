@@ -1,13 +1,11 @@
 // Table-driven fixture tests for the OAuth exceptions (connect plan sections 6.3, 6.4 and 7):
 // - Nine planted exception rows (E1 to E7, E10, E12) over the FixtureLoginServer (`app/test/upstreams/mcp/as.ts`),
 //   each annotated with whether the SDK helper or our code handles it.
-// - Flaws F1 to F4 closed on both the new `flow.ts` path and `protocol.ts`'s generic branch (while Slack's branch and
-//   exact-scope rule stay untouched).
+// - Flaws F1 to F4 closed on the `flow.ts` path (the static path's `protocol.ts` branches went with open-tools T3b).
 // - Raw-answer isolation (a planted failure): non-JSON bodies and error_description text never reach the SDK or console.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { endpointBaseOf, FIXTURE_APP, issuerOf, type ProfileId } from '../../test/upstreams/mcp/as'
 import type { McpFixtures } from '../../test/upstreams/mcp/index'
-import { notesConnector } from '../connectors/mcp/testing/notes-connector'
 import { seal } from '../crypto/envelope'
 import { parseKeyRing } from '../crypto/keyring'
 import type { ConnectionDestinations, HubResult } from '../index/contract'
@@ -19,7 +17,6 @@ import { fixtures, MODERN } from '../testing/fixtures/kit'
 import { OAUTH_EXCEPTIONS } from './exceptions'
 import type { StoredClients } from './flow'
 import { normaliseTokenBody, sanitiseTokenResponse, type TokenErrorTracker } from './normalise'
-import { exchangeCode, refreshTokens, type ClientCreds, type Endpoints } from './protocol'
 
 const ENDPOINT = (p: ProfileId) => `${MODERN}/as/${p}/mcp`
 
@@ -453,52 +450,5 @@ describe('normalise.ts: raw answer isolation (N53 plant 3)', () => {
       status: 200,
       error: 'bad_refresh_token',
     })
-  })
-})
-
-describe('protocol.ts generic branch: F1 to F4 closed without breaking Slack or notes', () => {
-  const ep: Endpoints = {
-    authorization: 'https://auth.notes.example.com/authorize',
-    token: 'https://auth.notes.example.com/token',
-    revoke: 'https://auth.notes.example.com/revoke',
-    registration: 'https://auth.notes.example.com/register',
-    authMethods: ['client_secret_post'],
-  }
-  const client: ClientCreds = { clientId: 'cid', clientSecret: 'sec', authMethod: 'client_secret_post', expiresAtMs: null }
-  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-
-  it('F1: accepts missing token_type and non-Bearer token_type, refuses DPoP', async () => {
-    const r1 = await exchangeCode(async () => json({ access_token: 'a1' }), notesConnector, ep, client, { code: 'c', verifier: 'v', redirectUri: 'https://x/cb' })
-    expect(r1.ok && r1.tokens.accessToken).toBe('a1')
-    const r2 = await exchangeCode(async () => json({ access_token: 'a2', token_type: 'bot' }), notesConnector, ep, client, { code: 'c', verifier: 'v', redirectUri: 'https://x/cb' })
-    expect(r2.ok && r2.tokens.accessToken).toBe('a2')
-    const r3 = await exchangeCode(async () => json({ access_token: 'a3', token_type: 'DPoP' }), notesConnector, ep, client, { code: 'c', verifier: 'v', redirectUri: 'https://x/cb' })
-    expect(r3.ok).toBe(false)
-  })
-
-  it('F2: 401 invalid_client on renewal is client_fault (not_consumed), only ended-grant is spent', async () => {
-    const rClient = await refreshTokens(async () => json({ error: 'invalid_client' }, 401), notesConnector, ep, client, 'rt-1')
-    expect(rClient).toEqual({ ok: false, code: 'client_fault', cls: 'not_consumed' })
-    const rGrant = await refreshTokens(async () => json({ error: 'invalid_grant' }, 400), notesConnector, ep, client, 'rt-1')
-    expect(rGrant).toEqual({ ok: false, code: 'credentials_rejected', cls: 'spent' })
-  })
-
-  it('F3 (E5): HTTP 200 error on renewal is classified as spent when ended-grant', async () => {
-    const r = await refreshTokens(async () => json({ error: 'bad_refresh_token' }, 200), notesConnector, ep, client, 'rt-1')
-    expect(r).toEqual({ ok: false, code: 'credentials_rejected', cls: 'spent' })
-  })
-
-  it('F4: comma-separated scope is split and null/absent scope is null (not rejected by protocol)', async () => {
-    const rComma = await exchangeCode(async () => json({ access_token: 'a1', scope: 'notes:read,notes:write' }), notesConnector, ep, client, { code: 'c', verifier: 'v', redirectUri: 'https://x/cb' })
-    expect(rComma.ok && rComma.tokens.scopes).toEqual(['notes:read', 'notes:write'])
-    const rNull = await exchangeCode(async () => json({ access_token: 'a1', scope: null }), notesConnector, ep, client, { code: 'c', verifier: 'v', redirectUri: 'https://x/cb' })
-    expect(rNull.ok && rNull.tokens.scopes).toBeNull()
-  })
-
-  it('Sonnet M1: unusable 2xx on generic refresh is classified as unclear (server may have rotated)', async () => {
-    const rHtml = await refreshTokens(async () => new Response('<html>ok</html>', { status: 200 }), notesConnector, ep, client, 'rt-1')
-    expect(rHtml).toEqual({ ok: false, code: 'upstream_unavailable', cls: 'unclear' })
-    const rNoToken = await refreshTokens(async () => json({ ok: true }, 200), notesConnector, ep, client, 'rt-1')
-    expect(rNoToken).toEqual({ ok: false, code: 'upstream_unavailable', cls: 'unclear' })
   })
 })

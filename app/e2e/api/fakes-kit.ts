@@ -7,13 +7,26 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { expect } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 import { mintTestCode, SLACK_TEST } from '../../test/upstreams/mcp/server.ts'
+import { applyBrandSlackDefaults, CONNECTED_LOCATION, prepareBrandSlack, SLACK_ACCOUNT, SLACK_SLUG, slackChannelShown } from '../../test/upstreams/slack/connect.ts'
+import type { LadderApi } from '../../test/upstreams/slack/connect.ts'
 import { actor, call, putSetting } from './kit.ts'
 import type { Actor, Reply } from './kit.ts'
 
-export const SLACK_ACCOUNT = 'slack:workspace'
+/** The brand's Slack: the connection by Slack's MCP address (open-tools T3b; test/upstreams/slack/connect.ts prepares it). */
+export { CONNECTED_LOCATION, SLACK_ACCOUNT }
+/** One of the brand's Slack connection's tools as the hub lists it: the connection's slug, `_`, Slack's own name. */
+export const slackTool = (name: string): string => `${SLACK_SLUG}_${name}`
+/** The brand's Slack connection's tools among the hub's names. */
+export const slackToolsIn = (names: readonly string[]): string[] => names.filter(n => n.startsWith(`${SLACK_SLUG}_`))
 export const SHOPIFY_ACCOUNT = 'shopify:store'
-/** The five scopes the Slack app asks for (P5 plan, "Decisions that bind this phase"). Literal, never read from the code under test. */
-export const SLACK_SCOPES = ['channels:history', 'channels:read', 'chat:write', 'search:read.public', 'users:read'] as const
+/**
+ * The scopes the brand's Slack connection asks for (the reviewed Slack manifest's, hub/connectors/mcp/manifests/slack.ts).
+ * Literal, never read from the code under test.
+ */
+export const SLACK_SCOPES = [
+  'canvases:write', 'channels:history', 'channels:read', 'channels:write', 'chat:write', 'files:write', 'lists:write', 'reactions:write',
+  'search:read.public', 'search:read.users', 'users:read',
+] as const
 
 export const admin = actor('admin')
 export const release = actor('release')
@@ -26,8 +39,6 @@ export interface McpFakeState {
   requests: McpLogEntry[]
   revoked: string[]
   refreshSends: string[]
-  /** Refresh answers the fake holds now (`holdRefresh`). */
-  heldRefreshes: number
   toolCalls: { name: string; args: Record<string, unknown> }[]
   /** Every access token the fake issued (the canaries), live or not. */
   issuedTokens: string[]
@@ -36,7 +47,7 @@ export interface McpFakeState {
 export interface FakeState {
   /** The Slack fake. */
   mcp: McpFakeState
-  /** The generic `notes` fake (account `notes:test`), same shape. */
+  /** The generic `notes` fake, same shape. */
   notes: McpFakeState
   web: { requests: WebLogEntry[]; posts: Record<string, string>[]; violations: string[][] }
   /** The recorded Shopify upstream's requests and the tokens it issued (the Shopify canaries). */
@@ -58,7 +69,7 @@ export interface FakeSeed {
 /** What `{op:'set'}` takes: the switches of FakeMcpServer and FakeSlackWeb the specs flip. */
 export interface FakeSwitches {
   /** FakeMcpServer's own switch names; `profile` picks one fake (both when absent). */
-  mcp?: { profile?: 'slack' | 'notes'; sameToken?: boolean; rotation?: boolean; exportAfterLists?: number; expiresInS?: number; holdRefresh?: boolean; missingScope?: 'hide' | 'fail'; revokeFails?: boolean; cumulative?: boolean; sse?: boolean; noS256?: boolean; staleSessions?: true }
+  mcp?: { profile?: 'slack' | 'notes'; sameToken?: boolean; rotation?: boolean; exportAfterLists?: number; expiresInS?: number; missingScope?: 'hide' | 'fail'; revokeFails?: boolean; cumulative?: boolean; sse?: boolean; noS256?: boolean; staleSessions?: true }
   web?: { rateLimitNextPost?: boolean; failNextPost?: string | null; channels?: { id: string; patch: Record<string, unknown> }[] }
 }
 
@@ -103,32 +114,45 @@ export interface ConnectOptions {
   grant?: string[]
   /** The team id the fake answers (another workspace). */
   team?: string
-  /** The member who starts (default: the seeded Admin). */
+  /** The Admin who starts the sign-in (default: the seeded Admin). */
   starter?: Actor
   /** The member who calls back (default: the starter). */
   finisher?: Actor
-  /** The hub account to connect (default Slack; `notes:test` is the generic test connector). */
-  account?: string
 }
 
 export interface Connected {
+  /** Route 165's answer. */
   start: Reply
   authorizeUrl: string
   state: string
   callback: Reply
-  /** `/tools/slack?connected=1` or `/tools/slack?connect_error=<code>`: where route B sent the browser. */
+  /** `/tools/mcp?connected=1` or `/tools/mcp?connect_error=<code>`: where route 69 sent the browser. */
   location: string
 }
 
-/** Route A, `mintTestCode` on its authorize URL, then route B: a full Slack connect with no browser. */
+/** The product's routes as `who`, the redirect kept: the shape the shared Slack ladder takes. */
+export const ladderAs = (request: APIRequestContext, who: Actor): LadderApi => async (method, path, body) => {
+  const r = await call(request, who, method, path, body === undefined ? {} : { json: body })
+  return { status: r.status, json: r.json, location: r.headers.location ?? null }
+}
+
+/**
+ * A sign-in on the brand's Slack connection with no browser: the connection prepared (the first time) and given the
+ * brand's app (when it waits for one) by the seeded Admin, route 165 as the starter, `mintTestCode` on its authorize
+ * URL, then route 69 as the finisher; a first sign-in that worked takes the defaults (routes 168 and 169).
+ */
 export async function connectSlack(request: APIRequestContext, o: ConnectOptions = {}): Promise<Connected> {
   const starter = o.starter ?? admin
-  const start = await call(request, starter, 'POST', `/api/connect/${encodeURIComponent(o.account ?? SLACK_ACCOUNT)}/start`, { json: {} })
+  const fail = (m: string) => new Error(`the brand's Slack: ${m}`)
+  const { fresh } = await prepareBrandSlack(ladderAs(request, admin), fail)
+  const start = await call(request, starter, 'POST', `/api/tools/connections/${encodeURIComponent(SLACK_ACCOUNT)}/signin/start`, { json: {} })
   expect(start.status, start.text).toBe(200)
   const authorizeUrl = start.json.authorizeUrl as string
   const minted = await mintTestCode(authorizeUrl, { ...(o.grant ? { scope: o.grant } : {}), ...(o.team ? { team: o.team } : {}) })
   const callback = await callbackOf(request, minted.callbackUrl, o.finisher ?? starter)
-  return { start, authorizeUrl, state: minted.state, callback, location: callback.headers.location ?? '' }
+  const location = callback.headers.location ?? ''
+  if (fresh && location === CONNECTED_LOCATION) await applyBrandSlackDefaults(ladderAs(request, admin), fail)
+  return { start, authorizeUrl, state: minted.state, callback, location }
 }
 
 /** Route B with a callback URL's path and query (its host is the configured redirect URI's, not the test build's). */
@@ -153,10 +177,21 @@ export async function readTools(request: APIRequestContext, who: Actor = admin):
   return r.json as ToolsRead
 }
 
-/** Disconnects Slack if it is connected, so a spec starts from "not connected" (a disconnect of an empty account is a 409, which is fine here). */
+/** Whether a Tools read shows the brand's Slack usable: its `slack` channel. */
+export const slackShown = (t: ToolsRead): boolean => slackChannelShown(t) === true
+
+/** The brand's Slack connection's state now (route 162), or null before it is prepared. */
+export async function slackConnectionState(request: APIRequestContext): Promise<string | null> {
+  const r = await call(request, admin, 'GET', `/api/tools/connections/${encodeURIComponent(SLACK_ACCOUNT)}`)
+  if (r.status === 404) return null
+  expect(r.status, r.text).toBe(200)
+  return r.json.state as string
+}
+
+/** Disconnects the brand's Slack when it holds a sign-in, so a spec starts from "not connected". */
 export async function ensureDisconnected(request: APIRequestContext): Promise<void> {
-  const t = await readTools(request)
-  if (!t.connected.includes('slack')) return
+  const state = await slackConnectionState(request)
+  if (state === null || state === 'waiting_signin') return
   const r = await call(request, admin, 'POST', `/api/tools/${encodeURIComponent(SLACK_ACCOUNT)}/disconnect`, { json: {} })
   expect(r.status, r.text).toBe(200)
 }
@@ -166,7 +201,7 @@ export async function freshConnect(request: APIRequestContext, o: ConnectOptions
   await ensureDisconnected(request)
   const c = await connectSlack(request, o)
   expect(c.callback.status, c.callback.text).toBe(303)
-  expect(c.location, 'a connect that should work lands on the tool page').toBe('/tools/slack?connected=1')
+  expect(c.location, 'a connect that should work lands on the tool page').toBe(CONNECTED_LOCATION)
   return c
 }
 
@@ -175,8 +210,6 @@ export const TEAM = { home: SLACK_TEST.teamId, other: SLACK_TEST.otherTeamId } a
 
 /** Whether any string in `texts` contains `needle`. The canary checks use it on logs, bodies and the fake's own records. */
 export const anyContains = (texts: readonly string[], needle: string): boolean => texts.some(t => t.includes(needle))
-
-export const NOTES_ACCOUNT = 'notes:test'
 
 /** Notice-send plumbing shared by the notify and injection specs. */
 const randomPart = (n: number): string => crypto.randomUUID().replaceAll('-', '').toUpperCase().slice(0, n)

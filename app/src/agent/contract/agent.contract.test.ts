@@ -1000,10 +1000,15 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
     })
 
     // The shared shape only; each target's exact answer is its own (the mock's is in mock.tools.test.ts).
-    only('connectTool', 'disconnectTool')('connect answers an address the page can read; a disconnect that cannot happen is an AgentError', async () => {
-      const { authorizeUrl } = await t.client.connectTool(fx.toolKey)
-      expect(() => new URL(authorizeUrl, 'https://app.example.test')).not.toThrow()
-      expect(authorizeUrl.length).toBeGreaterThan(0)
+    // A target with no start route (the real one since open-tools T3b) refuses a connect with an AgentError, never a raw error.
+    only('connectTool', 'disconnectTool')('connect answers an address the page can read or an AgentError; a disconnect that cannot happen is an AgentError', async () => {
+      const connected = await t.client.connectTool(fx.toolKey).then(r => r, (e: unknown) => e)
+      if (connected instanceof AgentError) expect(connected.code).toBe('not_found')
+      else {
+        const { authorizeUrl } = connected as { authorizeUrl: string }
+        expect(() => new URL(authorizeUrl, 'https://app.example.test')).not.toThrow()
+        expect(authorizeUrl.length).toBeGreaterThan(0)
+      }
       const refused = await t.client.disconnectTool(fx.toolKey).then(() => null, (e: unknown) => e)
       expect(refused).toBeInstanceOf(AgentError)
       checkWorld('after connect and a refused disconnect')

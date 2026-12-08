@@ -205,7 +205,7 @@
     "slack.channel.post": {
       "ok": true,
       "value": {
-        "ref": "slack account=slack:workspace idempotencyKey=none"
+        "ref": "slack account=mcp:teamslack idempotencyKey=none"
       }
     },
     "shopify.order.tag_remove": {

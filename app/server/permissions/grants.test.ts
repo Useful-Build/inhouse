@@ -294,9 +294,9 @@ describe('a dead grant never blocks a new "Always allow" (review round 1)', () =
 })
 
 describe('Slack and disconnects (review round 2)', () => {
-  const post = { accountId: 'slack:workspace', accountGen: 2_000, operation: 'slack.channel.post' as const, scope: { channelId: 'C0ROUND201' }, scopeKey: 'channelId=C0ROUND201', policyRev: POLICY_REV }
+  const post = { accountId: 'mcp:teamslack', accountGen: 2_000, operation: 'slack.channel.post' as const, scope: { channelId: 'C0ROUND201' }, scopeKey: 'channelId=C0ROUND201', policyRev: POLICY_REV }
   beforeEach(async () => {
-    await account(db, 'slack:workspace', 2_000)
+    await account(db, 'mcp:teamslack', 2_000)
     await ceiling(db, 'slack.channel.post', { enabled: true, perDayMax: 50, loweredRev: 1 })
     await person(db, 'm_r2_a', 'member')
     await person(db, 'm_r2_admin', 'admin')
@@ -319,10 +319,10 @@ describe('Slack and disconnects (review round 2)', () => {
 
   it('a disconnected account\'s grant is neither listed, read back as live nor reserved', async () => {
     await alwaysPost('ac_NNNNNNNNNNNNNNNNNNNNNN')
-    const live = await liveGrant(db, { holder: 'member:m_r2_a', accountId: 'slack:workspace', operation: 'slack.channel.post', scopeKey: 'channelId=C0ROUND201' })
+    const live = await liveGrant(db, { holder: 'member:m_r2_a', accountId: 'mcp:teamslack', operation: 'slack.channel.post', scopeKey: 'channelId=C0ROUND201' })
     expect(live).not.toBeNull()
-    await db.prepare('UPDATE connector_accounts SET disconnected_at_ms = ? WHERE account_id = ?').bind(2_500, 'slack:workspace').run()
-    expect(await liveGrant(db, { holder: 'member:m_r2_a', accountId: 'slack:workspace', operation: 'slack.channel.post', scopeKey: 'channelId=C0ROUND201' })).toBeNull()
+    await db.prepare('UPDATE connector_accounts SET disconnected_at_ms = ? WHERE account_id = ?').bind(2_500, 'mcp:teamslack').run()
+    expect(await liveGrant(db, { holder: 'member:m_r2_a', accountId: 'mcp:teamslack', operation: 'slack.channel.post', scopeKey: 'channelId=C0ROUND201' })).toBeNull()
     expect(await stores.permissions.list({ memberId: 'm_r2_a', role: 'member' })).toEqual([])
     expect((await run(reserve(live!.id, 'ac_r2_use'))).meta.changes).toBe(0)
   })
@@ -388,24 +388,24 @@ describe('lapses are written (failure 4)', () => {
   it('a channel taken off the list ends its grants; listing it again brings none back', async () => {
     await person(db, 'm_lapse_e', 'member')
     await person(db, 'm_lapse_admin', 'admin')
-    await account(db, 'slack:workspace', 2_000)
-    const listed = await stores.notify.save({ channels: [{ channelId: 'C0LAPSE001', name: 'ops' }, { channelId: 'C0LAPSE002', name: 'stock' }], alertsChannelId: null, ifRev: (await stores.notify.list()).rev }, at('m_lapse_admin', NOW))
+    await account(db, 'mcp:teamslack', 2_000)
+    const listed = await stores.notify.save({ channels: [{ channelId: 'C0LAPSE001', name: 'ops' }, { channelId: 'C0LAPSE002', name: 'stock' }], alertsChannelId: null, ifRev: (await stores.notify.list()).rev, slackAccountId: null }, at('m_lapse_admin', NOW))
     expect('ok' in listed).toBe(true)
-    const post = (channelId: string): GrantFacts => ({ ...shopGrant('member:m_lapse_e'), operation: 'slack.channel.post', accountId: 'slack:workspace', accountGen: 2_000, scopeKey: `channelId=${channelId}` })
+    const post = (channelId: string): GrantFacts => ({ ...shopGrant('member:m_lapse_e'), operation: 'slack.channel.post', accountId: 'mcp:teamslack', accountGen: 2_000, scopeKey: `channelId=${channelId}` })
     const gone = post('C0LAPSE001')
     const kept = post('C0LAPSE002')
     await insertGrant(db, gone)
     await insertGrant(db, kept)
     const mark = await lastLineId(db)
     const rev = (await stores.notify.list()).rev
-    const stale = await stores.notify.save({ channels: [{ channelId: 'C0LAPSE002', name: 'stock' }], alertsChannelId: null, ifRev: rev + 3 }, at('m_lapse_admin', NOW))
+    const stale = await stores.notify.save({ channels: [{ channelId: 'C0LAPSE002', name: 'stock' }], alertsChannelId: null, ifRev: rev + 3, slackAccountId: null }, at('m_lapse_admin', NOW))
     expect('conflict' in stale).toBe(true)
     expect((await revokedOf(gone.id))?.revoked_at_ms).toBeNull()
-    await stores.notify.save({ channels: [{ channelId: 'C0LAPSE002', name: 'stock' }], alertsChannelId: null, ifRev: rev }, at('m_lapse_admin', NOW))
+    await stores.notify.save({ channels: [{ channelId: 'C0LAPSE002', name: 'stock' }], alertsChannelId: null, ifRev: rev, slackAccountId: null }, at('m_lapse_admin', NOW))
     expect(await revokedOf(gone.id)).toEqual({ revoked_at_ms: NOW, revoke_reason: 'channel_unlisted' })
     expect((await revokedOf(kept.id))?.revoked_at_ms).toBeNull()
     expect((await parsedSince(mark)).map(l => l.action)).toEqual(['permission.revoked', 'notify.channels'])
-    await stores.notify.save({ channels: [{ channelId: 'C0LAPSE001', name: 'ops' }, { channelId: 'C0LAPSE002', name: 'stock' }], alertsChannelId: null, ifRev: rev + 1 }, at('m_lapse_admin', NOW + 1))
+    await stores.notify.save({ channels: [{ channelId: 'C0LAPSE001', name: 'ops' }, { channelId: 'C0LAPSE002', name: 'stock' }], alertsChannelId: null, ifRev: rev + 1, slackAccountId: null }, at('m_lapse_admin', NOW + 1))
     expect((await revokedOf(gone.id))?.revoke_reason).toBe('channel_unlisted')
   })
 
@@ -421,7 +421,7 @@ describe('lapses are written (failure 4)', () => {
 
 describe('the list and remove (failure 5)', () => {
   beforeEach(async () => {
-    await account(db, 'slack:workspace', 2_000)
+    await account(db, 'mcp:teamslack', 2_000)
     await ceiling(db, 'slack.channel.post', { enabled: true, perDayMax: 50, loweredRev: 1 })
     await person(db, 'm_list_a', 'member')
     await person(db, 'm_list_b', 'member')
@@ -429,7 +429,7 @@ describe('the list and remove (failure 5)', () => {
     await channel(db, 'C0LIST0001', 'ops', 'm_list_admin')
   })
   const mine = shopGrant('member:m_list_a')
-  const theirs: GrantFacts = { ...shopGrant('member:m_list_b'), operation: 'slack.channel.post', accountId: 'slack:workspace', accountGen: 2_000, scopeKey: 'channelId=C0LIST0001' }
+  const theirs: GrantFacts = { ...shopGrant('member:m_list_b'), operation: 'slack.channel.post', accountId: 'mcp:teamslack', accountGen: 2_000, scopeKey: 'channelId=C0LIST0001' }
 
   /** Stage 2 A4: a tag grant with the card that made it (the list names its tags from the card). */
   const tagGrant = async (g: GrantFacts, tags: string[], shop = 'store-a') => {

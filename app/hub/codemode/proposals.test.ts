@@ -90,8 +90,7 @@ function gateway(codemode: CodeMode): ReadyGatewayDeps {
     isConfigured: () => true,
     shopifyFor: () => ({ graphql: async () => { shopifyReads += 1; return ok({ data: { orders: { nodes: [] } } }) } }),
     nowMs: () => w.clock.ms,
-    isReady: async () => ({ ready: true, policies: [] }),
-    mcpFor: () => ({ call: async () => ok({ content: [] }) }),
+    isReady: async () => ({ ready: true }),
     connections: connectionReads(w.deps()),
     codemode,
   }

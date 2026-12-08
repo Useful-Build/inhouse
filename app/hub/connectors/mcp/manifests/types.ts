@@ -1,7 +1,8 @@
 // Known-server manifests. A manifest names one exact MCP endpoint (scheme, host, port, path), never an origin, and
 // carries its review's word on that server: settings, tool classes, the tools it hides, the arguments the hub sets on
 // every call, the rules an argument must keep, the scopes a sign-in asks and the policies that widen them. It never
-// adds a destination, a credential or a tool, and everything it says only narrows: a class only narrows a tool's mode
+// adds a credential or a tool, nor a destination but one: a revocation address the server's metadata leaves out
+// (`bearerRevoke`), which only ever receives the connection's own token to end it. Everything else it says only narrows: a class only narrows a tool's mode
 // (one it doesn't class `read` can't be confirmed a read, connections/snapshot.ts `confirmed`), a hidden tool is never
 // stored, listed, confirmed or called, a fixed argument replaces whatever a caller sent, and a rule refuses a call
 // before it leaves. Its settings hold across detect, the connection check, the list and every call. Settings use the
@@ -62,4 +63,23 @@ export type McpManifest = {
   policies?: Readonly<Record<string, ManifestPolicy>>
   /** The server speaks only the 2025 protocol: its era is pinned, never probed with `server/discover`. */
   era?: 'legacy'
+  /**
+   * Slack: the argument a call names a channel by. A call that sends it leaves only once Slack's `conversations.info`,
+   * asked with the connection's own token, says that channel is public (a newer private channel can carry a `C` id, so
+   * a rule's pattern can't tell): every write, and every read unless `readsPrivateUnder`'s policy is on
+   * (connections/call.ts).
+   */
+  publicChannel?: { arg: string; readsPrivateUnder?: string }
+  /**
+   * Slack: a sign-in names its workspace (the token answer's `team.id`), and the connection is held to the first one it
+   * signed in to: a sign-in to another workspace is refused `workspace_mismatch` and dropped (oauth/flow.ts).
+   */
+  pinTeam?: true
+  /**
+   * Slack: its sign-in metadata names no revocation endpoint, so the review names Slack's own (`auth.revoke`): the
+   * token sent as a bearer, a JSON `{ ok }` answer, no client authentication. Detect takes it as the binding's `revoke`
+   * destination only when the metadata names none (connections/detect.ts), and the hub sends it nothing but the
+   * connection's own tokens, to end them: a refused sign-in's, a disconnect's, a remove's (oauth/flow.ts).
+   */
+  bearerRevoke?: string
 }

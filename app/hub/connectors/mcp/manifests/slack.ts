@@ -5,7 +5,7 @@
 // Docs read 2026-12-08: https://docs.slack.dev/ai/slack-mcp-server/ (endpoint https://mcp.slack.com/mcp, streamable
 // HTTP, no DCR, user token flow v2_user/authorize then oauth.v2.user.access, one scope group per tool). The resource
 // metadata's `resource` is https://mcp.slack.com, without the endpoint's path. Tool and argument names follow the
-// static connector's reviewed `tools/list` (connectors/mcp/slack/route.ts).
+// reviewed `tools/list` of the static connector this replaced (removed in open-tools T3b).
 //
 // Never a direct message, and public channels only unless the deployment turns on `privateSearch`:
 // - the scopes: no `im:*`, `mpim:*`, `search:read.im` or `search:read.mpim` is ever asked, so Slack itself refuses a DM;
@@ -19,7 +19,11 @@
 //   reaction, a file shared) names a `C` channel only. Slack's file upload shares to a channel only when the caller
 //   names one, so that rule holds only when it is sent;
 // - the declared arguments: a call sends only the arguments the tool's own schema declares, so an argument the review
-//   never saw (a `channel_types` of `im`, say) is refused before it leaves.
+//   never saw (a `channel_types` of `im`, say) is refused before it leaves;
+// - the public channel: a newer private channel can carry a `C` id, so every write naming a channel, and every read
+//   naming one unless `privateSearch` is on, first asks Slack's `conversations.info` and leaves only for a public one;
+// - the workspace: the connection is pinned to the Slack workspace (team) of its first sign-in; a later sign-in to
+//   another one is refused.
 // The send tool is class `send` (Ask each time on connect); every other write is a `write` (Off).
 import type { McpManifest } from './types'
 
@@ -97,4 +101,8 @@ export const SLACK_MANIFEST: McpManifest = {
     },
   },
   era: 'legacy',
+  publicChannel: { arg: 'channel_id', readsPrivateUnder: 'privateSearch' },
+  pinTeam: true,
+  // https://docs.slack.dev/reference/methods/auth.revoke (read 2026-12-08): Slack's metadata names no revocation endpoint.
+  bearerRevoke: 'https://slack.com/api/auth.revoke',
 }

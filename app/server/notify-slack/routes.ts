@@ -19,7 +19,6 @@ export type NotifyRouteCtx = ApiCtx & { env: Pick<HandlerEnv, 'HUB_DELIVERY'> & 
 /** Typed from the hub's plain contract (`wrangler types` gives a bare `Service`); every answer is a HubResult. */
 const gateway = (c: NotifyRouteCtx): ChannelsBinding => c.env.HUB_DELIVERY as unknown as ChannelsBinding
 const scope = (c: ApiCtx) => ({ kind: 'server' as const, job: 'notify-channels', requestId: c.requestId })
-const SLACK = 'slack:workspace' as const
 
 const canEdit = (c: ApiCtx) => c.principal.kind === 'person' && c.principal.role === 'admin'
 
@@ -42,7 +41,7 @@ export async function availableNotifyChannels(c: NotifyRouteCtx): Promise<Respon
   if ('error' in q) return q.error
   let r: Awaited<ReturnType<ChannelsBinding['listChannels']>>
   try {
-    r = await gateway(c).listChannels(scope(c), { accountId: SLACK, ...(q.ok.cursor ? { cursor: q.ok.cursor } : {}) })
+    r = await gateway(c).listChannels(scope(c), { ...(q.ok.cursor ? { cursor: q.ok.cursor } : {}) })
   } catch {
     return apiError('unavailable')
   }
@@ -79,7 +78,7 @@ export async function putNotifyChannels(c: NotifyRouteCtx): Promise<Response> {
     if (kept) {
       let name = kept.name
       try {
-        const r = await gateway(c).checkChannel(scope(c), { accountId: SLACK, channelId })
+        const r = await gateway(c).checkChannel(scope(c), { channelId })
         if (r.ok) name = r.value.name
       } catch {
         // Best effort: the stored name stays.
@@ -89,7 +88,7 @@ export async function putNotifyChannels(c: NotifyRouteCtx): Promise<Response> {
     }
     let r: Awaited<ReturnType<ChannelsBinding['checkChannel']>>
     try {
-      r = await gateway(c).checkChannel(scope(c), { accountId: SLACK, channelId })
+      r = await gateway(c).checkChannel(scope(c), { channelId })
     } catch {
       return apiError('unavailable')
     }
@@ -113,15 +112,19 @@ export async function putNotifyChannels(c: NotifyRouteCtx): Promise<Response> {
   // `hubAccountFacts`); else the grant would take the product's own clock and the first post's sync would revoke it as
   // `account_reconnected` before its first use. A hub that can't be read leaves the row as it is (logged), and the
   // grant, if any, then lapses at that sync: fail closed.
+  // The grant is made on the brand's Slack account as the hub names it (the brand's Slack connection, open-tools T3b):
+  // no binding, or no Slack named, makes no grant.
   const alertsNow = current.channels.find(ch => ch.alerts)?.channelId ?? null
   const alertsNext = body.ok.alertsChannelId ?? null
+  let slackAccountId: string | null = null
   if (alertsNext !== null && alertsNext !== alertsNow && c.env.HUB_CONNECT) {
-    await hubAccountFacts({
+    const facts = await hubAccountFacts({
       connect: c.env.HUB_CONNECT as unknown as Pick<ConnectGateway, 'listAccounts'>, accounts: storesOf(c).connectors,
       nowMs: c.nowMs, requestId: c.requestId, log: entry => console.log(entry),
     })
+    slackAccountId = facts.find(f => f.connector === 'slack')?.accountId ?? null
   }
-  const saved = await store.save({ channels: checked, alertsChannelId: body.ok.alertsChannelId ?? null, ifRev: body.ok.ifRev }, writer(c))
+  const saved = await store.save({ channels: checked, alertsChannelId: body.ok.alertsChannelId ?? null, ifRev: body.ok.ifRev, slackAccountId }, writer(c))
   if ('conflict' in saved) return apiError('conflict', { current: saved.conflict })
   return apiJson(saved.ok)
 }

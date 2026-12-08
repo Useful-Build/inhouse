@@ -4,15 +4,17 @@
 //    (`isToolsWrite`, `adminFetch`), whoever the client is. The
 //    write still happens on the one client the cases read: its optimistic change, rollback and notices are its own. The
 //    notice-channel reads and writes run as the Admin (an Admin may edit them), after the world is put in the state they need.
-//  - No single Slack state fits every shared case: `connectTool` must answer an address and `disconnectTool` must be refused
-//    (Slack not connected), while the channel picker needs Slack usable (connected). `prepare(method)` puts Slack in the state
-//    the method's case reads, through the same routes a person uses, before the call. It changes the world, never the answer.
+//  - No single Slack state fits every shared case: `disconnectTool` must be refused (Slack not connected), while the channel
+//    picker needs Slack usable (connected). `prepare(method)` puts Slack in the state the method's case reads, through the
+//    same routes a person uses (the brand's Slack connection's ladder, test/upstreams/slack/connect.ts), before the call.
+//    It changes the world, never the answer. `connectTool` has no route since open-tools T3b (no tool connects by a start
+//    route): the real client refuses it without a request.
 // Served over HTTP, no exemption: the same cases the mock passes. The orchestrator wires this into index.ts (lines in the PR
 // body).
 import type { JWK } from 'jose'
 import { SEED_PEOPLE } from '../../../../../server/seed/brand'
 import { mintPerson, mintService } from '../../../../../server/auth/test-issuer-mint'
-import { mintTestCode } from '../../../../../test/upstreams/mcp/server'
+import { SLACK_ACCOUNT, signInBrandSlack, slackChannelShown } from '../../../../../test/upstreams/slack/connect'
 import type { AgentClient } from '../../../types'
 import type { WriteMethod } from '../../targets'
 
@@ -23,7 +25,7 @@ const need = (name: string): string => {
   return v
 }
 
-const ACCOUNT = 'slack:workspace'
+const ACCOUNT = SLACK_ACCOUNT
 const slackPath = (tail: string) => `/api/tools/${encodeURIComponent(ACCOUNT)}/${tail}`
 
 /** The methods this part adds to the target's served set. */
@@ -31,8 +33,8 @@ export const CONNECTOR_METHODS = [
   'connectTool', 'disconnectTool', 'setToolPaused', 'listNotifyChannels', 'availableNotifyChannels', 'saveNotifyChannels',
 ] as const satisfies readonly (keyof AgentClient)[]
 
-/** What the target's `fixtures.toolKey` is for the connector cases: Slack, the one OAuth tool the test build connects. */
-export const CONNECTOR_TOOL_KEY = 'slack'
+/** What the target's `fixtures.toolKey` is for the connector cases: the brand's Slack connection, by its id (the Tools data's key for it). */
+export const CONNECTOR_TOOL_KEY = ACCOUNT
 
 /** Methods whose case reads Slack as not connected, and the ones that need it usable. */
 const NEEDS_DISCONNECTED: ReadonlySet<string> = new Set(['connectTool', 'disconnectTool', 'setToolPaused'])
@@ -40,14 +42,13 @@ const NEEDS_CONNECTED: ReadonlySet<string> = new Set(['availableNotifyChannels',
 
 /**
  * The route an armed refusal is aimed at, for the connector write methods (the target's `routeOf` falls through to this):
- * the verbs and the exact path, from the call's arguments. `setToolPaused` and the other two name Slack by its hub account id
- * (the client reads it from the tools read), which the test build's one OAuth tool fixes.
+ * the verbs and the exact path, from the call's arguments. `setToolPaused` and `disconnectTool` name Slack by its
+ * connection id. `connectTool` sends nothing, so there is nothing to refuse.
  */
 export function connectorRoute(method: WriteMethod, args: unknown[]): { verbs: string[]; path: string } | null {
   switch (method) {
     case 'setToolPaused': return args[0] === CONNECTOR_TOOL_KEY ? { verbs: ['PUT'], path: slackPath('paused') } : null
     case 'disconnectTool': return args[0] === CONNECTOR_TOOL_KEY ? { verbs: ['POST'], path: slackPath('disconnect') } : null
-    case 'connectTool': return args[0] === CONNECTOR_TOOL_KEY ? { verbs: ['POST'], path: `/api/connect/${encodeURIComponent(ACCOUNT)}/start` } : null
     case 'saveNotifyChannels': return { verbs: ['PUT'], path: '/api/notify/channels' }
     default: return null
   }
@@ -61,7 +62,6 @@ export function connectorRoute(method: WriteMethod, args: unknown[]): { verbs: s
 export function isToolsWrite(method: string, pathname: string): boolean {
   return (method === 'PUT' && pathname === slackPath('paused'))
     || (method === 'POST' && pathname === slackPath('disconnect'))
-    || (method === 'POST' && pathname === `/api/connect/${encodeURIComponent(ACCOUNT)}/start`)
 }
 
 export interface ConnectorWorld {
@@ -103,18 +103,10 @@ export function connectorWorld(brandOrigin: string): ConnectorWorld {
   const slackState = async (): Promise<'connected' | 'disconnected' | 'never'> => {
     const r = await admin('GET', '/api/tools')
     if (r.status !== 200) throw new Error(`The real contract target couldn't read the tools as the Admin: ${r.status}`)
-    const tools = r.json as { connected: string[]; details?: Record<string, unknown> }
-    if (tools.connected.includes(CONNECTOR_TOOL_KEY)) return 'connected'
-    return tools.details?.[CONNECTOR_TOOL_KEY] ? 'disconnected' : 'never'
+    if (slackChannelShown(r.json)) return 'connected'
+    return (r.json as { details?: Record<string, unknown> }).details?.[CONNECTOR_TOOL_KEY] ? 'disconnected' : 'never'
   }
-  const connect = async (): Promise<void> => {
-    const start = await admin('POST', `/api/connect/${encodeURIComponent(ACCOUNT)}/start`, {})
-    if (start.status !== 200) throw new Error(`Connecting Slack in the real contract target failed at the start: ${start.status}`)
-    const minted = await mintTestCode((start.json as { authorizeUrl: string }).authorizeUrl)
-    const u = new URL(minted.callbackUrl)
-    const done = await admin('GET', `${u.pathname}${u.search}`)
-    if (done.location !== `/tools/${CONNECTOR_TOOL_KEY}?connected=1`) throw new Error(`Connecting Slack in the real contract target ended at ${String(done.location)}`)
-  }
+  const connect = (): Promise<void> => signInBrandSlack(admin, { fail: m => new Error(`Connecting Slack in the real contract target failed: ${m}`) })
   const disconnect = async (): Promise<void> => {
     const r = await admin('POST', slackPath('disconnect'), {})
     if (r.status !== 200) throw new Error(`Disconnecting Slack in the real contract target failed: ${r.status}`)
