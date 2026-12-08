@@ -12,6 +12,10 @@
 //  - a Member gets a menu, or doesn't see the levels; an Admin's pick isn't saved through route 169 at the read generation,
 //    revision and hash, or a group's pick skips the per-tool rules or sends a tool that can't be set; Always allow on a
 //    write goes without saying what it means first; a failed or partial save doesn't name the tools that didn't change.
+// The connection's own lines and its trust (route 164):
+//  - a tool under review reads "Not signed in yet" beside "<name> is signed in"; a team tool says nothing of who uses it;
+//  - trust isn't shown, a Member gets its switch, an Admin trusts a tool without being asked first, or a save goes at
+//    another revision than the one read (after a level saved, too), or isn't read again after.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -20,7 +24,7 @@ import { AgentError } from '../../../agent/types'
 
 type Can = { editTechnical: boolean; editBrandSettings: boolean }
 const fake = vi.hoisted(() => ({
-  read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
+  read: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), setTrusted: vi.fn(), retry: vi.fn(), setToolPaused: vi.fn(), disconnectTool: vi.fn(),
   go: vi.fn(), newChat: vi.fn(), toast: vi.fn(), setSetting: vi.fn(),
   me: null as { name: string; can: Can; role?: string } | null,
   settings: {} as Record<string, string>,
@@ -34,7 +38,7 @@ vi.mock('../../../agent', () => ({
     getSnapshot: () => fake.memo(fake.settings, () => ({ settings: fake.settings })),
     read: () => fake.memo(fake.details, () => ({ tools: { details: fake.details } })),
     setSetting: fake.setSetting,
-    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools },
+    connections: { read: fake.read, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted },
   },
   demo: null,
   now: () => Date.now(),
@@ -74,7 +78,7 @@ const detailFor = (c: Partial<NonNullable<ToolDetail['connection']>>, name = 'Ke
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
+  for (const f of [fake.read, fake.tools, fake.confirmTools, fake.setTrusted, fake.retry, fake.setToolPaused, fake.disconnectTool, fake.go, fake.newChat, fake.toast, fake.setSetting]) f.mockReset()
   fake.confirmTools.mockResolvedValue({ rev: 2 })
   fake.setSetting.mockResolvedValue(undefined)
   fake.settings = {}
@@ -534,5 +538,114 @@ describe('who approves its changes (Stage 2 S-40)', () => {
   test('a tool not connected yet has no row', async () => {
     await show({ state: 'waiting_signin' })
     expect(row()).toBeNull()
+  })
+})
+
+describe('the connection\'s lines', () => {
+  const row = (label: string) => [...host.querySelectorAll('dt')].find(d => d.textContent === label)?.nextElementSibling?.textContent
+  test('signed in from the review on, as the setup card says; not before', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'needs_review' }))
+    await show({ state: 'needs_review' })
+    expect(text()).toContain('Kestrel Desk is signed in')
+    expect(row('Sign-in')).toBe('Signed in at auth.kestreldesk.com')
+    fake.read.mockResolvedValue(detailOf({ state: 'waiting_signin' }))
+    await show({ state: 'waiting_signin' })
+    expect(row('Sign-in')).toBe('Not signed in yet')
+    fake.read.mockResolvedValue(detailOf({ state: 'needs_review', path: 'key' }))
+    await show({ state: 'needs_review', path: 'key' })
+    expect(row('API key')).toBe("Saved. It can't be viewed.")
+  })
+  test('who uses it: everyone for a team tool, only you for a personal one', async () => {
+    await show({ state: 'live' })
+    expect(row('Who uses it')).toBe('Everyone')
+    await show({ state: 'live', personal: true })
+    expect(row('Who uses it')).toMatch(/^Only you\. /)
+  })
+})
+
+describe('trust with other tools\' data (route 164)', () => {
+  const box = () => host.querySelector('[data-tool-trust]')
+  const sw = () => box()?.querySelector<HTMLButtonElement>('[role="switch"]') ?? null
+  const flip = async () => { await act(async () => { sw()!.click() }); await flush() }
+  const inWindow = async (name: string) => {
+    const b = [...document.body.querySelectorAll('button')].find(x => x.textContent === name)
+    if (!b) throw new Error(`no button ${name}`)
+    await act(async () => { b.click() })
+    await flush()
+  }
+
+  test('an Admin trusts it only after saying what it means, at the revision read, then reads it again', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 3, trusted: false }))
+    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 4 })
+    await show({ state: 'live' })
+    expect(box()!.getAttribute('data-tool-trust')).toBe('untrusted')
+    expect(box()!.textContent).toContain("Your Inhouse agent won't send what it reads in your other tools to Kestrel Desk, and its scripts can't read from Kestrel Desk.")
+    expect(sw()!.getAttribute('aria-checked')).toBe('false')
+    await flip()
+    expect(fake.setTrusted).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain('Trust Kestrel Desk?')
+    // Trusting opens it to the agent's scripts too: the question says so.
+    expect(document.body.textContent).toContain('and its scripts can read from Kestrel Desk.')
+    await inWindow('Cancel')
+    expect(fake.setTrusted).not.toHaveBeenCalled()
+    await flip()
+    const reads = fake.read.mock.calls.length
+    fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 4, trusted: true }))
+    await inWindow('Trust it')
+    expect(fake.setTrusted).toHaveBeenCalledWith('mcp:kestreldesk', { trusted: true, ifRev: 3 })
+    expect(fake.toast).toHaveBeenCalledWith("Kestrel Desk is trusted with your other tools' data.")
+    // The Tools list holds each tool's trust too: it is read again.
+    expect(fake.retry).toHaveBeenCalledWith('tools')
+    expect(fake.read.mock.calls.length).toBeGreaterThan(reads)
+    expect(box()!.getAttribute('data-tool-trust')).toBe('trusted')
+    // Off goes without a question, at the new revision.
+    fake.setTrusted.mockResolvedValue({ trusted: false, rev: 5 })
+    await flip()
+    expect(fake.setTrusted).toHaveBeenLastCalledWith('mcp:kestreldesk', { trusted: false, ifRev: 4 })
+  })
+  test('a level saved first moves the revision: the trust then saves once, at the new one, with no false conflict', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 1, trusted: false }))
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { title: 'Read tickets' })]))
+    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 3 })
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    // Route 169 moves the connection to revision 2; the page reads the connection again.
+    fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 2, trusted: false }))
+    await setLevel('Permission for Read tickets', 'Needs approval')
+    expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', expect.objectContaining({ ifRev: 1 }))
+    await openTab('Overview')
+    await flip()
+    await inWindow('Trust it')
+    expect(fake.setTrusted.mock.calls).toEqual([['mcp:kestreldesk', { trusted: true, ifRev: 2 }]])
+    expect(fake.toast).not.toHaveBeenCalledWith('Someone changed this tool meanwhile. The page shows how it is now.', expect.anything())
+  })
+  test('a question left open on one tool never opens on the next one the page shows', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 3, trusted: false }))
+    await show({ state: 'live' })
+    await flip()
+    expect(document.body.textContent).toContain('Trust Kestrel Desk?')
+    fake.read.mockResolvedValue(detailOf({ id: 'mcp:toolb', slug: 'toolb', name: 'Tool B', state: 'live', rev: 7, trusted: false }))
+    await showTool('mcp:toolb', 'Tool B', { state: 'live' })
+    expect(host.querySelector('h1')?.textContent).toBe('Tool B')
+    expect(document.body.textContent).not.toMatch(/Trust (Kestrel Desk|Tool B)\?/)
+    expect(fake.setTrusted).not.toHaveBeenCalled()
+  })
+  test('a stale save says someone changed it, and the row shows the hub\'s word', async () => {
+    fake.read.mockResolvedValue(detailOf({ state: 'live', rev: 3, trusted: true }))
+    fake.setTrusted.mockRejectedValue(new AgentError('conflict', 'stale'))
+    await show({ state: 'live' })
+    await flip()
+    expect(fake.toast).toHaveBeenCalledWith('Someone changed this tool meanwhile. The page shows how it is now.', { icon: 'info', ms: 8000 })
+    expect(box()!.getAttribute('data-tool-trust')).toBe('trusted')
+  })
+  test('a Member reads where it stands, with no switch', async () => {
+    fake.me = { name: 'Max', can: MEMBER }
+    await show({ state: 'live', trusted: true })
+    expect(sw()).toBeNull()
+    expect(box()!.textContent).toContain("Your Inhouse agent may send what it reads in your other tools, such as a customer's email or an order number, to Kestrel Desk. Its scripts can read from Kestrel Desk too.")
+  })
+  test('a tool not connected yet has no row', async () => {
+    await show({ state: 'waiting_signin' })
+    expect(box()).toBeNull()
   })
 })
