@@ -198,6 +198,8 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   // The ceiling (rows 150 and 151).
   { method: 'GET', pattern: '/api/ceiling', class: 'baseline', allow: ['admin'] },
   { method: 'PUT', pattern: '/api/ceiling/:operation', class: 'baseline', allow: ['admin'] },
+  // The Shopify tool list (row 152): read only, so a Member reads it too.
+  { method: 'GET', pattern: '/api/tools/shopify/tools', class: 'baseline', allow: ['member', 'admin'] },
   // A tool connected by address (rows 160 to 169 and 171): an Admin.
   { method: 'POST', pattern: '/api/tools/connections/detect', class: 'baseline', allow: ['admin'] },
   { method: 'POST', pattern: '/api/tools/connections', class: 'baseline', allow: ['admin'] },

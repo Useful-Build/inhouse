@@ -11,7 +11,7 @@
 //  5. the cap, Cancel, Pause, a person's stop or a removed owner leave a turn running or a continuation pending;
 //  6. a person's message ends the job (Q4 = B says it carries on) or runs as the job's own turn;
 //  7. `job.ended` or the notice comes twice or never; a reload can't see the job; progress is lost.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setTimings } from '@test-controls'
 import { GRACE_MS } from '../core.ts'
 import { MEMBER, MIN, OTHER, SEC, d1Chat, ev, fullAnswer, inAgent, settle } from '../../../testing/brand-agent/core-harness.ts'
@@ -189,10 +189,13 @@ describe('after each job turn (N3\'s table)', () => {
   it('done: the job ends done, one job.ended, the ledger closed and one job_finished notice; the run ends', () => inAgent(async h => {
     const { deps, jobId } = await startJob(h)
     const t = liveTurn(h)!
+    const live = vi.spyOn(h.hub, 'changed')
     h.push(t.turn_id, ...fullAnswer('all done', 5))
     await settle()
     await h.tick(0)
     expect(jobsOf(h)).toMatchObject([{ state: 'ended', outcome: 'done', result_sent: 1 }])
+    // The bell's list is read again once its notice is written.
+    expect(live.mock.calls.filter(c => c[0].includes('notifications'))).toEqual([[['notifications'], null]])
     expect(jobEvents(h).map(e => e.type)).toEqual(['job.started', 'job.ended'])
     expect(jobEvents(h)[1]).toMatchObject({ jobId, outcome: 'done', cost: { currency: 'USD' } })
     expect(h.usage.calls.filter(c => c.method === 'closeJob').map(c => c.args[0])).toEqual([jobId])
@@ -201,6 +204,7 @@ describe('after each job turn (N3\'s table)', () => {
     // A late second end task (an at-least-once alarm) changes nothing.
     await h.core.jobEnd({ id: `job-end:${jobId}`, kind: 'job-end', gen: 1, dueAtMs: h.clock.now, payload: null, attempts: 0 })
     expect(deps.sent).toHaveLength(1)
+    expect(live.mock.calls.filter(c => c[0].includes('notifications'))).toHaveLength(1)
   }))
 
   it('max_turns carries on with the next step\'s text; two idle continuations end it stuck', () => inAgent(async h => {

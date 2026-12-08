@@ -10,6 +10,7 @@ import type { CleanCardFacts } from '../../outbox/detail.ts'
 import type { CardFactsRequest } from '../../../hub/index/contract.ts'
 import type { AuditEntry, OutputFormat, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
 import type { AgentErrorCode, ErrorReason } from '../../../shared/contract/common.ts'
+import type { RoutineCard } from '../../../shared/contract/chat.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
 import type { ActiveRun, PauseState, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { Effort } from '../../../shared/contract/common.ts'
@@ -435,6 +436,13 @@ export interface BrandAgentRpc {
   keepScriptRun(turnId: string, toolUseId: string, run: StoredScriptRun): Promise<StoredScriptRun | null>
   /** A request made or found an action for this turn: its `ask` part (once) and the chat's `action.updated`. */
   askNoted(turnId: string, actionId: string): Promise<void>
+  /** A routine the agent made or changed in this turn: its `routine` part, while the turn is open. */
+  routineNoted(turnId: string, card: RoutineCard): Promise<void>
+  /**
+   * Lists a route or a tool changed (after its 2xx or its success): the sockets' `changed` notice, the person lists to
+   * `ownerId`'s sockets only (sockets.ts). Names outside `LIVE_LISTS` are dropped.
+   */
+  listsChanged(lists: readonly string[], ownerId: string | null): Promise<void>
   /** A waiter starts (at most 3 per turn, one per action, only while the turn is live). */
   beginAskWait(turnId: string, actionId: string): Promise<AskWaitAnswer>
   /** A waiter returned; `delivered` when it returned the action's final result inline. */

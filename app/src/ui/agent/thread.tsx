@@ -3,7 +3,7 @@
 // Message Scroller owns the scrolling: where a chat opens (its last question), pinning a new question near the top while the
 // answer grows under it (D1), the reader's own scrolls (wheel, touch, keys) and keeping place when earlier messages load
 // above. When it may follow the end is ours (FollowGate, U-02 option A): never while an answer is live or after it, until
-// the reader is back at the end.
+// the reader is back at the end. So is handing the view to the reader, and the room under a question once they have it.
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps, MouseEvent, ReactNode, RefObject } from 'react'
 import { cn } from '@/lib/utils'
@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/message-scroller'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Icon } from '../index'
-import { FollowGate } from './follow-end'
+import { FollowGate, PIN_PEEK_PX } from './follow-end'
 
 /**
  * The thread's scroll frame: a chat opens at its last question (or the end when the rest fits), and a new question settles
@@ -32,7 +32,7 @@ export function ThreadScroller({ hold, viewport, className, children }: { hold: 
   // remount): FollowGate sees no rise then, and following must not come back on when that answer ends.
   const [follow, setFollow] = useState(() => !hold)
   return (
-    <MessageScrollerProvider autoScroll={follow && !hold} defaultScrollPosition="last-anchor">
+    <MessageScrollerProvider autoScroll={follow && !hold} defaultScrollPosition="last-anchor" scrollPreviousItemPeek={PIN_PEEK_PX}>
       <MessageScroller className={className}>
         {children}
         <FollowGate hold={hold} viewport={viewport} setFollow={setFollow} />

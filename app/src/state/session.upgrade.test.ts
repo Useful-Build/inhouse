@@ -62,6 +62,11 @@ describe('a message that cannot convert is dropped and reported (failure 3)', ()
     expect(warn.mock.calls.map(c => String(c[0]))).toContain(`Inhouse: dropped 1 saved message(s) it could not read in chat ${CHAT}.`)
   })
 
+  test('a saved question part reads (its card reads the question itself), one with no id is dropped', async () => {
+    expect(await restored([answer({ type: 'question', questionId: 'q_CCCCCCCCCCCCCCCCCCCCCC' })])).toHaveLength(1)
+    expect(await restored([answer({ type: 'question' })])).toEqual([])
+  })
+
   test('a chat whose messages all read says nothing', async () => {
     expect(await restored([answer({ type: 'text', text: 'Hello' })])).toHaveLength(1)
     expect(warn.mock.calls.map(c => String(c[0])).filter(t => t.includes('dropped'))).toEqual([])

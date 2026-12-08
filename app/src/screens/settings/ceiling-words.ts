@@ -183,3 +183,10 @@ export function changeRefusal(e: unknown): string {
   if (e instanceof AgentError && e.code === FORBIDDEN) return 'Only admins can change action limits.'
   return e instanceof AgentError ? e.message : 'Something went wrong. Try again.'
 }
+
+/** A row's values as the update sends them (the row's `rev` goes beside them as `ifRev`). */
+export const valuesOf = (r: CeilingRow): CeilingValues => ({ enabled: r.enabled, perDayMax: r.perDayMax, unitsMax: r.unitsMax, bulkThreshold: r.bulkThreshold, batchMax: r.batchMax })
+
+/** What switching an action off does, said before it is: the words under the "Turn off" question, on Settings and on a tool's page. */
+export const turnOffWords = (r: CeilingRow): string =>
+  `Your Inhouse agent stops doing this and nothing waiting for approval goes out.${approvalFact(r).short === null ? ' Existing auto-approvals for it are removed. People will be asked again.' : ''}`

@@ -25,6 +25,7 @@ import { hashRunToken } from './tokens.ts'
 import type { FakeSocket } from './testing/fake-socket.ts'
 import { runAuthoritySweep } from './authority.ts'
 import { createAgentTables } from './schema.ts'
+import type { LiveList } from '../../../shared/contract/keys.ts'
 
 const HOUR = 60 * MIN
 const owner: SocketPrincipal = { kind: 'person', memberId: MEMBER, role: 'member', expMs: T0 + 2 * HOUR }
@@ -262,7 +263,7 @@ describe('order (4.2.5)', () => {
             if (m.frame.seq === t.c + 1) t.c++
             else expect(m.frame.seq, 'no gap inside an attach').toBeLessThanOrEqual(t.c)
           } else if (m.type === 'attached') t.lastSeq = m.lastSeq
-          else throw new Error(`refused ${m.code}`)
+          else if (m.type === 'refused') throw new Error(`refused ${m.code}`)
         }
       }
       const attachTab = async (t: ReturnType<typeof tab>) => {
@@ -569,5 +570,64 @@ describe('round 1 fold', () => {
     expect(ws.take()).toEqual(['attached 3 live'])
     h.push(a.turnId, ev.text('next'))
     expect(ws.take()).toEqual(['frame 4 part'])
+  }))
+})
+
+describe('live notices (names only, two audiences)', () => {
+  const notices = (ws: FakeSocket) => { const n = ws.notices; ws.notices = []; return n }
+
+  it("a run's start reaches its owner's sockets only: run.started and the chat list; its end the chat list again", () => inAgent(async h => {
+    const mine = [accepted(h, owner), accepted(h, owner)]
+    const others = [accepted(h, other), accepted(h, admin)]
+    h.pool.placeAnswer = { refused: 'rejected', status: 400 }
+    const a = ok(await h.submit('c1', 'key-live1'))
+    await settle()
+    expect(h.events(a.runId).at(-1)).toMatchObject({ type: 'run.finished' })
+    for (const ws of mine) {
+      expect(notices(ws)).toEqual([
+        { type: 'run.started', runId: a.runId, chatId: 'c1' },
+        { type: 'changed', lists: ['chat'] },
+        { type: 'changed', lists: ['chat'] },
+      ])
+      // Nothing of the run's own stream: the socket follows no run.
+      expect(ws.out).toEqual([])
+    }
+    for (const ws of others) expect(notices(ws)).toEqual([])
+  }))
+
+  it('a shared list goes to every socket, a person list to its owner only; each name once, unknown names dropped', () => inAgent(async h => {
+    const mine = accepted(h, owner)
+    const theirs = accepted(h, other)
+    h.hub.changed(['routines', 'chat', 'routines', 'members'], MEMBER)
+    expect(notices(mine)).toEqual([{ type: 'changed', lists: ['members', 'routines'] }, { type: 'changed', lists: ['chat'] }])
+    expect(notices(theirs)).toEqual([{ type: 'changed', lists: ['members', 'routines'] }])
+    // No owner (the system's work): a person list goes nowhere. A name outside the closed list never reaches a socket.
+    h.hub.changed(['chat'], null)
+    h.hub.changed(['nope' as LiveList], MEMBER)
+    expect([notices(mine), notices(theirs)]).toEqual([[], []])
+  }))
+
+  it('a socket past its lease is closed 4401 and told nothing; a socket gone from the runtime stops nobody else', () => inAgent(async h => {
+    const short = accepted(h, { ...owner, expMs: T0 + 10 * MIN })
+    const gone = accepted(h, other)
+    const fine = accepted(h, admin)
+    // Listed by the runtime, but its send throws (the browser side went away mid-notice).
+    gone.closed = { code: 1006, reason: '' }
+    h.clock.now += 10 * MIN
+    h.hub.changed(['library'], null)
+    expect(short.closed).toEqual({ code: 4401, reason: 'reauth' })
+    expect(notices(short)).toEqual([])
+    expect(notices(fine)).toEqual([{ type: 'changed', lists: ['library'] }])
+  }))
+
+  it("a question asked or settled tells every socket Approvals changed", () => inAgent(async h => {
+    const a = await liveRun(h)
+    const theirs = accepted(h, admin)
+    h.core.questionAsked(a.turnId, 'c1', 'q_live')
+    h.core.questionUpdated('c1', 'q_live', 'answered')
+    expect(notices(theirs)).toEqual([
+      { type: 'changed', lists: ['notifications', 'approvals'] },
+      { type: 'changed', lists: ['notifications', 'approvals'] },
+    ])
   }))
 })

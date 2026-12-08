@@ -79,7 +79,7 @@ const scheduler = new FakeScheduler()
 const deliver = (s: { key: string; turnId: string; runId: string }, structured: unknown, nowMs: number, e: Partial<TurnEndPayload> = {}, hub: { listTools: () => Promise<unknown> } = SHOPIFY, d1: D1Database = db) => {
   const payload: TurnEndPayload = { turnId: s.turnId, runId: s.runId, chatId: 'c', outcome: 'done', failure: null, structuredOutput: structured, ...e }
   const task: DueTask = { id: endTaskId(s.key), kind: 'routine-end', gen: 1, dueAtMs: nowMs, payload, attempts: 0 }
-  return routineEnd(task, { nowMs, env: { DB: d1, HUB: hub } as unknown as Env, scheduler })
+  return routineEnd(task, { nowMs, env: { DB: d1, HUB: hub } as unknown as Env, scheduler, agent: { changed: () => {} } })
 }
 
 const titles = async (nowMs = NOW) => (await todayStore({ db }).read(nowMs)).items.map(i => i.title)
@@ -413,7 +413,7 @@ describe('the routes (rows 57 and 58), every role', () => {
   const monitor = (): Principal => ({ kind: 'service', name: 'monitor', requestId: `req-${Math.random()}` })
   const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
   async function send(principal: Principal, method: 'GET' | 'PUT', path: string, body?: unknown) {
-    const parts: ApiParts = { authenticate: async () => ({ principal }), checkOrigin: () => null, checkAccess, stores: e => openStores(e), routes, accessMatrix }
+    const parts: ApiParts = { authenticate: async () => ({ principal }), checkOrigin: () => null, checkAccess, stores: e => openStores(e), routes, accessMatrix, changed: async () => {} }
     const res = await api(parts, new Request(`http://brand.localhost:8787${path}`, {
       method, body: body === undefined ? undefined : JSON.stringify(body), headers: body === undefined ? {} : { 'Content-Type': 'application/json', Origin: 'http://brand.localhost:8787' },
     }), env, ctx, 'req-test')

@@ -16,19 +16,21 @@ import { Button, DetailList, EmptyState, Icon, Page, PageHeader, SectionHeader, 
 import { Confirm, TAP } from '../../../ui/fields'
 import { hostOf, shortAddress, signInHost } from '../connect/flow'
 import { LONG_LABEL } from '../long-label'
+import { AbilityList } from './AbilityList'
+import type { AbilityItem } from './AbilityList'
 import { MembersApprove } from './MembersApprove'
 import { ToolMark } from './ToolMark'
 import { SWITCH_OPTIONS, abilityRows, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, switchToast, whoIs } from './view'
 import type { AbilityRow, SwitchMode } from './view'
 
 const CARD = 'rounded-2xl border border-border bg-card'
-const NAME = 'text-md font-strong'
 const DESC = 'text-sm text-pretty text-muted-foreground'
 const LABEL = 'mt-7 mb-2.5'
 /** The rows shown before "Show all": a tool can list up to 200, and the page stays calm. */
 const FIRST_ROWS = 6
 
 type Connection = NonNullable<ToolDetail['connection']>
+
 
 export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; detail: ToolDetail; connection: Connection }) {
   const go = useUi(s => s.go)
@@ -125,6 +127,22 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const shown = all ? rows : rows.slice(0, FIRST_ROWS)
   const goConnect = () => go('connect', { connectKey: slug })
 
+  /** A row of the tool's list as the shared list draws it: while the hub's word says the tool is lost, its line says so and no badge shows;
+   *  an Admin's row with a switch has the switch in place of the badge. */
+  const abilityItem = (r: AbilityRow): AbilityItem => {
+    const switched = who === 'admin' && r.mode !== null
+    return {
+      key: r.name, icon: r.icon, title: r.title, text: r.held ?? r.text,
+      tone: r.tag === 'On' && r.held === null ? 'on' : 'muted',
+      badge: r.held === null && !switched ? { label: r.tag, check: r.tag === 'On' } : null,
+      mode: r.mode ?? undefined,
+      note: r.destructive ? <p data-destructive className="mt-0.5 text-sm text-warning-text">This tool can delete things.</p> : undefined,
+      trailing: switched && r.mode !== null
+        ? <Segmented<SwitchMode> value={r.mode} options={SWITCH_OPTIONS} label={`When your Inhouse agent uses ${r.title}`} onChange={m => pick(r, m)}
+          className={cn('flex-none', saving === r.name && 'pointer-events-none opacity-60')} />
+        : undefined,
+    }
+  }
   const tag = <Badge variant={attention ? 'warning' : 'status'} size="md" data-tool-status>{status}</Badge>
   const checkedAt = snap?.list ?? conn?.list ?? null
   const info: [string, ReactNode][] = []
@@ -181,26 +199,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
           {snap === null && !toolsFailed && <p role="status" className={cn(DESC, 'mt-1')}>Reading its tools.</p>}
           {toolsFailed && <p role="status" className={cn(DESC, 'mt-1')}>{"We couldn't read its tools just now. Reload to try again."}</p>}
           {snap !== null && rows.length === 0 && <p className={cn(DESC, 'mt-1')}>{name} offers no tools we can list.</p>}
-          {rows.length > 0 && (
-            <div className={cn(CARD, 'px-5')}>
-              {shown.map((r, i) => (
-                <div key={r.name} data-ability={r.name} data-switch={r.mode ?? undefined} className={cn('flex flex-wrap items-center gap-3.5 py-4', i > 0 && 'border-t border-divider')}>
-                  <span className={cn('flex size-8.5 flex-none items-center justify-center rounded-lg', r.tag === 'On' && r.held === null ? 'bg-secondary text-foreground' : 'bg-fill text-muted-foreground')}>
-                    <Icon name={r.icon} size={18} />
-                  </span>
-                  <div className="min-w-0 flex-1 basis-40">
-                    <div className={cn(NAME, 'wrap-anywhere')}>{r.title}</div>
-                    <div className={cn(DESC, 'line-clamp-2 wrap-anywhere')}>{r.held ?? r.text}</div>
-                    {r.destructive && <p data-destructive className="mt-0.5 text-sm text-warning-text">This tool can delete things.</p>}
-                  </div>
-                  {who === 'admin' && r.mode !== null
-                    ? <Segmented<SwitchMode> value={r.mode} options={SWITCH_OPTIONS} label={`When your Inhouse agent uses ${r.title}`} onChange={m => pick(r, m)}
-                      className={cn('flex-none', saving === r.name && 'pointer-events-none opacity-60')} />
-                    : r.held === null && <Badge variant="outline" size="lg" className="gap-1">{r.tag === 'On' && <Icon name="check" size={13} />}{r.tag}</Badge>}
-                </div>
-              ))}
-            </div>
-          )}
+          {rows.length > 0 && <AbilityList items={shown.map(abilityItem)} />}
           {rows.length > FIRST_ROWS && <Button className="mt-2" variant="ghost" size="lg" aria-expanded={all} onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</Button>}
         </>
       )}

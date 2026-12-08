@@ -58,7 +58,11 @@ async function signedIn(page: Page, context: Parameters<typeof signInAs>[0], who
 const admin = actor('admin')
 /** The connections each test made, removed after it. */
 const made: string[] = []
-test.afterEach(async ({ request }) => {
+test.afterEach(async ({ request, context }) => {
+  // Each removal below tells the open page its tools changed (S2b's live notice), and the page reads `GET /api/tools`
+  // again through this test's route handlers. Unrouted first, so a read still out when the context closes is dropped
+  // instead of failing a handler on a disposed response.
+  for (const p of context.pages()) await p.unrouteAll({ behavior: 'ignoreErrors' })
   for (const id of made.splice(0)) {
     const r = await call(request, admin, 'DELETE', `/api/tools/connections/${id}`)
     expect([200, 404], r.text).toContain(r.status)
@@ -220,7 +224,8 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await expect(rows).toHaveCount(3)
     await expect(page.locator('[data-ability="close_ticket"]')).toContainText('Hidden')
     await expect(page.locator('[data-ability="list_tickets"]')).toContainText('On')
-    await expect(page.locator('[data-ability="send_reply"]')).toContainText('Asks first')
+    await expect(page.locator('[data-ability="send_reply"]')).toHaveAttribute('data-switch', 'ask')
+    await expect(page.locator('[data-ability="send_reply"]').getByRole('radio', { name: 'Ask each time' })).toBeChecked()
     await checkBothThemes(page, 'tool-page-tools-changed-admin')
     await notice.getByRole('button', { name: 'Review the change' }).click()
     await expect(main(page).getByRole('heading', { level: 1, name: `Connect ${name}` })).toBeVisible()

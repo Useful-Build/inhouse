@@ -1,0 +1,15 @@
+// The question the demo agent asks in a chat when the person asks to be asked (actions.json `chatQuestion`): an open question
+// made as it is asked, answered in its card or on Approvals like the seeded ones (mock-actions.ts holds it with them).
+import actionsRaw from '@sample/actions.json'
+import { instantOf as instant } from '../lib/format'
+import type { Question } from './types'
+
+const { question, options } = (actionsRaw as { chatQuestion: { question: string; options: string[] } }).chatQuestion
+
+/** The `n`th question asked in a chat (its id is its own: `q_` and 22 characters), open for 7 days as the server's are. */
+export function chatQuestion(n: number, chatId: string, nowMs: number): Question {
+  return {
+    id: `q_demoChatAsk${String(n).padStart(11, '0')}`, state: 'open', question, options, chatId,
+    askedAt: instant(nowMs), expiresAt: instant(nowMs + 7 * 86_400_000), answer: null, answeredBy: null, answeredAt: null,
+  }
+}

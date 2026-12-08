@@ -20,7 +20,7 @@ export type Loaded = 'meta' | 'members' | 'audit' | 'memory' | 'usage' | 'models
 const LOADED: readonly ResourceKey[] = ['meta', 'members', 'audit', 'memory', 'usage', 'models', 'chat', 'activity', 'notifications', 'library', 'routines', 'skills', 'problems', 'tools'] satisfies readonly Loaded[]
 /** The lists the agent's work fills: read again when their page opens and when a run ends. */
 // `skills`: a chat's run may have saved a brand skill (skill_save).
-export const REFRESH_LISTS: readonly RefreshList[] = ['library', 'problems', 'activity', 'notifications', 'skills']
+export const REFRESH_LISTS: readonly RefreshList[] = ['library', 'problems', 'activity', 'notifications', 'skills', 'routines']
 
 /**
  * The lists one run event may have changed (U-15): a saved file the Library; a draft or a card, an action and its update
@@ -34,7 +34,7 @@ export function touchedBy(ev: RunFrame['event']): RefreshList[] {
     case 'part':
       if (ev.part.type === 'approval' || ev.part.type === 'ask') return ['problems', 'activity']
       if (ev.part.type === 'skill') return ['skills']
-      if (ev.part.type === 'routine') return ['activity']
+      if (ev.part.type === 'routine') return ['activity', 'routines']
       return []
     case 'step': {
       const tool = ev.tool ?? ''
@@ -59,6 +59,8 @@ export interface HttpAgentOptions extends TransportOptions {
 export const SOCKET_VERSION = 1
 /** The list's page size. */
 export const CHAT_PAGE = 50
+/** A window that gets focus again reads every list at most this often (`catchUp`). */
+export const CATCH_UP_EVERY_MS = 30_000
 
 
 /** No data has arrived: every list empty, `status` `loading`. */

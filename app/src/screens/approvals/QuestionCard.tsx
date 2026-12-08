@@ -1,7 +1,8 @@
 // A question the agent asked this person: the question, its 2 to 4 options as buttons, and what
 // happened once answered. The answer is the option's text, exactly. Answered by someone else, expired or withdrawn:
-// the card says so. Kept but not delivered (503): the same answer can be sent again.
-import { useId, useRef, useState } from 'react'
+// the card says so. Kept but not delivered (503): the same answer can be sent again. A live notice that Approvals changed
+// reads the open questions again: one no longer there (answered in another tab, expired) stops offering its options.
+import { useEffect, useId, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
 import { AgentError } from '../../agent/types'
@@ -12,8 +13,12 @@ import { Button, Icon } from '../../ui'
 import { CONFIRMATION_SHEET } from '../../ui/agent'
 import { questionOutcome } from './question-words'
 import { readAsks } from '../../shell/asks-count'
+import { openQuestions } from './open-questions'
 
-export function QuestionCard({ question, onOpenChat }: { question: Question; onOpenChat?: (chatId: string) => void }) {
+const GONE_TEXT = "Your Inhouse agent isn't waiting for this answer any more."
+
+
+export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: () => void }) {
   const [q, setQ] = useState(question)
   const [mine, setMine] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
@@ -23,6 +28,24 @@ export function QuestionCard({ question, onOpenChat }: { question: Question; onO
   const showToast = useUi(s => s.showToast)
   const titleId = useId()
   const headingRef = useRef<HTMLHeadingElement>(null)
+
+  // Settled from outside (answered on another page, expired, withdrawn): the card says so. This card's own answer reaches
+  // it through the route's reply, so an event that comes while it is sending, or after it answered, changes nothing.
+  useEffect(() => agent.onQuestionUpdated(u => {
+    if (u.questionId !== question.id || u.state === 'open' || pressing.current || mine) return
+    setQ(prev => (prev.state === 'open' ? { ...prev, state: u.state } : prev))
+    void readAsks()
+  }), [question.id, mine])
+  // Settled where no followed run says so (another tab, another page): it is no longer among the open questions. How it
+  // settled isn't in that list, so the card says only that it isn't waiting; a `question.updated` that follows says which.
+  const [gone, setGone] = useState(false)
+  const open = q.state === 'open' && !gone
+  useEffect(() => agent.onApprovalsChanged(() => {
+    if (!open || mine) return
+    openQuestions().then(list => {
+      if (!pressing.current && !list.some(x => x.id === question.id)) setGone(true)
+    }, (e: unknown) => console.warn('Inhouse: could not read the questions again.', e))
+  }), [question.id, open, mine])
 
   const answer = (choice: string) => {
     if (pressing.current) return
@@ -35,6 +58,7 @@ export function QuestionCard({ question, onOpenChat }: { question: Question; onO
       // The option buttons are gone once answered: keep the keyboard on the card.
       headingRef.current?.focus()
       void readAsks()
+      onAnswered?.()
       showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check', ms: 4000 })
     }, (e: unknown) => {
       // A conflict: answered by someone else, expired or withdrawn, so it no longer waits on this person.
@@ -46,9 +70,9 @@ export function QuestionCard({ question, onOpenChat }: { question: Question; onO
     }).finally(() => { pressing.current = false; setBusy(null) })
   }
 
-  const outcome = questionOutcome(q, mine)
+  const outcome = questionOutcome(q, mine) ?? (gone ? GONE_TEXT : null)
   return (
-    <div role="group" aria-labelledby={titleId} data-question={q.state} className={cn(CONFIRMATION_SHEET, 'flex w-full flex-col')}>
+    <div role="group" aria-labelledby={titleId} data-question={open || q.state !== 'open' ? q.state : 'settled'} className={cn(CONFIRMATION_SHEET, 'flex w-full flex-col')}>
       <div className="flex items-start gap-3">
         <span aria-hidden="true" className="flex size-10 flex-none items-center justify-center rounded-full border border-border bg-draft-kind text-foreground-3">
           <Icon name="forum" size={20} />
@@ -64,7 +88,7 @@ export function QuestionCard({ question, onOpenChat }: { question: Question; onO
           </button>
         )}
       </div>
-      {q.state === 'open' && (
+      {open && (
         <div className="mt-3 flex flex-wrap gap-2">
           {q.options.map(o => (
             <Button key={o} variant="soft" disabled={busy !== null} onClick={() => answer(o)} className="h-auto min-h-8 py-1.5 text-left whitespace-normal wrap-anywhere">{o}</Button>

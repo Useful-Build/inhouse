@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { ClockTimeSchema, InstantSchema, StageSchema } from './common.ts'
 import { ActionIdSchema } from './actions.ts'
+import { QuestionIdSchema } from './questions.ts'
 
 /** `fileId`: the chat file behind the chip (route 41 downloads it); a file only the composer holds has none. `pending`: the real client's composer holds the file itself under this key and uploads it when the message is sent. */
 export const AttachmentSchema = z.object({ name: z.string(), meta: z.string(), icon: z.string(), fileId: z.string().optional(), pending: z.string().optional() })
@@ -30,8 +31,12 @@ export const RoutineCardSchema = z.object({
   /** When it runs next. */
   next: InstantSchema,
   note: z.string(),
+  /** False when the routine was saved off (a routine the agent makes or rewrites is off until a person turns it on); missing reads as on. */
+  enabled: z.boolean().optional(),
   /** Original request, for routines created in a chat. */
   what: z.string().optional(),
+  /** What the agent did with it in this chat; missing reads as created. */
+  change: z.enum(['created', 'updated']).optional(),
   /** Revision of this routine once a write moved it (delete, restore, regenerate); missing means its first. */
   rev: z.number().int().min(1).optional(),
 })
@@ -55,6 +60,8 @@ export const MessagePartSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('suggestions'), questions: z.array(z.string()) }),
   /** An action the agent proposed: the card loads `action(actionId)` and reloads on `action.updated`. */
   z.object({ type: z.literal('ask'), actionId: ActionIdSchema }),
+  /** A question the agent asked: the card is the person's to answer here, and reloads on `question.updated`. */
+  z.object({ type: z.literal('question'), questionId: QuestionIdSchema }),
 ])
 export type MessagePart = z.infer<typeof MessagePartSchema>
 

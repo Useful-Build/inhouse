@@ -70,6 +70,7 @@ import type { ScriptRouteDeps } from '../egress/script-proposals.ts'
 import type { StoredScriptRun } from '../do/brand-agent/invocations.ts'
 import { taintStore } from '../egress/taint.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
+import { ensureChat } from '../db/chats.ts'
 import { handleMcp } from '../mcp/server/index.ts'
 import { notifyDeps, notifyWiring } from '../mcp/tools/notifications/deps.ts'
 import { sendSystemNotice, type SystemNoticeInput } from '../notify-slack/send.ts'
@@ -326,8 +327,10 @@ async function notifyOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'notify'
   const member = await env.DB.prepare("SELECT id FROM members WHERE id = ? AND kind = 'person' AND status = 'active'").bind(op.as.memberId).first<{ id: string }>()
   if (!member) return refuse(400, 'unknown_member')
   // A chat named here must be the member's own, and a run or turn named with it must be one of that chat's (its rows
-  // in chat_messages). Without a chat the ids are synthetic and unchecked on purpose: the run caps count by run id, and
-  // a spec needs fresh runs without a turn (a real run lives in the BrandAgent, not in a table this hook could read).
+  // in chat_messages). Without a chat the run and turn ids are synthetic and unchecked on purpose: the run caps count by
+  // run id, and a spec needs fresh runs without a turn (a real run lives in the BrandAgent, not in a table this hook
+  // could read). The chat itself is made, owned by the member, as a real run's always is: whose bell a notice reaches
+  // is read from the chat's owner, and a chat with no row has no one.
   if (op.as.chatId !== undefined) {
     const chat = await env.DB.prepare('SELECT id FROM chats WHERE id = ? AND owner_id = ? AND deleted_at_ms IS NULL').bind(op.as.chatId, member.id).first<{ id: string }>()
     if (!chat) return refuse(400, 'chat_not_members')
@@ -342,9 +345,11 @@ async function notifyOp(env: TestFakesEnv, op: Extract<ProductOp, { op: 'notify'
       if (!pair) return refuse(400, 'turn_not_runs')
     }
   }
+  const chatId = op.as.chatId ?? `c_fakes_${tail()}`
+  if (op.as.chatId === undefined) await ensureChat(env.DB, { id: chatId, ownerId: member.id, title: 'Fakes run' })
   const scope = {
     memberId: member.id,
-    chatId: op.as.chatId ?? `c_fakes_${tail()}`,
+    chatId,
     runId: op.as.runId ?? `r_${tail()}`,
     turnId: op.as.turnId ?? `t_fakes_${tail()}`,
   }

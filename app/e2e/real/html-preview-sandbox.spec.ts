@@ -89,3 +89,39 @@ test('the HTML preview runs its own script in a sandbox that reads no cookie, ca
   expect(tab?.status()).toBe(404)
   await expect(page.locator('body')).not.toContainText('ran')
 })
+
+const AWAY = 'https://example.com/away'
+/** On the other address: compared by parsed origin, so a look-alike host never counts. */
+const onAway = (url: string) => URL.canParse(url) && new URL(url).origin === new URL(AWAY).origin
+/** A page that sends its own frame to another address as soon as it runs (the sandbox lets a frame navigate itself). */
+const LEAVES = `<!DOCTYPE html><html><body><p>leaving</p><script>setTimeout(() => { location.href = '${AWAY}' }, 0)</script></body></html>`
+
+test('an HTML preview that sends its own frame to another address goes nowhere: the app page refuses the frame that address', async ({ page, context }, info) => {
+  test.skip(info.project.name === 'real-phone', 'The frame and its headers are the same at both widths; one run covers them.')
+  await signInAs(context, 'dana')
+  // A request the browser let leave would reach this route (the context's, so the frame's requests come here too).
+  const left: string[] = []
+  await context.route('https://example.com/**', r => { left.push(r.request().url()); return r.abort() })
+  const tried: Request[] = []
+  page.on('request', r => { if (onAway(r.url())) tried.push(r) })
+  await open(page, 'dana', '#/library')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('All files')
+  await page.evaluate(() => {
+    const w = window as unknown as { appViolations: string[] }
+    w.appViolations = []
+    document.addEventListener('securitypolicyviolation', e => { w.appViolations.push(e.violatedDirective) })
+  })
+  const name = `E2E leaves ${randomBytes(4).toString('hex')}.html`
+  await page.getByLabel('Files to upload').setInputFiles({ name, mimeType: 'text/html', buffer: Buffer.from(LEAVES) })
+  await page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: name }).first().click()
+  const frameEl = page.getByRole('dialog', { name: `File: ${name}` }).locator('iframe')
+  await expect(frameEl).toHaveAttribute('sandbox', 'allow-scripts')
+
+  // The navigation was tried: the app page's own policy (default-src 'self', so frame-src) reports refusing it, or the
+  // browser reports the request it stopped before it left.
+  const violations = () => page.evaluate(() => (window as unknown as { appViolations: string[] }).appViolations)
+  await expect.poll(async () => tried.length + (await violations()).length).toBeGreaterThan(0)
+  expect((await violations()).every(d => d === 'frame-src' || d === 'default-src'), 'only the refused frame address').toBe(true)
+  expect(left, 'no request reached the other address').toEqual([])
+  expect(page.frames().map(f => f.url()).filter(onAway), 'no frame is on the other address').toEqual([])
+})

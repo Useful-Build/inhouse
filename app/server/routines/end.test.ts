@@ -78,7 +78,10 @@ describe('one batch, idempotent (test 11)', () => {
       expect((await slotsOf(id))[0].state, `crash at ${crashAt}`).toBe('started')
       expect(await results(slotKey)).toEqual([])
       expect(await linesOf(id)).toEqual([])
+      // Open pages hear of an end only once it committed.
+      expect(h.changed, `crash at ${crashAt}`).toEqual([])
       await h.end(turn, SIX + 6 * MIN, { structuredOutput: { found: 2 } })
+      expect(h.changed).toEqual([['routines', 'activity', 'notifications', 'problems']])
       await h.end(turn, SIX + 7 * MIN, { structuredOutput: { found: 2 } })
       const [s] = await slotsOf(id)
       expect([s.state, s.outcome, s.result_text, s.turn_id, s.ended_at_ms]).toEqual(['ended', 'done', 'Found 2 things', turn.turnId, SIX + 6 * MIN])

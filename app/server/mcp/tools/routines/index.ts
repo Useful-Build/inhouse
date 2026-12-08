@@ -9,15 +9,16 @@ import { brandFacts } from '../../../routines/brand.ts'
 import type { BrandFacts } from '../../../routines/brand.ts'
 import { hashId } from '../../../routines/keys.ts'
 import type { RoutineRow } from '../../../routines/rows.ts'
-import { DayOfMonthSchema, DaysSchema, MAX_TIMES_PER_DAY, MIN_GAP_MIN, MONTHLY_MASK, TimeSchema, daysMask, monthDayCode, normalizeTimes, scheduleWords, storedTimes } from '../../../routines/schedule.ts'
+import { DayOfMonthSchema, DaysSchema, MAX_TIMES_PER_DAY, MIN_GAP_MIN, MONTHLY_MASK, TimeSchema, daysMask, freqAndDay, monthDayCode, normalizeTimes, parseTime, scheduleWords, storedTimes } from '../../../routines/schedule.ts'
 import type { DayOfMonth, Days } from '../../../routines/schedule.ts'
 import { NEXT_WITHIN_MS, nextSlot, timesOf } from '../../../routines/slots.ts'
 import { createRoutine, deleteRoutine, listRoutines, readRoutine, resultWords, runNow, updateRoutine } from '../../../routines/store.ts'
 import type { At, RunNowOutcome, UpdateOutcome } from '../../../routines/store.ts'
+import type { RoutineCard } from '../../../../shared/contract/chat.ts'
 import { REASON } from '../../../../shared/contract/error-codes.ts'
 import { MAX_TEAM_ROUTINES } from '../../../../shared/contract/keys.ts'
 import { answer, refusal, tool } from '../../server/tool.ts'
-import type { InhouseToolName, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
+import type { InhouseToolName, ToolDeps, ToolHandler, ToolResult, ToolScope } from '../../server/tool.ts'
 
 const PAGE = 20
 
@@ -58,6 +59,32 @@ function nextIso(r: RoutineRow, tz: BrandFacts['tz'], nowMs: number): string | n
   if (typeof tz !== 'string') return null
   const n = nextSlot(r, tz, nowMs, NEXT_WITHIN_MS)
   return n ? new Date(n.dueAtMs).toISOString() : null
+}
+
+/**
+ * The routine's card in the chat that made or changed it: a snapshot (the card reads the routine's live state by id once
+ * it shows). Null when the zone can't be read or no run falls in the next 32 days: no card then, the write stands.
+ */
+function cardOf(r: RoutineRow, tz: BrandFacts['tz'], nowMs: number, change: 'created' | 'updated'): RoutineCard | null {
+  if (typeof tz !== 'string') return null
+  const n = nextSlot(r, tz, nowMs, NEXT_WITHIN_MS)
+  if (!n) return null
+  return {
+    id: r.id, name: r.name, ...freqAndDay(r.days_mask, r.month_day), time: { hour: r.hour, minute: r.minute },
+    ...(r.more_times === null ? {} : { times: timesOf(r).map(parseTime) }),
+    next: { iso: new Date(n.dueAtMs).toISOString(), ms: n.dueAtMs }, note: '', change,
+    ...(r.enabled === 1 ? {} : { enabled: false }),
+  }
+}
+
+/** The card goes to the chat after the write is committed, so a failed hop is logged and never fails the tool. */
+async function showCard(deps: ToolDeps, scope: ToolScope, card: RoutineCard | null): Promise<void> {
+  if (card === null || !deps.routineCard) return
+  try {
+    await deps.routineCard(scope, card)
+  } catch (err) {
+    console.error({ event: 'routine_card_failed', error: err instanceof Error ? err.name : 'unknown' })
+  }
 }
 
 const words = (r: RoutineRow) => scheduleWords(r.days_mask, timesOf(r), r.month_day, r.more_days_mask)
@@ -105,6 +132,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       const made = await createRoutine(deps.db, { name: a.name, instruction: a.instruction, ...day.ok, ...t.ok, missed: a.missed ?? 'skip' }, at(scope), scope.chatId)
       if ('refused' in made) return refusal(REASON.routineLimit, ROUTINE_LIMIT_TEXT)
       const r = made.ok
+      await showCard(deps, scope, cardOf(r, made.tz, scope.nowMs, 'created'))
       return answer(`Saved "${r.name}" (${words(r)}), switched off. ${OFF_UNTIL_PERSON_TEXT} (routine_id: ${r.id})`, { routine_id: r.id, schedule: words(r), enabled: false, next: null })
     },
   }),
@@ -174,6 +202,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if (!('ok' in o)) return writeRefused(o, a.routine_id)
       const u = o.ok
       const next = nextIso(u, tz, scope.nowMs)
+      await showCard(deps, scope, cardOf(u, tz, scope.nowMs, 'updated'))
       // A new instruction ends the routine's Always allow; the person hears it from this edit's answer.
       const ended = o.grantsEnded > 0 ? ' Its Always allow ended because the instruction changed.' : ''
       const off = u.enabled === 1 ? '' : rewritten ? ` It is switched off because the instruction changed. ${OFF_UNTIL_PERSON_TEXT}` : ''

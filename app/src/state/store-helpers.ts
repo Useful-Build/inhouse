@@ -4,6 +4,7 @@ import type { ChatMessage } from '../agent/types'
 import { RELOAD_NOTE, STOPPED_NOTE } from '../screens/chat/notes'
 import { instantOf } from '../lib/format'
 import { STARTED_CHAT_PREFIX } from './chatIds'
+import { closedPanel } from './side-panel'
 import { openChatKey, own, without } from './store-types'
 import type { ChatEntry, UiState, ChatAdds } from './store-types'
 
@@ -67,4 +68,5 @@ export const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'a
   drafts: {}, composerFocus: 0, modelMenuAsk: 0,
   feedback: {},
   setMenu: false,
+  sidePanel: closedPanel(),
 })

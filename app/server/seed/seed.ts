@@ -3,8 +3,10 @@
 // settings. Refuses a database that already has people (it never seeds twice).
 import { settingSpec } from '../../shared/contract/settings.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
+import { newInviteStmts } from '../db/members.ts'
 import type { At } from '../db/members.ts'
 import { BRAND_OWNER } from '../db/settings.ts'
+import { runBatch } from '../db/sql.ts'
 import type { Stores } from '../db/stores.ts'
 import { SEED_INVITE, SEED_PEOPLE, SEED_SETTINGS } from './brand.ts'
 
@@ -28,7 +30,10 @@ export async function seedBrand(db: D1Database, stores: Stores, nowMs: number): 
     return r.ok.id
   }
 
-  await invite(SYSTEM_MEMBER_ID, SEED_PEOPLE.admin)
+  // The first Admin as the release step invites them (first-admin.ts): the store's invite needs a live Admin as caller.
+  const first = SEED_PEOPLE.admin
+  const [firstInvite] = await runBatch(db, newInviteStmts({ name: first.name, email: first.email, title: first.title, role: first.role }, at(SYSTEM_MEMBER_ID), 'system').stmts)
+  if (firstInvite.meta.changes !== 1) throw new Error('seed: the first Admin\'s invite was not written')
   const admin = await signIn(SEED_PEOPLE.admin)
   await invite(admin, SEED_PEOPLE.dana)
   await invite(admin, SEED_PEOPLE.leo)

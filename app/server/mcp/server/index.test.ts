@@ -9,7 +9,7 @@
 //  4. a routine's run (the system row) saving a "person" fact;
 //  5. a description that promises what the server doesn't do (history over routine runs; notifications by email).
 import { env } from 'cloudflare:workers'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { handleMcp } from './index.ts'
 import { dataOf } from './test-support.ts'
 
@@ -193,5 +193,30 @@ describe('a stored Watch stage changes nothing here (M2-F; it was the P8a S swit
     await db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', 'stage', '\"Watch\"', 1, 0, 'm_x', 'r-watch')").run()
     const saved = await call('memory_save', { scope: 'brand', text: 'We restock on Fridays at Watch.' })
     expect(saved.isError).toBeFalsy()
+  })
+})
+
+describe('the live notice after a call', () => {
+  const withNotice = (changed: (lists: readonly string[], scope: typeof SCOPE) => Promise<void>) => async (name: string, args: unknown) => {
+    const res = await handleMcp(new Request('http://egress.internal/mcp/', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: args } }) }), SCOPE, { db, now: () => NOW, changed })
+    return ((await res.json()) as { result: { isError?: boolean } }).result
+  }
+  it("a call that succeeded sends its tool's lists as the run's person; a refusal and a read send none", async () => {
+    const sent: unknown[] = []
+    const callWith = withNotice(async (lists, scope) => { sent.push([lists, scope.memberId]) })
+    expect((await callWith('memory_save', { scope: 'brand', text: 'Live notices name the list.' })).isError).toBeUndefined()
+    expect(sent).toEqual([[['memory'], 'm_system']])
+    expect((await callWith('memory_save', { scope: 'person', text: 'A refused person fact' })).isError).toBe(true)
+    expect((await callWith('memory_search', { query: 'live' })).isError).toBeUndefined()
+    expect(sent).toHaveLength(1)
+  })
+  it('a failed notice is logged and the call still answers what the tool did', async () => {
+    const callWith = withNotice(async () => { throw new Error('object unreachable') })
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect((await callWith('memory_save', { scope: 'brand', text: 'Saved even when the notice fails.' })).isError).toBeUndefined()
+      expect(logged).toHaveBeenCalledWith(expect.objectContaining({ event: 'live_notice_failed', tool: 'memory_save' }))
+    } finally { logged.mockRestore() }
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM memories WHERE text = 'Saved even when the notice fails.'").first<number>('n')).toBe(1)
   })
 })

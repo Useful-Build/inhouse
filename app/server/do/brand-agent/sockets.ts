@@ -16,9 +16,15 @@
 //   (W5's `RunFeed.reattachFrom()`), which pages a long replay without a buffer on the server.
 // - A live event goes straight to a socket only when its cursor is `seq - 1`; a socket behind catches up from `events`
 //   by its cursor (up to 500), so every socket sees seqs strictly in order and never the same one twice per attach.
+// - Live notices (`changed`, `run.started`) carry names and ids only, never rows. `run.started` and a person list
+//   (`PERSON_LISTS`) go to the owner's `m:<id>` tag only; every other list name goes to every socket, since the route each
+//   list is read through decides what that person sees. No timer coalesces them (a pending timer would keep the object
+//   from hibernating): one call sends each name once, and the browser joins the reads it starts. A notice never throws.
 // https://developers.cloudflare.com/durable-objects/best-practices/websockets/ and /api/state/ (read 2026-11-20).
 import { z } from 'zod'
 import { CHAT_PROTOCOL_VERSION, SocketClientMsgSchema, acceptsChatVersion } from '../../../shared/contract/runs.ts'
+import { LIVE_LISTS, PERSON_LISTS } from '../../../shared/contract/keys.ts'
+import type { LiveList } from '../../../shared/contract/keys.ts'
 import type { ChatEvent, ChatFrameEnvelope, SocketServerMsg } from '../../../shared/contract/runs.ts'
 import type { AgentErrorCode } from '../../../shared/contract/common.ts'
 
@@ -68,8 +74,8 @@ export interface HubSocket {
 export interface HubParts {
   sql: SqlStorage
   now: () => number
-  /** Every socket the object holds (`ctx.getWebSockets()`). */
-  sockets: () => HubSocket[]
+  /** Every socket the object holds, or those with `tag` (`ctx.getWebSockets(tag)`). */
+  sockets: (tag?: string) => HubSocket[]
   /** A socket's authority must be checked again by `atMs` (its lease end): the authority sweep runs by then. */
   wakeBy: (atMs: number) => void
   /** Events per replay burst (tests pass a small one). */
@@ -82,12 +88,18 @@ export type OpenAnswer =
   | { close: number; reason: string }
   | { accept: SocketAttachment; tags: string[] }
 
+/** The live notices the object's own work sends (`SocketHub` is one): lists changed, a run started. */
+export interface LiveNotices {
+  changed(lists: readonly LiveList[], ownerId: string | null): void
+  runStarted(runId: string, chatId: string, ownerId: string): void
+}
+
 /** A stored chat event as `onEvent` gets it (core.ts's `emit`). */
 export interface StoredEvent { runId: string; seq: number; atMs: number; chatId: string; event: ChatEvent }
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 
-export class SocketHub {
+export class SocketHub implements LiveNotices {
   private readonly d: HubParts
   private readonly burst: number
   constructor(parts: HubParts) {
@@ -278,6 +290,40 @@ export class SocketHub {
         this.write(ws, att)
       } catch (err) {
         console.warn({ event: 'socket_send_failed', error: err instanceof Error ? err.name : 'unknown' })
+      }
+    }
+  }
+
+  // ---------- live notices ----------
+
+  /**
+   * Lists changed: the shared ones to every socket, the person lists to `ownerId`'s (none when there is no owner, such
+   * as the system). Each name once; a name outside `LIVE_LISTS` is dropped.
+   */
+  changed(lists: readonly LiveList[], ownerId: string | null) {
+    const names = LIVE_LISTS.filter(l => lists.includes(l))
+    const shared = names.filter(l => !PERSON_LISTS.includes(l))
+    const own: LiveList[] = names.filter(l => PERSON_LISTS.includes(l))
+    if (shared.length > 0) this.notice(this.d.sockets(), { type: 'changed', lists: shared })
+    if (own.length > 0 && ownerId !== null) this.notice(this.d.sockets(`m:${ownerId}`), { type: 'changed', lists: own })
+  }
+
+  /** A run started: its owner's sockets follow it (another tab, or a chat a question's answer resumed). */
+  runStarted(runId: string, chatId: string, ownerId: string) {
+    this.notice(this.d.sockets(`m:${ownerId}`), { type: 'run.started', runId, chatId })
+  }
+
+  /** One notice to each socket that may still hold data. Never throws: one bad socket stops nothing. */
+  private notice(sockets: HubSocket[], msg: SocketServerMsg) {
+    const text = JSON.stringify(msg)
+    for (const ws of sockets) {
+      try {
+        const att = this.read(ws)
+        if (!att || att.closed) continue
+        if (!this.stands(ws, att)) continue
+        ws.send(text)
+      } catch (err) {
+        console.warn({ event: 'socket_notice_failed', type: msg.type, error: err instanceof Error ? err.name : 'unknown' })
       }
     }
   }

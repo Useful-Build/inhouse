@@ -624,6 +624,9 @@ export class AgentCore extends AgentCoreIngest {
       // Any other refusal (the owner removed, say) never passes by waiting: the wait is given up now, once (r1).
       this.abandonWait(this.chatState(chatId)!, answer.refused.reason ?? answer.refused.code)
     }
+    // An answer taken: the chat's open views learn the question was answered (a refusal leaves it for the route to settle).
+    // Only the chat event: an answer comes only through route 141, whose own notice told the open lists already.
+    if (decision === 'allow' && !('refused' in answer)) this.chatEvent(chatId, { type: 'question.updated', questionId, state: 'answered' })
     return answer
   }
 
