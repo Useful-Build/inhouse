@@ -198,7 +198,7 @@ describe('route B (failures 2 to 4)', () => {
     expect(JSON.stringify(await linesSince(db, 0))).not.toContain('access_denied')
   })
 
-  // Audit idea 9: the login server's own `error` and a cut `error_description`, for the Admin's Copy details. Only once the
+  // The login server's own `error` and a cut `error_description`, for the Admin's Copy details. Only once the
   // hub accepted the state (a forged or stale state can't make the page carry text), never into a log or audit line.
   it("a refused return carries the login server's plain error code and cut description, and nothing reaches a log or audit line", async () => {
     const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map(m => vi.spyOn(console, m).mockImplementation(() => {}))

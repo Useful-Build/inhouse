@@ -2,8 +2,9 @@
 // ConnectGateway (binding `HUB_CONNECT`, product server code only). Its row is `baseline` and allows `admin` only,
 // so a Member gets 403 from the matrix before any hub call; the handler checks the principal again. Route A, the
 // static Slack account's connect, is gone since open-tools T3b: Slack signs in as a connection by address.
-// - No token, code or verifier is logged by our code, stored in D1 or returned. Route B reads only `code`, `state` and
-//   `error` from its query and forwards nothing else; the AS's `error` value is never echoed.
+// - No token, code or verifier is logged by our code, stored in D1 or returned. Route B forwards only `code`, `state`,
+//   `iss` and `error` to the hub. The AS's `error` and `error_description` come back to the page only bounded
+//   (shared/vendor-error.ts), only once the hub accepted the state, and only for Copy details; never logged or audited.
 // - Route B is a GET (the AS redirects the browser), so the Origin check doesn't apply: the state's member binding at
 //   the hub is the CSRF guard. Stated residual: the platform's request logs may record B's URL with `code` and `state`;
 //   both are one-use, PKCE-bound and expire in 10 minutes.
