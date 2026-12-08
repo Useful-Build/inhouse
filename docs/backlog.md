@@ -180,6 +180,9 @@ round were checked against `main` and dropped.
   the brand's 20 connections where other Admins can't see it, so the cap can refuse with no visible reason.
 - Personal connections: the prompt reads the hub's `listConnections` on every turn with a connection, to know whose each
   is. If that read shows up in turn start time, copy `owner` into `tool_connections` (an additive migration).
+- Scope step-up: the hub remembers a 403 `insufficient_scope`'s scopes on the record (`stepUp`) and the next sign-in
+  asks them, but the tool page doesn't say so. Add `stepUp` to the hub's `ConnectionView`, carry it through the server's
+  connection read, and show "Sign in again to allow this" on the tool page's sign-in line (audit row #22).
 - Registered clients: a sign-in started after the brand's host moved registers a new client and replaces the saved one.
   If the person abandons that sign-in, the live login's next renewal finds no client (`clientOf` null) and every call
   fails `credentials_rejected` while the tool still shows connected. End the login there ("Sign in again"), or keep the

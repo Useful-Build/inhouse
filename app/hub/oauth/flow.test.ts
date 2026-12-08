@@ -26,8 +26,8 @@ import { rebound, type ConnectionRecord } from '../connections/record'
 import { admin, ConnWorld, firstAdmin, RETURN, server } from '../connections/testing/kit'
 import { buildRegistry } from '../registry/registry'
 import * as G from './gateway'
-import { clientIdPage, issRefusal, MAX_SCOPES, returnAddress, scopesFrom, signInCredential, withOfflineAccess, type StoredClients } from './flow'
-import { TOKEN_TIMEOUT_MS } from './http'
+import { clientIdPage, issRefusal, returnAddress, scopesFrom, signInCredential, withOfflineAccess, type StoredClients } from './flow'
+import { MAX_SCOPES, TOKEN_TIMEOUT_MS } from './http'
 import { ringJson } from '../signin/testing/kit'
 import { authorize, codeOf, complete, ENDPOINT, guardConsole, prep, raw, refusedWith, removeViaGateway, signIn, signinDestinations, start, started, storeApp, world } from './testing/flow-kit'
 
@@ -470,6 +470,13 @@ describe('staged, then saved (N40)', () => {
     expect(codeOf(await complete(w, id, cb))).toBe('scope_mismatch')
     expect(raw(w, id).token).toBeNull()
   })
+
+  it('a manifest that pins its scopes asks exactly them, whatever a refused call left remembered', async () => {
+    const { w } = world()
+    const id = await prep(w, 'pinnedstep', signinDestinations('scopes-pinned'))
+    w.store(id).put('record', { ...raw(w, id), stepUp: ['notes:admin'] })
+    expect(new URL(started(await start(w, id)).authorizeUrl).searchParams.get('scope')).toBe('notes:read notes:write')
+  })
 })
 
 describe('scopes (N40): the challenge first, else the resource metadata, at most 40', () => {
@@ -559,6 +566,22 @@ describe('using the login: renewal, step-up and revocation', () => {
     expect(fx.as.tokenRequests).toHaveLength(tokensBefore)
     expect(fx.log.entries.filter(e => e.rpc === 'tools/call')).toHaveLength(1)
     expect(raw(w, id).token).toEqual(r.token)
+  })
+
+  it('the scope a 403 named is remembered, and the next sign-in asks it beside the rest (step-up), once', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'stepask', signinDestinations('std'))
+    await signIn(w, fx, id)
+    const r = raw(w, id)
+    w.hooks.beforeCall = () => null
+    const tool = { name: 'notes_write', hubName: 'stepask_notes_write', title: null, description: 'x', inputSchema: { type: 'object' }, readOnlyHint: null, defHash: 'a'.repeat(64), mode: 'read' as const, confirmedHash: 'a'.repeat(64), confirmedGen: r.generation, hidden: null }
+    w.store(id).put('record', { ...r, state: 'live', tools: [tool], policyRev: r.policyRev + 1 })
+    for (let i = 0; i < 2; i++) expect(await w.core(id).connectionCall(id, { kind: 'read', tool: 'notes_write', args: { text: 'x' } })).toMatchObject({ ok: false, error: { code: 'scope_mismatch' } })
+    expect(raw(w, id).stepUp).toEqual(['notes:write'])
+    // Nothing else moved: the login, its tokens and the generation stay; a person signs in again for the wider grant.
+    expect(raw(w, id)).toMatchObject({ state: 'live', token: r.token, generation: r.generation })
+    const url = new URL(started(await start(w, id)).authorizeUrl)
+    expect(url.searchParams.get('scope')).toBe('notes:read notes:write')
   })
 
   it('a remove revokes both tokens at the server\'s revocation address', async () => {
