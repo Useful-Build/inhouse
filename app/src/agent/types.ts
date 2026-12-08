@@ -127,6 +127,8 @@ export interface ChatSendInput {
   model: string
   replacesRun?: string
   attachments?: AttachmentRef[]
+  /** The tools connected by address (`mcp:<slug>`) switched off for this message: its turn neither lists nor calls them. */
+  connectionsOff?: string[]
 }
 
 export const stageIndex = (s: Stage): StageIndex => STAGES.indexOf(s) as StageIndex

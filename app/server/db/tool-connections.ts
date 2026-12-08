@@ -26,6 +26,8 @@ import { z } from 'zod'
 import type { AuditArgs, ConnectOutcome } from '../../shared/contract/audit.ts'
 import { CONNECTION_TOOLS_MAX, ConnectionIdSchema, ConnectionStateSchema } from '../../shared/contract/connections.ts'
 import { MemberIdSchema } from '../../shared/contract/members.ts'
+import { knownLogoForEndpoint } from '../../shared/known-logo.ts'
+import type { LogoKey } from '../../shared/known-logo.ts'
 import { auditInsert } from './audit.ts'
 import type { AuditHook } from './audit.ts'
 import { checkNotice } from '../notices/store.ts'
@@ -75,7 +77,8 @@ const HubToolSchema = z.object({
 
 /**
  * A connection as the sync reads the hub's answer (`ConnectionSummary`): only these fields, each checked. Anything
- * else the answer carries (its destinations, settings, era, or a field the hub should never send) is dropped here.
+ * else the answer carries (settings, era, or a field the hub should never send) is dropped here; its destinations are
+ * read only to pick a logo and never copied.
  */
 export const HubConnectionSchema = z.object({
   accountId: ConnectionIdSchema,
@@ -92,8 +95,18 @@ export const HubConnectionSchema = z.object({
   tools: z.array(HubToolSchema).max(CONNECTION_TOOLS_MAX),
   /** A personal connection's owner; null for everyone's. Only the hub enforces it; the product only hides it from others. */
   owner: MemberIdSchema.nullable(),
+  /**
+   * Read only to pick a logo (below); the address itself is dropped, never copied. A shape we can't read costs the logo
+   * alone (the connection keeps its initials), because the logo is cosmetic and the connection must still list.
+   */
+  destinations: z.object({ mcp: z.string().nullable() }).nullable().optional().catch(null),
 }).refine(c => c.accountId === `mcp:${c.slug}`, 'the account id names the slug')
   .refine(c => (c.transport === 'connector') === (c.connector !== null), 'a built connector names its id')
+  // The vendor logo its exact address earns (`logo`, never the address): carried to the screens, never stored.
+  .transform(({ destinations, ...c }): typeof c & { logo?: LogoKey } => {
+    const logo = knownLogoForEndpoint(destinations?.mcp)
+    return logo === null ? c : { ...c, logo }
+  })
 export type HubConnection = z.infer<typeof HubConnectionSchema>
 
 /** The facts a route's own hub answer gives (a `ConnectionView`): the same fields without the tools. */

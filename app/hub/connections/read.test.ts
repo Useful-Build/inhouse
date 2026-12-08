@@ -91,6 +91,26 @@ describe('only confirmed, unhidden read tools of a live, unpaused connection are
     expect(count(url, 'tools/call')).toBe(1)
   })
 
+  it('a connection switched off for the message is not listed, not run and offers no write; another one, and a scope without it, are untouched', async () => {
+    const url = `${MODERN}/open/mcp`
+    await prepare('notes', url)
+    await prepare('desk', `${MODERN}/changing/mcp`)
+    await confirm('notes', { notes_search: 'read', notes_write: 'write' })
+    await confirm('desk', { notes_search: 'read' })
+    const off = connectionReads(w.deps(), undefined, new Set(['mcp:notes']))
+    expect((await off.list()).map(t => t.name)).toEqual(['desk_notes_search'])
+    expect(await off.list('notes_notes_search')).toEqual([])
+    expect(await off.call('notes_notes_search', { query: 'fern' })).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
+    expect(await off.writeTool!('notes_notes_write')).toBeNull()
+    expect(count(url, 'tools/call')).toBe(0)
+    expect(await off.call('desk_notes_search', { query: 'fern' })).toMatchObject({ ok: true })
+    // The control: the same connection with nothing switched off.
+    expect(await names()).toEqual(['desk_notes_search', 'notes_notes_search'])
+    expect(await reads().writeTool!('notes_notes_write')).toMatchObject({ accountId: 'mcp:notes' })
+    expect(await reads().call('notes_notes_search', { query: 'fern' })).toMatchObject({ ok: true })
+    expect(count(url, 'tools/call')).toBe(1)
+  })
+
   it('a changed tool is hidden from the list and never runs; the unchanged one still does; the stored text is what is listed', async () => {
     const url = `${MODERN}/changing/mcp`
     await prepare('desk', url)

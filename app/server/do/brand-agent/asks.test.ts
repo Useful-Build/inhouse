@@ -36,9 +36,9 @@ const entry = async (o: Partial<AuditEntry> & { args?: unknown } = {}): Promise<
 }
 
 /** A live turn of `ASKER`'s chat. */
-async function liveTurn(h: Harness, chat = `c_asks_${fresh('c')}`): Promise<{ turnId: string; chat: string }> {
+async function liveTurn(h: Harness, chat = `c_asks_${fresh('c')}`, connectionsOff?: string[]): Promise<{ turnId: string; chat: string }> {
   await d1Chat(chat, ASKER)
-  const a = await h.submit(chat, `key-${fresh('k').replace(/[^A-Za-z0-9_-]/g, '')}`.slice(0, 60), { member: ASKER })
+  const a = await h.submit(chat, `key-${fresh('k').replace(/[^A-Za-z0-9_-]/g, '')}`.slice(0, 60), { member: ASKER, ...(connectionsOff === undefined ? {} : { connectionsOff }) })
   if ('refused' in a) throw new Error(`submit refused: ${JSON.stringify(a)}`)
   await settle()
   expect(h.turn(a.turnId).state).toBe('live')
@@ -195,8 +195,8 @@ describe('waits (failure 3)', () => {
 
 describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
   /** A turn with one admitted call and its action, its report claimed by the waiter (`tool`), settled `sent`. */
-  async function claimed(h: Harness) {
-    const t = await liveTurn(h)
+  async function claimed(h: Harness, connectionsOff?: string[]) {
+    const t = await liveTurn(h, undefined, connectionsOff)
     const e = await entry()
     recordInvocation(h.sql, t.turnId, e, h.clock.now)
     expect(asks(h).admit(t.turnId, TOOL, e.inputSha256!)).toMatchObject({ replay: false })
@@ -224,6 +224,22 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
     // The chat says whose words these are: the server's, for an action (`turn.queued`'s source).
     const queued = h.events(resumes[0]!.run_id).filter(e => e.type === 'turn.queued' && e.turnId === resumes[0]!.turn_id)
     expect(queued).toEqual([expect.objectContaining({ type: 'turn.queued', source: 'action', by: ASKER })])
+  }))
+
+  it('the connections switched off for the asking message stay off for its resume: on the turn and its grant', () => inAgent(async h => {
+    const { turnId, chat, id } = await claimed(h, ['mcp:notes'])
+    const a = asks(h, { texts: TEXTS })
+    h.core.addFinalHook(t => a.onTurnFinal(t))
+    h.push(turnId, ev.started(), ev.finished('error_during_execution'), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }))
+    await settle()
+    await a.turnEnded(turnId)
+    await a.deliver(id)
+    await a.deliver(id)
+    await settle()
+    const resume = h.turns().find(t => t.chat_id === chat && t.source === 'action')!
+    expect(resume.connections_off_json).toBe('["mcp:notes"]')
+    const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', resume.turn_id).one().token_hash
+    expect(h.core.checkRunToken(hash, 'mcp')).toMatchObject({ turnId: resume.turn_id, connectionsOff: ['mcp:notes'] })
   }))
 
   it('a turn that ends done keeps its tool rows: the waiter told the agent', () => inAgent(async h => {
