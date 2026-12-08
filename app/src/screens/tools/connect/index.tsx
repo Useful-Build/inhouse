@@ -39,6 +39,10 @@ const sameAddress = (a: string, b: string): boolean => {
   try { return new URL(a).href === new URL(b).href } catch { return false }
 }
 
+/** Whether the review offers "Trust with other tools' data": a catalog tool's first review only (`fresh`). */
+const offersTrust = (c: ConnectionDetail, fresh: boolean): boolean =>
+  fresh && c.destinations !== null && catalogEntryFor(c.destinations.mcp) !== null
+
 /** The chat card this page connects for: an address card's, at the bare page before it has a slug or at the slug it got. */
 function chatConnectHere(connectKey: string): (ChatConnect & { kind: 'address' }) | null {
   const c = readChatConnect()
@@ -153,7 +157,7 @@ export function ConnectTool() {
     // Nothing of an earlier connection stays on screen while this one opens, and its late answers are ignored.
     const mine = ++seq.current
     connRef.current = null
-    setConn(null); setSnap(null); setStart({}); setMarks({}); setDone(null); setRereview(false); setNeedsApp(false); setBusy('load'); setNotice(null)
+    setConn(null); setSnap(null); setStart({}); setMarks({}); setTrustPick(null); setDone(null); setRereview(false); setNeedsApp(false); setBusy('load'); setNotice(null)
     try {
       const c = await agent.connections.read(idOfSlug(slug))
       if (!alive.current || mine !== seq.current) return
@@ -356,7 +360,14 @@ export function ConnectTool() {
     try {
       // The trust first, while no tool is on yet; the confirm then goes at the revision it moved to. Setting the same
       // value again (a retry after a failed confirm) leaves the revision where it is.
-      const ifRev = trustPick === null ? snap.rev : (await agent.connections.setTrusted(conn.id, { trusted: trustPick, ifRev: snap.rev })).rev
+      // Only where the box is on screen (a catalog tool's first review): a choice never carries to another connection.
+      const pick = offersTrust(conn, fresh) ? trustPick : null
+      let ifRev = snap.rev
+      if (pick !== null) {
+        ifRev = (await agent.connections.setTrusted(conn.id, { trusted: pick, ifRev: snap.rev })).rev
+        // Held as the hub now holds it, so a retry after a failed confirm goes at the revision the trust moved to.
+        if (alive.current) { setSnap(sn => (sn === null ? sn : { ...sn, rev: ifRev })); setConn(c => (c === null ? c : { ...c, trusted: pick })); setTrustPick(null) }
+      }
       const at = { generation: snap.generation, ifRev }
       await agent.connections.confirmTools(conn.id, sent === null ? { ...at, defaults: defaultTools(snap.tools) } : { ...at, tools: sent })
       const now = await agent.connections.read(conn.id)
@@ -466,7 +477,7 @@ export function ConnectTool() {
           {snap !== null && snap.tools.length > 0
             ? firstConnect(snap.tools)
               ? <DefaultsReview name={shownName ?? name} tools={snap.tools} manifest={snap.manifest}
-                  trust={conn !== null && conn.destinations !== null && catalogEntryFor(conn.destinations.mcp) !== null ? { trusted: trustPick ?? conn.trusted, onChange: setTrustPick } : null} takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
+                  trust={conn !== null && offersTrust(conn, true) ? { trusted: trustPick ?? conn.trusted, onChange: setTrustPick } : null} takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
               : <ReviewStep name={shownName ?? name} tools={snap.tools} manifest={snap.manifest} start={start} marks={marks} onMark={(n, on) => setMarks(m => ({ ...m, [n]: on }))}
                   takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
             : busy === 'tools' || (snap === null && notice === null) ? <p role="status" className="mt-1 text-sm text-muted-foreground">Reading its tools.</p>
