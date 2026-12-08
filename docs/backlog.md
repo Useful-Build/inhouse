@@ -190,6 +190,17 @@ round were checked against `main` and dropped.
 - `.github/workflows/targeted.yml`: the comment says the phone projects "exist only with PHONE set"; they now match no
   test unless `PHONE=1` (#927).
 - `e2e/live-scroll.spec.ts` "row above grows" hit twice in a day before #975; watch for a repeat.
+- `scripts/gate/lanes.mjs`: the new egress host check scans only `server/egress/`, `hub/connectors/` and `hub/packs/`
+  (`EGRESS_CODE`), so a literal outside host anywhere else in `app/server/` (for example `server/trace/`) passes
+  unseen. Widen it to all product server code and prove it with a `lanes.test.mjs` case: a new
+  `'https://x.example.com'` in `app/server/trace/a.ts` yields an `adds an egress host` ledger item. Referee change
+  (Lane 4), and the gate runs from `main`. From the #1127 review.
+
+## Tracing
+
+- Index `usage_turns(created_at_ms, turn_id)` (forward-only migration, no new table to register) if the table passes
+  about 1M rows: the daily Langfuse delete read scans it for the oldest 1,000 turns past 90 days, and an index adds a
+  write to every start hold (`ledger.reserve`), so it isn't worth it before then.
 
 ## Ops repo
 
