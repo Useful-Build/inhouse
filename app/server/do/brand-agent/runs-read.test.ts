@@ -7,6 +7,7 @@
 //  4. `runs_failed` counts stops, interrupts or cap refusals, or turns older than an hour; `runs_stuck` misses a turn
 //     the watchdog should have ended; `session_damaged` misses damage in the last 24 h; a quarantined task isn't red.
 import { describe, expect, it } from 'vitest'
+import { createAgentTables } from './schema.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { Refusal } from './ports.ts'
 import { MEMBER, OTHER, SEC, T0, ev, fullAnswer, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
@@ -95,13 +96,85 @@ describe('route 33: the trace', () => {
     h.core.renewModelCall(a.turnId, 'c4', usage(400, 50, 1_000))
     await settle()
     h.clock.now = T0 + 6 * SEC
-    const steps = h.core.readTrace(a.turnId, { owner: MEMBER })!.steps.filter(s => s.kind === 'model')
-    expect(steps).toEqual([
+    expect(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps.filter(s => s.kind === 'model')).toEqual([
       { label: 'claude-sonnet-5-5', kind: 'model', startMs: 1000, endMs: 3000, depth: 1, detail: '1200 in · 300 out' },
       { label: 'claude-sonnet-5-5', kind: 'model', startMs: 1000, endMs: 3000, depth: 1, detail: 'claude-sonnet-5-5 · refused by the model service' },
       { label: 'claude-sonnet-5-5', kind: 'model', startMs: 1000, endMs: 6000, depth: 1, detail: 'claude-sonnet-5-5 · in progress', costUpTo: true },
       { label: 'claude-sonnet-5-5', kind: 'model', startMs: 1000, endMs: 6000, depth: 1, detail: 'claude-sonnet-5-5 · in progress · 400 in · 50 out so far', costUpTo: true },
     ])
+  }))
+
+  it('pairs tool_result outcomes (out of order, late batch, subagent, 2 KiB cap) and ignores unrecorded or truncated results', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-trc-out'))
+    await settle()
+    h.clock.now = T0 + 1 * SEC
+    const longErr = 'X'.repeat(2500)
+    // Batch 1: two top-level tools, a subagent tool call, and StructuredOutput (not recorded); first result arrives out of order.
+    h.push(a.turnId,
+      ev.started(),
+      { type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: [
+        { type: 'tool_use', id: 'tu_a', name: 'Read', input: {} },
+        { type: 'tool_use', id: 'tu_b', name: 'Bash', input: {} },
+        { type: 'tool_use', id: 'tu_sub_parent', name: 'Agent', input: {} },
+        { type: 'tool_use', id: 'tu_so', name: 'StructuredOutput', input: {} },
+      ] } } },
+      { type: 'sdk', truncated: false, message: { type: 'assistant', parent_tool_use_id: 'tu_sub_parent', message: { content: [
+        { type: 'tool_use', id: 'tu_sub_child', name: 'WebFetch', input: {} },
+      ] } } },
+      // tu_b finishes first (with an oversized error), StructuredOutput & unknown id are ignored, truncated message is ignored.
+      { type: 'sdk', truncated: false, message: { type: 'user', message: { content: [
+        { type: 'tool_result', tool_use_id: 'tu_b', is_error: true, content: longErr },
+        { type: 'tool_result', tool_use_id: 'tu_so', is_error: true, content: 'SECRET_STRUCTURED_ERR' },
+        { type: 'tool_result', tool_use_id: 'tu_unknown', is_error: true, content: 'ignored' },
+      ] } } },
+      { type: 'sdk', truncated: true, message: { type: 'user', message: { content: [
+        { type: 'tool_result', tool_use_id: 'tu_a', is_error: true, content: 'truncated should not apply' },
+      ] } } },
+    )
+    await settle()
+
+    // Restart the DO to prove late results pair purely from SQLite across batches and restarts.
+    const h2 = h.restart()
+    h2.clock.now = T0 + 2 * SEC
+    h2.push(a.turnId,
+      { type: 'sdk', truncated: false, message: { type: 'user', parent_tool_use_id: 'tu_sub_parent', message: { content: [
+        { type: 'tool_result', tool_use_id: 'tu_sub_child', is_error: true, content: '404 Not Found' },
+      ] } } },
+      { type: 'sdk', truncated: false, message: { type: 'user', message: { content: [
+        { type: 'tool_result', tool_use_id: 'tu_a', content: 'file body' },
+        { type: 'tool_result', tool_use_id: 'tu_sub_parent', content: 'subagent done' },
+      ] } } },
+      ...fullAnswer('done', 2),
+    )
+    await settle()
+
+    const toolSteps = h2.core.readTrace(a.turnId, { owner: MEMBER })!.steps.filter(s => s.kind === 'tool')
+    expect(toolSteps).toEqual([
+      { label: 'Reading a file', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Read', outcome: 'ok' },
+      { label: 'Running a command', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Bash', outcome: 'error', errorText: 'X'.repeat(2048) },
+      { label: 'Asking a helper', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Agent', outcome: 'ok' },
+      { label: 'Reading a web page', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'WebFetch', outcome: 'error', errorText: '404 Not Found' },
+    ])
+    // Neither StructuredOutput nor unknown tool_use_ids leaked into turn_trace.
+    const rawTrace = h2.sql.exec<{ json: string; error_text: string | null }>('SELECT json, error_text FROM turn_trace WHERE turn_id = ?', a.turnId).toArray()
+    expect(rawTrace).toHaveLength(4)
+    expect(JSON.stringify(rawTrace)).not.toContain('SECRET_STRUCTURED_ERR')
+  }))
+
+  it('migrates a pre-outcome turn_trace table additively and reads old rows without synthetic fields', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-trc-legacy'))
+    await settle()
+    h.sql.exec('DROP TABLE turn_trace')
+    h.sql.exec('CREATE TABLE turn_trace (turn_id TEXT NOT NULL, n INTEGER NOT NULL, at_ms INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY (turn_id, n))')
+    h.clock.now = T0 + 1 * SEC
+    h.sql.exec('INSERT INTO turn_trace (turn_id, n, at_ms, json) VALUES (?, 0, ?, ?)', a.turnId, h.clock.now, JSON.stringify({ step: 'Reading a file', tool: 'Read', id: 'tu_old' }))
+    createAgentTables(h.sql)
+    const cols = h.sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('turn_trace')").toArray().map(r => r.name)
+    expect(cols).toEqual(expect.arrayContaining(['outcome', 'error_text']))
+    const steps = h.core.readTrace(a.turnId, { owner: MEMBER })!.steps.filter(s => s.kind === 'tool')
+    expect(steps).toEqual([{ label: 'Reading a file', kind: 'tool', startMs: 1000, endMs: 1000, depth: 1, detail: 'Read' }])
+    expect('outcome' in steps[0]!).toBe(false)
+    expect('errorText' in steps[0]!).toBe(false)
   }))
 })
 

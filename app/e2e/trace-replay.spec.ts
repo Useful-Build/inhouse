@@ -104,3 +104,28 @@ test('Trace window: Replay, Pause replay, the speed, the replay result, Restart 
   await expect(notReached(dialog)).toHaveCount(0)
   await expect(dialog.getByText('Slowest', { exact: true })).toBeVisible()
 })
+
+test('Trace window: a failed tool step shows as failed in Plain and Technical views', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
+  await page.goto('/?demo#/chats/stock-fixes')
+  const first = page.getByRole('log', { name: 'Conversation' }).locator('[data-answer]').first()
+  await first.getByRole('button', { name: /\d+ steps/ }).click()
+  await first.getByRole('button', { name: 'Details', exact: true }).click()
+  const dialog = trace(page)
+  await expect(dialog).toBeVisible()
+  await expect(stat(dialog, 'Problems')).toHaveText('1')
+
+  const failedPlain = dialog.getByTestId('trace-row').filter({ hasText: 'Shopify · remove 900 units from item 8044' })
+  await expect(failedPlain.locator('[data-status="error"]')).toHaveCount(1)
+  await expect(failedPlain).toContainText('Failed after 700ms')
+  await failedPlain.click()
+  await expect(dialog).toContainText('Failed: Over the limit, nothing was asked or sent')
+
+  await dialog.getByRole('radio', { name: 'Technical' }).click()
+  await expect(stat(dialog, 'Errors')).toHaveText('1')
+  const failedTech = dialog.getByTestId('trace-row').filter({ hasText: 'Shopify · remove 900 units from item 8044' })
+  await expect(failedTech.locator('[data-status="error"]')).toHaveCount(1)
+  await expect(dialog.locator('[data-slot="code-block"]')).toHaveAttribute('data-variant', 'destructive')
+  await expect(dialog.locator('[data-slot="code-block"]')).toContainText('Error:\nOver the limit, nothing was asked or sent')
+})

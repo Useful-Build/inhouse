@@ -17,6 +17,69 @@ export const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput'
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
+/** Max UTF-8 bytes kept from a failed tool_result's text in `turn_trace`. */
+export const TOOL_ERROR_MAX_BYTES = 2048
+
+export interface MappedToolResult {
+  toolUseId: string
+  outcome: 'ok' | 'error'
+  errorText?: string
+}
+
+const utf8 = new TextEncoder()
+
+/** Cuts `text` to at most `maxBytes` UTF-8 bytes at a whole Unicode scalar value (no split surrogate pair). */
+export function capUtf8(text: string, maxBytes: number): string {
+  if (maxBytes <= 0 || text === '') return ''
+  // Every UTF-16 code unit encodes to at most 3 UTF-8 bytes (a surrogate pair of 2 units is 4 bytes <= 6),
+  // and at least 1 byte, so we only encode when the length sits between maxBytes/3 and maxBytes.
+  if (text.length * 3 <= maxBytes) return text
+  if (text.length <= maxBytes && utf8.encode(text).byteLength <= maxBytes) return text
+  let out = ''
+  let bytes = 0
+  for (const ch of text) {
+    const n = utf8.encode(ch).byteLength
+    if (bytes + n > maxBytes) break
+    out += ch
+    bytes += n
+  }
+  return out
+}
+
+function resultErrorText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (Array.isArray(content)) {
+    const parts: string[] = []
+    for (const item of content) {
+      if (isRecord(item) && typeof item.text === 'string' && item.text !== '') parts.push(item.text)
+    }
+    return parts.join('\n')
+  }
+  return ''
+}
+
+/**
+ * Tool outcomes from one SDK `user` message (`tool_result` blocks, top-level or subagent via `parent_tool_use_id`).
+ * Truncated stubs and non-`user` messages yield nothing; error text is capped to `TOOL_ERROR_MAX_BYTES` UTF-8 bytes.
+ */
+export function mapToolResults(message: Record<string, unknown>, truncated: boolean): MappedToolResult[] {
+  if (truncated || message.type !== 'user') return []
+  const inner = message.message
+  if (!isRecord(inner) || !Array.isArray(inner.content)) return []
+  const out: MappedToolResult[] = []
+  for (const block of inner.content) {
+    if (!isRecord(block) || block.type !== 'tool_result') continue
+    if (typeof block.tool_use_id !== 'string' || block.tool_use_id === '') continue
+    if (block.is_error === true) {
+      const text = capUtf8(resultErrorText(block.content), TOOL_ERROR_MAX_BYTES)
+      out.push({ toolUseId: block.tool_use_id, outcome: 'error', ...(text === '' ? {} : { errorText: text }) })
+    } else {
+      out.push({ toolUseId: block.tool_use_id, outcome: 'ok' })
+    }
+  }
+  return out
+}
+
 /** The blocks of one SDK message the chat shows, in order; empty for anything that isn't an assistant message. */
 export function mapSdkMessage(message: Record<string, unknown>, truncated: boolean): MappedBlock[] {
   if (truncated || message.type !== 'assistant') return []

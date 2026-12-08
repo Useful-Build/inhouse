@@ -127,6 +127,25 @@ describe('mapTraceToTraceRows', () => {
     expect(flat.map(r => r.status)).toEqual(['running', 'done', 'running', 'running', 'pending', 'pending'])
   })
 
+  test('marks a tool step with outcome error as error with plain failure detail and errorText', () => {
+    const tr: Trace = {
+      id: 'err-1',
+      title: 'Failed tool',
+      durationMs: 2000,
+      cost: { minor: 1, currency: 'USD' },
+      tokens: '1k',
+      steps: [
+        step('Inhouse agent', 0, 2000, 'root', 0, '1 question'),
+        { ...step('Bash', 100, 500, 'tool', 1, 'Bash'), outcome: 'error', errorText: 'Exit code 1' },
+        { ...step(SCRIPT_STEP, 600, 1000, 'tool', 1, 'mcp__apps__code_run'), outcome: 'error' },
+      ],
+    }
+    const [root] = mapTraceToTraceRows(data, tr)
+    expect(root.children[0]).toMatchObject({ status: 'error', icon: 'error', outcome: 'error', errorText: 'Exit code 1', plainDetail: 'Failed: Exit code 1' })
+    expect(root.children[1]).toMatchObject({ status: 'error', icon: 'code', outcome: 'error', plainDetail: 'This tool failed' })
+    expect(flatten(mapTraceToTraceRows(data, tr, { t: 300 })).map(r => r.status)).toEqual(['running', 'running', 'pending'])
+  })
+
   test('every kind icon exists in ICON_NAMES', () => {
     const known = new Set<string>(ICON_NAMES)
     for (const icon of Object.values(KIND_ICON)) expect(known.has(icon)).toBe(true)

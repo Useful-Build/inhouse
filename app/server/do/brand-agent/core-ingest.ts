@@ -3,8 +3,8 @@ import type { TurnFailure } from '../../../shared/contract/runs.ts'
 import type { PushAck, RunEvent, RunEventBody } from '../../../shared/protocol/index.ts'
 import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
-import { mapSdkMessage, outcomeOf } from './map-events.ts'
-import type { TurnOutcome } from './map-events.ts'
+import { mapSdkMessage, mapToolResults, outcomeOf } from './map-events.ts'
+import type { MappedToolResult, TurnOutcome } from './map-events.ts'
 import { activeRuns, runsHealth, traceOf } from './runs-read.ts'
 import type { RunScope, RunsHealth } from './ports.ts'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
@@ -211,6 +211,7 @@ export class AgentCoreIngest extends AgentCoreStart {
   private mapSdk(t: TurnRow, ev: Extract<RunEvent, { type: 'sdk' }>, now: number) {
     // A job turn's background tasks are its progress.
     if (t.job_id !== null) this.jobs.progress(t, ev.message, ev.truncated)
+    for (const r of mapToolResults(ev.message, ev.truncated)) this.recordToolOutcome(t.turn_id, r)
     const blocks = mapSdkMessage(ev.message, ev.truncated)
     if (blocks.length === 0) return
     let parts = t.parts_n
@@ -227,6 +228,14 @@ export class AgentCoreIngest extends AgentCoreStart {
       }
     }
     this.sql.exec('UPDATE turns SET parts_n = ?, steps_n = ? WHERE turn_id = ?', parts, steps, t.turn_id)
+  }
+
+  /** Pairs a tool_result's outcome onto its recorded tool_use step; unrecorded steps (e.g. StructuredOutput) match 0 rows. */
+  private recordToolOutcome(turnId: string, result: MappedToolResult): void {
+    this.sql.exec(
+      "UPDATE turn_trace SET outcome = ?, error_text = ? WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?",
+      result.outcome, result.outcome === 'error' ? (result.errorText ?? null) : null, turnId, result.toolUseId,
+    )
   }
 
   protected trace(turnId: string, now: number, record: Record<string, string>) {

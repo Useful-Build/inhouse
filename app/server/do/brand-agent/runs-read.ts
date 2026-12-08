@@ -105,10 +105,16 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
     const io = new Map<string, NonNullable<TraceStep['io']>>()
     const denied = new Set<string>()
     const toolSteps: [TraceStep, string][] = []
-    for (const r of sql.exec<{ at_ms: number; json: string }>('SELECT at_ms, json FROM turn_trace WHERE turn_id = ? ORDER BY n', t.turn_id).toArray()) {
+    for (const r of sql.exec<{ at_ms: number; json: string; outcome: string | null; error_text: string | null }>('SELECT at_ms, json, outcome, error_text FROM turn_trace WHERE turn_id = ? ORDER BY n', t.turn_id).toArray()) {
       const rec = JSON.parse(r.json) as Record<string, string>
       if (rec.step !== undefined) {
-        const step: TraceStep = { label: rec.step, kind: 'tool', startMs: at(r.at_ms), endMs: at(r.at_ms), depth: 1, detail: rec.tool ?? '' }
+        const outcome = r.outcome === 'ok' || r.outcome === 'error' ? r.outcome : undefined
+        const errorText = outcome === 'error' && r.error_text !== null && r.error_text !== '' ? r.error_text : undefined
+        const step: TraceStep = {
+          label: rec.step, kind: 'tool', startMs: at(r.at_ms), endMs: at(r.at_ms), depth: 1, detail: rec.tool ?? '',
+          ...(outcome !== undefined ? { outcome } : {}),
+          ...(errorText !== undefined ? { errorText } : {}),
+        }
         steps.push(step)
         if (withIo && rec.id !== undefined) toolSteps.push([step, rec.id])
       } else if (rec.io !== undefined) {
