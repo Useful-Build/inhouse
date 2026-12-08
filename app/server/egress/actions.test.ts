@@ -516,10 +516,10 @@ describe('the connected write tools one listing names', () => {
     accountId: `mcp:${slug}`, label: slug, generation: 1, policyRev: 1, paused: false, live: true, trusted: false,
     writeTools: tools.map(t => ({ name: t.name, mode: t.mode ?? 'ask', hubName: `${slug}_${t.name}`, defHash: 'b'.repeat(64), description: 'Does a thing.', inputSchema: t.inputSchema ?? { type: 'object' } })),
   })
-  const many = (n: number, inputSchema?: Record<string, unknown>): Listed[] => Array.from({ length: n }, (_, i) => ({ name: `t${String(i).padStart(3, '0')}`, ...(inputSchema ? { inputSchema } : {}) }))
+  const many = (n: number, inputSchema?: Record<string, unknown>, mode?: 'write'): Listed[] => Array.from({ length: n }, (_, i) => ({ name: `t${String(i).padStart(3, '0')}`, ...(inputSchema ? { inputSchema } : {}), ...(mode ? { mode } : {}) }))
   const names = (c: ConnectionWriteTools[]) => listedWrites(c).tools.map(t => t.name)
 
-  it('at most 200: a tool switched On first, then one a connection a round by name, so a 500-tool connection never crowds out another', () => {
+  it('at most 200: one tool a connection a round, its On tools first and by name, so a 500-tool connection never crowds out another', () => {
     const big = conn('big', [...many(500), { name: 'zz_on', mode: 'write' }])
     const small = conn('small', many(3))
     const listed = listedWrites([big, small])
@@ -530,6 +530,12 @@ describe('the connected write tools one listing names', () => {
     // Under the bound every tool is listed.
     expect(listedWrites([conn('big', many(LISTED_WRITES.tools - 3)), small])).toMatchObject({ leftOut: 0 })
     expect(listedWrites([])).toEqual({ tools: [], leftOut: 0 })
+  })
+
+  it('a connection whose On tools alone pass the bound still leaves room for another connection\'s tools that need approval', () => {
+    const listed = listedWrites([conn('big', many(250, undefined, 'write')), conn('small', many(3))])
+    expect(listed.tools.map(t => t.name)).toEqual([...many(LISTED_WRITES.tools - 3).map(t => `big_${t.name}`), 'small_t000', 'small_t001', 'small_t002'])
+    expect(listed.leftOut).toBe(253 - LISTED_WRITES.tools)
   })
 
   it('at most 512 KiB of entries: a tool that does not fit is passed over, and a smaller one after it is still listed', () => {
