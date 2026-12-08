@@ -84,7 +84,7 @@ describe('route 160, detect', () => {
     for (const body of bad) expect((await detectConnection(call(f.hub, firstAdmin, body === undefined ? {} : { body }))).status, JSON.stringify(body)).toBe(400)
     expect((await detectConnection(call(f.hub, firstAdmin, { raw: '{not json' }))).status).toBe(400)
     expect(f.seen).toEqual([])
-    // A query is part of the exact address (restrictiveness audit row 2): asked as pasted.
+    // A query is part of the exact address: asked as pasted.
     expect((await detectConnection(call(f.hub, firstAdmin, { body: { url: 'https://tool.example.com/mcp?project_ref=abc' } }))).status).toBe(200)
     expect(f.seen).toHaveLength(1)
   })
