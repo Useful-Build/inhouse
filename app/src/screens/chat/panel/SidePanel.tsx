@@ -21,9 +21,9 @@ import { downloadSaved } from '../FileChip'
 import { parseCsv, sheetView } from './csv'
 import type { SheetView } from './csv'
 import { loadsFromOutside } from './outside'
-import { Failed, SheetTable } from './parts'
+import { Centered, Failed, SheetTable } from './parts'
 import { useRead } from './use-read'
-import { SHEET_BYTES_READ, SHEET_COLUMNS_SHOWN, SHEET_ROWS_SHOWN } from './limits'
+import { PDF_BYTES_READ, SHEET_BYTES_READ, SHEET_COLUMNS_SHOWN, SHEET_ROWS_SHOWN } from './limits'
 
 export const OUTSIDE_NOTE = 'This page tried to load something from the internet, which Inhouse blocks.'
 
@@ -75,13 +75,18 @@ const PdfView = lazy(() => import('./PdfView'))
 const MarkdownView = lazy(() => import('./TextView').then(m => ({ default: m.MarkdownView })))
 const CodeView = lazy(() => import('./TextView').then(m => ({ default: m.CodeView })))
 
-/** The view for the file's kind, keyed by the file so the next one starts from its own placeholder. */
-function View({ file }: { file: PanelFile }) {
+/**
+ * The view for the file's kind, keyed by the file so the next one starts from its own placeholder. A PDF past
+ * PDF_BYTES_READ points to Download without being fetched.
+ */
+export function PanelView({ file }: { file: PanelFile }) {
   const { fileId, name } = file
   switch (panelKind(file.contentType)) {
     case 'page': return <Page key={fileId} file={file} />
     case 'sheet': return file.contentType === XLSX_TYPE ? <Workbook key={fileId} fileId={fileId} /> : <Sheet key={fileId} file={file} />
-    case 'pdf': return <PdfView key={fileId} fileId={fileId} name={name} />
+    case 'pdf': return file.bytes > PDF_BYTES_READ
+      ? <Centered>This PDF is too large to show here. Download it to open it.</Centered>
+      : <PdfView key={fileId} fileId={fileId} name={name} />
     case 'markdown': return <MarkdownView key={fileId} fileId={fileId} name={name} />
     case 'code': return <CodeView key={fileId} fileId={fileId} name={name} json={file.contentType === 'application/json'} />
     case null: return <Failed what="file" />
@@ -123,7 +128,7 @@ export function SidePanel({ file }: { file: PanelFile }) {
         <IconButton icon="close" label="Close" onClick={closeSidePanel} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
-        <Suspense fallback={<Skeleton aria-hidden="true" className="h-full w-full rounded-none" />}><View file={file} /></Suspense>
+        <Suspense fallback={<Skeleton aria-hidden="true" className="h-full w-full rounded-none" />}><PanelView file={file} /></Suspense>
       </div>
     </section>
   )
