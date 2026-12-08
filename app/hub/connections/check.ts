@@ -1,19 +1,17 @@
-// The connection check: before a credential is saved, and on route 167.
+// The connection check: before a credential is saved, and on route 167. One list of the first page of tools, with the
+// credential (an `open` connection, `path: 'none'`, has none). No tool is called, ever (the fixture's call log asserts
+// it). A refusal is `connect_refused` with one listed reason (reasons.ts); nothing a server said is carried.
 //
-//   1. With the credential, list the first page of tools.
-//   2. Then, from a fresh client with no session and no cache, the same list with no credential must be refused. If it
-//      isn't, the connection is refused: `open_without_credential`.
+// There is no second list without the credential. It once refused a server that also answers with none, or whose
+// answer with none wasn't exactly a 401 or 403; that proved nothing about the credential's safety (it still goes only
+// to the one `mcp` address, destinations.ts), the MCP spec allows servers that open some tools without a sign-in, and
+// it turned away servers that work (a 400 or a timeout with no credential).
 //
-// An `open` connection (`path: 'none'`) has no credential: its one list is the check, and the second half is skipped.
-// No tool is called, ever (the fixture's call log asserts it). A refusal is `connect_refused` with one listed reason
-// (reasons.ts); nothing a server said is carried.
-//
-// Who calls what. `runCheck` is the rule, over two lists: the key save and the sign-in's staged tokens call it from
-// inside the connection's object with their own candidate-credential list as `withCredential`, and `anonymousListing`
-// as `withoutCredential`, so a credential is checked before it is saved. `checkConnection` is route 167's hub half: the
-// credential the record holds (a list through `connectionCall`, inside the object, op `checkList`), then the second half
-// through the sender with no binding (send.ts). A known server's settings (settings.ts) ride on the requests with no
-// credential, which that sender takes; a credentialed list (connectionCall) carries the same query (settings.ts).
+// Who calls what. `runCheck` is the rule over one list: the key save and the sign-in's staged tokens call it from inside
+// the connection's object with their own candidate-credential list, so a credential is checked before it is saved.
+// `checkConnection` is route 167's hub half: the credential the record holds (a list through `connectionCall`, inside
+// the object, op `checkList`), or for an open connection a list through the sender with no binding (send.ts). A known
+// server's settings (settings.ts) ride on either list's query.
 import type { HubError, HubErrorCode, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { settledAnswer } from '../../shared/rpc-answer'
@@ -27,13 +25,14 @@ import { endpointWithSettings } from './settings'
 import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 
 /**
- * One list's result, as the check reads it. `refused`: the server turned the request away for want of a credential (a
- * 401 or a 403), which is what the second half needs to see; any other rejection is not proof. `passthrough`: a hub refusal that
- * isn't one of the reasons (a connection that isn't built, paused or gone) and is answered as it is.
+ * One list's result, as the check reads it. A 401 or a 403 is `credential_rejected`: the credential doesn't work. Any
+ * other failure says nothing about the credential (a timeout, a 5xx, a 429, an answer we can't read).
+ * `passthrough`: a hub refusal that isn't one of the reasons (a connection that isn't built, paused or gone) and is
+ * answered as it is.
  */
 export type Listing =
   | { ok: true; listed: number }
-  | { ok: false; reason: ConnectReason; refused: boolean }
+  | { ok: false; reason: ConnectReason }
   | { ok: false; passthrough: HubError }
 
 /** The SDK's answer to a list, as a listing. Nothing from the answer but its count. */
@@ -43,28 +42,28 @@ export function listingOfSdk(out: McpListOk | McpFail): Listing {
     case 'unauthorized':
     case 'forbidden':
     case 'insufficient_scope':
-      return { ok: false, reason: 'credential_rejected', refused: true }
-    // Any other rejection (a 4xx or a JSON-RPC error) isn't proof of protection: a server may refuse a list for its own reasons.
+      return { ok: false, reason: 'credential_rejected' }
+    // Any other rejection (a 4xx or a JSON-RPC error) says nothing of the credential: a server may refuse a list for its own reasons.
     case 'rejected':
-      return { ok: false, reason: 'server_refused', refused: false }
+      return { ok: false, reason: 'server_refused' }
     case 'rate_limited':
-      return { ok: false, reason: 'rate_limited', refused: false }
+      return { ok: false, reason: 'rate_limited' }
     case 'unavailable':
-      return { ok: false, reason: 'unreachable', refused: false }
+      return { ok: false, reason: 'unreachable' }
     case 'lost':
     case 'over_budget':
-      return { ok: false, reason: 'timed_out', refused: false }
+      return { ok: false, reason: 'timed_out' }
     case 'too_large':
-      return { ok: false, reason: 'answer_too_large', refused: false }
+      return { ok: false, reason: 'answer_too_large' }
     case 'version':
-      return { ok: false, reason: 'version_unsupported', refused: false }
+      return { ok: false, reason: 'version_unsupported' }
     case 'blocked':
-      return { ok: false, reason: 'destination_refused', refused: false }
+      return { ok: false, reason: 'destination_refused' }
     case 'malformed':
     case 'header_mismatch':
     case 'tool_error':
     case 'needs_input':
-      return { ok: false, reason: 'list_unreadable', refused: false }
+      return { ok: false, reason: 'list_unreadable' }
   }
 }
 
@@ -75,39 +74,39 @@ export function listingOfHubError(fault: HubError): Listing {
     case 'needs_key':
     case 'credentials_rejected':
     case 'scope_mismatch':
-      return { ok: false, reason: 'credential_rejected', refused: true }
+      return { ok: false, reason: 'credential_rejected' }
     case 'upstream_unavailable':
-      return { ok: false, reason: 'unreachable', refused: false }
+      return { ok: false, reason: 'unreachable' }
     case 'upstream_rejected':
-      return { ok: false, reason: 'server_refused', refused: false }
+      return { ok: false, reason: 'server_refused' }
     case 'upstream_version_mismatch':
-      return { ok: false, reason: 'version_unsupported', refused: false }
+      return { ok: false, reason: 'version_unsupported' }
     case 'upstream_malformed':
-      return { ok: false, reason: 'list_unreadable', refused: false }
+      return { ok: false, reason: 'list_unreadable' }
     case 'rate_limited':
-      return { ok: false, reason: 'rate_limited', refused: false }
+      return { ok: false, reason: 'rate_limited' }
     case 'result_too_large':
-      return { ok: false, reason: 'answer_too_large', refused: false }
+      return { ok: false, reason: 'answer_too_large' }
     case 'invalid_args':
-      return { ok: false, reason: 'destination_refused', refused: false }
+      return { ok: false, reason: 'destination_refused' }
     default:
       return { ok: false, passthrough: fault }
   }
 }
 
-/**
- * The rule. `withCredential` lists with the credential (for a connection with no credential, `path: 'none'`, it is the
- * one list there is); `withoutCredential` is the same list from a fresh client with none. Neither calls a tool.
- */
-export async function runCheck(o: { path: 'none' | 'signin' | 'key'; withCredential: () => Promise<Listing>; withoutCredential: () => Promise<Listing> }): Promise<HubResult<{ listed: number }>> {
-  const first = await o.withCredential()
-  if (!first.ok) return 'passthrough' in first ? { ok: false, error: first.passthrough } : refuse(first.reason)
-  if (o.path === 'none') return ok({ listed: first.listed })
-  const second = await o.withoutCredential()
-  // Listed with no credential: the server doesn't protect itself. Not refused and not listed (a timeout, a 5xx): not proven.
-  if (second.ok) return refuse('open_without_credential')
-  if ('passthrough' in second) return { ok: false, error: second.passthrough }
-  return second.refused ? ok({ listed: first.listed }) : refuse('anonymous_unproven')
+/** The rule: one list, with the credential when the connection has one. It never calls a tool. */
+export async function runCheck(list: () => Promise<Listing>): Promise<HubResult<{ listed: number }>> {
+  return answerOf(await list())
+}
+
+/** A listing as the check's answer: the count, or its failure. */
+export function answerOf(l: Listing): HubResult<{ listed: number }> {
+  return l.ok ? ok({ listed: l.listed }) : failureOf(l)
+}
+
+/** A failed listing as a refusal: its listed reason, or the hub's own refusal as it is. */
+export function failureOf(l: Exclude<Listing, { ok: true }>): HubResult<never> {
+  return 'passthrough' in l ? { ok: false, error: l.passthrough } : refuse(l.reason)
 }
 
 /** The sender with no binding as the SDK's upstream: each request is one hop (no credential, public, never redirected). */
@@ -141,7 +140,7 @@ export async function checkGateOp(ctx: ObjectOpContext): Promise<HubResult<{ rea
 /** `era`: a server the review pins to the 2025 protocol (manifests/types.ts `era`), never probed with `server/discover`. */
 export type CheckOptions = { now?: () => number; timeoutMs?: number; era?: 'legacy' }
 
-/** A list with no credential, from a fresh client with no session and no era cache, through the sender with no binding. */
+/** A list with no credential (an open connection's), from a fresh client with no session and no era cache, through the sender with no binding. */
 export async function anonymousListing(send: GuardedSend, endpoint: string, opts: CheckOptions = {}): Promise<Listing> {
   const deps = { upstream: upstreamOver(send), now: opts.now ?? Date.now, eras: new EraCache(), ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}) }
   const out = await sdkListTools(deps, { endpoint, generation: 0, credential: null }, opts.era !== undefined ? { era: opts.era } : {})
@@ -184,5 +183,5 @@ export async function checkConnection(ctx: MethodHookContext, req: { accountId: 
     if (op.ok) return { ok: true, listed: (op.value as { listed: number }).listed }
     return listingOfHubError(op.error)
   }
-  return runCheck({ path: view.path, withCredential: view.path === 'none' ? anonymous : credentialed, withoutCredential: anonymous })
+  return runCheck(view.path === 'none' ? anonymous : credentialed)
 }

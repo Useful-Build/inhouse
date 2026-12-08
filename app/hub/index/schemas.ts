@@ -168,7 +168,7 @@ export const WriteRequestSchema = z.strictObject({
 })
 
 /** A connected write's result text, at most this many UTF-8 bytes (contract.ts `WriteResult`, written out here). */
-export const WRITE_RESULT_MAX_BYTES = 16 * 1024
+export const WRITE_RESULT_MAX_BYTES = 128 * 1024
 const utf8Bytes = (t: string): number => new TextEncoder().encode(t).byteLength
 
 export const WriteResultSchema = z.discriminatedUnion('ok', [

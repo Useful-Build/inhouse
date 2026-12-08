@@ -29,7 +29,7 @@ describe('invalidArgsText', () => {
     expect(words({ ...good, tag: 4 })).toContain('(tag is missing or isn’t text)')
     expect(words({ ...good, lines: [{ quantity: 1 }, { quantity: 0 }] })).toContain('(lines[1].quantity must be at least 1)')
     expect(invalidArgsText([{ code: 'custom', path: ['tags'], message: 'Each tag once' }])).toContain('(tags isn’t valid: each tag once)')
-    expect(invalidArgsText([{ code: 'custom', path: ['arguments'], message: 'over_bytes' }])).toContain('(arguments is over 32 KB, the most a connected tool call may carry)')
+    expect(invalidArgsText([{ code: 'custom', path: ['arguments'], message: 'over_bytes' }])).toContain('(arguments is over 256 KB, the most a connected tool call may carry)')
     expect(words({ ...good, extra: 1 })).toContain('(the whole request has a field this action doesn’t take)')
   })
 

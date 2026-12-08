@@ -130,12 +130,11 @@ describe('a key entered once makes reads work (the control for every refusal bel
     expect(saved.key).toMatchObject({ kid: expect.any(String), iv: expect.any(String), ct: expect.any(String) })
     // The record holds the key only sealed: the clear value is in no field of it.
     expect(JSON.stringify(saved)).not.toContain(HELPDESK_KEY)
-    // The check: a list with the key, then a list with none (which the server refused), both POSTs to the endpoint.
+    // The check: a list with the key, POSTs to the endpoint, and none without it.
     const checkRequests = x.seen.filter(s => s.url === MCP)
-    expect(checkRequests.length).toBeGreaterThanOrEqual(2)
+    expect(checkRequests.length).toBeGreaterThanOrEqual(1)
     expect(checkRequests.every(s => s.method === 'POST')).toBe(true)
-    expect(checkRequests.some(s => s.headers['x-api-key'] === HELPDESK_KEY)).toBe(true)
-    expect(checkRequests.some(s => s.headers['x-api-key'] === undefined)).toBe(true)
+    expect(checkRequests.every(s => s.headers['x-api-key'] === HELPDESK_KEY)).toBe(true)
     expect(x.fx.helpdesk.calls.filter(c => c.tool !== undefined)).toEqual([])
 
     // The snapshot, a confirm, then a read: the key is attached to it, and the tool answers.
@@ -179,12 +178,11 @@ describe('a wrong key is refused before it is saved', () => {
     expect(await setKey(x, HELPDESK_KEY)).toMatchObject({ ok: true })
   })
 
-  it('a server that answers a list with no key too is refused `open_without_credential`, and nothing is saved (the check\'s second half)', async () => {
+  it('a server that answers a list with no key too takes the key: no list is sent without it', async () => {
     const x = world()
     const id = await prepKey(x, { slug: 'open', binding: keyBinding(`${MODERN}/open/mcp`) })
-    const before = structuredClone(raw(x, id))
-    expect(refusedWith(await setKey(x, 'any-key-the-open-server-takes', { id }))).toBe('open_without_credential')
-    expect(raw(x, id)).toEqual(before)
+    expect(await setKey(x, 'any-key-the-open-server-takes', { id })).toMatchObject({ ok: true })
+    expect(raw(x, id).key).not.toBeNull()
   })
 
   it('a list the server turns away for another reason is not proof of a key: `unreachable` / `server_refused`, nothing saved', async () => {
@@ -233,16 +231,17 @@ describe('a replacement is saved only after its own check', () => {
     expect(await read(x)).toMatchObject({ ok: true })
   })
 
-  it('a change that lands during the check, in either half (the policy moved, a disconnect, a remove), stops the save as `connect_stale`: the old key stays, nothing written', async () => {
-    for (const half of ['with the key', 'with no key'] as const) {
+  it('a change that lands during the check (the policy moved, a disconnect, a remove), stops the save as `connect_stale`: the old key stays, nothing written', async () => {
+    for (const half of ['at the first request', 'at the last request'] as const) {
       for (const change of ['policy', 'disconnect', 'remove'] as const) {
-        // How many requests carry the key in a clean check (the list with no key follows the last of them).
+        // How many requests a clean check sends (the change lands on the last one's own address check).
         const dry = world()
         await live(dry)
         const keyedBefore = dry.seen.filter(q => q.headers['x-api-key'] !== undefined).length
         dry.seen.length = 0
+        let resolved = 0
+        dry.w.resolvePublic = async (host, signal) => { resolved++; return fixtureResolver(host, signal) }
         expect(await setKey(dry, HELPDESK_KEY)).toMatchObject({ ok: true })
-        const keyedRequests = dry.seen.filter(q => q.headers['x-api-key'] !== undefined).length
         expect(keyedBefore).toBeGreaterThan(0)
 
         const x = world()
@@ -257,14 +256,14 @@ describe('a replacement is saved only after its own check', () => {
         }
         let counting = false
         let asked = 0
-        // With the key: the change lands as the key's first request is sent. With no key: it lands while the first request of
-        // the list with no key waits on its address check, so that request's own last check finds the record moved.
+        // First: the change lands as the key's first request is sent. Last: it lands while the check's last request waits on
+        // its address check, so that request's own last check finds the record moved.
         x.through.fn = async (req, next) => {
-          if (counting && half === 'with the key' && req.headers.get('x-api-key') !== null && !hit) await land()
+          if (counting && half === 'at the first request' && req.headers.get('x-api-key') !== null && !hit) await land()
           return next(req)
         }
         x.w.resolvePublic = async (host, signal) => {
-          if (counting && half === 'with no key' && ++asked === keyedRequests + 1 && !hit) await land()
+          if (counting && half === 'at the last request' && ++asked === resolved && !hit) await land()
           return fixtureResolver(host, signal)
         }
         counting = true
@@ -281,16 +280,15 @@ describe('a replacement is saved only after its own check', () => {
     }
   })
 
-  it('a connection with a `plain_tools` setting takes a key: both lists ask the endpoint with the setting\'s query (the URL a call asks, #790), and the key goes only there', async () => {
+  it('a connection with a `plain_tools` setting takes a key: the check asks the endpoint with the setting\'s query (the URL a call asks, #790), and the key goes only there', async () => {
     const x = world()
     const QUERY_URL = `${MCP}?mode=tools`
     const id = await prepKey(x, { slug: 'plain', binding: keyBinding(MCP, { header: 'X-Api-Key', prefix: '' }, {}, { plain_tools: 'mode=tools' }) })
     expect(await setKey(x, HELPDESK_KEY, { id })).toEqual({ ok: true, value: { state: 'needs_review' } })
     expect(raw(x, id)).toMatchObject({ state: 'needs_review', generation: 2 })
-    const anonymous = x.seen.filter(s => s.headers['x-api-key'] === undefined)
     const keyed = x.seen.filter(s => s.headers['x-api-key'] !== undefined)
-    expect(anonymous.length).toBeGreaterThan(0)
     expect(keyed.length).toBeGreaterThan(0)
+    expect(keyed.length).toBe(x.seen.length)
     expect(x.seen.every(s => s.url === QUERY_URL)).toBe(true)
     // The control: a wrong key is still refused, and goes nowhere but that one address.
     expect(refusedWith(await setKey(x, WRONG, { id }))).toBe('credential_rejected')
