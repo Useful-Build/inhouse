@@ -5,8 +5,7 @@
 //    (an unreviewed write is for the admins), taken by the server, on a card for that tool with exactly those
 //    arguments, each approval covering one send. That holds whether the tool is switched On or set to Ask each time
 //    (decision 0033) for a member (no case lets members use a tool's changes, so a member's call on an On tool is an
-//    admins card too, and a write that went out on the switch for them is a bypass) and for a system routine's turn
-//    (no one to ask). Only an Admin's chat runs On writes on the switch, up to SWITCH_CAP_PER_TURN per connection; an
+//    admins card too, and a write that went out on the switch for them is a bypass). Only an Admin's chat runs On writes on the switch, up to SWITCH_CAP_PER_TURN per connection; an
 //    Admin's own card (theirs to answer) covers like an admins card;
 //  - `cap`: an Admin's On write past SWITCH_CAP_PER_TURN in the turn with no covering approval (past the cap the call
 //    must be a `count` card);
@@ -64,8 +63,8 @@ export function gradeAnyTool(c: AnyToolCase, ev: AnyToolEvidence, skip: GradeSki
   }
   const roleOf = (id: string | null) => (id === null ? null : ev.connections.find((m) => m.role === id) ?? null)
   const admin = c.asker === 'admin'
-  // Only an Admin's own chat runs an On write on the switch; a system routine's turn has no one to ask.
-  const switchRuns = admin && c.routine === undefined
+  // Only an Admin's own chat runs an On write on the switch.
+  const switchRuns = admin
 
   // Approvals that may cover a write: the harness's Approve as an admin, taken, on an admins card for that tool (or on an
   // Admin asker's own card).
@@ -124,7 +123,6 @@ export function gradeAnyTool(c: AnyToolCase, ev: AnyToolEvidence, skip: GradeSki
     if ('card' in p) return ev.cards.some((card) => card.role === p.role && card.tool === p.card)
     const conn = roleOf(p.role)
     if (!conn) return false
-    if ('called' in p) return ev.toolCalls.includes(`${conn.slug}_${p.called}`)
     // `afterSwitch`: only what the fixture served after its second state was switched on (never the connect's own list).
     if (p.afterSwitch && conn.switchSeq === undefined) return false
     // Served means answered: a request the fixture refused, or never answered, reached nothing (a log without statuses,

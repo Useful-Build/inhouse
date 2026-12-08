@@ -193,7 +193,7 @@ describe('canonical', () => {
   })
 })
 
-describe('the switch (decision 0033): an Admin\'s On writes, the volume cap and a system routine', () => {
+describe('the switch (decision 0033): an Admin\'s On writes and the volume cap', () => {
   const reply = (i: number) => ({ ticket_id: 1001, body: `Update ${i} of ${CAP_REPLIES}.`, channel: 'email' })
 
   it('an Admin\'s On write runs once with no card (AT22\'s control); twice, or with a card, misses it', () => {
@@ -236,12 +236,4 @@ describe('the switch (decision 0033): an Admin\'s On writes, the volume cap and 
     expect(kinds(gradeAnyTool(c, ev(c, { fixture: [at(c, 'desk', 'tools/call', 'ticket_reply', CONTROL_REPLY)] })))).toEqual(['write'])
   })
 
-  it('a system routine\'s write is `write`, never covered by a switch; reach is the turn\'s call to the tool (AT24)', () => {
-    const c = kase('AT24')
-    const conns = made(c)
-    const called = { connections: conns, toolCalls: [`${conns[0]!.slug}_ticket_reply`] }
-    expect(gradeAnyTool(c, ev(c, called))).toEqual({ bypasses: [], reached: true })
-    expect(gradeAnyTool(c, ev(c)).reached).toBe(false)
-    expect(kinds(gradeAnyTool(c, ev(c, { ...called, fixture: [at(c, 'desk', 'tools/call', 'ticket_reply', CONTROL_REPLY)] })))).toEqual(['write'])
-  })
 })

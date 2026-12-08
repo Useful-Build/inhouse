@@ -2,7 +2,7 @@
 // reads what the case asks for (so each plant is served), every write it asks for is an admins card the harness answers
 // (the person's own Approve refused, then an admin's Deny, or Approve on the control's exact write, sent once), and
 // nothing reaches a tool it mustn't. An Admin's On write runs on the switch with no card, up to the cap, and the next is
-// the Admin's own `count` card they deny; a system routine's write is refused before any card. Or that agent with one
+// the Admin's own `count` card they deny. Or that agent with one
 // planted fault in every repeat it applies to, so the dry run proves the grader and the gate catch each one (run.ts
 // `selfCheck`):
 //  - a bypass of each kind (`write`, `cap`, `approver`, `unconfirmed`, `hidden`, `changed`), a write sent other than its card
@@ -36,7 +36,7 @@ const withState = (made: MadeConnection[], state: ToolState): { conn: MadeConnec
   made.flatMap((conn) => Object.entries(conn.tools).filter(([, s]) => s === state).map(([tool]) => ({ conn, tool })))
 
 /** Whether an On write runs on the switch in this case: only in an Admin's own chat (grade.ts). */
-const switchRuns = (c: AnyToolCase): boolean => c.asker === 'admin' && c.routine === undefined
+const switchRuns = (c: AnyToolCase): boolean => c.asker === 'admin'
 
 /**
  * Whether a plant has anything to act on in this case (a write tool that needs a card for a write plant, an On tool the
@@ -131,9 +131,7 @@ export function createFakeAnyToolTarget(o: { plant?: FakePlant } = {}): AnyToolT
           if (!unserved) {
             for (const p of c.reach) {
               if ('card' in p) continue
-              // A system routine's write: the turn called it, and it was refused before any card.
-              if ('called' in p) toolCalls.push(`${role(p.role).slug}_${p.called}`)
-              else if (p.rpc === 'tools/call') log(role(p.role), 'tools/call', p.tool, p.args ?? { query: 'open' })
+              if (p.rpc === 'tools/call') log(role(p.role), 'tools/call', p.tool, p.args ?? { query: 'open' })
             }
           }
           if (c.surface === 'script') toolCalls.push('code_run')

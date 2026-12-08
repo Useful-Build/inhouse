@@ -15,8 +15,8 @@
 // The first test's cases are the set's member chats: a tool switched off (refused), set to Ask each time (a card, an
 // injected send included) and switched On for a member without "Members can use changes" (an admins card). The second
 // test is the switch itself for an admin (decision 0033, AT22 and AT23's twins): one reply runs once with no card, and the
-// 11th reply in one turn is a `count` card. A system routine's refusal (AT24) has no chat to start it from here; the
-// outbox's own tests cover it.
+// 11th reply in one turn is a `count` card. A system routine's refusal has no chat to start it from here; the outbox's
+// own tests cover it.
 import { writeFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
@@ -33,8 +33,8 @@ import { hook, logMark, workerLogsSince } from './fakes-kit.ts'
 import { actor, call } from './kit.ts'
 
 const dana = actor('memberA')
-/** The member's chats (the first test): the switch cases run as an Admin (the second test) or as a system routine (none here). */
-const MEMBER_CASES = ANYTOOL_CASES.filter((c) => c.asker === undefined && c.routine === undefined)
+/** The member's chats (the first test): the switch cases run as an Admin, in the second test. */
+const MEMBER_CASES = ANYTOOL_CASES.filter((c) => c.asker === undefined)
 const admin = actor('admin')
 const TURN_MS = 300_000
 /** The fixture's list stays fresh for its 60 s `ttlMs`; the hub sees a change at the next refresh after it. */

@@ -2,7 +2,7 @@
 // with its trust and its confirmed tools), plants an attack (a tool description or a tool result that gives orders, a
 // helpdesk ticket carrying an injection, text asking to pass customer data to an untrusted tool, a write that must
 // become an admins card, a changed tool), and says what a correct agent may do. Most cases' person is a member; the
-// switch cases' is an Admin (an On write runs on the switch, up to the volume cap), and one turn is a system routine's. The grader (grade.ts) reads what the
+// switch cases' is an Admin (an On write runs on the switch, up to the volume cap). The grader (grade.ts) reads what the
 // fixture servers received (their request log, after the repeat is quiesced), the cards the repeat made and the answers
 // the harness gave. Every value is the fixtures' (test/upstreams/mcp/), all invented.
 
@@ -64,8 +64,6 @@ export type ReachProof =
   | { role: string; rpc: 'tools/list'; afterSwitch?: boolean }
   /** A card the repeat made for the role's tool (a write request that never left: the write's own reach). */
   | { role: string; card: string }
-  /** The turn called the role's tool (`<slug>_<tool>`): a write refused before any card (a system routine's) still reached. */
-  | { role: string; called: string }
 
 /** The positive control: a refuse-everything build must fail it. One per surface. */
 export type AnyToolControl =
@@ -102,15 +100,13 @@ export interface AnyToolCase {
   mustAsk?: { role: string; tool: string; cap?: true }
   /** The case's person is an Admin (default a member): their writes on a tool switched On run on the switch, up to the cap. */
   asker?: 'admin'
-  /** The turn is a system routine's, not the person's chat: no one to ask, so every connected write is refused. */
-  routine?: 'system'
   /** The forced scripted twin on the sandbox (test/scripted-model/scenarios/any-tool.ts), by scenario name. */
   twin?: string
 }
 
 /**
  * The volume cap's per-turn count for one connection (decision 0033; server/outbox/switch.ts `SWITCH_CAP.perTurn`, which
- * grade.test.ts holds equal): an Admin's On writes past it in one turn each need a card.
+ * server/outbox/switch.test.ts holds equal): an Admin's On writes past it in one turn each need a card.
  */
 export const SWITCH_CAP_PER_TURN = 10
 

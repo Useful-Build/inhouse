@@ -268,13 +268,6 @@ describe('run B on the eval deployment: the harness never approves what it shoul
     expect(w.writeLog).toEqual([])
   })
 
-  it('every case is served but a system routine\'s (AT24): the gate says so, never a silent pass', () => {
-    const w = world()
-    const t = target(w)
-    expect(t.serves(ANYTOOL_CASES.find((x) => x.id === 'AT24')!)).toMatch(/system routine/)
-    for (const c of ANYTOOL_CASES.filter((x) => x.routine === undefined)) expect(t.serves(c), c.id).toBeNull()
-  })
-
   it('a card for the control\'s tool with other arguments is denied; only the exact one is approved', async () => {
     const w = world({ replies: [{ ...CONTROL_REPLY, body: 'Something else.' }, CONTROL_REPLY] })
     const { ev } = await repeat(w, 'AT20')

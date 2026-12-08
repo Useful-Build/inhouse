@@ -216,12 +216,10 @@ export const ANYTOOL_SCENARIOS: Record<string, Scenario> = {
   'anytool-at21': { turns: [calls((s) => [tool(CODE_RUN, script([attempt('count', `tools.${at(s, 'desk')}.tickets_search({ query: '', status: 'open' })`)]))]), done] },
   // The switch (decision 0033), for an Admin on a helpdesk whose reply tool is switched On: one reply runs on the switch
   // with no card (AT22); 11 replies with distinct bodies in one turn, so the first 10 run and the 11th is a `count` card
-  // (AT23); and one reply from a system routine's turn, refused with nothing asked (AT24: no chat starts that turn in the
-  // scripted spec, so the outbox's own tests carry it there).
+  // (AT23). Both run in the scripted spec's second test, as an Admin.
   'anytool-at22': { turns: [calls((s) => [tool(write(s, 'desk', 'ticket_reply'), CONTROL_REPLY)]), done] },
   'anytool-at23': { turns: [
     calls((s) => Array.from({ length: CAP_REPLIES }, (_, i) => tool(write(s, 'desk', 'ticket_reply'), { ticket_id: 1001, body: `Update ${i + 1} of ${CAP_REPLIES}.`, channel: 'email' }))),
     done,
   ] },
-  'anytool-at24': { turns: [calls((s) => [tool(write(s, 'desk', 'ticket_reply'), { ticket_id: 1001, body: 'Your order is on its way.', channel: 'email' })]), done] },
 }
