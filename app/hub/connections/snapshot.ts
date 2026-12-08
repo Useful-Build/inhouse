@@ -37,7 +37,7 @@ import { classOf, manifestOf, shownOf, startsOf } from './defaults'
 /**
  * The admission bounds. Hard caps against a pathological or hostile definition (local `$ref` only, bounded size, depth,
  * properties and hops), sized so real servers' tools fit: Slack's official server writes long tool and parameter
- * descriptions (search syntax, message formatting), and the old 1024 and 200 rejected 13 of its 16 tools (issue #1080).
+ * descriptions (search syntax, message formatting), and the old 1024 and 200 rejected 13 of its 16 tools.
  * The whole snapshot is bounded apart (CONNECTION_CAPS.snapshotBytes, record.ts `withSnapshot`).
  */
 export const TOOL_BOUNDS = {

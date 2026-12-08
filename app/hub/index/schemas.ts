@@ -222,7 +222,7 @@ export const HUB_TOOL_NAME = /^[a-z][a-z0-9_]{0,49}$/
 /**
  * The longest text a listed tool may keep, in characters: its description and its title (snapshot.ts `TOOL_BOUNDS`,
  * record.ts, and the product's mirror in shared/contract/connections.ts, pinned equal by tool-text.test.ts there). Sized for
- * real servers: Slack's own tools explain search syntax and message formats at length (issue #1080).
+ * real servers: Slack's own tools explain search syntax and message formats at length.
  */
 export const TOOL_TEXT_MAX = { description: 8192, title: 512 } as const
 /** A server's own tool name, as the wire carries it (MCP's tool name rule, bounded). */

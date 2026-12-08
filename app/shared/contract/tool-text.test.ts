@@ -1,4 +1,4 @@
-// The product's mirror of the hub's tool text caps (issue #1080). The hub stores a tool's description and title up to
+// The product's mirror of the hub's tool text caps. The hub stores a tool's description and title up to
 // its `TOOL_TEXT_MAX`, and route 168 and the write list carry them as stored, so a product cap below the hub's would
 // refuse a whole answer the hub sent: the Admin's review page, or every connected write tool.
 import { describe, expect, it } from 'vitest'

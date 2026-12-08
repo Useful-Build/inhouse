@@ -277,7 +277,7 @@ describe('#788 round 2: a `$ref` target is walked wherever it lives', () => {
 })
 
 
-describe('#1080: a real server\'s long descriptions and richer schemas are admitted', () => {
+describe('a real server\'s long descriptions and richer schemas are admitted', () => {
   /** Shaped like Slack's official tools (invented text, real lengths and constructs): a long tool description, long
    * parameter descriptions, nullable and enum types, defaults, a closed object, and nesting past the old depth of 8. */
   const words = (n: number) => 'Use Slack search modifiers such as in:#channel, from:@user, before:YYYY-MM-DD and has:link; mrkdwn applies. '.repeat(Math.ceil(n / 110)).slice(0, n)

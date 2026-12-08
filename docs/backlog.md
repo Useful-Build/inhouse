@@ -163,6 +163,13 @@ round were checked against `main` and dropped.
   the brand's 20 connections where other Admins can't see it, so the cap can refuse with no visible reason.
 - Personal connections: the prompt reads the hub's `listConnections` on every turn with a connection, to know whose each
   is. If that read shows up in turn start time, copy `owner` into `tool_connections` (an additive migration).
+- No aggregate byte cap across a brand's up to 20 connections in `connectionReads.list` (`hub/connections/read.ts`),
+  `listWriteToolsMethod` (`hub/connections/write.ts`) or the `tools/list` answers, so 20 connections at 2 MiB each can pass
+  Workers' 32 MiB RPC limit (it already could, at about 34 MiB, before the larger tool bounds). Past it, listing fails and
+  every MCP write is refused. Add an aggregate cap or page per call (hub tool bounds PR, review round 1).
+- `McpToolPage`: on an already-live connection with no changed tools, re-listed `new` tools show as "Waiting for review"
+  with no button to open the review, which is only reachable at `#/tools/connect/<slug>`. Add a "Review" button to that
+  state (hub tool bounds PR, house QA).
 
 ## Tests and CI
 
