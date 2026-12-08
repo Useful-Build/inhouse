@@ -8,7 +8,9 @@
 //  - it takes the scroll from the last scroll event: Message Scroller keeps the question in place in an animation frame,
 //    and a fold committed before that scroll's event fires is held against a stale scroll (the card jumps by the difference);
 //  - on a brand-new chat it holds the card by adding room above the first question, which stays (a blank gap above the
-//    question, still there after the folded steps open) instead of sliding the card into its new place.
+//    question, still there after the folded steps open) instead of sliding the card into its new place;
+//  - the room its move leaves under the thread stays after the turn: Message Scroller keeps it until the next question,
+//    so the reader scrolls into blank space under the answer and following never comes back.
 import { createElement, Fragment } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -114,5 +116,19 @@ test('a first question in a new chat: the card slides into place, and no room is
   // It slides from where it was (250 px lower) to its place.
   expect(animate).toHaveBeenCalledTimes(1)
   expect(animate.mock.calls[0][0][0]).toEqual({ transform: 'translateY(250px)' })
+  m.unmount()
+})
+
+test('the room the fold leaves is given back: right after its move, Message Scroller hears the reader take over', async () => {
+  at.set(row, { live: 700, ended: 700 })
+  at.set(card, { live: 1000, ended: 900 })
+  scrollTop = 600
+  const order: string[] = []
+  scroller.scrollToMessage.mockImplementation((_id: string, o: { scrollMargin: number }) => { order.push('move'); scrollTop = Math.max(0, topOf(row) - o.scrollMargin) })
+  vp.addEventListener('wheel', () => { order.push('wheel') })
+  const m = mount()
+  await m.render(false)
+  await m.render(true)
+  expect(order).toEqual(['move', 'wheel'])
   m.unmount()
 })
