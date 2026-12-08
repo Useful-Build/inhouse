@@ -422,6 +422,13 @@ Routines: details and actions
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts, src/screens/routine-switch.test.ts, src/state/routine-run-lines.test.ts, src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, server/api/routines.test.ts, server/routines/store.test.ts, e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the failed, skipped and done icons and lines, and the error line with Try again, on the test build with route 86 answered by the spec)
   Gaps:     no browser spec ends a real run in failure or skipping (the demo's sample runs all finished, and e2e/real/routine-last-runs.spec.ts answers route 86 itself)
 
+Routines: agent-made routines start off
+  Path:     a chat -> ask for a routine -> the agent's `routine_create` saves it off -> a person turns it on (route 53, the Routines page or the routine's card in the chat)
+  Selector: the Routines page's on/off switch for the routine
+  Expected: a routine the agent creates is saved off and its answer tells the agent to say a person turns it on; `routine_update` never turns a routine on (`enabled: true` is refused) and a changed instruction saves the routine off, while a schedule or missed-run edit leaves it as it was and the agent may still pause one; `routine_run_now` on an off routine is refused with plain words and starts no run; only a person (route 53) turns a routine on, and then it runs and `routine_run_now` works
+  Covered:  server/mcp/tools/routines/tools.test.ts ("agent-made routines start off and only a person turns them on"), server/routines/store.test.ts (create saves it off), evals/capability/runner.test.ts and evals/capability/tasks/cap-08.ts (the capability run turns the routine on as the asker would, so its run can happen)
+  Gaps:     none known
+
 Routines: schedules (Stage 2 S-44; the demo's chat reads them too)
   Path:     a chat -> ask for a routine ("every day at 8am and 2pm, check stock"; "on the 1st of every month at 9am, send last month's numbers"; "on the last day of every month at 5pm") -> Routines
   Selector: the card "Created routine" and each row's schedule sentence (`whenOf`): "Every day at 8:00 AM and 2:00 PM", "Every weekday at 6:00 AM, 10:00 AM and 2:00 PM", "On the 1st of every month at 9:00 AM", "On the last day of every month at 5:00 PM"

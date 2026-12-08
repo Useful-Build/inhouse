@@ -38,11 +38,11 @@ export const INHOUSE_TOOLS: readonly InhouseTool[] = [
   // 3. Questions (1)
   { name: 'question_ask', category: 'questions', alwaysLoad: true, annotations: {}, description: "Ask a person a question with 2 to 4 options when you can't decide alone. Works in chat and in routines: when nobody is in the chat, the question goes to Approvals and notifies them. Use it for a real choice, not to confirm an action (that's `approval_request`)." },
   // 4. Routines (5)
-  { name: 'routine_create', category: 'routines', alwaysLoad: false, annotations: {}, description: 'Schedule a job that runs by itself, such as "every weekday at 06:00, check stock", "at 08:00 and 14:00 every day" (up to 6 times a day) or "on the 1st of every month". Write the instruction so it works with no chat history. Set what happens to a run missed while the system was off.' },
+  { name: 'routine_create', category: 'routines', alwaysLoad: false, annotations: {}, description: 'Schedule a job that runs by itself, such as "every weekday at 06:00, check stock", "at 08:00 and 14:00 every day" (up to 6 times a day) or "on the 1st of every month". Write the instruction so it works with no chat history. Set what happens to a run missed while the system was off. It is saved off: a person turns it on from its card or the Routines page, so tell them.' },
   { name: 'routine_list', category: 'routines', alwaysLoad: false, annotations: read, description: 'List routines with their schedule, last run and result.' },
-  { name: 'routine_update', category: 'routines', alwaysLoad: false, annotations: {}, description: "Change a routine's instruction or schedule, or pause and resume it, by `routine_id`." },
+  { name: 'routine_update', category: 'routines', alwaysLoad: false, annotations: {}, description: "Change a routine's instruction or schedule, or pause it, by `routine_id`. A new instruction switches it off, and only a person turns a routine on." },
   { name: 'routine_delete', category: 'routines', alwaysLoad: false, annotations: destructive, description: 'Delete a routine by `routine_id` when a person asks.' },
-  { name: 'routine_run_now', category: 'routines', alwaysLoad: false, annotations: {}, description: 'Run a routine once now, to test it or catch up.' },
+  { name: 'routine_run_now', category: 'routines', alwaysLoad: false, annotations: {}, description: 'Run a routine that is on once now, to test it or catch up. An off routine cannot run: a person turns it on first.' },
   // 5. History (2)
   { name: 'history_search', category: 'history', alwaysLoad: true, annotations: read, description: 'Search your own past chats by keywords and date, such as "what did we decide about returns last month". Returns short matches with each chat\'s `chat_id`.' },
   { name: 'history_read', category: 'history', alwaysLoad: false, annotations: read, description: 'Read one of your past chats in full, by the `chat_id` `history_search` returned.' },
