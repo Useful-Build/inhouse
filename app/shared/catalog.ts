@@ -112,7 +112,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     endpoint: 'https://mcp.gorgias.com/mcp',
     signIn: { issuer: 'https://mcp.gorgias.com/', authorize: 'https://mcp.gorgias.com/authorize', token: 'https://mcp.gorgias.com/token', registration: 'https://mcp.gorgias.com/register' },
     client: 'dcr', first: false, brandWide: true, seesAsOne: false,
-    source: { url: 'https://docs.gorgias.com/en-US/connect-your-ai-assistant-to-the-gorgias-mcp-6310546', read: READ, note: 'It lists its tools to a request with no credential, which the connection check refuses today (open_without_credential).' },
+    source: { url: 'https://docs.gorgias.com/en-US/connect-your-ai-assistant-to-the-gorgias-mcp-6310546', read: READ, note: 'It lists its tools to a request with no credential too; the sign-in still goes only to its endpoint.' },
     proven: null,
   },
   {
