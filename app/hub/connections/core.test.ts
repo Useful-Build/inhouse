@@ -380,10 +380,12 @@ describe('round 1 fixes', () => {
     await expect(core.removeConnection('mcp:other')).rejects.toThrow('another account')
     await expect(core.connectionCall('mcp:other', { kind: 'list' })).rejects.toThrow('another account')
     expect(w.raw(ID)).toEqual(before)
-    // The change, not only the shape: a generation going back, a removed slug coming back, a listed record unlisted.
+    // The change, not only the shape: a generation going back, a removed slug coming back in its tombstone's generation,
+    // a listed record unlisted. A removed slug comes back only past its tombstone.
     const r = before as ConnectionRecord
     expect(checkTransition(r, { ...r, generation: r.generation - 1 }).ok).toBe(false)
-    expect(checkTransition({ ...r, removed: true, reason: 'removed', removedAtMs: 0, revoked: true } as never, { ...r, generation: r.generation + 5 }).ok).toBe(false)
+    expect(checkTransition({ ...r, removed: true, reason: 'removed', removedAtMs: 0, revoked: true } as never, { ...r }).ok).toBe(false)
+    expect(checkTransition({ ...r, removed: true, reason: 'removed', removedAtMs: 0, revoked: true } as never, { ...r, generation: r.generation + 1 }).ok).toBe(true)
     expect(checkTransition(r, { ...r, listed: false }).ok).toBe(false)
     expect(checkTransition(r, { ...r, accountId: 'mcp:other', slug: 'other' }).ok).toBe(false)
     expect(checkTransition(r, { ...r, policyRev: r.policyRev + 1 }).ok).toBe(true)
