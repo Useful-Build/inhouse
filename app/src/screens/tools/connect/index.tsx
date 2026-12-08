@@ -94,6 +94,8 @@ export function ConnectTool() {
   // The latest connection, read by the route effect and the actions: state set a moment ago isn't in their closures yet.
   const connRef = useRef<ConnectionDetail | null>(null)
   const alive = useRef(true)
+  // A confirm on its way: `busy` is state, so a second click in the same moment (before the button redraws disabled) would read it as free.
+  const confirming = useRef(false)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   useStopOnRestore(() => { setBusy(null); leaving.current = false })
   // Left without finishing (Back, another page): the card's way back goes with the page, so a later visit is a plain one.
@@ -345,7 +347,8 @@ export function ConnectTool() {
   }
 
   async function confirm(): Promise<void> {
-    if (conn === null || snap === null) return
+    if (conn === null || snap === null || confirming.current) return
+    confirming.current = true
     // On connect the hub's defaults, exactly as the page showed them; after connect the boxes.
     const fresh = firstConnect(snap.tools)
     const sent = fresh ? null : confirmTools(snap.tools, marks)
@@ -360,7 +363,13 @@ export function ConnectTool() {
       setConn(now)
       // The Tools list and the tool's page follow the hub: read them again, so "Open" shows it connected.
       if (now.state === 'live') { setRereview(false); setDone({ ...counts, atMs: Date.now() }); void agent.retry('tools'); answerCard(now) }
-      else setNotice({ at: 'review', n: { title: "We couldn't connect it", text: "The tools were saved, but the connection isn't live yet. Read them again in a moment.", advice: null, reason: null } })
+      else {
+        // Saved, but not live: the list on screen is a revision behind now. Read it again (as after a conflict), so the next
+        // Confirm is on what was saved; if it can't be read, the read's own failure shows, with its retry.
+        setSnap(null)
+        if (!(await loadTools(now, 'review'))) return
+        setNotice({ at: 'review', n: { title: "We couldn't connect it", text: "The tools were saved, but the connection isn't live yet. Confirm again in a moment.", advice: null, reason: null } })
+      }
     } catch (e) {
       if (!alive.current) return
       // A changed list or revision: the page reads the tools again, so the next Confirm is on what is there now.
@@ -371,7 +380,10 @@ export function ConnectTool() {
         if (!(await loadTools(conn, 'review'))) return
       }
       say('review', e, 'confirm')
-    } finally { if (alive.current) setBusy(b => (b === 'confirm' ? null : b)) }
+    } finally {
+      confirming.current = false
+      if (alive.current) setBusy(b => (b === 'confirm' ? null : b))
+    }
   }
 
   if (me === null) return null
