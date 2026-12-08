@@ -27,6 +27,8 @@ const OPEN = `https://${HOSTS.modern}/open/mcp`
 const KEY = 't:mcp_member_approve'
 const phone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 600
 const unique = (p: string) => `${p}${crypto.randomUUID().replaceAll('-', '').slice(0, 14)}`
+/** Approvals is on the tool page's Permissions tab. */
+const permissionsTab = (page: Page) => page.getByRole('main').getByRole('tab', { name: 'Permissions' }).click()
 
 let danaId = ''
 let danaChat = ''
@@ -49,7 +51,7 @@ const auditTop = async (request: APIRequestContext) => {
 }
 const markLines = async (request: APIRequestContext, after: number) =>
   (await auditTop(request)).filter(l => l.id > after && l.what === 'changed a setting' && l.detail.startsWith('Members can use changes'))
-/** A live connection on the open address with `notes_write` set to `mode` (On, or Ask each time); its id. */
+/** A live connection on the open address with `notes_write` set to `mode` (Always allow, or Needs approval); its id. */
 async function connect(request: APIRequestContext, slug: string, name: string, mode: 'write' | 'ask' = 'write'): Promise<string> {
   const id = `mcp:${slug}`
   const made = await call(request, admin, 'POST', '/api/tools/connections', { json: {
@@ -107,6 +109,7 @@ test("the Admin's switch on the tool's page saves the mark, holds after a reload
     await mark(request, null)
     await signInAs(context, 'admin')
     await open(page, 'admin', `#/tools/${id}`)
+    await permissionsTab(page)
     const row = page.locator('[data-members-approve]')
     const sw = row.getByRole('switch', { name: 'Members can use changes in Notes desk' })
     await expect(row).toHaveAttribute('data-members-approve', 'off')
@@ -125,12 +128,14 @@ test("the Admin's switch on the tool's page saves the mark, holds after a reload
     const adminId = (await me(request, admin)).memberId
     expect((await markLines(request, top)).map(l => ({ actorId: l.actorId, detail: l.detail }))).toEqual([{ actorId: adminId, detail: `Members can use changes: ${id}` }])
     await page.reload()
+    await permissionsTab(page)
     await expect(row).toHaveAttribute('data-members-approve', 'on')
     await expect(sw).toBeChecked()
     await checkBothThemes(page, 'members-approve-admin-on')
     await sw.click()
     await expect.poll(async () => (await markNow(request))?.value ?? null).toBeNull()
     await page.reload()
+    await permissionsTab(page)
     await expect(sw).not.toBeChecked()
   } finally {
     await mark(request, null)
@@ -154,7 +159,8 @@ test("Dana approves her own write to the marked tool from its card, and can't ap
     await signInAs(context, 'dana')
     // The tool's page says it in plain words, with no switch.
     await open(page, 'dana', `#/tools/${markedId}`)
-    await expect(page.locator('[data-members-approve]')).toContainText('Your changes in Notes desk work as an admin set each tool: On runs them, Ask each time shows you the card first.')
+    await permissionsTab(page)
+    await expect(page.locator('[data-members-approve]')).toContainText('Your changes in Notes desk work as an admin set each tool: Always allow runs them, Needs approval shows you the card first.')
     await expect(page.locator('[data-members-approve]').getByRole('switch')).toHaveCount(0)
 
     await open(page, 'dana', '#/approvals')
