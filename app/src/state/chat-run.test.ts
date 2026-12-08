@@ -216,6 +216,36 @@ describe('Try again', () => {
     expect(page.messages.filter(m => m.role === 'user' && m.text === Q), 'the agent asked it once').toHaveLength(1)
   })
 
+  test('sends the first try\'s switched-off connections under its key, though the switches changed since', async () => {
+    const l = await load()
+    const { chatTools } = await import('./derive')
+    const { ctxNow } = await import('./store-hooks')
+    const conn = chatTools(ctxNow()).keys.find(k => k.startsWith('mcp:'))
+    expect(conn, 'the demo reads a tool connected by address').toBeDefined()
+    l.ui().patch({ toolOff: { [conn!]: true } })
+    const sent: { key: string; off: string[] | undefined }[] = []
+    const real = l.mock.send.bind(l.mock)
+    let first = true
+    vi.spyOn(l.mock, 'send').mockImplementation(async (chatId, input) => {
+      sent.push({ key: input.clientTurnKey, off: input.connectionsOff })
+      if (first) { first = false; throw new AgentError('offline', 'The connection dropped.') }
+      return real(chatId, input)
+    })
+    void l.ui().ask(Q)
+    await run(1000)
+    const line = l.ui().extras.find(m => m.role === 'agent' && m.part.type === 'error')
+    expect(line).toBeDefined()
+    // Switched back on before Try again: the retry is still the message as it was sent.
+    l.ui().patch({ toolOff: {} })
+    l.ui().retryAnswer(line!.id, '', Q)
+    await run(60_000)
+    expect(sent).toEqual([{ key: sent[0]!.key, off: [conn] }, { key: sent[0]!.key, off: [conn] }])
+    // A new message takes the switches as they are now.
+    void l.ui().ask('And which are over $500?')
+    await run(60_000)
+    expect(sent[2]!.off).toBeUndefined()
+  })
+
   test('on a failed turn replaces its run (a run id) and keeps the quote', async () => {
     const l = await load()
     const sent: { replacesRun?: string; quote?: string }[] = []

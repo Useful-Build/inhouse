@@ -24,6 +24,15 @@ describe('parseConnectReturn', () => {
     expect(parseConnectReturn('/tools/mcp', '?connect_error=Bad%20Code')!.error).toEqual({ code: 'unknown', reason: null })
     expect(parseConnectReturn('/tools/mcp', '?connected=1')!.error).toBeNull()
   })
+  test("the login server's own error comes along only bounded: a plain code, a description of RFC 6749 characters cut to 300", () => {
+    const error = (search: string) => parseConnectReturn('/tools/mcp', `?connect_error=connect_refused${search}`)!.error
+    expect(error('&connect_vendor_error=invalid_request&connect_vendor_detail=The+redirect_uri+is+not+registered.')).toEqual({ code: 'connect_refused', reason: null, vendor: { error: 'invalid_request', description: 'The redirect_uri is not registered.' } })
+    expect(error('&connect_vendor_error=access_denied')!.vendor).toEqual({ error: 'access_denied', description: null })
+    expect(error(`&connect_vendor_error=x&connect_vendor_detail=${'b'.repeat(400)}`)!.vendor!.description).toBe('b'.repeat(300))
+    expect(error('&connect_vendor_error=x&connect_vendor_detail=%22quoted%22')!.vendor).toEqual({ error: 'x', description: null })
+    expect(error('&connect_vendor_error=%3Cb%3E&connect_vendor_detail=words')!.vendor).toBeUndefined()
+    expect(error('&connect_vendor_detail=words')!.vendor).toBeUndefined()
+  })
 
   test('each listed code has its line', () => {
     const line = (code: string) => parseConnectReturn('/tools/slack', `?connect_error=${code}`)?.text

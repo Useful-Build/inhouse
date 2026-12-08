@@ -9,7 +9,12 @@ export const InstantSchema = z.strictObject({ iso: z.string(), ms: z.number() })
 
 export const CallerScopeSchema = z.discriminatedUnion('kind', [
   // `actingMemberId`: a member id (MemberIdSchema's bound, written out: it's declared below).
-  z.strictObject({ kind: z.literal('run'), runId: id, principalId: id, requestId: id, actingMemberId: id.optional() }),
+  // `connectionsOff`: connection account ids (CONNECTION_ACCOUNT_ID's rule, written out: it's declared below), at most a
+  // brand's 20 (CONNECTION_CAPS.perBrand).
+  z.strictObject({
+    kind: z.literal('run'), runId: id, principalId: id, requestId: id, actingMemberId: id.optional(),
+    connectionsOff: z.array(z.string().regex(/^mcp:[a-z][a-z0-9]{1,23}$/)).min(1).max(20).optional(),
+  }),
   z.strictObject({ kind: z.literal('server'), job: id, requestId: id, actingMemberId: id.optional() }),
 ])
 
@@ -162,7 +167,7 @@ export const WriteRequestSchema = z.strictObject({
 })
 
 /** A connected write's result text, at most this many UTF-8 bytes (contract.ts `WriteResult`, written out here). */
-export const WRITE_RESULT_MAX_BYTES = 16 * 1024
+export const WRITE_RESULT_MAX_BYTES = 128 * 1024
 const utf8Bytes = (t: string): number => new TextEncoder().encode(t).byteLength
 
 export const WriteResultSchema = z.discriminatedUnion('ok', [
@@ -219,6 +224,12 @@ export const HTTPS_ADDRESS = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:
 const address = z.string().max(2048).regex(HTTPS_ADDRESS)
 /** Our tool name for a connection's tool: `<slug>_<tool>`, lower case, at most 50. */
 export const HUB_TOOL_NAME = /^[a-z][a-z0-9_]{0,49}$/
+/**
+ * The longest text a listed tool may keep, in characters: its description and its title (snapshot.ts `TOOL_BOUNDS`,
+ * record.ts, and the product's mirror in shared/contract/connections.ts, pinned equal by tool-text.test.ts there). Sized for
+ * real servers: Slack's own tools explain search syntax and message formats at length.
+ */
+export const TOOL_TEXT_MAX = { description: 8192, title: 512 } as const
 /** A server's own tool name, as the wire carries it (MCP's tool name rule, bounded). */
 export const ServerToolNameSchema = z.string().min(1).max(128).regex(/^[A-Za-z0-9_.-]+$/)
 const ifRev = z.int().min(1).max(999_999_999)
@@ -334,8 +345,8 @@ export const ToolStartSchema = z.enum(['read', 'ask', 'off'])
 export const ConnectionToolSchema = z.strictObject({
   name: ServerToolNameSchema,
   hubName: z.string().regex(HUB_TOOL_NAME),
-  title: z.string().max(200).nullable(),
-  description: z.string().max(1024),
+  title: z.string().max(TOOL_TEXT_MAX.title).nullable(),
+  description: z.string().max(TOOL_TEXT_MAX.description),
   inputSchema: z.record(z.string(), z.unknown()),
   defHash: z.string().regex(DEF_HASH),
   mode: ConnectionToolModeSchema,
@@ -382,7 +393,7 @@ export const WriteToolInfoSchema = z.strictObject({
   accountId: ConnectionAccountIdSchema,
   name: ServerToolNameSchema,
   hubName: z.string().regex(HUB_TOOL_NAME),
-  description: z.string().max(1024),
+  description: z.string().max(TOOL_TEXT_MAX.description),
   inputSchema: z.record(z.string(), z.unknown()),
   defHash: z.string().regex(DEF_HASH),
   generation: z.int().min(1),

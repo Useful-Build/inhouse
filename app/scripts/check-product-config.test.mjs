@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 import { checkHub, checkPool, stripJsonc } from './check-product-config.mjs'
+import { DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE } from '../shared/diagram-types.ts'
 
 const script = fileURLToPath(new URL('./check-product-config.mjs', import.meta.url))
 const fixtures = fileURLToPath(new URL('./check-product-config-fixtures/', import.meta.url))
@@ -182,15 +183,70 @@ describe('check-product-config', () => {
     expect(lines).toEqual(['  - vars.INHOUSE_ACCESS is missing or not JSON'])
   })
 
-  // An Access path covers its sub-paths, so under the two paths Access opens without a sign-in (the client ID page and
-  // the diagram frame's script) the SPA fallback would serve the app's page past Access: the Worker must see those
-  // sub-paths (it answers 404, server/index.ts). The script itself must stay a static asset, or its _headers block
-  // (its own cache rule) would not apply.
-  test('every product Worker config sends /api/*, the client ID page and the paths under both open paths to the Worker', () => {
-    for (const name of ['wrangler.product.jsonc', 'wrangler.test.jsonc', 'wrangler.eval.jsonc']) {
-      const config = JSON.parse(stripJsonc(readFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), 'utf8')))
+  // An Access path covers its sub-paths and matches case-insensitively (#1077), so under or on any other spelling of
+  // the two paths Access opens without a sign-in (the client ID page and the diagram frame's script) the SPA fallback
+  // would serve the app's page past Access: the Worker must see those paths (it answers 404, server/index.ts). The
+  // static files must stay served before the Worker, or their _headers blocks (the script's own cache rule) would not
+  // apply. `routesToWorker` is Cloudflare's rule: each pattern a case-sensitive whole-path match where `*` is any run
+  // of characters (workers-shared asset-worker/src/utils/rules-engine.ts, generateGlobOnlyRuleRegExp, as bundled in
+  // @cloudflare/vite-plugin's router worker), a `!` pattern wins over the rest, and the list's order means nothing.
+  const globRegExp = glob => new RegExp(`^${glob.split('*').map(part => part.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')).join('.*')}$`)
+  const routesToWorker = rules => {
+    const assetFirst = rules.filter(r => r.startsWith('!')).map(r => globRegExp(r.slice(1)))
+    const workerFirst = rules.filter(r => !r.startsWith('!')).map(globRegExp)
+    return path => !assetFirst.some(r => r.test(path)) && workerFirst.some(r => r.test(path))
+  }
+  /** Every upper- and lower-case spelling of `path` (2^letters of them). */
+  const spellings = path => [...path].reduce((acc, ch) => {
+    const forms = ch.toLowerCase() === ch.toUpperCase() ? [ch] : [ch.toLowerCase(), ch.toUpperCase()]
+    return acc.flatMap(a => forms.map(f => a + f))
+  }, [''])
+  const PRODUCT_CONFIGS = ['wrangler.product.jsonc', 'wrangler.test.jsonc', 'wrangler.eval.jsonc']
+  const readConfig = name => JSON.parse(stripJsonc(readFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), 'utf8')))
+
+  test('the routing rules match Cloudflare\'s glob semantics on known cases', () => {
+    const r = routesToWorker(['/api/*', '/*.*', '!/assets/*'])
+    expect(r('/api/x')).toBe(true)
+    expect(r('/API/x')).toBe(false)
+    expect(r('/a.b')).toBe(true)
+    expect(r('/assets/a.js')).toBe(false)
+    expect(r('/Assets/a.js')).toBe(true)
+    expect(r('/')).toBe(false)
+    expect(globRegExp('/x[ab]').test('/xa'), 'a bracket is literal, not a class').toBe(false)
+  })
+
+  test('every product Worker config sends /api/*, the client ID page and every spelling of, or path under, both open paths to the Worker', () => {
+    for (const name of PRODUCT_CONFIGS) {
+      const config = readConfig(name)
       expect(config.assets.not_found_handling, name).toBe('single-page-application')
-      expect([...config.assets.run_worker_first].sort(), name).toEqual(['/api/*', '/diagram-frame.js/*', '/oauth/client.json', '/oauth/client.json/*'])
+      expect(config.assets.run_worker_first.length, name).toBeLessThanOrEqual(100)
+      const toWorker = routesToWorker(config.assets.run_worker_first)
+      for (const path of ['/api/', '/api/brands', '/oauth/client.json']) expect(toWorker(path), `${name} ${path}`).toBe(true)
+      for (const open of ['/oauth/client.json', '/diagram-frame.js']) {
+        const all = spellings(open)
+        expect(all.length, open).toBe(2 ** [...open].filter(ch => /[a-z]/.test(ch)).length)
+        for (const spelling of all) {
+          for (const suffix of ['/', '/x', '/x/index.html', '//']) expect(toWorker(spelling + suffix), `${name} ${spelling + suffix}`).toBe(true)
+          // The diagram frame's script itself stays a static asset; every other spelling of it reaches the Worker.
+          if (spelling !== '/diagram-frame.js') expect(toWorker(spelling), `${name} ${spelling}`).toBe(true)
+        }
+      }
+    }
+  })
+
+  test('every static file, the app\'s page and its routes stay served before the Worker', () => {
+    // public/ is copied into every build; the product build adds the diagram frame's script and wrapper page
+    // (build-support/diagram-frame.ts emits them at these paths) and Vite's hashed assets/. `_headers` is config, never served.
+    const pub = readdirSync(fileURLToPath(new URL('../public/', import.meta.url)), { withFileTypes: true }).filter(e => !e.name.startsWith('_'))
+    expect(pub.length).toBeGreaterThan(0)
+    const statics = [
+      ...pub.map(e => (e.isDirectory() ? `/${e.name}/file.woff2` : `/${e.name}`)),
+      DIAGRAM_FRAME_SCRIPT, DIAGRAM_WRAPPER_PAGE, '/assets/index-abc123.js', '/assets/index-abc123.css',
+    ]
+    const pages = ['/', '/chat', '/chat/c_123', '/settings/tools', '/diagram-wrapper', '/oauth', '/oauth/', '/oauth/x']
+    for (const name of PRODUCT_CONFIGS) {
+      const toWorker = routesToWorker(readConfig(name).assets.run_worker_first)
+      for (const path of [...statics, ...pages]) expect(toWorker(path), `${name} ${path}`).toBe(false)
     }
   })
 

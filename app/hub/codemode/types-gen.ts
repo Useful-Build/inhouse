@@ -1,12 +1,17 @@
 // Pure TypeScript declaration generator for code-mode tools.
-// Zero runtime dependencies: turns MCP tool input/output JSON Schemas into `declare const tools` TypeScript
+// No runtime dependencies beyond the hub's admission bounds (a constants import): turns MCP tool input/output JSON Schemas into `declare const tools` TypeScript
 // declarations. All schema text (descriptions, property names, enum values, server/tool names) is untrusted:
 // JSDoc comments cannot be closed early or inject TS directives, invisible characters are stripped or escaped,
 // non-identifier property names are safely quoted, and anything malformed or past bounds degrades cleanly
 // without throwing.
 
-export const MAX_SCHEMA_BYTES = 16 * 1024
-export const MAX_SCHEMA_DEPTH = 8
+import { TOOL_BOUNDS } from '../connections/snapshot'
+
+// The schema size and depth follow what the hub admits (snapshot.ts `TOOL_BOUNDS`): a stored tool is never smaller
+// than these, so one the hub accepted gets real types in code_describe instead of `args?: unknown`. The per-schema
+// output (MAX_SCHEMA_OUTPUT_CHARS), node visit and total output caps below are what bound the work, not these.
+export const MAX_SCHEMA_BYTES = TOOL_BOUNDS.schemaBytes
+export const MAX_SCHEMA_DEPTH = TOOL_BOUNDS.schemaDepth
 export const MAX_SCHEMA_PROPERTIES = 200
 export const MAX_REF_DEPTH = 8
 export const MAX_REF_EXPANSIONS = 200
@@ -798,7 +803,7 @@ function convertAtIndent(schema: unknown, indent: number, opts: ResolvedOptions)
 
 /**
  * Converts a single JSON Schema to a TypeScript type string.
- * Enforces bounds (16 KiB input size, depth 8, 200 properties, bounded local `$ref`s, 32 KiB output budget),
+ * Enforces bounds (64 KiB input size, depth 12, 200 properties, bounded local `$ref`s, 32 KiB output budget),
  * returning `'unknown'` for anything invalid or past bounds without throwing.
  */
 export function jsonSchemaToType(schema: unknown, options?: TypesGenOptions): string {

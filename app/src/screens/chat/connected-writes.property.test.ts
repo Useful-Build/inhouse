@@ -2,7 +2,7 @@
 // out exactly as it came, or is refused with a reason that is true of it. Ways it could fail, written down first:
 //  1. arguments within the caps, with no forbidden character or key, are refused (or the schema and the egress disagree);
 //  2. a refusal names a reason the arguments don't have (a cap they don't pass, a character they don't hold);
-//  3. arguments past a cap (a field name over 128 bytes, or a card over 96 KB, included), or holding a direction control,
+//  3. arguments past a cap (a field name over 128 bytes, or a card over 512 KB, included), or holding a direction control,
 //     a tag character, another invisible character (format or default-ignorable), a control character but a line break or a
 //     tab, U+2028 or U+2029, a lone surrogate, 8 or more combining marks in a row, a joiner or emoji style selector in a
 //     name, or a reserved key, pass;
@@ -177,10 +177,10 @@ const toJson = (s: Spec): string => (s.t === 'v' ? s.json : s.t === 'a' ? `[${s.
 const argsArb = fc.array(fc.tuple(key, fc.oneof({ weight: 6, arbitrary: spec }, { weight: 2, arbitrary: wrapped }, { weight: 1, arbitrary: many })), { maxLength: 5 })
   .map(entries => JSON.parse(`{${entries.map(([k, v]) => `${JSON.stringify(k)}:${toJson(v)}`).join(',')}}`) as Record<string, unknown>)
 
-/** `depth` nested 128-byte names over 196 values, each named with 128 bytes: the card repeats the names on every line. */
+/** `depth` nested 128-byte names over 1,200 values, each named with 128 bytes: the card repeats the names on every line. */
 function chain(depth: number): Record<string, unknown> {
   const name = (k: number, c: string) => `${k}${c.repeat(128 - String(k).length)}`
-  let v: Record<string, unknown> = Object.fromEntries(Array.from({ length: 196 }, (_, j) => [name(j, 'v'), 1]))
+  let v: Record<string, unknown> = Object.fromEntries(Array.from({ length: 1200 }, (_, j) => [name(j, 'v'), 1]))
   for (let d = depth - 1; d >= 0; d--) v = { [name(d, 'n')]: v }
   return v
 }
@@ -237,8 +237,8 @@ describe('S-39: whatever the arguments, they pass every rule and go out as shown
 })
 
 describe('S-39: the caps at their edges, and the words for each refusal', () => {
-  it('32 KB, 8 levels and 200 values pass; one more of any is refused for that reason', () => {
-    expect(MCP_ARGS_CAPS).toEqual({ bytes: 32 * 1024, levels: 8, values: 200, keyBytes: 128, cardBytes: 96 * 1024 })
+  it('256 KB, 16 levels and 5,000 values pass; one more of any is refused for that reason', () => {
+    expect(MCP_ARGS_CAPS).toEqual({ bytes: 256 * 1024, levels: 16, values: 5_000, keyBytes: 128, cardBytes: 512 * 1024 })
     // `{"t":"…"}`: 8 bytes of JSON around the text.
     expect(mcpArgsRefusal({ t: 'x'.repeat(MCP_ARGS_CAPS.bytes - 8) })).toBeNull()
     expect(mcpArgsRefusal({ t: 'x'.repeat(MCP_ARGS_CAPS.bytes - 7) })).toBe('bytes')
@@ -263,8 +263,8 @@ describe('S-39: the caps at their edges, and the words for each refusal', () => 
 
   it('the schema\'s words (an outbox request that skipped the egress) say the same reason and limit', () => {
     const issues = (args: Record<string, unknown>) => McpCallArgsSchema.safeParse({ connection: 'mcp:notes', tool: 'notes_write', arguments: args }).error!.issues
-    expect(invalidArgsText(issues({ t: 'x'.repeat(MCP_ARGS_CAPS.bytes) }))).toContain('arguments is over 32 KB')
-    expect(invalidArgsText(issues({ list: Array.from({ length: 201 }, () => 1) }))).toContain('more than 200 values')
+    expect(invalidArgsText(issues({ t: 'x'.repeat(MCP_ARGS_CAPS.bytes) }))).toContain('arguments is over 256 KB')
+    expect(invalidArgsText(issues({ list: Array.from({ length: 5_001 }, () => 1) }))).toContain('more than 5000 values')
     expect(invalidArgsText(issues({ t: `a${cp(0x202e)}b` }))).toContain('text-direction character')
     expect(invalidArgsText(issues({ t: `a${cp(0xe0041)}b` }))).toContain('tag character')
     expect(invalidArgsText(issues({ t: `a${cp(0x00ad)}b` }))).toContain('invisible formatting character')
@@ -275,7 +275,7 @@ describe('S-39: the caps at their edges, and the words for each refusal', () => 
     expect(invalidArgsText(issues({ t: 'a\rb' }))).toContain('control character')
     expect(invalidArgsText(issues({ t: `e${MARK.repeat(8)}` }))).toContain('8 or more combining marks')
     expect(invalidArgsText(issues({ [`k${cp(0xfe0f)}`]: 1 }))).toContain('emoji style selector')
-    expect(invalidArgsText(issues(chain(7)))).toContain('approval card over 96 KB')
+    expect(invalidArgsText(issues(chain(7)))).toContain('approval card over 512 KB')
   })
 })
 
@@ -330,8 +330,8 @@ describe('PR 911 review round 1: what hid on the card, or blew it up, is refused
     expect(mcpArgsRefusal(args)).toBe('key_bytes')
   })
 
-  it('names within the cap, repeated on every line under them past 96 KB of card, are refused as the card\'s size', () => {
-    // 7 nested 128-byte names over 196 values: under 32 KB of JSON, but each line repeats about 1 KB of names.
+  it('names within the cap, repeated on every line under them past 512 KB of card, are refused as the card\'s size', () => {
+    // 7 nested 128-byte names over 1,200 values: about 160 KB of JSON, but each line repeats about 1 KB of names.
     const args = chain(7)
     expect(new TextEncoder().encode(JSON.stringify(args)).length).toBeLessThanOrEqual(MCP_ARGS_CAPS.bytes)
     expect(mcpArgsRefusal(args)).toBe('card_bytes')

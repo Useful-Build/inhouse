@@ -123,6 +123,13 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(CallerScopeSchema.safeParse({ kind: 'run', runId: 'r', requestId: 'q' }).success).toBe(false)
     expect(CallerScopeSchema.safeParse({ kind: 'server', job: 'j', requestId: 'q', write: true }).success).toBe(false)
     expect(CallerScopeSchema.safeParse({ kind: 'admin', requestId: 'q' }).success).toBe(false)
+    // A run's switched-off connections: connection ids only, at least one and at most a brand's 20; never on a server scope.
+    const run = { kind: 'run', runId: 'r', principalId: 'p', requestId: 'q' }
+    expect(CallerScopeSchema.safeParse({ ...run, connectionsOff: ['mcp:notes'] }).success).toBe(true)
+    for (const bad of [[], ['shopify:store'], ['mcp:Notes'], ['notes'], Array.from({ length: 21 }, (_, i) => `mcp:n${i}x`)]) {
+      expect(CallerScopeSchema.safeParse({ ...run, connectionsOff: bad }).success, JSON.stringify(bad)).toBe(false)
+    }
+    expect(CallerScopeSchema.safeParse({ kind: 'server', job: 'j', requestId: 'q', connectionsOff: ['mcp:notes'] }).success).toBe(false)
     expect(CallerScopeSchema.safeParse({ kind: 'server', job: '', requestId: 'q' }).success).toBe(false)
   })
 
@@ -164,10 +171,10 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(WriteResultSchema.safeParse({ ok: false, error }).success).toBe(false)
     expect(WriteResultSchema.safeParse({ ok: false, error, sent: 'yes' }).success).toBe(false)
     expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x', body: {} } }).success).toBe(false)
-    // The server's text rides beside the ref, at most 16 KiB of UTF-8 (so a multibyte answer is counted in bytes).
-    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(16 * 1024) } }).success).toBe(true)
-    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(16 * 1024 + 1) } }).success).toBe(false)
-    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'é'.repeat(8 * 1024 + 1) } }).success).toBe(false)
+    // The server's text rides beside the ref, at most 128 KiB of UTF-8 (so a multibyte answer is counted in bytes).
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(128 * 1024) } }).success).toBe(true)
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(128 * 1024 + 1) } }).success).toBe(false)
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'é'.repeat(64 * 1024 + 1) } }).success).toBe(false)
   })
 
   // Ways it can go wrong, written first: an item past the batch's end, an item 0, a batch longer
@@ -313,6 +320,6 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(ConnectReturnSchema.safeParse({ iss: ['https://login.example.com'] }).success).toBe(true)
     for (const bad of [{}, { iss: [] }, { iss: null, memberId: 'm_1' }])
       expect(ConnectReturnSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
-    expect(CONNECTION_CAPS).toEqual({ perBrand: 20, snapshotTools: 200, confirmedTools: 100 })
+    expect(CONNECTION_CAPS).toEqual({ perBrand: 20, snapshotTools: 200, confirmedTools: 100, snapshotBytes: 2 * 1024 * 1024 })
   })
 })

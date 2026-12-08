@@ -105,28 +105,35 @@ test('Composer logo row: 3 logos, a +N chip for the rest, and the real count', a
   const logos = chip.locator('img')
   const more = chip.getByTestId('tools-more')
 
-  // The sample has 6 tools, all read: the logos and +3 say so, and the count is in the button's name, not written out.
-  await expect(chip).toHaveAccessibleName(/6 tools connected$/)
+  // The sample has 7 tools, all read (6 built-in, and Larkdesk, connected by address): the logos and +4 say so, and the count
+  // is in the button's name, not written out.
+  await expect(chip).toHaveAccessibleName(/7 tools connected$/)
   await expect(chip).not.toContainText('tools connected')
   await expect(logos).toHaveCount(3)
-  await expect(more).toHaveText('+3')
+  await expect(more).toHaveText('+4')
   await shot(page, 'today-logo-row-1440')
 
   // Turning tools off in the menu: the count drops and so does +N, until 3 or fewer show them all with no chip.
   await chip.click()
   const menu = page.getByRole('menu')
   await menu.getByRole('menuitemcheckbox', { name: /Shopify/ }).click()
-  await expect(chip).toContainText('5 of 6 tools on in this chat')
-  await expect(more).toHaveText('+2')
+  await expect(chip).toContainText('6 of 7 tools on in this chat')
+  await expect(more).toHaveText('+3')
   await menu.getByRole('menuitemcheckbox', { name: /Amazon/ }).click()
   await menu.getByRole('menuitemcheckbox', { name: /ShipBob/ }).click()
-  await expect(chip).toContainText('3 of 6 tools on in this chat')
+  await expect(chip).toContainText('4 of 7 tools on in this chat')
   await expect(logos).toHaveCount(3)
-  await expect(more).toHaveCount(0)
+  await expect(more).toHaveText('+1')
+  // Larkdesk has no logo file: its mark is its initials (as on Tools), never an image.
   await menu.getByRole('menuitemcheckbox', { name: /Xero/ }).click()
-  await expect(chip).toContainText('2 of 6 tools on in this chat')
+  await expect(chip).toContainText('3 of 7 tools on in this chat')
   await expect(logos).toHaveCount(2)
+  await expect(chip.getByText('LA', { exact: true })).toBeVisible()
   await expect(more).toHaveCount(0)
+  await menu.getByRole('menuitemcheckbox', { name: /Larkdesk/ }).click()
+  await expect(chip).toContainText('2 of 7 tools on in this chat')
+  await expect(logos).toHaveCount(2)
+  await expect(chip.getByText('LA', { exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   // Chat and a tool page use the same row.
@@ -148,14 +155,14 @@ test('Composer logo row with a longer list: +N and the count match', async ({ pa
   })
   await start(page, '#/today')
   expect(applied, 'fixture applied to the bundle').toBe(true)
-  // Klaviyo is still being connected (its tool details say so), so the agent reads six of the seven: the row, the
-  // count and the menu all say six.
+  // Klaviyo is still being connected (its tool details say so), so the agent reads seven of the eight (Larkdesk, connected
+  // by address, is the eighth): the row, the count and the menu all say seven.
   const chip = page.getByRole('button', { name: /Tools read in this chat/ })
-  await expect(chip).toContainText('6 of 7 tools connected')
+  await expect(chip).toContainText('7 of 8 tools connected')
   await expect(chip.locator('img')).toHaveCount(3)
-  await expect(chip.getByTestId('tools-more')).toHaveText('+3')
+  await expect(chip.getByTestId('tools-more')).toHaveText('+4')
   await chip.click()
-  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(6)
+  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(7)
   await shot(page, 'today-logo-row-7-tools-1440')
 })
 

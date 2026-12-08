@@ -16,7 +16,7 @@ import { WAIT_MAX_MS } from '../do/brand-agent/asks.ts'
 import { ASKER, HUB_FACTS, SHOP_GEN, fresh, outbox, rowOf, sendNow, tagArgs, tagKey, world } from '../outbox/test-support.ts'
 import { insertGrant, person } from '../permissions/test-support.ts'
 import { POLICY_REV } from '../permissions/policy.ts'
-import { ACTION_WORDS, approvalsWiring, askerFor, callAction, handleActions } from './actions.ts'
+import { ACTION_WORDS, ACTIONS_COMPILED_MAX_BODY_BYTES, approvalsWiring, askerFor, callAction, handleActions } from './actions.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { OPERATIONS } from '../outbox/operations/index.ts'
 import type { OperationEntry } from '../outbox/operations/types.ts'
@@ -188,6 +188,18 @@ describe('permissions: a covering grant runs through the hold; a spent day gives
 })
 
 describe('refusals write nothing (failure 3)', () => {
+  it('a Slack post while the brand\'s Slack connection is switched off for the message is refused in plain words, before admission; another one off leaves it', async () => {
+    const w = setup()
+    const post = { channel: 'C0TEST0001', title: 'Low stock', text: 'Restock soon' }
+    const off = await callAction({ ...grantOf(w.turnId), connectionsOff: ['mcp:teamslack'] }, 'slack_channel_post', post, w.deps)
+    expect(off).toMatchObject({ isError: true, structuredContent: { error: 'connection_off', message: 'Slack is switched off for this message in the chat’s tools, so nothing was asked or posted to Slack.' } })
+    expect(methods(w.rpc)).not.toContain('admitAction')
+    expect(await count()).toBe(0)
+    const other = await callAction({ ...grantOf(w.turnId), connectionsOff: ['mcp:notes'] }, 'slack_channel_post', post, w.deps)
+    expect(other.structuredContent).not.toMatchObject({ error: 'connection_off' })
+    expect(methods(w.rpc)).toContain('admitAction')
+  })
+
   it('approval_request\'s wiring: a replay with no action from its first try is not admitted; one with an action is', async () => {
     const w = setup()
     const wiring = approvalsWiring(w.deps)
@@ -399,6 +411,18 @@ describe('the route (failure 5)', () => {
     expect(list.result.tools[0]!.inputSchema.additionalProperties).toBe(false)
     const init = (await (await post(w, { jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '2025-11-25' } })).json()) as { result: { serverInfo: unknown } }
     expect(init.result.serverInfo).toEqual({ name: 'actions', version: '1.0.0' })
+  })
+
+  it('only a connected tool\'s write takes a body past 64 KiB: a compiled operation\'s call or a list that big is 413, nothing admitted', async () => {
+    const w = setup()
+    const pad = 'x'.repeat(ACTIONS_COMPILED_MAX_BODY_BYTES)
+    const compiled = await post(w, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'shopify_order_tag_add', arguments: { ...tagArgs(1042, 'sale'), note: pad } } })
+    expect(compiled.status).toBe(413)
+    expect((await post(w, { jsonrpc: '2.0', id: 2, method: 'tools/list', params: { pad } })).status).toBe(413)
+    expect(methods(w.rpc)).not.toContain('admitAction')
+    // A name no compiled operation has (a connected tool's write) is read and answered, here as an unknown tool.
+    const connected = await post(w, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'notes_notes_write', arguments: { note: pad } } })
+    expect(connected.status).toBe(200)
   })
 
   it('refuses an Origin, a batch, a GET and another path before anything is read', async () => {

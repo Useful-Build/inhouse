@@ -144,6 +144,30 @@ describe('a changed tool is hidden until it is confirmed again (the fixture\'s c
     expect(await read('region_lookup', { region: 'eu' })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
     expect(count(url, 'tools/call')).toBe(calls)
   })
+
+  it('a HeaderMismatch answer still makes the list stale when another tool is confirmed while the call is out', async () => {
+    const url = `${MODERN}/header-drift/mcp`
+    await prepare(url)
+    await tools()
+    await confirm({ region_lookup: 'read', notes_search: 'read' })
+    const answered = deferred()
+    const release = deferred()
+    through = async (req, next) => {
+      const body = (await req.clone().json().catch(() => ({}))) as { method?: string }
+      const res = await next(req)
+      if (body.method === 'tools/call') {
+        answered.resolve()
+        await release.promise
+      }
+      return res
+    }
+    const pending = read('region_lookup', { region: 'eu' })
+    await answered.promise
+    expect(await confirm({ notes_search: 'off' })).toMatchObject({ ok: true })
+    release.resolve()
+    expect(await pending).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'unknown' })
+    expect(record().list).toMatchObject({ complete: false })
+  })
 })
 
 describe('a remove and a new prepare do not bring a confirm back', () => {
@@ -191,21 +215,28 @@ describe('freshness (N43)', () => {
     }
   }
 
-  it('a `ttlMs` of 0 (the official SDK server\'s default): never fresh, so each call refreshes first and then goes out', async () => {
+  it('a `ttlMs` of 0 (the official SDK server\'s default): fresh for a call for 60 s, then each call refreshes first and then goes out', async () => {
     const url = `${MODERN}/open/mcp`
     ttlPlant([0])
     await prepare(url)
     await tools()
     expect(record().list).toMatchObject({ ttlMs: 0, complete: true })
     await confirm({ notes_read: 'read' })
-    // A call that didn't refresh is refused, and nothing reaches the server.
+    // Within the call floor the list is fresh for a call: it goes out without a new list.
+    const lists = count(url, 'tools/list')
+    later(LIST_TTL.callFloorMs - 1)
+    expect(await freshRead('notes_read')).toMatchObject({ ok: true })
+    expect([count(url, 'tools/call'), count(url, 'tools/list')]).toEqual([1, lists])
+    // Past it, a call that didn't refresh is refused, and nothing reaches the server.
+    later(1)
     expect(await read('notes_read')).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
-    expect(count(url, 'tools/call')).toBe(0)
+    expect(count(url, 'tools/call')).toBe(1)
     // The call path refreshes first, and the refresh made for the call lets that call out: twice, two lists, two calls.
     const discovers = count(url, 'server/discover')
     expect(await freshRead('notes_read')).toMatchObject({ ok: true })
+    later(LIST_TTL.callFloorMs)
     expect(await freshRead('notes_read')).toMatchObject({ ok: true })
-    expect(count(url, 'tools/call')).toBe(2)
+    expect(count(url, 'tools/call')).toBe(3)
     // One whole list (its probe, then every page) before each call.
     expect(count(url, 'server/discover')).toBe(discovers + 2)
   })
@@ -217,6 +248,7 @@ describe('freshness (N43)', () => {
     await tools()
     await confirm({ notes_read: 'read' })
     const fetched = record().list!.fetchedAtMs
+    later(LIST_TTL.callFloorMs)
     // A token naming a list newer than the stored one: refused.
     expect(await call({ kind: 'read', tool: 'notes_read', args: { id: 'n1' }, refreshed: { fetchedAtMs: fetched + 1 } })).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
     later(LIST_TTL.callGraceMs)
@@ -269,6 +301,7 @@ describe('freshness (N43)', () => {
       }
       return after(ctx)
     }
+    later(LIST_TTL.callFloorMs)
     const pending = freshRead('notes_read')
     await listing.promise
     expect(await confirm({ notes_search: 'read' })).toMatchObject({ ok: true })
@@ -312,19 +345,20 @@ describe('freshness (N43)', () => {
     await tools()
     await confirm({ notes_read: 'read' })
     fx.setToolsVersion(url, 2)
-    later(LIST_TTL_MS)
+    // Past the failed refresh's grace (within it the last whole list still holds: the test below).
+    later(LIST_TTL_MS + LIST_TTL.failedGraceMs)
     const calls = count(url, 'tools/call')
     expect(await freshRead('notes_read')).toMatchObject({ ok: false, sent: 'no' })
     expect(count(url, 'tools/call')).toBe(calls)
   })
 
   it('a mixed-freshness page set: the list is as fresh as its stalest page', async () => {
-    ttlPlant([60_000, 5_000, 30_000])
+    ttlPlant([120_000, 70_000, 90_000])
     await prepare(`${MODERN}/open/mcp`)
     await tools()
-    expect(record().list).toMatchObject({ ttlMs: 5_000, complete: true })
+    expect(record().list).toMatchObject({ ttlMs: 70_000, complete: true })
     await confirm({ notes_read: 'read' })
-    later(4_999)
+    later(69_999)
     expect(await read('notes_read')).toMatchObject({ ok: true })
     later(1)
     expect(await read('notes_read')).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
@@ -359,8 +393,59 @@ describe('freshness (N43)', () => {
   })
 })
 
-describe('a failed refresh blocks calls and marks nothing gone', () => {
-  it('page 2 fails: the snapshot is as it was, calls are refused, the state says so, and no new refresh for 30 s', async () => {
+describe('a failed refresh marks nothing gone, and past its 10-minute grace blocks calls', () => {
+  it('within the grace: a confirmed read still runs on the last whole list, the state stays live, a new tool still never runs', async () => {
+    const url = `${MODERN}/list-fails/mcp`
+    await prepare(url)
+    await tools()
+    await confirm({ notes_read: 'read' })
+    const held = record().tools
+    fx.setToolsVersion(url, 2)
+    later(LIST_TTL_MS)
+    const calls = count(url, 'tools/call')
+    // The call's refresh fails; the last whole list still lets the confirmed read out, and the failure is recorded.
+    expect(await freshRead('notes_read')).toMatchObject({ ok: true })
+    expect(count(url, 'tools/call')).toBe(calls + 1)
+    expect(record()).toMatchObject({ state: 'live', lastError: { code: 'upstream_unavailable' } })
+    expect(record().tools).toEqual(held)
+    // The grace never makes an unconfirmed tool callable (drift.ts checks the confirm against the held list).
+    expect(await read('notes_search', { query: 'fern' })).toMatchObject({ ok: false, sent: 'no' })
+    expect(count(url, 'tools/call')).toBe(calls + 1)
+    // To its last instant, then refused.
+    later(LIST_TTL.failedGraceMs - 1)
+    expect(await read('notes_read')).toMatchObject({ ok: true })
+    later(1)
+    expect(await read('notes_read')).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
+    expect(count(url, 'tools/call')).toBe(calls + 2)
+  })
+
+  it('a list read whole and refused (a changed tool and a duplicate name) gets no grace: the next call is refused, and a later unreachable server doesn\'t bring it back', async () => {
+    const url = `${MODERN}/open/mcp`
+    await prepare(url)
+    await tools()
+    await confirm({ notes_read: 'read' })
+    let down = false
+    through = async (req, next) => {
+      const body = (await req.clone().json().catch(() => ({}))) as { method?: string }
+      if (body.method === 'tools/list' && down) return new Response('upstream unavailable', { status: 503 })
+      const res = await next(req)
+      if (body.method !== 'tools/list' || !res.ok) return res
+      const page = (await res.json()) as { result: { tools: Tool[] } }
+      const changed = page.result.tools.map(t => (t.name === 'notes_read' ? { ...t, description: 'Now it does something else.' } : t))
+      return Response.json({ ...page, result: { ...page.result, tools: [...changed, changed[0]!] } })
+    }
+    later(LIST_TTL_MS)
+    const calls = count(url, 'tools/call')
+    expect(await freshRead('notes_read')).toMatchObject({ ok: false, sent: 'no' })
+    expect(record()).toMatchObject({ state: 'unavailable', lastError: { code: 'upstream_rejected' }, list: { complete: false } })
+    down = true
+    later(LIST_TTL.retryAfterFailureMs)
+    expect(await freshRead('notes_read')).toMatchObject({ ok: false, sent: 'no' })
+    expect(record()).toMatchObject({ lastError: { code: 'upstream_unavailable' }, list: { complete: false } })
+    expect(count(url, 'tools/call')).toBe(calls)
+  })
+
+  it('page 2 fails past the grace: the snapshot is as it was, calls are refused, the state says so, and no new refresh for 30 s', async () => {
     const url = `${MODERN}/list-fails/mcp`
     await prepare(url)
     await tools()
@@ -368,7 +453,7 @@ describe('a failed refresh blocks calls and marks nothing gone', () => {
     const held = record().tools
     expect(await read('notes_read')).toMatchObject({ ok: true })
     fx.setToolsVersion(url, 2)
-    later(LIST_TTL_MS)
+    later(LIST_TTL_MS + LIST_TTL.failedGraceMs)
     await tools()
     expect(record().tools).toEqual(held)
     expect(record().tools.some(t => t.hidden === 'gone')).toBe(false)
@@ -404,7 +489,8 @@ describe('a call racing a confirm sees one or the other', () => {
     }
     const pending = read('notes_read')
     await asked.promise
-    expect(await confirm({ notes_search: 'off' })).toMatchObject({ ok: true })
+    // A confirm that concerns the read's own tool (another tool's confirm lets it finish: call.test.ts).
+    expect(await confirm({ notes_read: 'off' })).toMatchObject({ ok: true })
     gate.resolve(true)
     expect(await pending).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
     expect(count(url, 'tools/call')).toBe(0)
@@ -430,7 +516,7 @@ describe('a call racing a confirm sees one or the other', () => {
     const pending = read('notes_read')
     await answered.promise
     expect(count(url, 'tools/call')).toBe(1)
-    expect(await confirm({ notes_search: 'off' })).toMatchObject({ ok: true, value: { policyRev: rev + 1 } })
+    expect(await confirm({ notes_read: 'off' })).toMatchObject({ ok: true, value: { policyRev: rev + 1 } })
     release.resolve()
     expect(await pending).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'unknown' })
     expect(count(url, 'tools/call')).toBe(1)
