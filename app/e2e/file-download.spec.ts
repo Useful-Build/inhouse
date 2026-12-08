@@ -1,8 +1,8 @@
 // A file in the conversation has a Download button: Download <file name>, which fetches it through the client and saves it.
 // The demo serves a small sample file, so the whole path (chip, click, saved file) runs without a server. On the real client
 // an attachment's download answers 404 until the composer's upload is wired to route 39 (the upload PR).
-// A page or a sheet the agent saves opens in the side panel beside the chat; a picture it saves shows under the answer
-// and enlarges. The demo's answers save the sample files in public-demo/library/ (src/agent/demo-files.ts).
+// A file the agent saves opens in the side panel beside the chat (a page, a sheet, a workbook, a PDF, Markdown, JSON or
+// text); a picture it saves shows under the answer and enlarges. The demo's answers save the sample files in public-demo/library/ (src/agent/demo-files.ts).
 import { readFileSync } from 'node:fs'
 import { test as plainTest } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -73,13 +73,131 @@ test('Side panel: a page the agent saves opens beside the chat by itself, in its
   await expect(sheet.locator('iframe')).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('side-panel-sheet.png') })
 
-  // A picture shows under the answer and opens large in a window.
+  // A picture shows under the answer at the column's full width, in a framed card, never in the panel.
+  await expect(log.getByRole('button', { name: 'Open refunds-by-product.svg' })).toHaveCount(0)
+  const figure = log.locator('[data-output-figure]')
+  const figureBox = (await figure.boundingBox())!
+  const rowBox = (await figure.locator('..').boundingBox())!
+  expect(Math.abs(figureBox.width - rowBox.width)).toBeLessThanOrEqual(1)
+  // It opens large in a window, fitted at first; Actual size shows its own pixels, the window scrolling it.
   await log.getByRole('button', { name: 'Enlarge refunds-by-product.svg' }).click()
   const large = page.getByRole('dialog', { name: 'Image: refunds-by-product.svg' })
-  await expect(large.getByRole('img', { name: 'refunds-by-product.svg' })).toBeVisible()
-  await large.getByRole('button', { name: 'Close' }).click()
+  const picture = large.getByRole('img', { name: 'refunds-by-product.svg' })
+  await expect(picture).toBeVisible()
+  const zoom = large.getByRole('radiogroup', { name: 'Zoom' })
+  await expect(zoom.getByRole('radio', { name: 'Fit' })).toHaveAttribute('aria-checked', 'true')
+  const room = large.locator('[data-image-zoom]')
+  await expect(room).toHaveAttribute('data-image-zoom', 'fit')
+  const roomBox = (await room.boundingBox())!
+  const fitted = (await picture.boundingBox())!
+  expect(fitted.height).toBeLessThanOrEqual(roomBox.height)
+  expect(fitted.width).toBeLessThanOrEqual(roomBox.width)
+  await zoom.getByRole('radio', { name: 'Actual size' }).click()
+  await expect(room).toHaveAttribute('data-image-zoom', 'actual')
+  // The demo's SVG has only a viewBox (640 x 400): that's its actual size, not the browser's stand-in for it.
+  await expect.poll(async () => Math.round((await picture.boundingBox())!.width)).toBe(640)
+  expect(Math.round((await picture.boundingBox())!.height)).toBe(400)
+  await expect(large.getByRole('button', { name: 'Download refunds-by-product.svg' })).toBeVisible()
+  // Escape closes it, and so does a click outside.
+  await page.keyboard.press('Escape')
+  await expect(large).toHaveCount(0)
+  await expect(sheet).toBeVisible()
+  await log.getByRole('button', { name: 'Enlarge refunds-by-product.svg' }).click()
+  await expect(large).toBeVisible()
+  await page.mouse.click(8, 8)
   await expect(large).toHaveCount(0)
 })
+
+test('Side panel: a workbook, a PDF, Markdown, JSON and a text file each open in their own view, from the app alone', async ({ page }) => {
+  const outside: string[] = []
+  await ask(page, 'Save the numbers in every format')
+  const app = new URL(page.url()).origin
+  page.on('request', r => { if (!/^(data|blob):/.test(r.url()) && new URL(r.url()).origin !== app) outside.push(r.url()) })
+  const log = page.getByRole('log', { name: 'Conversation' })
+  // Each card says what the file is.
+  const card = (name: string) => log.locator('[data-file-card]').filter({ hasText: name })
+  await expect(card('weekly-numbers.xlsx')).toContainText('Excel sheet · 11 KB')
+  await expect(card('weekly-summary.pdf')).toContainText('PDF · 2 KB')
+  await expect(card('weekly-notes.md')).toContainText('Markdown · 1 KB')
+  await expect(card('weekly-numbers.json')).toContainText('JSON · 1 KB')
+  await expect(card('sync-log.txt')).toContainText('Text file · 1 KB')
+
+  // The workbook opens by itself: a tab per sheet it shows (not the hidden one), each cell as Excel formats it.
+  const book = page.getByRole('region', { name: 'File: weekly-numbers.xlsx' })
+  await expect(book).toBeVisible()
+  const sheets = book.getByRole('radiogroup', { name: 'Sheet' })
+  await expect(sheets.getByRole('radio')).toHaveText(['Daily', 'By product'])
+  await expect(book.getByRole('columnheader')).toHaveText(['Day', 'Date', 'Orders', 'Revenue', 'Refund rate'])
+  await expect(book.getByRole('row').nth(1).getByRole('cell')).toHaveText(['Sat', 'Nov 7, 2026', '182', '$9,120.00', '1.6%'])
+  await expect(book).toContainText('7 rows')
+  await sheets.getByRole('radio', { name: 'By product' }).click()
+  await expect(book.getByRole('columnheader')).toHaveText(['Product', 'Units', 'Revenue', 'Refunds'])
+  await expect(book.getByRole('row').nth(1).getByRole('cell')).toHaveText(['Trail Shell Jacket', '64', '$11,520', '5'])
+  await expect(book).toContainText('4 rows')
+  await page.screenshot({ path: test.info().outputPath('side-panel-workbook.png') })
+
+  // The PDF: its pages, their text, the count.
+  await log.getByRole('button', { name: 'Open weekly-summary.pdf' }).click()
+  const pdf = page.getByRole('region', { name: 'File: weekly-summary.pdf' })
+  await expect(pdf.getByRole('group', { name: 'Page 1 of weekly-summary.pdf' })).toContainText('Weekly numbers')
+  await expect(pdf.locator('[data-pdf-page="1"] canvas')).toBeVisible()
+  await expect(pdf.locator('[data-panel-note]')).toHaveText('2 pages')
+  const second = pdf.getByRole('group', { name: 'Page 2 of weekly-summary.pdf' })
+  await second.scrollIntoViewIfNeeded()
+  await expect(second).toContainText('By product')
+  await page.screenshot({ path: test.info().outputPath('side-panel-pdf.png') })
+  // PDF.js's data files are the app's own, copied at build (the address would otherwise answer the app's page).
+  const font = await page.request.get('/pdfjs/standard_fonts/LiberationSans-Regular.ttf')
+  expect(font.status()).toBe(200)
+  expect((await font.body()).subarray(0, 4).toString('hex')).toBe('00010000')
+
+  // Markdown: a page of text; a link to a listed host opens in a new tab, any other address stays text; its code block is coloured.
+  await log.getByRole('button', { name: 'Open weekly-notes.md' }).click()
+  const notes = page.getByRole('region', { name: 'File: weekly-notes.md' }).getByRole('article', { name: 'weekly-notes.md' })
+  await expect(notes.getByRole('heading', { name: 'Week of Nov 7' })).toBeVisible()
+  await expect(notes.getByRole('link', { name: 'the help pages' })).toHaveAttribute('target', '_blank')
+  await expect(notes.getByRole('link', { name: 'the full report' })).toHaveCount(0)
+  await expect(notes).toContainText('the full report (https://reports.example.test/week-45)')
+  await expect(notes.getByRole('table')).toBeVisible()
+  await expect(notes.locator('[data-md-code][data-highlighted] [data-tok="keyword"]').first()).toHaveText(/select/)
+
+  // JSON: laid out two spaces deep, with line numbers, and coloured.
+  await log.getByRole('button', { name: 'Open weekly-numbers.json' }).click()
+  const json = page.getByRole('region', { name: 'File: weekly-numbers.json' })
+  const code = json.getByRole('region', { name: 'Contents of weekly-numbers.json' })
+  await expect(code).toContainText('"week": "2026-W45",')
+  await expect(json.locator('[data-panel-code][data-highlighted]')).toBeVisible()
+  await expect(json.locator('[data-tok]').first()).toBeVisible()
+  expect(await code.locator('[data-slot=code-block-line]').count()).toBeGreaterThan(20)
+
+  // A text file: as it is, uncoloured.
+  await log.getByRole('button', { name: 'Open sync-log.txt' }).click()
+  const text = page.getByRole('region', { name: 'File: sync-log.txt' })
+  await expect(text.getByRole('region', { name: 'Contents of sync-log.txt' })).toContainText('Nothing failed.')
+  await expect(text.locator('[data-tok]')).toHaveCount(0)
+  expect(outside).toEqual([])
+})
+
+// A PDF the panel can't open says so and points to Download: one locked with a password (e2e/fixtures/locked.pdf, a real
+// RC4-locked page; PDF.js asks for its password), and one whose bytes aren't a PDF at all. Neither asks for a password.
+for (const [what, body, said] of [
+  ['locked with a password', readFileSync(new URL('./fixtures/locked.pdf', import.meta.url)), 'This PDF has a password. Download it to open it.'],
+  ['broken', Buffer.from('%PDF-1.7\nnot really a PDF\n'), "Couldn't load the PDF. Download it instead."],
+] as const) {
+  test(`Side panel: a PDF that is ${what} says so and points to Download`, async ({ page }) => {
+    await page.route('**/library/weekly-summary.pdf', r => r.fulfill({ status: 200, contentType: 'application/pdf', body }))
+    let asked = false
+    page.on('dialog', d => { asked = true; void d.dismiss() })
+    await ask(page, 'Save the numbers in every format')
+    const log = page.getByRole('log', { name: 'Conversation' })
+    await log.getByRole('button', { name: 'Open weekly-summary.pdf' }).click()
+    const pdf = page.getByRole('region', { name: 'File: weekly-summary.pdf' })
+    await expect(pdf.getByRole('status')).toHaveText(said)
+    await expect(pdf.locator('[data-pdf-page]')).toHaveCount(0)
+    await expect(pdf.getByRole('button', { name: 'Download weekly-summary.pdf' })).toBeVisible()
+    expect(asked).toBe(false)
+  })
+}
 
 test('Side panel: a split beside the chat, edge to edge; its edge drags (over the page too) and takes arrow keys, and the width is kept', async ({ page }) => {
   await ask(page, "Make a dashboard of this week's numbers")

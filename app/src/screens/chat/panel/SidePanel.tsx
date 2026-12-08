@@ -1,17 +1,19 @@
-// The chat's side panel (desktop): a page the agent saved in the Library's sandboxed frame (PageFrame, route 172: the
-// same address, sandbox and no-network CSP the Library's viewer shows it with, nothing more), or a sheet as a table.
-// What opens and closes it is the store's (state/side-panel.ts). It loads with the first file it shows, outside
-// Today's and the chat's first load.
+// The chat's side panel (desktop): a file the agent saved, beside the conversation. A page in the Library's sandboxed
+// frame (PageFrame, route 172: the same address, sandbox and no-network CSP the Library's viewer shows it with), a sheet
+// as a table (a CSV here; an Excel workbook in Workbook.tsx), a PDF's pages (PdfView.tsx), or a Markdown, code, JSON or
+// text file (TextView.tsx). Each of those three views is its own chunk, loaded with the first file of its kind. What
+// opens and closes the panel is the store's (state/side-panel.ts); the panel itself loads with the first file it shows,
+// outside Today's and the chat's first load.
 // It is the right pane of the app's split (shell/split.tsx): edge to edge beside the page's column, one hairline between
 // them, and a handle on that line resizes it (the width is kept in this browser, and the chat always keeps CHAT_MIN_WIDTH).
 // Full screen covers the column, up to the sidebar; Escape outside the frame, or the same button, brings the chat back.
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { agent } from '../../../agent'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUi } from '../../../state/store'
 import { usePanelFull } from '../../../shell/panel-full'
-import { panelKind } from '../../../state/side-panel'
+import { XLSX_TYPE, panelKind } from '../../../state/side-panel'
 import type { PanelFile } from '../../../state/side-panel'
 import { Icon, IconButton } from '../../../ui'
 import { PageFrame } from '../../library/Previews'
@@ -19,35 +21,11 @@ import { downloadSaved } from '../FileChip'
 import { parseCsv, sheetView } from './csv'
 import type { SheetView } from './csv'
 import { loadsFromOutside } from './outside'
-
-/** The most rows a sheet shows, its header included: past it, the panel says how many there are and points to Download. */
-export const SHEET_ROWS_SHOWN = 501
-/** The most columns a sheet shows: past it, the panel says how many there are. */
-export const SHEET_COLUMNS_SHOWN = 50
-/** The most of a sheet's file the panel reads (2 MiB): a larger one shows its first rows and points to Download. */
-export const SHEET_BYTES_READ = 2 * 1024 * 1024
+import { Centered, Failed, SheetTable } from './parts'
+import { useRead } from './use-read'
+import { PDF_BYTES_READ, SHEET_BYTES_READ, SHEET_COLUMNS_SHOWN, SHEET_ROWS_SHOWN } from './limits'
 
 export const OUTSIDE_NOTE = 'This page tried to load something from the internet, which Inhouse blocks.'
-
-type Load<T> = { state: 'loading' } | { state: 'ready'; value: T } | { state: 'failed' }
-
-/** Reads `read(key)` once per key; a read that settles after the panel moved on is dropped. `read` is a module function. */
-function useRead<T>(key: string, read: (key: string, signal: AbortSignal) => Promise<T>): Load<T> {
-  const [got, setGot] = useState<{ key: string; load: Load<T> }>({ key, load: { state: 'loading' } })
-  useEffect(() => {
-    const ctl = new AbortController()
-    read(key, ctl.signal).then(
-      value => { if (!ctl.signal.aborted) setGot({ key, load: { state: 'ready', value } }) },
-      e => {
-        if (ctl.signal.aborted) return
-        console.warn('Inhouse: could not read a file for the side panel.', e)
-        setGot({ key, load: { state: 'failed' } })
-      },
-    )
-    return () => ctl.abort()
-  }, [key, read])
-  return got.key === key ? got.load : { state: 'loading' }
-}
 
 /** The page's saved text, read for the note only: whether it names an outside address it would load. */
 async function readOutside(src: string, signal: AbortSignal): Promise<boolean> {
@@ -89,30 +67,30 @@ function Sheet({ file }: { file: PanelFile }) {
   const table = useRead(file.fileId, readSheet)
   if (table.state === 'loading') return <Skeleton aria-hidden="true" className="h-full w-full rounded-none" />
   if (table.state === 'failed') return <Failed what="sheet" />
-  const { head, rows, note } = table.value
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-auto">
-        <table className="w-full border-collapse text-sm">
-          <thead className="sticky top-0">
-            <tr>{head.map((h, i) => <th key={i} scope="col" className="mono-label border-b border-divider bg-muted px-3.5 py-2.5 text-left font-medium whitespace-nowrap">{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => <tr key={i}>{r.map((c, k) => <td key={k} className="border-b border-divider px-3.5 py-2.25 whitespace-nowrap tabular-nums">{c}</td>)}</tr>)}
-          </tbody>
-        </table>
-      </div>
-      <p className="m-0 flex-none border-t border-divider px-4.5 py-2.5 text-xs text-muted-foreground">{note}</p>
-    </div>
-  )
+  return <div className="flex min-h-0 flex-1 flex-col"><SheetTable view={table.value} /></div>
 }
 
-function Failed({ what }: { what: 'page' | 'sheet' }) {
-  return (
-    <div role="status" className="flex h-full w-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
-      Couldn&apos;t load the {what}. Download it instead.
-    </div>
-  )
+const Workbook = lazy(() => import('./Workbook'))
+const PdfView = lazy(() => import('./PdfView'))
+const MarkdownView = lazy(() => import('./TextView').then(m => ({ default: m.MarkdownView })))
+const CodeView = lazy(() => import('./TextView').then(m => ({ default: m.CodeView })))
+
+/**
+ * The view for the file's kind, keyed by the file so the next one starts from its own placeholder. A PDF past
+ * PDF_BYTES_READ points to Download without being fetched.
+ */
+export function PanelView({ file }: { file: PanelFile }) {
+  const { fileId, name } = file
+  switch (panelKind(file.contentType)) {
+    case 'page': return <Page key={fileId} file={file} />
+    case 'sheet': return file.contentType === XLSX_TYPE ? <Workbook key={fileId} fileId={fileId} /> : <Sheet key={fileId} file={file} />
+    case 'pdf': return file.bytes > PDF_BYTES_READ
+      ? <Centered>This PDF is too large to show here. Download it to open it.</Centered>
+      : <PdfView key={fileId} fileId={fileId} name={name} />
+    case 'markdown': return <MarkdownView key={fileId} fileId={fileId} name={name} />
+    case 'code': return <CodeView key={fileId} fileId={fileId} name={name} json={file.contentType === 'application/json'} />
+    case null: return <Failed what="file" />
+  }
 }
 
 export function SidePanel({ file }: { file: PanelFile }) {
@@ -120,7 +98,6 @@ export function SidePanel({ file }: { file: PanelFile }) {
   // At full screen by choice, or because the window has no room for the split (`forced`: no way back but Close).
   const { full, forced } = usePanelFull()
   const { setPanelFull, closeSidePanel } = useUi.getState()
-  const kind = panelKind(file.contentType)
   const download = async () => {
     setBusy(true)
     try { await downloadSaved(file.fileId, file.name) } finally { setBusy(false) }
@@ -151,7 +128,7 @@ export function SidePanel({ file }: { file: PanelFile }) {
         <IconButton icon="close" label="Close" onClick={closeSidePanel} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
-        {kind === 'page' ? <Page key={file.fileId} file={file} /> : <Sheet key={file.fileId} file={file} />}
+        <Suspense fallback={<Skeleton aria-hidden="true" className="h-full w-full rounded-none" />}><PanelView file={file} /></Suspense>
       </div>
     </section>
   )

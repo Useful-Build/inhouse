@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 
 // From shadcn/ui radix-nova (ui.shadcn.com/r/styles/radix-nova/code-block.json), fetched 2026-11-25. Restyled for ui-base.
-// Plain text only: no syntax highlighting (ui-base never installs use-highlighted-code or shiki). When the content
+// No highlighter of its own: the app highlights with lib/highlight.ts and passes the coloured runs in as children. When the content
 // has focus, the block draws the global focus outline, since the block clips the content's own.
 const codeBlockVariants = cva(
   "group/code-block relative flex w-full min-w-0 flex-col overflow-hidden rounded-lg text-sm has-[>[data-slot=code-block-content]:focus-visible]:outline-2 has-[>[data-slot=code-block-content]:focus-visible]:outline-offset-2 has-[>[data-slot=code-block-content]:focus-visible]:outline-ring data-[size=sm]:text-xs",

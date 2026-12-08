@@ -1,0 +1,73 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 7 0 R >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 8 0 R >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+7 0 obj
+<< /Length 732 >>
+stream
+BT
+/F2 22 Tf 1 0 0 1 56 770 Tm (Weekly numbers) Tj
+/F1 11 Tf 1 0 0 1 56 740 Tm (Nov 7 to Nov 13, 2026. Sample data for the Inhouse demo.) Tj
+/F2 13 Tf 1 0 0 1 56 700 Tm (Summary) Tj
+/F1 11 Tf 1 0 0 1 56 678 Tm (Orders: 1,284, up 6% on the week before.) Tj
+/F1 11 Tf 1 0 0 1 56 660 Tm (Revenue: $61,840.) Tj
+/F1 11 Tf 1 0 0 1 56 642 Tm (Refund requests: 31, a rate of 2.4%.) Tj
+/F1 11 Tf 1 0 0 1 56 624 Tm (Best day: Friday, 207 orders.) Tj
+/F2 13 Tf 1 0 0 1 56 590 Tm (What changed) Tj
+/F1 11 Tf 1 0 0 1 56 568 Tm (The "Fall layers" ad push started on Wednesday; orders rose each day after it.) Tj
+/F1 11 Tf 1 0 0 1 56 550 Tm (Trail Shell Jacket, size M, had 3 returns on Monday \(sleeves run short\).) Tj
+ET
+0.8 g 56 722 483 1 re f
+endstream
+endobj
+8 0 obj
+<< /Length 561 >>
+stream
+BT
+/F2 22 Tf 1 0 0 1 56 770 Tm (By product) Tj
+/F1 11 Tf 1 0 0 1 56 740 Tm (Units sold and refunds, Nov 7 to Nov 13.) Tj
+/F1 11 Tf 1 0 0 1 56 700 Tm (Trail Shell Jacket    64 units    $11,520    5 refunds) Tj
+/F1 11 Tf 1 0 0 1 56 682 Tm (Summit Fleece         88 units     $6,160    3 refunds) Tj
+/F1 11 Tf 1 0 0 1 56 664 Tm (Ridge 30L Pack        41 units     $4,510    2 refunds) Tj
+/F1 11 Tf 1 0 0 1 56 646 Tm (Camp Mug             120 units     $1,800    0 refunds) Tj
+/F1 9 Tf 1 0 0 1 56 612 Tm (Page 2 of 2. Made by Inhouse.) Tj
+ET
+0.8 g 56 722 483 1 re f
+endstream
+endobj
+9 0 obj
+<< /Title (Weekly numbers) /Producer (Inhouse demo) >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000127 00000 n 
+0000000263 00000 n 
+0000000399 00000 n 
+0000000496 00000 n 
+0000000598 00000 n 
+0000001381 00000 n 
+0000001993 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R /Info 9 0 R >>
+startxref
+2063
+%%EOF

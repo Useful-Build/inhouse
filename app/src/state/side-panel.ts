@@ -1,15 +1,29 @@
-// The chat's side panel (desktop only): a page or a sheet the agent saved, beside the conversation. It opens by itself
-// for a file the agent saves while this tab watches the answer being written, in the chat the person has open, once per
-// file: the store calls `fileSaved` only for a turn a send from this tab asked for, so a reload's replay or another
+// The chat's side panel (desktop only): a file the agent saved (a page, a sheet, a PDF, Markdown, code or text), beside
+// the conversation. It opens by itself for a file the agent saves while this tab watches the answer being written, in the
+// chat the person has open, once per file: the store calls `fileSaved` only for a turn a send from this tab asked for, so a reload's replay or another
 // tab's question never opens it. An answer that saves several opens it on its first (a later answer's file takes its place). Closing it
 // keeps it closed for that file and the rest of that answer; the file's chip opens it again.
 
 export interface PanelFile { fileId: string; name: string; contentType: string; bytes: number }
 
-/** What the panel shows: a page in the Library's sandboxed frame, or a sheet as a table. */
-export type PanelKind = 'page' | 'sheet'
+/**
+ * What the panel shows: a page in the Library's sandboxed frame, a sheet as a table (a CSV, or an Excel workbook with a
+ * tab per sheet), a PDF's pages, a Markdown file as a page of text, or code, JSON and plain text highlighted. Pictures
+ * aren't here: they show under their answer and enlarge in a window. Word and PowerPoint files stay a download.
+ */
+export type PanelKind = 'page' | 'sheet' | 'pdf' | 'markdown' | 'code'
 
-const KINDS: Readonly<Record<string, PanelKind>> = { 'text/html': 'page', 'text/csv': 'sheet' }
+export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+const KINDS: Readonly<Record<string, PanelKind>> = {
+  'text/html': 'page',
+  'text/csv': 'sheet',
+  [XLSX_TYPE]: 'sheet',
+  'application/pdf': 'pdf',
+  'text/markdown': 'markdown',
+  'application/json': 'code',
+  'text/plain': 'code',
+}
 export const panelKind = (contentType: string): PanelKind | null => KINDS[contentType] ?? null
 
 export interface SidePanel {
@@ -25,7 +39,7 @@ export const closedPanel = (): SidePanel => ({ open: null, auto: [], turns: [] }
 
 /**
  * A file the agent just saved for a turn this tab sent. `viewing` is the chat the person has open on the Chats page
- * (null on any other page or the list of chats). Opens the panel on it when it is a page or a sheet of that chat, on
+ * (null on any other page or the list of chats). Opens the panel on it when it is a file the panel shows, of that chat, on
  * a desktop, and neither the file nor its answer has opened it by itself before.
  */
 export function fileSaved(s: SidePanel, o: { chatId: string; viewing: string | null; phone: boolean; turnId: string; file: PanelFile }): SidePanel {

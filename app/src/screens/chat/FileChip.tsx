@@ -1,6 +1,6 @@
 // A file in the conversation with its Download button: an attachment a person sent (a chip) or a file the agent saved (a
 // card). Fetches route 41 through the agent client (the sign-in goes with it) and saves what comes back; a refusal is a toast.
-import { useState } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import { agent } from '../../agent'
 import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
@@ -8,7 +8,7 @@ import { saveBlob } from '@/lib/save-file'
 import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { fileIcon, fileKind, fileSize, fileType, typeTone } from '@/lib/file-meta'
-import { AttachmentChip, Icon, IconButton, Window } from '../../ui'
+import { AttachmentChip, Icon, IconButton } from '../../ui'
 import { Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from '@/components/ui/attachment'
 import { TAP } from '../../ui/fields'
 
@@ -38,9 +38,9 @@ export function FileChip({ fileId, icon, name, meta, tap, onOpen }: { fileId: st
 
 /**
  * A file the agent saved, under its answer: a card with the type's tile, the name and a quiet line with its kind and size.
- * With `onOpen` (a page or a sheet, on a desktop) the whole card is one button that opens it beside the chat, and `open`
- * marks the one the panel shows; Download stays its own button on the card's right. Without it (a phone, or a type that
- * only downloads) the card is just Download.
+ * With `onOpen` (a file the side panel shows, on a desktop) the whole card is one button that opens it beside the chat,
+ * and `open` marks the one the panel shows; Download stays its own button on the card's right. Without it (a phone, or a
+ * type that only downloads) the card is just Download.
  */
 export function FileCard({ fileId, name, contentType, bytes, open, tap, onOpen }: { fileId: string; name: string; contentType: string; bytes: number; open?: boolean; tap?: boolean; onOpen?: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -79,33 +79,32 @@ const imageSrc = (fileId: string, contentType: string): string | null =>
   contentType === 'image/svg+xml' ? agent.filePreviewUrl(fileId) : RASTER_TYPES.has(contentType) ? agent.fileDownloadUrl(fileId) : null
 
 /**
- * An image the agent saved, shown under its answer, from the same signed-in file routes the Library shows it from: same
- * origin, so no CSP change and no outside host. A click shows it large in a window. A read that fails hides the image;
- * its chip below still offers Download.
+ * An image the agent saved, shown under its answer at the column's full width in a framed card (as a diagram is), from
+ * the same signed-in file routes the Library shows it from: same origin, so no CSP change and no outside host. A click
+ * shows it large in a window. A read that fails hides the image; its card below still offers Download.
  */
+// The large view loads with the first enlarge, so it and its SVG size reader stay out of the chat's first load.
+const ImageWindow = lazy(() => import('./ImageWindow'))
+
 export function OutputImage({ fileId, name, contentType }: { fileId: string; name: string; contentType: string }) {
   const [failed, setFailed] = useState(false)
   const [large, setLarge] = useState(false)
   const src = imageSrc(fileId, contentType)
   if (src === null || failed) return null
   return (
-    <>
-      <button type="button" aria-label={`Enlarge ${name}`} onClick={() => setLarge(true)} className="block w-full max-w-md cursor-zoom-in rounded-xl">
-        {/* A box of set size from the first paint: the answer doesn't move when the image arrives. */}
+    <figure data-output-figure className="m-0 min-w-0 overflow-hidden rounded-xl border border-border bg-card">
+      <button type="button" aria-label={`Enlarge ${name}`} onClick={() => setLarge(true)} className="block w-full cursor-zoom-in bg-muted p-3 focus-visible:-outline-offset-2">
+        {/* A box of set shape from the first paint: the answer doesn't move when the image arrives. */}
         <img data-output-image src={src} alt={name} loading="lazy" onError={() => setFailed(true)}
-          className="block h-64 w-full rounded-xl border border-border bg-card object-contain" />
+          className="block aspect-video w-full rounded-md object-contain" />
       </button>
+      <figcaption className="truncate border-t border-divider px-4 py-2 text-xs text-foreground-3">{name}</figcaption>
       {large && (
-        <Window onClose={() => setLarge(false)} label={`Image: ${name}`} size="lg">
-          <div className="flex items-center gap-2.5 border-b border-divider pt-3.5 pr-3.5 pb-3 pl-5.5">
-            <span className="min-w-0 flex-1 text-md font-semibold wrap-anywhere">{name}</span>
-            <IconButton icon="close" label="Close" onClick={() => setLarge(false)} />
-          </div>
-          <div className="min-h-0 flex-1 overflow-auto bg-muted p-5.5">
-            <img src={src} alt={name} className="mx-auto block max-h-viewer-image w-full rounded-lg object-contain" />
-          </div>
-        </Window>
+        <Suspense fallback={null}>
+          <ImageWindow fileId={fileId} name={name} src={src} svg={contentType === 'image/svg+xml'} onClose={() => setLarge(false)} />
+        </Suspense>
       )}
-    </>
+    </figure>
   )
 }
+

@@ -569,9 +569,9 @@ function Thread() {
                       const files = filesOfTurns(view, history?.files, new Set(b.ms.map(m => m.trace)))
                       return files.length > 0 && (
                         <>
-                          {/* An image the agent made shows under its answer; its chip keeps Download. */}
+                          {/* An image the agent made shows under its answer, the column's width; its card keeps Download. */}
                           {files.some(f => INLINE_IMAGE_TYPES.has(f.contentType)) && (
-                            <div className="mt-1.5 flex max-w-full flex-col gap-1.5 self-start">
+                            <div className="mt-1.5 flex w-full flex-col gap-3">
                               {files.map(f => <OutputImage key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} />)}
                             </div>
                           )}
