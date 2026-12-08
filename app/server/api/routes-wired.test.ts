@@ -22,6 +22,8 @@ import type { Issuer } from '../testing/auth-fixtures.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { openStores } from '../db/stores.ts'
 import type { Stores } from '../db/stores.ts'
+import { newInviteStmts } from '../db/members.ts'
+import { runBatch } from '../db/sql.ts'
 import { at, reset } from '../db/test-support.ts'
 
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext
@@ -78,8 +80,9 @@ beforeEach(async () => {
   k++
   const stores = openStores(env)
   for (const role of ['admin', 'member'] as const) {
-    const r = await stores.members.invite({ name: 'Wren Example', email: `${role}-${k}@example.test`, role }, at(SYSTEM_MEMBER_ID))
-    if (!('ok' in r)) throw new Error('invite')
+    // Invited by the system row, as the release step invites the first Admin (the store's invite needs a live Admin).
+    const [r] = await runBatch(db, newInviteStmts({ name: 'Wren Example', email: `${role}-${k}@example.test`, role }, at(SYSTEM_MEMBER_ID), 'system').stmts)
+    if (r.meta.changes !== 1) throw new Error('invite')
   }
   tokens = {
     admin: await token('admin'), member: await token('member'),

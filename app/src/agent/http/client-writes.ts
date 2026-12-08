@@ -358,6 +358,12 @@ export class HttpAgentWrites extends HttpAgentReads {
     this.actionListeners.add(l)
     return () => { this.actionListeners.delete(l) }
   }
+  /** Each `question.updated` the followed runs carry goes to these (`attach`). */
+  protected questionListeners = new Set<(u: { questionId: string; state: Question['state'] }) => void>()
+  onQuestionUpdated = (l: (u: { questionId: string; state: Question['state'] }) => void): (() => void) => {
+    this.questionListeners.add(l)
+    return () => { this.questionListeners.delete(l) }
+  }
 
   /**
    * One call. A refusal comes back as it came, except that a conflict's `current` is kept only when it parses as

@@ -4,10 +4,12 @@
 // it slide into place instead (skipped for reduced motion). Near the top of a new chat the view can't scroll far enough: the
 // card then slides from where it was to its new place, the same way (no room is added above the first question). Message
 // Scroller owns the scrolling: the move goes through its own `scrollToMessage`, which makes room below when needed and stops
-// it pinning the question back to the top.
+// it pinning the question back to the top. That room is the reader's to have back (FollowGate gives it back as the view
+// leaves it or the thread fills it): Message Scroller would keep it until the next question.
 import { Component } from 'react'
 import type { RefObject } from 'react'
 import { useMessageScroller } from '@/components/ui/message-scroller'
+import { holdView } from './hold-view'
 
 const SLIDE_MS = 280
 const SLIDE_EASE = 'cubic-bezier(0.2, 0, 0, 1)'
@@ -58,6 +60,7 @@ class Hold extends Component<HoldProps> {
     // Message Scroller lines the row up `scrollMargin` below the content's padding: pick the margin that lands on `want`.
     const padStart = parseFloat(getComputedStyle(log).paddingTop) || 0
     scrollToMessage(target.rowId, { align: 'start', behavior: 'auto', scrollMargin: offsetOf(row) - padStart - want })
+    holdView(vp)
     if (reduced()) return
     // How far each moved on screen: the card by `cardShift` (none when held), the rows above the turn by `scrolled`, and
     // what sits above the card in its own row by `cardShift - delta`. Each slides in from where it was, the steps row fading in.

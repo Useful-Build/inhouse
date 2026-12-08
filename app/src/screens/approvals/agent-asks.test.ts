@@ -27,7 +27,7 @@ const fake = vi.hoisted(() => ({
 vi.mock('../../agent', () => ({
   agent: {
     actions: fake.actions, questions: fake.questions, answerQuestion: fake.answerQuestion, permissions: fake.permissions, removePermission: fake.removePermission,
-    action: vi.fn(), answerAction: fake.answerAction, undoAction: vi.fn(), resolveAction: vi.fn(), onActionUpdated: () => () => undefined,
+    action: vi.fn(), answerAction: fake.answerAction, undoAction: vi.fn(), resolveAction: vi.fn(), onActionUpdated: () => () => undefined, onQuestionUpdated: () => () => undefined,
     me: () => ({ memberId: 'm_Admin' }),
   },
 }))

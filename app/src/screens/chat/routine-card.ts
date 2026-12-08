@@ -1,0 +1,38 @@
+// What the chat's routine card says. The card is a snapshot of the routine as the agent made or changed it; once the
+// routines list holds the routine, the card reads that instead (its name, schedule, next run and switch), so it never
+// shows a switch that disagrees with the Routines page.
+import type { RoutineCard, RoutineDef } from '../../agent/types'
+import { fmtNextRun } from '../../lib/format'
+import { display } from '../../state/display'
+import { whenOf } from '../../state/derive'
+import { routineSwitch } from '../routine-switch'
+
+export interface RoutineCardView {
+  kicker: string
+  name: string
+  when: string
+  /** The line under the schedule: the next run, "Paused" while the agent is paused, "Switched off", or nothing (deleted). */
+  line: string | null
+  status: 'on' | 'off' | 'deleted'
+  /** The switch. Null while the list doesn't hold the routine yet, or once it is deleted. `allowed`: the person may flip it. */
+  toggle: { on: boolean; turnsTo: boolean; allowed: boolean } | null
+}
+
+/** What the card reads of a routine in the list: the page's own routines and the demo's chat-made ones (no `need`). */
+export type ListedRoutine = Pick<RoutineDef, 'name' | 'freq' | 'day' | 'time' | 'times' | 'next'> & { canManage?: boolean }
+
+export function routineCardView(
+  card: RoutineCard,
+  from: { live: ListedRoutine | undefined; on: boolean | undefined; deleted: boolean; paused: boolean },
+): RoutineCardView {
+  const kicker = card.change === 'updated' ? 'Updated routine' : 'Created routine'
+  const live = from.live
+  if (from.deleted) return { kicker, name: live?.name ?? card.name, when: whenOf(live ?? card), line: null, status: 'deleted', toggle: null }
+  if (!live) return { kicker, name: card.name, when: whenOf(card), line: fmtNextRun(card.next, display()), status: 'on', toggle: null }
+  const sw = routineSwitch({ on: from.on ?? true }, from.paused)
+  return {
+    kicker, name: live.name, when: whenOf(live), status: sw.on ? 'on' : 'off',
+    line: !sw.on ? 'Switched off' : from.paused ? 'Paused' : fmtNextRun(live.next, display()),
+    toggle: { ...sw, allowed: live.canManage !== false },
+  }
+}

@@ -1,7 +1,8 @@
 // Ways the clean-up can go wrong, written first:
 //  1. a normal word changes (a word that holds a digit word, "someone", "phone", or one digit word in prose);
 //  2. a spoken id doesn't become digits, or loses the punctuation after it;
-//  3. spacing changes, or the text isn't the same when cleaned twice.
+//  3. spacing changes, or the text isn't the same when cleaned twice;
+//  4. hyphenated digit groups that are a date, a phone number, a range-like SKU or a longer number get joined anyway.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { cleanDictation } from './clean.ts'
@@ -55,6 +56,86 @@ describe('examples', () => {
   })
 })
 
+describe('hyphenated digit groups', () => {
+  it.each([
+    ['Refund order 104-42, please.', 'Refund order 10442, please.'],
+    ['Has order 844-75 shipped yet?', 'Has order 84475 shipped yet?'],
+    ['Has order 9-1-2-3-4 shipped yet?', 'Has order 91234 shipped yet?'],
+    ['order 104-42', 'order 10442'],
+    ['Order 104-42.', 'Order 10442.'],
+    ['Refund #104-42 please', 'Refund #10442 please'],
+    ['#104-42', '#10442'],
+    ['hash 104-42', '#10442'],
+    ['see Hash 104-42, ok', 'see #10442, ok'],
+    ['ticket 123-45', 'ticket 12345'],
+    ['invoice 77-019 is late', 'invoice 77019 is late'],
+    ['order number 104-42 please', 'order number 10442 please'],
+    ['Order number 9-1-2-3-4.', 'Order number 91234.'],
+    ['order 104-42 and order 844-75', 'order 10442 and order 84475'],
+    ['order four eight two one three and order 104-42', 'order 48213 and order 10442'],
+    ['order 1234-56-7', 'order 1234567'],
+    ['order #104-500', 'order #104500'],
+    ['order number 104-500', 'order number 104500'],
+    ['hash 50-100', '#50100'],
+  ])('%s -> %s', (from, to) => expect(cleanDictation(from)).toBe(to))
+
+  it.each([
+    // dates
+    'order 2026-12-05',
+    'order 12-05-2026',
+    'order 05-12-26',
+    'ticket 31-1-2025',
+    'order 2026-12',
+    'invoice 2025-26',
+    // quantity ranges after "order" as a verb
+    'Can we order 50-100 more mugs?',
+    'order 100-200 units',
+    'Please order 1000-1500 candles',
+    // phone numbers
+    'number 555-1234',
+    'order number 555-1234',
+    'ticket 555-123-4567',
+    'order 1-555-123-4567',
+    // not after an id word, or after one that is hyphenated on purpose
+    'SKU 12-345',
+    'sku 104-42',
+    'call 104-42 now',
+    'we sold 104-42 of them',
+    'the number 104-42',
+    'page 104-42',
+    '104-42',
+    // too short to be an id
+    'order 1-2',
+    'order 10-5',
+    '#1-2',
+    // letters, money, decimals, ranges with words, more hyphens than digits
+    'order 104-42A',
+    'order TS-204',
+    'order MUG-012',
+    'order $12-50',
+    'order 12.5-40',
+    'order 104--42',
+    'order -104-42',
+    'order 104- 42',
+    'order 104 -42',
+    'order 104-42-AB',
+    'order 104-42 hundred',
+    'order 104-42 twenty',
+    'order 104-42 5',
+    // a punctuation mark between the id word and the groups
+    'order, 104-42',
+    'order: 104-42',
+    'order (104-42)',
+    // double spaces are kept, not joined across
+    'order  104-42',
+  ])('leaves "%s" alone', text => expect(cleanDictation(text)).toBe(text))
+
+  it('keeps the punctuation and the whitespace around a joined id', () => {
+    expect(cleanDictation('a\torder 104-42;\nb')).toBe('a\torder 10442;\nb')
+    expect(cleanDictation('order 104-42?! ok')).toBe('order 10442?! ok')
+  })
+})
+
 const DIGIT_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'] as const
 const PROSE = ['the', 'a', 'order', 'shipped', 'someone', 'phone', 'onerous', 'tone', 'hash', 'browns', 'to', 'Sam', 'refund', 'ten', 'twelve', 'dozen', 'ones', 'weight', 'nine-lives']
 
@@ -86,7 +167,37 @@ describe('properties', () => {
     const text = `${id} ${digits.map(d => DIGIT_WORDS[d]).join(' ')} ${more}`
     expect(cleanDictation(text)).toBe(text)
   })
-  test.prop([fc.array(fc.oneof(fc.constantFrom(...PROSE), fc.constantFrom(...DIGIT_WORDS)), { maxLength: 14 }).map(w => w.join(' '))])('cleaning twice is cleaning once, and it never grows the text', text => {
+  const groupsArb = fc.array(fc.stringMatching(/^[0-9]{1,6}$/), { minLength: 2, maxLength: 6 })
+  // At least 4 digits, and not the group lengths of a date or a phone number.
+  const idGroups = groupsArb.filter(g => g.join('').length >= 4).filter(g => !/^(?:4,[12],[12]|[12],[12],[24]|3,4|3,3,4|1,3,3,4)$/.test(g.map(x => x.length).join(',')))
+  // Two groups that go up (a quantity range) or a year and month or fiscal year stay as written after a bare id word.
+  const readsAsRange = (g: string[]) => g.length === 2 && g[1]![0] !== '0' && Number(g[1]) > Number(g[0])
+  const readsAsYear = (g: string[]) => g.length === 2 && g[0]!.length === 4 && g[1]!.length === 2 && Number(g[0]) >= 1900 && Number(g[0]) <= 2099 && ((Number(g[1]) >= 1 && Number(g[1]) <= 12) || Number(g[1]) === (Number(g[0]) + 1) % 100)
+  const idOnly = idGroups.filter(g => !readsAsRange(g) && !readsAsYear(g))
+  test.prop([fc.constantFrom('order', 'Order', 'ticket', 'invoice', 'order number', 'ticket number'), idOnly, fc.constantFrom('', '.', ',', '?')])('hyphenated digit groups after an id word become their digits', (id, groups, trail) => {
+    expect(cleanDictation(`${id} ${groups.join('-')}${trail} go`)).toBe(`${id} ${groups.join('')}${trail} go`)
+  })
+  test.prop([idGroups, fc.constantFrom('', '.', ',')])('a "#" token or a spoken "hash" gives #digits', (groups, trail) => {
+    expect(cleanDictation(`#${groups.join('-')}${trail}`)).toBe(`#${groups.join('')}${trail}`)
+    expect(cleanDictation(`hash ${groups.join('-')}${trail}`)).toBe(`#${groups.join('')}${trail}`)
+  })
+  test.prop([fc.constantFrom('sku', 'SKU', 'call', 'page', 'of', 'the', 'number'), idGroups])('hyphenated groups after any other word stay as written', (word, groups) => {
+    const text = `${word} ${groups.join('-')} go`
+    expect(cleanDictation(text)).toBe(text)
+  })
+  test.prop([fc.constantFrom('order', 'ticket', 'number'), fc.integer({ min: 1900, max: 2099 }), fc.integer({ min: 1, max: 12 }), fc.integer({ min: 1, max: 28 })])('a date after an id word is never joined', (id, y, m, d) => {
+    for (const date of [`${y}-${m}-${d}`, `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, `${m}-${d}-${y}`, `${d}-${m}-${y}`]) {
+      const text = `${id} ${date} ok`
+      expect(cleanDictation(text)).toBe(text)
+    }
+  })
+  test.prop([fc.constantFrom('order', 'ticket', 'invoice'), fc.integer({ min: 200, max: 999 }), fc.integer({ min: 200, max: 999 }), fc.integer({ min: 1000, max: 9999 })])('a phone number after an id word is never joined', (id, a, b, c) => {
+    for (const phone of [`${a}-${c}`, `${a}-${b}-${c}`, `1-${a}-${b}-${c}`]) {
+      const text = `${id} ${phone} ok`
+      expect(cleanDictation(text)).toBe(text)
+    }
+  })
+  test.prop([fc.array(fc.oneof(fc.constantFrom(...PROSE), fc.constantFrom(...DIGIT_WORDS), fc.stringMatching(/^#?[0-9]{1,4}(?:-[0-9]{1,4}){0,3}[.,]?$/)), { maxLength: 14 }).map(w => w.join(' '))])('cleaning twice is cleaning once, and it never grows the text', text => {
     const once = cleanDictation(text)
     expect(cleanDictation(once)).toBe(once)
     expect(once.length).toBeLessThanOrEqual(text.length)

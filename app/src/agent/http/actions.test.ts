@@ -208,3 +208,40 @@ test('an action.updated frame reaches the app and every action listener until it
   expect(got.map(f => [f.seq, f.event.type])).toEqual([[1, 'action.updated'], [2, 'action.updated']])
   expect(heard).toEqual([{ actionId: AC, rev: 2 }])
 })
+
+describe('the chat questions and routine cards over the socket', () => {
+  async function attached(routes: Routes) {
+    const sockets: FakeSocket[] = []
+    const s = server(routes)
+    const agent = new HttpAgent({ fetch: s.fetch, now: () => 5000, origin: '', openSocket: () => { const w = new FakeSocket(); sockets.push(w); return w } })
+    await agent.whenLoaded()
+    agent.attach(RUN, () => undefined)
+    await settle()
+    sockets[0].onopen?.()
+    const frame = (seq: number, event: unknown) => sockets[0].say({ type: 'frame', frame: { v: 1, chatId: 'c1', runId: RUN, seq, at: iso(seq * 1000), event } })
+    return { agent, s, frame }
+  }
+
+  test('a question.updated frame reaches the question listeners until they unsubscribe', async () => {
+    const { agent, frame } = await attached(reads({ chats: [chatRow('c1')] }))
+    const heard: unknown[] = []
+    const off = agent.onQuestionUpdated(u => heard.push(u))
+    frame(1, { type: 'question.updated', questionId: Q, state: 'answered' })
+    await settle()
+    off()
+    frame(2, { type: 'question.updated', questionId: Q, state: 'expired' })
+    await settle()
+    expect(heard).toEqual([{ questionId: Q, state: 'answered' }])
+  })
+
+  test('a routine part has the routines list read again, so its switch shows the routine as it is now', async () => {
+    const { s, frame } = await attached(reads({ chats: [chatRow('c1')], routines: { routines: [], deleted: [], enabled: {} } }))
+    const reads0 = () => s.calls.filter(c => c.method === 'GET' && c.path.startsWith('/api/routines')).length
+    const before = reads0()
+    frame(1, { type: 'part', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', messageId: 't_AAAAAAAAAAAAAAAAAAAAAA.0', model: 'sonnet', at: iso(1000),
+      part: { type: 'routine', routine: { id: 'rt_a', name: 'Stock check', freq: 'Daily', day: 'Daily', time: { hour: 6, minute: 0 }, next: iso(9000), note: '', change: 'created' } } })
+    await settle()
+    await settle()
+    expect(reads0()).toBe(before + 1)
+  })
+})

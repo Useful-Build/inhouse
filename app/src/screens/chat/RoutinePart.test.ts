@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+// The routine card in the thread: its switch is the routine's own, read live from the routines list by id (never the card's
+// snapshot), flips through route 53's toggle, and is not offered to someone who may not manage the routine.
+import { createElement } from 'react'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { RoutineCard } from '../../agent/types'
+
+const fake = vi.hoisted(() => ({
+  setToggle: vi.fn(), went: [] as string[],
+  ctx: { S: 1, data: { routines: [] as unknown[] }, agent: { routinesExtra: [] as unknown[], toggles: {} as Record<string, boolean>, routinesDeleted: {} as Record<string, boolean> } },
+}))
+vi.mock('../../agent', () => ({ agent: { setToggle: fake.setToggle } }))
+vi.mock('../../state/derive', async orig => ({ ...(await orig<object>()), flags: () => ({ pausedEff: false }) }))
+vi.mock('../../state/store', () => {
+  const ui = { go: (p: string) => { fake.went.push(p) } }
+  return { useUi: (pick: (s: typeof ui) => unknown) => pick(ui), useCtx: () => fake.ctx }
+})
+const { setNow } = await import('../../state/display')
+setNow(() => 5000)
+const { RoutinePart } = await import('./RoutinePart')
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const at = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
+const card: RoutineCard = { id: 'rt_a', name: 'Stock check', freq: 'Daily', day: 'Daily', time: { hour: 6, minute: 0 }, next: at(Date.UTC(2030, 0, 1, 6)), note: '', change: 'created' }
+const routine = (o: object = {}) => ({ id: 'rt_a', name: 'Stock check', freq: 'Daily', day: 'Daily', time: { hour: 6, minute: 0 }, next: card.next, canManage: true, need: 1, ...o })
+
+let host: HTMLDivElement
+let root: ReturnType<typeof createRoot>
+beforeEach(() => {
+  fake.setToggle.mockReset().mockResolvedValue(undefined); fake.went = []
+  fake.ctx.data.routines = []; fake.ctx.agent.routinesExtra = []; fake.ctx.agent.toggles = {}; fake.ctx.agent.routinesDeleted = {}
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = '' })
+const show = () => act(async () => root.render(createElement(RoutinePart, { card })))
+const sw = () => host.querySelector<HTMLElement>('[role="switch"]')
+
+describe('RoutinePart', () => {
+  test('before the list holds the routine there is no switch, only Open', async () => {
+    await show()
+    expect(sw()).toBeNull()
+    expect(host.textContent).toContain('Created routine')
+    host.querySelector<HTMLButtonElement>('button[aria-label^="Open routine"]')!.click()
+    expect(fake.went).toEqual(['routines'])
+  })
+  test('the switch shows the list state, not the card, and flipping it turns the routine the other way', async () => {
+    fake.ctx.data.routines = [routine()]; fake.ctx.agent.toggles = { 'r:rt_a': false }
+    await show()
+    expect(sw()?.getAttribute('aria-checked')).toBe('false')
+    await act(async () => { sw()!.click() })
+    expect(fake.setToggle).toHaveBeenCalledWith('r:rt_a', true)
+  })
+  test('a routine the person may not manage has a switch that does nothing', async () => {
+    fake.ctx.data.routines = [routine({ canManage: false })]
+    await show()
+    await act(async () => { sw()?.click() })
+    expect(fake.setToggle).not.toHaveBeenCalled()
+  })
+  test('a deleted routine says so and has no switch', async () => {
+    fake.ctx.data.routines = [routine()]; fake.ctx.agent.routinesDeleted = { rt_a: true }
+    await show()
+    expect(sw()).toBeNull()
+    expect(host.textContent).toContain('Deleted')
+  })
+})

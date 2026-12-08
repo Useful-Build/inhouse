@@ -100,12 +100,16 @@ export class MockAgentRecords extends MockAgentCore {
   withdrawAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.withdraw(id, ifRev)) }
   actionItems(id: string, after: number): Promise<ActionItemsPage> { return this.acted(a => a.items(id, after)) }
   onActionUpdated(l: (u: { actionId: string; rev: number }) => void): () => void { this.actionListeners.add(l); return () => { this.actionListeners.delete(l) } }
+  // The demo's questions settle in their own card (an answer here), and nothing outside it settles one.
+  onQuestionUpdated(): () => void { return () => {} }
   permissions(): Promise<Permission[]> { return this.acted(a => a.permissions()) }
   removePermission(id: string, ifRev: number): Promise<Permission[]> { return this.acted(a => a.removePermission(id, ifRev)) }
   questions(): Promise<Question[]> { return this.acted(a => a.questions()) }
   answerQuestion(id: string, choice: string): Promise<Question> {
     return this.acted(a => a.answerQuestion(id, choice)).then(q => { this.questionsRev++; this.listeners.forEach(l => l()); return q })
   }
+  /** The agent asked a question in a chat: the bell's "A question is waiting" and the Approvals list read it again. */
+  questionAsked() { this.questionsRev++; this.listeners.forEach(l => l()) }
   loadActions(): Promise<MockActions> { return this.demoActions() }
   loadedActions(): MockActions | null { return this.actionsInstance }
   loadJobs(): Promise<MockJobs> { return this.demoJobs() }

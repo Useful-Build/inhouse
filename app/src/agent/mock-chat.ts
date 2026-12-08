@@ -56,9 +56,12 @@ export interface Host {
   loadJobs(): Promise<MockJobs>
   loadedJobs(): MockJobs | null
   loadActions(): Promise<MockActions>
+  questionAsked(): void
   loadedActions(): MockActions | null
 }
 
+/** A script's `question` part before it is asked: no id yet, as a routine part has none before it is saved. */
+const isPendingQuestion = (p: MessagePart): boolean => p.type === 'question' && p.questionId === ''
 const LIVE_JOB_COST_MINOR = 145
 /** Demo ms between a turn's `turn.queued` and its `turn.started` (the runner's placement, U-18). */
 const START_MS = 400
@@ -421,6 +424,9 @@ export class ChatEngine {
     let carryOn: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey } | null = null
     if (!ended()) {
       if (forced === 'crash') { this.finish(run, turn, 'failed', FAIL.sessionCrashed); this.project(run, turn, written, info, input.model); return true }
+      // A question the agent asks is made as it is asked (its id and its place on the Approvals list), so the actions load first.
+      const asks = s.parts.some(isPendingQuestion) ? await this.h.loadActions() : null
+      if (this.epoch !== myEpoch) return false
       const replaces = input.replacesRun
       const personQueued = run.turns.some(t => t.state === 'queued' && t.turnId !== turn.turnId)
       const canPromote = !liveJob && !personQueued && this.h.state.paused === null && !this.h.state.chatDeleted[turn.chatId]
@@ -432,7 +438,10 @@ export class ChatEngine {
       // `refuse` and `after` must stay in one tick (no await between them): another chat's save then counts, so the cap holds.
       const refused = s.refuse?.(replaces) ?? null
       const chosen = refused ? [refused] : (promoted || isLongTask) ? s.parts.slice(0, 1) : s.parts
-      for (const part of chosen) emitPart(part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part)
+      for (const part of chosen) {
+        if (isPendingQuestion(part)) { emitPart(asks!.askInChat(turn.chatId)); this.h.questionAsked() }
+        else emitPart(part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part)
+      }
       // U-02: a turn that said progress notes ends a moment after its answer, as the server's does (the SDK's result comes
       // after the last text), so the answer shows as the newest bubble before the notes fold.
       if (s.notes?.length && !promoted && !isLongTask) {

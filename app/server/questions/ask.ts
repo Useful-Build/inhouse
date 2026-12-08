@@ -1,7 +1,7 @@
 // Asking. The runner deferred the main agent's lone `question_ask` (runner/src/guards/defer.ts),
 // the checkpoint left the chat waiting, and the BrandAgent's `deferred-hook:<questionId>` task calls this hook, the
-// `onDeferred` (retried until it answers ok). It makes the one question for that call, tells the people asked, and
-// arms the 7-day expiry. Idempotent: a retry, or the same call deferred again, never asks twice.
+// `onDeferred` (retried until it answers ok). It makes the one question for that call, tells the people asked, arms
+// the 7-day expiry and puts the question's card in the asking turn. Idempotent: a retry, or the same call deferred again, never asks twice.
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { stmt, storage } from '../db/sql.ts'
 import type { OnDeferredHook } from '../do/brand-agent/ports.ts'
@@ -55,5 +55,7 @@ export const questionOnDeferred: OnDeferredHook = async (q, ctx) => {
     }, { actorId: q.ownerId, requestId: `question-${crypto.randomUUID()}`, nowMs: ctx.nowMs })
   }
   ctx.scheduler.ensure({ id: expiryTaskId(q.questionId), kind: EXPIRY_KIND, dueAtMs: expiresAtMs })
+  // The chat shows the question where it was asked (once per question, so a retry adds no second card).
+  ctx.agent.questionAsked(q.turnId, q.chatId, q.questionId)
   return { ok: true }
 }
