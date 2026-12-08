@@ -272,6 +272,20 @@ describe('Settings: Always allowed', () => {
     await flush()
     expect(fake.permissions).toHaveBeenCalledTimes(2)
   })
+  test('a change that lands while the read is out reads once more after it, never beside it', async () => {
+    let answer: ((items: Permission[]) => void) | null = null
+    fake.permissions.mockResolvedValueOnce([]).mockImplementationOnce(() => new Promise<Permission[]>(r => { answer = r })).mockResolvedValueOnce([permission()])
+    await show(createElement(Permissions))
+    await act(async () => { stale('permissions') })
+    // The second change lands while the first one's read is out: that read may have left before it was written.
+    await act(async () => { stale('permissions') })
+    await flush()
+    expect(fake.permissions).toHaveBeenCalledTimes(2)
+    await act(async () => { answer!([]) })
+    await flush()
+    expect(fake.permissions).toHaveBeenCalledTimes(3)
+    expect(buttons()).toEqual(['Remove: Add tags to orders'])
+  })
   test('none yet: an empty line; a stale Remove says so and reads again', async () => {
     fake.permissions.mockResolvedValueOnce([]).mockResolvedValueOnce([permission()]).mockResolvedValueOnce([permission({ rev: 5 })])
     await show(createElement(Permissions))
