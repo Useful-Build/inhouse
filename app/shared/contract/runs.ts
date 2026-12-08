@@ -63,6 +63,13 @@ export type CancelWhy = z.infer<typeof CancelWhySchema>
 export const TurnSourceSchema = z.enum(['job', 'action', 'question'])
 export type TurnSource = z.infer<typeof TurnSourceSchema>
 
+/**
+ * A file a turn saved: its live `file` event, and a stored chat's history page (`ChatPageSchema.files`), name it the same
+ * way, so a reload shows the same chips the live answer did.
+ */
+export const TurnFileSchema = z.object({ turnId: TurnIdSchema, fileId: FileIdSchema, name: z.string(), bytes: z.number().int().min(0), contentType: z.string() })
+export type TurnFile = z.infer<typeof TurnFileSchema>
+
 /** One event of a run, in order by the envelope's `seq`. */
 export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
@@ -74,7 +81,7 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('part'), turnId: TurnIdSchema, messageId: MessageIdSchema, part: MessagePartSchema, model: z.string(), at: InstantSchema }),
   // `app`: a built-in connector's key when the step called its tool (U-13, shared/step-label.ts), for the live row's logo.
   z.object({ type: z.literal('step'), turnId: TurnIdSchema, stepId: StepIdSchema, label: z.string(), tool: z.string().optional(), app: z.string().optional() }),
-  z.object({ type: z.literal('file'), turnId: TurnIdSchema, fileId: FileIdSchema, name: z.string(), bytes: z.number().int().min(0), contentType: z.string() }),
+  z.object({ type: z.literal('file'), ...TurnFileSchema.shape }),
   z.object({ type: z.literal('file.refused'), turnId: TurnIdSchema, name: z.string(), reason: FileRefusalReasonSchema }),
   z.object({ type: z.literal('files.restored'), turnId: TurnIdSchema, restored: z.number().int(), leftOut: z.array(z.string()) }),
   z.object({

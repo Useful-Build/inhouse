@@ -4,7 +4,7 @@
 // switches that address). Each test prepares and removes its own `mcp:<unique>` connection; the tests that switch the
 // shared address run one at a time and switch it back. It would fail if:
 //  - a list wasn't stored whole, or a new tool came back as anything but `new`;
-//  - a confirm took another generation or hash, or wrote no line, or an Admin could confirm;
+//  - a confirm took another generation or hash, or wrote no line, or a Member could confirm (a Member reads the snapshot);
 //  - the changed tool stayed visible after the next refresh, or the Tools page didn't say so after the next sync;
 //  - the change gave no line or notice, or more than one of either.
 import type { APIRequestContext } from '@playwright/test'
@@ -117,7 +117,10 @@ test('who reads and who confirms; a confirm for another generation or hash chang
   await prepare(request, slug)
   try {
     const s = await snapshot(request, id, admin)
-    expectError(await call(request, member, 'GET', `/api/tools/connections/${id}/tools`), 403, 'forbidden')
+    // A Member reads the same snapshot (the Permissions tab shows where each tool stands) and can't change it.
+    const read = await call(request, member, 'GET', `/api/tools/connections/${id}/tools`)
+    expect(read.status, read.text).toBe(200)
+    expect(read.json.tools).toEqual(s.tools)
     const json = { generation: s.generation, ifRev: s.rev, tools: [{ name: 'notes_read', defHash: toolOf(s, 'notes_read').defHash, mode: 'read' }] }
     expectError(await call(request, member, 'PUT', `/api/tools/connections/${id}/tools`, { json }), 403, 'forbidden')
     expectError(await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: { ...json, generation: s.generation + 1 } }), 409, 'conflict')
