@@ -26,7 +26,7 @@ import { rebound, type ConnectionRecord } from '../connections/record'
 import { admin, ConnWorld, firstAdmin, RETURN, server } from '../connections/testing/kit'
 import { buildRegistry } from '../registry/registry'
 import * as G from './gateway'
-import { clientIdPage, issRefusal, returnAddress, scopesFrom, signInCredential, withOfflineAccess, type StoredClients } from './flow'
+import { clientIdPage, issRefusal, returnAddress, scopesFrom, signInCredential, withOfflineAccess, withStepUpScopes, type StoredClients } from './flow'
 import { MAX_SCOPES, TOKEN_TIMEOUT_MS } from './http'
 import { ringJson } from '../signin/testing/kit'
 import { authorize, codeOf, complete, ENDPOINT, guardConsole, prep, raw, refusedWith, removeViaGateway, signIn, signinDestinations, start, started, storeApp, world } from './testing/flow-kit'
@@ -396,6 +396,13 @@ describe('staged, then saved (N40)', () => {
     expect(codeOf(await complete(w, id, cb))).toBe('scope_mismatch')
     expect(raw(w, id).token).toBeNull()
   })
+
+  it('a manifest that pins its scopes asks exactly them, whatever a refused call left remembered', async () => {
+    const { w } = world()
+    const id = await prep(w, 'pinnedstep', signinDestinations('scopes-pinned'))
+    w.store(id).put('record', { ...raw(w, id), stepUp: ['notes:admin'] })
+    expect(new URL(started(await start(w, id)).authorizeUrl).searchParams.get('scope')).toBe('notes:read notes:write')
+  })
 })
 
 describe('scopes (N40): the challenge first, else the resource metadata, at most 40', () => {
@@ -426,6 +433,16 @@ describe('scopes (N40): the challenge first, else the resource metadata, at most
     expect(withOfflineAccess(['a'], 'offline_access')).toEqual(['a'])
     const full = Array.from({ length: MAX_SCOPES }, (_, i) => `s${i}`)
     expect(withOfflineAccess(full, ['offline_access'])).toEqual(full)
+  })
+
+  it('the scopes a call was refused for are always asked: the server\'s give way at the end past 40', () => {
+    const forty = Array.from({ length: 40 }, (_, i) => `s${i}`)
+    expect(withStepUpScopes(['a', 'b'], ['b', 'c'])).toEqual(['a', 'b', 'c'])
+    const full = withStepUpScopes(forty, ['x:write', 's0'])
+    expect(full).toHaveLength(40)
+    expect(full.slice(-1)).toEqual(['x:write'])
+    expect(full).toContain('s0')
+    expect(withStepUpScopes([], ['bad scope', 'ok'])).toEqual(['ok'])
   })
 
   it('the rule', () => {
