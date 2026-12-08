@@ -43,6 +43,7 @@ tracker's.
 | [0031](0031-desktop-first-phone-frozen.md) | Desktop web first, phone frozen | Wasim, 2026-12-05 |
 | [0032](0032-one-door-two-roles.md) | One door, two roles: the Inhouse team actor is removed (amends the team parts of 0025, 0027 and 0030) (item 6 superseded by 0033) | Wasim, 2026-12-06 |
 | [0033](0033-connected-tools-switch-is-the-approval.md) | Connected tools: the Tools page switch is the approval (supersedes in part D3, 0025 and 0032 item 6) | Wasim, 2026-12-07 |
+| [0034](0034-staff-traces-carry-content.md) | Staff traces carry full content; credentials never (clarifies 0032 item 4) | Wasim, 2026-12-08 |
 
 `PD` ids are the [production plan](../plans/2026-11-19-production.md#decisions)'s. The
 [backend plan](../history/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide. That plan was retired (0026)
