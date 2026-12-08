@@ -126,12 +126,12 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
       // caps, no `__proto__`, `constructor` or `prototype` key, no direction, tag or other format character, joiners
       // only in values). Nothing is stripped: what passes goes out as it came.
       const mcpArgs = McpWriteArgsSchema.safeParse(args)
-      if (!mcpArgs.success || mcpArgsRefusal((args as { arguments: Record<string, unknown> }).arguments) !== null || expect.generation === undefined || expect.defHash === undefined || expect.policyRev === undefined) {
+      if (!mcpArgs.success || mcpArgsRefusal((args as { arguments: Record<string, unknown> }).arguments) !== null || expect.generation === undefined || expect.defHash === undefined || expect.policyRev === undefined || expect.authority === undefined) {
         result = { ok: false, error: hubError('invalid_args', 'args'), sent: 'no' }
       } else {
         result = await deps.mcpToolCall({
           accountId, tool: mcpArgs.data.tool, args: mcpArgs.data.arguments,
-          expect: { generation: expect.generation, defHash: expect.defHash, policyRev: expect.policyRev },
+          expect: { generation: expect.generation, defHash: expect.defHash, policyRev: expect.policyRev, authority: expect.authority },
         })
       }
       break

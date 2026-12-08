@@ -39,7 +39,7 @@ describe('prepare, list, remove', () => {
     const removeOrder = w.calls.filter(c => c.endsWith('.removeConnection') || c.endsWith('.indexRemove'))
     expect(removeOrder).toEqual(['mcp:helpdesk.removeConnection', `${INDEX_OBJECT}.indexRemove`])
     expect(await listConnections(w.deps(), server)).toEqual({ ok: true, value: [] })
-    expect(w.raw('mcp:helpdesk')).toMatchObject({ v: 3, removed: true, reason: 'removed', generation: 2 })
+    expect(w.raw('mcp:helpdesk')).toMatchObject({ v: 4, removed: true, reason: 'removed', generation: 2 })
     expect(await getConnection(w.deps(), server, { actor: firstAdmin, accountId: 'mcp:helpdesk' })).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
   })
 

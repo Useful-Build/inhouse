@@ -27,7 +27,7 @@ import { canonicalJson, definitionHash } from './hash'
 import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
-import { confirmedCount, hiddenNow, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
+import { confirmedCount, hiddenNow, isWriteMode, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
 
 /** The admission bounds. */
 export const TOOL_BOUNDS = {
@@ -271,9 +271,12 @@ export const listTtlMs = (list: Pick<ListRead, 'era' | 'ttlMs'>): number =>
 export const isFresh = (r: Pick<ConnectionRecord, 'list'>, nowMs: number): boolean =>
   r.list !== null && r.list.complete && nowMs < r.list.fetchedAtMs + r.list.ttlMs
 
-/** A tool that may be called now as `kind` (drift.ts's rule, without freshness): confirmed for this hash and generation, not hidden. */
+/**
+ * A tool that may be called now as `kind` (drift.ts's rule, without freshness): confirmed for this hash and generation, not
+ * hidden. A `write` is a tool On (`write`) or Ask each time (`ask`); which send it takes is drift.ts's `writeModeRefusal`.
+ */
 export const callable = (r: Pick<ConnectionRecord, 'generation'>, t: ConnectionToolRecord, kind: 'read' | 'write'): boolean =>
-  t.mode === kind && t.hidden === null && t.confirmedHash !== null && t.confirmedHash === t.defHash && t.confirmedGen === r.generation
+  (kind === 'write' ? isWriteMode(t.mode) : t.mode === kind) && t.hidden === null && t.confirmedHash !== null && t.confirmedHash === t.defHash && t.confirmedGen === r.generation
 
 /** How many tools may be called now (the `live` state's test). */
 export const liveTools = (r: Pick<ConnectionRecord, 'generation' | 'tools'>): number =>
@@ -513,7 +516,7 @@ export async function snapshotToolsOp(ctx: ObjectOpContext): Promise<HubResult<C
 const ConfirmOpSchema = z.strictObject({
   generation: z.int().min(1),
   ifRev: z.int().min(1),
-  tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(/^[0-9a-f]{64}$/), mode: z.enum(['read', 'write', 'off']) }))
+  tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(/^[0-9a-f]{64}$/), mode: z.enum(['read', 'write', 'ask', 'off']) }))
     .min(1).max(CONNECTION_CAPS.snapshotTools).refine(t => new Set(t.map(x => x.name)).size === t.length, 'each tool once'),
 })
 export type ConfirmOp = z.infer<typeof ConfirmOpSchema>
@@ -530,7 +533,8 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp): { ok: true; reco
     if (held.defHash !== t.defHash) return { ok: false, code: 'connect_stale', detail: 'hash' }
     if (held.hidden === 'gone' || held.hidden === 'rejected') return { ok: false, code: 'invalid_args', detail: `tool_${held.hidden}` }
     // The floor: a built connector's tool not marked `read` in code can't be confirmed `read` (the mark rides as the
-    // read-only hint). The confirmed mode is the authority; the mark only bounds it. A write mark may be confirmed `write` or `off`.
+    // read-only hint). The confirmed mode is the authority; the mark only bounds it. A write mark may be confirmed `write`,
+    // `ask` or `off`.
     if (r.binding.transport === 'connector' && t.mode === 'read' && held.readOnlyHint !== true) return { ok: false, code: 'invalid_args', detail: 'mark' }
   }
   const tools = r.tools.map(t => {
@@ -544,7 +548,7 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp): { ok: true; reco
 }
 
 /**
- * Route 169 (inside the object): each tool `read`, `write` or `off`, by name and hash, for this generation, against
+ * Route 169 (inside the object): each tool `read`, `write`, `ask` or `off`, by name and hash, for this generation, against
  * `ifRev`. One synchronous step under the fence read here, so a call racing it either finished under the old confirm or
  * is stopped by the new `policyRev` (call.ts); never a mix.
  */

@@ -6,14 +6,15 @@
 //   `requestState` follow-up, no resend after a restart. `sent: 'no'` only when no `tools/call` POST left the hub; every
 //   non-clean outcome after the POST left is `sent: 'unknown'`. A legacy (2025-11-25) write starts its own session
 //   (`sdkCallTool` with `mode: 'write', session: null`).
-// - `writeResultOf`: maps a `CallResult` to a `WriteResult` with a safe ref (`"<hubName> ran"`, never the upstream body).
-// - `listWriteToolsMethod` / `writeToolsOp`: reads every confirmed `write` tool of every live, unpaused connection from
+// - `writeResultOf`: maps a `CallResult` to a `WriteResult` with a safe ref (`"<hubName> ran"`) and the server's text
+//   parts, capped at 16 KiB, as outside data.
+// - `listWriteToolsMethod` / `writeToolsOp`: reads every confirmed write tool (On or Ask each time) of every live, unpaused connection from
 //   its stored snapshot (never calls upstream). Tolerates missing or broken connections without failing the list.
 //
 // Protocol rules: MCP 2026-07-28 (streamable-http, server/tools, basic/patterns/mrtr) and 2025-11-25 (session management),
 // via @modelcontextprotocol/client 2.4.0 behind connectors/mcp/sdk.ts.
 import { z } from 'zod'
-import type { HubResult, WriteResult, WriteToolInfo } from '../index/contract'
+import { WRITE_RESULT_MAX_BYTES, type HubResult, type WriteResult, type WriteToolInfo } from '../index/contract'
 import { err, hubError, ok } from '../index/errors'
 import { log } from '../index/log'
 import { WriteToolInfoSchema } from '../index/schemas'
@@ -22,6 +23,7 @@ import type { CallResult } from './call'
 import type { MethodHookContext, ObjectOpContext, WriteContext } from './hooks'
 import type { ConnectionRecord } from './record'
 import { callable } from './snapshot'
+import { writeModeRefusal } from './drift'
 
 /** Object operation name registered under `objectOps` in hooks.ts. */
 export const WRITE_TOOLS = 'writeTools'
@@ -42,7 +44,9 @@ export async function writeTool(ctx: WriteContext): Promise<CallResult> {
     return { ok: false, error: hubError('definition_changed'), sent: 'no' }
   }
   const tool = r.tools.find(t => t.name === req.tool)
-  if (!tool || tool.mode !== 'write') return { ok: false, error: hubError('unknown_tool'), sent: 'no' }
+  if (!tool) return { ok: false, error: hubError('unknown_tool'), sent: 'no' }
+  const mode = writeModeRefusal(tool.mode, req.expect.authority)
+  if (mode !== null) return { ok: false, error: hubError(mode), sent: 'no' }
   if (!callable(r, tool, 'write') || tool.defHash !== req.expect.defHash) {
     return { ok: false, error: hubError('definition_changed'), sent: 'no' }
   }
@@ -54,14 +58,26 @@ export async function writeTool(ctx: WriteContext): Promise<CallResult> {
   }
 }
 
+/** `text` cut to at most `max` UTF-8 bytes at a character boundary (a cut never leaves half a character). */
+export function cutUtf8(text: string, max: number): string {
+  const bytes = new TextEncoder().encode(text)
+  if (bytes.byteLength <= max) return text
+  // A UTF-8 continuation byte is 10xxxxxx: step back to the start of the character the cut lands in.
+  let end = max
+  while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--
+  return new TextDecoder().decode(bytes.subarray(0, end))
+}
+
 /**
- * Converts a `connectionCall` write outcome into a `WriteResult`: `ref` is `"<hubName> ran"`, never anything from
- * the server's result.
+ * Converts a `connectionCall` write outcome into a `WriteResult`: `ref` is ours (`"<hubName> ran"`), and `result` is the
+ * server's text parts, joined by a blank line, cut to `WRITE_RESULT_MAX_BYTES` (absent when it sent no text). The
+ * result is outside data: the product hands it to the waiting turn only, framed as such (contract.ts `WriteResult`).
  */
 export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   if (!call.ok) return { ok: false, error: call.error, sent: call.sent }
   if (call.value.kind !== 'write') return { ok: false, error: hubError('internal'), sent: 'unknown' }
-  return { ok: true, value: { ref: `${hubName} ran` } }
+  const text = call.value.result.content.filter(c => c.type === 'text').map(c => c.text).join('\n\n')
+  return { ok: true, value: { ref: `${hubName} ran`, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}) } }
 }
 
 /** Confirmed, unhidden `write` tools of one live, unpaused connection, from its stored snapshot (never calls upstream). */
@@ -80,6 +96,7 @@ export function writeToolsOf(r: ConnectionRecord): WriteToolInfo[] {
       generation: r.generation,
       policyRev: r.policyRev,
       trusted: r.trusted,
+      mode: t.mode === 'write' ? 'write' : 'ask',
     })
   }
   return out
