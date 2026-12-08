@@ -10,9 +10,16 @@
 //   - every relationships part (.rels), up to 1 MiB: strict UTF-8 in the one shape python-pptx writes, no refused type
 //     (`REFUSED_TYPES`: OLE object, package, control, ActiveX, macros, attached template, frame, subdocument, external
 //     link path), no target out of the package but a web or mail hyperlink;
-//   - every other .xml or .vml part, and any part of another name whose first bytes could open an XML document as
-//     libxml2 reads one (`mayBeXml`), up to 16 MiB: its stated size, strict UTF-8 with no NUL, no DOCTYPE or entity, no
+//   - every other .xml or .vml part, up to 16 MiB: its stated size, strict UTF-8 with no NUL, no DOCTYPE or entity, no
 //     `oleObj`, `control` or `OLEObject` element under any prefix;
+//   - a part of any other name, by its first bytes (`headKind`), as libxml2 and LibreOffice's own encoding converter
+//     would read it (a slide can be named anything): UTF-16, UCS-4 or EBCDIC is refused; one that opens like 8-bit XML
+//     (`<`, white space or a UTF-8 byte-order mark) is read whole, up to 16 MiB, as bytes (so an SVG's Latin-1 or a
+//     font's scrambled bytes pass): no `oleObj`, `control` or `OLEObject` element, a DOCTYPE only with plain internal
+//     entities (no parameter or external entity, no `<`, `&` or `%` in a value); any other is binary to both;
+//   - every .rels, .xml or .vml part, and every 8-bit one: each `encoding` in its first line (or its whole XML
+//     declaration, if longer) names UTF-8 (in an 8-bit part also US-ASCII, ISO-8859-1 or Windows-1252), since the
+//     converter takes the first ` encoding` on that line wherever it sits (`encodingRefusal`);
 //   - every part: not an OLE compound file by its first 8 bytes. A part whose first bytes can't be read, or whose data
 //     runs past a stated size under 8 bytes, is refused.
 //   It reads no further into the slides: what else the XML names (pictures, fonts, charts) is left to the sandbox;
@@ -127,7 +134,8 @@ export async function preflight(size: number, read: (offset: number, length: num
     } else {
       // Any other part is read as XML too when its first bytes could open an XML document (a slide can be named anything).
       const head = await readHead(part, start, read)
-      why = typeof head === 'string' ? head : isOle(head) ? 'ole compound file' : mayBeXml(head) ? await textRefusal(part, start, read) : null
+      const kind = typeof head === 'string' || isOle(head) ? null : headKind(head)
+      why = typeof head === 'string' ? head : isOle(head) ? 'ole compound file' : kind === 'wide' ? 'part encoding' : kind === 'text' ? await textRefusal(part, start, read, true) : null
     }
     if (why !== null) return why
   }
@@ -174,23 +182,55 @@ async function readHead(part: Part, start: number, read: (offset: number, length
 }
 
 /**
- * Whether these first bytes could open an XML document as libxml2 reads one: `<` or white space (UTF-8), a byte-order
- * mark, `<` in UTF-16 or UCS-4 with no mark, or EBCDIC's `<?xm`. Anything else is no XML to it, whatever follows.
+ * How libxml2 and LibreOffice's encoding converter would read a part from its first bytes: `wide` for a byte-order mark
+ * of UTF-16, `<` in UTF-16 or UCS-4 with no mark (a `<` then NUL included), or EBCDIC's `<?xm`; `text` for 8-bit XML
+ * (`<`, white space or the UTF-8 mark first); null for anything else, which is no XML to either, whatever follows.
  */
-function mayBeXml(h: Uint8Array): boolean {
+function headKind(h: Uint8Array): 'wide' | 'text' | null {
   const at = (i: number) => h[i] ?? -1
-  if ([0x3c, 0x20, 0x09, 0x0a, 0x0d].includes(at(0))) return true
-  if (at(0) === 0xef && at(1) === 0xbb && at(2) === 0xbf) return true
-  if ((at(0) === 0xfe && at(1) === 0xff) || (at(0) === 0xff && at(1) === 0xfe)) return true
-  if (at(0) === 0x00 && (at(1) === 0x3c || at(2) === 0x3c || at(3) === 0x3c || (at(1) === 0x00 && at(2) === 0xfe))) return true
-  return at(0) === 0x4c && at(1) === 0x6f && at(2) === 0xa7 && at(3) === 0x94
+  if ((at(0) === 0xfe && at(1) === 0xff) || (at(0) === 0xff && at(1) === 0xfe)) return 'wide'
+  if (at(0) === 0x00 && (at(1) === 0x3c || at(2) === 0x3c || at(3) === 0x3c || (at(1) === 0x00 && at(2) === 0xfe))) return 'wide'
+  if ((at(0) === 0x3c && at(1) === 0x00) || (at(0) === 0x4c && at(1) === 0x6f && at(2) === 0xa7 && at(3) === 0x94)) return 'wide'
+  if ([0x3c, 0x20, 0x09, 0x0a, 0x0d].includes(at(0)) || (at(0) === 0xef && at(1) === 0xbb && at(2) === 0xbf)) return 'text'
+  return null
+}
+
+/** Encodings named in a declaration: UTF-8 in a .rels, .xml or .vml part; also 8-bit ones ASCII maps to itself in. */
+const UTF8_NAMES = new Set(['utf-8', 'utf8'])
+const EIGHT_BIT_NAMES = new Set([...UTF8_NAMES, 'us-ascii', 'iso-8859-1', 'windows-1252'])
+const ENCODING_VALUE = /encoding\s*=\s*(["'])([^"']*)\1/iy
+/** An entity a DOCTYPE may declare in an 8-bit part (SVG namespace names): internal, general, its value plain text. */
+const PLAIN_ENTITY = /<!ENTITY\s+[A-Za-z_][\w.:-]*\s+(?:"[^"<&%]*"|'[^'<&%]*')\s*>/y
+
+/**
+ * Whether a part names an encoding outside `allowed`. LibreOffice's converter takes the first ` encoding` on a part's
+ * first line, wherever it sits (a comment, an attribute value), and the quoted value after it; libxml2 reads the XML
+ * declaration's, which may run past that line. So every `encoding` up to the later of the two ends must be one.
+ */
+function encodingRefusal(text: string, allowed: Set<string>): boolean {
+  const lf = text.indexOf('\n')
+  const decl = text.indexOf('?>')
+  const region = text.slice(0, Math.max(lf < 0 ? text.length : lf, decl < 0 ? 0 : decl + 2))
+  for (const m of region.matchAll(/encoding/gi)) {
+    ENCODING_VALUE.lastIndex = m.index
+    const value = ENCODING_VALUE.exec(region)?.[2]
+    if (value === undefined || !allowed.has(value.toLowerCase())) return true
+  }
+  return false
+}
+
+function objectRefusal(text: string): string | null {
+  const object = OBJECT_ELEMENT.exec(text)
+  return object ? (object[1]!.toLowerCase() === 'control' ? 'activex' : 'embedded object') : null
 }
 
 /**
- * A text part (relationships, XML, VML), read whole: strict UTF-8, no DOCTYPE or entity, no OLE object or ActiveX
- * element; a relationships part also in the one shape python-pptx writes (`relationshipsRefusal`).
+ * A text part read whole. A relationships, XML or VML part: strict UTF-8 naming no other encoding, no DOCTYPE or entity,
+ * no OLE object or ActiveX element; a relationships part also in the one shape python-pptx writes (`relationshipsRefusal`).
+ * An `eightBit` part (any other name, opening like 8-bit XML) is read as bytes: an 8-bit encoding, plain entities only,
+ * no object element.
  */
-async function textRefusal(part: Part, start: number, read: (offset: number, length: number) => Promise<Uint8Array>): Promise<string | null> {
+async function textRefusal(part: Part, start: number, read: (offset: number, length: number) => Promise<Uint8Array>, eightBit = false): Promise<string | null> {
   const rels = part.name.endsWith('.rels')
   const max = rels ? RELS_MAX_BYTES : XML_MAX_BYTES
   if (part.length > max || part.compressed > max) return rels ? 'relationships too big' : 'part too big'
@@ -203,6 +243,16 @@ async function textRefusal(part: Part, start: number, read: (offset: number, len
   }
   if (body.length !== part.length) return rels ? 'relationships size' : 'part size'
   if (isOle(body)) return 'ole compound file'
+  if (eightBit) {
+    // A NUL or a byte UTF-8 can't take ends the parse there; every byte past it is still checked.
+    const bytes = body.toString('latin1')
+    if (encodingRefusal(bytes, EIGHT_BIT_NAMES)) return 'part encoding'
+    for (const m of bytes.matchAll(/<!ENTITY/gi)) {
+      PLAIN_ENTITY.lastIndex = m.index
+      if (!PLAIN_ENTITY.test(bytes)) return 'part shape'
+    }
+    return objectRefusal(bytes)
+  }
   // UTF-16 with no byte-order mark is valid UTF-8 to a decoder, and libxml2 reads it as UTF-16 from its first bytes
   // (relationshipsRefusal refuses a NUL in a relationships part).
   if (!rels && body.includes(0)) return 'part encoding'
@@ -212,14 +262,11 @@ async function textRefusal(part: Part, start: number, read: (offset: number, len
   } catch {
     return rels ? 'relationships unreadable' : 'part encoding'
   }
-  if (rels) return relationshipsRefusal(text)
   // Another encoding is refused (an element name could hide in it), and so is an entity (it could expand to one).
-  const decl = /^<\?xml\b[^>]*\bencoding\s*=\s*["']([^"']*)["']/.exec(text)
-  if (decl && decl[1].toLowerCase() !== 'utf-8') return 'part encoding'
+  if (encodingRefusal(text, UTF8_NAMES)) return rels ? 'relationships encoding' : 'part encoding'
+  if (rels) return relationshipsRefusal(text)
   if (/<!(?:DOCTYPE|ENTITY)/i.test(text)) return 'part shape'
-  const object = OBJECT_ELEMENT.exec(text)
-  if (object) return object[1].toLowerCase() === 'control' ? 'activex' : 'embedded object'
-  return null
+  return objectRefusal(text)
 }
 
 /**

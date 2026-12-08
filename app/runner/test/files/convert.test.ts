@@ -199,6 +199,51 @@ describe('the pre-flight', () => {
     expect(await check(deck([{ name: 'ppt/media/image9.bmp', data: bmp }]))).toBeNull()
   })
 
+  // The third check's findings (#1113, Opus): LibreOffice's XMLFile2UTFConverter takes the first ` encoding` on a part's
+  // first line, wherever it sits, and decodes the whole part from it ("utf-7" is a real decoder there).
+  const UTF7_SLIDE = '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:+AG8-leObj r:id="rId9"/></p:sld>'
+  it.each([
+    ['in a comment, as .xml', 'ppt/slides/slide2.xml', `<?xml version="1.0"?><!-- encoding="utf-7" -->${UTF7_SLIDE}`],
+    ['in a comment, as .dat', 'ppt/slides/slide2.dat', `<?xml version="1.0"?><!-- encoding="utf-7" -->${UTF7_SLIDE}`],
+    ['in an attribute value', 'ppt/slides/slide2.xml', `<?xml version="1.0" x="a encoding='utf-7'"?>${UTF7_SLIDE}`],
+    ['in the declaration, past the first line', 'ppt/slides/slide2.dat', `<?xml version="1.0"\nencoding="utf-7"?>${UTF7_SLIDE}`],
+  ])('refuses a part whose first line names another encoding anywhere (%s)', async (_, name, data) => {
+    expect(await check(deck([{ name, data }]))).toBe('part encoding')
+  })
+
+  it('refuses a relationships part whose first line names another encoding inside a value', async () => {
+    const xml = `<?xml version="1.0" x="a encoding='utf-7'"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>`
+    expect(await check(deck([{ name: 'ppt/slides/_rels/slide2.xml.rels', data: xml }]))).toBe('relationships encoding')
+  })
+
+  // Real pictures and fonts are read by their own importers, not as slides: an SVG's DOCTYPE, an Illustrator namespace
+  // entity or a Latin-1 declaration, and a font whose scrambled first bytes happen to start like XML, all pass.
+  const SVG_BODY = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M0 0h24v24H0z"/></svg>'
+  it.each([
+    ['with the SVG 1.1 DOCTYPE', `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n${SVG_BODY}`],
+    ['with Illustrator\'s namespace entities', `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [\n\t<!ENTITY ns_extend "http://ns.adobe.com/Extensibility/1.0/">\n\t<!ENTITY ns_ai "http://ns.adobe.com/AdobeIllustrator/10.0/">\n]>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:x="&ns_extend;" xmlns:i="&ns_ai;"/>`],
+    ['in ISO-8859-1', Buffer.concat([Buffer.from(`<?xml version="1.0" encoding="iso-8859-1"?>\n<svg xmlns="http://www.w3.org/2000/svg"><title>Caf`), Buffer.from([0xe9]), Buffer.from('</title></svg>')])],
+  ])('passes a real SVG picture %s', async (_, data) => {
+    expect(await check(deck([{ name: 'ppt/media/image1.svg', data: typeof data === 'string' ? data : new Uint8Array(data) }]))).toBeNull()
+  })
+
+  it.each([
+    ['an entity that holds markup', '<!DOCTYPE svg [<!ENTITY o "&#60;p:oleObj link=\'x\'/&#62;">]><svg>&o;</svg>'],
+    ['an entity whose value is an element', '<!DOCTYPE svg [<!ENTITY o "<p:oleObj/>">]><svg>&o;</svg>'],
+    ['a parameter entity', '<!DOCTYPE svg [<!ENTITY % p "x">]><svg/>'],
+    ['an external entity', '<!DOCTYPE svg [<!ENTITY f SYSTEM "file:///etc/hostname">]><svg>&f;</svg>'],
+  ])('refuses an SVG with %s', async (_, data) => {
+    expect(await check(deck([{ name: 'ppt/media/image1.svg', data }]))).toBe('part shape')
+  })
+
+  it('passes an embedded font whose scrambled first bytes start like XML, NULs after', async () => {
+    for (const first of [0x3c, 0x20]) {
+      const font = new Uint8Array(4096)
+      font.set([first, 0x9a, 0x00, 0x17, 0xff, 0x00, 0x00, 0x01, 0x3e])
+      expect(await check(deck([{ name: 'ppt/fonts/font1.fntdata', data: font }]))).toBeNull()
+    }
+  })
+
   it('refuses encryption, other compression, zip64 and an unzipped size past the cap', async () => {
     expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: 'x', flags: 1 }]))).toBe('encrypted')
     expect(await check(deck([{ name: 'ppt/slides/slide2.xml', data: 'x', method: 12 }]))).toBe('compression')
