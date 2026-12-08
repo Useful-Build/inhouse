@@ -11,7 +11,7 @@ import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import { ConnectionStateSchema, DetectInputSchema, DetectOutcomeSchema, RESERVED_CONNECTION_SLUGS } from '../../../../shared/contract/connections'
 import type { ConnectionTool } from '../../../agent/types'
 import {
-  RESERVED_SLUGS, STEP_IDS, credentialProblem, confirmTools, foundOf, groupTools, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress,
+  RESERVED_SLUGS, STEP_IDS, credentialProblem, confirmTools, foundOf, groupTools, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
   signInHost, slugOfId, slugOfName, startMarks, stepOfState, summaryOf, tally, firstConnect, startGroups, defaultTools, countModes, countsLine, connectedLine,
 } from './flow'
 
@@ -26,18 +26,20 @@ describe('parseAddress', () => {
     expect(parseAddress('mcp.kestreldesk.com/mcp')).toEqual({ ok: true, url: 'https://mcp.kestreldesk.com/mcp' })
     expect(parseAddress('  https://parcelwise.com/ ')).toEqual({ ok: true, url: 'https://parcelwise.com' })
     expect(parseAddress('https://x.example.com:8443/a/b/')).toEqual({ ok: true, url: 'https://x.example.com:8443/a/b/' })
+    // A query is the server's own options and part of the exact address: kept as typed, the root's `/` with it.
+    expect(parseAddress('https://mcp.example.com/mcp?project_ref=abc&read_only=true')).toEqual({ ok: true, url: 'https://mcp.example.com/mcp?project_ref=abc&read_only=true' })
+    expect(parseAddress('mcp.example.com?x=1')).toEqual({ ok: true, url: 'https://mcp.example.com/?x=1' })
   })
   test('each refusal says why and nothing is fixed quietly', () => {
     expect(parseAddress('')).toEqual({ ok: false, text: "Paste the tool's address." })
     expect(parseAddress('http://mcp.example.com/mcp')).toEqual({ ok: false, text: CONNECT_REASON_TEXT.address_not_https })
     expect(parseAddress('ftp://mcp.example.com/mcp')).toEqual({ ok: false, text: CONNECT_REASON_TEXT.address_not_https })
     expect(parseAddress('https://a:b@mcp.example.com/mcp')).toMatchObject({ ok: false, text: 'Leave the name and password out of the address.' })
-    expect(parseAddress('https://mcp.example.com/mcp?x=1')).toMatchObject({ ok: false, text: 'Paste the address without anything after a ? or a #.' })
-    expect(parseAddress('https://mcp.example.com/mcp#top')).toMatchObject({ ok: false })
+    expect(parseAddress('https://mcp.example.com/mcp#top')).toMatchObject({ ok: false, text: 'Paste the address without anything after a #.' })
     expect(parseAddress('https://')).toMatchObject({ ok: false, text: "That doesn't look like an address." })
   })
   test('property: an address it accepts is one detect accepts; anything it refuses carries a sentence', () => {
-    fc.assert(fc.property(fc.oneof(fc.webUrl(), fc.string({ maxLength: 60 }), fc.domain().map(d => `${d}/mcp`), fc.constantFrom('https://a.b/c?d', 'HTTP://x.y', 'https://u@h.io')), raw => {
+    fc.assert(fc.property(fc.oneof(fc.webUrl(), fc.webUrl({ withQueryParameters: true }), fc.string({ maxLength: 60 }), fc.domain().map(d => `${d}/mcp`), fc.constantFrom('https://a.b/c?d', 'HTTP://x.y', 'https://u@h.io')), raw => {
       const r = parseAddress(raw)
       if (r.ok) expect(DetectInputSchema.safeParse({ url: r.url }).success, r.url).toBe(true)
       else expect(r.text.length).toBeGreaterThan(5)
@@ -77,6 +79,9 @@ describe('names', () => {
     expect(nameProblem('')).toMatch(/^Start with a letter or number/)
     expect(nameProblem('a'.repeat(41))).toMatch(/^Start with a letter or number/)
     expect(nameProblem('<b>x</b>')).toMatch(/^Start with a letter or number/)
+    // A region, a pair or a plan: the marks a real tool's name carries; brackets, braces, backticks and line breaks stay out.
+    for (const ok of ['HubSpot (EU)', 'Zapier + Gmail', 'Stripe, test', 'Notion: Sales', 'Sales/Ops']) expect(nameProblem(ok), ok).toBeNull()
+    for (const bad of ['Notion [EU]', 'Notion {x}', 'Notion `x`', 'Notion\nx', 'Notion; x']) expect(nameProblem(bad), bad).toMatch(/^Start with a letter or number/)
   })
   test('the reserved slugs are the contract\'s, and an id round-trips only for a well-formed slug', () => {
     expect([...RESERVED_SLUGS].sort()).toEqual([...RESERVED_CONNECTION_SLUGS].sort())
@@ -103,9 +108,24 @@ describe('addresses on screen', () => {
     expect(hostOf('not an address')).toBe('not an address')
     expect(shortAddress('https://mcp.kestreldesk.com/mcp')).toBe('mcp.kestreldesk.com/mcp')
     expect(shortAddress('https://parcelwise.com/')).toBe('parcelwise.com')
+    // A moved address is named only when it is another address, whatever the spelling of the same one.
+    expect(movedTo('https://mcp.example.com/mcp', 'https://mcp.example.com/mcp/')).toBe('https://mcp.example.com/mcp/')
+    expect(movedTo('https://mcp.example.com', 'https://mcp.example.com/')).toBeNull()
+    expect(movedTo('https://mcp.example.com/mcp?x=1', 'https://mcp.example.com/mcp?x=1')).toBeNull()
+    expect(shortAddress('https://mcp.example.com/mcp?project_ref=abc')).toBe('mcp.example.com/mcp?project_ref=abc')
     expect(signInHost({ authorize: 'https://auth.kestreldesk.com/authorize', issuer: 'https://id.kestreldesk.com' })).toBe('auth.kestreldesk.com')
     expect(signInHost({ authorize: null, issuer: 'https://id.kestreldesk.com' })).toBe('id.kestreldesk.com')
     expect(signInHost({ authorize: null, issuer: null })).toBeNull()
+  })
+
+  test('signInChanges names each sign-in part that changed, as a person reads it, and nothing that didn\'t', () => {
+    const before = { metadata: ['https://a.example.com/.well-known/oauth-protected-resource/mcp'], issuer: 'https://id.example.com', authorize: 'https://id.example.com/authorize', token: 'https://id.example.com/token', registration: null, revoke: null }
+    expect(signInChanges(before, before)).toEqual([])
+    expect(signInChanges(before, { ...before, token: 'https://id2.example.com/token', registration: 'https://id.example.com/register' })).toEqual([
+      { label: 'Token address', was: 'id.example.com/token', now: 'id2.example.com/token' },
+      { label: 'Registration', was: 'None', now: 'id.example.com/register' },
+    ])
+    expect(signInChanges(before, { ...before, metadata: [] })).toEqual([{ label: 'Details read from', was: 'a.example.com/.well-known/oauth-protected-resource/mcp', now: 'None' }])
   })
 })
 

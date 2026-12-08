@@ -3,6 +3,7 @@
 import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAnswer } from '../../../agent/types'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import { slugOfName } from '../../../../shared/catalog'
+import { CONNECTION_NAME } from '../../../../shared/contract/connections'
 export { KNOWN_SERVERS, settingsFor } from './known-servers'
 export type { KnownServer } from './known-servers'
 
@@ -20,8 +21,9 @@ export const slugOfId = (id: string): string | null => /^mcp:([a-z][a-z0-9]{1,23
 export type Address = { ok: true; url: string } | { ok: false; text: string }
 
 /**
- * What the person pasted, as the exact https address detect takes (no user part, query or fragment). A bare host gets
- * `https://`; `http://` and a query are refused in words, never fixed quietly. A site's root is its origin alone.
+ * What the person pasted, as the exact https address detect takes (no user part or fragment; a query, the server's own
+ * options, is kept as it was typed). A bare host gets `https://`; `http://` and a `#` are refused in words, never fixed
+ * quietly. A site's root is its origin alone. A query naming a key or a token is the hub's to refuse, in its own words.
  */
 export function parseAddress(raw: string): Address {
   const text = raw.trim()
@@ -31,10 +33,10 @@ export function parseAddress(raw: string): Address {
   try { url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`) } catch { return { ok: false, text: "That doesn't look like an address." } }
   if (url.protocol !== 'https:') return { ok: false, text: CONNECT_REASON_TEXT.address_not_https }
   if (url.username !== '' || url.password !== '') return { ok: false, text: 'Leave the name and password out of the address.' }
-  if (url.search !== '' || url.hash !== '') return { ok: false, text: 'Paste the address without anything after a ? or a #.' }
-  // What detect's own address check takes (the contract's AddressSchema): a plain host, and the path's usual characters.
-  const out = url.origin + (url.pathname === '/' ? '' : url.pathname)
-  if (!/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/.test(out) || out.length > 2048) return { ok: false, text: "That doesn't look like an address." }
+  if (url.hash !== '') return { ok: false, text: 'Paste the address without anything after a #.' }
+  // What detect's own address check takes (the contract's McpAddressSchema): a plain host, the path's and the query's usual characters.
+  const out = url.origin + (url.pathname === '/' && url.search === '' ? '' : url.pathname) + url.search
+  if (!/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/.test(out) || out.length > 2048) return { ok: false, text: "That doesn't look like an address." }
   return { ok: true, url: out }
 }
 
@@ -43,9 +45,30 @@ export function hostOf(address: string): string {
   try { return new URL(address).host } catch { return address }
 }
 
-/** The address a person reads: host and path, no scheme. */
+/** The address a person reads: host, path and query (part of the exact address), no scheme. */
 export function shortAddress(address: string): string {
-  try { const u = new URL(address); return u.host + (u.pathname === '/' ? '' : u.pathname) } catch { return address }
+  try { const u = new URL(address); return u.host + (u.pathname === '/' && u.search === '' ? '' : u.pathname) + u.search } catch { return address }
+}
+
+/**
+ * The address detect answered when it isn't the one asked: the server moved it on the same origin (a `/mcp` that wants
+ * `/mcp/`), and the moved one is what the Admin confirms and calls go to. Null when they're the same address.
+ */
+export function movedTo(asked: string, mcp: string): string | null {
+  try { return new URL(asked).href === new URL(mcp).href ? null : mcp } catch { return null }
+}
+
+type SignInAddresses = Pick<DetectAnswer['destinations'], 'metadata' | 'issuer' | 'authorize' | 'token' | 'registration' | 'revoke'>
+const SIGNIN_PARTS: [keyof SignInAddresses, string][] = [['issuer', 'Login server'], ['authorize', 'Sign-in page'], ['token', 'Token address'], ['registration', 'Registration'], ['revoke', 'Sign-out address'], ['metadata', 'Details read from']]
+
+/** What changed in a sign-in's addresses, part by part, as a person reads them ("None" for one that's gone or new). */
+export function signInChanges(before: SignInAddresses, after: SignInAddresses): { label: string; was: string; now: string }[] {
+  const read = (v: string | readonly string[] | null): string => (v === null ? 'None' : typeof v === 'string' ? shortAddress(v) : v.length === 0 ? 'None' : v.map(shortAddress).join(', '))
+  return SIGNIN_PARTS.flatMap(([k, label]) => {
+    const was = read(before[k])
+    const now = read(after[k])
+    return JSON.stringify(before[k]) === JSON.stringify(after[k]) ? [] : [{ label, was, now }]
+  })
 }
 
 const SKIP_LABELS = new Set(['mcp', 'api', 'www', 'app', 'apps', 'server'])
@@ -63,12 +86,11 @@ export function nameOfHost(host: string): string {
   return words === '' ? '' : words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-const NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,39}$/u
 const ABOUT = /^[\p{L}\p{N} .,&'():;!?/-]{0,160}$/u
 
 /** Why a name can't be used, in words, or null. The slug comes from it, so it must leave at least a letter and a character. */
 export function nameProblem(name: string): string | null {
-  if (!NAME.test(name)) return 'Start with a letter or number. Use letters, numbers, spaces and . & \' - only, 40 at most.'
+  if (!CONNECTION_NAME.test(name)) return 'Start with a letter or number. Use letters, numbers, spaces and . & \' ( ) + / , : - only, 40 at most.'
   const slug = slugOfName(name)
   if (!/^[a-z][a-z0-9]{1,23}$/.test(slug)) return 'Use at least 2 letters or numbers, and start with a letter.'
   if (RESERVED_SLUGS.includes(slug)) return 'Inhouse already uses that name.'
