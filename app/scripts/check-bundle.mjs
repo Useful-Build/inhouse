@@ -17,7 +17,7 @@
 // and the Today redesign (+3.5 KB net after moving the sample answers out) together measure about 276.8 KB on main's 271.2 KB.
 // Raised to 291 on 2026-12-08 (Wasim's OK, "you can increase the limit a little bit"): the app's resizable split
 // (react-resizable-panels 4.27.0, via shadcn's Resizable) loads with the shell, so the chat isn't remounted when the side
-// panel opens. PR 1 of the split view measured 273.5 KB before it and 289.8 KB after (+16.3 KB), so 291 is that plus 1.2 KB.
+// panel opens. The first load measured 273.5 KB before the split and 289.8 KB after (+16.3 KB), so 291 is that plus 1.2 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
