@@ -8,8 +8,11 @@ import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepLabel, stepOf } from '../../../shared/step-label.ts'
 import { ACTIONS_TOOL_PREFIX } from './invocations.ts'
 
-/** A step's `toolUseId`: its tool_use block's id, when it's a string (the eval trace keys a call's kept input by it). */
-export type MappedBlock = { kind: 'text'; text: string; linksChecked?: true } | { kind: 'step'; label: string; tool: string; app?: string; toolUseId?: string }
+/**
+ * A step's `toolUseId`: its tool_use block's id, when it's a string (the eval trace keys a call's kept input by it).
+ * `parentToolUseId`: a subagent's step, the call that started the subagent (the Langfuse trace nests it there).
+ */
+export type MappedBlock = { kind: 'text'; text: string; linksChecked?: true } | { kind: 'step'; label: string; tool: string; app?: string; toolUseId?: string; parentToolUseId?: string }
 
 /** The step labels live in shared/step-label.ts (U-18: the demo builds its steps with the same function). */
 export { STEP_LABELS, stepLabel, stepOf } from '../../../shared/step-label.ts'
@@ -144,6 +147,7 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
   if (truncated || message.type !== 'assistant') return []
   const inner = message.message
   if (!isRecord(inner) || !Array.isArray(inner.content)) return []
+  const parent = typeof message.parent_tool_use_id === 'string' && message.parent_tool_use_id !== '' ? message.parent_tool_use_id : undefined
   const subagent = typeof message.parent_tool_use_id === 'string'
   const out: MappedBlock[] = []
   for (const block of inner.content) {
@@ -156,7 +160,10 @@ export function mapSdkMessage(message: Record<string, unknown>, truncated: boole
     // or a trace step (PR 5, ask C): the value is kept once, from the terminal event, capped at 64 KiB.
     if (block.type === 'tool_use' && typeof block.name === 'string' && block.name !== STRUCTURED_OUTPUT_TOOL) {
       const words = stepOf(block.name)
-      out.push({ kind: 'step', label: words.label, tool: block.name, ...(words.app !== undefined ? { app: words.app } : {}), ...(typeof block.id === 'string' ? { toolUseId: block.id } : {}) })
+      out.push({
+        kind: 'step', label: words.label, tool: block.name, ...(words.app !== undefined ? { app: words.app } : {}),
+        ...(typeof block.id === 'string' ? { toolUseId: block.id } : {}), ...(parent !== undefined ? { parentToolUseId: parent } : {}),
+      })
     }
   }
   return out

@@ -8,8 +8,10 @@ import type { DueTask, TaskContext } from '../do/brand-agent/scheduler.ts'
 import { T0, inAgent } from '../testing/brand-agent/core-harness.ts'
 import {
   LANGFUSE_RETENTION_TASK_ID, MAX_DELETE_IDS, RUN_DEADLINE_MS, SPREAD_MINUTES, createLangfuseRetentionTask, cursorOf, cutoffMs,
-  deleteExpiredTraces, deleteRequest, nextRunMs, spreadMinute, traceIdOf,
+  deleteExpiredTraces, deleteRequest, nextRunMs, spreadMinute,
 } from './retention.ts'
+// The exporter's own recipe, which the job imports: the pin below holds the two together.
+import { traceIdOf } from './langfuse.ts'
 
 const DAY = 86_400_000
 const NOW = Date.UTC(2026, 11, 8, 4, 30)

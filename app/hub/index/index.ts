@@ -133,7 +133,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       // so a test shop (shopFor) holds for scripts too and the hub's SHOPIFY_SHOP is never read while one is set.
       // Also the tools connected by address (connections/read.ts), each run inside its own object.
       // As the run's acting member (a script's reads and proposals too): someone else's personal connection is not there.
-      return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env), parsedScope.data.actingMemberId, offOf(parsedScope.data)) }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
+      return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env), parsedScope.data.actingMemberId, offOf(parsedScope.data), parsedScope.data.requestId) }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
     }, scope)
     // A malformed registry already logged hub_config_invalid; this line then names no tool.
     const registry = await loadRegistry(this.env).catch(() => null)

@@ -28,6 +28,7 @@
 import type { DueTask, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { withSeed } from '../do/brand-agent/scheduler.ts'
 import { LANGFUSE_HOST } from '../egress/langfuse.ts'
+import { traceIdOf } from './langfuse.ts'
 import { nextDaily } from '../ops/backup-handlers.ts'
 import { safeError } from '../safe-error.ts'
 
@@ -48,13 +49,6 @@ export const SPREAD_MINUTES = 180
 
 /** Traces whose turn started before this instant are deleted. */
 export const cutoffMs = (nowMs: number): number => nowMs - RETENTION_DAYS * DAY_MS
-
-// The trace id recipe the exporter uses (the tracker's shared contract): the first 32 hex of SHA-256 of the turn id.
-const encoder = new TextEncoder()
-export async function traceIdOf(turnId: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(turnId)))
-  return Array.from(digest, b => b.toString(16).padStart(2, '0')).join('').slice(0, 32)
-}
 
 /** Where the last accepted delete stopped: the last row's `created_at_ms` and turn id. */
 export interface Cursor { at: number; id: string }
@@ -157,8 +151,6 @@ export async function deleteExpiredTraces(deps: {
   }
 }
 
-type TraceEnv = Env & { TRACE_EXPORT_KEY?: string }
-
 /**
  * The daily task, seeded (ensure semantics). Re-arms first (same cursor), so an alarm that fires twice or a restart
  * mid-run finds nothing due until tomorrow; after an accepted delete it re-arms again with the cursor moved on. One
@@ -175,7 +167,7 @@ export function createLangfuseRetentionTask(fetcher: Fetch = (url, init) => fetc
       armed = true
     }
     try {
-      const key = (ctx.env as TraceEnv).TRACE_EXPORT_KEY
+      const key = ctx.env.TRACE_EXPORT_KEY
       arm(key, after)
       const out = await deleteExpiredTraces({ key, nowMs: ctx.nowMs, db: ctx.env.DB, after, fetch: fetcher })
       if (out.kind === 'done') {

@@ -505,3 +505,20 @@ jobs:
           CF_SANDBOX_ACCOUNT_ID: ${{ secrets.CF_SANDBOX_ACCOUNT_ID }}
           SBX_ZONE: ${{ secrets.SBX_ZONE }}
         run: node main/app/scripts/sandbox/deploy.mjs --app main/app --pr "$PR" --deploy-dir "$RUNNER_TEMP/deploy" 2>&1 | sed -E 's/[[:alnum:]._%+-]+@[[:alnum:].-]+\.[[:alpha:]]{2,}/<email>/g'
+      # Langfuse export for this sandbox: the Worker's TRACE_EXPORT_KEY is base64 of the sandbox project's public:secret
+      # pair. It goes in after the deploy (a secret put on a Worker that isn't there yet would create an empty one), on
+      # the checked config, through stdin, so the value is never on a command line. The derived value is masked before
+      # anything else runs: GitHub masks the two secrets but not their encoding. Either secret unset: no export, no fail.
+      - name: The Langfuse export key
+        working-directory: main/app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_SANDBOX_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_SANDBOX_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+          LF_PUBLIC: ${{ secrets.SBX_LANGFUSE_PUBLIC_KEY }}
+          LF_SECRET: ${{ secrets.SBX_LANGFUSE_SECRET_KEY }}
+        run: |
+          if [ -z "$LF_PUBLIC" ] || [ -z "$LF_SECRET" ]; then echo "::notice::SBX_LANGFUSE_PUBLIC_KEY or SBX_LANGFUSE_SECRET_KEY is not set: this sandbox exports no traces"; exit 0; fi
+          key=$(printf '%s:%s' "$LF_PUBLIC" "$LF_SECRET" | base64 -w0)
+          printf '::add-mask::%s\n' "$key"
+          printf '%s' "$key" | node node_modules/wrangler/bin/wrangler.js secret put TRACE_EXPORT_KEY --config "$RUNNER_TEMP/deploy/inhouse_product/wrangler.json" 2>&1 | sed -E 's/[[:alnum:]._%+-]+@[[:alnum:].-]+\.[[:alpha:]]{2,}/<email>/g'

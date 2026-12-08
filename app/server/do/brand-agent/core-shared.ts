@@ -9,6 +9,7 @@ import type { EgressRoute, RunTokens } from './tokens.ts'
 import { cheaperMode } from './cheaper-mode.ts'
 import type { TurnOutcome } from './map-events.ts'
 import type { SocketAuthority } from './authority.ts'
+import type { SpanSink } from '../../trace/export.ts'
 import type { LiveNotices } from './sockets.ts'
 import type { TurnFacts } from '../../prompt/turn-context.ts'
 import type { TurnWeb } from '../../prompt/web.ts'
@@ -107,6 +108,11 @@ export interface Watch { ambiguous?: true; stopped?: true; unknownAt?: number; u
 
 export interface CoreDeps {
   sql: SqlStorage
+  /**
+   * Langfuse export (trace/export.ts): each turn's spans once its money is settled, when its start hold landed
+   * (trace-export.ts). Absent: the Worker holds no key, so nothing is read or built.
+   */
+  traceSink?: SpanSink
   scheduler: Scheduler
   tokens: RunTokens
   ports: BrandAgentPorts

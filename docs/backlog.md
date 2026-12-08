@@ -209,6 +209,12 @@ round were checked against `main` and dropped.
 - Index `usage_turns(created_at_ms, turn_id)` (forward-only migration, no new table to register) if the table passes
   about 1M rows: the daily Langfuse delete read scans it for the oldest 1,000 turns past 90 days, and an index adds a
   write to every start hold (`ledger.reserve`), so it isn't worth it before then.
+- Deleting a person doesn't delete their turns' Langfuse traces; they age out at 90 days (`docs/data-map.md`). Send
+  the person's turn ids to the same bulk delete as part of person deletion. From the exporter PR (`feat/tracing-export`).
+- Langfuse tool spans have no duration: `turn_trace` records a call's start, not its result's time. Record the
+  `tool_result` time in `turn_trace` to give them one. From the exporter PR.
+- A subagent's model calls (generations) sit at the trace's root, not under its `Agent` tool span: the egress doesn't
+  know the tool use id a call runs under. From the exporter PR.
 
 ## Ops repo
 

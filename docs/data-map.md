@@ -85,6 +85,14 @@ The block below is generated from the table registry (`app/ops/tables`) by `data
 | `dictation_uses` | D1 table | Each time someone dictated a message: when, and how many seconds of audio. No audio and no words are kept | Member ID of who dictated | Steps setting (default 12 months) | No | The person's rows are deleted | Nightly, copied in pages (may lag the snapshot by minutes) |  |
 <!-- stores:end -->
 
+## Outside the brand's account
+
+Not in the table registry (no D1 table, Durable Object or R2 prefix of ours), so listed here by hand.
+
+| Store | Where | Holds | Personal data | Retention | Export | Deletion | Subprocessor |
+|---|---|---|---|---|---|---|---|
+| Langfuse traces | Langfuse Cloud, US region; one project per brand, staff access only ([runbook](runbook-tracing.md)) | Each chat turn as one trace: the message, the answer, each model call's input and output (tool arguments and results with them), tokens and cost, tool outcomes and error text, approvals. Credentials scrubbed before sending. Sent only when the brand's Worker has `TRACE_EXPORT_KEY` | Member id and display name, chat id, chat content | 90 days: the `langfuse-retention` task deletes each turn's trace once its start is 90 days old | No | Not per person: traces age out at 90 days; a person's chats deleted in the product stay in Langfuse until then | Langfuse (ClickHouse, Inc.), data stored in the US; must be named in the brand's agreement before its key is set |
+
 ## Terms
 
 - **Retention**: `chats` and `steps` follow the brand's Data and privacy settings (default 12 months). The audit log and

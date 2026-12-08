@@ -68,7 +68,7 @@ describe('mapSdkMessage (failure 3)', () => {
   })
   it("a subagent's text is not part of the answer; its tool calls are steps", () => {
     const msg = { type: 'assistant', parent_tool_use_id: 'tu_parent', message: { content: [{ type: 'text', text: 'inner' }, { type: 'tool_use', id: 'x', name: 'WebFetch', input: {} }] } }
-    expect(mapSdkMessage(msg, false)).toEqual([{ kind: 'step', label: 'Reading a web page', tool: 'WebFetch', toolUseId: 'x' }])
+    expect(mapSdkMessage(msg, false)).toEqual([{ kind: 'step', label: 'Reading a web page', tool: 'WebFetch', toolUseId: 'x', parentToolUseId: 'tu_parent' }])
   })
   it('a tool_use block without a string id gives a step without one (the eval trace keys inputs by it)', () => {
     const msg = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: {} }, { type: 'tool_use', id: 7, name: 'Read', input: {} }] } }

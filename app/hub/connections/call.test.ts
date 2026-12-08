@@ -12,6 +12,7 @@ import { parseKeyRing } from '../crypto/keyring'
 import { EraCache } from '../connectors/mcp/sdk'
 import { createRenewalTracker } from '../oauth/flow'
 import type { Upstream } from '../oauth/http'
+import { recordSpans } from '../../server/testing/trace'
 import { codeOf, connectionCall, type CallHost, type ConnectionCallRequest } from './call'
 import { connectionHooks, type ConnectionHooks } from './hooks'
 import { prepareConnection } from './gateway'
@@ -260,6 +261,17 @@ describe('a write: sent is no only when no tools/call left', () => {
       spy.mockRestore()
     }
     expect(toolCalls()).toBe(1)
+  })
+
+  it("the mcp.call span carries the caller's request id, and never the arguments", async () => {
+    const req = await liveWithWriteTool()
+    const rec = recordSpans()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    expect(await w.core(ID).connectionCall(ID, { ...req, requestId: 'req-write-1' })).toMatchObject({ ok: true })
+    const span = rec.one('mcp.call')
+    expect(span.attrs).toMatchObject({ 'inhouse.request_id': 'req-write-1', 'inhouse.tool': 'notes_write', 'inhouse.mode': 'write', 'inhouse.outcome': 'ok' })
+    expect(JSON.stringify(span.attrs)).not.toContain('hello')
+    vi.restoreAllMocks()
   })
 
   it('stopped at the last check before its POST: sent no, and the server saw no tools/call', async () => {

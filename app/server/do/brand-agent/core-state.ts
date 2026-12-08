@@ -11,6 +11,8 @@ import { agentStrings, drawEvent, fitRow } from '../../../shared/typed-links-dra
 import type { StoredAttachment } from './run-start.ts'
 import { FLUSH_RETRY_MS, FLUSH_TURN_PREFIX, fixTurnRows, storedProjection, writeProjection } from './projection.ts'
 import { ModelGate } from './gate.ts'
+import { turnTraceFacts } from './trace-export.ts'
+import { buildTurnSpans } from '../../trace/turn-spans.ts'
 import { callsMicro } from './turn-calls.ts'
 import { safeError } from '../../safe-error.ts'
 import { JobEngine } from './jobs/engine.ts'
@@ -44,6 +46,11 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       refuseTurn: (turnId, reason) => {
         const t = this.turn(turnId)
         if (t && t.fenced === 0 && (t.state === 'live' || t.state === 'starting')) this.fence(t, { outcome: 'failed', reason })
+      },
+      settled: (turnId, s) => {
+        // The turn's trace, read now (this step) and sent after: never in the way of the queue or the turn.
+        const sink = this.d.traceSink
+        if (sink !== undefined) sink(turnTraceFacts(this.sql, this.d.db, turnId, { settledMicro: s.micro, how: s.how }).then(f => (f === null ? null : buildTurnSpans(f))))
       },
     })
     this.jobs = new JobEngine({
