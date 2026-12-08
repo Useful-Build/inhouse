@@ -1,6 +1,7 @@
 // An Excel workbook in the side panel: a tab per sheet (hidden sheets left out), each a table of the cells as Excel
 // shows them. SheetJS reads it in a worker (xlsx.worker.ts), its own chunk, so neither the parse nor the library touches
-// the chat; the worker ends with the file.
+// the chat; the worker ends with the file, or at a deadline (xlsx-run.ts, which also sends a file too large zipped or
+// unzipped to Download).
 import { useState } from 'react'
 import { agent } from '../../../agent'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -8,28 +9,15 @@ import { Segmented } from '../../../ui'
 import { sheetView } from './csv'
 import { Centered, Failed, SheetTable } from './parts'
 import { useRead } from './use-read'
-import type { WorkbookSheet } from './xlsx-read'
-import type { XlsxReply, XlsxRequest } from './xlsx.worker'
-import { SHEET_COLUMNS_SHOWN, SHEET_ROWS_SHOWN } from './limits'
+import { readWorkbookBlob } from './xlsx-run'
+import type { WorkerLike } from './xlsx-run'
+import { SHEET_COLUMNS_SHOWN } from './limits'
 
-/** The largest workbook the panel reads (8 MiB, zipped): past it, the panel points to Download. */
-export const WORKBOOK_BYTES_READ = 8 * 1024 * 1024
+const startReader = (): WorkerLike => new Worker(new URL('./xlsx.worker.ts', import.meta.url), { type: 'module', name: 'xlsx' })
 
-async function readWorkbookFile(fileId: string, signal: AbortSignal): Promise<WorkbookSheet[] | 'too-large'> {
+async function readWorkbookFile(fileId: string, signal: AbortSignal) {
   const { blob } = await agent.downloadFile(fileId)
-  if (blob.size > WORKBOOK_BYTES_READ) return 'too-large'
-  const data = await blob.arrayBuffer()
-  const worker = new Worker(new URL('./xlsx.worker.ts', import.meta.url), { type: 'module', name: 'xlsx' })
-  try {
-    return await new Promise<WorkbookSheet[]>((resolve, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
-      worker.onerror = e => reject(new Error(`The workbook reader stopped: ${e.message}`))
-      worker.onmessage = (e: MessageEvent<XlsxReply>) => (e.data.ok ? resolve(e.data.sheets) : reject(new Error(e.data.error)))
-      worker.postMessage({ data, keep: SHEET_ROWS_SHOWN, columns: SHEET_COLUMNS_SHOWN } satisfies XlsxRequest, [data])
-    })
-  } finally {
-    worker.terminate()
-  }
+  return readWorkbookBlob(blob, startReader, signal)
 }
 
 export default function Workbook({ fileId }: { fileId: string }) {
