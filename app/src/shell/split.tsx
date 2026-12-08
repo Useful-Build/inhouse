@@ -12,6 +12,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/componen
 import { useUi } from '../state/store'
 import { CHAT_MIN_WIDTH, SIDEBAR_RAIL, SIDEBAR_WIDTH, SIDE_PANEL_WIDTH, readWidth, saveWidth, showSidebarWidth } from '../state/pane-width'
 import { Sidebar } from './Sidebar'
+import { usePanelFull } from './panel-full'
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -25,7 +26,7 @@ export function AppSplit({ column, panel, slot }: {
 }) {
   const phone = useUi(s => s.phone)
   const rail = useUi(s => s.sideCollapsed) && !phone
-  const full = useUi(s => s.panelFull) && panel
+  const { full, forced } = usePanelFull()
   const group = useRef<HTMLDivElement>(null)
   const sidebar = usePanelRef()
   const sidebarEl = useRef<HTMLDivElement>(null)
@@ -88,11 +89,12 @@ export function AppSplit({ column, panel, slot }: {
           takes no room (-mr-px): the page starts where the sidebar ends, as it always has. */}
       {!phone && <ResizableHandle aria-label="Resize sidebar" disabled={rail} hidden={rail} className="z-sidebar -mr-px bg-transparent" />}
       <ResizablePanel id="page-pane" minSize={CHAT_MIN_WIDTH}>{column}</ResizablePanel>
-      {/* At full screen the panel covers the column and this handle; it can't be reached until the panel comes back. */}
+      {/* At full screen the panel covers the column and this handle; it can't be reached until the panel comes back. In a
+          window too narrow for the split (forced), its pane takes no room, so the sidebar and the column keep theirs. */}
       {panel && <ResizableHandle aria-label="Resize panel" disabled={full} hidden={full} className="z-raised" />}
       {panel && (
         <ResizablePanel id="side-panel-pane" panelRef={sidePanel} groupResizeBehavior="preserve-pixel-size"
-          defaultSize={readWidth(SIDE_PANEL_WIDTH)} minSize={SIDE_PANEL_WIDTH.min} maxSize={SIDE_PANEL_WIDTH.max}>
+          defaultSize={forced ? 0 : readWidth(SIDE_PANEL_WIDTH)} minSize={forced ? 0 : SIDE_PANEL_WIDTH.min} maxSize={forced ? 0 : SIDE_PANEL_WIDTH.max}>
           <div ref={slot} data-panel-slot className="contents" />
         </ResizablePanel>
       )}

@@ -26,6 +26,13 @@ export const SIDE_PANEL_WIDTH: PaneWidth = { key: 'inhouse.ui.sidePanelWidth.v1'
 /** The least the chat keeps beside the side panel: its composer and a short answer still read. */
 export const CHAT_MIN_WIDTH = 380
 
+/**
+ * Whether a window this wide holds the sidebar (or its rail), the chat and the side panel at their least. Narrower (a
+ * small laptop window, phones are below 761px) the panel shows at full screen instead (shell/panel-full.ts).
+ */
+export const splitFits = (width: number, rail: boolean): boolean =>
+  width >= (rail ? SIDEBAR_RAIL : SIDEBAR_WIDTH.min) + CHAT_MIN_WIDTH + SIDE_PANEL_WIDTH.min
+
 /** `width` inside `min`..`max`, rounded to a whole pixel. When `max` is under `min` (a window too narrow for both), `min` wins. */
 export function clampWidth(width: number, min: number, max: number): number {
   return Math.round(Math.max(min, Math.min(max, width)))

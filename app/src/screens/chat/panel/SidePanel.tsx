@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { agent } from '../../../agent'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUi } from '../../../state/store'
+import { usePanelFull } from '../../../shell/panel-full'
 import { panelKind } from '../../../state/side-panel'
 import type { PanelFile } from '../../../state/side-panel'
 import { Icon, IconButton } from '../../../ui'
@@ -116,7 +117,8 @@ function Failed({ what }: { what: 'page' | 'sheet' }) {
 
 export function SidePanel({ file }: { file: PanelFile }) {
   const [busy, setBusy] = useState(false)
-  const full = useUi(s => s.panelFull)
+  // At full screen by choice, or because the window has no room for the split (`forced`: no way back but Close).
+  const { full, forced } = usePanelFull()
   const { setPanelFull, closeSidePanel } = useUi.getState()
   const kind = panelKind(file.contentType)
   const download = async () => {
@@ -126,7 +128,7 @@ export function SidePanel({ file }: { file: PanelFile }) {
   // Escape leaves full screen, unless a window or a menu over it takes its own Escape. A key pressed inside the page's
   // frame stays in the frame, so the page keeps Escape for itself.
   useEffect(() => {
-    if (!full) return
+    if (!full || forced) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       if (e.target instanceof Element && e.target.closest('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]')) return
@@ -134,15 +136,17 @@ export function SidePanel({ file }: { file: PanelFile }) {
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [full, setPanelFull])
+  }, [full, forced, setPanelFull])
   // It fills its pane; at full screen it spans from the sidebar to the window's edge.
   return (
     <section aria-label={`File: ${file.name}`} data-side-panel data-full={full || undefined} data-surface="window"
       className={cn('flex h-full min-h-0 w-full flex-col bg-card pt-2', full && 'fixed inset-y-0 w-auto right-0 left-(--app-side-offset) z-panel border-l border-divider')}>
       <div className="flex h-14.5 flex-none items-center gap-1 border-b border-divider pr-3 pl-4.5">
         <span className="min-w-0 flex-1 truncate text-md font-semibold">{file.name}</span>
-        <IconButton icon={full ? 'close_fullscreen' : 'open_in_full'} label={full ? 'Exit full screen' : 'Full screen'} size={18}
-          onClick={() => setPanelFull(!full)} />
+        {!forced && (
+          <IconButton icon={full ? 'close_fullscreen' : 'open_in_full'} label={full ? 'Exit full screen' : 'Full screen'} size={18}
+            onClick={() => setPanelFull(!full)} />
+        )}
         <IconButton icon="download" label={`Download ${file.name}`} disabled={busy} aria-busy={busy || undefined} onClick={() => { void download() }} />
         <IconButton icon="close" label="Close" onClick={closeSidePanel} />
       </div>

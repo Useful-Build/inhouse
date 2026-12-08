@@ -10,6 +10,7 @@ import type { Page } from './state/store'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
 import { PanelSlot } from './shell/panel-slot'
 import { AppSplit } from './shell/split'
+import { usePanelFull } from './shell/panel-full'
 import { Banner, TopBar } from './shell/TopBar'
 import { Toasts } from './shell/Toasts'
 import { NotConnected } from './shell/NotConnected'
@@ -401,7 +402,7 @@ function Shell() {
   // column, which is hidden and inert under it but kept as it is (the thread's place, a live answer).
   const [panelSlot, setPanelSlot] = useState<HTMLDivElement | null>(null)
   const panelShown = useUi(s => shownPanel(s) !== null)
-  const panelFull = useUi(s => s.panelFull) && panelShown
+  const panelFull = usePanelFull().full
   const setTab = useUi(s => s.setTab)
   const setMenu = useUi(s => s.setMenu)
   const tools = useAgentData().tools

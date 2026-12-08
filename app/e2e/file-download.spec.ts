@@ -180,6 +180,32 @@ test('Side panel: Full screen covers the chat up to the sidebar; Escape outside 
   await expect(panel.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible()
 })
 
+test('Side panel: in a window too narrow for the split (800px) the panel shows at full screen, with no way back but Close; with room again it sits beside the chat', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 800 })
+  await ask(page, "Make a dashboard of this week's numbers")
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+  const field = page.getByRole('textbox', { name: 'Message Inhouse' })
+  const sidebar = (await page.getByRole('complementary', { name: 'Sidebar' }).boundingBox())!
+  const box = (await panel.boundingBox())!
+  expect([Math.round(box.x), Math.round(box.x + box.width)]).toEqual([Math.round(sidebar.width), 800])
+  await expect(field).toBeHidden()
+  await expect(panel.getByRole('button', { name: 'Full screen', exact: true })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: 'Exit full screen' })).toHaveCount(0)
+  // Nothing is pushed past the window's edge.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800)
+  await page.screenshot({ path: test.info().outputPath('side-panel-narrow.png') })
+  // With room for the split, the panel sits beside the chat again.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(field).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 800, height: 800 })
+  await expect(field).toBeHidden()
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(field).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800)
+})
+
 test('Side panel: the page takes the pointer: hovering a day shades it, a click writes its numbers', async ({ page }) => {
   await ask(page, "Make a dashboard of this week's numbers")
   const frame = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' }).frameLocator('iframe')
