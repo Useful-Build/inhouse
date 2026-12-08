@@ -103,8 +103,9 @@ const WRITE_NOT_DONE = new Set(['failed', 'needs_check'])
  * answer names no state the write didn't reach.
  */
 function writeNotDone(text: string): { words: string } | null {
-  // Whole first: the CLI may hand the data on pretty-printed.
-  for (const line of [text, ...text.split('\n')]) {
+  // Whole first: the CLI may hand the data on pretty-printed. Then from the end: the data line always comes last, and
+  // the words above it can carry a person's display name, so an earlier look-alike line must never win.
+  for (const line of [text, ...text.split('\n').reverse()]) {
     if (!line.trimStart().startsWith('{')) continue
     let data: unknown
     try {
