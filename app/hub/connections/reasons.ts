@@ -62,6 +62,7 @@ export const CONNECT_REASONS = [
   'signin_changed',
   'issuer_mismatch',
   'no_client',
+  'client_not_accepted',
   'signin_refused',
   // Setting it up (route 161's refusals, by the hub's fixed detail: server/api/tool-connections/kit.ts).
   'connections_cap',

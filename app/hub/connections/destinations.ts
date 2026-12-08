@@ -93,8 +93,12 @@ export function destinationRefusal(d: ConnectionDestinations, purpose: Destinati
   if (s) return s
   if (!purposeAllows(purpose, cls)) return 'class'
   // Exact: the same URL (both read as WHATWG URLs, so `https://h/x` is `https://h:443/x`), never a prefix, another
-  // path, port or scheme, or another purpose's address.
-  const href = new URL(url).href
+  // path, port or scheme, or another purpose's address. The authorize address alone is asked with a sign-in's own query
+  // (oauth/flow.ts checks that it takes our client before the person leaves); it never takes a credential, so the
+  // address without the query is what must be the binding's.
+  const u = new URL(url)
+  if (purpose === 'authorize') u.search = ''
+  const href = u.href
   return addressesFor(d, purpose).some(a => hrefOf(a) === href) ? null : 'not_listed'
 }
 

@@ -34,6 +34,7 @@ import { LOGIN, MODERN } from '../testing/fixtures/kit'
 
 guardConsole()
 
+
 describe('a clean sign-in (control for every refusal below)', () => {
   it('starts, returns, checks the staged tokens and saves them: needs_review, a new generation, nothing printed', async () => {
     const { w, fx } = world()
@@ -43,7 +44,8 @@ describe('a clean sign-in (control for every refusal below)', () => {
     expect(s.host).toBe(HOSTS.login)
     const u = new URL(s.authorizeUrl)
     expect(`${u.origin}${u.pathname}`).toBe(`${endpointBaseOf('std')}/authorize`)
-    expect(u.searchParams.get('client_id')).toBe(CLIENT_DOC_URL)
+    // Registration is offered, so the client is the one it registered (before our ID page, which `std` also takes).
+    expect(u.searchParams.get('client_id')).toMatch(/^std-client-/)
     expect(u.searchParams.get('redirect_uri')).toBe(RETURN)
     expect(u.searchParams.get('resource')).toBe(ENDPOINT('std'))
     expect(u.searchParams.get('code_challenge_method')).toBe('S256')
@@ -55,7 +57,7 @@ describe('a clean sign-in (control for every refusal below)', () => {
     expect(after.token).not.toBeNull()
     expect(after.refresh).not.toBeNull()
     // The code went only to the token endpoint, with `resource`, and the check listed with the token, then without.
-    expect(fx.as.tokenRequests).toEqual([{ profile: 'std', grant: 'authorization_code', authMethod: 'none', resourceSent: true, outcome: 'ok' }])
+    expect(fx.as.tokenRequests).toEqual([{ profile: 'std', grant: 'authorization_code', authMethod: 'client_secret_post', resourceSent: true, outcome: 'ok' }])
     // The access token went only to the endpoint; the check's second half asked the endpoint with no credential, after.
     const modern = fx.log.entries.filter(e => e.host === HOSTS.modern)
     const bearers = modern.filter(e => e.credential === 'bearer')
@@ -68,12 +70,45 @@ describe('a clean sign-in (control for every refusal below)', () => {
 })
 
 describe('where the client comes from, in order (N40)', () => {
-  it('our ID page when the server takes it: no registration', async () => {
+  it('registration before our ID page when a server offers both (Airtable turns the page away only after the login)', async () => {
     const { w, fx } = world()
-    const id = await prep(w, 'cimd', signinDestinations('std'))
-    await signIn(w, fx, id)
+    const id = await prep(w, 'both', signinDestinations('std'))
+    const s = started(await start(w, id))
+    expect(fx.as.registrations).toEqual([{ profile: 'std', applicationType: 'web', outcome: 'created' }])
+    expect(fx.as.clientDocFetches).toEqual([])
+    expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toMatch(/^std-client-/)
+  })
+
+  it('our ID page when the server takes it and offers no registration', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'cimd', signinDestinations('cimd-only', { registration: null }))
+    const probes: URL[] = []
+    const base = fx.fetch
+    w.upstream = async req => {
+      if (req.method === 'GET' && new URL(req.url).pathname.endsWith('/cimd-only/authorize')) probes.push(new URL(req.url))
+      return base(req)
+    }
+    const s = started(await start(w, id))
+    expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toBe(CLIENT_DOC_URL)
+    // The hub's probe of the authorize address took its own state and challenge: the browser's are used once, by it.
+    const sent = new URL(s.authorizeUrl).searchParams
+    expect(probes).toHaveLength(1)
+    expect(probes[0]!.searchParams.get('state')).not.toBe(sent.get('state'))
+    expect(probes[0]!.searchParams.get('code_challenge')).not.toBe(sent.get('code_challenge'))
+    w.upstream = base
+    const cb = await authorize(fx, s.authorizeUrl)
+    expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
     expect(fx.as.registrations).toEqual([])
-    expect(fx.as.clientDocFetches.map(f => f.outcome)).toEqual(['ok'])
+    // Read twice: once when the start asks the authorize address whether it takes our client, once at the sign-in itself.
+    expect(fx.as.clientDocFetches.map(f => f.outcome)).toEqual(['ok', 'ok'])
+  })
+
+  it('a registration refused falls through to our ID page where the server takes it', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'regrefusedcimd', signinDestinations('reg-refused-cimd'))
+    const s = started(await start(w, id))
+    expect(fx.as.registrations).toEqual([{ profile: 'reg-refused-cimd', applicationType: 'web', outcome: 'refused' }])
+    expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toBe(CLIENT_DOC_URL)
   })
 
   it('registration when there is no ID page: application_type "web" and both return addresses; then that registration is reused for this issuer', async () => {
@@ -112,6 +147,33 @@ describe('where the client comes from, in order (N40)', () => {
     const before = raw(w, id)
     expect(refusedWith(await start(w, id))).toBe('no_client')
     expect(raw(w, id)).toEqual(before)
+  })
+
+  it('our ID page turned away and nothing else offered: `client_not_accepted` before anyone leaves, never `no_client`, nothing written', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'cimdawaynoreg', signinDestinations('cimd-away-noreg', { registration: null }))
+    const before = raw(w, id)
+    expect(refusedWith(await start(w, id))).toBe('client_not_accepted')
+    expect(fx.as.clientDocFetches.map(f => f.outcome)).toEqual(['turned_away'])
+    expect(raw(w, id)).toEqual(before)
+  })
+
+  it('our ID page turned away, but an Admin registered an app: that app is used', async () => {
+    const { w } = world()
+    const id = await prep(w, 'cimdawayapp', signinDestinations('cimd-away-noreg', { registration: null }))
+    await storeApp(w, id)
+    const s = started(await start(w, id))
+    expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toBe(FIXTURE_APP.clientId)
+  })
+
+  it('an authorize address that answers a login page (or anything but a client refusal) keeps our ID page', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'cimdpage', signinDestinations('cimd-only', { registration: null }))
+    const base = fx.fetch
+    w.upstream = async req => (req.method === 'GET' && new URL(req.url).pathname.endsWith('/cimd-only/authorize') ? new Response('<html>log in</html>', { status: 400, headers: { 'Content-Type': 'text/html' } }) : base(req))
+    const s = started(await start(w, id))
+    expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toBe(CLIENT_DOC_URL)
+    expect(fx.as.registrations).toEqual([])
   })
 
   it('a registration saved for one issuer is never used at another', async () => {
@@ -376,7 +438,7 @@ describe('using the login: renewal, step-up and revocation', () => {
     fx.setClock(w.clock.ms)
     const [a, b] = await Promise.all([w.core(id).connectionCall(id, { kind: 'list' }), w.core(id).connectionCall(id, { kind: 'list' })])
     expect(a.ok && b.ok, JSON.stringify([a, b])).toBe(true)
-    expect(fx.as.tokenRequests.filter(t => t.grant === 'refresh_token')).toEqual([{ profile: 'std', grant: 'refresh_token', authMethod: 'none', resourceSent: true, outcome: 'ok' }])
+    expect(fx.as.tokenRequests.filter(t => t.grant === 'refresh_token')).toEqual([{ profile: 'std', grant: 'refresh_token', authMethod: 'client_secret_post', resourceSent: true, outcome: 'ok' }])
     const renewed = raw(w, id)
     expect(renewed.generation).toBe(signed.generation)
     expect(renewed.policyRev).toBe(signed.policyRev)
@@ -507,7 +569,8 @@ describe('a server the challenge doesn\'t describe in full', () => {
     const cb = await authorize(fx, s.authorizeUrl)
     expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
     expect(raw(w, id).state).toBe('needs_review')
-    expect(fx.as.tokenRequests).toEqual([{ profile: 'origin', grant: 'authorization_code', authMethod: 'none', resourceSent: false, outcome: 'ok' }])
+    // The origin's login server offers registration, which comes before our ID page: a registered client's secret.
+    expect(fx.as.tokenRequests).toEqual([{ profile: 'origin', grant: 'authorization_code', authMethod: 'client_secret_post', resourceSent: false, outcome: 'ok' }])
     // The sign-in read the origin's login-server document, and no resource metadata address (detect already looked).
     const read = fx.log.entries.filter(e => e.method === 'GET' && e.seq > afterDetect && e.path.startsWith('/.well-known/')).map(e => e.path)
     expect(read).toContain('/.well-known/oauth-authorization-server')

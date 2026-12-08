@@ -15,10 +15,17 @@
 // - The authorize address is https and the binding's own, checked at every start; `host` names it before anyone leaves.
 // - The return address is the hub's own config (`CONNECT_REDIRECT_URI`, the brand's), never a caller's or a `Host`
 //   header's, and the same on both legs.
-// - The client, in order: a registration saved for this issuer; our ID page when the server says
-//   `client_id_metadata_document_supported`; registration (`application_type: "web"`, the return address; a refusal
-//   falls through); the app registered by hand. None: `no_client`. A registration the token endpoint refuses as a client
-//   (`invalid_client`) at the code exchange is dropped, so the next start registers again.
+// - The client, in order: a registration saved for this issuer; registration (`application_type: "web"`, the return
+//   address; a refusal falls through); our ID page when the server says `client_id_metadata_document_supported`; the
+//   app registered by hand. None: `no_client`. A registration the token endpoint refuses as a client (`invalid_client`)
+//   at the code exchange is dropped, so the next start registers again.
+// - Registration comes before the ID page, against the MCP spec's suggested order, because servers that advertise the
+//   page take only the ones they approved: Airtable turns ours away after the person logs in (nothing can tell before
+//   they leave), Xero at once; registration works at both kinds (live test 2026-12-08). With no registration, the
+//   authorize address built for the page is asked once, with no credential and no cookie, before anyone leaves: an
+//   OAuth error answer there (a 400 or 401 naming `invalid_client`, `unauthorized_client` or `invalid_request`) refuses
+//   our client, so the start takes the app registered by hand or is refused `client_not_accepted`, never sending the
+//   person to a page that only shows a raw error. Nothing else that answer says is used; any other answer goes on.
 // - PKCE is S256 only: a login server that doesn't list it (plain alone) is refused, and plain is never sent.
 // - `resource` is the protected-resource metadata's own string, sent as it spells it on both requests (Stripe's and
 //   Airtable's have no path and no trailing slash); only the comparison with the endpoint normalises.
@@ -505,20 +512,32 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
     const ringResult = await ctx.keyring()
     if (!ringResult.ok) return err('key_unavailable')
     const ring = ringResult.ring
-    const chosen = await chooseClient(ctx, r0, md, boundIssuer, ring, still)
+    const chosen = await chooseClient(ctx, r0, md, boundIssuer, ring, still, false)
     if (!chosen.ok) return chosen
-    const client = chosen.value
+    let client = chosen.value
 
-    // 4. PKCE (the SDK's helper), the state, the item.
-    const state = newState(r0.accountId, ctx.random)
-    const started = await startAuthorization(boundIssuer, {
-      metadata: md,
-      clientInformation: clientInfo(client.clientId, null, null),
-      redirectUrl: redirectUri,
-      ...(scopes.length > 0 ? { scope: scopes.join(' ') } : {}),
-      state,
-      ...(omitResource || prm === null ? {} : { resource: prm.resource }),
-    })
+    // 4. PKCE (the SDK's helper), the state, the item. Each call makes a new state and a new challenge.
+    const authorizeFor = async (c: Chosen) => {
+      const state = newState(r0.accountId, ctx.random)
+      const started = await startAuthorization(boundIssuer, {
+        metadata: md,
+        clientInformation: clientInfo(c.clientId, null, null),
+        redirectUrl: redirectUri,
+        ...(scopes.length > 0 ? { scope: scopes.join(' ') } : {}),
+        state,
+        ...(omitResource || prm === null ? {} : { resource: prm.resource }),
+      })
+      return { state, started }
+    }
+    // Our ID page refused at the authorize address itself: the app registered by hand, or `client_not_accepted`. The
+    // probe takes a throwaway state and challenge, never the ones the browser is sent with.
+    if (client.source === 'cimd' && (await pageTurnedAway(ctx.send, (await authorizeFor(client)).started.authorizationUrl.href, still))) {
+      log('connect_start', { accountId: r0.accountId, memberId: actor.memberId, outcome: 'cimd_refused' })
+      const again = await chooseClient(ctx, r0, md, boundIssuer, ring, still, true)
+      if (!again.ok) return again
+      client = again.value
+    }
+    const { state, started } = await authorizeFor(client)
     const authorizeUrl = started.authorizationUrl
     const at = new URL(authorizeUrl.href)
     at.search = ''
@@ -559,7 +578,7 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
  * The client, in order. A new registration is saved (sealed, for the issuer the sign-in binds: E8's tenant issuer,
  * never the template every tenant shares) before the item names it.
  */
-async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: AuthorizationServerMetadata, issuer: string, ring: KeyRing, still: () => boolean): Promise<HubResult<Chosen>> {
+async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: AuthorizationServerMetadata, issuer: string, ring: KeyRing, still: () => boolean, pageRefused: boolean): Promise<HubResult<Chosen>> {
   const clients = await storedClients(ring, r0)
   if (clients === null) return err('key_unavailable')
   const reg = clients.registered
@@ -567,13 +586,9 @@ async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: Auth
   if (reg !== null && reg.issuer === issuer && (reg.expiresAtMs === null || ctx.now() < reg.expiresAtMs - RENEW_MARGIN_MS)) {
     return ok({ clientId: reg.clientId, source: 'saved', secret: reg.clientSecret, method: reg.authMethod })
   }
-  // 2. Our ID page.
-  const page = clientIdPage(ctx.connectReturn())
-  if ((md as { client_id_metadata_document_supported?: unknown }).client_id_metadata_document_supported === true && page !== null) {
-    return ok({ clientId: page, source: 'cimd', secret: null, method: 'none' })
-  }
-  // 3. Registration. A refusal (4xx) falls through to the app.
-  if (typeof md.registration_endpoint === 'string') {
+  // 2. Registration, unless the start is past it (our ID page was chosen, so there was none or it was refused). A
+  // refusal (4xx) falls through to the ID page.
+  if (!pageRefused && typeof md.registration_endpoint === 'string') {
     const method = registrationMethod(md.token_endpoint_auth_methods_supported)
     const back = returnAddress(ctx.connectReturn())
     if (method !== null && back !== null) {
@@ -602,9 +617,51 @@ async function chooseClient(ctx: ObjectOpContext, r0: ConnectionRecord, md: Auth
       }
     }
   }
+  // 3. Our ID page, unless the authorize address already turned it away.
+  const page = clientIdPage(ctx.connectReturn())
+  if (!pageRefused && (md as { client_id_metadata_document_supported?: unknown }).client_id_metadata_document_supported === true && page !== null) {
+    return ok({ clientId: page, source: 'cimd', secret: null, method: 'none' })
+  }
   // 4. The app registered by hand.
   if (clients.app !== null) return ok({ clientId: clients.app.clientId, source: 'app', secret: clients.app.clientSecret, method: null })
-  return refuse('no_client')
+  // A server that turns our ID page away and takes no registration lets in only the clients it approved: the person is
+  // told that, rather than asked for an app's ID and secret.
+  return refuse(pageRefused ? 'client_not_accepted' : 'no_client')
+}
+
+/** The OAuth errors an authorize address answers when it refuses the client itself (RFC 6749 section 4.1.2.1). */
+const CLIENT_REFUSALS: ReadonlySet<unknown> = new Set(['invalid_client', 'unauthorized_client', 'invalid_request'])
+/** An error answer is a few hundred bytes; anything bigger is a page, not a refusal. */
+const PREFLIGHT_MAX_BYTES = 8 * 1024
+
+/**
+ * Whether the authorize address refuses our ID page before anyone signs in: one GET with no credential and no cookie,
+ * through the binding's own `authorize` destination, no redirect followed. True only for a 400 or 401 whose JSON names
+ * a client refusal. A redirect to a login page, a page, a firewall's 403 or a failed hop proves nothing, and the start
+ * goes on as it would have. Nothing from the answer is kept or logged.
+ */
+async function pageTurnedAway(send: GuardedSend, url: string, still: () => boolean): Promise<boolean> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(new DOMException('deadline', 'TimeoutError')), TOKEN_TIMEOUT_MS)
+  try {
+    const hop = await send({ purpose: 'authorize', url, cls: 'none', method: 'GET', headers: { Accept: 'application/json' }, signal: controller.signal, lastCheck: still })
+    if (!hop.ok) return false
+    const res = hop.response
+    if (res.status !== 400 && res.status !== 401) {
+      await res.body?.cancel().catch(() => {})
+      return false
+    }
+    const text = await cappedText(res, PREFLIGHT_MAX_BYTES, () => {
+      throw new FlowStop('refused:answer_too_large')
+    })
+    const body: unknown = JSON.parse(text)
+    return typeof body === 'object' && body !== null && CLIENT_REFUSALS.has((body as { error?: unknown }).error)
+  } catch {
+    // Too big, cut off or not JSON: not a client refusal, so the start goes on.
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 // ---------- the return leg ----------
