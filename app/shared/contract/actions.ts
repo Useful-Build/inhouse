@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { ChatIdSchema } from './chat-ids.ts'
 import { MemberIdSchema } from './members.ts'
+import { DefHashSchema, ServerToolNameSchema } from './connections.ts'
 import { GuardrailSchema, PermissionIdSchema, RowIfRevSchema, WriteToolRefSchema } from './permissions.ts'
 
 /** An outbox action's id: `ac_` + 128 random bits (`a_` is an Activity line's). */
@@ -168,6 +169,11 @@ export const ActionCardSchema = z.object({
   batch: ActionBatchSchema.optional(),
   /** A single action's detail rows (a batch's are its items'). */
   detail: ActionDetailSchema.optional(),
+  /**
+   * A connected tool's card on Needs approval (guardrail `unreviewed`), for an Admin who may approve it: the tool's own name
+   * and the definition the card was made for, so "Always allow this tool" sets that tool's level (route 169), never a grant.
+   */
+  levelTool: z.object({ name: ServerToolNameSchema, defHash: DefHashSchema }).strict().optional(),
   /** Who answers it. */
   approverKind: ActionApproverKindSchema,
   /** Whom a waiting card waits for, in server words ("an admin"), for a viewer who can't answer it. */
