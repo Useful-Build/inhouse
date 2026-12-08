@@ -83,11 +83,13 @@ export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   if (call.value.kind !== 'write') return { ok: false, error: hubError('internal'), sent: 'unknown' }
   const ref = `${hubName} ran`
   const texts = call.value.result.content.filter(c => c.type === 'text').map(c => c.text)
+  // A text part that already is the structuredContent's JSON (the spec's echo for older clients) stands for it, so the
+  // cut sees the answer once and a duplicate never takes room under the cap.
   const structured = call.value.structured
-  const cut = cutConnectionAnswer({ texts, ...(structured !== undefined ? { structuredContent: structured } : {}), dropped: 0 }, WRITE_RESULT_MAX_BYTES)
+  const echoed = structured !== undefined && texts.includes(JSON.stringify(structured))
+  const cut = cutConnectionAnswer({ texts, ...(structured !== undefined && !echoed ? { structuredContent: structured } : {}), dropped: 0 }, WRITE_RESULT_MAX_BYTES)
   if (cut === null) return { ok: true, value: { ref } }
-  const json = cut.structuredContent !== undefined ? JSON.stringify(cut.structuredContent) : null
-  const parts = json !== null && !cut.texts.includes(json) ? [...cut.texts, json] : cut.texts
+  const parts = cut.structuredContent !== undefined ? [...cut.texts, JSON.stringify(cut.structuredContent)] : cut.texts
   const text = parts.join('\n\n')
   // The cut bounds the answer's JSON; the joined text is no longer than that, and the byte cut only backs it up.
   return { ok: true, value: { ref, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}) } }

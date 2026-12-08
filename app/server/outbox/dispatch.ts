@@ -81,7 +81,7 @@ export function writeRequest(row: OutboxActionRow, requestId: string): WriteRequ
 
 /**
  * A sent row's `result_json`: the safe ref and, for a connected tool's write, the tool's own answer text (outside data,
- * at most 16 KiB; ops/tables registers its retention and deletion). Only the turn waiting on the row reads `result`.
+ * at most 128 KiB; ops/tables registers its retention and deletion). Only the turn waiting on the row reads `result`.
  */
 const sentJson = (o: Extract<SendOutcome, { kind: 'sent' }>): string => JSON.stringify({ ref: o.ref, ...(o.result !== undefined ? { result: o.result } : {}) })
 

@@ -372,6 +372,16 @@ describe('a write\'s answer is kept as a read\'s (128 KB, structuredContent kept
     answer([{ type: 'text', text: '{"id":"cmp_7"}' }], { id: 'cmp_7' })
     expect(await resultOf()).toBe('{"id":"cmp_7"}')
   })
+
+  it('a 70 KB answer whose text part echoes its structuredContent arrives once and whole, not cut', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    const structured = { id: 'cmp_7', sections: Array.from({ length: 700 }, (_, i) => `Section ${i}: ${'draft copy '.repeat(8)}`) }
+    const json = JSON.stringify(structured)
+    // Fits the cap once, not twice.
+    expect(new TextEncoder().encode(json).length * 2).toBeGreaterThan(WRITE_RESULT_MAX_BYTES)
+    answer([{ type: 'text', text: json }], structured)
+    expect(await resultOf()).toBe(json)
+  })
 })
 
 describe('modern fixture plants directly (lossy, header-drift, revoked key)', () => {
