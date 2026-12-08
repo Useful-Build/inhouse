@@ -5,7 +5,7 @@
 //  - the Admin's own step starts a sign-in, sends or keeps a key, or moves the sample connection on: it must refuse, and leave it as it was;
 //  - the list's summary (tools.json) and the page's read (connections.json) say different states, paths or changed counts, so the row and
 //    the page disagree;
-//  - a Member reads a connection, or a scenario that has no tools connected (the first day, the morning check still reading, the hub
+//  - a Member reads a connection (its tools, as route 168, they read), or a scenario that has no tools connected (the first day, the morning check still reading, the hub
 //    unable to answer) still lists or answers one;
 //  - the changed tool isn't hidden in the snapshot the page reads, or the page's notice has nothing to count.
 import { describe, expect, it, vi } from 'vitest'
@@ -89,13 +89,13 @@ describe('the tools connected by address, as an Admin reads them', () => {
       expect(hosts.every(h => h.endsWith('.example'))).toBe(true)
     }
   })
-  it('a connection that isn\'t listed is not found; a Member is refused both reads', async () => {
+  it('a connection that isn\'t listed is not found; a Member is refused the connection and reads its tools', async () => {
     const a = new MockAgent()
     await expect(a.connections.read('mcp:nosuchtool')).rejects.toMatchObject({ code: 'not_found' })
     await expect(a.connections.tools('mcp:nosuchtool')).rejects.toMatchObject({ code: 'not_found' })
     a.setDemo({ scenario: 'Normal', viewAs: 'member' })
     await expect(a.connections.read(LARK)).rejects.toMatchObject({ code: 'forbidden' })
-    await expect(a.connections.tools(LARK)).rejects.toMatchObject({ code: 'forbidden' })
+    expect((await a.connections.tools(LARK)).tools.map(x => x.name)).toEqual(['search_tickets', 'get_customer', 'close_ticket', 'update_ticket'])
   })
 })
 
