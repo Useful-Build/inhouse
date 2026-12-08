@@ -15,7 +15,7 @@ import { activeMode, connectionsOff } from './derive'
 import { ctxNow } from './store-hooks'
 import { setSetupHidden } from './setup-hidden'
 import { closePanel, fileSaved, fileTracker, openPanel } from './side-panel'
-import { startLive } from './store-live'
+import { attachSeen, startLive } from './store-live'
 import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
@@ -233,6 +233,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   }
   /** Follows a run: a chat's frames go through `takeFrame` from the first (a replay shows what the live stream showed). */
   const follow = (cid: string, token: number, runId: string) => {
+    attachSeen(runId)
     detachRun(cid)
     // The detach is filed first: the replay can end the run inside `attach`, before it has returned.
     let off: (() => void) | null = null
@@ -263,7 +264,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   }
   void agent.activeRuns().then(followRuns, logFailure('could not read the answers being written'))
   // Live updates (store-live.ts): runs started elsewhere are followed, and a catch-up reads the active runs again.
-  const readActive = startLive(followRuns)
+  const readActive = startLive(followRuns, id => openChatKey(get(), agent.read()) === id)
 
   /** Sends `q` into chat `cid`, open or not: a new run, or a turn queued in the chat's live run. Synchronous up to and including
    *  adding the person's message (when it starts a run): regenerate() reads it right after calling ask(). */

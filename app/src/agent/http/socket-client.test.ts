@@ -165,7 +165,7 @@ describe('live notices', () => {
     await agent.whenLoaded()
     const started: { runId: string; chatId: string }[] = []
     let caughtUp = 0
-    const stop = agent.live({ runStarted: r => started.push(r), caughtUp: () => { caughtUp++ } })
+    const stop = agent.live({ runStarted: r => started.push(r), caughtUp: () => { caughtUp++ }, trouble: () => undefined })
     await settle()
     const count = (path: string) => s.calls.filter(c => c.method === 'GET' && c.path === path).length
     return { agent, sockets, timers, started, caughtUp: () => caughtUp, stop, count, tick: (ms: number) => { clock += ms }, ...s }
