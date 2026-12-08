@@ -40,7 +40,7 @@ All new tracing code lives in `app/server/trace/`. One module per concern:
 | 6 | Decision record: staff trace content | 4 | orchestrator | | | | |
 | 7 | Wire the exporter: generations, tools, approvals, turn root; `TRACE_EXPORT_KEY` | 4 | | | | waits for 1+2, 3, 4, 5 | |
 | 8 | Browser breadcrumbs on route 21 | 2 | | | | | |
-| 9 | Delete job (90 days), dashboards and alerts notes, runbook | 3 | Opus 5.5 | `feat/tracing-retention` | | in review | typecheck, lint, unit (`server/trace`, `server/do/brand-agent`, `server/ops`) |
+| 9 | Delete job (90 days), dashboards and alerts notes, runbook | 3 | Opus 5.5 | `feat/tracing-retention` | #1127 | in review | typecheck, lint, unit (`server/trace`, `server/do/brand-agent`, `server/ops`) |
 
 ## Human steps for Wasim
 
