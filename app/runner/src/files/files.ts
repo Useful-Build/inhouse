@@ -653,8 +653,8 @@ export function createFiles(deps: {
 
   /**
    * A saved deck's preview: made from the same open file, sent to the deck's own path with `PREVIEW_OF_HEADER`, then
-   * `file_preview` says its pages, or null for none (refused, failed, too big for what the answer has left or for the side panel, PREVIEW_MAX_BYTES). Its bytes count
-   * toward the answer's total. A cut stops it with no word (the chat says "no preview" once the answer is done).
+   * `file_preview` says its pages, or null for none (refused, failed, or too big for what the answer has left or for the
+   * side panel, PREVIEW_MAX_BYTES). Its bytes count toward the answer's total. A cut stops it with no word (the chat says "no preview" once the answer is done).
    */
   async function sendPreview(preview: Preview, fh: FileHandle, size: number, sha256: string, path: string, url: string, emit: (e: FileEvent) => unknown, signal: AbortSignal | undefined): Promise<void> {
     const left = Math.min(caps.maxFileBytes, PREVIEW_MAX_BYTES, (caps.maxAnswerBytes ?? Infinity) - savedBytes)
