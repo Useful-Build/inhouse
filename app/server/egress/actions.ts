@@ -14,7 +14,7 @@
 //  4. BrandAgent adds the turn's `ask` part and the chat's `action.updated`.
 //  5. The wait: a poll of the action row in D1 every 2 s, at most 120 s for an answer and 30 s more once approved. A turn
 //     holds at most 3 waits; a job's or a routine's turn waits only for a connected tool's write that ran on its switch
-//     (approved at its insert, so it's over within the hold and the hub's 15 s), never for a person. The answer is server
+//     (approved at its insert, so it's over within the hold and the hub's 90 s), never for a person. The answer is server
 //     words: sent (with the safe ref), "The person said no.", waiting, approved and being sent, or the failure in plain
 //     words. The one connector output it carries is a switch write's own answer to the waiter that saw it go out, framed
 //     as that tool's data (`switchResult`), and captured for the leak rule as that connection's own (index.ts).
@@ -60,7 +60,10 @@ import { timing } from '../outbox/timing.ts'
 import { OUTSIDE_RESULT_NOTE } from './hub.ts'
 
 export const ACTIONS_PATH = '/actions/'
-export const ACTIONS_MAX_BODY_BYTES = 64 * 1024
+/** A call's body: the largest arguments a connected write may carry (`MCP_ARGS_CAPS.bytes`, 256 KB) and the JSON-RPC around them. */
+export const ACTIONS_MAX_BODY_BYTES = 512 * 1024
+/** Every other message's body (a compiled operation's call, a list, a handshake): its strict schema needs no more. */
+export const ACTIONS_COMPILED_MAX_BODY_BYTES = 64 * 1024
 export const ACTIONS_SERVER_INFO = { name: 'actions', version: '1.0.0' } as const
 
 const PARSE_ERROR = -32700
@@ -394,6 +397,9 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
   const id = message.id
   const params = message.params
   if (params !== undefined && !isObject(params)) return rpcError(id, INVALID_PARAMS, 'params must be an object')
+  // Only a connected tool's write takes the larger body; anything else keeps the 64 KiB it always had.
+  const connectedWrite = message.method === 'tools/call' && typeof params?.name === 'string' && operationForTool(params.name) === null
+  if (!connectedWrite && bytes.byteLength > ACTIONS_COMPILED_MAX_BODY_BYTES) return rpcError(id, INVALID_REQUEST, 'Body too large', 413)
 
   switch (message.method) {
     case 'initialize': {

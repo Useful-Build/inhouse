@@ -31,7 +31,7 @@ import type { HubErrorCode } from '../index/contract'
 import { hubError } from '../index/errors'
 import type { AfterCallContext, BeforeCallContext } from './hooks'
 import type { CallResult } from './call'
-import { freshForCall, listFailed, markedStale, readList, withList } from './snapshot'
+import { freshForCall, listFailed, listRefused, markedStale, readList, withList } from './snapshot'
 import { isWriteMode, type ConnectionToolRecord } from './record'
 import { loadManifests } from '../connectors/mcp/manifests/index'
 import { manifestOf } from './defaults'
@@ -81,7 +81,7 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
       } catch {
         // Defence only (readList judges what it can't read as rejected): a list that can't be read is a failed one, and
         // answers so, never as a list a caller could take for stored.
-        ctx.commit(r => listFailed(r, 'internal', ctx.nowMs))
+        ctx.commit(r => listRefused(r, 'internal', ctx.nowMs))
         return { ok: false, error: hubError('internal', 'list_unreadable'), sent: 'no', ...read }
       }
       // A reviewed server's fixed arguments are left out of the schemas stored (call.ts already left its hidden tools out).
@@ -111,6 +111,6 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
   }
   // Only an answer from the server (a request left: `sent: 'unknown'`) marks the list stale; our own last check's
   // refusal is about the record, not the server.
-  if (!result.ok && result.error.code === 'definition_changed' && result.sent === 'unknown') ctx.commit(markedStale)
+  if (!result.ok && result.error.code === 'definition_changed' && result.sent === 'unknown') ctx.commitSameGeneration(markedStale)
   return result
 }
