@@ -1,7 +1,8 @@
 // A file card's words. Ways it can fail, written first: a kind the side panel opens reads as a bare extension; a picture
-// loses "image"; a file with no extension reads as nothing.
+// loses "image"; a file with no extension reads as nothing; a deck says it has slides before its preview is ready, says it's
+// getting one ready after its answer ended, or loses its size.
 import { describe, expect, it } from 'vitest'
-import { fileKind } from './file-meta'
+import { fileKind, fileLine } from './file-meta'
 
 describe('fileKind', () => {
   it.each([
@@ -13,10 +14,27 @@ describe('fileKind', () => {
     ['numbers.json', 'application/json', 'JSON'],
     ['log.txt', 'text/plain', 'Text file'],
     ['brief.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Word document'],
-    ['deck.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'PowerPoint deck'],
+    ['deck.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'Slides'],
     ['chart.svg', 'image/svg+xml', 'SVG image'],
     ['photo', 'image/png', 'Image'],
     ['bundle.zip', 'application/zip', 'ZIP file'],
     ['blob', 'application/octet-stream', 'File'],
   ])('%s (%s) reads "%s"', (name, type, words) => expect(fileKind(name, type)).toBe(words))
+})
+
+const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+describe('fileLine', () => {
+  it('a file that isn\'t a deck: its kind and size, whatever the preview says', () => {
+    expect(fileLine('week.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 12_000)).toBe('Excel sheet · 12 KB')
+    expect(fileLine('summary.pdf', 'application/pdf', 2_400_000, { previewPages: 3, live: true })).toBe('PDF · 2.4 MB')
+  })
+  it.each([
+    [{ previewPages: 12, live: false }, 'Slides · 12 slides · 2.4 MB'],
+    [{ previewPages: 12, live: true }, 'Slides · 12 slides · 2.4 MB'],
+    [{ previewPages: 1, live: false }, 'Slides · 1 slide · 2.4 MB'],
+    [{ live: true }, 'Slides · 2.4 MB · Getting the preview ready'],
+    [{ live: false }, 'Slides · 2.4 MB · No preview for this one. Download it to open in PowerPoint.'],
+    [{ previewPages: 0, live: true }, 'Slides · 2.4 MB · No preview for this one. Download it to open in PowerPoint.'],
+    [{ previewPages: 0, live: false }, 'Slides · 2.4 MB · No preview for this one. Download it to open in PowerPoint.'],
+  ])('a deck with %o reads "%s"', (deck, line) => expect(fileLine('q3.pptx', PPTX, 2_400_000, deck)).toBe(line))
 })

@@ -1,8 +1,8 @@
 // A file in the conversation has a Download button: Download <file name>, which fetches it through the client and saves it.
 // The demo serves a small sample file, so the whole path (chip, click, saved file) runs without a server. On the real client
 // an attachment's download answers 404 until the composer's upload is wired to route 39 (the upload PR).
-// A file the agent saves opens in the side panel beside the chat (a page, a sheet, a workbook, a PDF, Markdown, JSON or
-// text); a picture it saves shows under the answer and enlarges. The demo's answers save the sample files in public-demo/library/ (src/agent/demo-files.ts).
+// A file the agent saves opens in the side panel beside the chat (a page, a sheet, a workbook, a PDF, a deck's PDF preview,
+// Markdown, JSON or text); a picture it saves shows under the answer and enlarges. The demo's answers save the sample files in public-demo/library/ (src/agent/demo-files.ts).
 import { readFileSync } from 'node:fs'
 import { test as plainTest } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -174,6 +174,37 @@ test('Side panel: a workbook, a PDF, Markdown, JSON and a text file each open in
   await expect(text.getByRole('region', { name: 'Contents of sync-log.txt' })).toContainText('Nothing failed.')
   await expect(text.locator('[data-tok]')).toHaveCount(0)
   expect(outside).toEqual([])
+})
+
+test('Side panel: a deck shows its PDF preview once it is ready; the card and the panel offer Download PowerPoint and Download PDF', async ({ page }) => {
+  await ask(page, 'Make the weekly numbers into slides')
+  const log = page.getByRole('log', { name: 'Conversation' })
+  const card = log.locator('[data-file-card]').filter({ hasText: 'weekly-numbers.pptx' })
+  // The preparing state while the runner converts it: the deck downloads, there's no PDF yet.
+  await expect(card.locator('[data-file-line]')).toHaveText('Slides · 117 KB · Getting the preview ready')
+  await expect(card.getByRole('button', { name: 'Download PowerPoint' })).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Download PDF' })).toHaveCount(0)
+  // Then the slide count, and the panel opens by itself on the PDF viewer, every slide a page.
+  await expect(card.locator('[data-file-line]')).toHaveText('Slides · 6 slides · 117 KB')
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers.pptx' })
+  await expect(panel.locator('[data-pdf-page="1"] canvas')).toBeVisible()
+  await expect(panel.getByRole('group', { name: 'Page 1 of weekly-numbers.pptx' })).toContainText('Weekly numbers')
+  await expect(panel.locator('[data-pdf-page]')).toHaveCount(6)
+  await expect(panel.locator('[data-panel-note]')).toHaveText('6 pages')
+  await page.screenshot({ path: test.info().outputPath('side-panel-slides.png') })
+  const last = panel.getByRole('group', { name: 'Page 6 of weekly-numbers.pptx' })
+  await last.scrollIntoViewIfNeeded()
+  await expect(last).toContainText('Next week')
+
+  // Both downloads, from the panel and from the card: the deck itself, and its PDF.
+  for (const where of [panel, card]) {
+    const [pdf] = await Promise.all([page.waitForEvent('download'), where.getByRole('button', { name: 'Download PDF' }).click()])
+    expect(pdf.suggestedFilename()).toBe('weekly-numbers.pdf')
+    expect(readFileSync(await pdf.path()).subarray(0, 5).toString('latin1')).toBe('%PDF-')
+    const [deck] = await Promise.all([page.waitForEvent('download'), where.getByRole('button', { name: 'Download PowerPoint' }).click()])
+    expect(deck.suggestedFilename()).toBe('weekly-numbers.pptx')
+    expect(readFileSync(await deck.path()).length).toBe(116_560)
+  }
 })
 
 test('Side panel: a split beside the chat, edge to edge; its edge drags (over the page too) and takes arrow keys, and the width is kept', async ({ page }) => {

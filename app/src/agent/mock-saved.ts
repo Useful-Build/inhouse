@@ -270,7 +270,7 @@ export type Script = {
   refuse?: (replaces?: string) => MessagePart | null
   longJob?: { progressLabel: string; progressSteps?: { label: string; helpers: number }[]; carryOnText: string; trace: TraceKey }
   /** Files the answer saves (demo-files.ts), each a `file` event after its parts, as the server sends one per saved output. */
-  files?: readonly { fileId: string; name: string; bytes: number; contentType: string }[]
+  files?: readonly { fileId: string; name: string; bytes: number; contentType: string; preview?: { pages: number } }[]
 }
 
 /** What a run replayed and made: its recorded trace, and the routine or skill it created (Regenerate updates those in place).

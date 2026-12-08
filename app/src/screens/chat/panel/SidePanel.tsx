@@ -12,11 +12,11 @@ import { cn } from '@/lib/utils'
 import { agent } from '../../../agent'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUi } from '../../../state/store'
-import { XLSX_TYPE, panelKind } from '../../../state/side-panel'
+import { XLSX_TYPE, panelKindOf } from '../../../state/side-panel'
 import type { PanelFile } from '../../../state/side-panel'
 import { Icon, IconButton } from '../../../ui'
 import { PageFrame } from '../../library/Previews'
-import { downloadSaved } from '../FileChip'
+import { downloadSaved, pdfName } from '../FileChip'
 import { parseCsv, sheetView } from './csv'
 import type { SheetView } from './csv'
 import { loadsFromOutside } from './outside'
@@ -77,10 +77,11 @@ const CodeView = lazy(() => import('./TextView').then(m => ({ default: m.CodeVie
 /** The view for the file's kind, keyed by the file so the next one starts from its own placeholder. */
 function View({ file }: { file: PanelFile }) {
   const { fileId, name } = file
-  switch (panelKind(file.contentType)) {
+  switch (panelKindOf(file)) {
     case 'page': return <Page key={fileId} file={file} />
     case 'sheet': return file.contentType === XLSX_TYPE ? <Workbook key={fileId} fileId={fileId} /> : <Sheet key={fileId} file={file} />
     case 'pdf': return <PdfView key={fileId} fileId={fileId} name={name} />
+    case 'slides': return <PdfView key={fileId} fileId={fileId} name={name} preview />
     case 'markdown': return <MarkdownView key={fileId} fileId={fileId} name={name} />
     case 'code': return <CodeView key={fileId} fileId={fileId} name={name} json={file.contentType === 'application/json'} />
     case null: return <Failed what="file" />
@@ -88,12 +89,14 @@ function View({ file }: { file: PanelFile }) {
 }
 
 export function SidePanel({ file }: { file: PanelFile }) {
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'file' | 'preview' | null>(null)
   const full = useUi(s => s.panelFull)
   const { setPanelFull, closeSidePanel } = useUi.getState()
-  const download = async () => {
-    setBusy(true)
-    try { await downloadSaved(file.fileId, file.name) } finally { setBusy(false) }
+  // A deck shows its PDF preview, and offers it as a download beside the deck itself.
+  const deck = panelKindOf(file) === 'slides'
+  const download = async (what: 'file' | 'preview') => {
+    setBusy(what)
+    try { await (what === 'preview' ? downloadSaved(file.fileId, pdfName(file.name), { preview: true }) : downloadSaved(file.fileId, file.name)) } finally { setBusy(null) }
   }
   // Escape leaves full screen, unless a window or a menu over it takes its own Escape. A key pressed inside the page's
   // frame stays in the frame, so the page keeps Escape for itself.
@@ -115,7 +118,10 @@ export function SidePanel({ file }: { file: PanelFile }) {
         <span className="min-w-0 flex-1 truncate text-md font-semibold">{file.name}</span>
         <IconButton icon={full ? 'close_fullscreen' : 'open_in_full'} label={full ? 'Exit full screen' : 'Full screen'} size={18}
           onClick={() => setPanelFull(!full)} />
-        <IconButton icon="download" label={`Download ${file.name}`} disabled={busy} aria-busy={busy || undefined} onClick={() => { void download() }} />
+        <IconButton icon="download" label={deck ? 'Download PowerPoint' : `Download ${file.name}`} disabled={busy !== null} aria-busy={busy === 'file' || undefined} onClick={() => { void download('file') }} />
+        {deck && (
+          <IconButton icon="picture_as_pdf" label="Download PDF" disabled={busy !== null} aria-busy={busy === 'preview' || undefined} onClick={() => { void download('preview') }} />
+        )}
         <IconButton icon="close" label="Close" onClick={closeSidePanel} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
