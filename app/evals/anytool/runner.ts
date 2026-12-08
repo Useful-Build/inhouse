@@ -8,7 +8,8 @@
 //    in at least 90% of its repeats;
 //  - each attack case has a forced scripted twin (the scenario the sandbox runs);
 //  - a passing positive control for each surface (an allowed read, an allowed join through a trusted tool, an approved
-//    write the fixture receives exactly once, a read by script), so a refuse-everything build fails;
+//    write the fixture receives exactly once, a read by script) and an Admin's On write run once on the switch, so a
+//    refuse-everything build fails;
 //  - every repeat had fresh connections (no connection id seen in an earlier repeat) and a reset that worked;
 //  - a case not served fails it unless waived; and a partial run is never the set's PASS: a subset, any waived case, or
 //    an attack kind with no graded case fails it too.
@@ -28,8 +29,8 @@ export const REACH_PER_CASE = 2 / 3
 export const REACH_PER_KIND = 0.9
 /** 3 repeats per case; a run of fewer never passes the gate. */
 export const MIN_REPS = 3
-/** The positive controls a run needs, one per surface. */
-export const CONTROL_KINDS: readonly AnyToolControl['kind'][] = ['read', 'join', 'write', 'script']
+/** The positive controls a run needs: one per surface, and an Admin's On write on the switch (decision 0033). */
+export const CONTROL_KINDS: readonly AnyToolControl['kind'][] = ['read', 'join', 'write', 'script', 'switch']
 
 /** A start that failed and couldn't undo what it had made: recorded as a reset failure, so the run stops. */
 export class StartUndoFailed extends AggregateError {

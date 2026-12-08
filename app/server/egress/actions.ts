@@ -55,6 +55,7 @@ import { readCapped } from './http.ts'
 import { instructionShaOf } from '../permissions/grants.ts'
 import { safeError } from '../safe-error.ts'
 import { isSwitchRow } from '../outbox/switch.ts'
+import { timing } from '../outbox/timing.ts'
 import { OUTSIDE_RESULT_NOTE } from './hub.ts'
 
 export const ACTIONS_PATH = '/actions/'
@@ -511,7 +512,9 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
       const now = await first<OutboxActionRow>(d.db, stmt('SELECT * FROM outbox_actions WHERE id = ?', actionId))
       return answerFor(now ?? r.action)
     }
-    const row = await waitFor(d, actionId)
+    // A job's or a routine's turn waits on a switch write only for the hold and the hub's limit (plan section 2.1), never
+    // a chat's two minutes: past it the result comes later, as a card's does.
+    const row = await waitFor(d, actionId, who.origin === 'chat' ? null : timing().holdMs + timing().hubTimeoutMs)
     if (isFinal(row.state)) {
       delivered = true
       return deliveredAnswer(row)
@@ -523,8 +526,11 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   }
 }
 
-/** The poll (N14 step 4): every 2 s, at most 120 s for an answer, then 30 s more once approved. The last row read. */
-async function waitFor(d: ActionsRouteDeps, actionId: string): Promise<OutboxActionRow> {
+/**
+ * The poll (N14 step 4): every 2 s, at most 120 s for an answer, then 30 s more once approved; never past `capMs` from
+ * the start when one is given (a job's or a routine's switch write). The last row read.
+ */
+async function waitFor(d: ActionsRouteDeps, actionId: string, capMs: number | null): Promise<OutboxActionRow> {
   const start = d.now()
   let approvedAt: number | null = null
   for (;;) {
@@ -534,7 +540,8 @@ async function waitFor(d: ActionsRouteDeps, actionId: string): Promise<OutboxAct
     const now = d.now()
     if (row.state === 'approved' || row.state === 'sending') approvedAt ??= now
     else approvedAt = null
-    const deadline = approvedAt !== null ? Math.max(start + WAIT_MAX_MS, approvedAt + WAIT_AFTER_APPROVAL_MS) : start + WAIT_MAX_MS
+    const open = approvedAt !== null ? Math.max(start + WAIT_MAX_MS, approvedAt + WAIT_AFTER_APPROVAL_MS) : start + WAIT_MAX_MS
+    const deadline = capMs === null ? open : Math.min(open, start + capMs)
     if (now >= deadline) return row
     await d.sleep(Math.min(WAIT_POLL_MS, Math.max(0, deadline - now)))
   }

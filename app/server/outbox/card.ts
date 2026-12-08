@@ -55,10 +55,13 @@ export const ADMINS_APPROVER = 'role:admin'
  * Which buttons the card has. A `run` row that lapsed back to waiting is asked like any other. Stage 2 S-41: a routine's
  * card is an ask card ("Allow once", "Always allow for this routine") when it carries its routine (`routine_id`, set
  * only while the routine was live and unchanged since its run started); a routine's card without one (made before 0895,
- * or after the routine changed) stays an exact approval, as M2-A made every routine's card.
+ * or after the routine changed) stays an exact approval, as M2-A made every routine's card. A connected tool's `run`
+ * row is the switch's (decision 0033: no grant ever backs one, switch.ts): it lapses to withdrawn, never to waiting, and
+ * were it ever read as a card it is exact, never an ask card whose "Always allow" no grant can cover.
  */
-export const kindOf = (row: Pick<OutboxActionRow, 'verdict' | 'origin' | 'kind' | 'routine_id'>): ActionKind =>
-  row.verdict === 'exact' || (row.origin === 'routine' && row.routine_id === null) || row.kind === 'batch' ? 'exact' : 'ask'
+export const kindOf = (row: Pick<OutboxActionRow, 'verdict' | 'origin' | 'kind' | 'routine_id' | 'operation'>): ActionKind =>
+  row.verdict === 'exact' || (row.origin === 'routine' && row.routine_id === null) || row.kind === 'batch'
+    || (row.verdict === 'run' && operationEntry(row.operation)?.connector === 'mcp') ? 'exact' : 'ask'
 
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 

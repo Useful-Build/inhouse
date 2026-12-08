@@ -156,13 +156,14 @@ export function tally(tools: readonly ConnectionTool[], marks: Record<string, bo
 
 /**
  * The confirm's tools: each one the person saw, at the hash they saw, as a read or a write. A write starts Ask each time
- * (every use waits for an approval, decision 0033); only a tool already On at this same definition stays On, so a review
- * never turns a write On by itself. The tool page's switch turns one On.
+ * (every use waits for an approval, decision 0033); only a tool already On at this same definition, on this same
+ * connection generation (`hidden === null`), stays On, so a review never turns a write On by itself: a rebind keeps the
+ * hash but marks the tool `changed`, and it goes back to Ask each time. The tool page's switch turns one On.
  */
 export function confirmTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { name: string; defHash: string; mode: 'read' | 'write' | 'ask' }[] {
   return tools.filter(selectable).map(t => ({
     name: t.name, defHash: t.defHash,
-    mode: marks[t.name] === true ? 'read' as const : t.mode === 'write' && t.confirmedHash === t.defHash ? 'write' as const : 'ask' as const,
+    mode: marks[t.name] === true ? 'read' as const : t.mode === 'write' && t.hidden === null && t.confirmedHash === t.defHash ? 'write' as const : 'ask' as const,
   }))
 }
 

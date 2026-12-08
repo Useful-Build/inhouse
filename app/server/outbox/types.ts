@@ -221,8 +221,10 @@ export interface OutboxPort {
   /**
    * Stage 1 M4-K3 (N48): `collect` (a script's proposal whose kind adds up past the bulk threshold, store.ts
    * `planScript`): the call joins its kind's collecting batch whatever the verdict, when the kind collects.
+   * `script` (decision 0033, kept guard 9): a `code_run` script's proposal. A connected tool's write never runs on its
+   * switch from one: where the switch would run it, it is the exact card the write is without its switch.
    */
-  request(ctx: OutboxRequestCtx, proposed: Proposed, opts: { mode: OutboxRequestMode; collect?: true }): Promise<OutboxRequestResult>
+  request(ctx: OutboxRequestCtx, proposed: Proposed, opts: { mode: OutboxRequestMode; collect?: true; script?: true }): Promise<OutboxRequestResult>
   /**
    * `waiting` to `approved` or `denied`; `always` only on an `ask` row, and it adds the grant under this answer's stamp.
    * Stage 1 M3 (N22): a batch's answer carries `upTo` and the `totals` the card showed for items 1 to `upTo`.

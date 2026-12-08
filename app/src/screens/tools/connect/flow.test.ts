@@ -174,6 +174,12 @@ describe('the review', () => {
     expect(marks).toEqual({ send_reply: false, close_ticket: false, add_note: false })
     expect(confirmTools([on, moved, asks], marks).map(t => [t.name, t.mode])).toEqual([['send_reply', 'write'], ['close_ticket', 'ask'], ['add_note', 'ask']])
   })
+  test('a rebind (the generation moved, the hash didn\'t) never carries On forward: the changed tool goes back to Ask each time', () => {
+    const rebound = tool('send_reply', { mode: 'write', confirmedHash: hash(10), defHash: hash(10), hidden: 'changed' })
+    const marks = startMarks([rebound])
+    expect(marks).toEqual({ send_reply: false })
+    expect(confirmTools([rebound], marks)).toEqual([{ name: 'send_reply', defHash: hash(10), mode: 'ask' }])
+  })
   test('property: whatever the boxes, the confirm sends each open tool once as a read exactly when its box is checked, and the tally agrees', () => {
     fc.assert(fc.property(fc.array(fc.tuple(fc.boolean(), fc.constantFrom(null, 'changed', 'gone', 'rejected' as const), fc.boolean()), { minLength: 1, maxLength: 25 }), rows => {
       const ts = rows.map(([hint, hidden], i) => tool(`t${i}`, { readOnlyHint: hint, hidden }))

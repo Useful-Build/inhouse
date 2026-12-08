@@ -146,11 +146,13 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
 
   /**
    * `decideCore` on fresh facts; `ask_only` never runs (`approval_request`): a grant's run is an ask card, and a switch
-   * run is the exact card the tool's write always is without its switch.
+   * run is the exact card the tool's write always is without its switch. A script's proposal (`script`) never runs on
+   * the switch either (decision 0033, kept guard 9: connected writes never run from `code_run`); a grant's run stands.
    */
-  async function decide(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only'): Promise<Verdict> {
+  async function decide(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only', script: boolean): Promise<Verdict> {
     const f = await facts.decideFacts(r, ctx satisfies DecideCtx)
     const v = decideCore(f, ctx, r)
+    if (script && v.verdict === 'run' && 'authority' in v) return { verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' }
     if (mode === 'ask_only' && v.verdict === 'run') {
       return 'authority' in v ? { verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' } : { verdict: 'ask', nudge: ctx.origin !== 'routine' && f.allowOnceCount >= NUDGE_AFTER }
     }
@@ -257,7 +259,8 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       return { collect, records }
     },
 
-    async request(ctx, proposed, { mode, collect: collectAll }) {
+    async request(ctx, proposed, { mode, collect: collectAll, script: fromScript }) {
+      const script = fromScript === true
       const facts = d.facts
       if (!facts) throw new Error('outbox: request needs the facts reader')
       // Read again after the store's facts (#572): the rows' times and an approved row's hold count from the write.
@@ -277,7 +280,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       // M2-D (N11): nothing new from a deleted chat (its deletion withdraws what it had; this covers a request that lands
       // between the deletion and BrandAgent's end of the chat's turns, or when that end fails).
       if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
-      let v = await decide(facts, ctx, r, mode)
+      let v = await decide(facts, ctx, r, mode, script)
       if (v.verdict === 'refuse') return refusedRequest(v.reason)
       const dup = await waitingDup(ctx.chatId, r.payloadHash)
       if (dup) return { outcome: 'waiting', action: dup, existing: true }
@@ -374,7 +377,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
           if (!(await gateOpen())) return refusedRequest('paused')
           const roomNow = await first<{ one: number }>(db, stmt(`SELECT 1 AS one WHERE EXISTS (${room.sql})`, ...room.params))
           // Past the cap: an exact card, once per call (it never runs on the switch again in this turn).
-          v = roomNow ? await decide(facts, ctx, r, mode) : { verdict: 'exact', guardrail: 'count', approver: 'asker' }
+          v = roomNow ? await decide(facts, ctx, r, mode, script) : { verdict: 'exact', guardrail: 'count', approver: 'asker' }
           if (v.verdict === 'refuse') return refusedRequest(v.reason)
           // The asker could no longer use it at the insert but the facts read again say they may (a mark changed and
           // back): a card rather than another try, so a request never loops.
@@ -395,7 +398,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         const lost = await batchLost()
         if (lost) return lost
         // As a single `run` below: decide again; a run that still can't reserve is an exact `count` (collected).
-        v = await decide(facts, ctx, r, mode)
+        v = await decide(facts, ctx, r, mode, script)
         if (v.verdict === 'refuse') return refusedRequest(v.reason)
         if (v.verdict === 'run') v = (await gateOpen()) ? { verdict: 'exact', guardrail: 'count', approver: 'asker' } : { verdict: 'ask', nudge: false }
       } else if (v.verdict === 'run') {
@@ -429,7 +432,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
         // The reservation lost (the day's units spent, the grant revoked meanwhile) or the gate closed: decide again. A
         // `run` that still can't reserve is an exact approval with guardrail `count`, never `run` and never `ask` (N10);
         // a closed gate leaves an ordinary card for after the Resume.
-        v = await decide(facts, ctx, r, mode)
+        v = await decide(facts, ctx, r, mode, script)
         if (v.verdict === 'refuse') return refusedRequest(v.reason)
         if (v.verdict === 'run') v = (await gateOpen()) ? { verdict: 'exact', guardrail: 'count', approver: 'asker' } : { verdict: 'ask', nudge: false }
       }

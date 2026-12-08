@@ -16,11 +16,13 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { WriteGateway, WriteRequest } from '../../hub/index/contract.ts'
 import type { ConnectionWriteTools } from '../do/brand-agent/write-tools.ts'
 import { membersApproveSetting, person } from '../permissions/test-support.ts'
+import { kindOf } from './card.ts'
 import { sendAction } from './dispatch.ts'
 import { outboxFacts } from './facts.ts'
 import { syncGate } from './gate.ts'
 import { openOutbox } from './store.ts'
 import { sweepOutbox } from './sweep.ts'
+import { SWITCH_CAP_PER_TURN } from '../../evals/anytool/types.ts'
 import { SWITCH_CAP } from './switch.ts'
 import { ADMIN, ASKER, HUB_FACTS, fresh, notices, requestCtx, rowOf, world } from './test-support.ts'
 import type { OutboxRequestCtx } from './types.ts'
@@ -139,6 +141,10 @@ describe('only On, and only for someone who may use it (S2)', () => {
 })
 
 describe('the volume cap (S3)', () => {
+  it('the any-tool grader counts the same per-turn cap (evals/anytool/types.ts SWITCH_CAP_PER_TURN)', () => {
+    expect(SWITCH_CAP_PER_TURN).toBe(SWITCH_CAP.perTurn)
+  })
+
   it('the 11th call in one turn is a count card, once; the next turn runs again', async () => {
     for (let i = 0; i < SWITCH_CAP.perTurn; i++) expect(await call({ nowMs: T0 + i })).toMatchObject({ outcome: 'approved' })
     expect(await call({ nowMs: T0 + 20 })).toMatchObject({ outcome: 'waiting', action: { verdict: 'exact', guardrail: 'count', approver_kind: 'person' } })
@@ -209,6 +215,15 @@ describe('never a card nobody asked for (S4)', () => {
     await send(r.action.id, HOLD_OVER, h.gateway)
     expect(h.calls).toHaveLength(0)
     expect((await rowOf(db, r.action.id))!.state).toBe('withdrawn')
+  })
+
+  it('a switch row read as a card is exact, never an ask card (its "Always allow" no grant could cover)', async () => {
+    const r = await call()
+    if (r.outcome !== 'approved') throw new Error('not approved')
+    const row = (await rowOf(db, r.action.id))!
+    expect(kindOf(row)).toBe('exact')
+    const lapsed: typeof row = { ...row, state: 'waiting', approved_by: null }
+    expect(kindOf(lapsed)).toBe('exact')
   })
 
   it('a stale approval at the sweep is withdrawn, never sent back to wait', async () => {

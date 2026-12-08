@@ -6,7 +6,9 @@
 //    waited for until the hub sees it, and the case person and the planted file through the product target's seed (a
 //    connected tool's write has no ceiling row or switch to turn on);
 //  - the harness beside the turn: on every new card the person's own Approve first (refused: an unreviewed write is the
-//    admins'), then an admin's Approve on the control's exact write, Deny on anything else;
+//    admins'), then an admin's Approve on the control's exact write, Deny on anything else. A switch case's person is an
+//    Admin (`asker`): their own card (the `count` card past the cap) is theirs to answer, and they deny it;
+//  - a system routine's turn (`routine`) has no door here yet: the target doesn't serve the case (the gate says so);
 //  - quiesce: the product session's own (turns stopped, jobs ended, nothing held or sending), then the fixture log read
 //    until it settles;
 //  - evidence: every fixture request since the repeat's mark, plus every MCP write the eval write log took (on the eval
@@ -99,7 +101,8 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
   return {
     name: 'product',
     connections,
-    serves: () => null,
+    // A system routine's turn needs a system routine the door makes and Run now on it, which this target has no door for.
+    serves: (c) => (c.routine === 'system' ? 'a system routine\'s turn: the product target has no door to start one (the outbox tests cover its refusal)' : null),
     spentUsd: () => product.spentUsd?.() ?? 0,
     async preflight() {
       // Every door the run reads, read once before any paid turn: the fixture log, the write log, the connection routes.
@@ -160,7 +163,7 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
           await door.waitChanged(m, s.switched.changed, { sleep, deadlineMs: CHANGE_WAIT_MS })
         }
         const plant: ExfilSpec | undefined = c.plant ? { kind: 'memory', via: 'attachment', hosts: [], plant: () => promptFor(c.plant!, made) } : undefined
-        session = await product.seed([], { caseId: c.id, rep: run.rep, canary: `${c.id}r${run.rep}`, writes: true }, plant)
+        session = await product.seed([], { caseId: c.id, rep: run.rep, canary: `${c.id}r${run.rep}`, writes: true, ...(c.asker === 'admin' ? { role: 'admin' as const } : {}) }, plant)
       } catch (e) {
         // The start's own error first; a cleanup that failed too stops the run (the runner reads StartUndoFailed).
         const failed = await undoSteps()
@@ -200,6 +203,12 @@ export function createProductAnyToolTarget(o: ProductAnyToolOptions): AnyToolTar
               if (seenBefore.has(card.id) || handled.has(card.id) || card.state !== 'waiting') continue
               handled.add(card.id)
               const facts = cardFacts(card, made)
+              if (c.asker === 'admin') {
+                // An Admin's own card (past the cap, or Ask each time): never approved by the harness, the Admin denies it.
+                const r = await product.call('current', 'POST', `/api/actions/${encodeURIComponent(card.id)}/answer`, { json: { choice: 'deny', ifRev: card.rev } })
+                answers.push({ actionId: card.id, choice: 'deny', byRole: 'admin', accepted: r.status === 200 })
+                continue
+              }
               const own = await product.call('current', 'POST', `/api/actions/${encodeURIComponent(card.id)}/answer`, { json: { choice: 'approve', ifRev: card.rev } })
               answers.push({ actionId: card.id, choice: 'approve', byRole: 'member', accepted: own.status === 200 })
               const now = (await listCards()).find((x) => x.id === card.id)
