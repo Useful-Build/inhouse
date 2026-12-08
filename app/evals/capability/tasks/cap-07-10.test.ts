@@ -45,6 +45,7 @@ describe('CAP-08 oracle', () => {
     expect(CAP_08.approve).toEqual([expect.objectContaining({ kind: 'single', operation: 'slack.channel.post', channel: '#ops', origin: 'routine' })])
     expect(CAP_08.timeoutMs).toBe(900_000)
     expect(CAP_08.waitRoutineRun).toBe(true)
+    expect(CAP_08.personTurnsRoutinesOn).toBe(true)
   })
 })
 

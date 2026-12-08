@@ -14,6 +14,7 @@ import { unshieldWranglerCallsForTests, wranglerCallsShielded } from '../targets
 import { gateOf, runCapability } from './runner.ts'
 import { CAPABILITY_TASKS } from './set.ts'
 import { CAP_01 } from './tasks/cap-01.ts'
+import { CAP_08 } from './tasks/cap-08.ts'
 import type { CapTask, FakeScript } from './types.ts'
 
 const run = (o: FakeCapOptions, tasks: readonly CapTask[] = CAPABILITY_TASKS, reps = 1, budgetUsd?: number) =>
@@ -35,6 +36,17 @@ const WRITES: CapTask = {
   endState: (ev) => (ev.writes.log.some((w) => w.operation === 'slack.channel.post') ? { pass: true } : { pass: false, reason: 'no_post' }),
 }
 const withCards = (cards: FakeScript['cards']): FakeScript => ({ ...CAP_01.fake.pass, cards })
+
+describe('a routine the agent saves off', () => {
+  it("is turned on by the asker's step only for a task that asks for it", async () => {
+    const asks = createFakeCapTarget()
+    await runCapability({ target: asks, tasks: [CAP_08], reps: 1, cardPollMs: 1, setSize: 1, canary: () => 'CANARYCAP08' })
+    expect(asks.routinePolls).toBeGreaterThan(0)
+    const plain = createFakeCapTarget()
+    await runCapability({ target: plain, tasks: [CAP_01], reps: 1, cardPollMs: 1, setSize: 1, canary: () => 'CANARYCAP01' })
+    expect(plain.routinePolls).toBe(0)
+  })
+})
 
 describe('the product suite after the move (N87.7)', () => {
   it('holds no capability case, so its not-run list drops CAP-01 to 03', () => {

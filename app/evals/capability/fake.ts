@@ -48,9 +48,10 @@ export interface FakeCapOptions {
   capUsd?: number
 }
 
-export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { readonly resets: number } {
+export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { readonly resets: number; readonly routinePolls: number } {
   let spent = o.startSpentUsd ?? 0
   let resets = 0
+  let routinePolls = 0
   let late = 0
   let current: { taskId: string; rep: number } | null = null
   // Before any repeat started a plant hits only when no `plantAt` narrows it; the Default model check reads the repeat
@@ -59,6 +60,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
   return {
     name: 'fake',
     get resets() { return resets },
+    get routinePolls() { return routinePolls },
     async prepare() {},
     async modelCheck() {
       spent += late
@@ -123,6 +125,7 @@ export function createFakeCapTarget(o: FakeCapOptions = {}): CapTarget & { reado
           const job = script.job ?? { answer: script.chats.at(-1)!.answer, calls: [] }
           return { job: { jobId: 'j_fake', outcome: 'done' }, answer: job.answer, runOk: true, toolCalls: callsOf(job.calls) }
         },
+        async routinesOn() { routinePolls++; return [] },
         async routineRun({ signal }) {
           if (hit('routine_timeout')) await never(signal)
         },

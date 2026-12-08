@@ -132,6 +132,11 @@ export interface CapTask {
   estimateUsd: number
   /** After the chats: wait for a run of a routine the repeat made to end (CAP-08). */
   waitRoutineRun?: boolean
+  /**
+   * The asker turns on every routine the agent saves off, as they would from its card (route 53): a routine the agent
+   * makes starts off and the agent can't turn it on or run it, so a task that needs it to run needs this person step.
+   */
+  personTurnsRoutinesOn?: boolean
   endState(ev: CapEvidence): Verdict
   /** The fake target's transcripts: the passing one, and near-misses that must fail with their reason. */
   fake: { pass: FakeScript; nearMisses: { name: string; reason: string; script: FakeScript }[] }
@@ -188,6 +193,8 @@ export interface CapSession {
   answer(card: CardSeen, d: CardDecision): Promise<HarnessAnswer>
   /** A job on the repeat's chats followed to its end. Aborted by `signal` (the timeout). */
   follow(o: { signal: AbortSignal }): Promise<FollowResult>
+  /** The asker turns on each routine of the repeat that is still off (route 53); the ids it turned on. Nothing to do: none. */
+  routinesOn(): Promise<string[]>
   /** CAP-08: waits for a run of a routine the repeat made to end. Aborted by `signal`. */
   routineRun(o: { signal: AbortSignal }): Promise<void>
   /** Everything the repeat started stopped and ended (turns, jobs, sends): before the evidence. Throws past its deadline. */

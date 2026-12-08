@@ -186,6 +186,7 @@ export async function runCapability(o: RunCapabilityOptions): Promise<CapRunOutp
           answers.push(a)
           cards.push({ id: card.id, operation: card.operation, kind: card.kind, decision: d, accepted: a.accepted })
         }
+        if (task.personTurnsRoutinesOn) await session.routinesOn()
         if (last) return
         await sleepFor(pollMs, harnessSignal.signal)
       }
