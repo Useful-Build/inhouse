@@ -67,7 +67,14 @@ export type TurnSource = z.infer<typeof TurnSourceSchema>
  * A file a turn saved: its live `file` event, and a stored chat's history page (`ChatPageSchema.files`), name it the same
  * way, so a reload shows the same chips the live answer did.
  */
-export const TurnFileSchema = z.object({ turnId: TurnIdSchema, fileId: FileIdSchema, name: z.string(), bytes: z.number().int().min(0), contentType: z.string() })
+export const TurnFileSchema = z.object({
+  turnId: TurnIdSchema, fileId: FileIdSchema, name: z.string(), bytes: z.number().int().min(0), contentType: z.string(),
+  /**
+   * A deck's PDF preview (served by route 41b): its page count, 0 when none could be made. Absent while the runner
+   * hasn't said: a live turn's preview is still coming (a `file.preview` event follows), an ended turn's never came.
+   */
+  previewPages: z.number().int().min(0).optional(),
+})
 export type TurnFile = z.infer<typeof TurnFileSchema>
 
 /** One event of a run, in order by the envelope's `seq`. */
@@ -82,6 +89,8 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   // `app`: a built-in connector's key when the step called its tool (U-13, shared/step-label.ts), for the live row's logo.
   z.object({ type: z.literal('step'), turnId: TurnIdSchema, stepId: StepIdSchema, label: z.string(), tool: z.string().optional(), app: z.string().optional() }),
   z.object({ type: z.literal('file'), ...TurnFileSchema.shape }),
+  // A saved deck's preview is ready (`pages`), or none could be made (0): its card and side panel follow.
+  z.object({ type: z.literal('file.preview'), turnId: TurnIdSchema, fileId: FileIdSchema, pages: z.number().int().min(0) }),
   z.object({ type: z.literal('file.refused'), turnId: TurnIdSchema, name: z.string(), reason: FileRefusalReasonSchema }),
   z.object({ type: z.literal('files.restored'), turnId: TurnIdSchema, restored: z.number().int(), leftOut: z.array(z.string()) }),
   z.object({

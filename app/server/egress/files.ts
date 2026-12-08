@@ -10,7 +10,9 @@
 // (200,000), or more than the live filters have room for, refuse it (`FILE_TOO_MANY_TOKENS`), and any other capture
 // failure refuses it too (fail closed). A PNG, JPEG, GIF or WebP GET is captured the same way for the text it
 // carries (files-io/image-text.ts, #913): one past its bounds, or not well formed, is refused as a file it can't read.
+// A PUT with `x-inhouse-preview-of` is a saved deck's PDF preview instead (`previewPut`): kept on the deck's row.
 import { PROBE_HEADER } from '../../shared/files/probe.ts'
+import { PPTX_TYPE, PREVIEW_OF_HEADER, PREVIEW_TYPE } from '../../shared/files/preview.ts'
 import { badFileName } from '../../shared/files/names.ts'
 import { FILE_TOO_BIG_TO_CHECK, FILE_TOO_MANY_TOKENS } from '../../shared/protocol/file-refusals.ts'
 import { chatFileKey } from '../db/r2-keys.ts'
@@ -123,6 +125,8 @@ export async function filesRoute(
   if (!path.startsWith('outputs/')) return jsonAnswer({ error: 'outputs_only' }, 403)
   const claimed = request.headers.get('x-inhouse-sha256')
   if (claimed === null || !SHA256.test(claimed)) return jsonAnswer({ error: 'hash' }, 400)
+  const previewOf = request.headers.get(PREVIEW_OF_HEADER)
+  if (previewOf !== null) return previewPut(request, path, grant, d, claimed, previewOf)
 
   // The declared length is checked before anything is reserved or written: a PUT that can't be kept (no length, one file
   // over the cap, bytes the answer has no room for) never opens its body and never reaches R2.
@@ -169,6 +173,56 @@ export async function filesRoute(
         d.log({ event: 'egress_file_drop_failed', route: 'files', error: e instanceof Error ? e.name : 'unknown' })
       }
       if (written) await discardObject(d, id, r2Key)
+    }
+  }
+}
+
+class NotAPreview extends Error {}
+
+/**
+ * A deck's PDF preview (`PREVIEW_OF_HEADER`): kept beside the deck this turn saved at `path` with that hash, never as a
+ * file of its own (no slot of the turn's 50, no Library row), its bytes counted toward the answer's total from the
+ * reservation on. A PDF only, of its declared length, under the one-file cap, checked against its claimed hash as any
+ * output is; a deck with a preview already, or none at that path and hash, refuses it (409). The runner's
+ * `file_preview` confirms it; a refusal after the reservation lets it go in the same `finally`.
+ */
+async function previewPut(request: Request, path: string, grant: RunGrant, d: EgressDeps, claimed: string, previewOf: string): Promise<Response> {
+  if (!SHA256.test(previewOf)) return jsonAnswer({ error: 'hash' }, 400)
+  const declared = declaredLength(request)
+  if (declared === null) return jsonAnswer({ error: 'length_required' }, 400)
+  if (declared > FILE_CAPS.maxFileBytes) return jsonAnswer({ error: 'too_large' }, 413)
+  const slot = await d.files.reservePreview(
+    { chatId: grant.chatId, turnId: grant.turnId, path, sha256: previewOf, contentType: PPTX_TYPE, bytes: declared },
+    { max: FILE_CAPS.maxAnswerBytes },
+  )
+  if (slot === null) return jsonAnswer({ error: 'preview_refused' }, 409)
+  let kept = false
+  try {
+    const saved = await streamFile(request, 'preview.pdf', {
+      max: FILE_CAPS.maxFileBytes, textMax: TEXT_READ_MAX_BYTES, sha256: claimed, exact: true,
+      // Async, so a refusal is the put's rejection (streamFile's `failed`), never a throw out of streamFile.
+      put: async (body, contentType) => {
+        if (contentType !== PREVIEW_TYPE) throw new NotAPreview()
+        return d.files.putBytes(slot.r2Key, body, claimed, contentType)
+      },
+    })
+    if ('refused' in saved) return jsonAnswer({ error: saved.refused }, REFUSED_STATUS[saved.refused])
+    if ('failed' in saved) {
+      if (saved.failed instanceof NotAPreview) return jsonAnswer({ error: 'type_not_allowed' }, 415)
+      d.log({ event: 'egress_preview_save_failed', route: 'files', error: saved.failed instanceof Error ? saved.failed.name : 'unknown' })
+      return jsonAnswer({ error: 'save_failed' }, 502)
+    }
+    kept = true
+    return jsonAnswer({ path, bytes: saved.bytes, contentType: saved.contentType }, 201)
+  } finally {
+    if (!kept) {
+      // The reservation goes first, then whatever R2 may hold under the key (deleting a key that has nothing is fine).
+      try {
+        await d.files.dropPreview(slot.id)
+        await d.files.deleteBytes(slot.r2Key)
+      } catch (e) {
+        d.log({ event: 'egress_preview_drop_failed', route: 'files', error: e instanceof Error ? e.name : 'unknown' })
+      }
     }
   }
 }

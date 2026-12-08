@@ -77,6 +77,8 @@ export const accessMatrix: readonly AccessRow[] = [
   /* 172 */ { method: 'GET', pattern: '/api/library/:id/preview', class: 'baseline', allow: ['member', 'admin'] },
   // Dictation: a person's own clip to text. Personal (their own use), people only; services have none.
   /* 173 */ { method: 'POST', pattern: '/api/dictation', class: 'personal', allow: ['member', 'admin'] },
+  // A saved deck's PDF preview: the same people as the deck's download (row 41).
+  /* 174 */ { method: 'GET', pattern: '/api/files/:fileId/preview', class: 'baseline', allow: ['member', 'admin'] },
   // P4 W2 (p4-w2.md section 9, OC 5): the Routines page is everyone's. Who may switch, delete or restore is the handler's.
   /* 52 */ { method: 'GET', pattern: '/api/routines', class: 'baseline', allow: ['member', 'admin'] },
   /* 53 */ { method: 'PUT', pattern: '/api/routines/:id/enabled', class: 'baseline', allow: ['member', 'admin'] },

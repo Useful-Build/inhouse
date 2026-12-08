@@ -56,7 +56,7 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'chat_messages', orderBy: ['n'], mode: 'append_only', createdColumn: 'at_ms', pageRows: 500, after: ['chats'] },
   // No foreign key, but a tool call belongs to its chat.
   { name: 'tool_calls', orderBy: ['turn_id', 'n'], mode: 'insert_only', createdColumn: 'at_ms', after: ['chats'] },
-  { name: 'chat_files', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['chats'], r2KeyColumns: ['r2_key'] },
+  { name: 'chat_files', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['chats'], r2KeyColumns: ['r2_key', 'preview_key'] },
   { name: 'usage_months', orderBy: ['month'], mode: 'snapshot' },
   { name: 'usage_jobs', orderBy: ['job_id'], mode: 'paged', createdColumn: 'created_at_ms' },
   { name: 'usage_turns', orderBy: ['turn_id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['usage_months'] },

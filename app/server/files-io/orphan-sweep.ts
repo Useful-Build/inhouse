@@ -4,7 +4,8 @@
 //    PUT's dropped copy (`confirm` deletes the duplicate row, not its object), a PUT that failed after its put.
 //  - `pending` rows never confirmed: the PUT's slot row stays when the Worker died before its `finally`, or the runner
 //    never sent `file_saved`.
-// INVARIANT: every live object under `files/` has a `chat_files` row naming its key (`r2_key`); the orphan rule
+// INVARIANT: every live object under `files/` has a `chat_files` row naming its key (`r2_key`, or `preview_key` for a
+// deck's PDF preview, 0906); the orphan rule
 // deletes any old object no row names. A new holder of a `files/` key (another table, another writer) must be added to
 // `namedSql` below first, or the sweep deletes its objects (`chatFileKey`'s callers are pinned by a test).
 // What it never touches: a row that isn't `pending` (so no saved, superseded or trashed chat's file: a chat in the trash
@@ -54,8 +55,19 @@ export interface SweepResult {
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ')
 /** The keys among `n` that some row names (0121's `chat_files_r2_key`); the test reads its plan. */
 export const namedSql = (n: number): string => `SELECT r2_key FROM chat_files WHERE r2_key IN (${marks(n)})`
+/** The keys among `n` that some row names as its deck's preview (0906's `chat_files_preview_key`); the test reads its plan. */
+export const namedPreviewSql = (n: number): string => `SELECT preview_key AS r2_key FROM chat_files WHERE preview_key IN (${marks(n)})`
+/** The keys among these that some row names, as a file or a preview: `SCAN_PAGE` at a time, within D1's bound parameters. */
+async function namedKeys(db: D1Database, keys: string[]): Promise<Set<string>> {
+  const named = new Set<string>()
+  for (let i = 0; i < keys.length; i += SCAN_PAGE) {
+    const part = keys.slice(i, i + SCAN_PAGE)
+    for (const sql of [namedSql, namedPreviewSql]) for (const x of (await db.prepare(sql(part.length)).bind(...part).all<{ r2_key: string }>()).results) named.add(x.r2_key)
+  }
+  return named
+}
 /** One keyset page of pending rows past the window (0121's `chat_files_pending`); the test reads its plan. */
-export const PENDING_SQL = `SELECT id, r2_key, turn_id, created_at_ms FROM chat_files
+export const PENDING_SQL = `SELECT id, r2_key, preview_key, turn_id, created_at_ms FROM chat_files
         WHERE state = 'pending' AND created_at_ms < ? AND (created_at_ms > ? OR (created_at_ms = ? AND id > ?))
         ORDER BY created_at_ms, id LIMIT ?`
 
@@ -73,21 +85,21 @@ async function expirePending(d: SweepDeps): Promise<{ expired: number; more: boo
   let expired = 0
   let after = { at: -1, id: '' }
   for (let page = 0; page < PENDING_PAGES; page++) {
-    const rows = (await d.db.prepare(PENDING_SQL).bind(d.nowMs - SAFETY_AGE_MS, after.at, after.at, after.id, PENDING_PAGE).all<{ id: string; r2_key: string; turn_id: string | null; created_at_ms: number }>()).results
+    const rows = (await d.db.prepare(PENDING_SQL).bind(d.nowMs - SAFETY_AGE_MS, after.at, after.at, after.id, PENDING_PAGE).all<{ id: string; r2_key: string; preview_key: string | null; turn_id: string | null; created_at_ms: number }>()).results
     const gone: string[] = []
     for (const r of rows) {
       if (r.turn_id !== null && d.confirmQueued(r.turn_id)) continue
       // A confirm that flipped it to saved after the read leaves 0 changes: the file is kept, object and all.
       const res = await d.db.prepare("DELETE FROM chat_files WHERE id = ? AND state = 'pending'").bind(r.id).run()
-      if ((res.meta.changes ?? 0) === 1) gone.push(r.r2_key)
+      if ((res.meta.changes ?? 0) === 1) gone.push(r.r2_key, ...(r.preview_key === null ? [] : [r.preview_key]))
     }
     // A key another row still names (a duplicate or a reused key) stays: the orphan rule decides it, never this one.
     if (gone.length > 0) {
-      const named = new Set((await d.db.prepare(namedSql(gone.length)).bind(...gone).all<{ r2_key: string }>()).results.map(x => x.r2_key))
+      const named = await namedKeys(d.db, gone)
       const free = gone.filter(k => !named.has(k))
       if (free.length > 0) await d.bucket.delete(free)
     }
-    expired += gone.length
+    expired += rows.filter(r => gone.includes(r.r2_key)).length
     if (rows.length < PENDING_PAGE) return { expired, more: false }
     const last = rows[rows.length - 1]
     after = { at: last.created_at_ms, id: last.id }
@@ -105,7 +117,7 @@ async function sweepOrphans(d: SweepDeps): Promise<{ scanned: number; deleted: n
     const old = listed.objects.filter(o => o.key.startsWith(FILES_PREFIX) && o.uploaded.getTime() < d.nowMs - SAFETY_AGE_MS).map(o => o.key)
     scanned += listed.objects.length
     if (old.length > 0) {
-      const named = new Set((await d.db.prepare(namedSql(old.length)).bind(...old).all<{ r2_key: string }>()).results.map(x => x.r2_key))
+      const named = await namedKeys(d.db, old)
       const orphans = old.filter(k => !named.has(k))
       if (orphans.length > 0) { await d.bucket.delete(orphans); deleted += orphans.length }
     }
