@@ -9,7 +9,7 @@ import { all, first, runBatch, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { decideCore, memberHolder } from '../permissions/decide.ts'
 import { alwaysAllowStmts, instructionShaOf } from '../permissions/grants.ts'
-import { membersApproveSql, REROUTE_TO_ADMINS_SQL } from '../permissions/members-approve.ts'
+import { MARKED_NOW_SQL, membersApproveSql, REROUTE_TO_ADMINS_SQL } from '../permissions/members-approve.ts'
 import { NUDGE_AFTER } from '../permissions/policy.ts'
 import { resolve } from '../permissions/resolve.ts'
 import type { DecideCtx, Proposed, Resolved, Verdict } from '../permissions/types.ts'
@@ -17,7 +17,6 @@ import { reserveUseSql, useDay as dayOfUse } from '../permissions/uses.ts'
 import { collectScope, itemsPage } from './batch/rows.ts'
 import { ADMINS_APPROVER, cardsOf, kindOf } from './card.ts'
 import type { StoredCard, Viewer } from './card.ts'
-import { detailJson } from './detail.ts'
 import type { CardFactsView } from './detail.ts'
 import { ACCOUNT_IDS, brandTimeZone } from './facts.ts'
 import type { OutboxFacts } from './facts.ts'
@@ -26,10 +25,12 @@ import { collect, oneCallBatch, overBatchMax, replayItem, WAITING_SINGLES_MAX } 
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import type { OperationEntry } from './operations/types.ts'
 import {
-  actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, routineColumns, stamped,
+  actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
   unreleasedUse,
 } from './sql.ts'
 import type { Exists } from './sql.ts'
+import { insertAction } from './insert.ts'
+import { switchCapRoom } from './switch.ts'
 import { timing } from './timing.ts'
 import type {
   OutboxActionRow, OutboxActor, OutboxChange, OutboxPort, OutboxRefusal, OutboxRefuseReason, OutboxRequestCtx, OutboxRequestResult,
@@ -104,65 +105,6 @@ const ANSWERER = `(CASE WHEN approver_kind = 'admins'
 /** Stage 1 M3-X (N25): who may undo an approval in its hold: the approver, or for an admins card the admin who approved it. */
 const UNDOER = "(CASE WHEN approver_kind = 'admins' THEN approved_by = ? ELSE approver = ? END)"
 
-const INSERT_COLUMNS = [
-  'id', 'rev', 'state', 'verdict', 'guardrail', 'origin', 'via', 'asked_by', 'approver', 'chat_id', 'run_id', 'turn_id', 'tool_use_id', 'job_id',
-  'account_id', 'account_gen', 'operation', 'policy_rev', 'scope_json', 'scope_key', 'args_json', 'payload_hash', 'records', 'units', 'card_json',
-  'grant_id', 'approved_by', 'approved_rev', 'approved_at_ms', 'send_at_ms', 'expires_at_ms', 'created_at_ms', 'updated_at_ms', 'stamp', 'approver_kind',
-  'detail_json', 'routine_id', 'instruction_sha',
-] as const
-
-interface NewRow {
-  id: string
-  state: 'waiting' | 'approved'
-  verdict: 'run' | 'ask' | 'exact'
-  guardrail: string | null
-  ctx: OutboxRequestCtx
-  via: 'tool' | 'approval_request'
-  r: Resolved
-  card: StoredCard
-  grantId: string | null
-  nowMs: number
-  stamp: string
-  /** Stage 1 M3-X (N25): `admins` for a card any active admin answers (`approver = 'role:admin'`); a waiting single only. */
-  approverKind: 'person' | 'admins'
-  /** Stage 1 M3 (card details): the card's display-only detail rows (detail.ts), or null. */
-  detail: ActionDetail | null
-}
-
-/**
- * The action's insert: never a second waiting card for the same payload in this chat, never a second row for the same
- * invocation (the unique index, `ON CONFLICT DO NOTHING`), and only where `also` holds. An approved row takes the
- * gate's epoch in the same statement.
- */
-function insertAction(n: NewRow, also: readonly Exists[]): Stmt {
-  const asker = n.ctx.asker
-  if (!asker) throw new Error('outbox: an action with no asker')
-  const t = timing()
-  const approved = n.state === 'approved'
-  if (n.approverKind === 'admins' && (approved || n.verdict !== 'exact' || n.grantId !== null)) throw new Error('outbox: an admins card is a waiting exact card, never grant-backed')
-  const values: SqlValue[] = [
-    n.id, 1, n.state, n.verdict, n.guardrail, n.ctx.origin, n.via, asker.memberId, n.approverKind === 'admins' ? ADMINS_APPROVER : asker.memberId, n.ctx.chatId,
-    n.ctx.invocation?.runId ?? null, n.ctx.invocation?.turnId ?? null, n.ctx.invocation?.toolUseId ?? null, n.ctx.jobId,
-    n.r.accountId, n.r.accountGen, n.r.operation, n.r.policyRev, JSON.stringify(n.r.scope), n.r.scopeKey, JSON.stringify(n.r.args), n.r.payloadHash,
-    n.r.records, n.r.units, JSON.stringify(n.card),
-    n.grantId, approved ? `grant:${n.grantId}` : null, approved ? 1 : null, approved ? n.nowMs : null, approved ? n.nowMs + t.holdMs : null,
-    n.nowMs + t.expiresMs, n.nowMs, n.nowMs, n.stamp, n.approverKind, detailJson(n.detail), ...routineColumns(n.ctx),
-  ]
-  const conds = [
-    `NOT EXISTS (SELECT 1 FROM outbox_actions WHERE chat_id = ? AND payload_hash = ? AND state = 'waiting' AND expires_at_ms > ?)`,
-    // M2-D (N11): never into a chat in the trash, decided in the insert itself (a deletion may land after any read).
-    'NOT EXISTS (SELECT 1 FROM chats WHERE id = ? AND deleted_at_ms IS NOT NULL)',
-    ...also.map(e => `EXISTS (${e.sql})`),
-  ]
-  return stmt(
-    `INSERT INTO outbox_actions (${INSERT_COLUMNS.join(', ')}, approved_epoch)
-     SELECT ${INSERT_COLUMNS.map(() => '?').join(', ')}, ${approved ? '(SELECT epoch FROM outbox_gate WHERE id = 1)' : 'NULL'}
-     WHERE ${conds.join(' AND ')}
-     ON CONFLICT DO NOTHING`,
-    ...values, n.ctx.chatId, n.r.payloadHash, n.nowMs, n.ctx.chatId, ...also.flatMap(e => e.params),
-  )
-}
-
 /**
  * Stage 1 M3 (card details, #488): the store's facts for a call whose operation names any (its orders, its draft lines'
  * variants), read from the write store the action is for; null when it names none or the store didn't answer.
@@ -202,11 +144,16 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
   }
   const at = (actorId: string, nowMs: number) => ({ atMs: nowMs, actorId, requestId: d.requestId })
 
-  /** `decideCore` on fresh facts; `ask_only` never runs (`approval_request`). */
+  /**
+   * `decideCore` on fresh facts; `ask_only` never runs (`approval_request`): a grant's run is an ask card, and a switch
+   * run is the exact card the tool's write always is without its switch.
+   */
   async function decide(facts: OutboxFacts, ctx: OutboxRequestCtx, r: Resolved, mode: 'tool' | 'ask_only'): Promise<Verdict> {
     const f = await facts.decideFacts(r, ctx satisfies DecideCtx)
     const v = decideCore(f, ctx, r)
-    if (mode === 'ask_only' && v.verdict === 'run') return { verdict: 'ask', nudge: ctx.origin !== 'routine' && f.allowOnceCount >= NUDGE_AFTER }
+    if (mode === 'ask_only' && v.verdict === 'run') {
+      return 'authority' in v ? { verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' } : { verdict: 'ask', nudge: ctx.origin !== 'routine' && f.allowOnceCount >= NUDGE_AFTER }
+    }
     return v
   }
 
@@ -392,7 +339,51 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       // batch (one item a proposal), whatever the verdict, when the kind collects; never an admins card.
       if (collectAll === true && entry.coalesces && !(v.verdict === 'exact' && v.approver === 'admins')) return collectAs('bulk')
 
-      if (v.verdict === 'run' && splits) {
+      if (v.verdict === 'run' && 'authority' in v) {
+        // Decision 0033: the switch is the approval. The row goes in approved, only where the gate is open, the asker may
+        // still use the tool (an Admin, or the set "Members can use changes" holds it now) and the connection has room
+        // under the volume cap in this turn and day (switch.ts), all in the insert itself.
+        const turnId = ctx.invocation?.turnId
+        if (turnId !== undefined) {
+          const id = newActionId()
+          const stamp = writeStamp(d.requestId)
+          const may: Exists = { sql: `SELECT 1 WHERE ${mayDo('?', entry.memberMay, MARKED_NOW_SQL)}`, params: [asker.memberId, r.accountId] }
+          const room = switchCapRoom({ accountId: r.accountId, turnId, nowMs })
+          await runBatch(db, [
+            insertAction({ id, state: 'approved', verdict: 'run', guardrail: null, ctx, via, r, card: card(false), grantId: null, onSwitch: true, nowMs, stamp, approverKind: 'person', detail: detail(r.args) }, [
+              { sql: GATE_OPEN, params: [] }, may, room,
+            ]),
+            hook(actionLine(
+              { ...at(asker.memberId, nowMs), args: { action: 'action.requested', actionId: id, operation: r.operation, verdict: 'run', origin: ctx.origin, records: r.records, units: r.units, authority: 'switch' } },
+              stamped(id, stamp),
+            )),
+          ])
+          const made = await row(id)
+          if (made) {
+            // Branch on the row as it is now: a Pause's sync may have withdrawn it since the batch.
+            if (made.state === 'approved' && made.send_at_ms !== null) {
+              await scheduleSend(id, made.send_at_ms)
+              return { outcome: 'approved', action: made }
+            }
+            return { outcome: 'existing', action: made }
+          }
+          const existing = await existingFor(ctx, r)
+          if (existing) return existing
+          if (await chatDeleted(ctx.chatId)) return refusedRequest('chat_deleted')
+          // Paused: nothing runs on the switch, and it never becomes a card to approve after the Resume.
+          if (!(await gateOpen())) return refusedRequest('paused')
+          const roomNow = await first<{ one: number }>(db, stmt(`SELECT 1 AS one WHERE EXISTS (${room.sql})`, ...room.params))
+          // Past the cap: an exact card, once per call (it never runs on the switch again in this turn).
+          v = roomNow ? await decide(facts, ctx, r, mode) : { verdict: 'exact', guardrail: 'count', approver: 'asker' }
+          if (v.verdict === 'refuse') return refusedRequest(v.reason)
+          // The asker could no longer use it at the insert but the facts read again say they may (a mark changed and
+          // back): a card rather than another try, so a request never loops.
+          if (v.verdict === 'run') v = { verdict: 'exact', guardrail: 'unreviewed', approver: 'asker' }
+        } else {
+          // No turn to count the cap against (never the agent's own call): a card.
+          v = { verdict: 'exact', guardrail: 'count', approver: 'asker' }
+        }
+      } else if (v.verdict === 'run' && splits) {
         const made = await oneCallBatch(bd, call, { kind: 'run', grantId: v.grantId, tz: await brandTimeZone(db) })
         if (made) {
           if (made.state === 'approved' && made.send_at_ms !== null) {

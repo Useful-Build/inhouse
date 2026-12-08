@@ -20,7 +20,8 @@ import type { OutboxNotifier } from './notify.ts'
 import { handedOverLines, REROUTE_TO_ADMINS_SET } from '../permissions/members-approve.ts'
 import { linesForStamped, UNRELEASED_USE } from './sql.ts'
 import { timing } from './timing.ts'
-import { LAPSE_TEXT, NEEDS_CHECK_TEXT } from './words.ts'
+import { isSwitchRow, SWITCH_APPROVED_SQL } from './switch.ts'
+import { LAPSE_TEXT, NEEDS_CHECK_TEXT, SWITCH_WITHDRAWN_TEXT } from './words.ts'
 
 export const SWEEP_ID = 'outbox-sweep'
 
@@ -70,15 +71,20 @@ export async function sweepOutbox(d: SweepDeps): Promise<SweepResult> {
     // Stage 2 S-40 (PR #915 round 2): a member's card the mark no longer covers goes back to waiting as the admins', each
     // with its `action.handed_over` line.
     handedOverLines("state = 'approved' AND stamp = ?", [oldStamp], who),
+    // A switch row is withdrawn rather than sent back to wait (switch.ts); the CASE reads `approved_by` before it's cleared.
     stmt(
-      `UPDATE outbox_actions SET ${REROUTE_TO_ADMINS_SET}state = 'waiting', rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
+      `UPDATE outbox_actions SET ${REROUTE_TO_ADMINS_SET}state = CASE WHEN ${SWITCH_APPROVED_SQL} THEN 'withdrawn' ELSE 'waiting' END,
+         final_at_ms = CASE WHEN ${SWITCH_APPROVED_SQL} THEN ? ELSE final_at_ms END,
+         rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
          approved_epoch = NULL, send_at_ms = NULL, grant_id = NULL, lapsed_reason = 'stale_approval', updated_at_ms = ?
        WHERE state = 'approved' AND stamp = ?`,
-      d.nowMs, oldStamp,
+      d.nowMs, d.nowMs, oldStamp,
     ),
   ]
   const agedApprover = approversOf(resultOf(agedStmts, await runBatch(d.db, agedStmts), returning))
-  const tooOld = (await all<{ id: string; rev: number }>(d.db, stmt("SELECT id, rev FROM outbox_actions WHERE stamp = ? AND state = 'waiting'", oldStamp)))
+  const tooOld = (await all<{ id: string; rev: number; operation: string; verdict: string }>(d.db, stmt(
+    "SELECT id, rev, operation, verdict FROM outbox_actions WHERE stamp = ? AND state IN ('waiting', 'withdrawn') AND lapsed_reason = 'stale_approval'", oldStamp,
+  )))
     .map(r => ({ ...r, approver: approverBefore(agedApprover, r.id) }))
 
   const staleStamp = writeStamp(d.requestId)
@@ -124,7 +130,7 @@ export async function sweepOutbox(d: SweepDeps): Promise<SweepResult> {
   const expired = await all<{ id: string; approver: string }>(d.db, stmt('SELECT id, approver FROM outbox_actions WHERE stamp = ?', expiredStamp))
 
   await notifyAll(d.notify, [
-    ...tooOld.map(r => ({ kind: 'approval_lapsed' as const, to: r.approver, actionId: r.id, key: `lapsed:${r.id}:${r.rev}`, body: LAPSE_TEXT.stale_approval })),
+    ...tooOld.map(r => ({ kind: 'approval_lapsed' as const, to: r.approver, actionId: r.id, key: `lapsed:${r.id}:${r.rev}`, body: isSwitchRow(r) ? SWITCH_WITHDRAWN_TEXT.stale_approval : LAPSE_TEXT.stale_approval })),
     ...stale.map(r => ({ kind: 'needs_check' as const, to: r.approver, actionId: r.id, key: `needs_check:${r.id}:${r.attempt}`, body: NEEDS_CHECK_TEXT })),
     ...expired.map(r => ({ kind: 'approval_expired' as const, to: r.approver, actionId: r.id, key: `expired:${r.id}`, body: LAPSE_TEXT.expired })),
   ])

@@ -337,10 +337,14 @@ const otherLines = [
     routineId: RoutineIdSchema.optional(),
   }),
   line('permission.revoked', { permissionId: PermissionIdSchema, operation: WriteOperationArgSchema, reason: RevokeReasonSchema }),
-  /** `permissionId`: a `run` under that permission, its use reserved with the action. */
+  /**
+   * `permissionId`: a `run` under that permission, its use reserved with the action. `authority: 'switch'`: a `run` on a
+   * connected tool switched On (decision 0033), no permission.
+   */
   line('action.requested', {
     actionId: ActionIdSchema, operation: WriteOperationArgSchema, verdict: z.enum(['run', 'ask', 'exact']), guardrail: GuardrailSchema.optional(),
     origin: z.enum(['chat', 'job', 'routine']), records: ACTION_RECORDS, units: ACTION_UNITS, permissionId: PermissionIdSchema.optional(),
+    authority: z.literal('switch').optional(),
   }),
   /** `permissionId`: the permission an "Always allow" made or found, whose use this action reserved. */
   /**
@@ -404,6 +408,8 @@ const otherLines = [
   line('connection.tools_confirmed', {
     accountId: ConnectionAccountArgSchema, generation: CONNECTION_REV, policyRev: CONNECTION_REV,
     read: CONNECTION_TOOLS, write: CONNECTION_TOOLS, off: CONNECTION_TOOLS,
+    // Tools set to Ask each time (decision 0033; `write` counts the ones switched On). Absent on lines from before it.
+    ask: CONNECTION_TOOLS.optional(),
   }),
   /** The sync: one line per (connection, tool, definition hash) change, written once. The actor is `m_system`. */
   line('connection.tool_changed', {

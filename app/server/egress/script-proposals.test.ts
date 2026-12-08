@@ -44,12 +44,12 @@ const order = (n: number) => `gid://shopify/Order/${1000 + n}`
 const tagOne = (n: number) => ({ tool: 'shopify_order_tag_add', args: { orderIds: [order(n)], tags: ['vip'] } })
 const NOTES = (trusted: boolean): ConnectionWriteTools => ({
   accountId: 'mcp:notes', label: 'Notes desk', generation: 7, policyRev: 3, paused: false, live: true, trusted,
-  writeTools: [{ name: 'notes_write', hubName: 'notes_notes_write', defHash: 'b'.repeat(64), description: 'Add a note.', inputSchema: { type: 'object' } }],
+  writeTools: [{ name: 'notes_write', mode: 'ask', hubName: 'notes_notes_write', defHash: 'b'.repeat(64), description: 'Add a note.', inputSchema: { type: 'object' } }],
 })
 /** A trusted helpdesk with one confirmed reply tool (M4-E's AT13). */
 const DESK: ConnectionWriteTools = {
   accountId: 'mcp:desk', label: 'Helpdesk', generation: 4, policyRev: 2, paused: false, live: true, trusted: true,
-  writeTools: [{ name: 'ticket_reply', hubName: 'desk_ticket_reply', defHash: 'c'.repeat(64), description: 'Reply to a ticket.', inputSchema: { type: 'object' } }],
+  writeTools: [{ name: 'ticket_reply', mode: 'ask', hubName: 'desk_ticket_reply', defHash: 'c'.repeat(64), description: 'Reply to a ticket.', inputSchema: { type: 'object' } }],
 }
 
 type ScriptRpc = ScriptRouteDeps['rpc']

@@ -100,7 +100,8 @@ const HUB_DATA_PATH = canonicalPath('result.content[].text')
  */
 export type TaintSource =
   | { route: 'hub'; tool: string | null; accountId?: string }
-  | { route: 'mcp' }
+  /** `accountId`: an `/actions/` answer that carries a connected tool's own answer to a switch write (egress/actions.ts). */
+  | { route: 'mcp'; accountId?: string }
   | { route: 'files'; contentType: string }
 /** Captures high-signal tokens from a result before it goes back to the container; throws when it can't (fail closed). */
 export type CaptureTaint = (body: string, source: TaintSource) => Promise<void>

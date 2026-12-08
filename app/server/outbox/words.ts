@@ -24,6 +24,7 @@ export const REFUSAL_TEXT: Readonly<Record<OutboxRefuseReason, string>> = {
   batch_full: 'The waiting list for this kind of action is full, so nothing was asked or sent. Wait for an answer on it first.',
   too_many_waiting: 'Five of these are already waiting for an answer in this chat, so nothing was asked or sent. Wait for an answer first.',
   busy: 'Many changes like this one arrived at once, so this one wasn’t added. Nothing was asked or sent; try it once more.',
+  paused: 'Your Inhouse agent is paused, so this change didn’t run and nothing was sent. It can be tried again once the agent is resumed.',
 }
 
 /** Why an approval lapsed, as the card says it. */
@@ -55,6 +56,27 @@ export const WITHDRAWN_TEXT: Readonly<Partial<Record<LapseReason, string>>> = {
   asker_removed: 'The person who asked left the team, so this was withdrawn.',
   chat_deleted: 'The chat it was asked in was deleted, so this was withdrawn.',
   over_limit: 'It’s over the limit set in Settings now, so this was withdrawn. Ask the agent to propose it again within the limit.',
+}
+
+/**
+ * Why a connected tool's write that ran on its switch (decision 0033) didn't go out: it was withdrawn, never turned into
+ * a card, since no one asked for one. Said to its asker, who can ask the agent to try again.
+ */
+export const SWITCH_WITHDRAWN_TEXT: Readonly<Record<LapseReason, string>> = {
+  paused: 'Your Inhouse agent was paused, so this change didn’t run.',
+  restore_hold: 'The brand’s data was being restored, so this change didn’t run.',
+  expired: 'This change didn’t run in time.',
+  over_ceiling: 'This kind of change was turned off, so it didn’t run.',
+  policy_changed: 'The rules changed, so this change didn’t run. Ask the agent to try it again.',
+  account_changed: 'The tool’s connection changed, so this change didn’t run. Ask the agent to try it again.',
+  asker_removed: 'The person who asked left the team, so this change didn’t run.',
+  approver_not_allowed: 'You can no longer use changes in this tool, so this one didn’t run.',
+  channel_not_listed: 'The channel isn’t listed any more, so this change didn’t run.',
+  permission_removed: 'The tool’s switch changed, so this change didn’t run.',
+  count: 'Too many changes ran in this tool, so this one didn’t run.',
+  stale_approval: 'It wasn’t sent in time, so this change didn’t run. Ask the agent to try it again.',
+  chat_deleted: 'The chat it was asked in was deleted, so this change didn’t run.',
+  over_limit: 'It’s over the limit set in Settings, so this change didn’t run.',
 }
 
 /** A needs-check row's words on its card. */

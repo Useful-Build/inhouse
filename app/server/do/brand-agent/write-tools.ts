@@ -2,8 +2,10 @@
 // no hub binding but ReadGateway (the P5 import boundary), so the `actions` route asks the object
 // (`BrandAgentRpc.writeTools`), as it does for the accounts (hub-accounts.ts).
 //
-// ConnectGateway.listWriteTools answers every confirmed `write` tool of every live, unpaused connection now, from the
-// hub's stored snapshot (never a live list), each with the connection's `generation`, `policyRev` and trust. That answer
+// ConnectGateway.listWriteTools answers every confirmed write tool (On or Ask each time) of every live, unpaused connection
+// now, from the hub's stored snapshot (never a live list), each with its mode and the connection's `generation`,
+// `policyRev` and trust. A tool's mode is required: an answer without it (a hub from before modes) reads as unreadable,
+// so every MCP write is refused rather than guessed On. That answer
 // is the only source of a write's connection, tool, `defHash`, generation and policy revision: the product never
 // takes any of them from a request. The connection's name (`label`) is the one thing read from D1's copy
 // (`tool_connections.name`, the name an Admin typed, our words): display only, never an input to a decision.
@@ -34,6 +36,7 @@ const WriteToolsAnswer = z.discriminatedUnion('ok', [
       generation: z.int().min(1),
       policyRev: z.int().min(1),
       trusted: z.boolean(),
+      mode: z.enum(['write', 'ask']),
     })).max(2_000),
   }),
   z.object({ ok: z.literal(false), error: z.object({ code: z.string() }) }),
@@ -80,7 +83,7 @@ export async function hubWriteTools(d: {
       paused: false,
       live: true,
       trusted: first.trusted,
-      writeTools: mine.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, description: t.description, inputSchema: t.inputSchema })),
+      writeTools: mine.map(t => ({ name: t.name, mode: t.mode, hubName: t.hubName, defHash: t.defHash, description: t.description, inputSchema: t.inputSchema })),
     })
   }
   return out

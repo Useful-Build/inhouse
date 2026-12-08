@@ -68,7 +68,7 @@ const HubToolSchema = z.object({
   name: z.string().min(1).max(128),
   hubName: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/),
   defHash: z.string().regex(/^[0-9a-f]{64}$/),
-  mode: z.enum(['new', 'read', 'write', 'off']),
+  mode: z.enum(['new', 'read', 'write', 'ask', 'off']),
   hidden: z.enum(['changed', 'gone', 'rejected']).nullable(),
 })
 
@@ -254,7 +254,7 @@ export interface ToolRow {
   name: string
   hub_name: string
   def_hash: string
-  mode: 'new' | 'read' | 'write' | 'off'
+  mode: 'new' | 'read' | 'write' | 'ask' | 'off'
   hidden: 'changed' | 'gone' | 'rejected' | null
   generation: number
   synced_at_ms: number
@@ -328,7 +328,7 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
         params: [c.accountId, ...saidParams(said)],
         stamp: at.stamp,
       }))
-      if (change !== 'new' && (t.mode === 'read' || t.mode === 'write')) {
+      if (change !== 'new' && (t.mode === 'read' || t.mode === 'write' || t.mode === 'ask')) {
         out.push(guardedNotice({
           id: await noticeIdOf(c, t.name, t.defHash, change), audience: 'admins', template: 'connection_tool_changed', fields: {},
           icon: 'alert', link: { to: 'tool', key: c.accountId }, atMs: at.nowMs,
@@ -509,7 +509,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
      * written here (route 169 then syncs the connection, `refreshCopy`, which copies the tools), and a retried confirm is refused by the hub (its revision moved), so
      * it can't write a second line.
      */
-    async toolsConfirmed(c: { accountId: string; generation: number; policyRev: number; read: number; write: number; off: number }, at: At): Promise<void> {
+    async toolsConfirmed(c: { accountId: string; generation: number; policyRev: number; read: number; write: number; ask: number; off: number }, at: At): Promise<void> {
       await runBatch(db, [line({ action: 'connection.tools_confirmed', ...c }, c.accountId, at, null)])
     },
 

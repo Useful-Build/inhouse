@@ -9,6 +9,8 @@
 // minutes of being given lapses (the approval age cap).
 // Stage 1 M3-X (N25): an admins card's member asker passes the claim (claimGuardSql), and its approving admin must still
 // be an active admin: an admin demoted or removed during the hold sends it back to waiting for any admin's OK.
+// A switch row (switch.ts) is never sent back to waiting: whatever stops its claim withdraws it (`lapseStmts`), since
+// no one ever asked for a card.
 import { all, first, stmt } from '../db/sql.ts'
 import type { SqlValue, Stmt } from '../db/sql.ts'
 import { claimGuardSql } from '../permissions/claim-guard.ts'
@@ -17,6 +19,7 @@ import { POLICY_REV } from '../permissions/policy.ts'
 import { operationEntry } from './operations/index.ts'
 import { actionLine, both, butNot, releaseUseWhere, stamped, unreleasedUse } from './sql.ts'
 import type { LapseReason } from './sql.ts'
+import { isSwitchRow, lapseTo, SWITCH_APPROVER } from './switch.ts'
 import { timing } from './timing.ts'
 import type { OutboxActionRow, OutboxGateRow } from './types.ts'
 
@@ -114,6 +117,10 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
     // Revoked, made under another ceiling or policy, no longer covering the asker, or its `units_max` below these units.
     return { kind: 'lapse', reason: 'permission_removed' }
   }
+  // A switch row has no approver to read: the asker check above was the whole of it (claim-guard.ts branch c).
+  if (isSwitchRow(row) && row.approved_by === SWITCH_APPROVER && row.approver_kind === 'person') {
+    throw new Error(`outbox: the claim of switch row ${row.id} was refused for a reason the dispatcher can't name`)
+  }
   const approver = people.find(p => p.id === row.approved_by)
   if (admins ? !(approver && approver.kind === 'person' && approver.status === 'active' && approver.role === 'admin') : !may(row.approved_by)) {
     return { kind: 'lapse', reason: 'approver_not_allowed' }
@@ -130,10 +137,12 @@ export async function whyRefused(db: D1Database, row: OutboxActionRow, nowMs: nu
  * under this change's stamp; the line before it takes the update's own conditions.
  */
 export function lapseStmts(p: {
-  row: Pick<OutboxActionRow, 'id' | 'rev' | 'approved_rev' | 'asked_by'>; fromState: 'approved' | 'sending'; attempt?: number
+  row: Pick<OutboxActionRow, 'id' | 'rev' | 'approved_rev' | 'asked_by' | 'operation' | 'verdict'>; fromState: 'approved' | 'sending'; attempt?: number
   to: 'waiting' | 'withdrawn'; reason: LapseReason; nowMs: number; stamp: string; requestId: string; actorId: string
 }): Stmt[] {
   const { row } = p
+  // A switch row is withdrawn, never sent back to wait as a card (switch.ts `lapseTo`).
+  const to = lapseTo(row, p.to)
   const mine = stamped(row.id, p.stamp)
   const useRev = row.approved_rev ?? row.rev
   const line = (released: boolean) => ({
@@ -143,16 +152,16 @@ export function lapseStmts(p: {
   // PR #915 round 2: on every lapse back to waiting (a pause, a stale approval, a lowered limit or ceiling, the permit's
   // `late`), not only `approver_not_allowed`: the condition itself matches only a card nobody could answer. Each card
   // handed over gets its `action.handed_over` line, written before the update with the update's own conditions.
-  const reroute = p.to === 'waiting' ? REROUTE_TO_ADMINS_SET : ''
+  const reroute = to === 'waiting' ? REROUTE_TO_ADMINS_SET : ''
   const which = `id = ? AND state = ? AND rev = ?${p.fromState === 'sending' ? ' AND attempt = ?' : ''}`
   const whichParams = [row.id, p.fromState, row.rev, ...(p.fromState === 'sending' ? [p.attempt ?? -1] : [])]
   return [
-    ...(p.to === 'waiting' ? [handedOverLines(which, whichParams, { atMs: p.nowMs, actorId: p.actorId, requestId: p.requestId })] : []),
+    ...(to === 'waiting' ? [handedOverLines(which, whichParams, { atMs: p.nowMs, actorId: p.actorId, requestId: p.requestId })] : []),
     stmt(
       `UPDATE outbox_actions SET ${reroute}state = ?, rev = rev + 1, approved_by = NULL, approved_rev = NULL, approved_at_ms = NULL,
          approved_epoch = NULL, send_at_ms = NULL, grant_id = NULL, lapsed_reason = ?, final_at_ms = ?, updated_at_ms = ?, stamp = ?
        WHERE ${which}`,
-      p.to, p.reason, p.to === 'withdrawn' ? p.nowMs : null, p.nowMs, p.stamp, ...whichParams,
+      to, p.reason, to === 'withdrawn' ? p.nowMs : null, p.nowMs, p.stamp, ...whichParams,
     ),
     actionLine(line(true), both(mine, unreleasedUse(row.id, useRev))),
     actionLine(line(false), butNot(mine, unreleasedUse(row.id, useRev))),

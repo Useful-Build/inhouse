@@ -61,8 +61,8 @@ export async function confirmConnectionTools(c: ConnectionsCtx): Promise<Respons
   const { generation, ifRev, tools } = body.ok
   const r = await settledAnswer(gatewayOf(c).confirmConnectionTools(scopeOf(c, 'tool_connections.confirm'), { actor, accountId: id, generation, ifRev, tools }))
   if (!r.ok) return connectionFailure(r.error)
-  const count = (mode: 'read' | 'write' | 'off') => tools.filter(t => t.mode === mode).length
-  await storesOf(c).toolConnections.toolsConfirmed({ accountId: id, generation, policyRev: r.value.policyRev, read: count('read'), write: count('write'), off: count('off') }, writer(c))
+  const count = (mode: 'read' | 'write' | 'ask' | 'off') => tools.filter(t => t.mode === mode).length
+  await storesOf(c).toolConnections.toolsConfirmed({ accountId: id, generation, policyRev: r.value.policyRev, read: count('read'), write: count('write'), ask: count('ask'), off: count('off') }, writer(c))
   await refreshCopy(c, id, 'tool_connections.confirm')
   return apiJson({ rev: r.value.policyRev })
 }

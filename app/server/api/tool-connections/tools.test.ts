@@ -127,7 +127,7 @@ describe('route 169 confirms through the hub, then one line (failure 3)', () => 
     ])
     const lines = (await linesSince(db, since)).filter(l => l.target_id === 'mcp:helpdesk')
     expect(lines.map(l => [l.action, JSON.parse(l.args_json)])).toEqual([
-      ['connection.tools_confirmed', { accountId: 'mcp:helpdesk', generation: 2, policyRev: 6, read: 0, write: 1, off: 1 }],
+      ['connection.tools_confirmed', { accountId: 'mcp:helpdesk', generation: 2, policyRev: 6, read: 0, write: 1, ask: 0, off: 1 }],
     ])
   })
 

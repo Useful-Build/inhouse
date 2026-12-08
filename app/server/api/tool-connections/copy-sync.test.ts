@@ -32,7 +32,7 @@ const stores = openStores(env)
 const T = Date.now() - 3_600_000
 const H = (c: string) => c.repeat(64)
 
-type HubTool = { name: string; hubName: string; defHash: string; mode: 'new' | 'read' | 'write' | 'off'; hidden: 'changed' | 'gone' | 'rejected' | null }
+type HubTool = { name: string; hubName: string; defHash: string; mode: 'new' | 'read' | 'write' | 'ask' | 'off'; hidden: 'changed' | 'gone' | 'rejected' | null }
 type Held = { view: ConnectionView; tools: HubTool[] }
 
 const viewOf = (s: string, over: Partial<ConnectionView> = {}): ConnectionView => ({
@@ -61,7 +61,7 @@ function fakeHub() {
       const h = held.get(req.accountId)
       return h ? { ok: true, value: h.view } : { ok: false, error: { code: 'unknown_tool', message: 'unknown' } }
     },
-    async confirmConnectionTools(_scope: CallerScope, req: { accountId: string; generation: number; ifRev: number; tools: { name: string; defHash: string; mode: 'read' | 'write' | 'off' }[] }): Promise<HubResult<{ policyRev: number }>> {
+    async confirmConnectionTools(_scope: CallerScope, req: { accountId: string; generation: number; ifRev: number; tools: { name: string; defHash: string; mode: 'read' | 'write' | 'ask' | 'off' }[] }): Promise<HubResult<{ policyRev: number }>> {
       const h = held.get(req.accountId)
       if (!h) return { ok: false, error: { code: 'unknown_tool', message: 'unknown' } }
       if (h.view.generation !== req.generation || h.view.policyRev !== req.ifRev) return { ok: false, error: { code: 'connect_stale', message: 'stale' } }
@@ -123,7 +123,7 @@ const WRITE_ON = [{ name: 'notes_read', defHash: H('a'), mode: 'read' as const }
 /** The turn's prompt over this D1. The accounts read is stubbed (none connected). */
 const turnPrompt = (): Promise<{ actions?: boolean; text: string }> => {
   // The hub lists a write tool now, so the prompt's connected-write line follows the copy.
-  const hub = { listWriteTools: async () => ({ ok: true, value: [{ accountId: 'mcp:notes', name: 'notes_write', hubName: 'notes_notes_write', description: 'Write.', inputSchema: { type: 'object' }, defHash: 'b'.repeat(64), generation: 1, policyRev: 1, trusted: false }] }) }
+  const hub = { listWriteTools: async () => ({ ok: true, value: [{ accountId: 'mcp:notes', name: 'notes_write', hubName: 'notes_notes_write', description: 'Write.', inputSchema: { type: 'object' }, defHash: 'b'.repeat(64), generation: 1, policyRev: 1, trusted: false, mode: 'ask' as const }] }) }
   const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: db, HUB_CONNECT: hub }), gateway: { listAccounts: async () => ({ ok: true, value: [] }) } }
   return turnSystemPrompt(deps, 't_copy_sync')
 }

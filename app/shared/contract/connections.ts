@@ -29,7 +29,7 @@ export const ConnectionTransportSchema = z.enum(['https', 'connector'])
 export const ConnectionPathSchema = z.enum(['none', 'signin', 'key'])
 export const ConnectionEraSchema = z.enum(['modern', 'legacy'])
 export const DetectOutcomeSchema = z.enum(['open', 'signin', 'signin_needs_app', 'key', 'blocked', 'not_mcp'])
-export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'off'])
+export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])
 
 /** An exact https address: no user part, query or fragment. Whether it's public is the hub's check. */
@@ -167,7 +167,7 @@ export type ConnectionToolsAnswer = z.infer<typeof ConnectionToolsAnswerSchema>
 export const ConfirmToolsInputSchema = z.object({
   generation: z.number().int().min(1),
   ifRev: IfRevSchema,
-  tools: z.array(z.object({ name: ServerToolNameSchema, defHash: DefHashSchema, mode: z.enum(['read', 'write', 'off']) }).strict())
+  tools: z.array(z.object({ name: ServerToolNameSchema, defHash: DefHashSchema, mode: z.enum(['read', 'write', 'ask', 'off']) }).strict())
     .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
 }).strict()
 export type ConfirmToolsInput = z.infer<typeof ConfirmToolsInputSchema>
