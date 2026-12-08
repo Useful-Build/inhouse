@@ -1,0 +1,103 @@
+// What a tool's answer becomes (connectors/mcp/sdk.ts `textOf`, `sdkCallTool`), against the fixture servers in plain
+// Node: a tool's own error (`isError: true`) with text is its answer, marked, never a refusal (MCP 2025-11-25
+// server/tools "Error Handling": clients SHOULD give it to the model); an embedded text resource and a resource link are
+// kept as text; an image, audio and a binary resource are dropped and counted. Every call count is the fixture's own.
+// Ways it can fail (each turns a test here red): an error's text thrown away for a bare code; an error with nothing to
+// say passed on as an empty answer; a write that answered an error sent again; a kept part out of order.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { McpFixtures } from '../../../test/upstreams/mcp/index'
+import { fixtures, LEGACY, MODERN } from '../../testing/fixtures/kit'
+import { EraCache, sdkCallTool, type McpTarget, type SdkDeps } from './sdk'
+
+let fx: McpFixtures
+let deps: SdkDeps
+const CONSOLE = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const
+let spies: ReturnType<typeof vi.spyOn>[]
+
+beforeEach(() => {
+  fx = fixtures()
+  deps = { upstream: fx.fetch, now: () => 1_000_000, eras: new EraCache(), timeoutMs: 2_000 }
+  spies = CONSOLE.map(m => vi.spyOn(console, m).mockImplementation(() => {}))
+})
+
+afterEach(() => {
+  // Nothing of a server's answer, an error's text least of all, is written to the console.
+  for (const [i, s] of spies.entries()) expect(s, `console.${CONSOLE[i]}`).not.toHaveBeenCalled()
+  vi.restoreAllMocks()
+})
+
+const target = (endpoint: string): McpTarget => ({ endpoint, generation: 1, credential: null })
+const calls = (url: string) => {
+  const u = new URL(url)
+  return fx.log.for(u.host, u.pathname).filter(e => e.method === 'POST' && e.rpc === 'tools/call').length
+}
+const def = (name: string, inputSchema: Record<string, unknown> = { type: 'object' }) => ({ name, inputSchema: inputSchema as { type: 'object' } })
+const WRITE = def('notes_write', { type: 'object', properties: { folder: { type: 'string', 'x-mcp-header': 'Folder' }, text: { type: 'string' } }, required: ['folder', 'text'] })
+
+describe("a tool's own answer: its error and its parts (audit rows 42 and 43)", () => {
+  /** Each fixture's `tools/call` reaches it (the count is the fixture's), and is answered with `result` instead. */
+  const answering = (result: Record<string, unknown>): SdkDeps => ({
+    ...deps,
+    upstream: async req => {
+      const body = req.method === 'POST' ? ((await req.clone().json()) as { id?: unknown; method?: string }) : {}
+      const res = await fx.fetch(req)
+      if (body.method !== 'tools/call') return res
+      const modern = new URL(req.url).host === new URL(MODERN).host
+      return Response.json({ jsonrpc: '2.0', id: body.id, result: { ...(modern ? { resultType: 'complete' } : {}), ...result } })
+    },
+  })
+  const read = (d: SdkDeps, url: string) => sdkCallTool(d, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })
+  const ERAS: [string, string][] = [['modern', `${MODERN}/open/mcp`], ['legacy', `${LEGACY}/mcp`]]
+
+  it.each(ERAS)('%s: `isError: true` with text is the answer, marked, not a refusal; a plain answer carries no mark', async (_era, url) => {
+    const out = await read(answering({ content: [{ type: 'text', text: 'Invalid date: must be in the future.' }], isError: true }), url)
+    expect(out).toMatchObject({ kind: 'ok', isError: true, dropped: 0, result: { content: [{ type: 'text', text: 'Invalid date: must be in the future.' }] } })
+    expect(calls(url)).toBe(1)
+    const plain = await read(answering({ content: [{ type: 'text', text: 'fine' }], isError: false }), url)
+    expect(plain.kind).toBe('ok')
+    expect('isError' in plain).toBe(false)
+  })
+
+  it('a write that answers `isError` with text is an answer too: 1 POST, never sent again', async () => {
+    const url = `${MODERN}/open/mcp`
+    const out = await sdkCallTool(answering({ content: [{ type: 'text', text: 'Folder is locked.' }], isError: true }), target(url), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })
+    expect(out).toMatchObject({ kind: 'ok', isError: true, result: { content: [{ type: 'text', text: 'Folder is locked.' }] } })
+    expect(calls(url)).toBe(1)
+  })
+
+  it('an error with nothing to hand on (no part we keep as text) stays the bare tool_error', async () => {
+    const url = `${MODERN}/open/mcp`
+    for (const result of [{ content: [], isError: true }, { content: [{ type: 'image', data: 'AAAA', mimeType: 'image/png' }], isError: true }]) {
+      expect(await read(answering(result), url), JSON.stringify(result)).toMatchObject({ kind: 'error', reason: 'tool_error', sent: 'unknown' })
+    }
+  })
+
+  const PARTS: [string, unknown, string | null][] = [
+    ['a text part', { type: 'text', text: 'plain' }, 'plain'],
+    ['an embedded resource with text', { type: 'resource', resource: { uri: 'file:///notes/n1.md', mimeType: 'text/markdown', text: '# Reorder the Fern mug' } }, '# Reorder the Fern mug'],
+    ['an embedded resource with bytes only', { type: 'resource', resource: { uri: 'file:///notes/n1.pdf', mimeType: 'application/pdf', blob: 'JVBERi0=' } }, null],
+    ['a resource link', { type: 'resource_link', uri: 'https://notes.example/n1', name: 'Fern mug note', description: 'ignored', mimeType: 'text/html' }, 'Link: Fern mug note (https://notes.example/n1)'],
+    ['an image', { type: 'image', data: 'AAAA', mimeType: 'image/png' }, null],
+    ['audio', { type: 'audio', data: 'AAAA', mimeType: 'audio/wav' }, null],
+  ]
+  it.each(PARTS)('%s', async (_name, part, text) => {
+    const out = await read(answering({ content: [part] }), `${MODERN}/open/mcp`)
+    expect(out).toMatchObject({ kind: 'ok', dropped: text === null ? 1 : 0, result: { content: text === null ? [] : [{ type: 'text', text }] } })
+  })
+
+  it("a part the SDK's own schema refuses (an unknown kind, a link with no name, a text that isn't one) makes the whole answer malformed, error or not", async () => {
+    const url = `${MODERN}/open/mcp`
+    for (const part of [{ type: 'video', data: 'AAAA' }, { type: 'resource_link', uri: 'https://notes.example/n2' }, { type: 'resource' }, { type: 'text', text: 7 }, 'text']) {
+      for (const isError of [false, true]) {
+        expect(await read(answering({ content: [{ type: 'text', text: 'kept?' }, part], isError }), url), JSON.stringify(part)).toMatchObject({ kind: 'error', reason: 'malformed' })
+      }
+    }
+  })
+
+  it('a mixed answer keeps its order: every kept part as text, the rest counted', async () => {
+    const out = await read(answering({ content: PARTS.map(p => p[1]), structuredContent: { rows: 1 } }), `${LEGACY}/mcp`)
+    const kept = PARTS.filter(p => p[2] !== null)
+    expect(out).toMatchObject({ kind: 'ok', dropped: PARTS.length - kept.length, structured: { rows: 1 } })
+    expect(out.kind === 'ok' && out.result.content.map(c => c.text)).toEqual(kept.map(p => p[2]))
+  })
+})

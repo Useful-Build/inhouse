@@ -6,8 +6,9 @@
 //   `requestState` follow-up, no resend after a restart. `sent: 'no'` only when no `tools/call` POST left the hub; every
 //   non-clean outcome after the POST left is `sent: 'unknown'`. A legacy (2025-11-25) write starts its own session
 //   (`sdkCallTool` with `mode: 'write', session: null`).
-// - `writeResultOf`: maps a `CallResult` to a `WriteResult` with a safe ref (`"<hubName> ran"`) and the server's text
-//   parts, capped at 16 KiB, as outside data.
+// - `writeResultOf`: maps a `CallResult` to a `WriteResult` with a safe ref (`"<hubName> ran"`, or
+//   `"<hubName> answered with an error"` for a tool that ran and said so) and the server's text parts, capped at
+//   16 KiB, as outside data.
 // - `listWriteToolsMethod` / `writeToolsOp`: reads every confirmed write tool (On or Ask each time) of every live, unpaused connection from
 //   its stored snapshot (never calls upstream). Tolerates missing or broken connections without failing the list.
 //
@@ -78,7 +79,10 @@ export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   if (!call.ok) return { ok: false, error: call.error, sent: call.sent }
   if (call.value.kind !== 'write') return { ok: false, error: hubError('internal'), sent: 'unknown' }
   const text = call.value.result.content.filter(c => c.type === 'text').map(c => c.text).join('\n\n')
-  return { ok: true, value: { ref: `${hubName} ran`, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}) } }
+  // A tool that ran and answered with an error of its own went out and was answered: the ref says so in our words, and
+  // its text reaches the waiting turn as any result does. Never `sent: 'unknown'`: nothing about it is unclear.
+  const ref = call.value.isError ? `${hubName} answered with an error` : `${hubName} ran`
+  return { ok: true, value: { ref, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}) } }
 }
 
 /** Confirmed, unhidden `write` tools of one live, unpaused connection, from its stored snapshot (never calls upstream). */

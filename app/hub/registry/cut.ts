@@ -100,10 +100,11 @@ export function cutConnectionAnswer(a: ConnectionReadAnswer, maxBytes: number): 
 function cutConnectionBytes(a: ConnectionReadAnswer, maxBytes: number): ConnectionReadAnswer | null {
   if (fits(a, maxBytes)) return a
   const parts = [...a.texts, ...(a.structuredContent !== undefined ? [JSON.stringify(a.structuredContent)] : [])]
-  const base = utf8(JSON.stringify({ texts: [], dropped: a.dropped }))
+  const mark = a.isError ? { isError: true as const } : {}
+  const base = utf8(JSON.stringify({ texts: [], dropped: a.dropped, ...mark }))
   // A part's bytes as a JSON string inside `texts`.
   const kept = keepWithin(parts, maxBytes - base, s => utf8(JSON.stringify(s)))
   if (kept === null) return null
-  const out: ConnectionReadAnswer = { texts: kept, dropped: a.dropped }
+  const out: ConnectionReadAnswer = { texts: kept, dropped: a.dropped, ...mark }
   return fits(out, maxBytes) ? out : null
 }

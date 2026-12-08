@@ -146,7 +146,7 @@ describe.each([
     expect(mapped.ok && mapped.value.ref).not.toContain('written')
   })
 
-  it('isError: 1 tools/call POST, upstream_rejected, sent: unknown', async () => {
+  it("isError with text: 1 tools/call POST, an answer marked as the tool's error; the result says so and carries its text", async () => {
     await prepareAndConfirm(url)
     onToolCall(async (body, req, next) => {
       await next(req)
@@ -159,6 +159,20 @@ describe.each([
           isError: true,
         },
       })
+    })
+    const res = await w.core(ID).connectionCall(ID, writeReq())
+    expect(res).toMatchObject({ ok: true, value: { kind: 'write', isError: true, era } })
+    expect(toolCalls(url)).toBe(1)
+    // It went out and was answered: sent, with the error named in our ref and the server's text as its result.
+    expect(writeResultOf('helpdesk_notes_write', res)).toEqual({ ok: true, value: { ref: 'helpdesk_notes_write answered with an error', result: 'upstream boom' } })
+    expect(record().state).toBe('live')
+  })
+
+  it('isError with no text: 1 tools/call POST, upstream_rejected, sent: unknown', async () => {
+    await prepareAndConfirm(url)
+    onToolCall(async (body, req, next) => {
+      await next(req)
+      return jsonRes({ jsonrpc: '2.0', id: body.id, result: { ...(era === 'modern' ? { resultType: 'complete' } : {}), content: [], isError: true } })
     })
     const res = await w.core(ID).connectionCall(ID, writeReq())
     expect(res).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'unknown' })
@@ -760,8 +774,10 @@ describe('exhaustive matrix and properties (fast-check)', () => {
             if (!res.ok) expect(res.sent, label).toBe('no')
           } else {
             expect(posts, label).toBe(1)
-            if (outcome === 'ok') {
+            if (outcome === 'ok' || outcome === 'isError') {
+              // A tool's own error with text is an answer (marked), as clean as any: it went out and was answered.
               expect(res.ok, label).toBe(true)
+              if (res.ok) expect(res.value.kind === 'write' && res.value.isError === true, label).toBe(outcome === 'isError')
             } else {
               expect(res.ok, label).toBe(false)
               if (!res.ok) expect(res.sent, label).toBe('unknown')

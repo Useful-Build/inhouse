@@ -111,7 +111,7 @@ export type McpFailure =
   | 'version'
   /** Any other JSON-RPC error, or a 4xx. */
   | 'rejected'
-  /** The tool answered `isError: true`. */
+  /** The tool answered `isError: true` with no text to hand on (one with text is an answer: `McpCallOk.isError`). */
   | 'tool_error'
   /** The server asked for input the hub doesn't give, or (a write) answered `input_required` at all. */
   | 'needs_input'
@@ -136,8 +136,12 @@ export type McpFail = {
  * fresh, the shortest any page said (a page without one says 0); null on a 2025 server, whose lists carry none.
  */
 export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; wire: WireEvent[]; bytes?: number }
-/** `bytes`: answer bytes read over the whole call, retries included, before any shaping (a script is charged these). */
-export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; session: LegacySession | null; wire: WireEvent[]; bytes: number }
+/**
+ * `bytes`: answer bytes read over the whole call, retries included, before any shaping (a script is charged these).
+ * `isError`: the tool ran and answered `isError: true` with text (a tool execution error, MCP server/tools "Error
+ * Handling"): the text is its answer, for the model to read and correct from. Never a protocol error.
+ */
+export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; era: Era; session: LegacySession | null; wire: WireEvent[]; bytes: number }
 
 /** Answer bytes an operation read, every request together (retries included), as our fetch counted them off the wire. */
 export const wireBytes = (record: readonly WireEvent[]): number => record.reduce((n, e) => n + (e.bytes ?? 0), 0)
@@ -429,8 +433,10 @@ export type McpToolCall = {
 }
 
 /**
- * Text parts only; other part types are dropped and counted. Null when `content` isn't a list. `structured`: the
- * result's `structuredContent` when it is a JSON object (kept as JSON for a connection's read, apart
+ * The parts an answer keeps, as text (MCP 2025-11-25 server/tools "Tool Result"): a text part as it is; an embedded
+ * resource that carries text, as that text; a resource link, as one line with its name and URI (never fetched). An
+ * image, audio, a binary resource and anything else is dropped and counted. Null when `content` isn't a list.
+ * `structured`: the result's `structuredContent` when it is a JSON object (kept as JSON for a connection's read, apart
  * from `result`, so a compiled connector's answer is unchanged); anything else there isn't kept.
  */
 function textOf(result: Record<string, unknown>): { result: McpToolResult; dropped: number; structured?: Record<string, unknown> } | null {
@@ -438,13 +444,28 @@ function textOf(result: Record<string, unknown>): { result: McpToolResult; dropp
   const content: McpToolResult['content'] = []
   let dropped = 0
   for (const part of result.content as unknown[]) {
-    const p = part as { type?: unknown; text?: unknown }
-    if (typeof p === 'object' && p !== null && p.type === 'text' && typeof p.text === 'string') content.push({ type: 'text', text: p.text })
+    const text = partText(part)
+    if (text !== null) content.push({ type: 'text', text })
     else dropped++
   }
   const sc = result.structuredContent
   if (typeof sc === 'object' && sc !== null && !Array.isArray(sc)) return { result: { content }, dropped, structured: sc as Record<string, unknown> }
   return { result: { content }, dropped }
+}
+
+/** One content part as text, or null when it has none to keep. */
+function partText(part: unknown): string | null {
+  if (typeof part !== 'object' || part === null) return null
+  const p = part as { type?: unknown; text?: unknown; resource?: unknown; uri?: unknown; name?: unknown }
+  if (p.type === 'text') return typeof p.text === 'string' ? p.text : null
+  if (p.type === 'resource') {
+    const r = p.resource as { text?: unknown } | null | undefined
+    return typeof r === 'object' && r !== null && typeof r.text === 'string' ? r.text : null
+  }
+  if (p.type === 'resource_link' && typeof p.uri === 'string' && p.uri !== '') {
+    return typeof p.name === 'string' && p.name !== '' ? `Link: ${p.name} (${p.uri})` : `Link: ${p.uri}`
+  }
+  return null
 }
 
 /**
@@ -522,13 +543,16 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
         }
         return fail(op, 'needs_input')
       }
-      if (res.isError === true) return fail(op, 'tool_error')
       const text = textOf(res)
+      // A tool execution error is the tool's answer: its text goes on, marked (clients SHOULD give it to the model).
+      // One with nothing to hand on stays a bare refusal.
+      const isError = res.isError === true
+      if (isError && (!text || text.result.content.length === 0)) return fail(op, 'tool_error')
       if (!text) return fail(op, 'malformed')
       const sid = conn.transport.sessionId
       const version = conn.client.getNegotiatedProtocolVersion() ?? usedSession?.protocolVersion
       const session = read && era === 'legacy' && sid !== undefined && version !== undefined ? { endpoint: target.endpoint, generation: target.generation, id: sid, protocolVersion: version } : null
-      return { kind: 'ok', result: text.result, dropped: text.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), era, session, wire: op.record, bytes: wireBytes(op.record) }
+      return { kind: 'ok', result: text.result, dropped: text.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), ...(isError ? { isError: true as const } : {}), era, session, wire: op.record, bytes: wireBytes(op.record) }
     }
   } finally {
     await conn.client.close()
