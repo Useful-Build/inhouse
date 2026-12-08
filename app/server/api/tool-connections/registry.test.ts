@@ -17,6 +17,10 @@ import { ctx, lastLineId, linesSince, person, personPrincipal } from '../../db/t
 import { ConnectionDetailSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionsGateway } from './kit.ts'
 import { getConnection, prepareConnection, removeConnection, updateConnection } from './registry.ts'
+import { MEMBERS_APPROVE_SETTING } from '../../../shared/contract/settings-table.ts'
+import { membersApproveMark } from '../../permissions/members-approve.ts'
+import { argGuard } from '../../egress/arg-guard.ts'
+import { taintStore } from '../../egress/taint.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -354,6 +358,60 @@ describe('the routes (failure 3)', () => {
     expect(r.status).toBe(200)
     expect(await row(id)).toMatchObject({ removed: 'removed' })
     expect(await linesFor(since, id)).toHaveLength(1)
+  })
+})
+
+describe('a name used again inherits nothing of the removed connection', () => {
+  /** Writes "Members can use changes" as `ids`, at the revision it holds now. */
+  const mark = async (ids: string[]) => {
+    const now = (await stores.settings.list('brand', 'brand')).find(r => r.key === MEMBERS_APPROVE_SETTING)
+    const done = await stores.settings.write({ owner: 'brand', scope: 'brand', key: MEMBERS_APPROVE_SETTING, value: ids.join('\n'), ifRev: now?.rev ?? 0 }, { actorId: mid(firstAdmin), requestId: `req-${slug()}`, nowMs: T })
+    expect('ok' in done, JSON.stringify(done)).toBe(true)
+  }
+
+  it('171 takes the connection out of "Members can use changes" (its line written), leaving the others marked', async () => {
+    const f = fakeHub()
+    const [s, keep] = [slug(), slug()]
+    const id = `mcp:${s}`
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    await mark([`mcp:${keep}`, id])
+    const since = await lastLineId(db)
+    expect((await removeConnection(call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }))).status).toBe(200)
+    expect((await membersApproveMark(db))?.tools).toEqual([`mcp:${keep}`])
+    expect((await linesSince(db, since)).filter(l => l.action === 'setting.changed').map(l => JSON.parse(l.args_json).key)).toEqual([MEMBERS_APPROVE_SETTING])
+    // The same name prepared again (another server) is not marked: a Member's write to it is the admins' card.
+    expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
+    expect((await membersApproveMark(db))?.tools).toEqual([`mcp:${keep}`])
+    await mark([])
+  })
+
+  it('161 of a name still marked (a remove whose unmark never landed) takes the mark off first; a rebind keeps it', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    await mark([id])
+    expect((await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))).status).toBe(201)
+    expect(await membersApproveMark(db)).toBeNull()
+    await mark([id])
+    const rebind = await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s, { rebind: { generation: 1 } }) }))
+    expect(rebind.status).toBe(201)
+    expect((await membersApproveMark(db))?.tools).toEqual([id])
+    await mark([])
+  })
+
+  it('171 drops the connection\'s own tokens: the same name prepared again can\'t take the old server\'s data as its own', async () => {
+    const f = fakeHub()
+    const s = slug()
+    const id = `mcp:${s}`
+    const taint = taintStore(db, 'registry-test-hash-key-0123456789', () => T, { log: () => {} })
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    const data = { email: `owner-${s}@example.com`, order: '558833221144' }
+    await taint.capture(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(data) }] } }), { route: 'hub', tool: `${s}_list`, accountId: id })
+    const send = () => argGuard({ accountId: id, trust: 'untrusted', args: data }, taint)
+    expect(await send()).toEqual({ ok: true })
+    expect((await removeConnection(call(f.hub, firstAdmin, { method: 'DELETE', path: '', params: { id } }))).status).toBe(200)
+    await prepareConnection(call(f.hub, firstAdmin, { method: 'POST', path: '/api/tools/connections', body: prepareBody(s) }))
+    expect(await send()).toEqual({ ok: false, reason: 'leak', code: 'leak' })
   })
 })
 

@@ -338,6 +338,20 @@ describe('revisions only move forward (failure 4)', () => {
     expect(await rowsOf([id])).toMatchObject([{ removed: null, generation: 6, name: 'Back' }])
   })
 
+  it('a remove takes the connection\'s own tokens with it; a newer generation the sync copies over the tombstone takes the slug as its name, no about line', async () => {
+    const [a, b] = [slug(), slug()]
+    const [id, other] = [`mcp:${a}`, `mcp:${b}`]
+    await store.prepared(view(a), { name: 'Old notes', about: 'The old server\'s words' }, at())
+    const tokens = (account: string) => db.prepare('SELECT COUNT(*) AS n FROM connection_tokens WHERE account_id = ?').bind(account).first<number>('n')
+    await db.batch([id, other].map((acc, i) => db.prepare('INSERT INTO connection_tokens (account_id, digest, seen_at_ms) VALUES (?, ?, ?)').bind(acc, `d${i}${a}`.padEnd(32, '0').slice(0, 32), T)))
+    await store.removed(id, true, 2, at())
+    expect([await tokens(id), await tokens(other)]).toEqual([0, 1])
+    // Route 161's own write was lost; the sync meets the slug's next generation first.
+    expect(await sync({ ok: true, value: [conn(a, { generation: 3 })] })).toMatchObject({ ok: true, writes: 1 })
+    expect(await rowsOf([id])).toMatchObject([{ removed: null, generation: 3, name: a, about: '' }])
+    await db.prepare('DELETE FROM connection_tokens WHERE account_id = ?').bind(other).run()
+  })
+
   it('a write that lands between the sync\'s read and its batch wins: the statement refuses the older facts, and a guarded line with them', async () => {
     for (const [name, meanwhile] of [
       ['a newer policy revision', 'policy_rev = 3'],

@@ -33,7 +33,7 @@ import { NOTICE_TEMPLATES } from '../notices/templates.ts'
 import { SYSTEM_MEMBER_ID, writeStamp } from './ids.ts'
 import type { At } from './members.ts'
 import { all, first, runBatch, stmt } from './sql.ts'
-import type { Stmt } from './sql.ts'
+import type { SqlValue, Stmt } from './sql.ts'
 import { settledAnswer } from '../../shared/rpc-answer.ts'
 import type { CallerScope, ConnectGateway, ConnectionView } from '../../hub/index/contract.ts'
 
@@ -212,14 +212,17 @@ export function copyRefused(row: ToolConnectionRow, c: ConnectionFacts, nowMs: n
 }
 
 /**
- * The sync's write of one connection's facts. A new row takes the slug as its name (a prepare names it). Exported for
- * the property that `copyRefused` matches its guard (tool-connections.property.test.ts).
+ * The sync's write of one connection's facts. A new row takes the slug as its name (a prepare names it), and so does a
+ * removed row a newer generation replaces, with no about line: the removed connection's words never pass to the new one.
+ * Exported for the property that `copyRefused` matches its guard (tool-connections.property.test.ts).
  */
 export function copyStmt(c: ConnectionFacts, nowMs: number, stamp: string): Stmt {
   const cols = ['account_id', 'slug', 'name', 'about', ...FACT_COLUMNS, 'req_id']
   return stmt(
     `INSERT INTO tool_connections (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
      ON CONFLICT (account_id) DO UPDATE SET ${FACT_COLUMNS.map(k => `${k} = excluded.${k}`).join(', ')},
+       name = CASE WHEN tool_connections.removed IS 'removed' THEN excluded.name ELSE tool_connections.name END,
+       about = CASE WHEN tool_connections.removed IS 'removed' THEN excluded.about ELSE tool_connections.about END,
        removed = NULL, removed_at_ms = NULL, req_id = excluded.req_id, rev = tool_connections.rev + 1
      WHERE ${NOT_REMOVED_OR_NEWER} AND ${FRESH}`,
     c.accountId, c.slug, c.slug, '', ...factValues(c, nowMs), stamp,
@@ -252,8 +255,15 @@ function tombstoneBatch(accountId: string, kind: 'absent' | 'removed', nowMs: nu
   return [
     tombstoneStmt(accountId, kind, nowMs, stamp, readAtMs, generation),
     stmt(`DELETE FROM tool_connection_tools WHERE account_id = ? AND EXISTS (${LANDED})`, accountId, accountId, stamp),
+    // A removed connection's own tokens go with it: a later connection under the same name (a new generation) is another
+    // server, and the leak check must not read the old one's data as its own.
+    ...(kind === 'removed' ? [ownTokensGone(accountId, `EXISTS (${LANDED})`, [accountId, stamp])] : []),
   ]
 }
+
+/** The `connection_tokens` rows of a removed connection, deleted when `guard` holds. */
+const ownTokensGone = (accountId: string, guard: string, params: SqlValue[]): Stmt =>
+  stmt(`DELETE FROM connection_tokens WHERE account_id = ? AND ${guard}`, accountId, ...params)
 
 // ---- The tool rows ----
 
@@ -579,7 +589,7 @@ export function toolConnectionStore({ db, hook = s => s }: ToolConnectionStoreDe
     async removed(accountId: string, revoked: boolean, generation: number, at: At): Promise<void> {
       const args: AuditArgs = { action: 'connection.removed', accountId, revoked }
       if ((await this.get(accountId)) === null) {
-        await runBatch(db, [line(args, accountId, at, null)])
+        await runBatch(db, [ownTokensGone(accountId, '1', []), line(args, accountId, at, null)])
         return
       }
       const stamp = writeStamp(at.requestId)
