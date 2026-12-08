@@ -32,6 +32,8 @@ const arbUrl = (d: ConnectionDestinations) => {
     arbAddress,
   )
 }
+/** The one pair of purposes that may list the same address. */
+const TOKEN_REVOKE = new Set(['token|revoke', 'revoke|token'])
 const addressesOf = (d: ConnectionDestinations, p: DestinationPurpose) => (Array.isArray(d[p]) ? (d[p] as string[]) : d[p] === null ? [] : [d[p] as string]).map(hrefOf)
 
 describe('the destination rule', () => {
@@ -40,14 +42,18 @@ describe('the destination rule', () => {
     ([d, url, cls, purpose]) => {
       const verdict = destinationRefusal(d, purpose, url, cls)
       if (verdict !== null) return
-      const href = hrefOf(url)
+      // The authorize address alone is asked with a query (it never takes a credential): its address without it is listed.
+      const u = new URL(url)
+      if (purpose === 'authorize') u.search = ''
+      const href = hrefOf(u.href)
       expect(url.startsWith('https://')).toBe(true)
       expect(addressesOf(d, purpose)).toContain(href)
       if (cls === 'none') return
       // Whatever purpose the sender named, a credential lands only on its own class's address.
       expect(purpose).toBe(ORACLE[cls])
-      // And a binding prepare accepts never lists that address for any other purpose.
-      if (bindingRefusal(d) === null) for (const other of PURPOSES) if (other !== ORACLE[cls]) expect(addressesOf(d, other)).not.toContain(href)
+      // And a binding prepare accepts never lists that address for any other purpose, but the login server's token and
+      // revoke may share one with each other.
+      if (bindingRefusal(d) === null) for (const other of PURPOSES) if (other !== ORACLE[cls] && !TOKEN_REVOKE.has(`${ORACLE[cls]}|${other}`)) expect(addressesOf(d, other)).not.toContain(href)
     },
   )
 
@@ -61,6 +67,15 @@ describe('the destination rule', () => {
     }
   })
 
+  it('the authorize address is asked with a query, and only with no credential; any other purpose\'s query is not listed', () => {
+    const d: ConnectionDestinations = { mcp: 'https://mcp.example.com/mcp', metadata: [], issuer: null, authorize: 'https://login.example.com/authorize', token: 'https://login.example.com/token', registration: null, revoke: null }
+    expect(destinationRefusal(d, 'authorize', `${d.authorize}?client_id=x&state=y`, 'none')).toBeNull()
+    expect(destinationRefusal(d, 'authorize', `${d.authorize}?client_id=x`, 'code')).toBe('class')
+    expect(destinationRefusal(d, 'authorize', 'https://login.example.com/authorize/x?client_id=x', 'none')).toBe('not_listed')
+    expect(destinationRefusal(d, 'token', `${d.token}?a=1`, 'code')).toBe('not_listed')
+    expect(destinationRefusal(d, 'mcp', `${d.mcp}?a=1`, 'key')).toBe('not_listed')
+  })
+
   it('a key named for the mcp purpose at a metadata address is refused (the plant: "a key sent to a metadata address")', () => {
     const d: ConnectionDestinations = { mcp: 'https://mcp.example.com/mcp', metadata: ['https://mcp.example.com/.well-known/oauth-protected-resource'], issuer: null, authorize: null, token: null, registration: null, revoke: null }
     expect(destinationRefusal(d, 'metadata', d.metadata[0]!, 'key')).toBe('class')
@@ -68,7 +83,7 @@ describe('the destination rule', () => {
     expect(destinationRefusal(d, 'mcp', d.mcp, 'key')).toBeNull()
   })
 
-  it('each credential purpose (mcp, token, revoke) sharing its address with a non-credential purpose is refused', () => {
+  it('each credential purpose (mcp, token, revoke) sharing its address with another purpose is refused', () => {
     const base: ConnectionDestinations = { mcp: 'https://mcp.example.com/mcp', metadata: [], issuer: null, authorize: null, token: 'https://login.example.com/token', registration: null, revoke: 'https://login.example.com/revoke' }
     const shared: [DestinationPurpose, ConnectionDestinations][] = [
       ['mcp', { ...base, metadata: [base.mcp] }],
@@ -79,9 +94,29 @@ describe('the destination rule', () => {
       ['token', { ...base, metadata: [base.token!] }],
       ['revoke', { ...base, registration: base.revoke }],
       ['revoke', { ...base, issuer: base.revoke }],
+      // A credential purpose with another credential purpose: mcp with either of the login server's two.
+      ['mcp', { ...base, token: base.mcp }],
+      ['mcp', { ...base, revoke: base.mcp }],
     ]
     for (const [purpose, d] of shared) expect(bindingRefusal(d), purpose).toEqual({ purpose, refusal: 'shared' })
     expect(bindingRefusal(base)).toBeNull()
+  })
+
+  it('a login server\'s token and revoke may share one address with each other, and with nothing else', () => {
+    const one = 'https://mcp.notion.example.com/token'
+    const base: ConnectionDestinations = { mcp: 'https://mcp.notion.example.com/mcp', metadata: [], issuer: 'https://mcp.notion.example.com', authorize: 'https://mcp.notion.example.com/authorize', token: one, registration: 'https://mcp.notion.example.com/register', revoke: one }
+    expect(bindingRefusal(base)).toBeNull()
+    // The pair still may not take a third purpose's address, credential-receiving or not.
+    expect(bindingRefusal({ ...base, authorize: one })).toEqual({ purpose: 'token', refusal: 'shared' })
+    expect(bindingRefusal({ ...base, metadata: [one] })).toEqual({ purpose: 'token', refusal: 'shared' })
+    expect(bindingRefusal({ ...base, registration: one })).toEqual({ purpose: 'token', refusal: 'shared' })
+    expect(bindingRefusal({ ...base, token: base.mcp, revoke: base.mcp })).toEqual({ purpose: 'mcp', refusal: 'shared' })
+    expect(bindingRefusal({ ...base, token: 'https://mcp.notion.example.com/oauth/token', revoke: base.mcp })).toEqual({ purpose: 'mcp', refusal: 'shared' })
+    // Sharing changes no class rule: a code still can't be sent for the revoke purpose, nor a revocation for the token one.
+    expect(destinationRefusal(base, 'revoke', one, 'code')).toBe('class')
+    expect(destinationRefusal(base, 'token', one, 'revocation')).toBe('class')
+    expect(destinationRefusal(base, 'revoke', one, 'revocation')).toBeNull()
+    expect(destinationRefusal(base, 'token', one, 'refresh_token')).toBeNull()
   })
 
   it('a binding that lists one address for a credential purpose and another purpose is refused at prepare', () => {

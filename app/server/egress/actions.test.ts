@@ -189,6 +189,18 @@ describe('permissions: a covering grant runs through the hold; a spent day gives
 })
 
 describe('refusals write nothing (failure 3)', () => {
+  it('a Slack post while the brand\'s Slack connection is switched off for the message is refused in plain words, before admission; another one off leaves it', async () => {
+    const w = setup()
+    const post = { channel: 'C0TEST0001', title: 'Low stock', text: 'Restock soon' }
+    const off = await callAction({ ...grantOf(w.turnId), connectionsOff: ['mcp:teamslack'] }, 'slack_channel_post', post, w.deps)
+    expect(off).toMatchObject({ isError: true, structuredContent: { error: 'connection_off', message: 'Slack is switched off for this message in the chat’s tools, so nothing was asked or posted to Slack.' } })
+    expect(methods(w.rpc)).not.toContain('admitAction')
+    expect(await count()).toBe(0)
+    const other = await callAction({ ...grantOf(w.turnId), connectionsOff: ['mcp:notes'] }, 'slack_channel_post', post, w.deps)
+    expect(other.structuredContent).not.toMatchObject({ error: 'connection_off' })
+    expect(methods(w.rpc)).toContain('admitAction')
+  })
+
   it('approval_request\'s wiring: a replay with no action from its first try is not admitted; one with an action is', async () => {
     const w = setup()
     const wiring = approvalsWiring(w.deps)

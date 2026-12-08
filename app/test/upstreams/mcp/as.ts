@@ -47,6 +47,8 @@ export type ProfileSpec = {
   /** Where the metadata lives: RFC 8414 insertion, OIDC insertion, OIDC appending (each its own answer). */
   meta: { oauth: MetaAnswer; oidcInsert: MetaAnswer; oidcAppend: MetaAnswer }
   cimd: boolean
+  /** Advertises the ID page but turns every URL client away at the authorize address, before any login (Xero's mcp.xero.com). */
+  cimdTurnedAway?: boolean
   /** `register` offered; `refuses` offers it then answers every registration with an error. */
   registration: 'none' | 'offered' | 'refuses'
   authMethods: AuthMethod[]
@@ -75,6 +77,11 @@ export type ProfileSpec = {
   host?: string
   /** Advertised `code_challenge_methods_supported`; defaults to S256 only. The authorize endpoint takes S256 whatever it says. */
   pkce?: string[]
+  /**
+   * The revocation endpoint is the token endpoint itself (Notion, Linear): one address, a POST with `grant_type` is a token
+   * request and one with only `token` a revocation. `<base>/revoke` answers nothing for such a profile.
+   */
+  revokeAtToken?: boolean
 }
 
 const base: ProfileSpec = {
@@ -143,6 +150,14 @@ export const PROFILES = {
   'pkce-plain': { ...base, pkce: ['plain'] },
   /** Plain listed before S256 (Canva): S256 is the one sent. */
   'pkce-both': { ...base, pkce: ['plain', 'S256'] },
+  /** Revocation at the token endpoint's own address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom, Square). */
+  'revoke-at-token': { ...base, revokeAtToken: true },
+  /** The ID page and no registration (the client source a server like Xero's leaves): the page is the client. */
+  'cimd-only': { ...base, registration: 'none' },
+  /** Registration offered and refused, and the ID page taken: the page is the client. */
+  'reg-refused-cimd': { ...base, registration: 'refuses' },
+  /** The ID page advertised and turned away at the authorize address, and no registration (Xero's mcp.xero.com). */
+  'cimd-away-noreg': { ...base, cimdTurnedAway: true, registration: 'none' },
 } satisfies Record<string, ProfileSpec>
 
 export type ProfileId = keyof typeof PROFILES
@@ -214,7 +229,7 @@ export class FixtureLoginServer {
   /** Per-profile override for renewal outcome (e.g. 'ok' after a 503/429 outage clears in tests). */
   renewalOverride = new Map<ProfileId, ProfileSpec['renewal'] | 'ok'>()
   // ---- logs (no secret values) ----
-  clientDocFetches: { url: string; outcome: 'ok' | 'fetch_failed' | 'bad_document' | 'redirect_not_listed' }[] = []
+  clientDocFetches: { url: string; outcome: 'ok' | 'fetch_failed' | 'bad_document' | 'redirect_not_listed' | 'turned_away' }[] = []
   registrations: { profile: string; applicationType: string | null; outcome: 'created' | 'refused' }[] = []
   tokenRequests: { profile: string; grant: string; authMethod: AuthMethod | 'unknown'; resourceSent: boolean; outcome: string }[] = []
   revoked: string[] = []
@@ -299,9 +314,10 @@ export class FixtureLoginServer {
     const profile = found && (found.host ?? HOSTS.login) === url.host ? found : undefined
     if (!m || !profile || id === undefined) return json({ error: 'not_found' }, 404)
     if (m[2] === 'authorize' && req.method === 'GET') return this.#authorize(id as ProfileId, profile, url)
+    if (m[2] === 'token' && req.method === 'POST' && profile.revokeAtToken === true && !new URLSearchParams(await req.clone().text()).has('grant_type')) return this.#revoke(req)
     if (m[2] === 'token' && req.method === 'POST') return this.#token(id as ProfileId, profile, req)
     if (m[2] === 'register' && req.method === 'POST' && profile.registration !== 'none') return this.#register(id as ProfileId, profile, req)
-    if (m[2] === 'revoke' && req.method === 'POST') return this.#revoke(req)
+    if (m[2] === 'revoke' && req.method === 'POST' && profile.revokeAtToken !== true) return this.#revoke(req)
     return json({ error: 'not_found' }, 404)
   }
 
@@ -324,7 +340,7 @@ export class FixtureLoginServer {
       issuer: issuerOf(id),
       authorization_endpoint: `${ep}/authorize`,
       token_endpoint: `${ep}/token`,
-      revocation_endpoint: `${ep}/revoke`,
+      revocation_endpoint: p.revokeAtToken === true ? `${ep}/token` : `${ep}/revoke`,
       response_types_supported: ['code'],
       grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: p.pkce ?? ['S256'],
@@ -382,6 +398,10 @@ export class FixtureLoginServer {
   /** A client by id at this issuer: a URL-shaped id is a Client ID Metadata Document, fetched now. */
   async #client(id: ProfileId, p: ProfileSpec, clientId: string, redirectUri: string): Promise<Client | null> {
     if (p.cimd && clientId.startsWith('https://')) {
+      if (p.cimdTurnedAway) {
+        this.clientDocFetches.push({ url: clientId, outcome: 'turned_away' })
+        return null
+      }
       let res: Response
       try {
         res = await this.fetchClientDocument(new Request(clientId, { headers: { Accept: 'application/json' } }))

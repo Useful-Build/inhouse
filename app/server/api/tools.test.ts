@@ -347,6 +347,10 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
       connection: { id: 'mcp:desk', state: 'sign_in_again', path: 'signin', trusted: false, changed: 2 },
     })
     expect(d.details['mcp:notes']!.connection).toEqual({ id: 'mcp:notes', state: 'live', path: 'none', trusted: true, changed: 0 })
+    // A connection whose address earned a vendor logo carries its key (never the address).
+    const slack = buildToolsData({ accounts: [], rows: [], nowMs: NOW, connections: [runtime('mcp:slackworkspace', { logo: 'slack' })] })
+    expect(slack.details['mcp:slackworkspace']!.connection).toMatchObject({ logo: 'slack' })
+    expect(ToolsDataSchema.safeParse(slack).success).toBe(true)
     expect(d.connected).toEqual(['shopify'])
     expect(d.beingConnected).toEqual([])
     expect(d.catalog).toEqual([])

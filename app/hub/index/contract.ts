@@ -15,7 +15,9 @@ export type Instant = { iso: string; ms: number }
  * or run (fails closed). A `server` scope carries it where a list is for one run (`listWriteTools`).
  */
 export type CallerScope =
-  | { kind: 'run'; runId: string; principalId: string; requestId: string; actingMemberId?: string } // the runner, through the egress route
+  // the runner, through the egress route. `connectionsOff`: the connections the person switched off for this turn's message,
+  // which the hub neither lists, runs, scripts nor takes a proposal for (connections/read.ts). Absent: none.
+  | { kind: 'run'; runId: string; principalId: string; requestId: string; actingMemberId?: string; connectionsOff?: string[] }
   | { kind: 'server'; job: string; requestId: string; actingMemberId?: string } // product Worker code
 
 export type HubErrorCode =

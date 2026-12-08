@@ -40,10 +40,10 @@ const runOf = (h: Harness) => h.turns()[0].run_id
 const jobEvents = (h: Harness) => allEvents(h).filter(e => e.type.startsWith('job.'))
 
 /** A person's turn that hits max_turns at `entries`, then the job's first step: its first continuation is live. */
-async function startJob(h: Harness, deps?: FakeJobDeps, entries = 3): Promise<{ deps: FakeJobDeps; rootId: string; jobId: string }> {
+async function startJob(h: Harness, deps?: FakeJobDeps, entries = 3, connectionsOff?: string[]): Promise<{ deps: FakeJobDeps; rootId: string; jobId: string }> {
   await d1Chat(CHAT, MEMBER)
   const d = wireJobs(h, deps)
-  const r = await h.submit(CHAT, 'key-root1')
+  const r = await h.submit(CHAT, 'key-root1', connectionsOff === undefined ? {} : { connectionsOff })
   if (!('turnId' in r)) throw new Error(`refused ${JSON.stringify(r)}`)
   await settle()
   h.push(r.turnId, ...maxTurns(entries))
@@ -69,6 +69,14 @@ describe('promotion (N3)', () => {
     const queued = h.events(runOf(h)).filter(e => e.type === 'turn.queued')
     expect(queued.map(e => ('source' in e ? e.source : undefined))).toEqual([undefined, 'job'])
     expect(jobEvents(h)).toEqual([{ type: 'job.started', jobId, rootTurnId: rootId }])
+  }))
+
+  it('the connections switched off for the root message stay off for each continuation: on the turn and its grant', () => inAgent(async h => {
+    await startJob(h, undefined, 3, ['mcp:notes'])
+    const cont = liveTurn(h)!
+    expect(cont.connections_off_json).toBe('["mcp:notes"]')
+    const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', cont.turn_id).one().token_hash
+    expect(h.core.checkRunToken(hash, 'mcp')).toMatchObject({ turnId: cont.turn_id, connectionsOff: ['mcp:notes'] })
   }))
 
   it('no texts port: nothing is promoted (the port stays null until M1-P)', () => inAgent(async h => {

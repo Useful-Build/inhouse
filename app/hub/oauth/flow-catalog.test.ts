@@ -3,14 +3,17 @@
 // than our normalised endpoint, a login server that lists plain PKCE (Canva), and a registration the login server no
 // longer takes. Ways it could go wrong: the root metadata address read for a pathed issuer; our own spelling of the
 // resource sent; plain PKCE sent or a plain-only server signed in to; a stale registration kept forever, or an Admin's
-// own app dropped with it.
+// own app dropped with it; a login server whose revocation address is its token address (Notion, Linear) refused at
+// setup, or its tokens revoked anywhere else.
 import { describe, expect, it } from 'vitest'
 import { endpointBaseOf, FIXTURE_APP, issuerOf } from '../../test/upstreams/mcp/as'
+import { prepareConnection } from '../connections/gateway'
+import { firstAdmin, server } from '../connections/testing/kit'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { parseKeyRing } from '../crypto/keyring'
 import { MODERN } from '../testing/fixtures/kit'
 import { storedClients } from './flow'
-import { authorize, codeOf, complete, guardConsole, prep, raw, refusedWith, signIn, signinDestinations, start, started, storeApp, world } from './testing/flow-kit'
+import { authorize, codeOf, complete, ENDPOINT, guardConsole, prep, raw, refusedWith, signIn, signinDestinations, start, started, storeApp, world, type World } from './testing/flow-kit'
 
 guardConsole()
 
@@ -89,5 +92,62 @@ describe('the catalog\'s sign-in edges (Stripe, Airtable, Canva)', () => {
     const s = started(await start(w, id))
     expect(codeOf(await complete(w, id, await authorize(fx, s.authorizeUrl)))).toBe('client_fault')
     expect(raw(w, id).client).toEqual(before)
+  })
+})
+
+describe('a login server that revokes at its token address (Notion, Klaviyo, Linear, Canva, PayPal, Intercom, Square)', () => {
+  const at = endpointBaseOf('revoke-at-token')
+
+  /** Detect, then prepare from detect's own destinations, as the screen does. Records each revocation POST's address. */
+  async function detected({ w, fx }: World, slug: string) {
+    const revocations: string[] = []
+    const base = fx.fetch
+    w.upstream = async req => {
+      if (req.method === 'POST' && new URL(req.url).host === new URL(at).host) {
+        const form = new URLSearchParams(await req.clone().text())
+        if (form.has('token') && !form.has('grant_type')) revocations.push(req.url)
+      }
+      return base(req)
+    }
+    const found = await w.deps().hooks.detectConnection({ deps: w.deps() }, { actor: firstAdmin, url: ENDPOINT('revoke-at-token') })
+    if (!found.ok || found.value.outcome !== 'signin') throw new Error(JSON.stringify(found))
+    const d = found.value.destinations
+    const prepared = await prepareConnection(w.deps(), server, { actor: firstAdmin, slug, binding: { transport: 'https', path: 'signin', destinations: d, settings: {} } })
+    expect(prepared.ok, JSON.stringify(prepared)).toBe(true)
+    return { id: `mcp:${slug}`, d, revocations }
+  }
+
+  it('detect gives revoke as the token address, setup takes it, and the sign-in completes', async () => {
+    const wd = world()
+    const { id, d } = await detected(wd, 'shared')
+    expect(d.token).toBe(`${at}/token`)
+    expect(d.revoke).toBe(d.token)
+    const s = started(await start(wd.w, id))
+    const cb = await authorize(wd.fx, s.authorizeUrl)
+    expect(codeOf(await complete(wd.w, id, cb))).toBe('ok')
+    expect(raw(wd.w, id).token).not.toBeNull()
+  })
+
+  it('a staged sign-in the check refuses is revoked by POST to the shared address, and nothing is saved', async () => {
+    const wd = world()
+    const { id, revocations } = await detected(wd, 'sharedstaged')
+    const cb = await authorize(wd.fx, started(await start(wd.w, id)).authorizeUrl)
+    const through = wd.w.upstream
+    wd.w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } }) : through(req))
+    const before = raw(wd.w, id)
+    expect(refusedWith(await complete(wd.w, id, cb))).toBe('credential_rejected')
+    expect(raw(wd.w, id)).toEqual(before)
+    expect(wd.fx.as.revoked).toHaveLength(2)
+    expect(revocations).toEqual([`${at}/token`, `${at}/token`])
+  })
+
+  it('a remove revokes both tokens at the shared address', async () => {
+    const wd = world()
+    const { id, revocations } = await detected(wd, 'sharedremove')
+    await signIn(wd.w, wd.fx, id)
+    expect(revocations).toEqual([])
+    expect(await wd.w.core(id).removeConnection(id)).toMatchObject({ ok: true, value: { revoked: true } })
+    expect(wd.fx.as.revoked).toHaveLength(2)
+    expect(revocations).toEqual([`${at}/token`, `${at}/token`])
   })
 })
