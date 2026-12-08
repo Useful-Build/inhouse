@@ -168,7 +168,7 @@ test.describe('a tool that lost its login, its key or a tool', () => {
     await checkBothThemes(page, 'tool-page-needs-key-member')
   })
 
-  test('"Sign in again": an Admin signs in from the team\'s ladder, and a sign-in that granted less comes back to the tool\'s page saying so; a Member is told to ask an admin', async ({ page, context, request }) => {
+  test('"Sign in again": an Admin signs in from the team\'s ladder, and a refused sign-in comes back to the connect page\'s sign-in step saying why; a Member is told to ask an admin', async ({ page, context, request }) => {
     const { id, name, slug, loginHost } = await prepareSignIn(request)
     await stubLogin(page, loginHost)
     await asState(page, id, { state: 'sign_in_again' })
