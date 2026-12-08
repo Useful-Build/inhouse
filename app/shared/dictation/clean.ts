@@ -14,6 +14,9 @@
 //   "Refund order 104-42, please."  ->  "Refund order 10442, please."
 //   "order number 9-1-2-3-4"        ->  "order number 91234"
 //   "order 2026-12-05"              ->  unchanged (a date)     "number 555-1234"  ->  unchanged (a phone number)
+//   "invoice 2025-26"               ->  unchanged (a fiscal year)   "order 2026-12"  ->  unchanged (a year and month)
+//   "order 50-100 mugs"             ->  unchanged (a quantity range: after a bare "order" two groups that go up are a range;
+//                                       "#50-100", "hash 50-100" and "order number 50-100" are still ids)
 //   "SKU 12-345"                    ->  unchanged (SKUs are hyphenated on purpose, so "sku" is not an id word here)
 
 const DIGITS: Readonly<Record<string, string>> = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' }
@@ -45,6 +48,11 @@ const GROUPED = /^(#?)(\d{1,6}(?:-\d{1,6})+)([.,;:!?]*)$/
 function looksLikeDateOrPhone(groups: readonly string[]): boolean {
   const lens = groups.map(g => g.length).join(',')
   if (lens === '3,4' || lens === '3,3,4' || lens === '1,3,3,4') return true
+  if (lens === '4,2') {
+    // A year then a month (2026-12), or a fiscal year (2025-26).
+    const [year, second] = groups.map(Number) as [number, number]
+    return year >= 1900 && year <= 2099 && ((second >= 1 && second <= 12) || second === (year + 1) % 100)
+  }
   if (groups.length !== 3) return false
   const [a, b, c] = groups.map(Number) as [number, number, number]
   const shape = /^(?:4,[12],[12]|[12],[12],(?:2|4))$/.test(lens)
@@ -68,6 +76,8 @@ function joinedGroups(parts: string[], i: number): { value: string; from: number
   if (!prev || prev.trail !== '') return null
   if (prev.core === HASH) return { value: `#${digits}${m[3]}`, from: i - 2 }
   const orderNumber = prev.core === 'number' && parts[i - 3] === ' ' && GROUP_ID_WORDS.has(word(parts[i - 4] ?? '')?.core ?? '')
+  // After a bare id word ("order" can be a verb) two groups that go up with no leading zero are a quantity range ("order 50-100 mugs").
+  if (GROUP_ID_WORDS.has(prev.core) && groups.length === 2 && groups[1]![0] !== '0' && Number(groups[1]) > Number(groups[0])) return null
   return GROUP_ID_WORDS.has(prev.core) || orderNumber ? { value: `${parts[i - 2]} ${digits}${m[3]}`, from: i - 2 } : null
 }
 

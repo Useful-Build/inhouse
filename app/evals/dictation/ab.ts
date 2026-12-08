@@ -69,7 +69,7 @@ export function latencySummary(calls: readonly { ms: number | null }[]): { n: nu
 
 export type ArmRow = Scored & { ms: number | null }
 
-export interface Verdict { pass: boolean; p50Ok: boolean; p95Ok: boolean; productsUp: boolean; reasons: string[] }
+export interface Verdict { pass: boolean; p50Ok: boolean; p95Ok: boolean; productsUp: boolean; failuresOk: boolean; reasons: string[] }
 
 /** Whether `candidate` ms is within noise of `base` ms (a slower candidate only; faster is always fine). */
 export const withinNoise = (base: number, candidate: number): boolean => candidate - base <= Math.max(NOISE_FLOOR_MS, NOISE_RATIO * base)
@@ -79,6 +79,9 @@ export function judge(route: readonly ArmRow[], prompt: readonly ArmRow[]): Verd
   const lr = latencySummary(route)
   const lp = latencySummary(prompt)
   const reasons: string[] = []
+  // A timeout has no latency, so its slow tail is missing from p50 and p95: more failures than the route is a loss.
+  const failuresOk = lp.failed <= lr.failed
+  if (!failuresOk) reasons.push(`failed calls: route ${lr.failed}, prompt ${lp.failed} (more failures than the route; their latency is not in p50 or p95)`)
   const latency = (label: string, a: number | null, b: number | null): boolean => {
     if (a === null || b === null) { reasons.push(`${label}: no answered calls to compare`); return false }
     const ok = withinNoise(a, b)
@@ -91,5 +94,5 @@ export function judge(route: readonly ArmRow[], prompt: readonly ArmRow[]): Verd
   const pp = summarise(prompt).byKind.product
   const productsUp = rp !== undefined && pp !== undefined && pp.entityExact > rp.entityExact
   reasons.push(rp && pp ? `product-name entities exact: route ${(rp.entityExact * 100).toFixed(0)}%, prompt ${(pp.entityExact * 100).toFixed(0)}% (${productsUp ? 'up' : 'not up'})` : 'product-name entities: none in the set')
-  return { pass: p50Ok && p95Ok && productsUp, p50Ok, p95Ok, productsUp, reasons }
+  return { pass: p50Ok && p95Ok && productsUp && failuresOk, p50Ok, p95Ok, productsUp, failuresOk, reasons }
 }

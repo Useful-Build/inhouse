@@ -129,6 +129,14 @@ describe('judge', () => {
     expect(judge(arm(7, 1000), noAnswers).pass).toBe(false)
     expect(judge(noAnswers, arm(7, 1000)).pass).toBe(false)
   })
+  it('fails when the prompt arm has more failed calls than the route, even if the calls that answered are fast', () => {
+    const timedOut = [...arm(10, 1000), row('product', false, null), row('product', false, null)]
+    const v = judge(arm(7, 1000), timedOut)
+    expect(v).toMatchObject({ pass: false, p50Ok: true, p95Ok: true, productsUp: true, failuresOk: false })
+    expect(v.reasons[0]).toContain('failed calls: route 0, prompt 2')
+    // The same failures on both arms are not a loss for the prompt.
+    expect(judge([...arm(7, 1000), row('product', false, null), row('product', false, null)], timedOut)).toMatchObject({ failuresOk: true })
+  })
   it('does not pass when the set has no product names', () => {
     const v = judge([row('order', true, 1000)], [row('order', true, 1000)])
     expect(v.pass).toBe(false)
