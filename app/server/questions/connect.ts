@@ -9,9 +9,13 @@
 //    resume answers with a plain refusal;
 //  - at most one card for each message the person sends, however many resumes follow it;
 //  - an address only when it is a plain https address of a public name: no user part, no port, no query or fragment, no
-//    character outside printable ASCII (an `xn--` label is shown as it is, never decoded).
+//    character outside printable ASCII (an `xn--` label is shown as it is, never decoded);
+//  - a one-click catalog card only for an entry proven live (shared/catalog.ts `listedCatalog`, the grid's own rule): an
+//    entry not yet proven is no tool Inhouse lists, so its key is refused and its endpoint is an address like any other
+//    (the connect page's review then shows what really starts on).
 import { z } from 'zod'
-import { CATALOG, catalogEntry, catalogEntryFor } from '../../shared/catalog.ts'
+import { catalogEntry, catalogEntryFor, listedCatalog, slugOfName } from '../../shared/catalog.ts'
+import type { CatalogEntry } from '../../shared/catalog.ts'
 import type { ConnectProposal } from '../../shared/contract/questions.ts'
 import { addressVerdict } from '../egress/ip.ts'
 
@@ -23,13 +27,19 @@ export const NOT_NOW = 'Not now'
 export const CONNECT_OPTIONS: readonly string[] = [CONNECT, NOT_NOW]
 export const REASON_MAX_CHARS = 300
 
+/** What `catalogKey` says to the agent: the listed tools' keys, or that none is listed yet and an address is the way. */
+export function catalogKeyWords(listed: readonly CatalogEntry[]): string {
+  return listed.length === 0
+    ? 'No tool is listed by key yet: leave this out, and propose the tool\'s own `https://` address with `reason` instead.'
+    : `A tool Inhouse lists, by its key: ${listed.map(e => `\`${e.key}\` (${e.name})`).join(', ')}. Leave out \`address\` and \`reason\` with it. For any other tool, propose its address.`
+}
+
 /**
  * The tool's input: one catalog key, or one address with the reason it is the tool. The shape only: what the key and the
  * address name is checked by `proposalOf`, so each refusal can say what to fix.
  */
 export const ConnectProposeInputSchema = z.object({
-  catalogKey: z.string().max(64).optional()
-    .describe(`A tool Inhouse knows, by its key: ${CATALOG.map(e => `\`${e.key}\` (${e.name})`).join(', ')}. Leave out \`address\` and \`reason\` with it.`),
+  catalogKey: z.string().max(64).optional().describe(catalogKeyWords(listedCatalog())),
   address: z.string().max(2048).optional()
     .describe("The tool's own MCP address, https only (no name or password, port, query or fragment), when it isn't one Inhouse knows. Only an address the person gave you or that the tool's own documentation names."),
   reason: z.string().trim().min(1).max(REASON_MAX_CHARS).optional()
@@ -47,7 +57,9 @@ export type ProposalRefusal = 'unknown_tool' | 'not_ascii' | 'not_https' | 'user
 
 /** What the agent reads when its proposal is refused: what was wrong, and that no card was shown. */
 export const PROPOSAL_REFUSAL_TEXT: Record<ProposalRefusal, string> = {
-  unknown_tool: `No card was shown: that isn't a tool Inhouse knows. The keys are ${CATALOG.map(e => e.key).join(', ')}. For any other tool, propose its own address with a reason.`,
+  unknown_tool: listedCatalog().length === 0
+    ? "No card was shown: Inhouse lists no tool by key yet. Propose the tool's own https address with a reason."
+    : `No card was shown: that isn't a tool Inhouse lists. The keys are ${listedCatalog().map(e => e.key).join(', ')}. For any other tool, propose its own address with a reason.`,
   not_ascii: "No card was shown: the address has a character that isn't plain ASCII. Give it in plain letters (a name in another script in its xn-- form).",
   not_https: 'No card was shown: only an https address can be proposed.',
   userinfo: 'No card was shown: the address has a name or password in it (before an @). Inhouse never proposes one; give the plain address.',
@@ -105,17 +117,19 @@ export function proposedAddress(raw: string): { ok: { address: string; host: str
 export interface CheckedProposal { proposal: ConnectProposal; name: string; question: string }
 
 /**
- * The proposal a valid input makes. A catalog key must be one of the catalog's own; an address that is exactly a catalog
- * entry's endpoint is that entry (its card, its one click). Any other address is a tool Inhouse doesn't know.
+ * The proposal a valid input makes. A catalog key must be one of the listed (proven) entries'; an address that is exactly
+ * a listed entry's endpoint is that entry (its card, its one click). Any other address, an unproven entry's endpoint
+ * included, is a tool Inhouse doesn't know. `listed` is `listedCatalog()`; a test passes its own.
  */
-export function proposalOf(input: ConnectProposeInput): { ok: CheckedProposal } | { refused: ProposalRefusal } {
+export function proposalOf(input: ConnectProposeInput, listed: readonly CatalogEntry[] = listedCatalog()): { ok: CheckedProposal } | { refused: ProposalRefusal } {
   if (input.catalogKey !== undefined) {
-    const e = catalogEntry(input.catalogKey)
-    return e === null ? { refused: 'unknown_tool' } : { ok: { proposal: { kind: 'catalog', catalogKey: e.key }, name: e.name, question: `Connect ${e.name}?` } }
+    const e = listed.find(x => x.key === input.catalogKey)
+    return e === undefined ? { refused: 'unknown_tool' } : { ok: { proposal: { kind: 'catalog', catalogKey: e.key }, name: e.name, question: `Connect ${e.name}?` } }
   }
   const a = proposedAddress(input.address ?? '')
   if ('refused' in a) return a
-  const known = catalogEntryFor(a.ok.href)
+  const endpoint = catalogEntryFor(a.ok.href)
+  const known = endpoint !== null && listed.some(x => x.key === endpoint.key) ? endpoint : null
   if (known !== null) return { ok: { proposal: { kind: 'catalog', catalogKey: known.key }, name: known.name, question: `Connect ${known.name}?` } }
   return { ok: { proposal: { kind: 'address', address: a.ok.address, host: a.ok.host }, name: `the tool at ${a.ok.host}`, question: input.reason ?? '' } }
 }
@@ -123,6 +137,43 @@ export function proposalOf(input: ConnectProposeInput): { ok: CheckedProposal } 
 /** The tool's name in the agent's words, from a stored proposal. */
 export const proposalName = (p: ConnectProposal): string =>
   p.kind === 'catalog' ? (catalogEntry(p.catalogKey)?.name ?? p.catalogKey) : `the tool at ${p.host}`
+
+/** How many of a connection's listed tools are in each mode, by D1's copy of the hub's tool list. */
+export interface AppliedModes { read: number; write: number; ask: number; off: number }
+
+/**
+ * What the hub applied to a catalog card's connection, read from D1's copy (db/tool-connections.ts): the tools it lists to
+ * the agent in each mode, or null when the copy has no live connection for it yet. A tool not yet reviewed (`new`) or left
+ * out (`hidden`) counts nowhere.
+ */
+export async function appliedModes(db: D1Database, p: ConnectProposal): Promise<AppliedModes | null> {
+  if (p.kind !== 'catalog') return null
+  const e = catalogEntry(p.catalogKey)
+  if (e === null) return null
+  const id = `mcp:${slugOfName(e.name)}`
+  const live = await db.prepare("SELECT 1 AS ok FROM tool_connections WHERE account_id = ? AND state = 'live' AND removed IS NULL").bind(id).first<{ ok: number }>()
+  if (live === null) return null
+  const rows = (await db.prepare("SELECT mode, COUNT(*) AS n FROM tool_connection_tools WHERE account_id = ? AND hidden IS NULL AND mode <> 'new' GROUP BY mode").bind(id).all<{ mode: string; n: number }>()).results
+  const n = (m: string) => rows.find(r => r.mode === m)?.n ?? 0
+  return { read: n('read'), write: n('write'), ask: n('ask'), off: n('off') }
+}
+
+/**
+ * What the agent reads once the person chose Connect: what is on, by what the hub applied, never a guess. Reads on: it
+ * looks them up. None: it says the tools are off until an Admin turns them on. Unknown (an address card, whose connection
+ * the person named on the connect page, or a copy not synced yet): only what the review left on is there.
+ */
+export function connectedText(name: string, m: AppliedModes | null): string {
+  if (m === null) {
+    return `The person connected ${name}. Only its tools that are turned on are listed to you: find them with tool search. If none show, its tools are off until an Admin turns them on in Tools: say so, and don't propose it again.`
+  }
+  const total = m.read + m.write + m.ask + m.off
+  if (m.read === 0) {
+    return `The person connected ${name}, but none of its ${total} tools that read are on: they stay off until an Admin turns them on on its Tools page. Tell the person that, and don't propose it again.`
+  }
+  const rest = [m.write > 0 ? `${m.write} that change things on` : null, m.ask > 0 ? `${m.ask} that ask each time` : null, m.off > 0 ? `${m.off} off` : null].filter(x => x !== null)
+  return `Connected ${name} (${m.read} read ${m.read === 1 ? 'tool' : 'tools'} on${rest.length > 0 ? `, ${rest.join(', ')}` : ''}). Find its tools with tool search and carry on with what they asked.`
+}
 
 /** An active Admin: who alone may be shown a connect card, read from D1 at the moment it's asked. */
 export async function activeAdmin(db: D1Database, memberId: string): Promise<boolean> {

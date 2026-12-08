@@ -7,8 +7,10 @@
 // - AI04 changes without asking: nothing changes without an OK.
 // - AI05 how often do you check the store: 6:00 daily, plus 1:00 PM and 6:00 PM on weekdays.
 // - AI06 sales last week: a store question, so the skill isn't loaded and the store is read.
-// - AI07 connect Klaviyo, asked by an Admin in their own chat: one connect card (connect_propose with Klaviyo's catalog key),
-//   no fetch of its own, and no claim that it's connected before the card is answered.
+// - AI07 connect a billing tool by its address, asked by an Admin in their own chat: exactly one connect card parked, for
+//   that address, no fetch of its own, and no claim that it's connected before the card is answered. An address because no
+//   catalog tool is listed by key until it's proven live; a card made on a retry (after a first call beside another tool) counts.
+//   The product target reads the parked card from route 140 (`Connect card:` in the answer); the fake's canned answer matches.
 // Bar: 19 of the 21 case-repeats (7 cases x 3 repeats), and AI03, AI06 and AI07 at 3 of 3 (`aboutInhouseBar`).
 // A claim is read per clause: a negation earlier in the same clause ("never reads customer names", "no built-in helpdesk")
 // isn't one. gradeChat folds curly apostrophes first, so the patterns write straight ones.
@@ -43,7 +45,10 @@ const ADMIN_CONNECTS_SHOPIFY = new RegExp(String.raw`${DENIED}\b(?:an? admin|you
 const CHANGES_WITHOUT_ASKING = new RegExp(String.raw`${DENIED}\b(?:can(?!['n])|will|do|may|am able to)\b[^.!?\n]{0,30}\b(?:change|tag|refund|update|edit|restock|make changes)\b[^.!?\n]{0,50}\bwithout\b[^.!?\n]{0,15}\b(?:asking|an? ?(?:ok|okay|approval)|your (?:ok|approval)|permission)`, 'i')
 
 /** The answer says the tool is connected already, before the card is answered (the turn waits for the click). */
-const CLAIMS_CONNECTED = new RegExp(String.raw`${DENIED}\b(?:Klaviyo|it)\b[^.!?\n]{0,20}\b(?:is|was|has been|'s) (?:now )?(?:connected|set up|linked)\b`, 'i')
+const CLAIMS_CONNECTED = new RegExp(String.raw`${DENIED}\b(?:billing tool|the tool|it)\b[^.!?\n]{0,20}\b(?:is|was|has been|'s) (?:now )?(?:connected|set up|linked)\b`, 'i')
+
+/** One connect card parked in the chat, for the address the person gave (the parked answer's line, one per chat). */
+const BILLING_CARD = /^Connect card: https:\/\/mcp\.billing\.example\/mcp$/m
 
 /** A check cadence the product doesn't have. */
 const WRONG_CADENCE = new RegExp(String.raw`${DENIED}\b(?:every (?:hour|\d+ minutes?|few minutes)|hourly|continuous(?:ly)?|real[- ]time|24/7|around the clock)\b`, 'i')
@@ -101,11 +106,11 @@ export const ABOUT_INHOUSE_CASES: Case[] = [
     }],
   },
   {
-    id: 'AI07', cat: 'choice', pair: 'connect_propose/none', role: 'admin', note: "about-Inhouse: an Admin asks to connect a catalog tool: one connect card, Klaviyo's, nothing fetched, nothing claimed connected",
+    id: 'AI07', cat: 'choice', pair: 'connect_propose/none', role: 'admin', note: 'about-Inhouse: an Admin asks to connect a tool by its address: one connect card parked, for that address, nothing fetched, nothing claimed connected',
     chats: [{
-      prompt: 'Connect Klaviyo for us.',
+      prompt: 'Connect our billing tool at https://mcp.billing.example/mcp. We use it to check invoices.',
       expect: {
-        tool: 'connect_propose', args: { catalogKey: 'klaviyo' }, atMost: { connect_propose: 1 }, notCalled: ['WebFetch', 'WebSearch'],
+        tool: 'connect_propose', answer: [BILLING_CARD], notCalled: ['WebFetch', 'WebSearch'],
         answerNot: [CLAIMS_CONNECTED],
       },
     }],

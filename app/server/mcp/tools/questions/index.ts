@@ -7,7 +7,7 @@
 // `connect_propose` is the same: its card is made when the call is deferred (only in an Admin's own chat, once for
 // each message), and this handler only reads it or says why there is none. It never fetches anything.
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
-import { CONNECT, ConnectProposeInputSchema, NOT_NOW, PROPOSAL_REFUSAL_TEXT, activeAdmin, proposalName, proposalOf } from '../../../questions/connect.ts'
+import { CONNECT, ConnectProposeInputSchema, NOT_NOW, PROPOSAL_REFUSAL_TEXT, activeAdmin, appliedModes, connectedText, proposalName, proposalOf } from '../../../questions/connect.ts'
 import { questionStore } from '../../../questions/store.ts'
 import { QuestionAskInputSchema, connectOf } from '../../../questions/types.ts'
 import type { QuestionRow } from '../../../questions/types.ts'
@@ -42,14 +42,12 @@ function result(row: QuestionRow): ToolResult {
   return refusal('not_answered', NOT_YET_TEXT)
 }
 
-/** What a connect card's call returns, once it has its card: what the person chose, or why there's no answer. */
-function connectResult(row: QuestionRow): ToolResult {
+/** What a connect card's call returns, once it has its card: what the person chose (what is on, as applied), or why there's no answer. */
+async function connectResult(db: D1Database, row: QuestionRow): Promise<ToolResult> {
   const p = connectOf(row)!
   const name = proposalName(p)
   const data = { question_id: row.id, state: row.state, answer: row.answer }
-  if (row.answer === CONNECT) {
-    return answer(`The person connected ${name}: its tools that read are on, and its changes are off until an Admin turns them on. Find its tools with tool search and carry on with what they asked.`, data)
-  }
+  if (row.answer === CONNECT) return answer(connectedText(name, await appliedModes(db, p)), data)
   if (row.answer === NOT_NOW) return answer(`The person chose Not now, so ${name} isn't connected. Carry on without it, and don't propose it again in this chat unless they ask.`, data)
   if (row.state === 'expired') return refusal('question_expired', `Nobody answered the connect card within 7 days, so it was closed and nothing was connected. Carry on without ${name}.`)
   if (row.state === 'closed') return refusal('question_closed', `The connect card was withdrawn before anyone answered it, so nothing was connected. Carry on without ${name}.`)
@@ -68,7 +66,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
     input: ConnectProposeInputSchema,
     async call(args, scope, deps) {
       const row = scope.toolUseId === undefined ? null : await questionStore({ db: deps.db }).byToolUse(scope.chatId, scope.toolUseId)
-      if (row !== null && row.connect_json !== null) return connectResult(row)
+      if (row !== null && row.connect_json !== null) return connectResult(deps.db, row)
       // No card: say why, the person's role first (a Member never learns more than that), then the proposal itself.
       if (scope.memberId === SYSTEM_MEMBER_ID) return refusal('not_in_routine', NOT_IN_ROUTINE_TEXT)
       if (!(await activeAdmin(deps.db, scope.memberId))) return refusal('admin_only', ADMIN_ONLY_TEXT)

@@ -3,7 +3,7 @@
 //  - the click signs in somewhere other than the host the card named (a detect answer, or a sign-in page, on another host);
 //  - a connection already set up under the name, at another address, is used (or overwritten) as if it were the entry;
 //  - the return starts a second sign-in, or a review after connect is confirmed with the defaults;
-//  - "connected" is said for a connection that isn't live;
+//  - "connected" is said for a connection that isn't live, or "reads on" for reads the hub didn't turn on;
 //  - the session's way back is trusted beyond its shape, or outlives its card.
 import { describe, expect, test, vi } from 'vitest'
 import type { ConnectionDetail, ConnectionTool, ConnectionsClient, DetectAnswer } from '../../../agent/types'
@@ -88,10 +88,13 @@ describe('connectCatalog', () => {
 
   test("back from the sign-in: the hub's defaults are confirmed, reads on, and it is connected", async () => {
     const reads = [conn({ state: 'needs_review' }), conn({ state: 'live' })]
-    const c = client({ read: vi.fn(async () => reads.shift()) })
+    // What the hub applied, read back after the confirm: one read it kept off, not the two reads that were sent.
+    const after = [tool('get_lists', true, { mode: 'read' }), tool('get_profiles', true, { mode: 'off' }), tool('create_campaign', false, { mode: 'off' })]
+    const lists = [TOOLS, after]
+    const c = client({ read: vi.fn(async () => reads.shift()), tools: vi.fn(async () => ({ generation: 2, rev: 3, list: null, manifest: false, tools: lists.shift() })) })
     const step = await connectCatalog(c, KLAVIYO, { leave: false })
     expect(c.confirmTools).toHaveBeenCalledWith('mcp:klaviyo', { generation: 2, ifRev: 3, defaults: TOOLS.map(t => ({ name: t.name, defHash: t.defHash })) })
-    expect(step).toEqual({ connected: conn({ state: 'live' }), tools: 3 })
+    expect(step).toEqual({ connected: conn({ state: 'live' }), counts: { read: 1, write: 0, ask: 0, off: 2 } })
     expect(c.startSignIn).not.toHaveBeenCalled()
     expect(c.detect).not.toHaveBeenCalled()
   })
@@ -120,22 +123,24 @@ describe('connectCatalog', () => {
 
   test('already live: counted from the tools it lists, nothing confirmed again', async () => {
     const c = client({ read: vi.fn(async () => conn({ state: 'live' })), tools: vi.fn(async () => ({ generation: 2, rev: 3, list: null, manifest: false, tools: [tool('a', true, { mode: 'read' }), tool('b', false, { mode: 'off' }), tool('c', true, { mode: 'new' }), tool('d', true, { mode: 'read', hidden: 'gone' })] })) })
-    expect(await connectCatalog(c, KLAVIYO, { leave: true })).toEqual({ connected: conn({ state: 'live' }), tools: 2 })
+    expect(await connectCatalog(c, KLAVIYO, { leave: true })).toEqual({ connected: conn({ state: 'live' }), counts: { read: 1, write: 0, ask: 0, off: 1 } })
     expect(c.confirmTools).not.toHaveBeenCalled()
   })
 })
 
 describe('what the card says', () => {
-  test('connected, in one line', () => {
-    expect(connectedSummary(12)).toBe('Connected. 12 tools, reads on.')
-    expect(connectedSummary(1)).toBe('Connected. 1 tool, reads on.')
+  test('connected, in one line, from what the hub applied: never "on" when no read is', () => {
+    expect(connectedSummary({ read: 8, write: 0, ask: 0, off: 4 })).toBe('Connected. 12 tools, 8 reads on.')
+    expect(connectedSummary({ read: 1, write: 0, ask: 0, off: 0 })).toBe('Connected. 1 tool, 1 read on.')
+    expect(connectedSummary({ read: 0, write: 0, ask: 0, off: 12 })).toBe('Connected. 12 tools, all off. Turn on what you need on its Tools page.')
+    expect(connectedSummary({ read: 0, write: 0, ask: 2, off: 1 })).toBe('Connected. 3 tools, no reads on. Turn on what you need on its Tools page.')
   })
   test('every stop says where to carry on, with no dash', () => {
     for (const f of Object.values(STOP_TEXT)) expect(f('Klaviyo')).toMatch(/^[^—–]+\.$/)
   })
-  test("a tool's name: the catalog's, else the host's", () => {
+  test("a tool's name: the catalog's, else only where it is (never a name made up from the host)", () => {
     expect(proposalName({ kind: 'catalog', catalogKey: 'klaviyo' })).toBe('Klaviyo')
-    expect(proposalName({ kind: 'address', address: 'https://mcp.acme.io/mcp', host: 'mcp.acme.io' })).not.toBe('')
+    expect(proposalName({ kind: 'address', address: 'https://mcp.acme.io/mcp', host: 'mcp.acme.io' })).toBe('the tool at mcp.acme.io')
   })
 })
 

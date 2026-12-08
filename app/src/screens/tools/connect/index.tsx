@@ -4,7 +4,7 @@
 // Admins only: the access matrix refuses a Member, who is told so if they find the page.
 // A chat's connect card for an address Inhouse doesn't know opens it too (pending.ts): the address is checked as a pasted one
 // is, the page says it isn't a tool Inhouse knows, and its Confirm answers the card, which resumes the chat.
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import { agent, demo } from '../../../agent'
 import type { ConnectionDetail, ConnectionToolsAnswer, DetectAnswer, PrepareConnectionInput } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
@@ -62,11 +62,16 @@ export function ConnectTool() {
   const openTool = useUi(s => s.openTool)
   const me = useSyncExternalStore(agent.subscribe, agent.me)
   const openChat = useUi(s => s.openChat)
-  // Read once: the card's chat and question stay the same while this page is open (only the slug fills in).
-  const [fromChat] = useState(() => chatConnectHere(connectKey))
+  // Read once: the card's chat and question stay the same while this page is open (only the slug fills in). Dropped when the
+  // card is no longer open, so a card left behind never takes the page over again.
+  const [fromChat, setFromChat] = useState(() => chatConnectHere(connectKey))
   const [chatAnswer, setChatAnswer] = useState<'sent' | 'failed' | null>(null)
+  // The card's way back as it now stands (its slug fills in), kept here so leaving the page can drop it, and a remount restore it.
+  const card = useRef(fromChat)
+  // Leaving for the tool's sign-in, whose return needs the way back.
+  const leaving = useRef(false)
 
-  const [address, setAddress] = useState('')
+  const [address, setAddress] = useState(() => (fromChat?.slug === '' ? fromChat.address : ''))
   const [addressError, setAddressError] = useState<string | null>(null)
   const [checked, setChecked] = useState<{ url: string; detect: DetectAnswer } | null>(null)
   const [name, setName] = useState('')
@@ -90,7 +95,12 @@ export function ConnectTool() {
   const connRef = useRef<ConnectionDetail | null>(null)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
-  useStopOnRestore(() => setBusy(null))
+  useStopOnRestore(() => { setBusy(null); leaving.current = false })
+  // Left without finishing (Back, another page): the card's way back goes with the page, so a later visit is a plain one.
+  useEffect(() => {
+    if (card.current !== null) rememberChatConnect(card.current)
+    return () => { if (!leaving.current && card.current !== null) forgetChatConnect() }
+  }, [])
 
   // The demo has no connect ladder (no address to check, no sign-in to make), so its sample Admin gets a line saying so.
   const manage = !!me?.can.editTechnical && demo === null
@@ -180,16 +190,34 @@ export function ConnectTool() {
     finally { if (alive.current) setBusy(b => (b === 'detect' ? null : b)) }
   }
 
-  // Opened from a chat's card: check the card's address once, as the Admin's click asked (nothing was fetched before it).
+  /** The card is no longer this page's to answer: drop its way back and its address, and the page is a plain one. */
+  function dropCard(): void {
+    forgetChatConnect()
+    card.current = null
+    setFromChat(null)
+    setAddress(a => (fromChat !== null && a === fromChat.address ? '' : a))
+  }
+
+  // Opened from a chat's card: once the page can act, and only while the card is still open, check the card's address, as the
+  // Admin's click asked (nothing was fetched before it). A card answered, expired or gone meanwhile is dropped.
   const chatChecked = useRef(false)
-  useEffect(() => {
-    if (!manage || chatChecked.current || fromChat === null || fromChat.slug !== '' || connectKey !== '') return
+  const checkChatCard = useEffectEvent(() => {
+    if (!manage || chatChecked.current || fromChat === null) return
     chatChecked.current = true
-    // oxlint-disable-next-line react/set-state-in-effect -- the card's address, read from the browser's session once.
-    setAddress(fromChat.address)
-    void check(fromChat.address)
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once, when the page can act (`chatChecked`).
-  }, [manage])
+    agent.questions().then(
+      open => {
+        if (!alive.current || card.current === null) return
+        if (!open.some(q => q.id === fromChat.questionId && q.state === 'open')) { dropCard(); return }
+        if (fromChat.slug === '' && connectKey === '') void check(fromChat.address)
+      },
+      (e: unknown) => {
+        // Unknown whether the card is still open: never act on it.
+        console.warn('Inhouse: could not read the open questions.', e)
+        if (alive.current) dropCard()
+      },
+    )
+  })
+  useEffect(() => { checkChatCard() }, [manage])
 
   /** Prepares the connection from what was found: the binding is the destinations detect read, the settings a known server's. Null when refused (told). */
   async function prepare(found: { url: string; detect: DetectAnswer }, nm: string, ab: string, kind: Found): Promise<ConnectionDetail | null> {
@@ -205,8 +233,8 @@ export function ConnectTool() {
       const c = await agent.connections.prepare({ slug, name: nm.trim(), about: ab.trim(), binding, ...(who === 'me' ? { personal: true } : {}) })
       if (alive.current) void agent.retry('tools') // the Tools list shows it now
       // The card's own address now has a connection: its sign-in comes back to this slug, and its Confirm answers the card.
-      const card = chatConnectHere('')
-      if (card !== null && sameAddress(found.url, card.address)) rememberChatConnect({ ...card, slug: c.slug })
+      const at = card.current
+      if (at !== null && at.slug === '' && sameAddress(found.url, at.address)) { card.current = { ...at, slug: c.slug }; rememberChatConnect(card.current) }
       return alive.current ? c : null
     } catch (e) {
       if (alive.current) { say('signin', e, kind === 'connector' ? 'connector' : 'prepare'); setBusy(null) }
@@ -227,6 +255,7 @@ export function ConnectTool() {
       try { const u = new URL(s.authorizeUrl); ok = u.protocol === 'https:' && named !== null && u.host === s.host && s.host === named } catch { /* not an address */ }
       if (!ok) { if (alive.current) setNotice({ at: 'signin', n: FAILED_PLAIN }); return false }
       rememberPending(c.id)
+      leaving.current = true
       leaveFor(s.authorizeUrl)
       return true // on its way: stay still
     } catch (e) {
@@ -305,10 +334,11 @@ export function ConnectTool() {
 
   /** Connected what a chat's card proposed: the card's Connect, which resumes that chat's turn. */
   function answerCard(c: ConnectionDetail): void {
-    const card = chatConnectHere(c.slug)
-    if (card === null) return
+    const at = card.current
+    if (at === null || at.slug !== c.slug) return
+    card.current = null
     forgetChatConnect()
-    agent.answerQuestion(card.questionId, 'Connect').then(
+    agent.answerQuestion(at.questionId, 'Connect').then(
       () => { if (alive.current) setChatAnswer('sent') },
       (e: unknown) => { console.warn('Inhouse: could not answer the chat card.', e); if (alive.current) setChatAnswer('failed') },
     )

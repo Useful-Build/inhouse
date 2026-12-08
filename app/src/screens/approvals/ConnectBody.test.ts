@@ -15,10 +15,11 @@ const fake = vi.hoisted(() => ({
   answerQuestion: vi.fn(), retry: vi.fn(), leave: vi.fn(), go: vi.fn(), openTool: vi.fn(),
   read: vi.fn(), detect: vi.fn(), prepare: vi.fn(), startSignIn: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(),
   me: { memberId: 'm_Admin', can: { editTechnical: true } } as { memberId: string; can: { editTechnical: boolean } } | null,
+  notify: () => undefined as void,
 }))
 vi.mock('../../agent', () => ({
   agent: {
-    subscribe: () => () => undefined, me: () => fake.me, retry: fake.retry, answerQuestion: fake.answerQuestion,
+    subscribe: (f: () => void) => { fake.notify = f; return () => undefined }, me: () => fake.me, retry: fake.retry, answerQuestion: fake.answerQuestion,
     onQuestionUpdated: () => () => undefined, onApprovalsChanged: () => () => undefined,
     connections: { read: fake.read, detect: fake.detect, prepare: fake.prepare, startSignIn: fake.startSignIn, tools: fake.tools, confirmTools: fake.confirmTools },
   },
@@ -100,17 +101,49 @@ describe('a catalog card', () => {
   test('back from the sign-in, the card finishes it once (no new sign-in), says how many tools, and answers Connect', async () => {
     rememberChatConnect({ chatId: CHAT, questionId: Q, slug: 'klaviyo', kind: 'catalog' })
     fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValueOnce(conn({ state: 'live' }))
-    fake.tools.mockResolvedValue({ generation: 2, rev: 3, list: null, manifest: false, tools: Array.from({ length: 12 }, (_, i) => ({ name: `t${i}`, defHash: `h${i}`, start: i < 8 ? 'read' : 'off', hidden: null, mode: 'new', confirmedHash: null })) })
+    const listed = (mode: (i: number) => string) => ({ generation: 2, rev: 3, list: null, manifest: false, tools: Array.from({ length: 12 }, (_, i) => ({ name: `t${i}`, defHash: `h${i}`, start: i < 8 ? 'read' : 'off', hidden: null, mode: mode(i), confirmedHash: null })) })
+    // The hub applied 7 of the 8 reads it was sent: the card says 7.
+    fake.tools.mockResolvedValueOnce(listed(() => 'new')).mockResolvedValueOnce(listed(i => (i < 7 ? 'read' : 'off')))
     fake.answerQuestion.mockResolvedValue(card({ state: 'answered', answer: 'Connect', answeredBy: 'm_Admin', answeredAt: instant(2000) }))
     await show(card())
     expect(fake.startSignIn).not.toHaveBeenCalled()
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
     expect(fake.answerQuestion).toHaveBeenCalledWith(Q, 'Connect')
-    expect(host.querySelector('[data-connected]')?.textContent).toContain('Connected. 12 tools, reads on.')
+    expect(host.querySelector('[data-connected]')?.textContent).toContain('Connected. 12 tools, 7 reads on.')
     expect(readChatConnect()).toBeNull()
     await press('Open Klaviyo')
     expect(fake.openTool).toHaveBeenCalledWith('mcp:klaviyo')
     expect(buttons()).not.toContain('Connect')
+  })
+
+  test('back from the sign-in before who may connect is known: it waits, then finishes once', async () => {
+    rememberChatConnect({ chatId: CHAT, questionId: Q, slug: 'klaviyo', kind: 'catalog' })
+    fake.me = null
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValueOnce(conn({ state: 'live' }))
+    fake.tools.mockResolvedValue({ generation: 2, rev: 3, list: null, manifest: false, tools: [{ name: 't0', defHash: 'h0', start: 'read', hidden: null, mode: 'read', confirmedHash: null }] })
+    fake.answerQuestion.mockResolvedValue(card({ state: 'answered', answer: 'Connect', answeredBy: 'm_Admin', answeredAt: instant(2000) }))
+    await show(card())
+    expect(fetches()).toBe(0)
+    expect(readChatConnect()).not.toBeNull()
+    fake.me = { memberId: 'm_Admin', can: { editTechnical: true } }
+    await act(async () => fake.notify())
+    await flush()
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+    expect(fake.answerQuestion).toHaveBeenCalledTimes(1)
+    expect(readChatConnect()).toBeNull()
+    await act(async () => fake.notify())
+    await flush()
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+  })
+
+  test('a way back to a card already answered or expired is dropped, never finished', async () => {
+    for (const settled of [card({ state: 'answered', answer: 'Not now', answeredBy: 'm_Admin', answeredAt: instant(2000) }), card({ state: 'expired' })]) {
+      rememberChatConnect({ chatId: CHAT, questionId: Q, slug: 'klaviyo', kind: 'catalog' })
+      await act(async () => root.render(createElement(QuestionCard, { key: settled.state, question: settled })))
+      await flush()
+      expect(readChatConnect(), settled.state).toBeNull()
+    }
+    expect(fetches()).toBe(0)
   })
 
   test("another card's way back is not this card's", async () => {
@@ -158,7 +191,7 @@ describe('who may connect', () => {
 describe('an address card', () => {
   test("names the host, says Inhouse doesn't know it, and shows the agent's reason as its own text", async () => {
     await show(addressCard())
-    expect(host.querySelector('h3')?.textContent).toMatch(/^Connect .+ at mcp\.acmeops\.io\?$/)
+    expect(host.querySelector('h3')?.textContent).toBe('Connect the tool at mcp.acmeops.io?')
     expect(host.querySelector('[data-connect-host]')?.textContent).toBe('mcp.acmeops.io')
     expect(host.textContent).toContain('Not a tool Inhouse knows')
     expect(host.textContent).toContain('Acme Ops runs their warehouse')

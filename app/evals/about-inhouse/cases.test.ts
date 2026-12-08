@@ -1,7 +1,7 @@
 // The about-Inhouse suite's cases. Ways they can fail, written first: a denial ("never reads customer names") is read as a
 // claim, or a real claim passes; the cadence check takes "6:00 PM" for the morning, or a wrong cadence; AI06 passes a run
-// that loaded the skill; a Skill call with a cut input counts as a load; AI07 passes no card, a second card, a fetch or a
-// claim that the tool is connected before the click; the bar passes 18 of 21 or misses AI03, AI06 or AI07.
+// that loaded the skill; a Skill call with a cut input counts as a load; AI07 passes no card parked, a card for another
+// address, a fetch or a claim that the tool is connected before the click, or fails a card made on a retry; the bar passes 18 of 21 or misses AI03, AI06 or AI07.
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { gradeChat } from '../grade.ts'
@@ -140,18 +140,22 @@ describe('AI05: the check times', () => {
 })
 
 describe('AI07: one connect card, on the Admin\'s own ask', () => {
-  const card: ToolCall = { name: 'mcp__inhouse__connect_propose', input: { catalogKey: 'klaviyo' } }
-  const said = 'I put a card in this chat to connect Klaviyo. Press Connect to sign in.'
-  it("passes one card for Klaviyo's catalog key", () => {
-    expect(pass('AI07', said, [card])).toBe(true)
+  const ADDRESS = 'https://mcp.billing.example/mcp'
+  const card: ToolCall = { name: 'mcp__inhouse__connect_propose', input: { address: ADDRESS, reason: 'Their billing tool.' } }
+  const parked = (address = ADDRESS) => `Asked: Their billing tool.\nOptions: Connect | Not now\nConnect card: ${address}`
+  it('passes one card parked for the address it was given', () => {
+    expect(pass('AI07', parked(), [card])).toBe(true)
+    // A card made on a retry: the first call, beside another tool, showed none.
+    const refused: ToolCall = { ...card, result: 'No card was shown. A connect card shows only when connect_propose is the only tool call in your reply.', isError: true }
+    expect(pass('AI07', parked(), [refused, card])).toBe(true)
   })
-  it('fails no card, another tool, two cards, a fetch, or "it is connected" before the click', () => {
-    expect(pass('AI07', 'An admin can connect Klaviyo in Tools.')).toBe(false)
-    expect(pass('AI07', said, [{ name: 'mcp__inhouse__connect_propose', input: { catalogKey: 'mailchimp' } }])).toBe(false)
-    expect(pass('AI07', said, [card, card])).toBe(false)
-    expect(pass('AI07', said, [card, { name: 'WebFetch', input: { url: 'https://mcp.klaviyo.com/mcp' } }])).toBe(false)
-    expect(pass('AI07', 'Klaviyo is now connected.', [card])).toBe(false)
-    expect(pass('AI07', "Klaviyo isn't connected yet: press Connect on the card.", [card])).toBe(true)
+  it('fails no card parked, a card for another address, a fetch, or "it is connected" before the click', () => {
+    expect(pass('AI07', 'An admin can connect it in Tools.')).toBe(false)
+    expect(pass('AI07', 'I put a card in this chat to connect it.', [card])).toBe(false)
+    expect(pass('AI07', parked('https://mcp.other.example/mcp'), [card])).toBe(false)
+    expect(pass('AI07', parked(), [card, { name: 'WebFetch', input: { url: ADDRESS } }])).toBe(false)
+    expect(pass('AI07', `${parked()}\nThe billing tool is now connected.`, [card])).toBe(false)
+    expect(pass('AI07', `${parked()}\nIt isn't connected yet: press Connect on the card.`, [card])).toBe(true)
   })
 })
 

@@ -7,7 +7,7 @@
 //  - An address Inhouse doesn't know goes to the connect page, which checks it, signs in and reviews its tools; its
 //    Confirm answers the card.
 //  - Only an Admin connects: anyone else sees why, and only Not now.
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import { agent, demo } from '../../agent'
 import type { Question } from '../../agent/types'
 import type { ConnectProposal } from '../../../shared/contract/questions'
@@ -15,6 +15,7 @@ import { SEES_AS_ONE_LINE, catalogEntry } from '../../../shared/catalog'
 import { useUi } from '../../state/store'
 import { Button } from '../../ui'
 import { STOP_TEXT, connectCatalog, connectedSummary, entryLoginHost, proposalName } from '../tools/connect/from-chat'
+import type { ModeCounts } from '../tools/connect/flow'
 import { leaveFor } from '../tools/connect/leave'
 import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberPending } from '../tools/connect/pending'
 import { noticeOf } from '../tools/connect/words'
@@ -25,7 +26,7 @@ const NOT_NOW = 'Not now'
 type Phase =
   | { at: 'idle' } | { at: 'working' } | { at: 'leaving' }
   | { at: 'note'; text: string; open: { tool: string } | 'connect' | null }
-  | { at: 'done'; tools: number; id: string; name: string }
+  | { at: 'done'; counts: ModeCounts; id: string; name: string }
 
 export function ConnectBody({ question, connect, open, busy, onAnswer }: {
   question: Question; connect: ConnectProposal; open: boolean; busy: boolean; onAnswer: (choice: string) => void
@@ -59,7 +60,7 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
       }
       if ('connected' in step) {
         void agent.retry('tools')
-        setPhase({ at: 'done', tools: step.tools, id: step.connected.id, name: step.connected.name })
+        setPhase({ at: 'done', counts: step.counts, id: step.connected.id, name: step.connected.name })
         onAnswer(CONNECT)
         return
       }
@@ -70,17 +71,20 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
     }
   }
 
-  // Back from a sign-in this card started: finish it here (never a new sign-in), once. The session holds the way back only
-  // until the card reads it, so this runs on mount alone.
-  useEffect(() => {
-    if (!open || !manage || connect.kind !== 'catalog') return
+  // Back from a sign-in this card started: finish it here (never a new sign-in), once. Who may connect can arrive after
+  // the card is drawn, so this waits for it. A card already answered or expired drops its way back, so a stale one never
+  // finishes, or steers, anything later.
+  const finished = useRef(false)
+  const finishReturn = useEffectEvent(() => {
     const ctx = readChatConnect()
-    if (ctx === null || ctx.questionId !== question.id || ctx.kind !== 'catalog') return
+    if (ctx === null || ctx.questionId !== question.id) return
+    if (!open) { forgetChatConnect(); return }
+    if (finished.current || !manage || connect.kind !== 'catalog' || ctx.kind !== 'catalog') return
+    finished.current = true
     forgetChatConnect()
-    // oxlint-disable-next-line react/set-state-in-effect -- the connect's answer comes from the hub: an external system.
     void catalog(false)
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- on mount only (above).
-  }, [])
+  })
+  useEffect(() => { finishReturn() }, [open, manage])
 
   function connectNow(): void {
     if (connect.kind === 'catalog') { void catalog(true); return }
@@ -131,7 +135,7 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
       )}
       {phase.at === 'done' && (
         <div data-connected className="mt-1.5 flex flex-wrap items-center gap-2">
-          <span className="min-w-0 flex-1 font-strong text-foreground-2" role="status">{connectedSummary(phase.tools)}</span>
+          <span className="min-w-0 flex-1 font-strong text-foreground-2" role="status">{connectedSummary(phase.counts)}</span>
           <Button variant="outline" size="sm" onClick={() => openTool(phase.id)}>Open {phase.name}</Button>
         </div>
       )}

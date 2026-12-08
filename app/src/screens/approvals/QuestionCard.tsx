@@ -75,8 +75,8 @@ export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Q
 
   const outcome = questionOutcome(q, mine) ?? (gone ? GONE_TEXT : null)
   const connect = q.connect ?? null
-  // An address card's own words are the agent's reason, shown in its body: its heading names the tool.
-  const heading = connect?.kind === 'address' ? `Connect ${proposalName(connect)} at ${connect.host}?` : q.question
+  // An address card's own words are the agent's reason, shown in its body: its heading says only where the tool is.
+  const heading = connect?.kind === 'address' ? `Connect ${proposalName(connect)}?` : q.question
   return (
     <div role="group" aria-labelledby={titleId} data-question={open || q.state !== 'open' ? q.state : 'settled'} className={cn(CONFIRMATION_SHEET, 'flex w-full flex-col')}>
       <div className="flex items-start gap-3">

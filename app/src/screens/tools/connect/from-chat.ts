@@ -6,20 +6,21 @@
 // browser leaves for must be on that host. A connection already set up under the entry's name is used only when it is
 // the entry's own endpoint. Its tools start as the hub's defaults (reads on, changes off, sends ask each time), and
 // the connection starts untrusted, as every catalog connection does.
-import type { ConnectionDetail, ConnectionsClient } from '../../../agent/types'
+import type { ConnectionDetail, ConnectionTool, ConnectionsClient } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
 import { NOT_FOUND } from '../../../../shared/contract/error-codes'
 import { catalogEntry } from '../../../../shared/catalog'
 import type { CatalogEntry } from '../../../../shared/catalog'
 import type { ConnectProposal } from '../../../../shared/contract/questions'
-import { defaultTools, firstConnect, foundOf, hostOf, idOfSlug, nameOfHost, settingsFor, signInHost, slugOfName, stepOfState } from './flow'
+import { countModes, defaultTools, firstConnect, foundOf, hostOf, idOfSlug, settingsFor, signInHost, slugOfName, stepOfState } from './flow'
+import type { ModeCounts } from './flow'
 
 /** Where a catalog connect stands after one step. */
 export type CatalogStep =
   /** Leave for this sign-in page (its host is the entry's own login host). */
   | { signIn: string; connection: ConnectionDetail }
-  /** Connected: `tools` is how many it lists to the agent. */
-  | { connected: ConnectionDetail; tools: number }
+  /** Connected: what the hub applied to the tools it lists (read back, never what was sent). */
+  | { connected: ConnectionDetail; counts: ModeCounts }
   /** It can't go on from the card: why, and whether the tool's page or the connect page is where to carry on. */
   | { stop: 'elsewhere' | 'notLive' | 'unfinished' | 'reviewFirst' | 'moved'; open: 'tool' | 'connect'; connection: ConnectionDetail | null }
 
@@ -68,14 +69,19 @@ async function next(connections: ConnectionsClient, e: CatalogEntry, c: Connecti
     return ok ? { signIn: s.authorizeUrl, connection: c } : { stop: 'moved', open: 'tool', connection: c }
   }
   const t = await connections.tools(c.id)
-  if (step === 'connected') return { connected: c, tools: t.tools.filter(x => x.hidden === null && x.mode !== 'new').length }
+  if (step === 'connected') return { connected: c, counts: applied(t.tools) }
   // A review after connect (a tool changed or was added) is an Admin's own, tool by tool: never the defaults.
   if (!firstConnect(t.tools)) return { stop: 'reviewFirst', open: 'connect', connection: c }
   const sent = defaultTools(t.tools)
   await connections.confirmTools(c.id, { generation: t.generation, ifRev: t.rev, defaults: sent })
   const now = await connections.read(c.id)
-  return now.state === 'live' ? { connected: now, tools: sent.length } : { stop: 'notLive', open: 'tool', connection: now }
+  if (now.state !== 'live') return { stop: 'notLive', open: 'tool', connection: now }
+  // The card says what the hub turned on, so the tools are read back rather than counted from what was sent.
+  return { connected: now, counts: applied((await connections.tools(c.id)).tools) }
 }
+
+/** Each listed tool's mode as the hub holds it (hidden and unreviewed tools aren't listed). */
+const applied = (tools: readonly ConnectionTool[]): ModeCounts => countModes(tools.filter(x => x.hidden === null && x.mode !== 'new').map(x => x.mode))
 
 /** What the card says when it can't go on. */
 export const STOP_TEXT: Record<Extract<CatalogStep, { stop: unknown }>['stop'], (name: string) => string> = {
@@ -86,9 +92,14 @@ export const STOP_TEXT: Record<Extract<CatalogStep, { stop: unknown }>['stop'], 
   moved: name => `${name} can't be connected in one click right now. Connect it from Tools.`,
 }
 
-/** The card's name for the tool: the catalog's, else one made from the host (the host itself when none can be). */
+/** The card's name for the tool: the catalog's, else only where it is. A name made up from a host could pass for a tool it isn't. */
 export const proposalName = (p: ConnectProposal): string =>
-  p.kind === 'catalog' ? (catalogEntry(p.catalogKey)?.name ?? p.catalogKey) : (nameOfHost(p.host) || p.host)
+  p.kind === 'catalog' ? (catalogEntry(p.catalogKey)?.name ?? p.catalogKey) : `the tool at ${p.host}`
 
-/** The card's line once connected: "Connected. 12 tools, reads on." */
-export const connectedSummary = (tools: number): string => `Connected. ${tools} ${tools === 1 ? 'tool' : 'tools'}, reads on.`
+/** The card's line once connected, from what the hub applied: "Connected. 12 tools, 8 reads on." Never "on" when none are. */
+export function connectedSummary(c: ModeCounts): string {
+  const n = c.read + c.write + c.ask + c.off
+  const tools = `${n} ${n === 1 ? 'tool' : 'tools'}`
+  if (c.read > 0) return `Connected. ${tools}, ${c.read} ${c.read === 1 ? 'read' : 'reads'} on.`
+  return `Connected. ${tools}, ${c.write + c.ask === 0 ? 'all off' : 'no reads on'}. Turn on what you need on its Tools page.`
+}

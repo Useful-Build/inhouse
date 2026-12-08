@@ -75,6 +75,11 @@ describe('connect_propose reads its card, never makes one (failure 4)', () => {
   const connect = handlers.connect_propose!
   const as = (memberId: string, toolUseId?: string, chatId = CHAT): ToolScope => ({ ...scope(toolUseId, chatId), memberId })
   const KEY = { catalogKey: 'klaviyo' }
+  const ADDR = { address: 'https://mcp.kestreldesk.com/mcp', reason: 'Their help desk.' }
+  const live = (slug: string, name: string) => db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused,
+     generation, policy_rev, synced_at_ms, removed, removed_at_ms, req_id) VALUES (?, ?, ?, '', 'https', 'signin', NULL, 'live', 0, 0, 0, 1, 1, 1, NULL, NULL, 'req_test')`).bind(`mcp:${slug}`, slug, name)
+  const tool = (slug: string, name: string, mode: string, hidden: string | null = null) => db.prepare(`INSERT INTO tool_connection_tools (account_id, name, hub_name, def_hash, mode, hidden, generation, synced_at_ms)
+     VALUES (?, ?, ?, ?, ?, ?, 1, 1)`).bind(`mcp:${slug}`, name, `${slug}_${name}`, 'a'.repeat(64), mode, hidden)
   async function seedCard(id: string, toolUseId: string, state: string, answer: string | null, connect = '{"kind":"catalog","catalogKey":"klaviyo"}') {
     await db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, answer, answered_by,
       answered_at_ms, created_at_ms, expires_at_ms, ended_at_ms, connect_json) VALUES (?, ?, 't_x', ?, 'm_cadm', 'owner', 'Connect Klaviyo?', '["Connect","Not now"]', ?, ?, ?, ?, 0, 1, ?, ?)`)
@@ -90,6 +95,13 @@ describe('connect_propose reads its card, never makes one (failure 4)', () => {
     await seedCard('q_cnNotNowAAAAAAAAAAAAAA', 'tu_c_no', 'answered', 'Not now', '{"kind":"address","address":"https://mcp.kestreldesk.com/mcp","host":"mcp.kestreldesk.com"}')
     await seedCard('q_cnOpenAAAAAAAAAAAAAAAA', 'tu_c_open', 'open', null)
     await seedCard('q_cnExpiredAAAAAAAAAAAAA', 'tu_c_exp', 'expired', null)
+    await seedCard('q_cnCountsAAAAAAAAAAAAAA', 'tu_c_counts', 'answered', 'Connect', '{"kind":"catalog","catalogKey":"stripe"}')
+    await seedCard('q_cnAllOffAAAAAAAAAAAAAA', 'tu_c_alloff', 'answered', 'Connect', '{"kind":"catalog","catalogKey":"linear"}')
+    // Stripe: two reads on, one off, one not yet reviewed and one gone (neither counted). Linear: both off.
+    await db.batch([
+      live('stripe', 'Stripe'), tool('stripe', 'a', 'read'), tool('stripe', 'b', 'read'), tool('stripe', 'c', 'off'), tool('stripe', 'd', 'new'), tool('stripe', 'e', 'read', 'gone'),
+      live('linear', 'Linear'), tool('linear', 'a', 'off'), tool('linear', 'b', 'off'),
+    ])
   })
   afterEach(() => vi.restoreAllMocks())
 
@@ -110,9 +122,11 @@ describe('connect_propose reads its card, never makes one (failure 4)', () => {
   it("with no card, an Admin learns why: the address's refusal, else that it wasn't shown", async () => {
     expect(await connect.call({ address: 'https://mcp.example.com:8443/mcp', reason: 'x' }, as('m_cadm', 'tu_c_none'), { db })).toMatchObject({ structuredContent: { error: 'port', message: PROPOSAL_REFUSAL_TEXT.port }, isError: true })
     expect(await connect.call({ catalogKey: 'zendesk' }, as('m_cadm'), { db })).toMatchObject({ structuredContent: { error: 'unknown_tool' }, isError: true })
-    expect(await connect.call(KEY, as('m_cadm', 'tu_c_none'), { db })).toMatchObject({ structuredContent: { error: 'not_shown', message: NOT_SHOWN_TEXT }, isError: true })
+    // No catalog entry is proven yet, so a key makes no card at all.
+    expect(await connect.call(KEY, as('m_cadm', 'tu_c_none'), { db })).toMatchObject({ structuredContent: { error: 'unknown_tool', message: PROPOSAL_REFUSAL_TEXT.unknown_tool }, isError: true })
+    expect(await connect.call(ADDR, as('m_cadm', 'tu_c_none'), { db })).toMatchObject({ structuredContent: { error: 'not_shown', message: NOT_SHOWN_TEXT }, isError: true })
     // Another chat's card is never read: its call id is the chat's own.
-    expect(await connect.call(KEY, as('m_cadm', 'tu_c_yes', 'c-other-chat'), { db })).toMatchObject({ structuredContent: { error: 'not_shown' } })
+    expect(await connect.call(ADDR, as('m_cadm', 'tu_c_yes', 'c-other-chat'), { db })).toMatchObject({ structuredContent: { error: 'not_shown' } })
   })
 
   it('every no-card text starts with the marker the eval grader reads (shared/protocol/connect-refusals.ts); an answered card never does', () => {
@@ -122,7 +136,14 @@ describe('connect_propose reads its card, never makes one (failure 4)', () => {
 
   it("the resumed call reads its card: Connect says the tool's reads are on, Not now says it isn't connected, no answer says so", async () => {
     expect(await connect.call(KEY, as('m_cadm', 'tu_c_yes'), { db })).toMatchObject({
-      structuredContent: { message: expect.stringMatching(/^The person connected Klaviyo: its tools that read are on/), question_id: 'q_cnConnectedAAAAAAAAAAA', state: 'answered', answer: 'Connect' },
+      structuredContent: { message: expect.stringMatching(/^The person connected Klaviyo\. Only its tools that are turned on are listed to you/), question_id: 'q_cnConnectedAAAAAAAAAAA', state: 'answered', answer: 'Connect' },
+    })
+    // What the hub applied, once synced: the reads that are on, never more.
+    expect(await connect.call(KEY, as('m_cadm', 'tu_c_counts'), { db })).toMatchObject({
+      structuredContent: { message: 'Connected Stripe (2 read tools on, 1 off). Find its tools with tool search and carry on with what they asked.' },
+    })
+    expect(await connect.call(KEY, as('m_cadm', 'tu_c_alloff'), { db })).toMatchObject({
+      structuredContent: { message: expect.stringMatching(/^The person connected Linear, but none of its 2 tools that read are on/) },
     })
     expect(await connect.call(KEY, as('m_cadm', 'tu_c_no'), { db })).toMatchObject({
       structuredContent: { message: expect.stringMatching(/^The person chose Not now, so the tool at mcp\.kestreldesk\.com isn't connected/), answer: 'Not now' },

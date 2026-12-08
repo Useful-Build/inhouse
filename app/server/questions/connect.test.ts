@@ -16,7 +16,9 @@ import type { Harness } from '../testing/brand-agent/core-harness.ts'
 import type { Refusal } from '../do/brand-agent/ports.ts'
 import { waitingQuestionOf } from './agent.ts'
 import { questionOnDeferred } from './ask.ts'
-import { CONNECT_OPTIONS, CONNECT_TOOL, ConnectProposeInputSchema, proposalOf, proposedAddress } from './connect.ts'
+import { CATALOG, catalogEntry, listedCatalog } from '../../shared/catalog.ts'
+import type { CatalogEntry } from '../../shared/catalog.ts'
+import { CONNECT_OPTIONS, CONNECT_TOOL, ConnectProposeInputSchema, PROPOSAL_REFUSAL_TEXT, catalogKeyWords, connectedText, proposalOf, proposedAddress } from './connect.ts'
 import { questionStore } from './store.ts'
 import { toQuestion } from './types.ts'
 
@@ -72,15 +74,45 @@ describe('the address, by its text alone (failure 1)', () => {
 describe('the proposal (failure 2)', () => {
   const parse = (v: unknown) => ConnectProposeInputSchema.parse(v)
   it('a catalog key is the catalog entry; any other key is refused', () => {
-    expect(proposalOf(parse({ catalogKey: 'klaviyo' }))).toEqual({ ok: { proposal: { kind: 'catalog', catalogKey: 'klaviyo' }, name: 'Klaviyo', question: 'Connect Klaviyo?' } })
-    for (const k of ['shopify', 'slack', 'Klaviyo', 'klaviyo ', '__proto__', 'constructor', '']) expect(proposalOf(parse({ catalogKey: k })), k).toEqual({ refused: 'unknown_tool' })
+    expect(proposalOf(parse({ catalogKey: 'klaviyo' }), PROVEN)).toEqual({ ok: { proposal: { kind: 'catalog', catalogKey: 'klaviyo' }, name: 'Klaviyo', question: 'Connect Klaviyo?' } })
+    for (const k of ['shopify', 'slack', 'Klaviyo', 'klaviyo ', '__proto__', 'constructor', '', 'notion']) expect(proposalOf(parse({ catalogKey: k }), PROVEN), k).toEqual({ refused: 'unknown_tool' })
   })
   it("a catalog entry's exact endpoint given as an address is that entry; another path on its host is a tool Inhouse doesn't know", () => {
-    expect(proposalOf(parse({ address: 'https://mcp.klaviyo.com/mcp', reason: 'Their docs name it.' }))).toMatchObject({ ok: { proposal: { kind: 'catalog', catalogKey: 'klaviyo' } } })
-    expect(proposalOf(parse({ address: 'https://mcp.stripe.com', reason: 'Stripe.' }))).toMatchObject({ ok: { proposal: { kind: 'catalog', catalogKey: 'stripe' } } })
-    expect(proposalOf(parse({ address: 'https://mcp.klaviyo.com/other', reason: 'A guess.' }))).toEqual({
+    expect(proposalOf(parse({ address: 'https://mcp.klaviyo.com/mcp', reason: 'Their docs name it.' }), PROVEN)).toMatchObject({ ok: { proposal: { kind: 'catalog', catalogKey: 'klaviyo' } } })
+    expect(proposalOf(parse({ address: 'https://mcp.stripe.com', reason: 'Stripe.' }), PROVEN)).toMatchObject({ ok: { proposal: { kind: 'catalog', catalogKey: 'stripe' } } })
+    expect(proposalOf(parse({ address: 'https://mcp.klaviyo.com/other', reason: 'A guess.' }), PROVEN)).toEqual({
       ok: { proposal: { kind: 'address', address: 'https://mcp.klaviyo.com/other', host: 'mcp.klaviyo.com' }, name: 'the tool at mcp.klaviyo.com', question: 'A guess.' },
     })
+  })
+  it("an entry not yet proven is no catalog card: its key is refused, and its endpoint is an address card like any other", () => {
+    // As shipped: no entry is proven, so nothing is listed (the grid's own rule) and no key makes a card.
+    expect(listedCatalog()).toEqual([])
+    for (const e of CATALOG) {
+      expect(proposalOf(parse({ catalogKey: e.key })), e.key).toEqual({ refused: 'unknown_tool' })
+      const host = new URL(e.endpoint).host
+      expect(proposalOf(parse({ address: e.endpoint, reason: 'Its docs name it.' })), e.key).toMatchObject({ ok: { proposal: { kind: 'address', host }, name: `the tool at ${host}` } })
+    }
+    // Proven, only that entry is a catalog card: the others stay addresses.
+    expect(proposalOf(parse({ address: 'https://mcp.notion.com/mcp', reason: 'Notion.' }), PROVEN)).toMatchObject({ ok: { proposal: { kind: 'address' } } })
+    expect(PROPOSAL_REFUSAL_TEXT.unknown_tool).toBe("No card was shown: Inhouse lists no tool by key yet. Propose the tool's own https address with a reason.")
+  })
+  it('the key is described by the listed tools only: none yet says to give an address', () => {
+    expect(ConnectProposeInputSchema.shape.catalogKey.description).toBe(catalogKeyWords([]))
+    expect(catalogKeyWords([])).toContain('No tool is listed by key yet')
+    const words = catalogKeyWords(PROVEN)
+    expect(words).toContain('`klaviyo` (Klaviyo)')
+    expect(words).toContain('`stripe` (Stripe)')
+    expect(words).not.toContain('notion')
+  })
+  it("what the agent reads once connected is what the hub applied: reads on only when some are, all off said plainly", () => {
+    expect(connectedText('Klaviyo', { read: 8, write: 0, ask: 0, off: 4 })).toBe('Connected Klaviyo (8 read tools on, 4 off). Find its tools with tool search and carry on with what they asked.')
+    expect(connectedText('Klaviyo', { read: 1, write: 0, ask: 2, off: 0 })).toBe('Connected Klaviyo (1 read tool on, 2 that ask each time). Find its tools with tool search and carry on with what they asked.')
+    const none = connectedText('Klaviyo', { read: 0, write: 0, ask: 0, off: 12 })
+    expect(none).toContain('none of its 12 tools that read are on')
+    expect(none).toContain('off until an Admin turns them on')
+    expect(connectedText('the tool at mcp.example.com', null)).toContain('If none show, its tools are off until an Admin turns them on')
+    // Neither unknown nor all-off ever says reads are on.
+    for (const t of [none, connectedText('x', null)]) expect(t).not.toMatch(/^Connected|reads on|read tools? on/)
   })
   it('the input is a key alone, or an address with a reason', () => {
     for (const bad of [{}, { catalogKey: 'klaviyo', address: 'https://a.example/' }, { catalogKey: 'klaviyo', reason: 'x' }, { address: 'https://a.example/' }, { address: 'https://a.example/', reason: ' ' }, { address: 'https://a.example/', reason: 'x'.repeat(301) }]) {
@@ -88,6 +120,11 @@ describe('the proposal (failure 2)', () => {
     }
   })
 })
+
+/** Two entries as if proven live (a test's own list, never the shipped catalog): only these make catalog cards. */
+const PROVEN: CatalogEntry[] = ['klaviyo', 'stripe'].map(k => ({ ...catalogEntry(k)!, proven: '2026-12-08' }))
+const ADDR = { address: 'https://mcp.billing.example/mcp', reason: 'Our billing tool.' }
+const ADDR2 = { address: 'https://mcp.notes.example/mcp', reason: 'Our notes tool.' }
 
 let n = 0
 /** A person's message in `chatId` whose run defers `connect_propose` with `input`; the hook runs. Returns the turn. */
@@ -115,10 +152,10 @@ describe("who is shown a card (failures 3 to 5)", () => {
     h.core.setOnDeferred(questionOnDeferred)
     const fetched = vi.spyOn(globalThis, 'fetch')
     await adminChat('c-conn-admin', 'm_cadmin')
-    const a = await propose(h, 'c-conn-admin', 'm_cadmin', { catalogKey: 'klaviyo' })
+    const a = await propose(h, 'c-conn-admin', 'm_cadmin', { address: 'https://mcp.billing.example/mcp', reason: 'Our billing tool.' })
     const row = (await store.get(qid(a.turnId)))!
-    expect(row).toMatchObject({ asked_of: 'm_cadmin', question: 'Connect Klaviyo?', options_json: JSON.stringify(CONNECT_OPTIONS), connect_json: '{"kind":"catalog","catalogKey":"klaviyo"}', state: 'open' })
-    expect(toQuestion(row)).toMatchObject({ options: ['Connect', 'Not now'], connect: { kind: 'catalog', catalogKey: 'klaviyo' } })
+    expect(row).toMatchObject({ asked_of: 'm_cadmin', question: 'Our billing tool.', options_json: JSON.stringify(CONNECT_OPTIONS), connect_json: '{"kind":"address","address":"https://mcp.billing.example/mcp","host":"mcp.billing.example"}', state: 'open' })
+    expect(toQuestion(row)).toMatchObject({ options: ['Connect', 'Not now'], connect: { kind: 'address', host: 'mcp.billing.example' } })
     expect(waitingQuestionOf(h.sql, 'c-conn-admin')).toBe(row.id)
     expect(fetched).not.toHaveBeenCalled()
   }))
@@ -156,12 +193,12 @@ describe("who is shown a card (failures 3 to 5)", () => {
     const turn = ok(await h.submit('c-conn-job', 'key-c-job', { member: 'm_cadmin4' }))
     await settle()
     h.sql.exec("UPDATE turns SET job_id = 'j_1', job_n = 0 WHERE turn_id = ?", turn.turnId)
-    const a = await propose(h, 'c-conn-job', 'm_cadmin4', { catalogKey: 'notion' }, { turn })
+    const a = await propose(h, 'c-conn-job', 'm_cadmin4', ADDR, { turn })
     expect(await store.get(qid(a.turnId))).toBeNull()
     expect(resumes(h, qid(a.turnId))).toBe(1)
     // A routine's chat is owned by the system member, never an Admin: the same deferral, read directly.
     const resumed: string[] = []
-    await questionOnDeferred({ questionId: 'q_RoutineRoutineRoutine1', chatId: 'c-conn-job', turnId: turn.turnId, runId: turn.runId, ownerId: 'm_system', toolUseId: 'tu_r', toolName: CONNECT_TOOL, input: { catalogKey: 'notion' } },
+    await questionOnDeferred({ questionId: 'q_RoutineRoutineRoutine1', chatId: 'c-conn-job', turnId: turn.turnId, runId: turn.runId, ownerId: 'm_system', toolUseId: 'tu_r', toolName: CONNECT_TOOL, input: ADDR },
       { env, nowMs: h.clock.now, sql: h.sql, scheduler: h.sched, agent: h.core, resumeDeferred: async (_c: string, d: string, q: string) => { resumed.push(`${d}:${q}`); return { refused: { code: 'not_found' } } } } as never)
     expect(resumed).toEqual(['deny:q_RoutineRoutineRoutine1'])
     expect(await store.get('q_RoutineRoutineRoutine1')).toBeNull()
@@ -170,7 +207,7 @@ describe("who is shown a card (failures 3 to 5)", () => {
   it('one card for each message the person sends: a second proposal after the first card is answered makes none until a new message', () => inAgent(async h => {
     h.core.setOnDeferred(questionOnDeferred)
     await adminChat('c-conn-cap', 'm_cadmin5')
-    const first = await propose(h, 'c-conn-cap', 'm_cadmin5', { catalogKey: 'linear' }, { toolUseId: 'tu_c1' })
+    const first = await propose(h, 'c-conn-cap', 'm_cadmin5', ADDR, { toolUseId: 'tu_c1' })
     const id = qid(first.turnId)
     expect(await store.get(id)).not.toBeNull()
     // Not now: the turn resumes, and the agent proposes again in the resumed turn.
@@ -179,13 +216,13 @@ describe("who is shown a card (failures 3 to 5)", () => {
     await settle()
     const resumed = h.turns().find(t => t.client_key === `resume_${id}`)!
     h.clock.now += SEC
-    const again = await propose(h, 'c-conn-cap', 'm_cadmin5', { catalogKey: 'notion' }, { toolUseId: 'tu_c2', turn: { turnId: resumed.turn_id, runId: resumed.run_id } as SendTurnResult })
+    const again = await propose(h, 'c-conn-cap', 'm_cadmin5', ADDR2, { toolUseId: 'tu_c2', turn: { turnId: resumed.turn_id, runId: resumed.run_id } as SendTurnResult })
     expect(await store.get(qid(again.turnId))).toBeNull()
     expect(resumes(h, qid(again.turnId))).toBe(1)
     await finishResume(h, qid(again.turnId))
     // The person's next message may be shown one again.
     h.clock.now += SEC
-    const next = await propose(h, 'c-conn-cap', 'm_cadmin5', { catalogKey: 'notion' }, { toolUseId: 'tu_c3' })
-    expect(await store.get(qid(next.turnId))).toMatchObject({ connect_json: '{"kind":"catalog","catalogKey":"notion"}' })
+    const next = await propose(h, 'c-conn-cap', 'm_cadmin5', ADDR2, { toolUseId: 'tu_c3' })
+    expect(await store.get(qid(next.turnId))).toMatchObject({ connect_json: '{"kind":"address","address":"https://mcp.notes.example/mcp","host":"mcp.notes.example"}' })
   }))
 })

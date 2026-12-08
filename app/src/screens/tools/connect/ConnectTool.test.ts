@@ -21,6 +21,8 @@ import { AgentError } from '../../../agent/types'
 const fake = vi.hoisted(() => ({
   detect: vi.fn(), prepare: vi.fn(), answerQuestion: vi.fn(), read: vi.fn(), startSignIn: vi.fn(), giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn(), retry: vi.fn(),
   leave: vi.fn(), clipboard: vi.fn(),
+  /** The open questions route 140 lists: the chat card's own, unless a test settles it. */
+  questions: vi.fn(),
   me: { name: 'Sam', can: { editTechnical: true } } as { name: string; can: { editTechnical: boolean } } | null,
   demo: null as object | null,
   /** Catalog keys to treat as proven (listed); null: the catalog as it is. */
@@ -28,7 +30,7 @@ const fake = vi.hoisted(() => ({
 }))
 vi.mock('../../../agent', () => ({
   agent: {
-    subscribe: () => () => undefined, me: () => fake.me, retry: fake.retry, answerQuestion: fake.answerQuestion,
+    subscribe: () => () => undefined, me: () => fake.me, retry: fake.retry, answerQuestion: fake.answerQuestion, questions: fake.questions,
     connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools },
   },
   get demo() { return fake.demo },
@@ -84,6 +86,7 @@ beforeEach(() => {
   for (const f of [fake.answerQuestion, fake.detect, fake.prepare, fake.read, fake.startSignIn, fake.giveCredential, fake.tools, fake.confirmTools, fake.retry, fake.leave, fake.clipboard]) f.mockReset()
   fake.me = { name: 'Sam', can: { editTechnical: true } }
   fake.listed = null
+  fake.questions.mockReset().mockResolvedValue([{ id: 'q_CCCCCCCCCCCCCCCCCCCCCC', state: 'open' }])
   useUi.setState({ connectKey: '', page: 'connect' })
   sessionStorage.clear()
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: fake.clipboard.mockResolvedValue(undefined) }, configurable: true })
@@ -1187,6 +1190,50 @@ describe("a chat card's address", () => {
     await check()
     await press('Sign in at auth.kestreldesk.com')
     expect(stored()?.slug).toBe('')
+  })
+
+  test('left without finishing, the card lets go: opening the page again is a plain one, with the grid', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify(CARD))
+    fake.listed = ['klaviyo']
+    fake.detect.mockResolvedValue(found({}))
+    await show()
+    expect(host.querySelector('[data-catalog]')).toBeNull()
+    act(() => root.unmount())
+    expect(stored()).toBeNull()
+    root = createRoot(host)
+    fake.detect.mockReset()
+    await show()
+    expect(fake.detect).not.toHaveBeenCalled()
+    expect(host.querySelector('[data-from-chat]')).toBeNull()
+    expect(host.querySelector('[data-catalog]')).not.toBeNull()
+  })
+
+  test('leaving for the sign-in keeps the way back', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify(CARD))
+    fake.detect.mockResolvedValue(found({}))
+    fake.prepare.mockResolvedValue(conn())
+    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize?x=1', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
+    await show()
+    await press('Sign in at auth.kestreldesk.com')
+    act(() => root.unmount())
+    root = createRoot(host)
+    expect(stored()).toEqual({ ...CARD, slug: 'kestreldesk' })
+  })
+
+  test('a card answered or expired meanwhile is dropped: nothing is checked, and the page is a plain one', async () => {
+    // Settled (not listed as open), or unknown because the read failed: either way the page never acts on it.
+    for (const read of [async () => [{ id: CARD.questionId, state: 'answered' }], async () => { throw new Error('down') }]) {
+      sessionStorage.setItem('inhouse.connect-chat', JSON.stringify(CARD))
+      fake.questions.mockReset().mockImplementation(read)
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      await show()
+      expect(fake.detect).not.toHaveBeenCalled()
+      expect(stored()).toBeNull()
+      expect(host.querySelector('[data-from-chat]')).toBeNull()
+      expect((host.querySelector('input') as HTMLInputElement | null)?.value ?? '').toBe('')
+      warn.mockRestore()
+      act(() => root.unmount()); root = createRoot(host)
+    }
   })
 
   test('without a card, the bare page checks nothing by itself', async () => {
