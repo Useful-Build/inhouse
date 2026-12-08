@@ -12,7 +12,9 @@
 //  - the room held under a pinned question outlived the pin: after a wheel mid-answer the answer grew past the view with
 //    blank room still under it, and after a turn whose notes fold the room stayed under the answer after the next scroll;
 //  - a move Message Scroller doesn't hear as the reader's (a scrollbar drag, a script), mid-answer or in a chat opened
-//    again while its answer is live, left the question pinned, so the answer's next line took the view back to it.
+//    again while its answer is live, left the question pinned, so the answer's next line took the view back to it;
+//  - the side panel opening by itself mid-answer (the thread narrows and its text wraps again) moved the reader's view
+//    back to the question or down to the end, or took the row they were on out of view.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Page } from '@playwright/test'
 import { phoneOn } from './support/frozen-390.js'
@@ -287,6 +289,47 @@ test('a chat opened again while its answer is live: a drag holds, the answer doe
   const after = await toRest(page)
   expect(wentDown([{ ...opened, scroll: moved }, ...after]).slice(0, 3), `the view went down from scrollTop ${moved}`).toEqual([])
   expect(after.every(s => s.scroll <= moved + 0.5), `the view stayed at or above scrollTop ${moved}`).toBe(true)
+})
+
+// The side panel opens by itself when the agent saves a page: here, with the answer's words still being revealed. The
+// thread narrows by the panel's width, so its text wraps again. The reader has moved off the question (a scrollbar drag);
+// the view must stay where they put it: the panel's opening and the words coming after it don't take it back to the
+// question or down to the end. The demo's dashboard answer saves a page and a sheet in the one tick its words start.
+const DASH_Q = "Make a dashboard of this week's numbers"
+test('open the side panel mid-answer, the view holds', async ({ page }) => {
+  await openShort(page)
+  await send(page, DASH_Q)
+  await stepUntil(page, s => s.stop && s.spacer > 0)
+  for (let i = 0; i < SETTLE_FRAMES; i++) await page.clock.runFor(50)
+  const moved = await dragBy(page, -120)
+  // The row the reader is on: the one at the middle of the view.
+  const reading = await log(page).evaluate(el => {
+    const v = el.closest('[data-slot=message-scroller-viewport]') as HTMLElement
+    const mid = v.getBoundingClientRect().top + v.clientHeight / 2
+    const row = [...el.querySelectorAll<HTMLElement>('[data-thread-row]')].find(r => { const b = r.getBoundingClientRect(); return b.top <= mid && b.bottom >= mid })
+    if (!row) throw new Error('no row at the middle of the view')
+    return row.getAttribute('data-message-id')!
+  })
+  const readingInView = () => log(page).evaluate((el, id) => {
+    const v = el.closest('[data-slot=message-scroller-viewport]')!.getBoundingClientRect()
+    const b = el.querySelector(`[data-thread-row][data-message-id="${id}"]`)!.getBoundingClientRect()
+    return b.bottom > v.top && b.top < v.bottom
+  }, reading)
+  // The answer's page is saved the moment its words start: no more app time than it takes to see its chip.
+  const chip = log(page).getByRole('button', { name: 'Open weekly-numbers-dashboard.html' })
+  await expect.poll(async () => { await page.clock.runFor(50); return chip.count() }, { intervals: [25] }).toBeGreaterThan(0)
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+  // A tick of app time at a time: the panel's code loads on its own, and the answer is still being written when it shows.
+  await expect.poll(async () => { await page.clock.runFor(1); return panel.count() }, { intervals: [25] }).toBe(1)
+  const opened = await state(page)
+  expect(opened.busy || opened.stop, 'the panel opened while the answer was still being written').toBe(true)
+  for (let i = 0; i < SETTLE_FRAMES; i++) await page.clock.runFor(50)
+  const after = await toRest(page)
+  const live = [opened, ...after].filter(s => s.busy || s.stop)
+  expect(live.filter(s => Math.abs(s.scroll - moved) > 0.5).slice(0, 3), `the view moved from scrollTop ${moved} while the answer was being written`).toEqual([])
+  expect(wentDown([{ ...opened, scroll: moved }, ...after]).slice(0, 3), `the view went down from scrollTop ${moved}`).toEqual([])
+  expect(await readingInView(), 'the row the reader was on is still in view').toBe(true)
+  await expect(panel).toBeVisible()
 })
 
 // At rest the browser's scroll anchoring keeps the reader's place when rows above them grow (a diagram drawing, a lazy
