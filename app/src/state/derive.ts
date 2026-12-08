@@ -3,6 +3,7 @@
 import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
 import { calendarOf, daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from './display'
+import { isConnected as connectionWorked } from '../screens/tools/page/view'
 
 export const STAGE_TAGS = ['Watch', 'Act', 'Run'] as const
 
@@ -143,6 +144,25 @@ export const setupRows = (data: AgentData): SetupRow[] =>
   data.tools.beingConnected.filter(key => Object.hasOwn(data.tools.setup, key)).map(key => ({ key, name: toolDetail(data, key).name, when: SETUP_DUE[data.tools.setup[key].due] }))
 /** The connected tools the agent can read right now, in display order: not paused, not disconnected. */
 export const readingTools = (ctx: Ctx): string[] => ctx.data.tools.connected.filter(k => toolState(ctx, k) === 'connected')
+/**
+ * The composer's tools ("Tools read in this chat"): the built-in tools the agent reads now, then the tools connected by
+ * address that are live and not paused, in the order the data lists them. The server lists only the connections this
+ * person may use (everyone's, and their own personal ones). `connected` and `reading` are the label's counts, as Tools
+ * counts them: every tool that has worked, and those read now.
+ */
+export const chatTools = (ctx: Ctx): { keys: string[]; connected: number; reading: number } => {
+  const { details } = ctx.data.tools
+  const worked = Object.keys(details).filter(k => {
+    const c = details[k]!.connection
+    return c !== undefined && connectionWorked(c.state)
+  })
+  const live = worked.filter(k => details[k]!.connection!.state === 'live' && details[k]!.paused !== true)
+  const counts = toolCounts(ctx)
+  return { keys: [...readingTools(ctx), ...live], connected: counts.connected + worked.length, reading: counts.reading + live.length }
+}
+/** The connections in the composer's list switched off for this chat: what a send tells the server to leave out of the turn. */
+export const connectionsOff = (ctx: Ctx, off: Record<string, boolean>): string[] =>
+  chatTools(ctx).keys.filter(k => off[k] === true && ctx.data.tools.details[k]?.connection !== undefined)
 /** The tools the latest check read: every connected tool but one whose login had failed. Pausing one later doesn't change what was read. */
 export const morningReadTools = (ctx: Ctx): string[] => ctx.data.tools.connected.filter(k => toolState(ctx, k) !== 'disconnected')
 /** The Tools page's counts. `reading` is what "Connected" can honestly claim the agent reads now. */

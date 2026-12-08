@@ -11,7 +11,8 @@ import type { AbortSet } from '../screens/chat/upload'
 import { instantOf } from '../lib/format'
 import { clearRevealed } from '../screens/chat/reveal'
 import { rememberTrigger } from '../ui/dialogs'
-import { activeMode } from './derive'
+import { activeMode, connectionsOff } from './derive'
+import { ctxNow } from './store-hooks'
 import { setSetupHidden } from './setup-hidden'
 import { closePanel, fileSaved, fileTracker, openPanel } from './side-panel'
 import { startLive } from './store-live'
@@ -278,6 +279,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const priority = o.priority ?? (busy ? 'now' : 'next')
     // One key per send action (never per text: two identical quick sends are two turns); a retry of a failed send brings its own.
     const key = o.key ?? `k${chatSession}${(++keySeq).toString(36)}`
+    // The tools connected by address switched off in the composer as the message is sent: its turn neither lists nor calls them.
+    const off = connectionsOff(ctxNow(), get().toolOff)
     const local = `local-${key}`
     if (o.failedLine) { const gone = o.failedLine; updateChat(cid, c => ({ ...c, extras: c.extras.filter(m => m.id !== gone) })) }
     // Words about a send that didn't go: the agent's notice told the person too, so this is the chat's own line.
@@ -336,6 +339,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         result = await agent.send(cid, {
           clientTurnKey: key, text: q, ...(o.quote !== undefined ? { quote: o.quote } : {}), priority, model: mode.id,
           ...(o.replacesRun !== undefined ? { replacesRun: o.replacesRun } : {}), ...(refs ? (refs.length ? { attachments: refs } : {}) : o.atts.length ? { attachments: o.atts.map(refOf) } : {}),
+          ...(off.length ? { connectionsOff: off } : {}),
         })
         sending.answered(result.turnId)
       } finally {

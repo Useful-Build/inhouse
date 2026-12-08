@@ -73,10 +73,10 @@ function setup(o: { ownerId?: string; connections?: ConnectionWriteTools[]; guar
 }
 const count = async () => (await db.prepare("SELECT COUNT(*) AS n FROM outbox_actions WHERE operation = 'mcp.tool.call'").first<number>('n')) ?? 0
 const methods = (rpc: FakeBrandAgentRpc) => rpc.calls.map(c => c.method)
-const list = async (deps: ActionsRouteDeps) => {
+const list = async (deps: ActionsRouteDeps, grant = grantOf('t_list')) => {
   const res = await handleActions(new Request('https://egress.invalid/actions/', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-  }), grantOf('t_list'), deps)
+  }), grant, deps)
   return ((await res.json()) as { result: { tools: { name: string; description: string; inputSchema: unknown }[] } }).result.tools
 }
 
@@ -289,6 +289,18 @@ describe('the request: the server picks the connection, tool and hash (N46)', ()
     expect(text(r)).toContain("Waiting for an admin's OK")
     // Admission binds the call by its listed name and the model's own arguments.
     expect(w.rpc.calls.find(c => c.method === 'admitAction')!.args.slice(0, 2)).toEqual([w.turnId, 'mcp__actions__notes_notes_write'])
+  })
+
+  it('a connection switched off for the message has no write listed and none taken; another connection, or the next message, still has', async () => {
+    const desk: ConnectionWriteTools = { ...NOTES, accountId: 'mcp:desk', label: 'Desk', writeTools: [{ ...NOTES.writeTools[0]!, name: 'ticket_reply', hubName: 'desk_ticket_reply' }] }
+    const w = setup({ connections: [NOTES, desk] })
+    const grant = { ...grantOf(w.turnId), connectionsOff: ['mcp:notes'] }
+    expect((await list(w.deps, grant)).map(t => t.name).filter(n => !n.startsWith('shopify_'))).toEqual(['desk_ticket_reply'])
+    expect(await callAction(grant, 'notes_notes_write', ARGS, w.deps)).toMatchObject({ isError: true, structuredContent: { error: 'unknown_operation' } })
+    expect(await count()).toBe(0)
+    expect((await callAction(grant, 'desk_ticket_reply', ARGS, w.deps)).isError).toBeUndefined()
+    expect((await w.call('notes_notes_write', ARGS)).isError).toBeUndefined()
+    expect(await count()).toBe(2)
   })
 
   it('a named approver rule still holds: a member can\'t answer it, an admin can; an admin\'s own call is a card to themselves', async () => {

@@ -127,8 +127,9 @@ Today: open a card
 Today: composer logo row
   Path:     Today -> composer
   Selector: tool logos, "+N" chip
-  Expected: 3 logos, a +N chip for the rest, and the count is real (in the button's name); the label is written out only when it says what the logos can't: no tools connected, some off in this chat, or some not read yet
-  Covered:  e2e/dots-and-today.spec.ts
+  Expected: 3 logos, a +N chip for the rest, and the count is real (in the button's name); the label is written out only when it says what the logos can't: no tools connected, some off in this chat, or some not read yet. The row and the "Tools read in this chat" menu (a chat's composer too) list the built-in tools the agent reads now, then each tool connected by address that is live and not paused (`chatTools`): everyone's, and the reader's own personal ones (route 70 lists no one else's); the counts are the Tools page's (every connection that has worked is connected; the demo's Normal day reads 7 with Larkdesk). A connection's tile is the Tools page's mark (`ToolMark`, small and round in the stack: its initials), never an image by its key, which has no file. A connection switched off in the menu is sent with the message (`connectionsOff` on route 29) and its turn neither lists, calls nor scripts its reads, nor lists or takes its writes (the hub's `connectionsOff` scope and the actions route); a built-in tool's switch is the screen's alone
+  Covered:  e2e/dots-and-today.spec.ts (Larkdesk's initials in the stack), e2e/data-states.spec.ts, e2e/real/composer-tools-ui.spec.ts (test build: a live connection listed with its initials and no image, switched off and named in the send's `connectionsOff`; on Today too; a paused one isn't listed), src/state/derive.chat-tools.test.ts, server/api/tools.test.ts (owner-only personal connections), shared/contract/runs.test.ts, server/do/brand-agent/core.test.ts (the turn's grant carries the list), server/egress/hub.test.ts (the hub's scope), server/egress/mcp-writes.test.ts (no write listed or taken), hub/connections/read.test.ts (not listed, run or proposed to), hub/index/schemas.test.ts
+  Gaps:     a built-in tool's switch doesn't reach the run, and the switches are one map for the session (docs/backlog.md)
 
 ## Approvals
 

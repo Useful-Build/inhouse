@@ -3,7 +3,7 @@
 import { cn } from '@/lib/utils'
 import { initialsOf } from './view'
 
-const SIZE = { lg: 'size-11.5 rounded-xl text-md', xl: 'size-16 rounded-2xl text-xl' } as const
+const SIZE = { sm: 'size-5.5 rounded-sm text-2xs', lg: 'size-11.5 rounded-xl text-md', xl: 'size-16 rounded-2xl text-xl' } as const
 
 export function ToolMark({ name, size = 'lg', className }: { name: string; size?: keyof typeof SIZE; className?: string }) {
   return (

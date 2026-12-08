@@ -232,9 +232,13 @@ export function itemWords(item: OutboxItemRow, batch: OutboxActionRow, name: str
 
 // ---------- the route ----------
 
-/** The turn's owner and chat, which name the run's acting member (routines/acting.ts). From the grant only. */
-export type RunOf = { ownerId: string; chatId: string }
-export const runOf = (grant: Pick<RunGrant, 'memberId' | 'chatId'>): RunOf => ({ ownerId: grant.memberId, chatId: grant.chatId })
+/**
+ * The turn's owner and chat, which name the run's acting member (routines/acting.ts), and the connections the person
+ * switched off for its message (none listed or called here). From the grant only.
+ */
+export type RunOf = { ownerId: string; chatId: string; connectionsOff?: readonly string[] }
+export const runOf = (grant: Pick<RunGrant, 'memberId' | 'chatId' | 'connectionsOff'>): RunOf =>
+  ({ ownerId: grant.memberId, chatId: grant.chatId, ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}) })
 
 /** What the actions route works with; injected so tests drive it with fakes and a fake clock. */
 export interface ActionsRouteDeps {
@@ -282,12 +286,15 @@ async function enabledOperations(db: D1Database): Promise<CeilingOperationKey[]>
  * of each live, unpaused connection, from the hub now. A name that clashes with a compiled tool is left out (a
  * connection's slug can't be `shopify` or `slack`, so none should). With no connection in the brand's copy, the hub
  * isn't asked: there are none (`anyToolConnection`). A personal connection's writes only for its owner's run (`run`, the
- * turn's owner and chat: routines/acting.ts).
+ * turn's owner and chat: routines/acting.ts). A connection switched off for the turn's message has none.
  */
 async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<ConnectionWriteTools[]> {
   if (!(await anyToolConnection(d.db))) return []
   const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
-  return (await d.rpc.writeTools(await actingMemberFor(d.db, run))).map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
+  const off = new Set(run.connectionsOff)
+  return (await d.rpc.writeTools(await actingMemberFor(d.db, run)))
+    .filter(c => !off.has(c.accountId))
+    .map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
 }
 
 /**
