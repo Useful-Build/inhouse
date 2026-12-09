@@ -85,7 +85,9 @@ Today: three store checks a day (product, Today build 2 PR 1)
   Selector: the cards of the shown run; the "hasn't run" card; the bell's check notices
   Expected: the "Store check" (formerly the morning check; migration 0900 moves the seeded row unless an admin changed
             its times or day of the month) runs daily at 06:00 and on weekdays also at 13:00 and 18:00 in the brand's
-            zone (`more_days_mask`; any schedule edit clears it), catching up for 4 hours. A card's key is its problem
+            zone (`more_days_mask`; any schedule edit clears it), catching up for 4 hours. It runs on the brand's
+            default model but never below Sonnet 5.5: on Instant it runs on Sonnet 5.5 while Sonnet is on (a team
+            routine keeps the default; `routines/brand.ts` `SYSTEM_ROUTINE_FLOOR`). A card's key is its problem
             kind (8 kinds; `<kind>-<suffix>` is put back to its kind, any other key is invalid; the kind sets the area
             and corrects a severity it doesn't take). One card per kind a day: a later run updates its text and sources
             and keeps its first time (`draftedAt`); a kind a later complete run doesn't find leaves; an incomplete later
@@ -98,7 +100,7 @@ Today: three store checks a day (product, Today build 2 PR 1)
             days fails loud). The client's use of `newAt` and `check` waits for Today build 1.
   Covered:  server/today/checks.test.ts (incl. the dedupe model property), server/today/view.test.ts,
             server/today/normalise.test.ts, server/routines/slots.more-days.test.ts, server/migrations/0900.test.ts,
-            server/routines/store.test.ts, ops/soak/collect.test.ts, e2e/api/today.spec.ts
+            server/routines/store.test.ts, server/routines/tick.test.ts, ops/soak/collect.test.ts, e2e/api/today.spec.ts
 
 Today: the store's figures (product, Today build 2 PR 3)
   Path:     `GET /api/today` `summary`

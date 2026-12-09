@@ -55,11 +55,20 @@ export async function brandFacts(db: D1Database): Promise<BrandFacts> {
 export type SubmitSettings = ResolvedTurn
 
 /**
- * The model a routine runs on: the Settings page's default model (`g:mode`, by its label) when it's usable, else the
- * picker's default (`opus`), else the first usable one; then route 29's resolution for the rest. A refusal (every model
- * off) comes back as it is: the tick then decides nothing and the routines signal goes red on the lag.
+ * The weakest model a system routine (the store check) runs on. On house the store check ran on Haiku at Low effort
+ * and returned "couldn't read" without a single read in 3 of 7 runs; every Opus run passed, and its eval is graded on
+ * Sonnet (Wasim, 2026-12-09).
  */
-export async function submitSettings(db: D1Database): Promise<SubmitSettings | { refused: { code: string; reason?: string } }> {
+export const SYSTEM_ROUTINE_FLOOR = 'sonnet'
+
+/**
+ * The model a routine runs on: the Settings page's default model (`g:mode`, by its label) when it's usable, else the
+ * picker's default (`opus`), else the first usable one; then route 29's resolution for the rest. A system routine
+ * (`origin` `system`) whose pick is weaker than `SYSTEM_ROUTINE_FLOOR` runs on the floor instead while the floor is
+ * usable (switched on); a team routine, and any other caller, keeps the pick. A refusal (every model off) comes back
+ * as it is: the tick then decides nothing and the routines signal goes red on the lag.
+ */
+export async function submitSettings(db: D1Database, origin?: 'system' | 'team'): Promise<SubmitSettings | { refused: { code: string; reason?: string } }> {
   // The brand and technical rows (the web switches are brand settings), each listed under its own scope as the
   // settings store lists them. A web row whose value doesn't parse fails closed, as the egress does (it refuses on the
   // same row): `undefined` would read as never set, which is on for `t:webfetch_on`.
@@ -80,7 +89,11 @@ export async function submitSettings(db: D1Database): Promise<SubmitSettings | {
   const byLabel = CATALOG.find(m => m.label === view['g:mode'])
   const [{ DEFAULT_MODEL_ID }, { resolveTurnSettings }] = await Promise.all([import('../api/models.ts'), import('../api/runs.ts')])
   const choices = [byLabel?.id, DEFAULT_MODEL_ID, ...CATALOG.map(m => m.id)].filter((id): id is string => id !== undefined)
-  const pickerId = choices.find(id => !('refused' in resolveModel(id, view))) ?? DEFAULT_MODEL_ID
+  const picked = choices.find(id => !('refused' in resolveModel(id, view))) ?? DEFAULT_MODEL_ID
+  // CATALOG is strongest first: a later index is a weaker model.
+  const rank = (id: string) => CATALOG.findIndex(m => m.id === id)
+  const belowFloor = origin === 'system' && rank(picked) > rank(SYSTEM_ROUTINE_FLOOR)
+  const pickerId = belowFloor && !('refused' in resolveModel(SYSTEM_ROUTINE_FLOOR, view)) ? SYSTEM_ROUTINE_FLOOR : picked
   const resolved = await resolveTurnSettings({ list: async (_owner, scope) => ofScope(scope) }, pickerId)
   if ('refused' in resolved) return { refused: resolved.refused }
   return resolved

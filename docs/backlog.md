@@ -236,6 +236,11 @@ round were checked against `main` and dropped.
   the step, with an eval run to re-baseline.
 - **Switched-off connections in the prompt** (from #1082): the turn's prompt may still name a connection switched off
   for the message (its tools aren't listed or run). Pass `connectionsOff` to the prompt's apps line (an eval run).
+- **System routine model floor** (`server/routines/brand.ts` `SYSTEM_ROUTINE_FLOOR`, from the store check on Haiku):
+  with Sonnet switched off, a brand on Instant still runs the store check on Haiku 5.5 (the floor doesn't try Opus or
+  Max). A deferred call's resume in the store check's chat (`asksDeps` `defaultSettings`) runs on the brand's default,
+  not the floor. The morning-check eval has only been graded on Sonnet 5.5; no run shows how team routines fare on
+  Instant at Low effort.
 - `server/prompt/turn-context.test.ts`: the margin test still uses `badName`; `too_large` is the longest reason now,
   and the property bound isn't a true bound (#910).
 

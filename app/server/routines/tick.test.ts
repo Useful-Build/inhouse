@@ -4,12 +4,12 @@
 // local date twice; a routine's turn runs as a person; a removed creator stops a routine; a team routine runs at Watch;
 // a drain spins the alarm or starves rows; a slot waiting on a question is closed as lost or opens a second Run now; a
 // submit goes into a trashed chat; a transient refusal ends a row, a final one doesn't, or `key_reused` is taken as final.
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_ROUTINE_DESCRIPTIONS, SYSTEM_ROUTINE_PROMPTS } from './prompts.ts'
 import { routinesSignal } from './signal.ts'
 import { runNow } from './store.ts'
 import { POKE_ID, TICK_ID } from './tick.ts'
-import { MIN, addPerson, at, db, fresh, harness, insertRoutine, linesOf, routine, setStage, setZone, slotsOf } from './test-kit.ts'
+import { MIN, addPerson, at, db, fresh, harness, insertRoutine, linesOf, routine, setSetting, setStage, setZone, slotsOf } from './test-kit.ts'
 
 const CREATOR = 'm_w2_tick_creator'
 // 2026-06-01 is a Monday; New York is on EDT (06:00 local = 10:00Z).
@@ -419,5 +419,65 @@ describe('several times a day and monthly (S-44)', () => {
     await h.tick(six('2026-06-30'))
     await h.tick(six('2026-07-01'))
     expect((await slotsOf(jun.id)).map(s => s.local_date)).toEqual(['2026-06-30'])
+  })
+})
+
+describe('the model a routine runs on (a system routine runs on at least Sonnet 5.5)', () => {
+  const sysRoutine = () => insertRoutine(routine({
+    id: 'routine-test-check', origin: 'system', kind: 'agent', prompt_ref: 'test-system-check', need: 0, creator_id: 'm_system', checked_until_ms: six(D1) - MIN,
+  }))
+  const teamRoutine = () => insertRoutine(routine({ creator_id: CREATOR, checked_until_ms: six(D1) - MIN }))
+  /** What each of the routine's slots was stored to submit with, and what the tick submitted. */
+  const modelsOf = async (routineId: string, h?: ReturnType<typeof harness>) => {
+    const slots = await slotsOf(routineId)
+    const stored = slots.map(s => JSON.parse(s.submit_json) as { model: string; pickerId: string })
+    const sent = h ? [...h.runs.turns.values()].filter(t => slots.some(s => s.chat_id === t.chatId)).map(t => [t.submit.model, t.submit.input.model]) : []
+    return { stored: stored.map(s => [s.model, s.pickerId]), sent }
+  }
+  afterEach(async () => {
+    await setSetting('g:mode', null)
+    await setSetting('tm:sonnet:on', null)
+  })
+
+  it('a brand on Instant: the system routine runs on Sonnet 5.5, a team routine on the brand\'s Haiku 5.5', async () => {
+    await setSetting('g:mode', 'Instant')
+    const h = harness()
+    const sys = await sysRoutine()
+    const team = await teamRoutine()
+    await h.tick(six(D1))
+    expect(await modelsOf(sys.id, h)).toEqual({ stored: [['claude-sonnet-5-5', 'sonnet']], sent: [['claude-sonnet-5-5', 'sonnet']] })
+    expect(await modelsOf(team.id, h)).toEqual({ stored: [['claude-haiku-5-5', 'haiku']], sent: [['claude-haiku-5-5', 'haiku']] })
+  })
+
+  it('Run now on Instant: the system routine runs on Sonnet 5.5, a team routine on Haiku 5.5', async () => {
+    await setSetting('g:mode', 'Instant')
+    const sys = await sysRoutine()
+    const team = await teamRoutine()
+    const by = { actorId: CREATOR, requestId: 'req-floor', nowMs: six(D1) - 5 * MIN }
+    expect('ok' in await runNow(db, sys.id, 'floor-sys-1', by)).toBe(true)
+    expect('ok' in await runNow(db, team.id, 'floor-team-1', by)).toBe(true)
+    expect((await modelsOf(sys.id)).stored).toEqual([['claude-sonnet-5-5', 'sonnet']])
+    expect((await modelsOf(team.id)).stored).toEqual([['claude-haiku-5-5', 'haiku']])
+  })
+
+  it.each([['Smart', 'claude-opus-5-5', 'opus'], ['Max', 'claude-fable-5-2', 'fable'], ['Fast', 'claude-sonnet-5-5', 'sonnet']])(
+    'a brand on %s: both kinds keep the brand\'s model', async (label, apiId, pickerId) => {
+      await setSetting('g:mode', label)
+      const h = harness()
+      const sys = await sysRoutine()
+      const team = await teamRoutine()
+      await h.tick(six(D1))
+      expect((await modelsOf(sys.id)).stored).toEqual([[apiId, pickerId]])
+      expect((await modelsOf(team.id)).stored).toEqual([[apiId, pickerId]])
+    },
+  )
+
+  it('Sonnet switched off on Instant: the system routine keeps the brand\'s Haiku 5.5 (the allow-list stands)', async () => {
+    await setSetting('g:mode', 'Instant')
+    await setSetting('tm:sonnet:on', 'off')
+    const h = harness()
+    const sys = await sysRoutine()
+    await h.tick(six(D1))
+    expect(await modelsOf(sys.id, h)).toEqual({ stored: [['claude-haiku-5-5', 'haiku']], sent: [['claude-haiku-5-5', 'haiku']] })
   })
 })
