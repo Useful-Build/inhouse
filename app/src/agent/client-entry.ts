@@ -26,4 +26,9 @@ export interface ClientEntry {
   demo: DemoControls | null
   /** Now as epoch ms: the demo clock in the demo, the real clock in the product. Everything else asks here, never `Date.now()` for a shown time. */
   now(): number
+  /**
+   * The zone every shown time reads in. The product's is the brand's `g:tz`, or the zone the server schedules in when the
+   * brand never set one, so a routine's schedule and its next run always read in one zone. The demo's is undefined: the device's.
+   */
+  timeZone(): string | undefined
 }

@@ -10,11 +10,11 @@ import type { DocumentProps } from 'react-pdf'
 import 'react-pdf/dist/Page/TextLayer.css'
 import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { agent } from '../../../agent'
-import { Skeleton } from '@/components/ui/skeleton'
 import { PDFJS_DATA_DIRS } from '../../../../shared/files/pdfjs-data'
 import { Centered, Failed, PanelNote } from './parts'
 import { useRead } from './use-read'
 import { PDF_PAGES_SHOWN } from './limits'
+import { PreviewLoading } from '../../library/Previews'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerSrc
 
@@ -86,11 +86,11 @@ export default function PdfView({ fileId, name, preview = false }: { fileId: str
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={ref} data-pdf-view className="min-h-0 flex-1 overflow-auto bg-muted px-4 py-4">
-        {file.state === 'loading' || width === 0 ? <Skeleton aria-hidden="true" className="h-full w-full" /> : (
+        {file.state === 'loading' || width === 0 ? <PreviewLoading /> : (
           // Not through Suspense (react-pdf's default): a PDF that won't open would be thrown to the chat's error boundary
           // and take the whole chat down, where it should only say so here (`error`). Its pages take the same setting.
           <Document file={file.value} options={OPTIONS} suspense={false} className="flex flex-col gap-4"
-            loading={<Skeleton aria-hidden="true" className="h-full w-full" />}
+            loading={<PreviewLoading />}
             error={<Failed what={preview ? 'slides' : 'PDF'} />}
             onPassword={() => setLocked(true)}
             onLoadError={e => console.warn('Inhouse: could not open a PDF in the side panel.', e)}

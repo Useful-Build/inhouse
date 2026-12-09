@@ -10,14 +10,13 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { agent } from '../../../agent'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useUi } from '../../../state/store'
 import { usePanelFull } from '../../../shell/panel-full'
 import { XLSX_TYPE, panelKindOf } from '../../../state/side-panel'
 import type { PanelFile } from '../../../state/side-panel'
 import { Icon, IconButton } from '../../../ui'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { PageFrame } from '../../library/Previews'
+import { PageFrame, PreviewLoading } from '../../library/Previews'
 import { downloadSaved, pdfName } from '../FileChip'
 import { parseCsv, sheetView } from './csv'
 import type { SheetView } from './csv'
@@ -66,7 +65,7 @@ function Page({ file }: { file: PanelFile }) {
 
 function Sheet({ file }: { file: PanelFile }) {
   const table = useRead(file.fileId, readSheet)
-  if (table.state === 'loading') return <Skeleton aria-hidden="true" className="h-full w-full rounded-none" />
+  if (table.state === 'loading') return <PreviewLoading />
   if (table.state === 'failed') return <Failed what="sheet" />
   return <div className="flex min-h-0 flex-1 flex-col"><SheetTable view={table.value} /></div>
 }
@@ -147,7 +146,7 @@ export function SidePanel({ file }: { file: PanelFile }) {
         <IconButton icon="close" label="Close" onClick={closeSidePanel} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col">
-        <Suspense fallback={<Skeleton aria-hidden="true" className="h-full w-full rounded-none" />}><PanelView file={file} /></Suspense>
+        <Suspense fallback={<PreviewLoading />}><PanelView file={file} /></Suspense>
       </div>
     </section>
   )

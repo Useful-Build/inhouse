@@ -16,6 +16,7 @@ import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 import { listState } from '../state/derive'
 import { CodeBlock, DocPage, MediaFace, TypeBadge, TypeChip } from './library/Previews'
+import { cardText } from './library/card-text'
 import { FilterSheet } from './library/FilterSheet'
 import { closeFile, leaveFile, pushFile, replaceFile, useOpenFileId, useWide } from './library/route'
 import { OPEN, openSource } from './library/source'
@@ -382,7 +383,7 @@ function Card({ file: f, grid, selecting, on, onClick, menu }: { file: LibraryFi
   else if (f.media) visual = frame(<MediaFace file={f} ratio={grid ? '4 / 3' : '16 / 9'} />)
   else if (grid) {
     visual = frame(f.text
-      ? <CodeBlock text={f.text} lines={9} className="box-border h-full rounded-none" />
+      ? <CodeBlock text={cardText(f.type, f.text)} lines={9} className="box-border h-full rounded-none" />
       : <div className="absolute inset-0 flex items-center justify-center"><TypeBadge type={f.type} size={64} /></div>, 'bg-muted', false)
   }
   const head = !visual && (
@@ -400,7 +401,7 @@ function Card({ file: f, grid, selecting, on, onClick, menu }: { file: LibraryFi
     <button type="button" data-file data-file-id={f.id} aria-pressed={selecting ? on : undefined} onClick={onClick} className="block h-full w-full text-left focus-visible:outline-none">
       {visual}
       {head}
-      {!visual && f.text && !grid && <div className="px-3.5 pt-3"><CodeBlock text={f.text} lines={6} /></div>}
+      {!visual && f.text && !grid && <div className="px-3.5 pt-3"><CodeBlock text={cardText(f.type, f.text)} lines={6} /></div>}
       <div className={cn(visual ? 'px-3 pt-2.5 pb-3' : 'px-3.5 pt-2 pb-3.25')}>
         {visual && (
           <div className="flex items-center gap-2">

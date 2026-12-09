@@ -4,7 +4,6 @@
 // unzipped to Download).
 import { useState } from 'react'
 import { agent } from '../../../agent'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Segmented } from '../../../ui'
 import { sheetView } from './csv'
 import { Centered, Failed, SheetTable } from './parts'
@@ -12,6 +11,7 @@ import { useRead } from './use-read'
 import { readWorkbookBlob } from './xlsx-run'
 import type { WorkerLike } from './xlsx-run'
 import { SHEET_COLUMNS_SHOWN } from './limits'
+import { PreviewLoading } from '../../library/Previews'
 
 const startReader = (): WorkerLike => new Worker(new URL('./xlsx.worker.ts', import.meta.url), { type: 'module', name: 'xlsx' })
 
@@ -23,7 +23,7 @@ async function readWorkbookFile(fileId: string, signal: AbortSignal) {
 export default function Workbook({ fileId }: { fileId: string }) {
   const book = useRead(fileId, readWorkbookFile)
   const [picked, setPicked] = useState(0)
-  if (book.state === 'loading') return <Skeleton aria-hidden="true" className="h-full w-full rounded-none" />
+  if (book.state === 'loading') return <PreviewLoading />
   if (book.state === 'failed') return <Failed what="sheet" />
   if (book.value === 'too-large') return <Centered>This workbook is too large to show here. Download it to open it.</Centered>
   const sheets = book.value

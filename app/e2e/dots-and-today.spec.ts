@@ -142,6 +142,42 @@ test('Composer logo row: 3 logos, a +N chip for the rest, and the real count', a
   await expect(chatChip.locator('img')).toHaveCount(2)
 })
 
+test('Composer tools menu: the list scrolls under a fixed label and Manage tools', async ({ page }) => {
+  await start(page, '#/today')
+  await page.getByRole('button', { name: /Tools read in this chat/ }).click()
+  const menu = page.getByRole('menu')
+  const label = menu.getByText('Tools read in this chat', { exact: true })
+  const manage = menu.getByRole('menuitem', { name: /Manage tools/ })
+  const list = menu.getByRole('group', { name: 'Tools read in this chat' })
+  // Measured once the menu's open animation has settled, so its scale doesn't read as movement.
+  await expect(menu).toBeVisible()
+  await atRest(page)
+  // The sample's 7 tools are more than the list's height holds (index.css `--app-menu-tools-list`), so the list scrolls.
+  const size = () => list.evaluate(el => ({ scroll: el.scrollHeight, client: el.clientHeight, top: el.scrollTop }))
+  const before = await size()
+  expect(before.client).toBeLessThanOrEqual(234)
+  expect(before.scroll).toBeGreaterThan(before.client)
+  const labelAt = await label.boundingBox()
+  const manageAt = await manage.boundingBox()
+  await list.hover()
+  await page.mouse.wheel(0, 400)
+  await expect.poll(async () => (await size()).top).toBeGreaterThan(0)
+  // Scrolled to the end: the last tool is in view, and the label and Manage tools haven't moved.
+  await expect(menu.getByRole('menuitemcheckbox').last()).toBeInViewport({ ratio: 1 })
+  expect(await label.boundingBox()).toEqual(labelAt)
+  expect(await manage.boundingBox()).toEqual(manageAt)
+  await expect(manage).toBeInViewport({ ratio: 1 })
+
+  // By keyboard from the top: the arrow keys bring the last switch into view.
+  await list.evaluate(el => { el.scrollTop = 0 })
+  await expect(menu.getByRole('menuitemcheckbox').last()).not.toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('End')
+  await expect(manage).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(menu.getByRole('menuitemcheckbox').last()).toBeFocused()
+  await expect(menu.getByRole('menuitemcheckbox').last()).toBeInViewport({ ratio: 1 })
+})
+
 test('Composer logo row with a longer list: +N and the count match', async ({ page }) => {
   // Test-only fixture: add a 7th connected tool to the built sample data.
   // Every script is read, and only the chunk that holds the data is changed (the demo agent's lazy chunks load beside it).

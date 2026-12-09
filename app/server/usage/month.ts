@@ -1,9 +1,9 @@
 // The brand's month and day (p3-design section 9): a turn's month is the calendar month in the brand's `g:tz` at its
 // reservation, kept on the turn. Intl does the zone arithmetic, DST included.
-import { isValidTimeZone } from '../../shared/contract/settings-table.ts'
+import { DEFAULT_TIME_ZONE, isValidTimeZone } from '../../shared/contract/settings-table.ts'
 
-/** The zone a brand that never set `g:tz` runs in: the Settings page's default (src/screens/settings/content.ts). */
-export const DEFAULT_TZ = 'America/New_York'
+/** The zone a brand that never set `g:tz` runs in: the Settings page's default, and the zone the app shows times in. */
+export const DEFAULT_TZ = DEFAULT_TIME_ZONE
 
 const runtimeAcceptsTimeZone = (timeZone: string): boolean => {
   try {

@@ -13,7 +13,7 @@ import { plainSpaces } from '../../agent/clock'
 import { fmtAuditDay, fmtCapSetting, fmtDayWord, fmtMoney, fmtNearDay, fmtSpentSetting, fmtTime, fmtWhen, majorOf, moneyOf, supportedTimeZones } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { AUDIT_CSV_HEADER, csvCell } from '../../../shared/csv'
-import { DEFAULT_JOB_BUDGET_USD, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, WEBFETCH_MODES, webFetchMode } from '../../../shared/contract/settings-table'
+import { DEFAULT_JOB_BUDGET_USD, DEFAULT_TIME_ZONE, MAX_JOB_BUDGET_USD, MAX_TURNS, MIN_JOB_BUDGET_USD, WEBFETCH_MODES, webFetchMode } from '../../../shared/contract/settings-table'
 import type { WebFetchMode } from '../../../shared/contract/settings-table'
 import { dataExportFileName, nextCleanupMs } from '../../../shared/contract/data-access'
 import { demoExport } from './demo-export'
@@ -391,7 +391,7 @@ export function settingsPage(tab: string, env: Env): Page {
     'you-general': { title: 'General', sections: [
       { label: 'Profile', rows: [withAvatar({ title: 'Photo', desc: '', kind: 'photo', value: '', need: 0 }, me.id), txt('Name', 'Shown to your team and in approvals.', 'g:name', me.name), R('Email', 'Used to sign in.', 'value', env.me ? env.me.email ?? '' : me.email), R('Role', 'Admins can change team settings.', 'value', [self?.title ?? me.title, env.me ? ROLE_NAMES[env.me.role] : me.role].filter(Boolean).join(' · '))] },
       { label: 'Appearance', rows: [{ ...SEL('Theme', 'System matches your device setting.', 'g:theme', THEME_LABELS[env.theme], Object.values(THEME_LABELS)), onChange: v => env.setTheme(themeFromLabel(v)) }, ...demoOnly(sel('Language', 'Used for menus and messages across Inhouse.', 'g:lang', 'English (US)', ['English (US)', 'English (UK)', 'Español', 'Français', 'Deutsch']), sel('Text size', 'Scales text and controls across the app.', 'g:size', '100%', ['90%', '100%', '110%', '125%']))] },
-      { label: 'Region', rows: [{ ...sel('Time zone', 'Used across your team for schedules, dates and times.', 'g:tz', 'America/New_York', supportedTimeZones(saved['g:tz'])), labels: TIME_ZONES }] },
+      { label: 'Region', rows: [{ ...sel('Time zone', 'Used across your team for schedules, dates and times.', 'g:tz', DEFAULT_TIME_ZONE, supportedTimeZones(saved['g:tz'])), labels: TIME_ZONES }] },
     ] },
     'you-memory': { title: 'Memory', sections: [
       { label: 'What your Inhouse agent remembers about you', rows: forgetRows(memory.personal) },

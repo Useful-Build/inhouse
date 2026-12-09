@@ -123,9 +123,12 @@ const REFUSAL: Record<ToolRefusal, string> = {
 /** Why a tool its server offers is left out, in one line of ours. No reason: it was left out before reasons were kept. */
 export const refusalText = (why: ToolRefusal | null | undefined): string => (why ? REFUSAL[why] : `${UNUSABLE} as it's written.`)
 
-/** The tools a server listed past what one connection holds: they are in no list, so the page says how many. */
+/**
+ * The tools a server listed past what one connection holds (a count, or the room their descriptions take): they are in no
+ * list and can't be turned on, so the page says how many.
+ */
 export const notStoredText = (n: number): string =>
-  `${n === 1 ? "1 more tool isn't shown" : `${n} more tools aren't shown`}. One connection holds up to ${CONNECTION_TOOLS_MAX} tools.`
+  `${n === 1 ? "1 more tool isn't shown" : `${n} more tools aren't shown`}. One connection holds up to ${CONNECTION_TOOLS_MAX} tools, fewer when their descriptions and inputs are long.`
 
 const SIGN_IN_AGAIN = 'Try signing in again.'
 /** What a code the sign-in's return carries says when it has no listed reason. The tool's own words never show on the page. */

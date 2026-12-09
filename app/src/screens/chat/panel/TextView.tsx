@@ -7,7 +7,6 @@ import { agent } from '../../../agent'
 import { parseHostlist } from '../../../../shared/contract/settings-table'
 import { useCtx } from '../../../state/store'
 import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block'
-import { Skeleton } from '@/components/ui/skeleton'
 import { langOf } from '@/lib/highlight-lang'
 import type { Lang } from '@/lib/highlight-lang'
 import { TokenLine } from '../../../ui/code-snippet'
@@ -18,6 +17,7 @@ import { Failed, PanelNote } from './parts'
 import { useRead } from './use-read'
 import { LINES_NOTE, bytesNote, firstLines, readCapped } from './text-cut'
 import { MARKDOWN_BYTES_READ, TEXT_BYTES_READ } from './limits'
+import { PreviewLoading } from '../../library/Previews'
 
 const readText = async (fileId: string) => readCapped((await agent.downloadFile(fileId)).blob, TEXT_BYTES_READ)
 const readMarkdown = async (fileId: string) => readCapped((await agent.downloadFile(fileId)).blob, MARKDOWN_BYTES_READ)
@@ -26,7 +26,7 @@ export function MarkdownView({ fileId, name }: { fileId: string; name: string })
   const file = useRead(fileId, readMarkdown)
   // The chat's link rules: a link goes only to a host the brand lists for web fetches.
   const webFetchHosts = useCtx().agent.settings['t:webfetch']
-  if (file.state === 'loading') return <Skeleton aria-hidden="true" className="h-full w-full rounded-none" />
+  if (file.state === 'loading') return <PreviewLoading />
   if (file.state === 'failed') return <Failed what="file" />
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -40,7 +40,7 @@ export function MarkdownView({ fileId, name }: { fileId: string; name: string })
 
 export function CodeView({ fileId, name, json }: { fileId: string; name: string; json: boolean }) {
   const file = useRead(fileId, readText)
-  if (file.state === 'loading') return <Skeleton aria-hidden="true" className="h-full w-full rounded-none" />
+  if (file.state === 'loading') return <PreviewLoading />
   if (file.state === 'failed') return <Failed what="file" />
   const { text, cut } = file.value
   return <Code text={json && !cut ? prettyJson(text) : text} lang={json ? 'json' : langOf(name)} name={name} cut={cut} />

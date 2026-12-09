@@ -59,13 +59,20 @@ export async function listConnectionTools(c: ConnectionsCtx): Promise<Response> 
   return apiJson(toolsAnswerOf(r.value))
 }
 
+/**
+ * Route 169's body cap. It names every tool a connection holds (up to CONNECTION_TOOLS_MAX, 500), each about 120 bytes
+ * and at most about 230 (a 128-character name, its hash and a mode), so the usual 16 KiB refused any server past about
+ * 130 tools: the largest body the schema takes fits under this.
+ */
+export const CONFIRM_TOOLS_MAX_BODY_BYTES = 128 * 1024
+
 /** Route 169, `PUT /api/tools/connections/:id/tools`: Admins. */
 export async function confirmConnectionTools(c: ConnectionsCtx): Promise<Response> {
   const actor = actorOf(c)
   if (!actor) return apiError('forbidden')
   const id = idOf(c)
   if (!id) return apiError('not_found')
-  const body = await readBody(c.request, ConfirmToolsInputSchema)
+  const body = await readBody(c.request, ConfirmToolsInputSchema, CONFIRM_TOOLS_MAX_BODY_BYTES)
   if ('error' in body) return body.error
   const { generation, ifRev } = body.ok
   const scope = scopeOf(c, 'tool_connections.confirm')

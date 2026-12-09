@@ -2,11 +2,15 @@
 // picks this one, so the mock, the sample data and the demo clock never reach the bundle.
 // First: it must run before the HTTP client builds a schema (see shared/contract/jitless.ts).
 import '../../shared/contract/jitless'
+import { DEFAULT_TIME_ZONE } from '../../shared/contract/settings-table'
 import type { ClientEntry } from './client-entry'
 import { HttpAgent } from './http'
 
+const agent = new HttpAgent()
+
 export default {
-  agent: new HttpAgent(),
+  agent,
   demo: null,
   now: () => Date.now(),
+  timeZone: () => agent.getSnapshot().settings['g:tz'] ?? DEFAULT_TIME_ZONE,
 } satisfies ClientEntry

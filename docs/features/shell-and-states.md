@@ -234,7 +234,8 @@ Sidebar
             `faint`, `muted-foreground` under the pointer, per theme); the account row and the collapse button sit under the scroller, always in view
             however long the list, and with one chat the room left is between See all and them; while rows go on
             under them a divider (`border-divider`, `[data-side-foot="under"]`) sits on top of the account row, gone
-            at the list's end; Approvals' count is a sapphire tint (a sapphire dot on the rail, as is the bell's unread dot);
+            at the list's end; Approvals' count is a sapphire tint (a sapphire dot on the rail, as is the bell's unread dot),
+            and the row is named "Approvals, <n> waiting" (the badge and dot are only drawn);
             collapsing narrows the column over a quarter of a second while the icons hold their place; the phone drawer
             is the same rows on a card, never quiet; New chat is the first row above Today (U-11) and is selected
             (`aria-current="page"`, the marker on it) on a blank new chat; Search sits in the head where New chat was
