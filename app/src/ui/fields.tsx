@@ -1,8 +1,8 @@
-// Search box and dropdown, on the shadcn Input and Select. Keyboard, focus and roles come from there.
-import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+// Search box, tap areas and the confirm dialog, on the shadcn Input. Keyboard, focus and roles come from there.
+// The dropdown lives in select-field.tsx.
+import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
-import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { useUi } from '../state/store'
 import { Button, Icon, IconButton, Window } from './index'
@@ -34,66 +34,6 @@ export function SearchBox({ value, onChange, placeholder, label, className }: {
         className="h-full flex-1 rounded-none border-0 bg-transparent p-0 text-parent focus:shadow-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none" />
       {value && <IconButton icon="close" label="Clear search" size={16} box="icon-sm" className={cn(phone && TAP)} onClick={() => { onChange(''); input.current?.focus() }} />}
     </div>
-  )
-}
-
-/** The box a dropdown has to fit in: its nearest scrolling ancestor (the window is always a limit too). */
-function scrollAreaOf(el: HTMLElement | null) {
-  for (let p = el?.parentElement; p; p = p.parentElement) {
-    const o = getComputedStyle(p).overflowY
-    if (o === 'auto' || o === 'scroll') return p
-  }
-  return null
-}
-
-/**
- * A dropdown: a combobox that opens a listbox below it, or above it when there is more room there, kept inside its
- * scroll area and the window. Up and Down move, Home and End jump, typing jumps to a match, Enter or Space picks,
- * Escape closes, and focus goes back to the button. Typing on the closed button does nothing (Radix would pick a
- * match straight away), and Escape in the open list stays with the list.
- */
-export function Select({ value, options, onChange, label, disabled, align = 'right', minWidth = 150, style, className, display }: {
-  value: string; options: string[]; onChange: (v: string) => void; label: string; disabled?: boolean; align?: 'left' | 'right'; minWidth?: number; style?: CSSProperties; className?: string
-  /** What the button says when that isn't the value's own name ("Choose a channel" before one is picked). The list still offers the options. */
-  display?: string
-}) {
-  const trigger = useRef<HTMLButtonElement>(null)
-  const [area, setArea] = useState<HTMLElement | null>(null)
-  const [up, setUp] = useState(false)
-  // The saved value can be one the list no longer has: show it, and let it be picked again by keeping it listed first.
-  const items = !value || options.includes(value) ? options : [value, ...options]
-  // Open upward when the list would run off the bottom of its scroll area or the window and there is more room above.
-  // (Radix caps the list to the room on its side, so it would never flip by itself.)
-  const place = () => {
-    const el = scrollAreaOf(trigger.current)
-    const r = trigger.current?.getBoundingClientRect()
-    setArea(el)
-    if (!r) return
-    const a = el?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight }
-    const need = Math.min(288, items.length * 36 + 12)
-    const below = Math.min(window.innerHeight, a.bottom) - r.bottom - 12
-    const above = r.top - Math.max(0, a.top) - 12
-    setUp(below < need && above > below)
-  }
-  return (
-    <UiSelect value={value} disabled={disabled}
-      onValueChange={v => { if (v !== value) onChange(v) }}
-      onOpenChange={open => { if (open) place() }}>
-      {/* disabled:opacity-100 cancels ui-base's fade: a locked Select keeps its look, like every non-primary button. */}
-      <SelectTrigger ref={trigger} aria-label={`${label}: ${display ?? value}`} className={cn('max-w-full flex-none disabled:opacity-100', className)} style={{ minWidth, ...style }}
-        // A printable key other than Space would pick a match while the list is closed. Radix skips its own handler when this one prevents it.
-        onKeyDown={e => { if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault() }}>
-        <SelectValue>{display ?? value}</SelectValue>
-      </SelectTrigger>
-      <SelectContent aria-label={label}
-        // Radix hears Escape on the document in the capture phase; stopping it there keeps it from the App's own Escape
-        // (close every overlay), as the old listbox did.
-        onEscapeKeyDown={e => e.stopPropagation()}
-        side={up ? 'top' : 'bottom'} align={align === 'right' ? 'end' : 'start'} collisionBoundary={area} collisionPadding={{ top: 12, bottom: 12, left: 8, right: 8 }}
-        className="max-h-select-height max-w-select-menu">
-        {items.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-      </SelectContent>
-    </UiSelect>
   )
 }
 
