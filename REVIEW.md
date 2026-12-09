@@ -2,7 +2,7 @@
 
 ## 1. How an agent runs a review
 
-Always read this file from `main`, never from the PR branch. Review the full PR once in a fresh context (not worker by worker). When your PR is ready and checks pass, pick its lane below, spawn the fresh-context reviewer(s) via your harness (such as `delegate_task` in T3 Code or a fresh subagent), and point them to this file on `main` plus the PR diff. Reviewers post their verdict on the PR as a comment.
+Always read this file from `main`, never from the PR branch. Review the full PR once in a fresh context (not worker by worker). PRs into a `fleet/<topic>` branch are reviewed once as a fleet instead (§4 "Fleet reviews"). When your PR is ready and checks pass, pick its lane below, spawn the fresh-context reviewer(s) via your harness (such as `delegate_task` in T3 Code or a fresh subagent), and point them to this file on `main` plus the PR diff. Reviewers post their verdict on the PR as a comment.
 
 Focus on real bugs, security holes, and broken invariants rather than style. When the same class of defect recurs across PRs, fix it at the source (a lint rule, a test, or one bullet here) instead of adding review rounds.
 
@@ -63,6 +63,8 @@ Classify every finding by real user, agent, or system impact:
 
 If Fable can't settle it, stop and send Wasim the short stuck report (`AGENTS.md` §5.5).
 
+**Fleet reviews** (Wasim, 2026-12-09). A PR into a `fleet/<topic>` branch merges into it once CI is green, with no reviewer, unless the gate asks for `Gate check` lines (ledger items: the lane's reviewers write them, as in §2) or the PR has a Lane 4 item (Wasim's yes, as in §2). Instead, the whole fleet is reviewed once, in a fresh context, before its PR into `main`: a fresh-context Opus 5.5 (high) + Sonnet 5.5 (high), each reading the full fleet diff (Neon or another provider's model may take Sonnet's seat). Rounds follow the list above. Fixes land on the fleet branch. A PR into `main` that isn't part of a fleet keeps its lane's per-PR reviews.
+
 **Milestone reviews.** Fable 5.2 (high) also reviews each milestone plan before it locks, and a milestone's consolidated PR (a `fleet/<topic>` branch into `main`), at most 2 rounds (3 in rare cases).
 
 ## 5. What to check (in order)
@@ -90,4 +92,4 @@ Work lands straight into `main` in small PRs, through the merge queue (decision 
 - Never update a branch from `main` just to merge; the queue tests each PR on top of `main`.
 - After the merge: the agent that merged watches `deploy.yml` pass on `main` and cleans up its worktrees. If a merge breaks production, roll back as a stopgap, then land a revert PR through the queue (a rollback holds only until the next merge).
 - Ship reel: when a milestone changed something a user sees, record the ship reel (`ship.yml`) on its last PR while the PR is still open (it refuses a closed PR), before arming auto-merge. When a milestone's last PR lands, send Wasim one message with the reel (if there is one) plus the next milestone's plan and Gate ledger. It's a review, not a merge gate.
-- `fleet/<topic>`: only for work that must land all at once (the plan says so). Feature PRs merge into `fleet/<topic>` with merge commits; never retarget a fast-path `fleet/**` PR directly to `main` without triggering full CI; the final PR into `main` needs the ship reel (when the milestone has one, as above) and Wasim's yes on its content (the `wasim-approved` label, which survives pushes that touch no Lane 4 item).
+- `fleet/<topic>`: only for work that must land all at once (the plan says so) or a batch Wasim asks to ship together. Reviews: §4 "Fleet reviews". Feature PRs merge into `fleet/<topic>` with merge commits; never retarget a fast-path `fleet/**` PR directly to `main` without triggering full CI; the final PR into `main` needs the ship reel (when the milestone has one, as above) and Wasim's yes on its content (the `wasim-approved` label, which survives pushes that touch no Lane 4 item).
