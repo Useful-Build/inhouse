@@ -3,7 +3,12 @@
 import { expect, test } from 'vitest'
 import { ToolConnectionDetailSchema } from './contract/tools.ts'
 import { CATALOG } from './catalog.ts'
-import { LOGO_KEYS, knownLogoForEndpoint } from './known-logo.ts'
+import { LOGO_KEYS, knownLogoForEndpoint, logoSrc } from './known-logo.ts'
+
+const name = (path: string) => path.slice('../public/logos/'.length)
+const logoFiles = () => Object.keys(import.meta.glob('../public/logos/*', { query: '?url' })).map(name).filter(f => f !== 'SOURCES.md').sort()
+const svgs = import.meta.glob<string>('../public/logos/*.svg', { query: '?raw', import: 'default', eager: true })
+const pngs = import.meta.glob<string>('../public/logos/*.png', { query: '?inline', import: 'default', eager: true })
 
 test('Slack and each catalog address wear their logo; an unknown, look-alike or missing address wears none', () => {
   expect(knownLogoForEndpoint('https://mcp.slack.com/mcp')).toBe('slack')
@@ -14,10 +19,31 @@ test('Slack and each catalog address wear their logo; an unknown, look-alike or 
   }
 })
 
-test('every logo it can name is a file in public/logos, and every catalog vendor has one', () => {
-  const files = Object.keys(import.meta.glob('../public/logos/*.svg', { query: '?url' })).map(p => p.slice('../public/logos/'.length, -'.svg'.length)).sort()
-  expect([...LOGO_KEYS].sort()).toEqual(files)
+test('every logo it can name is a file in public/logos at the path the page asks for, and every catalog vendor has one', () => {
+  expect(LOGO_KEYS.map(k => logoSrc(k).slice('/logos/'.length)).sort()).toEqual(logoFiles())
   for (const e of CATALOG) expect(LOGO_KEYS, e.key).toContain(e.key)
+})
+
+// A logo is vendor artwork drawn into every tools page, so it may carry nothing that runs, loads or tracks: no script or
+// event handler, no link or remote url (an SVG <img> can't fetch, but the same file opened directly can), no embedded
+// document, no metadata. A PNG carries pixel chunks only (no text, EXIF or other metadata).
+test('every logo file is inert vendor artwork', () => {
+  expect(logoFiles().filter(f => !/\.(svg|png)$/.test(f)), 'a logo is an SVG or a PNG').toEqual([])
+  for (const [path, svg] of Object.entries(svgs)) {
+    expect(svg.trimStart().startsWith('<svg'), name(path)).toBe(true)
+    for (const bad of [/<script/i, /\son[a-z]+\s*=/i, /href\s*=/i, /<foreignObject/i, /<!--/, /<\?xml/, /<metadata/i, /@import/i, /url\((?!#)/i, /\/\/(?!www\.w3\.org\/)/]) {
+      expect(svg, `${name(path)} carries ${bad}`).not.toMatch(bad)
+    }
+  }
+  const PNG_CHUNKS = ['IHDR', 'PLTE', 'tRNS', 'bKGD', 'IDAT', 'IEND']
+  for (const [path, dataUrl] of Object.entries(pngs)) {
+    const bytes = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), c => c.charCodeAt(0))
+    const view = new DataView(bytes.buffer)
+    expect([...bytes.subarray(0, 8)], name(path)).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    for (let i = 8; i < bytes.length; i += 12 + view.getUint32(i)) {
+      expect(PNG_CHUNKS, `${name(path)} chunk`).toContain(String.fromCharCode(...bytes.subarray(i + 4, i + 8)))
+    }
+  }
 })
 
 test('the contract names only keys it has a file for; a key from a newer server reads as no logo', () => {
