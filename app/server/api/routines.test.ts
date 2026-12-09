@@ -27,6 +27,7 @@ import type { Principal } from '../auth/principal.ts'
 import { openStores } from '../db/stores.ts'
 import { lastLineId, linesSince } from '../db/test-support.ts'
 import { routes } from '../routes.ts'
+import { firstChars } from './routines.ts'
 import { MIN, addPerson, fresh, insertRoutine, insertSlot, routine, setStage, setZone, slotsOf } from '../routines/test-kit.ts'
 
 const db = env.DB
@@ -90,7 +91,7 @@ beforeEach(async () => {
 describe('route 52: the list', () => {
   it('lists live routines (newest first) and deleted ones apart, with words, next, need, canManage and rev', async () => {
     const a = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, days_mask: 31, hour: 6, minute: 30, created_at_ms: NOW - 2 }))
-    const b = await insertRoutine(routine({ creator_id: SAM, checked_until_ms: NOW, days_mask: 1 | 8, created_at_ms: NOW - 1, instruction: 'x'.repeat(300) }))
+    const b = await insertRoutine(routine({ creator_id: SAM, checked_until_ms: NOW, days_mask: 1 | 8, created_at_ms: NOW - 1, instruction: 'Count socks '.repeat(30) }))
     const gone = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW, deleted_at_ms: NOW - 5 }))
     const seen = await list(person(ALEX))
     expect(seen.routines.map(r => r.id)).toEqual([b.id, a.id])
@@ -102,7 +103,9 @@ describe('route 52: the list', () => {
       next: { iso: '2026-06-02T10:30:00.000Z', ms: Date.parse('2026-06-02T10:30:00Z') }, need: 1, canManage: true, rev: 1,
     })
     expect(seen.routines[0]).toMatchObject({ freq: 'Weekly', day: 'Monday, Thursday', canManage: false })
-    expect(seen.routines[0].what).toHaveLength(200)
+    // A long instruction ends at the last whole word that fits, with an ellipsis, 200 characters at most.
+    expect(seen.routines[0].what).toMatch(/^(Count socks )*(Count|Count socks)…$/)
+    expect(seen.routines[0].what.length).toBeLessThanOrEqual(200)
     expect((await list(person(ADMIN, 'admin'))).routines.every(r => r.canManage)).toBe(true)
   })
 
@@ -369,4 +372,19 @@ describe('route 86: a routine\'s runs', () => {
     expect((await runs(person(ALEX), r.id, '?limit=50')).body).toEqual({ error: { code: 'invalid' } })
   })
 
+})
+
+describe('firstChars', () => {
+  it('keeps text that fits, ends a longer one at a whole word with an ellipsis, and cuts a single long word', () => {
+    expect(firstChars('Check stock.', 12)).toBe('Check stock.')
+    expect(firstChars('Check the stock levels now', 16)).toBe('Check the stock…')
+    expect(firstChars('x'.repeat(30), 10)).toBe(`${'x'.repeat(9)}…`)
+  })
+
+  it('never ends on half of an emoji, and gives text of only spaces back empty, not a bare ellipsis', () => {
+    expect(firstChars('😀'.repeat(150), 200)).toBe(`${'😀'.repeat(99)}…`)
+    expect(firstChars(`a${'😀'.repeat(150)}`, 200)).toBe(`a${'😀'.repeat(99)}…`)
+    expect(firstChars(' '.repeat(250), 200)).toBe('')
+    expect(firstChars(`\n\t${' '.repeat(250)}`, 200)).toBe('')
+  })
 })
