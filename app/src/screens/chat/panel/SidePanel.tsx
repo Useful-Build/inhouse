@@ -16,6 +16,7 @@ import { usePanelFull } from '../../../shell/panel-full'
 import { XLSX_TYPE, panelKindOf } from '../../../state/side-panel'
 import type { PanelFile } from '../../../state/side-panel'
 import { Icon, IconButton } from '../../../ui'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PageFrame } from '../../library/Previews'
 import { downloadSaved, pdfName } from '../FileChip'
 import { parseCsv, sheetView } from './csv'
@@ -127,9 +128,19 @@ export function SidePanel({ file }: { file: PanelFile }) {
           <IconButton icon={full ? 'close_fullscreen' : 'open_in_full'} label={full ? 'Exit full screen' : 'Full screen'} size={18}
             onClick={() => setPanelFull(!full)} />
         )}
-        <IconButton icon="download" label={deck ? 'Download PowerPoint' : `Download ${file.name}`} disabled={busy !== null} aria-busy={busy === 'file' || undefined} onClick={() => { void download('file') }} />
-        {deck && (
-          <IconButton icon="picture_as_pdf" label="Download PDF" disabled={busy !== null} aria-busy={busy === 'preview' || undefined} onClick={() => { void download('preview') }} />
+        {/* One download glyph in the row, as the other actions: a deck's two formats (the deck and its PDF) sit in its menu. */}
+        {deck ? (
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <IconButton icon="download" label="Download" disabled={busy !== null} aria-busy={busy !== null || undefined} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" collisionPadding={16} aria-label="Download" className="border-input">
+              <DropdownMenuItem onSelect={() => { void download('file') }}>Download PowerPoint</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => { void download('preview') }}>Download PDF</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <IconButton icon="download" label={`Download ${file.name}`} disabled={busy !== null} aria-busy={busy === 'file' || undefined} onClick={() => { void download('file') }} />
         )}
         <IconButton icon="close" label="Close" onClick={closeSidePanel} />
       </div>
