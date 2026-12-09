@@ -89,7 +89,8 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             `role="timer"`; a question `[data-question]` with one button per option
   Expected: the buttons follow the card's `can` and kind only (N15): an ask card offers Allow once, Always allow and No
             (Always allow first when the server nudges it), an exact one Approve and No, the hold Undo with "Goes out in
-            N seconds" counted from the server's `sendAt` and `serverNow` (never the browser's clock), "Needs a check"
+            N seconds" counted from the server's `sendAt` and `serverNow` (never the browser's clock; an approval here
+            says `from: 'approvals'` and holds 10 s, the same card answered in its chat holds 5 s), "Needs a check"
             offers It went out and It didn't go out to its approver or an admin; an admin sees a member's card's facts
             under "Waiting on your team" ("Waiting for {name}"), with no button and no Open; each answer sends the rev
             the card was read at (once, however often it's clicked), shows the card after it and a toast, and keeps

@@ -84,7 +84,7 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !==
 const base = baseOptions(config, process.cwd(), cliEnv(env), new AbortController())
 // The stub egress stands in for the proxy: the session's env and its `inhouse` server both point at it, built by the
 // session's own mcpServers() (the guards accept a server only at the proxy's route for it). The `apps` server is left
-// out: the stub serves no `/hub/`, and this probe looks at the inhouse stub's tools.
+// out: this probe looks at the inhouse stub's tools only.
 if (input.variant === 'four-tools' && input.mcpProxyUrl) {
   base.env = { ...base.env, INHOUSE_PROXY_URL: input.mcpProxyUrl }
   base.mcpServers = { inhouse: mcpServers(input.mcpProxyUrl)!.inhouse! }

@@ -40,6 +40,26 @@ describe('a reason on the fixed list', () => {
       expect(`${n.text} ${n.advice ?? ''}`, reason).not.toMatch(/[—–!]/)
     }
   })
+  test("a list that fails once signed in says what to try there, never to check the address; before a sign-in it still points at the address", () => {
+    const CHECK = "Check the address against the tool's docs, or ask its team for their MCP details."
+    const signedIn = {
+      list_unreadable: "Try again in a moment. If it keeps failing, the tool's team needs to fix its list.",
+      server_refused: 'Check that your account at the tool may use its MCP server (some tools need an admin to turn it on), then try again.',
+      version_unsupported: "There's nothing to change on your side. Try again once the tool or Inhouse is updated.",
+    } as const
+    for (const [reason, advice] of Object.entries(signedIn) as [keyof typeof signedIn, string][]) {
+      for (const at of ['tools', 'confirm', 'load'] as const) expect(noticeOf(new AgentError('invalid', 'x', { reason }), at).advice, `${at} ${reason}`).toBe(advice)
+      expect(returnNoticeOf('connect_refused', reason, 'Klaviyo').advice, reason).toBe(advice)
+      for (const at of ['detect', 'prepare', 'signin'] as const) expect(noticeOf(new AgentError('invalid', 'x', { reason }), at).advice, `${at} ${reason}`).toBe(CHECK)
+      expect(noticeOfReason(reason, 'detect').advice).toBe(CHECK)
+      expect(advice).not.toMatch(/[—–!]/)
+    }
+  })
+  test("a vendor deferred for later reads as not available yet, calm, with somewhere to go: never as asking the tool's team", () => {
+    const n = noticeOf(new AgentError('invalid', 'x', { reason: 'not_approved' }), 'detect')
+    expect(n).toMatchObject({ text: "This tool isn't available in Inhouse yet.", advice: "It's on our list for later. You can connect any other tool now.", reason: 'not_approved' })
+    expect(`${n.text} ${n.advice}`).not.toMatch(/team|ask|approved/i)
+  })
 })
 
 describe('a refusal with no reason', () => {

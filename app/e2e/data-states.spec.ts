@@ -140,7 +140,7 @@ test('Slack is a connected channel', async ({ page }) => {
   await start(page, 'Normal', '#/tools')
   const slack = page.locator('[data-channel-row]').filter({ hasText: 'Slack' })
   await expect(slack).toContainText('Connected Nov 2')
-  // A channel, not a tool the agent reads, and not in Add a tool either.
+  // A channel, not a tool the agent reads: its own row under Connected, never a tool row too.
   await expect(page.locator('[data-tool-row]').filter({ hasText: 'Slack' })).toHaveCount(0)
   await expect(page.locator('main').getByText('Slack', { exact: true })).toHaveCount(1)
   await shot(page, 'slack-act')

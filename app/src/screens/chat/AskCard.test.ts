@@ -88,7 +88,11 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers() }
 
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
 // Keyed by the action, as Approvals' list is: another action is another card.
-const show = async (props: Parameters<typeof AskCard>[0]) => { await act(async () => root.render(createElement(AskCard, { ...props, key: props.actionId }))); await flush() }
+// Shown in its chat unless a test says otherwise.
+const show = async (props: Omit<Parameters<typeof AskCard>[0], 'from'> & Partial<Pick<Parameters<typeof AskCard>[0], 'from'>>) => {
+  await act(async () => root.render(createElement(AskCard, { from: 'chat', ...props, key: props.actionId })))
+  await flush()
+}
 /** Each button's visible words (an icon's ligature text left out). */
 const label = (b: HTMLButtonElement) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 const buttons = () => [...host.querySelectorAll('button')].map(label)
@@ -165,17 +169,24 @@ describe('what the card offers', () => {
 
 describe('answering', () => {
   test('Allow once sends the id and the rev read, then shows the hold counted from the server clock, with Undo', async () => {
-    fake.answerAction.mockResolvedValue(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
+    fake.answerAction.mockResolvedValue(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 5_000), can: { ...NONE, undo: true } }))
     await show({ actionId: AC, initial: card() })
     await press('Allow once')
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'once', undefined)
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'once', undefined, 'chat')
     expect(fake.toasts).toEqual(['Allowed once. It goes out in a few seconds.'])
     // The sidebar's badge reads again after an answer.
     expect(badge.reads).toBeGreaterThan(0)
-    expect(host.querySelector('[role="timer"]')?.textContent).toBe('Goes out in 10 seconds')
+    expect(host.querySelector('[role="timer"]')?.textContent).toBe('Goes out in 5 seconds')
     expect(buttons()).toEqual(['Undo'])
     await tick(3000)
-    expect(host.querySelector('[role="timer"]')?.textContent).toBe('Goes out in 7 seconds')
+    expect(host.querySelector('[role="timer"]')?.textContent).toBe('Goes out in 2 seconds')
+  })
+  test('on Approvals, the answer says it was given there', async () => {
+    fake.answerAction.mockResolvedValue(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
+    await show({ actionId: AC, initial: card(), from: 'approvals' })
+    await press('Allow once')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'once', undefined, 'approvals')
+    expect(host.querySelector('[role="timer"]')?.textContent).toBe('Goes out in 10 seconds')
   })
   test('Undo in the hold sends the rev and shows nothing went out', async () => {
     fake.undoAction.mockResolvedValue(card({ rev: 3, state: 'undone', can: NONE }))
@@ -232,7 +243,7 @@ describe('answering', () => {
     fake.answerAction.mockResolvedValueOnce(card({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), alwaysForRoutine: true, can: { ...NONE, undo: true } }))
     await show({ actionId: AC, initial: card({ alwaysForRoutine: true }) })
     await press('Always allow for this routine')
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'always', undefined)
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'always', undefined, 'chat')
     expect(fake.toasts).toEqual(["Allowed for this routine. It asks again if the routine's instruction changes."])
   })
   test('Always allow for this routine on a card whose routine changed says it was allowed once', async () => {
@@ -404,7 +415,7 @@ describe('reading the card again', () => {
 describe('a live notice that Approvals changed (S2b)', () => {
   const ids = ['ac_LIVEAAAAAAAAAAAAAAAAAA', 'ac_LIVEBBBBBBBBBBBBBBBBBB', 'ac_LIVECCCCCCCCCCCCCCCCCC', 'ac_LIVEDDDDDDDDDDDDDDDDDD']
   test('the open cards share one read of the list; only a card whose revision moved, or that left the list, reads itself', async () => {
-    await act(async () => root.render(createElement('div', null, ...ids.map(id => createElement(AskCard, { key: id, actionId: id, initial: card({ id }) })))))
+    await act(async () => root.render(createElement('div', null, ...ids.map(id => createElement(AskCard, { key: id, actionId: id, initial: card({ id }), from: 'approvals' })))))
     await flush()
     // The second moved on (rev 2); the third left the open list (answered elsewhere); the others are as shown.
     fake.actions.mockResolvedValueOnce([card({ id: ids[0] }), card({ id: ids[1], rev: 2 }), card({ id: ids[3] })])
@@ -470,12 +481,12 @@ describe('batches (Stage 1 M3-U)', () => {
     fake.answerAction.mockResolvedValueOnce(batch(450, { rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
     await show({ actionId: AC, initial: batch(450) })
     await press('Approve all 450')
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } }, 'chat')
     expect(fake.toasts).toEqual(['Approved 450. They start going out in a few seconds.'])
     fake.answerAction.mockResolvedValueOnce(batch(12, { id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', rev: 2, state: 'denied', can: NONE }))
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: batch(12, { id: 'ac_BBBBBBBBBBBBBBBBBBBBBB' }) })
     await press('No')
-    expect(fake.answerAction).toHaveBeenLastCalledWith('ac_BBBBBBBBBBBBBBBBBBBBBB', 1, 'deny', { upTo: 12, totals: { records: 12, units: 12 } })
+    expect(fake.answerAction).toHaveBeenLastCalledWith('ac_BBBBBBBBBBBBBBBBBBBBBB', 1, 'deny', { upTo: 12, totals: { records: 12, units: 12 } }, 'chat')
   })
   test('a waiting batch reads itself every few seconds; its count grows on screen; a single card never polls', async () => {
     fake.action.mockResolvedValue(batch(452))
@@ -504,7 +515,7 @@ describe('batches (Stage 1 M3-U)', () => {
     expect(buttons()).toContain('Approve all 460')
     await act(async () => { approve.click() })
     await flush()
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } }, 'chat')
     // The 10 that joined meanwhile are named, and where they wait.
     expect(host.querySelector('[data-left-over]')?.textContent).toBe("10 more arrived while you looked. They wait for their own approval. They're in Approvals.")
   })
@@ -519,7 +530,7 @@ describe('batches (Stage 1 M3-U)', () => {
     expect(buttons()).toContain('Approve all 453')
     await act(async () => { approve.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true })); approve.click() })
     await flush()
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } }, 'chat')
   })
   test('a press dragged off its button leaves nothing behind: a later press answers for the card as it is then', async () => {
     fake.action.mockResolvedValue(batch(453))
@@ -533,7 +544,7 @@ describe('batches (Stage 1 M3-U)', () => {
     const no = [...host.querySelectorAll('button')].find(b => label(b) === 'No')!
     await act(async () => { no.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); no.click() })
     await flush()
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'deny', { upTo: 453, totals: { records: 453, units: 453 } })
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'deny', { upTo: 453, totals: { records: 453, units: 453 } }, 'chat')
   })
   test('on a touch screen the click can come long after the release: the press still answers for the card it began on', async () => {
     fake.action.mockResolvedValue(batch(456))
@@ -547,7 +558,7 @@ describe('batches (Stage 1 M3-U)', () => {
     expect(buttons()).toContain('Approve all 456')
     await act(async () => { approve.click() })
     await flush()
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', { upTo: 450, totals: { records: 450, units: 450 } }, 'chat')
   })
   test('a batch that needs a check is settled item by item in its list, never all at once from the card', async () => {
     await show({ actionId: AC, initial: batch(40, { state: 'needs_check', result: '38 went out. 2 are unclear.', can: { ...NONE, resolve: true } }) })
@@ -577,7 +588,7 @@ describe('admins cards (Stage 1 M3-U, N25)', () => {
     expect(text()).toContain('Dana Kim asks an admin')
     expect(buttons()).toEqual(['Approve', 'No'])
     await press('No')
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'deny', undefined)
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'deny', undefined, 'chat')
     expect(text()).toContain("It wasn't approved. Nothing went out.")
   })
 })
@@ -651,7 +662,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
     await show({ actionId: AC, initial: write() })
     await press('Approve')
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', undefined)
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', undefined, 'chat')
   })
   test('a line the reader can\'t take whole puts every line back as the server wrote it, never fewer', async () => {
     await show({ actionId: AC, initial: write({ lines: ['ticket_id: 4821', 'Something else'] }) })
