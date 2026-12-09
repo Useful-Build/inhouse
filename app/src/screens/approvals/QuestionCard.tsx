@@ -23,7 +23,8 @@ const GONE_TEXT = "Your Inhouse agent isn't waiting for this answer any more."
 
 export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: () => void }) {
   const [q, setQ] = useState(question)
-  const [mine, setMine] = useState(false)
+  // Answered by this person already (a card read again after a reload): it says what they chose.
+  const [mine, setMine] = useState(() => question.state === 'answered' && question.answeredBy !== null && question.answeredBy === agent.me()?.memberId)
   const [busy, setBusy] = useState<string | null>(null)
   // Set at once on a press (state lags a render), so a double click can't send twice.
   const pressing = useRef(false)

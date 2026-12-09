@@ -7,7 +7,7 @@ import type { ApiCtx } from '../db/handler-kit.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import type { HandlerContext } from '../routes.ts'
 import { apiError, apiJson } from '../http.ts'
-import { answerQuestion, openQuestions } from '../questions/flow.ts'
+import { answerQuestion, openQuestions, settledQuestion } from '../questions/flow.ts'
 import type { QuestionAgent } from '../questions/flow.ts'
 import { toQuestion } from '../questions/types.ts'
 import type { QuestionViewer } from '../questions/types.ts'
@@ -26,10 +26,18 @@ function agentOf(c: Pick<HandlerContext, 'env'>): QuestionAgent {
   return { waits: chatIds => agent.questionWaits(chatIds), resume: (chatId, questionId) => agent.questionResume(chatId, questionId) }
 }
 
-/** Route 140, `GET /api/questions`: `{ items }`, the open questions asked of this person, oldest first. */
+/**
+ * Route 140, `GET /api/questions`: `{ items }`, the open questions asked of this person, oldest first. With
+ * `?settled=<id>`: that one question once it isn't open, if it was asked of this person (`settledQuestion`), or no items,
+ * so a chat's card can say how it ended after a reload.
+ */
 export async function listQuestions(c: HandlerContext): Promise<Response> {
-  const query = readQuery(c.request, z.object({}).strict())
+  const query = readQuery(c.request, z.object({ settled: QuestionIdSchema.optional() }).strict())
   if ('error' in query) return query.error
+  if (query.ok.settled !== undefined) {
+    const row = await settledQuestion(storesOf(c).questions, viewerOf(c), query.ok.settled)
+    return apiJson(QuestionsListSchema.parse({ items: row === null ? [] : [toQuestion(row)] }))
+  }
   const rows = await openQuestions(storesOf(c).questions, agentOf(c), viewerOf(c), c.nowMs)
   return apiJson(QuestionsListSchema.parse({ items: rows.map(toQuestion) }))
 }
