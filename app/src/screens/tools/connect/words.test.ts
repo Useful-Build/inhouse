@@ -133,7 +133,7 @@ describe('a tool the hub left out', () => {
     expect(refusalText(undefined)).toBe("We can't use this tool as it's written.")
   })
   test('the tools past what a connection holds are counted, one or many', () => {
-    expect(notStoredText(1)).toBe("1 more tool isn't shown. One connection holds up to 500 tools, fewer when their descriptions are long.")
-    expect(notStoredText(47)).toBe("47 more tools aren't shown. One connection holds up to 500 tools, fewer when their descriptions are long.")
+    expect(notStoredText(1)).toBe("1 more tool isn't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
+    expect(notStoredText(47)).toBe("47 more tools aren't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
   })
 })

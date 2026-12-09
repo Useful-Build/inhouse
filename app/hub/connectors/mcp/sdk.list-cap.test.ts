@@ -1,10 +1,12 @@
 // A `tools/list` page's own byte cap (MCP_LIST_MAX_BYTES), through the SDK wrapper against the open fixture: a vendor's
 // whole catalog past a call's 4 MiB cap reads whole in one page, over JSON and over an event stream; a page past the list
-// cap is too large and its body is not pulled past it; a call's answer keeps the call's cap (the control).
+// cap is too large and its body is not pulled past it; a call's answer keeps the call's cap (the control). An event
+// stream read in small pieces is split into the same events as read whole, searching each piece's text once.
 import { beforeEach, describe, expect, it } from 'vitest'
+import fc from 'fast-check'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { fixtures, MODERN } from '../../testing/fixtures/kit'
-import { MCP_LIST_MAX_BYTES, MCP_MAX_BYTES } from '../../oauth/http'
+import { MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, takeEvents } from '../../oauth/http'
 import { KLAVIYO_LIKE, listAnswer, vendorCatalog } from '../../connections/testing/catalog'
 import { EraCache, sdkCallTool, sdkListTools, type McpTarget, type SdkDeps } from './sdk'
 
@@ -40,6 +42,16 @@ describe('a list page may be bigger than a call\'s answer, up to its own cap', (
     expect(out.kind === 'ok' && out.tools.map(t => t.name)).toEqual(catalog.map(t => t.name))
   })
 
+  it('a whole catalog streamed as one event in 4 KiB pieces reads whole', async () => {
+    const piece = 4 * 1024
+    const out = await sdkListTools(listed(id => {
+      const bytes = new TextEncoder().encode(`event: message\r\ndata: ${listAnswer(id, catalog)}\r\n\r\n`)
+      let at = 0
+      return new Response(new ReadableStream({ pull(c) { if (at >= bytes.length) c.close(); else { c.enqueue(bytes.slice(at, at + piece)); at += piece } } }), { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+    }), target(url))
+    expect(out.kind === 'ok' && out.tools.length).toBe(catalog.length)
+  })
+
   it('a page past the list cap is too large, and its body is not read past it', async () => {
     let pulled = 0
     const chunk = new Uint8Array(64 * 1024).fill(32)
@@ -52,5 +64,27 @@ describe('a list page may be bigger than a call\'s answer, up to its own cap', (
   it('a call\'s answer keeps the call\'s cap', async () => {
     const big: SdkDeps = { ...deps, upstream: async req => ((await req.clone().text()).includes('"tools/call"') ? new Response(' '.repeat(MCP_MAX_BYTES + 1), { status: 200, headers: { 'Content-Type': 'application/json' } }) : fx.fetch(req)) }
     expect(await sdkCallTool(big, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'error', reason: 'too_large' })
+  })
+})
+
+describe('an event stream read in pieces', () => {
+  it('splits into the same events and rest as the whole text, wherever the pieces are cut', () => {
+    const text = fc.array(fc.constantFrom('a', 'data: {}', '\r', '\n', '\r\n', '\n\n', '\r\n\r\n'), { maxLength: 40 }).map(p => p.join(''))
+    fc.assert(fc.property(text, fc.array(fc.nat(), { maxLength: 10 }), (whole, cuts) => {
+      const at = [...new Set(cuts.map(c => c % (whole.length + 1)))].sort((a, b) => a - b)
+      let buffer = ''
+      const events: string[] = []
+      let from = 0
+      for (const end of [...at, whole.length]) {
+        const searched = buffer.length
+        buffer += whole.slice(from, end)
+        from = end
+        const got = takeEvents(buffer, searched)
+        events.push(...got.events)
+        buffer = got.rest
+      }
+      const parts = whole.split(/\r?\n\r?\n/)
+      expect({ events, rest: buffer }).toEqual({ events: parts.slice(0, -1), rest: parts.at(-1) })
+    }), { numRuns: 500 })
   })
 })

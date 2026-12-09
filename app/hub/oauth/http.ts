@@ -40,6 +40,24 @@ export const MCP_MAX_BYTES = 4 * 1024 * 1024
  */
 export const MCP_LIST_MAX_BYTES = 12 * 1024 * 1024
 
+/**
+ * The whole events at the front of an event stream's text, and the rest (an event not yet ended). The text before
+ * `searched` held no whole separator when it was last searched, so only the text after it is searched again, less the 3
+ * characters a separator split across reads can start in: a long event read in many small pieces costs its length once,
+ * not its length again for every piece (a 12 MiB list page in 4 KiB pieces would otherwise run past its deadline).
+ */
+export function takeEvents(buffer: string, searched: number): { events: string[]; rest: string } {
+  const separator = /\r?\n\r?\n/g
+  separator.lastIndex = Math.max(0, searched - 3)
+  const events: string[] = []
+  let start = 0
+  for (let m = separator.exec(buffer); m !== null; m = separator.exec(buffer)) {
+    events.push(buffer.slice(start, m.index))
+    start = m.index + m[0].length
+  }
+  return { events, rest: start === 0 ? buffer : buffer.slice(start) }
+}
+
 /** An https URL whose host is exactly one of `allowed`, with no credentials in it. Null otherwise. */
 export function allowedUrl(raw: string, allowed: readonly string[]): URL | null {
   let url: URL
@@ -501,13 +519,14 @@ function matchedStream(
         if (chunk.done) return finish(c, 'lost', false)
         total += chunk.value.byteLength
         if (total > maxBytes) return finish(c, 'too_large', true)
+        const searched = buffer.length
         try {
           buffer += decoder.decode(chunk.value, { stream: true })
         } catch {
           return finish(c, 'malformed', true)
         }
-        const blocks = buffer.split(/\r?\n\r?\n/)
-        buffer = blocks.pop()!
+        const { events: blocks, rest } = takeEvents(buffer, searched)
+        buffer = rest
         let out = ''
         let answered = false
         let unmatched = false

@@ -128,7 +128,7 @@ export const refusalText = (why: ToolRefusal | null | undefined): string => (why
  * list and can't be turned on, so the page says how many.
  */
 export const notStoredText = (n: number): string =>
-  `${n === 1 ? "1 more tool isn't shown" : `${n} more tools aren't shown`}. One connection holds up to ${CONNECTION_TOOLS_MAX} tools, fewer when their descriptions are long.`
+  `${n === 1 ? "1 more tool isn't shown" : `${n} more tools aren't shown`}. One connection holds up to ${CONNECTION_TOOLS_MAX} tools, fewer when their descriptions and inputs are long.`
 
 const SIGN_IN_AGAIN = 'Try signing in again.'
 /** What a code the sign-in's return carries says when it has no listed reason. The tool's own words never show on the page. */

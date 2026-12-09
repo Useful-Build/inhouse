@@ -240,7 +240,7 @@ describe('the Permissions tab', () => {
     fake.tools.mockResolvedValue({ ...tools(), notStored: 47 })
     await show({ state: 'live' })
     await openTab('Permissions')
-    expect(host.querySelector('[data-not-stored]')?.textContent).toBe("47 more tools aren't shown. One connection holds up to 500 tools, fewer when their descriptions are long.")
+    expect(host.querySelector('[data-not-stored]')?.textContent).toBe("47 more tools aren't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
   })
   test('groups the tools by class, each row with its level; the changed one shows Hidden; a tool we can\'t use is apart and closed, with its reason', async () => {
     fake.tools.mockResolvedValue(tools())
