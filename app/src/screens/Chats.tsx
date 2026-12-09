@@ -1,19 +1,20 @@
 // Chats: the thread (one card per answer), hover actions under each answer and your own messages, the "···" menu,
 // long messages that fold, Retry on a stopped answer, the time and model markers, Jump to latest, the queued messages and
 // the ask box. Scrolling is Message Scroller's (src/ui/agent/thread.tsx).
-import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { agent, demo } from '../agent'
 import { showLocalAnswerControls, showSendToChannel } from '../lib/product-flow'
 import { traceOf, useTraces } from './chat/traces'
 import { CONNECTION_TEXT, NOTICE_TEXT, historyWanted } from './chat/notes'
 import type { ChatMessage } from '../agent/types'
 import { Composer, PHONE_QUERY } from '../components/Composer'
-import { fileIcon, fileSize } from '@/lib/file-meta'
 import { emptyToolsNote, listNames, readingTools, toolDetail } from '../state/derive'
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
-import { isStoppedNote, openAnswering, openChatKey, openRun, useCtx, useUi } from '../state/store'
-import { panelKind } from '../state/side-panel'
+import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
+import { PanelSlot } from '../shell/panel-slot'
+import { panelKindOf } from '../state/side-panel'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -26,7 +27,7 @@ import { answerText, turnKey, turnLayout, turnSlots } from './chat/bubbles'
 import type { FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
-import { FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
+import { FileCard, FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
 import { filesOfTurns } from './chat/view'
 import { statusText } from './chat/status'
 import { NOTICE } from '../../shared/contract/chat-codes'
@@ -55,13 +56,15 @@ function Rate({ icon, label, on, onClick }: { icon: string; label: string; on: b
 
 export function Chats() {
   const chatList = useUi(s => s.chatList)
-  // The side panel shows only beside its own chat, on a desktop.
-  const panel = useUi(s => (s.phone || s.sidePanel.open === null || s.sidePanel.open.chatId !== openChatKey(s, agent.read()) ? null : s.sidePanel.open.file))
+  // The side panel shows only beside its own chat, on a desktop. It sits beside the page's column, in the slot the split keeps
+  // for it (a portal keeps it in this tree), so the split runs the window's full height; the thread here narrows with it.
+  const panel = useUi(shownPanel)
+  const slot = useContext(PanelSlot)
   if (chatList) return <ChatList />
   return (
     <div className="flex min-h-0 flex-1">
       <Thread />
-      {panel && <Suspense fallback={null}><SidePanel file={panel} /></Suspense>}
+      {panel && slot && createPortal(<Suspense fallback={null}><SidePanel file={panel} /></Suspense>, slot)}
     </div>
   )
 }
@@ -149,6 +152,8 @@ function Thread() {
   const thinkingText = statusText(thinking, view)
   const editingId = useUi(s => s.editMsg?.id)
   const { ask, patch, showToast, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf, newChat, openSidePanel } = useUi.getState()
+  // The file the side panel shows, so its card under the answer shows it open.
+  const shownFileId = useUi(s => shownPanel(s)?.fileId ?? null)
   const [menuId, setMenuId] = useState<string | null>(null)
   // Edit of a queued message over a draft asks first.
   const [replacing, setReplacing] = useState<QueuedMsg | null>(null)
@@ -190,7 +195,9 @@ function Thread() {
   const noSeed = historyWanted(ctx.data.chat.chats, openId)
   const loadHistory = useUi(s => s.loadHistory)
   // A chat the agent keeps (no sample turns) reads its past when it opens.
-  useEffect(() => { if (openId !== null && noSeed) loadHistory(openId) }, [openId, noSeed, loadHistory])
+  // And again when it was read before a gap in the live updates (`stale`): a turn may have come and gone unseen.
+  const stale = history?.stale === true
+  useEffect(() => { if (openId !== null && noSeed) loadHistory(openId) }, [openId, noSeed, loadHistory, stale])
   const msgs = useOpenChatMessages()
 
   // The turns this view saw running, in this chat: only their text is revealed word by word (what's already there when a chat
@@ -561,18 +568,19 @@ function Thread() {
                     {streaming && thinkingText !== '' && <StatusLine text={thinkingText} steps={view?.liveSteps} className={slots.length > 0 ? 'mt-3' : undefined} />}
                     {/* The files this answer saved, each with Download. */}
                     {(() => {
-                      const files = filesOfTurns(view, new Set(b.ms.map(m => m.trace)))
+                      const files = filesOfTurns(view, history?.files, new Set(b.ms.map(m => m.trace)))
                       return files.length > 0 && (
                         <>
-                          {/* An image the agent made shows under its answer; its chip keeps Download. */}
+                          {/* An image the agent made shows under its answer, the column's width; its card keeps Download. */}
                           {files.some(f => INLINE_IMAGE_TYPES.has(f.contentType)) && (
-                            <div className="mt-1.5 flex max-w-full flex-col gap-1.5 self-start">
+                            <div className="mt-1.5 flex w-full flex-col gap-3">
                               {files.map(f => <OutputImage key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} />)}
                             </div>
                           )}
-                          <div className="mt-1.5 flex flex-wrap gap-1.5 self-start">
-                            {files.map(f => <FileChip key={f.fileId} fileId={f.fileId} icon={fileIcon(f.name)} name={f.name} meta={fileSize(f.bytes)} tap={phone}
-                              onOpen={!phone && openId !== null && panelKind(f.contentType) !== null ? () => openSidePanel(openId, f) : undefined} />)}
+                          <div className="mt-1.5 flex w-full max-w-md flex-col gap-2 self-start">
+                            {files.map(f => <FileCard key={f.fileId} fileId={f.fileId} name={f.name} contentType={f.contentType} bytes={f.bytes} tap={phone} open={f.fileId === shownFileId}
+                              deck={{ ...(f.previewPages === undefined ? {} : { previewPages: f.previewPages }), live: streaming }}
+                              onOpen={!phone && openId !== null && panelKindOf(f) !== null ? () => openSidePanel(openId, f) : undefined} />)}
                           </div>
                         </>
                       )

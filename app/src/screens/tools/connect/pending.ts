@@ -1,7 +1,10 @@
 // The connection a sign-in is for, across the trip to the tool's login page. The login's return lands on
 // `/tools/mcp?connected=1` (the callback names a connector by what comes before the colon of its account id), which holds no
 // slug; this page leaves the id here, in the browser's session, just before it goes, and reads it once on the way back.
-// App.tsx reads it at boot, in the entry: this file imports nothing, so the connect page's code stays out of Today's first load.
+// App.tsx reads it at boot, in the entry: this file imports nothing but a type, so the connect page's code stays out of
+// Today's first load.
+import type { VendorError } from '../../../../shared/vendor-error'
+
 const KEY = 'inhouse.connect-pending'
 
 /** Remembers which connection the sign-in is for. A browser that won't store it just loses the way back to the page: the Tools list shows the tool. */
@@ -68,4 +71,21 @@ export function chatConnectFor(slug: string): ChatConnect | null {
 /** Forgets it: the connect finished, or the card was answered. */
 export function forgetChatConnect(): void {
   try { sessionStorage.removeItem(CHAT_KEY) } catch (e) { console.warn('Inhouse: could not forget the chat the connect started from.', e) }
+}
+
+// A sign-in that came back refused: the connect page it lands on says why, beside its "Sign in" step, instead of a toast
+// that passes. Kept in memory for this one page load (App.tsx sets it at boot, the lazy connect page takes it).
+export type ReturnRefusal = { slug: string; code: string; reason: string | null; vendor?: VendorError }
+let refusal: ReturnRefusal | null = null
+
+/** Remembers why the sign-in for this slug came back refused. */
+export function rememberReturnRefusal(r: ReturnRefusal): void {
+  refusal = r
+}
+
+/** Why the sign-in for this slug came back refused, once; null when it didn't. */
+export function takeReturnRefusal(slug: string): ReturnRefusal | null {
+  const r = refusal !== null && refusal.slug === slug ? refusal : null
+  if (r !== null) refusal = null
+  return r
 }

@@ -137,7 +137,7 @@ describe('route 166, the credential', () => {
   it('a refusal is its one listed reason, a moved connection is 409, and nothing the hub said is echoed (failure 5, 1)', async () => {
     const cases: [HubResult<never>, number, Record<string, unknown>][] = [
       [refused('connect_refused', 'connect refused by the provider: credential_rejected'), 400, { error: { code: 'invalid', reason: 'credential_rejected' } }],
-      [refused('connect_refused', 'connect refused by the provider: open_without_credential'), 400, { error: { code: 'invalid', reason: 'open_without_credential' } }],
+      [refused('connect_refused', 'connect refused by the provider: list_unreadable'), 400, { error: { code: 'invalid', reason: 'list_unreadable' } }],
       [refused('connect_refused', `connect refused by the provider: ${KEY}`), 500, { error: { code: 'unknown' } }],
       [refused('connect_stale', `connect superseded ${KEY}`), 409, { error: { code: 'conflict' } }],
       [refused('paused', `connector paused ${KEY}`), 409, { error: { code: 'conflict' } }],

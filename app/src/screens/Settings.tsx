@@ -5,6 +5,7 @@ import { agent, demo } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import { STAGE_TAGS, memberFor, stageLocked, userName } from '../state/derive'
 import { backToSettingsMenu, useCtx, useUi } from '../state/store'
+import { useLiveRead } from '../state/store-hooks'
 import { Avatar, Button, EmptyState, Icon, IconButton, NavItem, PageHeader, SectionHeader, StageTag, Switch, SwitchLook } from '../ui'
 import { Confirm, SearchBox, Select, TAP } from '../ui/fields'
 import { Badge } from '@/components/ui/badge'
@@ -170,6 +171,9 @@ function download(file: string, text: string, type: string) {
   saveBlob(file, new Blob([text], { type }))
 }
 
+/** The audit log's first page again (new lines join the top). */
+const readAudit = () => agent.refresh('audit')
+
 export function Settings() {
   const ctx = useCtx()
   const { agent: st, data } = ctx
@@ -202,6 +206,12 @@ export function Settings() {
   const waitingState = useSyncExternalStore(waitingStore.subscribe, waitingStore.get)
   // The list shows only while `approves` (see `waiting` in env), so leaving the page needs no reset here.
   useEffect(() => { if (approves) void waitingStore.open() }, [approves, waitingStore])
+  // A fact saved or decided elsewhere (the agent in a chat, another Admin) while the page is open: the waiting list again.
+  useEffect(() => (approves ? agent.onChanged(['memory'], () => void waitingStore.changed()) : undefined), [approves, waitingStore])
+  // The audit log is read again when its page opens and, while it is open, whenever a change may have added a line. One
+  // read at a time: a change that lands while a read is out reads once more after it (one write often sends two notices,
+  // and the read on its way may have left before the second line was written).
+  useLiveRead(['audit'], readAudit, { on: pageResources(setTab).includes('audit') })
   // Phone: the menu alone, or the picked page alone with Back to the menu (the store forgets which when Settings is left).
   const atMenu = phone && setMenu
   // A new screen starts at its top.

@@ -164,3 +164,13 @@ describe('a seeded question gets that chat\'s own answer', () => {
     expect(textOf(s.parts)).not.toMatch(/sample data|can't answer that from your tools yet/i)
   })
 })
+
+// The demo's slides ask (e2e/file-download.spec.ts) saves the deck. "weekly" in an ask is a schedule word, so the ask says
+// "this week's numbers": "Make the weekly numbers into slides" asks what time a routine should run.
+describe("the demo's slides ask saves a deck", () => {
+  it("\"Make this week's numbers into slides\" saves weekly-numbers.pptx and asks nothing", () => {
+    const s = script("Make this week's numbers into slides")
+    expect(s.files?.map(f => f.name)).toEqual(['weekly-numbers.pptx'])
+    expect(textOf(s.parts)).not.toContain('What time should it run?')
+  })
+})

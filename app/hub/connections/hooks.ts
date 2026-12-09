@@ -70,6 +70,11 @@ export type AfterCallContext = {
   nowMs: number
   /** Writes a change to the record if the fence still holds (one synchronous step); null when it broke. */
   commit(change: (r: ConnectionRecord) => ConnectionRecord): ConnectionRecord | null
+  /**
+   * As `commit`, under the call's generation and state only, whatever policy moved meanwhile: for what the server told
+   * about the list (a changed definition marks it stale), which a confirm of another tool must not drop.
+   */
+  commitSameGeneration(change: (r: ConnectionRecord) => ConnectionRecord): ConnectionRecord | null
 }
 export type WriteContext = {
   record: ConnectionRecord

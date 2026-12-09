@@ -2,8 +2,8 @@
 // they can fail, written down first:
 //  1. a Member reaches the hub (the matrix refuses first; the handler refuses again); an Admin reaches it as anything
 //     but `admin` (the hub would send their sign-in back to the wrong host);
-//  2. the callback forwards something besides `code` and `state`, or echoes the AS's `error`, or redirects with text
-//     that isn't a closed-list code;
+//  2. the callback forwards something besides `code` and `state`, or echoes the AS's `error` unbounded or for a state
+//     the hub didn't accept, or redirects with any other text that isn't a closed-list code;
 //  3. a row sticks on `connecting` after a refused or failed connect, or the row and its line aren't written exactly
 //     once per accepted outcome, or a `state_invalid` writes anything;
 //  4. a forged state prefix changes anything but the redirect path;
@@ -107,7 +107,7 @@ describe('who may connect (failure 1)', () => {
     const refusing = fakeHub({ complete: { ok: false, error: { code: 'invalid_args', message: 'invalid arguments: actor' } }, fail: { ok: true, value: { accountId: CONN } } })
     const after = (await db.prepare('SELECT coalesce(max(rowid), 0) AS n FROM notices').first<{ n: number }>())!.n
     expect((await callback(p, refusing.hub, `code=c&state=${state}`)).headers.get('Location')).toBe('/tools/mcp?connect_error=invalid_args')
-    expect((await callback(p, refusing.hub, `error=access_denied&state=${state}`)).headers.get('Location')).toBe('/tools/mcp?connect_error=connect_refused')
+    expect((await callback(p, refusing.hub, `error=access_denied&state=${state}`)).headers.get('Location')).toBe('/tools/mcp?connect_error=connect_refused&connect_vendor_error=access_denied')
     expect(refusing.calls.filter(c => c.method !== 'listAccounts').map(c => [c.method, (c.args[1] as { memberId: string }).memberId])).toEqual([['completeConnect', memberId], ['failConnect', memberId]])
     expect((await db.prepare('SELECT count(*) AS n FROM notices WHERE rowid > ?').bind(after).first<{ n: number }>())!.n).toBe(0)
   })
@@ -147,6 +147,7 @@ describe('route B (failures 2 to 4)', () => {
 
   // The return's `iss`, `code`, `state` and `error` go to the hub and nowhere else: not into the
   // redirect, a header, a log line or an audit line, whatever the hub answers (a refusal, a proven refusal, a throw).
+  // The one exception, a refused return's bounded `error` for Copy details, is the next describe's.
   it('nothing from the query is logged or echoed, on any hub answer (control: the hub got the canary)', async () => {
     const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map(m => vi.spyOn(console, m).mockImplementation(() => {}))
     const canary = 'CANARY-return-61a9'
@@ -187,14 +188,60 @@ describe('route B (failures 2 to 4)', () => {
     expect(calls.every(c => c.method !== 'completeConnect' || (c.args[1] as { memberId: string }).memberId === memberId)).toBe(true)
   })
 
-  it("the AS's error is never echoed: connect_refused, and the row goes back to the hub's state", async () => {
+  it("an AS error that isn't a plain code is never echoed: connect_refused, and the row goes back to the hub's state", async () => {
     const p = await anAdmin()
     const { hub } = fakeHub({ state: 'active' })
     await start(p)
-    const res = await callback(p, hub, `error=access_denied%3Cscript%3E&state=${STATE}`)
+    const res = await callback(p, hub, `error=access_denied%3Cscript%3E&error_description=hello&state=${STATE}`)
     expect(res.headers.get('Location')).toBe('/tools/mcp?connect_error=connect_refused')
     expect(await row()).toMatchObject({ last_state: 'connected', rev: 2 })
     expect(JSON.stringify(await linesSince(db, 0))).not.toContain('access_denied')
+  })
+
+  // The login server's own `error` and a cut `error_description`, for the Admin's Copy details. Only once the
+  // hub accepted the state (a forged or stale state can't make the page carry text), never into a log or audit line.
+  it("a refused return carries the login server's plain error code and cut description, and nothing reaches a log or audit line", async () => {
+    const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map(m => vi.spyOn(console, m).mockImplementation(() => {}))
+    const p = await anAdmin()
+    const before = await lastLineId(db)
+    const said = (loc: string | null) => {
+      const q = new URL(loc!, 'https://h.example').searchParams
+      return [q.get('connect_error'), q.get('connect_vendor_error'), q.get('connect_vendor_detail')]
+    }
+    const description = 'The redirect_uri is not registered for this client.'
+    const ok = await callback(p, fakeHub().hub, `error=invalid_request&error_description=${encodeURIComponent(description)}&state=${STATE}`)
+    expect(said(ok.headers.get('Location'))).toEqual(['connect_refused', 'invalid_request', description])
+    // A code alone; a description cut to 300; one with a character RFC 6749 doesn't allow is dropped whole.
+    expect(said((await callback(p, fakeHub().hub, `error=access_denied&state=${STATE}`)).headers.get('Location'))).toEqual(['connect_refused', 'access_denied', null])
+    expect(said((await callback(p, fakeHub().hub, `error=x&error_description=${'a'.repeat(400)}&state=${STATE}`)).headers.get('Location'))[2]).toBe('a'.repeat(300))
+    expect(said((await callback(p, fakeHub().hub, `error=x&error_description=${encodeURIComponent('say "hi"')}&state=${STATE}`)).headers.get('Location'))).toEqual(['connect_refused', 'x', null])
+    // A state the hub refused, or a refused iss (the hub's own refusal), carries nothing of the server's.
+    for (const fail of [{ ok: true, value: { accountId: null } }, { ok: false, error: { code: 'connect_refused', message: 'issuer_mismatch' } }] as const) {
+      const res = await callback(p, fakeHub({ fail: fail as never }).hub, `error=invalid_request&error_description=words&state=${STATE}`)
+      expect(res.headers.get('Location')).not.toMatch(/vendor|words|invalid_request/)
+    }
+    expect(logs.flatMap(l => l.mock.calls).map(a => JSON.stringify(a)).join(''), 'no log line').not.toContain('registered')
+    expect(JSON.stringify(await linesSince(db, before)), 'no audit line').not.toMatch(/registered|invalid_request/)
+  })
+
+  it('a refusal with a listed reason carries it to the page; an unlisted one, or upstream words, never do', async () => {
+    const p = await anAdmin()
+    for (const [message, query] of [
+      ['connect refused by the provider: list_unreadable', 'connect_error=connect_refused&connect_reason=list_unreadable'],
+      ['connect refused by the provider: <b>not a reason</b>', 'connect_error=connect_refused'],
+      ['ignored upstream words', 'connect_error=connect_refused'],
+    ] as const) {
+      const { hub } = fakeHub({ complete: { ok: false, error: { code: 'connect_refused', message } }, state: 'empty' })
+      await start(p)
+      expect((await callback(p, hub, `code=c&state=${STATE}`)).headers.get('Location'), message).toBe(`/tools/mcp?${query}`)
+    }
+  })
+
+  it("an error return the hub refuses for its iss carries the listed reason too, never the AS's words", async () => {
+    const p = await anAdmin()
+    const { hub } = fakeHub({ fail: { ok: false, error: { code: 'connect_refused', message: 'connect refused by the provider: issuer_mismatch' } } })
+    const res = await callback(p, hub, `error=access_denied&state=${STATE}&iss=${encodeURIComponent('https://evil.example.net/')}`)
+    expect(res.headers.get('Location')).toBe('/tools/mcp?connect_error=connect_refused&connect_reason=issuer_mismatch')
   })
 
   // Every accepted-state failure against every hub state, in a plain loop (8 x 4). `internal` is

@@ -7,8 +7,10 @@ import { AgentError } from './agent/types'
 import type { AgentErrorCode, RefreshList } from './agent/types'
 import { NOT_FOUND } from '../shared/contract/error-codes'
 import type { Page } from './state/store'
-import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
-import { Sidebar } from './shell/Sidebar'
+import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
+import { PanelSlot } from './shell/panel-slot'
+import { AppSplit } from './shell/split'
+import { usePanelFull } from './shell/panel-full'
 import { Banner, TopBar } from './shell/TopBar'
 import { Toasts } from './shell/Toasts'
 import { NotConnected } from './shell/NotConnected'
@@ -19,7 +21,7 @@ import type { StartScreen } from './shell/start-screen'
 import { createHashSync } from './shell/route-sync'
 import { hashBar, leaveSignInReturn } from './shell/hash-bar'
 import { parseConnectReturn } from './screens/tools/connect-return'
-import { chatConnectFor, takePending } from './screens/tools/connect/pending'
+import { chatConnectFor, rememberReturnRefusal, takePending } from './screens/tools/connect/pending'
 import { toolName, toolRoute } from './shell/tool-route'
 import { RouteBoundary } from './ErrorBoundary'
 import { reportError } from './report-error'
@@ -173,7 +175,7 @@ const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu =
 /** The pages a `#/settings/<id>` link may name: the product has no "Who approves what" or "Run limits", so a link to one lands on General. */
 const SETTINGS_TABS = settingsTabs(demo === null)
 /** The list each page shows that the agent's work fills (read again when the page opens). A skill's page reads its own skill (route 84), not the list: a list answer landing mid-read is what made its instructions show, vanish and show again (U-07). */
-const PAGE_LIST: Partial<Record<Page, RefreshList>> = { today: 'problems', approvals: 'problems', library: 'library', activity: 'activity', skills: 'skills' }
+const PAGE_LIST: Partial<Record<Page, RefreshList>> = { today: 'problems', approvals: 'problems', library: 'library', activity: 'activity', skills: 'skills', usage: 'usage' }
 const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Chats', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
 /** A link that names a page, tool or tab that doesn't exist lands where it did before, and says so. */
 const notFound = (where: string) => useUi.getState().showToast(`That page doesn't exist. You're on ${where}.`, { icon: 'info', key: 'route-notice' })
@@ -240,8 +242,12 @@ const returnedTo = connectReturn?.key === MCP_RETURN ? takePending() : null
 // A sign-in a chat's connect card started goes back to that chat (a catalog tool: the card finishes it) or to the connect
 // page's review (an address Inhouse doesn't know).
 const fromChat = returnedTo ? chatConnectFor(returnedTo) : null
+// A refused sign-in goes back to the connect page, which says why beside its "Sign in" step (a toast would pass unread).
+const returnError = connectReturn?.error ?? null
+const refused = returnError !== null && returnedTo !== null && fromChat?.kind !== 'catalog'
+if (refused) rememberReturnRefusal({ slug: returnedTo, ...returnError })
 const mcpRoute: Route = fromChat ? (fromChat.kind === 'catalog' ? { page: 'chats', chat: fromChat.chatId } : { page: 'connect', connectKey: fromChat.slug })
-  : returnedTo ? { page: 'app', appKey: `mcp:${returnedTo}` } : { page: 'apps' }
+  : returnedTo ? (refused ? { page: 'connect', connectKey: returnedTo } : { page: 'app', appKey: `mcp:${returnedTo}` }) : { page: 'apps' }
 const returnRoute: Route | null = !connectReturn ? null : connectReturn.key === MCP_RETURN ? mcpRoute : connectReturn.key ? { page: 'app', appKey: connectReturn.key } : { page: 'apps' }
 const initialRoute: Route | null = connectReturn ? returnRoute : fromHash(location.hash)
 if (initialRoute) applyRoute(initialRoute, true)
@@ -249,7 +255,7 @@ if (connectReturn) {
   leaveSignInReturn(!returnRoute ? '#/tools' : returnRoute.page === 'app' ? `#/tools/${returnRoute.appKey}` : returnRoute.page === 'chats' ? `#/chats/${encodeURIComponent(returnRoute.chat!)}`
     : returnRoute.page === 'connect' ? `#/tools/connect/${returnRoute.connectKey}` : '#/tools')
   hashBar.adopt()
-  useUi.getState().showToast(connectReturn.text, connectReturn.ok ? { key: 'connect-return' } : { icon: 'error', key: 'connect-return' })
+  if (!refused) useUi.getState().showToast(connectReturn.text, connectReturn.ok ? { key: 'connect-return' } : { icon: 'error', key: 'connect-return' })
 }
 /** The first link named a page that doesn't exist: App says so once it has mounted. */
 const bootUnknownPage = !initialRoute && hasSlug(location.hash)
@@ -396,6 +402,11 @@ function Shell() {
   const fresh = useUi(s => s.fresh)
   const chatBlank = useChatIsBlank()
   const mainRef = useRef<HTMLElement>(null)
+  // The chat's side panel portals into its pane's slot, beside the page's column (Chats). At full screen it covers the
+  // column, which is hidden and inert under it but kept as it is (the thread's place, a live answer).
+  const [panelSlot, setPanelSlot] = useState<HTMLDivElement | null>(null)
+  const panelShown = useUi(s => shownPanel(s) !== null)
+  const panelFull = usePanelFull().full
   const setTab = useUi(s => s.setTab)
   const setMenu = useUi(s => s.setMenu)
   const tools = useAgentData().tools
@@ -453,7 +464,8 @@ function Shell() {
   const skyspace = page === 'today' || (page === 'chats' && !chatList && chatBlank) ? 'hero' : page === 'chats' && !chatList ? 'subtle' : null
   const skyspaceOffset = phone ? 'none' : sideCollapsed ? 'rail' : 'full'
   return (
-    // `isolation` here (not on main) keeps the Skyspace layer (zIndex -1) above the page colour and behind the sidebar and cards, while modals inside main still stack above the Sidebar.
+    <PanelSlot value={panelSlot}>
+    {/* `isolation` here (not on main) keeps the Skyspace layer (zIndex -1) above the page colour and behind the sidebar and cards, while modals inside main still stack above the Sidebar. */}
     <div className="relative isolate flex h-dvh overflow-hidden bg-background">
       {skyspace && <SkyspaceBackground mode={skyspace} offset={skyspaceOffset} />}
       {/* First in the tab order: past the sidebar to the page (L18). An anchor's own jump would change the hash route. */}
@@ -461,9 +473,9 @@ function Shell() {
         className="fixed top-2.5 left-2.5 z-dev rounded-lg bg-primary px-3.5 py-2 text-sm font-strong text-primary-foreground not-focus:sr-only">
         Skip to content
       </a>
-      <Sidebar />
-      {/* On desktop one hairline stands between the sidebar and the page (side-rule), and the top bar keeps the same 8px of air above it as the sidebar's head, so the mark and the page's title share a line. */}
-      <div className={cn('relative flex min-w-0 flex-1 flex-col', !phone && 'side-rule pt-2')}>
+      <AppSplit panel={panelShown} slot={setPanelSlot} column={
+      // On desktop one hairline stands between the sidebar and the page (side-rule), and the top bar keeps the same 8px of air above it as the sidebar's head, so the mark and the page's title share a line.
+      <div data-page-column inert={panelFull || undefined} className={cn('relative flex h-full min-w-0 flex-col', !phone && 'side-rule pt-2', panelFull && 'invisible')}>
         {/* The top bar is the banner landmark: a header outside main, so it stays put while main scrolls. */}
         <div className="flex-none"><TopBar /></div>
         <main id="main" ref={mainRef} tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col overflow-auto outline-none">
@@ -482,6 +494,7 @@ function Shell() {
           </div>
         </main>
       </div>
+      } />
       {problemOpened && <OverlayBoundary name="problem" what="this problem" open={problemOpen} close={closeProblem}><Suspense fallback={null}><ProblemPanel /></Suspense></OverlayBoundary>}
       {traceId && <OverlayBoundary name="trace" what="the trace" open close={closeTrace}><Suspense fallback={null}><TraceWindow /></Suspense></OverlayBoundary>}
       {helpOpen && <OverlayBoundary name="help" what="help" open close={closeHelp}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}
@@ -490,6 +503,7 @@ function Shell() {
       <DevSwitcher />
       <GooDefs />
     </div>
+    </PanelSlot>
   )
 }
 

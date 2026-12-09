@@ -2,13 +2,15 @@
 //  - a reason on the fixed list reaches the screen as nothing, or as another reason's sentence, or with the server's words;
 //  - a refusal that names no reason shows text from the server or the error (a message, a stack, an address);
 //  - the same code reads the same at every step when it shouldn't (a refused name at prepare, a conflict at confirm);
-//  - "Copy details" carries a path, a key or a login.
+//  - "Copy details" carries a path, a key or a login;
+//  - a tool the hub left out shows no reason, another reason's, or a sentence that reads as the tool's own words.
 import { describe, expect, test } from 'vitest'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
 import { AgentError } from '../../../agent/types'
 import type { ErrorReason } from '../../../agent/types'
-import { detailsText, noticeOf, noticeOfReason } from './words'
+import { ToolRefusalSchema } from '../../../../shared/contract/connections'
+import { detailsText, noticeOf, noticeOfReason, notStoredText, refusalText, returnNoticeOf } from './words'
 import type { Where } from './words'
 
 const WHERE: Where[] = ['detect', 'prepare', 'signin', 'credential', 'confirm', 'load', 'tools', 'connector']
@@ -64,11 +66,54 @@ describe('a refusal with no reason', () => {
   })
 })
 
+describe('a sign-in that came back refused', () => {
+  test('names the tool, says why from the fixed lists (a listed reason first) and what to do; never the code or reason off the lists', () => {
+    expect(returnNoticeOf('connect_refused', 'list_unreadable', 'Customer.io')).toMatchObject({ title: "Customer.io didn't connect", text: CONNECT_REASON_TEXT.list_unreadable, reason: 'list_unreadable' })
+    expect(returnNoticeOf('connect_refused', null, 'Mailchimp')).toMatchObject({ text: "Mailchimp didn't finish the sign-in. It may have been cancelled on Mailchimp's page.", advice: 'Try signing in again.', reason: null })
+    expect(returnNoticeOf('scope_mismatch', null, 'Slack').advice).toBe('Sign in again and allow what Slack asks for.')
+    const odd = returnNoticeOf('made_up', 'made_up_too', 'Airtable')
+    expect(odd).toMatchObject({ text: 'Something went wrong while signing in.', reason: null })
+    expect(JSON.stringify(odd)).not.toContain('made_up')
+  })
+})
+
 describe('Copy details', () => {
   test('is the title, the sentence, the short reason, the host and the time, and nothing that could hold a path, key or login', () => {
     const n = noticeOf(new AgentError('invalid', 'x', { reason: 'firewall_page' }), 'detect')
     const text = detailsText(n, 'mcp.kestreldesk.com', 'today at 10:41 AM')
     expect(text).toBe(["We couldn't check that address", CONNECT_REASON_TEXT.firewall_page, 'Reason: firewall_page', 'Host: mcp.kestreldesk.com', 'When: today at 10:41 AM'].join('\n'))
     expect(detailsText(noticeOf(null, 'detect'), null, 'now')).toBe(["We couldn't check that address", 'Something went wrong. Try again.', 'When: now'].join('\n'))
+  })
+
+  test("carries what the login server said on a refused sign-in, there alone: never in the notice's title, sentence or advice", () => {
+    const n = returnNoticeOf('connect_refused', null, 'Xero', { error: 'invalid_request', description: 'The redirect_uri is not registered for this client.' })
+    expect([n.title, n.text, n.advice].join(' ')).not.toMatch(/invalid_request|redirect_uri/)
+    expect(detailsText(n, 'login.xero.com', 'now')).toBe([
+      "Xero didn't connect", "Xero didn't finish the sign-in. It may have been cancelled on Xero's page.",
+      'Xero said: invalid_request (The redirect_uri is not registered for this client.)', 'Host: login.xero.com', 'When: now',
+    ].join('\n'))
+    expect(returnNoticeOf('connect_refused', 'list_unreadable', 'Stripe', { error: 'access_denied', description: null }).said).toBe('Stripe said: access_denied')
+    expect(returnNoticeOf('connect_refused', null, 'Stripe').said).toBeUndefined()
+  })
+})
+
+describe('a tool the hub left out', () => {
+  test('every reason has its own sentence of ours, each saying we can\'t use the tool and why; none carries a dash or an exclamation mark', () => {
+    const lines = ToolRefusalSchema.options.map(why => refusalText(why))
+    expect(new Set(lines).size).toBe(ToolRefusalSchema.options.length)
+    for (const line of lines) {
+      expect(line).toMatch(/^We can't use this tool\. [A-Z][^.]+\.$/)
+      expect(line).not.toMatch(/[—–!]/)
+    }
+    expect(refusalText('name')).toBe("We can't use this tool. Its name is too long or has characters a tool name can't have.")
+    expect(refusalText('schema_too_large')).toBe("We can't use this tool. What it can be given is larger than we can read.")
+  })
+  test('one left out before reasons were kept says only that', () => {
+    expect(refusalText(null)).toBe("We can't use this tool as it's written.")
+    expect(refusalText(undefined)).toBe("We can't use this tool as it's written.")
+  })
+  test('the tools past what a connection holds are counted, one or many', () => {
+    expect(notStoredText(1)).toBe("1 more tool isn't shown. One connection holds up to 500 tools.")
+    expect(notStoredText(47)).toBe("47 more tools aren't shown. One connection holds up to 500 tools.")
   })
 })

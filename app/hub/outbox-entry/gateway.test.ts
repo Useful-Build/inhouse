@@ -215,10 +215,10 @@ describe('WriteGateway MCP arguments', () => {
     expect(w.sent).toEqual([])
   })
 
-  /** `depth` nested 128-byte names over 196 values: under 32 KB of JSON; at 7 the card's lines pass 96 KB. */
+  /** `depth` nested 128-byte names over 1,200 values: about 160 KB of JSON; at 7 the card's lines pass 512 KB. */
   const chain = (depth: number): Record<string, unknown> => {
     const name = (k: number, c: string) => `${k}${c.repeat(128 - String(k).length)}`
-    let v: Record<string, unknown> = Object.fromEntries(Array.from({ length: 196 }, (_, j) => [name(j, 'v'), 1]))
+    let v: Record<string, unknown> = Object.fromEntries(Array.from({ length: 1200 }, (_, j) => [name(j, 'v'), 1]))
     for (let d = depth - 1; d >= 0; d--) v = { [name(d, 'n')]: v }
     return v
   }
@@ -640,7 +640,7 @@ describe('Slack outbox operation (slack.channel.post)', () => {
   it.each([
     ['a pause', 'paused', async (w: DeliveryWorld): Promise<void> => { await core(w).setPaused(SLACK, true) }],
     ['a disconnect', 'not_configured', async (w: DeliveryWorld): Promise<void> => { await core(w).disconnect(SLACK) }],
-    // The connection removed: a Slack added again is another connection (a removed slug is never prepared again).
+    // The connection removed: a Slack added again is another connection (its generation starts past the tombstone).
     ['a remove', 'not_configured', async (w: DeliveryWorld): Promise<void> => { must(await removeConnection(w.w.deps(), server, { actor: firstAdmin, accountId: SLACK })) }],
   ] as const)('%s landing during the SignIn\'s own conversations.info answers %s, sent: no, nothing posted', async (_, code, change) => {
     const { w, deps, connectedAtMs } = await slackOutboxWorld()

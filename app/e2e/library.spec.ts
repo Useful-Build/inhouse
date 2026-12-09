@@ -244,11 +244,13 @@ test('the sample HTML dashboard opens in the viewer\'s sandboxed frame and its o
   await expect(v).toContainText('HTML page')
   await expect(v).toContainText('Chat: Weekly numbers, Nov 7 to 13')
   const frame = v.locator('iframe')
-  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts')
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox')
   await expect(frame).toHaveAttribute('title', 'Preview of weekly-numbers-dashboard.html')
   // The tiles and the chart are written by the page's inline script, so seeing them means it ran in the frame.
   await expect(v.frameLocator('iframe').locator('#tiles')).toContainText('$61,840')
-  await expect(v.frameLocator('iframe').locator('#chart rect')).toHaveCount(14)
+  // Two bars a day; each day's column over them (`.day`) is the page's day picker.
+  await expect(v.frameLocator('iframe').locator('#chart rect:not(.day)')).toHaveCount(14)
+  await expect(v.frameLocator('iframe').locator('#chart rect.day')).toHaveCount(7)
   await shot(page, 'library-viewer-html')
 })
 

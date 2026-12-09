@@ -198,7 +198,7 @@ export class ConnectGateway extends WorkerEntrypoint<Env> implements ConnectApi 
   async applyConnectionDefaults(scope: CallerScope, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>> {
     return answered(this.env, async () => G.applyConnectionDefaults(await connectionDeps(this.env), scope, req))
   }
-  async removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>> {
+  async removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean; generation: number }>> {
     return answered(this.env, async () => G.removeConnection(await connectionDeps(this.env), scope, req))
   }
   async listConnections(scope: CallerScope): Promise<HubResult<ConnectionListEntry[]>> {

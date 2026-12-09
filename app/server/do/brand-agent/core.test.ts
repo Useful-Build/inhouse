@@ -536,6 +536,26 @@ describe('ingest and the session (4.5, 4.7)', () => {
     await settle()
     expect(typesOf(h.events(a.runId)).slice(-3)).toEqual(['turn.finished', 'file', 'run.finished'])
   }))
+
+  // Ways it can fail, written first: a deck's preview is recorded before its file is confirmed, said twice, or its
+  // pages lost on the way to the chat (a preview the runner made none of must still end the card's wait).
+  it.each([
+    [4, 4],
+    [null, 0],
+  ])("a deck's preview (pages %s) is recorded after its file, then told to the chat as file.preview with %s pages", (pages, told) => inAgent(async h => {
+    const a = ok(await h.submit('c1', `key-prv0${told}`))
+    await settle()
+    const sha = 'd'.repeat(64)
+    h.files.pending.set(`c1 ${a.turnId} outputs/q3.pptx ${sha}`, { id: 'f_DDDDDDDDDDDDDDDDDDDDDD', chatId: 'c1', kind: 'output', path: 'outputs/q3.pptx', name: 'q3.pptx', contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', bytes: 10, sha256: sha, turnId: a.turnId })
+    h.push(a.turnId, ev.started(), ev.text('done'), ev.fileSaved('outputs/q3.pptx', sha), ev.filePreview('outputs/q3.pptx', sha, pages), ev.checkpoint(2, null, null), ev.success(), ev.released({ mainEntries: 2, lastUuid: null, lastUuidIndex: null }))
+    await settle()
+    expect(h.files.calls.filter(c => c.method === 'confirm' || c.method === 'previewed').map(c => c.method)).toEqual(['confirm', 'previewed'])
+    expect(h.files.calls.find(c => c.method === 'previewed')?.args).toEqual(['c1', a.turnId, 'outputs/q3.pptx', sha, pages])
+    const events = h.events(a.runId)
+    expect(typesOf(events).slice(-4)).toEqual(['turn.finished', 'file', 'file.preview', 'run.finished'])
+    expect(events.find(e => e.type === 'file.preview')).toMatchObject({ turnId: a.turnId, fileId: 'f_DDDDDDDDDDDDDDDDDDDDDD', pages: told })
+    expect(h.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM turn_effects').one().n).toBe(0)
+  }))
 })
 
 describe('handoff, interrupt and stop (4.3, 4.6)', () => {

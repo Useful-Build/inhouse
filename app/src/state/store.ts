@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { agent, demo as demoControls } from '../agent'
 import type { Attachment, ChatMessage, RunFrame } from '../agent/types'
 import { AgentError, SCENARIOS } from '../agent/types'
-import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
+import { REASON } from '../../shared/contract/error-codes'
 import { NO_MODEL_TEXT, RELOAD_NOTE, RUN_FAILED, STOPPED_NOTE, emptyView, upsert } from '../screens/chat/notes'
 import { heldFile, dropFile } from './pending-files'
 import type { AbortSet } from '../screens/chat/upload'
@@ -14,18 +14,19 @@ import { rememberTrigger } from '../ui/dialogs'
 import { activeMode, connectionsOff } from './derive'
 import { ctxNow } from './store-hooks'
 import { setSetupHidden } from './setup-hidden'
-import { closePanel, fileSaved, fileTracker, openPanel } from './side-panel'
-import { startLive } from './store-live'
+import { closePanel, fileSaved, fileTracker, keepsFull, openPanel } from './side-panel'
+import { historyLoader } from './store-history'
+import { lateCards, startLive } from './store-live'
 import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
 import type { DemoSwitches } from './store-demo'
-import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, hideIds, unhideIds, TURN_ID } from './store-helpers'
+import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, hideIds, unhideIds, staleHistories, TURN_ID } from './store-helpers'
 import { SESSION_KEY, sessionOf, restoreSession, loadSession } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvals } from './store-approvals'
-export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, openRun } from './store-types'
+export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, openRun, shownPanel } from './store-types'
 export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft } from './store-types'
 export { isStoppedNote } from './store-helpers'
 export { SESSION_KEY } from './store-session'
@@ -113,7 +114,10 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const ended = new Set<number>()
   /** Which saved files open the side panel by themselves: only a turn a send from this tab asked for (side-panel.ts). */
   const sentFiles = fileTracker((cid, turnId, file) =>
-    set(s => ({ sidePanel: fileSaved(s.sidePanel, { chatId: cid, viewing: s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null, phone: s.phone, turnId, file }) })))
+    set(s => {
+      const sidePanel = fileSaved(s.sidePanel, { chatId: cid, viewing: s.page === 'chats' && !s.chatList ? openChatKey(s, agent.read()) : null, phone: s.phone, turnId, file })
+      return { sidePanel, panelFull: keepsFull(s.sidePanel, sidePanel, s.panelFull) }
+    }))
   const cancelledSends = new Set<number>()
   /** The upload of a send that is still putting its files on the server, by the send's token: Stop ends it. */
   const uploadAborts = new Map<number, AbortSet>()
@@ -136,9 +140,12 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     return true
   }
   /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked. */
+  const staleThreads = (which: (chatId: string) => boolean) => set(s => ({ history: staleHistories(s.history, which) }))
+  const cards = lateCards(id => own(get().runs, id) !== undefined, staleThreads)
   const forgetRun = (chatId: string): ChatRun | undefined => {
     const r = own(get().runs, chatId)
     detachRun(chatId)
+    cards.forget(chatId)
     if (r) {
       // A send still on its way: when its answer comes, the turn it made is stopped (nobody is following it).
       if (r.runId === null) cancelledSends.add(r.token)
@@ -216,6 +223,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const ev = f.event
     // A file the view didn't have (the view keeps each file once, so a frame seen again changes nothing above).
     if (ev.type === 'file') sentFiles.saved(cid, ev.turnId, { fileId: ev.fileId, name: ev.name, contentType: ev.contentType, bytes: ev.bytes })
+    // A deck can open the panel only once its preview is ready: then it does as any other file would have.
+    const deck = ev.type === 'file.preview' && ev.pages > 0 ? next.files.find(x => x.fileId === ev.fileId) : undefined
+    if (deck && ev.type === 'file.preview') sentFiles.saved(cid, ev.turnId, { fileId: deck.fileId, name: deck.name, contentType: deck.contentType, bytes: deck.bytes, previewPages: ev.pages })
     set(s => {
       const views = { ...s.views, [cid]: next }
       const r = own(s.runs, cid)
@@ -229,7 +239,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         .map(q => ({ id: q.turnId, text: q.text, quote: q.quote, atts: q.atts.length ? q.atts : undefined, model: null }))
       return { views, runs: { ...s.runs, [cid]: { ...r, turnId: next.live, sent } } }
     })
-    if (done) { ended.add(token); detachRun(cid) }
+    if (done) { ended.add(token); detachRun(cid); cards.runEnded(cid) }
   }
   /** Follows a run: a chat's frames go through `takeFrame` from the first (a replay shows what the live stream showed). */
   const follow = (cid: string, token: number, runId: string) => {
@@ -252,7 +262,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   /** Follows each run from its first event, unless its chat is already answering here or isn't one the agent has. */
   const followRuns = async (list: readonly { runId: string; chatId: string }[]) => {
     if (list.length) await loadChat()
-    const known = new Set(agent.allChatIds())
+    // A chat whose history this tab read is one the agent has, whether or not the list's first page holds it (an older
+    // chat opened by its link): its run is followed like any other.
+    const known = new Set([...agent.allChatIds(), ...Object.keys(get().history)])
     for (const r of list) {
       if (own(get().runs, r.chatId) || !known.has(r.chatId)) continue
       const token = ++askSeq
@@ -263,7 +275,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   }
   void agent.activeRuns().then(followRuns, logFailure('could not read the answers being written'))
   // Live updates (store-live.ts): runs started elsewhere are followed, and a catch-up reads the active runs again.
-  const readActive = startLive(followRuns)
+  const readActive = startLive(followRuns, () => staleThreads(() => true))
 
   /** Sends `q` into chat `cid`, open or not: a new run, or a turn queued in the chat's live run. Synchronous up to and including
    *  adding the person's message (when it starts a run): regenerate() reads it right after calling ask(). */
@@ -408,8 +420,12 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       try { t.undo() } finally { undoing = null; dismissToast(id) }
     },
     clearToast,
-    openSidePanel: (chatId, file) => set(s => ({ sidePanel: openPanel(s.sidePanel, chatId, file) })),
-    closeSidePanel: () => set(s => ({ sidePanel: closePanel(s.sidePanel) })),
+    openSidePanel: (chatId, file) => set(s => {
+      const sidePanel = openPanel(s.sidePanel, chatId, file)
+      return { sidePanel, panelFull: keepsFull(s.sidePanel, sidePanel, s.panelFull) }
+    }),
+    closeSidePanel: () => set(s => ({ sidePanel: closePanel(s.sidePanel), panelFull: false })),
+    setPanelFull: full => set({ panelFull: full }),
     openTrace: id => { rememberTrigger(); set({ traceId: id }) },
     // Leaving a chat never stops its answer: the run keeps writing to that chat.
     newChat: (prefill = '') => {
@@ -608,34 +624,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     },
     openModelMenu: () => set(s => ({ modelMenuAsk: s.modelMenuAsk + 1 })),
     followActiveRuns: readActive,
-    loadHistory: (chatId, more = false) => {
-      const have = own(get().history, chatId)
-      if (have?.state === 'loading' || (have && have.state !== 'error' && !more) || (more && (!have || have.next === null))) return
-      const cursor = more ? have?.next ?? undefined : undefined
-      set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], next: have?.next ?? null, state: 'loading' } } }))
-      agent.getChat(chatId, cursor).then(async page => {
-        // `runs`: the live run and any ended run whose turns aren't all stored yet (route 24). Each is replayed from its first event;
-        // what the history already holds shows once (stable ids).
-        void followRuns(page.runs).catch(logFailure('could not follow the answers being written'))
-        // The page is newest first; the thread reads oldest first, by stored position. A turn's stored end row is put in
-        // the words the live stream used (they load with the chat code, as at a send).
-        const sorted = [...page.messages].sort((a, b) => a.pos - b.pos)
-        const older: ChatMessage[] = sorted.some(m => m.role === 'event' && m.end !== undefined) ? (await loadChat()).historyMessages(sorted) : sorted
-        set(s => {
-          const cur = own(s.history, chatId)
-          return { history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, next: page.nextCursor, state: 'ready' } } }
-        })
-      }).catch((e: unknown) => {
-        // The read failed, or the chat code for the page's end rows didn't load: either way the page isn't shown.
-        // A chat this tab just started whose save failed (or never reached the agent) has no history: it reads as empty, not as an error.
-        if (e instanceof AgentError && e.code === NOT_FOUND && get().started.some(c => c.id === chatId)) {
-          set(s => ({ history: { ...s.history, [chatId]: { messages: [], next: null, state: 'ready' } } }))
-          return
-        }
-        console.warn('Inhouse: could not read the chat history.', e)
-        set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], next: have?.next ?? null, state: 'error' } } }))
-      })
-    },
+    loadHistory: historyLoader(set, get, { followRuns, loadChat }),
     resetSession: chatId => {
       agent.resetSession(chatId).then(() => {
         set(s => { const v = own(s.views, chatId); return v ? { views: { ...s.views, [chatId]: { ...v, damaged: false, notice: null } } } : {} })
