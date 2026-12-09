@@ -21,11 +21,15 @@ import type { Preview } from '../files/convert.ts'
 import { RootMessage, capSdkMessage, monotonicMs, type RunConfig, type SessionEvent } from '../protocol/local.ts'
 import { LOCAL_MAX_DEPTH, deeperThan, type LineResult } from '../protocol/ndjson.ts'
 import { createStoreAdapter, type Fetch } from '../store/adapter.ts'
+import { safeError } from '../safe-error.ts'
 import { libraryGetHook } from './library-get.ts'
 import { mcpServers } from './mcp-servers.ts'
 import type { QueryGuards } from './seam.ts'
 
-export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options: Options }) => Pick<Query, 'interrupt'> & AsyncIterable<SDKMessage>
+export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options: Options }) => Pick<Query, 'interrupt'> & McpControls & AsyncIterable<SDKMessage>
+
+/** The SDK's MCP control calls the run's tools check makes (`serversDown`). */
+type McpControls = Pick<Query, 'initializationResult' | 'mcpServerStatus' | 'reconnectMcpServer'>
 
 /** The session's side of the local channel (src/session/channel.ts in production). */
 export type SessionChannel = {
@@ -132,12 +136,36 @@ export function resumePrompt(done: Promise<void>): AsyncIterable<SDKUserMessage>
   })()
 }
 
-/** The prompt as a one-message stream, held open until `done` settles (the SDK ends the run when its input ends). */
-export function streamingPrompt(text: string, done: Promise<void>): AsyncIterable<SDKUserMessage> {
+/**
+ * The prompt as a one-message stream, held open until `done` settles (the SDK ends the run when its input ends). The
+ * message waits for `ready` (the tools check, `serversDown`): it goes in only when that says true, and never once
+ * the input has ended first.
+ */
+export function streamingPrompt(text: string, done: Promise<void>, ready: Promise<boolean> = Promise.resolve(true)): AsyncIterable<SDKUserMessage> {
   return (async function* () {
+    if (!(await Promise.race([ready, done.then(() => false)]))) return
     yield { type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null }
     await done
   })()
+}
+
+/**
+ * The run's MCP servers that aren't connected once the CLI's MCP startup wait is over, each given one reconnect first;
+ * each as `name (status)`. The pinned CLI (2.1.328, `MCP_CONNECTION_NONBLOCKING=0`) ends that wait on a server's failed
+ * connect, starts the turn without the server's tools and retries it unawaited, so the model answers without them.
+ * `initializationResult()` settles only after the wait. Seen with the real CLI against a stub server: one down at
+ * startup and up again connects on its reconnect; one still down makes the reconnect throw at once; one still
+ * connecting at the wait's cap (`pending`) has its reconnect wait up to the CLI's `MCP_TIMEOUT` (30 s), then throw.
+ */
+export async function serversDown(q: McpControls, names: readonly string[], log: (entry: Record<string, unknown>) => void): Promise<string[]> {
+  await q.initializationResult()
+  const statusOf = async () => new Map((await q.mcpServerStatus()).map((s) => [s.name, s.status]))
+  const atStart = await statusOf()
+  const down = names.filter((n) => atStart.get(n) !== 'connected')
+  if (down.length === 0) return []
+  await Promise.all(down.map((name) => q.reconnectMcpServer(name).catch((e: unknown) => log({ type: 'mcp_reconnect_failed', server: name, status: atStart.get(name) ?? 'missing', error: safeError(e) }))))
+  const after = await statusOf()
+  return down.filter((n) => after.get(n) !== 'connected').map((n) => `${n} (${after.get(n) ?? 'missing'})`)
 }
 
 /** The most characters of file names in the note on what was left out; past it the note says how many more. */
@@ -500,7 +528,14 @@ export async function runSession(deps: {
 
   // 3. The query.
   const text = config.prompt !== '' && leftOut.length > 0 ? `${config.prompt}\n\n${leftOutNote(leftOut)}` : config.prompt
-  const prompt = text === '' ? resumePrompt(inputDone) : streamingPrompt(text, inputDone)
+  // The prompt goes in only once the run's MCP servers are connected (`serversDown`). A `""` resume has no message to
+  // hold back, so it isn't checked; nor is a run with no servers (a bare test env).
+  const servers = text === '' ? [] : Object.keys(options.mcpServers ?? {})
+  let toolsChecked!: (ok: boolean) => void
+  const prompt = text === '' ? resumePrompt(inputDone) : streamingPrompt(text, inputDone, servers.length === 0 ? Promise.resolve(true) : new Promise<boolean>((r) => (toolsChecked = r)))
+  let toolsDown: string[] = []
+  /** A stop or interrupt came while the check waited: no prompt went in. */
+  let heldBack = false
   let result: Result | null = null
   let thrown: unknown = null
   let threw = false
@@ -508,6 +543,17 @@ export async function runSession(deps: {
     q = deps.query({ prompt, options })
     // A stop or interrupt that came while the query was being set up.
     if (stopping || interruptPending) void halt()
+    if (servers.length > 0) {
+      // A stop or interrupt during the check ends the input, and with it the check: the run ends as that says.
+      const down = await Promise.race([serversDown(q, servers, log), inputDone.then(() => null)])
+      if (down === null) heldBack = true
+      else if (down.length > 0) {
+        toolsDown = down
+        log({ type: 'mcp_servers_down', servers: down.join(', ') })
+        endInput()
+      }
+      toolsChecked(down !== null && down.length === 0)
+    }
     for await (const m of q) {
       if (ended) break
       turn.see(m)
@@ -542,6 +588,13 @@ export async function runSession(deps: {
   const untouchedResume = check.state === 'pending' && !store.touched()
   if (resumeRefused !== null || check.state === 'failed') {
     terminal = { type: 'failed', reason: 'store', message: `the store doesn't hold the transcript to resume: ${resumeRefused ?? (check.state === 'failed' ? check.error : '')}`.slice(0, 2000) }
+  } else if (toolsDown.length > 0 && !stopping) {
+    // The session couldn't start the turn: no prompt went in, so no model call and nothing the turn did (each server had
+    // its reconnect in `serversDown`). On a first run the Worker holds an unasked `session_crashed` that came before any
+    // query and places the turn once more, in a fresh session, before it fails it. A resume has loaded its transcript by
+    // now (the SDK loads it at startup), so the root says the query ran and the turn fails as a try-again, its chat
+    // resumable as it was. A stop that came meanwhile is the end it reports.
+    terminal = { type: 'failed', reason: 'session_crashed', message: `the run's tools didn't connect: ${toolsDown.join(', ')}` }
   } else if (check.state === 'pending' && !stopping && !abort.signal.aborted && (result !== null || !untouchedResume)) {
     // An unstopped query that ended (with a result, or after writing to the store) without the SDK ever loading the main
     // transcript: nothing proved the resume ran on the expected transcript. A stop keeps its own end (and so does an
@@ -566,6 +619,7 @@ export async function runSession(deps: {
       else terminal = { type: 'failed', reason: 'sdk_error', message: `a deferred call in a turn with ${turn.count} tool calls; the runner defers only a lone call, and only that one` }
     }
   } else if (stopping) terminal = { type: 'failed', reason: 'stopped', message: 'stopped' }
+  else if (heldBack) terminal = { type: 'failed', reason: 'interrupted', message: 'interrupted before the prompt went in' }
   // An interrupt whose interrupt() refused falls back to the abort signal, and the SDK throws an AbortError: that's an
   // interrupt, not an SDK fault.
   else if (abort.signal.aborted) terminal = { type: 'failed', reason: 'interrupted', message: 'interrupted' }

@@ -376,11 +376,11 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             hub/connectors/mcp/sdk.test.ts and sdk.property.test.ts (a legacy-only -32022 takes the 2025 handshake; one
             odd tool never fails a list), hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason)
   Gaps:     no entry is proven yet (the live proof needs the vendors' accounts), so no brand sees the grid; tools are
-            classed at that proof, from the signed-in list; Canva's logo is a stand-in (no official square SVG is
-            public); Xero, Canva, Intercom and Square are `closed`, deferred until a client needs them (Xero's and
-            Canva's developer servers take an app registered in their portals: a new entry each then; Intercom and Square
-            allowlist each return address on request); Intercom's AU workspaces have no MCP server yet; Klaviyo's first list after sign-in failed on house for a reason the review now shows (to read
-            on the next live try); no e2e spec drives the grid (it is hidden until a proof)
+            classed at that proof, from the signed-in list; Xero, Canva, Intercom and Square are `closed`, deferred
+            until a client needs them (Xero's and Canva's developer servers take an app registered in their portals: a
+            new entry each then; Intercom and Square allowlist each return address on request); Intercom's AU
+            workspaces have no MCP server yet; Klaviyo's first list after sign-in failed on house for a reason the
+            review now shows (to read on the next live try); no e2e spec drives the grid (it is hidden until a proof)
 
 Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Path:     a chat where the person asks to connect a tool ("connect our billing tool at https://...") -> the agent's

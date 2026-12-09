@@ -54,6 +54,7 @@ import { ADMIN, ASKER, HUB_FACTS, fakeHub, fresh, notices, requestCtx, rowOf, ta
 import { runBatch } from '../db/sql.ts'
 import { batchAnswerStmts } from './batch/answer.ts'
 import { mcpToolCall } from './operations/mcp-tool-call.ts'
+import { timing } from './timing.ts'
 
 declare global {
   var __INHOUSE_HUB_TEST__: boolean
@@ -514,7 +515,7 @@ describe('a removed admin re-invited as a member, and a connected tool\'s batch 
       const t = (await db.prepare('SELECT SUM(records) AS records, SUM(units) AS units FROM outbox_items WHERE action_id = ?').bind(id).first<{ records: number; units: number }>())!
       const { stmts } = batchAnswerStmts({
         before, entry: mcpToolCall, actorId: ASKER, choice: 'approve', ifRev: before.rev, upTo: before.items_n, totals: t,
-        nowMs: T0 + 1, stamp: fresh('st'), requestId: fresh('req'),
+        nowMs: T0 + 1, holdMs: timing().holdMs, stamp: fresh('st'), requestId: fresh('req'),
       }, s => s)
       await runBatch(db, stmts)
       return (await rowOf(db, id))!.state

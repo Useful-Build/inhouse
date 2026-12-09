@@ -315,7 +315,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   // The run's ids from the grant, and the turn's request id (a fresh one per call for a turn no request sent); never a
   // chat id, a token or anything from the body. The acting member is read once per call that reaches the hub, from the
   // grant only.
-  const acting = (message.method === 'tools/list' || message.method === 'tools/call') && deps.actingMember ? await deps.actingMember(grant) : null
+  const acting = (message.method === 'initialize' || message.method === 'tools/list' || message.method === 'tools/call') && deps.actingMember ? await deps.actingMember(grant) : null
   // The connections the person switched off for this message go to the hub, which neither lists nor runs them (nor a
   // script's read of them). Sent only when there are some, so every other turn's scope is as before.
   const off = grant.connectionsOff ?? []
@@ -323,33 +323,47 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
     kind: 'run', runId: grant.runId, principalId: grant.memberId, requestId: grant.requestId ?? deps.requestId(), ...(acting !== null ? { actingMemberId: acting } : {}),
     ...(off.length > 0 ? { connectionsOff: [...off] } : {}),
   })
+  /** The hub's read list, read now; or the error answer (already logged) when it can't be read. */
+  const listNow = async (): Promise<{ tools: ListedInfo[] } | { failed: Response }> => {
+    let answer: unknown
+    try {
+      answer = await deps.hub.listTools(scope())
+    } catch (err) {
+      return { failed: done('binding_failed', rpcError(id, INTERNAL_ERROR, 'hub: internal', 503), safeError(err)) }
+    }
+    const parsed = listMirror.safeParse(answer)
+    if (!parsed.success) return { failed: done('binding_failed', rpcError(id, INTERNAL_ERROR, 'hub: internal')) }
+    if (!parsed.data.ok) {
+      const code = parsed.data.error.code
+      if (!isHubCode(code)) return { failed: done('unknown_hub_code', rpcError(id, INTERNAL_ERROR, 'hub: internal')) }
+      // No store set up is a hub with nothing to list, not a broken one: initialize still connects.
+      if (code === 'not_configured' && message.method === 'initialize') return { tools: [] }
+      return { failed: done(code, rpcError(id, INTERNAL_ERROR, `hub: ${code}`)) }
+    }
+    return { tools: parsed.data.value }
+  }
 
   switch (message.method) {
     case 'initialize': {
       const asked = params?.protocolVersion
       if (typeof asked !== 'string') return done('bad_params', rpcError(id, INVALID_PARAMS, 'initialize needs params.protocolVersion'))
       const agreed = (MCP_PROTOCOL_VERSIONS as readonly string[]).includes(asked) ? asked : MCP_PROTOCOL_VERSIONS[0]
+      // A hub that can't list its tools now is a failed connect, not a server with none: the CLI reports a server
+      // whose `tools/list` fails as connected with no tools, so the run would go on without them, and the runner's tools
+      // check (runner/src/session/core.ts `serversDown`) sees only the connect. So connecting reads the list as
+      // `tools/list` does. An empty list (a brand with nothing connected) connects.
+      const listed = await listNow()
+      if ('failed' in listed) return listed.failed
       return done('ok', rpcResult(id, { protocolVersion: agreed, capabilities: { tools: {} }, serverInfo: HUB_SERVER_INFO }))
     }
     case 'ping':
       return done('ok', rpcResult(id, {}))
     case 'tools/list': {
       // No pagination: the hub's list is short, and a `cursor` is ignored.
-      let answer: unknown
-      try {
-        answer = await deps.hub.listTools(scope())
-      } catch (err) {
-        return done('binding_failed', rpcError(id, INTERNAL_ERROR, 'hub: internal', 503), safeError(err))
-      }
-      const parsed = listMirror.safeParse(answer)
-      if (!parsed.success) return done('binding_failed', rpcError(id, INTERNAL_ERROR, 'hub: internal'))
-      if (!parsed.data.ok) {
-        const code = parsed.data.error.code
-        if (!isHubCode(code)) return done('unknown_hub_code', rpcError(id, INTERNAL_ERROR, 'hub: internal'))
-        return done(code, rpcError(id, INTERNAL_ERROR, `hub: ${code}`))
-      }
-      for (const t of parsed.data.value) knownTools.add(t.name)
-      return done('ok', rpcResult(id, { tools: parsed.data.value.map(t => listedTool({ ...t, trust: trustOf(t) })) }))
+      const listed = await listNow()
+      if ('failed' in listed) return listed.failed
+      for (const t of listed.tools) knownTools.add(t.name)
+      return done('ok', rpcResult(id, { tools: listed.tools.map(t => listedTool({ ...t, trust: trustOf(t) })) }))
     }
     case 'tools/call': {
       const name = params?.name
