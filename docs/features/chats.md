@@ -137,7 +137,7 @@ Chat: side panel (desktop)
             (the top bar stays over the chat), one hairline between them and no card around it; the split is one
             react-resizable-panels group with the sidebar and the page's column (`src/shell/split.tsx`, shadcn's
             Resizable), always mounted, so the chat isn't remounted as the panel opens; a handle on that line (a
-            sapphire line on hover and while dragging, an ink line on keyboard focus) drags it, even across the page in
+            soft `border-strong` line on hover, a stronger `faint` one while dragging, an ink line on keyboard focus) drags it, even across the page in
             the frame, and takes the library's keys: ArrowLeft (wider) and ArrowRight (narrower) by a twentieth of the
             window, End (the panel at its narrowest, 360px) and Home (the chat at its least); its `aria-valuenow` is the
             chat column's share in percent; the chat always keeps 380px; the panel keeps its pixel width when the window

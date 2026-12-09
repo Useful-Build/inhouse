@@ -9,12 +9,17 @@ import type { ReactNode } from 'react'
 import { useGroupRef, usePanelRef } from 'react-resizable-panels'
 import type { LayoutChangedMeta } from 'react-resizable-panels'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
+import { cn } from '@/lib/utils'
 import { useUi } from '../state/store'
 import { CHAT_MIN_WIDTH, SIDEBAR_RAIL, SIDEBAR_WIDTH, SIDE_PANEL_WIDTH, readWidth, saveWidth, showSidebarWidth, splitWidths } from '../state/pane-width'
 import { Sidebar } from './Sidebar'
 import { usePanelFull } from './panel-full'
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// Both handles' line, from the gallery's quiet tokens rather than the base's sapphire: a soft line on hover, a little
+// stronger while dragging. Keyboard focus keeps the base's ink ring, so a focused handle still shows.
+const HANDLE_LINE = 'data-[separator=hover]:after:bg-border-strong data-[separator=active]:after:bg-faint'
 
 export function AppSplit({ column, panel, slot }: {
   /** The page's column: the top bar and the page. */
@@ -101,11 +106,11 @@ export function AppSplit({ column, panel, slot }: {
       )}
       {/* The rail has no handle. The column's hairline (side-rule) is the line, so this one shows only as it is used, and it
           takes no room (-mr-px): the page starts where the sidebar ends, as it always has. */}
-      {!phone && <ResizableHandle aria-label="Resize sidebar" disabled={rail} hidden={rail} className="z-sidebar -mr-px bg-transparent" />}
+      {!phone && <ResizableHandle aria-label="Resize sidebar" disabled={rail} hidden={rail} className={cn(HANDLE_LINE, 'z-sidebar -mr-px bg-transparent')} />}
       <ResizablePanel id="page-pane" panelRef={pagePane} minSize={CHAT_MIN_WIDTH}>{column}</ResizablePanel>
       {/* At full screen the panel covers the column and this handle; it can't be reached until the panel comes back. In a
           window too narrow for the split (forced), its pane takes no room, so the sidebar and the column keep theirs. */}
-      {panel && <ResizableHandle aria-label="Resize panel" disabled={full} hidden={full} className="z-raised" />}
+      {panel && <ResizableHandle aria-label="Resize panel" disabled={full} hidden={full} className={cn(HANDLE_LINE, 'z-raised')} />}
       {panel && (
         <ResizablePanel id="side-panel-pane" panelRef={sidePanel} groupResizeBehavior="preserve-pixel-size"
           defaultSize={forced ? 0 : readWidth(SIDE_PANEL_WIDTH)} minSize={forced ? 0 : SIDE_PANEL_WIDTH.min} maxSize={forced ? 0 : SIDE_PANEL_WIDTH.max}>

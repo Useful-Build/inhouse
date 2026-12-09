@@ -243,8 +243,8 @@ Sidebar
             `src/state/avatar-name.test.ts`), never the first letter of their id; a skill's page keeps Skills selected;
             collapses to a rail with focus kept on the button, stays collapsed after a reload, expands with the
             shortcut; on desktop the full sidebar's right edge resizes it (the split's first handle,
-            `src/shell/split.tsx`: a `col-resize` cursor and a sapphire line on hover, a drag, ArrowLeft and ArrowRight
-            by a twentieth of the window, End to its widest) from 200px to 420px, 252px at first, keeping its pixel
+            `src/shell/split.tsx`: a `col-resize` cursor and a soft line on hover (`border-strong`; a little stronger,
+            `faint`, while dragging), a drag, ArrowLeft and ArrowRight by a twentieth of the window, End to its widest) from 200px to 420px, 252px at first, keeping its pixel
             width when the window resizes; Home or Enter on the handle, or a drag well past 200px, collapses it to the
             rail as the button does (the choice is kept the same way); the page's column, the room windows center in and
             the Skyspace cove follow it; the width is kept in this browser and comes back after a collapse and a reload;
