@@ -207,7 +207,10 @@ test('Side panel: a deck shows its PDF preview once it is ready; the card and th
   await page.screenshot({ path: test.info().outputPath('side-panel-download-menu.png') })
   await page.keyboard.press('Escape')
   await expect(downloadMenu).toHaveCount(0)
+  // Each pick opens the menu anew, once the last one has finished closing (a menu still easing out takes the next press
+  // on its button as a press outside it).
   const fromPanel = async (name: string) => {
+    await expect(downloadMenu).toHaveCount(0)
     await panel.getByRole('button', { name: 'Download', exact: true }).click()
     return downloadMenu.getByRole('menuitem', { name })
   }
