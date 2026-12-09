@@ -95,6 +95,9 @@ test("a vendor's tags are text, never elements", () => {
 })
 
 test('no description renders nothing', () => {
-  render('  ❌  ')
-  expect(host.innerHTML).toBe('')
+  // Nothing but emoji, rules or a table's rule line is no description either: no empty line, no Show more.
+  for (const text of ['  ❌  ', '---', '❌ ✅\n***\n|---|---|']) {
+    render(text)
+    expect(host.innerHTML, JSON.stringify(text)).toBe('')
+  }
 })

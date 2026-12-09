@@ -105,11 +105,20 @@ export function permissionGroups(tools: readonly ConnectionTool[], state: State)
   return out
 }
 
-/** A group shows its first SHOWN rows until Show all, but only past SHOWN + 1: one row is never hidden behind a button. */
+/**
+ * A group shows its first SHOWN rows until Show all, but only past SHOWN + 1: one row is never hidden behind a button.
+ * A row with a note (a tool the server added, or one that changed) is never folded away: those rows come first and
+ * all show, so an Admin can't confirm a changed tool they never saw.
+ */
 export const SHOWN = 5
-export const folds = (count: number): boolean => count > SHOWN + 1
-/** The rows a group shows: all of them once opened (`all`) or when it doesn't fold, else the first SHOWN. */
-export const shownRows = <R>(rows: readonly R[], all: boolean): readonly R[] => (all || !folds(rows.length) ? rows : rows.slice(0, SHOWN))
+type Noted = { note: string | null }
+const keptOf = (rows: readonly Noted[]): number => Math.max(SHOWN, rows.filter(r => r.note !== null).length)
+export const folds = (rows: readonly Noted[]): boolean => rows.length > keptOf(rows) + 1
+/** The rows a group shows, noted ones first: all of them once opened (`all`) or when it doesn't fold, else the first SHOWN or every noted one. */
+export function shownRows<R extends Noted>(rows: readonly R[], all: boolean): readonly R[] {
+  const ordered = [...rows.filter(r => r.note !== null), ...rows.filter(r => r.note === null)]
+  return all || !folds(rows) ? ordered : ordered.slice(0, keptOf(rows))
+}
 
 /**
  * The review in the connect ladder (on connect, and again after it for a new or changed tool): an Admin's levels, each
@@ -149,7 +158,7 @@ export function withPicks(picks: Picks, changes: readonly Change[]): Picks {
 /** The note a review row carries: why it is being reviewed again. A rebind alone (same text) needs none. */
 function noteOf(t: ConnectionTool): string | null {
   if (t.added === true && t.hidden === null) return 'The server added this tool since you last confirmed. It needs approval before each use.'
-  if (t.hidden === 'changed' && t.confirmedHash !== null && t.confirmedHash !== t.defHash) return 'This tool changed since you last confirmed it. Read it again.'
+  if (t.hidden === 'changed' && t.confirmedHash !== null && t.confirmedHash !== t.defHash) return "This tool's description or inputs changed since you last confirmed it. Read it again."
   return null
 }
 

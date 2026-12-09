@@ -231,7 +231,9 @@ Sidebar
             caps; Recent chats lists every chat the app has read (the chat list's first page, 50; pinned ones under
             Pinned), newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
             list on the titles' line; the account row and the collapse button sit under the scroller, always in view
-            however long the list, and with one chat the room left is between See all and them; Approvals' count is a sapphire tint (a sapphire dot on the rail, as is the bell's unread dot);
+            however long the list, and with one chat the room left is between See all and them; while rows go on
+            under them a divider (`border-divider`, `[data-side-foot="under"]`) sits on top of the account row, gone
+            at the list's end; Approvals' count is a sapphire tint (a sapphire dot on the rail, as is the bell's unread dot);
             collapsing narrows the column over a quarter of a second while the icons hold their place; the phone drawer
             is the same rows on a card, never quiet; New chat is the first row above Today (U-11) and is selected
             (`aria-current="page"`, the marker on it) on a blank new chat; Search sits in the head where New chat was

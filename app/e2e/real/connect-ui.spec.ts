@@ -261,6 +261,15 @@ test.describe('a key', () => {
     await expect(page.locator('[data-model-text]')).toHaveText(first.description)
     await checkBothThemes(page, 'connect-review')
     await page.getByRole('button', { name: `Hide what the agent reads for ${toolTitle(first)}` }).click()
+    // At 1100px the description keeps the room (the title takes a quarter), so most rows fit without Show more.
+    const size = page.viewportSize()!
+    if (size.width >= 1100) {
+      await page.setViewportSize({ width: 1100, height: size.height })
+      const text = await stepOf(page, 'review').locator('[data-permission-text]').first().boundingBox()
+      expect(text!.width, 'the description column at 1100px').toBeGreaterThanOrEqual(240)
+      await checkBothThemes(page, 'connect-review-1100')
+      await page.setViewportSize(size)
+    }
 
     // Every write at once from its group's menu: the tab's question first, then the rows and the tally follow.
     await expect(stepOf(page, 'review')).toContainText(`${reads.length} always allowed, ${writes.length} ${writes.length === 1 ? 'needs' : 'need'} approval, 0 blocked`)

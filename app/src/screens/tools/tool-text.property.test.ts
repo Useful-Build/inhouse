@@ -1,7 +1,9 @@
 // A vendor's tool description, made readable. Ways it could break, written first:
 //  - a marker survives because taking another one out uncovered it (`**` around a backtick, "# " after a tag);
 //  - it adds text (an ellipsis, a heading turned into words), so a short description grows;
-//  - it eats real words: snake_case names, "#general", "<channel_id>", Slack's "<@U123>", a plain "3 - 2";
+//  - it eats real words: snake_case names, "#general", "<channel_id>", "<workspace name>", Slack's "<@U123>", a plain
+//    "3 - 2", "> 5 items", an index (foo[0](bar)), a path's "\new", or a joiner inside Hindi; or glues two words
+//    together where a tag stood between them (a<br/>b);
 //  - it runs paragraphs together, or leaves blank lines and stray spaces where the marks were;
 //  - it loops forever on a mark it rewrites into another mark.
 import { fc, test } from '@fast-check/vitest'
@@ -13,10 +15,12 @@ import { readableText, toolTitle } from './tool-text'
 const LEFT: readonly [string, (s: string) => boolean][] = [
   ['a code tick', s => s.includes('`')],
   ['a bold mark', s => s.includes('**')],
-  ['a heading or quote mark at a line start', s => /^[^\S\n]*(?:>|#+(?:[^\S\n]|$))/m.test(s)],
+  // "> 5" and ">= 2" are a comparison and stay.
+  ['a heading or quote mark at a line start', s => /^[^\S\n]*(?:>(?![^\S\n]*[\d=])|#+(?:[^\S\n]|$))/m.test(s)],
   ['a rule', s => s.includes('---')],
   ['a closing tag', s => /<\/[A-Za-z][\w.-]*>/.test(s)],
-  ['an emoji', s => /\p{Emoji_Presentation}|\uFE0F|\u200D|\u20E3/u.test(s)],
+  ['an emoji', s => /\p{Emoji_Presentation}|\uFE0F|\u20E3|\p{Extended_Pictographic}\u200D|\u200D\p{Extended_Pictographic}/u.test(s)],
+  ['a table rule', s => /^[^\S\n]*\|?(?:[^\S\n]*:?-{3,}:?[^\S\n]*\|)+/m.test(s)],
   ['a run of blank lines', s => s.includes('\n\n\n')],
   ['space at an end', s => s !== s.trim() || / \n|\n /.test(s)],
 ]
@@ -24,7 +28,7 @@ const LEFT: readonly [string, (s: string) => boolean][] = [
 // Text built mostly from the pieces vendors write, so markers meet each other and real words often.
 const piece = fc.constantFrom(
   '#', '##', '### ', '# ', '>', '> ', '*', '**', '***', '_', '__', '`', '```', '```json', '~~~', '-', '- ', '---', '-----', '+ ',
-  '<examples>', '</examples>', '<example description="a">', '<br/>', '\\n', '\\"', '<b>', '</b>', '<channel_id>', '<@U123>', '<#C1>', '[docs](https://x.example/a)', '![logo](a.png)',
+  '<examples>', '</examples>', '<example description="a">', '<br/>', '<workspace name>', '\\n', '\\"', '|---|---|', '| a | b |', 'C:\\new\\table.txt', '<b>', '</b>', '<channel_id>', '<@U123>', '<#C1>', '[docs](https://x.example/a)', '![logo](a.png)',
   '❌', '✅', '⚠️', '🚀', '👍🏽', '1️⃣', '🇺🇸', '©', '→', '\n', '\n\n', '\n\n\n', ' ', '  ', '\t', '\r\n', '\u00A0',
   'word', 'snake_case_name', '__init__', '#general', 'a.b', '3 - 2', '(', ')', ':', 'Use', 'keywords',
 )
@@ -59,11 +63,29 @@ describe('readableText', () => {
     ['a channel name is not a heading', '#general is the default.', '#general is the default.'],
     ['a quote', '> keywords: ["Project"]', 'keywords: ["Project"]'],
     ['tags with attributes, and text escaped as for JSON', '<example description="List pages">\\nCall it with {\\"query\\": \\"x\\"}.</example>', 'Call it with {"query": "x"}.'],
+    ['placeholders with a space stay', 'Pass <workspace name> and <user id>.', 'Pass <workspace name> and <user id>.'],
+    ['a tag between two words is a space', 'a<br/>b and <b>bold</b>, then c<br>d', 'a b and bold, then c<br>d'],
+    ['a table keeps its cells, not its rule', '| Name | Type |\n|---|:---:|\n| id | string |', 'Name | Type\nid | string'],
+    ['a path keeps its backslashes when the text around it is escaped', 'Reads C:\\new\\table.txt and stops.\\nNext line.', 'Reads C:\\new\\table.txt and stops.\nNext line.'],
+    ['a lone backslash-n between letters is not an escape', 'Saves to C:\\new', 'Saves to C:\\new'],
+    ['an index is not a link, and a comparison is not a quote', 'Use foo[0](bar).\n> 5 items need >= 2 pages.', 'Use foo[0](bar).\n> 5 items need >= 2 pages.'],
+    ['a joiner inside Hindi stays, one beside an emoji goes', 'क्\u200Dष 👍\u200D ok', 'क्\u200Dष ok'],
+    ['nothing but emoji or rules reads as nothing', '❌ ✅\n---\n|---|---|', ''],
     ['plain text as it is', 'Reads messages from a Slack channel, newest first.', 'Reads messages from a Slack channel, newest first.'],
     ['nothing', '', ''],
   ])('%s', (_, raw, want) => {
     expect(readableText(raw)).toBe(want)
   })
+
+  // Ordinary words with markup around them, a space between each: every word the vendor wrote is still there.
+  const word = fc.stringMatching(/^[a-z]{2,8}$/)
+  test.prop([fc.array(fc.oneof({ weight: 2, arbitrary: word.map(w => ({ w })) }, { weight: 3, arbitrary: piece.map(m => ({ m })) }), { maxLength: 30 })], { numRuns: runs('default') })(
+    'keeps every plain word, whatever markup is around it', parts => {
+      const raw = parts.map(p => ('w' in p ? p.w : p.m)).join(' ')
+      const out = readableText(raw)
+      for (const p of parts) if ('w' in p) expect(out, `${JSON.stringify(p.w)} from ${JSON.stringify(raw)}`).toContain(p.w)
+    },
+  )
 })
 
 describe('toolTitle', () => {
@@ -74,6 +96,9 @@ describe('toolTitle', () => {
     [{ name: 'notion_fetch', title: 'Fetch a **Notion** page' }, 'Fetch a Notion page'],
     [{ name: 'x_1', title: '❌' }, 'X 1'],
     [{ name: '_', title: null }, '_'],
+    [{ name: 'HTTPRequest', title: null }, 'HTTP request'],
+    [{ name: 'getURL_v2', title: null }, 'Get URL v2'],
+    [{ name: 'run_SQL_query', title: null }, 'Run SQL query'],
   ])('%j reads %s', (t, want) => {
     expect(toolTitle(t)).toBe(want)
   })

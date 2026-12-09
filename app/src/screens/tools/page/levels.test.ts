@@ -15,7 +15,7 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { ConnectionTool } from '../../../agent/types'
 import {
-  GROUP_TITLE, LEVELS, SHOWN, bulkChanges, confirmTools, reviewConfirm, reviewGroups, groupLevel, levelOf, listOf, modeFor, permissionGroups, savedToast, shownRows,
+  GROUP_TITLE, LEVELS, SHOWN, bulkChanges, folds, confirmTools, reviewConfirm, reviewGroups, groupLevel, levelOf, listOf, modeFor, permissionGroups, savedToast, shownRows,
   turnsOnWrites, unchanged, unchangedToast, unreadToast, withPicks,
 } from './levels'
 import type { Level, PermRow, Picks } from './levels'
@@ -157,9 +157,20 @@ describe('after a change', () => {
 
 describe('a long group shows its first rows', () => {
   test.prop([fc.integer({ min: 0, max: 40 })])('past SHOWN + 1 rows it shows the first SHOWN, else all; opened, all', n => {
-    const rows = Array.from({ length: n }, (_, i) => i)
+    const rows = Array.from({ length: n }, (_, i) => ({ i, note: null }))
     expect(shownRows(rows, true)).toEqual(rows)
     expect(shownRows(rows, false)).toEqual(n > SHOWN + 1 ? rows.slice(0, SHOWN) : rows)
+  })
+  test.prop([fc.array(fc.boolean(), { maxLength: 40 })])('a row with a note is never folded away: noted rows come first and all show, then the rest fold as before', noted => {
+    const rows = noted.map((n, i) => ({ i, note: n ? 'changed' : null }))
+    const withNote = rows.filter(r => r.note !== null)
+    const rest = rows.filter(r => r.note === null)
+    expect(shownRows(rows, true)).toEqual([...withNote, ...rest])
+    const shown = shownRows(rows, false)
+    expect(shown.slice(0, withNote.length)).toEqual(withNote)
+    const kept = Math.max(SHOWN, withNote.length)
+    expect(shown).toEqual(rows.length > kept + 1 ? [...withNote, ...rest].slice(0, kept) : [...withNote, ...rest])
+    expect(folds(rows)).toBe(shown.length < rows.length)
   })
 })
 
@@ -215,7 +226,7 @@ describe('levels on connect', () => {
 })
 
 describe('the review after connect (a tool added or changed, or a sign-in again)', () => {
-  const CHANGED = 'This tool changed since you last confirmed it. Read it again.'
+  const CHANGED = "This tool's description or inputs changed since you last confirmed it. Read it again."
   const ADDED = 'The server added this tool since you last confirmed. It needs approval before each use.'
   const TOOLS = [
     tool('get_ticket'), // a read confirmed at this definition

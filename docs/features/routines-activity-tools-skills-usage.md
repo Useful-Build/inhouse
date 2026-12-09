@@ -245,8 +245,10 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             carries On forward; anything else, an added or changed tool, Needs approval), and Confirm sends every shown
             tool once at its hash and the level its row shows, never the defaults. A row says why it is back
             (`[data-note]`): "The server added this tool since you last confirmed. It needs approval before each use."
-            or, only when its text changed (another hash than the one confirmed), "This tool changed since you last
-            confirmed it. Read it again."; a sign-in again alone says nothing. Each row opens to the stored description word for word,
+            or, only when its description or inputs changed (another hash than the one confirmed), "This tool's
+            description or inputs changed since you last confirmed it. Read it again."; a sign-in again alone says
+            nothing. A row with such a note comes first in its group and is never folded behind "Show all N", so no
+            changed or added tool is confirmed unseen. Each row opens to the stored description word for word,
             as plain text, and the stored input schema as JSON (`[data-model-schema]`: every argument description,
             nested or past the 12th included); a changed list (a conflict) is read again with a sentence; a tool the hub
             left out is named under the lists in "Left out <n>" (`[data-left-out] [data-rejected=<tool>]`, `data-why`

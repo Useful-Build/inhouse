@@ -127,6 +127,11 @@ const notice = () => host.querySelector('[data-connect-notice]')
 const step = (id: string) => host.querySelector(`[data-step="${id}"]`)!
 /** A level menu by its label (a row's "Permission for <title>", a group's "Permission for every … tool"). */
 const levelMenu = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('[aria-haspopup="menu"]')].find(b => b.getAttribute('aria-label')?.startsWith(`${name}: `))!
+/**
+ * Picks a level from a menu. Radix closes a menu in two steps: the menu leaves the page, then (a tick later) focus goes
+ * back to its trigger. A next menu opened between the two is closed again by that late focus, so each pick waits for
+ * both: the menu gone, and focus back on its trigger (or on the question a pick opened).
+ */
 const pickLevel = async (name: string, level: string) => {
   const b = levelMenu(name)
   await act(async () => { b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
@@ -139,6 +144,10 @@ const pickLevel = async (name: string, level: string) => {
   })
   await act(async () => { item.click() })
   await flush()
+  await vi.waitFor(() => {
+    if (document.body.querySelector('[role="menu"]') !== null) throw new Error('the menu is still open')
+    if (document.activeElement !== b && document.body.querySelector('[role="dialog"], [role="alertdialog"]') === null) throw new Error('focus is not back on the menu yet')
+  })
 }
 
 describe('who sees it', () => {
@@ -902,7 +911,7 @@ describe('a connection that is already there', () => {
     expect(step('connected').getAttribute('data-state')).toBe('todo')
     expect([...host.querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission')).sort()).toEqual(['close_ticket', 'get_ticket'])
     // Its text changed (another hash than the one confirmed): the row says so.
-    expect([...host.querySelectorAll('[data-note]')].map(e => [e.closest('[data-permission]')!.getAttribute('data-permission'), e.textContent])).toEqual([['close_ticket', 'This tool changed since you last confirmed it. Read it again.']])
+    expect([...host.querySelectorAll('[data-note]')].map(e => [e.closest('[data-permission]')!.getAttribute('data-permission'), e.textContent])).toEqual([['close_ticket', "This tool's description or inputs changed since you last confirmed it. Read it again."]])
     await press('Confirm and connect')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 2, ifRev: 3, tools: [
       { name: 'get_ticket', defHash: hash('get_ticket'.length), mode: 'read' }, { name: 'close_ticket', defHash: hash(2), mode: 'ask' },
@@ -937,6 +946,19 @@ describe('a connection that is already there', () => {
     expect(host.querySelector('[data-note]')!.textContent).toBe('The server added this tool since you last confirmed. It needs approval before each use.')
     await press('Confirm and connect')
     expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ tools: [{ name: 'get_ticket', mode: 'read' }, { name: 'drop_all', mode: 'off' }, { name: 'new_tool', mode: 'ask' }] })
+  })
+  test('a changed tool that sorts past the fifth row still shows above Show all, first in its group, with its note', async () => {
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    // Eleven writes as confirmed (Needs approval, this hash) and one whose text changed: by title it would be the 12th row.
+    const held = Array.from({ length: 11 }, (_, i) => tool(`archive_${String.fromCharCode(97 + i)}`, { mode: 'ask', confirmedHash: hash(9), defHash: hash(9) }))
+    const changed = tool('update_page', { mode: 'ask', confirmedHash: hash(1), defHash: hash(2), hidden: 'changed', start: null })
+    fake.tools.mockResolvedValue(snapshot([...held, changed]))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    const rows = [...host.querySelectorAll('[data-permission-group="write"] [data-permission]')].map(r => r.getAttribute('data-permission'))
+    expect(rows).toEqual(['update_page', 'archive_a', 'archive_b', 'archive_c', 'archive_d'])
+    expect(host.querySelector('[data-permission="update_page"] [data-note]')?.textContent).toBe("This tool's description or inputs changed since you last confirmed it. Read it again.")
+    expect(button('Show all 12')).toBeDefined()
   })
   test('a re-review that hits a conflict and then fails to read keeps the failure on the review step, with its retry, never on the collapsed Connected step', async () => {
     fake.read.mockResolvedValue(conn({ state: 'live' }))

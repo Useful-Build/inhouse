@@ -88,12 +88,12 @@ function Row({ row, first, admin, busy, flush, onPick }: { row: PermRow; first: 
       {/* Top-aligned, each part centred on the first 32px line: a description opened under Show more grows the row
           downwards and the level and chevron stay where they were. */}
       <div className={cn('flex items-start gap-3 py-2.5 pr-2', flush ? 'pl-4.5' : 'pl-4')}>
-        <div className="w-1/3 min-w-0 flex-none pt-1">
+        {/* A quarter of the row (never under 9rem): the description gets the room, about 260px at 1100px wide. */}
+        <div className="w-1/4 min-w-36 flex-none pt-1">
           <div className="line-clamp-2 text-base font-strong wrap-anywhere">{row.title}</div>
           {row.destructive && <div data-destructive className="text-sm text-warning-text">This tool can delete things.</div>}
-          {row.note !== null && <div data-note className="text-sm text-warning-text">{row.note}</div>}
         </div>
-        <div className={cn(DESC, 'min-w-0 flex-1 pt-1.5')}>
+        <div data-permission-text className={cn(DESC, 'min-w-0 flex-1 pt-1.5')}>
           <ToolDescription text={row.text} of={row.title} />
         </div>
         {row.status !== null
@@ -106,6 +106,8 @@ function Row({ row, first, admin, busy, flush, onPick }: { row: PermRow; first: 
           <Icon name={open ? 'expand_more' : 'chevron_right'} size={18} />
         </button>
       </div>
+      {/* Why the tool is back in a review, under the title on the row's whole width, not wrapped in its narrow column. */}
+      {row.note !== null && <p data-note className={cn('m-0 -mt-1 pr-2 pb-2.5 text-sm text-pretty text-warning-text', flush ? 'pl-4.5' : 'pl-4')}>{row.note}</p>}
       {open && <Detail id={id} tool={row.tool} />}
     </li>
   )
@@ -138,7 +140,7 @@ export function PermissionGroup({ kind, rows, admin, busy, onPick, flush = false
         <ul id={`${id}-rows`} className="m-0 list-none p-0">
           {shownRows(rows, all).map((r, i) => <Row key={r.name} row={r} first={i === 0} admin={admin} busy={busy} flush={flush} onPick={l => onPick([{ row: r, level: l }])} />)}
         </ul>
-        {folds(rows.length) && (
+        {folds(rows) && (
           <div className={cn('border-t border-divider py-1.5', flush ? 'pl-4.5' : 'pl-4')}>
             <Button variant="link" size="sm" className="h-8 text-brand-text" aria-expanded={all} aria-controls={`${id}-rows`} onClick={() => setAll(a => !a)}>
               {all ? 'Show fewer' : `Show all ${rows.length}`}
@@ -173,7 +175,7 @@ function NotUsed({ rows }: { rows: NotUsedRow[] }) {
         <ul className={cn(CARD, 'm-0 mt-2 list-none p-0')}>
           {rows.map((r, i) => (
             <li key={r.name} data-permission={r.name} className={cn('flex min-h-13 flex-wrap items-center gap-x-3 px-4 py-2', i > 0 && 'border-t border-divider')}>
-              <span className="line-clamp-2 w-1/3 min-w-0 flex-none text-base font-strong wrap-anywhere">{r.title}</span>
+              <span className="line-clamp-2 w-1/4 min-w-36 flex-none text-base font-strong wrap-anywhere">{r.title}</span>
               <span className={cn(DESC, 'min-w-0 flex-1')}>{r.reason}</span>
             </li>
           ))}

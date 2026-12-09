@@ -164,6 +164,9 @@ test('Chats: Recent chats lists every chat and scrolls inside the sidebar, See a
   expect(await scroller.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
   const account = side(page).getByRole('button', { name: /account and settings/i })
   await expect(account).toBeInViewport({ ratio: 1 })
+  // The rows go on under the account row, so a divider sits between them.
+  const foot = side(page).locator('[data-side-foot]')
+  await expect(foot).toHaveAttribute('data-side-foot', 'under')
   await shot(page, 'sidebar-recent-chats-top')
   // See all comes after the last chat; scrolled to it, the account row hasn't moved.
   const accountAt = (await account.boundingBox())!.y
@@ -173,6 +176,8 @@ test('Chats: Recent chats lists every chat and scrolls inside the sidebar, See a
   expect((await seeAll.boundingBox())!.y).toBeGreaterThan((await rows.last().boundingBox())!.y)
   await expect(account).toBeInViewport({ ratio: 1 })
   expect((await account.boundingBox())!.y).toBe(accountAt)
+  // At the list's end nothing is under it: no divider.
+  await expect(foot).toHaveCount(0)
   await shot(page, 'sidebar-recent-chats-end')
   // The rail lists no chats; the account row is still at its foot.
   await side(page).getByRole('button', { name: 'Sidebar' }).click()

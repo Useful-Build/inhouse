@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import { chatAnswering, chatEntries, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
@@ -95,6 +95,22 @@ export function Sidebar() {
   useLayoutEffect(() => { if (marker.current) placeMarker(marker.current) })
   const line = <i ref={markerRef} aria-hidden="true" className="side-marker data-off:opacity-0" />
   const follow = () => { if (marker.current) placeMarker(marker.current, true) }
+  // Whether the rows go on under the account row: then a divider shows between them, so the last row seen isn't cut
+  // by nothing. Read after every render (a chat added) and when the sidebar's height changes.
+  const scroller = useRef<HTMLDivElement>(null)
+  const [under, setUnder] = useState(false)
+  const measure = useCallback(() => {
+    const el = scroller.current
+    if (el) setUnder(el.scrollTop + el.clientHeight < el.scrollHeight - 1)
+  }, [])
+  useLayoutEffect(measure)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [measure, rail])
   // The phone drawer opens with focus on itself, so no row shows a focus ring until someone tabs.
   const drawer = useRef<HTMLDivElement>(null)
   // The rail and the full sidebar are different trees, so the collapse button is a new element after a click on it:
@@ -177,7 +193,7 @@ export function Sidebar() {
         phone ? 'side-on-card my-2.5 mr-0 ml-2.5 min-h-0 w-sidebar flex-1 rounded-2xl border border-border bg-card shadow-float' : 'z-sidebar h-full w-full')}>
         {line}
         {/* The drawer's card has a border, so its scroller takes the room the card leaves. */}
-        <div data-side-scroll onScroll={follow} className={cn('box-border flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-2 pb-3', phone ? 'w-full' : 'w-sidebar')}>
+        <div ref={scroller} data-side-scroll onScroll={() => { follow(); measure() }} className={cn('box-border flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-2 pb-3', phone ? 'w-full' : 'w-sidebar')}>
         {/* As tall as the top bar and level with it. The mark sits on the nav icons' axis and the name starts on the labels' line. */}
         <div className="flex h-14.5 flex-none items-center gap-2.5 pr-1 pl-2.25">
           <InhouseMark size={22} />
@@ -225,7 +241,7 @@ export function Sidebar() {
         </div>
 
         {/* Under the scroller, so it stays in view however long the list: the account row and on desktop the collapse button, in line with New chat above. */}
-        <div className={cn('box-border flex flex-none items-center gap-1 pt-1 pr-4 pb-3 pl-3', phone ? 'w-full' : 'w-sidebar')}>
+        <div data-side-foot={under ? 'under' : undefined} className={cn('box-border flex flex-none items-center gap-1 border-t border-transparent pt-1 pr-4 pb-3 pl-3 transition-colors data-side-foot:border-divider', phone ? 'w-full' : 'w-sidebar')}>
           <AccountMenu>
             <NavItem marked hush={!phone} tone="quiet" avatar label={name} aria-label={`${name}, account and settings`} active={meActive} className={cn(OPEN_ROW, 'min-w-0 flex-1')} leading={<Avatar who={ctx.data.meta.currentUser.id} size={24} fontSize={10} cssInitials />}
               trailing={phone && <Icon name="unfold_more" size={16} className="text-faint" />} />
