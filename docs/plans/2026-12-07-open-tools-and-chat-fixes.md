@@ -284,7 +284,7 @@ If app code can't own the spacer, stop and raise a ui-base change under decision
 
 ### 2.13 Side panel (S4, after S1)
 
-- Desktop only (decision 0031); on a phone the chip opens the existing full-screen viewer.
+- Desktop only (decision 0031); on a phone the file card has no Open, only Download (no full-screen viewer ships in chat; phone work is frozen).
 - The panel mounts the Library's `PageFrame` on route 172 unchanged (`server/api/library.ts:97-112`,
   `sandbox="allow-scripts"`, no-network CSP) and adds no access the Library doesn't give. No new Bypass, no `_headers`
   change, no `allow-same-origin`, popups, forms, downloads or top navigation, no `srcdoc` streaming.
