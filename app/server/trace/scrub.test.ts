@@ -90,6 +90,9 @@ describe('scrubSecrets: each kind of secret', () => {
     ['xoxe-', k('xo', 'xe-1-My0xLTEyMzQ1Njc4OTAtMTIzNDU2Nzg5')],
     ['xoxc-', k('xo', 'xc-1234567890-abcdefABCDEF')],
     ['xapp-', k('xa', 'pp-1-A0123456789-1234567890123-abcdef0123456789')],
+    // Letters only, as a random URL path can draw them: the shape alone makes the secret.
+    ['xoxa- (letters only)', 'xoxa-a-aaaaaa'],
+    ['xapp- (letters only)', 'xapp-aa-aaaaa'],
     ['shpat_', k('shp', 'at_0123456789abcdef0123456789abcdef')],
     ['shpss_', k('shp', 'ss_0123456789abcdef0123456789abcdef')],
     ['shpca_', k('shp', 'ca_0123456789abcdef0123456789abcdef')],
@@ -274,6 +277,8 @@ describe('scrubSecrets: each kind of secret', () => {
 
   it('replaces the password in a URL, keeping the user and host', () => {
     expect(scrub('postgres://admin:Pa55word@db.example.com/x')).toBe('postgres://admin:[secret:credential]@db.example.com/x')
+    // The password goes, and the same word as ordinary text stays.
+    expect(scrub('connect postgres://admin:toString@db.example.com/x now toString')).toBe('connect postgres://admin:[secret:credential]@db.example.com/x now toString')
     expect(scrub('https://u:p%40ss@h.example.com and https:\\/\\/u:pw12@h')).toBe(
       'https://u:[secret:credential]@h.example.com and https:\\/\\/u:[secret:credential]@h',
     )
