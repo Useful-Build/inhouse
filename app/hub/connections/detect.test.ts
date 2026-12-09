@@ -14,6 +14,7 @@ import { fc, test } from '@fast-check/vitest'
 import { DETECT_ADDRESSES, DETECT_HOSTILE, DETECT_KEY_VARIANTS, DETECT_SIGNIN_VARIANTS } from '../../test/upstreams/mcp/detect'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { Upstream } from '../oauth/http'
+import { KLAVIYO_LIKE, listAnswer, vendorCatalog } from './testing/catalog'
 import type { DetectResult, HubResult } from '../index/contract'
 import { fixtures, LEGACY, LOGIN, MODERN } from '../testing/fixtures/kit'
 import { FIXTURE_MANIFESTS } from '../connectors/mcp/manifests/fixtures'
@@ -476,6 +477,17 @@ describe('the request and byte caps hold', () => {
     const listed = JSON.stringify({ tools }).length
     expect(listed).toBeGreaterThan(1024 * 1024)
     expect(listed).toBeLessThan(DETECT_LIMITS.probeBytes)
+    expect(value(await detect(rig(big).ctx, 'https://site.example.com/mcp'))).toMatchObject({ outcome: 'open', era: 'modern' })
+  })
+
+  it('an open server\'s whole catalog past 4 MiB in one list page is read whole: open', async () => {
+    const catalog = vendorCatalog(KLAVIYO_LIKE)
+    const big: Upstream = async req => {
+      const body = JSON.parse(await req.text()) as { id: number; method: string }
+      if (body.method === 'tools/list') return new Response(listAnswer(body.id, catalog), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      return Response.json({ jsonrpc: '2.0', id: body.id, result: { capabilities: { tools: {} }, serverInfo: { name: 's', version: '1' } } })
+    }
+    expect(listAnswer(1, catalog).length).toBeGreaterThan(DETECT_LIMITS.probeBytes)
     expect(value(await detect(rig(big).ctx, 'https://site.example.com/mcp'))).toMatchObject({ outcome: 'open', era: 'modern' })
   })
 
