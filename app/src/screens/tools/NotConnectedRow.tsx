@@ -38,15 +38,19 @@ export function NotConnectedRow({ row, desc, logo, personal, onOpen, onAction, o
       {onOpen !== null && !buttons && <Icon name="chevron_right" size={18} className="text-faint" />}
     </>
   )
-  const main = 'flex min-w-0 grow basis-56 items-center gap-3.5 rounded-lg text-left'
+  // Small buttons and a narrow basis keep the buttons beside the name in a half-width cell down to 1100 px; narrower, they
+  // wrap under it whole.
+  const main = 'flex min-w-0 grow basis-36 items-center gap-3.5 rounded-lg text-left'
+  // Only a row that does something lights up under the pointer.
+  const live = onOpen !== null || buttons
   return (
     <div data-not-connected={row.key} data-tool-row {...(row.kind === 'mcp' ? { 'data-mcp-row': row.key } : {})}
-      className="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-xl p-3 transition-colors hover:bg-card">
-      {onOpen !== null ? <button type="button" onClick={onOpen} className={main}>{body}</button> : <div className={main}>{body}</div>}
+      className={cn('flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-xl p-3', live && 'transition-colors hover:bg-card')}>
+      {onOpen !== null ? <button type="button" data-row-main onClick={onOpen} className={main}>{body}</button> : <div data-row-main className={main}>{body}</div>}
       {buttons && (
         <span className="ml-auto flex flex-none gap-2">
-          {row.action !== null && <Button variant="outline" disabled={busy} onClick={onAction} aria-label={`${row.action.label}, ${row.name}`} className={tap}>{row.action.label}</Button>}
-          {row.remove && <Button variant="ghost" disabled={busy} onClick={onRemove} aria-label={`Remove, ${row.name}`} className={tap}>Remove</Button>}
+          {row.action !== null && <Button variant="outline" size="sm" disabled={busy} onClick={onAction} aria-label={`${row.action.label}, ${row.name}`} className={tap}>{row.action.label}</Button>}
+          {row.remove && <Button variant="ghost" size="sm" disabled={busy} onClick={onRemove} aria-label={`Remove, ${row.name}`} className={tap}>Remove</Button>}
         </span>
       )}
     </div>

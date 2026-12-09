@@ -67,12 +67,11 @@ test('Tools: pausing a tool and a disconnected tool change the count, the tool p
   await expect(ability(page, 'shopify.order.tag_add')).toContainText('Up to')
   await expect(page.locator('[data-tool-example]')).toHaveCount(0)
   await shot(page, 'tool-paused-page')
-  // Tools: seven of eight rows work now (Larkdesk, connected by address, and the Slack channel are the seventh and eighth),
-  // Shopify's row says paused.
+  // Tools: six of seven read now (Larkdesk, connected by address, is the seventh; Stage 1 M4-U2b), Shopify's row says paused.
   await go(page, '#/tools')
-  await expect(toolsCount(page)).toContainText('7 of 8')
+  await expect(toolsCount(page)).toContainText('6 of 7')
   await expect(toolRow(page, 'Shopify')).toContainText('Access paused')
-  // The composer: Shopify isn't among the tools read, and the count is Tools' without the Slack channel (Larkdesk too).
+  // The composer: Shopify isn't among the tools read, and the count agrees with Tools' (Larkdesk too).
   await side(page).getByRole('button', { name: 'New chat' }).click()
   await expect(composerTools(page)).toHaveAccessibleName(/6 of 7 tools connected$/)
   await expect(composerTools(page)).not.toHaveAccessibleName(/Shopify/)
@@ -90,8 +89,7 @@ test('Tools: a disconnected tool reads as off on its page, in the count and in t
   await expect(page.locator('[data-tool-example]')).toHaveCount(0)
   await shot(page, 'tool-disconnected-page')
   await go(page, '#/tools')
-  // Six of seven: the Slack channel is the seventh row; the composer counts the tools only.
-  await expect(toolsCount(page)).toContainText('6 of 7')
+  await expect(toolsCount(page)).toContainText('5 of 6')
   await expect(toolRow(page, 'Gorgias')).toContainText('Needs reconnecting')
   await go(page, '#/chats/new')
   await expect(composerTools(page)).toHaveAccessibleName(/5 of 6 tools connected$/)

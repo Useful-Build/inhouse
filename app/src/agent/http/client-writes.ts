@@ -409,7 +409,18 @@ export class HttpAgentWrites extends HttpAgentReads {
     tools: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTools(this.http, id)) },
     confirmTools: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.confirmConnectionTools(this.http, id, input)) },
     setTrusted: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.setConnectionTrusted(this.http, id, input)) },
-    remove: async (id) => { const m = await import('./connections'); const r = await this.plain(() => m.removeConnection(this.http, id)); await this.loadTools(); return r },
+    // Unlike the steps above (the connect page says their refusals itself), a refused remove is told here, as a disconnect
+    // is. One already gone (another admin removed it) is read again, so its row leaves. A failed read after it keeps the page.
+    remove: async (id) => {
+      let r: { revoked: boolean }
+      try { const m = await import('./connections'); r = await m.removeConnection(this.http, id) } catch (e) {
+        const err = this.fail(e)
+        if (err.code === NOT_FOUND) await this.loadTools(true)
+        throw err
+      }
+      await this.loadTools(true)
+      return r
+    },
   }
   // ----- A chat's long job (routes 100 and 101); ./jobs loads on first use -----
   job = async (chatId: string): Promise<Job | null> => { const m = await import('./jobs'); return this.plain(() => m.readChatJob(this.http, chatId)) }

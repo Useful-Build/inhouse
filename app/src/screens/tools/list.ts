@@ -55,7 +55,12 @@ export interface ListInput {
   listed: readonly CatalogEntry[]
   /** The search: whether a name and its line match. */
   hit: (name: string, desc: string) => boolean
+  /** A channel the stage hasn't reached ("Included from Act"): listed, but not working. */
+  locked: (need: number) => boolean
 }
+
+/** The channel row's line on the list: the same app as a tool (Slack workspace), used for something else. Searched as shown. */
+export const CHANNEL_LINE = 'Chat with your agent and get notices'
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
 
@@ -96,7 +101,7 @@ export function toolsList(input: ListInput): { connected: ConnectedRow[]; notCon
     })
   }
   for (const c of tools.channels) {
-    if (input.hit(c.name, c.desc)) connected.push({ kind: 'channel', key: c.key, name: c.name, working: true })
+    if (input.hit(c.name, CHANNEL_LINE)) connected.push({ kind: 'channel', key: c.key, name: c.name, working: !input.locked(c.need) })
   }
   const logos = new Set<string>()
   for (const [k, d] of Object.entries(tools.details)) {
@@ -108,9 +113,9 @@ export function toolsList(input: ListInput): { connected: ConnectedRow[]; notCon
     if (unfinished === null) connected.push({ kind: 'mcp', key: k, name: d.name, working: conn.state === 'live' && d.paused !== true })
     else notConnected.push({ kind: 'mcp', key: k, name: d.name, reason: null, offered: false, ...unfinished })
   }
-  // A catalog entry with a connection of its own (any state) is that row; the rest are offered.
+  // A catalog entry with a connection of its own (any state), or a built-in tool by the same key, is that row; the rest are offered.
   for (const e of input.listed) {
-    if (logos.has(e.key) || !input.hit(e.name, e.line)) continue
+    if (logos.has(e.key) || seen.has(e.key) || !input.hit(e.name, e.line)) continue
     notConnected.push({ kind: 'listed', key: e.key, name: e.name, status: null, reason: null, action: admin && input.byAddress ? { label: 'Connect', does: 'catalog' } : null, remove: false, offered: true })
   }
 
@@ -119,8 +124,13 @@ export function toolsList(input: ListInput): { connected: ConnectedRow[]; notCon
   return { connected, notConnected }
 }
 
-/** The Connected heading's count: every row in it, and "5 of 6" while some can't be read now (the plain number while searching). */
-export function connectedCount(rows: readonly ConnectedRow[], searching: boolean): string | number {
-  const working = rows.filter(r => r.working).length
-  return searching || working === rows.length ? rows.length : `${working} of ${rows.length}`
+/**
+ * The Connected heading's count: the tools only, so it agrees with the composer's "x of y tools connected" (the channel row
+ * isn't counted). "5 of 6" while some can't be read now; the plain number while searching; none when no tool row shows.
+ */
+export function connectedCount(rows: readonly ConnectedRow[], searching: boolean): string | number | undefined {
+  const tools = rows.filter(r => r.kind !== 'channel')
+  if (tools.length === 0) return undefined
+  const working = tools.filter(r => r.working).length
+  return searching || working === tools.length ? tools.length : `${working} of ${tools.length}`
 }

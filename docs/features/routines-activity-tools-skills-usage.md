@@ -111,7 +111,9 @@ Tools: list and pages
             first words) and "Remove, <name>"
   Expected: Connected holds every tool that has worked (built-in, and by address once it has been live, amber where a
             login or key was lost) and the Slack channel row, whose line is "Chat with your agent and get notices" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
-            look (paused, lost), by name within each; its count is every row, "7 of 8" while some can't be read now.
+            look (paused, lost, or a channel the stage hasn't reached), by name within each; its count is the tools only,
+            so it agrees with the composer's (the channel row isn't counted), "6 of 7" while some can't be read now;
+            the search reads the channel row by the line it shows.
             Not connected holds everything else, each stored state in exactly one section
             (`src/screens/tools/list.ts`): a connection by address waiting for its sign-in or key says "Finish
             connecting" (an Admin's Continue opens the ladder at it), one signed in and waiting for its tools to be
@@ -126,18 +128,21 @@ Tools: list and pages
             connected by address couldn't be read, a line says so plainly under the toolbar
             (`[data-connections-unreadable]`: "We couldn't read your custom tools, so they aren't listed here. Reload to
             try again."); pausing or disconnecting changes the count, the tool page (its reads, Access) and the composer
-            alike (the composer counts the tools, not the channel); connected tools with no recorded `lastRead`
+            alike; connected tools with no recorded `lastRead`
             (`ms <= 0`) read `Connected` on Today and Tools lists and `Not yet` for Last read; Pause access has Undo and
             Resume brings it all back; nothing on Tools sends a request until a button is pressed: a tool offered shows
             Connect only to someone who can connect it, a search with no match says only "No tools match ..."; an
             Admin has every control (Pause access, Disconnect, Remove, Connect a tool, whose sign-in brings an Admin
-            back to the brand's host), a Member none (refused at routes 69, 71, 72, 165 and 171); the list neither
-            scrolls sideways nor clips a word at 1440, 1100 and 390 px
+            back to the brand's host), a Member none (refused at routes 69, 71, 72, 165 and 171); a failed Remove tells
+            once in plain words, and one another admin already removed reads the list again so its row leaves; only a
+            row that opens a page or has a button lights up under the pointer; the list neither scrolls sideways nor
+            clips a word at 1440 and 1100 px, where an unfinished row's buttons stay on its name's line
   Covered:  e2e/tools-list.spec.ts, e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts,
             e2e/pages-polish-phone.spec.ts, e2e/api/connect.spec.ts, e2e/api/tools.spec.ts, e2e/api/connections.spec.ts
             (route 171), e2e/real/tools-return.spec.ts, e2e/real/connect-ui.spec.ts (no Request a tool for an Admin or
             a Member), e2e/real/tool-page-ui.spec.ts ("the Tools list": an Admin removes a connect left unfinished),
-            e2e/ship/connectors.spec.ts, src/screens/tools/list.test.ts, src/agent/http/connections.test.ts (route 171),
+            e2e/ship/connectors.spec.ts, src/screens/tools/list.test.ts, src/agent/http/connections.test.ts and
+            client.test.ts (route 171, its failures),
             src/state/derive.tool-history.test.ts
   Gaps:     a connection by address carries no stored failure to the app (the hub's `lastError` isn't in its listing),
             so an abandoned or refused sign-in reads "Finish connecting", never "Didn't connect" with its reason

@@ -114,7 +114,10 @@ export interface ConnectionsClient {
   confirmTools(id: string, input: ConfirmToolsInput): Promise<ConfirmToolsResult>
   /** Route 164: whether another tool's data may go to it (the leak guard's trust), at the revision read. A stale one is `conflict`. */
   setTrusted(id: string, input: ConnectionTrustedInput): Promise<ConnectionTrustedResult>
-  /** Route 171: removes the connection in any state (an unfinished one too), then the tools are read again. `revoked: false`: a sign-in it held wasn't revoked at the tool. */
+  /**
+   * Route 171: removes the connection in any state (an unfinished one too), then the tools are read again. `revoked: false`: a
+   * sign-in it held wasn't revoked at the tool. A refusal is told once (and one already gone reads the tools again).
+   */
   remove(id: string): Promise<{ revoked: boolean }>
 }
 

@@ -20,7 +20,7 @@ import { McpRow } from './tools/page/McpRow'
 import { McpToolPage } from './tools/page/McpToolPage'
 import { ShopifyAbilities } from './tools/page/ShopifyAbilities'
 import { isReview, whoIs } from './tools/page/view'
-import { connectedCount, toolsList } from './tools/list'
+import { CHANNEL_LINE, connectedCount, toolsList } from './tools/list'
 import type { NotConnectedRow as NotConnected } from './tools/list'
 import { NotConnectedRow } from './tools/NotConnectedRow'
 import { listedCatalog } from '../../shared/catalog'
@@ -33,8 +33,6 @@ const INK_DOT = 'bg-foreground'
 const DOT_OF: Record<ToolState, string> = { connecting: AMBER_DOT, disconnected: AMBER_DOT, paused: GREY_DOT, connected: INK_DOT, off: GREY_DOT }
 
 const SECTION_HEAD = 'mb-1.5'
-/** The channel row's line on the list: the same app as a tool (Slack workspace), used for something else. */
-const CHANNEL_LINE = 'Chat with your agent and get notices'
 // A section with one item gives it the full width, so its status sits at the right edge like the rows above and below.
 const ONE = (n: number) => n === 1 ? 'grid-cols-1' : undefined
 const rule = <Separator className="my-4.5 bg-border" />
@@ -99,7 +97,7 @@ export function Tools() {
   const byAddress = manage && demo === null
   // Each row's state and line come from the agent's data (toolView), so the list, the count and the tool page agree (M17).
   const { connected, notConnected } = toolsList({
-    who, byAddress, tools, hit, listed: listedCatalog(),
+    who, byAddress, tools, hit, listed: listedCatalog(), locked: need => stageLocked(ctx, need),
     view: k => toolView(ctx, k),
     failedAt: k => { const at = tools.details[k]?.loginFailedAt; return at === undefined ? null : fmtTime(at, display()) },
   })

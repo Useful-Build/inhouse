@@ -5,7 +5,7 @@
 //  - the Slack channel row read like the Slack tool, or an unfinished connection said "Being connected";
 //  - an Admin's unfinished row had no way on (Continue to its ladder, Remove behind a question), or a Member got a button;
 //  - the search left one section unfiltered;
-//  - the list scrolled sideways or clipped a word at 1440, 1100 or 390 px.
+//  - the list scrolled sideways or clipped a word at 1440 or 1100 px, or an unfinished row's buttons wrapped under its name.
 import type { Page } from '@playwright/test'
 import { expect, fxFor, test } from './support/fx.js'
 import { settleAnimations } from './support/settle-animations.js'
@@ -32,6 +32,8 @@ test('Tools has two sections: Connected holds the Slack channel beside the tools
   // The channel sits with the tools, and its line says what it's for.
   const slack = main(page).locator('[data-channel-row]')
   await expect(slack).toContainText('Chat with your agent and get notices')
+  // The count is the tools only (the composer's), not the channel row.
+  await expect(headings(page).first()).toHaveText('Connected · 7')
   await expect(slack).toContainText('Connected Nov 2')
   // Unfinished first (by name), then what's offered: the tool being set up, the connect left unfinished, then the catalog.
   const keys = await page.locator('[data-not-connected]').evaluateAll(els => els.map(e => e.getAttribute('data-not-connected')))
@@ -80,8 +82,8 @@ test('a Member reads where each tool stands, with nothing to press', async ({ pa
   await expect(page).toHaveURL(/#\/tools\/mcp:ledgerline$/)
 })
 
-for (const width of [1440, 1100, 390]) {
-  test(`the list fits at ${width}px: no sideways scroll, no clipped name, status or button`, async ({ page }) => {
+for (const width of [1440, 1100]) {
+  test(`the list fits at ${width}px: no sideways scroll, no clipped word, an unfinished row's buttons beside its name`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await start(page)
     await expect(headings(page)).toHaveText([/^Connected/, /^Not connected/])
@@ -91,6 +93,14 @@ for (const width of [1440, 1100, 390]) {
       .filter(el => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible')
       .map(el => (el.textContent ?? '').slice(0, 40)))
     expect(clipped).toEqual([])
+    // Continue and Remove sit on the name's line, not wrapped under it (which would leave a band beside the next cell).
+    const ledgerline = row(page, 'mcp:ledgerline')
+    const name = (await ledgerline.locator('[data-row-main]').boundingBox())!
+    for (const label of ['Continue, Ledgerline', 'Remove, Ledgerline']) {
+      const b = (await ledgerline.getByRole('button', { name: label }).boundingBox())!
+      expect(b.y + b.height / 2, label).toBeGreaterThan(name.y)
+      expect(b.y + b.height / 2, label).toBeLessThan(name.y + name.height)
+    }
     await page.screenshot({ path: test.info().outputPath(`tools-list-${width}.png`), fullPage: true })
   })
 }

@@ -6,12 +6,9 @@ import { CATALOG } from '../../../shared/catalog'
 import type { CatalogEntry } from '../../../shared/catalog'
 import type { ToolDetail, ToolsData } from '../../agent/types'
 import type { ToolState } from '../../state/derive'
-import { STATE } from './page/states'
 import type { State } from './page/states'
 import { connectedCount, toolsList } from './list'
 import type { ListInput } from './list'
-
-const STATES = Object.keys(STATE) as State[]
 
 const detail = (name: string, extra: Partial<ToolDetail> = {}): ToolDetail =>
   ({ name, desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', ...extra })
@@ -23,7 +20,7 @@ const empty: Tools = { connected: [], beingConnected: [], catalog: [], channels:
 
 function list(tools: Partial<Tools>, opts: Partial<Omit<ListInput, 'tools'>> & { states?: Record<string, ToolState>; failed?: Record<string, string> } = {}) {
   return toolsList({
-    who: opts.who ?? 'admin', byAddress: opts.byAddress ?? true, listed: opts.listed ?? [], hit: opts.hit ?? (() => true),
+    who: opts.who ?? 'admin', byAddress: opts.byAddress ?? true, listed: opts.listed ?? [], hit: opts.hit ?? (() => true), locked: opts.locked ?? (() => false),
     tools: { ...empty, ...tools },
     view: k => ({ state: opts.states?.[k] ?? 'connected', listLine: `line of ${k}` }),
     failedAt: k => opts.failed?.[k] ?? null,
@@ -32,24 +29,31 @@ function list(tools: Partial<Tools>, opts: Partial<Omit<ListInput, 'tools'>> & {
 const keys = (rows: readonly { key: string }[]) => rows.map(r => r.key)
 
 describe('a connection by address', () => {
-  // Every stored state, for each person: exactly one section, and under Not connected exactly one status and what to do.
-  const WORDS: Record<'admin' | 'member', Record<'signin' | 'review', [string, string | null, boolean]>> = {
-    admin: { signin: ['Finish connecting', 'Continue', true], review: ['Needs review', 'Review tools', true] },
-    member: { signin: ['Waiting on an admin', null, false], review: ['Waiting on an admin', null, false] },
+  // Every stored state, written out (a state added to the contract fails the type check here): its one section, and under
+  // Not connected an Admin's status and button. A Member reads "Waiting on an admin" with no button and no Remove.
+  const BY_STATE: Record<State, ['connected'] | ['notConnected', string, string]> = {
+    waiting_signin: ['notConnected', 'Finish connecting', 'Continue'],
+    waiting_key: ['notConnected', 'Finish connecting', 'Continue'],
+    needs_review: ['notConnected', 'Needs review', 'Review tools'],
+    live: ['connected'],
+    sign_in_again: ['connected'],
+    needs_key: ['connected'],
+    unavailable: ['connected'],
   }
   for (const who of ['admin', 'member'] as const) {
-    for (const state of STATES) {
+    for (const [state, expected] of Object.entries(BY_STATE) as [State, (typeof BY_STATE)[State]][]) {
       test(`${state} for ${who === 'admin' ? 'an Admin' : 'a Member'} is in one section, with its one status`, () => {
-        const d = mcp('Canva', state)
-        const { connected, notConnected } = list({ details: { 'mcp:canva': d } }, { who })
-        expect(connected.length + notConnected.length).toBe(1)
-        if (STATE[state].worked) {
+        const { connected, notConnected } = list({ details: { 'mcp:canva': mcp('Canva', state) } }, { who })
+        if (expected[0] === 'connected') {
+          expect(notConnected).toEqual([])
           expect(connected).toEqual([{ kind: 'mcp', key: 'mcp:canva', name: 'Canva', working: state === 'live' }])
           return
         }
-        const [status, action, remove] = WORDS[who][STATE[state].review ? 'review' : 'signin']
-        expect(notConnected).toEqual([{ kind: 'mcp', key: 'mcp:canva', name: 'Canva', status, reason: null, action: action === null ? null : { label: action, does: 'resume' }, remove, offered: false }])
-        expect(status).not.toBe('Being connected')
+        const [, status, action] = expected
+        expect(connected).toEqual([])
+        expect(notConnected).toEqual([who === 'admin'
+          ? { kind: 'mcp', key: 'mcp:canva', name: 'Canva', status, reason: null, action: { label: action, does: 'resume' }, remove: true, offered: false }
+          : { kind: 'mcp', key: 'mcp:canva', name: 'Canva', status: 'Waiting on an admin', reason: null, action: null, remove: false, offered: false }])
       })
     }
   }
@@ -82,13 +86,23 @@ describe('a built-in tool, a channel and the catalog', () => {
     expect(list({ catalog }).notConnected.map(r => [r.key, r.action?.label ?? null])).toEqual([['shipstation', null], ['zendesk', 'Connect']])
   })
 
-  test('the channel is Connected beside the tools, next to the tool of the same name, and is counted', () => {
-    const { connected } = list({
-      connected: ['stripe'], details: { stripe: detail('Stripe'), 'mcp:slack': mcp('Slack workspace', 'live') },
-      channels: [{ key: 'slack', name: 'Slack', desc: '', need: 1, since: { iso: '', ms: 1 }, site: 'slack.com' }],
-    })
+  const SLACK = { key: 'slack', name: 'Slack', desc: "The server's own words", need: 1 as const, since: { iso: '', ms: 1 }, site: 'slack.com' }
+
+  test('the channel is Connected beside the tools, next to the tool of the same name, and the count is the tools only', () => {
+    const tools = { connected: ['stripe'], details: { stripe: detail('Stripe'), 'mcp:slack': mcp('Slack workspace', 'live') }, channels: [SLACK] }
+    const { connected } = list(tools)
     expect(connected.map(r => [r.kind, r.name])).toEqual([['channel', 'Slack'], ['mcp', 'Slack workspace'], ['tool', 'Stripe']])
-    expect(connectedCount(connected, false)).toBe(3)
+    expect(connectedCount(connected, false)).toBe(2)
+    // A paused tool: "1 of 2", the channel still left out.
+    expect(connectedCount(list(tools, { states: { stripe: 'paused' } }).connected, false)).toBe('1 of 2')
+    // Only the channel found: no count over it.
+    expect(connectedCount(list(tools, { hit: n => n === 'Slack' }).connected, true)).toBeUndefined()
+  })
+
+  test('a channel the stage hasn\'t reached is listed but not working, and the search reads the line the row shows', () => {
+    expect(list({ channels: [SLACK] }, { locked: need => need > 0 }).connected).toEqual([{ kind: 'channel', key: 'slack', name: 'Slack', working: false }])
+    const by = (needle: string) => list({ channels: [SLACK] }, { hit: (n, d) => `${n} ${d}`.toLowerCase().includes(needle) }).connected.length
+    expect([by('chat with your agent'), by("server's own")]).toEqual([1, 0])
   })
 
   test('a catalog entry is offered after every unfinished entry, and not at all once it has a connection of its own', () => {
@@ -99,6 +113,9 @@ describe('a built-in tool, a channel and the catalog', () => {
       ['Klaviyo', 'Needs review', 'Review tools'], ['Zz desk', 'Finish connecting', 'Continue'], ['Linear', null, 'Connect'], ['Notion', null, 'Connect'],
     ])
     expect(notConnected.find(r => r.name === 'Linear')!.action).toEqual({ label: 'Connect', does: 'catalog' })
+    // A built-in tool by the same key (Klaviyo being set up) is that row: the entry isn't offered twice.
+    expect(keys(list({ beingConnected: ['klaviyo'], details: { klaviyo: detail('Klaviyo') } }, { listed: [klaviyo, notion] }).notConnected)).toEqual(['klaviyo', 'notion'])
+    expect(keys(list({ connected: ['notion'], details: { notion: detail('Notion') } }, { listed: [notion] }).notConnected)).toEqual([])
     // Without the connect ladder (the demo) or for a Member, the offer has no button.
     expect(list({}, { listed: [notion], byAddress: false }).notConnected[0]!.action).toBeNull()
     expect(list({}, { listed: [notion], who: 'member' }).notConnected[0]!.action).toBeNull()
