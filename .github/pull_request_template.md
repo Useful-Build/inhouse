@@ -21,7 +21,7 @@ Changed visual baselines show in the diff; say why each one moved. Delete this s
 
 ## Verification & live QA
 
-<!-- What automated checks you ran and what they showed, plus targeted live QA proof (e.g., Live QA: PASS - ...) for user-facing or agent-behavior changes per VERIFY.md. -->
+<!-- What automated checks you ran and what they showed. For user-facing or agent-behavior changes, live QA proof from the live-qa skill per VERIFY.md §5: `Live QA: PASS - <what was verified>` plus the reel's local path (verify/<branch>/qa/...). -->
 
 ## Commit trailers
 
