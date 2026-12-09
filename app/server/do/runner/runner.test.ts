@@ -166,32 +166,39 @@ const headerOf = (init: RequestInit | undefined) => new Headers(init?.headers).g
 const settle = () => new Promise(r => setTimeout(r, 0))
 
 describe('protocol versions (literal wire fixtures)', () => {
-  it('a v8 Worker against a runner answering {version: 8, accepted: [8, 7]} admits on 8', t(async state => {
+  it('a v9 Worker against a runner answering {version: 9, accepted: [9, 8]} admits on 9', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([9, 8])
+    const { core } = make(c, state)
+    expect(await core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 9 })
+    const post = c.requests.find(r => r.path === '/runs')!
+    expect(headerOf(post.init)).toBe('9')
+    expect(post.init?.method).toBe('POST')
+  }))
+
+  it('a v9 Worker against the previous runner image ([8, 7]) runs on 8', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([8, 7])
     const { core } = make(c, state)
     expect(await core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 8 })
-    const post = c.requests.find(r => r.path === '/runs')!
-    expect(headerOf(post.init)).toBe('8')
-    expect(post.init?.method).toBe('POST')
+    expect(headerOf(c.requests.find(r => r.path === '/runs')!.init)).toBe('8')
   }))
 
-  it('a v8 Worker against the previous runner image ([7, 6]) runs on 7', t(async state => {
+  it('a v9 Worker against a [7, 6] runner reports `protocol` and sends no run (v7 is no longer spoken)', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([7, 6])
-    const { core } = make(c, state)
-    expect(await core.admit(RS)).toEqual({ accepted: true, gen: 1, protocol: 7 })
-    expect(headerOf(c.requests.find(r => r.path === '/runs')!.init)).toBe('7')
+    expect(await make(c, state).core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
+    expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
   }))
 
-  it('a v8 Worker against a [6, 5] runner reports `protocol` and sends no run (v6 is no longer spoken)', t(async state => {
+  it('a v9 Worker against a [6, 5] runner reports `protocol` and sends no run (v6 is no longer spoken)', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([6, 5])
     expect(await make(c, state).core.admit(RS)).toEqual({ protocol: 'none', gen: 1 })
     expect(c.requests.map(r => r.path)).toEqual(['/protocol'])
   }))
 
-  it('a v8 Worker against a [2] runner reports `protocol` and sends no run (v2 is no longer spoken)', t(async state => {
+  it('a v9 Worker against a [2] runner reports `protocol` and sends no run (v2 is no longer spoken)', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([2])
     const { core } = make(c, state)
@@ -249,10 +256,10 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
   }))
 
-  it('a [7, 6] runner gets fileCaps.maxAnswerBytes as sent', t(async state => {
+  it('a [7, 6] runner (behind an [8, 7] Worker: v7 is no longer spoken) gets fileCaps.maxAnswerBytes as sent', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([7, 6])
-    const { core, logs } = make(c, state)
+    const { core, logs } = make(c, state, [8, 7])
     expect(await core.admit(withTotal)).toEqual({ accepted: true, gen: 1, protocol: 7 })
     expect((sentBody(c).fileCaps as Record<string, unknown>).maxAnswerBytes).toBe(200)
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
@@ -314,10 +321,10 @@ describe('protocol versions (literal wire fixtures)', () => {
 
   // v7: `webFetchTyped`. A v6 runner's strict `RunStart` refuses it, so it isn't sent below v7.
   const typed: RunStart = { ...full, webFetchDomains: ['docs.example.com'], webFetchTyped: ['https://example.com/a?b=1'] }
-  it('a [7, 6] runner gets the typed links as sent', t(async state => {
+  it('a [7, 6] runner (behind an [8, 7] Worker: v7 is no longer spoken) gets the typed links as sent', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([7, 6])
-    const { core, logs } = make(c, state)
+    const { core, logs } = make(c, state, [8, 7])
     expect(await core.admit(typed)).toEqual({ accepted: true, gen: 1, protocol: 7 })
     expect(sentBody(c).webFetchTyped).toEqual(['https://example.com/a?b=1'])
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
@@ -338,6 +345,30 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(v6Start.safeParse(sent).success).toBe(true)
     expect(v6Start.safeParse(JSON.parse(JSON.stringify(typed))).success).toBe(false)
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([{ event: 'start_keys_dropped', turnId: RS.runId, protocol: 6, keys: ['webFetchTyped'] }])
+  }))
+
+  // v9: `titleFrom`, a new chat's first message. A v8 runner's strict `RunStart` refuses it, so it isn't sent below v9.
+  const titled: RunStart = { ...RS, titleFrom: 'What sold best last week?' }
+  it('a [9, 8] runner gets titleFrom as sent', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([9, 8])
+    const { core, logs } = make(c, state)
+    expect(await core.admit(titled)).toEqual({ accepted: true, gen: 1, protocol: 9 })
+    expect(sentBody(c).titleFrom).toBe('What sold best last week?')
+    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
+  }))
+
+  it('an [8, 7] runner gets the start without titleFrom, the v8 schema parses it, and the drop is logged', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([8, 7])
+    const { core, logs } = make(c, state)
+    expect(await core.admit(titled)).toEqual({ accepted: true, gen: 1, protocol: 8 })
+    const sent = sentBody(c)
+    expect(sent).not.toHaveProperty('titleFrom')
+    const v8Start = RunStartSchema.safeExtend({ titleFrom: z.never().optional() })
+    expect(v8Start.safeParse(sent).success).toBe(true)
+    expect(v8Start.safeParse(JSON.parse(JSON.stringify(titled))).success).toBe(false)
+    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([{ event: 'start_keys_dropped', turnId: RS.runId, protocol: 8, keys: ['titleFrom'] }])
   }))
 
   it('a start without typed links goes to a v6 runner unchanged, and nothing is logged as dropped', t(async state => {

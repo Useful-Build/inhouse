@@ -16,6 +16,8 @@ import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, f
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { Resume, TurnRow, Waiting } from './core-shared.ts'
 import { AgentCoreStart } from './core-start.ts'
+import { cleanTitle } from '../../../shared/chat-title.ts'
+import { setShortTitle } from '../../db/chats.ts'
 
 declare const __INHOUSE_EVAL_BUILD__: boolean
 
@@ -170,6 +172,9 @@ export class AgentCoreIngest extends AgentCoreStart {
       case 'file_refused':
         progress()
         this.emit(t.run_id, t.turn_id, { type: 'file.refused', turnId: t.turn_id, name: ev.path.replace(/^outputs\//, ''), reason: ev.reason })
+        return false
+      case 'title':
+        this.nameChat(t, ev.text)
         return false
       case 'file_refused_more':
         progress()
@@ -355,6 +360,23 @@ export class AgentCoreIngest extends AgentCoreStart {
   }
 
   /** File confirms, one at a time per turn, each idempotent by `(turnId, seq)` (4.2.6). */
+  /**
+   * The runner's short title for a new chat, kept in D1 when it cleans to a title and the turn's start asked for one
+   * (`titleFrom`): a runner can't name a chat the Worker didn't ask it to. The person's tabs read the chat list again.
+   * A title that doesn't clean, or a failed write, leaves the first message as the title (logged, never thrown).
+   */
+  private nameChat(t: TurnRow, text: string): void {
+    const asked = t.start_json !== null && (JSON.parse(t.start_json) as { titleFrom?: unknown }).titleFrom !== undefined
+    if (!asked) return void console.error({ event: 'chat_title_unasked', turnId: t.turn_id })
+    const title = cleanTitle(text)
+    if (title === null) return void console.warn({ event: 'chat_title_unusable', turnId: t.turn_id })
+    const ownerId = t.owner_id
+    void setShortTitle(this.d.db, { chatId: t.chat_id, ownerId, title }).then(
+      changed => { if (changed) this.d.live?.changed(['chat'], ownerId) },
+      err => console.error({ event: 'chat_title_save_failed', turnId: t.turn_id, error: safeError(err) }),
+    )
+  }
+
   async drainEffects(turnId: string): Promise<void> {
     if (this.draining.has(turnId)) return
     this.draining.add(turnId)

@@ -26,6 +26,7 @@ import { SESSION_KEY, sessionOf, restoreSession, loadSession } from './store-ses
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvals } from './store-approvals'
+import { shortTitleOf } from './chat-title'
 export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, openRun, shownPanel } from './store-types'
 export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft } from './store-types'
 export { isStoppedNote } from './store-helpers'
@@ -240,6 +241,17 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       return { views, runs: { ...s.runs, [cid]: { ...r, turnId: next.live, sent } } }
     })
     if (done) { ended.add(token); detachRun(cid); cards.runEnded(cid) }
+    if (done && demoControls) nameStartedChat(cid)
+  }
+  /**
+   * The demo's short title: a chat started here takes it once an answer ends (the product's agent names the chat and its
+   * chat list brings the name). Applied again after a later answer, a short title stays as it is.
+   */
+  const nameStartedChat = (cid: string) => {
+    const c = get().started.find(x => x.id === cid)
+    const title = c === undefined ? undefined : shortTitleOf(c.title)
+    if (title === undefined || title === c?.title) return
+    set(s => ({ started: s.started.map(x => (x.id === cid ? { ...x, title } : x)) }))
   }
   /** Follows a run: a chat's frames go through `takeFrame` from the first (a replay shows what the live stream showed). */
   const follow = (cid: string, token: number, runId: string) => {
