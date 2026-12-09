@@ -301,7 +301,7 @@ class CallLease {
       const redirected = this.upstreamStatus !== undefined && this.upstreamStatus >= 300
       markOutcome(this.span, kind === 'tally' && redirected ? 'redirected' : kind, kind !== 'tally' || redirected)
     }
-    this.exportGeneration(kind, usage)
+    const endMs = this.d.now()
     try {
       await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(capCut ? { capCut: true as const } : {}) })
     } catch (e) {
@@ -310,14 +310,15 @@ class CallLease {
     } finally {
       this.resolveDone()
     }
+    // After the release and the answer: building and scrubbing the generation costs CPU that neither should wait on.
+    this.exportGeneration(kind, usage, endMs)
   }
 
   /** The call's generation, handed to the export sink (sent after the answer, never in its way). */
-  private exportGeneration(kind: CloseKind, usage: ModelCallUsage): void {
+  private exportGeneration(kind: CloseKind, usage: ModelCallUsage, endMs: number): void {
     const sink = this.d.traceSink
     if (sink === undefined || this.trace === undefined) return
     const { grant, model, body } = this.trace
-    const endMs = this.d.now()
     let span
     try {
       span = generationSpan({
