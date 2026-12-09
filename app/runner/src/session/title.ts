@@ -11,6 +11,11 @@ import type { Fetch } from '../store/adapter.ts'
 export const TITLE_MAX_TOKENS = 256
 /** How long the call may take before the chat keeps its first message as its title. */
 export const TITLE_TIMEOUT_MS = 15_000
+/**
+ * How long the run's end waits for the title once the turn has its result: the chat shows as answering until the run
+ * ends, so a slow title call never holds it (or the runner's slot) longer. Cut, the chat keeps its first message.
+ */
+export const TITLE_GRACE_MS = 2_000
 
 /** The call didn't give a title: `code` is the proxy's status, or `empty` for an answer with no text. */
 export class TitleUnanswered extends Error {

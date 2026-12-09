@@ -170,6 +170,10 @@ round were checked against `main` and dropped.
 
 ## Chat and screens
 
+- **Chat titles, slow side model** (fleet review of #1175): a title call still out when the turn has its result gets
+  `TITLE_GRACE_MS` (2 s) beside the end's saves, then is cut and the chat keeps its first message
+  (`runner/src/session/core.ts`). Nothing asks again later, so a chat whose side model answered slowly once never gets
+  its short title. If that shows up in the `chat_title_failed` logs, name it off the run (a Worker task after the turn).
 - Demo "tool changed" notice still uses the old per-tool wording: `src/agent/sample-data/notifications.json` (the
   Larkdesk notice) and `src/agent/mock.connections.test.ts` say "A connected tool changed...", while the product now
   sends one notice per connection ("Larkdesk changed a tool..."). Move them to the new wording, and the demo Tools entry
