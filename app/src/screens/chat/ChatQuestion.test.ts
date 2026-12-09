@@ -120,6 +120,20 @@ describe('ChatQuestion', () => {
     await press('Try again')
     expect(host.textContent).toContain('You answered: Large')
   })
+  test('an older read that lands after a newer one is not drawn: a question asked again stays answerable', async () => {
+    let settle: (q: Question | null) => void = () => undefined
+    fake.questions.mockResolvedValueOnce([]).mockResolvedValueOnce([question()])
+    fake.settledQuestion.mockReturnValueOnce(new Promise<Question | null>(r => { settle = r }))
+    await show(Q)
+    // Asked again while the first read waits on its settled answer: the second read finds it open.
+    await act(async () => { fake.listeners.forEach(l => l({ questionId: Q, state: 'open' })) })
+    await flush()
+    expect([...host.querySelectorAll('button')].map(b => b.textContent)).toContain('Large')
+    await act(async () => { settle(null) })
+    await flush()
+    expect([...host.querySelectorAll('button')].map(b => b.textContent)).toContain('Large')
+    expect(host.querySelectorAll('[data-question="settled"]')).toHaveLength(0)
+  })
   test('a failed read says so and can be tried again', async () => {
     fake.questions.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([question()])
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)

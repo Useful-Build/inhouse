@@ -2,7 +2,7 @@
 // lists). Only an open question has anything to answer. One that isn't open is read by its id (route 140's `settled`), so
 // after a reload the card still says how it ended ("You answered: Blue"); one that can't be read says only that it isn't
 // waiting. The list of open questions is read once for every card the thread mounts at the same time.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
 import { Button } from '../../ui'
@@ -17,12 +17,16 @@ type Read = { state: 'loading' } | { state: 'card'; question: Question } | { sta
 export function ChatQuestion({ questionId }: { questionId: string }) {
   const followActiveRuns = useUi(s => s.followActiveRuns)
   const [read, setRead] = useState<Read>({ state: 'loading' })
+  // Each read is two requests (the open list, then the settled one): only the newest read's answer is drawn, so an older
+  // one that lands late (a question asked again meanwhile) never draws it as settled.
+  const latest = useRef(0)
   const load = useCallback(() => {
+    const n = ++latest.current
     openQuestions()
       .then(async list => list.find(q => q.id === questionId) ?? await agent.settledQuestion(questionId))
       .then(
-        question => setRead(question ? { state: 'card', question } : { state: 'settled' }),
-        (e: unknown) => { console.warn('Inhouse: could not read the question.', e); setRead({ state: 'error' }) },
+        question => { if (n === latest.current) setRead(question ? { state: 'card', question } : { state: 'settled' }) },
+        (e: unknown) => { if (n !== latest.current) return; console.warn('Inhouse: could not read the question.', e); setRead({ state: 'error' }) },
       )
   }, [questionId])
   useEffect(() => { load() }, [load])
