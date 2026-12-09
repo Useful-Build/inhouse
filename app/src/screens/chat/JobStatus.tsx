@@ -65,6 +65,9 @@ export function JobStatus({ chatId, view }: { chatId: string | null; view: ChatV
     return () => { gone = true }
   }, [chatId, liveKey, reads])
 
+  // A run of this person's started or ended anywhere (another tab, a job carrying on by itself): the job may have moved.
+  useEffect(() => agent.onChanged(['chat'], () => setReads(n => n + 1)), [])
+
   const shown = chatId === null ? null : jobShown(live, stored?.chatId === chatId ? stored.job : null, messages)
   const running = shown?.kind === 'running'
   const following = (view?.openRuns.length ?? 0) > 0

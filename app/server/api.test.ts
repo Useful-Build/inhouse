@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { api } from './api.ts'
 import type { ApiParts } from './api.ts'
 import { unwiredStores } from './testing/auth-fixtures.ts'
+import { routes } from './routes.ts'
 
 const handler = vi.fn(async () => new Response('{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' } }))
 const checkOrigin = vi.fn<ApiParts['checkOrigin']>()
@@ -16,8 +17,14 @@ const parts: ApiParts = {
   checkOrigin,
   checkAccess: () => ({ ok: true }),
   stores: () => unwiredStores,
-  routes: [{ method: 'GET', pattern: '/api/probe', handler }, { method: 'POST', pattern: '/api/probe', handler, changes: ['chat', 'approvals'] }],
-  accessMatrix: (['GET', 'POST'] as const).map(method => ({ method, pattern: '/api/probe', class: 'baseline', allow: ['member'] })),
+  routes: [
+    { method: 'GET', pattern: '/api/probe', handler }, { method: 'POST', pattern: '/api/probe', handler, changes: ['chat', 'approvals'] },
+    { method: 'GET', pattern: '/api/return', handler, changes: ['tools'] },
+  ],
+  accessMatrix: [
+    ...(['GET', 'POST'] as const).map(method => ({ method, pattern: '/api/probe', class: 'baseline' as const, allow: ['member' as const] })),
+    { method: 'GET', pattern: '/api/return', class: 'baseline', allow: ['member'] },
+  ],
   changed,
 }
 /** What the request left running after its answer (`ctx.waitUntil`). */
@@ -48,6 +55,18 @@ describe('the live notice after a write', () => {
     await Promise.all(after)
     expect(changed).not.toHaveBeenCalled()
   })
+  test("a read that writes (the sign-in's return) sends its lists with its redirect, and none with a refusal", async () => {
+    const back = () => api(parts, new Request('http://brand.localhost:8787/api/return'), env, ctx, 'req-1')
+    handler.mockResolvedValueOnce(new Response(null, { status: 303, headers: { Location: '/tools/x?connected=1' } }))
+    expect((await back()).status).toBe(303)
+    await Promise.all(after)
+    expect(changed.mock.calls.map(c => c.slice(1))).toEqual([[['tools'], 'm_probe']])
+    changed.mockClear()
+    handler.mockResolvedValueOnce(new Response('{"error":{"code":"forbidden"}}', { status: 403 }))
+    expect((await back()).status).toBe(403)
+    await Promise.all(after)
+    expect(changed).not.toHaveBeenCalled()
+  })
   test('a failed notice is logged and never fails the write', async () => {
     changed.mockRejectedValueOnce(new Error('object unreachable'))
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -56,6 +75,23 @@ describe('the live notice after a write', () => {
       await Promise.all(after)
       expect(logged).toHaveBeenCalledWith(expect.objectContaining({ event: 'live_notice_failed', requestId: 'req-1', pattern: '/api/probe' }))
     } finally { logged.mockRestore() }
+  })
+})
+
+describe('the lists each route names', () => {
+  // A write another open page shows must name that page's list, or the page keeps the old rows until a reload.
+  test.each([
+    ['PUT', '/api/settings/personal/:key', ['personal']],
+    ['PUT', '/api/settings/brand/:key', ['meta', 'usage']],
+    ['PUT', '/api/notify/channels', ['channels', 'permissions']],
+    ['POST', '/api/permissions/:id/remove', ['permissions']],
+    ['PUT', '/api/ceiling/:operation', ['permissions']],
+    ['GET', '/api/connect/callback', ['tools']],
+  ] as const)('%s %s', (method, pattern, lists) => {
+    expect(routes.find(r => r.method === method && r.pattern === pattern)?.changes).toEqual(lists)
+  })
+  test("only the sign-in's return is a read that names lists", () => {
+    expect(routes.filter(r => r.method === 'GET' && r.changes !== undefined).map(r => r.pattern)).toEqual(['/api/connect/callback'])
   })
 })
 

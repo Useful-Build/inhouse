@@ -166,6 +166,7 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   live = (): (() => void) => () => undefined
   catchUp = (): void => undefined
   onApprovalsChanged = (): (() => void) => () => undefined
+  onChanged = (): (() => void) => () => undefined
 
   // ----- skills -----
 

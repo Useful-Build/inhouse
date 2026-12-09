@@ -195,7 +195,9 @@ function Thread() {
   const noSeed = historyWanted(ctx.data.chat.chats, openId)
   const loadHistory = useUi(s => s.loadHistory)
   // A chat the agent keeps (no sample turns) reads its past when it opens.
-  useEffect(() => { if (openId !== null && noSeed) loadHistory(openId) }, [openId, noSeed, loadHistory])
+  // And again when it was read before a gap in the live updates (`stale`): a turn may have come and gone unseen.
+  const stale = history?.stale === true
+  useEffect(() => { if (openId !== null && noSeed) loadHistory(openId) }, [openId, noSeed, loadHistory, stale])
   const msgs = useOpenChatMessages()
 
   // The turns this view saw running, in this chat: only their text is revealed word by word (what's already there when a chat

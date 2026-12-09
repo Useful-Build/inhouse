@@ -1,6 +1,7 @@
 // The Team memory page's waiting list: what waits for an admin's OK, read when the page opens, and each Approve
 // or Reject. A plain store the page subscribes to, so its order of reads and decisions is testable without a browser.
-// - A 403 is "refused": no section. Any other failed read is "failed": the section says so, with Retry.
+// - A 403 is "refused": no section. Any other failed read is "failed": the section says so, with Retry. A read behind
+//   facts already shown (the list changed elsewhere) that fails leaves them shown.
 // - A decision that settles (done or a conflict) drops its row at once; its buttons wait until the list is read again.
 // - Each read has a number: an answer from a read that a later one replaced is dropped, so a decided fact never comes back.
 import { AgentError } from '../../agent/types'
@@ -31,14 +32,21 @@ export function waitingList(d: WaitingDeps) {
   // A failed memory read already told the person (the client's own notice); nothing more to do here.
   const readMemory = () => { d.refreshMemory().catch(() => undefined) }
 
-  const read = (): Promise<void> => {
+  const read = (quiet = false): Promise<void> => {
     const mine = ++seq
-    set({ reading: true })
+    if (!quiet) set({ reading: true })
     return d.waitingMemory().then(
       facts => { if (mine === seq) set({ status: 'ready', facts, reading: false }) },
-      (e: unknown) => { if (mine === seq) set({ status: e instanceof AgentError && e.code === 'forbidden' ? 'refused' : 'failed', facts: [], reading: false }) },
+      (e: unknown) => {
+        if (mine !== seq) return
+        const refused = e instanceof AgentError && e.code === 'forbidden'
+        if (quiet && !refused) { console.warn('Inhouse: could not read the waiting memories again.', e); set({ reading: false }); return }
+        set({ status: refused ? 'refused' : 'failed', facts: [], reading: false })
+      },
     )
   }
+  /** The list changed elsewhere: read behind the facts shown, which a failed read leaves as they are. With none shown, as Retry. */
+  const changed = (): Promise<void> => read(state.status === 'ready')
   /** The page opened (again): no rows until a fresh read answers, so an old list's buttons are never live. */
   const open = (): Promise<void> => {
     set({ status: 'unread', facts: [] })
@@ -71,7 +79,7 @@ export function waitingList(d: WaitingDeps) {
           readMemory()
         }
       },
-    ).then(read).finally(() => {
+    ).then(() => read()).finally(() => {
       const deciding = new Set(state.deciding)
       deciding.delete(key)
       set({ deciding })
@@ -81,7 +89,8 @@ export function waitingList(d: WaitingDeps) {
   return {
     get: (): WaitingState => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } },
-    read,
+    read: (): Promise<void> => read(),
+    changed,
     open,
     decide,
   }
