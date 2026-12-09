@@ -398,12 +398,13 @@ test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the
   }
   await fits()
   await page.screenshot({ path: test.info().outputPath('side-panel-1100.png') })
-  // Wider, the panel given all it can have (Home on its handle: the chat at its least), then back to 1100px: the narrowing
-  // window takes its room from the panel again, not the sidebar.
+  // Wider, the panel widened by hand past what 1100px holds beside the sidebar (four steps of a twentieth of the window),
+  // then back to 1100px: the narrowing window takes its room from the panel again, not the sidebar.
   await page.setViewportSize({ width: 1440, height: 800 })
   await page.getByRole('separator', { name: 'Resize panel' }).focus()
-  await page.keyboard.press('Home')
-  await expect.poll(() => width('[data-page-column]')).toBe(380)
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBeGreaterThan(1100 - 252 - 380)
+  expect(await width('#sidebar-pane')).toBe(252)
   await page.setViewportSize({ width: 1100, height: 800 })
   await fits()
 })
