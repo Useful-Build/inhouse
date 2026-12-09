@@ -262,6 +262,13 @@ round were checked against `main` and dropped.
 - **Scrubber: the deep doubling check is noisy on a loaded machine** (`server/trace/scrub.test.ts`): it read 3.3 and
   4.5 on inputs that are linear (a backslash run before `\"cookie\":`, `Bearer ` repeated) on a laptop at load 28.
   Watch it in `deep.yml`; take the best of several timings if it flakes there.
+- **Scrubber: not idempotent on a JWT start glued to a percent-encoded Authorization header** (`server/trace/scrub.ts`):
+  S3 found `a=1&b=eyJabcd.eyJabcd.authorization%3A%22Basic+connect+https%3A%2F%2Fu%3A!*0*a~~.%40db.example.com%2Fx+now`
+  (no known values; property seed 563566538 at 1,000 runs). The first scrub leaves `Basic+connect+...`, the second turns
+  it into `[secret:bearer]`. The text is half-formed, so nothing leaks on the second pass; make the first pass take it.
+- **Scrubber: a known value cut inside a `%XX` it holds** (`server/trace/scrub.ts` `cutKnownStart`): the cut rule counts
+  characters in the decoded text, and a value holding `%XX` decodes twice, so a cut of 8 or more of its characters can
+  read as fewer and stay. Same root as the `%XX` known-value item above.
 
 ## Ops repo
 

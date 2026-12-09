@@ -9,6 +9,8 @@
 //  S2. text and objects without a secret, drawn from an alphabet that can't form one and from realistic ordinary pieces
 //      (ids, UUIDs, hashes, prices, URLs, code, business `code` and `state` fields, token counts), come out unchanged;
 //  S3. scrubbing is idempotent, also on text built from half-formed secrets, glued secrets and markers, in any container.
+//  S4. a known value cut short at the end of a string (a size cap applied before the scrub) goes once 8 of its characters
+//      are left, raw, percent-encoded or JSON-escaped, even when the cut splits an escape; a shared start under 8 stays.
 import { fc, test } from '@fast-check/vitest'
 import { expect } from 'vitest'
 import { runs } from '../../shared/testing/prop-runs.ts'
@@ -379,3 +381,42 @@ test.prop([messy, fc.array(re(/^[A-Za-z0-9]{8,14}$/), { maxLength: 2 })], { numR
   const deep = scrubDeep({ k: [text, { n: text }], password: text, pair: ['authorization', text] }, known)
   expect(scrubDeep(deep, known)).toEqual(deep)
 })
+
+// A known value without `%`: with one, the text decodes twice and the cut is measured in fewer characters (backlog).
+const cutKnown = fc.tuple(
+  re(/^K#[A-Za-z0-9!#$^*()_+. "\\-]{6,38}$/),
+  fc.constantFrom('raw', 'percent', 'lower', 'form', 'json'),
+  around,
+  fc.constantFrom('', ' ', '\n', '\\n', '\\"', '%3D', '%20', '+'),
+)
+const shownAs = (value: string, form: string): string => {
+  const encoded = encodeURIComponent(value)
+  return form === 'percent' ? encoded
+    : form === 'lower' ? encoded.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase())
+    : form === 'form' ? encoded.replaceAll('%20', '+')
+    : form === 'json' ? JSON.stringify(value).slice(1, -1)
+    : value
+}
+/** How many of the value's characters a cut piece of its shown form still carries (a split escape carries none). */
+const carried = (piece: string, form: string): number =>
+  form === 'raw' ? piece.length
+  : form === 'json' ? (JSON.parse(`"${piece.replace(/(?<!\\)((?:\\\\)*)\\(?:u[0-9a-fA-F]{0,3})?$/, '$1')}"`) as string).length
+  : decodeURIComponent(piece.replace(/%[0-9A-Fa-f]?$/, '').replaceAll('+', ' ')).length
+
+test.prop([cutKnown], { numRuns })('S4: a known value cut at the end of a string goes once 8 of its characters are left', ([value, form, before, lead]) => {
+  const shown = shownAs(value, form)
+  for (let cut = PIECE; cut <= shown.length; cut++) {
+    const piece = shown.slice(0, cut)
+    const out = scrubSecrets(`${before}${lead}${piece}`, [value])
+    if (carried(piece, form) >= PIECE) expect(out, `${form} cut at ${cut}`).toBe(`${before}${lead}[secret:known]`)
+    expect(survivingPieces(out, value, `${before}${lead}`), `${form} cut at ${cut}: ${out}`).toEqual([])
+  }
+})
+
+test.prop([plainAlphabet, re(/^[QXZ]{8,14}$/), fc.integer({ min: 1, max: PIECE - 1 })], { numRuns })(
+  'S4b: text ending in a start it shares with a known value, under 8 characters, is kept',
+  (text, value, length) => {
+    const shared = `${text}${value.slice(0, length)}`
+    expect(scrubSecrets(shared, [value])).toBe(shared)
+  },
+)

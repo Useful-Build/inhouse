@@ -384,6 +384,17 @@ describe('scrubSecrets: each kind of secret', () => {
     expect(scrub('abcdefghij and abcdefgh', ['abcdefgh', 'abcdefghij'])).toBe('[secret:known] and [secret:known]')
     expect(scrub('a short secret1 stays', ['secret1', ''])).toBe('a short secret1 stays')
   })
+
+  it('replaces a known value whose first characters a stray `%X` would decode away', () => {
+    expect(scrub('label %0cGstbGYtX3df here', ['cGstbGYtX3df'])).toBe('label %0[secret:known] here')
+  })
+
+  it('replaces a known value cut short at the end, from 8 of its characters, even inside a split escape', () => {
+    const known = ['hunter2-hunter2/ab+c']
+    expect(scrub('error: login hunter2-h', known)).toBe('error: login [secret:known]')
+    expect(scrub('?pw=hunter2-hunter2%2', known)).toBe('?pw=[secret:known]')
+    expect(scrub('error: login hunter2', known)).toBe('error: login hunter2')
+  })
 })
 
 // A real name for each credential word, written here rather than read from the scrubber, so a word dropped there fails.
