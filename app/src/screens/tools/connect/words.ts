@@ -3,7 +3,7 @@
 // Plain words, no dashes, no exclamation marks.
 import { REASON_NO_CLIENT, connectReasonText, isConnectReasonCode } from '../../../../shared/connect-reasons'
 import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
-import { CONNECTION_TOOLS_MAX } from '../../../../shared/contract/connections'
+import { CONNECTION_TOOLS_MAX } from '../../../../shared/contract/connection-limits'
 import type { ToolRefusal } from '../../../../shared/contract/connections'
 import type { VendorError } from '../../../../shared/vendor-error'
 import { CONNECT_REFUSAL, NOT_FOUND } from '../../../../shared/contract/error-codes'

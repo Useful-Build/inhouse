@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
 import { CONNECTION_NAME } from '../catalog.ts'
+import { CONNECTION_TOOLS_MAX } from './connection-limits.ts'
 import type {
   ConnectionEra, ConnectionPath, ConnectionState, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, DetectOutcome, ToolClass, ToolStart,
 } from '../../hub/index/contract.ts'
@@ -165,16 +166,13 @@ export type ConnectionCredentialInput = z.infer<typeof ConnectionCredentialInput
 export const ConnectionCheckResultSchema = z.object({ listed: z.number().int().min(0) })
 
 // ---- Route 168: `GET /api/tools/connections/:id/tools`: the stored snapshot, exactly as the model would read it ----
+/** The most tools one connection stores (connection-limits.ts, which the connect page reads without zod). */
+export { CONNECTION_TOOLS_MAX }
 /**
  * The longest description and title a stored tool keeps, in characters: the hub's `TOOL_TEXT_MAX` (hub/index/schemas.ts),
  * written out (tool-text.test.ts pins them equal): a lower cap here would refuse a whole hub answer (route 168, the write list).
  */
 export const TOOL_TEXT_MAX = { description: 8192, title: 512 } as const
-/**
- * The most tools one connection stores: the hub's `CONNECTION_CAPS.snapshotTools`, written out (tool-text.test.ts pins
- * them equal): a lower cap here would refuse a whole hub answer.
- */
-export const CONNECTION_TOOLS_MAX = 500
 export const ConnectionToolSchema = z.object({
   name: ServerToolNameSchema,
   hubName: HubToolNameSchema,
