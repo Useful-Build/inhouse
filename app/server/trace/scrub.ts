@@ -16,7 +16,8 @@
 //  - the position right after a hit counts as a clean edge, as it will when a marker stands there, so a secret glued to
 //    the one before it is found in the same pass;
 //  - no value reader runs into a marker (`[` ends a bare value, and a value that is already a marker is left alone);
-//  - a credential name taken is read as text of its own, with its separator: what the next scrub rereads goes at once;
+//  - what a match passes over before its hit (a credential name with its separator, `scheme://user:`) is read as text
+//    of its own: what the next scrub rereads, once the hit is a marker, goes at once;
 //  - the regions that decide `code` and `state` end at `[` and `]`, so a marker can split a region but never join two:
 //    a context can only shrink, and a value left alone once is left alone again.
 // Linear time: every lookbehind is bounded, every pattern that can scan far either succeeds (consuming what it scanned)
@@ -568,11 +569,13 @@ function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0): Hit
       pos = m.index + 1
       continue
     }
-    // A name taken, its quote and separator are read now as text of their own (a key glued into the name,
-    // `sk-xoxb-Authorization`): the next scrub, its value a marker, turns the name down and reads them from the next
-    // character on, as here (every pattern was tried at the name's own start).
-    const passed = m.groups!.name !== undefined && found.hit !== undefined ? found.hit.start : m.index
-    for (const h of scanHits(text.slice(m.index, passed), levels?.subarray(m.index, passed) ?? null, scanner, 1)) {
+    // What a match passes over before its hit is read now as text of its own: a credential name with its quote and
+    // separator (a key glued into it, `sk-xoxb-Authorization`), or `scheme://user:` (`Basic+word+https://u:pw@` in a form
+    // body). Once the hit is a marker the next scrub reads them. A name's own start was already tried by every pattern
+    // (the name comes last), so its read starts one character on, as the next scrub's does once it turns the name down.
+    const passed = found.hit?.start ?? m.index
+    const skip = m.groups!.name === undefined ? 0 : 1
+    for (const h of scanHits(text.slice(m.index, passed), levels?.subarray(m.index, passed) ?? null, scanner, skip)) {
       hits.push({ start: m.index + h.start, end: m.index + h.end, kind: h.kind })
     }
     const hitEnd = found.hit === undefined ? -1 : endOf(found.hit.end)
