@@ -208,9 +208,15 @@ test.describe('1440x560', () => {
     const box = await pop.evaluate(el => ({ bottom: el.getBoundingClientRect().bottom, vh: window.innerHeight }))
     expect(box.bottom, 'the pop-up ends 16px above the window\'s foot').toBeLessThanOrEqual(box.vh - 16 + 0.5)
     const headerTop = (await header.boundingBox())!.y
-    const last = pop.getByRole('button').last()
-    await last.scrollIntoViewIfNeeded()
-    await expect(last).toBeInViewport({ ratio: 1 })
+    // Scrolled to its end, the list shows its last line whole, inside the list's own box.
+    const r = await pop.locator('[data-notices-scroll]').evaluate(el => {
+      el.scrollTop = el.scrollHeight
+      const box = el.getBoundingClientRect(), last = [...el.querySelectorAll('button')].at(-1)!.getBoundingClientRect()
+      return { scrolls: el.scrollHeight > el.clientHeight, top: last.top - box.top, under: last.bottom - box.bottom }
+    })
+    expect(r.scrolls, 'the list scrolls in a short window').toBe(true)
+    expect(r.top, 'the last line starts inside the list').toBeGreaterThanOrEqual(-1)
+    expect(r.under, 'the last line ends inside the list').toBeLessThanOrEqual(1)
     expect((await header.boundingBox())!.y, 'the header stays put while the list scrolls').toBe(headerTop)
     await shot560(page, 'notifications-1440x560-end')
   })
