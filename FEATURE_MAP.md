@@ -50,7 +50,11 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
   writes run only in the test build, against fake upstreams, in Stage 1: `hub/outbox-entry/*.test.ts`); the `hub` CI job
   and test-build connector specs (`e2e/api/connect.spec.ts`, `e2e/api/tools.spec.ts`, `e2e/api/notify-slack.spec.ts`,
   `e2e/api/canary.spec.ts`, `e2e/api/notices-injection.spec.ts`) run its checks. Transient MCP startup retries,
-  including a thrown hub tool-list RPC, are covered by runner proxy and egress unit tests. The Shopify pack also has
+  including a thrown hub tool-list RPC, are covered by runner proxy and egress unit tests. A run's MCP server still down
+  once the CLI's startup wait is over gets one reconnect before the prompt goes in; still down, the turn ends
+  `session_crashed` with no model call and the BrandAgent places it once more in a fresh session, so a chat says try
+  again and a routine doesn't run its check without its tools (`runner/test/run/mcp-check.test.ts` on the real CLI,
+  `runner/test/run/session.test.ts`, `server/do/brand-agent/core.test.ts`). The Shopify pack also has
   three server-only figure reads (`figures_sales_page`, `figures_refunds_page`, `figures_waiting_page`,
   `ToolDef.audience: 'server'`): sums by brand-local day, never listed to a run or code mode
   (`hub/packs/ecommerce-shopify/figures-tools.test.ts`, `shopify.workers.test.ts`); the Today figures task (PR 3) is

@@ -1758,7 +1758,7 @@ async function probeHelpers() {
   const offA = aTools.filter((t) => !helperMayUse('analyst', t, false))
   record('helpers.researcher-tool-list', rTools.includes('Read') && rTools.includes('ToolSearch') && offR.length === 0 && !rTools.some(NEVER_FOR_HELPERS), `off the list: ${shown(offR)}`)
   record('helpers.analyst-tool-list', aTools.includes('Bash') && aTools.includes('Write') && offA.length === 0 && !aTools.some(NEVER_FOR_HELPERS), `off the list: ${shown(offA)}`)
-  fact('helpers.apps-unproven', 'the probe serves no /hub/ (the apps server fails to connect), so mcp__apps__* in a helper is not exercised here')
+  fact('helpers.apps-unproven', 'the probe\'s /hub/ lists no tools, so mcp__apps__* in a helper is not exercised here')
 
   const rIds = rc[0]?.ids ?? []
   const aIds = ac[0]?.ids ?? []

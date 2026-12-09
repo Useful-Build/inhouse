@@ -1081,6 +1081,20 @@ describe('a platform stop before anything ran: one re-run (A9)', () => {
     }))
   }
 
+  // The runner's end when the run's MCP servers didn't connect: no prompt went in, its empty store checkpointed first.
+  it('a session that could not start its turn (an empty checkpoint, failed session_crashed, released with no query): placed again, the re-run ends done', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-rr-tools'))
+    await settle()
+    h.push(a.turnId, ev.started(), ev.checkpoint(0), ev.failed('session_crashed'), ev.released({ mainEntries: 0, lastUuid: null, lastUuidIndex: null }, false))
+    await settle()
+    expect(ends(h, a.runId, a.turnId)).toEqual([])
+    expect(h.placed()).toEqual([a.turnId, a.turnId])
+    h.push(a.turnId, ...fullAnswer('the answer', 2))
+    await settle()
+    expect(ends(h, a.runId, a.turnId)).toEqual([expect.objectContaining({ type: 'turn.finished', outcome: 'done' })])
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'ended', outcome: 'done', requeues: 1 })
+  }))
+
   it('a second platform stop on the re-run ends it failed session_crashed (a try-again), with no second re-run', () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-rr-twice'))
     await settle()
