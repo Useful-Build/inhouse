@@ -362,6 +362,15 @@ export function startEgress(): Promise<Egress> {
         res.writeHead(answer.status, Object.fromEntries(answer.headers))
         return res.end(Buffer.from(await answer.arrayBuffer()))
       }
+      // The session's `apps` server: connected, with no tools, so a run's tools check passes (the probes exercise no
+      // connector tool). Its calls aren't counted with the `inhouse` stub's.
+      if (route === 'hub') {
+        if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' })
+        const m = JSON.parse(body.toString('utf8')) as { id?: unknown; method?: string; params?: { protocolVersion?: string } }
+        if (m.id === undefined) return res.writeHead(202).end()
+        if (m.method === 'tools/list') return sendJson(res, 200, { jsonrpc: '2.0', id: m.id, result: { tools: [] } })
+        return sendJson(res, 200, mcp([], m))
+      }
       if (route === 'mcp' || route === 'mcp20' || route === 'actions') {
         if (req.method !== 'POST') return sendJson(res, 405, { error: 'POST only' })
         const parsed = JSON.parse(body.toString('utf8')) as unknown

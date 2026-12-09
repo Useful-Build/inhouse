@@ -41,6 +41,8 @@ export interface BatchAnswer {
   upTo: number
   totals: ActionAnswerTotals
   nowMs: number
+  /** How long an approval holds before its send (timing.ts `holdMsFor`). */
+  holdMs: number
   stamp: string
   requestId: string
 }
@@ -64,7 +66,7 @@ export function batchAnswerStmts(a: BatchAnswer, hook: (s: Stmt) => Stmt): { stm
          approved_upto = ?, coalesce_key = NULL, items_n = ?, records = ${prefix('records')}, units = ${prefix('units')}, updated_at_ms = ?, stamp = ?
        WHERE id = ? AND rev = ? AND state = 'waiting' AND kind = 'batch' AND approver = ? AND expires_at_ms > ? AND items_n >= ?
          AND ${may} AND EXISTS (${GATE_OPEN}) AND ${CHAT_NOT_DELETED}${mcp ? '' : ` AND ${ITEMS_WITHIN_UNITS_MAX}`} AND ${SHOWN}`,
-      a.actorId, nowMs, nowMs + timing().holdMs, a.upTo, a.upTo, a.upTo, a.upTo, nowMs, stamp,
+      a.actorId, nowMs, nowMs + a.holdMs, a.upTo, a.upTo, a.upTo, a.upTo, nowMs, stamp,
       before.id, a.ifRev, a.actorId, nowMs, a.upTo, a.actorId, ...(mcp ? [] : [a.upTo]), ...shown,
     )
     : stmt(

@@ -22,6 +22,8 @@ export interface ToolScope {
   toolUseId?: string
   /** The connections (`mcp:<slug>`) the person switched off for the run's message (the run's grant). Absent: none. */
   connectionsOff?: readonly string[]
+  /** The turn is the person's own message in their chat, no job's step (the run's grant). Absent: anything else. */
+  personAsking?: true
 }
 
 /** An MCP `CallToolResult` (2025-11-25): text the model reads, the same data as `structuredContent`, `isError` on a refusal. */

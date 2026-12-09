@@ -241,6 +241,18 @@ describe('resumeDeferred (P6 ask 5, failure 4)', () => {
     expect(await h.core.resumeDeferred('c-resoff', 'allow', qid(a.turnId))).toEqual(r)
   }))
 
+  it("the resume after a question is not the person's own message: the parked turn's grant has personAsking, its resume's lacks it", () => inAgent(async h => {
+    await d1Chat('c-resown', MEMBER)
+    const a = ok(await h.submit('c-resown', 'key-resown')); await settle()
+    const hashOf = (turnId: string) => h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', turnId).one().token_hash
+    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId, personAsking: true })
+    defer(h, a.turnId)
+    const r = ok(await h.core.resumeDeferred('c-resown', 'allow', qid(a.turnId))); await settle()
+    expect(h.turn(r.turnId).source).toBe('question')
+    expect(h.core.checkRunToken(hashOf(r.turnId), 'mcp')).toMatchObject({ turnId: r.turnId })
+    expect(h.core.checkRunToken(hashOf(r.turnId), 'mcp')).not.toHaveProperty('personAsking')
+  }))
+
   it('the parked turn\'s request id carries on to its resume: on the turn and its grant', () => inAgent(async h => {
     await d1Chat('c-resreq', MEMBER)
     const a = ok(await h.submit('c-resreq', 'key-resreq', { requestId: 'req-park' })); await settle()
@@ -300,7 +312,14 @@ describe('resumeDeferred (P6 ask 5, failure 4)', () => {
     await d1Chat('c-int-gone', MEMBER, h.clock.now)
     expect(await routine(h, 'c-int-gone', 'key-intg01', { by: person })).toEqual({ refused: { code: 'not_found' } })
     expect(await routine(h, 'c-int-none', 'key-intn01', { by: person })).toEqual({ refused: { code: 'not_found' } })
-    expect(ok(await routine(h, 'c-int-live', 'key-intl01', { by: person })).position).toBe('starting')
+    const live = ok(await routine(h, 'c-int-live', 'key-intl01', { by: person }))
+    expect(live.position).toBe('starting')
+    // A routine's run (a task turn) is not the person's own message, even for a person in their own chat.
+    await settle()
+    expect(h.turn(live.turnId).source).toBe('task')
+    const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', live.turnId).one().token_hash
+    expect(h.core.checkRunToken(hash, 'mcp')).toMatchObject({ turnId: live.turnId })
+    expect(h.core.checkRunToken(hash, 'mcp')).not.toHaveProperty('personAsking')
   }, { handlers: { 'test-end': async () => ({ done: true }) } }))
 })
 

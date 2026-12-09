@@ -11,6 +11,8 @@ export interface RoutineCardView {
   kicker: string
   name: string
   when: string
+  /** What it does (the list's words once it holds the routine), or null when the card has none. */
+  what: string | null
   /** The line under the schedule: the next run, "Paused" while the agent is paused, "Switched off", or nothing (deleted). */
   line: string | null
   status: 'on' | 'off' | 'deleted'
@@ -19,7 +21,7 @@ export interface RoutineCardView {
 }
 
 /** What the card reads of a routine in the list: the page's own routines and the demo's chat-made ones (no `need`). */
-export type ListedRoutine = Pick<RoutineDef, 'name' | 'freq' | 'day' | 'time' | 'times' | 'next'> & { canManage?: boolean }
+export type ListedRoutine = Pick<RoutineDef, 'name' | 'freq' | 'day' | 'time' | 'times' | 'next'> & { what?: string; canManage?: boolean }
 
 export function routineCardView(
   card: RoutineCard,
@@ -27,15 +29,17 @@ export function routineCardView(
 ): RoutineCardView {
   const kicker = card.change === 'updated' ? 'Updated routine' : 'Created routine'
   const live = from.live
-  if (from.deleted) return { kicker, name: live?.name ?? card.name, when: whenOf(live ?? card), line: null, status: 'deleted', toggle: null }
+  const what = live?.what ?? card.what ?? null
+  if (from.deleted) return { kicker, name: live?.name ?? card.name, when: whenOf(live ?? card), what, line: null, status: 'deleted', toggle: null }
   if (!live) {
-    // Saved off (the agent's routines start off): no next run to show until a person turns it on.
+    // A routine made in the person's own chat starts on. One saved off (made elsewhere, rewritten by someone else, or
+    // paused) shows no next run until a person turns it on.
     const off = card.enabled === false
-    return { kicker, name: card.name, when: whenOf(card), line: off ? 'Switched off' : fmtNextRun(card.next, display()), status: off ? 'off' : 'on', toggle: null }
+    return { kicker, name: card.name, when: whenOf(card), what, line: off ? 'Switched off' : fmtNextRun(card.next, display()), status: off ? 'off' : 'on', toggle: null }
   }
   const sw = routineSwitch({ on: from.on ?? true }, from.paused)
   return {
-    kicker, name: live.name, when: whenOf(live), status: sw.on ? 'on' : 'off',
+    kicker, name: live.name, when: whenOf(live), what, status: sw.on ? 'on' : 'off',
     line: !sw.on ? 'Switched off' : from.paused ? 'Paused' : fmtNextRun(live.next, display()),
     toggle: { ...sw, allowed: live.canManage !== false },
   }

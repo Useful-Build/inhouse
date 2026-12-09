@@ -1,0 +1,36 @@
+// Known values (scrub-known.ts) as the scrubber finds them around other secrets: never less than a scan without them.
+import { expect, it } from 'vitest'
+import { scrubSecrets } from './scrub.ts'
+
+// Vendor-shaped values are joined at run time so the repo's own secret scanning doesn't take a fake key for a real one.
+const GHP = ['gh', 'p_aaaaaaaaaaaaaaaaa'].join('')
+const ANT = ['sk-', 'ant-'].join('')
+const XOXB = ['xo', 'xb-'].join('')
+const JWT = ['ey', 'Jd74U.BDFq.'].join('')
+const PEM = ['-----BEGIN PRIVATE KEY-----', 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', '-----END PRIVATE KEY-----'].join('\n')
+
+it.each([
+  // The start of a known value cut at the end of a percent-encoded text goes with the secret glued in front of it.
+  ['a vendor key glued to a cut known value', `%20 ${GHP}h1234567ZZ`, ['h1234567ZZZZZZZZZ'], '%20 [secret:api_key]'],
+  ['a Bearer token glued to a cut known value', 'x%20Bearer abcdefgh1234567ZZ', ['h1234567ZZZZZZZZZ'], 'x%20[secret:bearer]'],
+  ['a password glued to a cut known value', 'q=%20 password: abch1234567ZZ', ['h1234567ZZZZZZZZZ'], 'q=%20 password: [secret:credential]'],
+  // A hit that stops inside a known value runs to the value's end, not over the word after it.
+  ['a name glued after a known value', '\\"-----BEGIN PRIVATE KEY-----\\nAA0+ K#!0_\\"!+password=hunter2', ['K#!0_"!+'], '\\"[secret:private_key]password=[secret:credential]'],
+  ['a URL glued after a known value', '\\"-----BEGIN PRIVATE KEY-----\\nAA0+ K#!0_\\"!+postgres://u:pw1234@db', ['K#!0_"!+'], '\\"[secret:private_key]postgres://u:[secret:credential]@db'],
+  // A known value across a credential name and its separator: read with the name, its value replaced or not.
+  ['a known value across a name whose value is a marker', 'a-xxxxxxxx-token: [secret:x]', ['xxxxxxxx-token: '], 'a-[secret:known][secret:x]'],
+  ['a known value across a name with a value', 'a-xxxxxxxx-token: abc123x', ['xxxxxxxx-token: '], 'a-[secret:known][secret:credential]'],
+  // Where a hit ran to a known value's end: a name glued on is still read, and the rest of the word goes with the value,
+  // up to where another hit starts.
+  ['a name starting mid-word after a known value', `${ANT}3MG3pVxo%25L7k6token%3amod5xv`, ['G3pVxo%L7k'], '[secret:anthropic]6token%3a[secret:credential]'],
+  ['a name after a dot after a known value', `${JWT}pNh3TamR%22N9H_.token%3ATc253D`, ['pNh3TamR"N9H_'], '[secret:jwt].token%3A[secret:credential]'],
+  ['a name starting with _ after a known value', `${XOXB}mLOE7D0c%22Hqjl+B5%22CE-_token="}`, ['c"Hqjl B5"CE-'], '[secret:api_key]_token="[secret:credential]'],
+  ['the word after a known value a key ran into', `token=Gf"#zoKYsAFu${GHP}6qlTof-jKVn`, ['qlTof-jKV', 'Gf"#zoKYsAFu'], 'token=[secret:credential][secret:api_key]'],
+  ['the word after a known value, up to a Bearer token', 'sv73DebcF%2BUD.Gsv73DebcF%2BUD.G-Bearer%20vr1R3xNiK6fS6eyJ', ['sv73DebcF+UD.G'], '[secret:known][secret:bearer]'],
+  ['the word after a known value, up to a key block', `Bearer eQly1clw1Usi0Bm1%5CfF${PEM}`, ['Usi0Bm1\\f'], '[secret:bearer][secret:private_key]'],
+  ['the word after a known value, through the next one', 'Jwg9FJ9"Jwg9FJ9"RJwg9FJ9""', ['Jwg9FJ9"'], '[secret:known][secret:known]"'],
+])('%s', (_label, text, known, expected) => {
+  const once = scrubSecrets(text, known)
+  expect(once).toBe(expected)
+  expect(scrubSecrets(once, known)).toBe(once)
+})

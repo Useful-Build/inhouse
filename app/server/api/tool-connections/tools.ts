@@ -3,7 +3,8 @@
 // caller again.
 // - 168 answers the hub's stored snapshot: exactly the text the model reads, never a live list. When it is stale the hub
 //   refreshes it first (through connectionCall, so pause, the fence and the destination rule hold) and answers what it
-//   stored; a refresh that fails answers the snapshot as it was, with its stale `list`.
+//   stored; a refresh that fails answers the snapshot as it was, with its stale `list`, unless nothing was ever listed
+//   whole: then it answers the failure's listed reason (`invalid` with `reason`), never an empty list.
 // - 169 confirms each tool `read`, `write`, `ask` or `off` by name and the hash the reviewer saw, for the generation it
 //   read, against `ifRev` (the hub's `policyRev`); or, on connect, applies the defaults to every tool the page showed
 //   (`defaults`: the hub's `applyConnectionDefaults` decides each mode, hub/connections/defaults.ts). The hub decides and
@@ -17,6 +18,7 @@ import { apiError, apiJson } from '../../http.ts'
 import { readBody, storesOf, writer } from '../../db/handler-kit.ts'
 import { settledAnswer } from '../../../shared/rpc-answer.ts'
 import { actorOf, connectionFailure, readerOf, refreshCopy, scopeOf } from './kit.ts'
+import { checkFailure } from './detect.ts'
 import type { ConnectionsCtx } from './kit.ts'
 
 type ToolsGateway = Pick<ConnectGateway, 'listConnectionTools' | 'confirmConnectionTools' | 'applyConnectionDefaults'>
@@ -52,7 +54,8 @@ export async function listConnectionTools(c: ConnectionsCtx): Promise<Response> 
   const id = idOf(c)
   if (!id) return apiError('not_found')
   const r = await settledAnswer(gatewayOf(c).listConnectionTools(scopeOf(c, 'tool_connections.tools'), { actor, accountId: id }))
-  if (!r.ok) return connectionFailure(r.error)
+  // A connection never listed whole whose last list failed is refused with that failure's listed reason.
+  if (!r.ok) return r.error.code === 'connect_refused' ? checkFailure(r.error) : connectionFailure(r.error)
   return apiJson(toolsAnswerOf(r.value))
 }
 

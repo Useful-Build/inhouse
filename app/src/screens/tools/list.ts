@@ -1,0 +1,138 @@
+// The Tools list's two sections, apart from React so a test can pin each rule: what is Connected (it has worked, and the
+// channel the team talks to the agent on) and what is Not connected (a connect left unfinished, a first login that failed, and
+// the tools offered to connect), each row's one status and what an Admin can do about it.
+import type { CatalogEntry } from '../../../shared/catalog'
+import type { ToolsData } from '../../agent/types'
+import type { ToolState } from '../../state/derive'
+import { STATE } from './page/states'
+import type { State } from './page/states'
+import type { Who } from './page/view'
+
+/** What a Not connected row's button does: open the connect ladder at it, sign in at a built-in tool, or start a catalog entry. */
+export type Does = 'resume' | 'signin' | 'catalog'
+
+export type ConnectedRow =
+  | { kind: 'tool'; key: string; name: string; working: boolean }
+  | { kind: 'mcp'; key: string; name: string; working: boolean }
+  | { kind: 'channel'; key: string; name: string; working: boolean }
+
+export interface NotConnectedRow {
+  kind: 'tool' | 'mcp' | 'catalog' | 'listed'
+  key: string
+  name: string
+  /** The one status. Null on a tool only offered to connect: its line says what it's for. */
+  status: string | null
+  /** Why it didn't connect, in one plain line. Null when there's nothing to say. */
+  reason: string | null
+  /** The row's one button, or null (a Member's, or nothing to do from here). */
+  action: { label: string; does: Does } | null
+  /** An Admin can delete the unfinished entry (route 171). */
+  remove: boolean
+  /** Offered to connect, not started: listed after every unfinished entry. */
+  offered: boolean
+}
+
+/** The words on a connection by address still being set up, by who is looking. Null once it has worked (it's Connected). */
+export function unfinishedOf(who: Who, state: State): Pick<NotConnectedRow, 'status' | 'action' | 'remove'> | null {
+  const s = STATE[state]
+  if (s.worked) return null
+  if (who === 'member') return { status: 'Waiting on an admin', action: null, remove: false }
+  return s.review
+    ? { status: 'Needs review', action: { label: 'Review tools', does: 'resume' }, remove: true }
+    : { status: 'Finish connecting', action: { label: 'Continue', does: 'resume' }, remove: true }
+}
+
+export interface ListInput {
+  who: Who
+  /** The connect ladder exists here (the product, an Admin): a catalog entry's Connect goes there. */
+  byAddress: boolean
+  tools: Pick<ToolsData, 'connected' | 'beingConnected' | 'catalog' | 'channels' | 'details'>
+  /** A built-in tool's state and its list line, as its page says them (`toolView`). */
+  view: (key: string) => { state: ToolState; listLine: string }
+  /** When a built-in tool's first login failed, as the page words a time, or null. */
+  failedAt: (key: string) => string | null
+  /** The one-click catalog a brand is offered (`listedCatalog()`). */
+  listed: readonly CatalogEntry[]
+  /** The search: whether a name and its line match. */
+  hit: (name: string, desc: string) => boolean
+  /** A channel the stage hasn't reached ("Included from Act"): listed, but not working. */
+  locked: (need: number) => boolean
+}
+
+/** The channel row's line on the list: the same app as a tool (Slack workspace), used for something else. Searched as shown. */
+export const CHANNEL_LINE = 'Chat with your agent and get notices'
+
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+
+/**
+ * Every tool, channel and offer in exactly one section. Connected: what works now first, then what needs a look (paused,
+ * a login or key lost), by name within each. Not connected: the unfinished entries by name, then what's offered, by name.
+ */
+export function toolsList(input: ListInput): { connected: ConnectedRow[]; notConnected: NotConnectedRow[] } {
+  const { who, tools } = input
+  const admin = who === 'admin'
+  const connected: ConnectedRow[] = []
+  const notConnected: NotConnectedRow[] = []
+  const nameOf = (k: string) => tools.details[k]?.name ?? k
+  const descOf = (k: string) => tools.details[k]?.desc ?? ''
+  const seen = new Set<string>()
+
+  // A built-in tool in `connected` stays there while a reconnect is in progress (it is in `beingConnected` too).
+  for (const k of tools.connected) {
+    seen.add(k)
+    if (input.hit(nameOf(k), descOf(k))) connected.push({ kind: 'tool', key: k, name: nameOf(k), working: input.view(k).state === 'connected' })
+  }
+  for (const k of tools.beingConnected) {
+    if (seen.has(k)) continue
+    seen.add(k)
+    if (input.hit(nameOf(k), descOf(k))) notConnected.push({ kind: 'tool', key: k, name: nameOf(k), status: input.view(k).listLine, reason: null, action: null, remove: false, offered: false })
+  }
+  for (const c of tools.catalog) {
+    if (seen.has(c.k)) continue
+    // Seen before the search, so a search can't swap in the listed entry by the same key (Connect by address) for it.
+    seen.add(c.k)
+    if (!input.hit(c.name, c.desc)) continue
+    const failed = input.failedAt(c.k)
+    const label = failed !== null ? 'Try again' : 'Connect'
+    notConnected.push({
+      kind: 'catalog', key: c.k, name: c.name,
+      status: failed !== null ? "Didn't connect" : null,
+      reason: failed !== null ? `Its login failed at ${failed}.` : null,
+      action: admin && c.accountId !== undefined ? { label, does: 'signin' } : null,
+      remove: false, offered: failed === null,
+    })
+  }
+  for (const c of tools.channels) {
+    if (input.hit(c.name, CHANNEL_LINE)) connected.push({ kind: 'channel', key: c.key, name: c.name, working: !input.locked(c.need) })
+  }
+  const logos = new Set<string>()
+  for (const [k, d] of Object.entries(tools.details)) {
+    const conn = d.connection
+    if (conn === undefined) continue
+    if (conn.logo !== undefined) logos.add(conn.logo)
+    if (!input.hit(d.name, d.desc)) continue
+    const unfinished = unfinishedOf(who, conn.state)
+    if (unfinished === null) connected.push({ kind: 'mcp', key: k, name: d.name, working: conn.state === 'live' && d.paused !== true })
+    else notConnected.push({ kind: 'mcp', key: k, name: d.name, reason: null, offered: false, ...unfinished })
+  }
+  // A catalog entry with a connection of its own (any state), or a built-in tool by the same key, is that row; the rest are offered.
+  for (const e of input.listed) {
+    if (logos.has(e.key) || seen.has(e.key) || !input.hit(e.name, e.line)) continue
+    notConnected.push({ kind: 'listed', key: e.key, name: e.name, status: null, reason: null, action: admin && input.byAddress ? { label: 'Connect', does: 'catalog' } : null, remove: false, offered: true })
+  }
+
+  connected.sort((a, b) => Number(b.working) - Number(a.working) || byName(a, b))
+  notConnected.sort((a, b) => Number(a.offered) - Number(b.offered) || byName(a, b))
+  return { connected, notConnected }
+}
+
+/**
+ * The Connected heading's count: the tools only, so it agrees with the composer's "x of y tools connected" (the channel row
+ * isn't counted). "5 of 6" while some can't be read now; the plain number while searching; none when no tool row shows.
+ */
+export function connectedCount(rows: readonly ConnectedRow[], searching: boolean): string | number | undefined {
+  const tools = rows.filter(r => r.kind !== 'channel')
+  if (tools.length === 0) return undefined
+  const working = tools.filter(r => r.working).length
+  return searching || working === tools.length ? tools.length : `${working} of ${tools.length}`
+}

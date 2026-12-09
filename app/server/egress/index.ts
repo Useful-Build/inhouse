@@ -173,6 +173,7 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
         memberId: grant.memberId, chatId: grant.chatId, runId: grant.runId, turnId: grant.turnId,
         ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}),
         ...(grant.requestId !== undefined ? { requestId: grant.requestId } : {}),
+        ...(grant.personAsking === true ? { personAsking: true as const } : {}),
       })
       return captureResponse(res, d, { route: 'mcp' }, opts.captureTaint)
     }

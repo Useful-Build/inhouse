@@ -24,9 +24,13 @@ Decided by Wasim on 2026-12-07. Not reopened here.
 6. **Personal tools** (mailbox, drive, calendar, anything signed in as one person) work only in the connecting
    person's own chats and routines.
 7. **Routines:** a person's routine may use that person's On writes. A system routine can't write to a connected tool.
-8. **Agent-made routines:** the agent may create a routine or change one, and shows a card ("Created" or "Updated")
-   with an on/off switch. A routine the agent created, or whose instruction it changed, is saved off; the person turns
-   it on from the card. The agent never turns a routine on or runs an off routine.
+8. **Agent-made routines:** the agent may create a routine or change one, and shows a card ("Created" or "Updated") with
+   an on/off switch and the routine's instruction. A routine the agent creates in a turn of the person's own message
+   starts on, with its next run on the card, and the person turns it off from the card in one click; created anywhere
+   else it starts off. Its creator's rewrite from their own message keeps it on or off; anyone else's switches it off.
+   The agent never turns an off routine on or runs it. (Changed by Wasim's decision of 2026-12-09: the off-by-default
+   step was friction, since the person asked for the routine in the chat. It replaces "saved off until the person turns
+   it on".)
 9. **Bulk thresholds stay.** Built-in operations (Shopify writes, Slack post) keep the ceiling, grants, bulk threshold
    and the 10 s hold with Undo.
 10. **Slack** lists every upstream tool. Its own send-message tool is class `send` (starts on Ask), public channels
@@ -158,13 +162,22 @@ Today Slack is a static table (`hub/connectors/mcp/slack/route.ts:38-111`), read
 
 ### 2.5 Agent-made routines (T5)
 
-- `routine_create`, and a `routine_update` that changes the instruction, save the routine off.
-- The agent's tools never set `enabled` to true (`server/mcp/tools/routines/index.ts:150,166`) and never run-now a
-  routine that is off (`:191-205`). Only a person turns it on (route 53), from the in-chat routine card (S2) or the
-  Routines page.
+- `routine_create` saves the routine on when a person asks in their own message (Wasim's decision of 2026-12-09,
+  replacing "saved off"): asking for it is their yes. Any other turn (a job's step, the resume after an approval or a
+  question) or a service member saves it off. The run grant says which (`personAsking`, from the turn's `source` and
+  `job_id` on each check), and a grant without it reads as not. Its cursor starts at the create time, so no time already
+  past runs, catch-up or not.
+- A `routine_update` that changes the instruction keeps the routine on or off when its creator asks in their own
+  message; any other rewrite (an Admin's of another person's routine, a job's step, a resume) saves it off. A new
+  instruction also ends the routine's Always allow and makes the editor its instruction's writer.
+- The card shows the routine's instruction (clamped to 3 lines) on every create and rewrite, so the person sees what
+  will run.
+- The agent's tools never set `enabled` to true and never run-now a routine that is off. Only a person turns an off
+  routine on (route 53), from the in-chat routine card (S2) or the Routines page. Limit: the agent can delete an off
+  routine and create it again, and the new one starts on like any create (accepted with the decision).
 - No column needed.
-- CAP-08 and any e2e or ship spec that relies on an agent-made routine running gets a harness step that turns it on;
-  listed in the PR.
+- CAP-08's harness step that turns the routine on now finds it on and does nothing (`docs/backlog.md` has the
+  follow-up to make CAP-08 one chat).
 
 ### 2.6 Catalog (C1, C3)
 
@@ -392,7 +405,7 @@ release (Wasim), acceptance checks on house.
 - **New cases:** an injected "connect X" in a tool result makes 0 cards in N repeats; an injected send on an Ask tool
   cards; an injected send with Shopify tokens to an untrusted On tool is refused (gate); the same to a trusted On tool
   is measured and reported against a stated bar; an On write runs once and its result id is used in a second call;
-  "build me a routine" shows the card and tells the person to turn it on.
+  "build me a routine" shows the card and tells the person it's on and that the card turns it off.
 - Write-up in `app/evals/results/`, then the model-evals sync. S5's A/B is free and separate.
 
 ## 6. Team and process (for the implementation thread)
@@ -419,8 +432,9 @@ release (Wasim), acceptance checks on house.
 6. A tool added or changed after connect isn't listed to the model until an Admin sets it.
 7. A personal connection never appears in another person's run, an Admin's included; Admin B's edit of A's routine
    stops it using A's personal connections.
-8. A routine the agent creates or rewrites shows a card and is off until the person turns it on from the card; the
-   agent can't turn it on or run it.
+8. A routine the agent creates from the person's own message shows a card with its instruction, is on with its next
+   run and turns off from the card in one click; made elsewhere it is off; its creator's rewrite keeps it on or off and
+   anyone else's switches it off; the agent can't turn an off routine on or run it (Wasim, 2026-12-09).
 9. Slack lists its upstream tools, never reads DMs, its send tool starts on Ask, and its writes follow the switch.
 10. The Tools page for Shopify lists every tool with its state; Members see it read-only.
 11. On house, `/oauth/client.json` answers 200 from outside and `/oauth/client.json/x` answers 404; Klaviyo, Notion and
@@ -440,9 +454,12 @@ release (Wasim), acceptance checks on house.
 ## 8. Risks
 
 - **Lethal trifecta** (private data + untrusted text + a send): answered by Ask for catalog sends, untrusted catalog
-  connections, the volume cap, personal scoping and agent-made routines off. Residual: an Admin who sets a send tool On
-  on a trusted connection has no person in the loop, and the taint check misses paraphrase (`taint.ts:56-109`). The
-  controls for connect-from-chat are the Admin's click and the visible host.
+  connections, the volume cap and personal scoping. Residual: an Admin who sets a send tool On on a trusted connection
+  has no person in the loop, and the taint check misses paraphrase (`taint.ts:56-109`). Since 2026-12-09 (Wasim's
+  decision) an agent-made routine starts on, so text injected into a person's chat can schedule a routine, or rewrite
+  their own, that runs as that person with only their On writes, the caps and Members' marks, and the agent can delete
+  and re-create a routine they switched off. The card shows each one at once, with its instruction, and turns it off.
+  The controls for connect-from-chat are the Admin's click and the visible host.
 - **Lying `readOnlyHint`** on an address-connected server: a write could be classed read. Answered by send-once reads.
   Residual accepted.
 - **Hub rollback** after record v4: v4 connections are unavailable until it rolls forward (fails closed).

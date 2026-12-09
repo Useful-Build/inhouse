@@ -23,8 +23,16 @@ describe('routineCardView', () => {
     expect(v).toMatchObject({ name: 'Stock check', status: 'on', toggle: null })
     expect(v.line).not.toBeNull()
   })
-  test('a routine saved off (the agent makes them off) reads Switched off from the first, with no next run', () => {
-    expect(routineCardView({ ...card, enabled: false }, none)).toMatchObject({ name: 'Stock check', status: 'off', line: 'Switched off', toggle: null })
+  test('a routine the agent made reads on with its next run from the first', () => {
+    expect(routineCardView(card, none)).toMatchObject({ name: 'Stock check', status: 'on', line: expect.stringMatching(/^Next run /) })
+  })
+  test('it shows what the routine does: the card\'s instruction, then the list\'s once it holds the routine, or nothing on an older card', () => {
+    expect(routineCardView({ ...card, what: 'Count the socks.' }, none).what).toBe('Count the socks.')
+    expect(routineCardView({ ...card, what: 'Count the socks.' }, { ...none, live: { ...live, what: 'Count every sock.' }, on: true }).what).toBe('Count every sock.')
+    expect(routineCardView(card, none).what).toBeNull()
+  })
+  test('a routine the agent changed while it was off reads Switched off from the first, with no next run', () => {
+    expect(routineCardView({ ...card, change: 'updated', enabled: false }, none)).toMatchObject({ name: 'Stock check', status: 'off', line: 'Switched off', toggle: null })
   })
   test('once the list holds it, the list wins: name, schedule and switch', () => {
     const on = routineCardView(card, { ...none, live, on: true })

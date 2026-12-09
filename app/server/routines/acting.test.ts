@@ -19,7 +19,7 @@ const M = 'm_t4_acting_member'
 const NOW = at('2026-06-01T12:00:00Z')
 let n = 0
 const by = (actorId: string) => ({ actorId, requestId: `req-acting-${++n}`, nowMs: NOW })
-const NEW = { name: 'Stock', instruction: 'Check stock.', days_mask: 31, hour: 6, minute: 0, more_times: null, month_day: null, missed: 'skip' as const }
+const NEW = { name: 'Stock', instruction: 'Check stock.', days_mask: 31, hour: 6, minute: 0, more_times: null, month_day: null, missed: 'skip' as const, enabled: true }
 
 /** A run of the routine on its current rev (or `rev`), as the tick claims one: the slot owns the run's chat. */
 async function runOf(routineId: string, rev?: number): Promise<{ ownerId: string; chatId: string }> {

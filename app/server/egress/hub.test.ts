@@ -93,7 +93,35 @@ describe('JSON-RPC mapping against literal pairs (failure 2)', () => {
     expect((await call(f, { jsonrpc: '2.0', id: 2, method: 'initialize', params: {} })).body).toEqual({
       jsonrpc: '2.0', id: 2, error: { code: -32602, message: 'initialize needs params.protocolVersion' },
     })
-    expect(f.scopes).toEqual([])
+    // Each connect reads the hub's list once (as the run, like tools/list); bad params never reach the hub.
+    expect(f.scopes).toHaveLength(2)
+    expect(f.scopes[0]).toMatchObject({ kind: 'run', runId: 'r_run1', principalId: 'm_alice' })
+  })
+
+  // The CLI reports a server whose tools/list fails as connected with no tools, and the run goes on without them; a
+  // connect that reads the list turns a broken hub into a failed connect, which the runner's tools check catches.
+  it.each([
+    ['the binding throws', async () => { throw new Error('hub down') }, 503, 'hub: internal'],
+    ['the hub answers internal', async () => ({ ok: false, error: { code: 'internal', message: 'x' } }), 200, 'hub: internal'],
+    ['the hub answers upstream_unavailable', async () => ({ ok: false, error: { code: 'upstream_unavailable', message: 'x' } }), 200, 'hub: upstream_unavailable'],
+    ['the answer is malformed', async () => ({ ok: true, value: 'not a list' }), 200, 'hub: internal'],
+  ])('initialize: a hub that can\'t list its tools (%s) is a failed connect', async (_, list, status, message) => {
+    const f = fake()
+    f.list = list
+    const r = await call(f, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } })
+    expect([r.status, r.body]).toEqual([status, { jsonrpc: '2.0', id: 1, error: { code: -32603, message } }])
+    expect(f.logs.at(-1)).toMatchObject({ method: 'initialize' })
+  })
+
+  it.each([
+    ['an empty list (a brand with nothing connected)', async () => ({ ok: true, value: [] })],
+    ['not_configured (no store set up)', async () => ({ ok: false, error: { code: 'not_configured', message: 'x' } })],
+  ])('initialize: %s connects', async (_, list) => {
+    const f = fake()
+    f.list = list
+    expect((await call(f, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } })).body).toEqual({
+      jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'apps', version: '1.0.0' } },
+    })
   })
 
   it('a notification is 202 with no body; ping is {}', async () => {

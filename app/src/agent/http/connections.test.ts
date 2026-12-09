@@ -1,4 +1,4 @@
-// The client's connect-by-address calls (routes 160 to 169). Ways they can fail, written first:
+// The client's connect-by-address calls (routes 160 to 171). Ways they can fail, written first:
 //  - the wrong path or method, or an id not escaped into the path (`mcp:kestrel`);
 //  - a body built without the shared schema, so a bad address, a header with a space or a key with spaces is sent instead of refused here;
 //  - a refusal's reason lost on the way: the API answers `invalid` with a reason from the fixed list, and an error body whose reason the
@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest'
 import { CONNECT_REASON_TEXT } from '../../../shared/connect-reasons'
 import { AgentError } from '../types'
 import { Transport } from './transport'
-import { confirmConnectionTools, detectAddress, giveConnectionCredential, prepareConnection, readConnection, readConnectionTools, setConnectionTrusted, startConnectionSignIn } from './connections'
+import { confirmConnectionTools, detectAddress, giveConnectionCredential, prepareConnection, readConnection, readConnectionTools, removeConnection, setConnectionTrusted, startConnectionSignIn } from './connections'
 
 const instant = { iso: '2026-11-29T10:00:00.000Z', ms: Date.parse('2026-11-29T10:00:00.000Z') }
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
@@ -74,6 +74,12 @@ describe('each route', () => {
     // A stale revision keeps its conflict, for the page to say so.
     await expect(setConnectionTrusted(server(409, { error: { code: 'conflict', message: 'stale', current: null } }).transport, 'mcp:ledgerline', { trusted: false, ifRev: 4 }))
       .rejects.toMatchObject({ code: 'conflict' })
+  })
+  test('171 deletes the connection at its escaped id and reads whether its sign-in was revoked', async () => {
+    const s = server(200, { revoked: false })
+    expect(await removeConnection(s.transport, 'mcp:ledgerline')).toEqual({ revoked: false })
+    expect(s.calls).toEqual([{ method: 'DELETE', path: '/api/tools/connections/mcp%3Aledgerline', body: undefined }])
+    await expect(removeConnection(server(200, {}).transport, 'mcp:ledgerline')).rejects.toMatchObject({ code: 'unknown' })
   })
   test('166 puts the key and resolves with nothing: the empty 204 is the answer, and no value comes back', async () => {
     const s = server(204, undefined)

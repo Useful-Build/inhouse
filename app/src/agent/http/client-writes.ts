@@ -9,7 +9,7 @@ import { findMemoryLine, forgetMemoryLine, readWaitingMemory, reviewLanded, revi
 import { setRoutineToggle } from './routines'
 import { checkDataExport, dataExportUrl as dataExportPath } from './data-access'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../../shared/contract/notify-slack'
-import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../../shared/contract/actions'
+import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution, AnswerFrom } from '../../../shared/contract/actions'
 import type { Permission } from '../../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../../shared/contract/ceiling'
 import type { ToolList } from '../../../shared/contract/tools'
@@ -384,7 +384,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   }
   actions = (filter?: ActionFilter): Promise<ActionCard[]> => this.m2(async m => (await m.readActions(this.http, filter)).items)
   action = (id: string): Promise<ActionCard> => this.m2(m => m.readAction(this.http, id))
-  answerAction = (id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard> => this.m2((m, k) => m.postAnswer(this.http, k, id, ifRev, choice, covers), 'actionCard')
+  answerAction = (id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers, from?: AnswerFrom): Promise<ActionCard> => this.m2((m, k) => m.postAnswer(this.http, k, id, ifRev, choice, covers, from), 'actionCard')
   undoAction = (id: string, ifRev: number): Promise<ActionCard> => this.m2((m, k) => m.postUndo(this.http, k, id, ifRev), 'actionCard')
   resolveAction = (id: string, ifRev: number, outcome: ActionResolution, item?: number): Promise<ActionCard> => this.m2((m, k) => m.postResolve(this.http, k, id, ifRev, outcome, item), 'actionCard')
   withdrawAction = (id: string, ifRev: number): Promise<ActionCard> => this.m2((m, k) => m.postWithdraw(this.http, k, id, ifRev), 'actionCard')
@@ -399,7 +399,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   ceiling = async (): Promise<CeilingList> => { const m = await import('./ceiling'); return this.plain(() => m.readCeiling(this.http)) }
   setCeiling = async (operation: string, input: UpdateCeilingInput): Promise<CeilingRow> => { const m = await import('./ceiling'); return this.plain(() => m.putCeilingRow(this.http, operation, input)) }
   shopifyTools = async (): Promise<ToolList> => { const m = await import('./ceiling'); return this.plain(() => m.readShopifyTools(this.http)) }
-  // ----- Connecting a tool by address (routes 160 to 169); ./connections loads on first call, as short as it can be -----
+  // ----- Connecting a tool by address (routes 160 to 171); ./connections loads on first call, as short as it can be -----
   readonly connections: ConnectionsClient = {
     detect: async (url) => { const m = await import('./connections'); return this.plain(() => m.detectAddress(this.http, url)) },
     prepare: async (input) => { const m = await import('./connections'); return this.plain(() => m.prepareConnection(this.http, input)) },
@@ -409,6 +409,18 @@ export class HttpAgentWrites extends HttpAgentReads {
     tools: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTools(this.http, id)) },
     confirmTools: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.confirmConnectionTools(this.http, id, input)) },
     setTrusted: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.setConnectionTrusted(this.http, id, input)) },
+    // Unlike the steps above (the connect page says their refusals itself), a refused remove is told here, as a disconnect
+    // is. One already gone (another admin removed it) is read again, so its row leaves. A failed read after it keeps the page.
+    remove: async (id) => {
+      let r: { revoked: boolean }
+      try { const m = await import('./connections'); r = await m.removeConnection(this.http, id) } catch (e) {
+        const err = this.fail(e)
+        if (err.code === NOT_FOUND) await this.loadTools(true)
+        throw err
+      }
+      await this.loadTools(true)
+      return r
+    },
   }
   // ----- A chat's long job (routes 100 and 101); ./jobs loads on first use -----
   job = async (chatId: string): Promise<Job | null> => { const m = await import('./jobs'); return this.plain(() => m.readChatJob(this.http, chatId)) }

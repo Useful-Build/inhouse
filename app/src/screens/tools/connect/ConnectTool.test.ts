@@ -638,6 +638,24 @@ describe("trust with other tools' data (a catalog tool's review)", () => {
     await show()
   }
   const box = () => host.querySelector<HTMLButtonElement>('[data-trust] [role="checkbox"]')
+  test("Klaviyo, signed in: a first list that couldn't be read says so and what to try, never \"no tools\"; read again, its tools are listed to confirm", async () => {
+    fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
+    fake.tools.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'list_unreadable' }))
+    useUi.setState({ connectKey: 'klaviyo' })
+    await show()
+    expect(notice()?.textContent).toContain(CONNECT_REASON_TEXT.list_unreadable)
+    expect(notice()?.textContent).toContain("Try again in a moment. If it keeps failing, the tool's team needs to fix its list.")
+    expect(notice()?.textContent).not.toContain('Check the address')
+    expect(text()).not.toContain('offers no tools we can list')
+    expect(button('Confirm and connect')).toBeUndefined()
+    // The hub reads a page whole now, a tool's odd fields and all (hub/connectors/mcp/sdk.ts `TOOLS_PAGE`): the read lists them.
+    fake.tools.mockResolvedValueOnce(snapshot([tool('get_campaigns', { readOnlyHint: true }), tool('create_campaign', { readOnlyHint: false })]))
+    await press('Read the tools again')
+    expect(notice()).toBeNull()
+    expect([...host.querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)).toEqual(['Review the 2 tools Klaviyo offers', 'Always allow 1', 'Needs approval 1'])
+    expect(button('Confirm and connect')).toBeDefined()
+    expect(host.querySelector('[data-trust]')).not.toBeNull()
+  })
   test('a catalog tool offers it, off, with what it means; an address of any other tool does not', async () => {
     await reviewing()
     const row = host.querySelector('[data-trust]')!
@@ -1441,6 +1459,11 @@ describe('the catalog grid', () => {
     expect(host.querySelector('h1')?.textContent).toBe('Connect Klaviyo')
     expect(cards()).toEqual([])
     expect(step('signin').getAttribute('data-state')).toBe('now')
+  })
+  test('an entry deferred for later (closed) is never a card, even proven: closed wins', async () => {
+    fake.listed = ['klaviyo', 'xero', 'canva', 'intercom', 'square']
+    await show()
+    expect(cards()).toEqual(['klaviyo'])
   })
   test('a Member gets no grid, only the line to ask an admin', async () => {
     fake.listed = ['klaviyo']

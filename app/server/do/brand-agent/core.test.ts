@@ -106,7 +106,8 @@ describe('admission (4.3)', () => {
     await settle()
     expect(h.turn(a.turnId).connections_off_json).toBe('["mcp:desk","mcp:notes"]')
     const hashOf = (turnId: string) => h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', turnId).one().token_hash
-    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId, connectionsOff: ['mcp:desk', 'mcp:notes'] })
+    // A person's own message: its grant says so (a routine it makes starts on).
+    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId, connectionsOff: ['mcp:desk', 'mcp:notes'], personAsking: true })
     // The same send again is the same turn; the same key with another list is another payload.
     expect(ok(await h.submit('c1', 'key-off01', { connectionsOff: ['mcp:desk', 'mcp:notes'] }))).toEqual(a)
     expect(refusal(await h.submit('c1', 'key-off01', { connectionsOff: ['mcp:desk'] }))).toEqual({ code: 'conflict', reason: 'key_reused' })
@@ -116,6 +117,11 @@ describe('admission (4.3)', () => {
     expect(h.core.checkRunToken(hashOf(b.turnId), 'mcp')).not.toHaveProperty('connectionsOff')
     // An empty list hashes as no list: a send from before the field and its retry with `[]` are the same turn.
     expect(ok(await h.submit('c2', 'key-off02', { connectionsOff: [] }))).toEqual(b)
+    // The same message once it belongs to a job (its row has a job id) is a job's step: no personAsking, read per check.
+    h.sql.exec('UPDATE turns SET job_id = ? WHERE turn_id = ?', 'j_test', a.turnId)
+    expect(h.turn(a.turnId).source).toBe('person')
+    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId })
+    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).not.toHaveProperty('personAsking')
   }))
 
   it('the request that sent a turn is kept on it and rides on its grant; a turn no request sent (a routine, a job) carries its own id', () => inAgent(async h => {
@@ -1080,6 +1086,37 @@ describe('a platform stop before anything ran: one re-run (A9)', () => {
       expect(typesOf(h.events(a.runId))).toEqual(['run.started', 'turn.queued', 'turn.started', 'turn.started', 'part', 'turn.finished', 'run.finished'])
     }))
   }
+
+  // The runner's end when the run's MCP servers didn't connect: no prompt went in, its empty store checkpointed first.
+  it('a session that could not start its turn (an empty checkpoint, failed session_crashed, released with no query): placed again, the re-run ends done', () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-rr-tools'))
+    await settle()
+    h.push(a.turnId, ev.started(), ev.checkpoint(0), ev.failed('session_crashed'), ev.released({ mainEntries: 0, lastUuid: null, lastUuidIndex: null }, false))
+    await settle()
+    expect(ends(h, a.runId, a.turnId)).toEqual([])
+    expect(h.placed()).toEqual([a.turnId, a.turnId])
+    h.push(a.turnId, ...fullAnswer('the answer', 2))
+    await settle()
+    expect(ends(h, a.runId, a.turnId)).toEqual([expect.objectContaining({ type: 'turn.finished', outcome: 'done' })])
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'ended', outcome: 'done', requeues: 1 })
+  }))
+
+  // The same end on a resume: the SDK loaded its transcript before the check, so the root says the query ran. No re-run;
+  // the turn is a try-again and the chat stays resumable at the checkpoint it had (nothing was written).
+  it('a resume that could not start its turn (its loaded checkpoint, failed session_crashed, released with the query run): a try-again, the chat still resumable', () => inAgent(async h => {
+    const first = ok(await h.submit('c1', 'key-rr-res01'))
+    await settle()
+    h.push(first.turnId, ...fullAnswer('first', 2))
+    await settle()
+    const a = ok(await h.submit('c1', 'key-rr-res02'))
+    await settle()
+    h.push(a.turnId, ev.started(), ev.checkpoint(2, 'u2', 1), ev.failed('session_crashed'), ev.released({ mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }, true))
+    await settle()
+    expect(ends(h, a.runId, a.turnId)).toEqual([expect.objectContaining({ type: 'turn.finished', outcome: 'failed', reason: 'session_crashed' })])
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'ended', outcome: 'failed', failure: 'session_crashed', requeues: 0 })
+    expect(h.placed()).toEqual([first.turnId, a.turnId])
+    expect(h.sql.exec('SELECT session, checkpoint_main_entries AS m FROM chat_state').one()).toMatchObject({ session: 'resumable', m: 2 })
+  }))
 
   it('a second platform stop on the re-run ends it failed session_crashed (a try-again), with no second re-run', () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-rr-twice'))

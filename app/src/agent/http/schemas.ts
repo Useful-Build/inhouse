@@ -36,7 +36,7 @@ import { ChatJobSchema } from '../../../shared/contract/jobs'
 import { CeilingListSchema, CeilingRowSchema, UpdateCeilingInputSchema } from '../../../shared/contract/ceiling'
 import {
   ConfirmToolsInputSchema, ConfirmToolsResultSchema, ConnectionCredentialInputSchema, ConnectionDetailSchema, ConnectionSignInStartSchema, ConnectionToolsAnswerSchema,
-  ConnectionTrustedInputSchema, ConnectionTrustedResultSchema, DetectAnswerSchema, DetectInputSchema, PrepareConnectionInputSchema,
+  ConnectionTrustedInputSchema, ConnectionTrustedResultSchema, DetectAnswerSchema, DetectInputSchema, PrepareConnectionInputSchema, RemoveConnectionResultSchema,
 } from '../../../shared/contract/connections'
 
 /**
@@ -104,9 +104,9 @@ export const ANSWERS = {
   ceiling: CeilingListSchema, ceilingRow: CeilingRowSchema,
   // The Shopify page's list of what the agent does there (route 152).
   toolList: ToolListSchema,
-  // A tool connected by address (routes 160 to 169). The key's route answers 204: no body.
+  // A tool connected by address (routes 160 to 171). The key's route answers 204: no body.
   connectionDetect: DetectAnswerSchema, connection: ConnectionDetailSchema, connectionSignIn: ConnectionSignInStartSchema, connectionTools: ConnectionToolsAnswerSchema,
-  connectionConfirmed: ConfirmToolsResultSchema, connectionKeySaved: z.undefined(), connectionTrusted: ConnectionTrustedResultSchema,
+  connectionConfirmed: ConfirmToolsResultSchema, connectionKeySaved: z.undefined(), connectionTrusted: ConnectionTrustedResultSchema, connectionRemoved: RemoveConnectionResultSchema,
 }
 
 /** What each write sends. */
