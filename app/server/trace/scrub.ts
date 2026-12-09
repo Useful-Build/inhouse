@@ -31,7 +31,7 @@
 
 import { cutKnownStart, failureTable, knownNeedles, knownWordSpans, levelAt, MARKER_START, MAX_DECODES, needleIndex, needleReach, percentDecoded } from './scrub-known.ts'
 import type { CutNeedle, Levels, NeedleIndex } from './scrub-known.ts'
-import { AUTH_SCHEME, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, stringEnd } from './scrub-read.ts'
+import { AUTH_SCHEME, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, credentialShaped, lineEnd, MAX_PROSE_VALUE, stringEnd, truncatedPemEnd } from './scrub-read.ts'
 
 type Kind = 'known' | 'private_key' | 'jwt' | 'anthropic' | 'api_key' | 'oauth' | 'bearer' | 'cookie' | 'credential'
 
@@ -334,59 +334,6 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
   // A cookie header starts `name=value`. Decided on that first token, so turning a line down never costs the line.
   if (kind === 'cookie') return value === null || value.includes('=') ? hitOf(start, lineEnd(text, start, levels, level), kind) : undefined
   return value === null || credentialShaped(value, name) ? hitOf(start, end, kind) : undefined
-}
-
-const PEM_HEADER_LINE = /[A-Za-z][A-Za-z0-9-]{0,30}:[ \t+](?:(?!-----)[^\r\n\\]){0,256}/y
-const LINE_BREAK = /[ \t]*(?:\r\n|\n|\r|\\r\\n|\\n|\\r)/y
-// A blank line, the next block's BEGIN or END line, or a quote or `&` that may end the string or form field holding the
-// block (base64 holds none of them). The first break never stops between a CR and its LF: one CRLF is not a blank line.
-// A bare `-----` is no stop: a token on the next line may hold one (base64url), and its tail would be left behind.
-const PEM_STOP = /(?:\r\n|\n|\r(?!\n)|\\r\\n|\\n|\\r(?!\\n))[ \t]*(?:\r\n|\n|\r|\\r\\n|\\n|\\r)|-----(?=BEGIN|END)|["'&]/g
-
-/**
- * Where a block that starts at `start` with no END line stops. Nothing marks its end (a truncated value, or a key
- * pasted into one line), so it is read as wide as it can be: to a blank line, the next block, the end of the quoted
- * string or the form field that opened right before it, or the end of the text. A few words after a key are lost that way; none of the
- * key is, and nothing it swallowed (a header name) can leave a value behind it unread.
- */
-function truncatedPemEnd(text: string, levels: Levels, start: number, bodyStart: number): number {
-  let i = bodyStart
-  const skipBreak = (): boolean => {
-    LINE_BREAK.lastIndex = i
-    if (!LINE_BREAK.test(text)) return false
-    i = LINE_BREAK.lastIndex
-    return true
-  }
-  skipBreak()
-  // An encrypted PEM or a PGP block opens with header lines and a blank line, which don't end it.
-  let headers = false
-  for (;;) {
-    PEM_HEADER_LINE.lastIndex = i
-    if (!PEM_HEADER_LINE.test(text)) break
-    i = PEM_HEADER_LINE.lastIndex
-    headers = true
-    if (!skipBreak()) break
-  }
-  if (headers) skipBreak()
-  const opener = text[start - 1]
-  const quote = opener === '"' || opener === "'" ? opener : null
-  // The string's escape level: a quote closes it only after as many backslashes as opened it (see `stringEnd`).
-  let k = 0
-  if (quote !== null) while (text[start - 2 - k] === '\\') k++
-  const level = levelAt(levels, start - 1)
-  PEM_STOP.lastIndex = i
-  for (let m = PEM_STOP.exec(text); m !== null; m = PEM_STOP.exec(text)) {
-    const c = m[0]
-    if (c === '&' ? opener !== '=' : c !== quote) {
-      if (c.length > 1) return m.index
-      continue
-    }
-    if (c === '&') return m.index
-    let run = 0
-    while (text[m.index - 1 - run] === '\\') run++
-    if (levelAt(levels, m.index) <= level && run >= k && (run - k) % (2 * k + 2) === 0) return m.index - k
-  }
-  return text.length
 }
 
 interface Contexts {
