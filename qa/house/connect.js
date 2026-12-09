@@ -12,12 +12,15 @@ const pg = await qa.open("__TARGET__/#/tools");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const ORIGIN = new URL("__TARGET__").origin;
 const main = pg.getByRole("main");
+// The Connected section's rows: the grid right after the "Connected · N" heading's header (Tools.tsx,
+// SectionHeader), so a Not connected row that names the vendor can't count as connected.
+const connected = main.getByRole("heading", { level: 2, name: /^Connected/ }).locator("xpath=../../following-sibling::div[1]");
 const confirm = pg.getByRole("button", { name: "Confirm and connect" });
 const signIn = pg.getByRole("button", { name: /^(Sign in|Continue to the tools)/ });
 const v = VENDOR.replace(".", "\\.");
 // A vendor's row names itself first; an unfinished one also says what it waits for.
 const entries = main.getByRole("button", { name: new RegExp(`^${v}`) });
-const connectedRow = main.getByRole("button", { name: new RegExp(`^${v}(?![\\s\\S]*(Finish connecting|Needs review|Being connected|Waiting on an admin|Not connected))`) });
+const connectedRow = connected.getByRole("button", { name: new RegExp(`^${v}(?![\\s\\S]*(Finish connecting|Needs review|Being connected|Waiting on an admin|Not connected))`) });
 const onInhouse = () => new URL(pg.url()).origin === ORIGIN;
 
 let already = false;
@@ -77,13 +80,17 @@ if (!already) {
     await pg.goto("__TARGET__/#/tools");
     await qa.waitFor(connectedRow.first(), `${VENDOR} under Connected`, { timeout: 10000 });
     const remove = main.getByRole("button", { name: `Remove, ${VENDOR}`, exact: true });
-    if ((await entries.count()) > 1 && (await remove.count())) {
+    const extras = await remove.count();
+    if ((await entries.count()) > 1 && extras) {
       qa.note(`removing an extra unfinished ${VENDOR} entry`);
       await qa.click(remove.first(), "Remove the extra entry");
       const dialog = pg.getByRole("dialog", { name: `Remove ${VENDOR}`, exact: true });
       await qa.waitFor(dialog, "Remove asks first", { timeout: 5000 });
       await qa.click(dialog.getByRole("button", { name: "Remove", exact: true }), "Remove");
-      await qa.waitFor(dialog, "Removed", { state: "hidden", timeout: 5000 });
+      await qa.waitFor(dialog, "The dialog closes", { state: "hidden", timeout: 5000 });
+      // The dialog closes before the removal finishes (Tools.tsx remove), so wait until one fewer
+      // Remove button is left (the last one is gone) before counting.
+      await qa.waitFor(remove.nth(extras - 1), "The extra entry is gone", { state: "detached", timeout: 10000 });
     }
     await qa.check(`Exactly one ${VENDOR} entry, and it's connected`, async () => (await entries.count()) === 1 && (await connectedRow.count()) === 1);
   });

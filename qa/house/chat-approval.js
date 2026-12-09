@@ -24,17 +24,17 @@ await qa.step("The approval card", async () => {
   await qa.check("The card names the tool once (no doubled name like shopify_shopify_)", async () => !/\b([a-z]+)_\1_/i.test(words));
 });
 
-await qa.step("Approve: the hold counts down from 5 seconds", async () => {
+// Approve, read the hold and press Undo in one step: the hold is only 5 seconds.
+await qa.step("Approve, then Undo inside the 5 second hold", async () => {
   await qa.click(approve, "Approve");
   await qa.waitFor(timer, "The hold line", { timeout: 5000 });
   const first = (await timer.innerText()).trim();
-  qa.note(`hold line: ${first}`);
-  await qa.check("The hold starts at 5 seconds (4 by the time it's read)", async () => /^Goes out in [45] seconds$/.test(first));
-});
-
-await qa.step("Undo before it goes out", async () => {
   await qa.click(log.getByRole("button", { name: /^Undo: / }).first(), "Undo");
+  qa.note(`hold line: ${first}`);
+  await qa.check("The hold started at 5 seconds (4 by the time it was read)", async () => /^Goes out in [45] seconds$/.test(first));
   await qa.waitFor(timer, "The hold stops", { state: "hidden", timeout: 5000 });
-  await qa.check("It never said it went out", async () => !(await log.getByText("Going out now").count()));
+  const wentOut = (await log.getByText("Going out now").count()) > 0;
+  if (wentOut) qa.note("CLEANUP NEEDED: the qa-check tag reached the store. Remove it from the newest order's Tags in the test store's Shopify admin.");
+  await qa.check("It never went out", async () => !wentOut);
   await qa.waitFor(stop, "The chat settles", { state: "hidden", timeout: 20000 });
 });

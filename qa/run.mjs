@@ -10,7 +10,8 @@
 // interval with a `// qa-interval: <ms>` line; --interval overrides it for every flow.
 // live-qa needs Aside on Wasim's Mac: this never runs on a fleet or cloud runner.
 // Exit: 0 PASS, 1 a flow failed or crashed, 2 nothing filmed, 3 the captioned reel didn't render
-// (raw.mp4, steps and report are intact), 64 usage, 75 another QA run holds the Aside lock.
+// (raw.mp4, steps and report are intact), 64 usage, 75 another QA run holds the Aside lock,
+// 130 stopped by Ctrl-C or SIGTERM.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -94,9 +95,10 @@ function lock() {
 
 const scrub = (s) => s.split(origin).join("<target>").split(new URL(origin).host).join("<target-host>");
 // Runs a child, printing its lines live with the origin scrubbed; resolves to its exit status.
+let child = null;
 function run(cmd, argv) {
   return new Promise((resolve) => {
-    const child = spawn(cmd, argv, { stdio: ["ignore", "pipe", "pipe"] });
+    child = spawn(cmd, argv, { stdio: ["ignore", "pipe", "pipe"] });
     readline.createInterface({ input: child.stdout }).on("line", (l) => console.log(scrub(l)));
     readline.createInterface({ input: child.stderr }).on("line", (l) => console.error(scrub(l)));
     child.on("close", (code) => resolve(code ?? 1));
@@ -106,6 +108,15 @@ function run(cmd, argv) {
 lock();
 fs.mkdirSync(runDir, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "qa-run-"));
+// Ctrl-C or a kill: stop the running flow, remove the temp flow copies (they hold the origin) and
+// the lock, and exit 130. What was filmed so far stays in the run folder.
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => {
+  child?.kill(sig);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(LOCK, { force: true });
+  console.error(`\nqa/run: stopped by ${sig}`);
+  process.exit(130);
+});
 let worst = 0, reelStatus = 1;
 try {
   for (const f of flows) {

@@ -6,10 +6,11 @@ await pg.setViewportSize({ width: 1440, height: 900 });
 const main = pg.getByRole("main");
 const MAX = 6;
 // The app's own words for a run that went wrong (server/routines/store.ts resultWords, and the
-// store check's "couldn't read <areas>" tail in server/today/words.ts).
+// store check's "couldn't read <areas>" tail in server/today/words.ts). A failed run's icon is
+// "error" (Routines.tsx RUN_ICON).
 const BAD = /^It stopped before it finished$|^It missed its time$|^It couldn't start$|couldn't read /;
-// "Today, 12:00 PM ..." / "Tue, Dec 8, 7:00 PM ..." / "Mon, 7:00 AM ...", in this Mac's time zone.
-const RUN = /^(Today|Yesterday|[A-Z][a-z]{2}(?:, [A-Z][a-z]{2} \d{1,2})?), (\d{1,2}):(\d{2})\s?([AP]M)\s*(.*)$/;
+// The time line: "Today, 12:00 PM" / "Tue, Dec 8, 7:00 PM" / "Mon, 7:00 AM", in this Mac's time zone.
+const RUN = /^(Today|Yesterday|[A-Z][a-z]{2}(?:, [A-Z][a-z]{2} \d{1,2})?), (\d{1,2}):(\d{2})\s?([AP]M)$/;
 const since = Date.now() - 24 * 3600 * 1000;
 function runTime(day, h, m, ap) {
   const d = new Date();
@@ -41,12 +42,16 @@ for (const name of names) {
     await qa.click(main.getByRole("button", { name, exact: true }), name);
     const dialog = pg.getByRole("dialog", { name });
     await qa.waitFor(dialog.getByRole("list", { name: "Last runs" }), "Its run history", { timeout: 10000 });
-    const runs = (await dialog.getByRole("list", { name: "Last runs" }).getByRole("listitem").allInnerTexts()).map((r) => r.replace(/\s+/g, " ").replace(/ Steps$/, "").trim());
-    const parsed = runs.map((r) => RUN.exec(r));
-    const unparsed = runs.filter((r, i) => !parsed[i]);
-    for (const u of unparsed) qa.note(`unread run line: ${u.slice(0, 120)}`);
+    // Each run row is an icon (a Material Symbols word), a time line and a result line.
+    const runs = await dialog.locator("[data-run-line]").evaluateAll((lis) => lis.map((li) => {
+      const [when, text] = [...(li.querySelector(":scope > div")?.children ?? [])].map((d) => d.textContent.replace(/\s+/g, " ").trim());
+      return { icon: li.querySelector(".ms")?.textContent.trim() ?? "", when: when ?? "", text: text ?? "" };
+    }));
+    const parsed = runs.map((r) => RUN.exec(r.when));
+    const unparsed = runs.filter((r, i) => !parsed[i] || !r.text);
+    for (const u of unparsed) qa.note(`unread run line: ${u.icon} | ${u.when} | ${u.text}`.slice(0, 160));
     await qa.check(`Every run line reads as a time and a result (${runs.length} rows)`, async () => runs.length > 0 && unparsed.length === 0);
-    const bad = parsed.filter((m) => m && runTime(m[1], m[2], m[3], m[4]) >= since && BAD.test(m[5])).map((m) => `${m[1]}, ${m[2]}:${m[3]} ${m[4]}: ${m[5]}`);
+    const bad = runs.filter((r, i) => parsed[i] && runTime(...parsed[i].slice(1, 5)) >= since && (r.icon === "error" || BAD.test(r.text))).map((r) => `${r.when}: ${r.text}`);
     for (const b of bad) qa.note(`${name} run ${b}`);
     await qa.check(`${name}: ${bad.length ? bad.length + " run(s) went wrong" : "every run in 24 h went fine"}`, async () => bad.length === 0);
     await qa.click(dialog.getByRole("button", { name: "Close" }), "Close");

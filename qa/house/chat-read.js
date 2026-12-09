@@ -27,5 +27,8 @@ await qa.step(`The steps and sources name ${VENDOR}`, async () => {
   const sources = log.getByRole("button", { name: /^\d+ sources?$/ }).last();
   await qa.check("The answer lists its sources", async () => (await sources.count()) === 1);
   await qa.click(sources, "Open the sources");
-  await qa.check(`A source is from ${VENDOR}`, async () => (await log.getByRole("listitem").filter({ hasText: named }).count()) > 0);
+  // Only the sources list (its row's second line names the tool), never the answer's own bullets.
+  const list = log.locator("[data-sources]").last().getByRole("list");
+  await qa.waitFor(list, "The sources list", { timeout: 5000 });
+  await qa.check(`A source is from ${VENDOR}`, async () => (await list.getByRole("listitem").filter({ hasText: named }).count()) > 0);
 });

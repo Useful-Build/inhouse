@@ -10,6 +10,7 @@ const main = pg.getByRole("main");
 const hasLogo = (loc) => loc.evaluate((el) => el.querySelector("img") !== null);
 // The demo's invented vendors have no logo file, so initials are right for them.
 const NO_LOGO = ["Larkdesk", "Ledgerline"];
+// Per-item checks stop at the first MAX menu items, said in the report; the count check covers all.
 const MAX = 12;
 let names = [], count = NaN;
 
@@ -26,14 +27,15 @@ await qa.step("The composer's tools menu", async () => {
   await qa.click(chip, "Tools");
   const menu = pg.getByRole("menu");
   await qa.waitFor(menu, "The menu", { timeout: 5000 });
-  const items = (await menu.getByRole("menuitemcheckbox").all()).slice(0, MAX);
-  for (const item of items) {
+  const all = await menu.getByRole("menuitemcheckbox").all();
+  await qa.check(`The menu lists all ${count}`, async () => all.length === count);
+  if (all.length > MAX) qa.note(`checking the first ${MAX} of ${all.length} menu items`);
+  for (const item of all.slice(0, MAX)) {
     const name = (await item.getAttribute("aria-label")) || (await item.innerText()).replace(/\s+/g, " ").trim().replace(/^[A-Z]{1,2} (?=[A-Z])/, "");
     names.push(name);
     await qa.check(`${name}: its own switch for this chat`, async () => ["true", "false"].includes(await item.getAttribute("aria-checked")));
     if (!NO_LOGO.includes(name)) await qa.check(`${name}: logo, not initials`, async () => await hasLogo(item));
   }
-  await qa.check(`The menu lists all ${count}`, async () => names.length === count);
   await qa.check("It links to Manage tools", async () => await menu.getByRole("menuitem", { name: /^Manage tools/ }).isVisible());
   await pg.keyboard.press("Escape");
   await qa.waitFor(menu, "The menu closes", { state: "hidden", timeout: 5000 });
@@ -55,7 +57,8 @@ await qa.step("Tools matches the composer", async () => {
 });
 
 await qa.step("Unfinished entries have their action and Remove", async () => {
-  const actions = (await main.getByRole("button", { name: /^(Continue|Review tools|Try again), / }).all()).slice(0, MAX);
+  // Only a resumable entry has Remove (tools/list.ts); a catalog row's Try again or Connect has none.
+  const actions = await main.getByRole("button", { name: /^(Continue|Review tools), / }).all();
   await qa.check("The demo shows an unfinished entry", async () => actions.length > 0);
   for (const a of actions) {
     const name = (await a.getAttribute("aria-label")).replace(/^[^,]+, /, "");

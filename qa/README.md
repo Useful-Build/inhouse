@@ -17,7 +17,7 @@ node qa/run.mjs --target <the PR's preview origin> preview
 
 - `--target` is the origin. It's never written into this repo: each flow says `__TARGET__` and `run.mjs` fills it into a temp copy, and scrubs it from what it prints. `flow.js@Klaviyo` also fills the flow's `__ARG__`.
 - Name batches or flow files. One call films every flow into one fresh run folder, `verify/<branch>/qa/<UTC stamp>-<names>/` in the main checkout (gitignored), and builds one `qa-reel.mp4`, `raw.mp4`, `steps/` and `report.md`. `--run <dir>` picks the folder (it must be empty), `--interval <ms>` overrides every flow's frame interval, `--title` names the report.
-- Exit: 0 PASS, 1 a flow failed or crashed, 2 nothing filmed, 3 the captioned reel didn't render (the evidence is intact), 64 usage, 75 another QA run holds the Aside lock (`~/.live-qa-aside.lock`; a lock whose process is gone is taken over).
+- Exit: 0 PASS, 1 a flow failed or crashed, 2 nothing filmed, 3 the captioned reel didn't render (the evidence is intact), 64 usage, 75 another QA run holds the Aside lock (`~/.live-qa-aside.lock`; a lock whose process is gone is taken over), 130 stopped by Ctrl-C or SIGTERM (temp copies and the lock are removed).
 - One Aside run at a time. A run opens tabs in Wasim's main Aside window, so tell him if he's at the Mac.
 - Then follow the skill: look at every still and a contact sheet of the reel, re-run a failed flow once into a fresh folder (fails again: a finding; passes: flaky, with both reels), and report the verdict first. In PR text and comments write `house`, never its origin. Reels and reports stay local; one leaves the Mac only with Wasim's OK.
 
@@ -32,7 +32,7 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `house/chat-read.js@Notion`, `@PayPal`, `@Stripe` | Each real vendor read: the steps and sources name the vendor |
 | | `house/chat-approval.js` | A store write's approval card (no card fails), the 5 s hold, and Undo before it goes out |
 | | `house/chat-question-card.js` | A question card: listed on Approvals, answered in chat, still answered after a reload |
-| | `house/routine-from-chat.js` | A routine made in chat: on, shown in another open Routines tab without a reload, then off (always switched off at the end) |
+| | `house/routine-from-chat.js` | A routine made in chat: on, shown in another open Routines tab without a reload, then off; deleted at the end (switched off first), whatever happened |
 | `files` | `house/side-panel-html.js` | A saved HTML file opens by itself, once, in the side panel, with its header and resize line |
 | | `house/side-panel-md-csv.js` | Markdown and CSV files preview in the panel; at 1100 px the panel gives way, not the sidebar |
 | `vendors` | `house/connect-deferred-xero.js` | A deferred vendor gets the calm "isn't available yet" notice from house's server (the demo has no connect flow) |
@@ -60,7 +60,7 @@ Write `charter.md` in the run folder before filming:
 - The release's visible change: <the screen or text that proves this build is live>, filmed as a step in a copy of release-landed.js
 - Batches: release, chat, files, vendors
 - Writes allowed: anything a real user can do on the test stores. Never: passwords, codes or card numbers, real-money payments, plan changes.
-- Left as found: QA routines off, one entry per vendor
+- Left as found: the QA routine deleted, one entry per vendor
 - Time budget: <minutes>
 ```
 
