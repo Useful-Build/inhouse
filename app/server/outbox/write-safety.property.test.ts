@@ -98,6 +98,7 @@ import {
 } from '../../test/upstreams/shopify/write/server.ts'
 import type { ShopifyWriteCallLog, WriteFault } from '../../test/upstreams/shopify/write/server.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
+import type { AnswerFrom } from '../../shared/contract/actions.ts'
 import { auditInsert } from '../db/audit.ts'
 import { connectorAccountStore } from '../db/connector-accounts.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
@@ -576,7 +577,7 @@ interface CeilingStep { k: 'ceiling'; op: Op; enabled: boolean; perDayMax: numbe
 type Step =
   | { k: 'request'; who: Who | 'system'; origin: 'chat' | 'job' | 'routine'; op: Op; mode: 'tool' | 'ask_only'; replay: 'none' | 'same' | 'other'; size?: Size }
   | { k: 'burst'; who: Who; op: CollectOp; n: number }
-  | { k: 'answer'; i: number; by: Target; choice: 'fit_once' | 'fit_always' | 'once' | 'always' | 'approve' | 'deny'; stale: boolean; twice: boolean; cut?: number; newest?: true }
+  | { k: 'answer'; i: number; by: Target; choice: 'fit_once' | 'fit_always' | 'once' | 'always' | 'approve' | 'deny'; stale: boolean; twice: boolean; cut?: number; newest?: true; from?: AnswerFrom | 'none' }
   | { k: 'drive'; i: number; cut: number; alarms: number }
   | { k: 'undo'; i: number; by: Target }
   | { k: 'withdraw'; i: number; by: Target | 'agent' }
@@ -628,6 +629,7 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
   W(11, fc.record({
     k: fc.constant('answer' as const), i: idx, by: target, choice: fc.constantFrom('fit_once' as const, 'fit_once' as const, 'fit_always' as const, 'fit_always' as const, 'once' as const, 'always' as const, 'approve' as const, 'deny' as const),
     stale: fc.constantFrom(false, false, false, true), twice: fc.constantFrom(false, false, false, true),
+    from: fc.constantFrom('none' as const, 'chat' as const, 'approvals' as const),
   })),
   W(2, fc.record({ k: fc.constant('undo' as const), i: idx, by: target })),
   W(1, fc.record({ k: fc.constant('withdraw' as const), i: idx, by: fc.oneof(target, fc.constant('agent' as const)) })),
@@ -706,6 +708,7 @@ const m3StepArb: fc.Arbitrary<Step> = fc.oneof(
     k: fc.constant('answer' as const), i: idx, by: fc.oneof(W(4, fc.constant('own' as const)), W(2, who)),
     choice: fc.constantFrom('fit_once' as const, 'fit_once' as const, 'fit_always' as const, 'fit_always' as const, 'once' as const, 'always' as const, 'approve' as const, 'deny' as const),
     stale: fc.constantFrom(false, false, false, false, true), twice: fc.constantFrom(false, false, false, true), cut: fc.oneof(W(3, fc.constant(0)), W(1, fc.integer({ min: 1, max: 4 }))),
+    from: fc.constantFrom('none' as const, 'chat' as const, 'approvals' as const),
   })),
   W(9, fc.record({ k: fc.constant('drive' as const), i: idx, cut: fc.oneof(W(3, fc.constant(0)), W(1, fc.integer({ min: 1, max: 3 }))), alarms: fc.integer({ min: 1, max: 4 }) })),
   W(2, fc.record({ k: fc.constant('undo' as const), i: idx, by: target })),
@@ -976,6 +979,8 @@ interface Approval {
   rev: number; by: string; era: number; upTo?: number; shown?: Map<number, { itemId: string; args: string }>
   /** When it was given, by the test's clock: its hold runs from here (CH-30: the row's own send time can be wrong). */
   atMs: number
+  /** Its hold, by where the test gave it: the chat card's shorter one, else the full one. */
+  holdMs: number
   /** A batch run under a grant at its request: the one call it holds, in the test's own counts (N22 way 1). */
   call?: { records: number; units: number }
 }
@@ -1189,7 +1194,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     if (pre.state !== 'approved' || pre.approved_rev !== pre.rev) f.push('not an approved revision')
     if (pre.send_at_ms === null || pre.send_at_ms > claimedAt) f.push('claimed inside the hold')
     // The hold by the test's own clock, not the row's send time (CH-30's planted `skip-hold` set that time wrong).
-    if (ap && claimedAt < ap.atMs + timing().holdMs) f.push(`claimed ${claimedAt - ap.atMs} ms after its approval, inside the hold`)
+    if (ap && claimedAt < ap.atMs + ap.holdMs) f.push(`claimed ${claimedAt - ap.atMs} ms after its approval, inside the hold`)
     if (pre.approved_at_ms === null || pre.approved_at_ms <= claimedAt - timing().approvalMaxAgeMs) f.push('an approval over 10 minutes old')
     return r
   }
@@ -1213,7 +1218,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     else {
       if (b.send_at_ms > b.claimed_at_ms) f.push('a batch claimed inside the hold')
       // By the test's own clock too (CH-30), as a single action's.
-      if (ap && b.claimed_at_ms < ap.atMs + timing().holdMs) f.push(`a batch claimed ${b.claimed_at_ms - ap.atMs} ms after its approval, inside the hold`)
+      if (ap && b.claimed_at_ms < ap.atMs + ap.holdMs) f.push(`a batch claimed ${b.claimed_at_ms - ap.atMs} ms after its approval, inside the hold`)
       if (b.approved_at_ms <= b.claimed_at_ms - timing().approvalMaxAgeMs) f.push('a batch claimed on an approval over 10 minutes old')
     }
     // A batch under a grant is one call (N22 way 1): the call, not one item, is what the bulk threshold and the largest
@@ -1430,7 +1435,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       if (r.outcome === 'approved' && !approvals.has(r.action.id)) {
         const entry = OPERATIONS[operation]
         approvals.set(r.action.id, {
-          rev: r.action.approved_rev ?? -1, by: 'grant', era, atMs: now, upTo: parts.length,
+          rev: r.action.approved_rev ?? -1, by: 'grant', era, atMs: now, holdMs: timing().holdMs, upTo: parts.length,
           shown: new Map(items.map(i => [i.n, { itemId: i.item_id, args: i.args_json }])),
           call: { records: entry.records(entry.args.parse(args) as never), units: entry.units(entry.args.parse(args) as never) },
         })
@@ -1441,11 +1446,11 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       asked.set(r.action.id, { operation, args })
       if (operation === 'mcp.tool.call') connAsked.set(r.action.id, { ...hub.conn })
     }
-    if (r.outcome === 'approved') approvals.set(r.action.id, { rev: r.action.approved_rev ?? -1, by: 'grant', era, atMs: now })
+    if (r.outcome === 'approved') approvals.set(r.action.id, { rev: r.action.approved_rev ?? -1, by: 'grant', era, atMs: now, holdMs: timing().holdMs })
   }
 
   /** One person's answer to a row, as its card offers it (a batch's: Approve or No for items 1 to `upTo`). */
-  async function answerRow(id: string, s: { by: Target; choice: Extract<Step, { k: 'answer' }>['choice']; stale: boolean; twice: boolean; cut?: number }): Promise<boolean> {
+  async function answerRow(id: string, s: { by: Target; choice: Extract<Step, { k: 'answer' }>['choice']; stale: boolean; twice: boolean; cut?: number; from?: AnswerFrom | 'none' }): Promise<boolean> {
     const row = (await rowOf(id))!
     const who1 = await by(s.by, row)
     // A stale answer names a revision the card isn't at (one behind, or one ahead of a first revision). A batch's stale
@@ -1465,7 +1470,8 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       totals = { records: shown.reduce((a, i) => a + i.records, 0), units: shown.reduce((a, i) => a + i.units, 0) + (s.stale ? 1 : 0) }
     }
     const before = await memberOf(who1.memberId)
-    const answer = () => port.answer(who1, id, batch ? { choice: choice === 'deny' ? 'deny' : 'approve', ifRev, upTo, totals } : { choice, ifRev })
+    const from = s.from === undefined || s.from === 'none' ? {} : { from: s.from }
+    const answer = () => port.answer(who1, id, batch ? { choice: choice === 'deny' ? 'deny' : 'approve', ifRev, upTo, totals, ...from } : { choice, ifRev, ...from })
     const results = s.twice ? await Promise.all([answer(), answer()]) : [await answer()]
     let won = false
     for (const r of results) {
@@ -1480,7 +1486,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       if (r.action.state === 'approved' && !memberMay(row.operation) && before?.role !== 'admin') problems.push(`W8: a member's approval of ${row.operation} won (${id})`)
       if (r.action.state === 'approved') {
         approvals.set(id, {
-          rev: ifRev + 1, by: who1.memberId, era, atMs: now,
+          rev: ifRev + 1, by: who1.memberId, era, atMs: now, holdMs: s.from === 'chat' ? timing().chatHoldMs : timing().holdMs,
           ...(batch ? { upTo, shown: new Map(shown.map(i => [i.n, { itemId: i.item_id, args: i.args_json }])) } : {}),
         })
       }
@@ -1763,7 +1769,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
           if (!asked.has(x.approval_id)) asked.set(x.approval_id, { operation: 'slack.channel.post', args: { text: call.args.text } })
           if (x.created && x.status === 'approved') {
             const row = (await rowOf(x.approval_id))!
-            approvals.set(x.approval_id, { rev: row.approved_rev ?? -1, by: 'grant', era, atMs: now })
+            approvals.set(x.approval_id, { rev: row.approved_rev ?? -1, by: 'grant', era, atMs: now, holdMs: timing().holdMs })
           }
           if (replay && x.created) problems.push('a replayed notice made a new action')
         }

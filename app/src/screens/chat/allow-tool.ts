@@ -9,7 +9,7 @@
 // (`ask`), so a tool another Admin set meanwhile is never overridden, and a changed definition is never allowed unseen.
 import { agent } from '../../agent'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
-import type { ActionCard } from '../../agent/types'
+import type { ActionCard, AnswerFrom } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { modeFor } from '../tools/page/levels'
 
@@ -35,12 +35,12 @@ async function askingTool(accountId: string, want: LevelTool) {
   return tool && tool.defHash === want.defHash && tool.hidden === null && tool.mode === 'ask' ? { snap, tool } : null
 }
 
-/** Approves `card` once its tool is checked; a tool that changed or was set meanwhile approves nothing. */
-export async function approveForLevel(card: ActionCard): Promise<ActionCard> {
+/** Approves `card` (answered `from` where it is shown) once its tool is checked; a tool that changed or was set meanwhile approves nothing. */
+export async function approveForLevel(card: ActionCard, from: AnswerFrom): Promise<ActionCard> {
   const want = card.levelTool
   if (!want) throw new Error('approveForLevel: the card names no tool to set')
   if ((await askingTool(card.tool.accountId, want)) === null) throw new AgentError('unavailable', TOOL_CHANGED)
-  return agent.answerAction(card.id, card.rev, 'approve')
+  return agent.answerAction(card.id, card.rev, 'approve', undefined, from)
 }
 
 /** Sets the tool to Always allow after its use settled: `changed` when it is no longer the card's tool on Needs approval. */

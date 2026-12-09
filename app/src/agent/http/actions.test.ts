@@ -70,10 +70,12 @@ describe('actions (routes 120 to 124)', () => {
       [`POST /api/actions/${AC}/resolve`]: r => ({ body: card({ rev: body(r).ifRev + 1, state: body(r).outcome === 'sent' ? 'sent' : 'failed' }) }),
     })
     expect((await agent.answerAction(AC, 1, 'once')).state).toBe('approved')
+    expect((await agent.answerAction(AC, 1, 'once', undefined, 'chat')).state).toBe('approved')
     expect((await agent.undoAction(AC, 2)).state).toBe('undone')
     expect((await agent.resolveAction(AC, 5, 'sent')).state).toBe('sent')
     expect(calls.map(c => [c.path, body(c)])).toEqual([
       [`/api/actions/${AC}/answer`, { choice: 'once', ifRev: 1 }],
+      [`/api/actions/${AC}/answer`, { choice: 'once', ifRev: 1, from: 'chat' }],
       [`/api/actions/${AC}/undo`, { ifRev: 2 }],
       [`/api/actions/${AC}/resolve`, { outcome: 'sent', ifRev: 5 }],
     ])
