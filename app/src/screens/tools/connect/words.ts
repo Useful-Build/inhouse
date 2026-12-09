@@ -22,6 +22,16 @@ export interface Notice {
 const CHECK_ADDRESS = "Check the address against the tool's docs, or ask its team for their MCP details."
 const LATER = 'Try again in a moment.'
 
+/**
+ * What to try when the list fails once the person has signed in (the sign-in's return, the review, a confirm, opening a
+ * connection): the address was right, so checking it is no help there. Before a sign-in these keep `ADVICE`'s.
+ */
+const ADVICE_SIGNED_IN: Partial<Record<ConnectReasonCode, string>> = {
+  list_unreadable: "Try again in a moment. If it keeps failing, the tool's team needs to fix its list.",
+  server_refused: 'Check that your account at the tool may use its MCP server (some tools need an admin to turn it on), then try again.',
+  version_unsupported: "There's nothing to change on your side. Try again once the tool or Inhouse is updated.",
+}
+
 const ADVICE: Partial<Record<ConnectReasonCode, string | null>> = {
   address_not_https: CHECK_ADDRESS, address_not_public: CHECK_ADDRESS, address_unresolved: CHECK_ADDRESS, firewall_page: CHECK_ADDRESS, redirected: CHECK_ADDRESS,
   not_mcp: CHECK_ADDRESS, metadata_address_refused: CHECK_ADDRESS, metadata_unreadable: CHECK_ADDRESS, metadata_mismatch: CHECK_ADDRESS, list_unreadable: CHECK_ADDRESS,
@@ -31,11 +41,17 @@ const ADVICE: Partial<Record<ConnectReasonCode, string | null>> = {
   credential_rejected: 'Check you copied all of it, then try again.',
   no_client: "Register an app on the tool's login server, then paste its ID and secret here.",
   client_not_accepted: "Ask the tool's team to allow Inhouse, or check its docs for another way to connect.",
+  not_approved: "It's on our list for later. You can connect any other tool now.",
   signin_refused: 'Try signing in again.',
   signin_changed: 'Review the new sign-in details, then sign in again.',
   issuer_mismatch: 'Start again from the address.',
   settings_invalid: null,
 }
+
+/** The steps a list is read at once the person has signed in: the sign-in's return reads `ADVICE_SIGNED_IN` too. */
+const SIGNED_IN: ReadonlySet<Where> = new Set<Where>(['tools', 'confirm', 'load'])
+const adviceOf = (reason: ConnectReasonCode, signedIn: boolean): string | null =>
+  (signedIn ? ADVICE_SIGNED_IN[reason] : undefined) ?? ADVICE[reason] ?? null
 
 const TITLE: Record<Where, string> = {
   detect: "We couldn't check that address", prepare: "We couldn't set it up", signin: "We couldn't start the sign-in", credential: "We couldn't save that",
@@ -62,7 +78,7 @@ export function noticeOf(error: unknown, at: Where): Notice {
   const title = TITLE[at]
   if (!(error instanceof AgentError)) return { title, text: 'Something went wrong. Try again.', advice: null, reason: null }
   const reason = error.reason
-  if (reason !== undefined && isConnectReasonCode(reason)) return { title, text: connectReasonText(reason) ?? '', advice: ADVICE[reason] ?? null, reason }
+  if (reason !== undefined && isConnectReasonCode(reason)) return { title, text: connectReasonText(reason) ?? '', advice: adviceOf(reason, SIGNED_IN.has(at)), reason }
   if (reason === CONNECT_REFUSAL.notBuilt) {
     const text = at === 'signin' ? "Signing in from here isn't ready yet." : at === 'connector' ? "This deployment doesn't carry that connector." : "That part isn't ready yet."
     return { title, text, advice: null, reason: null }
@@ -72,7 +88,7 @@ export function noticeOf(error: unknown, at: Where): Notice {
 
 /** The notice for a refusal that came as an answer, not an error (detect's `blocked`): its reason from the fixed list, or a plain line when it names none. */
 export function noticeOfReason(reason: string | null, at: Where): Notice {
-  if (reason !== null && isConnectReasonCode(reason)) return { title: TITLE[at], text: connectReasonText(reason) ?? '', advice: ADVICE[reason] ?? null, reason }
+  if (reason !== null && isConnectReasonCode(reason)) return { title: TITLE[at], text: connectReasonText(reason) ?? '', advice: adviceOf(reason, SIGNED_IN.has(at)), reason }
   return { title: TITLE[at], text: "We couldn't reach the tool.", advice: LATER, reason: null }
 }
 
@@ -128,7 +144,7 @@ const RETURN_TEXT: Record<string, (name: string) => { text: string, advice: stri
 export function returnNoticeOf(code: string, reason: string | null, name: string, vendor: VendorError | null = null): Notice {
   const title = `${name} didn't connect`
   const said = vendor === null ? {} : { said: `${name} said: ${vendor.error}${vendor.description !== null ? ` (${vendor.description})` : ''}` }
-  if (reason !== null && isConnectReasonCode(reason)) return { title, text: connectReasonText(reason) ?? '', advice: ADVICE[reason] ?? SIGN_IN_AGAIN, reason, ...said }
+  if (reason !== null && isConnectReasonCode(reason)) return { title, text: connectReasonText(reason) ?? '', advice: adviceOf(reason, true) ?? SIGN_IN_AGAIN, reason, ...said }
   const line = Object.hasOwn(RETURN_TEXT, code) ? RETURN_TEXT[code]!(name) : { text: 'Something went wrong while signing in.', advice: SIGN_IN_AGAIN }
   return { title, ...line, reason: null, ...said }
 }

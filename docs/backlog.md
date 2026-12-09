@@ -240,10 +240,18 @@ round were checked against `main` and dropped.
 - Scope step-up: the hub remembers a 403 `insufficient_scope`'s scopes on the record (`stepUp`) and the next sign-in
   asks them, but the tool page doesn't say so. Add `stepUp` to the hub's `ConnectionView`, carry it through the server's
   connection read, and show "Sign in again to allow this" on the tool page's sign-in line (audit row #22).
-- Xero: its MCP login (`mcp.xero.com`) takes only client IDs it has allow-listed (it accepts Claude's and ChatGPT's ID
-  pages, never fetched ours, and has no registration endpoint), so Inhouse can't sign in to it. Deferred until a client
-  asks for Xero: then register an Inhouse app with Xero (a vendor-account step, Wasim's call) or ask Xero to allow-list
-  our ID page (audit idea 5).
+- Vendors deferred until a client needs them (`closed` in `app/shared/catalog.ts`; refused `not_approved`, "isn't
+  available yet", at the Address step; Wasim, 2026-12-09): Xero's `mcp.xero.com` takes only client IDs it has
+  allow-listed (audit idea 5); Canva's `mcp.canva.com` refuses our return address; Intercom and Square check registered
+  return addresses against an allowlist. When a client needs one: register an Inhouse app in Xero's or Canva's developer
+  portal and add its developer server (`api.xero.com/mcp/v1`, `api.canva.com/connect/v1/mcp`, both "register an app"
+  connects) as a new catalog entry; or ask Intercom's support or Square's allowlist form to allow each brand's return
+  address, then drop `closed` (2026-12-09 connect QA).
+- Klaviyo: on house its first tool list after sign-in failed for a reason the review hid as "offers no tools" (now shown
+  with the reason); read it on the next live try and fix what it names (2026-12-09 connect QA).
+- Connect wizard: a vendor entry left half-connected by an earlier try (Gorgias, Airtable) shows "Signed in at <host>"
+  and "Reading its tools" for a moment before the browser leaves for the vendor's page, and failed tries stay in the
+  Tools list as "Being connected" with no reason shown (2026-12-09 connect QA, report items 3 and 9).
 - Registered clients: a sign-in started after the brand's host moved registers a new client and replaces the saved one.
   If the person abandons that sign-in, the live login's next renewal finds no client (`clientOf` null) and every call
   fails `credentials_rejected` while the tool still shows connected. End the login there ("Sign in again"), or keep the

@@ -23,6 +23,8 @@
 // at the endpoint's origin (the MCP SDK's fallback). The resource metadata's `resource` names the endpoint or a
 // same-origin path prefix of it (destinations.ts `resourceCovers`, the SDK's rule).
 //
+// A catalog server closed to Inhouse (shared/catalog.ts `closed`, at any spelling or other address of it) is refused `not_approved` before any request.
+//
 // Never: a credential, a registration, a tool call, a DELETE, a request to an address the checks refuse. The answer is an
 // outcome, one reason and addresses; nothing a server said (a body, a header, an error text) is carried in it, and a
 // refusal is `connect_refused` with one listed reason (reasons.ts).
@@ -35,6 +37,7 @@ import type { ConnectionDestinations, ConnectionEra, DetectOutcome, DetectResult
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import { HTTPS_ADDRESS, MCP_ADDRESS } from '../index/schemas'
+import { closedEntryFor } from '../../shared/catalog'
 import { MCP_MAX_BYTES } from '../oauth/http'
 import { SDK_CLIENT_INFO } from '../connectors/mcp/sdk'
 import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
@@ -471,6 +474,9 @@ async function detect(run: Run, url: string, manifests: readonly McpManifest[], 
   }
   // A secret in the query would sit in every address a log or a screen keeps: the person adds it as a key instead.
   if (secretQuery(target.href)) return refuse('address_secret_query')
+  // A catalog server whose vendor lets in only clients it approved, and not Inhouse yet: said here, before anything is
+  // sent and before anyone signs in at the vendor (shared/catalog.ts `closed`).
+  if (closedEntryFor(target.href) !== null) return refuse('not_approved')
   // Settings hold on every step: a known server with its own code mode is asked for plain tools on each probe.
   const manifest = manifestFor(target.href, manifests)
   const probe = endpointWithSettings(target.href, manifest?.settings)
