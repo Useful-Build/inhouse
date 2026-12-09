@@ -97,8 +97,8 @@ export interface NewRoutine extends StoredSchedule {
 const LIVE_TEAM_COUNT = "SELECT COUNT(*) AS n FROM routines WHERE origin = 'team' AND deleted_at_ms IS NULL"
 
 /**
- * A team routine, saved off: only a person turns it on (route 53), so a routine the agent writes never runs on its own.
- * Its cursor starts at now. Refused at the cap: the count is
+ * A team routine the person asked for in a chat, saved on: asking for it is their yes, and its card turns it off. Its
+ * cursor starts at now, so no time already past runs, catch-up or not. Refused at the cap: the count is
  * part of the insert's statement, so two creates at once can't both take the last slot, and its lines are guarded on it.
  * `tz`: the brand's zone, read before the write, so a caller answers the next run with no read after the commit.
  */
@@ -110,7 +110,7 @@ export async function createRoutine(db: D1Database, n: NewRoutine, at: At, sourc
     db.prepare(
       `INSERT INTO routines (id, origin, kind, name, instruction, prompt_ref, days_mask, hour, minute, more_times, month_day, missed, need, enabled,
           creator_id, instruction_by, source_chat_id, checked_until_ms, created_at_ms, updated_at_ms, rev, req_id)
-        SELECT ?, 'team', 'agent', ?, ?, NULL, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, 1, ?
+        SELECT ?, 'team', 'agent', ?, ?, NULL, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?, 1, ?
         WHERE (${LIVE_TEAM_COUNT}) < ? RETURNING *`,
     ).bind(id, n.name, n.instruction, n.days_mask, n.hour, n.minute, n.more_times, n.month_day, n.missed, at.actorId, at.actorId, sourceChatId, at.nowMs, at.nowMs, at.nowMs, stamp, MAX_TEAM_ROUTINES),
     routineAudit(db, at, { action: 'routine.created', routineId: id }, id, stamped(id, stamp)),

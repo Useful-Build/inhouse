@@ -54,6 +54,15 @@ describe('RoutinePart', () => {
     await act(async () => { sw()!.click() })
     expect(fake.setToggle).toHaveBeenCalledWith('r:rt_a', true)
   })
+  test('a routine the agent made reads on with its next run, and one click on its switch turns it off', async () => {
+    fake.ctx.data.routines = [routine()]
+    await show()
+    expect(host.querySelector('[data-routine-card]')?.getAttribute('data-routine-card')).toBe('on')
+    expect(sw()?.getAttribute('aria-checked')).toBe('true')
+    expect(host.textContent).toContain('Next run')
+    await act(async () => { sw()!.click() })
+    expect(fake.setToggle).toHaveBeenCalledWith('r:rt_a', false)
+  })
   test('a routine the person may not manage has a switch that does nothing', async () => {
     fake.ctx.data.routines = [routine({ canManage: false })]
     await show()

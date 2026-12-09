@@ -147,8 +147,10 @@ Chat: the agent's question and the routine it made (product build)
             Approvals, and the other place settles too (`question.updated`); a card for a question that is no longer
             open says it isn't waiting; a routine's question (the system's chat) stays on Approvals. A created or
             changed routine is a card with its name, schedule, next run, "Created routine" or "Updated routine", an
-            on/off switch and Open; the switch reads the routines list by id (never the card's snapshot) and flips
-            through route 53, so it always agrees with the Routines page; a routine that is deleted shows "Deleted" and
+            on/off switch and Open; a routine the agent created reads on with its next run, and one click on the
+            switch turns it off (Wasim's decision of 2026-12-09); the switch reads the routines list by id (never the
+            card's snapshot) and flips through route 53, so it always agrees with the Routines page; a routine that is
+            deleted shows "Deleted" and
             no switch; a paused agent says "Paused". A routine the agent could not read back (no zone, no next slot)
             gets no card, and a card that failed to reach the chat never fails the tool
   Covered:  server/questions/questions.test.ts (the question in the chat, failure 11),

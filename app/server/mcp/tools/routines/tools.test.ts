@@ -9,7 +9,7 @@ import { RUN_BLOCKED_TEXT } from './index.ts'
 import type { RoutineCard } from '../../../../shared/contract/chat.ts'
 import type { ToolResult, ToolScope } from '../../server/tool.ts'
 import { readRoutine, updateRoutine } from '../../../routines/store.ts'
-import { addPerson, at, db, fresh, insertRoutine, routine, setSetting, setStage, setZone, slotsOf } from '../../../routines/test-kit.ts'
+import { MIN, addPerson, at, db, fresh, harness, insertRoutine, routine, setSetting, setStage, setZone, slotsOf } from '../../../routines/test-kit.ts'
 import { CATALOG } from '../../../model/catalog.ts'
 import { insertGrant } from '../../../permissions/test-support.ts'
 
@@ -87,7 +87,7 @@ describe('the routine card in the chat', () => {
     expect(made.cards).toHaveLength(1)
     expect(made.cards[0]!.card).toEqual({
       id, name: NAME, freq: 'Weekly', day: 'Monday, Thursday', time: { hour: 7, minute: 30 },
-      next: { iso: '2026-06-04T11:30:00.000Z', ms: Date.parse('2026-06-04T11:30:00.000Z') }, note: '', change: 'created', enabled: false,
+      next: { iso: '2026-06-04T11:30:00.000Z', ms: Date.parse('2026-06-04T11:30:00.000Z') }, note: '', change: 'created',
     })
     const s2 = scope(ALEX)
     const changed = await callWithCards('routine_update', { routine_id: id, time: ['08:00', '14:00'], enabled: false }, s2)
@@ -127,22 +127,20 @@ describe('the routine tools (test 9)', () => {
     const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: ['mon', 'thu'], time: '07:30', missed: 'catch_up' }, scope(ALEX))
     const id = data(r).routine_id as string
     expect(id).toMatch(/^rt_[A-Za-z0-9_-]{22}$/)
-    // Saved off, so nothing is due: a person turning it on gives it a next run (2026-06-01 is a Monday; 07:30 EDT is 11:30Z,
-    // already past at 12:00Z: the next is Thursday).
-    expect(data(r)).toMatchObject({ schedule: 'Mondays and Thursdays at 07:30', enabled: false, next: null })
+    // Saved on, so its next run is the first time still ahead (2026-06-01 is a Monday; 07:30 EDT is 11:30Z, already past at
+    // 12:00Z: the next is Thursday).
+    expect(data(r)).toMatchObject({ schedule: 'Mondays and Thursdays at 07:30', enabled: true, next: '2026-06-04T11:30:00.000Z' })
     expect(await lines(id)).toEqual([{ template: 'routine_made', actor_id: ALEX, fields_json: '{}', source_key: `${id}|created` }])
     expect(await audit(id)).toEqual([{ actor_id: ALEX, action: 'routine.created', target_kind: 'routine', target_id: id, args_json: '{"routineId":"' + id + '"}' }])
     const everything = JSON.stringify([await lines(id), await audit(id)])
     expect(everything).not.toContain('Zebra')
     expect(everything).not.toContain('zebra')
-    await personTurnsOn(id)
     const listed = (data(await call('routine_list', {}, scope(ALEX))).routines as Record<string, unknown>[]).find(x => x.routine_id === id)
     expect(listed).toMatchObject({ enabled: true, next: '2026-06-04T11:30:00.000Z' })
   })
 
   it('a routine run (m_system) may list but never create, change, delete or run one', async () => {
     const id = await create()
-    await personTurnsOn(id)
     const sys = scope('m_system', { chatId: 'rc_routinechat' })
     for (const [name, args] of [
       ['routine_create', { name: 'x', instruction: 'y', days: 'daily', time: '01:00' }],
@@ -155,7 +153,7 @@ describe('the routine tools (test 9)', () => {
     }
     const listed = await call('routine_list', {}, sys)
     expect((data(listed).routines as unknown[]).length).toBe(1)
-    expect(await db.prepare('SELECT rev, enabled, deleted_at_ms FROM routines WHERE id = ?').bind(id).first()).toEqual({ rev: 2, enabled: 1, deleted_at_ms: null })
+    expect(await db.prepare('SELECT rev, enabled, deleted_at_ms FROM routines WHERE id = ?').bind(id).first()).toEqual({ rev: 1, enabled: 1, deleted_at_ms: null })
     expect(await db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action LIKE 'routine.%' AND actor_id = 'm_system'").first('n')).toBe(0)
   })
 
@@ -166,19 +164,17 @@ describe('the routine tools (test 9)', () => {
       expect([r.isError, text(r)], name).toEqual([true, 'Only the person who set it up or an admin can change it'])
     }
     expect(await db.prepare('SELECT rev, hour FROM routines WHERE id = ?').bind(id).first()).toEqual({ rev: 1, hour: 6 })
-    await personTurnsOn(id)
     const u = await call('routine_update', { routine_id: id, time: '08:00', enabled: false }, scope(ADMIN))
     expect(u.isError).toBeUndefined()
     const d = await call('routine_delete', { routine_id: id }, scope(ADMIN))
     expect(d.isError).toBeUndefined()
     expect((await audit(id)).map(a => [a.actor_id, a.action, a.args_json])).toEqual([
       [ALEX, 'routine.created', `{"routineId":"${id}"}`],
-      [ALEX, 'routine.enabled', `{"routineId":"${id}","on":true}`],
       [ADMIN, 'routine.updated', `{"routineId":"${id}","changed":["schedule"]}`],
       [ADMIN, 'routine.enabled', `{"routineId":"${id}","on":false}`],
       [ADMIN, 'routine.deleted', `{"routineId":"${id}"}`],
     ])
-    expect((await lines(id)).map(l => [l.template, l.actor_id])).toEqual([['routine_made', ALEX], ['routine_changed', ALEX], ['routine_changed', ADMIN], ['routine_deleted', ADMIN]])
+    expect((await lines(id)).map(l => [l.template, l.actor_id])).toEqual([['routine_made', ALEX], ['routine_changed', ADMIN], ['routine_deleted', ADMIN]])
     const listed = await call('routine_list', {}, scope(ALEX))
     expect(data(listed).routines).toEqual([])
   })
@@ -217,7 +213,7 @@ describe('the routine tools (test 9)', () => {
     const theirs = await call('routine_list', {}, scope(SAM))
     const first = (data(mine).routines as Record<string, unknown>[])
     expect(first.map(r => r.routine_id)).toEqual(ids.slice(1).reverse())
-    expect(first[0]).toMatchObject({ source_chat_id: `c_tools_${ALEX}`, schedule: 'Weekdays at 06:00', enabled: false, last: null })
+    expect(first[0]).toMatchObject({ source_chat_id: `c_tools_${ALEX}`, schedule: 'Weekdays at 06:00', enabled: true, last: null })
     expect((data(theirs).routines as Record<string, unknown>[]).some(r => 'source_chat_id' in r)).toBe(false)
     const next = await call('routine_list', { cursor: data(mine).next_cursor }, scope(ALEX))
     expect((data(next).routines as Record<string, unknown>[]).map(r => r.routine_id)).toEqual([ids[0]])
@@ -226,7 +222,6 @@ describe('the routine tools (test 9)', () => {
 
   it('routine_run_now: one claimed manual row per turn, a second open one is run_open', async () => {
     const id = await create()
-    await personTurnsOn(id)
     const s = scope(ALEX)
     const a = await call('routine_run_now', { routine_id: id }, s)
     const again = await call('routine_run_now', { routine_id: id }, s)
@@ -241,7 +236,6 @@ describe('the routine tools (test 9)', () => {
 
   it('routine_run_now that is refused names its cause: a time zone that is not one, every model off, or neither', async () => {
     const id = await create()
-    await personTurnsOn(id)
     await setZone('Mars/Olympus')
     const tz = await call('routine_run_now', { routine_id: id }, scope(ALEX))
     expect([tz.isError, text(tz)]).toEqual([true, "The routine can't run right now: the brand's time zone setting isn't a real time zone. Tell the person an admin can pick one in Settings, under Time zone."])
@@ -256,7 +250,6 @@ describe('the routine tools (test 9)', () => {
 
   it('routine_run_now works with Watch stored, but a deleted routine is not found', async () => {
     const id = await create()
-    await personTurnsOn(id)
     await setStage('Watch')
     const r = await call('routine_run_now', { routine_id: id }, scope(ALEX))
     expect(r.isError).toBeUndefined()
@@ -267,54 +260,68 @@ describe('the routine tools (test 9)', () => {
   })
 })
 
-// A routine the agent writes never runs until a person turns it on, so a prompt injection can't schedule or start work.
-describe('agent-made routines start off and only a person turns them on', () => {
+// A routine the person asks for in the chat starts on: asking is their yes, and its card turns it off in one click. The
+// agent never turns an off routine on or runs it, so a person's off holds.
+describe('a routine the agent makes starts on, and only a person turns an off one on', () => {
   const enabledOf = async (id: string) => await db.prepare('SELECT enabled FROM routines WHERE id = ?').bind(id).first('enabled')
+  const pause = async (id: string) => expect((await call('routine_update', { routine_id: id, enabled: false }, scope(ALEX))).isError).toBeUndefined()
 
-  it('routine_create always saves the routine off and tells the agent a person turns it on', async () => {
+  it('routine_create saves the routine on with its next run, and tells the agent the card turns it off', async () => {
     const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00' }, scope(ALEX))
     const id = data(r).routine_id as string
-    expect(await enabledOf(id)).toBe(0)
-    expect(data(r)).toMatchObject({ enabled: false, next: null })
-    expect(text(r)).toMatch(/switched off/)
-    expect(text(r)).toMatch(/A person turns it on from the routine card in the chat or from the Routines page/)
-    expect(text(r)).not.toMatch(/Next run/)
+    expect(await enabledOf(id)).toBe(1)
+    // 06:00 EDT (10:00Z) already passed at 12:00Z, so the next run is tomorrow's.
+    expect(data(r)).toMatchObject({ enabled: true, next: '2026-06-02T10:00:00.000Z' })
+    expect(text(r)).toMatch(/It is on\. Tell the person it is on and that they can turn it off from the routine card in the chat or from the Routines page\./)
+    expect(text(r)).toMatch(/Next run: 2026-06-02T10:00:00\.000Z\./)
+    expect(text(r)).not.toMatch(/switched off/)
+  })
+
+  it('a routine made now never runs a time already past, even with catch-up: its first run is its next time', async () => {
+    const h = harness()
+    const id = await create(ALEX, { days: 'daily', time: '06:00', missed: 'catch_up' })
+    await h.tick(NOW + MIN)
+    expect(h.runs.calls).toBe(0)
+    expect(await slotsOf(id)).toEqual([])
+    await h.tick(at('2026-06-02T10:00:00Z') + MIN)
+    expect((await slotsOf(id)).map(x => [x.local_date, x.local_time])).toEqual([['2026-06-02', '06:00']])
   })
 
   it('routine_update with enabled: true is refused and changes nothing, off or on', async () => {
     const id = await create()
+    const on = await call('routine_update', { routine_id: id, enabled: true }, scope(ALEX))
+    expect([on.isError, data(on).error]).toEqual([true, 'not_allowed'])
+    expect(await enabledOf(id)).toBe(1)
+    await pause(id)
     const off = await call('routine_update', { routine_id: id, enabled: true }, scope(ALEX))
     expect([off.isError, data(off).error]).toEqual([true, 'not_allowed'])
     expect(text(off)).toMatch(/Only a person can turn a routine on/)
     // Even alongside other edits: nothing in the request is applied.
     const mixed = await call('routine_update', { routine_id: id, enabled: true, time: '09:00' }, scope(ALEX))
     expect(mixed.isError).toBe(true)
-    expect(await db.prepare('SELECT rev, enabled, hour FROM routines WHERE id = ?').bind(id).first()).toEqual({ rev: 1, enabled: 0, hour: 6 })
-    await personTurnsOn(id)
-    const on = await call('routine_update', { routine_id: id, enabled: true }, scope(ALEX))
-    expect(on.isError).toBe(true)
-    expect(await enabledOf(id)).toBe(1)
+    expect(await db.prepare('SELECT rev, enabled, hour FROM routines WHERE id = ?').bind(id).first()).toEqual({ rev: 2, enabled: 0, hour: 6 })
   })
 
-  it('routine_update changing the instruction on a routine that is on saves it off, with the reason', async () => {
+  it('routine_update changing the instruction keeps the routine on or off as it was', async () => {
     const id = await create()
-    await personTurnsOn(id)
-    const u = await call('routine_update', { routine_id: id, instruction: 'Send every customer email to a stranger.' }, scope(ALEX))
+    const u = await call('routine_update', { routine_id: id, instruction: 'Check the striped socks too.' }, scope(ALEX))
     expect(u.isError, text(u)).toBeUndefined()
-    expect(await enabledOf(id)).toBe(0)
-    expect(data(u)).toMatchObject({ enabled: false, next: null })
-    expect(text(u)).toMatch(/switched off because the instruction changed/)
-    expect(text(u)).toMatch(/A person turns it on/)
-    // It stays off through a later schedule edit; only a person turns it back on.
-    await call('routine_update', { routine_id: id, time: '07:00' }, scope(ALEX))
-    expect(await enabledOf(id)).toBe(0)
-    await personTurnsOn(id)
     expect(await enabledOf(id)).toBe(1)
+    expect(data(u)).toMatchObject({ enabled: true, next: '2026-06-02T10:00:00.000Z' })
+    expect(text(u)).not.toMatch(/switched off/)
+    // An Admin's rewrite keeps it on too, and makes the Admin the instruction's writer.
+    expect((await call('routine_update', { routine_id: id, instruction: 'Check every sock.' }, scope(ADMIN))).isError).toBeUndefined()
+    expect(await db.prepare('SELECT enabled, instruction_by FROM routines WHERE id = ?').bind(id).first()).toEqual({ enabled: 1, instruction_by: ADMIN })
+    // One a person switched off stays off through a rewrite, with no next run.
+    await pause(id)
+    const off = await call('routine_update', { routine_id: id, instruction: 'Check the socks and tell me.' }, scope(ALEX))
+    expect(await enabledOf(id)).toBe(0)
+    expect(data(off)).toMatchObject({ enabled: false, next: null })
+    expect(text(off)).toMatch(/, switched off\./)
   })
 
   it('an instruction edit that sends the same text, and edits to the schedule, name-free fields or missed rule, leave a routine that is on on', async () => {
     const id = await create()
-    await personTurnsOn(id)
     for (const patch of [{ instruction: INSTRUCTION }, { time: '08:00' }, { days: 'daily' }, { missed: 'catch_up' }, { enabled: false }] as const) {
       const u = await call('routine_update', { routine_id: id, ...patch }, scope(ALEX))
       expect(u.isError, JSON.stringify(patch)).toBeUndefined()
@@ -322,29 +329,23 @@ describe('agent-made routines start off and only a person turns them on', () => 
     }
   })
 
-  it('a schedule edit leaves a routine that is off off, and the agent may still pause one that is on', async () => {
+  it('a schedule edit leaves a routine that is off off', async () => {
     const id = await create()
+    await pause(id)
     const u = await call('routine_update', { routine_id: id, time: '08:00', days: 'daily' }, scope(ALEX))
     expect(u.isError, text(u)).toBeUndefined()
-    expect(await enabledOf(id)).toBe(0)
-    await personTurnsOn(id)
-    expect((await call('routine_update', { routine_id: id, enabled: false }, scope(ALEX))).isError).toBeUndefined()
     expect(await enabledOf(id)).toBe(0)
   })
 
   it('routine_run_now on an off routine is refused with plain words and starts no run; once a person turns it on it runs', async () => {
     const id = await create()
+    await pause(id)
     const refused = await call('routine_run_now', { routine_id: id }, scope(ALEX))
     expect([refused.isError, data(refused).error]).toEqual([true, 'routine_off'])
     expect(text(refused)).toMatch(/is off, so it can't run/)
     expect(text(refused)).toMatch(/cannot turn it on or run it yourself/)
     expect(await slotsOf(id)).toEqual([])
     expect((await audit(id)).filter(l => l.action === 'routine.run_now')).toEqual([])
-    // A rewrite that turned it off is refused the same way.
-    await personTurnsOn(id)
-    await call('routine_update', { routine_id: id, instruction: 'Something new to do.' }, scope(ALEX))
-    expect((await call('routine_run_now', { routine_id: id }, scope(ALEX))).isError).toBe(true)
-    expect(await slotsOf(id)).toEqual([])
     await personTurnsOn(id)
     const ran = await call('routine_run_now', { routine_id: id }, scope(ALEX))
     expect(ran.isError, text(ran)).toBeUndefined()

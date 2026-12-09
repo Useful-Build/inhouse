@@ -1,13 +1,13 @@
 // Ship spec for open tools (docs/plans/2026-12-07-open-tools-and-chat-fixes.md, decision 0033): Shopify's tool list, a
 // connected tool's level on its Permissions tab (Always allow, Needs approval or Blocked) and its Members mark, the connect ladder with Who uses it, and a routine
-// the agent made waiting switched off for a person. Real people on the TEST BUILD (`build=test`): the product Worker, the
+// the agent made, on from the start, that the person turns off in one click. Real people on the TEST BUILD (`build=test`): the product Worker, the
 // test hub, the recorded Shopify and the MCP fixtures (test/upstreams/mcp). Desktop 1440x900. Each test is titled
 // `S<n>: ...` (the card before its clip).
 //
 // What runs where. No scenario runs a turn, so none needs a container. S4's routine is saved as `routine_create` saves one
-// (switched off, the creator's own words) straight into the local D1, so it skips on a deployed test build
+// (on, the creator's own words) straight into the local D1, so it skips on a deployed test build
 // (E2E_TEST_BUILD_REMOTE); the agent's own refusal to turn a routine on or run it while off is proven by
-// server/mcp/tools/routines/tools.test.ts and the capability eval's CAP-08. Each test makes and removes its own
+// server/mcp/tools/routines/tools.test.ts. Each test makes and removes its own
 // connections and routine; nothing reads another test's leftovers.
 //
 // Run (the ship workflow with build=test, or the local test build):
@@ -194,16 +194,16 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, review what
 test.describe('a routine the agent made', () => {
   test.afterAll(() => { retireRoutines() })
 
-  test('S4: a routine the agent made waits switched off on the Routines page until the person turns it on', async ({ page, context, request }) => {
+  test('S4: a routine the agent made is on on the Routines page, and the person turns it off in one click', async ({ page, context, request }) => {
     needsLocalD1()
-    // Saved as routine_create saves it: an agent routine, switched off, the creator's own words.
+    // Saved as routine_create saves it: an agent routine, on, the creator's own words.
     const danaId = await memberIdOf(request, dana)
     const id = routineId()
     const name = `Morning stock check ${uid()}`
     const now = Date.now()
     writeSql(
       `INSERT INTO routines (id, origin, kind, name, instruction, prompt_ref, days_mask, hour, minute, missed, catch_up_within_min, need, enabled, creator_id, instruction_by, checked_until_ms, created_at_ms, updated_at_ms, rev)
-       VALUES (?, 'team', 'agent', ?, ?, NULL, 127, 7, 0, 'skip', 360, 0, 0, ?, ?, ?, ?, ?, 1)`,
+       VALUES (?, 'team', 'agent', ?, ?, NULL, 127, 7, 0, 'skip', 360, 0, 1, ?, ?, ?, ?, ?, 1)`,
       id, name, 'Every morning at 7, list the products under 10 in stock.', danaId, danaId, now, now, now,
     )
     trackRoutine(id)
@@ -211,15 +211,15 @@ test.describe('a routine the agent made', () => {
     await openAs(page, context, 'dana', '#/routines')
     const sw = main(page).getByRole('switch', { name: `${name} on or off` })
     await expect(sw).toBeVisible()
-    await expect(sw).not.toBeChecked()
-    await shot(page, 'S4-routine-off')
+    await expect(sw).toBeChecked()
+    await shot(page, 'S4-routine-on')
 
     await sw.click()
-    await expect(sw).toBeChecked()
-    await expect.poll(() => routineRow(id)?.enabled, { message: 'the routine is stored on' }).toBe(1)
+    await expect(sw).not.toBeChecked()
+    await expect.poll(() => routineRow(id)?.enabled, { message: 'the routine is stored off' }).toBe(0)
     // It holds after a reload: the server's word, not the page's.
     await page.reload()
-    await expect(main(page).getByRole('switch', { name: `${name} on or off` })).toBeChecked()
-    await shot(page, 'S4-routine-on')
+    await expect(main(page).getByRole('switch', { name: `${name} on or off` })).not.toBeChecked()
+    await shot(page, 'S4-routine-off')
   })
 })

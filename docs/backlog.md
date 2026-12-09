@@ -29,8 +29,11 @@ round were checked against `main` and dropped.
 ## Security and privacy
 
 - **An agent-made routine needs no person's yes** (Stage 2 trust audit, M2): injected text can create or rewrite a
-  routine that runs daily as `m_system` with read tools and web fetch (`server/mcp/tools/routines/index.ts`). Smallest
-  fix: an agent-created routine, or one whose instruction the agent changed, starts off until a person turns it on.
+  routine that runs on its schedule as the person who asked, with only their On writes, the caps and Members' marks
+  (`server/mcp/tools/routines/index.ts`). Accepted by Wasim on 2026-12-09: a routine asked for in the chat starts on,
+  and a rewrite keeps its on or off. The off-by-default fix shipped and was reversed. What still holds: the card shows
+  every create and rewrite in the chat with a one-click off, a new instruction ends the routine's Always allow, and the
+  agent can't turn an off routine on or run it.
 - **Links inside files** written through `/files/` aren't run through the answer-link check (from #921 and #948).
   Needs a decision: refuse the save or rewrite the link, and what an export of order links should do.
 - **Open-path 404 rests on Access's URL normalization** (#1083): the Worker 404s every spelling of `/oauth/client.json`
@@ -214,6 +217,10 @@ round were checked against `main` and dropped.
 - `evals/capability/fake.ts`: the fake's `cardKind` doesn't model the server's `kindOf`, so a fake CAP-08 can't catch
   that drift; `cards.ts` doc wording reads as if "once" were a kind of Approve (#928).
 - `server/api/skills.test.ts`: the digest tests don't compare `version` with the bytes route 84 serves (#929).
+- **CAP-08 still assumes agent-made routines start off**: since 2026-12-09 they start on, so its asker's turn-on step
+  (`personTurnsRoutinesOn`, `evals/capability/product.ts` `routinesOn`) finds nothing to do on the product target. The
+  fake target (`evals/capability/fake.ts`, `runner.test.ts`) and `tasks/cap-08.ts`'s comments and second prompt still
+  model "saved off". Make CAP-08 one chat (make it, then run it once) and drop the step, with an eval run to re-baseline.
 - **Switched-off connections in the prompt** (from #1082): the turn's prompt may still name a connection switched off
   for the message (its tools aren't listed or run). Pass `connectionsOff` to the prompt's apps line (an eval run).
 - `server/prompt/turn-context.test.ts`: the margin test still uses `badName`; `too_large` is the longest reason now,

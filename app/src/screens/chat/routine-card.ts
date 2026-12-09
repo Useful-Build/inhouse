@@ -29,7 +29,7 @@ export function routineCardView(
   const live = from.live
   if (from.deleted) return { kicker, name: live?.name ?? card.name, when: whenOf(live ?? card), line: null, status: 'deleted', toggle: null }
   if (!live) {
-    // Saved off (the agent's routines start off): no next run to show until a person turns it on.
+    // A routine the agent made starts on; one it changed while off stays off, with no next run until a person turns it on.
     const off = card.enabled === false
     return { kicker, name: card.name, when: whenOf(card), line: off ? 'Switched off' : fmtNextRun(card.next, display()), status: off ? 'off' : 'on', toggle: null }
   }
