@@ -271,7 +271,8 @@ demo's Larkdesk ticket chat)
             "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."), `[data-card-args]` with one
             `[data-arg]` per argument (`[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
-            note), buttons Approve and No, and for an Admin who may approve it "Always allow this tool"
+            note) or, for a call with no arguments, the one line "This tool takes no inputs.", buttons Approve and No,
+            and for an Admin who may approve it "Always allow this tool"
   Expected: (S-39) a call's arguments may be up to 256 KB of JSON, 16 levels deep and 5,000 values, each field name at
             most 128 bytes, and the card's lines together at most 512 KB (each line repeats the names above its value);
             past one of those, or holding a text-direction character, a Unicode tag character (so the England, Scotland

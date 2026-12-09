@@ -27,6 +27,8 @@ export const TIME_ZONE_IDS = [
   'Europe/London', 'Europe/Dublin', 'Europe/Paris', 'Europe/Berlin', 'America/New_York', 'America/Chicago', 'America/Denver',
   'America/Los_Angeles', 'Australia/Sydney',
 ] as const
+/** The zone a brand that never set `g:tz` runs in: the server schedules routines in it and the app shows times in it. */
+export const DEFAULT_TIME_ZONE = 'America/New_York'
 /** Shape of an IANA time zone id (`UTC` or `Area/Location`, e.g. `Asia/Kolkata`); runtime acceptance is checked with `Intl.DateTimeFormat('en', { timeZone })`. */
 export const TIME_ZONE_PATTERN = /^(?:UTC|[A-Z][A-Za-z0-9_+-]{0,30}(?:\/[A-Za-z0-9_+-]{1,32}){1,2})$/
 /**
