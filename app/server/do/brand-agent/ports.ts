@@ -246,6 +246,12 @@ export interface SubmitTurn {
    * grant lets this model through. Absent (a routine's stored slot, a turn stored before M1-P): no helpers.
    */
   subagentModel?: string
+  /**
+   * The `/api` request that sent the turn (route 29's `X-Request-Id`), kept on the turn (`turns.request_id`) so its
+   * egress calls, hub calls and outbox writes carry it. A resume carries its parked turn's. Absent (a routine, a job's
+   * next step): the turn's own id is stored instead, so every turn has one.
+   */
+  requestId?: string
 }
 
 /** The due task a turn's end schedules (PR 5, ask B): `{ id, kind }`, a registered kind. */

@@ -12,7 +12,7 @@
 // The test upstream seam (hub/testing/) is reached only from signin/signin.ts and this file's shopFor (the test shop
 // override, test-shop.ts), each inside the guarded branch
 // `__INHOUSE_HUB_TEST__ && env.INHOUSE_TEST_BUILD === '1'`; wrangler.hub.jsonc defines it "false", so esbuild drops it.
-import { WorkerEntrypoint } from 'cloudflare:workers'
+import { tracing, WorkerEntrypoint } from 'cloudflare:workers'
 import type { AccountStatus, CallerScope, CallToolOptions, CallToolValue, HubResult, ReadGateway as ReadApi, ServerGateway as ServerApi, ToolInfo } from './contract'
 import { err } from './errors'
 import { log } from './log'
@@ -22,9 +22,14 @@ import { flushTestLogs, loadRegistry, readyGatewayDeps } from '../signin/signin'
 import { codeModeFor } from '../codemode/run'
 import { decideTestShop } from './test-shop'
 import { settledAnswer } from '../../shared/rpc-answer'
+import { safeError } from '../../server/safe-error'
+import { installTracing, markOutcome, withSpan } from '../../server/trace/span'
 import { connectionDeps } from '../oauth/entry'
 import { reencryptConnections, teardownConnections } from '../connections/gateway'
 import { connectionReads } from '../connections/read'
+
+// Custom spans (server/trace/span.ts) on, for this Worker and every Durable Object and entrypoint it exports.
+installTracing(tracing)
 
 export { SignIn } from '../signin/signin'
 export { ConnectGateway } from '../oauth/entry'
@@ -66,11 +71,13 @@ async function shopFor(env: HubEnv, options: unknown): Promise<HubResult<{ shop:
   return decideTestShop(options, false, () => false)
 }
 
-async function guarded<T>(env: Env, fn: () => Promise<HubResult<T>>): Promise<HubResult<T>> {
+/** `fn`'s answer; a throw is `internal`, logged by name under the caller's request id when its scope parses. */
+async function guarded<T>(env: Env, fn: () => Promise<HubResult<T>>, scope?: unknown): Promise<HubResult<T>> {
   try {
     return await fn()
-  } catch {
-    log('hub_internal', { code: 'internal' })
+  } catch (e) {
+    const parsed = CallerScopeSchema.safeParse(scope)
+    log('hub_internal', { code: 'internal', outcome: safeError(e), ...(parsed.success ? scopeFields(parsed.data) : {}) })
     return err('internal')
   } finally {
     await flushTestLogs(env)
@@ -95,10 +102,22 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       // The connections as the run's acting member: someone else's personal connection is never listed.
       const acting = parsedScope.data.actingMemberId
       return { ok: true, value: await listReadyTools({ ...(await readyGatewayDeps(this.env)), connections: connectionReads(await connectionDeps(this.env), acting, offOf(parsedScope.data)) }, name === undefined ? { scope } : { name, scope }) }
+    }, scope)
+  }
+
+  /** One read, in a span with the hub's own code for it and the caller's request id (never the arguments or the answer). */
+  callTool(scope: CallerScope, name: string, args: unknown, options?: CallToolOptions): Promise<HubResult<CallToolValue>> {
+    const parsed = CallerScopeSchema.safeParse(scope)
+    return withSpan('hub.call', {
+      'inhouse.request_id': parsed.success ? parsed.data.requestId : undefined, 'inhouse.run_id': parsed.success && parsed.data.kind === 'run' ? parsed.data.runId : undefined,
+    }, async span => {
+      const result = await this.#callTool(scope, name, args, options)
+      markOutcome(span, result.ok ? 'ok' : result.error.code, !result.ok)
+      return result
     })
   }
 
-  async callTool(scope: CallerScope, name: string, args: unknown, options?: CallToolOptions): Promise<HubResult<CallToolValue>> {
+  async #callTool(scope: CallerScope, name: string, args: unknown, options?: CallToolOptions): Promise<HubResult<CallToolValue>> {
     const started = Date.now()
     const parsedScope = CallerScopeSchema.safeParse(scope)
     const parsedName = ToolNameSchema.safeParse(name)
@@ -115,7 +134,7 @@ export class ReadGateway extends WorkerEntrypoint<Env> implements ReadApi {
       // Also the tools connected by address (connections/read.ts), each run inside its own object.
       // As the run's acting member (a script's reads and proposals too): someone else's personal connection is not there.
       return callReadyTool({ ...(await readyGatewayDeps(this.env, shop.value.shop)), codemode: codeModeFor(this.env), connections: connectionReads(await connectionDeps(this.env), parsedScope.data.actingMemberId, offOf(parsedScope.data)) }, parsedScope.data, parsedName.data, args, propose ? { propose } : {})
-    })
+    }, scope)
     // A malformed registry already logged hub_config_invalid; this line then names no tool.
     const registry = await loadRegistry(this.env).catch(() => null)
     log('hub_call', {
@@ -138,7 +157,7 @@ export class ServerGateway extends WorkerEntrypoint<Env> implements ServerApi {
       if (!AccountIdSchema.safeParse(accountId).success) return err('invalid_args', 'accountId')
       // A personal connection's status only to its owner (the scope's acting member).
       return (await settledAnswer(signInFor(this.env, accountId).status(accountId, parsed.data.actingMemberId))) as HubResult<AccountStatus>
-    })
+    }, scope)
   }
 
   async reencrypt(scope: CallerScope, accountId: string): Promise<HubResult<{ kid: string; changed: boolean }>> {
@@ -146,7 +165,7 @@ export class ServerGateway extends WorkerEntrypoint<Env> implements ServerApi {
       if (!CallerScopeSchema.safeParse(scope).success) return err('invalid_args', 'scope')
       if (!AccountIdSchema.safeParse(accountId).success) return err('invalid_args', 'accountId')
       return (await settledAnswer(signInFor(this.env, accountId).reencrypt(accountId))) as HubResult<{ kid: string; changed: boolean }>
-    })
+    }, scope)
   }
 
   /**
@@ -155,7 +174,7 @@ export class ServerGateway extends WorkerEntrypoint<Env> implements ServerApi {
    * the walk; each row names its account and its code.
    */
   async reencryptConnections(scope: CallerScope): Promise<HubResult<{ accountId: string; kid: string | null; changed: boolean; code: string | null }[]>> {
-    return guarded(this.env, async () => reencryptConnections(await connectionDeps(this.env), scope))
+    return guarded(this.env, async () => reencryptConnections(await connectionDeps(this.env), scope), scope)
   }
 
   /**
@@ -163,6 +182,6 @@ export class ServerGateway extends WorkerEntrypoint<Env> implements ServerApi {
    * unlisted) before the deployment goes. A `server` scope only. One failure doesn't stop the walk.
    */
   async teardownConnections(scope: CallerScope): Promise<HubResult<{ accountId: string; revoked: boolean; code: string | null }[]>> {
-    return guarded(this.env, async () => teardownConnections(await connectionDeps(this.env), scope))
+    return guarded(this.env, async () => teardownConnections(await connectionDeps(this.env), scope), scope)
   }
 }

@@ -36,7 +36,7 @@ function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
           <div key={r.id} className="flex min-w-0 flex-col gap-1.5">
             <TraceLine status={r.status === 'done' ? undefined : r.status} className="w-full gap-2.5 px-1 py-0.5 text-sm">
               <TraceRowMark tool={r.tool} icon={r.icon} tileSize="sm" iconSize={15} />
-              <TraceTitle className="flex-1 text-foreground-2 whitespace-normal wrap-anywhere">{r.title}</TraceTitle>
+              <TraceTitle className={cn('flex-1 whitespace-normal wrap-anywhere', r.status === 'error' ? 'text-destructive' : 'text-foreground-2')}>{r.title}</TraceTitle>
               {ms > 0 && <TraceDescription>{fmtDuration(ms, d)}</TraceDescription>}
             </TraceLine>
             {r.children.length > 0 && (

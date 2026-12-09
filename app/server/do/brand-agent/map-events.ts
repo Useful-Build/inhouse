@@ -6,6 +6,7 @@ import { LINKS_CHECKED } from '../../../shared/answer-links.ts'
 import type { TurnFailure } from '../../../shared/contract/runs.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepLabel, stepOf } from '../../../shared/step-label.ts'
+import { ACTIONS_TOOL_PREFIX } from './invocations.ts'
 
 /** A step's `toolUseId`: its tool_use block's id, when it's a string (the eval trace keys a call's kept input by it). */
 export type MappedBlock = { kind: 'text'; text: string; linksChecked?: true } | { kind: 'step'; label: string; tool: string; app?: string; toolUseId?: string }
@@ -16,6 +17,127 @@ export { STEP_LABELS, stepLabel, stepOf } from '../../../shared/step-label.ts'
 export const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput'
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** Max UTF-8 bytes kept from a failed tool_result's text in `turn_trace`. */
+export const TOOL_ERROR_MAX_BYTES = 2048
+
+/**
+ * One `tool_result` as the SDK sent it. `cut`: it came in a message over the runner's cap, so only its id and error
+ * flag were kept (`text` is empty).
+ */
+export interface ToolResult {
+  toolUseId: string
+  isError: boolean
+  text: string
+  cut?: true
+}
+
+/** What a step's `tool_result` says about it: `errorText` only on an error, capped to `TOOL_ERROR_MAX_BYTES`. */
+export interface ToolOutcome {
+  outcome: 'ok' | 'error'
+  errorText?: string
+}
+
+const utf8 = new TextEncoder()
+
+/** Cuts `text` to at most `maxBytes` UTF-8 bytes at a whole Unicode scalar value (no split surrogate pair). */
+export function capUtf8(text: string, maxBytes: number): string {
+  if (maxBytes <= 0 || text === '') return ''
+  // Every UTF-16 code unit encodes to at most 3 UTF-8 bytes (a surrogate pair of 2 units is 4 bytes <= 6),
+  // and at least 1 byte, so we only encode when the length sits between maxBytes/3 and maxBytes.
+  if (text.length * 3 <= maxBytes) return text
+  if (text.length <= maxBytes && utf8.encode(text).byteLength <= maxBytes) return text
+  let out = ''
+  let bytes = 0
+  for (const ch of text) {
+    const n = utf8.encode(ch).byteLength
+    if (bytes + n > maxBytes) break
+    out += ch
+    bytes += n
+  }
+  return out
+}
+
+function resultTexts(content: unknown): string[] {
+  if (typeof content === 'string') return content === '' ? [] : [content]
+  if (!Array.isArray(content)) return []
+  const out: string[] = []
+  for (const item of content) {
+    if (isRecord(item) && typeof item.text === 'string' && item.text !== '') out.push(item.text)
+  }
+  return out
+}
+
+/**
+ * The `tool_result` blocks of one SDK `user` message (top-level or a subagent's, via `parent_tool_use_id`). A truncated
+ * stub keeps only each result's id and error flag (runner `capSdkMessage`), so those come back `cut`.
+ */
+export function mapToolResults(message: Record<string, unknown>, truncated: boolean): ToolResult[] {
+  if (message.type !== 'user') return []
+  if (truncated) {
+    if (!Array.isArray(message.toolResults)) return []
+    const out: ToolResult[] = []
+    for (const r of message.toolResults) {
+      if (isRecord(r) && typeof r.id === 'string' && r.id !== '') out.push({ toolUseId: r.id, isError: r.isError === true, text: '', cut: true })
+    }
+    return out
+  }
+  const inner = message.message
+  if (!isRecord(inner) || !Array.isArray(inner.content)) return []
+  const out: ToolResult[] = []
+  for (const block of inner.content) {
+    if (!isRecord(block) || block.type !== 'tool_result') continue
+    if (typeof block.tool_use_id !== 'string' || block.tool_use_id === '') continue
+    out.push({ toolUseId: block.tool_use_id, isError: block.is_error === true, text: resultTexts(block.content).join('\n') })
+  }
+  return out
+}
+
+/** Action states where the write didn't go out as asked: it failed, or nobody knows whether it went out. */
+const WRITE_NOT_DONE = new Set(['failed', 'needs_check'])
+
+/**
+ * A write tool's own final state. The egress answers every state as a normal result (the agent reads the words, not an
+ * error flag), so the state is read from the answer's data: `{ approval_id, status }`, alone as text or as the
+ * `structuredContent` JSON the CLI hands on in its place. Returns the words the server gave for it, or null when the
+ * answer names no state the write didn't reach.
+ */
+function writeNotDone(text: string): { words: string } | null {
+  // Whole first: the CLI may hand the data on pretty-printed. Then from the end: the data line always comes last, and
+  // the words above it can carry a person's display name, so an earlier look-alike line must never win.
+  for (const line of [text, ...text.split('\n').reverse()]) {
+    if (!line.trimStart().startsWith('{')) continue
+    let data: unknown
+    try {
+      data = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (!isRecord(data) || typeof data.approval_id !== 'string' || typeof data.status !== 'string') continue
+    if (!WRITE_NOT_DONE.has(data.status)) return null
+    const words = typeof data.message === 'string' ? data.message : text.split('\n').find(l => !l.trimStart().startsWith('{')) ?? ''
+    return { words }
+  }
+  return null
+}
+
+/**
+ * The outcome a step's `tool_result` gives it, from the step's recorded tool name. Null when it can't be told: a write
+ * tool's cut result (its state was in the part the cap dropped).
+ */
+export function toolOutcome(result: ToolResult, tool: string | null): ToolOutcome | null {
+  const isWrite = tool !== null && tool.startsWith(ACTIONS_TOOL_PREFIX)
+  if (result.isError) {
+    const text = capUtf8(result.text, TOOL_ERROR_MAX_BYTES)
+    return { outcome: 'error', ...(text === '' ? {} : { errorText: text }) }
+  }
+  if (!isWrite) return { outcome: 'ok' }
+  if (result.cut) return null
+  const notDone = writeNotDone(result.text)
+  if (notDone === null) return { outcome: 'ok' }
+  const text = capUtf8(notDone.words, TOOL_ERROR_MAX_BYTES)
+  return { outcome: 'error', ...(text === '' ? {} : { errorText: text }) }
+}
 
 /** The blocks of one SDK message the chat shows, in order; empty for anything that isn't an assistant message. */
 export function mapSdkMessage(message: Record<string, unknown>, truncated: boolean): MappedBlock[] {

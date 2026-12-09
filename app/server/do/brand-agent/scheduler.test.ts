@@ -18,6 +18,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { alarmPort, backoffMs, createScheduler } from './scheduler.ts'
 import type { AlarmPort, DueTask, SqlScheduler, TaskHandler, TaskResult } from './scheduler.ts'
+import { recordSpans } from '../../testing/trace.ts'
 
 /** Far past the wall clock, so the runtime never fires an alarm on its own: only `runDurableObjectAlarm` does. */
 const T = 4_102_444_800_000
@@ -350,6 +351,20 @@ describe('bounds and backoff (failures 1, 5)', () => {
     h.clock.now = T + 30_000
     expect(await runDurableObjectAlarm(h.stub)).toBe(true)
     expect(await rows(h.stub)).toEqual([{ id: 'b', kind: 'a', due_at_ms: T + 90_000, attempts: 2, state: 'ready' }])
+  })
+  it('each run is a task.<kind> span: a throw marks it an error and the task still retries on the same backoff', async () => {
+    const rec = recordSpans()
+    let n = 0
+    const h = await harness({ handlers: { a: async () => { n++; if (n === 1) throw new RangeError('no'); return { done: true } } } })
+    await inObject(h.stub, async () => { h.sched.schedule({ id: 's', kind: 'a', dueAtMs: T }); await h.sched.settled() })
+    expect(await runDurableObjectAlarm(h.stub)).toBe(true)
+    expect(await rows(h.stub)).toEqual([{ id: 's', kind: 'a', due_at_ms: T + 30_000, attempts: 1, state: 'ready' }])
+    h.clock.now = T + 30_000
+    expect(await runDurableObjectAlarm(h.stub)).toBe(true)
+    expect(rec.named('task.a').map(sp => [sp.attrs['inhouse.task_id'], sp.attrs['inhouse.attempts'], sp.attrs['inhouse.outcome'], sp.attrs['inhouse.quarantine'], sp.exceptions, sp.statuses.at(-1) ?? null])).toEqual([
+      ['s', 0, 'retry', false, [{ name: 'RangeError' }], { code: 'error', message: 'retry' }],
+      ['s', 1, 'done', false, [], null],
+    ])
   })
   it("a throw's message never reaches due_tasks.last_error, only its name (P8a P-auth)", async () => {
     const canary = 'CANARY-tool-input-7f3a'

@@ -488,7 +488,8 @@ export const RunEventBody = z.discriminatedUnion('type', [
   SdkEventUncapped.extend({
     /**
      * The SDK message as data, at most `SDK_MESSAGE_MAX_BYTES` as JSON (the runner's cap, measured the same way). When
-     * `truncated`, only `type`, `subtype` and `bytes` are kept.
+     * `truncated`, only `type`, `subtype` and `bytes` are kept, plus a `user` message's `toolResults` (each
+     * `tool_result`'s id and error flag).
      */
     message: SdkEventUncapped.shape.message.refine((m) => jsonBytes(m) <= SDK_MESSAGE_MAX_BYTES, { message: `message over ${SDK_MESSAGE_MAX_BYTES} bytes` }),
   }),

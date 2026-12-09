@@ -17,6 +17,7 @@ import { loadAccessConfig } from './config.ts'
 import type { AccessConfig } from './config.ts'
 import type { Principal } from './principal.ts'
 import type { AuthStores } from './stores.ts'
+import { withSpan } from '../trace/span.ts'
 
 /** What sign-in answers: a principal, or the refusal the API sends (the 401 body never says why). */
 export type AuthOutcome =
@@ -52,7 +53,8 @@ export function remoteKeys(teamDomain: string, fetchImpl?: typeof fetch): JWTVer
 
 function refuse<T extends Exclude<AuthOutcome, { principal: Principal }>>(outcome: T, cls: string, requestId: string): T {
   console.warn({ event: 'auth_refused', class: cls, requestId })
-  return outcome
+  // A step under the request's span naming the refusal's class (its closed code, never the token or a claim).
+  return withSpan('auth.refused', { 'inhouse.request_id': requestId, 'inhouse.reason': cls }, () => outcome)
 }
 
 /** Whether the request came to the one app's origin: scheme, host and port (anything else is 401). */

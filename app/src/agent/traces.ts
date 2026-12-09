@@ -7,14 +7,20 @@ import { moneyIn } from './data'
 import type { Trace, TraceStep, TraceStepKind } from './types'
 
 const tracesJson = keepTimesTogether(tracesRaw)
-type RawStep = { label: string; kind: string; startSeconds: number; endSeconds: number; depth: number; detail: string }
+type RawStep = { label: string; kind: string; startSeconds: number; endSeconds: number; depth: number; detail: string; outcome?: string; errorText?: string }
 type RawTrace = { title: string; durationSeconds: number; cost: unknown; tokens: string; steps: RawStep[] }
 const msOfSeconds = (s: number) => Math.round(s * 1000)
 const rawTraces = tracesJson.traces as Record<string, RawTrace>
 const STEP_KINDS: TraceStepKind[] = ['root', 'model', 'tool', 'agent', 'wait', 'handoff', 'approval', 'answer', 'fail']
 const toStep = (id: string) => (s: RawStep): TraceStep => {
   if (!STEP_KINDS.includes(s.kind as TraceStepKind)) throw new Error(`Traces data: "${id}" has a step of unknown kind "${s.kind}".`)
-  return { label: s.label, kind: s.kind as TraceStepKind, startMs: msOfSeconds(s.startSeconds), endMs: msOfSeconds(s.endSeconds), depth: s.depth, detail: s.detail }
+  if (s.outcome !== undefined && s.outcome !== 'ok' && s.outcome !== 'error') throw new Error(`Traces data: "${id}" has a step of unknown outcome "${s.outcome}".`)
+  if (s.errorText !== undefined && s.outcome !== 'error') throw new Error(`Traces data: "${id}" has errorText without outcome "error".`)
+  return {
+    label: s.label, kind: s.kind as TraceStepKind, startMs: msOfSeconds(s.startSeconds), endMs: msOfSeconds(s.endSeconds), depth: s.depth, detail: s.detail,
+    ...(s.outcome !== undefined ? { outcome: s.outcome } : {}),
+    ...(s.errorText !== undefined ? { errorText: s.errorText } : {}),
+  }
 }
 /** The recorded traces, checked once at load: the first step is the whole run, so the time an answer shows is its trace's. */
 export const traces: Record<string, Trace> = Object.fromEntries(
