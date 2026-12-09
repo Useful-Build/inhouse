@@ -105,7 +105,7 @@ test('Allow once starts the hold on the server clock, and Undo in the hold takes
   await expect(card.locator('[data-card-always]')).toHaveText(`Always allow covers tagging orders “${tag}”, up to 50 a day, 1 order at a time. Other tags still ask.`)
   await checkBothThemes(page, 'approvals-waiting')
   // The sidebar's Approvals badge counts the card (on a phone the sidebar is a closed drawer, so desktop only).
-  const badge = page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /^Approvals/ }).locator('[aria-label$=" waiting"]')
+  const badge = page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /^Approvals/ }).locator('[data-slot=badge]')
   // Read in one step: a count, then a text read, races the badge going away between the two (the text read then waits
   // for a badge that never comes back, and the poll times out).
   const waiting = () => badge.evaluateAll(els => (els.length > 0 ? Number(els[0]!.textContent) : 0))

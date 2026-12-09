@@ -19,7 +19,7 @@ export const appMergeConfig: ConfigExtension<string, string> = {
         'window-sm', 'window-md', 'window-lg', 'window-xl', /* PR 5 */ 'prose-measure', 'answer-measure'],
       spacing: ['select-height', 'below-topbar', 'playhead', 'playhead-offset', 'bar-tick', 'today-top', 'today-rest', 'chat-empty-top',
         'viewer-image', 'card-name', 'card-meta', 'toast', 'trace-label', 'safe-bottom', 'composer-input', 'window', 'window-sm', 'window-lg',
-        'window-max', 'window-max-lg', 'window-wide', 'window-center', 'window-max-wide',
+        'window-max', 'window-max-lg', 'window-wide', 'window-center', 'window-max-wide', 'menu-tools-list',
         /* PR 5 */ 'selection-room'],
       // Documentation only: tailwind-merge v3 already reads any text-, bg- or border- name as a colour.
       color: ['done', 'destructive-solid', 'on-destructive', 'switch-off', 'window-surface', 'tag-edge-strong', 'draft-sheet', 'draft-kind', 'success', 'success-tint', 'success-text', /* PR 5 */ 'bubble', 'side-hover', 'count'],

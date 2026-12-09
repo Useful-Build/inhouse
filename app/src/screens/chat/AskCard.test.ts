@@ -26,6 +26,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { ActionCard } from '../../agent/types'
 import { AgentError } from '../../agent/types'
+import { argumentLines } from '../../../server/outbox/operations/mcp-tool-call'
 
 /** An order's row record ("#" and its number), built so no literal reads as a colour to the token check. */
 const orderRef = (n: number) => `#${n}`
@@ -670,9 +671,9 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect([...host.querySelectorAll('[data-card-rows] li')].map(l => l.textContent)).toEqual(['ticket_id: 4821', 'Something else'])
     expect(host.querySelector('[data-card-unreviewed]')).not.toBeNull()
   })
-  test('a call with no arguments says so; a card of another guardrail is not this variant', async () => {
-    await show({ actionId: AC, initial: write({ lines: ['No details.'] }) })
-    expect(text()).toContain('No details.')
+  test('a call with no arguments says it takes none; a card of another guardrail is not this variant', async () => {
+    await show({ actionId: AC, initial: write({ lines: argumentLines({}) }) })
+    expect(text()).toContain('This tool takes no inputs.')
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: write({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', guardrail: 'customer', reachesCustomer: true }) })
     expect(host.querySelector('[data-card-unreviewed]')).toBeNull()
     expect(host.querySelector('[data-card-args]')).toBeNull()

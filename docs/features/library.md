@@ -6,8 +6,9 @@ Library: browse and filter
   Path:     Library (`#/library`)
   Selector: tabs, places panel, search, view switch
   Expected: tabs and places filter with matching counts; search has an empty state with Clear; masonry, grid and list
-            show the same files
-  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts
+            show the same files; a Markdown note's card preview shows its headings as plain words ("Friday email", not
+            "# Friday email"), while the viewer shows the file as written
+  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, src/screens/library/card-text.test.ts
 
 Library: viewer
   Path:     Library -> open a file
@@ -33,8 +34,8 @@ Library: HTML and SVG files (S-20)
             never allow-same-origin or allow-top-navigation) from `GET /api/library/:id/preview` (route 172), whose own
             CSP adds `frame-ancestors 'self'` and the same `sandbox` flags: the page's inline script, style and forms
             run (`form-action 'none'` still stops every post) and a link meant for a new tab opens there, but it reads
-            no cookie or app page, calls no /api/* and its own requests reach no other address; a quiet placeholder
-            shows until it loads, and a page that can't be loaded shows "Couldn't load the preview. Download it
+            no cookie or app page, calls no /api/* and its own requests reach no other address; the app's loading look
+            (`[data-preview-loading]`: the mark and "Loading…", as on first open) shows until it loads, and a page that can't be loaded shows "Couldn't load the preview. Download it
             instead." with Download still there; on a phone the frame is a square so the viewer scrolls past it; an SVG
             is kept cleaned (no script, foreignObject, on* handler, outside href or url(), animation of an href, handler
             or style, doctype or comment) and shown as a picture from the same route; the route answers only the way the
@@ -44,7 +45,8 @@ Library: HTML and SVG files (S-20)
             once made safe, are refused; a saved HTML or SVG counts toward an answer's 50 files and 200 MB at its
             made-safe size; a .csv that starts with `<` stays a CSV; the leak check scans both like any text file; the
             demo Library's weekly-numbers-dashboard.html shows its script-drawn numbers the same way
-  Covered:  e2e/real/html-preview-sandbox.spec.ts (and a previewed page that sets its own `location` to another origin:
+  Covered:  src/screens/library/Previews.test.ts (the loading look while a page loads),
+            e2e/real/html-preview-sandbox.spec.ts (and a previewed page that sets its own `location` to another origin:
             the app page's `default-src 'self'` refuses the frame that address as `frame-src`, and no request reaches
             it), e2e/library.spec.ts, e2e/state.spec.ts (the demo's 36 files), e2e/api/library.spec.ts,
             e2e/api/attachments.spec.ts, shared/files/safe-markup.test.ts, shared/files/safe-markup.property.test.ts,
@@ -153,8 +155,11 @@ Chat: the agent's question and the routine it made (product build)
             card's snapshot) and flips through route 53, so it always agrees with the Routines page; a routine that is
             deleted shows "Deleted" and
             no switch; a paused agent says "Paused". A routine the agent could not read back (no zone, no next slot)
-            gets no card, and a card that failed to reach the chat never fails the tool
-  Covered:  server/questions/questions.test.ts (the question in the chat, failure 11),
+            gets no card, and a card that failed to reach the chat never fails the tool; its schedule and next run (and
+            the Routines page's) read in one zone, the brand's `g:tz`, or the zone the server schedules in (Eastern
+            Time) when the brand never set one, never the viewer's device zone beside it
+  Covered:  src/agent/client.product.test.ts (the zone times show in),
+            server/questions/questions.test.ts (the question in the chat, failure 11),
             server/do/brand-agent/asks.test.ts, server/api/chats.test.ts (the history backfill, paging, no duplicate),
             server/mcp/tools/routines/tools.test.ts (the routine card), src/screens/chat/ChatQuestion.test.ts,
             src/screens/chat/RoutinePart.test.ts, src/screens/chat/routine-card.test.ts, src/screens/chat/view.test.ts,

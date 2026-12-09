@@ -125,8 +125,9 @@ Chat: side panel (desktop)
             its `[data-pdf-page]` groups "Page N of <name>", `[data-panel-markdown]` (article "<name>"),
             `[data-panel-code]` (region "Contents of <name>", `data-highlighted` once coloured), `[data-panel-note]`,
             separator "Resize panel", buttons "Full screen" / "Exit full screen", "Download <name>", "Close"; the card's
-            button "Open <name>"
-  Expected: a file the panel shows (an HTML page, a CSV or Excel sheet, a PDF, a Markdown file, or JSON, code or plain
+            button "Open <name>"; `[data-preview-loading]` while a file loads
+  Expected: while any file loads (a page, a sheet, a workbook, a PDF, Markdown or code) the panel shows the app's
+            loading look (the mark and "Loading…", as on first open), never a blank grey box; a file the panel shows (an HTML page, a CSV or Excel sheet, a PDF, a Markdown file, or JSON, code or plain
             text) the agent saves opens as the right half of a split beside the chat by itself, only for a live `file`
             event of a turn a send from this tab asked for (a question, a Regenerate or an edit), in the chat the person
             has open on the Chats page, on a desktop, once per file id; an answer that saves several opens it on its
@@ -872,7 +873,8 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             budget, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
             DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
             (route 100) is read again when the followed turn or run ends, when the tab comes back, and every 30 s while
-            a job runs that the tab follows no run of; the bell gets one notice per job. Turns the server wrote never
+            a job runs that the tab follows no run of, and a chat started a moment ago is read only after its own save
+            answers (never a 404); the bell gets one notice per job. Turns the server wrote never
             read as the person's: a job's continuation shows "Your Inhouse agent carried on with this task by itself.",
             an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume nothing,
             live and after a reload, never as a queued chip, and Try again never offers the server's text (none at all
@@ -887,6 +889,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             a typed long task stops its opening turn at its step limit and promotes to a long job on the demo clock,
             stepping helper counts from 2 to 0 (respecting `s:job_cap` when set at or below $1.45)
   Covered:  src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
+            src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
             e2e/jobs-demo-phone.spec.ts (phone, both themes, axe), e2e/visual.spec.ts, e2e/real/job-card.spec.ts (routes

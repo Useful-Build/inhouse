@@ -66,21 +66,23 @@ export function NavItem({ icon, iconWeight, leading, label, active, locked, mark
   const current = 'aria-current' in rest ? rest['aria-current'] : active ? 'page' : undefined
   // Muted text on the selected fill falls under 4.5:1, so on a selected row it steps up a level.
   const quiet = active ? 'text-foreground-3' : 'text-muted-foreground'
+  // The count is read with the name ("Approvals, 1 waiting"), never instead of it: the badge and dot are only drawn.
+  const named = <>{label}{count != null && <span className="sr-only">, {countLabel}</span>}</>
   const row = (
     <button type={type} {...rest} aria-current={current} className={cn(navItemVariants({ size, tone, avatar, rail, active, locked, marked, hush }), rail && 'relative', className)}>
       {leading}
       {/* A fixed 20px box, so labels line up whatever the glyph's own width. */}
       {icon && <span className="flex w-5 flex-none justify-center"><Icon name={icon} size={size && size !== 'default' ? 18 : 20} weight={marked && active ? 400 : iconWeight} fill={!!(marked && active)} className={marked ? 'icon-fill-ease' : undefined} /></span>}
-      {rail ? <span className="sr-only">{label}</span> : (
+      {rail ? <span className="sr-only">{named}</span> : (
         <span className="min-w-0 flex-1">
-          <span className="ellipsis block">{label}</span>
+          <span className="ellipsis block">{named}</span>
           {detail && <span className={cn('mt-px block text-xs font-normal', quiet)}>{detail}</span>}
         </span>
       )}
       {!rail && meta != null && <span className={cn('text-xs font-book tabular-nums', quiet)}>{meta}</span>}
       {count != null && (rail
-        ? <><span className="sr-only">{countLabel}</span><i aria-hidden="true" className="absolute top-1.5 right-1.5 size-2 rounded-full border-hairline border-background bg-brand" /></>
-        : <Badge aria-label={countLabel} className="min-w-5 bg-count px-1.5 text-xs font-semibold text-brand-text tabular-nums">{count}</Badge>)}
+        ? <i aria-hidden="true" className="absolute top-1.5 right-1.5 size-2 rounded-full border-hairline border-background bg-brand" />
+        : <Badge aria-hidden="true" className="min-w-5 bg-count px-1.5 text-xs font-semibold text-brand-text tabular-nums">{count}</Badge>)}
       {tag && (rail ? <span className="sr-only">Locked, included in a later stage: {tag}</span> : <StageTag tag={tag} strong={!!active} />)}
       {!rail && trailing}
     </button>
