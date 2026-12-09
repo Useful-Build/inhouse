@@ -1,5 +1,6 @@
 // HttpAgent, part 1 of 3: the state it holds, the socket and every read. client.ts is the entry: the class is split in layers, each extending the one before.
 import { deviceTimeZone } from '../../lib/format'
+import { crumb } from '../../breadcrumbs'
 import { AgentError } from '../types'
 import type { AgentData, AgentNotice, LibraryFile, LiveHandlers, LiveRead, Me, MemberRecord, RefreshList, ResourceKey, ResourceStatus, RoutineDef } from '../types'
 import { LIVE_LISTS } from '../../../shared/contract/keys'
@@ -94,6 +95,7 @@ export class HttpAgentReads extends HttpAgentBase {
       onReauth: () => this.reauth(),
       onNotice: n => this.liveNotice(n),
       onReopen: () => this.catchUpNow(),
+      onTrouble: (what, e) => this.liveOn?.trouble(what, e),
       ...(o.after ? { after: o.after } : {}),
     })
     // A chunk that fails to load is reported where a write needs it, not here.
@@ -305,6 +307,7 @@ export class HttpAgentReads extends HttpAgentBase {
     return p
   }
   private loadList(list: RefreshList): Promise<void> {
+    crumb('refetch', { id: list })
     return {
       library: () => this.loadLibrary(true), problems: () => this.loadProblems(true), activity: () => this.loadActivity(true), notifications: () => this.loadNotifications(true),
       skills: () => this.loadSkills(true, true), routines: () => this.loadRoutines(true), memory: () => this.loadMemory(true), tools: () => this.loadTools(true),
@@ -347,7 +350,7 @@ export class HttpAgentReads extends HttpAgentBase {
   }
   /** A notice: its lists read again, or a run to follow. */
   private liveNotice(n: SocketNotice) {
-    if (n.type === 'run.started') { this.liveOn?.runStarted({ runId: n.runId, chatId: n.chatId }); return }
+    if (n.type === 'run.started') { crumb('run.started', { id: n.runId }); this.liveOn?.runStarted({ runId: n.runId, chatId: n.chatId }); return }
     this.stale(n.lists)
   }
   /**

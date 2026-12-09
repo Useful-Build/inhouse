@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { retryTrace, traceFailed, traceOf, useTraces } from '../screens/chat/traces'
-import { mapTraceToTraceRows, type TraceRow } from '../screens/chat/step-data'
+import { isFailedStep, mapTraceToTraceRows, type TraceRow } from '../screens/chat/step-data'
 import type { Trace as TraceData, TraceStepKind } from '../agent/types'
 import { fmtDuration, fmtTraceCost, traceTicks, type Display } from '../lib/format'
 import { display } from '../state/display'
@@ -86,7 +86,7 @@ function TraceBody({ id }: { id: string }) {
 
 function RowTile({ row, vis }: { row: TraceRow; vis: boolean }) {
   const kind = row.kind ?? 'tool'
-  const ifg = !vis ? 'text-muted-foreground' : kind === 'agent' ? 'text-brand' : kind === 'fail' ? 'text-destructive' : kind === 'approval' ? 'text-warning-text' : 'text-foreground-2'
+  const ifg = !vis ? 'text-muted-foreground' : row.status === 'error' ? 'text-destructive' : kind === 'agent' ? 'text-brand' : kind === 'approval' ? 'text-warning-text' : 'text-foreground-2'
   return (
     <span aria-hidden="true" className={cn('flex size-7 flex-none items-center justify-center rounded-md border border-input', ifg)}>
       {row.tool !== null ? <LogoTile k={row.tool} size="xs" round /> : <Icon name={row.icon} size={16} />}
@@ -102,23 +102,26 @@ function durationText(row: TraceRow, t: number | null, d0: Display, trace: Trace
   const endT = t == null ? endMs : Math.min(endMs, t)
   const durMs = Math.max(0, endT - startMs)
   if (row.kind === 'approval') return tech ? 'waits for a person' : 'Waits for a person'
-  if (row.kind === 'fail') return (tech ? 'failed after ' : 'Failed after ') + fmtDuration(durMs, d0)
+  // A tool step's end is its start (only the call is timed), so a zero is unmeasured, not instant: say only that it failed.
+  if (row.status === 'error') return durMs === 0 ? (tech ? 'failed' : 'Failed') : (tech ? 'failed after ' : 'Failed after ') + fmtDuration(durMs, d0)
   if (tech && row.kind === 'root' && t == null) return `${fmtDuration(durMs, d0)} · ${fmtTraceCost(trace, d0)}`
   return fmtDuration(durMs, d0)
 }
 
 function TechDetail({ row, dur }: { row: TraceRow; dur: string }) {
   const kind = row.kind ?? 'tool'
+  const failed = kind === 'fail' || row.outcome === 'error'
   const detail = row.detail ?? ''
-  const parts = [detail, row.io?.input ? `Input:\n${row.io.input}` : ''].filter(Boolean)
+  const parts = [detail, row.io?.input ? `Input:\n${row.io.input}` : '', row.errorText ? `Error:\n${row.errorText}` : ''].filter(Boolean)
   const body = parts.join('\n\n') || '—'
   return (
-    <CodeBlock size="sm" variant={kind === 'fail' ? 'destructive' : 'default'} className="relative z-raised">
+    <CodeBlock size="sm" variant={failed ? 'destructive' : 'default'} className="relative z-raised">
       <CodeBlockHeader>
         <CodeBlockTitle className="flex flex-wrap items-center gap-1.5">
           <span>kind: {kind}</span>
           <span>·</span>
           <span className="tabular-nums">{dur}</span>
+          {row.outcome === 'error' && <Badge variant="destructive">failed</Badge>}
           {row.io?.cut && <Badge variant="warning">cut</Badge>}
           {row.io?.denied && <Badge variant="destructive">denied</Badge>}
         </CodeBlockTitle>
@@ -170,11 +173,12 @@ function TraceSteps({ trace }: { trace: TraceData }) {
   const tree = mapTraceToTraceRows(ctx.data, trace, { t })
 
   const cnt = (k: TraceStepKind) => steps.filter(s => s.kind === k && (t == null || s.startMs <= t)).length
+  const errCnt = () => steps.filter(s => isFailedStep(s) && (t == null || s.startMs <= t)).length
   const toolsUsed = new Set(steps.filter(s => s.kind === 'tool' && s.label.includes(' · ') && (t == null || s.startMs <= t)).map(s => s.label.split(' · ')[0])).size
   const shown = fmtDur(t == null ? D : t)
   const stats: [string, string | number][] = tech
-    ? [['Duration', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tokens', trace.tokens], ['Model calls', cnt('model')], ['Tool calls', cnt('tool')], ['Errors', cnt('fail')]]
-    : [['Time taken', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tools used', toolsUsed], ['Steps', steps.length - 1], ['Waits', cnt('wait') + cnt('approval')], ['Problems', cnt('fail')]]
+    ? [['Duration', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tokens', trace.tokens], ['Model calls', cnt('model')], ['Tool calls', cnt('tool')], ['Errors', errCnt()]]
+    : [['Time taken', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tools used', toolsUsed], ['Steps', steps.length - 1], ['Waits', cnt('wait') + cnt('approval')], ['Problems', errCnt()]]
 
   const renderListNode = (row: TraceRow) => {
     const kind = row.kind ?? 'tool'
@@ -195,8 +199,8 @@ function TraceSteps({ trace }: { trace: TraceData }) {
             <TraceLine status={row.status === 'done' ? undefined : row.status} className="w-full min-w-0 items-start gap-3">
               <RowTile row={row} vis={vis} />
               <span className="min-w-0 flex-1">
-                <span className="sr-only">{KIND_LABEL[kind]}: </span>
-                <TraceTitle data-step-name className={cn('block overflow-visible text-base text-clip whitespace-normal wrap-anywhere', kind === 'root' && 'font-semibold', vis ? 'text-foreground' : 'text-muted-foreground')}>
+                <span className="sr-only">{row.status === 'error' ? KIND_LABEL.fail : KIND_LABEL[kind]}: </span>
+                <TraceTitle data-step-name className={cn('block overflow-visible text-base text-clip whitespace-normal wrap-anywhere', kind === 'root' && 'font-semibold', row.status === 'error' ? 'text-destructive' : vis ? 'text-foreground' : 'text-muted-foreground')}>
                   {row.label}
                 </TraceTitle>
                 <span className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground tabular-nums">
@@ -213,8 +217,8 @@ function TraceSteps({ trace }: { trace: TraceData }) {
             {tech ? (
               <TechDetail row={row} dur={ownDur} />
             ) : (
-              <div className="text-sm text-foreground-3 wrap-anywhere">
-                {(row.plainDetail ?? '') + (kind === 'approval' ? '' : ` · took ${ownDur}`)}
+              <div className={cn('text-sm wrap-anywhere', row.status === 'error' ? 'text-destructive' : 'text-foreground-3')}>
+                {(row.plainDetail ?? '') + (kind === 'approval' || (row.status === 'error' && endMs === startMs) ? '' : ` · took ${ownDur}`)}
               </div>
             )}
           </TraceCollapsibleContent>
@@ -251,7 +255,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
                 {row.status === 'running' && (
                   <TraceIcon className="animate-spin text-muted-foreground motion-reduce:animate-none"><Icon name="progress_activity" size={15} /></TraceIcon>
                 )}
-                <TraceTitle data-step-name className={cn(kind === 'root' && 'font-semibold', vis ? 'text-foreground' : 'text-muted-foreground')}>
+                <TraceTitle data-step-name className={cn(kind === 'root' && 'font-semibold', row.status === 'error' ? 'text-destructive' : vis ? 'text-foreground' : 'text-muted-foreground')}>
                   {row.label}
                 </TraceTitle>
                 {/* Beside the name, not after the bar: a long last step's bar ends at the window's edge. */}
@@ -262,7 +266,7 @@ function TraceSteps({ trace }: { trace: TraceData }) {
               {vis && (
                 <>
                   <i
-                    className={cn('absolute top-1/2 box-border min-w-0.75 -translate-y-1/2 rounded-sm', BAR_CLASS[kind])}
+                    className={cn('absolute top-1/2 box-border min-w-0.75 -translate-y-1/2 rounded-sm', BAR_CLASS[row.status === 'error' ? 'fail' : kind])}
                     style={{ left: `${(startMs / M) * 100}%`, width: `${Math.max(0, (endT - startMs) / M) * 100}%` }}
                   />
                   <span

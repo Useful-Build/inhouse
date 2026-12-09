@@ -331,6 +331,23 @@ describe('route B (failures 2 to 4)', () => {
     expect(await linesSince(db, before)).toEqual([])
   })
 
+  it('a thrown completeConnect logs exactly one connect_callback_failed line: the request id and the safe name, never the message', async () => {
+    const p = await anAdmin()
+    const { hub } = fakeHub()
+    const throwing: ConnectBinding = { ...hub, completeConnect: async () => { throw new TypeError('rpc lost CANARY-cb') } }
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const c = { ...ctx(stores, p, { path: `/api/connect/callback?code=c&state=${STATE}`, nowMs: T }).c, env: { HUB_CONNECT: throwing as unknown as Service } }
+      expect(c.requestId).toMatch(/.+/)
+      expect((await connectCallback(c)).headers.get('Location')).toBe('/tools/mcp?connect_error=internal')
+      const lines = spy.mock.calls.map(a => a[0] as Record<string, unknown>).filter(l => l.event === 'connect_callback_failed')
+      expect(lines).toEqual([{ event: 'connect_callback_failed', requestId: c.requestId, error: 'TypeError' }])
+      expect(JSON.stringify(spy.mock.calls)).not.toContain('CANARY-cb')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('a thrown listAccounts after an accepted failure records failed: the row and its line land, the redirect happens', async () => {
     const p = await anAdmin()
     const { hub } = fakeHub({ complete: { ok: false, error: { code: 'scope_mismatch', message: 'x' } } })

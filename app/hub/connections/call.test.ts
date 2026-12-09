@@ -4,7 +4,7 @@
 // credential change or a trust flip that lands during an await is missed and the request still leaves; an await
 // between the last check and the send; a credential sent to where a redirect points; a write stopped before its POST
 // reported `sent: 'unknown'`, or one stopped after it reported `sent: 'no'`.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
@@ -12,11 +12,14 @@ import { parseKeyRing } from '../crypto/keyring'
 import { EraCache } from '../connectors/mcp/sdk'
 import { createRenewalTracker } from '../oauth/flow'
 import type { Upstream } from '../oauth/http'
+import { recordSpans, stopRecordingSpans } from '../../server/testing/trace'
 import { codeOf, connectionCall, type CallHost, type ConnectionCallRequest } from './call'
 import { connectionHooks, type ConnectionHooks } from './hooks'
 import { prepareConnection } from './gateway'
 import { checkRecord, withCredential, withPolicy, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { binding, ConnWorld, deferred, firstAdmin, KEYED, OPEN, server } from './testing/kit'
+
+afterEach(stopRecordingSpans)
 
 let fx: McpFixtures
 let w: ConnWorld
@@ -248,10 +251,63 @@ describe('a write: sent is no only when no tools/call left', () => {
   }
   const toolCalls = () => reached(OPEN).filter(e => e.rpc === 'tools/call').length
 
-  it('the control: one POST, the result', async () => {
+  it('the control: one POST, the result, one mcp_call line with the tool and its class only', async () => {
     const req = await liveWithWriteTool()
-    expect(await w.core(ID).connectionCall(ID, req)).toMatchObject({ ok: true, value: { kind: 'write' } })
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      expect(await w.core(ID).connectionCall(ID, req)).toMatchObject({ ok: true, value: { kind: 'write' } })
+      const lines = spy.mock.calls.map(c => JSON.parse(String(c[0])) as Record<string, unknown>).filter(l => l.event === 'mcp_call')
+      expect(lines).toEqual([{ event: 'mcp_call', accountId: ID, upstreamTool: 'notes_write', outcome: 'write', code: 'ok', ms: expect.any(Number) }])
+      expect(JSON.stringify(lines)).not.toContain('hello')
+    } finally {
+      spy.mockRestore()
+    }
     expect(toolCalls()).toBe(1)
+  })
+
+  it("the mcp.call span carries the caller's request id, and never the arguments", async () => {
+    const req = await liveWithWriteTool()
+    const rec = recordSpans()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    expect(await w.core(ID).connectionCall(ID, { ...req, requestId: 'req-write-1' })).toMatchObject({ ok: true })
+    const span = rec.one('mcp.call')
+    expect(span.attrs).toMatchObject({ 'inhouse.request_id': 'req-write-1', 'inhouse.tool': 'notes_write', 'inhouse.mode': 'write', 'inhouse.outcome': 'ok' })
+    expect(JSON.stringify(span.attrs)).not.toContain('hello')
+    vi.restoreAllMocks()
+  })
+
+  it("a tool's own error with text: the answer, marked; its mcp_call line and mcp.call span say tool_error, an error", async () => {
+    // The fixture's write runs, then its answer comes back as the tool's own error, as a real server's would.
+    w = new ConnWorld(async req => {
+      const body = req.method === 'POST' ? ((await req.clone().json().catch(() => null)) as { method?: unknown } | null) : null
+      const res = await fx.fetch(req)
+      if (body?.method !== 'tools/call') return res
+      const answer = (await res.json()) as { result: Record<string, unknown> }
+      return Response.json({ ...answer, result: { ...answer.result, content: [{ type: 'text', text: 'Folder is locked.' }], isError: true } })
+    })
+    const req = await liveWithWriteTool()
+    const rec = recordSpans()
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      expect(await w.core(ID).connectionCall(ID, req)).toMatchObject({ ok: true, value: { kind: 'write', isError: true } })
+      const lines = spy.mock.calls.map(c => JSON.parse(String(c[0])) as Record<string, unknown>).filter(l => l.event === 'mcp_call')
+      expect(lines).toEqual([{ event: 'mcp_call', accountId: ID, upstreamTool: 'notes_write', outcome: 'write', code: 'tool_error', ms: expect.any(Number) }])
+    } finally {
+      spy.mockRestore()
+    }
+    const span = rec.one('mcp.call')
+    expect([span.attrs['inhouse.outcome'], span.statuses]).toEqual(['tool_error', [{ code: 'error', message: 'tool_error' }]])
+    expect(toolCalls()).toBe(1)
+  })
+
+  it('the control: an answer that is no error leaves the mcp.call span ok, with no error status', async () => {
+    const req = await liveWithWriteTool()
+    const rec = recordSpans()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    expect(await w.core(ID).connectionCall(ID, req)).toMatchObject({ ok: true, value: { kind: 'write' } })
+    const span = rec.one('mcp.call')
+    expect([span.attrs['inhouse.outcome'], span.statuses]).toEqual(['ok', []])
+    vi.restoreAllMocks()
   })
 
   it('stopped at the last check before its POST: sent no, and the server saw no tools/call', async () => {

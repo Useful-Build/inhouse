@@ -37,6 +37,13 @@ round were checked against `main` and dropped.
   and `/diagram-frame.js` it sees, but it is unverified whether Access normalizes double-encoded (`%252F`) and
   repeated-slash spellings before it matches its Bypass paths. Live QA on house: probe `/oauth/client.json%252Fx` and
   `//oauth/client.json/x` unauthenticated and confirm Access asks for sign-in or the Worker returns 404.
+- **OAuth callback `code` and `state` in Workers traces**: the automatic request span records `url.full`, so
+  `/api/connect/callback`'s one-time code and state can land in the brand's own Workers traces (7 days), as in Workers
+  Logs today (tracing plan section 6.2 item 5). Revisit when Cloudflare offers URL or attribute redaction for auto
+  spans, or move the callback's parameters out of the query.
+- **Tool error text isn't scrubbed** (tracing PR 3 review): `turn_trace.error_text` keeps a failed tool's raw text (up to
+  2 KiB), shown to the turn's owner in Technical. Route it through `scrubSecrets` once `server/trace/scrub.ts` lands, at
+  write time and at read time (route 33) for rows written before it.
 - **Provenance is prompt-only**: a token-free address copied from a record passes the leak check (#921).
 - **Typed links across turns** (#919, skipped in #934): a routine whose WebFetch rule passed at start can spend a
   person's typed grant for the same URL on the same runner after an admin removes the host. Neither runner nor
@@ -107,6 +114,10 @@ round were checked against `main` and dropped.
   land. Add a live-caller guard in each statement, 403 on refusal (one-door slice 2 review).
 - Admin-versus-second-Admin refusal unit tests on the write and control routes 23, 25 to 31, 39 and 49 (one-door slice 1
   review).
+- **An outbox send doesn't carry its turn's request id**: the send is its own scheduler task (`server/outbox/dispatch.ts`
+  `outboxSend`), often after a person's approval, and mints `outbox-send-<uuid>` for `WriteRequest.requestId`. The
+  action's own rows and audit lines from the turn do carry it (`egress/actions.ts`). Joining the send needs the request
+  id stored on `outbox_actions` (a migration); until then join by action id (tracing phase 1).
 - **An approval that comes after the wait gives the agent no answer**: a connected tool's call that needs approval
   hands its answer to the turn only while that turn waits (`server/egress/actions.ts` `sentResult`, 120 s and 30 s more
   once approved). Approved later, the resume turn (`server/do/brand-agent/asks.ts`) carries the ref alone ("<tool> ran"),
@@ -247,8 +258,90 @@ round were checked against `main` and dropped.
 - `.github/workflows/targeted.yml`: the comment says the phone projects "exist only with PHONE set"; they now match no
   test unless `PHONE=1` (#927).
 - `e2e/live-scroll.spec.ts` "row above grows" hit twice in a day before #975; watch for a repeat.
+- `scripts/gate/lanes.mjs`: the new egress host check scans only `server/egress/`, `hub/connectors/` and `hub/packs/`
+  (`EGRESS_CODE`), so a literal outside host anywhere else in `app/server/` (for example `server/trace/`) passes
+  unseen. Widen it to all product server code and prove it with a `lanes.test.mjs` case: a new
+  `'https://x.example.com'` in `app/server/trace/a.ts` yields an `adds an egress host` ledger item. Referee change
+  (Lane 4), and the gate runs from `main`. From the #1127 review.
+
 - `app/src/state/started-chat.test.ts` "one question from Today makes one chat" failed once in a full local `test:unit` run
   ("the answer ended: expected [ 'chat-new-...' ] to deeply equal []") and passed alone; likely timing under load.
+
+## Tracing
+
+- **Scrubber: a cut known value holding `%XX`** (`server/trace/scrub.ts`, exporter review): a known value like
+  `Ab%41%42...` cut by a size cap keeps most of itself, since the cut-start rule runs on decoded text. Fix: also run
+  `cutKnownStart` on the text before percent-decoding. Test: cut such a value at every offset from 8.
+- **Scrubber: a credential name before a known value, in text with a `%`** (`server/trace/scrub.ts:653`, exporter
+  review): `Bearer PREFIXhunter2hunter2 %20` with known `hunter2hunter2` gives `Bearer PREFIX[secret:known] %20`, so the
+  part in front of the known value leaks. Fix: let the credential-name rule run on the text before known values are
+  replaced, or widen the hit to the name's whole value. Test: that input scrubs to `Bearer [secret:...]`.
+- **Scrubber: a percent-encoded known value with a non-ASCII character** is never caught, even whole. Worker secrets
+  are ASCII in practice. Fix: encode known values with `encodeURIComponent` for the percent form. Test: a known value
+  with `é`, percent-encoded.
+- Index `usage_turns(created_at_ms, turn_id)` (forward-only migration, no new table to register) if the table passes
+  about 1M rows: the daily Langfuse delete read scans it for the oldest 1,000 turns past 90 days, and an index adds a
+  write to every start hold (`ledger.reserve`), so it isn't worth it before then.
+- Langfuse tool spans carry no arguments, no result and no duration: `turn_trace` records a call's start and outcome
+  only (the arguments and results are in the generations around it). Follow-up: send `tool` spans from the egress
+  (`egress/hub.ts`, `egress/actions.ts`), which know the arguments, the result and the real start and end; the
+  `turn_trace` spans then stay as the fallback for built-in tools. From the exporter PR (`feat/tracing-export`).
+- A subagent's model calls (generations) sit at the trace's root, not under its `Agent` tool span: the egress doesn't
+  know the tool use id a call runs under. From the exporter PR.
+- A `BrandAgent` evicted between a turn's settle and its Langfuse send loses that turn's root and tool spans: the send
+  is held only by `waitUntil`. A durable fix is a `trace-export:<turnId>` due task written in the settle's own step and
+  sent from the alarm, but its send (up to 5 s) would then sit in the scheduler's 10 s pass budget; not worth it at
+  this rate. From the exporter PR.
+- Person deletion has no production caller yet (`ops/delete/person.ts`); its caller must pass the Langfuse key so a
+  deleted person's traces go too. A gate before the first brand key (`docs/runbook-tracing.md`). When that caller
+  becomes a scheduler task, cap the delete batches it sends per pass (person deletion has no total deadline). From the
+  exporter PR.
+- A late approval re-send can race the turn's own trace send, so an older approval state may land last in Langfuse.
+  The window is the few seconds between settle and send; accept unless it shows up. From the exporter PR.
+- `fitMessages` turns the whole conversation into JSON on every model call before the call's lease is released
+  (`egress/model.ts`); move it into the export sink's promise if model-call latency shows it. From the exporter PR.
+- **Scrubber: credentials that still pass** (`server/trace/scrub.ts`, scrubber round 3 review). Each survives today:
+  command flags with a space (`--password x`, `--token x`, `--api-key x`, `mysql -pX`, and `["--token", "x"]` in
+  `scrubDeep`); plural and short field names (`tokens`, `secrets`, `api_keys`, `bearer`, `auth`, `pwd`, `jwt`,
+  `signature`, `accessKey`, `access_key`, `STRIPE_KEY`, `{api: {key}}`); `sig=` and `X-Amz-Signature=` in signed URLs
+  and `AccountKey=` in a connection string; vendor keys with no rule (SendGrid `SG.`, Meta `EAA`, GitLab `glpat-`,
+  npm `npm_`, Hugging Face `hf_`, Notion `ntn_`, WooCommerce `ck_`/`cs_`, Twilio `AC...:...`, Klaviyo `pk_` outside a
+  header); a token as the URL user with no password (`https://<token>` then `@host`); `cookie=a=b; c=d` (stops at the
+  first `;`); `Authorization: <letters only>` with no scheme; `Authorization: Bearer` with the token on the next line;
+  a two-part `eyJ...` JWT with no signature; a known value in base64 or with `\u002f` escapes; letters-only
+  `password: <value>` under 65 characters.
+- **Scrubber: ordinary text it eats** (`server/trace/scrub.ts`, scrubber round 3 review; decision 0034 makes this a
+  cost): code after a credential name (`const password = req.body.password;`, `apiKey: process.env.API_KEY,`,
+  `const token = tokenizer.encode(text)`, `password: z.string().min(8)`, `fetch(url, {credentials: "include"})`);
+  analytics and chat session ids (`session_id`, `ga_session_id`, `sessionId: chat_...`); `{"token":" Hello"}` in
+  logprobs; `nextSyncToken` (a cursor); `xoxo-valentines-candle-set` (the `xox[a-z]-` rule needs a digit);
+  `docker run -u 1000:1000`; `Basic Tier12345678 plan`; `we use cookies=yes`; `authorization: Basic plan needed`;
+  `Authorization: handled automatically` and `Authorization: expired 2026-12-08` (after an unlisted scheme word, a
+  12+ letter word or one with a digit reads as a credential); a truncated key with a blank line inside its body keeps
+  the part after it (by design, exporter scrubs before it cuts).
+- **Scrubber: inputs outside its types** (`server/trace/scrub.ts`, scrubber round 3 review):
+  `scrubSecrets(undefined, [])` and `scrubSecrets(text, null)` throw, and `scrubDeep` passes a `bigint` through so a
+  later `JSON.stringify` throws. The exporter (tracing PR 5) must pass strings and an array, or `scrubSecrets` should
+  guard and `scrubDeep` should write a bigint as a string.
+- **Scrubber: time tests are generated, not adversarial** (`server/trace/scrub.test.ts`, scrubber round 3 review): the
+  hostile inputs repeat one unit, and the 100 KB ceiling misses a quadratic scan with a small constant. Add units that
+  nest one pattern inside another's value (a name inside a truncated key, a BEGIN line inside a BEGIN line) and a
+  fuzzer over fragment pairs with the doubling check in the deep tier.
+
+- **Scrubber: a known value that holds `%XX`, shown JSON-escaped, passes** (`server/trace/scrub.ts` `knownNeedles`,
+  scrubber round 3 fix run): known `K#%00 \.0 ^` written as `K#%00 \\.0 ^` survives, because the text is
+  percent-decoded before the scan and no needle is the escaped form decoded after. S1 finds it at 1,000 runs
+  (`PROP_SEED=-1144046101`). Add the needle (escape, then decode) and replay that seed.
+- **Scrubber: the deep doubling check is noisy on a loaded machine** (`server/trace/scrub.test.ts`): it read 3.3 and
+  4.5 on inputs that are linear (a backslash run before `\"cookie\":`, `Bearer ` repeated) on a laptop at load 28.
+  Watch it in `deep.yml`; take the best of several timings if it flakes there.
+- **Scrubber: not idempotent on a JWT start glued to a percent-encoded Authorization header** (`server/trace/scrub.ts`):
+  S3 found `a=1&b=eyJabcd.eyJabcd.authorization%3A%22Basic+connect+https%3A%2F%2Fu%3A!*0*a~~.%40db.example.com%2Fx+now`
+  (no known values; property seed 563566538 at 1,000 runs). The first scrub leaves `Basic+connect+...`, the second turns
+  it into `[secret:bearer]`. The text is half-formed, so nothing leaks on the second pass; make the first pass take it.
+- **Scrubber: a known value cut inside a `%XX` it holds** (`server/trace/scrub.ts` `cutKnownStart`): the cut rule counts
+  characters in the decoded text, and a value holding `%XX` decodes twice, so a cut of 8 or more of its characters can
+  read as fewer and stay. Same root as the `%XX` known-value item above.
 
 ## Ops repo
 

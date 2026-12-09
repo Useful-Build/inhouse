@@ -56,7 +56,7 @@ export interface Harness {
   restart(): Harness
   /** Moves the clock and runs every due task (one alarm pass, as many as are due). */
   tick(ms: number): Promise<void>
-  submit(chatId: string, key: string, o?: Partial<SendTurnInput> & { member?: string }): ReturnType<AgentCore['submitTurn']>
+  submit(chatId: string, key: string, o?: Partial<SendTurnInput> & { member?: string; requestId?: string }): ReturnType<AgentCore['submitTurn']>
   turns(): TurnRow[]
   turn(id: string): TurnRow
   /** The run's stored chat events, in seq order, with their seqs. */
@@ -92,8 +92,9 @@ export const OTHER = 'm_other'
  * `handlers`: kinds a test adds to the real registry (the scheduler runs them; `runs.submit` and the seeds see them).
  * `systemPrompt`: the engine's prompt (default a fixed test line; the turn-prompt test passes a per-turn builder).
  * `turnFacts`: the time line's time zone and role (prompt v9); absent, a turn's prompt has no time line.
+ * `traceSink`: the Langfuse export (absent: no key, as in every other test).
  */
-export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; turnFacts?: CoreDeps['turnFacts'] } = {}): Promise<void> {
+export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; turnFacts?: CoreDeps['turnFacts']; traceSink?: CoreDeps['traceSink'] } = {}): Promise<void> {
   const registry: Readonly<Record<string, TaskHandler>> = { ...taskHandlers, ...o.handlers }
   const stub = env.BRAND_AGENT.getByName(`core-${++objects}-${Math.random()}`)
   await runInDurableObject(stub, async (_i, state) => {
@@ -148,6 +149,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
         ...(o.actionsOn ? { actionsOn: o.actionsOn } : {}),
         // The time line's facts (absent: no time line, so the prompts tests pin stay as they are).
         ...(o.turnFacts ? { turnFacts: o.turnFacts } : {}),
+        ...(o.traceSink ? { traceSink: o.traceSink } : {}),
         taskSeeds: registrySeeds(registry),
         // D1's `chats` as the real object reads it (index.ts): gone or in the trash.
         chatGone: async chatId => {
@@ -186,11 +188,12 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
           }
         },
         submit(chatId, key, o = {}) {
-          const { member = MEMBER, ...input } = o
+          const { member = MEMBER, requestId, ...input } = o
           const t: SubmitTurn = {
             chatId, by: { kind: 'person', memberId: member }, model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium',
             sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
             input: { clientTurnKey: key, text: `question ${key}`, priority: 'next', model: 'sonnet', attachments: [], ...input },
+            ...(requestId === undefined ? {} : { requestId }),
           }
           return core.submitTurn(t)
         },

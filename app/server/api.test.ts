@@ -3,11 +3,16 @@
 // WebSocket upgrade GET, never on a plain GET. (vi.mock fails in this pool, "asyncLocalStorage.disable() is not
 // implemented", so the parts come in as arguments.) A write row's 2xx tells the sockets its lists, after the answer.
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { api } from './api.ts'
 import type { ApiParts } from './api.ts'
 import { unwiredStores } from './testing/auth-fixtures.ts'
+import { recordSpans, stopRecordingSpans } from './testing/trace.ts'
+import { AccessRefusedError } from './auth/index.ts'
+import { StoreUnavailableError } from './db/sql.ts'
 import { routes } from './routes.ts'
+
+afterEach(stopRecordingSpans)
 
 const handler = vi.fn(async () => new Response('{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' } }))
 const checkOrigin = vi.fn<ApiParts['checkOrigin']>()
@@ -126,5 +131,61 @@ describe('the Origin check', () => {
     const res = await call()
     expect(checkOrigin).not.toHaveBeenCalled()
     expect(res.status).toBe(200)
+  })
+})
+
+describe('the api.request span: the answer the client got, a refusal as an outcome', () => {
+  test('a handler\'s ordinary AccessRefusedError: 403, outcome refused with its reason, no exception and no error status', async () => {
+    const rec = recordSpans()
+    handler.mockRejectedValueOnce(new AccessRefusedError('not_owner'))
+    const res = await call()
+    expect(res.status).toBe(403)
+    const span = rec.one('api.request')
+    expect(span.attrs).toMatchObject({
+      'inhouse.request_id': 'req-1', 'inhouse.route': 'GET /api/probe', 'inhouse.role': 'member', 'inhouse.matrix_class': 'baseline',
+      'inhouse.outcome': 'refused', 'inhouse.refused_at': 'object', 'inhouse.reason': 'not_owner', 'http.response.status_code': 403,
+    })
+    expect([span.exceptions, span.statuses, span.ended]).toEqual([[], [], true])
+  })
+
+  test('a refusal after the handler answered 200 records the 403 the client got, not the handler\'s status', async () => {
+    const rec = recordSpans()
+    const own: ApiParts = {
+      ...parts,
+      accessMatrix: [{ method: 'GET', pattern: '/api/probe', class: 'personal', allow: ['member'] }],
+      routes: [{ method: 'GET', pattern: '/api/probe', handler: async c => {
+        try { c.access.requireObject({ ownerId: 'm_other' }) } catch { /* caught: the gate still refuses the answer */ }
+        return new Response('{"ok":true}', { status: 200 })
+      } }],
+    }
+    const res = await api(own, new Request('http://brand.localhost:8787/api/probe'), env, ctx, 'req-2')
+    expect(res.status).toBe(403)
+    expect(rec.one('api.request').attrs).toMatchObject({ 'http.response.status_code': 403, 'inhouse.outcome': 'refused', 'inhouse.reason': 'not_owner' })
+  })
+
+  test('refusals before the handler (sign-in, Origin) are in the span too, with their step and reason', async () => {
+    const rec = recordSpans()
+    checkOrigin.mockReturnValue('bad_origin')
+    expect((await call({ method: 'POST' })).status).toBe(403)
+    const signedOut: ApiParts = { ...parts, authenticate: async () => ({ refused: 'unauthorized' }) }
+    expect((await api(signedOut, new Request('http://brand.localhost:8787/api/probe'), env, ctx, 'req-3')).status).toBe(401)
+    expect(handler).not.toHaveBeenCalled()
+    expect(rec.named('api.request').map(s => [s.attrs['inhouse.refused_at'], s.attrs['inhouse.reason'], s.attrs['http.response.status_code'], s.statuses])).toEqual([
+      ['origin', 'bad_origin', 403, []], ['auth', 'unauthorized', 401, []],
+    ])
+  })
+
+  test('a store outage (503) and a bug (thrown) are errors', async () => {
+    const rec = recordSpans()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      handler.mockRejectedValueOnce(new StoreUnavailableError('d1', new Error('down')))
+      expect((await call()).status).toBe(503)
+      handler.mockRejectedValueOnce(new TypeError('bug'))
+      await expect(call()).rejects.toThrow(TypeError)
+    } finally { logged.mockRestore() }
+    const [outage, bug] = rec.named('api.request')
+    expect([outage!.attrs['inhouse.outcome'], outage!.statuses]).toEqual(['unavailable', [{ code: 'error', message: 'unavailable' }]])
+    expect([bug!.exceptions, bug!.statuses]).toEqual([[{ name: 'TypeError' }], [{ code: 'error', message: 'TypeError' }]])
   })
 })

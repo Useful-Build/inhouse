@@ -56,6 +56,7 @@ import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { readCapped } from './http.ts'
 import { instructionShaOf } from '../permissions/grants.ts'
 import { safeError } from '../safe-error.ts'
+import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { isSwitchRow } from '../outbox/switch.ts'
 import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { timing } from '../outbox/timing.ts'
@@ -219,6 +220,10 @@ const refOf = (resultJson: string | null): string | null => {
 
 /** A sent row whose tool answered with an error of its own (dispatch.ts `sentJson`). */
 const toolErrored = (resultJson: string | null): boolean => resultJson !== null && (JSON.parse(resultJson) as { toolError?: unknown }).toolError === true
+/** A row that went out and its tool answered with an error of its own: its spans are errors (`upstream_rejected`, as egress.hub's). */
+const sentToolError = (row: Pick<OutboxActionRow, 'state' | 'result_json'>): boolean => row.state === 'sent' && toolErrored(row.result_json)
+/** The answers made from such a row, so the egress.action span knows it without the model's answer saying more. */
+const toolErrorAnswers = new WeakSet<object>()
 
 export function wordsFor(row: OutboxActionRow, name: string): string {
   switch (row.state) {
@@ -468,7 +473,21 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
       if (typeof name !== 'string' || !isObject(args)) {
         return rpcError(id, INVALID_PARAMS, 'tools/call needs params.name (a string) and params.arguments (an object, if given)')
       }
-      const answer = await callAction(grant, name, args, d)
+      // The write in a span: the turn, the compiled operation (a connected tool's write is `mcp.tool.call`; never the
+      // model's own text), and what came of it (the refusal code or the action's state, and its id).
+      const answer = await withSpan('egress.action', {
+        'inhouse.turn_id': grant.turnId, 'inhouse.request_id': grant.requestId, 'inhouse.operation': operationForTool(name) ?? 'mcp.tool.call',
+      }, async span => {
+        const a = await callAction(grant, name, args, d)
+        const data: Record<string, unknown> = a.structuredContent ?? {}
+        const outcome = typeof data.error === 'string' ? data.error : typeof data.status === 'string' ? data.status : undefined
+        setAttrs(span, { 'inhouse.action_id': typeof data.approval_id === 'string' ? data.approval_id : undefined })
+        // A refusal is the rules doing their job; a write that failed or may not have gone out is an error, and so is one
+        // that went out and its tool answered with an error of its own.
+        if (toolErrorAnswers.has(a)) markOutcome(span, 'upstream_rejected', true)
+        else if (outcome !== undefined) markOutcome(span, outcome, outcome === 'failed' || outcome === 'needs_check')
+        return a
+      })
       const res = rpcResult(id, answer)
       const source = captureSources.get(answer)
       if (source !== undefined) responseSources.set(res, source)
@@ -507,7 +526,8 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     d.log({ event: 'actions_not_admitted', turnId: grant.turnId, why: 'replay_without_action' })
     return refused('not_admitted', ACTION_WORDS.notAdmitted)
   }
-  const requestId = d.requestId()
+  // The turn's request id on the action's rows and audit lines (a fresh one for a turn no request sent).
+  const requestId = grant.requestId ?? d.requestId()
   const nowMs = d.now()
   const who = await askerFor(d.db, admitted)
   const port = openOutbox({
@@ -544,13 +564,18 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   const actionId = r.action.id
   await d.rpc.askNoted(admitted.turnId, actionId)
   // The name comes from the row being answered, read after any in-chat wait: a mark removed during the wait moves the card to the admins.
+  /** `answer`, noted as one made from a row whose tool answered with an error of its own (the egress.action span reads it). */
+  const noted = <T extends object>(row: OutboxActionRow, answer: T): T => {
+    if (sentToolError(row)) toolErrorAnswers.add(answer)
+    return answer
+  }
   const answerFor = async (row: OutboxActionRow, note?: string) =>
-    toolAnswer(`${wordsFor(row, await approverName(d.db, row))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state })
+    noted(row, toolAnswer(`${wordsFor(row, await approverName(d.db, row))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state }))
   /** The waiter that saw the row go out: the tool's own answer rides with the words, as that tool's data. */
   const deliveredAnswer = async (row: OutboxActionRow) => {
     const result = sentResult(row)
     if (result === null) return answerFor(row)
-    const answer = toolAnswer(`${wordsFor(row, await approverName(d.db, row))} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state, result })
+    const answer = noted(row, toolAnswer(`${wordsFor(row, await approverName(d.db, row))} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state, result }))
     captureSources.set(answer, row.account_id)
     return answer
   }
@@ -588,7 +613,18 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     }
     // A job's or a routine's turn waits on a switch write only for the hold and the hub's limit (plan section 2.1), never
     // a chat's two minutes: past it the result comes later, as a card's does.
-    const row = await waitFor(d, actionId, who.origin === 'chat' ? null : timing().holdMs + timing().hubTimeoutMs)
+    // The wait in a span: how the write goes out (its switch, or a person's OK on a card), how long the turn waited, and
+    // the state it ended on (not final: the wait ran out and the result comes later).
+    const row = await withSpan('approval.wait', {
+      'inhouse.turn_id': grant.turnId, 'inhouse.request_id': grant.requestId, 'inhouse.action_id': actionId, 'inhouse.write_mode': onSwitch ? 'switch' : 'card', 'inhouse.origin': who.origin,
+    }, async span => {
+      const started = d.now()
+      const last = await waitFor(d, actionId, who.origin === 'chat' ? null : timing().holdMs + timing().hubTimeoutMs)
+      setAttrs(span, { 'inhouse.wait_ms': Math.max(0, d.now() - started), 'inhouse.final': isFinal(last.state) })
+      const toolError = sentToolError(last)
+      markOutcome(span, toolError ? 'upstream_rejected' : last.state, toolError || last.state === 'failed' || last.state === 'needs_check')
+      return last
+    })
     if (isFinal(row.state)) {
       delivered = true
       return deliveredAnswer(row)

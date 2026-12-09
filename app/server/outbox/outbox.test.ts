@@ -16,7 +16,7 @@
 //     expired card, or leaves the gate out of step;
 //  8. an audit line holds an argument, or is written when its change didn't apply.
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AuditArgsSchema } from '../../shared/contract/audit.ts'
 import { answerAction, getAction, listActions, resolveAction, undoAction } from '../api/actions.ts'
 import { openStores } from '../db/stores.ts'
@@ -39,6 +39,9 @@ import {
 } from './test-support.ts'
 import type { HubMode } from './test-support.ts'
 import type { OutboxActionRow } from './types.ts'
+import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
+
+afterEach(stopRecordingSpans)
 
 const db = env.DB
 const T0 = 1_800_000_000_000
@@ -360,6 +363,20 @@ describe('the result (failure 5)', () => {
       const again = dispatch(s.id)
       expect(await again.run).toEqual({ kind: 'not_claimed' })
       expect(again.hub.calls).toEqual([])
+    })
+  }
+
+  // The outbox.send span: a needs_check and a definite failure are errors with their code; a send is not.
+  for (const [mode, outcome, detail, statuses] of [
+    ['hang', 'needs_check', 'timeout', [{ code: 'error', message: 'needs_check' }]],
+    ['no', 'failed', 'upstream_rejected', [{ code: 'error', message: 'failed' }]],
+    ['ok', 'sent', null, []],
+  ] as const) {
+    it(`the outbox.send span on ${mode}: ${outcome}${statuses.length > 0 ? ', an error' : ''}`, async () => {
+      const rec = recordSpans()
+      await sendWith(mode)
+      const sp = rec.one('outbox.send')
+      expect([sp.attrs['inhouse.outcome'], sp.attrs['inhouse.why'] ?? sp.attrs['inhouse.code'] ?? null, sp.statuses, sp.ended]).toEqual([outcome, detail, statuses, true])
     })
   }
 

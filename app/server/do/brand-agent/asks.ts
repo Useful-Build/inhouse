@@ -249,7 +249,7 @@ export function createAskTables(sql: SqlStorage): void {
 }
 
 /** The core's parts the asks use (core.ts). */
-export type AsksCore = Pick<AgentCore, 'turn' | 'isPaused' | 'chatEvent' | 'askPart' | 'submitTurn' | 'changed'>
+export type AsksCore = Pick<AgentCore, 'turn' | 'isPaused' | 'chatEvent' | 'askPart' | 'submitTurn' | 'changed' | 'approvalChanged'>
 
 export interface AsksParts {
   sql: SqlStorage
@@ -383,6 +383,7 @@ export class Asks {
       sql.exec('INSERT INTO ask_seen (action_id, rev, at_ms) VALUES (?, ?, ?) ON CONFLICT (action_id) DO UPDATE SET rev = excluded.rev, at_ms = excluded.at_ms', actionId, row.rev, now)
       // `permissions`: an answer may have granted "Always allow", and a pause or a limit may have revoked one.
       this.p.core.changed(['approvals', 'problems', 'activity', 'permissions'], null)
+      this.p.core.approvalChanged(row)
     }
     const r = await deliverReport({
       store: d1Reports(db), nowMs: now,
@@ -442,6 +443,8 @@ export class Asks {
       model: settings.model, pickerId: settings.pickerId, effort: settings.effort, sideModel: settings.sideModel,
       maxTurns: settings.maxTurns, webFetchDomains: settings.webFetchDomains, webSearch: settings.webSearch,
       ...(settings.webFetchOn === undefined ? {} : { webFetchOn: settings.webFetchOn }),
+      // The resume carries on the asking turn's request, so its calls join the same trace.
+      ...(asking?.request_id ? { requestId: asking.request_id } : {}),
       // The connections the person switched off for the asking message stay off for its resume.
       input: {
         clientTurnKey: resumeKey(row.id, n), text: texts.result({ title: card.title, lines: card.lines, state: full.state, result }), priority: 'next',

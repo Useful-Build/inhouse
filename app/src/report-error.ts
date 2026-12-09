@@ -1,50 +1,60 @@
-// Client error reports to the Worker (`POST /api/client-error`, worker/index.ts), which logs them to Workers Logs.
-import type { ReportKind } from '../worker/scrub.ts'
-import { scrubReport } from '../worker/scrub.ts'
+// Client error reports to the Worker (`POST /api/client-error`, worker/index.ts), which logs them to Workers Logs. Each
+// report's context is read here when the error happens; the limits, the scrub and the send (report-send.ts) load on the
+// first report, so they stay out of the page's first load.
+import type { ReportKind } from '../worker/report-words.ts'
+import { noteRoute, traceOf } from './breadcrumbs'
 import { demoEnabled } from './shell/demo'
 
-/** The commit this bundle was built from (vite.config.ts `define`, from RELEASE_SHA). */
-declare const __RELEASE_SHA__: string
-
-const ENDPOINT = '/api/client-error'
-const MAX_PER_LOAD = 5
-const seen = new Set<string>()
-let sent = 0
-
-/** An Error as is, a string as the message; anything else by its type and top-level keys only, never its contents. */
-function asError(kind: ReportKind, value: unknown): Error {
-  if (value instanceof Error) return value
-  if (typeof value === 'string') return new Error(value)
-  const what = kind === 'rejection' ? 'rejection' : 'error'
-  if (value === null) return new Error(`Non-Error ${what}: null`)
-  if (Array.isArray(value)) return new Error(`Non-Error ${what}: array(${value.length})`)
-  if (typeof value !== 'object') return new Error(`Non-Error ${what}: ${typeof value}`)
-  const keys = Object.keys(value)
-  const shown = keys.slice(0, 10).join(',') + (keys.length > 10 ? ',…' : '')
-  return new Error(`Non-Error ${what}: object {${shown}}`)
+type Sender = typeof import('./report-send')
+/**
+ * The send code's chunk. After `vite:preloadError` is handled (App.tsx), Vite's preload helper resolves the import with
+ * undefined, not the module, while the reload starts (as lib/lazy-route.tsx says). A test swaps `load` to stand in for it.
+ */
+export const senderChunk: { load: () => Promise<Sender | undefined> } = { load: () => import('./report-send') }
+let sender: Promise<Sender | undefined> | null = null
+/** report-send.ts, loaded once. A failed or missing load (a deploy replaced the chunk, the network dropped) is tried again next time. */
+function loadSender(): Promise<Sender | undefined> {
+  sender ??= senderChunk.load().catch((e: unknown) => { sender = null; throw e })
+  return sender
 }
 
-/** Sends one scrubbed report. The same error is sent once, and at most MAX_PER_LOAD reports per page load. */
-export function reportError(kind: ReportKind, value: unknown): void {
-  const error = asError(kind, value)
-  // Keyed without the kind, so an error that reaches two hooks is still sent once.
-  const key = `${error.message}\n${error.stack?.split('\n', 3).join('\n') ?? ''}`
-  if (seen.has(key) || sent >= MAX_PER_LOAD) return
-  seen.add(key)
-  sent++
-  const body = JSON.stringify(scrubReport({
-    message: error.message, stack: error.stack ?? '', url: location.href, release: __RELEASE_SHA__, kind,
+/** An error's own `code` (an `AgentError`'s), when it has one. */
+const codeOf = (value: unknown): string | undefined =>
+  typeof value === 'object' && value !== null && typeof (value as { code?: unknown }).code === 'string' ? (value as { code: string }).code : undefined
+
+/** `logFailure`'s words as a label: lower-case words joined by hyphens, so the Worker can log it as a slug. */
+const labelOf = (what: string): string => what.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+/**
+ * Reports one error with the session's context (the last request id, the route, the last breadcrumbs), read now, as they
+ * are at the error. The scrub, the limits (the same error once, one per kind a minute, 10 a page load) and the send load
+ * on the first report (report-send.ts). `what` names a failure in words of our own code (`logFailure`'s).
+ */
+export function reportError(kind: ReportKind, value: unknown, what?: string): void {
+  // Under Node (the unit tests, the contract suite) there is no page to report from.
+  if (typeof location === 'undefined') return
+  const code = codeOf(value)
+  const report = {
+    kind, value, at: Date.now(), url: location.href,
     // Reports from the E2E demo switches are flagged, so log queries can drop them.
     demo: demoCrash() !== null,
-  }))
-  // A string body goes as text/plain, which sendBeacon always allows; the Worker parses it as JSON.
-  if (navigator.sendBeacon?.(ENDPOINT, body)) return
-  fetch(ENDPOINT, { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'application/json' } })
-    .catch(e => console.warn('Inhouse: could not send the error report.', e))
+    trace: traceOf({ ...(what ? { label: labelOf(what) } : {}), ...(code ? { code } : {}) }),
+  }
+  void loadSender()
+    .then(m => {
+      // No module: the tab is reloading onto the new build. Nothing to send with, and nothing thrown.
+      if (m === undefined) { sender = null; return }
+      m.sendReport(report)
+    })
+    // Never reportError from here: a report about a report that couldn't go would fail the same way, in a loop.
+    .catch((e: unknown) => console.warn('Inhouse: could not load or send the error report.', e))
 }
 
 /** The `window` error and unhandled rejection hooks. Call once, before the first render. */
 export function installErrorReporting(): void {
+  // Moves the app makes go through the hash bar; this reads the ones it didn't (a typed link, Back).
+  noteRoute(location.hash)
+  window.addEventListener('hashchange', () => noteRoute(location.hash))
   window.addEventListener('error', e => {
     // A ResizeObserver loop notice is the browser's, not a bug, and carries no error.
     if (!e.error && /ResizeObserver loop/.test(e.message)) return

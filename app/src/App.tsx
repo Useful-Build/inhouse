@@ -7,6 +7,7 @@ import { AgentError } from './agent/types'
 import type { AgentErrorCode, RefreshList } from './agent/types'
 import { NOT_FOUND } from '../shared/contract/error-codes'
 import type { Page } from './state/store'
+import { PAGE_SLUG } from './shell/page-slug'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
 import { PanelSlot } from './shell/panel-slot'
 import { AppSplit } from './shell/split'
@@ -169,7 +170,6 @@ function RouteFocus({ slug }: { slug: string }) {
 
 // ---------- hash routes: #/today, #/tools/shopify, #/skills/morning-check, #/settings/team-memory, #/chats/all, #/chats/<id> ----------
 // On a phone, #/settings alone is the settings menu, so Back from a settings page returns to it.
-const PAGE_SLUG: Record<Page, string> = { today: 'today', library: 'library', chats: 'chats', approvals: 'approvals', routines: 'routines', activity: 'activity', apps: 'tools', app: 'tools', connect: 'tools', skills: 'skills', skill: 'skills', usage: 'usage', settings: 'settings' }
 const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu = false, skill = '', connect = '') =>
   '#/' + PAGE_SLUG[page] + (page === 'app' ? '/' + appKey : page === 'connect' ? '/connect' + (connect ? '/' + connect : '') : page === 'skill' ? '/' + skill : page === 'settings' ? (menu ? '' : '/' + setTab) : page === 'chats' ? '/' + encodeURIComponent(chat) : '')
 /** The pages a `#/settings/<id>` link may name: the product has no "Who approves what" or "Run limits", so a link to one lands on General. */

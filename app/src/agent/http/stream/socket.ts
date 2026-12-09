@@ -17,6 +17,7 @@
 //    when the page's first socket never answered (it may have died before its first answer) or when a ping was
 //    answered since the last such drop; the next socket that stays silent from its first ping is left alone.
 import { SOCKET_PING, SOCKET_PONG } from '../../../../shared/contract/keys'
+import { crumb } from '../../../breadcrumbs'
 import type { AgentErrorCode, LinkState, RunFrame } from '../../types'
 import { closeOutcome } from './close'
 import { RunFeed } from './feed'
@@ -56,6 +57,8 @@ export interface ChatSocketOptions {
   onNotice?: (n: SocketNotice) => void
   /** The socket opened again after a drop or a reauth (never its first open): notices may have been missed. */
   onReopen?: () => void
+  /** A run can't be followed: the chunk with the schemas didn't load, the socket couldn't open or send, or the server refused the run. `what` is words of ours, `e` carries the detail. */
+  onTrouble?: (what: string, e: unknown) => void
 }
 
 interface Sub {
@@ -132,6 +135,7 @@ export class ChatSocket {
     const sub: Sub = { feed: new RunFeed(runId, { accepts: v => this.parts?.accepts(v) ?? false, parseEvent: r => this.parts?.parseEvent(r) ?? null, logSkip: s => this.parts?.logSkip?.(s) }, fromSeq), onFrame, askedFrom: null }
     if (onRefused) sub.onRefused = onRefused
     this.subs.set(runId, sub)
+    crumb('run.attach', { id: runId })
     // A socket that is open follows the new run at once; one that isn't attaches every run when it opens.
     if (this.ws && this.opened) this.attachFrom(runId, sub, sub.feed.contiguous)
     void this.ensure(first)
@@ -141,6 +145,7 @@ export class ChatSocket {
   private detach(runId: string, sub: Sub) {
     if (this.subs.get(runId) !== sub) return
     this.subs.delete(runId)
+    crumb('run.detach', { id: runId })
     if (this.ws && this.opened) this.sendMsg({ type: 'detach', runId })
     if (!this.wanted()) this.shut()
   }
@@ -199,6 +204,8 @@ export class ChatSocket {
     try { this.parts ??= await this.o.parts() } catch (e) {
       this.connecting = false
       console.error('Inhouse: the schemas chunk did not load, so no answer can be followed.', e)
+      crumb('socket.error')
+      this.o.onTrouble?.('the schemas chunk did not load, so no answer can be followed', e)
       return
     }
     this.connecting = false
@@ -210,13 +217,20 @@ export class ChatSocket {
   private connect() {
     const epoch = this.epoch
     let ws: SocketLike
-    try { ws = this.o.open() } catch (e) { console.warn('Inhouse: could not open the chat socket.', e); this.drop(); return }
+    try { ws = this.o.open() } catch (e) {
+      console.warn('Inhouse: could not open the chat socket.', e)
+      crumb('socket.error')
+      this.o.onTrouble?.('could not open the chat socket', e)
+      this.drop()
+      return
+    }
     this.ws = ws
     this.opened = false
     ws.onopen = () => {
       if (epoch !== this.epoch) return
       this.opened = true
       this.settled = false
+      crumb('socket.open')
       this.setLink('live')
       // Every run still followed is attached again from where its feed is contiguous.
       for (const [runId, sub] of this.subs) this.attachFrom(runId, sub, sub.feed.reattachFrom())
@@ -229,7 +243,11 @@ export class ChatSocket {
   }
 
   private sendMsg(m: { type: 'attach'; runId: string; fromSeq: number } | { type: 'detach'; runId: string }) {
-    try { this.ws?.send(JSON.stringify(m)) } catch (e) { console.warn('Inhouse: could not send on the chat socket.', e) }
+    try { this.ws?.send(JSON.stringify(m)) } catch (e) {
+      console.warn('Inhouse: could not send on the chat socket.', e)
+      crumb('socket.error')
+      this.o.onTrouble?.('could not send on the chat socket', e)
+    }
   }
   private attachFrom(runId: string, sub: Sub, fromSeq: number) {
     sub.askedFrom = fromSeq
@@ -252,6 +270,7 @@ export class ChatSocket {
     const sub = this.subs.get(c.runId)
     if (!sub) return
     if (c.type === 'refused') {
+      this.o.onTrouble?.('the server refused to follow the run', Object.assign(new Error('The server refused the run.'), { code: c.code }))
       this.subs.delete(c.runId)
       sub.onRefused?.(c.code)
       if (!this.wanted()) this.shut()
@@ -287,6 +306,8 @@ export class ChatSocket {
     this.stopBeat()
     const wasOpen = this.opened
     this.ws = null; this.opened = false
+    // A close before the socket opened is the connection failing, not an open one ending.
+    crumb(wasOpen ? 'socket.close' : 'socket.error', { n: code })
     const out = closeOutcome(code)
     if (!this.wanted()) { this.shut(); return }
     switch (out.kind) {

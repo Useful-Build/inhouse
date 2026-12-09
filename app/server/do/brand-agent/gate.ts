@@ -31,6 +31,7 @@ import type { AdmitAnswer, JobBudgetRefusal, LeaseAnswer, ModelCallEnd, ModelCal
 import type { Scheduler, TaskResult } from './scheduler.ts'
 import { StoreUnavailableError } from '../../db/sql.ts'
 import { safeError } from '../../safe-error.ts'
+import { withSpan } from '../../trace/span.ts'
 
 /** Calls of one turn in flight at once (Wasim, item 21(c)). */
 export const MAX_CALLS = 4
@@ -80,6 +81,19 @@ export interface GateDeps {
   admits(turnId: string): boolean
   /** An extend refused with nothing of the turn in flight: the BrandAgent fences the turn with this failure. */
   refuseTurn(turnId: string, reason: TurnFailure): void
+  /**
+   * The turn's settle was answered (`settled` or, for a turn that made no call, `released`): its money is closed. `micro`
+   * is what settle booked from the tally. A settle the ledger dropped never calls this: the ledger has no row for that
+   * turn (a D1 restore), so the delete job could never find a trace sent for it.
+   */
+  settled?(turnId: string, s: { micro: number; how: 'settled' | 'released' }): void
+}
+
+/** A ledger write's amounts as span attributes (micro-USD). */
+function amountAttrs(args: ExtendArgs | CloseArgs | SettleArgs): Record<string, number | boolean> {
+  if ('need' in args) return { 'inhouse.need_micro': args.need }
+  if ('actual' in args) return { 'inhouse.actual_micro': args.actual, 'inhouse.hold_micro': args.hold }
+  return { 'inhouse.settle_micro': args.micro, 'inhouse.release': args.release }
 }
 
 const refusalOf = (r: UsageExtendRefusal): GateRefusal => (r === 'held' ? 'budget_busy' : r)
@@ -392,7 +406,12 @@ export class ModelGate {
     }
     let answer: ExtendAnswer | { ledgerHold: number } | null
     try {
-      answer = await this.send(q, args)
+      // One in-account span per ledger write, with its amounts (micro-USD) and the hold the ledger answered.
+      answer = await withSpan(`usage.${q.op}`, { 'inhouse.turn_id': turnId, 'inhouse.call_id': q.call_id ?? undefined, ...amountAttrs(args) }, async span => {
+        const a = await this.send(q, args)
+        if (a !== null && 'ledgerHold' in a) span.setAttribute('inhouse.ledger_hold_micro', a.ledgerHold)
+        return a
+      })
     } catch (err) {
       if (!(err instanceof StoreUnavailableError)) {
         // Not storage being down: the ledger refused the call for good (no row for the turn, e.g. after a D1 restore).
@@ -409,6 +428,7 @@ export class ModelGate {
       return false
     }
     this.apply(q, answer)
+    if (q.op === 'settle') this.d.settled?.(turnId, { micro: (args as SettleArgs).micro, how: (args as SettleArgs).release ? 'released' : 'settled' })
     return true
   }
 

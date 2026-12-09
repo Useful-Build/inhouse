@@ -12,8 +12,12 @@
 		// /api/* always reaches the Worker (its 404 today, the client-error route later), never the SPA fallback.
 		"run_worker_first": ["/api/*"]
 	},
+	// Workers Logs and Traces (developers.cloudflare.com/workers/observability/traces/): every request traced and
+	// logged, kept in this account for 7 days.
 	"observability": {
-		"enabled": true
+		"enabled": true,
+		"logs": { "enabled": true, "head_sampling_rate": 1 },
+		"traces": { "enabled": true, "head_sampling_rate": 1 }
 	},
 	"upload_source_maps": true,
 	// One Worker URL, plus preview URLs: each version and each Workers Preview gets its own URL.

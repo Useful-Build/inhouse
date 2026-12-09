@@ -25,6 +25,21 @@ export function apiError(code: AgentErrorCode, extra: { reason?: string; current
   return respond(SECURITY_HEADERS, STATUS[code], { headers, body: JSON.stringify({ error }) })
 }
 
+/** The response header that names the request id an `/api` answer was logged and traced under. */
+export const REQUEST_ID_HEADER = 'X-Request-Id'
+
+/**
+ * `response` with `X-Request-Id` set, so a person's report or a browser error can name the request its logs and spans
+ * carry. Rebuilt, as a fetched or upgraded response's headers are immutable; a 101 keeps its socket.
+ */
+export function withRequestId(response: Response, requestId: string): Response {
+  const { webSocket } = response as Response & { webSocket?: unknown }
+  const headers = new Headers(response.headers)
+  headers.set(REQUEST_ID_HEADER, requestId)
+  const init = { status: response.status, statusText: response.statusText, headers, ...(webSocket ? { webSocket } : {}) }
+  return new Response(response.body, init as ResponseInit)
+}
+
 /** A JSON answer. */
 export function apiJson(value: unknown, status = 200): Response {
   return respond(SECURITY_HEADERS, status, { headers: { 'Content-Type': 'application/json; charset=utf-8' }, body: JSON.stringify(value) })

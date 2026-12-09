@@ -45,6 +45,8 @@ export interface LiveHandlers {
   runStarted(run: { runId: string; chatId: string }): void
   /** Every list was read again after a gap (the socket reconnected, the window came back): read the active runs again too. */
   caughtUp(): void
+  /** A run can't be followed (the socket couldn't open or send, or the server refused the run). `what` is words of ours, `e` carries the detail. */
+  trouble(what: string, e: unknown): void
 }
 export type { ProblemSource, ProblemFact, Draft, DraftItem, Problem } from '../../shared/contract/problem'
 export type { AvailableChannel, AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
@@ -53,7 +55,7 @@ export type { RoutineDef, RoutineRun } from '../../shared/contract/routine'
 export type { RoutineHistoryRun, RoutineRunHistory, RoutineRunOutcome } from '../../shared/contract/routines'
 export type { BrandSkillVisibility, SkillDef, SkillReference, SkillSuggestion } from '../../shared/contract/skill'
 import type { BrandSkillVisibility } from '../../shared/contract/skill'
-export type { TraceStepKind, TraceStep, Trace } from '../../shared/contract/trace'
+export type { StepOutcome, TraceStepKind, TraceStep, Trace } from '../../shared/contract/trace'
 export type { ModelMode } from '../../shared/contract/model'
 export type { MemoryLine, MemoryData } from '../../shared/contract/memory'
 export type { WaitingMemory } from '../../shared/contract/memory-approvals'

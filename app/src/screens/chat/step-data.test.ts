@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import tracesJson from '@sample/traces.json'
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import { ICON_NAMES } from '../../ui/icon-manifest'
-import { KIND_ICON, isScriptStep, mapLiveStepsToTraceRows, mapTraceToTraceRows, plainStepDetail, SCRIPT_STEP, sourcesOf, stepRows, stepsShown, toolInText, toolKeyOf, type TraceLiveOutcome, type TraceRow } from './step-data'
+import { KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, mapLiveStepsToTraceRows, mapTraceToTraceRows, plainStepDetail, SCRIPT_STEP, sourcesOf, stepRows, stepsShown, toolInText, toolKeyOf, type TraceLiveOutcome, type TraceRow } from './step-data'
 
 const data = { tools: { details: { klaviyo: { name: 'Klaviyo' }, gmail: { name: 'Gmail' }, library: { name: 'Library' }, shopify: { name: 'Shopify' }, shipbob: { name: 'ShipBob' } } } } as unknown as AgentData
 const step = (label: string, startMs = 0, endMs = 100, kind: TraceStepKind = 'tool', depth = 1, detail = ''): TraceStep => ({ label, kind, startMs, endMs, depth, detail })
@@ -125,6 +125,27 @@ describe('mapTraceToTraceRows', () => {
   test('maps replay time t to pending, running, or finished status', () => {
     const flat = flatten(mapTraceToTraceRows(data, sample, { t: 4000 }))
     expect(flat.map(r => r.status)).toEqual(['running', 'done', 'running', 'running', 'pending', 'pending'])
+  })
+
+  test('marks a tool step with outcome error as error with plain failure detail and errorText', () => {
+    const tr: Trace = {
+      id: 'err-1',
+      title: 'Failed tool',
+      durationMs: 2000,
+      cost: { minor: 1, currency: 'USD' },
+      tokens: '1k',
+      steps: [
+        step('Inhouse agent', 0, 2000, 'root', 0, '1 question'),
+        { ...step('Bash', 100, 500, 'tool', 1, 'Bash'), outcome: 'error', errorText: 'Exit code 1' },
+        { ...step(SCRIPT_STEP, 600, 1000, 'tool', 1, 'mcp__apps__code_run'), outcome: 'error' },
+      ],
+    }
+    const [root] = mapTraceToTraceRows(data, tr)
+    expect(root.children[0]).toMatchObject({ status: 'error', icon: 'error', outcome: 'error', errorText: 'Exit code 1', plainDetail: PLAIN_STEP_FAILED })
+    expect(root.children[1]).toMatchObject({ status: 'error', icon: 'code', outcome: 'error', plainDetail: PLAIN_STEP_FAILED })
+    // The tool's own text never reaches the plain line.
+    expect(root.children[0]!.plainDetail).not.toContain('Exit code')
+    expect(flatten(mapTraceToTraceRows(data, tr, { t: 300 })).map(r => r.status)).toEqual(['running', 'running', 'pending'])
   })
 
   test('every kind icon exists in ICON_NAMES', () => {

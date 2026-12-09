@@ -21,6 +21,8 @@ import type { ApiCtx } from '../db/handler-kit.ts'
 import type { ConnectorLastState } from '../db/connector-accounts.ts'
 import type { HandlerEnv } from '../routes.ts'
 import { actorOf } from './tool-connections/kit.ts'
+import { safeError } from '../safe-error.ts'
+import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { reasonOf } from './tool-connections/detect.ts'
 import { CONNECT_VENDOR_DETAIL_PARAM, CONNECT_VENDOR_ERROR_PARAM } from '../../shared/contract/error-codes.ts'
 import { vendorError, type VendorError } from '../../shared/vendor-error.ts'
@@ -110,7 +112,11 @@ function redirect(location: string): Response {
  * never in a log or audit line. The row and its `tools.connect` line are written once, and only for a state the hub
  * accepted (a `state_invalid` writes nothing).
  */
-export async function connectCallback(c: ConnectCtx): Promise<Response> {
+export function connectCallback(c: ConnectCtx): Promise<Response> {
+  return withSpan('connect.callback', { 'inhouse.request_id': c.requestId }, span => callback(c, span))
+}
+
+async function callback(c: ConnectCtx, span: Span): Promise<Response> {
   const actor = actorOf(c)
   if (!actor) return apiError('forbidden')
   const { memberId } = actor
@@ -152,11 +158,16 @@ export async function connectCallback(c: ConnectCtx): Promise<Response> {
       // a write key (`PROVEN`). Anything else proves nothing: a forged state, or a refusal before the check, gives it.
       else if (PROVEN.has(outcome)) confirmed = stateAccountHint(state)
     }
-  } catch {
-    // A thrown RPC (the hub unreachable mid-call): the browser still gets a redirect, never a 500 page. Nothing written.
+  } catch (err) {
+    // A thrown RPC (the hub unreachable mid-call): the browser still gets a redirect, never a 500 page. Nothing written;
+    // logged by name under the request id.
+    console.error({ event: 'connect_callback_failed', requestId: c.requestId, error: safeError(err) })
     outcome = 'internal'
     confirmed = null
   }
+  // Which step ran and our closed outcome code; never the state, the code or the vendor's error text.
+  setAttrs(span, { 'inhouse.step': error !== null ? 'fail' : 'complete', 'inhouse.account_id': confirmed ?? undefined })
+  markOutcome(span, outcome, outcome !== 'ok')
 
   if (confirmed) {
     const last = outcome === 'ok' ? 'connected' : await hubLastState(c, confirmed)
