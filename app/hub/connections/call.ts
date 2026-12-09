@@ -403,13 +403,14 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       const budget = req.kind === 'read' ? req.budget : undefined
       // One span and one line per call to the connected server: its tool, read or write, and the SDK's failure class (a
       // tool's own error, a timeout, a lost answer) apart from the hub's code `hub_call` names. Never its arguments or result.
+      // A tool's own error with text is the call's answer (handed on marked `isError`), but it didn't succeed: `tool_error`.
       const out: McpCallOk | McpFail = await withSpan('mcp.call', { 'inhouse.account_id': r0.accountId, 'inhouse.tool': tool.name, 'inhouse.mode': req.kind, 'inhouse.request_id': req.requestId }, async span => {
         const started = host.now()
         const o: McpCallOk | McpFail = await sdkCallTool(sdk, target, { tool: definition, args, mode: req.kind, session: null, ...(once ? { once } : {}), ...(budget ? { budget } : {}) })
         const ms = Math.max(0, host.now() - started)
-        const code = o.kind === 'ok' ? 'ok' : o.reason
+        const code = o.kind === 'ok' ? (o.isError ? 'tool_error' : 'ok') : o.reason
         span.setAttribute('inhouse.ms', ms)
-        markOutcome(span, code, o.kind !== 'ok')
+        markOutcome(span, code, code !== 'ok')
         log('mcp_call', { accountId: r0.accountId, upstreamTool: tool.name, outcome: req.kind, code, ms })
         return o
       })
