@@ -125,6 +125,14 @@ jobs:
         run: |
           node app/scripts/shadow-select.mjs --event "$EVENT" --files "$RUNNER_TEMP/changed-files.txt" ||
             { rc=$?; echo "::warning::The shadow selection failed (exit $rc). It only prints, so the run goes on; this run has no shadow line."; exit "$rc"; }
+      # Every agent reads AGENTS.md whole, so it has a byte budget: it grows only by a rules PR that raises this number
+      # (Lane 4). Mechanics go to docs/ instead (AGENTS.md §2). A whole-tree check, so it runs here, on every event: the
+      # merge queue checks the file two PRs make together (each can pass alone). Same command on a laptop, from the root.
+      - name: AGENTS.md within its byte budget
+        run: |
+          budget=15573 size=$(wc -c < AGENTS.md)
+          echo "AGENTS.md: $size of $budget bytes"
+          [ "$size" -le "$budget" ] || { echo "::error::AGENTS.md is $size bytes, over its $budget-byte budget. Move mechanics to docs/ (AGENTS.md §2), or raise the budget in a rules PR."; exit 1; }
 
   e2e:
     name: e2e (${{ matrix.shard }}/4)

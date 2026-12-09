@@ -13,7 +13,7 @@ The lane decides how strong the review is and whether Wasim is needed. A mixed d
 | Lane | When it applies | To merge | Who merges |
 |---|---|---|---|
 | 1. Low | Non-policy docs, copy, non-property unit tests outside the paths in §3, tiny scoped fixes | CI green + author self-check | Auto-merge |
-| 2. Normal | Features, UI screens, refactors, non-sensitive API or state changes | CI green + 1 fresh-context Opus 5.5 (high) review with no open Critical/High (for Opus-built work too: a fresh Opus may review Opus; Gemini 4 Neon high may stand in when Opus is unavailable) + live QA noted (user-facing) + `FEATURE_MAP.md` updated | Auto-merge |
+| 2. Normal | Features, UI screens, refactors, non-sensitive API or state changes | CI green + 1 fresh-context Opus 5.5 (high) review with no open Critical/High (for Opus-built work too: a fresh Opus may review Opus; Gemini 4 Neon high may stand in when Opus is unavailable) + live QA noted (user-facing) + the area's `docs/features/` file updated | Auto-merge |
 | 3. High | Any Lane 3 path (§3), with no Lane 4 item | CI green + the reviewers for the builder's model (below), with no open Critical/High, each writing `Gate check: on ledger` when the PR has ledger items (§3) | Auto-merge |
 | 4. Wasim's OK | Any Lane 4 item (§3) | Everything Lane 3 needs + Wasim's yes, recorded as the `wasim-approved` label | Auto-merge, armed after his yes |
 
@@ -26,7 +26,7 @@ The lane decides how strong the review is and whether Wasim is needed. A mixed d
 
 Any other provider's model may take Neon's seat; name the reviewers in the PR. Fable 5.2 reviews a PR only as the round 3 decider (§4), the stuck rule (`AGENTS.md` §5.5), a fill-in when a seat in the table can't be filled (for example, Opus is unavailable), or a milestone review (§4); never a single small PR.
 
-Auto-merge is armed only after the lane's reviews (and live QA, where needed) are done on that exact head: `gh pr merge <n> --auto --match-head-commit <sha>` (the merge queue sets the method). Before any later push, run `gh pr merge <n> --disable-auto` and push. To re-arm: CI green on the new head, and one of the lane's reviewers checks only the commits since the reviewed head (a delta check, not a new round) and finds no new Critical/High; for Lane 4, the gate also shows the approval carried over (§3). A fix pushed by the round 3 decider needs no delta check: its call is final. Lane 1 needs only CI.
+Merging and auto-merge: §7.
 
 ## 3. Lane 3, Lane 4 and the Gate ledger
 
@@ -44,7 +44,7 @@ Auto-merge is armed only after the lane's reviews (and live QA, where needed) ar
 
 **How to ask Wasim.** Lane 4 items never stop other work: build them, note them, and bring them in one batch (about 10 to 15 open items, or sooner if a batch is ready to merge), in the orchestrator thread. Anything that blocks other work goes to him at once, on its own. Each item: a short plain note (what changed, why, the benefit, your recommendation), options first. His yes is recorded on the PR in this order: (1) add the `wasim-approved` label (to renew a stale approval, remove it and add it again); (2) then post a new comment with an unquoted line `wasim-approved: <full 40-character head SHA he approved>` and his message quoted below it. The gate only accepts a line posted after the label was last added.
 
-**Approval carry-over.** An approval covers the content Wasim approved, not one commit. After a later push, the `gate` check compares the files changed since the approved head; if they hold no Lane 4 item and one reviewer's delta check (§2) finds nothing new, the approval stands. If they do, or the PR's base branch changed after the approval, it's stale: remove the label and ask again.
+**Approval carry-over.** An approval covers the content Wasim approved, not one commit. After a later push, the `gate` check compares the files changed since the approved head; if they hold no Lane 4 item and one reviewer's delta check (§7) finds nothing new, the approval stands. If they do, or the PR's base branch changed after the approval, it's stale: remove the label and ask again.
 
 ## 4. Severity, action rules and the review cap
 
@@ -81,3 +81,13 @@ If Fable can't settle it, stop and send Wasim the short stuck report (`AGENTS.md
 Skip `package-lock.json`, generated build output, and base-owned `ui-base` update files unless they break types, tokens, or tests.
 
 Every finding must cite `file:line`, severity (`Critical`, `High`, `Medium`, or `Low`), and the exact failure mode. Close with a 2-to-4-line "Checked & OK" note naming the riskiest areas inspected and cleared (never a bare "looks good"), plus the `Gate check:` line when the PR has ledger items.
+
+## 7. Merge and ship
+
+Work lands straight into `main` in small PRs, through the merge queue (decision [0028](docs/decisions/0028-merge-lanes-and-merge-queue.md)): `ci`, `pr-gates` and `gate` green, every `e2e`, `unit`, `test-build`, `runner`, `hub`, `ignore-scripts` and `inventory` job a **pass**, or skipped by design for a stated reason: a docs-only PR (the `changes` job says so) or a draft PR (its `e2e` and `test-build` wait for it to be marked ready, `VERIFY.md` §4). Merge only after a ready PR's own run passed every job, the lane's reviews (and live QA, where needed) done.
+
+- Arming: auto-merge is armed only after that, on that exact head: `gh pr merge <n> --auto --match-head-commit <sha>` (the merge queue sets the method). Before any later push, run `gh pr merge <n> --disable-auto` and push. To re-arm: CI green on the new head, and one of the lane's reviewers checks only the commits since the reviewed head (a delta check, not a new round) and finds no new Critical/High; for Lane 4, the gate also shows the approval carried over (§3). A fix pushed by the round 3 decider needs no delta check: its call is final. Lane 1 needs only CI.
+- Never update a branch from `main` just to merge; the queue tests each PR on top of `main`.
+- After the merge: the agent that merged watches `deploy.yml` pass on `main` and cleans up its worktrees. If a merge breaks production, roll back as a stopgap, then land a revert PR through the queue (a rollback holds only until the next merge).
+- Ship reel: when a milestone changed something a user sees, record the ship reel (`ship.yml`) on its last PR while the PR is still open (it refuses a closed PR), before arming auto-merge. When a milestone's last PR lands, send Wasim one message with the reel (if there is one) plus the next milestone's plan and Gate ledger. It's a review, not a merge gate.
+- `fleet/<topic>`: only for work that must land all at once (the plan says so). Feature PRs merge into `fleet/<topic>` with merge commits; never retarget a fast-path `fleet/**` PR directly to `main` without triggering full CI; the final PR into `main` needs the ship reel (when the milestone has one, as above) and Wasim's yes on its content (the `wasim-approved` label, which survives pushes that touch no Lane 4 item).
