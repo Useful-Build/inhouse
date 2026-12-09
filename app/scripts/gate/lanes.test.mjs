@@ -957,6 +957,12 @@ describe('whyNotInPr: is the approved SHA a commit in this PR, from the compare 
     expect(check(base)).toBe("it's already in the base branch")
     expect(check(old)).toBe("it's already in the base branch")
   })
+  test('the head itself is refused when it is already in the base branch', () => {
+    // main took the PR's commits (or was reset onto them): the base tip is the head, or past it.
+    const later = '7'.repeat(40)
+    expect(whyNotInPr(head, { head, base: head, status })).toBe("it's already in the base branch")
+    expect(whyNotInPr(head, { head, base: later, status: compareOver([old, base, mid, head, later]) })).toBe("it's already in the base branch")
+  })
   test('a SHA outside the head\'s history is refused', () => {
     expect(check(other)).toBe("it isn't in the head's history")
     expect(check(mid, (f, t) => (f === mid && t === head ? 'behind' : status(f, t)))).toBe("it isn't in the head's history")
