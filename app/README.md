@@ -72,11 +72,8 @@ npm run test:a11y                              # axe, WCAG 2.1 A and AA
 ## Deploy
 
 Production deploys from `main` on every merge (`.github/workflows/deploy.yml`), with a rollback by version id; see
-[the runbook](../docs/runbook.md). In a fork, deploy to your own Cloudflare account with:
-
-```bash
-npm run deploy     # build, then wrangler deploy to your Cloudflare account
-```
+[the runbook](../docs/runbook.md). Nothing deploys from a laptop, so there is no deploy script. A fork deploys to its own
+Cloudflare account the same way: from its own CI, modelled on `deploy.yml`.
 
 The demo deploys from `main` as one Cloudflare Worker (`wrangler.jsonc`) and serves invented sample data only. The product deploys per brand from the private ops repo as the product Worker (`wrangler.product.jsonc`) with real data. Every PR gets a Workers Preview, which
 sends `noindex`; the demo's production pages are indexable (`deploy.yml` drops the `X-Robots-Tag` line from the build's

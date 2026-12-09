@@ -3,6 +3,13 @@ import type { PlaywrightTestProject } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { TEST_BUILD_HUB_CONFIG, TEST_BUILD_WORKER_CONFIG, testAccessConfig, testBuildPort, testIssuerJwks } from './e2e/support/test-build/issuer.ts'
 
+// Wasim's laptop runs no Playwright (AGENTS.md §4): a run on macOS refuses unless CI or the heavy lock started it
+// (~/.agents/tools/heavy-lock.sh sets HEAVY_LOCK_HELD). Listing tests (`--list`, as scripts/test-ids.mjs does) starts
+// no browser or server, so it stays allowed.
+if (process.platform === 'darwin' && !process.env.CI && !process.env.HEAVY_LOCK_HELD && !process.argv.includes('--list')) {
+  throw new Error('Playwright runs in CI, not on this Mac (AGENTS.md §4). Push and read the CI artifacts, or run it through ~/.agents/tools/heavy-lock.sh when Wasim asks.')
+}
+
 // Artifacts go to VERIFY_DIR when it's set, else to e2e-artifacts/. Runs against the
 // production build.
 const out = process.env.VERIFY_DIR ?? 'e2e-artifacts'
