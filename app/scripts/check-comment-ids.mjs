@@ -1,5 +1,5 @@
-// pr-gates (AGENTS.md §6, the comments rule): a code or test comment a PR adds may not carry a PR or issue number, a
-// review round, a plan item id or an audit section reference; those belong in the commit message. Only added lines
+// pr-gates (AGENTS.md §6, the comments rule): a code or test comment a PR adds may not carry a PR or issue number, the
+// number of a round of review, a plan item id or an audit section reference; those belong in the commit message. Only added lines
 // count, so the comment lines already in the tree (about 1,700) don't fail anyone, and their number can only go down (the
 // ratchet). Not counted: a line the same diff removes elsewhere (a move), a line main's side of the merge base also
 // adds (a PR that brings main into a fleet/<topic> branch carries main's lines again; they passed in their own PR), and
@@ -17,8 +17,8 @@ const MAIN = 'origin/main'
 
 // Each pattern names what it catches, for the error line. Kept narrow on purpose: a false hit blocks a PR, so a
 // standard's name (UTF-8, SHA-256), a hex colour, a quoted or backticked example id ("#844-75", `#1042`), an HTML or
-// Mermaid entity code (`#123;`), a store's order number ("Order #4821") and rounding ("round 0.5 up", "round 2
-// decimals") must never match.
+// Mermaid entity code (`#123;`), a store's order number ("Order #4821") and rounding
+// ("round 0.5 up", "round 2 decimals") must never match.
 export const ID_PATTERNS = [
   // Read with quoted and backticked spans taken out (see idsIn).
   ['a PR or issue number', /\bPR[ -]?#?\d+\b|(?<![\w&/#'])(?<![Oo][Rr][Dd][Ee][Rr][Ss]? )#\d{2,5}\b(?![-\d;])/],

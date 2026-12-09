@@ -41,7 +41,7 @@ describe('comment ids', () => {
     '// Outside CSS values and class strings, digits that look like a hex color can be text: Order #4821.',
     '// Digits right after a plain text word and a space read as text: "Order #4821", "No. #12". Not after a CSS',
     '// ORDER #1024 is the first one the seeder makes; orders #1025 follow',
-    // rounding, not a review round
+    // rounding, not a round of review
     '// Halves round 0.5 up, so 2.5 shows as 3',
     '// Amounts round 2 decimals before the compare',
   ])('%s passes', line => {
