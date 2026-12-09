@@ -68,6 +68,13 @@ describe("what stays out of Today's first load", () => {
     expect(/const PREFETCH\b[^\n]*\n([\s\S]*?)\n\]/.exec(app)?.[1]).toContain(`${chunkVar}.load`)
   })
 
+  it('the dropdown (Radix Select) loads with the screens that use it, not with the entry', () => {
+    // Only lazy screens use the Select; when it lived in ui/fields.tsx beside TAP and Confirm, Radix Select rode in with Today.
+    expect(files).toContain('src/ui/fields.tsx')
+    expect(files).not.toContain('src/ui/select-field.tsx')
+    expect(files).not.toContain('src/components/ui/select.tsx')
+  })
+
   it('the base Code Block loads with the trace window or the markdown renderer, not with the entry', () => {
     expect(files).not.toContain('src/components/ui/code-block.tsx')
     expect(files).not.toContain('src/ui/agent/code.tsx')
