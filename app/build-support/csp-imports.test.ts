@@ -62,7 +62,7 @@ function importsOf(file: string): Imports {
   for (const node of ast.body) {
     if (node.type === 'ImportDeclaration') {
       // `import type {...}` loads nothing. With verbatimModuleSyntax, `import { type A }` stays as `import {}`, so it loads.
-      if (node.importKind !== 'type') specs.push(node.source.value)
+      if (node.importKind !== 'type' && node.source) specs.push(node.source.value)
     } else if ((node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') && node.source && node.exportKind !== 'type') {
       specs.push(node.source.value)
     }
