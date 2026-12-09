@@ -127,18 +127,43 @@ describe('reportError', () => {
     for (const p of posts) expect(TraceSchema.safeParse(p.body.trace).success).toBe(true)
   })
 
-  it('a send code that fails to load drops that report with a warning, and the next report loads it again', async () => {
+  it('a send code that fails to load drops every report waiting on it, with a warning, and the next report loads it again', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.doMock('./report-send', () => { throw new Error('chunk gone') })
     const { report } = await load()
     report.reportError('failure', new Error('lost'))
+    report.reportError('error', new Error('lost too'))
     await settled()
     expect(posts).toHaveLength(0)
-    expect(warn).toHaveBeenCalledWith('Inhouse: could not load the error report sender.', expect.anything())
+    expect(warn).toHaveBeenCalledWith('Inhouse: could not load or send the error report.', expect.anything())
     vi.doUnmock('./report-send')
     report.reportError('attach', new Error('next'))
     await settled()
     expect(posts.map(p => p.body.message)).toEqual(['next'])
+    warn.mockRestore()
+  })
+
+  it('a reloading tab (the chunk loads as undefined after vite:preloadError): nothing thrown, sent or reported again, no loop', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { report } = await load()
+    let loads = 0
+    report.senderChunk.load = async () => { loads++; return undefined }
+    // The page's unhandledrejection hook (installErrorReporting) reports whatever rejects unhandled: a throw on the
+    // missing module would come back here as a new report, and that one would fail the same way (capped at 5 here, so a
+    // loop fails this test instead of running the worker out of memory).
+    const rejections: unknown[] = []
+    const hook = (reason: unknown) => { rejections.push(reason); if (rejections.length <= 5) report.reportError('rejection', reason) }
+    // Node's process (the app's tsconfig has no Node types), as client.test.ts reaches it.
+    const proc = (globalThis as unknown as { process: { on(e: string, f: (x: unknown) => void): void; off(e: string, f: (x: unknown) => void): void; nextTick(f: () => void): void } }).process
+    proc.on('unhandledRejection', hook)
+    try {
+      expect(() => report.reportError('failure', new Error('during the reload'))).not.toThrow()
+      for (let i = 0; i < 20; i++) await new Promise<void>(r => proc.nextTick(r))
+      await settled()
+    } finally {
+      proc.off('unhandledRejection', hook)
+    }
+    expect([loads, rejections, posts.length, warn.mock.calls]).toEqual([1, [], 0, []])
     warn.mockRestore()
   })
 })

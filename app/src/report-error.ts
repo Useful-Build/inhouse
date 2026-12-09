@@ -6,10 +6,15 @@ import { noteRoute, traceOf } from './breadcrumbs'
 import { demoEnabled } from './shell/demo'
 
 type Sender = typeof import('./report-send')
-let sender: Promise<Sender> | null = null
-/** report-send.ts, loaded once. A failed load (a deploy replaced the chunk, the network dropped) is tried again next time. */
-function loadSender(): Promise<Sender> {
-  sender ??= import('./report-send').catch((e: unknown) => { sender = null; throw e })
+/**
+ * The send code's chunk. After `vite:preloadError` is handled (App.tsx), Vite's preload helper resolves the import with
+ * undefined, not the module, while the reload starts (as lib/lazy-route.tsx says). A test swaps `load` to stand in for it.
+ */
+export const senderChunk: { load: () => Promise<Sender | undefined> } = { load: () => import('./report-send') }
+let sender: Promise<Sender | undefined> | null = null
+/** report-send.ts, loaded once. A failed or missing load (a deploy replaced the chunk, the network dropped) is tried again next time. */
+function loadSender(): Promise<Sender | undefined> {
+  sender ??= senderChunk.load().catch((e: unknown) => { sender = null; throw e })
   return sender
 }
 
@@ -35,7 +40,14 @@ export function reportError(kind: ReportKind, value: unknown, what?: string): vo
     demo: demoCrash() !== null,
     trace: traceOf({ ...(what ? { label: labelOf(what) } : {}), ...(code ? { code } : {}) }),
   }
-  void loadSender().then(m => m.sendReport(report), (e: unknown) => console.warn('Inhouse: could not load the error report sender.', e))
+  void loadSender()
+    .then(m => {
+      // No module: the tab is reloading onto the new build. Nothing to send with, and nothing thrown.
+      if (m === undefined) { sender = null; return }
+      m.sendReport(report)
+    })
+    // Never reportError from here: a report about a report that couldn't go would fail the same way, in a loop.
+    .catch((e: unknown) => console.warn('Inhouse: could not load or send the error report.', e))
 }
 
 /** The `window` error and unhandled rejection hooks. Call once, before the first render. */
