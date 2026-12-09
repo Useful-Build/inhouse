@@ -223,8 +223,10 @@ function source(needles: readonly string[], edges: boolean, afterKnown = false):
     `(?<urlCredential>${at(EDGE)}${URL_CREDENTIAL})`,
     `(?<bareAuth>${at(EDGE)}(?:${BARE_AUTH.join('|')}))`,
     `(?<cliUser>${at(CLI_EDGE)}${CLI_USER})`,
-    // Where a hit ran to the end of a known value, a name glued on may start mid-word (`...6token:`, `..._token=`).
-    String.raw`${at(NAME_EDGE)}(?<name>${afterKnown ? '[A-Za-z0-9_.-]' : '-{0,2}[A-Za-z]'}[A-Za-z0-9_.-]{0,63})(?<close>\\*["']|\])?(?<sep>[ \t+]{0,8}[:=][ \t+]{0,8})`,
+    // Where a hit ran to the end of a known value, a name glued on may start mid-word (`...6token:`, `..._token=`). The
+    // name's run is taken whole (a lookahead and its backreference, an atomic group): no shorter run can be followed by
+    // a closing quote or a separator, so trying each one at every position of a long word is wasted.
+    String.raw`${at(NAME_EDGE)}(?<name>${afterKnown ? '' : '-{0,2}'}(?=(?<nameRun>${afterKnown ? '[A-Za-z0-9_.-]' : '[A-Za-z]'}[A-Za-z0-9_.-]{0,63}))\k<nameRun>)(?<close>\\*["']|\])?(?<sep>[ \t+]{0,8}[:=][ \t+]{0,8})`,
   ].join('|')
 }
 
@@ -233,6 +235,8 @@ interface Scanner {
   main: RegExp
   /** The same pattern without left edges, tried only where a hit just ended: a marker will stand there next time. */
   afterHit: RegExp
+  /** `afterHit` as a search: the next place it matches. */
+  afterHitSearch: RegExp
   /** As `afterHit`, where the hit ran to the end of a known value inside a word. */
   afterKnown: RegExp
   /** The known values alone, matched in the text as written before any decoding; null with none. */
@@ -259,6 +263,7 @@ function scannerFor(known: readonly string[]): Scanner {
       scanner: {
         main: new RegExp(source(needles, true), 'g'),
         afterHit: new RegExp(source(needles, false), 'y'),
+        afterHitSearch: new RegExp(source(needles, false), 'g'),
         afterKnown: new RegExp(source(needles, false, true), 'y'),
         // A marker is matched to be skipped whole, as the scan reads it: a known value inside one is not there.
         known: needles.length > 0 ? new RegExp(`${MARKER_SOURCE}|${needleSource}[A-Za-z0-9_-]*`, 'g') : null,
@@ -423,16 +428,27 @@ function overrun(text: string, levels: Levels, scanner: Scanner, contexts: Conte
   const block = text.slice(start, end).indexOf('-----BEGIN')
   if (block !== -1) candidates.push(start + block)
   candidates.push(start)
-  for (let p = Math.max(start, end - OVERRUN_REACH); p < end; p++) candidates.push(p)
-  for (const p of [...new Set(candidates)].filter((c) => c < end).sort((a, b) => a - b)) {
-    scanner.afterHit.lastIndex = p
-    const m = scanner.afterHit.exec(text)
-    if (m === null) continue
+  const readsPast = (m: RegExpExecArray): boolean => {
     const past = read(text, levels, m, contexts)?.hit?.end ?? -1
     // A JWT's payload starts with `eyJ` too: read alone, it takes the `.` after the token as an empty last segment. Not
     // after a JWT that started at or inside an earlier hit (`inner`): what ran over its header leaves the payload where
     // a scan reads one from (`xoxb-UeyJ....eyJ....done.`, a known value's word tail then `eyJ....eyJ....done.`).
-    if (past > end && (inner || !(hit.kind === 'jwt' && m.groups!.jwt !== undefined && /^\.+$/.test(text.slice(end, past))))) return m
+    return past > end && (inner || !(hit.kind === 'jwt' && m.groups!.jwt !== undefined && /^\.+$/.test(text.slice(end, past))))
+  }
+  const near = Math.max(start, end - OVERRUN_REACH)
+  for (const p of [...new Set(candidates)].filter((c) => c < near).sort((a, b) => a - b)) {
+    scanner.afterHit.lastIndex = p
+    const m = scanner.afterHit.exec(text)
+    if (m !== null && readsPast(m)) return m
+  }
+  // Then every start near the end, in order: one search finds the next start any pattern matches at, as trying each in
+  // turn would, without a call per character. It stops at the next match at the latest, so the searches stay linear.
+  for (let p = near; p < end; ) {
+    scanner.afterHitSearch.lastIndex = p
+    const m = scanner.afterHitSearch.exec(text)
+    if (m === null || m.index >= end) break
+    if (readsPast(m)) return m
+    p = m.index + 1
   }
   return null
 }
@@ -468,6 +484,8 @@ function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edge
   // Set where a hit ran to the end of a known value: like a known hit, it takes the rest of the word, up to where
   // another hit may start (`...-Bearer x`, `...-----BEGIN`).
   let inWord = false
+  let wordFrom = -1
+  let wordEnd = -1
   // A match found inside the last hit that reads past it (`overrun`), read next, and where that hit ended.
   let pending: RegExpExecArray | null = null
   let overran = -1
@@ -483,9 +501,14 @@ function scanHits(text: string, levels: Levels, scanner: Scanner, from = 0, edge
       m = after.exec(text)
       inner = m !== null
       if (inWord && (m === null || read(text, levels, m, contexts)?.hit === undefined)) {
-        WORD.lastIndex = pos
-        WORD.test(text)
-        const word = Math.min(WORD.lastIndex, next()?.index ?? text.length)
+        // A word's end is the same from anywhere inside it: read once per word, or a run of known values glued into one
+        // long word rereads the rest of it after each.
+        if (pos < wordFrom || pos > wordEnd) {
+          WORD.lastIndex = wordFrom = pos
+          WORD.test(text)
+          wordEnd = WORD.lastIndex
+        }
+        const word = Math.min(wordEnd, next()?.index ?? text.length)
         const end = endOf(word)
         inWord = end > word && isKnownEnd(end)
         hits.at(-1)!.end = pos = afterHit = end

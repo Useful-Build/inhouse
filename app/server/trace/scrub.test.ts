@@ -690,6 +690,9 @@ const HOSTILE_UNITS = [
   '1//0',
   'xoxb-',
   'known-value-123',
+  // Known values glued into one long word, each taking the rest of it; a JWT whose last segment ends in an auth word.
+  'known-value-123x',
+  'eyJhbGciOi.eyJzdWIi.sigbearer ',
 ]
 const KNOWN = ['known-value-123', 'another known value']
 const hostile = (unit: string, n: number): string => unit.repeat(Math.ceil(n / unit.length)).slice(0, n)
