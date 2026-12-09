@@ -22,8 +22,8 @@ import { normalTitle, toInventory } from './test-inventory.mjs'
 
 /**
  * Each gate's deep-only tests, counted. Move it with the tests: a test added or deleted fails the check until then.
- * DEEP: #957's 11 (#965's "rows of blanks in a diagram are read once" among them). DEEP_SHARE_ONE: CH-32's rerun and
- * the trace scrubber's two sweeps against its baseline (the fixed seeds and the nightly window). DEEP also counts the
+ * DEEP: the 11 timed link-parse checks ("rows of blanks in a diagram are read once" among them). DEEP_SHARE_ONE: the
+ * answer-links rerun at the seed that failed on main, and the trace scrubber's two sweeps against its baseline (the fixed seeds and the nightly window). DEEP also counts the
  * tool-text check that a long line of any mark is read in linear time, and the trace scrubber's CPU budget against its
  * baseline.
  */
