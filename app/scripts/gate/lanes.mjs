@@ -701,19 +701,38 @@ export function gateChecks(comments) {
 }
 
 /**
+ * Why `sha` isn't a commit in the PR, or null when it is, read from GitHub's compare API (it has no 250-commit cap, unlike
+ * the PR's commit list). In the PR means in the head's history (`approved...head` is ahead or identical) and not in the
+ * base's (`base...approved` is ahead or diverged, not behind or identical). Fails closed: a compare that throws, or an
+ * unexpected status, is a reason.
+ * - head, base: the PR's head and base SHAs.
+ * - status(from, to): the `status` of `GET repos/{repo}/compare/{from}...{to}`; it may throw.
+ */
+export function whyNotInPr(sha, { head, base, status }) {
+  let toHead, fromBase
+  try {
+    toHead = sha === head ? 'identical' : status(sha, head)
+    fromBase = status(base, sha)
+  } catch (e) {
+    return `GitHub couldn't compare it: ${String(e?.stderr || e?.message || e).trim().split('\n')[0]}`
+  }
+  if (toHead === 'behind' || toHead === 'diverged') return "it isn't in the head's history"
+  if (toHead !== 'ahead' && toHead !== 'identical') return `comparing it with the head gave an unexpected status ${JSON.stringify(toHead)}`
+  if (fromBase === 'behind' || fromBase === 'identical') return "it's already in the base branch"
+  if (fromBase !== 'ahead' && fromBase !== 'diverged') return `comparing it with the base gave an unexpected status ${JSON.stringify(fromBase)}`
+  return null
+}
+
+/**
  * The head Wasim approved: the SHA in the latest trusted PR comment or review line `wasim-approved: <40-hex sha>` made at
  * or after the label was last added. It must be a commit in the PR, and the base branch must not have changed since.
  * - labeledAt: when the label was last added (ISO), or null.
  * - comments: issue comments and reviews, as { body, author_association, at } (`at`: created or submitted, ISO).
- * - commitShas: the PR's commits.
+ * - notInPr(sha): why the SHA isn't a commit in the PR, or null when it is (run.mjs passes whyNotInPr).
  * - baseChangedAt: when the PR's base branch was changed (ISO list).
- * - commitCount: how many commits the PR has (the API lists 250 at most; past that the SHA can't be checked).
  * Returns { sha }, { needsLine: true } or { problem }.
  */
-export function approvedHead({ labeledAt, comments = [], commitShas = [], baseChangedAt = [], commitCount = commitShas.length }) {
-  if (commitShas.length < commitCount) {
-    return { problem: `the PR has ${commitCount} commits but the API lists only ${commitShas.length}, so the approved SHA can't be checked` }
-  }
+export function approvedHead({ labeledAt, comments = [], notInPr, baseChangedAt = [] }) {
   if (!labeledAt) return { problem: `no record of when the ${APPROVAL_LABEL} label was added` }
   const at = Date.parse(labeledAt)
   if (baseChangedAt.some(t => Date.parse(t) > at)) return { problem: 'the base branch changed after the label was added' }
@@ -726,7 +745,8 @@ export function approvedHead({ labeledAt, comments = [], commitShas = [], baseCh
     }
   }
   if (!latest) return { needsLine: true }
-  if (!commitShas.map(s => s.toLowerCase()).includes(latest.sha)) return { problem: `the approved SHA ${latest.sha.slice(0, 12)} isn't a commit in this PR` }
+  const why = notInPr(latest.sha)
+  if (why !== null) return { problem: `the approved SHA ${latest.sha.slice(0, 12)} isn't a commit in this PR: ${why}` }
   return { sha: latest.sha }
 }
 
@@ -741,7 +761,7 @@ const item = i => `${i.path}: ${i.reason}`
  *   when it is still the head); null otherwise. Only files the PR still changes count: any other file is as it is on
  *   the base (after a merge from main, main's own changes drop out).
  * - approvalNeedsLine: the label is on but no `wasim-approved: <sha>` line names the approved head.
- * - approvalProblem: why the approval can't stand (the base changed, the SHA isn't in the PR, too many commits), or null.
+ * - approvalProblem: why the approval can't stand (the base changed, the SHA isn't in the PR), or null.
  * - incomplete: why the file list is incomplete (too many files), or null.
  */
 export function classify({ files, labels = [], comments = [], approvedDeltaFiles = null, approvalNeedsLine = false, approvalProblem = null, incomplete = null }) {

@@ -2,7 +2,7 @@
 // that doesn't, so a rule that stops firing, or starts firing on a neighbour, fails here.
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { APPROVAL_LABEL, approvedHead, classify, evaluate, gateChecks, isTrusted, NET_LOSS_PATH, notes, parsePatch, permissionCanSpeak, report, scan } from './lanes.mjs'
+import { APPROVAL_LABEL, approvedHead, classify, evaluate, gateChecks, isTrusted, NET_LOSS_PATH, notes, parsePatch, permissionCanSpeak, report, scan, whyNotInPr } from './lanes.mjs'
 
 const BENIGN = '@@ -1,2 +1,2 @@\n const a = 1\n-const b = 2\n+const b = 3'
 const file = (filename, extra = {}) => ({ filename, status: 'modified', changes: 2, patch: BENIGN, ...extra })
@@ -879,21 +879,22 @@ describe('approvedHead: the head a wasim-approved line names', () => {
   const A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
   const B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
   const C = 'cccccccccccccccccccccccccccccccccccccccc'
-  const commitShas = [A, B]
+  // Stands in for run.mjs' compare-backed check: A and B are in the PR, anything else isn't.
+  const notInPr = sha => ([A, B].includes(sha) ? null : "it isn't in the head's history")
   const say = (body, at, association = 'MEMBER') => ({ body, at, author_association: association })
   const labeledAt = '2026-11-27T12:00:00Z'
   test('the SHA on a trusted line made after the label', () => {
-    expect(approvedHead({ labeledAt, commitShas, comments: [say(`Wasim said yes in chat.\n\nwasim-approved: ${A}`, '2026-11-27T12:05:00Z')] })).toEqual({ sha: A })
+    expect(approvedHead({ labeledAt, notInPr, comments: [say(`Wasim said yes in chat.\n\nwasim-approved: ${A}`, '2026-11-27T12:05:00Z')] })).toEqual({ sha: A })
   })
   test('a line made at the same second as the label counts', () => {
-    expect(approvedHead({ labeledAt, commitShas, comments: [say(`wasim-approved: ${A}`, labeledAt)] })).toEqual({ sha: A })
+    expect(approvedHead({ labeledAt, notInPr, comments: [say(`wasim-approved: ${A}`, labeledAt)] })).toEqual({ sha: A })
   })
   test('the latest line wins', () => {
     const comments = [say(`wasim-approved: ${B}`, '2026-11-27T12:30:00Z'), say(`wasim-approved: ${A}`, '2026-11-27T12:10:00Z')]
-    expect(approvedHead({ labeledAt, commitShas, comments })).toEqual({ sha: B })
+    expect(approvedHead({ labeledAt, notInPr, comments })).toEqual({ sha: B })
   })
   test('upper-case hex, and list or emphasis marks, are fine', () => {
-    expect(approvedHead({ labeledAt, commitShas, comments: [say(`- **wasim-approved: ${A.toUpperCase()}**`, '2026-11-27T12:05:00Z')] })).toEqual({ sha: A })
+    expect(approvedHead({ labeledAt, notInPr, comments: [say(`- **wasim-approved: ${A.toUpperCase()}**`, '2026-11-27T12:05:00Z')] })).toEqual({ sha: A })
   })
   test('no line, or only lines that don\'t count, needs a line', () => {
     const ignored = [
@@ -905,22 +906,63 @@ describe('approvedHead: the head a wasim-approved line names', () => {
       say(`wasim-approved: ${A}0`, '2026-11-27T12:05:00Z'),
       say(`wasim-approved: ${A}`, null),
     ]
-    expect(approvedHead({ labeledAt, commitShas, comments: ignored })).toEqual({ needsLine: true })
+    expect(approvedHead({ labeledAt, notInPr, comments: ignored })).toEqual({ needsLine: true })
   })
   test('a SHA that is not a commit in the PR is a problem', () => {
-    expect(approvedHead({ labeledAt, commitShas, comments: [say(`wasim-approved: ${C}`, '2026-11-27T12:05:00Z')] }).problem).toBe("the approved SHA cccccccccccc isn't a commit in this PR")
+    expect(approvedHead({ labeledAt, notInPr, comments: [say(`wasim-approved: ${C}`, '2026-11-27T12:05:00Z')] }).problem).toBe("the approved SHA cccccccccccc isn't a commit in this PR: it isn't in the head's history")
   })
   test('a base change after the label is a problem; before it is fine', () => {
     const comments = [say(`wasim-approved: ${A}`, '2026-11-27T12:05:00Z')]
-    expect(approvedHead({ labeledAt, commitShas, comments, baseChangedAt: ['2026-11-27T12:30:00Z'] }).problem).toBe('the base branch changed after the label was added')
-    expect(approvedHead({ labeledAt, commitShas, comments, baseChangedAt: ['2026-11-27T09:00:00Z'] })).toEqual({ sha: A })
+    expect(approvedHead({ labeledAt, notInPr, comments, baseChangedAt: ['2026-11-27T12:30:00Z'] }).problem).toBe('the base branch changed after the label was added')
+    expect(approvedHead({ labeledAt, notInPr, comments, baseChangedAt: ['2026-11-27T09:00:00Z'] })).toEqual({ sha: A })
   })
-  test('no label time', () => expect(approvedHead({ labeledAt: null, commitShas }).problem).toMatch(/no record/))
-  test('more commits than the API lists fails closed (J)', () => {
-    const comments = [say(`wasim-approved: ${A}`, '2026-11-27T12:05:00Z')]
-    expect(approvedHead({ labeledAt, commitShas, comments, commitCount: 251 }).problem)
-      .toBe("the PR has 251 commits but the API lists only 2, so the approved SHA can't be checked")
-    expect(approvedHead({ labeledAt, commitShas, comments, commitCount: 2 })).toEqual({ sha: A })
+  test('no label time', () => expect(approvedHead({ labeledAt: null, notInPr }).problem).toMatch(/no record/))
+  test('the line\'s SHA is what gets checked, and a throwing check fails closed', () => {
+    const comments = [say(`wasim-approved: ${A.toUpperCase()}`, '2026-11-27T12:05:00Z')]
+    const asked = []
+    expect(approvedHead({ labeledAt, comments, notInPr: sha => (asked.push(sha), null) })).toEqual({ sha: A })
+    expect(asked).toEqual([A])
+    expect(() => approvedHead({ labeledAt, comments, notInPr: () => { throw new Error('boom') } })).toThrow('boom')
+  })
+})
+
+describe('whyNotInPr: is the approved SHA a commit in this PR, from the compare API (J)', () => {
+  // A fake GitHub compare over a linear history: `from...to` is ahead when `from` is an ancestor of `to`, behind when it's
+  // the other way round, and diverged when neither is.
+  const compareOver = line => (from, to) => {
+    const [f, t] = [line.indexOf(from), line.indexOf(to)]
+    return from === to ? 'identical' : f < 0 || t < 0 ? 'diverged' : f < t ? 'ahead' : 'behind'
+  }
+  // main: old <- base; the PR: base <- mid <- head; `other` is on neither.
+  const [old, base, mid, head, other] = ['1', '2', '3', '4', '5'].map(c => c.repeat(40))
+  const status = compareOver([old, base, mid, head])
+  const check = (sha, s = status) => whyNotInPr(sha, { head, base, status: s })
+  test('a commit in the PR, or its head, is in the PR, at any commit count', () => {
+    expect(check(mid)).toBe(null)
+    expect(check(head)).toBe(null)
+    // 300 commits past the base: the compare API answers ancestry with no 250 cap.
+    const chain = [base, ...Array.from({ length: 300 }, (_, i) => i.toString(16).padStart(40, 'f'))]
+    expect(whyNotInPr(chain[1], { head: chain[300], base, status: compareOver(chain) })).toBe(null)
+  })
+  test('a SHA from the base branch\'s history is refused', () => {
+    expect(check(base)).toBe("it's already in the base branch")
+    expect(check(old)).toBe("it's already in the base branch")
+  })
+  test('a SHA outside the head\'s history is refused', () => {
+    expect(check(other)).toBe("it isn't in the head's history")
+    expect(check(mid, (f, t) => (f === mid && t === head ? 'behind' : status(f, t)))).toBe("it isn't in the head's history")
+  })
+  test('a compare error, or an unexpected status, fails closed', () => {
+    const fails = () => { throw Object.assign(new Error('Command failed'), { stderr: 'gh: No commit found for SHA (HTTP 404)\nmore' }) }
+    expect(check(mid, fails)).toBe("GitHub couldn't compare it: gh: No commit found for SHA (HTTP 404)")
+    expect(check(head, fails)).toBe("GitHub couldn't compare it: gh: No commit found for SHA (HTTP 404)")
+    expect(check(mid, (f, t) => (t === head ? undefined : status(f, t)))).toBe('comparing it with the head gave an unexpected status undefined')
+    expect(check(mid, (f, t) => (f === base ? 'sideways' : status(f, t)))).toBe('comparing it with the base gave an unexpected status "sideways"')
+  })
+  test('approvedHead names the reason', () => {
+    const comments = [{ body: `wasim-approved: ${old}`, at: '2026-11-27T12:05:00Z', author_association: 'MEMBER' }]
+    expect(approvedHead({ labeledAt: '2026-11-27T12:00:00Z', comments, notInPr: sha => check(sha) }).problem)
+      .toBe("the approved SHA 111111111111 isn't a commit in this PR: it's already in the base branch")
   })
 })
 
@@ -944,7 +986,7 @@ describe('notes: the comments and reviews whose lines can count', () => {
     expect(classify({ files: migration, comments: notes([comment(line)], [review('DISMISSED', line)]) }).pass).toBe(false)
   })
   test('a dismissed review\'s wasim-approved line no longer counts', () => {
-    const args = { labeledAt: '2026-11-27T12:00:00Z', commitShas: [A] }
+    const args = { labeledAt: '2026-11-27T12:00:00Z', notInPr: () => null }
     expect(approvedHead({ ...args, comments: notes([], [review('COMMENTED', `wasim-approved: ${A}`)]) })).toEqual({ sha: A })
     expect(approvedHead({ ...args, comments: notes([], [review('DISMISSED', `wasim-approved: ${A}`)]) })).toEqual({ needsLine: true })
   })
@@ -1068,7 +1110,7 @@ describe('trust by repo permission: a private org member', () => {
     expect(isTrusted({ author_association: 'NONE', trusted: 'yes' })).toBe(false)
   })
   test('a wasim-approved line counts once the author is marked trusted, and not before', () => {
-    const args = { labeledAt: '2026-11-27T12:00:00Z', commitShas: [A] }
+    const args = { labeledAt: '2026-11-27T12:00:00Z', notInPr: () => null }
     expect(approvedHead({ ...args, comments: [asContributor(`wasim-approved: ${A}`)] })).toEqual({ needsLine: true })
     expect(approvedHead({ ...args, comments: [asContributor(`wasim-approved: ${A}`, { trusted: true })] })).toEqual({ sha: A })
   })
