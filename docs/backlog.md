@@ -221,6 +221,10 @@ round were checked against `main` and dropped.
 
 ## Hub and Shopify
 
+- **A failed connect by address reads as unfinished**: the Tools list's Not connected rows can't say "Didn't connect" with
+  a reason for a connection by address, because the hub's `lastError` (hub/connections/record.ts) isn't in the listing
+  route C syncs (`summaryOf`, `RuntimeConnection` in server/api/tools.ts). Carry its code (as a `connect-reasons` code
+  where one fits) to `ToolConnectionDetail` and map it in `src/screens/tools/list.ts` (the Tools list two-sections PR).
 - `figures_waiting_page` counts archived unfulfilled orders as waiting: add a `status:open` search key (scope
   widening, ledger) and filter (#932).
 - `hub/packs/ecommerce-shopify/figures-tools.test.ts`: the title says "and on a test order" but no spec has one;
