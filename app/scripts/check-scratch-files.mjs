@@ -1,10 +1,16 @@
 // pr-gates (AGENTS.md §5.3, clean before review): a PR may not add a file that only served the work on its branch:
 // backups and merge leftovers, logs, editor swap files, macOS screenshots of baselines, anything under the gitignored
 // verify/ or .claude/ folders, a hand-off or scratch note anywhere, or a new file in the repo root that isn't one of
-// its guides (AGENTS.md §2: no extra guide files there). Only added files count. Same command locally and in CI:
-//   node app/scripts/check-scratch-files.mjs <base> [head]     (head defaults to HEAD; run from anywhere in the repo)
+// its guides (AGENTS.md §2: no extra guide files there). Only added files count, and not one main's side of the merge
+// base also adds (a PR that brings main into a fleet/<topic> branch carries main's files again; they passed in their
+// own PR). An exception goes in check-scratch-files.allow.json: the path and a reason; an entry whose file is gone at
+// head or that no rule refuses fails. Same command locally and in CI, from anywhere in the repo:
+//   node app/scripts/check-scratch-files.mjs <base> [head]     (head defaults to HEAD; needs origin/main)
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+
+const MAIN = 'origin/main'
 
 // The files a root may hold. A new one is a rules change (Lane 4), so it edits this list in the same PR.
 export const ROOT_FILES = new Set([
@@ -23,13 +29,26 @@ const RULES = [
   ['a new file in the repo root', p => !p.includes('/') && !ROOT_FILES.has(p)],
 ]
 
-export function scratchFiles(paths) {
+// The added paths that break a rule, minus those main also adds and those the allow file names.
+export function scratchFiles(paths, { onMain = new Set(), allowed = new Set() } = {}) {
   const hits = []
   for (const p of paths) {
     const why = RULES.find(([, test]) => test(p))
-    if (why) hits.push({ path: p, why: why[0] })
+    if (why && !onMain.has(p) && !allowed.has(p)) hits.push({ path: p, why: why[0] })
   }
   return hits
+}
+
+// The allow file's problems: an entry with no reason, whose file isn't there at head, or that no rule refuses.
+// `existsAtHead(path)` says whether head has the file.
+export function allowProblems(entries, existsAtHead) {
+  const problems = []
+  for (const e of entries) {
+    if (!e.reason?.trim()) problems.push(`${e.path} has no reason`)
+    else if (!existsAtHead(e.path)) problems.push(`${e.path} isn't in the tree; remove it`)
+    else if (!RULES.some(([, test]) => test(e.path))) problems.push(`${e.path} breaks no rule; remove it`)
+  }
+  return problems
 }
 
 function main() {
@@ -38,17 +57,25 @@ function main() {
     console.error('usage: node app/scripts/check-scratch-files.mjs <base> [head]')
     process.exit(2)
   }
-  const out = execFileSync('git', ['-c', 'core.quotepath=off', 'diff', '--name-only', '--diff-filter=A', '--no-renames', `${base}...${head}`], {
-    encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
-  })
-  const hits = scratchFiles(out.split('\n').filter(Boolean))
-  if (hits.length === 0) {
-    console.log('scratch files: the PR adds none')
-    return
+  const git = args => execFileSync('git', ['-c', 'core.quotepath=off', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  // A missing main would fail a sync PR whole: say so instead.
+  git(['rev-parse', '--verify', '-q', `${MAIN}^{commit}`])
+  // Paths come out from the repo root wherever this runs (no pathspec, and git's default is not --relative).
+  const addedIn = range => git(['diff', '--name-only', '--diff-filter=A', '--no-renames', range]).split('\n').filter(Boolean)
+  const atHead = new Set(git(['ls-tree', '-r', '--name-only', head]).split('\n').filter(Boolean))
+  const entries = JSON.parse(readFileSync(new URL('./check-scratch-files.allow.json', import.meta.url), 'utf8'))
+  const problems = allowProblems(entries, p => atHead.has(p))
+  const hits = scratchFiles(addedIn(`${base}...${head}`), { onMain: new Set(addedIn(`${base}...${MAIN}`)), allowed: new Set(entries.map(e => e.path)) })
+  if (problems.length) {
+    console.error(`scratch files: ${problems.length} problem(s) in check-scratch-files.allow.json:`)
+    for (const p of problems) console.error(`  ${p}`)
   }
-  console.error(`scratch files: the PR adds ${hits.length} file(s) that belong in gitignored verify/<branch>/ or outside the repo (AGENTS.md §5.3):`)
-  for (const h of hits) console.error(`  ${h.path}: ${h.why}`)
-  process.exit(1)
+  if (hits.length) {
+    console.error(`scratch files: the PR adds ${hits.length} file(s) that belong in gitignored verify/<branch>/ or outside the repo (AGENTS.md §5.3):`)
+    for (const h of hits) console.error(`  ${h.path}: ${h.why}`)
+  }
+  if (problems.length || hits.length) process.exit(1)
+  console.log('scratch files: the PR adds none')
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main()

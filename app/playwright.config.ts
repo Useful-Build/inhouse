@@ -3,11 +3,14 @@ import type { PlaywrightTestProject } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { TEST_BUILD_HUB_CONFIG, TEST_BUILD_WORKER_CONFIG, testAccessConfig, testBuildPort, testIssuerJwks } from './e2e/support/test-build/issuer.ts'
 
-// Wasim's laptop runs no Playwright (AGENTS.md §4): a run on macOS refuses unless CI or the heavy lock started it
-// (~/.agents/tools/heavy-lock.sh sets HEAVY_LOCK_HELD). Listing tests (`--list`, as scripts/test-ids.mjs does) starts
-// no browser or server, so it stays allowed.
-if (process.platform === 'darwin' && !process.env.CI && !process.env.HEAVY_LOCK_HELD && !process.argv.includes('--list')) {
-  throw new Error('Playwright runs in CI, not on this Mac (AGENTS.md §4). Push and read the CI artifacts, or run it through ~/.agents/tools/heavy-lock.sh when Wasim asks.')
+// Wasim's laptop runs no Playwright (AGENTS.md §4): a run on macOS refuses unless CI or the heavy lock started it.
+// ~/.agents/tools/heavy-lock.sh puts its lock path (~/.cache/heavy-lock; "1" from an older wrapper) in
+// HEAVY_LOCK_HELD, a colon-separated list; light-lock.sh sets the same variable to its own path (~/.cache/light-lock),
+// so the variable being set isn't enough. Listing tests (`--list`, as scripts/test-ids.mjs does) starts no browser or
+// server, so it stays allowed.
+const heavyLockHeld = (process.env.HEAVY_LOCK_HELD ?? '').split(':').some(p => p === '1' || p.endsWith('/heavy-lock'))
+if (process.platform === 'darwin' && !process.env.CI && !heavyLockHeld && !process.argv.includes('--list')) {
+  throw new Error('Playwright runs in GitHub CI, never on this Mac (AGENTS.md §4). Push and read the CI logs and artifacts; to re-check some tests, dispatch targeted.yml (VERIFY.md §4).')
 }
 
 // Artifacts go to VERIFY_DIR when it's set, else to e2e-artifacts/. Runs against the
