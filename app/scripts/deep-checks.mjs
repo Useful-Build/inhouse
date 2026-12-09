@@ -24,7 +24,7 @@ import { normalTitle, toInventory } from './test-inventory.mjs'
  * Each gate's deep-only tests, counted. Move it with the tests: a test added or deleted fails the check until then.
  * DEEP: #957's 11 (#965's "rows of blanks in a diagram are read once" among them). DEEP_SHARE_ONE: CH-32's rerun.
  */
-export const EXPECTED = { DEEP: 11, DEEP_SHARE_ONE: 1 }
+export const EXPECTED = { DEEP: 12, DEEP_SHARE_ONE: 1 }
 export const GATES = Object.keys(EXPECTED)
 
 /** The link files: each must hold at least one DEEP test (PR-2 moved their timed checks to the deep tier). */
