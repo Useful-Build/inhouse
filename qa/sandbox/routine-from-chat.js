@@ -1,3 +1,4 @@
+// Owned by the PR sandbox (VERIFY.md §5). A draft written against house: its first sandbox run adapts the data it expects.
 // I. A routine asked for in chat: a "Created routine" card with its switch on, the routine shows
 // up by itself in a Routines tab that was already open, and switching it off from the card leaves
 // it "Off" on the Routines page. It is switched off before the flow ends, so it never runs.

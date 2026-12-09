@@ -1,3 +1,4 @@
+// Owned by the PR sandbox (VERIFY.md §5). A draft written against house: its first sandbox run adapts the data it expects.
 // H at 1440. A saved HTML file opens by itself, once, in the side panel to the right of the chat,
 // with its header buttons and the resize line. side-panel-1100.js continues in the same chat.
 // qa-interval: 1000

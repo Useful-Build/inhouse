@@ -76,12 +76,27 @@ A full run before merging a fleet PR (or a sandbox `full=true`) is right only wh
 ## 5. Live QA, visual proof, and milestones
 
 - Live QA runs with the global `live-qa` skill (`~/.agents/skills/live-qa`): it drives Wasim's signed-in Aside browser, films each journey and returns a captioned reel plus a pass/fail report. `aside exec` is for lookups only, never for QA. Its three stages, mapped to Inhouse:
-  - Stage 1, before merge (every user-facing or agent-behavior PR): the PR's Workers Preview URL (the demo build, §3's flow check) or, for product or agent behavior, the PR sandbox deploy (§3). Never a local build. Film the exact flow or bug the PR changed plus the 2-5 journeys next to it; a bug fix films the bug on house first, then the fix on the preview.
+  - Stage 1, before merge (every user-facing or agent-behavior PR, fleet PRs included), on the PR's own deploy, never a local build:
+    - The PR preview (the Workers Preview: demo build, fake data, §3's flow check) for screens, layout, look and feel, copy, and flows that need no sign-in or real data.
+    - The PR sandbox (§3: real build, test sign-in, seeded data) for product flows on seeded data: chat with seeded answers, approvals, routines on and off, tools page lists, the files panel.
+    - A PR films only the changed flow or bug plus the 2-5 journeys next to it, never the full suite; a bug fix films the bug first (on house when only house shows it), then the fix.
   - Stage 2, before release: skipped. The merge queue runs CI on the merged result, and house deploys `main`.
-  - Stage 3, after each house release: the house deployment (its origin is the ops variable `HOUSE_BRAND_ORIGIN`, read with `gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops`; never write it into this repo). The reusable journeys and their batches live in `qa/house/` ([README](qa/house/README.md)).
+  - Stage 3, after each house release: the house deployment (its origin is the ops variable `HOUSE_BRAND_ORIGIN`, read with `gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops`; never write it into this repo). Only what needs house: the real Access sign-in, real model answers, real vendor connects and sign-ins (Klaviyo, Customer.io, Stripe and so on), real store data, and deploy, secrets and migrations having landed, plus a short "the release landed" check. Its reusable flows and batches are `qa/house/` ([README](qa/house/README.md)); they never repeat a journey the preview or sandbox proves.
+  - No journey runs at two stages. Each runs at the cheapest stage that can prove it:
+
+    | Journey | Stage |
+    |---|---|
+    | Every screen at 1440 and 1100 px: layout, copy, raw markdown, unclamped text, empty areas, clipped labels | PR preview |
+    | Composer tools menu, tools page lists, a deferred vendor's notice | PR sandbox |
+    | Approval cards and their hold, question cards, routines from chat and on/off, the files side panel | PR sandbox |
+    | The release landed: Access sign-in, main's build live with the real connections | House (`release`) |
+    | Real model answers and real vendor reads (Notion, PayPal, Stripe) | House (`chat`) |
+    | Real vendor connects (Klaviyo, Customer.io) and routine runs on real store data | House (`vendors`) |
+    | Langfuse traces of house chats | House (manual) |
+
   - House is the production test on Wasim's test stores, so house QA may do anything a real user can: send chats, approve or deny cards, create and switch routines, connect and remove tools, change settings. The skill's limits still hold: no typing passwords, codes or card numbers; no real-money payments or plan changes; anything created carries a `QA` name, and the setup is left as it was found.
   - QA runs in a fresh context, never the PR's builder. A failure is re-run once: fails again, it's a finding; passes on the re-run, it's reported as flaky with both reels, never as a pass.
-  - Every run includes a look-and-feel sweep at 1440 and 1100 px: unclamped text, raw markdown or symbols, empty areas, clipped labels, initials where a logo should be.
+  - Look and feel: the 1440 and 1100 px sweep belongs to the PR preview. At every stage the reviewer still judges each reel's stills for unclamped text, raw markdown or symbols, empty areas, clipped labels and initials where a logo should be.
   - Proof in the PR: `Live QA: PASS - <what was verified>` plus the reel's local path. Reels stay local under gitignored `verify/<branch>/qa/`; a reel leaves the Mac only with Wasim's OK.
 - Visual proof (UI changes): every CI run that isn't cancelled uploads its Playwright output as the `playwright-shard-<n>`, `playwright-test-build-api` and `playwright-test-build-real` artifacts. On a green run the shard artifacts hold the named screenshots specs take of the screens they test (`page.screenshot` into `outputPath`, mostly light, at the spec's width); the test-build artifacts hold reports only. On a failing run they also hold the failure screenshots and traces (CI records no video; the trace holds a snapshot of every step). Fix any clipping, overflow, contrast, or wrapping issue you find in these:
   - Any UI change: download the `playwright-shard-<n>` artifacts and inspect the screenshots of the screens you changed. For every state in light and dark at 1440px (phone is frozen, [decision 0031](docs/decisions/0031-desktop-first-phone-frozen.md); `phone-smoke` is its only check), use the visual baselines below (`visual.spec.ts` covers each state in both themes).

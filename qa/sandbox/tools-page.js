@@ -1,3 +1,4 @@
+// Owned by the PR sandbox (VERIFY.md §5). A draft written against house: its first sandbox run adapts the data it expects.
 // C. Tools: exactly a Connected and a Not connected section, Connected's count matching the
 // composer's, each unfinished connect with its action and Remove, Slack's address named "Slack
 // workspace", and each connected tool's Overview and Permissions tabs clean. Read-only: no switch,

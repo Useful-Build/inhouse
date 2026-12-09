@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Film house journeys with the live-qa skill and build one reel and report for the run.
+// Film QA journeys with the live-qa skill and build one reel and report for the run.
 //
-//   node qa/house/run.mjs --target <origin> [--run <dir>] [--interval <ms>] [--title <text>] <batch | flow.js>...
+//   node qa/run.mjs --target <origin> [--run <dir>] [--interval <ms>] [--title <text>] <batch | flow.js>...
 //
-// Batches: core-chat, tools, files-look, smoke (README.md). The target is an argument, never a file
+// Batches (qa/house/README.md): release, chat and vendors run on house after a release; the
+// flows in qa/sandbox/ and qa/preview/ are named by path. The target is an argument, never a file
 // in this repo: each flow says `__TARGET__` where the origin goes, and this fills it into a temp
 // copy. The origin is scrubbed from what this prints (report.md keeps it; it stays local).
 // A flow can ask for a slower frame interval with a `// qa-interval: <ms>` line (long streaming);
@@ -17,15 +18,15 @@ import path from "node:path";
 
 const HERE = import.meta.dirname;
 const SKILL = process.env.LIVE_QA_SCRIPTS || path.join(os.homedir(), ".agents/skills/live-qa/scripts");
+// House only: what needs real sign-in, real model answers, real vendors or real store data (VERIFY.md §5).
 const BATCHES = {
-  "core-chat": ["chat-answer.js", "chat-read-notion.js", "chat-read-paypal.js", "chat-approval-wait.js", "chat-question-card.js", "routine-from-chat.js"],
-  tools: ["composer-tools-menu.js", "tools-page.js", "connect-deferred-xero.js", "connect-klaviyo.js", "connect-customerio.js"],
-  "files-look": ["side-panel-files.js", "side-panel-1100.js", "look-and-feel.js", "routine-runs.js"],
-  smoke: ["smoke-tools.js"],
+  release: ["house/release-landed.js"],
+  chat: ["house/chat-answer.js", "house/chat-read-notion.js", "house/chat-read-paypal.js", "house/chat-read-stripe.js"],
+  vendors: ["house/connect-klaviyo.js", "house/connect-customerio.js", "house/routine-runs.js"],
 };
 
 function usage(msg) {
-  console.error(`qa/house/run: ${msg}\nusage: node qa/house/run.mjs --target <origin> [--run <dir>] [--interval <ms>] [--title <text>] <batch | flow.js>...\nbatches: ${Object.keys(BATCHES).join(", ")}`);
+  console.error(`qa/run: ${msg}\nusage: node qa/run.mjs --target <origin> [--run <dir>] [--interval <ms>] [--title <text>] <batch | flow.js>...\nbatches: ${Object.keys(BATCHES).join(", ")}`);
   process.exit(64);
 }
 
@@ -40,7 +41,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i].startsWith("-")) usage(`unknown option ${args[i]}`);
   else picks.push(args[i]);
 }
-if (!target) usage("--target is required (the house origin: gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops)");
+if (!target) usage("--target is required (house: gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops; or the PR's preview or sandbox origin)");
 let origin;
 try { origin = new URL(target); } catch { usage("--target is not a URL"); }
 if (origin.protocol !== "https:" || origin.pathname !== "/" || origin.search || origin.hash) usage("--target must be a bare https origin");
@@ -53,18 +54,18 @@ for (const s of ["qa-film.mjs", "qa-reel.mjs"]) if (!fs.existsSync(path.join(SKI
 
 // One QA run on Aside at a time (live-qa's rule): a second one would film the other's tab state.
 const busy = spawnSync("pgrep", ["-f", "qa-film\\.mjs"], { encoding: "utf8" }).stdout.trim();
-if (busy) { console.error(`qa/house/run: another QA flow is running (pid ${busy.split("\n").join(", ")}); one Aside run at a time`); process.exit(75); }
+if (busy) { console.error(`qa/run: another QA flow is running (pid ${busy.split("\n").join(", ")}); one Aside run at a time`); process.exit(75); }
 
 if (!runDir) {
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: HERE, encoding: "utf8" }).trim();
   const branch = execFileSync("git", ["branch", "--show-current"], { cwd: HERE, encoding: "utf8" }).trim() || "detached";
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 13);
-  runDir = path.join(root, "verify", branch.replace(/\//g, "-"), "qa", `${stamp}-house-${picks.map((p) => path.basename(p, ".js")).join("+")}`.slice(0, 120));
+  runDir = path.join(root, "verify", branch.replace(/\//g, "-"), "qa", `${stamp}-${picks.map((p) => path.basename(p, ".js")).join("+")}`.slice(0, 120));
 }
 runDir = path.resolve(runDir);
 fs.mkdirSync(runDir, { recursive: true });
 const scrub = (s) => s.split(origin).join("<target>").split(new URL(origin).host).join("<target-host>");
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "qa-house-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "qa-run-"));
 
 let worst = 0;
 for (const flow of flows) {
@@ -83,7 +84,7 @@ for (const flow of flows) {
 }
 fs.rmSync(tmp, { recursive: true, force: true });
 
-const reel = spawnSync("node", [path.join(SKILL, "qa-reel.mjs"), "--run", runDir, "--title", title || `house: ${picks.join(", ")}`], { encoding: "utf8" });
+const reel = spawnSync("node", [path.join(SKILL, "qa-reel.mjs"), "--run", runDir, "--title", title || `QA: ${picks.join(", ")}`], { encoding: "utf8" });
 process.stdout.write(scrub(reel.stdout || ""));
 process.stderr.write(scrub(reel.stderr || ""));
 // qa-reel: 0 PASS, 1 FAIL/CRASHED/NO STEPS, 2 no frames, 3 render failed with the evidence intact.

@@ -1,3 +1,4 @@
+// Owned by the PR sandbox (VERIFY.md §5). A draft written against house: its first sandbox run adapts the data it expects.
 // D. A deferred vendor (Xero): checking its address gives the calm "isn't available in Inhouse
 // yet" notice, with no vendor sign-in. Then back out. Connects nothing.
 const pg = await qa.open("__TARGET__/#/tools/connect");

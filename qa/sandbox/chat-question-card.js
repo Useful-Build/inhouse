@@ -1,3 +1,4 @@
+// Owned by the PR sandbox (VERIFY.md §5). A draft written against house: its first sandbox run adapts the data it expects.
 // G. A question card: the agent asks Red or Blue, Approvals lists the same question, answering
 // Blue in the chat lets it carry on, and the answer survives a reload.
 // qa-interval: 500

@@ -1,3 +1,4 @@
+// Owned by the PR sandbox (VERIFY.md §5). A draft written against house: its first sandbox run adapts the data it expects.
 // H, continued. In the dashboard chat side-panel-files.js made: a Markdown and a CSV file each
 // preview in the panel; at 1100 px the sidebar keeps its width and the panel gives way, and back
 // at 1440 the panel grows again. Run it after side-panel-files.js.

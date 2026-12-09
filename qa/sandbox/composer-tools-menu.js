@@ -1,3 +1,4 @@
+// Owned by the PR sandbox (VERIFY.md §5). A draft written against house: its first sandbox run adapts the data it expects.
 // B. The composer's tools menu: every connected tool listed with its logo image (not initials),
 // each with its own per-chat on/off, and the stacked chip's "+N" matching the count. Read-only:
 // the menu is opened and closed with Escape, nothing is switched.

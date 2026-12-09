@@ -1,3 +1,4 @@
+// Owned by the PR sandbox (VERIFY.md §5). A draft written against house: its first sandbox run adapts the data it expects.
 // F2. A Stripe read in chat. If an approval card appears, approve it and check the chat's hold
 // counts down from 5 seconds, and that the card names the tool once (not "stripe_stripe_...").
 // With no card (reads set to Always allow), the answer just finishes; the report notes which.
