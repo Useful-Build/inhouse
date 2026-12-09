@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { STAGE_TAGS, stageLocked, userName } from '../state/derive'
 import { chatAnswering, chatEntries, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
@@ -26,11 +26,17 @@ function placeMarker(el: HTMLElement, snap = false) {
   if (!box) return
   // The open chat by its row, not its button: while its title is being renamed the button isn't there.
   const row = box.querySelector<HTMLElement>('[aria-current="page"]:not([data-chat-fallback], [data-chat-open]), [data-chat-row][data-current]')
-  if (!row) { el.dataset.off = ''; delete el.dataset.ready; return }
+  // A row in the scroller counts only as far as it shows there: scrolled out of it, the line never sits on the account
+  // row pinned below.
+  const b = box.getBoundingClientRect(), r = row?.getBoundingClientRect()
+  const view = row?.closest('[data-side-scroll]')?.getBoundingClientRect()
+  const top = r && view ? Math.max(r.top, view.top) : r?.top ?? 0
+  const bottom = r && view ? Math.min(r.bottom, view.bottom) : r?.bottom ?? 0
+  // The line is 14px shorter than its row (side-marker in index.css): less than that showing, and it's off.
+  if (!row || bottom - top <= 14) { el.dataset.off = ''; delete el.dataset.ready; return }
   if (snap) delete el.dataset.ready
-  const b = box.getBoundingClientRect(), r = row.getBoundingClientRect()
-  el.style.setProperty('--side-marker-y', `${r.top - b.top - box.clientTop}px`)
-  el.style.setProperty('--side-marker-h', `${r.height}px`)
+  el.style.setProperty('--side-marker-y', `${top - b.top - box.clientTop}px`)
+  el.style.setProperty('--side-marker-h', `${bottom - top}px`)
   delete el.dataset.off
   if (el.dataset.ready === undefined) {
     // Reading its box applies the place above while the transition is still off; then the next change glides.
@@ -47,8 +53,9 @@ function placeMarker(el: HTMLElement, snap = false) {
  *
  * The `<aside>` fills the split's first pane, whose width eases on a collapse (shell/split.tsx). Inside it one scroller holds the rows at
  * the column's final width, so an expand reveals them without reflow, and a scrollbar that takes room narrows the rows
- * instead of covering them. The marker sits on the column's own edge, so it rides that edge through a collapse; it is
- * placed again as the rows scroll.
+ * instead of covering them. Recent chats lists every chat the app has read (the chat list's first page), so the rows fill
+ * the sidebar and scroll in it, with See all at their end; the account row sits under the scroller, always in view. The
+ * marker sits on the column's own edge, so it rides that edge through a collapse; it is placed again as the rows scroll.
  */
 export function Sidebar() {
   const ctx = useCtx()
@@ -88,6 +95,22 @@ export function Sidebar() {
   useLayoutEffect(() => { if (marker.current) placeMarker(marker.current) })
   const line = <i ref={markerRef} aria-hidden="true" className="side-marker data-off:opacity-0" />
   const follow = () => { if (marker.current) placeMarker(marker.current, true) }
+  // Whether the rows go on under the account row: then a divider shows between them, so the last row seen isn't cut
+  // by nothing. Read after every render (a chat added) and when the sidebar's height changes.
+  const scroller = useRef<HTMLDivElement>(null)
+  const [under, setUnder] = useState(false)
+  const measure = useCallback(() => {
+    const el = scroller.current
+    if (el) setUnder(el.scrollTop + el.clientHeight < el.scrollHeight - 1)
+  }, [])
+  useLayoutEffect(measure)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [measure, rail])
   // The phone drawer opens with focus on itself, so no row shows a focus ring until someone tabs.
   const drawer = useRef<HTMLDivElement>(null)
   // The rail and the full sidebar are different trees, so the collapse button is a new element after a click on it:
@@ -123,7 +146,7 @@ export function Sidebar() {
   const openChatId = openChatKey({ fresh, chatId }, ctx.data)
   const chats = chatEntries(ctx.data, started, ctx.agent)
   const pinned = chats.filter(c => c.pinned)
-  const recent = chats.filter(c => !c.pinned).slice(0, ctx.data.chat.recentCount)
+  const recent = chats.filter(c => !c.pinned)
   const chatRow = (c: (typeof chats)[number]) => (
     <ChatRow key={c.id} chat={c} open={page === 'chats' && !chatList && openChatId === c.id}
       running={chatAnswering({ runs, views }, c.id)} onClick={() => openChat(c.id)} />
@@ -170,7 +193,7 @@ export function Sidebar() {
         phone ? 'side-on-card my-2.5 mr-0 ml-2.5 min-h-0 w-sidebar flex-1 rounded-2xl border border-border bg-card shadow-float' : 'z-sidebar h-full w-full')}>
         {line}
         {/* The drawer's card has a border, so its scroller takes the room the card leaves. */}
-        <div onScroll={follow} className={cn('box-border flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-2 pb-3', phone ? 'w-full' : 'w-sidebar')}>
+        <div ref={scroller} data-side-scroll onScroll={() => { follow(); measure() }} className={cn('box-border flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-2 pb-3', phone ? 'w-full' : 'w-sidebar')}>
         {/* As tall as the top bar and level with it. The mark sits on the nav icons' axis and the name starts on the labels' line. */}
         <div className="flex h-14.5 flex-none items-center gap-2.5 pr-1 pl-2.25">
           <InhouseMark size={22} />
@@ -208,22 +231,22 @@ export function Sidebar() {
         )}
         {/* No chats yet (day one, or every one deleted): no heading over an empty list. */}
         {chats.length > 0 && <>
-        <div className="box-border flex h-11.25 flex-none items-center justify-between px-2.5 pt-5.5 pb-1.5">
+        <div className="box-border flex h-11.25 flex-none items-center px-2.5 pt-5.5 pb-1.5">
           <span className="mono-label">Recent chats</span>
-          <Button variant="link" size="sm" data-chat-fallback className={cn('text-xs font-medium', !(page === 'chats' && chatList) && hushed)} aria-current={page === 'chats' && chatList ? 'page' : undefined} onClick={openChatList}>See all</Button>
         </div>
         <div role="group" aria-label="Recent chats" className="flex flex-none flex-col">{recent.map(chatRow)}</div>
+        {/* At the list's end, on the titles' line: the Chats page, with search and every chat past what the app has read. */}
+        <Button variant="link" size="sm" data-chat-fallback className={cn('mt-0.5 h-8 flex-none self-start px-2.5 text-xs font-medium', !(page === 'chats' && chatList) && hushed)} aria-current={page === 'chats' && chatList ? 'page' : undefined} onClick={openChatList}>See all</Button>
         </>}
+        </div>
 
-        <div className="grow shrink-0 basis-3" />
-        {/* The account row and on desktop the collapse button, in line with New chat above. */}
-        <div className="flex flex-none items-center gap-1 pr-1">
+        {/* Under the scroller, so it stays in view however long the list: the account row and on desktop the collapse button, in line with New chat above. */}
+        <div data-side-foot={under ? 'under' : undefined} className={cn('box-border flex flex-none items-center gap-1 border-t border-transparent pt-1 pr-4 pb-3 pl-3 transition-colors data-side-foot:border-divider', phone ? 'w-full' : 'w-sidebar')}>
           <AccountMenu>
             <NavItem marked hush={!phone} tone="quiet" avatar label={name} aria-label={`${name}, account and settings`} active={meActive} className={cn(OPEN_ROW, 'min-w-0 flex-1')} leading={<Avatar who={ctx.data.meta.currentUser.id} size={24} fontSize={10} cssInitials />}
               trailing={phone && <Icon name="unfold_more" size={16} className="text-faint" />} />
           </AccountMenu>
           {!phone && toggle}
-        </div>
         </div>
       </aside>
   )

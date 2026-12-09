@@ -1,6 +1,5 @@
 {
-  "note": "Every chat in the sidebar and in See all, newest first by \"at\" (the mock checks it): days from the demo's Monday and a local time (\"-1d 16:40\" is Sunday at 4:40 PM). The app shows today a time, the six days before a weekday, older a date. The first four are the Recent chats. The stuck-orders chat plays the seed thread in chat-script.json. Every agent turn names its own trace in traces.json. All invented. Numbers match problems.json, tools.json, library.json and usage.json.",
-  "recent": 4,
+  "note": "Every chat in the sidebar and in See all, newest first by \"at\" (the mock checks it): days from the demo's Monday and a local time (\"-1d 16:40\" is Sunday at 4:40 PM). The app shows today a time, the six days before a weekday, older a date. The stuck-orders chat plays the seed thread in chat-script.json. Every agent turn names its own trace in traces.json. All invented. Numbers match problems.json, tools.json, library.json and usage.json.",
   "chats": [
     {
       "id": "catalog-audit",
