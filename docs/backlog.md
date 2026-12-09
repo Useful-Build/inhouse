@@ -281,6 +281,11 @@ round were checked against `main` and dropped.
 - `.github/workflows/targeted.yml`: the comment says the phone projects "exist only with PHONE set"; they now match no
   test unless `PHONE=1` (#927).
 - `e2e/live-scroll.spec.ts` "row above grows" hit twice in a day before #975; watch for a repeat.
+- `e2e/visual.spec.ts`: a hairline on a near-white ground is under the compare's per-pixel threshold (Playwright's
+  default 0.2), so it can come or go unseen. The 1440x900 baselines from #1161 (`act-today` and others with the full
+  sidebar) lack the sidebar's foot divider (`#efefef` on `#fafafa`) that the app draws there, and still pass. Refresh
+  them with `--update-snapshots=all` in one batch, or lower `threshold` for the visual projects and see what it costs
+  in noise. From the #1166 review.
 - `scripts/gate/lanes.mjs`: the new egress host check scans only `server/egress/`, `hub/connectors/` and `hub/packs/`
   (`EGRESS_CODE`), so a literal outside host anywhere else in `app/server/` (for example `server/trace/`) passes
   unseen. Widen it to all product server code and prove it with a `lanes.test.mjs` case: a new
