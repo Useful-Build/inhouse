@@ -31,6 +31,7 @@ export function RoutinePart({ card }: { card: RoutineCard }) {
           Open<Icon name="chevron_right" size={18} />
         </button>
       </div>
+      {v.what !== null && v.what !== '' && <p data-routine-what className="mt-2.5 line-clamp-3 text-sm text-foreground-3 wrap-anywhere">{v.what}</p>}
       <div className="mt-3.5 flex items-center gap-2">
         <span className="inline-flex h-7.5 items-center gap-1.5 rounded-lg bg-fill px-2.75 text-sm font-medium">
           <Icon name="schedule" size={16} />{v.when}

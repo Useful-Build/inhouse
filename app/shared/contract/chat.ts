@@ -33,7 +33,7 @@ export const RoutineCardSchema = z.object({
   note: z.string(),
   /** False when the routine is off as the agent left it (a person switched it off, or the agent paused it); missing reads as on. */
   enabled: z.boolean().optional(),
-  /** Original request, for routines created in a chat. */
+  /** What it does: the instruction the agent wrote (the demo: the original request). Missing on an older card. */
   what: z.string().optional(),
   /** What the agent did with it in this chat; missing reads as created. */
   change: z.enum(['created', 'updated']).optional(),

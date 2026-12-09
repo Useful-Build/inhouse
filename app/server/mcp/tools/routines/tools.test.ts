@@ -87,7 +87,7 @@ describe('the routine card in the chat', () => {
     expect(made.cards).toHaveLength(1)
     expect(made.cards[0]!.card).toEqual({
       id, name: NAME, freq: 'Weekly', day: 'Monday, Thursday', time: { hour: 7, minute: 30 },
-      next: { iso: '2026-06-04T11:30:00.000Z', ms: Date.parse('2026-06-04T11:30:00.000Z') }, note: '', change: 'created',
+      next: { iso: '2026-06-04T11:30:00.000Z', ms: Date.parse('2026-06-04T11:30:00.000Z') }, note: '', change: 'created', what: INSTRUCTION,
     })
     const s2 = scope(ALEX)
     const changed = await callWithCards('routine_update', { routine_id: id, time: ['08:00', '14:00'], enabled: false }, s2)
@@ -260,13 +260,23 @@ describe('the routine tools (test 9)', () => {
   })
 })
 
-// A routine the person asks for in the chat starts on: asking is their yes, and its card turns it off in one click. The
-// agent never turns an off routine on or runs it, so a person's off holds.
+// A routine the person asks for in their own live chat starts on: asking is their yes, and its card turns it off in one
+// click. Made or rewritten anywhere else, it is off until a person turns it on; the agent never turns one on or runs it.
 describe('a routine the agent makes starts on, and only a person turns an off one on', () => {
   const enabledOf = async (id: string) => await db.prepare('SELECT enabled FROM routines WHERE id = ?').bind(id).first('enabled')
   const pause = async (id: string) => expect((await call('routine_update', { routine_id: id, enabled: false }, scope(ALEX))).isError).toBeUndefined()
+  /** A scope whose turn is a job's step, as its usage row says once the turn reserves (usage/ledger.ts). */
+  async function jobStep(memberId: string): Promise<ToolScope> {
+    const s = scope(memberId)
+    await db.batch([
+      db.prepare("INSERT INTO usage_months (month, cap_micro) VALUES ('2026-06', 1) ON CONFLICT (month) DO NOTHING"),
+      db.prepare("INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms, job_id) VALUES (?, ?, ?, ?, 'sonnet', '2026-06', 0, ?, 'j_tools')")
+        .bind(s.turnId, s.runId, s.chatId, memberId, NOW),
+    ])
+    return s
+  }
 
-  it('routine_create saves the routine on with its next run, and tells the agent the card turns it off', async () => {
+  it('routine_create in the person\'s own chat saves the routine on with its next run, and tells the agent the card turns it off', async () => {
     const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00' }, scope(ALEX))
     const id = data(r).routine_id as string
     expect(await enabledOf(id)).toBe(1)
@@ -275,6 +285,16 @@ describe('a routine the agent makes starts on, and only a person turns an off on
     expect(text(r)).toMatch(/It is on\. Tell the person it is on and that they can turn it off from the routine card in the chat or from the Routines page\./)
     expect(text(r)).toMatch(/Next run: 2026-06-02T10:00:00\.000Z\./)
     expect(text(r)).not.toMatch(/switched off/)
+  })
+
+  it('routine_create in a job\'s step or by the smoke service member saves the routine off, with the reason', async () => {
+    for (const s of [await jobStep(ALEX), scope('m_smoke')]) {
+      const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00' }, s)
+      expect(r.isError, text(r)).toBeUndefined()
+      expect(await enabledOf(data(r).routine_id as string), s.memberId).toBe(0)
+      expect(data(r)).toMatchObject({ enabled: false, next: null })
+      expect(text(r)).toMatch(/switched off because it wasn't asked for in a person's own chat\. A person turns it on/)
+    }
   })
 
   it('a routine made now never runs a time already past, even with catch-up: its first run is its next time', async () => {
@@ -302,39 +322,43 @@ describe('a routine the agent makes starts on, and only a person turns an off on
     expect(await db.prepare('SELECT rev, enabled, hour FROM routines WHERE id = ?').bind(id).first()).toEqual({ rev: 2, enabled: 0, hour: 6 })
   })
 
-  it('routine_update changing the instruction keeps the routine on or off as it was', async () => {
+  it('the creator\'s rewrite in their own chat keeps the routine on or off as it was, through later schedule edits', async () => {
     const id = await create()
     const u = await call('routine_update', { routine_id: id, instruction: 'Check the striped socks too.' }, scope(ALEX))
     expect(u.isError, text(u)).toBeUndefined()
     expect(await enabledOf(id)).toBe(1)
     expect(data(u)).toMatchObject({ enabled: true, next: '2026-06-02T10:00:00.000Z' })
     expect(text(u)).not.toMatch(/switched off/)
-    // An Admin's rewrite keeps it on too, and makes the Admin the instruction's writer.
-    expect((await call('routine_update', { routine_id: id, instruction: 'Check every sock.' }, scope(ADMIN))).isError).toBeUndefined()
-    expect(await db.prepare('SELECT enabled, instruction_by FROM routines WHERE id = ?').bind(id).first()).toEqual({ enabled: 1, instruction_by: ADMIN })
-    // One a person switched off stays off through a rewrite, with no next run.
     await pause(id)
     const off = await call('routine_update', { routine_id: id, instruction: 'Check the socks and tell me.' }, scope(ALEX))
-    expect(await enabledOf(id)).toBe(0)
     expect(data(off)).toMatchObject({ enabled: false, next: null })
     expect(text(off)).toMatch(/, switched off\./)
+    expect((await call('routine_update', { routine_id: id, time: '08:00', days: 'daily' }, scope(ALEX))).isError).toBeUndefined()
+    expect(await enabledOf(id)).toBe(0)
+  })
+
+  it('anyone else\'s rewrite switches the routine off until a person turns it on: an Admin\'s of another person\'s routine, or the creator\'s job step', async () => {
+    for (const s of [scope(ADMIN), await jobStep(ALEX)]) {
+      const id = await create()
+      const u = await call('routine_update', { routine_id: id, instruction: `New words from ${s.memberId}.` }, s)
+      expect(u.isError, text(u)).toBeUndefined()
+      expect(await enabledOf(id), s.memberId).toBe(0)
+      expect(data(u)).toMatchObject({ enabled: false, next: null })
+      expect(text(u)).toMatch(/switched off because its instruction changed outside its creator's own chat\. A person turns it on/)
+      // A schedule edit by anyone keeps it as it is.
+      await personTurnsOn(id)
+      expect((await call('routine_update', { routine_id: id, time: '08:00' }, s)).isError).toBeUndefined()
+      expect(await enabledOf(id), s.memberId).toBe(1)
+    }
   })
 
   it('an instruction edit that sends the same text, and edits to the schedule, name-free fields or missed rule, leave a routine that is on on', async () => {
     const id = await create()
     for (const patch of [{ instruction: INSTRUCTION }, { time: '08:00' }, { days: 'daily' }, { missed: 'catch_up' }, { enabled: false }] as const) {
-      const u = await call('routine_update', { routine_id: id, ...patch }, scope(ALEX))
+      const u = await call('routine_update', { routine_id: id, ...patch }, scope(ADMIN))
       expect(u.isError, JSON.stringify(patch)).toBeUndefined()
       expect(await enabledOf(id), JSON.stringify(patch)).toBe('enabled' in patch ? 0 : 1)
     }
-  })
-
-  it('a schedule edit leaves a routine that is off off', async () => {
-    const id = await create()
-    await pause(id)
-    const u = await call('routine_update', { routine_id: id, time: '08:00', days: 'daily' }, scope(ALEX))
-    expect(u.isError, text(u)).toBeUndefined()
-    expect(await enabledOf(id)).toBe(0)
   })
 
   it('routine_run_now on an off routine is refused with plain words and starts no run; once a person turns it on it runs', async () => {
@@ -436,9 +460,8 @@ describe('refusals the agent can explain (#312 review)', () => {
 // Up to 6 times a day and "monthly on day N", through the tools.
 describe('routine schedules: several times a day and a day of the month (S-44)', () => {
   const columns = (id: string) => db.prepare('SELECT days_mask, hour, minute, more_times, month_day FROM routines WHERE id = ?').bind(id).first()
-  /** A routine is saved off and has no next run; once a person turns it on, the list gives it one. */
-  async function nextOnceOn(id: string): Promise<unknown> {
-    await personTurnsOn(id)
+  /** The routine's next run, as the list gives it. */
+  async function nextOf(id: string): Promise<unknown> {
     return (data(await call('routine_list', {}, scope(ALEX))).routines as { routine_id: string; next: string | null }[]).find(x => x.routine_id === id)!.next
   }
 
@@ -449,7 +472,7 @@ describe('routine schedules: several times a day and a day of the month (S-44)',
     expect(data(r).schedule).toBe('Every day at 08:00, 11:00 and 14:00')
     expect(await columns(id)).toEqual({ days_mask: 127, hour: 8, minute: 0, more_times: '11:00,14:00', month_day: null })
     // 2026-06-01 12:00Z is 08:00 EDT: the 08:00 slot is due now or past, the next is 11:00 EDT (15:00Z).
-    expect(await nextOnceOn(id)).toBe('2026-06-01T15:00:00.000Z')
+    expect(await nextOf(id)).toBe('2026-06-01T15:00:00.000Z')
   })
 
   it('create monthly: day_of_month 5, and "last"; the weekday mask is stored as Monday only and never read', async () => {
@@ -457,11 +480,11 @@ describe('routine schedules: several times a day and a day of the month (S-44)',
     expect(a.isError, text(a)).toBeUndefined()
     expect(data(a).schedule).toBe('On the 5th of every month at 09:00')
     expect(await columns(data(a).routine_id as string)).toEqual({ days_mask: 1, hour: 9, minute: 0, more_times: null, month_day: 5 })
-    expect(await nextOnceOn(data(a).routine_id as string)).toBe('2026-06-05T13:00:00.000Z')
+    expect(await nextOf(data(a).routine_id as string)).toBe('2026-06-05T13:00:00.000Z')
     const b = await call('routine_create', { name: NAME, instruction: INSTRUCTION, day_of_month: 'last', time: ['09:00', '17:00'] }, scope(ALEX))
     expect(data(b).schedule).toBe('On the last day of every month at 09:00 and 17:00')
     expect(await columns(data(b).routine_id as string)).toEqual({ days_mask: 1, hour: 9, minute: 0, more_times: '17:00', month_day: -1 })
-    expect(await nextOnceOn(data(b).routine_id as string)).toBe('2026-06-30T13:00:00.000Z')
+    expect(await nextOf(data(b).routine_id as string)).toBe('2026-06-30T13:00:00.000Z')
   })
 
   it('refuses in words the agent can act on: both or neither of days and day_of_month, 7 times, a repeat, times under an hour apart, day 29', async () => {
