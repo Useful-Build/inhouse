@@ -124,16 +124,16 @@ test('Composer logo row: 3 logos, a +N chip for the rest, and the real count', a
   await expect(chip).toContainText('4 of 7 tools on in this chat')
   await expect(logos).toHaveCount(3)
   await expect(more).toHaveText('+1')
-  // Larkdesk has no logo file: its mark is its initials (as on Tools), never an image.
+  // Larkdesk has no logo file: its mark is its first letter (the stack's next tile would cover a second), never an image.
   await menu.getByRole('menuitemcheckbox', { name: /Xero/ }).click()
   await expect(chip).toContainText('3 of 7 tools on in this chat')
   await expect(logos).toHaveCount(2)
-  await expect(chip.getByText('LA', { exact: true })).toBeVisible()
+  await expect(chip.getByText('L', { exact: true })).toBeVisible()
   await expect(more).toHaveCount(0)
   await menu.getByRole('menuitemcheckbox', { name: /Larkdesk/ }).click()
   await expect(chip).toContainText('2 of 7 tools on in this chat')
   await expect(logos).toHaveCount(2)
-  await expect(chip.getByText('LA', { exact: true })).toHaveCount(0)
+  await expect(chip.getByText('L', { exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   // Chat and a tool page use the same row.

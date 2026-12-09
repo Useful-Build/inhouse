@@ -11,7 +11,7 @@ import { dropFile, keepFile } from '../state/pending-files'
 import { activeMode, chatTools, emptyToolsNote, modelsReady, thinkingModes, toolDetail } from '../state/derive'
 import { openAnswering, openChatKey, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
-import { AttachmentChip, Button, Icon, IconButton, LogoCount, LogoTile, SwitchLook } from '../ui'
+import { AttachmentChip, Button, Icon, IconButton, LogoCount, SwitchLook } from '../ui'
 import { TAP } from '../ui/fields'
 import { fileIcon, fileSize } from '@/lib/file-meta'
 import { clock } from '../lib/dictation'
@@ -20,8 +20,7 @@ import { ATTACHMENT_NAME_TOO_LONG, NO_MODEL_NOTE, NO_MODEL_YET, attachmentNameTo
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group'
-import { ToolMark } from '../screens/tools/page/ToolMark'
-import type { ToolDetail } from '../agent/types'
+import { ToolTile } from './ToolTile'
 
 // The tooltip shows for keyboard focus only, not when a menu closes and puts focus back on its button.
 function Tip({ label, children }: { label: string; children: ReactElement }) {
@@ -31,15 +30,6 @@ function Tip({ label, children }: { label: string; children: ReactElement }) {
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   )
-}
-
-/**
- * A tool's small tile in the tools menu and the logo stack: a built-in tool's logo by its key; a tool connected by address
- * has no logo file by its key, so its mark is the Tools page's (`ToolMark`), never an image that can't load.
- */
-function ToolTile({ k, detail, round, className }: { k: string; detail: ToolDetail; round?: boolean; className?: string }) {
-  if (detail.connection !== undefined) return <ToolMark name={detail.name} size="sm" className={cn(round && 'rounded-full', className)} />
-  return <LogoTile k={k} size="sm" round={round} className={className} />
 }
 
 type Pop = null | 'attach' | 'tools' | 'model'
