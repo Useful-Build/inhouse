@@ -90,7 +90,8 @@ function oauthContext(names: Iterable<readonly [name: string, value: unknown]>, 
   return state && typeof code === 'string' && looksRandom(code) && (callback || code.includes('/'))
 }
 
-const QUERY_PARAM = /(?:^|[?&;#])([A-Za-z_][A-Za-z0-9_.-]{0,63})=([^&#]*)/g
+// A value is read, not taken: a `?name=` inside one counts too, or a marker splitting the region would uncover it.
+const QUERY_PARAM = /(?:^|[?&;#])([A-Za-z_][A-Za-z0-9_.-]{0,63})=(?=([^&#]*))/g
 const OAUTH_PATH = /\/(?:oauth2?|authorize|callback|token)(?=[/?#]|$)/i
 const queryHasOAuth = (region: string): boolean =>
   OAUTH_PATH.test(region) || oauthContext([...region.matchAll(QUERY_PARAM)].map((m) => [m[1]!, m[2]] as const), true)

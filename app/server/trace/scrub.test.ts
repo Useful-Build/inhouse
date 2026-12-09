@@ -161,6 +161,12 @@ describe('scrubSecrets: each kind of secret', () => {
     // The context is the one query string or object: an OAuth sibling elsewhere in the text doesn't count.
     expect(scrub('{"client_id":"app"} and {"code":"ACCESS_DENIED"}')).toBe('{"client_id":"app"} and {"code":"ACCESS_DENIED"}')
     expect(scrub('/oauth/callback?x=1 then /orders?state=fulfilled')).toBe('/oauth/callback?x=1 then /orders?state=fulfilled')
+    // A sign inside another parameter's value counts on the first scrub too: a marker splitting the query later would
+    // otherwise uncover it and read `code` again.
+    const nested = 'a=1&b=ANTHROPIC+key+sk-ant-aaaaAaaa+rotated%3Dcode%3DGET+%2Fcb%3Faccess_token%3Da0Aaaa.a%26scope%3Dread'
+    const once = scrub(nested)
+    expect(once).toBe('a=1&b=ANTHROPIC+key+[secret:anthropic]+rotated%3Dcode%3D[secret:oauth]%26scope%3Dread')
+    expect(scrub(once)).toBe(once)
   })
 
   it('needs a real OAuth sign for `code` and `state` in an object: a sibling, or a code with Google\'s slash shape', () => {
@@ -370,18 +376,9 @@ describe('scrubSecrets: each kind of secret', () => {
       ['sk-xoxb-Authorization: Bearer aA-.A~_a', 'sk-[secret:api_key]: [secret:bearer]'],
       ['sk-xoxb-Authorization: [secret:bearer]', 'sk-[secret:api_key]: [secret:bearer]'],
       [`x-${k('gh', 'p_', 'A'.repeat(24))}-token: abc123x`, 'x-[secret:api_key]-token: [secret:credential]'],
-      [
-        'a=1&b=%5Cauthorization%3A%22Basic+connect+redis%3A%2F%2F%3Aa-%2B~a-~*%40db.example.com%2Fx+now',
-        'a=1&b=%5Cauthorization%3A%22[secret:bearer]%3A%2F%2F%3A[secret:credential]%40db.example.com%2Fx+now',
-      ],
-      [
-        'a=1&b=eyJ--00.A0_0.authorization%3A%22Basic+connect+redis%3A%2F%2F%3A%2B!0*%24*-.%40db.example.com%2Fx+now',
-        'a=1&b=[secret:jwt]%3A%22[secret:bearer]%3A%2F%2F%3A[secret:credential]%40db.example.com%2Fx+now',
-      ],
-      [
-        'a=1&b=_authorization%3A%22Basic+connect+https%3A%2F%2Fu%3AA0..*0_-%40db.example.com%2Fx+now',
-        'a=1&b=_authorization%3A%22[secret:bearer]%3A%2F%2Fu%3A[secret:credential]%40db.example.com%2Fx+now',
-      ],
+      ['a=1&b=%5Cauthorization%3A%22Basic+connect+redis%3A%2F%2F%3Aa-%2B~a-~*%40db.example.com%2Fx+now', 'a=1&b=%5Cauthorization%3A%22[secret:bearer]%3A%2F%2F%3A[secret:credential]%40db.example.com%2Fx+now'],
+      ['a=1&b=eyJ--00.A0_0.authorization%3A%22Basic+connect+redis%3A%2F%2F%3A%2B!0*%24*-.%40db.example.com%2Fx+now', 'a=1&b=[secret:jwt]%3A%22[secret:bearer]%3A%2F%2F%3A[secret:credential]%40db.example.com%2Fx+now'],
+      ['a=1&b=_authorization%3A%22Basic+connect+https%3A%2F%2Fu%3AA0..*0_-%40db.example.com%2Fx+now', 'a=1&b=_authorization%3A%22[secret:bearer]%3A%2F%2Fu%3A[secret:credential]%40db.example.com%2Fx+now'],
     ]
     for (const [text, expected] of passedOver) {
       const once2 = scrub(text)
