@@ -1,4 +1,4 @@
-// Connecting a tool by address, over HTTP (routes 160 to 169; 161 prepares, 162 reads, 164 trusts).
+// Connecting a tool by address, over HTTP (routes 160 to 171; 161 prepares, 162 reads, 164 trusts, 171 removes).
 // The Admins' Tools screens call these; no zod here (the entry's size budget, schemas.ts): the transport parses each answer
 // with the lazily loaded schemas, and a body is built from them. This module loads on the first call, never with Today.
 // A credential goes in through `giveConnectionCredential` and never comes back: the route answers 204 with no body.
@@ -53,3 +53,7 @@ export async function setConnectionTrusted(http: Transport, id: string, input: C
   const k = await http.contract()
   return http.call({ method: 'PUT', path: at(id, '/trusted'), schema: 'connectionTrusted', json: k.BODIES.connectionTrusted.parse(input) })
 }
+
+/** Route 171: removes the connection, whatever its state; a sign-in it holds is revoked where it can be. */
+export const removeConnection = (http: Transport, id: string): Promise<{ revoked: boolean }> =>
+  http.call({ method: 'DELETE', path: at(id), schema: 'connectionRemoved' })

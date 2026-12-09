@@ -40,7 +40,7 @@ const page_ = (name: string, scenario: string, hash: string, ready: string, a11y
 export const STATES: UiState[] = [
   page_('act-activity', 'Normal', '#/activity', 'Activity', true),
   page_('act-routines', 'Normal', '#/routines', 'Routines', true),
-  page_('act-tools', 'Normal', '#/tools', 'Being connected', true),
+  page_('act-tools', 'Normal', '#/tools', 'Not connected', true),
   page_('act-tool-shopify', 'Normal', '#/tools/shopify', 'What your Inhouse agent can do with Shopify', true),
   page_('act-tool-disconnected', 'Tool disconnected', '#/tools/gorgias', 'Disconnected'),
   page_('act-skills', 'Normal', '#/skills', 'Suggested for Shopify brands', true),

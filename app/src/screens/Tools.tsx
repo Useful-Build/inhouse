@@ -2,13 +2,13 @@
 import { cn } from '@/lib/utils'
 import { agent, demo } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
-import { STAGE_TAGS, stageLocked, todayListsRead, toolAccess, toolCounts, toolDetail, toolView } from '../state/derive'
+import { STAGE_TAGS, stageLocked, todayListsRead, toolAccess, toolDetail, toolView } from '../state/derive'
 import type { ToolState } from '../state/derive'
 import { useCtx, useUi } from '../state/store'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { ToolChannel } from '../agent/types'
-import { fmtDay } from '../lib/format'
+import { fmtDay, fmtTime } from '../lib/format'
 import { toolRoute } from '../shell/tool-route'
 import { display, nowOf } from '../state/display'
 import { setupOpen, setupSteps, stepsLeft, stepsLeftText } from '../state/today'
@@ -19,7 +19,11 @@ import { Button, CardGrid, DetailList, Dot, EmptyState, Icon, LogoTile, Page, Pa
 import { McpRow } from './tools/page/McpRow'
 import { McpToolPage } from './tools/page/McpToolPage'
 import { ShopifyAbilities } from './tools/page/ShopifyAbilities'
-import { isConnected as mcpConnected, whoIs } from './tools/page/view'
+import { isReview, whoIs } from './tools/page/view'
+import { connectedCount, toolsList } from './tools/list'
+import type { NotConnectedRow as NotConnected } from './tools/list'
+import { NotConnectedRow } from './tools/NotConnectedRow'
+import { listedCatalog } from '../../shared/catalog'
 import { Confirm, SearchBox, TAP } from '../ui/fields'
 
 const AMBER_DOT = 'bg-warning'
@@ -29,6 +33,8 @@ const INK_DOT = 'bg-foreground'
 const DOT_OF: Record<ToolState, string> = { connecting: AMBER_DOT, disconnected: AMBER_DOT, paused: GREY_DOT, connected: INK_DOT, off: GREY_DOT }
 
 const SECTION_HEAD = 'mb-1.5'
+/** The channel row's line on the list: the same app as a tool (Slack workspace), used for something else. */
+const CHANNEL_LINE = 'Chat with your Inhouse agent and get its notices'
 // A section with one item gives it the full width, so its status sits at the right edge like the rows above and below.
 const ONE = (n: number) => n === 1 ? 'grid-cols-1' : undefined
 const rule = <Separator className="my-4.5 bg-border" />
@@ -86,36 +92,40 @@ export function Tools() {
   const [query, setQuery] = useState('')
   const needle = query.trim().toLowerCase()
   const hit = (name: string, desc: string) => !needle || `${name} ${desc}`.toLowerCase().includes(needle)
-  const connected = tools.connected.filter(k => hit(toolDetail(data, k).name, toolDetail(data, k).desc))
-  const beingConnected = tools.beingConnected.filter(k => hit(toolDetail(data, k).name, toolDetail(data, k).desc))
-  const catalog = tools.catalog.filter(c => hit(c.name, c.desc))
-
-  // Each row's state and line come from the agent's data (toolView), so the list, the count and the tool page agree (M17).
-  const row = (k: string) => {
-    const v = toolView(ctx, k)
-    return { k, d: toolDetail(data, k), bad: v.state === 'disconnected', dot: DOT_OF[v.state], last: v.listLine }
-  }
-  const counts = toolCounts(ctx)
-  // The tools connected by address (route C lists them in `details` with the hub's word, never in `connected`).
   const me = useSyncExternalStore(agent.subscribe, agent.me)
   const who = whoIs(me?.can)
-  const byConnection = Object.keys(tools.details).filter(k => tools.details[k]!.connection !== undefined && hit(tools.details[k]!.name, tools.details[k]!.desc))
-  const mcpWorked = byConnection.filter(k => mcpConnected(tools.details[k]!.connection!.state))
-  const mcpSetUp = byConnection.filter(k => !mcpConnected(tools.details[k]!.connection!.state))
-  const mcpReading = mcpWorked.filter(k => tools.details[k]!.connection!.state === 'live' && tools.details[k]!.paused !== true).length
-  const nConnected = connected.length + mcpWorked.length
-  const nBeing = beingConnected.length + mcpSetUp.length
-  // "5 of 6" while a tool is paused or disconnected: Connected never claims a tool the agent can't read now.
-  const connectedCount = needle || (counts.reading + mcpReading === counts.connected + mcpWorked.length) ? nConnected : `${counts.reading + mcpReading} of ${counts.connected + mcpWorked.length}`
-  // Where the team hears from the agent (Slack, from Act): connected, but not a tool it reads.
-  const channels = tools.channels.filter(c => hit(c.name, c.desc))
   const { manage } = useToolControls()
   // An Admin connects a tool by its address (its own page). A Member never sees the button, and the demo has no connect ladder.
   const byAddress = manage && demo === null
+  // Each row's state and line come from the agent's data (toolView), so the list, the count and the tool page agree (M17).
+  const { connected, notConnected } = toolsList({
+    who, byAddress, tools, hit, listed: listedCatalog(),
+    view: k => toolView(ctx, k),
+    failedAt: k => { const at = tools.details[k]?.loginFailedAt; return at === undefined ? null : fmtTime(at, display()) },
+  })
   const [connecting, setConnecting] = useState<string | null>(null)
   useResetOnRestore(() => setConnecting(null))
-  const connect = async (k: string) => { setConnecting(k); if (!(await connectTool(k, 'Connect', say))) setConnecting(null) }
   const say = (text: string) => { showToast(text, { icon: 'info', ms: 4000 }) }
+  const connect = async (k: string) => { setConnecting(k); if (!(await connectTool(k, 'Connect', say))) setConnecting(null) }
+  const [removing, setRemoving] = useState<NotConnected | null>(null)
+  const [busy, setBusy] = useState(false)
+  const remove = async (r: NotConnected) => {
+    setRemoving(null)
+    // Only a sign-in that reached the review holds a login to revoke at the tool.
+    const c = tools.details[r.key]?.connection
+    const signedIn = c !== undefined && isReview(c.state) && c.path === 'signin'
+    setBusy(true)
+    try {
+      const { revoked } = await agent.connections.remove(r.key)
+      showToast(revoked || !signedIn ? `${r.name} is removed.` : `${r.name} is removed, but its access wasn't removed on its side. Remove the app there too.`, revoked || !signedIn ? undefined : { icon: 'info', ms: 8000 })
+    } catch { /* told by the agent's notice */ } finally { setBusy(false) }
+  }
+  const act = (r: NotConnected) => {
+    const does = r.action?.does
+    if (does === 'resume') go('connect', { connectKey: r.key.slice('mcp:'.length) })
+    else if (does === 'catalog') go('connect', { connectKey: '' })
+    else if (does === 'signin') void connect(r.key)
+  }
 
   return (
     <Page>
@@ -137,99 +147,76 @@ export function Tools() {
         </p>
       )}
 
-      {needle && nConnected + channels.length + nBeing + catalog.length === 0 && (
+      {needle && connected.length + notConnected.length === 0 && (
         <EmptyState variant="inline">No tools match "{query.trim()}".</EmptyState>
       )}
-      {nConnected > 0 && <>
-      <SectionHeader title="Connected" count={connectedCount} className={SECTION_HEAD} />
-      <CardGrid size="lg" variant="rows" className={ONE(nConnected)}>
-        {connected.map(k => {
-          const r = row(k)
+      {connected.length > 0 && <>
+      <SectionHeader title="Connected" count={connectedCount(connected, needle !== '')} className={SECTION_HEAD} />
+      <CardGrid size="lg" variant="rows" className={ONE(connected.length)}>
+        {connected.map(c => {
+          if (c.kind === 'mcp') return <McpRow key={c.key} detail={tools.details[c.key]!} connection={tools.details[c.key]!.connection!} who={who} onOpen={() => openTool(c.key)} />
+          if (c.kind === 'channel') return <ChannelRow key={c.key} channel={tools.channels.find(x => x.key === c.key)!} onOpen={() => openTool(c.key)} />
+          const v = toolView(ctx, c.key)
+          const d = toolDetail(data, c.key)
+          const bad = v.state === 'disconnected'
           return (
-            <button key={k} type="button" data-tool-row onClick={() => openTool(k)} className={ROW}>
-              <LogoTile k={k} />
+            <button key={c.key} type="button" data-tool-row onClick={() => openTool(c.key)} className={ROW}>
+              <LogoTile k={c.key} />
               <span className="min-w-0 flex-1">
-                <span className={`block ${NAME}`}>{r.d.name}</span>
-                <span className={`block ${DESC}`}>{r.d.desc}</span>
+                <span className={`block ${NAME}`}>{d.name}</span>
+                <span className={`block ${DESC}`}>{d.desc}</span>
               </span>
-              <span className={`flex items-center gap-1.5 text-xs whitespace-nowrap ${r.bad ? 'text-warning-text' : 'text-muted-foreground'}`}>
-                <Dot className={r.dot} size={6} />{r.last}
-              </span>
-              <Icon name="chevron_right" size={18} className="text-faint" />
-            </button>
-          )
-        })}
-        {mcpWorked.map(k => <McpRow key={k} detail={tools.details[k]!} connection={tools.details[k]!.connection!} who={who} onOpen={() => openTool(k)} />)}
-      </CardGrid>
-      {(channels.length > 0 || nBeing > 0 || catalog.length > 0) && rule}
-      </>}
-
-      {channels.length > 0 && <>
-      <SectionHeader title="Channels" count={channels.length} className={SECTION_HEAD} />
-      <CardGrid size="lg" variant="rows" className={ONE(channels.length)}>
-        {channels.map(c => {
-          const locked = stageLocked(ctx, c.need)
-          return (
-            <button key={c.key} type="button" data-channel-row onClick={() => openTool(c.key)} className={ROW}>
-              <LogoTile k={c.key} className={locked ? 'grayscale' : undefined} />
-              <span className="min-w-0 flex-1">
-                <span className={`flex items-center gap-2 ${NAME} ${locked ? 'text-foreground-3' : ''}`}>{c.name}{locked && <StageTag tag={STAGE_TAGS[c.need]} />}</span>
-                <span className={`block ${DESC}`}>{c.desc}</span>
-              </span>
-              <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
-                {locked ? `Included from ${STAGE_TAGS[c.need]}` : <><Dot className={INK_DOT} size={6} />Connected {fmtDay(c.since, display())}</>}
+              <span className={`flex items-center gap-1.5 text-xs whitespace-nowrap ${bad ? 'text-warning-text' : 'text-muted-foreground'}`}>
+                <Dot className={DOT_OF[v.state]} size={6} />{v.listLine}
               </span>
               <Icon name="chevron_right" size={18} className="text-faint" />
             </button>
           )
         })}
       </CardGrid>
-      {(nBeing > 0 || catalog.length > 0) && rule}
+      {notConnected.length > 0 && rule}
       </>}
 
-      {nBeing > 0 && <>
-      <SectionHeader title="Being connected" count={nBeing} className={SECTION_HEAD} />
-      <CardGrid size="lg" variant="rows" className={ONE(nBeing)}>
-        {beingConnected.map(k => {
-          const r = row(k)
+      {notConnected.length > 0 && <>
+      <SectionHeader title="Not connected" count={notConnected.length} className={SECTION_HEAD} />
+      <CardGrid size="lg" variant="rows" className={ONE(notConnected.length)}>
+        {notConnected.map(r => {
+          const d = Object.hasOwn(tools.details, r.key) ? tools.details[r.key] : undefined
+          const offer = r.kind === 'listed' ? listedCatalog().find(e => e.key === r.key)?.line : tools.catalog.find(c => c.k === r.key)?.desc
           return (
-            <button key={k} type="button" data-tool-row onClick={() => openTool(k)} className={ROW}>
-              <LogoTile k={k} />
-              <span className="min-w-0 flex-1">
-                <span className={`block ${NAME}`}>{r.d.name}</span>
-                <span className={`block ${DESC}`}>{r.d.desc}</span>
-              </span>
-              <Badge variant="muted">{r.last}</Badge>
-            </button>
-          )
-        })}
-        {mcpSetUp.map(k => <McpRow key={k} detail={tools.details[k]!} connection={tools.details[k]!.connection!} who={who} onOpen={() => openTool(k)} />)}
-      </CardGrid>
-      {catalog.length > 0 && rule}
-      </>}
-
-      {catalog.length > 0 && <>
-      <SectionHeader title="Add a tool" className={SECTION_HEAD} />
-      <CardGrid size="lg" variant="rows" className={ONE(catalog.length)}>
-        {catalog.map(c => {
-          const need = c.need ?? 0
-          const locked = stageLocked(ctx, need)
-          return (
-            <div key={c.k} className="flex items-center gap-3.5 rounded-xl p-3">
-              <LogoTile k={c.k} className={locked ? 'grayscale' : undefined} />
-              <div className="min-w-0 flex-1">
-                <div className={`flex items-center gap-2 ${NAME} ${locked ? 'text-foreground-3' : ''}`}>{c.name}{locked && <StageTag tag={STAGE_TAGS[need]} />}</div>
-                {/* A first login that failed shows the tool page's own line in place of the description. */}
-                {tools.details[c.k]?.loginFailedAt ? <div className={cn(DESC, 'text-warning-text')}>{toolView(ctx, c.k).listLine}</div> : <div className={DESC}>{c.desc}</div>}
-              </div>
-              {manage && c.accountId && <Button variant="outline" disabled={connecting !== null} onClick={() => { void connect(c.k) }} className={cn('flex-none', tap)}>Connect</Button>}
-            </div>
+            <NotConnectedRow key={r.key} row={r} desc={offer ?? d?.desc ?? ''} logo={d?.connection?.logo} personal={d?.connection?.personal === true}
+              onOpen={d !== undefined ? () => openTool(r.key) : null} onAction={() => act(r)} onRemove={() => setRemoving(r)}
+              busy={busy || connecting !== null} tap={tap} />
           )
         })}
       </CardGrid>
       </>}
+      {removing !== null && (
+        <Confirm label={`Remove ${removing.name}`} title={`Remove ${removing.name}?`} action="Remove" onCancel={() => setRemoving(null)} onConfirm={() => { void remove(removing) }}>
+          It wasn't finished, so your Inhouse agent never used it. Removing it deletes the setup. You can connect it again any time.
+        </Confirm>
+      )}
 
     </Page>
+  )
+}
+
+/** The channel the team talks to the agent on (Slack): listed with the tools, and its line says how it differs from the tool. */
+function ChannelRow({ channel: c, onOpen }: { channel: ToolChannel; onOpen: () => void }) {
+  const ctx = useCtx()
+  const locked = stageLocked(ctx, c.need)
+  return (
+    <button type="button" data-channel-row onClick={onOpen} className={ROW}>
+      <LogoTile k={c.key} className={locked ? 'grayscale' : undefined} />
+      <span className="min-w-0 flex-1">
+        <span className={`flex items-center gap-2 ${NAME} ${locked ? 'text-foreground-3' : ''}`}>{c.name}{locked && <StageTag tag={STAGE_TAGS[c.need]} />}</span>
+        <span className={`block ${DESC}`}>{CHANNEL_LINE}</span>
+      </span>
+      <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
+        {locked ? `Included from ${STAGE_TAGS[c.need]}` : <><Dot className={INK_DOT} size={6} />Connected {fmtDay(c.since, display())}</>}
+      </span>
+      <Icon name="chevron_right" size={18} className="text-faint" />
+    </button>
   )
 }
 

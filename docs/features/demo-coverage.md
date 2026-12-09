@@ -27,7 +27,7 @@ How the browser layers work, for every screen below:
 | Library | "All files" | act-library*, act-library-first-day*, act-library-loading*, act-library-select*, act-library-viewer* | none |
 | Routines | "Routines" | act-routines*, act-routine-delete* | none |
 | Activity | "Activity" | act-activity* | none |
-| Tools | "Being connected" | act-tools*, act-tool-shopify*, act-tool-disconnected, act-channel-slack*, act-tool-larkdesk*, act-tool-ledgerline*, act-tool-disconnected-unreadable | none |
+| Tools | "Not connected" | act-tools*, act-tool-shopify*, act-tool-disconnected, act-channel-slack*, act-tool-larkdesk*, act-tool-ledgerline*, act-tool-disconnected-unreadable | none |
 | Skills | "Suggested for Shopify brands" | act-skills*, act-skill-sharing*, act-skill-references, act-skill-share-question*, act-skill-loading, act-skill-reference-open | none |
 | Usage | "Breakdown" | act-usage*, act-usage-cap | none |
 | Settings | "Profile" and each tab's heading | act-settings-general*, -memory, -audit, -data, -permissions*, -ceiling*, -slack*, -models*, -websites*, -spend*, pop-settings-dropdown* | none |

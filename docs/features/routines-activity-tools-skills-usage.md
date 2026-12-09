@@ -104,19 +104,45 @@ Activity: a line's side sheet
 
 Tools: list and pages
   Path:     Tools (`#/tools`) -> a tool
-  Selector: search, Pause access, Reconnect, "Connect a tool" (an Admin only, product only)
-  Expected: when the tools connected by address couldn't be read, a line says so plainly under the toolbar
+  Selector: search, Pause access, Reconnect, "Connect a tool" (an Admin only, product only); two sections only, the
+            h2s "Connected" and "Not connected"; the Slack channel row (`[data-channel-row]`); each Not connected row
+            (`[data-not-connected=<key>]`, its status `[data-row-status]`) with an Admin's buttons "Continue, <name>",
+            "Review tools, <name>", "Try again, <name>" or "Connect, <name>" (accessible names; the button reads the
+            first words) and "Remove, <name>"
+  Expected: Connected holds every tool that has worked (built-in, and by address once it has been live, amber where a
+            login or key was lost) and the Slack channel row, whose line is "Chat with your Inhouse agent and get its
+            notices" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
+            look (paused, lost), by name within each; its count is every row, "7 of 8" while some can't be read now.
+            Not connected holds everything else, each stored state in exactly one section
+            (`src/screens/tools/list.ts`): a connection by address waiting for its sign-in or key says "Finish
+            connecting" (an Admin's Continue opens the ladder at it), one signed in and waiting for its tools to be
+            checked says "Needs review" (Review tools), and a Member reads "Waiting on an admin" with no button; a
+            built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again);
+            a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
+            tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`, that
+            have no connection yet, with Connect to the connect page), by name. Remove (an Admin, on a connection by
+            address not yet connected) asks first in the app's own window ("Remove <name>?", Cancel or Remove), then
+            deletes it (route 171) and the list reads again ("<name> is removed."; the demo says "Removing a tool isn't
+            available in this demo."). A section with no rows has no heading; the search filters both. When the tools
+            connected by address couldn't be read, a line says so plainly under the toolbar
             (`[data-connections-unreadable]`: "We couldn't read your custom tools, so they aren't listed here. Reload to
             try again."); pausing or disconnecting changes the count, the tool page (its reads, Access) and the composer
-            alike; connected tools with no recorded `lastRead` (`ms <= 0`) read `Connected` on Today and Tools lists and
-            `Not yet` for Last read; Pause access has Undo and Resume brings it all back; nothing on Tools sends a
-            request: a catalogue tool shows Connect only to someone who can connect it, a search with no match says only
-            "No tools match ..."; an Admin has every control (Pause access, Disconnect, Connect a tool, whose sign-in
-            brings an Admin back to the brand's host), a Member none (refused at routes 69, 71, 72 and 165)
-  Covered:  e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts,
-            e2e/api/connect.spec.ts, e2e/api/tools.spec.ts, e2e/real/tools-return.spec.ts, e2e/real/connect-ui.spec.ts
-            (no Request a tool for an Admin or a Member), e2e/ship/connectors.spec.ts,
+            alike (the composer counts the tools, not the channel); connected tools with no recorded `lastRead`
+            (`ms <= 0`) read `Connected` on Today and Tools lists and `Not yet` for Last read; Pause access has Undo and
+            Resume brings it all back; nothing on Tools sends a request until a button is pressed: a tool offered shows
+            Connect only to someone who can connect it, a search with no match says only "No tools match ..."; an
+            Admin has every control (Pause access, Disconnect, Remove, Connect a tool, whose sign-in brings an Admin
+            back to the brand's host), a Member none (refused at routes 69, 71, 72, 165 and 171); the list neither
+            scrolls sideways nor clips a word at 1440, 1100 and 390 px
+  Covered:  e2e/tools-list.spec.ts, e2e/data-states.spec.ts, e2e/page-actions.spec.ts, e2e/pages-polish.spec.ts,
+            e2e/pages-polish-phone.spec.ts, e2e/api/connect.spec.ts, e2e/api/tools.spec.ts, e2e/api/connections.spec.ts
+            (route 171), e2e/real/tools-return.spec.ts, e2e/real/connect-ui.spec.ts (no Request a tool for an Admin or
+            a Member), e2e/real/tool-page-ui.spec.ts ("the Tools list": an Admin removes a connect left unfinished),
+            e2e/ship/connectors.spec.ts, src/screens/tools/list.test.ts, src/agent/http/connections.test.ts (route 171),
             src/state/derive.tool-history.test.ts
+  Gaps:     a connection by address carries no stored failure to the app (the hub's `lastError` isn't in its listing),
+            so an abandoned or refused sign-in reads "Finish connecting", never "Didn't connect" with its reason
+            (docs/backlog.md); the one-click catalog's Connect opens the connect page, not that entry's ladder
 
 Tools: Shopify's page lists each tool (route 152)
   Path:     Tools -> Shopify (`#/tools/shopify`), the product and the demo
@@ -458,7 +484,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
 
 Tools: a tool connected by address (Stage 1 M4-U2a; mockup set 2, Wasim's picks 1A, 2 in 1A's layout and 3A; product
 only)
-  Path:     Tools (`#/tools`) -> a row filed under Connected (it has worked) or Being connected (still being set up) ->
+  Path:     Tools (`#/tools`) -> a row filed under Connected (it has worked) or Not connected (still being set up) ->
             the tool's page (`#/tools/mcp:<slug>`). The same page is where the admins' bell notice for a changed tool
             links, and where a successful sign-in's return lands (`/tools/mcp?connected=1`); a refused one
             (`?connect_error=<code>`, plus `&connect_reason=<reason>` when the hub named a listed one) lands on the
@@ -471,8 +497,9 @@ only)
             `app/shared/vendor-error.ts`), which go into that step's Copy details alone ("<name> said: <code>
             (<description>)"), never on the page, in a log or audit line, or to the model; no toast
   Selector: rows `[data-mcp-row]` (the vendor's logo tile when its exact address is a known one (Slack, or a catalog
-            entry with a file in `public/logos`), else a tile of two letters; name, what it's for, the status: "Being
-            connected", "Needs review" for an Admin, or Connected, "Sign in again", "Needs a new key", "Unavailable"
+            entry with a file in `public/logos`), else a tile of two letters; name, what it's for, the status: under Not
+            connected "Finish connecting" or "Needs review" for an Admin ("Waiting on an admin" for a Member), see
+            "Tools: list and pages"; under Connected: Connected, "Sign in again", "Needs a new key", "Unavailable"
             with an amber dot where someone must act); the page: h1 (the name, with the same mark at xl), the status tag
             `[data-tool-status]` by the name, "Ask about <name>" (a live tool), then one of: the one notice
             `[data-tool-notice]` (with an Admin's button to the ladder), or the "being connected" card
@@ -501,7 +528,7 @@ only)
             ladder, and a Member reads "Ask an admin." and gets no button. "Tools changed" (`connection.changed` > 0):
             the tool stays Connected, only the changed ones are Hidden, one notice names how many and says an admin
             checks them; a Member can do nothing, an Admin's "Review the change" opens the ladder at the review with the
-            changed tools in the lists. A Member sees a tool being connected as "Being connected" with no step and reads
+            changed tools in the lists. A Member sees a tool being connected as "Waiting on an admin" on the list (its page says "Being connected") with no step and reads
             neither the connection (route 162) nor its tools (route 168); once it has worked, a Member reads its tools
             (route 168, for Permissions) and never the connection. An Admin sees "Finish connecting" or "Review the
             tools" with a button to the ladder, and Connected -> "Open <name>" there lands on this page. A link to a
