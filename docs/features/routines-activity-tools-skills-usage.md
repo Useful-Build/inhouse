@@ -737,7 +737,10 @@ Tools: connected by address (Stage 1 M4; the server side)
             list that can't be refreshed marks nothing gone; when the server couldn't be reached (or asked us to wait),
             a confirmed tool's call still runs on the last whole list for 10 minutes past its freshness (the connection
             stays live), then every call is blocked (the connection shows `unavailable`); a list the hub read and
-            refused (its confirmed tools no longer fit the snapshot) gets no such grace, and calls stop at once; a read
+            refused (its confirmed tools no longer fit the snapshot) gets no such grace, and calls stop at once; a
+            sign-in no renewal can bring back (its access token expired or the server refused it with no refresh token
+            held, or the client it renews with is gone) ends (`sign_in_again`, "Sign in again"), never `unavailable`
+            ("isn't answering"); a read
             or a write already under way stops only on a change that concerns it (its own tool's mode, definition or
             confirm, trust, settings, the generation, a pause or a state change), so a confirm of another tool lets it
             finish, and a changed-definition answer during it still marks the list stale. The copy is synced when the
