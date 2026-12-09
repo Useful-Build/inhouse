@@ -185,9 +185,7 @@ test('a routine the agent makes in a chat appears on an open Routines page', { t
   }
 })
 
-// MEASURING (temporary, removed before merge): the test below once failed 1 run in 4 on the deployment, so it runs
-// eight times in one deployment to find the rate and, with `witness`, the cause.
-for (const round of [1, 2, 3, 4, 5, 6, 7, 8]) test(`an answer given after the asking run ended starts a turn the open chat shows as it's written (round ${round})`, { tag: '@remote' }, async ({ page, context, request }) => {
+test("an answer given after the asking run ended starts a turn the open chat shows as it's written", { tag: '@remote' }, async ({ page, context, request }) => {
   needsContainer()
   test.setTimeout(420_000)
   const title = `Live ${crypto.randomUUID().slice(0, 8)}`
