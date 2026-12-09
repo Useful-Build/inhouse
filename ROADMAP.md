@@ -16,6 +16,13 @@ chat scroll fix, and the rest of the Phase 9 list.
 
 Make Inhouse feel fast and never surprise the user.
 
+- **Speed: chat latency (first priority).** Sonnet, Opus and Haiku answer fast in Claude itself, yet a chat in
+  Inhouse waits a long time before the model starts and before the answer lands. The cause is in our system, not the
+  model. Measure each step of a chat turn from send to first token to last token (Langfuse traces and Cloudflare
+  observability), compare the same prompt in Claude as the baseline, and find the root causes: anything that runs
+  before the model call (container start, sign-in and grant checks, context and tool loading, prompt size), between
+  tool calls, and between the model and the screen (streaming, buffering). Remove each hurdle until a turn starts and
+  finishes close to Claude's own speed, then guard the times so they can't regress.
 - **Tracing and observability.** Every request, agent run, tool call and approval in a trace, so bugs are found
   from traces. Plan: [tracing](docs/plans/2026-12-08-tracing/plan.md) (Cloudflare tracing per brand plus Langfuse
   Cloud US).
