@@ -6,7 +6,7 @@ in `docs/features/`. Read the area's file before changing a screen, user flow, o
 `Expected`, `Covered` or `gap`). Unless noted, demo paths start at `?demo` with Scenario Normal (see
 [VERIFY.md](VERIFY.md)). Name every path in full (no `{a,b}` shorthand), so a search for one spec finds it.
 
-`pr-gates` runs `node app/scripts/check-feature-map.mjs FEATURE_MAP.md` (run it from the repo root before you push):
+CI (the `changes` job, on every PR and in the merge queue) runs `node app/scripts/check-feature-map.mjs FEATURE_MAP.md` (run it from the repo root before you push):
 every `Covered:` path exists, every Playwright spec is named by an area or listed under Unmapped specs, no path uses
 brace shorthand, no line is over 1,000 characters, and every area file is linked here.
 

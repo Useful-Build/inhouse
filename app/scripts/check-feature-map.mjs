@@ -1,5 +1,5 @@
-// pr-gates: the feature map stays true and findable. The root index links one file per area under docs/features/, and
-// across the index and those files:
+// ci's changes job (every event, the merge queue too): the feature map stays true and findable. The root index links
+// one file per area under docs/features/, and across the index and those files:
 //   1. every path a `Covered:` field names exists (paths are relative to app/, as the specs name them);
 //   2. every Playwright spec under app/e2e/ is named by its path somewhere, or listed under the index's
 //      "## Unmapped specs" heading (and a listed spec must exist and be named nowhere else);
@@ -13,7 +13,8 @@ import { dirname, join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export const MAX_LINE = 1000
-const PATH = /(?<![\w/.-])(?:app\/)?((?:e2e|src|server|shared|hub|runner|ops|evals|build-support|scripts|test|worker)\/[\w./@[\]-]+\.(?:ts|tsx|mts|mjs|js|json|md|jsonc))/g
+// Longer extensions first and a word end after, so `Today.tsx` is read whole, never as `Today.ts` (nor `a.json` as `a.js`).
+const PATH = /(?<![\w/.-])(?:app\/)?((?:e2e|src|server|shared|hub|runner|ops|evals|build-support|scripts|test|worker)\/[\w./@[\]-]+\.(?:tsx|ts|mts|mjs|jsonc|json|js|md)(?!\w))/g
 const BRACES = /`[^`\s]*\/[^`\s]*\{[^`}]*,[^`}]*\}[^`\s]*`/g
 const UNMAPPED = /^## Unmapped specs\s*$/m
 

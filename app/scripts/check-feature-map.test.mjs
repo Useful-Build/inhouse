@@ -60,6 +60,19 @@ describe('feature map check', () => {
     expect(run({ featureFiles: ['today.md', 'orphan.md'] })).toEqual(['docs/features/orphan.md: not linked from the index'])
   })
 
+  test('a path is read whole: .tsx is not .ts, .json is not .js, .jsonc is not .json', () => {
+    const files = new Set([...FILES, 'src/ui/Today.ts', 'ops/tables/a.js', 'ops/tables/b.json'])
+    const today = TODAY + '\n  Covered:  src/ui/Today.tsx, ops/tables/a.json and ops/tables/b.jsonc'
+    expect(checkMap({
+      files: [{ name: 'index.md', text: INDEX }, { name: 'area/today.md', text: today }],
+      specs: SPECS, exists: p => files.has(p), featureFiles: ['today.md'], linked: new Set(['today.md']),
+    })).toEqual([
+      "area/today.md:7: Covered names src/ui/Today.tsx, which doesn't exist",
+      "area/today.md:7: Covered names ops/tables/a.json, which doesn't exist",
+      "area/today.md:7: Covered names ops/tables/b.jsonc, which doesn't exist",
+    ])
+  })
+
   test('a Covered field runs over its indented continuation lines only', () => {
     expect(coveredFields(TODAY)).toEqual([{ line: 5, text: TODAY.split('\n').slice(4).map(l => l.trim()).join(' ').replace(/^/, '  ') }])
   })
