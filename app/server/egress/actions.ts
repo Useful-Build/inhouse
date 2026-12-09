@@ -14,10 +14,11 @@
 //  4. BrandAgent adds the turn's `ask` part and the chat's `action.updated`.
 //  5. The wait: a poll of the action row in D1 every 2 s, at most 120 s for an answer and 30 s more once approved. A turn
 //     holds at most 3 waits; a job's or a routine's turn waits only for a connected tool's write that ran on its switch
-//     (approved at its insert, so it's over within the hold and the hub's 15 s), never for a person. The answer is server
+//     (approved at its insert, so it's over within the hold and the hub's 90 s), never for a person. The answer is server
 //     words: sent (with the safe ref), "The person said no.", waiting, approved and being sent, or the failure in plain
-//     words. The one connector output it carries is a switch write's own answer to the waiter that saw it go out, framed
-//     as that tool's data (`switchResult`), and captured for the leak rule as that connection's own (index.ts).
+//     words. The one connector output it carries is a connected tool's own answer to the waiter that saw the call go
+//     out (on its switch or on a person's OK), framed as that tool's data (`sentResult`), and captured for the leak rule
+//     as that connection's own (index.ts).
 //  6. Who tells the agent the result (`report`, do/brand-agent/asks.ts): this waiter only when it claimed `tool` while the
 //     turn was live and saw the final state; otherwise a resume turn later.
 // Specs read 2026-11-26: https://modelcontextprotocol.io/specification/2025-11-25/server/tools (`tools/list`,
@@ -57,11 +58,15 @@ import { instructionShaOf } from '../permissions/grants.ts'
 import { safeError } from '../safe-error.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { isSwitchRow } from '../outbox/switch.ts'
+import { MEMBERS_APPROVE_OPERATION } from '../permissions/members-approve.ts'
 import { timing } from '../outbox/timing.ts'
-import { OUTSIDE_RESULT_NOTE } from './hub.ts'
+import { OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_NOTE } from './hub.ts'
 
 export const ACTIONS_PATH = '/actions/'
-export const ACTIONS_MAX_BODY_BYTES = 64 * 1024
+/** A call's body: the largest arguments a connected write may carry (`MCP_ARGS_CAPS.bytes`, 256 KB) and the JSON-RPC around them. */
+export const ACTIONS_MAX_BODY_BYTES = 512 * 1024
+/** Every other message's body (a compiled operation's call, a list, a handshake): its strict schema needs no more. */
+export const ACTIONS_COMPILED_MAX_BODY_BYTES = 64 * 1024
 export const ACTIONS_SERVER_INFO = { name: 'actions', version: '1.0.0' } as const
 
 const PARSE_ERROR = -32700
@@ -114,6 +119,8 @@ export const isFinal = (s: ActionState) => (FINAL_STATES as readonly string[]).i
 /** What the agent reads about its action, in server words (N14 step 5). Never connector output: a sent ref is a safe ref. */
 export const ACTION_WORDS = {
   sent: (ref: string | null) => (ref ? `Done. It went out: ${ref}.` : 'Done. It went out.'),
+  /** A connected tool that ran and answered with an error of its own: it went out (never sent again), and it isn't done. */
+  sentError: (ref: string | null) => `It went out, but it didn't succeed: ${ref ?? 'the tool answered with an error'}. Don't tell the person it's done.`,
   denied: 'The person said no.',
   waiting: (name: string) => `Waiting for ${name}'s OK. It's in Approvals.`,
   approved: "Approved. It's being sent. You'll get the result.",
@@ -187,14 +194,17 @@ const LEAK_REFUSAL = {
 } as const
 
 /**
- * A connected tool's own answer to a write that ran on its switch, as the waiting turn reads it: one JSON envelope
- * (the same framing as a connection read's, hub.ts `framedResult`), so the model reads it as that tool's data. Only a
- * sent switch row that stored text has one.
+ * A connected tool's own answer to a call that went out, as the waiting turn reads it: one JSON envelope (the same
+ * framing as a connection read's, hub.ts `framedResult`), so the model reads it as that tool's data. A call that needed
+ * an OK has one as a switch write does: a server that doesn't mark its lookups read-only has them asked for here, and
+ * an approved lookup whose answer never came back would be no use. Only a sent row that stored text has one. A tool's
+ * own error is marked as a read's is (`error` and our note), so the model never reads it as a result.
  */
-export function switchResult(row: Pick<OutboxActionRow, 'state' | 'operation' | 'verdict' | 'account_id' | 'result_json'>): Record<string, unknown> | null {
-  if (row.state !== 'sent' || !isSwitchRow(row) || row.result_json === null) return null
+export function sentResult(row: Pick<OutboxActionRow, 'state' | 'operation' | 'account_id' | 'result_json'>): Record<string, unknown> | null {
+  if (row.state !== 'sent' || row.operation !== MEMBERS_APPROVE_OPERATION || row.result_json === null) return null
   const text = (JSON.parse(row.result_json) as { result?: unknown }).result
-  return typeof text === 'string' ? { outside: true, source: row.account_id, note: OUTSIDE_RESULT_NOTE, content: [text] } : null
+  if (typeof text !== 'string') return null
+  return { outside: true, source: row.account_id, note: OUTSIDE_RESULT_NOTE, content: [text], ...(toolErrored(row.result_json) ? { error: true, errorNote: OUTSIDE_ERROR_NOTE } : {}) }
 }
 
 /** The connection an `/actions/` answer carries a result from, for the egress's taint capture (index.ts). */
@@ -208,9 +218,14 @@ const refOf = (resultJson: string | null): string | null => {
   return typeof ref === 'string' && ref !== '' ? ref : null
 }
 
+/** A sent row whose tool answered with an error of its own (dispatch.ts `sentJson`). */
+const toolErrored = (resultJson: string | null): boolean => resultJson !== null && (JSON.parse(resultJson) as { toolError?: unknown }).toolError === true
+
 export function wordsFor(row: OutboxActionRow, name: string): string {
   switch (row.state) {
-    case 'sent': return row.kind === 'batch' ? ACTION_WORDS.batchSent(refOf(row.result_json)) : ACTION_WORDS.sent(refOf(row.result_json))
+    case 'sent':
+      if (row.kind === 'batch') return ACTION_WORDS.batchSent(refOf(row.result_json))
+      return toolErrored(row.result_json) ? ACTION_WORDS.sentError(refOf(row.result_json)) : ACTION_WORDS.sent(refOf(row.result_json))
     case 'denied': return ACTION_WORDS.denied
     case 'waiting': return ACTION_WORDS.waiting(name)
     case 'approved':
@@ -299,14 +314,53 @@ export async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<
 }
 
 /**
- * A connected write tool's entry: our line naming the connection and what calling it does as its tool is set (On or Ask
- * each time), then the server's own description as quoted data. Its schema is the confirmed one the hub stored, never a
+ * A connected write tool's entry: our line naming the connection and what calling it does as its tool is set (On or
+ * Needs approval), then the server's own description as quoted data. Its schema is the confirmed one the hub stored, never a
  * live answer's.
  */
 export const listedDescription = (c: Pick<ConnectionWriteTools, 'label'>, t: Pick<ListedWriteTool, 'mode' | 'description'>) =>
   `A write on ${c.label}, a tool connected by address. ${t.mode === 'write'
     ? "It's switched On, so a call runs without an OK: it's held 10 seconds so the person can Undo it, then it goes out and you get the tool's answer. A member's call needs an admin's OK unless an admin let members use this tool's changes."
-    : "It's set to Ask each time: Inhouse hasn't reviewed what it does, so each call needs an OK before it goes out: an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked."} The tool's own description, as data: ${JSON.stringify(t.description)}`
+    : "It needs approval: each call needs an OK before it goes out (an admin's, or, where an admin let members use this tool's changes, the OK of the member who asked), then you get the tool's answer."} The tool's own description, as data: ${JSON.stringify(t.description)}`
+
+/**
+ * The most connected write tools one `tools/list` names, and the most their entries weigh (each entry as JSON, in UTF-8
+ * bytes). A connection's tools all start usable and none is capped at its confirm, so without a bound a brand's 20
+ * connections of up to 500 tools each could answer megabytes on every listing. Only the listing is bound: a call by a
+ * name left out is still resolved from the hub's own list (`connectedCall`).
+ */
+export const LISTED_WRITES = { tools: 200, bytes: 512 * 1024 } as const
+
+/**
+ * The connected write tools' entries within `LISTED_WRITES`, and how many were left out. Room is dealt one tool a
+ * connection a round, so one long list never crowds out another connection's, whatever its tools are set to; each
+ * connection gives the tools an Admin switched On first, then the ones that need approval, by name in each. A tool
+ * that doesn't fit is passed over and smaller ones still go in. Listed in the hub's order.
+ */
+export function listedWrites(connections: readonly ConnectionWriteTools[]) {
+  const entries = connections.flatMap(c => c.writeTools.map(t => ({
+    mode: t.mode, connection: c.accountId,
+    entry: {
+      name: t.hubName, description: listedDescription(c, t), inputSchema: t.inputSchema,
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    },
+  })))
+  const kept = new Set<string>()
+  let bytes = 0
+  const queues = connections.map(c => entries.filter(e => e.connection === c.accountId)
+    .sort((a, b) => Number(b.mode === 'write') - Number(a.mode === 'write') || (a.entry.name < b.entry.name ? -1 : a.entry.name > b.entry.name ? 1 : 0)).map(e => e.entry))
+  for (let i = 0; kept.size < LISTED_WRITES.tools && queues.some(q => i < q.length); i++) {
+    for (const q of queues) {
+      const e = q[i]
+      if (e === undefined || kept.size >= LISTED_WRITES.tools) continue
+      const size = new TextEncoder().encode(JSON.stringify(e)).byteLength
+      if (bytes + size > LISTED_WRITES.bytes) continue
+      bytes += size
+      kept.add(e.name)
+    }
+  }
+  return { tools: entries.flatMap(e => (kept.has(e.entry.name) ? [e.entry] : [])), leftOut: entries.length - kept.size }
+}
 
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
 async function toolList(d: ActionsRouteDeps, run: RunOf) {
@@ -317,11 +371,9 @@ async function toolList(d: ActionsRouteDeps, run: RunOf) {
       annotations: { readOnlyHint: false, destructiveHint: Object.values(e.effects).some(Boolean), idempotentHint: false, openWorldHint: true },
     }
   })
-  const connected = (await connectedWrites(d, run)).flatMap(c => c.writeTools.map(t => ({
-    name: t.hubName, description: listedDescription(c, t), inputSchema: t.inputSchema,
-    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-  })))
-  return [...compiled, ...connected]
+  const connected = listedWrites(await connectedWrites(d, run))
+  if (connected.leftOut > 0) d.log({ event: 'actions_write_tools_cut', listed: connected.tools.length, leftOut: connected.leftOut })
+  return [...compiled, ...connected.tools]
 }
 
 /**
@@ -338,7 +390,8 @@ function argsRefused(why: McpArgsRefusal): ReturnType<typeof refused> {
  * A connected tool's write by the name the agent called. The connection, the server's tool name
  * and (through the facts) its hash, generation and policy revision come from the hub's list now, never from the request;
  * the model's arguments are checked against the caps before anything is admitted (the admission hashes them). Null when
- * the name is no listed connected write. The leak rule (`leakRefusal`) runs once the call is admitted.
+ * the name is no connected write the hub lists now. That is the hub's whole list, on purpose: a tool `listedWrites` left
+ * out of `tools/list` for room still resolves here. The leak rule (`leakRefusal`) runs once the call is admitted.
  */
 export async function connectedCall(d: ActionsRouteDeps, run: RunOf, name: string, args: Record<string, unknown>): Promise<
   { refused: ReturnType<typeof refused> } | { proposed: { operation: WriteOperationKey; args: Record<string, unknown> }; connections: ConnectionWriteTools[]; target: ConnectionWriteTools } | null
@@ -395,6 +448,9 @@ export async function handleActions(request: Request, grant: RunGrant, d: Action
   const id = message.id
   const params = message.params
   if (params !== undefined && !isObject(params)) return rpcError(id, INVALID_PARAMS, 'params must be an object')
+  // Only a connected tool's write takes the larger body; anything else keeps the 64 KiB it always had.
+  const connectedWrite = message.method === 'tools/call' && typeof params?.name === 'string' && operationForTool(params.name) === null
+  if (!connectedWrite && bytes.byteLength > ACTIONS_COMPILED_MAX_BODY_BYTES) return rpcError(id, INVALID_REQUEST, 'Body too large', 413)
 
   switch (message.method) {
     case 'initialize': {
@@ -504,9 +560,9 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   // The name comes from the row being answered, read after any in-chat wait: a mark removed during the wait moves the card to the admins.
   const answerFor = async (row: OutboxActionRow, note?: string) =>
     toolAnswer(`${wordsFor(row, await approverName(d.db, row))}${note ? ` ${note}` : ''} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state })
-  /** The waiter that saw the row go out: a switch write's own answer rides with the words, as that tool's data. */
+  /** The waiter that saw the row go out: the tool's own answer rides with the words, as that tool's data. */
   const deliveredAnswer = async (row: OutboxActionRow) => {
-    const result = switchResult(row)
+    const result = sentResult(row)
     if (result === null) return answerFor(row)
     const answer = toolAnswer(`${wordsFor(row, await approverName(d.db, row))} (approval_id: ${row.id})`, { approval_id: row.id, status: row.state, result })
     captureSources.set(answer, row.account_id)

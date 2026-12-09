@@ -34,9 +34,11 @@ import { display } from '../../state/display'
 import type { BatchSheetProps } from './BatchSheet'
 import { ItemRowView, RowLine } from './ItemRow'
 import { detailRows } from './item-detail'
-import { argRows, folds, hasJoiners, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
+import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING } from './ask-look'
+import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
+import type { LevelTool } from './allow-tool'
 
 /** How often a waiting batch reads itself: items joining it keep its rev, so no `action.updated` names them. */
 export const BATCH_REFRESH_MS = 5000
@@ -66,6 +68,35 @@ function ArgValue({ row }: { row: ArgRow }) {
         {open ? 'Show less' : 'Show all'}
       </Button>
     </div>
+  )
+}
+
+/**
+ * Every argument as a row, the first `ARGS_SHOWN` at first when there are more, with "Show all <n> details" under
+ * them. The button stays (as "Show fewer details") so focus never drops to the page.
+ */
+function ArgList({ rows }: { rows: ArgRow[] }) {
+  const id = useId()
+  const [all, setAll] = useState(false)
+  const long = rows.length > ARGS_SHOWN
+  const shown = all || !long ? rows : rows.slice(0, ARGS_SHOWN)
+  return (
+    <>
+      <ul id={id} className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm" data-card-rows data-card-args>
+        {shown.map((r, i) => (
+          <li key={`${i}|${r.label}`} className="flex flex-wrap gap-x-4 gap-y-0.5 border-b border-divider py-2.5" data-arg>
+            <span className={cn('shrink-0 basis-36 text-muted-foreground wrap-anywhere', r.rawLabel && 'font-mono text-xs leading-5')} data-arg-label>{r.label}</span>
+            <ArgValue row={r} />
+          </li>
+        ))}
+      </ul>
+      {long && (
+        <Button variant="link" size="sm" className="mx-4.5 h-auto px-0 pt-2 text-brand-text" aria-expanded={all} aria-controls={id}
+          onClick={() => setAll(a => !a)} data-args-show-all>
+          {allArgsLabel(fmtCount(rows.length, display()), all)}
+        </Button>
+      )}
+    </>
   )
 }
 
@@ -166,6 +197,21 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
   }), [actionId, load])
 
   const card = read?.card ?? null
+  // "Always allow this tool" was pressed: the tool's level, set once this use has settled.
+  const pendingLevel = useRef<{ accountId: string; tool: LevelTool } | null>(null)
+  useEffect(() => {
+    const pending = pendingLevel.current
+    if (pending === null || card === null || !settledForLevel(card.state)) return
+    pendingLevel.current = null
+    const { accountId, tool } = pending
+    const undone = card.state === 'undone'
+    // Undo's own toast waited for this one (`send`): with no level set, it still says the use was taken back.
+    const notSet = (text: string) => { setRefusal(text); if (undone) showToast(answeredToast('undo'), { icon: 'check', ms: 4000 }) }
+    setLevelAfter(accountId, tool).then(
+      r => { if (r === 'set') showToast(levelSetToast(tool.name, undone), { icon: 'check', ms: 6000 }); else notSet(levelChangedText(tool.name)) },
+      (e: unknown) => { console.warn("Inhouse: the tool's level was not set.", e); notSet(levelFailedText(tool.name)) },
+    )
+  }, [card, showToast])
   const left = card && read ? holdLeftMs(card, now - read.at) : null
   // The hold's countdown ticks once a second; at its end, and while it goes out, the card is read again until it settles:
   // with backoff (ask-card.ts `settleDelayMs`), never giving up, and on through a read that failed.
@@ -211,10 +257,11 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
     setBusy(true)
     setRefusal(null)
     const covers = coversOf(shown)
-    const sent = b.kind === 'answer' ? agent.answerAction(shown.id, shown.rev, b.choice, covers)
-      : b.kind === 'undo' ? agent.undoAction(shown.id, shown.rev)
-        : b.kind === 'withdraw' ? agent.withdrawAction(shown.id, shown.rev)
-          : agent.resolveAction(shown.id, shown.rev, b.outcome, item)
+    const sent = b.kind === 'level' ? approveForLevel(shown)
+      : b.kind === 'answer' ? agent.answerAction(shown.id, shown.rev, b.choice, covers)
+        : b.kind === 'undo' ? agent.undoAction(shown.id, shown.rev)
+          : b.kind === 'withdraw' ? agent.withdrawAction(shown.id, shown.rev)
+            : agent.resolveAction(shown.id, shown.rev, b.outcome, item)
     const before = state.current
     sent.then(next => {
       take(next)
@@ -228,6 +275,14 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
       }
       // The sidebar's badge counts what waits on this person: read it again (once: `take` already did if the state moved).
       if (state.current === before) void readAsks()
+      // "Always allow this tool": the level waits for this use to leave its hold (allow-tool.ts says why).
+      if (b.kind === 'level') {
+        pendingLevel.current = { accountId: shown.tool.accountId, tool: shown.levelTool! }
+        showToast(levelPendingToast(shown.levelTool!.name), { icon: 'check', ms: 6000 })
+        return
+      }
+      // Undo while a level waits: the level's own toast says it was taken back, and that the level still goes on.
+      if (b.kind === 'undo' && pendingLevel.current !== null) return
       const words = b.kind === 'answer' && b.choice === 'approve' && covers ? batchApprovedToast(covers.upTo)
         : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'undo' ? 'undo' : b.kind === 'withdraw' ? 'withdraw' : b.outcome, { shown, answered: next })
       showToast(b.kind === 'undo' && allowedAlways ? `${words} ${ALWAYS_STAYS}` : words, { icon: 'check', ms: 4000 })
@@ -336,16 +391,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
         </ul>
       ))}
       {unreviewed && <p className="m-0 mx-4.5 mb-2.5 text-sm text-pretty text-muted-foreground" data-card-unreviewed>{unreviewedText(card)}</p>}
-      {args !== null && (
-        <ul className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm" data-card-rows data-card-args>
-          {args.map((r, i) => (
-            <li key={`${i}|${r.label}`} className="flex flex-wrap gap-x-4 gap-y-0.5 border-b border-divider py-2.5" data-arg>
-              <span className={cn('shrink-0 basis-36 text-muted-foreground wrap-anywhere', r.rawLabel && 'font-mono text-xs leading-5')} data-arg-label>{r.label}</span>
-              <ArgValue row={r} />
-            </li>
-          ))}
-        </ul>
-      )}
+      {args !== null && <ArgList rows={args} />}
       {unreviewed && hasJoiners(card.lines) && <p className="m-0 mx-4.5 mt-2.5 text-sm text-pretty text-muted-foreground" data-card-joiners>{JOINER_NOTE}</p>}
       {!batch && args === null && card.lines.length > 0 && (
         <ul className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm text-foreground-2" data-card-rows>

@@ -47,7 +47,7 @@ import { safeError } from '../../safe-error.ts'
 import { withSpan } from '../../trace/span.ts'
 import { spanSink } from '../../trace/export.ts'
 import { PRINCIPAL_HEADER, SOCKET_REQUEST_ID_HEADER, SocketHub } from './sockets.ts'
-import { isLiveList } from '../../../shared/contract/keys.ts'
+import { SOCKET_PING, SOCKET_PONG, isLiveList } from '../../../shared/contract/keys.ts'
 import type { HubSocket } from './sockets.ts'
 import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
 import type { EgressRoute, RunGrant, TokenRefusal } from './tokens.ts'
@@ -75,6 +75,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
+    // The sockets' heartbeat, answered by the runtime without waking the object (keys.ts).
+    // https://developers.cloudflare.com/durable-objects/api/state/#setwebsocketautoresponse
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(SOCKET_PING, SOCKET_PONG))
     void ctx.blockConcurrencyWhile(async () => {
       const sql = ctx.storage.sql
       createAgentTables(sql)

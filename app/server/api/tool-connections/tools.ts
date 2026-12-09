@@ -1,5 +1,6 @@
 // Routes 168 and 169: a connection's stored tool snapshot, and confirming its tools. Both
-// `baseline`; both allow an Admin, and each handler checks the caller again.
+// `baseline`; 168 allows a Member and an Admin (the Permissions tab reads it), 169 an Admin, and each handler checks the
+// caller again.
 // - 168 answers the hub's stored snapshot: exactly the text the model reads, never a live list. When it is stale the hub
 //   refreshes it first (through connectionCall, so pause, the fence and the destination rule hold) and answers what it
 //   stored; a refresh that fails answers the snapshot as it was, with its stale `list`.
@@ -15,7 +16,7 @@ import type { ConnectGateway, ConnectionTools } from '../../../hub/index/contrac
 import { apiError, apiJson } from '../../http.ts'
 import { readBody, storesOf, writer } from '../../db/handler-kit.ts'
 import { settledAnswer } from '../../../shared/rpc-answer.ts'
-import { actorOf, connectionFailure, refreshCopy, scopeOf } from './kit.ts'
+import { actorOf, connectionFailure, readerOf, refreshCopy, scopeOf } from './kit.ts'
 import type { ConnectionsCtx } from './kit.ts'
 
 type ToolsGateway = Pick<ConnectGateway, 'listConnectionTools' | 'confirmConnectionTools' | 'applyConnectionDefaults'>
@@ -38,13 +39,15 @@ export function toolsAnswerOf(t: ConnectionTools): ConnectionToolsAnswer {
     tools: t.tools.map(x => ({
       name: x.name, hubName: x.hubName, title: x.title, description: x.description, inputSchema: x.inputSchema, defHash: x.defHash,
       mode: x.mode, confirmedHash: x.confirmedHash, hidden: x.hidden, readOnlyHint: x.readOnlyHint, class: x.class, start: x.start,
+      rejectedWhy: x.rejectedWhy, added: x.added,
     })),
+    notStored: t.notStored,
   } satisfies ConnectionToolsAnswer)
 }
 
-/** Route 168, `GET /api/tools/connections/:id/tools`: Admins. */
+/** Route 168, `GET /api/tools/connections/:id/tools`: Members and Admins. */
 export async function listConnectionTools(c: ConnectionsCtx): Promise<Response> {
-  const actor = actorOf(c)
+  const actor = readerOf(c)
   if (!actor) return apiError('forbidden')
   const id = idOf(c)
   if (!id) return apiError('not_found')

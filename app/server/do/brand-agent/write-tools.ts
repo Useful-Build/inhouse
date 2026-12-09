@@ -15,13 +15,19 @@ import type { CallerScope, ConnectGateway } from '../../../hub/index/contract.ts
 import { all, stmt } from '../../db/sql.ts'
 import type { ConnectionFacts, ConnectionWriteToolFacts } from '../../permissions/types.ts'
 import { safeError } from '../../safe-error.ts'
-import { TOOL_TEXT_MAX } from '../../../shared/contract/connections.ts'
+import { CONNECTION_TOOLS_MAX, TOOL_TEXT_MAX } from '../../../shared/contract/connections.ts'
 import { settledAnswer } from '../../../shared/rpc-answer.ts'
 
 /** One confirmed write tool as the `actions` server lists it: its facts, plus the confirmed text and schema it shows. */
 export type ListedWriteTool = ConnectionWriteToolFacts & { description: string; inputSchema: Record<string, unknown> }
 /** A connection with its listed write tools: what `resolve` reads (`ConnectionFacts`) and what the listing shows. */
 export type ConnectionWriteTools = Omit<ConnectionFacts, 'writeTools'> & { writeTools: readonly ListedWriteTool[] }
+
+/**
+ * The most write tools one answer can name: every tool of a brand's 20 connections (the hub's `CONNECTION_CAPS.perBrand`).
+ * An answer past it reads as unreadable, so it must never be under what the hub can hold.
+ */
+export const WRITE_TOOLS_ANSWER_MAX = 20 * CONNECTION_TOOLS_MAX
 
 // The hub's WriteToolInfo (hub/index/schemas.ts `WriteToolInfoSchema`), written out: no hub import here.
 const WriteToolsAnswer = z.discriminatedUnion('ok', [
@@ -38,7 +44,7 @@ const WriteToolsAnswer = z.discriminatedUnion('ok', [
       policyRev: z.int().min(1),
       trusted: z.boolean(),
       mode: z.enum(['write', 'ask']),
-    })).max(2_000),
+    })).max(WRITE_TOOLS_ANSWER_MAX),
   }),
   z.object({ ok: z.literal(false), error: z.object({ code: z.string() }) }),
 ])

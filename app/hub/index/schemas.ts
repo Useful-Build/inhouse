@@ -2,6 +2,7 @@
 // `invalid_args`. schemas.test.ts asserts each schema's inferred type equals its plain contract type.
 import { z } from 'zod'
 import { WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
+import { CONNECTION_CAPS } from './contract.ts'
 
 const id = z.string().min(1).max(200)
 /** A caller's request id, as `CallerScope.requestId` takes it: carried on into a connection's own call, for its span. */
@@ -169,11 +170,11 @@ export const WriteRequestSchema = z.strictObject({
 })
 
 /** A connected write's result text, at most this many UTF-8 bytes (contract.ts `WriteResult`, written out here). */
-export const WRITE_RESULT_MAX_BYTES = 16 * 1024
+export const WRITE_RESULT_MAX_BYTES = 128 * 1024
 const utf8Bytes = (t: string): number => new TextEncoder().encode(t).byteLength
 
 export const WriteResultSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional() }) }),
+  z.strictObject({ ok: z.literal(true), value: z.strictObject({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES, 'result too large').optional(), isError: z.literal(true).optional() }) }),
   // A write's `retryAfterMs` is a whole number of milliseconds up to a day (the batch clamps it).
   z.strictObject({ ok: z.literal(false), error: HubErrorSchema.extend({ retryAfterMs: z.int().min(0).max(86_400_000).optional() }), sent: z.enum(['no', 'unknown']) }),
 ])
@@ -223,7 +224,14 @@ export const RESERVED_CONNECTION_SLUGS = ['shopify', 'slack', 'code', 'inhouse',
  * the hub's address check's, not this pattern's.
  */
 export const HTTPS_ADDRESS = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/
+/**
+ * The MCP endpoint's address: an exact https address that may also carry a query (a server's own options, such as
+ * `?project_ref=abc&read_only=true`). The query is part of the exact address the destination rule matches; a query
+ * naming a secret is refused by the address check (destinations.ts `secretQuery`), never stored.
+ */
+export const MCP_ADDRESS = /^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/
 const address = z.string().max(2048).regex(HTTPS_ADDRESS)
+const mcpAddress = z.string().max(2048).regex(MCP_ADDRESS)
 /** Our tool name for a connection's tool: `<slug>_<tool>`, lower case, at most 50. */
 export const HUB_TOOL_NAME = /^[a-z][a-z0-9_]{0,49}$/
 /**
@@ -244,7 +252,7 @@ export const ConnectionTransportSchema = z.enum(['https', 'connector'])
 export const ConnectionPathSchema = z.enum(['none', 'signin', 'key'])
 export const ConnectionEraSchema = z.enum(['modern', 'legacy'])
 export const ConnectionDestinationsSchema = z.strictObject({
-  mcp: address,
+  mcp: mcpAddress,
   metadata: z.array(address).max(4),
   issuer: address.nullable(),
   authorize: address.nullable(),
@@ -260,7 +268,7 @@ export const DetectResultSchema = z.strictObject({
   destinations: ConnectionDestinationsSchema,
   connector: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/).nullable(),
 })
-export const DetectRequestSchema = z.strictObject({ actor: ConnectionActorSchema, url: address })
+export const DetectRequestSchema = z.strictObject({ actor: ConnectionActorSchema, url: mcpAddress })
 
 // ---- The one list of headers a key may never take and a request to a connection may never carry. Here, beside the key place's schema, because this file may import only zod (the product reads it too);
 // connections/headers.ts re-exports it for oauth/http.ts `validCredential` and the senders (connections/send.ts). ----
@@ -308,6 +316,7 @@ export const PrepareConnectionRequestSchema = z.strictObject({
   slug: z.string().regex(CONNECTION_SLUG).refine(s => !(RESERVED_CONNECTION_SLUGS as readonly string[]).includes(s), 'A reserved slug'),
   binding: ConnectionBindingInputSchema,
   personal: z.boolean().optional(),
+  rebind: z.strictObject({ generation: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).optional(),
 })
 export const ConnectionRefRequestSchema = z.strictObject({ actor: ConnectionActorSchema, accountId: ConnectionAccountIdSchema })
 export const UpdateConnectionRequestSchema = z.strictObject({
@@ -342,6 +351,7 @@ export const ConnectionViewSchema = z.strictObject({
 })
 export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])
+export const ToolRefusalSchema = z.enum(['schema_too_large', 'schema_too_deep', 'schema_too_wide', 'schema_ref', 'schema_shape', 'text_too_long', 'header_rule', 'name'])
 export const ToolClassSchema = z.enum(['read', 'write', 'send', 'destructive'])
 export const ToolStartSchema = z.enum(['read', 'ask', 'off'])
 export const ConnectionToolSchema = z.strictObject({
@@ -357,13 +367,16 @@ export const ConnectionToolSchema = z.strictObject({
   readOnlyHint: z.boolean().nullable(),
   class: ToolClassSchema,
   start: ToolStartSchema.nullable(),
+  rejectedWhy: ToolRefusalSchema.nullable(),
+  added: z.boolean(),
 })
 export const ConnectionToolsSchema = z.strictObject({
   generation: z.int().min(1),
   policyRev: z.int().min(1),
   list: ConnectionListFreshnessSchema.nullable(),
   manifest: z.boolean(),
-  tools: z.array(ConnectionToolSchema).max(200),
+  tools: z.array(ConnectionToolSchema).max(CONNECTION_CAPS.snapshotTools),
+  notStored: z.int().min(0),
 })
 export const ConfirmToolsRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,
@@ -371,7 +384,7 @@ export const ConfirmToolsRequestSchema = z.strictObject({
   generation: z.int().min(1),
   ifRev,
   tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(DEF_HASH), mode: z.enum(['read', 'write', 'ask', 'off']) }))
-    .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
+    .min(1).max(CONNECTION_CAPS.snapshotTools).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
 })
 export const ApplyDefaultsRequestSchema = z.strictObject({
   actor: ConnectionActorSchema,
@@ -379,7 +392,7 @@ export const ApplyDefaultsRequestSchema = z.strictObject({
   generation: z.int().min(1),
   ifRev,
   tools: z.array(z.strictObject({ name: ServerToolNameSchema, defHash: z.string().regex(DEF_HASH) }))
-    .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
+    .min(1).max(CONNECTION_CAPS.snapshotTools).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
 })
 export const DefaultsAppliedSchema = z.strictObject({ policyRev: z.int().min(1), read: z.int().min(0), ask: z.int().min(0), off: z.int().min(0) })
 export const ConnectionSummarySchema = ConnectionViewSchema.extend({
@@ -389,7 +402,8 @@ export const ConnectionSummarySchema = ConnectionViewSchema.extend({
     defHash: z.string().regex(DEF_HASH),
     mode: ConnectionToolModeSchema,
     hidden: ConnectionToolHiddenSchema.nullable(),
-  })).max(200),
+    added: z.literal(true).optional(),
+  })).max(CONNECTION_CAPS.snapshotTools),
 })
 export const WriteToolInfoSchema = z.strictObject({
   accountId: ConnectionAccountIdSchema,

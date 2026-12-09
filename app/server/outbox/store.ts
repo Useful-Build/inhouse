@@ -17,13 +17,11 @@ import { reserveUseSql, useDay as dayOfUse } from '../permissions/uses.ts'
 import { collectScope, itemsPage } from './batch/rows.ts'
 import { ADMINS_APPROVER, cardsOf, kindOf } from './card.ts'
 import type { StoredCard, Viewer } from './card.ts'
-import type { CardFactsView } from './detail.ts'
-import { ACCOUNT_IDS, brandTimeZone } from './facts.ts'
+import { brandTimeZone, cardFactsFor } from './facts.ts'
 import type { OutboxFacts } from './facts.ts'
 import { batchAnswerStmts, ITEMS_WITHIN_UNITS_MAX, resolveItemStmts } from './batch/answer.ts'
 import { collect, oneCallBatch, overBatchMax, replayItem, WAITING_SINGLES_MAX } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
-import type { OperationEntry } from './operations/types.ts'
 import {
   actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
   unreleasedUse,
@@ -105,17 +103,6 @@ const ANSWERER = `(CASE WHEN approver_kind = 'admins'
   ELSE approver = ? END)`
 /** Stage 1 M3-X (N25): who may undo an approval in its hold: the approver, or for an admins card the admin who approved it. */
 const UNDOER = "(CASE WHEN approver_kind = 'admins' THEN approved_by = ? ELSE approver = ? END)"
-
-/**
- * Stage 1 M3 (card details, #488): the store's facts for a call whose operation names any (its orders, its draft lines'
- * variants), read from the write store the action is for; null when it names none or the store didn't answer.
- */
-async function cardFactsFor(facts: OutboxFacts, entry: OperationEntry, r: Resolved, shop: string | null): Promise<CardFactsView | null> {
-  if (!facts.cardFacts || !entry.facts || !entry.detail || entry.connector !== 'shopify' || shop === null || r.accountId !== ACCOUNT_IDS.shopify) return null
-  const wanted = entry.facts(r.args)
-  if (wanted.orderIds.length === 0 && wanted.variantIds.length === 0) return null
-  return facts.cardFacts({ accountId: ACCOUNT_IDS.shopify, expect: { connectedAtMs: r.accountGen, shop }, ...wanted })
-}
 
 export function openOutbox(d: OutboxDeps): OutboxPort & {
   get(viewer: Viewer, id: string): Promise<OutboxActionRow | null>
@@ -426,7 +413,9 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const words = entry.card(r.args, rf)
       // Stage 2 A4: what "Always allow" would cover, for the card's line above its buttons.
       const always = entry.always?.(r.args, rf)
-      const card = (nudge: boolean): StoredCard => ({ title: words.title, lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}) })
+      // Asked only because the tool is on Needs approval: the one card "Always allow this tool" is true on.
+      const askMode = r.toolMode === 'ask' && mode === 'tool' && !script
+      const card = (nudge: boolean): StoredCard => ({ title: words.title, lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}), ...(askMode ? { askMode: true } : {}) })
       // Stage 1 M3 (card details, #488): the store's facts for this call, read once, for the card's and each item's
       // display-only rows. Never in `card` or an item's line (the words the agent reads back).
       const view = await cardFactsFor(facts, entry, r, account.shop)

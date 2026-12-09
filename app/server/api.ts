@@ -128,9 +128,13 @@ async function answer(parts: ApiParts, request: Request, env: Env, ctx: Executio
     return apiError('unknown')
   }
   const { route } = found
-  if (route.method !== 'GET' && route.changes.length > 0 && response.status >= 200 && response.status < 300) {
+  const changes = route.changes ?? []
+  // A write's 2xx, or the redirect a read that writes answers with (the sign-in's return, whatever it says: a refused
+  // return costs the open pages one read).
+  const told = response.status >= 200 && response.status < 300 || (route.method === 'GET' && response.status === 303)
+  if (changes.length > 0 && told) {
     // A failed notice is logged, never the write's failure: the tab that wrote has its answer, the others catch up on focus.
-    ctx.waitUntil(parts.changed(env, route.changes, ownerOf(principal)).catch((err: unknown) => {
+    ctx.waitUntil(parts.changed(env, changes, ownerOf(principal)).catch((err: unknown) => {
       console.error({ event: 'live_notice_failed', requestId, method: route.method, pattern: route.pattern, error: safeError(err) })
     }))
   }

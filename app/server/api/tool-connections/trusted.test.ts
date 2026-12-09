@@ -240,7 +240,7 @@ describe('Route 164 PUT /api/tools/connections/:id/trusted (M4-L, N49)', () => {
     expect(await linesFor(since, id)).toEqual([])
 
     // Removing the D1 copy creates a 'removed' tombstone; an audited trusted() write must keep the tombstone AND record the audit line.
-    await stores.toolConnections.removed(id, true, { actorId: mid(firstAdmin), requestId: reqId(), nowMs: T + 600 })
+    await stores.toolConnections.removed(id, true, 0, { actorId: mid(firstAdmin), requestId: reqId(), nowMs: T + 600 })
     const afterRemove = await lastLineId(db)
     await stores.toolConnections.trusted(id, { trusted: true, policyRev: 3, audit: true }, { actorId: mid(firstAdmin), requestId: reqId(), nowMs: T + 700 })
     expect(await row(id)).toMatchObject({ removed: 'removed', policy_rev: 2 })

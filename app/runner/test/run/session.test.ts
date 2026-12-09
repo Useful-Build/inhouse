@@ -46,6 +46,9 @@ import { baseOptions, cliEnv } from '../../src/session/core.ts'
 import { GuardsMissingError, productionHostDeps, productionQueryGuards, productionSessionUsers, requireProduction } from '../../src/server/production.ts'
 import { runStart } from './support/root-client.ts'
 import { PROXY_URL, fakeEgress, type FakeEgress } from './support/fake-egress.ts'
+import type { Preview } from '../../src/files/convert.ts'
+import { PPTX_TYPE } from '../../../shared/files/preview.ts'
+import { deck } from '../files/support/zip.ts'
 import { gate, testQueryGuards, testSessionUsers } from './support/test-seams.ts'
 
 const result = { type: 'result', subtype: 'success', is_error: false, num_turns: 2, total_cost_usd: 0.01, usage: { input_tokens: 5 } } as unknown as SDKMessage
@@ -61,7 +64,7 @@ function workDir() {
   return d
 }
 
-function harness(query: QueryFn, guards: QueryGuards = testQueryGuards, opts: { egress?: FakeEgress; auditTimeoutMs?: number; cwd?: string; env?: Record<string, string> } = {}) {
+function harness(query: QueryFn, guards: QueryGuards = testQueryGuards, opts: { egress?: FakeEgress; auditTimeoutMs?: number; cwd?: string; env?: Record<string, string>; preview?: Preview } = {}) {
   const sent: any[] = []
   let handler: (line: LineResult) => void = () => {}
   let onClose: () => void = () => {}
@@ -77,6 +80,7 @@ function harness(query: QueryFn, guards: QueryGuards = testQueryGuards, opts: { 
     io: { fetch: egress.fetch, proxyUrl: PROXY_URL },
     log: (e) => logs.push(e),
     auditTimeoutMs: opts.auditTimeoutMs,
+    ...(opts.preview ? { preview: opts.preview } : {}),
   })
   const events = () => sent.filter((m) => m.type === 'event').map((m) => m.event)
   return { sent, events, done, cwd, egress, logs, close: () => onClose(), deliver: (m: unknown) => handler({ ok: true, value: m }), deliverLine: (l: LineResult) => handler(l) }
@@ -783,6 +787,29 @@ describe('the run lifecycle', () => {
     expect(h.events()[0]).toEqual({ type: 'files_restored', restored: 1, bytes: 5, leftOut: ['inputs/huge.txt'] })
     expect((await promptText(q.calls[0]!.prompt)).text).toBe(`go\n\n${leftOutNote(['inputs/huge.txt'])}`)
     expect(egress.files.get('outputs/answer.txt')?.contentType).toBe('text/plain')
+  })
+
+  // Ways it could fail, written first: a deck is previewed for a Worker that didn't say it takes previews (the root says
+  // so with the run, from v8), or not previewed for one that did.
+  it.each([
+    [true, ['sdk', 'file_saved', 'file_preview', 'checkpoint', 'finished']],
+    [false, ['sdk', 'file_saved', 'checkpoint', 'finished']],
+    [undefined, ['sdk', 'file_saved', 'checkpoint', 'finished']],
+  ])('files: a saved deck is previewed only when the run says previews (%s)', async (previews, want) => {
+    const egress = fakeEgress()
+    const q = scriptedQuery(async function* ({ options }) {
+      writeFileSync(join(options.cwd!, 'outputs', 'deck.pptx'), deck())
+      yield result
+    })
+    const made: number[] = []
+    const preview: Preview = async (_fh, bytes) => (made.push(bytes), { kind: 'pdf', pdf: new TextEncoder().encode('%PDF-1.7'), pages: 4 })
+    const h = harness(q.query, testQueryGuards, { egress, preview })
+    const caps = { maxFileBytes: 100_000, maxFilesPerTurn: 5, maxRestoreBytes: 1000, allowedTypes: [PPTX_TYPE] }
+    h.deliver({ type: 'run', config: config({ prompt: 'go', fileCaps: caps }), ...(previews === undefined ? {} : { previews }) })
+    await h.done
+    expect(types(h.events())).toEqual(want)
+    expect(made).toHaveLength(previews === true ? 1 : 0)
+    if (previews === true) expect(h.events().find((e: { type: string }) => e.type === 'file_preview')).toMatchObject({ path: 'outputs/deck.pptx', pages: 4 })
   })
 
   // Ways it could fail, written first: the copy library_get made isn't in inputs/ when the model reads the answer;
