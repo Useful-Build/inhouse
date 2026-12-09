@@ -944,6 +944,15 @@ describe('whyNotInPr: is the approved SHA a commit in this PR, from the compare 
     const chain = [base, ...Array.from({ length: 300 }, (_, i) => i.toString(16).padStart(40, 'f'))]
     expect(whyNotInPr(chain[1], { head: chain[300], base, status: compareOver(chain) })).toBe(null)
   })
+  test('a commit in the PR is in the PR after main moves on: the base side reads diverged', () => {
+    // main: base <- moved (the base tip now); the PR still branches from base: base <- mid <- head.
+    const moved = '6'.repeat(40)
+    const pr = compareOver([old, base, mid, head])
+    const s = (f, t) => (f === moved ? (t === moved ? 'identical' : [old, base].includes(t) ? 'behind' : 'diverged') : pr(f, t))
+    expect(whyNotInPr(mid, { head, base: moved, status: s })).toBe(null)
+    expect(whyNotInPr(head, { head, base: moved, status: s })).toBe(null)
+    expect(whyNotInPr(base, { head, base: moved, status: s })).toBe("it's already in the base branch")
+  })
   test('a SHA from the base branch\'s history is refused', () => {
     expect(check(base)).toBe("it's already in the base branch")
     expect(check(old)).toBe("it's already in the base branch")
