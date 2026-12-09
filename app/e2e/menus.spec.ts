@@ -193,3 +193,26 @@ test.describe('1440x700', () => {
   })
 })
 const shot700 = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await atRest(page); await page.screenshot({ path: `${OUT}/${name}.png` }) }
+
+// A short window: the notifications pop-up stays inside the window (16px clear of its foot), its header stays put, and
+// its list scrolls under the header to the last notification.
+test.describe('1440x560', () => {
+  test.use({ viewport: { width: 1440, height: 560 } })
+  test('Notifications: the pop-up fits a short window and its list scrolls under the header', async ({ page }) => {
+    await start(page, '#/today')
+    await page.getByRole('button', { name: 'Notifications' }).click()
+    const pop = page.getByRole('dialog', { name: 'Notifications' })
+    const header = pop.getByRole('heading', { name: 'Notifications' })
+    await expect(pop.getByText('Mark all as read')).toBeVisible()
+    await shot560(page, 'notifications-1440x560')
+    const box = await pop.evaluate(el => ({ bottom: el.getBoundingClientRect().bottom, vh: window.innerHeight }))
+    expect(box.bottom, 'the pop-up ends 16px above the window\'s foot').toBeLessThanOrEqual(box.vh - 16 + 0.5)
+    const headerTop = (await header.boundingBox())!.y
+    const last = pop.getByRole('button').last()
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport({ ratio: 1 })
+    expect((await header.boundingBox())!.y, 'the header stays put while the list scrolls').toBe(headerTop)
+    await shot560(page, 'notifications-1440x560-end')
+  })
+})
+const shot560 = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await atRest(page); await page.screenshot({ path: `${OUT}/${name}.png` }) }
