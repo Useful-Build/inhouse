@@ -74,9 +74,10 @@ const traceRows = (sql: SqlStorage, turnId: string) =>
   sql.exec<TraceRow>('SELECT at_ms, json, outcome, error_text FROM turn_trace WHERE turn_id = ? ORDER BY n', turnId).toArray()
 
 /** The answer's text, as the chat shows it: the turn's own `part` events (a subagent's text is never one). */
-function answerOf(sql: SqlStorage, turnId: string): string {
+function answerOf(sql: SqlStorage, runId: string, turnId: string): string {
   const texts: string[] = []
-  for (const r of sql.exec<{ json: string }>('SELECT json FROM events WHERE turn_id = ? ORDER BY run_id, seq', turnId).toArray()) {
+  // By the primary key's `run_id` first, as the projection reads it: `turn_id` alone has no index.
+  for (const r of sql.exec<{ json: string }>('SELECT json FROM events WHERE run_id = ? AND turn_id = ? ORDER BY seq', runId, turnId).toArray()) {
     const e = JSON.parse(r.json) as { type?: unknown; part?: { type?: unknown; text?: unknown } }
     if (e.type === 'part' && e.part?.type === 'text' && typeof e.part.text === 'string') texts.push(e.part.text)
   }
@@ -100,7 +101,7 @@ export async function turnTraceFacts(sql: SqlStorage, db: D1Database, turnId: st
     const step = traceRows(sql, parkedTurnId).map(stepOf).find(s => s?.toolUseId === resume.toolUseId)
     if (step) resumed = { parkedTurnId, step }
   }
-  const answer = answerOf(sql, turnId)
+  const answer = answerOf(sql, t.run_id, turnId)
 
   let memberName: string | undefined
   let approvals: ApprovalFact[] = []

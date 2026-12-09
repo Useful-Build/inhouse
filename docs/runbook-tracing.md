@@ -160,7 +160,8 @@ Nothing about a brand's Langfuse project lives in this repo. Steps:
    and Application would be enough for the export alone, but none of them is documented to delete traces, and the delete
    task uses the same key. A key's preset can't be changed later. Note the public and secret key only into the secret
    card, never into chat.
-3. The ops repo sets the product Worker secret `TRACE_EXPORT_KEY` to `base64(public:secret)` for that brand, through
+3. The ops repo sets the product Worker secret `TRACE_EXPORT_KEY` to `base64(public:secret)` on one line (`base64 -w0`,
+   or `base64 | tr -d '\n'` on macOS; a wrapped key fails every send as `network`) for that brand, through
    its own workflow (or a T3 secret card running `wrangler secret put`, which deploys a version).
 4. Check person deletion reaches Langfuse: the caller that runs `runPersonDeletion` for this brand passes the key
    (`langfuse: { key: env.TRACE_EXPORT_KEY }`, above). Until it does, a deleted person's traces stay up to 90 days, so
