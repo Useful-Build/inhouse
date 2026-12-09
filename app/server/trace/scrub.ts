@@ -391,9 +391,9 @@ const WORD = /[A-Za-z0-9_-]*/y
 // How far a value that starts in a stretch read as text of its own (what a key block with no END line swallowed, what a
 // URL credential passed over) may run past it: stretches in a row cost no more than this each.
 const TAIL = 256
-// How far back from a hit's end a match that reads past it is looked for: a name with its separator, or a bare
-// `Authorization: Bearer <token>`, fits.
-const OVERRUN_REACH = 128
+// How far back from a hit's end a match that reads past it is looked for: a name with its separator, a bare
+// `Authorization: Bearer <token>`, or a cookie or `-u` line read to its end from a sentence or two back, fits.
+const OVERRUN_REACH = 256
 const SEP_CHAR = ' \t+'
 const CLOSE_CHAR = '"\'\\]'
 const NAME_CHAR = /[A-Za-z0-9_.-]/

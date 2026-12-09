@@ -162,6 +162,17 @@ const PINNED: [text: string, known: string[], once: string][] = [
   [`${AKIA}ZPJQT0H133NW779O${AKIA}HNSN01AGFVEUWXWM${AKIA}NFFGHZZT2X5LEINCookie:=`, [], '[secret:api_key][secret:api_key][secret:api_key]ookie:[secret:cookie]'],
   [`Usi0Bm1%5Cf${EYJ}abcd.${EYJ}abcd.done.`, ['/15bvMlsY', 'Usi0Bm1\\f'], '[secret:known]'],
   ['Authorization%3AA%2B%5CXzIqtAa', ['n4m%A3ExH5=lL', '\\XzIqtAa+O+VM'], 'Authorization%3A[secret:bearer]'],
+  // A `-u` or cookie line that starts more than 128 characters before the end of a `state` value it runs past.
+  [
+    `a=1&b=https%3A%2F%2Fexample.com%2Fcb%3Fcode%3D4%2F0AXabc%26state%3Dxyz-----END+PRIVATE+KEY-----curl+-u+The+request+failed+with+status+401.+${XOXB}7owrSpdYoseUZ7iRggLed9rKlXYbCXSlEk3y%3Apassword%3Dhunter2rPHuN47TKFFuBfqBVFaRetrying+in+5s.%0A`,
+    [],
+    'a=1&b=https%3A%2F%2Fexample.com%2Fcb%3Fcode%3D[secret:oauth]%26state%3D[secret:oauth]%0A',
+  ],
+  [
+    `a=1&b=https%3A%2F%2Fexample.com%2Fcb%3Fcode%3D4%2F0AXabc%26state%3Dxyz${AKIA}GkWaWdz.F%25i0AAAA0%2B%2Fna%C3%AFve+caf%C3%A9+%F0%9F%98%80+Cookie%253ABearer+7ob7zyKWGsSqWN1oZPscQk71Bearer+XxJflTbTTbMt9vEPyUiG1${YA29}V1w8VVm9B7pb4C6Prh0GET+https%3A%2F%2Fapi.example.com%2Fv1%2Fitems%3Flimit%3D10%26cursor%3Dabc+HTTP%2F1.1%0A%253D`,
+    [],
+    'a=1&b=https%3A%2F%2Fexample.com%2Fcb%3Fcode%3D[secret:oauth]%26state%3D[secret:oauth]%0A%253D',
+  ],
 ]
 
 it.each(PINNED)('%s', (text, known, once) => {
