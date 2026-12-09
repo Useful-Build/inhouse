@@ -31,6 +31,8 @@ export interface McpScope {
   connectionsOff?: readonly string[]
   /** The turn's request id (the grant's), on the tools' rows and audit lines. Absent: a fresh one per call. */
   requestId?: string
+  /** The turn is the person's own message in their chat, no job's step (the grant's). Absent: anything else. */
+  personAsking?: true
 }
 
 export interface McpDeps {

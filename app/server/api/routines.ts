@@ -30,6 +30,15 @@ function viewerOf(c: Pick<ApiCtx, 'principal'>): Viewer | null {
   return null
 }
 
+/** `text` whole when it fits in `max` characters, else cut at the last word that fits, with "…" (`max` with it). */
+export function firstChars(text: string, max: number): string {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max - 1)
+  // The cut ends mid-word unless the next character is a space: then drop that word's part.
+  const space = /\s/.test(text[max - 1]!) ? -1 : cut.search(/\s\S*$/)
+  return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}…`
+}
+
 /** A routine as the page shows it (`RoutineDef`): the schedule in words, its next run in the brand's zone, its last end. */
 export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: number): RoutineDef {
   const next = nextSlot(r, tz, nowMs, NEXT_WITHIN_MS)
@@ -39,7 +48,7 @@ export function routineDef(r: ListedRoutine, tz: string, viewer: Viewer, nowMs: 
     id: r.id,
     name: r.name,
     // A team routine's instruction, its first 200 characters; a system routine's fixed description.
-    what: r.origin === 'system' ? systemDescription(r.prompt_ref) : r.instruction.slice(0, 200),
+    what: r.origin === 'system' ? systemDescription(r.prompt_ref) : firstChars(r.instruction, 200),
     ...freqAndDay(r.days_mask, r.month_day),
     time: { hour: r.hour, minute: r.minute },
     // Every time of the day, earliest first, only for a routine that runs more than once a day.

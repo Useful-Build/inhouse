@@ -28,10 +28,11 @@ asking and let a person turn that off per tool; neither runs writes unattended b
    Otherwise the call is a card for an Admin.
 5. **Volume cap:** 10 switch writes per connection per turn and 100 per day. Past it, the next write asks once.
 6. **Routines:** a person's routine runs that person's On writes. A system routine never writes to a connected tool. A
-   routine the agent creates in the person's own live chat starts on; created anywhere else (a job's step, a service
-   member) it starts off. A new instruction keeps it on or off when its creator asks for it in their own live chat;
-   anyone else's rewrite (an Admin's of another person's routine, a job's step) switches it off until a person turns it
-   on. Every create and rewrite shows a card with the routine's instruction and a one-click off. The agent never turns
+   routine the agent creates in a turn of the person's own message starts on; created in any other turn (a job's step,
+   the resume after an approval or a question, a service member's) it starts off. A new instruction keeps it on or off
+   when its creator asks for it in their own message; any other rewrite (an Admin's of another person's routine, a
+   job's step, a resume) switches it off until a person turns it on. The run grant carries which turn it is, read from
+   the turn's own row, and a grant without it reads as not the person's message. Every create and rewrite shows a card with the routine's instruction and a one-click off. The agent never turns
    an off routine on or runs it. Limit: the agent can delete a routine a person switched off and make it again, and the
    new one starts on like any create, so a person's off doesn't stop the agent making the same routine again. This is
    the same risk as any new create. (Amended by Wasim's decision of 2026-12-09, which replaced "off until a person turns

@@ -34,8 +34,8 @@ export const RUN_BLOCKED_TEXT = (o: Extract<RunNowOutcome, { refused: string }>)
       ? "The routine can't run right now: every model is switched off for this brand. Tell the person an admin can switch one on in Settings, under Models."
       : "The routine can't run right now: the brand's model settings can't be used. Tell the person an admin can check them in Settings, under Models."
 /**
- * A routine the person asks for in their own live chat starts on, since asking for it is their yes; made anywhere else
- * (a job's step, a service member) it starts off. The agent never turns an off routine on or runs it. It can still
+ * A routine the person asks for in their own message in their chat starts on, since asking for it is their yes; made
+ * anywhere else (a job's step, the resume after an approval or a question, a service member) it starts off. The agent never turns an off routine on or runs it. It can still
  * delete a routine and make it again, which starts on like any new one.
  */
 export const OFF_UNTIL_PERSON_TEXT = 'A person turns it on from the routine card in the chat or from the Routines page. It does not run until then, and you cannot turn it on or run it yourself. Tell them it is off.'
@@ -137,13 +137,13 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if (day.ok === null) return NO_DAYS
       const t = timeColumns(a.time)
       if ('refused' in t) return t.refused
-      const enabled = await personAsking(deps.db, scope.memberId, scope.turnId)
+      const enabled = await personAsking(deps.db, scope)
       const made = await createRoutine(deps.db, { name: a.name, instruction: a.instruction, ...day.ok, ...t.ok, missed: a.missed ?? 'skip', enabled }, at(scope), scope.chatId)
       if ('refused' in made) return refusal(REASON.routineLimit, ROUTINE_LIMIT_TEXT)
       const r = made.ok
       const next = nextIso(r, made.tz, scope.nowMs)
       await showCard(deps, scope, cardOf(r, made.tz, scope.nowMs, 'created'))
-      const state = r.enabled === 1 ? `${ON_TEXT}${next ? ` Next run: ${next}.` : ''}` : `It is switched off because it wasn't asked for in a person's own chat. ${OFF_UNTIL_PERSON_TEXT}`
+      const state = r.enabled === 1 ? `${ON_TEXT}${next ? ` Next run: ${next}.` : ''}` : `It is switched off because it wasn't asked for in the person's own message. ${OFF_UNTIL_PERSON_TEXT}`
       return answer(`Saved "${r.name}" (${words(r)}). ${state} (routine_id: ${r.id})`, { routine_id: r.id, schedule: words(r), enabled: r.enabled === 1, next })
     },
   }),
@@ -196,10 +196,11 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       if (a.enabled === true) return TURN_ON_REFUSED
       const r = await readRoutine(deps.db, a.routine_id)
       if (!r || r.deleted_at_ms !== null) return NOT_FOUND(a.routine_id)
-      // A new instruction keeps the routine on or off only when its creator asks for it in their own live chat; anyone
-      // else's rewrite (an Admin's of another person's routine, a job's step) switches it off until a person turns it on.
+      // A new instruction keeps the routine on or off only when its creator asks for it in their own message; any other
+      // rewrite (an Admin's of another person's routine, a job's step, the resume after an approval) switches it off
+      // until a person turns it on.
       const rewritten = a.instruction !== undefined && a.instruction !== r.instruction
-      const offByRewrite = rewritten && !(scope.memberId === r.creator_id && await personAsking(deps.db, scope.memberId, scope.turnId))
+      const offByRewrite = rewritten && !(scope.memberId === r.creator_id && await personAsking(deps.db, scope))
       const { tz } = await brandFacts(deps.db)
       const day = dayColumns(a)
       if ('refused' in day) return day.refused
@@ -219,7 +220,7 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
       await showCard(deps, scope, cardOf(u, tz, scope.nowMs, 'updated'))
       // A new instruction ends the routine's Always allow; the person hears it from this edit's answer.
       const ended = o.grantsEnded > 0 ? ' Its Always allow ended because the instruction changed.' : ''
-      const off = offByRewrite && r.enabled === 1 ? ` It is switched off because its instruction changed outside its creator's own chat. ${OFF_UNTIL_PERSON_TEXT}` : ''
+      const off = offByRewrite && r.enabled === 1 ? ` It is switched off because its instruction changed outside its creator's own message. ${OFF_UNTIL_PERSON_TEXT}` : ''
       return answer(`"${u.name}" now runs ${words(u)}${u.enabled === 1 ? '' : ', switched off'}.${off}${next ? ` Next run: ${next}.` : ''}${ended}`, {
         routine_id: u.id, schedule: words(u), enabled: u.enabled === 1, next, ...(o.grantsEnded > 0 ? { always_allow_ended: true } : {}),
       })

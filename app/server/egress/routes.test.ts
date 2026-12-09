@@ -277,6 +277,11 @@ describe('events and audit (failures 4, 5)', () => {
     expect(h.mcpCalls[0]!.scope).toEqual({ memberId: 'm_alice', chatId: 'chat-a', runId: 'r_run1', turnId: 't_turn1' })
     expect(h.mcpCalls[0]!.request.headers.get('x-inhouse-run-token')).toBeNull()
     expect((await handleEgress(egressRequest('/mcp/', { method: 'GET' }), h.deps, NO_CAPTURE)).status).toBe(405)
+    // The person's own message rides on the grant only, never on a header or the body.
+    const own = await harness()
+    own.rpc.checkRunToken = async () => ({ ...GRANT, personAsking: true })
+    await handleEgress(egressRequest('/mcp/', { body: { jsonrpc: '2.0', personAsking: true }, headers: { 'x-person-asking': '1' } }), own.deps, NO_CAPTURE)
+    expect(own.mcpCalls[0]!.scope).toEqual({ memberId: 'm_alice', chatId: 'chat-a', runId: 'r_run1', turnId: 't_turn1', personAsking: true })
   })
   it('only egress.internal and the six routes', async () => {
     const h = await harness()

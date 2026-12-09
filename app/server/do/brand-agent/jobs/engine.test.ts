@@ -77,6 +77,8 @@ describe('promotion (N3)', () => {
     expect(cont.connections_off_json).toBe('["mcp:notes"]')
     const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', cont.turn_id).one().token_hash
     expect(h.core.checkRunToken(hash, 'mcp')).toMatchObject({ turnId: cont.turn_id, connectionsOff: ['mcp:notes'] })
+    // A job's step is not the person's own message.
+    expect(h.core.checkRunToken(hash, 'mcp')).not.toHaveProperty('personAsking')
   }))
 
   it('no texts port: nothing is promoted (the port stays null until M1-P)', () => inAgent(async h => {

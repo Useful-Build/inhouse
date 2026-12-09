@@ -97,23 +97,20 @@ export interface NewRoutine extends StoredSchedule {
 }
 
 /**
- * Whether the turn is a person asking in their own live chat: the member is a person (not the smoke service or the
- * system), and the turn is not a step of a job (a job's continuation turns reserve with their job's id before they
- * run, `usage/ledger.ts`). A turn with no usage row reads as live, as in tests that call the tools directly.
+ * Whether the turn is a person asking in their own chat: its grant says it is the person's own message and no job's
+ * step (`personAsking`, from the turn's row), and the member is a person (not the smoke service). Anything else, a
+ * grant without the flag included, reads as not.
  */
-export async function personAsking(db: D1Database, memberId: string, turnId: string): Promise<boolean> {
-  const r = await db.prepare(
-    `SELECT (SELECT kind FROM members WHERE id = ?) AS kind,
-        EXISTS (SELECT 1 FROM usage_turns WHERE turn_id = ? AND job_id IS NOT NULL) AS job`,
-  ).bind(memberId, turnId).first<{ kind: string | null; job: number }>()
-  if (!r) throw new Error('personAsking: no row')
-  return r.kind === 'person' && r.job === 0
+export async function personAsking(db: D1Database, scope: { memberId: string; personAsking?: true }): Promise<boolean> {
+  if (scope.personAsking !== true) return false
+  const kind = await db.prepare('SELECT kind FROM members WHERE id = ?').bind(scope.memberId).first<string>('kind')
+  return kind === 'person'
 }
 
 const LIVE_TEAM_COUNT = "SELECT COUNT(*) AS n FROM routines WHERE origin = 'team' AND deleted_at_ms IS NULL"
 
 /**
- * A team routine, saved on when the person asked for it in their own live chat (asking is their yes; its card turns it
+ * A team routine, saved on when the person asked for it in their own message (asking is their yes; its card turns it
  * off), else off. Its cursor starts at now, so no time already past runs, catch-up or not. Refused at the cap: the count is
  * part of the insert's statement, so two creates at once can't both take the last slot, and its lines are guarded on it.
  * `tz`: the brand's zone, read before the write, so a caller answers the next run with no read after the commit.

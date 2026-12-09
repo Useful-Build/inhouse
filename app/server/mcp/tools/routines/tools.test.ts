@@ -21,8 +21,9 @@ const NAME = 'Zebra stock watch'
 const INSTRUCTION = 'Check the zebra-striped socks and tell me what is low.'
 
 let n = 0
+/** A call from the person's own message in their chat, as its grant says (`personAsking`). */
 const scope = (memberId: string, over: Partial<ToolScope> = {}): ToolScope => ({
-  memberId, chatId: `c_tools_${memberId}`, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: `t_${String(++n).padStart(22, 'A')}`, nowMs: NOW, requestId: `req-tools-${n}`, ...over,
+  memberId, chatId: `c_tools_${memberId}`, runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: `t_${String(++n).padStart(22, 'A')}`, nowMs: NOW, requestId: `req-tools-${n}`, personAsking: true, ...over,
 })
 async function call(name: string, args: Record<string, unknown>, s: ToolScope): Promise<ToolResult> {
   const h = TOOL_HANDLERS.get(name)!
@@ -260,19 +261,14 @@ describe('the routine tools (test 9)', () => {
   })
 })
 
-// A routine the person asks for in their own live chat starts on: asking is their yes, and its card turns it off in one
+// A routine the person asks for in their own message starts on: asking is their yes, and its card turns it off in one
 // click. Made or rewritten anywhere else, it is off until a person turns it on; the agent never turns one on or runs it.
 describe('a routine the agent makes starts on, and only a person turns an off one on', () => {
   const enabledOf = async (id: string) => await db.prepare('SELECT enabled FROM routines WHERE id = ?').bind(id).first('enabled')
   const pause = async (id: string) => expect((await call('routine_update', { routine_id: id, enabled: false }, scope(ALEX))).isError).toBeUndefined()
-  /** A scope whose turn is a job's step, as its usage row says once the turn reserves (usage/ledger.ts). */
-  async function jobStep(memberId: string): Promise<ToolScope> {
-    const s = scope(memberId)
-    await db.batch([
-      db.prepare("INSERT INTO usage_months (month, cap_micro) VALUES ('2026-06', 1) ON CONFLICT (month) DO NOTHING"),
-      db.prepare("INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms, job_id) VALUES (?, ?, ?, ?, 'sonnet', '2026-06', 0, ?, 'j_tools')")
-        .bind(s.turnId, s.runId, s.chatId, memberId, NOW),
-    ])
+  /** A turn whose grant doesn't say it is the person's own message: a job's step, the resume after an approval, a task. */
+  function notOwnMessage(memberId: string): ToolScope {
+    const { personAsking: _, ...s } = scope(memberId)
     return s
   }
 
@@ -287,13 +283,13 @@ describe('a routine the agent makes starts on, and only a person turns an off on
     expect(text(r)).not.toMatch(/switched off/)
   })
 
-  it('routine_create in a job\'s step or by the smoke service member saves the routine off, with the reason', async () => {
-    for (const s of [await jobStep(ALEX), scope('m_smoke')]) {
+  it('routine_create in any turn but the person\'s own message (a job\'s step, an approved write\'s resume) or by the smoke service member saves the routine off, with the reason', async () => {
+    for (const s of [notOwnMessage(ALEX), scope('m_smoke')]) {
       const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: 'daily', time: '06:00' }, s)
       expect(r.isError, text(r)).toBeUndefined()
       expect(await enabledOf(data(r).routine_id as string), s.memberId).toBe(0)
       expect(data(r)).toMatchObject({ enabled: false, next: null })
-      expect(text(r)).toMatch(/switched off because it wasn't asked for in a person's own chat\. A person turns it on/)
+      expect(text(r)).toMatch(/switched off because it wasn't asked for in the person's own message\. A person turns it on/)
     }
   })
 
@@ -337,14 +333,14 @@ describe('a routine the agent makes starts on, and only a person turns an off on
     expect(await enabledOf(id)).toBe(0)
   })
 
-  it('anyone else\'s rewrite switches the routine off until a person turns it on: an Admin\'s of another person\'s routine, or the creator\'s job step', async () => {
-    for (const s of [scope(ADMIN), await jobStep(ALEX)]) {
+  it('anyone else\'s rewrite switches the routine off until a person turns it on: an Admin\'s of another person\'s routine, or the creator\'s turn that isn\'t their own message', async () => {
+    for (const s of [scope(ADMIN), notOwnMessage(ALEX)]) {
       const id = await create()
       const u = await call('routine_update', { routine_id: id, instruction: `New words from ${s.memberId}.` }, s)
       expect(u.isError, text(u)).toBeUndefined()
       expect(await enabledOf(id), s.memberId).toBe(0)
       expect(data(u)).toMatchObject({ enabled: false, next: null })
-      expect(text(u)).toMatch(/switched off because its instruction changed outside its creator's own chat\. A person turns it on/)
+      expect(text(u)).toMatch(/switched off because its instruction changed outside its creator's own message\. A person turns it on/)
       // A schedule edit by anyone keeps it as it is.
       await personTurnsOn(id)
       expect((await call('routine_update', { routine_id: id, time: '08:00' }, s)).isError).toBeUndefined()

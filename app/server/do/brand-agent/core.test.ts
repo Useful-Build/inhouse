@@ -106,7 +106,8 @@ describe('admission (4.3)', () => {
     await settle()
     expect(h.turn(a.turnId).connections_off_json).toBe('["mcp:desk","mcp:notes"]')
     const hashOf = (turnId: string) => h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', turnId).one().token_hash
-    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId, connectionsOff: ['mcp:desk', 'mcp:notes'] })
+    // A person's own message: its grant says so (a routine it makes starts on).
+    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId, connectionsOff: ['mcp:desk', 'mcp:notes'], personAsking: true })
     // The same send again is the same turn; the same key with another list is another payload.
     expect(ok(await h.submit('c1', 'key-off01', { connectionsOff: ['mcp:desk', 'mcp:notes'] }))).toEqual(a)
     expect(refusal(await h.submit('c1', 'key-off01', { connectionsOff: ['mcp:desk'] }))).toEqual({ code: 'conflict', reason: 'key_reused' })
