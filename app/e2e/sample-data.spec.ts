@@ -153,6 +153,34 @@ test('Chats: there is no Chats item in the nav; New chat and Recent chats stay',
   await expect(side(page).getByRole('button', { name: 'See all' })).toBeVisible()
 })
 
+test('Chats: Recent chats lists every chat and scrolls inside the sidebar, See all at its end and the account row always in view', async ({ page, fx }) => {
+  await start(fx)
+  const rows = side(page).getByRole('group', { name: 'Recent chats' }).locator('[data-chat-row]')
+  const sample = json('chats.json').chats as unknown[]
+  expect(sample.length).toBeGreaterThan(5)
+  await expect(rows).toHaveCount(sample.length)
+  // Longer than the sidebar: the rows scroll in it.
+  const scroller = side(page).locator('[data-side-scroll]')
+  expect(await scroller.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
+  const account = side(page).getByRole('button', { name: /account and settings/i })
+  await expect(account).toBeInViewport({ ratio: 1 })
+  await shot(page, 'sidebar-recent-chats-top')
+  // See all comes after the last chat; scrolled to it, the account row hasn't moved.
+  const accountAt = (await account.boundingBox())!.y
+  const seeAll = side(page).getByRole('button', { name: 'See all' })
+  await seeAll.scrollIntoViewIfNeeded()
+  await expect(seeAll).toBeInViewport({ ratio: 1 })
+  expect((await seeAll.boundingBox())!.y).toBeGreaterThan((await rows.last().boundingBox())!.y)
+  await expect(account).toBeInViewport({ ratio: 1 })
+  expect((await account.boundingBox())!.y).toBe(accountAt)
+  await shot(page, 'sidebar-recent-chats-end')
+  // The rail lists no chats; the account row is still at its foot.
+  await side(page).getByRole('button', { name: 'Sidebar' }).click()
+  await expect(side(page).locator('[data-chat-row]')).toHaveCount(0)
+  await expect(account).toBeInViewport({ ratio: 1 })
+  await shot(page, 'sidebar-rail')
+})
+
 test('Chats: each recent chat opens its own conversation', async ({ page, fx }) => {
   await start(fx)
   const chats: [string, string][] = [

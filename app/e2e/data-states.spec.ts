@@ -116,6 +116,25 @@ test('First day: a tool being connected shows when it connects, as Today says, n
   await expect(side(page).getByRole('button', { name: 'See all' })).toHaveCount(0)
 })
 
+test('First day: one chat in Recent chats has See all under it and the account row at the foot of the sidebar', async ({ page }) => {
+  await start(page, 'First day', '#/today')
+  await side(page).getByRole('button', { name: 'New chat' }).click()
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Where is order 4821?')
+  await page.keyboard.press('Enter')
+  const rows = side(page).getByRole('group', { name: 'Recent chats' }).locator('[data-chat-row]')
+  await expect(rows).toHaveCount(1)
+  const row = (await rows.boundingBox())!
+  const seeAll = (await side(page).getByRole('button', { name: 'See all' }).boundingBox())!
+  // See all sits right under the one row, on its titles' line.
+  expect(seeAll.y).toBeGreaterThanOrEqual(row.y + row.height)
+  expect(seeAll.y - (row.y + row.height)).toBeLessThan(8)
+  // The empty room is between the list and the account row, which keeps to the sidebar's foot.
+  const aside = (await side(page).boundingBox())!
+  const account = (await side(page).getByRole('button', { name: /account and settings/i }).boundingBox())!
+  expect(aside.y + aside.height - (account.y + account.height)).toBeLessThan(24)
+  await shot(page, 'first-day-one-chat-sidebar')
+})
+
 test('A $50 cap shows the cap banner and never changes what was spent', async ({ page }) => {
   await start(page, 'Normal', '#/usage')
   await expect(page.locator('main')).toContainText('$78.40')

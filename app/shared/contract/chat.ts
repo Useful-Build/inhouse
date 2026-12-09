@@ -98,7 +98,5 @@ export type ChatThread = z.infer<typeof ChatThreadSchema>
 export const ChatDataSchema = z.object({
   /** Every chat, newest first. */
   chats: z.array(ChatThreadSchema),
-  /** How many of them the sidebar lists. */
-  recentCount: z.number(),
 })
 export type ChatData = z.infer<typeof ChatDataSchema>

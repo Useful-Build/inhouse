@@ -85,7 +85,7 @@ export const EMPTY_DATA: AgentData = {
   activity: { today: [], earlier: [] },
   models: [],
   defaultModel: '',
-  chat: { chats: [], recentCount: 0 },
+  chat: { chats: [] },
   library: { places: [] },
   more: { audit: false, members: false },
   resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'loading' }])) as Record<ResourceKey, ResourceStatus>,
@@ -103,8 +103,6 @@ export const EMPTY_STATE: AgentState = {
 export const NO_FILES: LibraryFile[] = []
 /** The Library's order: newest first, ties by id (the server's order). */
 export const byNewest = (a: LibraryFile, b: LibraryFile) => b.at.ms - a.at.ms || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
-/** How many chats the sidebar lists under Recent chats (the demo's number). */
-export const RECENT_CHATS = 4
 
 /** The parts of the snapshot that follow from the chats and the pause: custom titles, pins, deletes, and when the agent was paused. */
 export function chatState(s: Slices): AgentState {
