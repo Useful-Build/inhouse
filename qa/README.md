@@ -29,7 +29,7 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | | `preview/tools-and-composer.js` | Tools' two sections, the composer's count and menu matching Connected, logos not initials, unfinished entries' buttons (the one count and logo check) |
 | `release` | `house/release-landed.js` | Access sign-in and main's Tools layout with the real connections. Every house run adds a step for the release's own visible change (`VERIFY.md` §5) |
 | `chat` | `house/chat-answer.js` | A real answer streams, finishes and survives a reload (the one real-answer check) |
-| | `house/chat-read.js@Notion`, `@PayPal`, `@Stripe` | Each real vendor read: the steps and sources name the vendor |
+| | `house/chat-read.js@Notion`, `@PayPal`, `@Stripe` | Each real vendor read: no approval card (one fails at once and is answered No), and the steps carry the vendor's logo |
 | | `house/chat-approval.js` | A store write's approval card (no card fails), the 5 s hold, and Undo before it goes out |
 | | `house/chat-question-card.js` | A question card: listed on Approvals, answered in chat, still answered after a reload |
 | | `house/routine-from-chat.js` | A routine made in chat: on, shown in another open Routines tab without a reload, then off; deleted at the end (switched off first), whatever happened |
@@ -68,6 +68,13 @@ Write `charter.md` in the run folder before filming:
 
 - Learn the screen first, read-only: `aside repl` with `(await snapshot(pg, { interactive: true })).tree`. Then use `getByRole`, `getByLabel` and `getByText`; never snapshot refs, CSS classes or test ids.
 - Accessible names can join words with no space ("ShopifyOrders, …") and times use a narrow no-break space, so match a row by its name's start (`/^Shopify/`) or its text (`filter({ hasText })`), not by a pattern across its parts.
+- Aside's Playwright differs in places, each seen on house:
+  - `pg.url()` drops the `#route` after a reload, so read `location.hash`.
+  - `isChecked()` is always false on a `role=switch` button, so read `aria-checked`.
+  - A relative xpath locator throws `DOMException`, so walk the DOM in `evaluate`.
+  - `filter({ has })` needs a page-rooted locator.
+  - `goBack()` waits for a page load a hash route never fires, so call `history.back()`.
+  - A name pattern ending in `$` can miss when an icon's ligature word sits in the button ("5 stepschevron_right").
 - Streaming answers: wait for the finish, not the first token. The composer shows a `Stop` button while the agent works and `Send` again when it's done, so `qa.waitFor(stop, ...)` then `qa.waitFor(stop, ..., { state: "hidden" })`. A flow with a long answer sets `// qa-interval: 500` or `1000` so its frames don't flood stdout.
 - Keep each flow's timeouts under about 100 s in total and cap any loop at a fixed count: Aside stops a script at 120 s and the segment counts as crashed.
 - A check must be able to fail. A flow that can't do its journey (already connected, no card) says so with a failed check, never a pass.

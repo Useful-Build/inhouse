@@ -18,15 +18,19 @@ await qa.step("Send a question in a new chat", async () => {
 });
 
 await qa.step("The answer finishes", async () => {
-  await qa.waitFor(stop, "The answer finished", { state: "hidden", timeout: 60000 });
+  await qa.waitFor(stop, "The answer finished", { state: "hidden", timeout: 50000 });
   await qa.check("An answer follows the question", answered);
   await qa.check("No error shows in the conversation", async () => !(await log.getByText(/something went wrong|couldn't answer/i).count()));
 });
 
 await qa.step("Reload keeps the chat", async () => {
-  const url = pg.url();
+  // Read the address from the page: Aside's pg.url() drops the #route after a reload.
+  const hash = () => pg.evaluate(() => location.hash);
+  const before = await hash();
   await pg.reload();
   await qa.waitFor(log, "The conversation after reload", { timeout: 10000 });
-  await qa.check("Same chat address", async () => pg.url() === url);
+  // The answer renders after the log does; its steps line means it's there.
+  await qa.waitFor(log.getByRole("button", { name: /\d+ steps?/ }).last(), "The answer after reload", { timeout: 10000 });
+  await qa.check("Same chat address", async () => (await hash()) === before);
   await qa.check("The question and answer are still there", answered);
 });

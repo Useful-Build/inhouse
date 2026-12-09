@@ -8,6 +8,8 @@ let other = null, pg = null;
 // A fresh name each run, so earlier QA routines never answer for this one.
 const NAME = `QA weekly summary ${new Date().toISOString().slice(5, 16).replace(/[-T:]/g, "")}`;
 const toggle = (p) => p.getByRole("switch", { name: `${NAME} on or off` });
+// Aside's isChecked() is always false on a role=switch button, so read aria-checked.
+const isOn = async (t) => (await t.getAttribute("aria-checked")) === "true";
 let asked = false;
 
 try {
@@ -32,24 +34,25 @@ try {
     await qa.check("The card says Created routine", async () => await log.getByText("Created routine").first().isVisible());
     // The card's switch renders once the routines list holds the routine.
     await qa.waitFor(toggle(log), "Its switch", { timeout: 8000 });
-    await qa.check("Its switch is on", async () => await toggle(log).isChecked());
+    await qa.check("Its switch is on", async () => await isOn(toggle(log)));
   });
 
   await qa.step("The other Routines tab shows it without a reload", async () => {
     await qa.waitFor(toggle(other), "It appears in the other tab", { timeout: 8000 });
-    await qa.check("It's on there too", async () => await toggle(other).isChecked());
+    await qa.check("It's on there too", async () => await isOn(toggle(other)));
   });
 
   await qa.step("Switch it off from the card", async () => {
     await qa.click(toggle(log), "Switch off");
-    await qa.check("The card's switch is off", async () => !(await toggle(log).isChecked()));
+    await qa.hold(800); // the switch turns over once the change is saved
+    await qa.check("The card's switch is off", async () => !(await isOn(toggle(log))));
   });
 
   await qa.step("Routines lists it as Off", async () => {
     await qa.click(pg.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Routines" }), "Routines");
     const row = pg.getByRole("main").getByRole("listitem").filter({ has: toggle(pg) });
     await qa.waitFor(row, "Its row", { timeout: 8000 });
-    await qa.check("Its switch is off", async () => !(await toggle(row).isChecked()));
+    await qa.check("Its switch is off", async () => !(await isOn(toggle(row))));
     await qa.check("Next run says Off", async () => /(^|\s)Off(\s|$)/.test(await row.innerText()));
   });
 } finally {
@@ -62,7 +65,7 @@ try {
     const exists = await t.waitFor({ timeout: 5000 }).then(() => true, () => false);
     if (!exists) qa.note(`cleanup: no routine named ${NAME} to delete`);
     else {
-      if (await t.isChecked()) { await t.click(); qa.note(`cleanup: switched ${NAME} off`); }
+      if (await isOn(t)) { await t.click(); qa.note(`cleanup: switched ${NAME} off`); }
       await pg.getByRole("button", { name: `Actions for ${NAME}`, exact: true }).click();
       await pg.getByRole("menuitem", { name: "Delete" }).click();
       await pg.getByRole("dialog", { name: "Delete routine" }).getByRole("button", { name: "Delete", exact: true }).click();
