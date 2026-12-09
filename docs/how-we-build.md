@@ -12,7 +12,7 @@ The repo keeps 5 core markdown files in the root so any model or cloud runner lo
 
 - **[AGENTS.md](../AGENTS.md)** is always loaded: layout, commands, workflow, and repo invariants.
 - **[REVIEW.md](../REVIEW.md)** holds the merge lanes, the Lane 4 list, the Gate ledger, severity rules, the review cap, and the fresh-context PR review workflow (always read from `main`).
-- **[VERIFY.md](../VERIFY.md)** says how to boot, seed, drive, test, and run targeted live QA on the app.
+- **[VERIFY.md](../VERIFY.md)** says how to boot, seed, drive, test, and run live QA on the app.
 - **[DESIGN.md](../DESIGN.md)** defines the design bar, `ui-base` ownership, hard token rules, dark mode, and UI copy voice.
 - **[FEATURE_MAP.md](../FEATURE_MAP.md)** lists what each screen does, as a path, selector, expected result, and `Covered:` specs, with a `Gaps` section at the top. An agent changing a screen reads its entry and updates it in the same PR.
 - **[ROADMAP.md](../ROADMAP.md)** lists the themes in order, each marked Now, Next, Later or Done. When a plan's build lands, the same PR (or the docs PR right after it) marks its theme Done, with links to the plan and the merge PR, and updates `FEATURE_MAP.md`.
@@ -28,7 +28,7 @@ The repo keeps 5 core markdown files in the root so any model or cloud runner lo
 3. **CI runs everything.** Type check, lint, unit and property tests, builds, the default Playwright projects, the product project and the test-build specs (the frozen phone projects run only with `PHONE=1`, decision 0031), on every PR into `main`. A PR that
    changes an existing check (a spec, a baseline, a lint rule, a workflow) is flagged, and its description has to say
    why. A check is never loosened to make a change pass.
-4. **Targeted live QA and reviews by lane.** Every user-facing or agent-behavior PR gets targeted live QA on the PR before merge (`VERIFY.md`). Reviews scale by lane (`REVIEW.md`, always read from `main`): Low-risk PRs need CI + self-check only; Normal PRs get 1 fresh-context Opus 5.5 (high) review; High (Lane 3) PRs get the reviewers for the builder's model ([0029](decisions/0029-reviewers-by-builder-model.md)); only Lane 4 items (the referee, the rules, secrets and trust boundaries, money and irreversible steps, the plan) need Wasim's OK ([0028](decisions/0028-merge-lanes-and-merge-queue.md)).
+4. **Live QA and reviews by lane.** Every user-facing or agent-behavior PR gets live QA on its preview before merge, run with the `live-qa` skill in a fresh context (the sandbox's product flows are proven by CI's Playwright E2E); the proof is `Live QA: PASS - <what>` plus the reel's local path (`VERIFY.md` §5). Reviews scale by lane (`REVIEW.md`, always read from `main`): Low-risk PRs need CI + self-check only; Normal PRs get 1 fresh-context Opus 5.5 (high) review; High (Lane 3) PRs get the reviewers for the builder's model ([0029](decisions/0029-reviewers-by-builder-model.md)); only Lane 4 items (the referee, the rules, secrets and trust boundaries, money and irreversible steps, the plan) need Wasim's OK ([0028](decisions/0028-merge-lanes-and-merge-queue.md)).
 5. **Merge and deploy.** When CI and reviews are clean, auto-merge puts the PR in `main`'s merge queue, which tests it on top of `main` and the PRs ahead of it, squash-merges it, and `deploy.yml` ships the demo. Brand releases run from the private ops repo.
 
 ## Integration branches and milestone releases
@@ -42,7 +42,7 @@ The final PR from `fleet/<topic>` into `main` goes through the ship gate
 ([0016](decisions/0016-ship-recording-and-exact-sha-approval.md)):
 
 1. Full CI (through the merge queue), and a final review of the whole branch by lane (`REVIEW.md`).
-2. Targeted live QA on the preview or sandbox build for that exact commit ([0011](decisions/0011-workers-previews-from-trusted-workflow.md)).
+2. No second live QA: each feature PR's preview QA already ran ([0011](decisions/0011-workers-previews-from-trusted-workflow.md)), so the gate adds only the milestone's own new journeys, on the final commit's preview, and house QA follows the release (`VERIFY.md` §5).
 3. `ship.yml` records the milestone's browser scenarios on desktop (phone is frozen, decision 0031) into one `reel.mp4`, with the SHA on every title card.
 4. The owner watches the reel and approves its content in chat; the approval is recorded as the `wasim-approved`
    label and survives later pushes that touch no Lane 4 item ([0028](decisions/0028-merge-lanes-and-merge-queue.md)).
