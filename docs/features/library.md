@@ -145,7 +145,11 @@ Chat: the agent's question and the routine it made (product build)
   Expected: a question the agent asks is a card in the asking turn, once (also after a reload: the history read adds it
             for a turn that ended before the question was stored); the person answers it there (route 141) or on
             Approvals, and the other place settles too (`question.updated`); a card for a question that is no longer
-            open says it isn't waiting; a routine's question (the system's chat) stays on Approvals. A created or
+            open, also after a reload, says how it ended, read by its id (route 140 `?settled=<id>`, only a question
+            asked of the reader, not open, in a chat not in the trash): "You answered: Blue" for the reader's own answer
+            (`answeredBy` is them), "Someone answered first: Green", expired or withdrawn; one that can't be read that
+            way says it isn't waiting, and a failed read offers Try again. The demo keeps the questions its agent asked in
+            a chat, open and answered, across a reload; a routine's question (the system's chat) stays on Approvals. A created or
             changed routine is a card with its name, schedule, next run, "Created routine" or "Updated routine", an
             on/off switch and Open, and the routine's instruction (at most 3 lines); a routine the agent created in the
             person's own chat reads on with its next run, and one click on the switch turns it off (Wasim's decision of
@@ -154,7 +158,8 @@ Chat: the agent's question and the routine it made (product build)
             deleted shows "Deleted" and
             no switch; a paused agent says "Paused". A routine the agent could not read back (no zone, no next slot)
             gets no card, and a card that failed to reach the chat never fails the tool
-  Covered:  server/questions/questions.test.ts (the question in the chat, failure 11),
+  Covered:  server/questions/questions.test.ts (the question in the chat, failure 11; "a settled question read by its
+            id"), src/agent/mock.chat-question.test.ts ("a reload keeps the questions asked in chats"),
             server/do/brand-agent/asks.test.ts, server/api/chats.test.ts (the history backfill, paging, no duplicate),
             server/mcp/tools/routines/tools.test.ts (the routine card), src/screens/chat/ChatQuestion.test.ts,
             src/screens/chat/RoutinePart.test.ts, src/screens/chat/routine-card.test.ts, src/screens/chat/view.test.ts,
@@ -162,7 +167,6 @@ Chat: the agent's question and the routine it made (product build)
             src/state/session.upgrade.test.ts, e2e/api/questions.spec.ts (the card in the history, once, before and
             after the answer), e2e/api/routines.spec.ts (the created card)
   Gaps:     the demo's chats don't hold a question part (its sample question stays on Approvals), and the demo's routine
-            card gets the live switch, so the `act-chat-stuck` baseline shows it; a question no longer open shows no
-            text of its own after a reload (no read-by-id route); a hook that finishes after its turn ended shows the
+            card gets the live switch, so the `act-chat-stuck` baseline shows it; a hook that finishes after its turn ended shows the
             card on the next history read, not live; an answer made on Approvals resumes the open chat once its
             `run.started` arrives; no real-browser spec of either card yet

@@ -108,11 +108,12 @@ export class MockAgentRecords extends MockAgentCore {
   permissions(): Promise<Permission[]> { return this.acted(a => a.permissions()) }
   removePermission(id: string, ifRev: number): Promise<Permission[]> { return this.acted(a => a.removePermission(id, ifRev)) }
   questions(): Promise<Question[]> { return this.acted(a => a.questions()) }
+  settledQuestion(id: string): Promise<Question | null> { return this.acted(a => a.questions(false).find(q => q.id === id && q.state !== 'open') ?? null) }
   answerQuestion(id: string, choice: string): Promise<Question> {
     return this.acted(a => a.answerQuestion(id, choice)).then(q => { this.questionsRev++; this.listeners.forEach(l => l()); return q })
   }
   /** The agent asked a question in a chat: the bell's "A question is waiting" and the Approvals list read it again. */
-  questionAsked() { this.questionsRev++; this.listeners.forEach(l => l()) }
+  questionAsked() { this.persistActions(); this.questionsRev++; this.listeners.forEach(l => l()) }
   loadActions(): Promise<MockActions> { return this.demoActions() }
   loadedActions(): MockActions | null { return this.actionsInstance }
   loadJobs(): Promise<MockJobs> { return this.demoJobs() }
