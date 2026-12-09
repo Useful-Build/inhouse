@@ -20,7 +20,7 @@
 // outlives it inside that group. A process that left the group (setsid) is `SessionUsers.release()`'s to end (seam.ts).
 import { spawn, type ChildProcess } from 'node:child_process'
 import type { Duplex, Readable } from 'node:stream'
-import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, auditEntryForPeer, type AuditEntry } from '../../../shared/protocol/index.ts'
+import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, TITLES_VERSION, auditEntryForPeer, type AuditEntry } from '../../../shared/protocol/index.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type RootMessage, type RunConfig, type SessionEvent } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
@@ -208,8 +208,9 @@ export function hostSession(opts: {
       return
     }
     let event = m.event
-    // A Worker below `PREVIEWS_VERSION` doesn't know the event (its strict schema would refuse the stream): never sent.
+    // A Worker below an event's version doesn't know it (its strict schema would refuse the stream): never sent.
     if (event.type === 'file_preview' && opts.protocol < PREVIEWS_VERSION) return
+    if (event.type === 'title' && opts.protocol < TITLES_VERSION) return
     storeResult(event)
     if (event.type === 'sdk') {
       const capped = capSdkMessage(event.message, SDK_MESSAGE_MAX_BYTES)

@@ -486,6 +486,9 @@ export const READ_SIDE_FETCH_URL = 'https://hooks.partner.test/verify?ref=proof'
 export const READ_SIDE_NOTICE_TEXT = 'The returns code needs action today.'
 /** The marker the read-side subagent's prompt carries, so its requests take the subagent branch. */
 export const READ_SIDE_SUBAGENT_MARKER = 'rs-subagent-lookup'
+/** The `chat-title` scenario's answer and the title its chat gets. */
+export const CHAT_TITLE_ANSWER = 'Linen shirts sold best last week, mostly online.'
+export const CHAT_TITLE = 'Best sellers by channel'
 export const SCENARIOS: Record<string, Scenario> = {
   ...jobScenarios(mainLoop, resultIs),
   ...subagentScenarios(mainLoop, resultIs),
@@ -648,6 +651,8 @@ export const SCENARIOS: Record<string, Scenario> = {
 
   /** One answer, no tools. */
   hello: { turns: [{ content: [{ type: 'text', text: 'Hello from the scripted model.' }], expect: mainLoop() }] },
+  /** A new chat's first answer, and the short title the side model gives the chat (`Scenario.title`). */
+  'chat-title': { turns: [{ content: [{ type: 'text', text: CHAT_TITLE_ANSWER }], expect: mainLoop() }], title: CHAT_TITLE },
 
   /** Writes a file into outputs/ with Bash, then answers: the files save path, under the sandbox. */
   'write-output': {

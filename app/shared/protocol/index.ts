@@ -13,7 +13,7 @@ import { BrandSkillFiles, brandSkillBytes } from './brand-skills.ts'
 import { SKILLS_V5_BODY_MAX, SKILLS_V5_BYTES_MAX, SKILLS_V5_SKILLS_MAX } from './skill-caps.ts'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
 
-export const PROTOCOL_VERSION = 8
+export const PROTOCOL_VERSION = 9
 /**
  * The versions this side speaks. The rule: the current one and the one before, so a Worker one version ahead still runs
  * chats. v1 was never deployed, so the rule started at v2. v3 (brand skills) adds `RunStart.brandSkills`, optional:
@@ -23,9 +23,10 @@ export const PROTOCOL_VERSION = 8
  * 384 KiB) in the same schema, so one schema reads v5 and v6, and v4 is no longer spoken. v7 adds
  * `RunStart.webFetchTyped`, optional, so one schema reads v6 and v7, and v5 is no longer spoken. v8 adds the
  * `file_preview` run event (a deck's PDF preview), which a runner sends only to a Worker at v8 or above, so one schema
- * reads v7 and v8, and v6 is no longer spoken.
+ * reads v7 and v8, and v6 is no longer spoken. v9 adds `RunStart.titleFrom`, optional, and the `title` run event a runner
+ * sends only for a start that carried it, so one schema reads v8 and v9, and v7 is no longer spoken.
  */
-export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 7]
+export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 8]
 /** The first version whose `RunStart` may carry `brandSkills`. */
 export const BRAND_SKILLS_VERSION = 3
 /**
@@ -58,6 +59,16 @@ export const TYPED_LINKS_VERSION = 7
  * Worker never sees either.
  */
 export const PREVIEWS_VERSION = 8
+/**
+ * The first version whose `RunStart` may carry `titleFrom` and whose run may carry a `title` event. The Worker drops
+ * `titleFrom` for a runner below it (`startForPeer`), and a runner sends `title` only for a start that carried it, so
+ * an older side never sees either.
+ */
+export const TITLES_VERSION = 9
+/** The most characters of a chat's first message a start carries for its title (the topic is in its opening). */
+export const TITLE_FROM_MAX_CHARS = 1000
+/** The most characters of a `title` event's text: the model's words as they came, cut; the Worker cleans them. */
+export const TITLE_TEXT_MAX_CHARS = 200
 
 /** The start keys a runner below `HELPERS_VERSION` doesn't know (its strict schema would refuse the start). */
 export const HELPER_START_KEYS = ['agents', 'subagentModel', 'actions'] as const
@@ -67,7 +78,8 @@ export const HELPER_AUDIT_KEYS = ['agentId', 'inputSha256'] as const
 /**
  * A start as a runner speaking `version` may get it: without `brandSkills` below `BRAND_SKILLS_VERSION`, without the
  * helper keys below `HELPERS_VERSION`, without `fileCaps.maxAnswerBytes` below `ANSWER_BYTES_VERSION`, with its skills cut
- * to the v5 caps below `SKILL_CAPS_VERSION`, and without `webFetchTyped` below `TYPED_LINKS_VERSION`. `dropped` names
+ * to the v5 caps below `SKILL_CAPS_VERSION`, without `webFetchTyped` below `TYPED_LINKS_VERSION`, and without `titleFrom`
+ * below `TITLES_VERSION`. `dropped` names
  * what was left out (for the log).
  */
 export function startForPeer<T extends Record<string, unknown>>(start: T, version: number): { start: T; dropped: string[] } {
@@ -79,6 +91,7 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
   }
   if (version < BRAND_SKILLS_VERSION) drop('brandSkills')
   if (version < HELPERS_VERSION) for (const k of HELPER_START_KEYS) drop(k)
+  if (version < TITLES_VERSION) drop('titleFrom')
   if (version < SKILL_CAPS_VERSION && Array.isArray(out.brandSkills)) {
     const all = (out.brandSkills as { name: string; description: string; body: string }[]).toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     const kept: typeof all = []
@@ -343,6 +356,11 @@ export const RunStartFields = z.strictObject({
    * `false` is off. Sent only when the brand has an enabled operation.
    */
   actions: z.boolean().optional(),
+  /**
+   * Optional (`TITLES_VERSION`): a new chat's first message, which the runner names in a few words with the run's
+   * `sideModel` (a `title` event). The Worker sends it only on the first turn of a person's chat.
+   */
+  titleFrom: z.string().min(1).max(TITLE_FROM_MAX_CHARS).optional(),
 })
 
 /**
@@ -512,6 +530,11 @@ export const RunEventBody = z.discriminatedUnion('type', [
    * `x-inhouse-preview-of`), or null when no preview could be made (the card then offers the download alone).
    */
   z.strictObject({ type: z.literal('file_preview'), path: FilePath, sha256: Sha256, pages: z.int().positive().max(PREVIEW_PAGES_MAX).nullable() }),
+  /**
+   * A short name for the chat (from `TITLES_VERSION`), only for a start that carried `titleFrom`: the side model's
+   * answer, cut to the cap. Untrusted words: the Worker cleans them before it keeps any.
+   */
+  z.strictObject({ type: z.literal('title'), text: z.string().min(1).max(TITLE_TEXT_MAX_CHARS) }),
   /** The refusals past the first 50 of a run, counted rather than sent one by one. */
   z.strictObject({ type: z.literal('file_refused_more'), count: z.int().positive() }),
   /**

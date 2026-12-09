@@ -11,6 +11,8 @@
 // Web-standard APIs only (Request, Response, ReadableStream), so it runs in Node tests and in the harness Worker alike.
 
 export const SCRIPTED_MODEL_CANARY = 'inhouse-scripted-model-canary-7f3c9b21'
+import { TITLE_SYSTEM } from '../../shared/chat-title.ts'
+
 export { SCENARIOS } from './scenarios.ts'
 export { routesFor } from './routes.ts'
 export type { ScenarioRoute } from './routes.ts'
@@ -49,7 +51,16 @@ export type ScriptedBranch = { match: (request: MessagesRequest) => boolean; tur
  * (`turns`), and one that two branches match is a miss. `countTokens`: what `POST /v1/messages/count_tokens` answers
  * (default: the body's UTF-8 bytes / 4, rounded up).
  */
-export type Scenario = { turns: (ScriptedTurn | null)[]; branches?: Record<string, ScriptedBranch>; countTokens?: number }
+export type Scenario = {
+  turns: (ScriptedTurn | null)[]
+  branches?: Record<string, ScriptedBranch>
+  countTokens?: number
+  /**
+   * What a chat whose first message plays this scenario is named: the answer to the runner's title request (its `system`
+   * is `TITLE_SYSTEM`), which never takes a scripted turn. Absent: an answer with no text, so the chat keeps its first message.
+   */
+  title?: string
+}
 
 export type MessagesRequest = {
   model: string
@@ -127,6 +138,13 @@ export function createScriptedModel(scenarios: Record<string, Scenario>): Script
       const script = scenarios[scenario]
       if (!script) return miss(scenario, null, path, 'no such scenario')
       if (!Array.isArray(body.messages)) return miss(scenario, null, path, 'no messages')
+      // A new chat's title request: the scenario's title, off the script, so naming a chat never takes or misses a turn.
+      if (body.system === TITLE_SYSTEM) {
+        log.push({ scenario, turn: null, path, missed: false, branch: 'title' })
+        const titled = { content: script.title === undefined ? [] : [{ type: 'text' as const, text: script.title }] }
+        const message = messageFor(titled, titled.content, body.model, `${scenario}-title`)
+        return body.stream ? new Response(sse(message), { headers: { 'content-type': 'text/event-stream' } }) : Response.json(message)
+      }
       // The conversation first (a branch, or the main thread), then the turn within it.
       let branch: string | undefined
       try {
