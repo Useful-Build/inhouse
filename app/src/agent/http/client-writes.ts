@@ -392,6 +392,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   permissions = (): Promise<Permission[]> => this.m2(m => m.readPermissions(this.http))
   removePermission = (id: string, ifRev: number): Promise<Permission[]> => this.m2((m, k) => m.postRemovePermission(this.http, k, id, ifRev), 'permission')
   questions = (): Promise<Question[]> => this.m2(m => m.readQuestions(this.http))
+  settledQuestion = (id: string): Promise<Question | null> => this.m2(m => m.readSettledQuestion(this.http, id))
   answerQuestion = (id: string, choice: string): Promise<Question> => this.m2((m, k) => m.postQuestionAnswer(this.http, k, id, choice), 'question')
   // ----- The Inhouse ceiling (routes 150 and 151); ./ceiling loads on first use. As short as it can
   // be: this file loads with Today, under its size budget (the module does the rest).
@@ -423,7 +424,12 @@ export class HttpAgentWrites extends HttpAgentReads {
     },
   }
   // ----- A chat's long job (routes 100 and 101); ./jobs loads on first use -----
-  job = async (chatId: string): Promise<Job | null> => { const m = await import('./jobs'); return this.plain(() => m.readChatJob(this.http, chatId)) }
+  /** Route 100, after the chat's own save (`createChat`) has answered: a chat started a moment ago would be a 404. */
+  job = async (chatId: string): Promise<Job | null> => {
+    await this.lanes.get(`chat:${chatId}`)
+    const m = await import('./jobs')
+    return this.plain(() => m.readChatJob(this.http, chatId))
+  }
   cancelJob = async (jobId: string): Promise<Job> => { const m = await import('./jobs'); return this.plain(() => m.postCancelJob(this.http, jobId)) }
   /** A plain call's refusal comes back as it came; a 401, or a 403 for someone who left the team, signs the client out. */
   private async plain<T>(run: () => Promise<T>): Promise<T> {

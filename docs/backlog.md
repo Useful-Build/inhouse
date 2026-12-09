@@ -170,6 +170,15 @@ round were checked against `main` and dropped.
 
 ## Chat and screens
 
+- **Chat titles, slow side model** (fleet review of #1175): a title call still out when the turn has its result gets
+  `TITLE_GRACE_MS` (2 s) beside the end's saves, then is cut and the chat keeps its first message
+  (`runner/src/session/core.ts`). Nothing asks again later, so a chat whose side model answered slowly once never gets
+  its short title. If that shows up in the `chat_title_failed` logs, name it off the run (a Worker task after the turn).
+- Demo "tool changed" notice still uses the old per-tool wording: `src/agent/sample-data/notifications.json` (the
+  Larkdesk notice) and `src/agent/mock.connections.test.ts` say "A connected tool changed...", while the product now
+  sends one notice per connection ("Larkdesk changed a tool..."). Move them to the new wording, and the demo Tools entry
+  in `docs/features/routines-activity-tools-skills-usage.md`, after #1166 merges (both change the pop-notifications
+  baselines). From the per-connection notice PR.
 - Side panel page frame (`src/screens/library/Previews.tsx` `PageFrame`): a link in a saved page with no `target` sends
   the frame itself to the address, which the app's `frame-src` refuses, so the frame shows the browser's refusal until
   the page is opened again. Options: the agent's page guidance asks for `target="_blank"`, or the preview stamps a
@@ -263,10 +272,14 @@ round were checked against `main` and dropped.
 - Connect wizard: a vendor entry left half-connected by an earlier try (Gorgias, Airtable) shows "Signed in at <host>"
   and "Reading its tools" for a moment before the browser leaves for the vendor's page, and failed tries stay in the
   Tools list as "Being connected" with no reason shown (2026-12-09 connect QA, report items 3 and 9).
-- Registered clients: a sign-in started after the brand's host moved registers a new client and replaces the saved one.
-  If the person abandons that sign-in, the live login's next renewal finds no client (`clientOf` null) and every call
-  fails `credentials_rejected` while the tool still shows connected. End the login there ("Sign in again"), or keep the
-  old registration until the new login is saved.
+- A sign-in connection that holds a refresh token and whose server answers 401 to its access token (revoked, or
+  expired early) records the list as failed and shows `unavailable` ("isn't answering"), and no renewal is tried
+  until the token's own expiry (`listFailed` in hub/connections/snapshot.ts). Renew once on that 401 and end the login
+  if the renewal fails; a login with no refresh token already ends there (`endLoginAfter`, 2026-12-09 Mailchimp check).
+- Mailchimp's sign-in gave no refresh token on house (2026-12-09: no renewal was ever tried, and its tools stopped once
+  the access token expired), so it now asks for a new sign-in each time the token runs out. Its metadata lists no
+  `offline_access`; find out on a live sign-in how long its token lasts and whether asking `offline_access` gets a
+  refresh token.
 - No aggregate byte cap across a brand's up to 20 connections in `connectionReads.list` (`hub/connections/read.ts`),
   `listWriteToolsMethod` (`hub/connections/write.ts`) or the `tools/list` answers, so 20 connections at 2 MiB each can pass
   Workers' 32 MiB RPC limit (it already could, at about 34 MiB, before the larger tool bounds). Past it, listing fails and
@@ -281,6 +294,11 @@ round were checked against `main` and dropped.
 - `.github/workflows/targeted.yml`: the comment says the phone projects "exist only with PHONE set"; they now match no
   test unless `PHONE=1` (#927).
 - `e2e/live-scroll.spec.ts` "row above grows" hit twice in a day before #975; watch for a repeat.
+- `e2e/visual.spec.ts`: a hairline on a near-white ground is under the compare's per-pixel threshold (Playwright's
+  default 0.2), so it can come or go unseen. The 1440x900 baselines from #1161 (`act-today` and others with the full
+  sidebar) lack the sidebar's foot divider (`#efefef` on `#fafafa`) that the app draws there, and still pass. Refresh
+  them with `--update-snapshots=all` in one batch, or lower `threshold` for the visual projects and see what it costs
+  in noise. From the #1166 review.
 - `scripts/gate/lanes.mjs`: the new egress host check scans only `server/egress/`, `hub/connectors/` and `hub/packs/`
   (`EGRESS_CODE`), so a literal outside host anywhere else in `app/server/` (for example `server/trace/`) passes
   unseen. Widen it to all product server code and prove it with a `lanes.test.mjs` case: a new

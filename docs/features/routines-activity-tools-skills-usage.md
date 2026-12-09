@@ -299,7 +299,12 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             with the usable tools or sent, and a tool that is gone is in no list; when the server lists more than a
             connection holds (500 tools, or 2 MiB of their text) the first by name are stored, the ones already held
             first, and the page counts the rest (`[data-not-stored]`: "<n> more tools aren't shown. One connection holds
-            up to 500 tools."). Connected says what is on, asks and is off and offers "Open <name>" (the tool's page),
+            up to 500 tools, fewer when their descriptions and inputs are long."). A vendor that lists its whole API in one page
+            (Klaviyo, about 350 tools past 4 MiB) is read up to 8 MiB a page and 12 MiB a list (a call's answer keeps
+            4 MiB), and Confirm and connect names every tool shown in one body of up to 128 KiB (route 169; Gorgias's
+            250 tools were refused at the usual 16 KiB as "That isn't allowed"). A tool's inputs are held to 64 KiB, 12
+            levels and 500 property entries (Mailchimp's campaign create and edit take 232 and 231, and were left out at
+            200); code mode types a tool up to the same count. Connected says what is on, asks and is off and offers "Open <name>" (the tool's page),
             Back to Tools and Connect another tool. A connection that is live and has a changed or new tool opens at the
             review again, with those tools in the lists (the tool page's "Review the change"). An address with no MCP
             server offers the built connector choice only when detect named a built connector the hub carries for that
@@ -338,6 +343,12 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             button"), src/screens/tools/connect/flow.test.ts (also "Slack's own server is named so it can be saved: its
             name is not the reserved slug, and every reserved host label is still refused"),
             src/screens/tools/connect/words.test.ts, src/screens/tools/connect-return.test.ts,
+            hub/connections/defaults.test.ts ("a vendor catalog the size of Klaviyo's / Gorgias's connects": read, stored
+            and connected with its defaults), hub/connectors/mcp/sdk.list-cap.test.ts ("a list page may be bigger than a call's
+            answer"), hub/connections/detect.test.ts (an open server's catalog past 4 MiB), server/api/tool-connections/
+            tools.test.ts ("a confirm naming every tool of a big connection reaches the hub"), hub/connections/
+            snapshot.test.ts ("Mailchimp's campaign create and edit ... are admitted, stored and confirmable"),
+            hub/codemode/types-gen.test.ts (Mailchimp's campaign create is typed whole),
             src/agent/mock.connections.test.ts, src/agent/http/connections.test.ts (route 164; a refused setup keeps its
             reason), server/api/tool-connections/registry.test.ts (route 161 passes token and revoke at one address to
             the hub as typed, 201; a hub refusal of an address is 400 with its reason),
@@ -702,8 +713,9 @@ Chat: a script's step in a trace (Stage 1 M4-U2b, N47; the server's label and th
             Lin's refund ticket" chat; Activity's "How your Inhouse agent worked it out"
   Selector: a steps row with the `code` icon titled "Running a script" (a trace's tool step; the trace window's row
             carries the step's detail)
-  Expected: a script is its own step ("Running a script", the product's `stepLabel` for `mcp__apps__code_run`; every
-            other tool stays "Using a tool"), drawn with its own icon, and Activity's plain view says "Ran a script."; a
+  Expected: a script is its own step ("Running a script", the product's `stepLabel` for `mcp__apps__code_run`; a call
+            to a tool connected by address says "Using <its name>", "Using Notion", where the reader has that tool, and
+            any other stays "Using a tool"), drawn with its own icon, and Activity's plain view says "Ran a script."; a
             step that names a tool connected by address shows the plain step icon, never a logo that doesn't exist; the
             trace window's detail says what it asked for, what it got back and that one change waits for an admin
   Covered:  src/agent/mock-actions.test.ts, src/agent/mock.connections.test.ts, e2e/visual.spec.ts
@@ -736,7 +748,10 @@ Tools: connected by address (Stage 1 M4; the server side)
             list that can't be refreshed marks nothing gone; when the server couldn't be reached (or asked us to wait),
             a confirmed tool's call still runs on the last whole list for 10 minutes past its freshness (the connection
             stays live), then every call is blocked (the connection shows `unavailable`); a list the hub read and
-            refused (its confirmed tools no longer fit the snapshot) gets no such grace, and calls stop at once; a read
+            refused (its confirmed tools no longer fit the snapshot) gets no such grace, and calls stop at once; a
+            sign-in no renewal can bring back (its access token expired or the server refused it with no refresh token
+            held, or the client it renews with is gone) ends (`sign_in_again`, "Sign in again"), never `unavailable`
+            ("isn't answering"); a read
             or a write already under way stops only on a change that concerns it (its own tool's mode, definition or
             confirm, trust, settings, the generation, a pause or a state change), so a confirm of another tool lets it
             finish, and a changed-definition answer during it still marks the list stale. The copy is synced when the
@@ -749,8 +764,10 @@ Tools: connected by address (Stage 1 M4; the server side)
             never on a prepare the hub refuses or answers again, and a sync's `absent` tombstone or a new generation's
             prepare drops tokens a lost remove left behind); a sync that fails there is logged and the next one catches
             up; the page's `connection.changed` counts the hidden changed tools; each change gives one Activity line
-            ("connection.tool_changed") and, for a confirmed tool now hidden, one bell notice to the admins ("A
-            connected tool changed. Your Inhouse agent won't use it until an admin reviews it"). M4-T: the agent's read
+            ("connection.tool_changed") and, for the confirmed tools a sync finds newly hidden, one bell notice per
+            connection to the admins (a personal connection's owner) naming the connection by its current name and the
+            count ("Larkdesk changed 12 tools. Your Inhouse agent won't use them until an admin reviews them", or "...
+            changed a tool..." for one; "A connected tool" once the connection is gone). M4-T: the agent's read
             list (`/hub/`) holds each confirmed, unhidden `read` tool of a live (or `unavailable`) unpaused connection,
             as `<slug>_<tool>`, with our line naming the connection before its quoted description; a write, new, off or
             hidden tool never runs there; its answers come framed as outside data (an embedded text resource is read as

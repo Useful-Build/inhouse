@@ -191,6 +191,8 @@ test('Sidebar: Tab from a chat row reaches its menu trigger, a cut title shows i
 
 test('Sidebar: collapse to the rail, move through it by its tooltips, stay collapsed after a reload, expand with the shortcut', async ({ fx, page }) => {
   await start(page, fx)
+  // The waiting count is read with Approvals' name, never instead of it.
+  await expect(side(page).getByRole('button', { name: /^Approvals/ })).toHaveAccessibleName(/^Approvals, \d+ waiting$/)
   const collapse = page.getByRole('button', { name: 'Sidebar', exact: true })
   await collapse.hover()
   await expect(tip(page, /Collapse sidebar\s*(⌘\\|Ctrl\+\\)/)).toBeVisible()
@@ -203,7 +205,7 @@ test('Sidebar: collapse to the rail, move through it by its tooltips, stay colla
 
   // Each rail item is named in a tooltip; the waiting count stays in Approvals' name and shows as a dot.
   const approvals = side(page).getByRole('button', { name: /^Approvals/ })
-  await expect(approvals).toHaveAccessibleName(/Approvals\s*\d+ waiting/)
+  await expect(approvals).toHaveAccessibleName(/^Approvals, \d+ waiting$/)
   // Off the rail first: a one-step move from one item to the next stays inside Radix's tooltip grace area.
   const away = () => page.mouse.move(720, 450)
   await away()
@@ -330,10 +332,10 @@ test('Notifications: one read by clicking it drops the count in the bell, Mark a
 test('Sidebar sections: Today, Approvals, Activity and Library first, then the "Your agent" group announced as a group; Usage lives in the account menu', async ({ fx, page }) => {
   await start(page, fx)
   const nav = side(page).getByRole('navigation', { name: 'Main' })
-  // Each row's label as shown: the icon ligatures (`.ms`) and the Approvals count left out.
+  // Each row's label as shown: the icon ligatures (`.ms`), the words only a screen reader hears and the Approvals count left out.
   const names = (where: ReturnType<typeof side>) => where.getByRole('button').evaluateAll(els => els.map(e => {
     const c = e.cloneNode(true) as HTMLElement
-    c.querySelectorAll('.ms').forEach(i => i.remove())
+    c.querySelectorAll('.ms, .sr-only').forEach(i => i.remove())
     return (c.textContent ?? '').replace(/\d+$/, '').trim()
   }))
   // The label names the group for a screen reader.

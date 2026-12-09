@@ -11,4 +11,5 @@ export default {
   agent: mock,
   demo,
   now: demoClockFor(demo),
+  timeZone: () => undefined,
 } satisfies ClientEntry

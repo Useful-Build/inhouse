@@ -23,7 +23,7 @@ import { AgentError } from './types'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
 import { demoAt } from './demo-clock'
-import { chatQuestion } from './mock-chat-question'
+import { chatQuestion, isChatAsked } from './mock-chat-question'
 import { instantOf as instant } from '../lib/format'
 
 type RawBatch = { id: string; chatId: string; title: string; unitsLabel: string; guardrail: 'bulk' | 'count'; askedAt: string } & (
@@ -336,7 +336,7 @@ function isSnapshot(v: unknown): v is ActionsSnapshot {
   return v.rows.every(r => isObj(r) && isObj(r.card) && typeof r.card.id === 'string' && CARD_STATES.includes(r.card.state as string) && typeof r.card.rev === 'number' && isObj(r.card.can) && (r.sendAtMs === null || typeof r.sendAtMs === 'number'))
     && v.grants.every(g => isObj(g) && typeof g.id === 'string' && typeof g.operation === 'string' && typeof g.holder === 'string' && typeof g.rev === 'number' && typeof g.grantedAt === 'number' && Object.hasOwn(raw.operations, g.operation as string)
       && (g.routine === undefined || (isObj(g.routine) && typeof g.routine.id === 'string' && typeof g.routine.name === 'string')))
-    && v.questions.every(q => isObj(q) && typeof q.id === 'string' && (q.state === 'answered' || q.state === 'expired' || q.state === 'closed') && typeof q.answer !== 'undefined')
+    && v.questions.every(q => isObj(q) && typeof q.id === 'string' && (q.state === 'answered' || q.state === 'expired' || q.state === 'closed' || (q.state === 'open' && isChatAsked(q as { id: string }))) && typeof q.answer !== 'undefined')
     && (v.ceiling === undefined || (isObj(v.ceiling) && Object.entries(v.ceiling).every(([op, e]) => raw.ceiling.some(c => c.operation === op) && isObj(e) && typeof e.rev === 'number' && typeof e.by === 'string' && typeof e.atMs === 'number'
       && typeof e.enabled === 'boolean' && ['perDayMax', 'unitsMax', 'bulkThreshold', 'batchMax'].every(k => Number.isInteger(e[k])))))
 }
@@ -411,7 +411,7 @@ export class MockActions {
       rows: this.rows.map(r => this.settled(r)).filter(r => r.card.rev !== first.get(r.card.id))
         .map(r => ({ card: r.card, sendAtMs: r.sendAtMs, ...(r.finalAtMs !== undefined ? { finalAtMs: r.finalAtMs } : {}), ...(r.markMoved ? { markMoved: true as const } : {}) })),
       grants: this.grants.filter(g => g.holder !== BRAND), granted: this.granted,
-      questions: this.asked.filter(r => r.q.state !== 'open').map(r => r.q),
+      questions: this.asked.filter(r => r.q.state !== 'open' || isChatAsked(r.q)).map(r => r.q), // a chat's own, open too: its card is in a saved chat
       ...(this.ceilingEdits.size > 0 ? { ceiling: Object.fromEntries(this.ceilingEdits) } : {}),
     }
   }
@@ -431,7 +431,7 @@ export class MockActions {
     }
     this.grants = snap.grants.slice()
     this.granted = snap.granted
-    for (const q of snap.questions) { const row = this.asked.find(r => r.q.id === q.id); if (row) row.q = q }
+    for (const q of snap.questions) { const row = this.asked.find(r => r.q.id === q.id); if (row) row.q = q; else if (isChatAsked(q)) this.asked.push({ q }) }
     this.ceilingEdits = new Map(Object.entries(snap.ceiling ?? {}))
   }
   /** Reset demo: every card waits again, and only the seeded permissions stand. */
@@ -688,10 +688,10 @@ export class MockActions {
 
   // ---------- questions (Approvals' "Questions for you") ----------
 
-  /** The open questions asked of this person, oldest first (route 140). Only where the scenario shows the demo's actions. */
-  questions(): Question[] {
+  /** The open questions asked of this person (`open` false: all of them), oldest first (route 140). Only where the scenario shows the demo's actions. */
+  questions(open = true): Question[] {
     if (!this.h.shown()) return []
-    return this.asked.filter(r => r.q.state === 'open').map(r => r.q).sort((a, b) => a.askedAt.ms - b.askedAt.ms)
+    return this.asked.filter(r => !open || r.q.state === 'open').map(r => r.q).sort((a, b) => a.askedAt.ms - b.askedAt.ms)
   }
   askInChat(chatId: string): Extract<MessagePart, { type: 'question' }> { // a script's `question` part: a new open question (mock-chat-question.ts)
     const q = chatQuestion(this.asked.length, chatId, this.h.now()); this.asked.push({ q })

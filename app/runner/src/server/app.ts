@@ -12,6 +12,7 @@ import {
   RUN_START_MAX_BYTES,
   HELPER_START_KEYS,
   HELPERS_VERSION,
+  TITLES_VERSION,
   TYPED_LINKS_VERSION,
   RunStart,
   auditEntryForPeer,
@@ -179,6 +180,7 @@ export function createRoot(deps: RootDeps): Root {
     if (protocol < HELPERS_VERSION && early.length > 0) return json(res, 400, { error: `a v${protocol} start carries ${early.join(', ')}, which come only from v${HELPERS_VERSION}` })
     // The same for the typed links: a Worker drops them below v7, so a v6 start with them isn't v6.
     if (protocol < TYPED_LINKS_VERSION && config.webFetchTyped !== undefined) return json(res, 400, { error: `a v${protocol} start carries webFetchTyped, which comes only from v${TYPED_LINKS_VERSION}` })
+    if (protocol < TITLES_VERSION && config.titleFrom !== undefined) return json(res, 400, { error: `a v${protocol} start carries titleFrom, which comes only from v${TITLES_VERSION}` })
     if (runs.has(config.runId) || released.has(config.runId)) return refuse(res, 'run_live')
     if (chats.has(config.chatId)) return refuse(res, 'chat_live')
 

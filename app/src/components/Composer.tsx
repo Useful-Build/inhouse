@@ -246,7 +246,8 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   const toolItems = (
     <>
       <DropdownMenuLabel id={toolsHead} className={cn('text-sm font-normal', slim ? 'px-2.5 pt-2 pb-1 text-muted-foreground' : 'pt-2 pb-1.5')}>Tools read in this chat</DropdownMenuLabel>
-      <DropdownMenuGroup aria-labelledby={toolsHead}>
+      {/* The list scrolls under the fixed label and Manage tools, so every switch stays in reach however many tools. */}
+      <DropdownMenuGroup aria-labelledby={toolsHead} data-tools-scroll className="max-h-menu-tools-list min-h-0 overflow-y-auto overscroll-contain scrollbar-soft">
       {emptyTools && (
         <DropdownMenuLabel className="pt-0 pb-2 text-sm font-normal text-muted-foreground">{emptyTools.text}</DropdownMenuLabel>
       )}
@@ -415,7 +416,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
               </button>
             </DropdownMenuTrigger>
           </Tip>
-          <DropdownMenuContent {...menuProps} align="start" alignOffset={-12} className={cn(MENU, 'w-menu-tools')}>
+          <DropdownMenuContent {...menuProps} align="start" alignOffset={-12} className={cn(MENU, 'flex w-menu-tools flex-col overflow-y-hidden')}>
             {toolItems}
           </DropdownMenuContent>
         </DropdownMenu>}

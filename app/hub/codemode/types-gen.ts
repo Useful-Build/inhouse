@@ -7,12 +7,12 @@
 
 import { TOOL_BOUNDS } from '../connections/snapshot'
 
-// The schema size and depth follow what the hub admits (snapshot.ts `TOOL_BOUNDS`): a stored tool is never smaller
-// than these, so one the hub accepted gets real types in code_describe instead of `args?: unknown`. The per-schema
+// The schema size, depth and property count follow what the hub admits (snapshot.ts `TOOL_BOUNDS`): a stored tool is
+// never bigger than these, so one the hub accepted gets real types in code_describe instead of `args?: unknown`. The per-schema
 // output (MAX_SCHEMA_OUTPUT_CHARS), node visit and total output caps below are what bound the work, not these.
 export const MAX_SCHEMA_BYTES = TOOL_BOUNDS.schemaBytes
 export const MAX_SCHEMA_DEPTH = TOOL_BOUNDS.schemaDepth
-export const MAX_SCHEMA_PROPERTIES = 200
+export const MAX_SCHEMA_PROPERTIES = TOOL_BOUNDS.schemaProperties
 export const MAX_REF_DEPTH = 8
 export const MAX_REF_EXPANSIONS = 200
 export const MAX_NODE_VISITS = 2_000

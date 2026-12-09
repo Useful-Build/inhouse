@@ -28,8 +28,8 @@ import type { OperationEntry } from './types.ts'
 export const MCP_CARD = {
   /** "Use notes_desk_notes_write in Notes desk". */
   title: (tool: string, connection: string) => `Use ${tool} in ${connection}`,
-  /** A call with no arguments says so, so the card never looks cut. */
-  noArguments: 'No details.',
+  /** A call with no arguments says so in plain words, so the card never looks cut. */
+  noArguments: 'This tool takes no inputs.',
 } as const
 
 const CONNECTION = /^mcp:[a-z][a-z0-9]{1,23}$/

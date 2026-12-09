@@ -486,7 +486,7 @@ test('Side panel: the page takes the pointer: hovering a day shades it, a click 
   await expect(frame.locator('#picked')).toHaveText('Thu: $9,180 this week, $8,510 last week (+8%)')
 })
 
-test('Chat title: the whole first question shows in the top bar on one line, with no ellipsis while it fits', async ({ page }) => {
+test('Chat title: the whole first question shows in the top bar on one line, with no ellipsis while it fits, then the short title once answered', async ({ page }) => {
   await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
   await page.goto('/?demo#/today')
   const question = 'Create for me a nice dashboard about this week\'s numbers, by channel and by product'
@@ -498,6 +498,11 @@ test('Chat title: the whole first question shows in the top bar on one line, wit
   expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height < 30)).toBe(true)
   // The sidebar's row carries the same title (cut there only by its own width).
   await expect(page.getByRole('group', { name: 'Recent chats' }).getByText(question)).toBeVisible()
+  // Once the answer is in, the chat takes its short title in both places, with no reload (the demo's own, from the
+  // question; the product's agent names it with its side model).
+  await expect(title).toHaveText('Create a nice dashboard', { timeout: 30_000 })
+  await expect(page.getByRole('group', { name: 'Recent chats' }).getByText('Create a nice dashboard', { exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Recent chats' }).getByText(question)).toHaveCount(0)
 })
 
 // Plain Playwright `test`, not the CSP guard: the page in the frame loads a CDN script on purpose, and the frame's

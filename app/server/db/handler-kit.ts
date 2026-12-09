@@ -59,9 +59,12 @@ export async function readCapped(request: Request, max: number): Promise<Uint8Ar
   return out
 }
 
-/** The JSON body parsed by `schema`, or the 400 `invalid` answer (over the cap, not UTF-8, not JSON, or off-schema). */
-export async function readBody<S extends z.ZodType>(request: Request, schema: S): Promise<{ ok: z.infer<S> } | { error: Response }> {
-  const bytes = await readCapped(request, MAX_BODY_BYTES)
+/**
+ * The JSON body parsed by `schema`, or the 400 `invalid` answer (over the cap, not UTF-8, not JSON, or off-schema). `max`:
+ * a route whose schema allows a bigger body names its own cap, sized to the largest body the schema takes.
+ */
+export async function readBody<S extends z.ZodType>(request: Request, schema: S, max = MAX_BODY_BYTES): Promise<{ ok: z.infer<S> } | { error: Response }> {
+  const bytes = await readCapped(request, max)
   if (bytes === null) return { error: apiError('invalid') }
   let json: unknown
   try {

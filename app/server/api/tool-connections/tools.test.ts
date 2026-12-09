@@ -14,7 +14,9 @@ import type { Principal } from '../../auth/principal.ts'
 import { openStores } from '../../db/stores.ts'
 import { ctx, lastLineId, linesSince, person, personPrincipal } from '../../db/test-support.ts'
 import { ConnectionToolsAnswerSchema } from '../../../shared/contract/connections.ts'
-import { confirmConnectionTools, listConnectionTools } from './tools.ts'
+import { CONFIRM_TOOLS_MAX_BODY_BYTES, confirmConnectionTools, listConnectionTools } from './tools.ts'
+import { MAX_BODY_BYTES } from '../../db/handler-kit.ts'
+import { CONNECTION_TOOLS_MAX } from '../../../shared/contract/connection-limits.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -180,6 +182,26 @@ describe('route 169 confirms through the hub, then one line (failure 3)', () => 
     expect(await json(r)).toEqual({ rev: 6 })
     expect((await linesSince(db, since)).filter(l => l.target_id === 'mcp:helpdesk').map(l => l.action)).toEqual(['connection.tools_confirmed'])
     expect(logged.mock.calls.map(x => x[0]).filter(e => e.event === 'tool_connection_refresh_failed')).toMatchObject([{ job: 'tool_connections.confirm', accountId: 'mcp:helpdesk', code: 'upstream_unavailable' }])
+  })
+
+  // A big vendor (Gorgias lists 250 tools) sends every tool on connect: the body is far past the usual 16 KiB. The
+  // largest body the schema takes (500 tools, 128-character names, `write`) still fits under the route's own cap.
+  it('a confirm naming every tool of a big connection reaches the hub, in both shapes, up to the largest the schema takes', async () => {
+    const gorgias = Array.from({ length: 250 }, (_, i) => ({ name: `gorgias_list_ticket_messages_${i}`, defHash: H1 }))
+    const longest = Array.from({ length: CONNECTION_TOOLS_MAX }, (_, i) => ({ name: `${String(i).padStart(3, '0')}${'n'.repeat(125)}`, defHash: H2, mode: 'write' as const }))
+    const bodies = [
+      { generation: 2, ifRev: 999_999_998, defaults: gorgias },
+      { generation: 2, ifRev: 999_999_998, tools: gorgias.map(t => ({ ...t, mode: 'ask' as const })) },
+      { generation: 999_999_999, ifRev: 999_999_998, tools: longest },
+    ]
+    expect(new TextEncoder().encode(JSON.stringify(bodies[0])).byteLength).toBeGreaterThan(MAX_BODY_BYTES)
+    expect(new TextEncoder().encode(JSON.stringify(bodies[2])).byteLength).toBeLessThanOrEqual(CONFIRM_TOOLS_MAX_BODY_BYTES)
+    for (const b of bodies) {
+      const f = fakeHub()
+      const r = await confirmConnectionTools(call(f.hub, firstAdmin, { method: 'PUT', body: b }))
+      expect(r.status).toBe(200)
+      expect(f.calls[0]?.method).toBe('defaults' in b ? 'applyConnectionDefaults' : 'confirmConnectionTools')
+    }
   })
 
   it('a malformed body is 400 and asks nothing (a tool twice, a bad hash, a `new` mode)', async () => {

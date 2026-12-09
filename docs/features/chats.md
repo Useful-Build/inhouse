@@ -18,17 +18,37 @@ Chat: its title in the top bar
   Expected: a new chat's title is its first question whole, on one line (spaces and line breaks folded), so the top bar
             shows all of it and cuts it with an ellipsis only where its room ends; only a question longer than 200
             characters (the most a title may be, `ChatTitleSchema`) is cut, at a word break and never on a little word,
-            with "…"; the sidebar's row and the lists show the same title, each cut by its own width
+            with "…"; the sidebar's row and the lists show the same title, each cut by its own width. That first question
+            is a placeholder: once the first answer is in, the chat takes a short topic title (2 to 6 words, no quotes or
+            trailing stop) in the top bar and the sidebar with no reload. In the demo it's the question itself when it's
+            one sentence of at most 8 words, else its first real sentence cut to 6 words without the greeting or "Can
+            you" (`shortTitleOf`, no model). In the product the runner asks the run's side model (Haiku 5.5) once, beside
+            the first answer, through the same egress gate, ledger and trace as the turn (`runner/src/session/title.ts`);
+            the Worker cleans the words (`cleanTitle`) and saves them only while the chat has no title of the person's
+            own, then tells the owner's sockets (`chat`). A rename always wins and is never replaced; a later message
+            never names the chat again; a failed or unusable answer keeps the first question (logged:
+            `chat_title_failed`, `chat_title_unusable`)
   Covered:  src/state/chat-title.test.ts (a question that fits is the title whole; the cut; the longest title is the
-            server's; property: every question gives a title the server takes), e2e/file-download.spec.ts (an
-            82-character question shows whole on one line)
-  Gaps:     chats started before this change keep the 40-character titles they were saved with
+            server's; the demo's short titles; property: every question gives a title the server takes, and a short
+            title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown and stops off; a
+            refusal, an answer or a blank is no title; property: one clean line within the caps), server/do/brand-agent/
+            chat-title.test.ts (only a chat's first turn asks; a rename is never replaced; an unusable answer or an
+            unasked title changes nothing; the owner is told), runner/test/session/title.test.ts and
+            runner/test/run/session.test.ts (the call's shape, its failures, the event before the run's end),
+            runner/test/run/audit.test.ts (v9 on the wire), e2e/file-download.spec.ts (an 82-character question shows
+            whole on one line, then its short title), e2e/real/live-updates.spec.ts (the product's title replaces the
+            placeholder in the open top bar and sidebar, no reload; `@remote`)
+  Gaps:     chats started before this change keep the 40-character titles they were saved with, and chats started
+            before the short titles keep their first question; a chat whose first turn was stopped before it started
+            keeps its first question (the next turn isn't the chat's first)
 
 Chat: status line while it works (U-01, U-13, U-18)
   Path:     any chat -> Send
   Selector: `[data-thinking]` (the line), `[data-queued]` (chips), composer `[data-composer-send]`
   Expected: from Send until the first step the line is the moving mark with "Thinking…"; a step's own words replace it
-            (a built-in connector's read says "Reading Shopify" with its logo); a step that uses any connected tool shows
+            (a built-in connector's read says "Reading Shopify" with its logo; the server's "Using a tool" for a call to a
+            tool connected by address names it, "Using Notion", in the line, the steps list, the trace window and what a
+            screen reader hears, from the call the step keeps); a step that uses any connected tool shows
             that tool's logo, resolved as the Tools page does (`toolLogo`: a built-in tool's key, a connection's earned
             `connection.logo`, its raw call `mcp__apps__<id>_…` traced to the built-in `<id>` or `mcp:<id>`, `toolOfCall`),
             else the neutral tool tile (`KIND_ICON.tool`), never initials; a step that uses no tool (thinking, writing,
@@ -47,7 +67,8 @@ Chat: status line while it works (U-01, U-13, U-18)
   Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             src/state/chat-run.test.ts (no chip in the start-up window, Stop before `turn.started`, `isAnswering`),
             e2e/chat-writing.spec.ts, e2e/real/run-status.spec.ts (fake socket holding `turn.started` and
-            `run.finished`), server/do/brand-agent/map-events.test.ts and src/screens/chat/step-data.test.ts (U-13),
+            `run.finished`), server/do/brand-agent/map-events.test.ts and src/screens/chat/step-data.test.ts (U-13; "a call
+            to a tool connected by address names the tool", also the trace window's "Tools used", one per tool),
             build-support/no-invented-status.test.ts
 
 Chat: notes as bubbles, folded at turn end (U-02, option B)
@@ -125,8 +146,9 @@ Chat: side panel (desktop)
             its `[data-pdf-page]` groups "Page N of <name>", `[data-panel-markdown]` (article "<name>"),
             `[data-panel-code]` (region "Contents of <name>", `data-highlighted` once coloured), `[data-panel-note]`,
             separator "Resize panel", buttons "Full screen" / "Exit full screen", "Download <name>", "Close"; the card's
-            button "Open <name>"
-  Expected: a file the panel shows (an HTML page, a CSV or Excel sheet, a PDF, a Markdown file, or JSON, code or plain
+            button "Open <name>"; `[data-preview-loading]` while a file loads
+  Expected: while any file loads (a page, a sheet, a workbook, a PDF, Markdown or code) the panel shows the app's
+            loading look (the mark and "Loading…", as on first open), never a blank grey box; a file the panel shows (an HTML page, a CSV or Excel sheet, a PDF, a Markdown file, or JSON, code or plain
             text) the agent saves opens as the right half of a split beside the chat by itself, only for a live `file`
             event of a turn a send from this tab asked for (a question, a Regenerate or an edit), in the chat the person
             has open on the Chats page, on a desktop, once per file id; an answer that saves several opens it on its
@@ -872,7 +894,8 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             budget, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
             DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
             (route 100) is read again when the followed turn or run ends, when the tab comes back, and every 30 s while
-            a job runs that the tab follows no run of; the bell gets one notice per job. Turns the server wrote never
+            a job runs that the tab follows no run of, and a chat started a moment ago is read only after its own save
+            answers (never a 404); the bell gets one notice per job. Turns the server wrote never
             read as the person's: a job's continuation shows "Your Inhouse agent carried on with this task by itself.",
             an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume nothing,
             live and after a reload, never as a queued chip, and Try again never offers the server's text (none at all
@@ -887,6 +910,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             a typed long task stops its opening turn at its step limit and promotes to a long job on the demo clock,
             stepping helper counts from 2 to 0 (respecting `s:job_cap` when set at or below $1.45)
   Covered:  src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
+            src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
             e2e/jobs-demo-phone.spec.ts (phone, both themes, axe), e2e/visual.spec.ts, e2e/real/job-card.spec.ts (routes

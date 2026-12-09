@@ -13,13 +13,15 @@ import { fc, test } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { endpointBaseOf, issuerOf } from '../../test/upstreams/mcp/as'
 import type { ConnectionDestinations } from '../index/contract'
-import { prepareConnection } from '../connections/gateway'
+import { listConnectionTools, prepareConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
 import type { ConnectionRecord } from '../connections/record'
 import { freshForCall, LIST_TTL } from '../connections/snapshot'
 import { ConnWorld, firstAdmin, server } from '../connections/testing/kit'
 import { fixtures, MODERN } from '../testing/fixtures/kit'
-import { renewed } from './flow'
+import { parseKeyRing } from '../crypto/keyring'
+import { seal } from '../crypto/envelope'
+import { renewed, type StoredClients } from './flow'
 import {
   classifyRenewal,
   CLIENT_FAULT_ERRORS,
@@ -298,6 +300,48 @@ describe('named renewal cases (checklist 3, N53 plants 1 and 2)', () => {
       expect(after.state, code).toBe('sign_in_again')
       expect(after.token, code).toBeNull()
       expect(after.refresh, code).toBeNull()
+    }
+  })
+
+  it('an expired token with no refresh token ends the login: the tools read leaves it sign_in_again, never unavailable', async () => {
+    const { w, fx, id } = await liveStdWorld('norefresh')
+    const signed = w.raw(id) as ConnectionRecord
+    w.store(id).put('record', { ...signed, refresh: null })
+    const tokensBefore = fx.as.tokenRequests.length
+    // The page's read refreshes the stale list first; the held list still answers, and the record says why it can't refresh.
+    expect((await listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id })).ok).toBe(true)
+    expect(w.raw(id)).toMatchObject({ state: 'sign_in_again', token: null, refresh: null, generation: signed.generation })
+    expect(fx.as.tokenRequests).toHaveLength(tokensBefore)
+  })
+
+  it('a renewal whose registered client is no longer saved ends the login: sign_in_again, no token request', async () => {
+    const { w, fx, id } = await liveStdWorld('noclient', 'std')
+    const signed = w.raw(id) as ConnectionRecord
+    const ring = await parseKeyRing(w.ringJson)
+    if (!ring.ok) throw new Error('ring')
+    // A later sign-in, abandoned, registered another client and replaced the saved one.
+    const clients: StoredClients = { v: 1, registered: { issuer: issuerOf('std'), clientId: 'std-client-replaced', clientSecret: 's', authMethod: 'client_secret_basic', expiresAtMs: null }, app: null }
+    w.store(id).put('record', { ...signed, client: await seal(ring.ring, id, 'client', JSON.stringify(clients)) })
+    const tokensBefore = fx.as.tokenRequests.length
+    expect(await w.core(id).connectionCall(id, { kind: 'list' })).toMatchObject({ ok: false, error: { code: 'credentials_rejected' }, sent: 'no' })
+    expect(w.raw(id)).toMatchObject({ state: 'sign_in_again', token: null, refresh: null, generation: signed.generation })
+    expect(fx.as.tokenRequests).toHaveLength(tokensBefore)
+  })
+
+  it('a server 401 to a login with no refresh token ends it; with a refresh token held the login stays', async () => {
+    for (const held of [false, true]) {
+      const { w, fx, id } = await liveStdWorld(held ? 'srv401held' : 'srv401none')
+      // Back inside the token's life: the hub sends it, and the server refuses it.
+      w.clock.ms -= 2 * 3600_000
+      fx.setClock(w.clock.ms)
+      const signed = w.raw(id) as ConnectionRecord
+      if (!held) w.store(id).put('record', { ...signed, refresh: null })
+      const base = fx.fetch
+      w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? new Response('', { status: 401 }) : base(req))
+      expect(await w.core(id).connectionCall(id, { kind: 'list' }), String(held)).toMatchObject({ ok: false, error: { code: 'credentials_rejected' } })
+      const after = w.raw(id) as ConnectionRecord
+      if (held) expect([after.state === 'sign_in_again', after.token, after.refresh]).toEqual([false, signed.token, signed.refresh])
+      else expect(after).toMatchObject({ state: 'sign_in_again', token: null, refresh: null, generation: signed.generation })
     }
   })
 

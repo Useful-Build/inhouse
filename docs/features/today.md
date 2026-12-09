@@ -162,8 +162,11 @@ Today: composer logo row
             Try again on a send that didn't go resends its first list under its key, whatever the switches say now. With
             no tool read now but one connected (a paused connection, say), the menu says "Your Inhouse agent can't read
             any of your tools right now.", never "No tools are connected yet." beside "0 of 1 tools connected"; a
-            built-in tool's switch is the screen's alone
-  Covered:  e2e/dots-and-today.spec.ts (Larkdesk's first letter in the stack), src/components/tool-tile.test.ts (a
+            built-in tool's switch is the screen's alone. However many tools, the menu's label and Manage tools stay
+            put and the list (`[data-tools-scroll]`) shows about six and a half rows, then scrolls inside with a slim
+            light thumb; the arrow keys bring each switch they reach into view, so every switch stays reachable
+  Covered:  e2e/dots-and-today.spec.ts (Larkdesk's first letter in the stack; with the sample's 7 tools the list
+            scrolls under the fixed label and Manage tools, and the arrow keys bring the last switch into view), src/components/tool-tile.test.ts (a
             known-logo connection's logo in the menu and the stack; one letter in the stack), e2e/data-states.spec.ts,
             e2e/real/composer-tools-ui.spec.ts (test build: a live connection listed with its initials and no image,
             switched off and named in the send's `connectionsOff`; on Today too; a paused one isn't listed),
