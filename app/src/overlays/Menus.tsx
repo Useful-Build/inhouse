@@ -45,13 +45,16 @@ export function Notifications({ children }: { children: ReactNode }) {
   return (
     <Popover open={pop === 'notif'} onOpenChange={o => patch({ pop: o ? 'notif' : null })}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align="end" collisionPadding={16} aria-label="Notifications" className="w-popover-notifications p-2"
+      {/* As tall as its list, up to the room under the bell (less the 16px collision padding) or a fixed cap. The header
+          stays put and the list scrolls under it. */}
+      <PopoverContent align="end" collisionPadding={16} aria-label="Notifications" className="flex max-h-notifications-height w-popover-notifications flex-col p-2"
         // Escape closes only this popover. Only while it's open: a closing one still hears keys during its exit animation.
         onEscapeKeyDown={e => { if (useUi.getState().pop === 'notif') e.stopPropagation() }}>
         <div className="flex items-center px-3 pt-2.5 pb-2">
           <h2 className="flex-1 text-md font-semibold">Notifications</h2>
           {unread > 0 && <button type="button" className="rounded-xs text-sm text-foreground-3" onClick={() => markRead(items.map(n => n.id))}>Mark all as read</button>}
         </div>
+        <div data-notices-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-soft">
         {noticeState === 'loading' && items.length === 0 && (
           <div role="status" data-list-loading className="flex flex-col">
             <span className="sr-only">Loading notifications</span>
@@ -86,6 +89,7 @@ export function Notifications({ children }: { children: ReactNode }) {
             {n.unread && <><span className="sr-only">Unread</span><i aria-hidden="true" className="mt-1.75 size-1.75 flex-none rounded-full bg-foreground" /></>}
           </button>
         ))}
+        </div>
       </PopoverContent>
     </Popover>
   )
