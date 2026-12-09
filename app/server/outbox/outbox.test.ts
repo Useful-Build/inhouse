@@ -231,6 +231,45 @@ describe('Undo (failure 3)', () => {
   })
 })
 
+describe('the hold by where the answer was given', () => {
+  const claim = async (id: string) => { await runBatch(db, [claimStmt({ actionId: id, nowMs: now, pauseGen: 0, stamp: fresh('claim') })]); return (await rowOf(db, id))!.state }
+
+  it('from the chat: the shorter hold; Undo works inside it, the claim waits for its end, and Undo after it is refused', async () => {
+    const hold = timing().chatHoldMs
+    expect(hold).toBeLessThan(timing().holdMs)
+    const a = await waitingId(1)
+    const b = await waitingId(2)
+    const at = now
+    const answer = (id: string) => outbox(db, clock).answer(ASKER_ACTOR, id, { choice: 'once', ifRev: 1, from: 'chat' })
+    for (const id of [a.id, b.id]) expect(await answer(id)).toMatchObject({ action: { state: 'approved', approved_at_ms: at, send_at_ms: at + hold } })
+    now = at + hold - 1
+    expect(await claim(a.id)).toBe('approved')
+    expect(await outbox(db, clock).undo(ASKER_ACTOR, a.id, { ifRev: 2 })).toMatchObject({ action: { state: 'undone' } })
+    now = at + hold
+    expect(await claim(b.id)).toBe('sending')
+    expect(await outbox(db, clock).undo(ASKER_ACTOR, b.id, { ifRev: 2 })).toEqual({ refused: { code: 'conflict' } })
+  })
+
+  it('from Approvals, or with no word of where: the full hold', async () => {
+    for (const [order, from] of [[1, 'approvals'], [2, undefined]] as const) {
+      const a = await waitingId(order)
+      const r = await outbox(db, clock).answer(ASKER_ACTOR, a.id, { choice: 'once', ifRev: 1, ...(from ? { from } : {}) })
+      expect(r).toMatchObject({ action: { state: 'approved', send_at_ms: now + timing().holdMs } })
+    }
+  })
+
+  it("a batch's approval from the chat holds the shorter time, from Approvals the full one", async () => {
+    await grant({ perDay: 1 })
+    await ask(1)
+    for (const [order, from, hold] of [[2, 'chat', timing().chatHoldMs], [3, 'approvals', timing().holdMs]] as const) {
+      const collected = await ask(order)
+      if (collected.outcome !== 'collected') throw new Error(`expected a collected call, got ${collected.outcome}`)
+      const r = await outbox(db, clock).answer(ASKER_ACTOR, collected.action.id, { choice: 'approve', ifRev: collected.action.rev, upTo: 1, totals: { records: 1, units: 1 }, from })
+      expect(r).toMatchObject({ action: { state: 'approved', send_at_ms: now + hold } })
+    }
+  })
+})
+
 describe('the claim during the hold (failure 4)', () => {
   const lapsedBy = async (change: () => Promise<unknown>, reason: string, state = 'waiting') => {
     const g = await grant()
@@ -723,6 +762,25 @@ describe('the routes (120 to 124)', () => {
     expect(await undone.json()).toMatchObject({ state: 'undone' })
     const resolve = await resolveAction(withEnv(handlerCtx(stores, personPrincipal(ADMIN, 'admin'), { method: 'POST', path: `/api/actions/${a.id}/resolve`, params: { id: a.id }, body: { outcome: 'sent', ifRev: 3 }, nowMs: now }).c))
     expect(resolve.status).toBe(409)
+  })
+
+  it("the answer's `from` sets the hold the send is asked for; a word the route doesn't know is refused", async () => {
+    const answer = (id: string, body: Record<string, unknown>) =>
+      answerAction(withEnv(handlerCtx(stores, personPrincipal(ASKER, 'member'), { method: 'POST', path: `/api/actions/${id}/answer`, params: { id }, body: { choice: 'once', ifRev: 1, ...body }, nowMs: now }).c))
+    for (const [order, from, hold] of [[1, 'chat', 5_000], [2, 'approvals', 10_000]] as const) {
+      pokes.length = 0
+      const a = await waitingId(order)
+      const r = await answer(a.id, { from })
+      expect(r.status).toBe(200)
+      expect(await r.json()).toMatchObject({ state: 'approved', sendAt: { ms: now + hold } })
+      expect(pokes).toEqual([{ kind: 'outbox-send', id: `outbox-send:${a.id}`, dueAtMs: now + hold }])
+    }
+    const a = await waitingId(3)
+    for (const from of ['slack', 'CHAT', '', 5, null]) {
+      const r = await answer(a.id, { from })
+      expect(r.status, String(from)).toBe(400)
+    }
+    expect(await rowOf(db, a.id)).toMatchObject({ state: 'waiting', rev: 1 })
   })
 })
 

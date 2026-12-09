@@ -829,8 +829,11 @@ Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins
   Expected: the card reads itself (`action(id)`) and is the one Approvals shows (see Approvals above, batch and admins
             cards included); an `action.updated` for it in the followed run reads it again, one for another card or an
             older rev doesn't; a card it can't read says so; the full list loads with its first opening (a lazy chunk,
-            outside Today's first load)
-  Covered:  src/screens/chat/AskCard.test.ts, src/agent/http/actions.test.ts, src/agent/mock-actions.test.ts (the demo's
+            outside Today's first load); an approval given here (Allow once, Always allow, Approve, Approve all, Always
+            allow this tool) says so (`from: 'chat'`) and holds 5 s, not the 10 s an approval on Approvals holds, so
+            its countdown starts at "Goes out in 5 seconds" and Undo works until then
+  Covered:  src/screens/chat/AskCard.test.ts, src/agent/http/actions.test.ts, server/outbox/outbox.test.ts (the hold by
+            where the answer was given, single and batch, and the route's `from`), src/agent/mock-actions.test.ts (the demo's
             batch in its chat, desktop and phone, both themes), src/agent/mock.asking.test.ts and
             e2e/asking-demo-phone.spec.ts (the demo's ask cards in their chat: Allow once and its hold, Always allow, It
             didn't go out, Pause in the hold)

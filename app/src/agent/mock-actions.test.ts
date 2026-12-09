@@ -14,7 +14,7 @@
 //  - a brand with no Slack still shows a Slack card or permission;
 //  - a card or a permission drifts from the contract's schema (the server's own words: server/outbox/demo-parity.test.ts).
 import { describe, expect, test } from 'vitest'
-import { DEMO_HOLD_MS, FIRST_LINES, ITEMS_PAGE, MockActions } from './mock-actions'
+import { DEMO_CHAT_HOLD_MS, DEMO_HOLD_MS, FIRST_LINES, ITEMS_PAGE, MockActions } from './mock-actions'
 import { ACTION_ITEMS_PAGE, ActionCardSchema, BATCH_FIRST_LINES } from '../../shared/contract/actions'
 import { PermissionSchema } from '../../shared/contract/permissions'
 import { AgentError } from './types'
@@ -105,6 +105,21 @@ describe('the demo actions', () => {
     expect(a.get(card.id)).toMatchObject({ state: 'sent', result: 'Sent. 450 of 450 went out' })
     expect(new Set(a.items(card.id, 400).items.map(i => i.state))).toEqual(new Set(['sent']))
     expect(refused(() => a.undo(card.id, approved.rev)).code).toBe('conflict')
+  })
+  test('an approval from the chat holds 5 seconds: Undo works inside it, and after it the card went out', () => {
+    const { a, tick } = world()
+    const vip = a.list()[0]!
+    const restock = byTitle(a, 'Restock 12 items')
+    const fromChat = a.answer(vip.id, vip.rev, 'approve', { upTo: 450, totals: { records: 450, units: 450 } }, 'chat')
+    const fromApprovals = a.answer(restock.id, restock.rev, 'approve', { upTo: 12, totals: { records: 12, units: 2400 } }, 'approvals')
+    expect(fromChat.sendAt!.ms - fromChat.serverNow.ms).toBe(DEMO_CHAT_HOLD_MS)
+    expect(fromApprovals.sendAt!.ms - fromApprovals.serverNow.ms).toBe(DEMO_HOLD_MS)
+    tick(DEMO_CHAT_HOLD_MS - 1)
+    expect(a.undo(restock.id, fromApprovals.rev).state).toBe('undone')
+    expect(a.get(vip.id).state).toBe('approved')
+    tick(1)
+    expect(a.get(vip.id).state).toBe('sent')
+    expect(refused(() => a.undo(vip.id, fromChat.rev)).code).toBe('conflict')
   })
   test("a table's answer must carry its units: the stock the items 1 to upTo add up to", () => {
     const { a } = world()

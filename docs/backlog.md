@@ -28,9 +28,15 @@ round were checked against `main` and dropped.
 
 ## Security and privacy
 
-- **An agent-made routine needs no person's yes** (Stage 2 trust audit, M2): injected text can create or rewrite a
-  routine that runs daily as `m_system` with read tools and web fetch (`server/mcp/tools/routines/index.ts`). Smallest
-  fix: an agent-created routine, or one whose instruction the agent changed, starts off until a person turns it on.
+- **An agent-made routine needs no person's yes** (Stage 2 trust audit, M2): injected text in a person's chat can create
+  a routine, or rewrite one of theirs, that runs on its schedule as that person, with only their On writes, the caps and
+  Members' marks (`server/mcp/tools/routines/index.ts`). Accepted by Wasim on 2026-12-09: a routine asked for in the
+  person's own message starts on, and its creator's rewrite from their own message keeps its on or off. The
+  off-by-default fix shipped and was narrowed. Known limit: the agent can delete a routine the person switched off and
+  create it again, and the new one starts on like any create (the same accepted risk). What still holds: a routine made
+  or rewritten anywhere else (a job's step, a service member, another person's rewrite) is off until a person turns it
+  on; the card shows every create and rewrite with its instruction and a one-click off; a new instruction ends the
+  routine's Always allow; and the agent can't turn an off routine on or run it.
 - **Links inside files** written through `/files/` aren't run through the answer-link check (from #921 and #948).
   Needs a decision: refuse the save or rewrite the link, and what an export of order links should do.
 - **Open-path 404 rests on Access's URL normalization** (#1083): the Worker 404s every spelling of `/oauth/client.json`
@@ -214,6 +220,11 @@ round were checked against `main` and dropped.
 - `evals/capability/fake.ts`: the fake's `cardKind` doesn't model the server's `kindOf`, so a fake CAP-08 can't catch
   that drift; `cards.ts` doc wording reads as if "once" were a kind of Approve (#928).
 - `server/api/skills.test.ts`: the digest tests don't compare `version` with the bytes route 84 serves (#929).
+- **CAP-08 still runs the old off-by-default shape**: since 2026-12-09 a routine asked for in the person's own chat
+  starts on, so its asker's turn-on step (`personTurnsRoutinesOn`, `evals/capability/product.ts` `routinesOn`) finds
+  nothing to do on the product target. The fake target (`evals/capability/fake.ts`, `runner.test.ts`) still models
+  "saved off", and the second chat still says "I turned on". Make CAP-08 one chat (make it, then run it once) and drop
+  the step, with an eval run to re-baseline.
 - **Switched-off connections in the prompt** (from #1082): the turn's prompt may still name a connection switched off
   for the message (its tools aren't listed or run). Pass `connectionsOff` to the prompt's apps line (an eval run).
 - `server/prompt/turn-context.test.ts`: the margin test still uses `badName`; `too_large` is the longest reason now,
@@ -221,6 +232,10 @@ round were checked against `main` and dropped.
 
 ## Hub and Shopify
 
+- **A failed connect by address reads as unfinished**: the Tools list's Not connected rows can't say "Didn't connect" with
+  a reason for a connection by address, because the hub's `lastError` (hub/connections/record.ts) isn't in the listing
+  route C syncs (`summaryOf`, `RuntimeConnection` in server/api/tools.ts). Carry its code (as a `connect-reasons` code
+  where one fits) to `ToolConnectionDetail` and map it in `src/screens/tools/list.ts` (the Tools list two-sections PR).
 - `figures_waiting_page` counts archived unfulfilled orders as waiting: add a `status:open` search key (scope
   widening, ledger) and filter (#932).
 - `hub/packs/ecommerce-shopify/figures-tools.test.ts`: the title says "and on a test order" but no spec has one;
@@ -236,10 +251,18 @@ round were checked against `main` and dropped.
 - Scope step-up: the hub remembers a 403 `insufficient_scope`'s scopes on the record (`stepUp`) and the next sign-in
   asks them, but the tool page doesn't say so. Add `stepUp` to the hub's `ConnectionView`, carry it through the server's
   connection read, and show "Sign in again to allow this" on the tool page's sign-in line (audit row #22).
-- Xero: its MCP login (`mcp.xero.com`) takes only client IDs it has allow-listed (it accepts Claude's and ChatGPT's ID
-  pages, never fetched ours, and has no registration endpoint), so Inhouse can't sign in to it. Deferred until a client
-  asks for Xero: then register an Inhouse app with Xero (a vendor-account step, Wasim's call) or ask Xero to allow-list
-  our ID page (audit idea 5).
+- Vendors deferred until a client needs them (`closed` in `app/shared/catalog.ts`; refused `not_approved`, "isn't
+  available yet", at the Address step; Wasim, 2026-12-09): Xero's `mcp.xero.com` takes only client IDs it has
+  allow-listed (audit idea 5); Canva's `mcp.canva.com` refuses our return address; Intercom and Square check registered
+  return addresses against an allowlist. When a client needs one: register an Inhouse app in Xero's or Canva's developer
+  portal and add its developer server (`api.xero.com/mcp/v1`, `api.canva.com/connect/v1/mcp`, both "register an app"
+  connects) as a new catalog entry; or ask Intercom's support or Square's allowlist form to allow each brand's return
+  address, then drop `closed` (2026-12-09 connect QA).
+- Klaviyo: on house its first tool list after sign-in failed for a reason the review hid as "offers no tools" (now shown
+  with the reason); read it on the next live try and fix what it names (2026-12-09 connect QA).
+- Connect wizard: a vendor entry left half-connected by an earlier try (Gorgias, Airtable) shows "Signed in at <host>"
+  and "Reading its tools" for a moment before the browser leaves for the vendor's page, and failed tries stay in the
+  Tools list as "Being connected" with no reason shown (2026-12-09 connect QA, report items 3 and 9).
 - Registered clients: a sign-in started after the brand's host moved registers a new client and replaces the saved one.
   If the person abandons that sign-in, the live login's next renewal finds no client (`clientOf` null) and every call
   fails `credentials_rejected` while the tool still shows connected. End the login there ("Sign in again"), or keep the

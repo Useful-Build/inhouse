@@ -8,7 +8,7 @@ import { instantOf } from '../lib/format'
 import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys'
 import type { RoutineHistoryRun, RoutineRunHistory } from '../../shared/contract/routines'
-import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
+import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution, AnswerFrom } from '../../shared/contract/actions'
 import type { MockActions } from './mock-actions'
 import type { MockConnections } from './mock-connections'
 import type { MockJobs } from './mock-jobs'
@@ -66,6 +66,8 @@ export class MockAgentRecords extends MockAgentCore {
       giveCredential: refuseStep("Saving a key isn't available in this demo."),
       read: id => this.refuseMember<ConnectionDetail>() ?? load().then(c => c.read(id)),
       tools: id => load().then(c => c.tools(id)),
+      // As Disconnect: the demo keeps its sample tools, and says so.
+      remove: () => this.rejected('unavailable', "Removing a tool isn't available in this demo.", true),
     }
   })()
   /** The demo's tools connected by address (mock-connections.ts): loaded with the first read of one, outside Today's first load. */
@@ -95,7 +97,7 @@ export class MockAgentRecords extends MockAgentCore {
   }
   actions(filter?: ActionFilter): Promise<ActionCard[]> { return this.acted(a => a.list(filter)) }
   action(id: string): Promise<ActionCard> { return this.acted(a => a.get(id)) }
-  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard> { return this.acted(a => a.answer(id, ifRev, choice, covers)) }
+  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers, from?: AnswerFrom): Promise<ActionCard> { return this.acted(a => a.answer(id, ifRev, choice, covers, from)) }
   undoAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.undo(id, ifRev)) }
   resolveAction(id: string, ifRev: number, outcome: ActionResolution): Promise<ActionCard> { return this.acted(a => a.resolve(id, ifRev, outcome)) }
   withdrawAction(id: string, ifRev: number): Promise<ActionCard> { return this.acted(a => a.withdraw(id, ifRev)) }

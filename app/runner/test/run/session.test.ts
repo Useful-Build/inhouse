@@ -110,14 +110,18 @@ const config = (over = {}) => {
  * `afterHold`: what the query yields once released (by `interrupt()`), and `thenThrow`: the error it throws after
  * everything it yielded, as the real SDK does after an `is_error` result ("Claude Code returned an error result").
  */
-function fakeQuery(messages: SDKMessage[], opts: { throwAt?: number; holdUntilInterrupt?: boolean; interruptThrows?: boolean; abortThrows?: boolean; afterHold?: SDKMessage[]; thenThrow?: string } = {}) {
+function fakeQuery(messages: SDKMessage[], opts: { throwAt?: number; holdUntilInterrupt?: boolean; interruptThrows?: boolean; abortThrows?: boolean; afterHold?: SDKMessage[]; thenThrow?: string; mcp?: FakeMcp } = {}) {
   const calls: Parameters<QueryFn>[0][] = []
   let interrupted = 0
   let release!: () => void
   const held = new Promise<void>((r) => (release = r))
+  /** The MCP control calls the run made, in order. */
+  const trace: string[] = []
   const query: QueryFn = (params) => {
     calls.push(params)
     const signal = params.options.abortController!.signal
+    // Every server the run was given is connected unless the case says otherwise, as the SDK reports it.
+    const status = new Map(Object.keys(params.options.mcpServers ?? {}).map((n) => [n, opts.mcp?.status?.[n] ?? 'connected']))
     async function* gen() {
       for (let i = 0; i < messages.length; i++) {
         if (opts.throwAt === i) throw new Error('the CLI exited')
@@ -140,9 +144,36 @@ function fakeQuery(messages: SDKMessage[], opts: { throwAt?: number; holdUntilIn
         release()
         return undefined
       },
+      initializationResult: async () => {
+        trace.push('initialized')
+        await opts.mcp?.atStartup?.(params)
+        await opts.mcp?.initialized
+        return {} as Awaited<ReturnType<ReturnType<QueryFn>['initializationResult']>>
+      },
+      mcpServerStatus: async () => {
+        trace.push('status')
+        if (opts.mcp?.statusThrows) throw new Error('the CLI exited')
+        return [...status].filter(([, s]) => s !== 'missing').map(([name, s]) => ({ name, status: s as 'connected' }))
+      },
+      reconnectMcpServer: async (name: string) => {
+        trace.push(`reconnect ${name}`)
+        const after = opts.mcp?.reconnect?.[name]
+        if (after === undefined) throw new Error(`MCP server "${name}" did not reconnect`)
+        status.set(name, after)
+      },
     })
   }
-  return { query, calls, interrupts: () => interrupted, release: () => release() }
+  return { query, calls, trace, interrupts: () => interrupted, release: () => release() }
+}
+
+/**
+ * The SDK's MCP answers in a fake query: each server's status once its startup wait is over (`initialized`; `missing`:
+ * not in the SDK's list at all), and what a reconnect leaves it at (none: the reconnect throws, as the SDK's does when
+ * the server is still down). `atStartup`: what the CLI does before its startup wait ends (a resume's load).
+ */
+type FakeMcp = {
+  status?: Record<string, string>; reconnect?: Record<string, string>; initialized?: Promise<void>; statusThrows?: boolean
+  atStartup?: (params: Parameters<QueryFn>[0]) => Promise<unknown>
 }
 
 /** Polls a condition on the event loop (no fixed sleep): resolves once it holds, fails after 10 s. */
@@ -386,7 +417,7 @@ describe('runSession', () => {
 
   it('while the channel is full, the next SDK message is not read; it is once the channel drains', async () => {
     let pulled = 0
-    const query: QueryFn = () =>
+    const query: QueryFn = (params) =>
       Object.assign(
         (async function* () {
           for (const m of [assistant, assistant, assistant, result]) {
@@ -395,6 +426,7 @@ describe('runSession', () => {
           }
         })(),
         { interrupt: async () => undefined },
+        connectedMcp(params),
       )
     const sent: any[] = []
     let handler: (line: LineResult) => void = () => {}
@@ -478,12 +510,138 @@ describe('runSession', () => {
   })
 })
 
+// The pinned CLI ends its MCP startup wait on a server's failed connect and starts the turn without that server's
+// tools (its own retry runs unawaited), so the model answers without them. Ways it could fail, written first:
+// - the prompt goes in before the servers' startup wait is over, or while a server the run was given isn't connected;
+// - a server down at startup isn't given its one reconnect, or one that comes back on it still fails the run;
+// - a server still down after the reconnect lets the turn run anyway, or ends it as anything but the Worker's
+//   once-more case (an unasked `session_crashed` before any query, which it places again in a fresh session);
+// - a stop or interrupt while the check waits is lost (the run hangs on the check) or ends as the tools' failure;
+// - a run with no MCP servers (a bare test env) waits on a check it has nothing to check.
+describe("the run's MCP servers are connected before its prompt goes in", () => {
+  const proxied = { env: { INHOUSE_PROXY_URL: 'http://127.0.0.1:8081' } }
+
+  it('the prompt goes in only once the startup wait is over and every server is connected', async () => {
+    let initialized!: () => void
+    const q = fakeQuery([assistant, result], { mcp: { initialized: new Promise<void>((r) => (initialized = r)) } })
+    const h = harness(q.query, testQueryGuards, proxied)
+    h.deliver({ type: 'run', config: config({ prompt: 'Check the store.' }) })
+    await waitForTicks(() => q.trace.includes('initialized'))
+    const first = (q.calls[0]!.prompt as AsyncIterable<SDKUserMessage>)[Symbol.asyncIterator]().next()
+    let went = false
+    void first.then(() => (went = true))
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r))
+    expect(went).toBe(false)
+    initialized()
+    expect(((await first).value as SDKUserMessage).message.content).toBe('Check the store.')
+    await h.done
+    expect(q.trace).toEqual(['initialized', 'status'])
+    expect(h.events().at(-1)).toMatchObject({ type: 'finished', subtype: 'success' })
+  })
+
+  it('a server down at startup that connects on its one reconnect: the run goes on as usual', async () => {
+    const q = fakeQuery([assistant, result], { mcp: { status: { apps: 'failed' }, reconnect: { apps: 'connected' } } })
+    const h = harness(q.query, testQueryGuards, proxied)
+    h.deliver({ type: 'run', config: config({ prompt: 'Check the store.' }) })
+    expect(await promptText(await waitForCall(q))).toEqual({ streamed: true, text: 'Check the store.' })
+    await h.done
+    expect(q.trace).toEqual(['initialized', 'status', 'reconnect apps', 'status'])
+    expect(h.events().at(-1)).toMatchObject({ type: 'finished', subtype: 'success' })
+  })
+
+  it.each([
+    ['apps failed', { apps: 'failed' }, {}, 'apps (failed)'],
+    ['inhouse still connecting at the startup cap, its reconnect throwing', { inhouse: 'pending' }, {}, 'inhouse (pending)'],
+    ["apps not in the CLI's list at all", { apps: 'missing' }, {}, 'apps (missing)'],
+    ['apps needs auth after its reconnect', { apps: 'failed' }, { apps: 'needs-auth' }, 'apps (needs-auth)'],
+    ['actions failed on a run that asked for it', { actions: 'failed' }, {}, 'actions (failed)'],
+    ['two servers failed, one back on its reconnect', { inhouse: 'failed', apps: 'failed' }, { inhouse: 'connected' }, 'apps (failed)'],
+  ])('%s and still down after one reconnect: no prompt goes in and the session could not start the turn', async (_, status, reconnect, named) => {
+    // The real CLI whose input ends with no message ends with no message of its own.
+    const q = fakeQuery([], { mcp: { status, reconnect } })
+    const h = harness(q.query, testQueryGuards, proxied)
+    h.deliver({ type: 'run', config: config({ prompt: 'Check the store.', actions: true }) })
+    await h.done
+    await expectEmptyStream(q.calls[0]!.prompt)
+    for (const name of Object.keys(status)) expect(q.trace).toContain(`reconnect ${name}`)
+    expect(h.events().filter((e) => e.type === 'sdk')).toEqual([])
+    expect(h.events().filter((e) => e.type === 'failed' || e.type === 'finished')).toEqual([
+      { type: 'failed', reason: 'session_crashed', message: `the run's tools didn't connect: ${named}` },
+    ])
+    expect(h.logs).toContainEqual(expect.objectContaining({ type: 'mcp_servers_down', servers: named }))
+  })
+
+  it('a check that throws (the CLI gone before its startup wait ended): no prompt goes in and the run ends sdk_error', async () => {
+    const q = fakeQuery([], { mcp: { statusThrows: true } })
+    const h = harness(q.query, testQueryGuards, proxied)
+    h.deliver({ type: 'run', config: config({ prompt: 'Check the store.' }) })
+    await h.done
+    await expectEmptyStream(q.calls[0]!.prompt)
+    expect(h.events().filter((e) => e.type === 'failed' || e.type === 'finished')).toEqual([{ type: 'failed', reason: 'sdk_error', message: 'the CLI exited' }])
+  })
+
+  it('a stop that comes after the check found a server down: the run ends stopped', async () => {
+    const q = fakeQuery([], { holdUntilInterrupt: true, mcp: { status: { apps: 'failed' } } })
+    const h = harness(q.query, testQueryGuards, proxied)
+    h.deliver({ type: 'run', config: config({ prompt: 'Check the store.' }) })
+    await waitForTicks(() => h.logs.some((l) => l.type === 'mcp_servers_down'))
+    h.deliver({ type: 'stop', endWithinMs: 5_000 })
+    await h.done
+    expect(h.events().filter((e) => e.type === 'failed' || e.type === 'finished')).toEqual([{ type: 'failed', reason: 'stopped', message: 'stopped' }])
+  })
+
+  it.each([
+    ['a stop', 'stopped', { type: 'stop', endWithinMs: 5_000 }],
+    ['an interrupt', 'interrupted', { type: 'interrupt' }],
+  ])('on %s while the check waits, the run ends %s with no prompt sent', async (_, reason, message) => {
+    const q = fakeQuery([], { mcp: { initialized: new Promise<void>(() => {}) } })
+    const h = harness(q.query, testQueryGuards, proxied)
+    h.deliver({ type: 'run', config: config({ prompt: 'Check the store.' }) })
+    await waitForTicks(() => q.trace.includes('initialized'))
+    h.deliver(message)
+    await h.done
+    await expectEmptyStream(q.calls[0]!.prompt)
+    expect(h.events().at(-1)).toMatchObject({ type: 'failed', reason })
+  })
+
+  it('a run with no MCP servers (no proxy) is not checked', async () => {
+    const q = fakeQuery([assistant, result])
+    const h = harness(q.query)
+    h.deliver({ type: 'run', config: config() })
+    await h.done
+    expect(q.trace).toEqual([])
+    expect(h.events().at(-1)).toMatchObject({ type: 'finished' })
+  })
+
+  it('the "" resume (no message to hold back) is not checked', async () => {
+    const q = fakeQuery([assistant, result])
+    const h = harness(q.query, testQueryGuards, proxied)
+    h.deliver({ type: 'run', config: config({ prompt: '', resume: true }) })
+    await h.done
+    expect(q.trace).toEqual([])
+  })
+})
+
+async function waitForCall(q: { calls: Parameters<QueryFn>[0][] }) {
+  await waitForTicks(() => q.calls.length > 0)
+  return q.calls[0]!.prompt
+}
+
+/** The SDK's MCP control calls for a query whose servers (if any) are all connected. */
+function connectedMcp(params: Parameters<QueryFn>[0]): Omit<ReturnType<QueryFn>, 'interrupt' | typeof Symbol.asyncIterator> {
+  return {
+    initializationResult: async () => ({}) as Awaited<ReturnType<ReturnType<QueryFn>['initializationResult']>>,
+    mcpServerStatus: async () => Object.keys(params.options.mcpServers ?? {}).map((name) => ({ name, status: 'connected' as const })),
+    reconnectMcpServer: async () => {},
+  }
+}
+
 /** A query whose run the test writes as a generator over the options and prompt the session passed (as the SDK sees them). */
 function scriptedQuery(body: (p: Parameters<QueryFn>[0]) => AsyncGenerator<SDKMessage>) {
   const calls: Parameters<QueryFn>[0][] = []
   const query: QueryFn = (params) => {
     calls.push(params)
-    return Object.assign(body(params), { interrupt: async () => undefined })
+    return Object.assign(body(params), { interrupt: async () => undefined }, connectedMcp(params))
   }
   return { query, calls }
 }
@@ -595,6 +753,20 @@ describe('resume verification (protocol v2 expect)', () => {
     expect(q.seen.modelCalled).toBe(false)
     expect(h.events().at(-1)).toMatchObject({ type: 'failed', reason: 'store' })
     expect(h.events().filter((e: { type: string }) => e.type === 'finished' || e.type === 'failed')).toHaveLength(1)
+  })
+
+  // The SDK loads a resume's transcript at startup, before its MCP wait ends (seen with the real CLI): the root hears
+  // query_started, so the Worker ends the turn as a try-again rather than placing it again; nothing was written.
+  it('a resume whose servers are down: no prompt, query_started sent, its loaded transcript checkpointed as it was', async () => {
+    const q = fakeQuery([], { mcp: { status: { apps: 'failed' }, atStartup: ({ options }) => options.sessionStore!.load(MAIN) } })
+    const h = harness(q.query, testQueryGuards, { egress: seeded(three), env: { INHOUSE_PROXY_URL: 'http://127.0.0.1:8081' } })
+    h.deliver({ type: 'run', config: resume({ mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2 }) })
+    await h.done
+    await expectEmptyStream(q.calls[0]!.prompt)
+    expect(h.sent.some((m) => m.type === 'query_started')).toBe(true)
+    expect(h.events().map((e) => e.type)).toEqual(['checkpoint', 'failed'])
+    expect(h.events()[0]).toMatchObject({ type: 'checkpoint', mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2, runEntries: 0 })
+    expect(h.events()[1]).toEqual({ type: 'failed', reason: 'session_crashed', message: "the run's tools didn't connect: apps (failed)" })
   })
 
   it("a subagent-heavy turn's resume passes: subagent transcripts don't count toward mainEntries", async () => {

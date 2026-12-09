@@ -4,7 +4,7 @@
 // longer takes. Ways it could go wrong: the root metadata address read for a pathed issuer; our own spelling of the
 // resource sent; plain PKCE sent or a plain-only server signed in to; a stale registration kept forever, or an Admin's
 // own app dropped with it; a login server whose revocation address is its token address (Notion, Linear) refused at
-// setup, or its tokens revoked anywhere else.
+// setup, or its tokens revoked anywhere else; a sign-in started at a server the catalog marks closed to Inhouse.
 import { describe, expect, it } from 'vitest'
 import { endpointBaseOf, FIXTURE_APP, issuerOf } from '../../test/upstreams/mcp/as'
 import { prepareConnection } from '../connections/gateway'
@@ -18,6 +18,20 @@ import { authorize, codeOf, complete, ENDPOINT, guardConsole, prep, raw, refused
 guardConsole()
 
 describe('the catalog\'s sign-in edges (Stripe, Airtable, Canva)', () => {
+  it('a connection to a server the catalog marks closed to Inhouse (prepared before it was) is refused `not_approved` at its start, with nothing sent', async () => {
+    const { w } = world()
+    const id = await prep(w, 'xero', signinDestinations('cimd-away-noreg', { mcp: 'https://mcp.xero.com/mcp', registration: null }))
+    const sent: string[] = []
+    w.upstream = async req => {
+      sent.push(req.url)
+      return new Response(null, { status: 500 })
+    }
+    const before = raw(w, id)
+    expect(refusedWith(await start(w, id))).toBe('not_approved')
+    expect(sent).toEqual([])
+    expect(raw(w, id)).toEqual(before)
+  })
+
   it('an issuer with a path: its metadata is read at the path-inserted address, and the sign-in completes', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'pathed', signinDestinations('pathed'))

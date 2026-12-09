@@ -22,7 +22,7 @@ import type { ActiveRun, SendTurnResult } from '../../shared/contract/runs'
 import type { ChatList, ChatPage } from '../../shared/contract/chats'
 import type { AttachmentRef } from '../../shared/contract/attachments'
 import type { RunFrame } from '../../shared/contract/run-event'
-import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution } from '../../shared/contract/actions'
+import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution, AnswerFrom } from '../../shared/contract/actions'
 import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
 import type { ToolList } from '../../shared/contract/tools'
@@ -75,7 +75,7 @@ export type { LibraryKind, LibraryPlace, DocPreview, LibraryLink, LibraryFile } 
 export type { ApprovalRecord, ApproveResult, StampRecord, SetAsideReason, SetAsideRecord, AgentState } from '../../shared/contract/state'
 export type { AgentNotice, NoticePage, AgentNotification } from '../../shared/contract/notice'
 export type { AgentData } from '../../shared/contract/data'
-export type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionKind, ActionResolution, ActionState } from '../../shared/contract/actions'
+export type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionKind, ActionResolution, ActionState, AnswerFrom } from '../../shared/contract/actions'
 
 /**
  * What a batch's answer covers: items 1 to `upTo` and their totals, exactly as the card that was
@@ -114,6 +114,11 @@ export interface ConnectionsClient {
   confirmTools(id: string, input: ConfirmToolsInput): Promise<ConfirmToolsResult>
   /** Route 164: whether another tool's data may go to it (the leak guard's trust), at the revision read. A stale one is `conflict`. */
   setTrusted(id: string, input: ConnectionTrustedInput): Promise<ConnectionTrustedResult>
+  /**
+   * Route 171: removes the connection in any state (an unfinished one too), then the tools are read again. `revoked: false`: a
+   * sign-in it held wasn't revoked at the tool. A refusal is told once (and one already gone reads the tools again).
+   */
+  remove(id: string): Promise<{ revoked: boolean }>
 }
 
 export const STAGES: Stage[] = ['Watch', 'Act', 'Run']
@@ -380,9 +385,10 @@ export interface AgentClient {
    * `deny` either. Resolves to the card after the answer. A stale rev, or a card another answer moved first, rejects with
    * `conflict` and the card as it is now in `current`; one this person may not answer with `forbidden`. A batch's answer
    * carries `covers`, the items and totals the card showed; a single card's never does. Items after `upTo`
-   * (added while it was open) move to a new card.
+   * (added while it was open) move to a new card. `from`: where it was answered; an approval from the card in its chat
+   * holds 5 s, any other 10 s (server/outbox/timing.ts).
    */
-  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): Promise<ActionCard>
+  answerAction(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers, from?: AnswerFrom): Promise<ActionCard>
   /** Route 123: takes an approved action back during its hold. Once it started going out: `conflict` with the card as it is now. */
   undoAction(id: string, ifRev: number): Promise<ActionCard>
   /**

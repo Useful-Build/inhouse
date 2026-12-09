@@ -169,7 +169,8 @@ export function constantTimeEqual(a: string, b: string): boolean {
 // - `initialize` (the 2025 handshake) leaves only as the first request of an operation (a cached legacy verdict) or
 //   right after a probe the spec lets a client read as "legacy server": a 400, 404, 405, 406, 415 or 422, or an in-band
 //   JSON-RPC error (over JSON or an event stream), neither one of the 2026-07-28 errors (-32020, -32021, -32022: any of
-//   them, whatever its id, its data or the answer's content type, marks the server modern). So a modern error,
+//   them, whatever its id or the answer's content type, marks the server modern, except a -32022 whose `supported` list
+//   names only 2025 versions: the version both sides speak is then a 2025 one). So a modern error,
 //   a redirect, an outage or a lost answer is never followed by the legacy handshake (the SDK's own classifier,
 //   src/client/probeClassifier.ts, falls back on every one of those but an outage). One more case lets it leave: a 404
 //   to a request that carried a session id (2025-11-25 transports, "Session Management" 4: start a new session);
@@ -247,6 +248,11 @@ export type McpFetch = (url: string | URL, init?: RequestInit) => Promise<Respon
 /** The 2026-07-28 error family (basic/index "Error Codes"): any of them means a modern server. */
 const MODERN_ERROR_CODES = new Set([-32020, -32021, -32022])
 const FIRST_MODERN_VERSION = '2026-07-28'
+
+/** A -32022's `data.supported` that is a list of version strings, none of them 2026-07-28 or later. */
+export function legacyOnly(supported: unknown): boolean {
+  return Array.isArray(supported) && supported.length > 0 && supported.every(v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && v < FIRST_MODERN_VERSION)
+}
 /** The statuses a 2025 server answers a request it doesn't know with, which license the legacy fallback after a probe. */
 const LEGACY_PROBE_STATUSES = new Set([400, 404, 405, 406, 415, 422])
 /** Answer headers the SDK may read; everything else (Location, Set-Cookie, ...) stays here. */
@@ -375,7 +381,9 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
         event.rpcCode = error.code
         const supported = typeof error.data === 'object' && error.data !== null ? (error.data as { supported?: unknown }).supported : undefined
         if (error.code === -32022 && Array.isArray(supported) && supported.some(v => typeof v === 'string' && v >= FIRST_MODERN_VERSION)) event.modernVersions = true
-        if (MODERN_ERROR_CODES.has(error.code)) modernSeen = true
+        // A -32022 whose list names only 2025 versions says the one version we share is a 2025 one: retrying "with a
+        // supported version" (2026-07-28 basic/versioning) is the 2025 handshake, as the SDK's classifier reads it.
+        if (MODERN_ERROR_CODES.has(error.code) && !(error.code === -32022 && legacyOnly(supported))) modernSeen = true
         return true
       }
       return mine && ('result' in m || 'error' in m)

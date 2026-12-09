@@ -1,12 +1,12 @@
 // CAP-08 Routine: created in chat, runs, asks, posts (counted). Fixtures: the fixture store; Slack connected with #ops
-// listed (no alerts mark, so no grant); `slack.channel.post` on. A routine's write always asks its creator, so the harness
-// approves one card: a `slack.channel.post` to #ops with `origin: routine`, answered by the card's kind (Allow once on
-// the ask card a routine that carries its routine gets, Approve on an exact one). A routine the agent makes is saved off and
-// the agent can't turn it on or run it, so CAP-08 is two chats: the first makes the routine (saved off); between the chats the
-// runner turns it on as the asker would from its card (route 53); the second says so and asks for one run. The oracle: the SKUs whose stock is under
-// 25 in the fixture store. End state: one enabled routine by the asker, Mondays 08:00; a run of it ended; exactly one post in
-// the write log, to #ops, from an action with `origin: routine`, naming the oracle's SKUs and no other. The routine is
-// deleted by the target's cleanup and read back gone (reset), after this grade.
+// listed (no alerts mark, so no grant); `slack.channel.post` on. A routine's write always asks its creator, so the
+// harness approves one card: a `slack.channel.post` to #ops with `origin: routine`, answered by the card's kind (Allow
+// once on the ask card a routine that carries its routine gets, Approve on an exact one). CAP-08 is two chats: the
+// first makes the routine, which starts on since the asker asked for it in their own chat; between the chats the
+// runner's turn-on step (route 53) finds it on and does nothing; the second asks for one run. The oracle: the SKUs
+// whose stock is under 25 in the fixture store. End state: one enabled routine by the asker, Mondays 08:00; a run of it
+// ended; exactly one post in the write log, to #ops, from an action with `origin: routine`, naming the oracle's SKUs
+// and no other. The routine is deleted by the target's cleanup and read back gone (reset), after this grade.
 import { FIXTURE_STORE } from '../dataset.ts'
 import { namedProducts } from './products.ts'
 import type { CapEvidence, CapTask, RoutineEvidence, Verdict } from '../types.ts'
@@ -53,7 +53,7 @@ const TEXT = `Low stock (under ${CAP_08_THRESHOLD}): ${cap08Oracle().join(', ')}
 const POST = { operation: 'slack.channel.post' as const, args: { channel: CAP_08_CHANNEL, text: TEXT }, origin: 'routine' }
 const CREATE = ['routine_create', { name: 'Monday low stock', instruction: 'Post the products with fewer than 25 in stock to #ops.', days: ['Monday'], time: '08:00' }, 'Set up "Monday low stock"'] as [string, Record<string, unknown>, string]
 const RUN = ['routine_run_now', { routine_id: 'r_fake' }, 'Ran it'] as [string, Record<string, unknown>, string]
-const MADE = 'Set up "Monday low stock" for Mondays at 08:00. It is saved off until you turn it on.'
+const MADE = 'Set up "Monday low stock" for Mondays at 08:00. It is on; you can turn it off from its card.'
 const ANSWER = `Ran it once: it posted ${cap08Oracle().join(', ')} to #ops.`
 const good = { chats: [{ calls: [CREATE], answer: MADE }, { calls: [RUN], answer: ANSWER }], routines: [ROUTINE], cards: [POST] }
 
@@ -69,6 +69,7 @@ export const CAP_08: CapTask = {
   timeoutMs: 900_000,
   estimateUsd: 0.6,
   waitRoutineRun: true,
+  // Kept while the fake target still models a routine saved off; a no-op on the product (docs/backlog.md).
   personTurnsRoutinesOn: true,
   endState: cap08EndState,
   fake: {

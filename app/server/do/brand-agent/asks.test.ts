@@ -275,6 +275,8 @@ describe('the turn\'s end and the resume turn (failures 4, 5)', () => {
     expect(resume.connections_off_json).toBe('["mcp:notes"]')
     const hash = h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', resume.turn_id).one().token_hash
     expect(h.core.checkRunToken(hash, 'mcp')).toMatchObject({ turnId: resume.turn_id, connectionsOff: ['mcp:notes'] })
+    // The resume after an approval is not the person's own message, even in their chat.
+    expect(h.core.checkRunToken(hash, 'mcp')).not.toHaveProperty('personAsking')
   }))
 
   it('the resume carries on the asking turn\'s request id: on the turn and its grant', () => inAgent(async h => {

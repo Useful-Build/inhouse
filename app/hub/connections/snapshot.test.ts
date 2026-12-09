@@ -213,6 +213,17 @@ describe('merging a list into the snapshot', () => {
   })
 })
 
+describe('a read-only hint that is not a boolean (the list now keeps every field as sent, sdk.ts `TOOLS_PAGE`)', () => {
+  it.each([['the string "yes"', 'yes'], ['the number 1', 1], ['null', null]])('%s is stored as no hint, so the tool is classed a write and starts asking', async (_label, hint) => {
+    const r = await stored(fresh(), [tool('odd', { annotations: { readOnlyHint: hint } as never }), tool('plain', { annotations: { readOnlyHint: true } })])
+    expect(r.tools.find(t => t.name === 'odd')).toMatchObject({ hidden: null, readOnlyHint: null })
+    expect(checkRecord(r)).toEqual({ ok: true })
+    const listed = toolsOf(r, null).tools
+    expect(listed.find(t => t.name === 'odd')).toMatchObject({ readOnlyHint: null, class: 'write', start: 'ask' })
+    expect(listed.find(t => t.name === 'plain')).toMatchObject({ readOnlyHint: true, class: 'read', start: 'read' })
+  })
+})
+
 describe('a tool the server adds after connect', () => {
   const byName = (r: ConnectionRecord, name: string) => r.tools.find(t => t.name === name)!
 

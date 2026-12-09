@@ -11,7 +11,8 @@
 //    an Admin, "Ask an admin" for a Member), or the page says something while all is well;
 //  - a Member gets a credential step, a button or a level's menu, or a Member's page reads the connection (route 162; only its
 //    tools, route 168, for the Permissions tab);
-//  - an Admin isn't sent to the ladder (finish, review, sign in again, a new key, review the change), or
+//  - an Admin isn't sent to the ladder (finish, review, sign in again, a new key, review the change), or can't remove a connect
+//    left unfinished from the Tools list (route 171), or
 //    "Open" after Connected doesn't open the tool's page;
 //  - a sign-in that granted less doesn't come back to the tool's own page saying to sign in again;
 //  - any state fails axe (WCAG 2.1 A and AA) in light or dark, or scrolls sideways.
@@ -266,6 +267,25 @@ test.describe('a tool that lost its login, its key or a tool', () => {
   })
 })
 
+test.describe('the Tools list', () => {
+  test('an Admin finds a connect left unfinished under Not connected, with Continue and Remove, and removes it', async ({ page, context, request }) => {
+    const { id, name } = await prepareSignIn(request)
+    await signedIn(page, context, 'admin', '#/tools')
+    await expect(main(page).getByRole('heading', { name: /^Not connected/ })).toBeVisible()
+    const row = page.locator(`[data-not-connected="${id}"]`)
+    await expect(row.locator('[data-row-status]')).toHaveText('Finish connecting')
+    await expect(row.getByRole('button', { name: `Continue, ${name}` })).toBeVisible()
+    await checkBothThemes(page, 'tools-list-not-connected-admin')
+    await row.getByRole('button', { name: `Remove, ${name}` }).click()
+    const ask = page.getByRole('dialog')
+    await expect(ask).toContainText(`Remove ${name}?`)
+    await ask.getByRole('button', { name: 'Remove', exact: true }).click()
+    // Route 171 deleted it, and the list read again no longer has it.
+    await expect(page.getByText(`${name} is removed.`)).toBeVisible()
+    await expect(row).toHaveCount(0)
+  })
+})
+
 test.describe('who sees what', () => {
   test('a Member sees a tool being connected as that, with no step, and no read of the connection', async ({ page, context, request }) => {
     const { id, name } = await prepareSignIn(request)
@@ -273,7 +293,8 @@ test.describe('who sees what', () => {
     page.on('request', r => { if (new URL(r.url()).pathname.includes('/api/tools/connections')) asked.push(r.url()) })
     await signedIn(page, context, 'dana', '#/tools')
     const row = page.locator(`[data-mcp-row="${id}"]`)
-    await expect(row).toContainText('Being connected')
+    await expect(row).toContainText('Waiting on an admin')
+    await expect(row.getByRole('button', { name: /Remove|Continue|Review/ })).toHaveCount(0)
     await row.click()
     await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
     await expect(status(page)).toHaveText('Being connected')

@@ -19,6 +19,7 @@ import { CAN_KEYS } from '../../../shared/contract/keys'
 import type { AgentClient, AgentNotice } from '../types'
 import { AgentError } from '../types'
 import { HttpAgent } from './client'
+import { MESSAGE } from './transport'
 import { startScreen } from '../../shell/start-screen'
 
 const ME_ID = 'm_sam'
@@ -83,6 +84,12 @@ const TOOLS = {
   details: { slack: { accountId: 'slack:workspace', name: 'Slack', desc: 'd', ex: [], read: 'r', draft: 'd', run: 'r', conn: 'c', site: 'slack.com', since: iso(1000), paused: false, canDisconnect: true } },
   connection: {}, setup: {}, readDone: 1,
 }
+const DESK = 'mcp:desk'
+/** The tools with a connection by address left waiting for its sign-in. */
+const WITH_DESK = { ...TOOLS, details: { ...TOOLS.details, [DESK]: {
+  accountId: DESK, name: 'Desk', desc: '', ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: false,
+  connection: { id: DESK, state: 'waiting_signin', path: 'signin', trusted: false, changed: 0 },
+} } }
 const EMPTY_USAGE = {
   month: 'November', cap: { minor: 32000, currency: 'USD' }, alertAt: 80, total: { minor: 0, currency: 'USD' }, conversations: 0, questionsAsked: 0, jobsRun: 0,
   daily: [], breakdown: { person: [], job: [], model: [], tool: [] }, monthKey: '2026-11', months: ['2026-11'],
@@ -1432,6 +1439,38 @@ describe('tools (routes C to E and the connect start)', () => {
     // The open tool page stays: its details are kept, with the failed revoke, so nothing bounces to the list.
     expect(agent.read().tools.details.slack).toMatchObject({ canDisconnect: false, revokeFailed: true })
     expect(agent.getSnapshot().toolPaused).toEqual({})
+  })
+
+  test('remove deletes the connection, reads the tools again, and a failed read after it keeps the page', async () => {
+    let reads_ = 0
+    const { agent, calls, heard } = await loaded({
+      ...reads(),
+      'GET /api/tools': () => { reads_ += 1; return reads_ === 1 ? { body: WITH_DESK } : refusal(503, 'unavailable') },
+      [`DELETE /api/tools/connections/${DESK}`]: { body: { revoked: true } },
+    })
+    expect(await agent.connections.remove(DESK)).toEqual({ revoked: true })
+    expect(calls.filter(c => c.method === 'DELETE').map(c => c.path)).toEqual([`/api/tools/connections/${DESK}`])
+    expect(reads_).toBe(2)
+    // The list read again failed: what was read stays, and the page doesn't turn into "We couldn't load your tools".
+    expect(agent.read().resources.tools.status).toBe('ready')
+    expect(heard.filter(n => n.type === 'error')).toEqual([])
+  })
+
+  test('a remove that fails tells once in plain words; one already gone reads the tools again so its row leaves', async () => {
+    const failed = await loaded({ ...reads(), 'GET /api/tools': { body: WITH_DESK }, [`DELETE /api/tools/connections/${DESK}`]: { status: 500, text: 'Error: D1_ERROR at line 4' } })
+    expect(await errorOf(failed.agent.connections.remove(DESK))).toMatchObject({ code: 'unknown' })
+    expect(failed.heard.filter(n => n.type === 'error').map(n => n.text)).toEqual([MESSAGE.unknown])
+    expect(failed.agent.read().tools.details[DESK]).toBeDefined()
+
+    let reads_ = 0
+    const gone = await loaded({
+      ...reads(),
+      'GET /api/tools': () => { reads_ += 1; return { body: reads_ === 1 ? WITH_DESK : TOOLS } },
+      [`DELETE /api/tools/connections/${DESK}`]: refusal(404, 'not_found'),
+    })
+    expect(await errorOf(gone.agent.connections.remove(DESK))).toMatchObject({ code: 'not_found' })
+    expect(gone.heard.filter(n => n.type === 'error')).toHaveLength(1)
+    expect(gone.agent.read().tools.details[DESK]).toBeUndefined()
   })
 
   test('a refused disconnect rejects with the code and tells once', async () => {

@@ -1,2 +1,2 @@
-/** Path of a tool's logo in public/logos. */
-export const logoSrc = (key: string) => `/logos/${key}.svg`
+/** Path of a tool's logo in public/logos (its file type is kept beside the logo keys). */
+export { logoSrc } from '../../shared/known-logo'

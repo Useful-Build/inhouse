@@ -32,6 +32,12 @@ export interface RunGrant {
    * on each check.
    */
   requestId?: string
+  /**
+   * The turn is a person's own message in their chat (`turns.source = 'person'`) and no job's step. Absent: anything
+   * else (a job's step, the resume after an approval or a question, a task, a turn stored before the column). Never
+   * stored with the token: read from the turn on each check.
+   */
+  personAsking?: true
 }
 
 /** `closed`: this route is closed for the turn (its other routes may still be open). */

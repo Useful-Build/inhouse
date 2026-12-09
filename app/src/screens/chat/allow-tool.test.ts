@@ -55,7 +55,11 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers() })
 
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
-const show = async (props: Parameters<typeof AskCard>[0]) => { await act(async () => root.render(createElement(AskCard, { ...props, key: props.actionId }))); await flush() }
+// Shown in its chat unless a test says otherwise.
+const show = async (props: Omit<Parameters<typeof AskCard>[0], 'from'> & Partial<Pick<Parameters<typeof AskCard>[0], 'from'>>) => {
+  await act(async () => root.render(createElement(AskCard, { from: 'chat', ...props, key: props.actionId })))
+  await flush()
+}
 const label = (b: HTMLButtonElement) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 const buttons = () => [...host.querySelectorAll('button')].map(label)
 const tick = async (ms: number) => { for (let i = 0; i < ms / 1000; i++) await act(async () => { vi.advanceTimersByTime(1000) }) }
@@ -102,7 +106,7 @@ describe('"Always allow this tool"', () => {
   })
   test('approves this use and sets the level only once the use has gone out: never in the hold, where it would stop the send', async () => {
     await approve()
-    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve')
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', undefined, 'chat')
     expect(fake.toasts).toEqual(['Approved. Once it has gone out, close_ticket is set to Always allow. Keep this page open until then.'])
     // In the hold: no level yet, whatever the card does.
     await tick(5000)

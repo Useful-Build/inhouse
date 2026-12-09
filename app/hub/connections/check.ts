@@ -12,28 +12,17 @@
 // `checkConnection` is route 167's hub half: the credential the record holds (a list through `connectionCall`, inside
 // the object, op `checkList`), or for an open connection a list through the sender with no binding (send.ts). A known
 // server's settings (settings.ts) ride on either list's query.
-import type { HubError, HubErrorCode, HubResult } from '../index/contract'
+import type { HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { EraCache, sdkListTools, type McpFail, type McpListOk } from '../connectors/mcp/sdk'
 import { McpFetchRefused, type Upstream } from '../oauth/http'
 import type { MethodHookContext, ObjectOpContext } from './hooks'
-import type { ConnectReason } from './reasons'
+import { failureOf, listingOfHubError, type Listing } from './listing'
 import { refuse } from './refusal'
 import type { GuardedSend } from './send'
 import { endpointWithSettings } from './settings'
 import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
-
-/**
- * One list's result, as the check reads it. A 401 or a 403 is `credential_rejected`: the credential doesn't work. Any
- * other failure says nothing about the credential (a timeout, a 5xx, a 429, an answer we can't read).
- * `passthrough`: a hub refusal that isn't one of the reasons (a connection that isn't built, paused or gone) and is
- * answered as it is.
- */
-export type Listing =
-  | { ok: true; listed: number }
-  | { ok: false; reason: ConnectReason }
-  | { ok: false; passthrough: HubError }
 
 /** The SDK's answer to a list, as a listing. Nothing from the answer but its count. */
 export function listingOfSdk(out: McpListOk | McpFail): Listing {
@@ -67,33 +56,6 @@ export function listingOfSdk(out: McpListOk | McpFail): Listing {
   }
 }
 
-/** A hub error from the credentialed list (`connectionCall`), as a listing. */
-export function listingOfHubError(fault: HubError): Listing {
-  const code: HubErrorCode = fault.code
-  switch (code) {
-    case 'needs_key':
-    case 'credentials_rejected':
-    case 'scope_mismatch':
-      return { ok: false, reason: 'credential_rejected' }
-    case 'upstream_unavailable':
-      return { ok: false, reason: 'unreachable' }
-    case 'upstream_rejected':
-      return { ok: false, reason: 'server_refused' }
-    case 'upstream_version_mismatch':
-      return { ok: false, reason: 'version_unsupported' }
-    case 'upstream_malformed':
-      return { ok: false, reason: 'list_unreadable' }
-    case 'rate_limited':
-      return { ok: false, reason: 'rate_limited' }
-    case 'result_too_large':
-      return { ok: false, reason: 'answer_too_large' }
-    case 'invalid_args':
-      return { ok: false, reason: 'destination_refused' }
-    default:
-      return { ok: false, passthrough: fault }
-  }
-}
-
 /** The rule: one list, with the credential when the connection has one. It never calls a tool. */
 export async function runCheck(list: () => Promise<Listing>): Promise<HubResult<{ listed: number }>> {
   return answerOf(await list())
@@ -102,11 +64,6 @@ export async function runCheck(list: () => Promise<Listing>): Promise<HubResult<
 /** A listing as the check's answer: the count, or its failure. */
 export function answerOf(l: Listing): HubResult<{ listed: number }> {
   return l.ok ? ok({ listed: l.listed }) : failureOf(l)
-}
-
-/** A failed listing as a refusal: its listed reason, or the hub's own refusal as it is. */
-export function failureOf(l: Exclude<Listing, { ok: true }>): HubResult<never> {
-  return 'passthrough' in l ? { ok: false, error: l.passthrough } : refuse(l.reason)
 }
 
 /** The sender with no binding as the SDK's upstream: each request is one hop (no credential, public, never redirected). */
