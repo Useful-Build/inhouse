@@ -165,11 +165,11 @@ Today: composer logo row
             built-in tool's switch is the screen's alone. However many tools, the menu's label and Manage tools stay
             put and the list (`[data-tools-scroll]`) shows about six and a half rows, then scrolls inside with a slim
             light thumb; the arrow keys bring each switch they reach into view, so every switch stays reachable
-  Covered:  e2e/dots-and-today.spec.ts (Larkdesk's first letter in the stack), src/components/tool-tile.test.ts (a
+  Covered:  e2e/dots-and-today.spec.ts (Larkdesk's first letter in the stack; with the sample's 7 tools the list
+            scrolls under the fixed label and Manage tools, and the arrow keys bring the last switch into view), src/components/tool-tile.test.ts (a
             known-logo connection's logo in the menu and the stack; one letter in the stack), e2e/data-states.spec.ts,
             e2e/real/composer-tools-ui.spec.ts (test build: a live connection listed with its initials and no image,
-            switched off and named in the send's `connectionsOff`; on Today too; a paused one isn't listed; with 12
-            tools the list scrolls under the fixed label and Manage tools and the keyboard reaches the last switch),
+            switched off and named in the send's `connectionsOff`; on Today too; a paused one isn't listed),
             src/state/derive.chat-tools.test.ts (the empty note agrees with the counts), src/state/chat-run.test.ts (Try
             again keeps the list), server/api/tools.test.ts (owner-only personal connections),
             shared/contract/runs.test.ts, server/do/brand-agent/core.test.ts (the turn's grant carries the list),

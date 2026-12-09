@@ -151,8 +151,8 @@
   --app-menu-message: 250px;
   --app-menu-attach: 330px;
   --app-menu-tools: 300px;
-  /* The tools menu's list: about six rows and a half, so a longer list shows it scrolls. */
-  --app-menu-tools-list: 248px;
+  /* The tools menu's list: six rows and a half (a row is 36px), so a longer list shows it scrolls. */
+  --app-menu-tools-list: 234px;
   --app-menu-mode: 380px;
   --app-menu-mode-phone: 320px;
   --app-menu-account: min(270px, calc(100vw - 36px));
