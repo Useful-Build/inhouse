@@ -18,11 +18,29 @@ Chat: its title in the top bar
   Expected: a new chat's title is its first question whole, on one line (spaces and line breaks folded), so the top bar
             shows all of it and cuts it with an ellipsis only where its room ends; only a question longer than 200
             characters (the most a title may be, `ChatTitleSchema`) is cut, at a word break and never on a little word,
-            with "…"; the sidebar's row and the lists show the same title, each cut by its own width
+            with "…"; the sidebar's row and the lists show the same title, each cut by its own width. That first question
+            is a placeholder: once the first answer is in, the chat takes a short topic title (2 to 6 words, no quotes or
+            trailing stop) in the top bar and the sidebar with no reload. In the demo it's the question itself when it's
+            one sentence of at most 8 words, else its first real sentence cut to 6 words without the greeting or "Can
+            you" (`shortTitleOf`, no model). In the product the runner asks the run's side model (Haiku 5.5) once, beside
+            the first answer, through the same egress gate, ledger and trace as the turn (`runner/src/session/title.ts`);
+            the Worker cleans the words (`cleanTitle`) and saves them only while the chat has no title of the person's
+            own, then tells the owner's sockets (`chat`). A rename always wins and is never replaced; a later message
+            never names the chat again; a failed or unusable answer keeps the first question (logged:
+            `chat_title_failed`, `chat_title_unusable`)
   Covered:  src/state/chat-title.test.ts (a question that fits is the title whole; the cut; the longest title is the
-            server's; property: every question gives a title the server takes), e2e/file-download.spec.ts (an
-            82-character question shows whole on one line)
-  Gaps:     chats started before this change keep the 40-character titles they were saved with
+            server's; the demo's short titles; property: every question gives a title the server takes, and a short
+            title names itself again the same), shared/chat-title.test.ts (quotes, labels, markdown and stops off; a
+            refusal, an answer or a blank is no title; property: one clean line within the caps), server/do/brand-agent/
+            chat-title.test.ts (only a chat's first turn asks; a rename is never replaced; an unusable answer or an
+            unasked title changes nothing; the owner is told), runner/test/session/title.test.ts and
+            runner/test/run/session.test.ts (the call's shape, its failures, the event before the run's end),
+            runner/test/run/audit.test.ts (v9 on the wire), e2e/file-download.spec.ts (an 82-character question shows
+            whole on one line, then its short title), e2e/real/live-updates.spec.ts (the product's title replaces the
+            placeholder in the open top bar and sidebar, no reload; `@remote`)
+  Gaps:     chats started before this change keep the 40-character titles they were saved with, and chats started
+            before the short titles keep their first question; a chat whose first turn was stopped before it started
+            keeps its first question (the next turn isn't the chat's first)
 
 Chat: status line while it works (U-01, U-13, U-18)
   Path:     any chat -> Send

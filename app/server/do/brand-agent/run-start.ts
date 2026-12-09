@@ -4,7 +4,8 @@
 import { composeTurnPrompt } from '../../../shared/contract/runs.ts'
 import { TURN_CEILING_MICRO } from '../../model/catalog.ts'
 import { FILE_CAPS } from '../../files-io/caps.ts'
-import { canonicalJson, type RunStart } from '../../../shared/protocol/index.ts'
+import { TITLE_FROM_MAX_CHARS, canonicalJson, type RunStart } from '../../../shared/protocol/index.ts'
+import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { HELPER_AGENTS } from '../../prompt/agents.ts'
 
 /** A turn's attachment as stored: the input row's id, name and path (from `files.inputsOf`, never the client's names). */
@@ -53,6 +54,11 @@ export interface StartInput {
    * tools). Sent as `actions: true` only when on (N1: a strict start); the runner link drops it below `HELPERS_VERSION`.
    */
   actions?: boolean
+  /**
+   * A new chat's first message, for its short title (`RunStart.titleFrom`): set only on the first turn of a person's
+   * chat (`titleFromOf`). The runner link drops it below `TITLES_VERSION` (`startForPeer`).
+   */
+  titleFrom?: string
 }
 
 /**
@@ -104,7 +110,19 @@ export function buildStart(i: StartInput): StartWithoutToken {
     ...(i.outputFormat === undefined ? {} : { outputFormat: i.outputFormat }),
     ...(i.subagentModel == null ? {} : { agents: HELPER_AGENTS, subagentModel: i.subagentModel }),
     ...(i.actions === true ? { actions: true } : {}),
+    ...(i.titleFrom === undefined ? {} : { titleFrom: i.titleFrom }),
   }
+}
+
+/**
+ * The start's `titleFrom` for a turn: its message, cut to `TITLE_FROM_MAX_CHARS`, when the turn is the first of a
+ * person's chat (no other turn in it) and is the person's own question (not a resume, a job's step, structured output
+ * or a routine's run). Undefined otherwise, so a later message never names the chat again.
+ */
+export function titleFromOf(t: { text: string; ownerId: string; resume: boolean; job: boolean; structured: boolean; otherTurns: number }): string | undefined {
+  if (t.otherTurns > 0 || t.resume || t.job || t.structured || t.ownerId === SYSTEM_MEMBER_ID) return undefined
+  const text = t.text.trim().slice(0, TITLE_FROM_MAX_CHARS).replace(/[\uD800-\uDBFF]$/, '')
+  return text === '' ? undefined : text
 }
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')

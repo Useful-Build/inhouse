@@ -7,7 +7,7 @@ import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { hashRunToken } from './tokens.ts'
 import { CATALOG } from '../../model/catalog.ts'
-import { buildStart, connectionsOffOf, newId, submitPayloadHash, webFetchOf, webFetchTypedOf } from './run-start.ts'
+import { buildStart, connectionsOffOf, newId, submitPayloadHash, titleFromOf, webFetchOf, webFetchTypedOf } from './run-start.ts'
 import { PARSE_BUDGET, parseBudget } from '../../../shared/answer-links.ts'
 import { agentStrings, drawEvent, fitRow, linksWrittenIn, stringsIn, type DrawnEvent } from '../../../shared/typed-links-drawn.ts'
 import { TYPED_CACHE_MAX, typedBudget, typedLinksOf, type TypedBudget } from '../../../shared/typed-links-text.ts'
@@ -412,6 +412,10 @@ export class AgentCoreStart extends AgentCoreState {
         subagentModel: t.subagent_model,
         actions,
         context,
+        titleFrom: titleFromOf({
+          text: t.text, ownerId: t.owner_id, resume: t.resume_json !== null, job: t.job_id !== null, structured: t.output_format_json !== null,
+          otherTurns: this.count('chat_id = ? AND turn_id != ?', t.chat_id, t.turn_id),
+        }),
       })
     } catch (err) {
       console.error({ event: 'turn_start_unbuildable', error: safeError(err) })
