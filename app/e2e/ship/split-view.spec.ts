@@ -299,16 +299,16 @@ const watchSocket = (context: BrowserContext) => context.addInitScript(() => {
 })
 const listening = (page: Page) => page.waitForFunction(() => (window as unknown as { liveOpen?: true }).liveOpen === true)
 
-test.describe('a limit switched in another tab', () => {
-  const OP = 'shopify.draft_order.create'
-  const TITLE = 'Create draft orders'
-  // A daily limit no earlier line of the audit log names, so the lines this test adds are told apart by it.
-  const perDay = 1000 + Math.floor(Math.random() * 9000)
-  const off = async (request: APIRequestContext, max: number) => { expect((await hook(request, { op: 'ceiling', operation: OP, enabled: false, perDayMax: max })).status).toBe(200) }
-  test.beforeEach(async ({ request }) => { await off(request, perDay) })
-  test.afterEach(async ({ request }) => { await off(request, 50) })
+// S8's limit, switched off before it and after it.
+const OP = 'shopify.draft_order.create'
+const TITLE = 'Create draft orders'
+// A daily limit no earlier line of the audit log names, so the lines this test adds are told apart by it.
+const perDay = 1000 + Math.floor(Math.random() * 9000)
+const limitOff = async (request: APIRequestContext, max: number) => { expect((await hook(request, { op: 'ceiling', operation: OP, enabled: false, perDayMax: max })).status).toBe(200) }
 
-  test('S8: A limit an Admin switches in one tab shows in their other tab with no reload, and the audit log there gains its line', async ({ page, context }) => {
+test('S8: A limit an Admin switches in one tab shows in their other tab with no reload, and the audit log there gains its line', async ({ page, context, request }) => {
+  await limitOff(request, perDay)
+  try {
     await watchSocket(context)
     await signInAs(context, 'admin')
     const other = await context.newPage()
@@ -349,7 +349,9 @@ test.describe('a limit switched in another tab', () => {
     const video = other.video()
     await other.close()
     if (video) await test.info().attach('video-other tab', { path: await video.path(), contentType: 'video/webm' })
-  })
+  } finally {
+    await limitOff(request, 50)
+  }
 })
 
 test('S9: A chat started on another device joins the open sidebar, and a file a teammate adds joins the open Library, with no reload', async ({ page, context, request }) => {
