@@ -11,7 +11,8 @@ Routines: details and actions
   Expected: the panel leads with the schedule sentence and the next run; its switch replaces Pause, says "Off. It won't
             run until you turn it on." when off and agrees with the row; while the agent is paused both switches still
             show the routine's own on or off (a click saves the other one) and the pause shows as "Paused" for the next
-            run; Last runs are the routine's own runs from `GET /api/routines/:id/runs` (route 86), newest first, at
+            run; the row's "Next run" reads "Paused" while the agent is paused and "Off" for a routine switched off,
+            never a date it won't run at (`rowNextRun`); Last runs are the routine's own runs from `GET /api/routines/:id/runs` (route 86), newest first, at
             most 20, never matched from Activity by name: each shows when it ran, done, failed, skipped or running, and
             one plain line with no run ids, timings, costs or codes; a routine with none says "Not run yet."; a list
             that can't load says so with Try again (announced; a failed recheck keeps the list); while a run is going

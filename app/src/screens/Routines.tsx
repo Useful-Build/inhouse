@@ -20,6 +20,7 @@ import { Confirm, TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, rememberTrigger, restoreFocus, keepForToast } from '../ui/dialogs'
 import { routineSwitch } from './routine-switch'
+import { rowNextRun } from './routine-next-run'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 
@@ -86,7 +87,7 @@ export function Routines() {
         {list.map(it => {
           const { r, locked } = it
           const mode = modeOf(r, S, locked)
-          const next = !locked && paused ? 'Paused' : fmtWeekdayAt(r.next, display())
+          const next = rowNextRun(it, paused, () => fmtWeekdayAt(r.next, display()))
           return (
             <li key={it.id} className={cn('relative flex items-center rounded-2xl border border-border bg-card transition-colors hover:bg-accent', phone ? 'flex-wrap gap-x-3 px-4 py-4' : 'gap-4 px-5 py-4.5')}>
               <div className="min-w-0 flex-1">

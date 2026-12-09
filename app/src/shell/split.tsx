@@ -7,10 +7,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { usePanelRef } from 'react-resizable-panels'
-import type { LayoutChangedMeta } from 'react-resizable-panels'
+import type { Layout, LayoutChangedMeta } from 'react-resizable-panels'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { useUi } from '../state/store'
-import { CHAT_MIN_WIDTH, SIDEBAR_RAIL, SIDEBAR_WIDTH, SIDE_PANEL_WIDTH, readWidth, saveWidth, showSidebarWidth } from '../state/pane-width'
+import { CHAT_MIN_WIDTH, SIDEBAR_RAIL, SIDEBAR_WIDTH, SIDE_PANEL_WIDTH, fitWidths, readWidth, saveWidth, showSidebarWidth } from '../state/pane-width'
 import { Sidebar } from './Sidebar'
 import { usePanelFull } from './panel-full'
 
@@ -29,6 +29,7 @@ export function AppSplit({ column, panel, slot }: {
   const { full, forced } = usePanelFull()
   const group = useRef<HTMLDivElement>(null)
   const sidebar = usePanelRef()
+  const pagePane = usePanelRef()
   const sidebarEl = useRef<HTMLDivElement>(null)
   const sidePanel = usePanelRef()
 
@@ -60,19 +61,41 @@ export function AppSplit({ column, panel, slot }: {
   }, [rail, sidebar])
 
   // What a person did to the split (a drag released, a key) is kept: the widths, and a collapse or expand of the sidebar.
-  // A pane's size in px is read from the page, which a key's resize has not reached yet when this runs: the widths are
-  // read on the next frame, once it has.
-  const changed = (_: unknown, meta: LayoutChangedMeta) => {
-    if (!meta.isUserInteraction) return
+  // Only the pane whose handle was used is kept: a drag past the chat's least width carries on into the pane beyond it
+  // (the sidebar's handle narrows the panel, and the other way round), and that pane's width isn't one the person chose.
+  // The handle used, by its label, is the one being dragged (the split marks it active until the release is reported) or
+  // the one a key went to (focused).
+  // A pane's px comes from its share, now: the panes are flex-basis 0 and grow by their shares of the room they fill
+  // together, and that room is the same whether or not a key's resize has reached the page yet. (Read on a later frame
+  // instead, a window resize in between could already have fitted the panes from the old kept width, and that was saved.)
+  const changed = (layout: Layout, meta: LayoutChangedMeta) => {
+    if (!meta.isUserInteraction) { queueMicrotask(fitPanel); return }
+    const g = group.current
+    if (!g) return
+    const used = (g.querySelector('[data-separator="active"]') ?? document.activeElement)?.ariaLabel
+    const room = [...g.querySelectorAll<HTMLElement>(':scope > [data-panel]')].reduce((n, el) => n + el.getBoundingClientRect().width, 0)
+    const px = (id: string) => layout[id] / 100 * room
     const s = sidebar.current
     if (s) {
       const collapsed = s.isCollapsed()
-      if (!collapsed) requestAnimationFrame(() => { if (!s.isCollapsed()) saveWidth(SIDEBAR_WIDTH, s.getSize().inPixels) })
+      if (!collapsed && used === 'Resize sidebar') saveWidth(SIDEBAR_WIDTH, px('sidebar-pane'))
       if (collapsed !== useUi.getState().sideCollapsed) useUi.getState().toggleSidebar()
     }
     // A forced panel's pane is 0 px wide (the panel covers the column instead): that isn't a width the person chose.
-    const p = sidePanel.current
-    if (p && !forced) requestAnimationFrame(() => saveWidth(SIDE_PANEL_WIDTH, p.getSize().inPixels))
+    if (sidePanel.current && !forced && used === 'Resize panel') saveWidth(SIDE_PANEL_WIDTH, px('side-panel-pane'))
+  }
+
+  // The panel opening at its kept width, or the window narrowing beside it, can leave too little room. The split then takes
+  // it from the sidebar first and drops it to its rail on its own, while the store still says expanded, so the full sidebar
+  // drew clipped in the rail. Instead the panel gives the room back, and takes it again as the window widens (fitWidths).
+  const fitPanel = () => {
+    const s = sidebar.current, c = pagePane.current, p = sidePanel.current
+    if (!s || !c || !p) return
+    const at = s.getSize().inPixels, pan = p.getSize().inPixels
+    const w = fitWidths({ width: at + c.getSize().inPixels + pan, sidebar: at, panel: panel ? pan : null, rail, forced },
+      { sidebar: readWidth(SIDEBAR_WIDTH), panel: readWidth(SIDE_PANEL_WIDTH) })
+    // The panel first, so the room it gives back is there for the sidebar (each in px; the chat takes the rest).
+    if (w) { p.resize(w.panel); s.resize(w.sidebar) }
   }
 
   return (
@@ -89,7 +112,7 @@ export function AppSplit({ column, panel, slot }: {
       {/* The rail has no handle. The column's hairline (side-rule) is the line, so this one shows only as it is used, and it
           takes no room (-mr-px): the page starts where the sidebar ends, as it always has. */}
       {!phone && <ResizableHandle aria-label="Resize sidebar" disabled={rail} hidden={rail} className="z-sidebar -mr-px bg-transparent" />}
-      <ResizablePanel id="page-pane" minSize={CHAT_MIN_WIDTH}>{column}</ResizablePanel>
+      <ResizablePanel id="page-pane" panelRef={pagePane} minSize={CHAT_MIN_WIDTH}>{column}</ResizablePanel>
       {/* At full screen the panel covers the column and this handle; it can't be reached until the panel comes back. In a
           window too narrow for the split (forced), its pane takes no room, so the sidebar and the column keep theirs. */}
       {panel && <ResizableHandle aria-label="Resize panel" disabled={full} hidden={full} className="z-raised" />}

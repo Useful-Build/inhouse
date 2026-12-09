@@ -198,12 +198,32 @@ test('Side panel: a deck shows its PDF preview once it is ready; the card and th
   await last.scrollIntoViewIfNeeded()
   await expect(last).toContainText('Next week')
 
-  // Both downloads, from the panel and from the card: the deck itself, and its PDF.
-  for (const where of [panel, card]) {
-    const [pdf] = await Promise.all([page.waitForEvent('download'), where.getByRole('button', { name: 'Download PDF' }).click()])
+  // Both downloads, from the panel and from the card: the deck itself, and its PDF. The panel's header keeps one Download
+  // glyph beside Full screen and Close, and its menu holds the two formats; the card has a button for each.
+  await expect(panel.getByRole('button', { name: 'Download PDF' })).toHaveCount(0)
+  const downloadMenu = page.getByRole('menu', { name: 'Download' })
+  await panel.getByRole('button', { name: 'Download', exact: true }).click()
+  await expect(downloadMenu.getByRole('menuitem')).toHaveText(['Download PowerPoint', 'Download PDF'])
+  await page.screenshot({ path: test.info().outputPath('side-panel-download-menu.png') })
+  await page.keyboard.press('Escape')
+  await expect(downloadMenu).toHaveCount(0)
+  // Each pick opens the menu anew, once the last one has finished closing (a menu still easing out takes the next press
+  // on its button as a press outside it).
+  const panelDownload = panel.getByRole('button', { name: 'Download', exact: true })
+  const fromPanel = async (name: string) => {
+    await expect(downloadMenu).toHaveCount(0)
+    await panelDownload.click()
+    return downloadMenu.getByRole('menuitem', { name })
+  }
+  const fromCard = async (name: string) => card.getByRole('button', { name })
+  for (const pick of [fromPanel, fromCard]) {
+    const [pdf] = await Promise.all([page.waitForEvent('download'), (await pick('Download PDF')).click()])
+    // A pick from the menu gives focus back to its button, so a keyboard user carries on from there.
+    if (pick === fromPanel) await expect(panelDownload).toBeFocused()
     expect(pdf.suggestedFilename()).toBe('weekly-numbers.pdf')
     expect(readFileSync(await pdf.path()).subarray(0, 5).toString('latin1')).toBe('%PDF-')
-    const [deck] = await Promise.all([page.waitForEvent('download'), where.getByRole('button', { name: 'Download PowerPoint' }).click()])
+    const [deck] = await Promise.all([page.waitForEvent('download'), (await pick('Download PowerPoint')).click()])
+    if (pick === fromPanel) await expect(panelDownload).toBeFocused()
     expect(deck.suggestedFilename()).toBe('weekly-numbers.pptx')
     expect(readFileSync(await deck.path()).length).toBe(116_560)
   }
@@ -358,14 +378,99 @@ test('Side panel: in a window too narrow for the split (800px) the panel shows a
   await expect(field).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800)
   // On the next visit, with room for the split, it opens at the width it was kept at (640 at first), not one from the narrow
-  // window. (Within one visit the split remembers the pane's own last size.)
+  // window, as far as the room allows: the sidebar keeps the 292px it was kept at above (252 and one step of 40), so the
+  // panel gives way first and takes the rest beside the chat's 380px, less the handle's hairline. (Within one visit the
+  // split remembers the pane's own last size.)
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.reload()
   await expect(field).toBeFocused()
   await field.fill("Make a dashboard of this week's numbers")
   await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
   await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
-  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(640)
+  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(Math.min(640, 1280 - 292 - 380 - 1))
+  expect(Math.round((await page.locator('#sidebar-pane').boundingBox())!.width)).toBe(292)
+})
+
+test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the sidebar keeps its width and the chat its least, also after a resize', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await ask(page, "Make a dashboard of this week's numbers")
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()
+  const width = async (sel: string) => Math.round((await page.locator(sel).boundingBox())!.width)
+  // The sidebar at its own 252px (not squeezed to the 62px rail with its labels cut), the chat at its least 380px, and the
+  // panel taking the rest (1100 - 252 - 380, less the handle's hairline) instead of its 640px default.
+  const fits = async () => {
+    await expect.poll(() => width('#sidebar-pane')).toBe(252)
+    expect(await width('[data-page-column]')).toBeGreaterThanOrEqual(380)
+    expect(Math.round((await panel.boundingBox())!.width)).toBeGreaterThanOrEqual(360)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1100)
+  }
+  await fits()
+  await page.screenshot({ path: test.info().outputPath('side-panel-1100.png') })
+  const panelWidth = async () => Math.round((await panel.boundingBox())!.width)
+  // Drags on the sidebar's handle (24px narrower and back, then 40px wider and back) keep the sidebar's width and leave the
+  // panel's kept 640px alone: the panel's fitted width here is not what the person chose, and widening the sidebar past the
+  // chat's least carries on into the panel, narrowing it, which isn't a width the person chose for the panel either.
+  const edge = (await page.getByRole('separator', { name: 'Resize sidebar' }).boundingBox())!
+  let x = edge.x + edge.width / 2
+  const y = edge.y + edge.height / 2
+  for (const dx of [-24, 24, 40, -40]) {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y, { steps: 4 })
+    await page.mouse.up()
+    x += dx
+    if (dx === 40) await expect.poll(panelWidth).toBeLessThan(468)
+  }
+  await expect.poll(() => width('#sidebar-pane')).toBe(252)
+  // Wider, the panel takes back its kept 640px (it gave room only for the smaller window), within the handle's hairline.
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await expect.poll(panelWidth).toBeGreaterThanOrEqual(638)
+  expect(await panelWidth()).toBeLessThanOrEqual(642)
+  expect(await width('#sidebar-pane')).toBe(252)
+  // Then widened by hand past what 1100px holds beside the sidebar (two steps of a twentieth of the window, 784px: more
+  // would pass the 808px the chat's least leaves, and the split takes that from the sidebar), and back to 1100px: the
+  // narrowing window takes its room from the panel again, not the sidebar.
+  await page.getByRole('separator', { name: 'Resize panel' }).focus()
+  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowLeft')
+  await expect.poll(panelWidth).toBeGreaterThan(640)
+  expect(await width('#sidebar-pane')).toBe(252)
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await fits()
+})
+
+test('Split: a key on a handle keeps its width at once, so a window resize right after it never loses it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await ask(page, "Make a dashboard of this week's numbers")
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+  const sidebar = () => page.locator('#sidebar-pane').boundingBox().then(b => Math.round(b!.width))
+  await expect.poll(sidebar).toBe(252)
+  await page.getByRole('separator', { name: 'Resize sidebar' }).focus()
+  // The key goes in with the page's next frames held, so a width read on a later frame is never read: only one kept by the
+  // change itself survives. The window narrows straight after, which fits the panes from the kept widths.
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame
+    window.requestAnimationFrame = () => 0
+    try { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })) }
+    finally { window.requestAnimationFrame = frame }
+  })
+  await page.setViewportSize({ width: 1100, height: 800 })
+  // One step is a twentieth of the 1440px window: 252 + 72. Kept, the sidebar has it after a reload too.
+  await expect.poll(sidebar).toBe(324)
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await page.reload()
+  await expect.poll(sidebar).toBe(324)
+  // A drag on the sidebar's own handle is kept too (the split marks the dragged handle until the release is reported).
+  const edge = (await page.getByRole('separator', { name: 'Resize sidebar' }).boundingBox())!
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(edge.x + edge.width / 2 - 24, edge.y + edge.height / 2, { steps: 4 })
+  await page.mouse.up()
+  await expect.poll(sidebar).toBe(300)
+  await page.reload()
+  await expect.poll(sidebar).toBe(300)
 })
 
 test('Side panel: the page takes the pointer: hovering a day shades it, a click writes its numbers', async ({ page }) => {

@@ -89,7 +89,7 @@ function RowTile({ row, vis }: { row: TraceRow; vis: boolean }) {
   const ifg = !vis ? 'text-muted-foreground' : row.status === 'error' ? 'text-destructive' : kind === 'agent' ? 'text-brand' : kind === 'approval' ? 'text-warning-text' : 'text-foreground-2'
   return (
     <span aria-hidden="true" className={cn('flex size-7 flex-none items-center justify-center rounded-md border border-input', ifg)}>
-      {row.tool !== null ? <LogoTile k={row.tool} size="xs" round /> : <Icon name={row.icon} size={16} />}
+      {row.logo !== null ? <LogoTile k={row.logo} size="xs" round /> : <Icon name={row.icon} size={16} />}
     </span>
   )
 }

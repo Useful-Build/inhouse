@@ -1,0 +1,11 @@
+// A tool's small tile in the composer's tools menu and its logo stack.
+import { ToolMark } from '../screens/tools/page/ToolMark'
+import type { ToolDetail } from '../agent/types'
+
+/**
+ * The Tools page's mark (`ToolMark`): a built-in tool's logo by its key; a tool connected by address has no logo file by its
+ * key, so the vendor logo its address earned, else its initials, never an image that can't load.
+ */
+export function ToolTile({ k, detail, round, className }: { k: string; detail: ToolDetail; round?: boolean; className?: string }) {
+  return <ToolMark name={detail.name} logo={detail.connection === undefined ? k : detail.connection.logo} size="sm" round={round} className={className} />
+}

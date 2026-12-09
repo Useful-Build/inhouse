@@ -14,7 +14,10 @@ describe('PanelView', () => {
     expect(render(PDF_BYTES_READ + 1)).toContain('This PDF is too large to show here. Download it to open it.')
   })
 
-  it('loads a PDF at the cap', () => {
+  it('loads a PDF at the cap', async () => {
     expect(render(PDF_BYTES_READ)).toBe('Loading the viewer')
+    // The render started the viewer's lazy import: let it settle while this file's window is still there, or it can
+    // finish after the environment is torn down and fail the run with "window is not defined".
+    await import('./PdfView')
   })
 })

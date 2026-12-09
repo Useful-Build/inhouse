@@ -284,11 +284,18 @@ test('S7: A deck\'s card opens its slides as a PDF in the side panel, with Downl
   await last.hover()
   await shot(page, 'S7-last-slide')
 
-  // From the panel: the deck itself (route 41, the real bytes), then its PDF.
-  const [deck] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Download PowerPoint' }).click()])
+  // From the panel's Download menu: the deck itself (route 41, the real bytes), then its PDF.
+  // Each pick opens the menu anew, once the last one has finished closing.
+  const downloadMenu = page.getByRole('menu', { name: 'Download' })
+  const fromPanel = async (name: string) => {
+    await expect(downloadMenu).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Download', exact: true }).click()
+    return downloadMenu.getByRole('menuitem', { name })
+  }
+  const [deck] = await Promise.all([page.waitForEvent('download'), (await fromPanel('Download PowerPoint')).click()])
   expect(deck.suggestedFilename()).toBe('weekly-numbers.pptx')
   expect(readFileSync(await deck.path()).equals(deckBytes), 'the deck downloads as it was saved').toBe(true)
-  const [pdf] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Download PDF' }).click()])
+  const [pdf] = await Promise.all([page.waitForEvent('download'), (await fromPanel('Download PDF')).click()])
   expect(pdf.suggestedFilename()).toBe('weekly-numbers.pdf')
   expect(readFileSync(await pdf.path()).equals(preview), 'the PDF downloads as route 174 sent it').toBe(true)
 })
