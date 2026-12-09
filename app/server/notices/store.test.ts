@@ -43,11 +43,13 @@ describe('notices', () => {
     expect(await n('n-pair2') + await n('n-pair3')).toBe(0)
   })
 
+  // Each declared field of a template at a valid value: a count of 1, a fixed code `x`.
+  const validFields = (template: string) => Object.fromEntries(Object.entries(NOTICE_TEMPLATES[template]!.fields).map(([k, type]) => [k, type === 'number' ? 1 : 'x']))
   it("refuses a body on P4's own templates and keeps names out (failure 2)", async () => {
     await seed()
     // Rows without a body only: the notify and system rows take a body.
     for (const template of Object.keys(NOTICE_TEMPLATES).filter(t => !NOTICE_TEMPLATES[t]!.body)) {
-      expect(() => addNotice(db, { ...base, id: `n-body-${template}`, template, fields: template === 'routine_failed' ? { code: 'x' } : template === 'morning_check_found' || template === 'check_found_later' ? { items: 1 } : {}, body: 'hi' })).toThrow(/takes no body/)
+      expect(() => addNotice(db, { ...base, id: `n-body-${template}`, template, fields: validFields(template), body: 'hi' })).toThrow(/takes no body/)
     }
     await db.batch([addNotice(db, { ...base, id: 'n-names', audience: 'member', audienceMemberId: 'm_dana' })])
     const dump = JSON.stringify((await db.prepare('SELECT * FROM notices').all()).results)

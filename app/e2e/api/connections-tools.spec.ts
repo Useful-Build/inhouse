@@ -46,9 +46,9 @@ const snapshot = async (request: APIRequestContext, id: string, who = admin) => 
   return r.json as { generation: number; rev: number; list: { fetchedAt: { ms: number }; ttlMs: number; complete: boolean } | null; tools: Tool[] }
 }
 const toolOf = (s: { tools: Tool[] }, name: string) => s.tools.find(t => t.name === name)!
-/** The notice's id (db/tool-connections.ts): the change and the hub state it was read in. */
+/** The notice's id (db/tool-connections.ts) for one changed tool: the change and the hub state it was read in. */
 const noticeId = (id: string, tool: string, defHash: string, change: string, at: { generation: number; rev: number; list: { fetchedAt: { ms: number } } | null }) =>
-  `tool-changed-${createHash('sha256').update(`${id}|${tool}|${defHash}|${change}|${at.generation}|${at.rev}|${at.list?.fetchedAt.ms ?? 'none'}`).digest('hex').slice(0, 40)}`
+  `tool-changed-${createHash('sha256').update(`${id}|${JSON.stringify([[tool, defHash, change]])}|${at.generation}|${at.rev}|${at.list?.fetchedAt.ms ?? 'none'}`).digest('hex').slice(0, 40)}`
 
 test.afterEach(async ({ request }) => {
   await toolsVersion(request, 1)
@@ -99,7 +99,7 @@ test('the fixture\'s changing tool is hidden end to end, and the Tools page says
     await call(request, member, 'GET', '/api/tools')
     const changes = auditAfter(mark).filter(l => l.target_id === id && l.action === 'connection.tool_changed').map(l => JSON.parse(l.args_json))
     expect(changes.filter(c => c.change === 'changed')).toEqual([{ accountId: id, tool: `${slug}_notes_read`, defHash: after.defHash, change: 'changed' }])
-    expect(readSql('SELECT audience, template FROM notices WHERE id = ?', noticeId(id, 'notes_read', after.defHash, 'changed', hiddenAt))).toEqual([{ audience: 'admins', template: 'connection_tool_changed' }])
+    expect(readSql('SELECT audience, template FROM notices WHERE id = ?', noticeId(id, 'notes_read', after.defHash, 'changed', hiddenAt))).toEqual([{ audience: 'admins', template: 'connection_one_tool_changed' }])
 
     // Confirmed again for the new hash: visible, and the page says nothing changed.
     const now = await snapshot(request, id)
