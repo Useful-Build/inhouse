@@ -61,25 +61,29 @@ export function AppSplit({ column, panel, slot }: {
   }, [rail, sidebar])
 
   // What a person did to the split (a drag released, a key) is kept: the widths, and a collapse or expand of the sidebar.
-  // A pane's size in px is read from the page, which a key's resize has not reached yet when this runs: the widths are
-  // read on the next frame, once it has.
   // Only a pane whose share moved is kept: a drag on the sidebar's handle trades room with the chat alone, so the panel's
   // width (fitted narrower than kept in a smaller window, fitWidths) is never saved over its kept width.
+  // A pane's px comes from its share, now: the panes are flex-basis 0 and grow by their shares of the room they fill
+  // together, and that room is the same whether or not a key's resize has reached the page yet. (Read on a later frame
+  // instead, a window resize in between could already have fitted the panes from the old kept width, and that was saved.)
   const last = useRef<Layout | null>(null)
   const changed = (layout: Layout, meta: LayoutChangedMeta) => {
     const was = last.current
     last.current = layout
     if (!meta.isUserInteraction) { queueMicrotask(fitPanel); return }
+    const g = group.current
+    if (!g) return
+    const room = [...g.querySelectorAll<HTMLElement>(':scope > [data-panel]')].reduce((n, el) => n + el.getBoundingClientRect().width, 0)
+    const px = (id: string) => layout[id] / 100 * room
     const moved = (id: string) => was?.[id] !== layout[id]
     const s = sidebar.current
     if (s) {
       const collapsed = s.isCollapsed()
-      if (!collapsed && moved('sidebar-pane')) requestAnimationFrame(() => { if (!s.isCollapsed()) saveWidth(SIDEBAR_WIDTH, s.getSize().inPixels) })
+      if (!collapsed && moved('sidebar-pane')) saveWidth(SIDEBAR_WIDTH, px('sidebar-pane'))
       if (collapsed !== useUi.getState().sideCollapsed) useUi.getState().toggleSidebar()
     }
     // A forced panel's pane is 0 px wide (the panel covers the column instead): that isn't a width the person chose.
-    const p = sidePanel.current
-    if (p && !forced && moved('side-panel-pane')) requestAnimationFrame(() => saveWidth(SIDE_PANEL_WIDTH, p.getSize().inPixels))
+    if (sidePanel.current && !forced && moved('side-panel-pane')) saveWidth(SIDE_PANEL_WIDTH, px('side-panel-pane'))
   }
 
   // The panel opening at its kept width, or the window narrowing beside it, can leave too little room. The split then takes
