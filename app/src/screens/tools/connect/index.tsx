@@ -20,10 +20,12 @@ import { AppBody, ConnectorBody, Details, KeyBody, OpenBody, SignInBody, SignInC
 import { Ladder, Step } from './Ladder'
 import type { StepState } from './Ladder'
 import { NoticeCard } from './NoticeCard'
-import { DefaultsReview, ReviewStep } from './ReviewStep'
+import { ToolReview } from './ReviewStep'
+import { reviewConfirm, withPicks } from '../page/levels'
+import type { Picks } from '../page/levels'
 import {
-  DEFAULT_KEY_PLACE, STEP_IDS, confirmTools, countModes, countsLine, defaultTools, detailsOk, firstConnect, foundOf, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
-  slugOfName, startMarks, stepOfState, WHO_SUMMARY,
+  DEFAULT_KEY_PLACE, STEP_IDS, countModes, countsLine, detailsOk, firstConnect, foundOf, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
+  slugOfName, stepOfState, WHO_SUMMARY,
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveFor } from './leave'
@@ -85,8 +87,8 @@ export function ConnectTool() {
   const [who, setWho] = useState<WhoUses>('everyone')
   const [conn, setConn] = useState<ConnectionDetail | null>(null)
   const [snap, setSnap] = useState<ConnectionToolsAnswer | null>(null)
-  const [start, setStart] = useState<Record<string, boolean>>({})
-  const [marks, setMarks] = useState<Record<string, boolean>>({})
+  // On connect: the levels the Admin picked in the review (levels.ts `Picks`); what the rows show is what Confirm sends.
+  const [picks, setPicks] = useState<Picks>({})
   /** A catalog tool's trust as the Admin set it on the review; null: untouched, so Confirm leaves it as the hub holds it. */
   const [trustPick, setTrustPick] = useState<boolean | null>(null)
   const [notice, setNotice] = useState<{ at: StepId | 'page'; n: Notice } | null>(null)
@@ -123,7 +125,7 @@ export function ConnectTool() {
     seq.current++
     connRef.current = null
     setNeedsApp(false)
-    setChecked(null); setConn(null); setSnap(null); setStart({}); setMarks({}); setTrustPick(null); setNotice(null); setBusy(null); setDone(null); setRereview(false); setAddressError(null); setRenewed(null)
+    setChecked(null); setConn(null); setSnap(null); setPicks({}); setTrustPick(null); setNotice(null); setBusy(null); setDone(null); setRereview(false); setAddressError(null); setRenewed(null)
     setPlace({ ...DEFAULT_KEY_PLACE })
     setWho('everyone')
   }
@@ -135,8 +137,7 @@ export function ConnectTool() {
     try {
       const t = await agent.connections.tools(c.id)
       if (!alive.current || mine !== seq.current) return false
-      const m = startMarks(t.tools)
-      setSnap(t); setStart(m); setMarks(m)
+      setSnap(t)
       // A tool the server added since is already Needs approval (`added`): no admin has seen it, so the review opens for it too.
       setRereview(c.state === 'live' && t.tools.some(x => x.hidden === 'changed' || (x.hidden === null && (x.mode === 'new' || x.added === true))))
       if (c.state === 'live') {
@@ -164,7 +165,7 @@ export function ConnectTool() {
     // Nothing of an earlier connection stays on screen while this one opens, and its late answers are ignored.
     const mine = ++seq.current
     connRef.current = null
-    setConn(null); setSnap(null); setStart({}); setMarks({}); setTrustPick(null); setDone(null); setRereview(false); setNeedsApp(false); setBusy('load'); setNotice(null)
+    setConn(null); setSnap(null); setPicks({}); setTrustPick(null); setDone(null); setRereview(false); setNeedsApp(false); setBusy('load'); setNotice(null)
     try {
       const c = await agent.connections.read(idOfSlug(slug))
       if (!alive.current || mine !== seq.current) return
@@ -405,10 +406,10 @@ export function ConnectTool() {
   async function confirm(): Promise<void> {
     if (conn === null || snap === null || confirming.current) return
     confirming.current = true
-    // On connect the hub's defaults, exactly as the page showed them; after connect the boxes.
+    // The levels the rows show (on connect, the hub's defaults when none was picked).
     const fresh = firstConnect(snap.tools)
-    const sent = fresh ? null : confirmTools(snap.tools, marks)
-    const counts = countModes(sent === null ? snap.tools.flatMap(t => (t.start === null ? [] : [t.start])) : sent.map(t => t.mode))
+    const body = reviewConfirm(snap.tools, picks)
+    const counts = countModes('defaults' in body ? snap.tools.flatMap(t => (t.start === null ? [] : [t.start])) : body.tools.map(t => t.mode))
     setBusy('confirm'); setNotice(null)
     try {
       // The trust first, while no tool is on yet; the confirm then goes at the revision it moved to. Setting the same
@@ -422,7 +423,7 @@ export function ConnectTool() {
         if (alive.current) { setSnap(sn => (sn === null ? sn : { ...sn, rev: ifRev })); setConn(c => (c === null ? c : { ...c, trusted: pick })); setTrustPick(null) }
       }
       const at = { generation: snap.generation, ifRev }
-      await agent.connections.confirmTools(conn.id, sent === null ? { ...at, defaults: defaultTools(snap.tools) } : { ...at, tools: sent })
+      await agent.connections.confirmTools(conn.id, { ...at, ...body })
       const now = await agent.connections.read(conn.id)
       if (!alive.current) return
       connRef.current = now
@@ -557,11 +558,8 @@ export function ConnectTool() {
 
         <Step id="review" n={3} state={stateOf('review')} title="Review the tools" summary={done !== null ? countsLine(done) : undefined}>
           {snap !== null && snap.tools.length > 0
-            ? firstConnect(snap.tools)
-              ? <DefaultsReview name={shownName ?? name} tools={snap.tools} notStored={snap.notStored ?? 0} manifest={snap.manifest}
-                  trust={conn !== null && offersTrust(conn, true) ? { trusted: trustPick ?? conn.trusted, onChange: setTrustPick } : null} takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
-              : <ReviewStep name={shownName ?? name} tools={snap.tools} notStored={snap.notStored ?? 0} manifest={snap.manifest} start={start} marks={marks} onMark={(n, on) => setMarks(m => ({ ...m, [n]: on }))}
-                  takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
+            ? <ToolReview name={shownName ?? name} tools={snap.tools} notStored={snap.notStored ?? 0} manifest={snap.manifest} picks={picks} onPick={c => setPicks(p => withPicks(p, c))}
+                trust={conn !== null && offersTrust(conn, firstConnect(snap.tools)) ? { trusted: trustPick ?? conn.trusted, onChange: setTrustPick } : null} takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
             : busy === 'tools' || (snap === null && notice === null) ? <p role="status" className="mt-1 text-sm text-muted-foreground">Reading its tools.</p>
             : snap !== null ? <p className="mt-1 text-sm text-pretty text-muted-foreground">{shownName ?? 'The tool'} offers no tools we can list.</p> : null}
           {/* Never a dead end: a list that couldn't be read, or came back empty, can be asked for again (route 168 reads the server's list afresh once its stored one is stale). */}

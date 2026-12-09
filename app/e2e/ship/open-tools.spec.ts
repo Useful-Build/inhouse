@@ -118,7 +118,7 @@ test('S2: a connected tool\'s Permissions tab sets each tool Always allow, Needs
   await shot(page, 'S2-tool-ask')
 
   // Always allow runs it without a card, so it asks first and says what that means.
-  await write.getByRole('button', { name: 'Permission for notes_write: Needs approval' }).click()
+  await write.getByRole('button', { name: 'Permission for Notes write: Needs approval' }).click()
   await page.getByRole('menuitemradio', { name: /^Always allow/ }).click()
   const confirm = page.getByRole('dialog', { name: /^Always allow / }).or(page.getByRole('alertdialog', { name: /^Always allow / }))
   await expect(confirm).toContainText('Each use waits 10 seconds so it can be undone')
@@ -170,7 +170,7 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, review what
   const review = page.locator('[data-step="review"]')
   await expect(review).toHaveAttribute('data-state', 'now')
   await expect(review).toContainText(new RegExp(`Review the \\d tools ${name} offers`))
-  await expect(review).toContainText('Read-only tools are always allowed.')
+  await expect(review).toContainText('Choose when your Inhouse agent can use each tool.')
   await expect(review).toContainText(/2 always allowed, \d needs? approval, 0 blocked/)
   await shot(page, 'S3-review')
   await page.getByRole('button', { name: 'Confirm and connect' }).click()

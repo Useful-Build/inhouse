@@ -87,9 +87,11 @@ beforeEach(() => {
   fake.read.mockResolvedValue(detailOf())
   fake.tools.mockResolvedValue(snapshot([]))
   fake.me = { name: 'Dana', role: 'admin', can: ADMIN }
+  // A row's description measures its line (ToolDescription); jsdom lays nothing out, so no line is cut.
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
-afterEach(() => { act(() => root.unmount()); host.remove() })
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() })
 
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
 const show = async (c: Parameters<typeof detailFor>[0], opts: { name?: string; key?: string } = {}) => {
@@ -251,7 +253,7 @@ describe('the Permissions tab', () => {
     expect(group('read')!.querySelector('h2')!.textContent).toBe('Read-only tools ·\u00a02')
     expect(group('write')!.querySelector('h2')!.textContent).toBe('Write/delete tools ·\u00a03')
     expect(permRow('merge_ticket')!.textContent).toContain('Hidden since it changed')
-    expect(trigger('Permission for merge_ticket')).toBeUndefined()
+    expect(trigger('Permission for Merge ticket')).toBeUndefined()
     // The group headers: one level, or Mixed.
     expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('allow')
     expect(trigger('Permission for every write/delete tool')!.getAttribute('data-level')).toBe('mixed')
@@ -267,7 +269,7 @@ describe('the Permissions tab', () => {
     fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { description: 'Lists tickets by status.', inputSchema: { type: 'object', properties: { status: { type: 'string' } } } })]))
     await show({ state: 'live' })
     await openTab('Permissions')
-    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="Show what the agent reads for list_tickets"]')!.click() })
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="Show what the agent reads for List tickets"]')!.click() })
     const detail = permRow('list_tickets')!.querySelector('[data-permission-detail]')!
     expect(detail.textContent).toContain('Lists tickets by status.')
     expect(detail.textContent).toContain('"status"')
@@ -309,6 +311,32 @@ describe('the Permissions tab', () => {
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [{ name: 'close_ticket', defHash: hash(78), mode: 'ask' }] })
     expect(fake.toast).toHaveBeenCalledWith('Close a ticket needs approval. Your Inhouse agent asks before each use.')
+    expect(trigger('Permission for every write/delete tool')!.getAttribute('data-level')).toBe('approve')
+  })
+
+  test('a group past 6 rows shows its first 5 until Show all; its menu and its Mixed count the rows it hides, and Show fewer folds them again', async () => {
+    // Eight writes: the last by title is blocked, the rest need approval, so only a hidden row makes the group Mixed.
+    const writes = Array.from({ length: 8 }, (_, i) => tool(`w_${i}`, { mode: i === 7 ? 'off' : 'ask', readOnlyHint: false, class: 'write', title: `Write ${i}`, defHash: hash(90 + i), confirmedHash: hash(90 + i) }))
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { title: 'Read tickets' }), ...writes]))
+    await show({ state: 'live' })
+    await openTab('Permissions')
+    const shown = () => [...group('write')!.querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))
+    expect(shown()).toEqual(['w_0', 'w_1', 'w_2', 'w_3', 'w_4'])
+    expect(trigger('Permission for every write/delete tool')!.getAttribute('data-level')).toBe('mixed')
+    // A group that fits (one row here) has no control.
+    expect(group('read')!.querySelector('[aria-controls]:not([aria-haspopup])')).toBeNull()
+    const more = [...group('write')!.querySelectorAll('button')].find(b => b.textContent === 'Show all 8')!
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    await act(async () => { more.click() })
+    expect(shown()).toEqual(['w_0', 'w_1', 'w_2', 'w_3', 'w_4', 'w_5', 'w_6', 'w_7'])
+    expect(more.textContent).toBe('Show fewer')
+    expect(more.getAttribute('aria-expanded')).toBe('true')
+    await act(async () => { more.click() })
+    expect(shown()).toHaveLength(5)
+    // The menu sets the hidden row too: the one blocked write is sent though it isn't shown.
+    fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { title: 'Read tickets' }), ...writes.map(w => ({ ...w, mode: 'ask' as const }))]))
+    await setLevel('Permission for every write/delete tool', 'Needs approval')
+    expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 1, ifRev: 1, tools: [{ name: 'w_7', defHash: hash(97), mode: 'ask' }] })
     expect(trigger('Permission for every write/delete tool')!.getAttribute('data-level')).toBe('approve')
   })
 

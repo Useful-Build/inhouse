@@ -194,8 +194,11 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             address; the notice (`[data-connect-notice]`) with Copy details; buttons "Sign in at <host>", "Check and
             save key", "Save app and sign in at <host>", "Start a built connector", "Not now", "Continue to the tools",
             "Confirm and connect", "Back to Tools"; fields "API key" and "Client secret" (type password), "Header name",
-            "Before the key", "Name"; rows (`[data-tool]`) with a button "Show what the agent reads for <tool>" (and, in
-            a review after connect, a checkbox "<tool>: only reads"); a destructive tool's warning line
+            "Before the key", "Name"; rows (`[data-permission]`, the Permissions tab's) with "Permission for <tool>" and a
+            button "Show what the agent reads for <tool>", where <tool> is the tool's MCP `title` as plain text, else its
+            name made readable ("list_disputes" is "List disputes"; tool-text.ts `toolTitle`, the Permissions tab's too),
+            on up to two lines; a row's why-line `[data-note]`; the footer `[data-review-footer]`, sticky to the bottom
+            of the page so Confirm is in view however long the list; a destructive tool's warning line
             `[data-destructive]`; the reads-cap line `[data-capped]`; the opened text `[data-model-text]`; the
             moved-address line `[data-address-moved]`; the new sign-in details `[data-signin-change]` with "Review the
             new sign-in details", "Confirm the new details"; on a catalog tool's first review, the checkbox "Trust with
@@ -240,13 +243,19 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             connect it again. A key goes through a write-only field (dots, no reveal, emptied as it is sent), is shown
             with where it goes (`Authorization: Bearer <key>`, editable before the first save, the hub's header rules
             checked first) and sent only to the credential route, checked with the tool before it's saved. An address
-            that needs no sign-in goes straight to the review. On connect (no tool confirmed yet) the review shows what
-            the hub will set each tool to (route 168's `start`, decided by the hub's `applyDefaults`,
-            hub/connections/defaults.ts), with no boxes, in the three levels: Always allow (read-only tools), Needs
-            approval (every other tool) and Blocked (none on connect; the list shows only for a tool the hub starts
-            blocked). The page says "Read-only tools are always allowed. Every other tool needs approval before each
-            use. An admin can change that from the tool's page.", and no tool a server offers starts Blocked by its
-            kind. A server Inhouse has no reviewed manifest for, or a catalog entry whose manifest classes no tool yet,
+            that needs no sign-in goes straight to the review. On connect (no tool confirmed yet) the review is the
+            Permissions tab's groups and rows (`PermissionGroup`: "Read-only tools · N" and "Write/delete tools · N",
+            each row with its level menu, its one-line description and the chevron), each tool at what the hub will set
+            it to (route 168's `start`, decided by the hub's `applyDefaults`, hub/connections/defaults.ts: Always allow
+            for read-only tools, Needs approval for every other tool, Blocked only for a tool the hub starts blocked)
+            until the Admin picks another level, on one row or for a whole group from its header's menu ("Permission
+            for every write/delete tool"; Mixed when they differ, the rows Show all hides included); Always allow on a
+            write asks first with the tab's own question ("Always allow N tools?", the 10-second undo and the 10 per
+            reply, 100 per day limits). The footer's tally follows the rows, and Confirm sends exactly what they show:
+            the hub's defaults when nothing moved from its start, else every shown tool at its hash and mode (a tool
+            left at its start keeps the start's mode; levels.ts `reviewConfirm`); the hub still holds an On write to its
+            class, the Members mark and the volume cap. The page says "Choose when your Inhouse agent can use each tool.
+            You can change it later on the tool's page.", and no tool a server offers starts Blocked by its kind. A server Inhouse has no reviewed manifest for, or a catalog entry whose manifest classes no tool yet,
             adds "This tool describes itself.": a tool with `readOnlyHint: true` is a read, any other needs approval. A
             known server's tools follow its manifest (a read Always allow; a send, a write, a destructive tool and a
             tool the manifest doesn't name Needs approval); a destructive tool shows "This tool can delete things.".
@@ -263,18 +272,24 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             Confirm again in a moment."; when the server isn't answering, "<name> isn't answering" with what it waits
             for, never "Confirm again") and reads the tools again first, so the next Confirm carries the saved revision
             and isn't a conflict. Connected says what the agent can do ("Your Inhouse agent can read <name> now.", or
-            "can use <name> now." when no tool is read-only, then "<n> tools need approval before each use."). Confirm
+            "can use <name> now." when no tool is read-only, then "<n> writes run without asking." and "<n> tools need
+            approval before each use."). Confirm
             sends `defaults` (every shown tool at the hash it was shown at, no mode) and the hub sets exactly what was
             shown, once: after connect the defaults never apply again: a tool that changes later is `changed` and is
             never listed to the model until an Admin confirms it again, and a tool the server adds later is set to Needs
             approval and listed for that alone (never as a read), marked `added` until an Admin confirms it. A review
-            after connect opens for a changed tool and for one the server added (its row says so, `[data-added]`: "The
-            server added this tool since you last confirmed. It needs approval before each use.") and has the boxes:
-            only a tool confirmed a read at the definition shown starts checked, so an added or changed tool is a read
-            only when an Admin checks it; the checked ones are under Reads and the rest under Writes (the two lists keep
-            that grouping while the boxes decide), a known server's non-read can't be checked (the hub refuses `read`
-            for it); Confirm sends every shown tool once at its hash, as a read when its box is checked and a write
-            otherwise (a tool an Admin blocked stays Blocked). Each row opens to the stored description word for word,
+            after connect (a changed tool, one the server added, or a sign-in again that started a new generation) is
+            the same review with the same groups and menus (QA 2026-12-09: Airtable got an older checkbox screen because
+            an earlier half-finished entry had confirmed its tools in another generation): each tool starts where Confirm
+            would leave it untouched (levels.ts `reviewStart`: a read confirmed at the definition shown stays Always
+            allow; a write On or Blocked stays so only at this definition and generation, so a sign-in again never
+            carries On forward; anything else, an added or changed tool, Needs approval), and Confirm sends every shown
+            tool once at its hash and the level its row shows, never the defaults. A row says why it is back
+            (`[data-note]`): "The server added this tool since you last confirmed. It needs approval before each use."
+            or, only when its description or inputs changed (another hash than the one confirmed), "This tool's
+            description or inputs changed since you last confirmed it. Read it again."; a sign-in again alone says
+            nothing. A row with such a note comes first in its group and is never folded behind "Show all N", so no
+            changed or added tool is confirmed unseen. Each row opens to the stored description word for word,
             as plain text, and the stored input schema as JSON (`[data-model-schema]`: every argument description,
             nested or past the 12th included); a changed list (a conflict) is read again with a sentence; a tool the hub
             left out is named under the lists in "Left out <n>" (`[data-left-out] [data-rejected=<tool>]`, `data-why`
@@ -306,11 +321,16 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             entry for an Admin and not a Member, the unreadable line, the quiet line and each refusal, the built
             connector card, e2e/real/connect-built-ui.spec.ts (the built connector from the pasted address through its
             key, review and Connected to a read), the key path from the pasted address to Connected with the key's
-            canary scan, the open path, the sign-in step's host-first words with route 165 answered at the browser, the
-            registered-app card), e2e/real/m4-flow.spec.ts (M4-J, desktop: the open path for a 2026-07-28-only and a
+            canary scan and the write group's menu set to Always allow before Confirm (the question, the tally, the
+            modes read back from route 168), the open path, the sign-in step's host-first words with route 165 answered
+            at the browser, the registered-app card), e2e/real/m4-flow.spec.ts (M4-J, desktop: the open path for a 2026-07-28-only and a
             2025-11-25 server, a key, and a sign-in through the fixture login server's approval, each from the pasted
             address to Connected and then a read), src/screens/tools/connect/ConnectTool.test.ts (a tool the server
-            added opens the review again, its row says so, and a blocked tool stays blocked; also "trust with other
+            added opens the review again, its row says so, and a blocked tool stays blocked; on connect the tab's menus
+            set a group and one row, the question first, and Confirm sends what the rows show; after connect a sign-in
+            again gets the same review with no "changed" line and never the defaults, and a changed text says so;
+            src/screens/tools/page/levels.test.ts "the review after connect" pins the starts and a property that Confirm
+            sends exactly the rows; tool-text.property.test.ts pins the titles; also "trust with other
             tools' data": offered for a catalog tool only, sent before the tools and only when touched, a stale trust
             confirms nothing; "Slack's own address is savable as pasted: named Slack workspace, no error, Sign in on"
             and "a pasted address whose name is reserved opens the name fields with the reason, never a silently held
@@ -544,7 +564,15 @@ only)
             with your other tools' data") and Permissions (`[data-permissions]`: groups
             `[data-permission-group=read|write]` "Read-only tools · N" and "Write/delete tools · N" by the hub's class,
             each with its level `data-level` and, for an Admin, a menu "Permission for every read-only tool: <level>" or
-            "...write/delete tool..."; rows `[data-permission=<tool>]` with the name, the description cut to one line,
+            "...write/delete tool..." (over the rows' own menus; it sets every tool in the group and its Mixed counts
+            them all, the hidden ones included); a group past 6 rows shows its first 5 with "Show all N" under them
+            (`aria-expanded`), which opens the rest in place and turns into "Show fewer"; rows `[data-permission=<tool>]`
+            with the title (the MCP `title` as plain text, else the name made readable, `toolTitle`; never empty, up to
+            two lines, never cut with "..."), the description cut to one line as plain text (`readableText`,
+            src/screens/tools/tool-text.ts: no markdown marks, emoji, wrapper or attribute tags, and a literal "\n" is a
+            line break, never markup) with "Show more" (named "Show more of <title>",
+            `aria-expanded`) only when the line is cut, which opens the whole text in place, paragraphs kept, and turns
+            into "Show less" (the connect review's rows do the same),
             the level `data-level=allow|approve|blocked` (an Admin's menu "Permission for <title>: <level>", a Member's
             words) or a tag (Waiting for review, Hidden), and a chevron "Show what the agent reads for <title>" that
             opens `[data-permission-detail]`; "Not used · N" `[data-permission-group=not-used]`, closed, a left-out
@@ -611,13 +639,17 @@ only)
             src/screens/tools/page/McpToolPage.test.ts (the Sign-in and Who uses it lines; trust: the question, the
             revision read, after a level saved, the stale answer, a Member's words), src/agent/http/connections.test.ts
             (route 164), src/screens/tools/page/levels.test.ts (the levels and modes both ways, the groups, Mixed, the
-            bulk change, the partial-failure names; properties), e2e/api/connections-tools.spec.ts (a Member reads route
+            bulk change, the partial-failure names, the rows a long group shows, the connect review's levels and what
+            its Confirm sends; properties), src/screens/tools/tool-text.property.test.ts (the plain-text description:
+            no marker left, never longer, settled; examples), src/screens/tools/ToolDescription.test.ts (one line, Show
+            more only when cut, opened in place with focus kept, never markup), e2e/api/connections-tools.spec.ts (a Member reads route
             168, can't confirm), server/api/tool-connections/tools.test.ts, e2e/real/tool-page-ui.spec.ts (desktop and
             phone, light and dark, axe and a screenshot of each state: "Needs a new key" and "Sign in again" for an
             Admin (to the ladder, and a sign-in that granted less) and a Member, "Tools changed" for a Member and an
             Admin, a quiet connected tool, a Member's tool being connected, an Admin's ladder to Connected and "Open"),
             src/screens/tools/page/view.test.ts, src/screens/tools/page/McpToolPage.test.ts (the tabs; Permissions: the
-            groups, one tool, a group, Always allow's question, a failed and a partial save, a saved change whose
+            groups, one tool, a group, Always allow's question, a long group's Show all with its menu and Mixed over the
+            hidden rows, a failed and a partial save, a saved change whose
             read-back fails (says it saved, to reload), a save and read-back that both fail, the menu's radio items, a
             held connection, a Member's read-only tab; S-40: the switch and the words per role; its mark: the logo or
             the initials), shared/known-logo.test.ts (exact address -> key; every key has a file; the contract keeps

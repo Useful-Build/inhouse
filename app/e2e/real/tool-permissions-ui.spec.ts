@@ -82,12 +82,12 @@ test('an Admin sets one tool and a whole group from the Permissions tab; a Membe
     await checkBothThemes(page, 'tool-permissions-admin')
 
     // One tool: notes_read to Needs approval. Saved as Ask each time, and the group turns Mixed.
-    await reads.getByRole('button', { name: 'Permission for notes_read: Always allow' }).click()
+    await reads.getByRole('button', { name: 'Permission for Notes read: Always allow' }).click()
     await expect(page.getByRole('menuitemradio')).toHaveCount(3)
     await expect(page.getByRole('menuitemradio', { name: /^Needs approval/ })).toContainText('Your Inhouse agent asks before each use')
     await checkBothThemes(page, 'tool-permissions-menu')
     await page.getByRole('menuitemradio', { name: /^Needs approval/ }).click()
-    await expect(page.locator('[data-toast]').filter({ hasText: 'notes_read needs approval.' })).toBeVisible()
+    await expect(page.locator('[data-toast]').filter({ hasText: 'Notes read needs approval.' })).toBeVisible()
     await expect(reads.locator('[data-permission="notes_read"]')).toHaveAttribute('data-level', 'approve')
     await expect(reads).toHaveAttribute('data-level', 'mixed')
     await expect(reads.getByRole('button', { name: 'Permission for every read-only tool: Mixed' })).toBeVisible()
