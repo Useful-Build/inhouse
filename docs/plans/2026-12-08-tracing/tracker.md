@@ -23,14 +23,15 @@ All new tracing code lives in `app/server/trace/`. One module per concern:
   context. `TraceSpan` (turn id, key, parent key, name, observation type `agent | generation | tool | span | event`,
   start and end ms, status and message, attributes, input, output, chat id, member id, member name, model and usage
   for generations). `toOtlpJson(spans, resource)` and `sendSpans(spans, config, fetch)`: scrubs every input, output
-  and string attribute with `scrubDeep`, cuts any attribute over 1 MB with a marker, keeps each request under 4 MB,
-  5 s timeout, returns `'sent' | 'failed'`, never throws. Endpoint is fixed:
+  and string attribute with `scrubDeep`, and only then cuts any attribute over 1 MB with a marker (a cut first could
+  drop a private key's END line, and a key without one is scrubbed to its blank line or the end of its string), keeps
+  each request under 4 MB, 5 s timeout, returns `'sent' | 'failed'`, never throws. Endpoint is fixed:
   `https://us.cloud.langfuse.com/api/public/otel/v1/traces`, built from `LANGFUSE_HOST` in `server/egress/langfuse.ts`
-  so the egress gate sees it.
+  so the egress gate sees it. Auth from the Worker secret `TRACE_EXPORT_KEY`
+  (Langfuse's `base64(public:secret)`); no secret, no export.
 - The delete job (PR 9) finds a trace by its turn's `usage_turns` row (D1): PR 7 exports a turn's spans only once its
   start hold has landed (`ports.usage.reserve` answered), or that trace is never deleted. PR 9 carries a local copy of
-  `traceIdOf` (pinned by the same `'abc'` test vector); PR 7 makes it import the one in `langfuse.ts`. Auth from the Worker secret `TRACE_EXPORT_KEY`
-  (Langfuse's `base64(public:secret)`); no secret, no export.
+  `traceIdOf` (pinned by the same `'abc'` test vector); PR 7 makes it import the one in `langfuse.ts`.
 
 ## PRs
 
