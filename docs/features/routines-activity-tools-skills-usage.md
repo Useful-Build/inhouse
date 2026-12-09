@@ -216,8 +216,12 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             Every tool a connection stores can be in use at once (no second cap under the 500 a connection holds): past
             100 tools each one still starts by its class. Under the lists, "Left out" names each tool the hub can't use
             with why (`[data-rejected]`, `data-why`), and `[data-not-stored]` counts the tools past what a connection
-            holds. A list that comes back empty says "<name> offers no tools we can list." with "Read the tools again",
-            as a list that couldn't be read does: never a dead end. Confirm sends once however fast it is clicked; a
+            holds. A list that comes back empty says "<name> offers no tools we can list." with "Read the tools again";
+            a first list that couldn't be read (a sign-in kept on a timeout, 5xx, 429 or unreadable list) answers its
+            reason instead ("We couldn't read the tools" with the plain sentence and "Read the tools again"), never an
+            empty list: never a dead end. One tool the SDK's schema would refuse (an `outputSchema` that isn't an
+            object, an icon with no `src`) no longer fails the whole list: the page is read by name and the snapshot
+            judges each tool. Confirm sends once however fast it is clicked; a
             confirm that saved but didn't go live says so ("The tools were saved, but the connection isn't live yet.
             Confirm again in a moment."; when the server isn't answering, "<name> isn't answering" with what it waits
             for, never "Confirm again") and reads the tools again first, so the next Confirm carries the saved revision
@@ -341,23 +345,33 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             refusal there (Xero's "redirect_uri is not registered") uses an Admin's app, or refuses with
             `client_not_accepted` ("The tool's login server turned Inhouse's sign-in away before you could log in. It
             may only take apps it has approved."). Xero's sign-in asks its read scopes only (no `accounting.settings`).
+            A catalog entry `closed` to Inhouse (Xero, Canva, Intercom, Square: its vendor lets in only clients or return
+            addresses it approved) is never listed, and its address is refused at the Address step before any request
+            (`not_approved`: "This tool only lets in apps it has approved, and it hasn't approved Inhouse yet.") and at a
+            sign-in's start for a connection prepared before. A 2025 server that refuses the 2026-07-28 probe with
+            -32022 naming only 2025 versions (Customer.io's `version_unsupported` after sign-in) gets the 2025
+            handshake, as the spec and the SDK read it.
             The nightly `catalog-metadata` workflow (`app/scripts/catalog-metadata.mjs`) reads every entry's public
             metadata and opens an issue when any of it moved
   Covered:  src/screens/tools/connect/ConnectTool.test.ts ("the catalog grid": hidden with nothing proven, proven
             entries in order with logo, line and the brand-wide line before the ladder, Connect checks the exact
             address, a Member gets none), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry,
             nothing classed, the same resource), hub/connections/detect.test.ts (S256 required; Airtable's and Stripe's
-            metadata replayed), hub/oauth/flow-catalog.test.ts ("the catalog's sign-in edges": pathed issuer, the PRM's
+            metadata replayed; a closed entry refused before any request), hub/oauth/flow-catalog.test.ts ("the
+            catalog's sign-in edges": a closed entry refused at start with nothing sent, pathed issuer, the PRM's
             resource spelling, PKCE, `invalid_client`, an Admin's app kept, untrusted on connect; "a login server that
             revokes at its token address": detect, setup, sign-in, a refused check's revocation and a remove's),
             hub/connections/destinations.test.ts (token and revoke may share one address, and nothing else),
             server/egress/mcp-writes.test.ts and server/egress/hub-reads.test.ts (the refusal's words),
-            scripts/catalog-metadata.test.mjs, build-support/connect-known-servers.test.ts
+            scripts/catalog-metadata.test.mjs, build-support/connect-known-servers.test.ts,
+            hub/connectors/mcp/sdk.test.ts and sdk.property.test.ts (a legacy-only -32022 takes the 2025 handshake; one
+            odd tool never fails a list), hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason)
   Gaps:     no entry is proven yet (the live proof needs the vendors' accounts), so no brand sees the grid; tools are
             classed at that proof, from the signed-in list; Canva's logo is a stand-in (no official square SVG is
-            public); Xero's server takes only the ID pages it approved and offers no registration, so it answers
-            `client_not_accepted` until Xero allows Inhouse; Canva may require a registered app; no e2e spec drives the
-            grid (it is hidden until a proof)
+            public); Xero, Canva, Intercom and Square are `closed` until their vendors allow Inhouse (Xero's and
+            Canva's developer servers take an app registered in their portals: a new entry each, once one is
+            registered); Klaviyo's first list after sign-in failed on house for a reason the review now shows (to read
+            on the next live try); no e2e spec drives the grid (it is hidden until a proof)
 
 Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)
   Path:     a chat where the person asks to connect a tool ("connect our billing tool at https://...") -> the agent's

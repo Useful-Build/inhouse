@@ -18,7 +18,7 @@ import type { DetectResult, HubResult } from '../index/contract'
 import { fixtures, LEGACY, LOGIN, MODERN } from '../testing/fixtures/kit'
 import { FIXTURE_MANIFESTS } from '../connectors/mcp/manifests/fixtures'
 import { MANIFESTS } from '../connectors/mcp/manifests/index'
-import { catalogEntry } from '../../shared/catalog'
+import { CATALOG, catalogEntry } from '../../shared/catalog'
 import { fixtureResolver } from './testing/kit'
 import { guardedSender } from './send'
 import { bearerChallenge, boundResourceMetadata, DETECT_LIMITS, detectConnection, issuerDocumentAddresses, originLoginDocument, type DetectLimits } from './detect'
@@ -689,5 +689,17 @@ describe('the catalog\'s servers, replayed from their metadata as read on the da
     const found = value(await detectConnection(ctx, { url: 'https://mcp.stripe.com' }, { manifests: MANIFESTS }))
     expect(found).toMatchObject({ outcome: 'signin', destinations: { mcp: 'https://mcp.stripe.com/', issuer: 'https://access.stripe.com/mcp', token: 'https://access.stripe.com/mcp/oauth2/token' } })
     expect(seen.map(s => s.url)).toContain('https://access.stripe.com/.well-known/oauth-authorization-server/mcp')
+  })
+
+  it('a server closed to Inhouse (Xero, Canva, Intercom, Square) is refused not_approved before any request, in any spelling of its address', async () => {
+    const closed = CATALOG.filter(e => e.closed !== undefined)
+    expect(closed.map(e => e.key)).toEqual(['xero', 'canva', 'intercom', 'square'])
+    for (const e of closed) {
+      for (const url of [e.endpoint, e.endpoint.replace('https://mcp.', 'https://MCP.')]) {
+        const { seen, ctx } = rig(async () => new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } }))
+        expect(refusedWith(await detectConnection(ctx, { url }, { manifests: MANIFESTS })), url).toBe('not_approved')
+        expect(seen, url).toEqual([])
+      }
+    }
   })
 })

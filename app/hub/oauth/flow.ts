@@ -90,6 +90,7 @@ import { refuse } from '../connections/refusal'
 import type { ConnectReason } from '../connections/reasons'
 import type { GuardedSend } from '../connections/send'
 import { endpointWithSettings } from '../connections/settings'
+import { catalogEntryFor } from '../../shared/catalog'
 
 /** The op a start runs as, inside the connection's own object (hooks.ts `objectOps`). */
 export const SIGNIN_START = 'signinStart'
@@ -474,6 +475,9 @@ export async function startSignIn(ctx: ObjectOpContext, raw: unknown): Promise<H
   // Every hop stops once the record leaves the generation (a rebind, a disconnect, a remove) this start read.
   const still = () => ctx.read()?.generation === r0.generation
   const profiles = ctx.providerProfiles ?? PROVIDER_PROFILES
+  // A catalog server closed to Inhouse: refused before anything leaves, so no one waits on a sign-in it would turn away
+  // (a connection prepared before the catalog said so is refused here; a new one already at detect).
+  if (catalogEntryFor(d.mcp)?.closed !== undefined) return refuse('not_approved')
   const manifest = manifestFor(d.mcp, await loadManifests())
   const policies = (await ctx.policies?.()) ?? []
   // E8: a named profile, from the confirmed issuer alone. Null for every other server.

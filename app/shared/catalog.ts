@@ -14,6 +14,10 @@
 //   what one person can see, so the card says everyone in the brand can use it.
 // - `proven`: the day a live sign-in, one read and one test write worked on house (the catalog's proof). An entry is
 //   listed only once proven (`listedCatalog`); until then it can still be connected by pasting its address.
+// - `closed`: the server lets in only clients or return addresses its vendor approved, and Inhouse isn't one yet: what
+//   the vendor's docs say and who must act. Such an entry is never listed, and pasting its address is refused at the
+//   Address step (hub/connections/detect.ts) and at a sign-in's start (hub/oauth/flow.ts), `not_approved`, before anyone
+//   signs in at the vendor. Taken out once the vendor approves Inhouse.
 // Every catalog connection starts untrusted (the leak guard is on); an Admin can trust it on the connect review.
 
 export const CATALOG_KEYS = [
@@ -41,6 +45,8 @@ export type CatalogEntry = {
   source: { url: string | null; read: string; note?: string }
   /** The day the live proof passed on house, or null: not listed until then. */
   proven: string | null
+  /** Why the vendor turns Inhouse away today, from its docs, and who must act: never listed, refused before a sign-in. */
+  closed?: string
 }
 
 /** The card line on a brand-wide connection whose sign-in is one person's view. */
@@ -70,7 +76,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     endpoint: 'https://mcp.linear.app/mcp',
     signIn: { issuer: 'https://mcp.linear.app', authorize: 'https://mcp.linear.app/authorize', token: 'https://mcp.linear.app/token', registration: 'https://mcp.linear.app/register' },
     client: 'cimd+dcr', first: true, brandWide: true, seesAsOne: false,
-    source: { url: 'https://linear.app/docs/mcp', read: READ },
+    source: { url: 'https://linear.app/docs/mcp', read: READ, note: 'Signing in needs a Linear workspace: a person with none is asked to make one at Linear first.' },
     proven: null,
   },
   {
@@ -90,6 +96,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     client: 'cimd', first: false, brandWide: true, seesAsOne: false,
     source: { url: null, read: READ, note: "Xero's pages name only its developer server (api.xero.com/mcp/v1, a registered app). This one was read from its own metadata: our ID page only, no registration." },
     proven: null,
+    closed: "Its sign-in page turns our ID page away at once (live test 2026-12-09, client_not_accepted): it takes only Xero's own approved clients. Xero's route for others is its developer server, api.xero.com/mcp/v1, with a PKCE app registered in Xero's developer portal: a new entry once Wasim registers one.",
   },
   {
     key: 'canva', name: 'Canva', line: 'Designs, folders, assets and brand templates.',
@@ -98,6 +105,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     client: 'cimd+dcr', first: false, brandWide: true, seesAsOne: true,
     source: { url: 'https://www.canva.dev/docs/mcp/verify-integration/', read: READ, note: "Its metadata also lists plain PKCE; the sign-in uses S256 only. Canva's developer docs ask an integration to register an app: the live proof says whether this endpoint takes ours." },
     proven: null,
+    closed: "It takes our registration, then its sign-in page refuses our return address (live test 2026-12-09, \"Invalid redirect URI\"). Canva's route for an integration (canva.dev/docs/apps/mcp/access) is api.canva.com/connect/v1/mcp with an app made in Canva's Developer Portal and the brand's return address added there: a new entry once Wasim registers one.",
   },
   {
     key: 'mailchimp', name: 'Mailchimp', line: 'Audiences, campaigns and reports.',
@@ -112,7 +120,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     endpoint: 'https://mcp.gorgias.com/mcp',
     signIn: { issuer: 'https://mcp.gorgias.com/', authorize: 'https://mcp.gorgias.com/authorize', token: 'https://mcp.gorgias.com/token', registration: 'https://mcp.gorgias.com/register' },
     client: 'dcr', first: false, brandWide: true, seesAsOne: false,
-    source: { url: 'https://docs.gorgias.com/en-US/connect-your-ai-assistant-to-the-gorgias-mcp-6310546', read: READ, note: 'It lists its tools to a request with no credential too; the sign-in still goes only to its endpoint.' },
+    source: { url: 'https://docs.gorgias.com/en-US/connect-your-ai-assistant-to-the-gorgias-mcp-6310546', read: READ, note: "It lists its tools to a request with no credential too; the sign-in still goes only to its endpoint. Its sign-in page asks for the brand's Gorgias subdomain, so the person needs a Gorgias account." },
     proven: null,
   },
   {
@@ -139,6 +147,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     client: 'dcr', first: false, brandWide: true, seesAsOne: false,
     source: { url: 'https://developers.intercom.com/docs/guides/mcp', read: READ, note: 'US workspaces. Intercom asks for a return address other than localhost to be allowed first.' },
     proven: null,
+    closed: "Every return address a client registers is checked against Intercom's allowlist, and only localhost is on it by default (docs read 2026-12-09), so our registration is refused (live test, no_client). Wasim asks Intercom's support, in the docs' Messenger, to allow each brand's return address exactly as it is sent.",
   },
   {
     key: 'customerio', name: 'Customer.io', line: 'Customers, segments, campaigns and messages.',
@@ -155,6 +164,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     client: 'dcr', first: false, brandWide: true, seesAsOne: false,
     source: { url: 'https://developer.squareup.com/docs/mcp', read: READ },
     proven: null,
+    closed: "Its registration takes only return addresses on Square's allowlist (docs read 2026-12-09), so ours is refused (live test, no_client). Wasim asks for each brand's return address with Square's MCP allowlist request form, linked from its docs.",
   },
 ]
 
@@ -185,7 +195,7 @@ export const CONNECTION_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'()+\/,:-]{0,39}$/u
 /** A connection's slug made from a tool's name, as the connect page makes it: a catalog entry's connection is `mcp:<slug>`. */
 export const slugOfName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24)
 
-/** The entries a brand is offered: proven ones only, the first entries before the rest. */
+/** The entries a brand is offered: proven ones that aren't closed to Inhouse, the first entries before the rest. */
 export function listedCatalog(entries: readonly CatalogEntry[] = CATALOG): CatalogEntry[] {
-  return entries.filter(e => e.proven !== null).sort((a, b) => Number(b.first) - Number(a.first))
+  return entries.filter(e => e.proven !== null && e.closed === undefined).sort((a, b) => Number(b.first) - Number(a.first))
 }

@@ -31,6 +31,7 @@ const ADVICE: Partial<Record<ConnectReasonCode, string | null>> = {
   credential_rejected: 'Check you copied all of it, then try again.',
   no_client: "Register an app on the tool's login server, then paste its ID and secret here.",
   client_not_accepted: "Ask the tool's team to allow Inhouse, or check its docs for another way to connect.",
+  not_approved: "Ask the tool's team to allow Inhouse, or check its docs for another way to connect.",
   signin_refused: 'Try signing in again.',
   signin_changed: 'Review the new sign-in details, then sign in again.',
   issuer_mismatch: 'Start again from the address.',
