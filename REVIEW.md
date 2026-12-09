@@ -44,7 +44,7 @@ Merging and auto-merge: §7.
 
 **How to ask Wasim.** Lane 4 items never stop other work: build them, note them, and bring them in one batch (about 10 to 15 open items, or sooner if a batch is ready to merge), in the orchestrator thread. Anything that blocks other work goes to him at once, on its own. Each item: a short plain note (what changed, why, the benefit, your recommendation), options first. His yes is recorded on the PR in this order: (1) add the `wasim-approved` label (to renew a stale approval, remove it and add it again); (2) then post a new comment with an unquoted line `wasim-approved: <full 40-character head SHA he approved>` and his message quoted below it. The gate only accepts a line posted after the label was last added.
 
-**Approval carry-over.** An approval covers the content Wasim approved, not one commit. After a later push, the `gate` check compares the files changed since the approved head; if they hold no Lane 4 item and one reviewer's delta check (§2) finds nothing new, the approval stands. If they do, or the PR's base branch changed after the approval, it's stale: remove the label and ask again.
+**Approval carry-over.** An approval covers the content Wasim approved, not one commit. After a later push, the `gate` check compares the files changed since the approved head; if they hold no Lane 4 item and one reviewer's delta check (§7) finds nothing new, the approval stands. If they do, or the PR's base branch changed after the approval, it's stale: remove the label and ask again.
 
 ## 4. Severity, action rules and the review cap
 

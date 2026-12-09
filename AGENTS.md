@@ -6,7 +6,7 @@ Inhouse is a React 19 single-page app served by Cloudflare Workers for brand ope
 
 ## 2. Repo guides (read when relevant)
 
-This file stays short on purpose (`pr-gates` holds it to a byte budget). The root guides are the files below; load the matching guide before acting in its area:
+This file stays short on purpose (CI holds it to a byte budget). The root guides are the files below; load the matching guide before acting in its area:
 
 - `VERIFY.md`: how to boot, seed, run every test suite, and run live QA / visual proof.
 - `REVIEW.md`: merge lanes, the Lane 4 list (Wasim's OK), the Gate ledger, severity rules, the review cap, the PR review workflow, and merging and auto-merge (always read from `main`).
