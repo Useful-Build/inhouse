@@ -78,6 +78,25 @@ describe('the chat list', () => {
     expect((await page).chat.id).toBe('c1')
   })
 
+  test('a chat\'s job is read after the chat\'s own save, never as a 404 for a chat started a moment ago', async () => {
+    let release!: () => void
+    const held = new Promise<void>(r => { release = r })
+    // Loaded first, so the read is not held back by the chunk's first load instead of by the save.
+    await import('./jobs')
+    const s = server({ ...reads(), 'POST /api/chats': { body: chatRow('c1') }, 'GET /api/chats/c1/job': { body: { job: null } } })
+    const slow: typeof fetch = async (i, init) => { if (String(i).endsWith('/api/chats') && init?.method === 'POST') await held; return s.fetch(i, init) }
+    const agent = new HttpAgent({ fetch: slow, now: () => 5000 })
+    await agent.whenLoaded()
+    const made = agent.createChat({ id: 'c1', title: 'Hi' })
+    const job = agent.job('c1')
+    await new Promise(r => setTimeout(r, 0))
+    expect(s.calls.filter(c => c.path === '/api/chats/c1/job')).toHaveLength(0)
+    release()
+    await made
+    expect(await job).toBeNull()
+    expect(s.calls.filter(c => c.path === '/api/chats/c1/job')).toHaveLength(1)
+  })
+
   test('a failed save then a getChat: the read gets the server\'s not_found (the store reads that as an empty chat)', async () => {
     const { agent } = await loaded({ ...reads(), 'POST /api/chats': refusal(503, 'unavailable'), 'GET /api/chats/c1': refusal(404, 'not_found') })
     await errorOf(agent.createChat({ id: 'c1', title: 'Hi' }))

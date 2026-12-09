@@ -50,6 +50,7 @@ import type { Preview } from '../../src/files/convert.ts'
 import { PPTX_TYPE } from '../../../shared/files/preview.ts'
 import { deck } from '../files/support/zip.ts'
 import { gate, testQueryGuards, testSessionUsers } from './support/test-seams.ts'
+import { TITLE_GRACE_MS } from '../../src/session/title.ts'
 
 const result = { type: 'result', subtype: 'success', is_error: false, num_turns: 2, total_cost_usd: 0.01, usage: { input_tokens: 5 } } as unknown as SDKMessage
 const assistant = { type: 'assistant', message: { content: [] } } as unknown as SDKMessage
@@ -1719,5 +1720,86 @@ describe('structured output', () => {
     h.deliver({ type: 'run', config: asked() })
     await h.done
     expect(types(h.events())).toEqual(['sdk', 'sdk', 'deferred', 'checkpoint', 'finished'])
+  })
+})
+
+describe("runSession: a new chat's title", () => {
+  /** The fake egress, its model route answering the title call with `answer` (and keeping what was asked). */
+  function titled(answer: () => Response) {
+    const egress = fakeEgress()
+    const store = egress.fetch
+    const asked: { path: string; body: any }[] = []
+    egress.fetch = async (url, init) => {
+      const path = new URL(url).pathname
+      if (path !== '/model/v1/messages') return store(url, init)
+      asked.push({ path, body: JSON.parse(init.body as string) })
+      return answer()
+    }
+    return { egress, asked }
+  }
+  const named = (text: string) => () => Response.json({ type: 'message', role: 'assistant', content: [{ type: 'text', text }] })
+
+  it("a start with titleFrom asks the side model once and sends its answer as a title event before the run's end", async () => {
+    const t = titled(named('Best sellers by channel'))
+    const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress: t.egress })
+    const c = config({ resume: false, prompt: 'What sold best last week?', titleFrom: 'What sold best last week?' })
+    h.deliver({ type: 'run', config: c })
+    await h.done
+    expect(t.asked).toHaveLength(1)
+    expect(t.asked[0]!.body).toMatchObject({ model: c.sideModel, messages: [{ role: 'user', content: '<message>\nWhat sold best last week?\n</message>' }] })
+    const types = h.events().map((e) => e.type)
+    expect(h.events().filter((e) => e.type === 'title')).toEqual([{ type: 'title', text: 'Best sellers by channel' }])
+    expect(types.indexOf('title')).toBeLessThan(types.indexOf('finished'))
+    expect(types.at(-1)).toBe('finished')
+  })
+
+  it('a title call that fails is logged, sends no title and leaves the run as it was', async () => {
+    const t = titled(() => new Response('{"error":"over budget"}', { status: 429 }))
+    const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress: t.egress })
+    h.deliver({ type: 'run', config: config({ resume: false, prompt: 'hello', titleFrom: 'hello' }) })
+    await h.done
+    expect(t.asked).toHaveLength(1)
+    expect(h.events().map((e) => e.type)).toEqual(['sdk', 'sdk', 'checkpoint', 'finished'])
+    expect(h.logs.filter((l) => l.type === 'chat_title_failed')).toEqual([{ type: 'chat_title_failed', error: 'TitleUnanswered:429' }])
+  })
+
+  it("a title call that hangs holds the run's end no longer than its grace, then is cut and logged", async () => {
+    const egress = fakeEgress()
+    const store = egress.fetch
+    let asked = 0
+    // As a real fetch does: it answers nothing until its signal aborts, then rejects.
+    egress.fetch = (url, init) => {
+      if (new URL(url).pathname !== '/model/v1/messages') return store(url, init)
+      asked++
+      return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true }))
+    }
+    const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress })
+    const began = Date.now()
+    h.deliver({ type: 'run', config: config({ resume: false, prompt: 'hello', titleFrom: 'hello' }) })
+    await h.done
+    expect(Date.now() - began).toBeLessThan(TITLE_GRACE_MS + 1_500)
+    expect(asked).toBe(1)
+    expect(h.events().some((e) => e.type === 'title')).toBe(false)
+    expect(h.events().at(-1)).toMatchObject({ type: 'finished' })
+    expect(h.logs.filter((l) => l.type === 'chat_title_failed')).toHaveLength(1)
+  }, TITLE_GRACE_MS + 5_000)
+
+  it('a start without titleFrom (a later message, a resume, a routine) never asks', async () => {
+    const t = titled(named('Never asked'))
+    const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress: t.egress })
+    h.deliver({ type: 'run', config: config({ resume: false, prompt: 'hello' }) })
+    await h.done
+    expect(t.asked).toHaveLength(0)
+    expect(h.events().some((e) => e.type === 'title')).toBe(false)
+  })
+
+  it('a query that fails still ends once, the title sent or not', async () => {
+    const t = titled(named('Best sellers by channel'))
+    const h = harness(fakeQuery([assistant], { throwAt: 1 }).query, testQueryGuards, { egress: t.egress })
+    h.deliver({ type: 'run', config: config({ resume: false, prompt: 'hello', titleFrom: 'hello' }) })
+    await h.done
+    const ends = h.events().filter((e) => e.type === 'failed' || e.type === 'finished')
+    expect(ends).toHaveLength(1)
+    expect(h.events().at(-1)).toMatchObject({ type: 'failed', reason: 'sdk_error' })
   })
 })

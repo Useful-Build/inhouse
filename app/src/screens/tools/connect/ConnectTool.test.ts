@@ -658,7 +658,7 @@ describe('review the tools', () => {
       ['wide_one', 'schema_too_wide', "We can't use this tool. It takes more inputs than we can read."],
     ])
     expect(text()).not.toContain('gone_one')
-    expect(host.querySelector('[data-not-stored]')?.textContent).toBe("47 more tools aren't shown. One connection holds up to 500 tools.")
+    expect(host.querySelector('[data-not-stored]')?.textContent).toBe("47 more tools aren't shown. One connection holds up to 500 tools, fewer when their descriptions and inputs are long.")
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     await press('Confirm and connect')

@@ -3,13 +3,12 @@
 // Colors in the drawn contents of a thumbnail (paper, poster, waveform) are content art and stay literal. Type chips use the tag tokens.
 import { useEffect, useState } from 'react'
 import type { DocPreview, LibraryFile } from '../../agent'
-import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useAgentData } from '../../state/store'
 import { fmtMediaLength } from '../../lib/format'
 import { typeTone } from '../../lib/file-meta'
 import { display } from '../../state/display'
-import { Icon } from '../../ui'
+import { Icon, InhouseMark } from '../../ui'
 import { PAGE_SANDBOX } from '../../../shared/files/safe-markup'
 
 
@@ -66,7 +65,7 @@ export function DocPage({ doc }: { doc: DocPreview }) {
 /**
  * An HTML page, run in a sandbox (PAGE_SANDBOX: its own script and forms, links to a new tab, never `allow-same-origin`),
  * so the person can use it as they would any page, but it has no cookie, storage or sign-in of the app's, and its page's
- * own CSP stops every fetch. A quiet placeholder holds its
+ * own CSP stops every fetch. The app's loading look holds its
  * place until the page has loaded. The frame's own answer can't be read (its origin is opaque), so a fetch of the same
  * address reads only the status: a page that can't be had (deleted, signed out) says so and points to the viewer's
  * Download, never the server's answer shown in the frame. On a phone the frame is a square, so the viewer around it
@@ -104,7 +103,17 @@ export function PageFrame({ src, title, phone, fill }: { src: string; title: str
     <div className={`relative ${box} w-full`} aria-busy={!ready}>
       <iframe src={src} title={title} sandbox={PAGE_SANDBOX} referrerPolicy="no-referrer" onLoad={() => setLoaded(true)}
         className={cn('block size-full bg-[#fff]', frame, !ready && 'invisible')} />
-      {!ready && <Skeleton aria-hidden="true" className={cn('absolute inset-0', fill ? 'rounded-none' : 'rounded-lg')} />}
+      {!ready && <PreviewLoading className={cn('absolute inset-0', frame)} />}
+    </div>
+  )
+}
+
+/** A preview on its way: the app's loading look (the mark and "Loading…", as on first open), in the middle of its box. */
+export function PreviewLoading({ className }: { className?: string }) {
+  return (
+    <div role="status" data-preview-loading className={cn('flex size-full flex-col items-center justify-center gap-3 text-sm text-foreground-3', className)}>
+      <InhouseMark size={24} className="text-foreground" />
+      Loading…
     </div>
   )
 }

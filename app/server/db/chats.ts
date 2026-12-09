@@ -261,3 +261,14 @@ export async function ensureChat(db: D1Database, c: { id: string; ownerId: strin
   const row = await db.prepare('SELECT owner_id FROM chats WHERE id = ?').bind(c.id).first<{ owner_id: string }>()
   if (!row || row.owner_id !== c.ownerId) throw new Error('ensureChat: the chat id belongs to another owner')
 }
+
+/**
+ * A new chat's short title (the runner's `title` event, cleaned) in place of its first message, while the person hasn't
+ * named the chat (`custom_title` NULL): a title they gave is never replaced, and clearing it later shows this one. The
+ * rev doesn't move (a rename or pin sent with the rev the person read still applies). True when the row changed.
+ */
+export async function setShortTitle(db: D1Database, c: { chatId: string; ownerId: string; title: string }): Promise<boolean> {
+  const r = await db.prepare('UPDATE chats SET title = ? WHERE id = ? AND owner_id = ? AND custom_title IS NULL AND title != ?')
+    .bind(c.title, c.chatId, c.ownerId, c.title).run()
+  return r.meta.changes > 0
+}

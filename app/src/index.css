@@ -151,6 +151,8 @@
   --app-menu-message: 250px;
   --app-menu-attach: 330px;
   --app-menu-tools: 300px;
+  /* The tools menu's list: six rows and a half (a row is 36px), so a longer list shows it scrolls. */
+  --app-menu-tools-list: 234px;
   --app-menu-mode: 380px;
   --app-menu-mode-phone: 320px;
   --app-menu-account: min(270px, calc(100vw - 36px));
@@ -453,6 +455,7 @@
   --spacing-card-meta: var(--app-card-meta);
   --spacing-safe-bottom: var(--app-safe-bottom);
   --spacing-composer-input: var(--app-composer-input-max);
+  --spacing-menu-tools-list: var(--app-menu-tools-list);
   --inset-toast: var(--app-toast-bottom);
   --inset-trace-label: var(--app-trace-label);
   --grid-template-columns-cards-sm: var(--app-grid-cards-sm);

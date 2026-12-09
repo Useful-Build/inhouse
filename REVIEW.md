@@ -2,7 +2,7 @@
 
 ## 1. How an agent runs a review
 
-Always read this file from `main`, never from the PR branch. Review the full PR once in a fresh context (not worker by worker). When your PR is ready and checks pass, pick its lane below, spawn the fresh-context reviewer(s) via your harness (such as `delegate_task` in T3 Code or a fresh subagent), and point them to this file on `main` plus the PR diff. Reviewers post their verdict on the PR as a comment.
+Always read this file from `main`, never from the PR branch. Review the full PR once in a fresh context (not worker by worker). PRs into a `fleet/<topic>` branch are reviewed once as a fleet instead (§4 "Fleet reviews"). When your PR is ready and checks pass, pick its lane below, spawn the fresh-context reviewer(s) via your harness (such as `delegate_task` in T3 Code or a fresh subagent), and point them to this file on `main` plus the PR diff. Reviewers post their verdict on the PR as a comment.
 
 Focus on real bugs, security holes, and broken invariants rather than style. When the same class of defect recurs across PRs, fix it at the source (a lint rule, a test, or one bullet here) instead of adding review rounds.
 
@@ -26,7 +26,7 @@ The lane decides how strong the review is and whether Wasim is needed. A mixed d
 
 Any other provider's model may take Neon's seat; name the reviewers in the PR. Fable 5.2 reviews a PR only as the round 3 decider (§4), the stuck rule (`AGENTS.md` §5.5), a fill-in when a seat in the table can't be filled (for example, Opus is unavailable), or a milestone review (§4); never a single small PR.
 
-Merging and auto-merge: §7.
+PRs into a `fleet/<topic>` branch: §4 "Fleet reviews". Merging and auto-merge: §7.
 
 ## 3. Lane 3, Lane 4 and the Gate ledger
 
@@ -63,6 +63,12 @@ Classify every finding by real user, agent, or system impact:
 
 If Fable can't settle it, stop and send Wasim the short stuck report (`AGENTS.md` §5.5).
 
+**Fleet reviews** (Wasim, 2026-12-09). A fleet is a `fleet/<topic>` branch and the PRs that merge into it; any other PR into `main` is standalone and keeps its lane's per-PR reviews.
+
+- **PRs into a fleet:** a Lane 1, 2 or 3 PR with no ledger item merges into the fleet once `ci`, `pr-gates` and `gate` are green, with no reviewer. Wait for `gate` even though the fleet ruleset doesn't require it. The builder still updates the area's `docs/features/` file; live QA moves to the fleet (`VERIFY.md`). A PR with a ledger item or a Lane 4 item keeps its lane's per-PR reviews (§2), including the `Gate check` lines and Wasim's recorded yes (§3). Re-arming a reviewless PR after a push needs only green `ci`, `pr-gates` and `gate`.
+- **The fleet review:** once the fleet's PR into `main` is open and its CI is green, a fresh-context Opus 5.5 (high) and a fresh-context Sonnet 5.5 (high) each review its full diff, whatever models built it. Neon or another provider's model may take Sonnet's seat; Fable 5.2 fills Opus's seat only if Opus is unavailable. They post their verdicts on that PR and, when the fleet has ledger items, the `Gate check` lines. Rounds follow the list above, and fixes land on the fleet branch. Any later push to the fleet needs one of these reviewers' delta check (§7) before the PR into `main` is armed.
+- **Milestone fleets:** Fable's milestone review (below) runs after the fleet review, in addition to it.
+
 **Milestone reviews.** Fable 5.2 (high) also reviews each milestone plan before it locks, and a milestone's consolidated PR (a `fleet/<topic>` branch into `main`), at most 2 rounds (3 in rare cases).
 
 ## 5. What to check (in order)
@@ -84,10 +90,10 @@ Every finding must cite `file:line`, severity (`Critical`, `High`, `Medium`, or 
 
 ## 7. Merge and ship
 
-Work lands straight into `main` in small PRs, through the merge queue (decision [0028](docs/decisions/0028-merge-lanes-and-merge-queue.md)): `ci`, `pr-gates` and `gate` green, every `e2e`, `unit`, `test-build`, `runner`, `hub`, `ignore-scripts` and `inventory` job a **pass**, or skipped by design for a stated reason: a docs-only PR (the `changes` job says so) or a draft PR (its `e2e` and `test-build` wait for it to be marked ready, `VERIFY.md` §4). Merge only after a ready PR's own run passed every job, the lane's reviews (and live QA, where needed) done.
+Work lands straight into `main` in small PRs, through the merge queue (decision [0028](docs/decisions/0028-merge-lanes-and-merge-queue.md)): `ci`, `pr-gates` and `gate` green, every `e2e`, `unit`, `test-build`, `runner`, `hub`, `ignore-scripts` and `inventory` job a **pass**, or skipped by design for a stated reason: a docs-only PR (the `changes` job says so) or a draft PR (its `e2e` and `test-build` wait for it to be marked ready, `VERIFY.md` §4). Merge only after a ready PR's own run passed every job, the lane's reviews (and live QA, where needed) done; PRs into a fleet follow §4 "Fleet reviews" instead.
 
 - Arming: auto-merge is armed only after that, on that exact head: `gh pr merge <n> --auto --match-head-commit <sha>` (the merge queue sets the method). Before any later push, run `gh pr merge <n> --disable-auto` and push. To re-arm: CI green on the new head, and one of the lane's reviewers checks only the commits since the reviewed head (a delta check, not a new round) and finds no new Critical/High; for Lane 4, the gate also shows the approval carried over (§3). A fix pushed by the round 3 decider needs no delta check: its call is final. Lane 1 needs only CI.
 - Never update a branch from `main` just to merge; the queue tests each PR on top of `main`.
 - After the merge: the agent that merged watches `deploy.yml` pass on `main` and cleans up its worktrees. If a merge breaks production, roll back as a stopgap, then land a revert PR through the queue (a rollback holds only until the next merge).
 - Ship reel: when a milestone changed something a user sees, record the ship reel (`ship.yml`) on its last PR while the PR is still open (it refuses a closed PR), before arming auto-merge. When a milestone's last PR lands, send Wasim one message with the reel (if there is one) plus the next milestone's plan and Gate ledger. It's a review, not a merge gate.
-- `fleet/<topic>`: only for work that must land all at once (the plan says so). Feature PRs merge into `fleet/<topic>` with merge commits; never retarget a fast-path `fleet/**` PR directly to `main` without triggering full CI; the final PR into `main` needs the ship reel (when the milestone has one, as above) and Wasim's yes on its content (the `wasim-approved` label, which survives pushes that touch no Lane 4 item).
+- `fleet/<topic>`: only for work that must land all at once (the plan says so) or a batch Wasim asks to ship together. Reviews: §4 "Fleet reviews". Feature PRs merge into `fleet/<topic>` with merge commits; never retarget a fast-path `fleet/**` PR directly to `main` without triggering full CI; the final PR into `main` needs the ship reel (when the milestone has one, as above) and Wasim's yes on its content (the `wasim-approved` label, which survives pushes that touch no Lane 4 item).

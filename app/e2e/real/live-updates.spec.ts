@@ -8,10 +8,11 @@
 //    read once), or the audit log open elsewhere doesn't gain the change's line;
 //  - a chat the person starts on another device doesn't join their open sidebar;
 //  - a routine the agent makes in a chat doesn't appear on an open Routines page;
-//  - an answer given after the asking run has ended starts a turn the open chat never shows.
+//  - an answer given after the asking run has ended starts a turn the open chat never shows;
+//  - a new chat keeps its first message as its title after the agent names it, in the top bar or the sidebar.
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { QUESTION_ASKED, QUESTION_REPLY } from '../../test/scripted-model/scenarios/questions.ts'
-import { ROUTINE_CREATE_INPUT } from '../../test/scripted-model/scenarios.ts'
+import { CHAT_TITLE, CHAT_TITLE_ANSWER, ROUTINE_CREATE_INPUT } from '../../test/scripted-model/scenarios.ts'
 import { createChat, needsContainer, send } from '../api/chat-kit.ts'
 import { hook } from '../api/fakes-kit.ts'
 import { actor, call } from '../api/kit.ts'
@@ -218,4 +219,36 @@ test("an answer given after the asking run ended starts a turn the open chat sho
   // The resume turn reached the tab as a run the server started, not as rows a later read found.
   await told(page, 'run.started', before)
   expect(await sameLoad(page)).toBe(true)
+})
+
+test("a new chat's first message gives way to the short title the agent names it, in the open top bar and sidebar", { tag: '@remote' }, async ({ page, context, request }) => {
+  needsContainer()
+  test.setTimeout(300_000)
+  // The placeholder is the first message, as the app sends it when the chat starts.
+  const question = `scenario:chat-title What sold best last week, by channel? ${crypto.randomUUID().slice(0, 8)}`
+  const chat = await createChat(request, dana, undefined, question)
+  await watchSocket(context)
+  const warned: string[] = []
+  page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') warned.push(m.text().slice(0, 300)) })
+  await signInAs(context, 'dana')
+  await open(page, 'dana', `#/chats/${chat}`)
+  const recent = page.getByRole('group', { name: 'Recent chats' })
+  const top = page.getByRole('banner').locator('[data-topbar-title]')
+  await expect(recent.getByText(question, { exact: true })).toBeVisible()
+  await expect(top).toHaveText(question)
+  await listening(page)
+  await mark(page)
+  const before = await toldSoFar(page)
+  await send(request, dana, chat, question)
+  await witness(page, request, chat, warned, () => expect(main(page).getByText(CHAT_TITLE_ANSWER).first()).toBeVisible({ timeout: 180_000 }))
+  await witness(page, request, chat, warned, () => expect(top).toHaveText(CHAT_TITLE, { timeout: 60_000 }))
+  await expect(recent.getByText(CHAT_TITLE, { exact: true })).toBeVisible()
+  await expect(recent.getByText(question, { exact: true })).toHaveCount(0)
+  await told(page, 'chat', before)
+  expect(await sameLoad(page)).toBe(true)
+  // A later message never names it again, and a name the person gives is never replaced (the server's tests cover both).
+  const stored = await call(request, dana, 'GET', '/api/chats?limit=50')
+  expect(stored.status, stored.text).toBe(200)
+  expect((stored.json.items as { id: string; title: string; customTitle: string | null }[]).find(c => c.id === chat)).toMatchObject({ title: CHAT_TITLE, customTitle: null })
+  expect((await call(request, dana, 'POST', '/api/chats/delete', { json: { ids: [chat] } })).status).toBe(200)
 })

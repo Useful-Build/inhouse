@@ -12,7 +12,7 @@
 // The oracle below is written apart from the code it checks (recursive, per code point), so the two can't share a mistake.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { argumentLines, MCP_ARGS_CAPS, mcpArgsRefusal, McpCallArgsSchema } from '../../../server/outbox/operations/mcp-tool-call'
+import { argumentLines, MCP_ARGS_CAPS, MCP_CARD, mcpArgsRefusal, McpCallArgsSchema } from '../../../server/outbox/operations/mcp-tool-call'
 import type { McpArgsRefusal } from '../../../shared/mcp-args-guard'
 import { invalidArgsText } from '../../../server/outbox/invalid-args-words'
 import { argRows, hasJoiners, visible } from './unreviewed'
@@ -113,7 +113,7 @@ const anyBroken = (f: Facts) => REASONS.some(w => isTrue(w, f))
 /** The card's lines read back into arguments, by a reader written here (paths: `a`, `.b`, `[0]`, `["any key"]`). */
 function fromLines(lines: readonly string[]): Record<string, unknown> {
   const root: Record<string, unknown> = {}
-  if (lines.length === 1 && lines[0] === 'No details.') return root
+  if (lines.length === 1 && lines[0] === MCP_CARD.noArguments) return root
   for (const line of lines) {
     const steps: (string | number)[] = []
     let i = 0
@@ -201,7 +201,7 @@ describe('S-39: whatever the arguments, they pass every rule and go out as shown
     const lines = argumentLines(args)
     expect(JSON.stringify(fromLines(lines))).toBe(JSON.stringify(args))
     // A call with no arguments says so in words (the card shows the line, not rows).
-    if (Object.keys(args).length === 0) { expect(lines).toEqual(['No details.']); return }
+    if (Object.keys(args).length === 0) { expect(lines).toEqual([MCP_CARD.noArguments]); return }
     // The rows a person reads: every value, whole; a joiner shown as it is; the note exactly when a value holds one.
     const rows = argRows(lines)
     expect(rows).not.toBeNull()

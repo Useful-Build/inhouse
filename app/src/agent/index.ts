@@ -10,8 +10,8 @@ import { setBrandZone, setNow } from '../state/display'
 const client: ClientEntry = entry
 // display.ts reads "now" from here when asked, so no import order matters (the mock imports display).
 setNow(client.now)
-// The product shows times in the brand's zone once its settings load; the demo keeps the device's.
-setBrandZone(client.demo ? () => undefined : () => client.agent.getSnapshot().settings['g:tz'])
+// The product shows times in the brand's zone (client-entry.ts `timeZone`); the demo keeps the device's.
+setBrandZone(client.timeZone)
 
 export const agent: AgentClient = client.agent
 /** The demo's switches, or null in the product build. */

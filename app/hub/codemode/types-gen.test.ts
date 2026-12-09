@@ -3,7 +3,7 @@
 // - a tool or property description closes its JSDoc comment (`*/`), injects TS directives (`@ts-*`), leaves invisible
 //   control/format/tag characters raw, or stalls regexes on multi-megabyte inputs;
 // - a hostile property, server or tool name isn't quoted and injects TypeScript code or blows output size;
-// - a schema past bounds (64 KiB input, 32 KiB output, depth 12, 200 properties, cyclic/external $ref, $ref amplification,
+// - a schema past bounds (64 KiB input, 32 KiB output, depth 12, 500 properties, cyclic/external $ref, $ref amplification,
 //   billion-laughs DAG) throws, hangs, or blows up output size;
 // - generated declarations fail `tsc --strict` or mishandle additionalProperties, required keys, tuples, enums, or $refs.
 import { execFileSync } from 'node:child_process'
@@ -15,6 +15,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { HELPDESK_FIXTURE_TOOLS } from './__fixtures__/helpdesk-tools'
+import { mailchimpCampaignInput } from '../connections/testing/catalog'
 import {
   escapeJsDoc,
   formatPropertyName,
@@ -574,7 +575,14 @@ describe('types-gen: bounds, amplification caps and never-throw guarantees', () 
     expect(many.length).toBeLessThanOrEqual(MAX_TOTAL_OUTPUT_CHARS)
   })
 
-  it('returns unknown when schema exceeds MAX_SCHEMA_BYTES (64 KiB) or MAX_SCHEMA_PROPERTIES (200)', () => {
+  it('a tool the hub admits with as many inputs as Mailchimp\'s campaign create (232) is typed whole, not degraded to unknown', () => {
+    const out = jsonSchemaToType(mailchimpCampaignInput(false))
+    expect(out).not.toContain('unknown')
+    for (const part of ['recipients', 'segment_opts', 'condition_type', 'variate_settings', 'tracking', 'rss_opts', 'social_card', 'content_type']) expect(out).toContain(part)
+    expect(out.length).toBeLessThanOrEqual(MAX_SCHEMA_OUTPUT_CHARS)
+  })
+
+  it('returns unknown when schema exceeds MAX_SCHEMA_BYTES (64 KiB) or MAX_SCHEMA_PROPERTIES (500)', () => {
     const hugeSchema = {
       type: 'object',
       properties: {
@@ -621,7 +629,7 @@ describe('types-gen: bounds, amplification caps and never-throw guarantees', () 
     const neonOut = jsonSchemaToType(neonRepro)
     expect(neonOut.length).toBeLessThanOrEqual(MAX_SCHEMA_OUTPUT_CHARS)
 
-    // Multi-property $ref amplification under MAX_SCHEMA_PROPERTIES (16 * 10 = 160 <= 200) that exceeds 32 KiB
+    // Multi-property $ref amplification under MAX_SCHEMA_PROPERTIES (16 * 10 = 160 <= 500) that exceeds 32 KiB
     // output budget -> GenState aborts and degrades to `unknown`.
     const mediumProps: Record<string, unknown> = {}
     for (let i = 0; i < 10; i++) mediumProps[`field_${i}`] = { type: 'string', description: 'd'.repeat(200) }
