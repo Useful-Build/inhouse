@@ -16,6 +16,12 @@ first, find the cause later.
 
 The monitor comments on the open issue instead of opening a second one. A passing check comments and closes it.
 
+A red `routines` signal (`server/routines/signal.ts`) names counts only. `N last run failed`: a routine's latest finished
+run failed (ended with a failure, lost, or refused after thrown submits) in the last 24 hours, and no later run of it
+succeeded yet. `N failed 2+ times in 24h`: a routine failed at least twice in the last 24 hours, even if a later run
+succeeded. One failure the next run recovered from stays green. The other parts (`behind`, `system missed`,
+`past deadline`, `alarms`) mean what they say; open Routines to find the routine.
+
 ### What a failed deploy leaves live
 
 The `deploy` workflow (`deploy.yml`) uploads a new Worker version, smokes its Version URL, then promotes it to 100%.
