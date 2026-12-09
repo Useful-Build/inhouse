@@ -24,12 +24,13 @@ Decided by Wasim on 2026-12-07. Not reopened here.
 6. **Personal tools** (mailbox, drive, calendar, anything signed in as one person) work only in the connecting
    person's own chats and routines.
 7. **Routines:** a person's routine may use that person's On writes. A system routine can't write to a connected tool.
-8. **Agent-made routines:** the agent may create a routine or change one, and shows a card ("Created" or "Updated")
-   with an on/off switch and the routine's instruction. A routine the agent creates in a turn of the person's own message
+8. **Agent-made routines:** the agent may create a routine or change one, and shows a card ("Created" or "Updated") with
+   an on/off switch and the routine's instruction. A routine the agent creates in a turn of the person's own message
    starts on, with its next run on the card, and the person turns it off from the card in one click; created anywhere
    else it starts off. Its creator's rewrite from their own message keeps it on or off; anyone else's switches it off.
-   The agent never turns an off routine on or runs it. (Changed by Wasim's decision of 2026-12-09: the off-by-default step was friction,
-   since the person asked for the routine in the chat. It replaces "saved off until the person turns it on".)
+   The agent never turns an off routine on or runs it. (Changed by Wasim's decision of 2026-12-09: the off-by-default
+   step was friction, since the person asked for the routine in the chat. It replaces "saved off until the person turns
+   it on".)
 9. **Bulk thresholds stay.** Built-in operations (Shopify writes, Slack post) keep the ceiling, grants, bulk threshold
    and the 10 s hold with Undo.
 10. **Slack** lists every upstream tool. Its own send-message tool is class `send` (starts on Ask), public channels
@@ -164,10 +165,11 @@ Today Slack is a static table (`hub/connectors/mcp/slack/route.ts:38-111`), read
 - `routine_create` saves the routine on when a person asks in their own message (Wasim's decision of 2026-12-09,
   replacing "saved off"): asking for it is their yes. Any other turn (a job's step, the resume after an approval or a
   question) or a service member saves it off. The run grant says which (`personAsking`, from the turn's `source` and
-  `job_id` on each check), and a grant without it reads as not. Its cursor starts at the create time, so no time already past runs, catch-up or not.
+  `job_id` on each check), and a grant without it reads as not. Its cursor starts at the create time, so no time already
+  past runs, catch-up or not.
 - A `routine_update` that changes the instruction keeps the routine on or off when its creator asks in their own
-  message; any other rewrite (an Admin's of another person's routine, a job's step, a resume) saves it off. A new instruction
-  also ends the routine's Always allow and makes the editor its instruction's writer.
+  message; any other rewrite (an Admin's of another person's routine, a job's step, a resume) saves it off. A new
+  instruction also ends the routine's Always allow and makes the editor its instruction's writer.
 - The card shows the routine's instruction (clamped to 3 lines) on every create and rewrite, so the person sees what
   will run.
 - The agent's tools never set `enabled` to true and never run-now a routine that is off. Only a person turns an off
@@ -456,8 +458,8 @@ release (Wasim), acceptance checks on house.
   has no person in the loop, and the taint check misses paraphrase (`taint.ts:56-109`). Since 2026-12-09 (Wasim's
   decision) an agent-made routine starts on, so text injected into a person's chat can schedule a routine, or rewrite
   their own, that runs as that person with only their On writes, the caps and Members' marks, and the agent can delete
-  and re-create a routine they switched off. The card shows each one at once, with its instruction, and turns it off. The
-  controls for connect-from-chat are the Admin's click and the visible host.
+  and re-create a routine they switched off. The card shows each one at once, with its instruction, and turns it off.
+  The controls for connect-from-chat are the Admin's click and the visible host.
 - **Lying `readOnlyHint`** on an address-connected server: a write could be classed read. Answered by send-once reads.
   Residual accepted.
 - **Hub rollback** after record v4: v4 connections are unavailable until it rolls forward (fails closed).

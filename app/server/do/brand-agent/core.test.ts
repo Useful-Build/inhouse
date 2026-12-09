@@ -117,6 +117,11 @@ describe('admission (4.3)', () => {
     expect(h.core.checkRunToken(hashOf(b.turnId), 'mcp')).not.toHaveProperty('connectionsOff')
     // An empty list hashes as no list: a send from before the field and its retry with `[]` are the same turn.
     expect(ok(await h.submit('c2', 'key-off02', { connectionsOff: [] }))).toEqual(b)
+    // The same message once it belongs to a job (its row has a job id) is a job's step: no personAsking, read per check.
+    h.sql.exec('UPDATE turns SET job_id = ? WHERE turn_id = ?', 'j_test', a.turnId)
+    expect(h.turn(a.turnId).source).toBe('person')
+    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).toMatchObject({ turnId: a.turnId })
+    expect(h.core.checkRunToken(hashOf(a.turnId), 'mcp')).not.toHaveProperty('personAsking')
   }))
 
   it('the request that sent a turn is kept on it and rides on its grant; a turn no request sent (a routine, a job) carries its own id', () => inAgent(async h => {

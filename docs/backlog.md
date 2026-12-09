@@ -28,15 +28,15 @@ round were checked against `main` and dropped.
 
 ## Security and privacy
 
-- **An agent-made routine needs no person's yes** (Stage 2 trust audit, M2): injected text in a person's chat can
-  create a routine, or rewrite one of theirs, that runs on its schedule as that person, with only their On writes, the
-  caps and Members' marks (`server/mcp/tools/routines/index.ts`). Accepted by Wasim on 2026-12-09: a routine asked for
-  in the person's own message starts on, and its creator's rewrite from their own message keeps its on or off. The off-by-default fix
-  shipped and was narrowed. Known limit: the agent can delete a routine the person switched off and create it again,
-  and the new one starts on like any create (the same accepted risk). What still holds: a routine made or rewritten
-  anywhere else (a job's step, a service member, another person's rewrite) is off until a person turns it on; the card
-  shows every create and rewrite with its instruction and a one-click off; a new instruction ends the routine's Always
-  allow; and the agent can't turn an off routine on or run it.
+- **An agent-made routine needs no person's yes** (Stage 2 trust audit, M2): injected text in a person's chat can create
+  a routine, or rewrite one of theirs, that runs on its schedule as that person, with only their On writes, the caps and
+  Members' marks (`server/mcp/tools/routines/index.ts`). Accepted by Wasim on 2026-12-09: a routine asked for in the
+  person's own message starts on, and its creator's rewrite from their own message keeps its on or off. The
+  off-by-default fix shipped and was narrowed. Known limit: the agent can delete a routine the person switched off and
+  create it again, and the new one starts on like any create (the same accepted risk). What still holds: a routine made
+  or rewritten anywhere else (a job's step, a service member, another person's rewrite) is off until a person turns it
+  on; the card shows every create and rewrite with its instruction and a one-click off; a new instruction ends the
+  routine's Always allow; and the agent can't turn an off routine on or run it.
 - **Links inside files** written through `/files/` aren't run through the answer-link check (from #921 and #948).
   Needs a decision: refuse the save or rewrite the link, and what an export of order links should do.
 - **Open-path 404 rests on Access's URL normalization** (#1083): the Worker 404s every spelling of `/oauth/client.json`

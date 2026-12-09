@@ -31,7 +31,10 @@ export const RoutineCardSchema = z.object({
   /** When it runs next. */
   next: InstantSchema,
   note: z.string(),
-  /** False when the routine is off as the agent left it (a person switched it off, or the agent paused it); missing reads as on. */
+  /**
+   * False when the routine is off as the agent left it (made off, a person switched it off, or the agent paused it);
+   * missing reads as on.
+   */
   enabled: z.boolean().optional(),
   /** What it does: the instruction the agent wrote (the demo: the original request). Missing on an older card. */
   what: z.string().optional(),

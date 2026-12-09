@@ -111,9 +111,10 @@ const LIVE_TEAM_COUNT = "SELECT COUNT(*) AS n FROM routines WHERE origin = 'team
 
 /**
  * A team routine, saved on when the person asked for it in their own message (asking is their yes; its card turns it
- * off), else off. Its cursor starts at now, so no time already past runs, catch-up or not. Refused at the cap: the count is
- * part of the insert's statement, so two creates at once can't both take the last slot, and its lines are guarded on it.
- * `tz`: the brand's zone, read before the write, so a caller answers the next run with no read after the commit.
+ * off), else off. Its cursor starts at now, so no time already past runs, catch-up or not. Refused at the cap: the
+ * count is part of the insert's statement, so two creates at once can't both take the last slot, and its lines are
+ * guarded on it. `tz`: the brand's zone, read before the write, so a caller answers the next run with no read after the
+ * commit.
  */
 export async function createRoutine(db: D1Database, n: NewRoutine, at: At, sourceChatId: string | null): Promise<{ ok: RoutineRow; tz: BrandFacts['tz'] } | { refused: 'routine_limit' }> {
   const brand = await brandFacts(db)

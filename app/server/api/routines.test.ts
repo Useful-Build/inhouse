@@ -380,4 +380,11 @@ describe('firstChars', () => {
     expect(firstChars('Check the stock levels now', 16)).toBe('Check the stock…')
     expect(firstChars('x'.repeat(30), 10)).toBe(`${'x'.repeat(9)}…`)
   })
+
+  it('never ends on half of an emoji, and gives text of only spaces back empty, not a bare ellipsis', () => {
+    expect(firstChars('😀'.repeat(150), 200)).toBe(`${'😀'.repeat(99)}…`)
+    expect(firstChars(`a${'😀'.repeat(150)}`, 200)).toBe(`a${'😀'.repeat(99)}…`)
+    expect(firstChars(' '.repeat(250), 200)).toBe('')
+    expect(firstChars(`\n\t${' '.repeat(250)}`, 200)).toBe('')
+  })
 })

@@ -37,18 +37,18 @@ Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
             "Created routine", its instruction, the next run and the switch on -> one click turns it off (route 53;
             the Routines page's switch too)
   Selector: the card's switch "<name> on or off" (`data-routine-card="on"`); the Routines page's switch for the routine
-  Expected: a routine the agent creates from the person's own message is saved on and its answer gives the next run
-            and tells the agent to say the card turns it off; made in any other turn (a job's step, the resume after an
-            approval or a question) or by the smoke service member it is saved off with the reason; it never runs a time already past at its creation, catch-up or not (its cursor
-            starts at now), so its first run is its next time; `routine_update` never turns a routine on (`enabled:
-            true` is refused); a new instruction keeps it on or off when its creator asks in their own message, and
-            any other (an Admin's of another person's routine, a job's step, a resume) saves it off with the reason; a
-            schedule or missed-run edit keeps it as it was; a new instruction ends its Always allow; the agent may pause
-            one; `routine_run_now` on an off routine is refused with plain words and starts no run; only a person
-            (route 53) turns an off routine on. Limit (accepted): the agent can delete an off routine and create it
-            again, on
-  Covered:  server/mcp/tools/routines/tools.test.ts ("a routine the agent makes starts on, and only a person turns an
-            off one on"), server/routines/store.test.ts (create saves it on), src/screens/chat/routine-card.test.ts and
+  Expected: a routine the agent creates from the person's own message is saved on and its answer gives the next run and
+            tells the agent to say the card turns it off; made in any other turn (a job's step, the resume after an
+            approval or a question) or by the smoke service member it is saved off with the reason; it never runs a time
+            already past at its creation, catch-up or not (its cursor starts at now), so its first run is its next time;
+            `routine_update` never turns a routine on (`enabled: true` is refused); a new instruction keeps it on or off
+            when its creator asks in their own message, and any other (an Admin's of another person's routine, a job's
+            step, a resume) saves it off with the reason; a schedule or missed-run edit keeps it as it was; a new
+            instruction ends its Always allow; the agent may pause one; `routine_run_now` on an off routine is refused
+            with plain words and starts no run; only a person (route 53) turns an off routine on. Limit (accepted): the
+            agent can delete an off routine and create it again, on Covered:  server/mcp/tools/routines/tools.test.ts
+            ("a routine the agent makes starts on, and only a person turns an off one on"),
+            server/routines/store.test.ts (create saves it on), src/screens/chat/routine-card.test.ts and
             src/screens/chat/RoutinePart.test.ts (the card reads on with its next run and its instruction, clamped to 3
             lines; one click turns it off),
             e2e/ship/open-tools.spec.ts (S4: on on the Routines page, one click off, holds after a reload)

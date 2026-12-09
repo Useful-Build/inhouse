@@ -30,13 +30,18 @@ function viewerOf(c: Pick<ApiCtx, 'principal'>): Viewer | null {
   return null
 }
 
-/** `text` whole when it fits in `max` characters, else cut at the last word that fits, with "…" (`max` with it). */
+/**
+ * `text` whole when it fits in `max` characters, else cut at the last word that fits, with "…" (`max` with it). The cut
+ * never splits an emoji or other two-unit character, and text that is only spaces past the cut comes back empty.
+ */
 export function firstChars(text: string, max: number): string {
   if (text.length <= max) return text
-  const cut = text.slice(0, max - 1)
+  const end = /[\uD800-\uDBFF]/.test(text[max - 2]!) ? max - 2 : max - 1
+  const cut = text.slice(0, end)
   // The cut ends mid-word unless the next character is a space: then drop that word's part.
-  const space = /\s/.test(text[max - 1]!) ? -1 : cut.search(/\s\S*$/)
-  return `${(space > 0 ? cut.slice(0, space) : cut).trimEnd()}…`
+  const space = /\s/.test(text[end]!) ? -1 : cut.search(/\s\S*$/)
+  const kept = (space > 0 ? cut.slice(0, space) : cut).trimEnd()
+  return kept === '' ? '' : `${kept}…`
 }
 
 /** A routine as the page shows it (`RoutineDef`): the schedule in words, its next run in the brand's zone, its last end. */

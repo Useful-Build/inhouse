@@ -35,8 +35,9 @@ export const RUN_BLOCKED_TEXT = (o: Extract<RunNowOutcome, { refused: string }>)
       : "The routine can't run right now: the brand's model settings can't be used. Tell the person an admin can check them in Settings, under Models."
 /**
  * A routine the person asks for in their own message in their chat starts on, since asking for it is their yes; made
- * anywhere else (a job's step, the resume after an approval or a question, a service member) it starts off. The agent never turns an off routine on or runs it. It can still
- * delete a routine and make it again, which starts on like any new one.
+ * anywhere else (a job's step, the resume after an approval or a question, a service member) it starts off. The agent
+ * never turns an off routine on or runs it. It can still delete a routine and make it again, under the same rule as any
+ * new one.
  */
 export const OFF_UNTIL_PERSON_TEXT = 'A person turns it on from the routine card in the chat or from the Routines page. It does not run until then, and you cannot turn it on or run it yourself. Tell them it is off.'
 /** What the agent tells the person about a routine that is on: when it runs next, and that the card turns it off. */

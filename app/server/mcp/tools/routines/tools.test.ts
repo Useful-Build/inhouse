@@ -128,8 +128,8 @@ describe('the routine tools (test 9)', () => {
     const r = await call('routine_create', { name: NAME, instruction: INSTRUCTION, days: ['mon', 'thu'], time: '07:30', missed: 'catch_up' }, scope(ALEX))
     const id = data(r).routine_id as string
     expect(id).toMatch(/^rt_[A-Za-z0-9_-]{22}$/)
-    // Saved on, so its next run is the first time still ahead (2026-06-01 is a Monday; 07:30 EDT is 11:30Z, already past at
-    // 12:00Z: the next is Thursday).
+    // Saved on, so its next run is the first time still ahead (2026-06-01 is a Monday; 07:30 EDT is 11:30Z, already
+    // past at 12:00Z: the next is Thursday).
     expect(data(r)).toMatchObject({ schedule: 'Mondays and Thursdays at 07:30', enabled: true, next: '2026-06-04T11:30:00.000Z' })
     expect(await lines(id)).toEqual([{ template: 'routine_made', actor_id: ALEX, fields_json: '{}', source_key: `${id}|created` }])
     expect(await audit(id)).toEqual([{ actor_id: ALEX, action: 'routine.created', target_kind: 'routine', target_id: id, args_json: '{"routineId":"' + id + '"}' }])
@@ -262,7 +262,8 @@ describe('the routine tools (test 9)', () => {
 })
 
 // A routine the person asks for in their own message starts on: asking is their yes, and its card turns it off in one
-// click. Made or rewritten anywhere else, it is off until a person turns it on; the agent never turns one on or runs it.
+// click. Made or rewritten anywhere else, it is off until a person turns it on; the agent never turns one on or runs
+// it.
 describe('a routine the agent makes starts on, and only a person turns an off one on', () => {
   const enabledOf = async (id: string) => await db.prepare('SELECT enabled FROM routines WHERE id = ?').bind(id).first('enabled')
   const pause = async (id: string) => expect((await call('routine_update', { routine_id: id, enabled: false }, scope(ALEX))).isError).toBeUndefined()
