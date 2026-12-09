@@ -32,6 +32,37 @@ describe('scrubSecrets: each kind of secret', () => {
     )
   })
 
+  // A vendor's own scheme word is on no list, so any `word credential` pair after the name goes whole.
+  it.each([
+    ['Klaviyo-API-Key', k('pk_', 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7')],
+    ['Zoho-oauthtoken', k('1000.', '8cb99dxxa1b2c3d4e5f6.9be93a1b2c3d4e5f6')],
+    ['PRIVATE-TOKEN', k('Qx7', 'vLm2pRt9sWz4yKc8')],
+    ['Client-ID', k('f3a9', 'c1d2e4b5a6f7081b')],
+    ['sso-key', k('dKy8a1b2c3', ':Sx9z8y7w6v5')],
+    ['GoogleLogin', k('auth=', 'DQAAAGgA7Zj3kLmN9pQr')],
+    ['Bot', k('Nzk4', 'abcDEFghiJKLmnoPQR.GaBcDe.xyz012345')],
+    ['Shopify', k('f3a9', 'c1d2e4b5a6f7081b2c3d')],
+    ['Custom', 'abcdefghijklmnopqrst'],
+  ])('replaces an Authorization value under a scheme the scrubber does not list: %s', (scheme, credential) => {
+    expect(scrub(`Authorization: ${scheme} ${credential}\nHost: x`)).toBe('Authorization: [secret:bearer]\nHost: x')
+    expect(scrub(JSON.stringify({ log: `authorization: ${scheme} ${credential}\nHost: x` }))).toBe('{"log":"authorization: [secret:bearer]\\nHost: x"}')
+  })
+
+  it('replaces an Authorization value written with `=`, in a Java map, or bare after a quoted name', () => {
+    const token = k('abc123', 'def456ghi789')
+    expect(scrub(`authorization=Bearer ${token}`)).toBe('authorization=[secret:bearer]')
+    expect(scrub(`headers: {Authorization=Bearer ${token}, Accept=*/*}`)).toBe('headers: {Authorization=[secret:bearer], Accept=*/*}')
+    expect(scrub(`"Authorization": Bearer ${token}`)).toBe('"Authorization": [secret:bearer]')
+    expect(scrub(`authorization=Klaviyo-API-Key ${token}&next=kept`)).toBe('authorization=[secret:bearer]&next=kept')
+  })
+
+  it.each(['Authorization: required for all requests', 'authorization: needed before checkout', 'Authorization: see docs'])(
+    'keeps prose after an Authorization name: %s',
+    (text) => {
+      expect(scrub(text)).toBe(text)
+    },
+  )
+
   it('replaces a bare Bearer token with digits, in any case', () => {
     expect(scrub('retry with bearer 8f3a9c1d2e4b5a6f7081 failed')).toBe('retry with [secret:bearer] failed')
   })
@@ -272,8 +303,28 @@ describe('scrubSecrets: each kind of secret', () => {
     // The next block starts where this one stops, so its header lines don't hide its body.
     const encrypted = '-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0A1B\n\nMIIEpAIBAAKCAQEA'
     expect(scrub(`-----BEGIN RSA PRIVATE KEY-----\\nMIIEvQ\n${encrypted}`)).toBe('[secret:private_key][secret:private_key]')
+    // A token on the next line with `-----` inside (base64url) goes with the key, tail included.
+    expect(scrub(`-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq\n${k('eyJ', 'hbGci.eyJzdWIi.c2ln-----.-----bmF0dXJl')} end`)).toBe('[secret:private_key]')
     // In a form body the space is `+`, and the field ends at `&`.
     expect(scrub('b=-----BEGIN+PRIVATE+KEY-----%0AMIIEvQIBADANBgkq+AbCdEf&c=kept')).toBe('b=[secret:private_key]&c=kept')
+  })
+
+  // One CRLF is one line end, not a blank line: a key cut short keeps no line of its body behind.
+  it('reads a truncated key with CRLF line ends whole, raw and JSON-escaped, PEM and PGP', () => {
+    const lines = ['MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', 'BKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj', 'AbCdEf0123456789']
+    const pem = ['-----BEGIN RSA PRIVATE KEY-----', ...lines].join('\r\n')
+    expect(scrub(pem)).toBe('[secret:private_key]')
+    expect(scrub(`${pem}\r\n`)).toBe('[secret:private_key]')
+    expect(scrub(pem.replaceAll('\r\n', '\\r\\n'))).toBe('[secret:private_key]')
+    expect(scrub(JSON.stringify({ key: pem, next: 'kept' }))).toBe('{"key":"[secret:private_key]","next":"kept"}')
+    const encrypted = ['-----BEGIN RSA PRIVATE KEY-----', 'Proc-Type: 4,ENCRYPTED', 'DEK-Info: AES-128-CBC,0A1B', '', ...lines].join('\r\n')
+    expect(scrub(encrypted)).toBe('[secret:private_key]')
+    const pgp = ['-----BEGIN PGP PRIVATE KEY BLOCK-----', 'Version: GnuPG v2', '', 'lQOYBGP1234567890abcdef', ...lines].join('\r\n')
+    expect(scrub(pgp)).toBe('[secret:private_key]')
+    expect(scrub(pgp.replaceAll('\r\n', '\\r\\n'))).toBe('[secret:private_key]')
+    expect(scrub(JSON.stringify(pgp))).toBe('"[secret:private_key]"')
+    // A blank line still ends it.
+    expect(scrub(`${pem}\r\n\r\nThanks, Ann`)).toBe('[secret:private_key]\r\n\r\nThanks, Ann')
   })
 
   it('replaces an encrypted PEM and a PGP key block, their header lines and a truncated body included', () => {
@@ -573,6 +624,12 @@ const HOSTILE_UNITS = [
   '-----BEGIN PRIVATE KEY-----.',
   '-----BEGIN PRIVATE KEY-----\n',
   '-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n',
+  // One pattern inside another's value: a BEGIN line where a block's header line (`name: value`) is read. Each block
+  // must stop at the next one, not read through it to the end of the text.
+  'x: -----BEGIN PRIVATE KEY-----\n\n',
+  'x: -----BEGIN PRIVATE KEY-----\\n\\n',
+  'x: -----BEGIN PRIVATE KEY-----\r\n\r\n',
+  'Comment: -----BEGIN PGP PRIVATE KEY BLOCK-----\n\n',
   '"code":"',
   '\\"access_token\\":\\"',
   '{"state":"',
@@ -637,11 +694,17 @@ const HOSTILE: [string, (size: number) => string][] = [
 const CEILING_MS = 500
 
 describe('scrubSecrets: linear time on hostile text', () => {
-  it.each(HOSTILE_UNITS)('scrubs 1 MB of %j, and again to the same text', (unit) => {
-    const text = hostile(unit, 1_000_000)
-    const once = scrubSecrets(text, KNOWN)
-    expect(scrubSecrets(once, KNOWN)).toBe(once)
-  })
+  // Ten times the text in ten times the ceiling: a quadratic scan with a small constant (a block that reads to the end
+  // of the text from each BEGIN line took 150 ms at 100 KB and 20 s here) fits the smaller size.
+  it.each(HOSTILE_UNITS)(
+    'scrubs 1 MB of %j inside ten times the ceiling, and again to the same text',
+    (unit) => {
+      const text = hostile(unit, 1_000_000)
+      const once = scrubSecrets(text, KNOWN)
+      expect(scrubSecrets(once, KNOWN)).toBe(once)
+    },
+    10 * CEILING_MS,
+  )
 
   it.each(HOSTILE)(
     'scrubs 100 KB of %s inside the ceiling, and again to the same text',

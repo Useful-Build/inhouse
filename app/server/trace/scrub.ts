@@ -234,6 +234,8 @@ const credentialShaped = (v: string, name: string): boolean =>
  * and an unbroken run this long is no word in a sentence.
  */
 const MAX_PROSE_VALUE = 64
+// A scheme no list can hold (`Klaviyo-API-Key <key>`, `Bot <token>`): a word, then the credential.
+const AUTH_WORD = /[A-Za-z][A-Za-z0-9_.-]{0,40}[ \t+]{1,8}(?=([^\s"'\\,;&]{1,64}))/y
 
 // ---------- patterns ----------
 
@@ -255,10 +257,12 @@ const NAME_EDGE = String.raw`(?:(?<=${ESCAPE_BEFORE})|(?<![A-Za-z0-9_.\\-]))`
 
 const PEM_LABEL = String.raw`(?:[ +][A-Z0-9]{1,12}){0,4}[ +]PRIVATE[ +]KEY(?:[ +]BLOCK)?-----`
 // The body is base64, whitespace and escapes, plus the header lines an encrypted PEM (`Proc-Type:`, `DEK-Info:`) or a
-// PGP block (`Version:`, `Comment:`) carries at the start of a line. A truncated block ends where `truncatedPemEnd` says.
+// PGP block (`Version:`, `Comment:`) carries at the start of a line. A header line never crosses `-----`: one that
+// swallowed the next block's BEGIN line would read every block to the end of the text. A truncated block ends where
+// `truncatedPemEnd` says.
 const PEM =
   String.raw`-----BEGIN${PEM_LABEL}` +
-  String.raw`(?:(?<=[\r\n]|\\n|-----)[A-Za-z][A-Za-z0-9-]{0,30}:[ \t+][^\r\n\\]{0,256}|[A-Za-z0-9+/=\s\\])*` +
+  String.raw`(?:(?<=[\r\n]|\\n|-----)[A-Za-z][A-Za-z0-9-]{0,30}:[ \t+](?:(?!-----)[^\r\n\\]){0,256}|[A-Za-z0-9+/=\s\\])*` +
   String.raw`(?<pemEnd>-----END${PEM_LABEL})?`
 
 const SEG = '[A-Za-z0-9_-]'
@@ -445,24 +449,34 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
   if (end === start) return undefined
   // A value already replaced: the first scrub took the name with it, so the name's own letters are not read again.
   if (text.startsWith(MARKER_START, start)) return { end: start }
+  // An Authorization value is a scheme and a credential, in a header line, after `=` (a Java map, a form field) or bare
+  // after a quoted name. Read before the prose check, which would take the scheme word and leave the credential.
+  if (kind === 'bearer' && !quoted) {
+    AUTH_SCHEME.lastIndex = start
+    let credential = AUTH_SCHEME.test(text) ? AUTH_SCHEME.lastIndex - 1 : -1
+    if (credential < 0) {
+      AUTH_WORD.lastIndex = start
+      const word = AUTH_WORD.exec(text)
+      // After an unlisted word, prose ("required for all requests") is told from a credential by the next word alone.
+      if (word !== null && (word[1]!.length >= 12 || credentialShaped(word[1]!, name))) credential = AUTH_WORD.lastIndex
+    }
+    if (credential >= 0) return hitOf(start, tight || quotedKey ? bareEnd(text, credential, levels, level) : lineEnd(text, start, levels, level), kind)
+  }
   if (quoted || tight) return hitOf(start, end, kind)
   if (quotedKey) return /^(?:null|true|false)$/.test(text.slice(start, end)) ? undefined : hitOf(start, end, kind)
   // `name: value` or `name = value`: a header line, YAML, an INI file, or prose.
   const value = end - start > MAX_PROSE_VALUE ? null : text.slice(start, end)
-  if (kind === 'bearer') {
-    AUTH_SCHEME.lastIndex = start
-    if (AUTH_SCHEME.test(text)) return hitOf(start, lineEnd(text, start, levels, level), kind)
-  }
   // A cookie header starts `name=value`. Decided on that first token, so turning a line down never costs the line.
   if (kind === 'cookie') return value === null || value.includes('=') ? hitOf(start, lineEnd(text, start, levels, level), kind) : undefined
   return value === null || credentialShaped(value, name) ? hitOf(start, end, kind) : undefined
 }
 
-const PEM_HEADER_LINE = /[A-Za-z][A-Za-z0-9-]{0,30}:[ \t+][^\r\n\\]{0,256}/y
+const PEM_HEADER_LINE = /[A-Za-z][A-Za-z0-9-]{0,30}:[ \t+](?:(?!-----)[^\r\n\\]){0,256}/y
 const LINE_BREAK = /[ \t]*(?:\r\n|\n|\r|\\r\\n|\\n|\\r)/y
-// A blank line, the next block's `-----`, or a quote or `&` that may end the string or form field holding the block
-// (base64 holds none of them).
-const PEM_STOP = /(?:\r\n|\n|\r|\\r\\n|\\n|\\r)[ \t]*(?:\r\n|\n|\r|\\r\\n|\\n|\\r)|-----|["'&]/g
+// A blank line, the next block's BEGIN or END line, or a quote or `&` that may end the string or form field holding the
+// block (base64 holds none of them). The first break never stops between a CR and its LF: one CRLF is not a blank line.
+// A bare `-----` is no stop: a token on the next line may hold one (base64url), and its tail would be left behind.
+const PEM_STOP = /(?:\r\n|\n|\r(?!\n)|\\r\\n|\\n|\\r(?!\\n))[ \t]*(?:\r\n|\n|\r|\\r\\n|\\n|\\r)|-----(?=BEGIN|END)|["'&]/g
 
 /**
  * Where a block that starts at `start` with no END line stops. Nothing marks its end (a truncated value, or a key

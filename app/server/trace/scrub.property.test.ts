@@ -46,8 +46,28 @@ const authSample = fc
       (n: string, s: string, v: string) => `{"${n}":"${s} ${v}"}`,
       (n: string, s: string, v: string) => `{\\"${n}\\":\\"${s} ${v}\\"}`,
       (n: string, s: string, v: string) => `${n} = ${s} ${v}`,
+      (n: string, s: string, v: string) => `${n}=${s} ${v}`,
+      // A Java map, as a vendor's error text prints its request headers.
+      (n: string, s: string, v: string) => `{${n}=${s} ${v}, Accept=*/*}`,
+      (n: string, s: string, v: string) => `"${n}": ${s} ${v}`,
       (n: string, _s: string, v: string) => `${n}: Digest username="a", nonce="n1", response="${v}"\nHost: x`,
       (n: string, _s: string, v: string) => `${n}: AWS4-HMAC-SHA256 Credential=AKID/2026/us/s3, SignedHeaders=host, Signature=${v}`,
+    ),
+  )
+  .map(([value, name, scheme, wrap]) => sample(wrap(name, scheme, value), [value]))
+
+// A scheme word of a vendor's own (`Klaviyo-API-Key`, `Bot`), which no list can hold. The value has a digit: a lone
+// lowercase word after an unknown word is prose.
+const unlistedAuthSample = fc
+  .tuple(
+    shapedValue,
+    fc.constantFrom('Authorization', 'authorization', 'Proxy-Authorization'),
+    re(/^[A-Z][A-Za-z]{2,9}(-[A-Za-z]{2,8}){0,2}$/),
+    fc.constantFrom(
+      (n: string, s: string, v: string) => `${n}: ${s} ${v}`,
+      (n: string, s: string, v: string) => `${n}=${s} ${v}`,
+      (n: string, s: string, v: string) => `{${n}=${s} ${v}, Accept=*/*}`,
+      (n: string, s: string, v: string) => `"${n}": ${s} ${v}`,
     ),
   )
   .map(([value, name, scheme, wrap]) => sample(wrap(name, scheme, value), [value]))
@@ -153,7 +173,7 @@ const privateKeySample = fc
   .tuple(
     fc.array(re(/^[A-Za-z0-9+/]{64}$/), { minLength: 1, maxLength: 4 }),
     fc.constantFrom('RSA PRIVATE KEY', 'PRIVATE KEY', 'EC PRIVATE KEY', 'OPENSSH PRIVATE KEY', 'ENCRYPTED PRIVATE KEY', 'PGP PRIVATE KEY BLOCK'),
-    fc.constantFrom('whole', 'escaped', 'truncated', 'encrypted'),
+    fc.constantFrom('whole', 'escaped', 'truncated', 'truncatedCrlf', 'encrypted'),
   )
   .map(([lines, label, form]) => {
     const head = `-----BEGIN ${label}-----`
@@ -164,6 +184,8 @@ const privateKeySample = fc
     const text =
       form === 'escaped' ? JSON.stringify(`${head}\n${body}\n${tail}`)
       : form === 'truncated' ? `${head}\\n${body.replaceAll('\n', '\\n')}`
+      // The same file from a Windows tool or an HTTP body, cut before its END line.
+      : form === 'truncatedCrlf' ? `${head}\n${body}`.replaceAll('\n', '\r\n')
       : form === 'encrypted' ? `${head}\n${body}`
       : `${head}\n${body}\n${tail}`
     return sample(text, lines)
@@ -184,7 +206,7 @@ const knownSample = fc
   })
 
 const secretSample = fc.oneof(
-  authSample, bareBearerSample, jwtSample, anthropicSample, apiKeySample, oauthSample, credentialSample, cookieSample,
+  authSample, unlistedAuthSample, bareBearerSample, jwtSample, anthropicSample, apiKeySample, oauthSample, credentialSample, cookieSample,
   urlCredentialSample, privateKeySample, knownSample,
 )
 
@@ -302,7 +324,7 @@ const ordinaryPiece = fc.oneof(
   fc.constantFrom(
     'code=200', 'state=open', 'state=pending', '?code=404&state=ok', 'const code = 1', 'if (state === "open") {}',
     'task-force', 'risk-adjusted', 'ask-me-anything', 'desk-lamp-with-a-very-long-descriptive-name',
-    'Basic plan', 'Basic information', 'Bearer of news', 'Bearer token', 'Authorization: required', 'authorization header',
+    'Basic plan', 'Basic information', 'Bearer of news', 'Bearer token', 'Authorization: required for all requests', 'authorization header',
     'a.b.c', 'file.name.ext', 'v1.2.3', 'www.example.co.uk', 'promo_code=SUMMER2026', 'zip-code=90210', 'barcode=1234567890123',
     'eyJ', 'sk-', 'ghp_', 'xoxb-', 'AKIA', 'AIza', 'pk-lf', 'shpat', 'client_secret', 'access_token', '2026-12-08', '#1042',
     '-----BEGIN CERTIFICATE-----', 'sk-ant', 'github_pat', 'sk_live', 'refresh token expired', 'id_token missing',
