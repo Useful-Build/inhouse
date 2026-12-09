@@ -85,7 +85,7 @@ import { listingOfSdk } from '../connections/check'
 import { failureOf, type Listing } from '../connections/listing'
 import { destinationRefusal, hrefOf, resourceCovers, type CredentialClass, type DestinationPurpose } from '../connections/destinations'
 import { boundResourceMetadata } from '../connections/detect'
-import type { CredentialForContext, ObjectOpContext, RevokeContext } from '../connections/hooks'
+import type { AfterCallContext, CredentialForContext, ObjectOpContext, RevokeContext } from '../connections/hooks'
 import { connectTimeOf, ENVELOPE_CT_MAX, type ConnectionRecord } from '../connections/record'
 import { refuse } from '../connections/refusal'
 import type { ConnectReason } from '../connections/reasons'
@@ -977,6 +977,30 @@ export function loginEnded(r: ConnectionRecord): ConnectionRecord {
   return { ...r, token: null, refresh: null, state: 'sign_in_again' }
 }
 
+/**
+ * A login no renewal can bring back, ended where the hub finds it (`sign_in_again`, "Sign in again"): otherwise each
+ * refresh only records a failed list, and the tool reads as a server that isn't answering. Only while the record holds
+ * the same login; a new sign-in meanwhile is left alone.
+ */
+function endedHere(ctx: Pick<CredentialForContext, 'update'>, r: ConnectionRecord): HubResult<never> {
+  ctx.update(x => (x.generation === r.generation && x.token !== null ? loginEnded(x) : null))
+  log('signin_grant', { accountId: r.accountId, code: 'credentials_rejected', generation: r.generation, state: 'sign_in_again' })
+  return err('credentials_rejected')
+}
+
+/**
+ * `afterCall`, first: the server answered 401 to a login that holds no refresh token (revoked, or expired before it
+ * said), so nothing renews it and the login ends, as a refused key does (key.ts `endKeyAfter`). A login with a refresh
+ * token is left as it is. One synchronous commit under the call's fence; broken fence, nothing written.
+ */
+export function endLoginAfter(ctx: Pick<AfterCallContext, 'record' | 'result' | 'commit'>): void {
+  const r = ctx.record
+  if (r.binding.transport !== 'https' || r.binding.path !== 'signin' || r.token === null || r.refresh !== null) return
+  if (ctx.result.ok || ctx.result.error.code !== 'credentials_rejected') return
+  if (ctx.commit(x => (x.token === null || x.refresh !== null ? x : loginEnded(x))) === null) return
+  log('signin_grant', { accountId: r.accountId, code: 'credentials_rejected', generation: r.generation, state: 'sign_in_again' })
+}
+
 /** The access token for a call, renewed first when it is expired or about to be. Never logged or answered. */
 export async function signInCredential(ctx: CredentialForContext): Promise<HubResult<{ credential: McpCredential; cls: 'access_token' }>> {
   const ringResult = await ctx.keyring()
@@ -996,7 +1020,8 @@ export async function signInCredential(ctx: CredentialForContext): Promise<HubRe
   }
   if (login === null) return err('connect_stale')
   if (login.expiresAtMs === null || ctx.nowMs < login.expiresAtMs - RENEW_MARGIN_MS) return ok({ credential: bearer(login.accessToken), cls: 'access_token' })
-  if (r.refresh === null) return err('credentials_rejected')
+  // Expired with nothing to renew it: only a person signing in again brings it back.
+  if (r.refresh === null) return endedHere(ctx, r)
   const tracker = ctx.renewal
   const key = `${r.accountId}#${r.generation}`
   // Backoff after a transient renewal failure (5xx, 429, timeout): keep old credential intact and wait until due.
@@ -1019,7 +1044,8 @@ async function renew(ctx: CredentialForContext, r: ConnectionRecord, login: Seal
   const clients = await storedClients(ring, r)
   if (!refresh.ok || clients === null) return err('key_unavailable')
   const client = clientOf(login.clientSource, login.clientId, clients)
-  if (client === null) return err('credentials_rejected')
+  // The client this login renews with is gone (a later sign-in, abandoned, replaced the saved registration).
+  if (client === null) return endedHere(ctx, r)
   // Written only while the record holds the same login (a disconnect or a new sign-in moves the generation; an ended
   // login has no tokens). Not the very envelopes: a key rotation re-seals them in place, and losing a rotated refresh
   // token to that would end the login at the next renewal.

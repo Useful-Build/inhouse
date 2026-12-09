@@ -3,6 +3,7 @@
 //  - an open question with no way to answer it here, or an answered one still showing buttons;
 //  - one read of the questions list per card when a thread mounts several at once;
 //  - a settled question (answered elsewhere, expired) drawn as if it still waited;
+//  - after a reload, a question this person answered drawn as "isn't waiting" instead of what they chose;
 //  - a failed read drawn as "settled", with no way to try again;
 //  - an answer given here that leaves the open thread deaf to the run it resumes.
 import { createElement } from 'react'
@@ -12,11 +13,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Question } from '../../agent/types'
 
 const fake = vi.hoisted(() => ({
-  questions: vi.fn(), answerQuestion: vi.fn(), followed: 0, listeners: new Set<(u: { questionId: string; state: string }) => void>(), approvals: new Set<() => void>(),
+  questions: vi.fn(), settledQuestion: vi.fn(), answerQuestion: vi.fn(), followed: 0, listeners: new Set<(u: { questionId: string; state: string }) => void>(), approvals: new Set<() => void>(),
 }))
 vi.mock('../../agent', () => ({
   agent: {
-    questions: fake.questions, answerQuestion: fake.answerQuestion,
+    questions: fake.questions, settledQuestion: fake.settledQuestion, answerQuestion: fake.answerQuestion,
     onQuestionUpdated: (l: (u: { questionId: string; state: string }) => void) => { fake.listeners.add(l); return () => { fake.listeners.delete(l) } },
     onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
     me: () => ({ memberId: 'm_Admin' }),
@@ -44,7 +45,7 @@ const question = (o: Partial<Question> = {}): Question => ({
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  fake.questions.mockReset(); fake.answerQuestion.mockReset(); fake.followed = 0; fake.listeners.clear(); fake.approvals.clear()
+  fake.questions.mockReset(); fake.settledQuestion.mockReset().mockResolvedValue(null); fake.answerQuestion.mockReset(); fake.followed = 0; fake.listeners.clear(); fake.approvals.clear()
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = '' })
@@ -79,6 +80,59 @@ describe('ChatQuestion', () => {
     await show(Q)
     expect(host.textContent).toContain("isn't waiting for an answer any more")
     expect(host.querySelectorAll('button')).toHaveLength(0)
+  })
+  test('answered here, then the page reloads: the card reads the question by its id and says "You answered: Blue"', async () => {
+    const asked = question({ question: 'Which colour?', options: ['Blue', 'Green'] })
+    const answered = { ...asked, state: 'answered' as const, answer: 'Blue', answeredBy: 'm_Admin', answeredAt: instant(3000) }
+    fake.questions.mockResolvedValue([asked])
+    fake.answerQuestion.mockResolvedValue(answered)
+    await show(Q)
+    await press('Blue')
+    expect(host.textContent).toContain('You answered: Blue')
+    // The reload: a fresh thread, and the question is no longer among the open ones.
+    act(() => root.unmount())
+    root = createRoot(host)
+    fake.questions.mockResolvedValue([])
+    fake.settledQuestion.mockResolvedValue(answered)
+    await show(Q)
+    expect(fake.settledQuestion).toHaveBeenCalledWith(Q)
+    expect(host.querySelector('[data-question="answered"]')?.textContent).toContain('You answered: Blue')
+    expect(host.textContent).not.toContain("isn't waiting")
+    expect(host.querySelectorAll('button')).toHaveLength(0)
+  })
+  test.each([
+    ['answered by someone else', { state: 'answered' as const, answer: 'Green', answeredBy: 'm_Other', answeredAt: instant(3000) }, 'Someone answered first: Green'],
+    ['expired', { state: 'expired' as const }, 'No one answered in 7 days, so your Inhouse agent stopped waiting.'],
+    ['withdrawn', { state: 'closed' as const }, 'Your Inhouse agent stopped waiting for this answer.'],
+  ])('a question %s, read after a reload, says how it ended', async (_name, settled, text) => {
+    fake.questions.mockResolvedValue([])
+    fake.settledQuestion.mockResolvedValue(question({ options: ['Blue', 'Green'], ...settled }))
+    await show(Q)
+    expect(host.textContent).toContain(text)
+    expect(host.querySelectorAll('button')).toHaveLength(0)
+  })
+  test('a settled read that fails says so and can be tried again', async () => {
+    fake.questions.mockResolvedValue([])
+    fake.settledQuestion.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(question({ state: 'answered', answer: 'Large', answeredBy: 'm_Admin' }))
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await show(Q)
+    expect(host.textContent).toContain("Couldn't read the question.")
+    await press('Try again')
+    expect(host.textContent).toContain('You answered: Large')
+  })
+  test('an older read that lands after a newer one is not drawn: a question asked again stays answerable', async () => {
+    let settle: (q: Question | null) => void = () => undefined
+    fake.questions.mockResolvedValueOnce([]).mockResolvedValueOnce([question()])
+    fake.settledQuestion.mockReturnValueOnce(new Promise<Question | null>(r => { settle = r }))
+    await show(Q)
+    // Asked again while the first read waits on its settled answer: the second read finds it open.
+    await act(async () => { fake.listeners.forEach(l => l({ questionId: Q, state: 'open' })) })
+    await flush()
+    expect([...host.querySelectorAll('button')].map(b => b.textContent)).toContain('Large')
+    await act(async () => { settle(null) })
+    await flush()
+    expect([...host.querySelectorAll('button')].map(b => b.textContent)).toContain('Large')
+    expect(host.querySelectorAll('[data-question="settled"]')).toHaveLength(0)
   })
   test('a failed read says so and can be tried again', async () => {
     fake.questions.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([question()])

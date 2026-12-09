@@ -5,9 +5,9 @@ import { describe, expect, test } from 'vitest'
 import tracesJson from '@sample/traces.json'
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import { ICON_NAMES } from '../../ui/icon-manifest'
-import { CONNECTOR_NAMES } from '../../../shared/step-label'
+import { CONNECTOR_NAMES, GENERIC_LABEL } from '../../../shared/step-label'
 import { ConnectionSlugSchema, RESERVED_CONNECTION_SLUGS } from '../../../shared/contract/connections'
-import { KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, mapLiveStepsToTraceRows, mapTraceToTraceRows, plainStepDetail, SCRIPT_STEP, sourcesOf, stepRows, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, type TraceLiveOutcome, type TraceRow } from './step-data'
+import { GENERIC_STEP, KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, spokenStatus, toolsUsed, mapLiveStepsToTraceRows, mapTraceToTraceRows, plainStepDetail, SCRIPT_STEP, sourcesOf, stepRows, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, type TraceLiveOutcome, type TraceRow } from './step-data'
 
 const data = { tools: { details: { klaviyo: { name: 'Klaviyo' }, gmail: { name: 'Gmail' }, library: { name: 'Library' }, shopify: { name: 'Shopify' }, shipbob: { name: 'ShipBob' } } } } as unknown as AgentData
 const step = (label: string, startMs = 0, endMs = 100, kind: TraceStepKind = 'tool', depth = 1, detail = ''): TraceStep => ({ label, kind, startMs, endMs, depth, detail })
@@ -222,7 +222,7 @@ describe('a script step and the tools connected by address', () => {
     expect(toolOfCall(withAddress, 'WebSearch')).toBeNull()
     const live = (s: { label: string; tool?: string; app?: string }) => mapLiveStepsToTraceRows(withAddress, [s])[0]
     expect(live({ label: 'Reading Shopify', tool: 'mcp__apps__shopify_orders_list', app: 'shopify' })).toMatchObject({ tool: 'shopify', logo: 'shopify' })
-    expect(live({ label: 'Using a tool', tool: 'mcp__apps__mailchimp_audiences_list' })).toMatchObject({ tool: 'mcp:mailchimp', logo: 'mailchimp', title: 'Using a tool' })
+    expect(live({ label: 'Using a tool', tool: 'mcp__apps__mailchimp_audiences_list' })).toMatchObject({ tool: 'mcp:mailchimp', logo: 'mailchimp', title: 'Using Mailchimp' })
     expect(live({ label: 'Using a tool', tool: 'mcp__apps__kestreldesk_tickets_list' })).toMatchObject({ tool: 'mcp:kestreldesk', logo: null })
     // A step that uses no tool (thinking, writing, a web search) has none.
     expect(live({ label: 'Searching the web', tool: 'WebSearch' })).toMatchObject({ tool: null, logo: null })
@@ -274,6 +274,48 @@ describe('a script step and the tools connected by address', () => {
     expect(done[3]).toMatchObject({ tool: null, logo: null, title: 'Using a tool', icon: KIND_ICON.tool })
     // And stepsShown draws the same rows from the stored trace as it did from the live steps.
     expect(flatten(stepsShown(withAddress, stored, undefined).tree).map(r => r.logo)).toEqual(flatten(stepsShown(withAddress, null, calls).tree).map(r => r.logo))
+  })
+})
+
+describe('a call to a tool connected by address names the tool', () => {
+  const conn = (slug: string, logo?: string) => ({ id: `mcp:${slug}`, state: 'live', path: 'none', trusted: false, changed: 0, ...(logo === undefined ? {} : { logo }) })
+  const data = { tools: { details: {
+    shopify: { name: 'Shopify' },
+    'mcp:notion': { name: 'Notion', connection: conn('notion', 'notion') },
+    'mcp:kestreldesk': { name: 'Kestrel Desk', connection: conn('kestreldesk') },
+  } } } as unknown as AgentData
+  const calls = [
+    { label: 'Reading Shopify', tool: 'mcp__apps__shopify_orders_list', app: 'shopify' },
+    { label: 'Using a tool', tool: 'mcp__apps__notion_pages_search' },
+    { label: 'Using a tool', tool: 'mcp__apps__notion_pages_read' },
+    { label: 'Using a tool', tool: 'mcp__actions__kestreldesk_ticket_close' },
+    { label: 'Using a tool', tool: 'mcp__apps__linear_issues_list' },
+    { label: 'Searching the web', tool: 'WebSearch' },
+  ]
+  const stored: Trace = { ...trace(), steps: [step('Run', 0, 600, 'root', 0), ...calls.map((c, i) => step(c.label, i * 100, i * 100 + 50, 'tool', 1, c.tool)), step('Thinking', 0, 10, 'model', 1, 'claude · 10 in')] }
+
+  test('the server\'s words are the ones the client replaces', () => {
+    expect(GENERIC_STEP).toBe(GENERIC_LABEL)
+  })
+  test('"Using Notion" live and once finished, with or without a logo; a tool this reader has no record of keeps "Using a tool"', () => {
+    const titles = ['Reading Shopify', 'Using Notion', 'Using Notion', 'Using Kestrel Desk', 'Using a tool', 'Searching the web']
+    expect(flatten(mapLiveStepsToTraceRows(data, calls, { outcome: 'done' })).map(r => r.title)).toEqual(titles)
+    expect(flatten(mapTraceToTraceRows(data, stored)).filter(r => r.kind === 'tool').map(r => r.title)).toEqual(titles)
+    // The raw label is kept as the server sent it.
+    expect(flatten(mapTraceToTraceRows(data, stored)).filter(r => r.kind === 'tool').map(r => r.label)).toEqual(calls.map(c => c.label))
+  })
+  test('a screen reader hears the same words as the visible line, and only for the newest step', () => {
+    expect(spokenStatus(data, 'Using a tool', calls.slice(0, 2))).toBe('Using Notion')
+    expect(spokenStatus(data, 'Using a tool', calls.slice(0, 5))).toBe('Using a tool')
+    expect(spokenStatus(data, 'Thinking…', calls.slice(0, 2))).toBe('Thinking…')
+    expect(spokenStatus(data, 'Using a tool', undefined)).toBe('Using a tool')
+  })
+  test('Details counts each tool used once, by its kept call when the label names none', () => {
+    // Shopify, Notion (twice) and Kestrel Desk; Linear is no tool of this reader's and its label names none; the web and thinking use none.
+    expect(toolsUsed(data, stored.steps)).toBe(3)
+    // A label that names a tool counts too, once whatever its case, even one this reader has no record of.
+    expect(toolsUsed(data, [...stored.steps, step('Shopify · paid orders'), step('Gorgias · tickets'), step('gorgias · macros')])).toBe(4)
+    expect(toolsUsed(data, stored.steps.filter(x => x.kind !== 'tool'))).toBe(0)
   })
 })
 
