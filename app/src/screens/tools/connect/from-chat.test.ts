@@ -23,7 +23,7 @@ const conn = (o: Partial<ConnectionDetail> = {}): ConnectionDetail => ({
 })
 const tool = (name: string, read: boolean, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
   name, hubName: `klaviyo_${name}`, title: null, description: '', inputSchema: {}, defHash: `h_${name}`, mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: read,
-  class: read ? 'read' : 'write', start: read ? 'read' : 'off', ...o,
+  class: read ? 'read' : 'write', start: read ? 'read' : 'ask', ...o,
 })
 const TOOLS = [tool('get_lists', true), tool('get_profiles', true), tool('create_campaign', false)]
 
@@ -132,8 +132,9 @@ describe('what the card says', () => {
   test('connected, in one line, from what the hub applied: never "on" when no read is', () => {
     expect(connectedSummary({ read: 8, write: 0, ask: 0, off: 4 })).toBe('Connected. 12 tools, 8 reads on.')
     expect(connectedSummary({ read: 1, write: 0, ask: 0, off: 0 })).toBe('Connected. 1 tool, 1 read on.')
-    expect(connectedSummary({ read: 0, write: 0, ask: 0, off: 12 })).toBe('Connected. 12 tools, all off. Turn on what you need on its Tools page.')
-    expect(connectedSummary({ read: 0, write: 0, ask: 2, off: 1 })).toBe('Connected. 3 tools, no reads on. Turn on what you need on its Tools page.')
+    expect(connectedSummary({ read: 0, write: 0, ask: 0, off: 12 })).toBe('Connected. 12 tools, all blocked. Allow what you need on its Tools page.')
+    // No tool marked read-only: every one needs approval, and none has to be turned on first.
+    expect(connectedSummary({ read: 0, write: 0, ask: 2, off: 1 })).toBe('Connected. 3 tools, each use needs approval.')
   })
   test('every stop says where to carry on, with no dash', () => {
     for (const f of Object.values(STOP_TEXT)) expect(f('Klaviyo')).toMatch(/^[^—–]+\.$/)

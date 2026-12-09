@@ -1,8 +1,8 @@
 // What a client error report says about the session before it: the last few things that happened, as kinds, ids, codes
 // and times. Never a message, a prompt, a file name or a title, so a report can leave the browser without content. The
 // worker's schema (worker/client-error-schema.ts) refuses anything else.
-import type { Crumb, CrumbKind, ReportTrace } from '../worker/scrub.ts'
-import { CRUMBS_MAX, slug } from '../worker/scrub.ts'
+import type { Crumb, CrumbKind, ReportTrace } from '../worker/report-words.ts'
+import { CRUMBS_MAX, slug } from '../worker/report-words.ts'
 import { SETTINGS_PAGES } from './screens/settings/menu'
 import { PAGE_SLUG } from './shell/page-slug'
 

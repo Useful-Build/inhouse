@@ -147,11 +147,15 @@ export interface ChatFile {
   bytes: number
   sha256: string
   turnId: string | null
+  /** A deck's preview pages, 0 when the runner made none; absent until it says (`file_preview`). */
+  previewPages?: number
 }
 
 export interface FileLedgerPort {
   /** Flip the turn's pending output at `path` with this hash to saved (superseding the older saved row), idempotent. */
   confirm(chatId: string, turnId: string, path: string, sha256: string, nowMs: number): Promise<ChatFile | null>
+  /** The runner's word on its saved deck's preview (pages, or null for none), idempotent: the deck, or null. */
+  previewed(chatId: string, turnId: string, path: string, sha256: string, pages: number | null): Promise<ChatFile | null>
   /**
    * The stored `input` rows of this chat for these ids, in the order asked, or the ids that aren't one. Route 29 builds
    * a turn's attachments (paths and names) from these rows, never from the names the client sent.

@@ -118,6 +118,15 @@ round were checked against `main` and dropped.
   `outboxSend`), often after a person's approval, and mints `outbox-send-<uuid>` for `WriteRequest.requestId`. The
   action's own rows and audit lines from the turn do carry it (`egress/actions.ts`). Joining the send needs the request
   id stored on `outbox_actions` (a migration); until then join by action id (tracing phase 1).
+- **An approval that comes after the wait gives the agent no answer**: a connected tool's call that needs approval
+  hands its answer to the turn only while that turn waits (`server/egress/actions.ts` `sentResult`, 120 s and 30 s more
+  once approved). Approved later, the resume turn (`server/do/brand-agent/asks.ts`) carries the ref alone ("<tool> ran"),
+  so a lookup on a server that marks nothing read-only returns nothing. The resume's text is the person's turn, not
+  outside data, so the answer can't ride there: let the `approvals` tool's view return it framed and captured as that
+  connection's (2026-12-08 vendor live test, N2).
+- **The prompt still says only a switched-On call's answer comes back** (`server/prompt/actions.ts`
+  `CONNECTED_WRITE_WORDS`): an approved call's does too now, and the tool's listed description says so. Word it with the
+  next prompt edit, which runs the evals (2026-12-08 vendor live test, N2).
 
 ## Files, Library and skills
 
@@ -129,18 +138,42 @@ round were checked against `main` and dropped.
   denied), and `.mcp.json/<sub>` falls to the broad Edit allow before the kernel refuses it (#873).
 - `runner/image/lib/chart.umd.min.js` still ends with a `sourceMappingURL` line; strip it when inlining. Optionally
   vendor the python-pptx wheel. Spreadsheet formula injection is advisory only (no save-time scan) (#907).
+- Chat file notes after a reload: the `file.refused` note (a file the agent made that wasn't saved) and the
+  `files.restored` "left out" note are live only (`src/screens/chat/view.ts`, the BrandAgent emits them and stores
+  neither), so a page reload drops them; the saved files' chips stay (route 24's `files`). Storing them needs a stored
+  row per note (an end-row style event in `chat_messages`) (live test on the house deployment, chat files reload fix).
 - Built-in skill pages: retire `SkillPageV1Schema` and the `X-Inhouse-Skill-Page` header after one release cycle
   (#918). The Share dialog shows the live date and label, not the captured ones; `Skills.tsx` uses a dummy
   `{ id: '', rev: 0 }` in the demo.
 
+- SheetJS (`xlsx`) is vendored from cdn.sheetjs.com (`app/vendor/xlsx-0.20.3.tgz`), so `npm audit` and Dependabot
+  don't cover it: check https://cdn.sheetjs.com and its advisories by hand on each SheetJS release, and bump it as
+  `docs/adopted-libraries.md` says.
+- Deck previews (`app/runner/src/files/convert.ts`): watch TDF's security advisories and Debian's `libreoffice` tracker
+  for an OOXML Impress CVE, and bump the pinned tarball as `docs/adopted-libraries.md` says; if Debian ships a patched
+  build again, moving back to it saves owning the patching. No CJK font is installed, so Japanese, Chinese or Korean text
+  in a deck shows blank in its preview (Noto CJK adds about 100 MB). Conversions aren't limited across sessions: several
+  decks at once on one runner each take up to 1 GiB; if that ever bites, a runner-wide queue, or the research's phase 2
+  (the same conversion in its own scale-to-zero Container with no network).
+- Slides skill (`app/runner/image/plugin/skills/slides/SKILL.md`): its `fit()` sets a placeholder's left and width
+  only, and python-pptx then writes y=0 and cy=0 for it, so a title can sit at the slide's top with no height (in
+  PowerPoint and in the PDF preview alike). Keeping the layout's top and height fixes it; held out of the slides preview
+  PR, which keeps the agent's decks unchanged.
+- File cards don't say how many sheets a workbook has or pages a PDF has ("Excel sheet · 3 sheets · 24 KB"): that
+  needs each file read for its card, or the count stored at save.
+
 ## Chat and screens
+
+- Side panel page frame (`src/screens/library/Previews.tsx` `PageFrame`): a link in a saved page with no `target` sends
+  the frame itself to the address, which the app's `frame-src` refuses, so the frame shows the browser's refusal until
+  the page is opened again. Options: the agent's page guidance asks for `target="_blank"`, or the preview stamps a
+  `<base target="_blank">`. No browser test opens a new tab from a page yet (the demo page has no link). From the
+  split-view PR.
 
 - **Fold a single progress note** ("1 update · 8 steps") like two or more, so the answer card stands alone. Approved
   by Wasim on 2026-12-05; `src/screens/chat/bubbles.ts` still keeps one note as a bubble.
 - **Routine card in the product**: only the demo sends a `routine` part. `routine_create` and `routine_update` should
   return a card (name, schedule, next run, Open) as the demo does.
-- **Routines page** doesn't show a routine the agent just made until a reload. Re-read the list on open, or push a
-  "routines changed" event.
 - **"Switched to <model>"** shows only after the answer ends; stamp the picked model when the run starts.
 - **Composer prefill**: "Edit in a chat" on a routine or skill leaves the caret at the start; put it at the end.
 - **Diagrams**: two figures in one chat are both labelled "Diagram 1"; the diagram actions sit above the figure (check
@@ -149,7 +182,20 @@ round were checked against `main` and dropped.
 - **Scroll**: a scrollbar drag may leave following on, since the follow gate treats pointerdown as resume (#975).
   `Parts.tsx` `min-h-lh` assumes a one-line status line; `LiveSteps.tsx` has nothing to anchor on with only the status
   line in view (#898).
-- After one Safari reload the avatar showed "M" instead of the person's initials (live test, 2026-12-06).
+- **Live updates, what's left**: an invited person's first sign-in sends no `members` notice (the bind is in the
+  sign-in path), so the Invited tag clears only on the next focus. A routine's run history (`Routines.tsx`) and a long
+  job's card (`JobStatus.tsx`) still re-check on a timer as well as on the notice; drop the timers once the notices
+  have a release behind them. `usage` is read twice at the end of a person's own run (the run's end and the notice).
+  The connect card's one-off question read, a skill page's own read and the batch sheet aren't on the notice. The
+  saved screen state (`localStorage`) is last-tab-wins across two tabs. An older chat page being scrolled to
+  (`loadHistory` with `more`) while a read after a gap replaces the thread (more than a page was written meanwhile)
+  lands in front of the new page with the turns between missing; drop it when the thread's cursor has moved. A
+  refused sign-in return (`GET /api/connect/callback`) still sends `tools` to every tab (one read each); send it only
+  when the return connected something. A socket that dies before the server's first `pong` (the page's first 35
+  seconds) isn't found by the heartbeat. While a page loads, a change made between a list's first read and the
+  socket's first open is told to no one in that tab (a first open is no catch-up), and a notice for a list whose
+  first read is still out is dropped (`refreshList` reads again only a list that is ready): both wait for the next
+  notice or focus.
 - A tag holding curly quotes can still read ambiguously on a card even with the display escape (#937, #952).
 - **Composer tool switches** (from #1082): switching off a built-in tool (Shopify) in "Tools read in this chat" is
   still the screen's alone; only tools connected by address reach the run (`connectionsOff`). A built-in needs the hub's
@@ -179,11 +225,25 @@ round were checked against `main` and dropped.
   widening, ledger) and filter (#932).
 - `hub/packs/ecommerce-shopify/figures-tools.test.ts`: the title says "and on a test order" but no spec has one;
   retitle or add it (#932).
+- Tool page "Last read" for a tool connected by address: route C (`app/server/api/tools.ts`) has no recorded read time
+  for an MCP connection, so the page shows none (the 2026-12-08 vendor live test asked for it). Record the last
+  successful read per connection (hub or D1 copy) and show it in the page's Connection list.
 - Personal connections: one whose owner is removed stays (no run uses it, and no screen lists it to anyone) until an
   Admin removes it by id. List orphans to Admins for removal, or remove them with the member. Each also counts toward
   the brand's 20 connections where other Admins can't see it, so the cap can refuse with no visible reason.
 - Personal connections: the prompt reads the hub's `listConnections` on every turn with a connection, to know whose each
   is. If that read shows up in turn start time, copy `owner` into `tool_connections` (an additive migration).
+- Scope step-up: the hub remembers a 403 `insufficient_scope`'s scopes on the record (`stepUp`) and the next sign-in
+  asks them, but the tool page doesn't say so. Add `stepUp` to the hub's `ConnectionView`, carry it through the server's
+  connection read, and show "Sign in again to allow this" on the tool page's sign-in line (audit row #22).
+- Xero: its MCP login (`mcp.xero.com`) takes only client IDs it has allow-listed (it accepts Claude's and ChatGPT's ID
+  pages, never fetched ours, and has no registration endpoint), so Inhouse can't sign in to it. Deferred until a client
+  asks for Xero: then register an Inhouse app with Xero (a vendor-account step, Wasim's call) or ask Xero to allow-list
+  our ID page (audit idea 5).
+- Registered clients: a sign-in started after the brand's host moved registers a new client and replaces the saved one.
+  If the person abandons that sign-in, the live login's next renewal finds no client (`clientOf` null) and every call
+  fails `credentials_rejected` while the tool still shows connected. End the login there ("Sign in again"), or keep the
+  old registration until the new login is saved.
 - No aggregate byte cap across a brand's up to 20 connections in `connectionReads.list` (`hub/connections/read.ts`),
   `listWriteToolsMethod` (`hub/connections/write.ts`) or the `tools/list` answers, so 20 connections at 2 MiB each can pass
   Workers' 32 MiB RPC limit (it already could, at about 34 MiB, before the larger tool bounds). Past it, listing fails and
@@ -203,6 +263,9 @@ round were checked against `main` and dropped.
   unseen. Widen it to all product server code and prove it with a `lanes.test.mjs` case: a new
   `'https://x.example.com'` in `app/server/trace/a.ts` yields an `adds an egress host` ledger item. Referee change
   (Lane 4), and the gate runs from `main`. From the #1127 review.
+
+- `app/src/state/started-chat.test.ts` "one question from Today makes one chat" failed once in a full local `test:unit` run
+  ("the answer ended: expected [ 'chat-new-...' ] to deeply equal []") and passed alone; likely timing under load.
 
 ## Tracing
 

@@ -51,8 +51,14 @@
 //      diagram-wrapper.html and, in their _headers, the `/diagram-wrapper` block exactly as public/_headers has it (its
 //      own policy, with `frame-src 'none'`, in place of the app's; build-support/diagram-frame.test.ts pins that block to
 //      DIAGRAM_WRAPPER_HEADERS). A build that would serve the page without it fails here, before it can deploy.
+//  11. The side panel's viewers (PDF.js and react-pdf, SheetJS, Shiki, and the views and highlighter that use them) and
+//      the chat's picture popup (with its SVG size reader) are in no chunk of the first load, in the product and the
+//      demo build: the first load is index.html's scripts and what they import statically, as check-bundle.mjs reads
+//      it, and each chunk's modules come from <build>/client-chunks.json (vite.config.ts, writeModuleList). Each build
+//      must also carry PDF.js, Shiki, the highlighter and the picture popup in some later chunk and SheetJS's worker
+//      file, or the scan proves nothing.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -442,6 +448,61 @@ for (const [label, build, dir] of [['the product build', product, productDir], [
     bad = true
     console.error(`FAIL  diagram wrapper: ${label} (${relative(root, dir)}) has ${problems.join(' and ')}, so it would serve the diagram frame's wrapper page without its own policy.`)
   } else console.log(`ok    diagram wrapper: ${label} serves it under its own block.`)
+}
+
+// ---------- 11. the side panel's viewers stay out of the first load ----------
+const VIEWER_MODULE = /(^|\/)node_modules\/(pdfjs-dist|react-pdf|xlsx|shiki|@shikijs\/[a-z-]+)\//
+const VIEWER_SOURCE = /(^|\/)src\/(screens\/chat\/(panel\/(PdfView|Workbook|TextView|xlsx-read|xlsx\.worker)|ImageWindow)|lib\/(highlight|svg-size))\.tsx?($|\?)/
+const isViewer = id => VIEWER_MODULE.test(id) || VIEWER_SOURCE.test(id)
+// Static imports between built chunks, as check-bundle.mjs reads them. Not `import("./a.js")`.
+const STATIC_IMPORT = /\b(?:import|export)\s*(?:[\w*${},\s]*?\s*from\s*)?["']([^"']+\.js)["']/g
+/** The client output's files (relative, forward slashes) that load before Today shows: index.html's and their static imports. */
+function firstLoad(clientDir) {
+  const html = readFileSync(join(clientDir, 'index.html'), 'utf8')
+  const queue = [
+    ...html.matchAll(/<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"/g),
+    ...html.matchAll(/<link\b[^>]*\brel="modulepreload"[^>]*\bhref="([^"]+)"/g),
+  ].map(m => resolve(clientDir, m[1].replace(/^\//, '')))
+  if (queue.length === 0) fail(`${relative(root, clientDir)}/index.html names no module script. The build output changed shape.`)
+  const seen = new Set()
+  while (queue.length) {
+    const file = queue.pop()
+    if (seen.has(file)) continue
+    if (!existsSync(file)) fail(`${relative(root, file)} is imported but missing from the build.`)
+    seen.add(file)
+    for (const m of readFileSync(file, 'utf8').matchAll(STATIC_IMPORT)) {
+      queue.push(m[1].startsWith('.') ? resolve(dirname(file), m[1]) : resolve(clientDir, m[1].replace(/^\//, '')))
+    }
+  }
+  return new Set([...seen].map(f => relative(clientDir, f).split(sep).join('/')))
+}
+function viewerScan({ clientDir, files }) {
+  const list = join(clientDir, '..', 'client-chunks.json')
+  if (!existsSync(list)) fail(`${relative(root, list)} is missing. vite.config.ts's writeModuleList writes it at build time.`)
+  const chunks = Object.entries(JSON.parse(readFileSync(list, 'utf8')))
+  const initial = firstLoad(clientDir)
+  const unknown = [...initial].filter(f => f.endsWith('.js') && !chunks.some(([file]) => file === f))
+  if (unknown.length) fail(`${relative(root, list)} doesn't name ${unknown.join(', ')}, which the first load loads.`)
+  const leaks = chunks.filter(([file]) => initial.has(file)).flatMap(([file, ids]) => ids.filter(isViewer).map(id => `${id} in ${file}`))
+  const later = chunks.filter(([file]) => !initial.has(file)).flatMap(([, ids]) => ids)
+  const missing = [
+    ...(later.some(id => /node_modules\/pdfjs-dist\//.test(id)) ? [] : ['PDF.js']),
+    ...(later.some(id => /node_modules\/(shiki|@shikijs\/[a-z-]+)\//.test(id)) ? [] : ['Shiki']),
+    ...(later.some(id => /(^|\/)src\/lib\/highlight\.ts$/.test(id)) ? [] : ['src/lib/highlight.ts']),
+    ...(later.some(id => /(^|\/)src\/screens\/chat\/ImageWindow\.tsx$/.test(id)) ? [] : ['src/screens/chat/ImageWindow.tsx']),
+    ...(files.some(f => /xlsx\.worker[-.][^/\\]*\.js$/.test(f)) ? [] : ["SheetJS's worker file"]),
+  ]
+  return { leaks, missing }
+}
+for (const [label, build, dir] of [['the product build', product, productDir], ['the demo build', demo, demoDir]]) {
+  const { leaks, missing } = viewerScan(build)
+  if (leaks.length) {
+    bad = true
+    console.error(`FAIL  viewers: ${label} (${relative(root, dir)}) loads a side panel viewer with Today:\n${show(leaks)}`)
+  } else if (missing.length) {
+    bad = true
+    console.error(`FAIL  viewers: ${label} (${relative(root, dir)}) has no ${missing.join(', ')} in a later chunk, so the scan proves nothing.`)
+  } else console.log(`ok    viewers: ${label} loads none of them with Today.`)
 }
 
 process.exit(bad ? 1 : 0)

@@ -16,7 +16,7 @@ import { recordSpans, stopRecordingSpans } from '../../server/testing/trace'
 import { codeOf, connectionCall, type CallHost, type ConnectionCallRequest } from './call'
 import { connectionHooks, type ConnectionHooks } from './hooks'
 import { prepareConnection } from './gateway'
-import { checkRecord, withCredential, withPolicy, type ConnectionRecord } from './record'
+import { checkRecord, withCredential, withPolicy, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { binding, ConnWorld, deferred, firstAdmin, KEYED, OPEN, server } from './testing/kit'
 
 afterEach(stopRecordingSpans)
@@ -276,6 +276,40 @@ describe('a write: sent is no only when no tools/call left', () => {
     vi.restoreAllMocks()
   })
 
+  it("a tool's own error with text: the answer, marked; its mcp_call line and mcp.call span say tool_error, an error", async () => {
+    // The fixture's write runs, then its answer comes back as the tool's own error, as a real server's would.
+    w = new ConnWorld(async req => {
+      const body = req.method === 'POST' ? ((await req.clone().json().catch(() => null)) as { method?: unknown } | null) : null
+      const res = await fx.fetch(req)
+      if (body?.method !== 'tools/call') return res
+      const answer = (await res.json()) as { result: Record<string, unknown> }
+      return Response.json({ ...answer, result: { ...answer.result, content: [{ type: 'text', text: 'Folder is locked.' }], isError: true } })
+    })
+    const req = await liveWithWriteTool()
+    const rec = recordSpans()
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      expect(await w.core(ID).connectionCall(ID, req)).toMatchObject({ ok: true, value: { kind: 'write', isError: true } })
+      const lines = spy.mock.calls.map(c => JSON.parse(String(c[0])) as Record<string, unknown>).filter(l => l.event === 'mcp_call')
+      expect(lines).toEqual([{ event: 'mcp_call', accountId: ID, upstreamTool: 'notes_write', outcome: 'write', code: 'tool_error', ms: expect.any(Number) }])
+    } finally {
+      spy.mockRestore()
+    }
+    const span = rec.one('mcp.call')
+    expect([span.attrs['inhouse.outcome'], span.statuses]).toEqual(['tool_error', [{ code: 'error', message: 'tool_error' }]])
+    expect(toolCalls()).toBe(1)
+  })
+
+  it('the control: an answer that is no error leaves the mcp.call span ok, with no error status', async () => {
+    const req = await liveWithWriteTool()
+    const rec = recordSpans()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    expect(await w.core(ID).connectionCall(ID, req)).toMatchObject({ ok: true, value: { kind: 'write' } })
+    const span = rec.one('mcp.call')
+    expect([span.attrs['inhouse.outcome'], span.statuses]).toEqual(['ok', []])
+    vi.restoreAllMocks()
+  })
+
   it('stopped at the last check before its POST: sent no, and the server saw no tools/call', async () => {
     const req = await liveWithWriteTool()
     // Paused at the first request's address check (the era is cached from the list, so that is the tools/call itself).
@@ -302,6 +336,76 @@ describe('a write: sent is no only when no tools/call left', () => {
     const req = await liveWithWriteTool()
     expect(await w.core(ID).connectionCall(ID, { ...req, expect: { ...req.expect, policyRev: req.expect.policyRev + 1 } })).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
     expect(fx.log.entries).toEqual([])
+  })
+})
+
+// Ways it could break: a confirm of another tool still stops a call in flight (the old rule), or the narrower
+// rule lets through a change that concerns the call: its own tool's mode or definition, the trust, the settings, a pause.
+describe('a read or a write in flight stops only on a change that concerns it', () => {
+  async function liveWithTwoTools() {
+    await prepare()
+    const listed = await w.core(ID).connectionCall(ID, LIST)
+    const defs = listed.ok && listed.value.kind === 'list' ? listed.value.tools : []
+    const tool = (name: string, mode: 'read' | 'write', hash: string): ConnectionToolRecord => {
+      const def = defs.find(t => t.name === name)!
+      return { name, hubName: `helpdesk_${name}`, title: null, description: '', inputSchema: def.inputSchema as Record<string, unknown>, readOnlyHint: null, defHash: hash, mode, confirmedHash: hash, confirmedGen: record().generation, hidden: null }
+    }
+    put({ ...record(), state: 'live', tools: [tool('notes_write', 'write', 'a'.repeat(64)), tool('notes_search', 'read', 'b'.repeat(64))] })
+    w.hooks.beforeCall = () => null
+    w.hooks.write = ctx => ctx.send()
+    fx.log.clear()
+    const now = record()
+    return {
+      write: { kind: 'write', tool: 'notes_write', args: { folder: 'inbox', text: 'hello' }, expect: { generation: now.generation, defHash: 'a'.repeat(64), policyRev: now.policyRev, authority: 'approval' } } as const,
+      read: { kind: 'read', tool: 'notes_search', args: { query: 'fern' } } as const,
+    }
+  }
+  /** Runs `change` at the call's first address check (before its tools/call leaves), then lets the call go on. */
+  const during = (change: () => unknown) => {
+    let done = false
+    w.resolvePublic = async () => {
+      if (!done) { done = true; await change() }
+      return true
+    }
+  }
+  const withTool = (name: string, over: Partial<ConnectionToolRecord>) => {
+    const r = record()
+    return { ...r, tools: r.tools.map(t => (t.name === name ? { ...t, ...over } : t)), policyRev: r.policyRev + 1 }
+  }
+
+  it('confirming tool B (off) during a read of tool A, or during a write of tool A, lets A finish', async () => {
+    const { read, write } = await liveWithTwoTools()
+    during(() => put(withTool('notes_write', { mode: 'off' })))
+    expect(await w.core(ID).connectionCall(ID, read)).toMatchObject({ ok: true, value: { kind: 'read' } })
+    during(() => put(withTool('notes_search', { mode: 'off' })))
+    // The write's pins are its approval's; the record moved since, so it is asked at the record's policyRev now.
+    expect(await w.core(ID).connectionCall(ID, { ...write, expect: { ...write.expect, policyRev: record().policyRev } })).toMatchObject({ ok: true, value: { kind: 'write' } })
+  })
+
+  for (const c of [
+    { name: 'its own tool turned off', apply: () => put(withTool('notes_search', { mode: 'off' })) },
+    { name: 'its own tool\'s definition changed', apply: () => put(withTool('notes_search', { defHash: 'c'.repeat(64), hidden: 'changed' })) },
+    { name: 'a trust flip', apply: () => put(withPolicy(record(), { trusted: !record().trusted })) },
+    { name: 'a settings change', apply: () => put(withPolicy(record(), { settings: { plain_tools: 'yes' } })) },
+  ]) {
+    it(`${c.name} during a read stops it before its tools/call leaves`, async () => {
+      const { read } = await liveWithTwoTools()
+      during(c.apply)
+      expect(await w.core(ID).connectionCall(ID, read)).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
+      expect(reached(OPEN).filter(e => e.rpc === 'tools/call')).toEqual([])
+    })
+  }
+
+  it('a pause during a read still stops it', async () => {
+    const { read } = await liveWithTwoTools()
+    during(() => w.core(ID).setPaused(ID, true))
+    expect(await w.core(ID).connectionCall(ID, read)).toMatchObject({ ok: false, error: { code: 'paused' }, sent: 'no' })
+  })
+
+  it('a list is still stopped by any policyRev change (its store would be refused under the moved fence)', async () => {
+    await liveWithTwoTools()
+    during(() => put(withTool('notes_write', { mode: 'off' })))
+    expect(await w.core(ID).connectionCall(ID, LIST)).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
   })
 })
 

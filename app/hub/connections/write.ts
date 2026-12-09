@@ -6,8 +6,9 @@
 //   `requestState` follow-up, no resend after a restart. `sent: 'no'` only when no `tools/call` POST left the hub; every
 //   non-clean outcome after the POST left is `sent: 'unknown'`. A legacy (2025-11-25) write starts its own session
 //   (`sdkCallTool` with `mode: 'write', session: null`).
-// - `writeResultOf`: maps a `CallResult` to a `WriteResult` with a safe ref (`"<hubName> ran"`) and the server's text
-//   parts, capped at 16 KiB, as outside data.
+// - `writeResultOf`: maps a `CallResult` to a `WriteResult` with a safe ref (`"<hubName> ran"`, or
+//   `"<hubName> answered with an error"` for a tool that ran and said so) and the server's text parts and
+//   `structuredContent`, cut as a read's answer is (128 KB and the leak check's tokens), as outside data.
 // - `listWriteToolsMethod` / `writeToolsOp`: reads every confirmed write tool (On or Ask each time) of every live, unpaused connection from
 //   its stored snapshot (never calls upstream). Tolerates missing or broken connections without failing the list.
 //
@@ -25,6 +26,7 @@ import type { ConnectionRecord } from './record'
 import { callable } from './snapshot'
 import { shownNow } from './defaults'
 import { writeModeRefusal } from './drift'
+import { cutConnectionAnswer } from '../registry/cut'
 
 /** Object operation name registered under `objectOps` in hooks.ts. */
 export const WRITE_TOOLS = 'writeTools'
@@ -71,14 +73,31 @@ export function cutUtf8(text: string, max: number): string {
 
 /**
  * Converts a `connectionCall` write outcome into a `WriteResult`: `ref` is ours (`"<hubName> ran"`), and `result` is the
- * server's text parts, joined by a blank line, cut to `WRITE_RESULT_MAX_BYTES` (absent when it sent no text). The
- * result is outside data: the product hands it to the waiting turn only, framed as such (contract.ts `WriteResult`).
+ * server's answer as a read's is kept (registry/cut.ts `cutConnectionAnswer`: within `WRITE_RESULT_MAX_BYTES` and the
+ * leak check's tokens, past them cut with a last line saying how much was left out, never refused): its text parts
+ * and its `structuredContent` as JSON (unless a text part already is that JSON), joined by a blank line. Absent when
+ * it sent neither. The answer went out already, so one that can't be cut at all keeps the ref alone. The result is
+ * outside data: the product hands it to the waiting turn only, framed as such (contract.ts `WriteResult`).
  */
 export function writeResultOf(hubName: string, call: CallResult): WriteResult {
   if (!call.ok) return { ok: false, error: call.error, sent: call.sent }
   if (call.value.kind !== 'write') return { ok: false, error: hubError('internal'), sent: 'unknown' }
-  const text = call.value.result.content.filter(c => c.type === 'text').map(c => c.text).join('\n\n')
-  return { ok: true, value: { ref: `${hubName} ran`, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}) } }
+  // A tool that ran and answered with an error of its own went out and was answered: the ref says so in our words, the
+  // result carries the mark, and its text reaches the waiting turn as any result does. Never `sent: 'unknown'`: nothing
+  // about it is unclear.
+  const ref = call.value.isError ? `${hubName} answered with an error` : `${hubName} ran`
+  const mark = call.value.isError ? { isError: true as const } : {}
+  const texts = call.value.result.content.filter(c => c.type === 'text').map(c => c.text)
+  // A text part that already is the structuredContent's JSON (the spec's echo for older clients) stands for it, so the
+  // cut sees the answer once and a duplicate never takes room under the cap.
+  const structured = call.value.structured
+  const echoed = structured !== undefined && texts.includes(JSON.stringify(structured))
+  const cut = cutConnectionAnswer({ texts, ...(structured !== undefined && !echoed ? { structuredContent: structured } : {}), dropped: 0 }, WRITE_RESULT_MAX_BYTES)
+  if (cut === null) return { ok: true, value: { ref, ...mark } }
+  const parts = cut.structuredContent !== undefined ? [...cut.texts, JSON.stringify(cut.structuredContent)] : cut.texts
+  const text = parts.join('\n\n')
+  // The cut bounds the answer's JSON; the joined text is no longer than that, and the byte cut only backs it up.
+  return { ok: true, value: { ref, ...(text !== '' ? { result: cutUtf8(text, WRITE_RESULT_MAX_BYTES) } : {}), ...mark } }
 }
 
 /** Confirmed, unhidden `write` tools of one live, unpaused connection, from its stored snapshot (never calls upstream). */

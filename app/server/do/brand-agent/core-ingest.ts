@@ -131,7 +131,7 @@ export class AgentCoreIngest extends AgentCoreStart {
       this.sql.exec('UPDATE turns SET runner_last_seq = ?, last_push_ms = ?, watch_json = NULL WHERE turn_id = ?', ev.seq, now, turnId)
       t = this.turn(turnId)!
       const ended = this.ingestOne(t, ev, now)
-      if (ev.type === 'file_saved') void this.drainEffects(turnId)
+      if (ev.type === 'file_saved' || ev.type === 'file_preview') void this.drainEffects(turnId)
       if (ended) return { ackSeq: ev.seq, stop: false }
       t = this.turn(turnId)!
     }
@@ -161,6 +161,11 @@ export class AgentCoreIngest extends AgentCoreStart {
         progress()
         this.sql.exec('INSERT INTO turn_effects (turn_id, seq, kind, json) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING',
           t.turn_id, ev.seq, 'confirm', JSON.stringify({ path: ev.path, sha256: ev.sha256 }))
+        return false
+      case 'file_preview':
+        progress()
+        this.sql.exec('INSERT INTO turn_effects (turn_id, seq, kind, json) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING',
+          t.turn_id, ev.seq, 'preview', JSON.stringify({ path: ev.path, sha256: ev.sha256, pages: ev.pages }))
         return false
       case 'file_refused':
         progress()
@@ -355,21 +360,27 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.draining.add(turnId)
     try {
       for (let i = 0; i < 1000; i++) {
-        const row = this.sql.exec<{ seq: number; json: string; chat_id: string; run_id: string }>(
-          `SELECT e.seq, e.json, t.chat_id, t.run_id FROM turn_effects e JOIN turns t ON t.turn_id = e.turn_id
+        const row = this.sql.exec<{ seq: number; kind: string; json: string; chat_id: string; run_id: string }>(
+          `SELECT e.seq, e.kind, e.json, t.chat_id, t.run_id FROM turn_effects e JOIN turns t ON t.turn_id = e.turn_id
             WHERE e.turn_id = ? ORDER BY e.seq LIMIT 1`, turnId).toArray()[0]
         if (!row) break
-        const { path, sha256 } = JSON.parse(row.json) as { path: string; sha256: string }
+        const { path, sha256, pages } = JSON.parse(row.json) as { path: string; sha256: string; pages?: number | null }
+        // A preview follows its deck's confirm in seq order, so the deck is saved by the time its word is recorded.
+        const preview = row.kind === 'preview'
         let file: ChatFile | null
         try {
-          file = await this.d.ports.files.confirm(row.chat_id, turnId, path, sha256, this.d.now())
+          file = preview
+            ? await this.d.ports.files.previewed(row.chat_id, turnId, path, sha256, pages ?? null)
+            : await this.d.ports.files.confirm(row.chat_id, turnId, path, sha256, this.d.now())
         } catch (err) {
           console.error({ event: 'file_confirm_failed', error: safeError(err) })
           this.d.scheduler.schedule({ id: `run-advance:${row.run_id}`, kind: 'run-advance', dueAtMs: this.d.now() + EFFECT_RETRY_MS })
           return
         }
         const gone = this.sql.exec('DELETE FROM turn_effects WHERE turn_id = ? AND seq = ?', turnId, row.seq).rowsWritten === 0
-        if (!gone && file) {
+        if (!gone && file && preview) {
+          this.emit(row.run_id, turnId, { type: 'file.preview', turnId, fileId: file.id, pages: file.previewPages ?? 0 })
+        } else if (!gone && file) {
           this.emit(row.run_id, turnId, { type: 'file', turnId, fileId: file.id, name: file.name, bytes: file.bytes, contentType: file.contentType })
           // A saved file is a Library file and an Activity line for the whole team.
           this.d.live?.changed(['library', 'activity'], null)

@@ -49,6 +49,65 @@ describe('the Slack notices store', () => {
     expect([m.store.getSnapshot().status, m.store.getSnapshot().available, pickerReads]).toEqual(['ready', null, 0])
   })
 
+  it('a list changed elsewhere is read again behind the page: never a loading state, never under a save, nothing after the page closed', async () => {
+    let list: List = LIST
+    let reads = 0
+    let release: (() => void) | null = null
+    const f = fake({
+      listNotifyChannels: async () => { reads++; return list },
+      saveNotifyChannels: input => new Promise(resolve => { release = () => resolve({ rev: input.ifRev + 1, channels: [], posting: { on: false } }) }),
+    })
+    // Before the page is open nothing is read.
+    await f.store.changed()
+    expect(reads).toBe(0)
+    const close = f.store.open(false)
+    await f.store.retry()
+    const seen: string[] = []
+    f.store.subscribe(() => seen.push(f.store.getSnapshot().status))
+    list = { ...LIST, rev: 3, channels: [LIST.channels[0]!] }
+    await f.store.changed()
+    expect(f.store.getSnapshot().list).toEqual(list)
+    expect(seen).toEqual(['ready'])
+    // A save is out: nothing is read under it. The notice is kept (it may be about a change later than the one the
+    // save's answer holds) and read once the save has answered.
+    const before = reads
+    const saving = f.store.remove('C0TEST0001')
+    await f.store.changed()
+    expect(reads).toBe(before)
+    list = { ...LIST, rev: 5, channels: [] }
+    release!()
+    await saving
+    await settle()
+    expect(reads).toBe(before + 1)
+    expect(f.store.getSnapshot().list).toEqual(list)
+    close()
+    await f.store.changed()
+    expect(reads).toBe(before + 1)
+  })
+
+  it('two notices never have two reads out: the second reads after the first has answered, so the list shown last left last', async () => {
+    let held = false
+    const out: ((l: List) => void)[] = []
+    const f = fake({ listNotifyChannels: () => (held ? new Promise<List>(r => { out.push(r) }) : Promise.resolve(LIST)) })
+    f.store.open(false)
+    await f.store.retry()
+    held = true
+    // The second change (Slack's posting switched on) moves no revision: two reads side by side could not be told
+    // apart, and the older answer landing last would leave "off" on the page.
+    const reads = [f.store.changed(), f.store.changed(), f.store.changed()]
+    expect(out).toHaveLength(1)
+    out[0]!({ ...LIST, rev: 3, posting: { on: false } })
+    await settle()
+    // One more read for the two notices that came meanwhile.
+    expect(out).toHaveLength(2)
+    const newer: List = { ...LIST, rev: 3, posting: { on: true, perDay: 20 } }
+    out[1]!(newer)
+    await Promise.all(reads)
+    await settle()
+    expect(out).toHaveLength(2)
+    expect(f.store.getSnapshot().list).toEqual(newer)
+  })
+
   it('a stale save shows the current list the answer carried, and says so', async () => {
     const current: List = { rev: 9, channels: [{ channelId: 'C0TEST0009', name: 'newer', alerts: false }], posting: { on: false } }
     const f = fake({ saveNotifyChannels: async () => { throw new AgentError('conflict', 'x', { current }) } })

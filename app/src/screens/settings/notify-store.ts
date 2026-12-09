@@ -35,8 +35,13 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
   const maxPages = deps.maxPages ?? MAX_PAGES
   let s: NotifyState = IDLE
   let gen = 0
+  /** The read behind the page that is out, and whether a change came during it. */
+  let behind: Promise<void> | null = null
+  let again = false
   let open = false
   let canEdit = false
+  /** A change elsewhere was told during a save: read once the save has answered. */
+  let missed = false
   const listeners = new Set<() => void>()
   const set = (p: Partial<NotifyState>) => {
     s = { ...s, ...p }
@@ -98,7 +103,37 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
       } else deps.toast(SAVE_FAILED)
     } finally {
       set({ busy: false })
+      if (missed) { missed = false; void changed() }
     }
+  }
+
+  /**
+   * The list changed elsewhere (another Admin's save, Slack connected or gone): read it again behind what the page
+   * shows. Never under a save: the change may be later than the one the save's answer holds, so it is read once the
+   * save has answered. One read at a time: a change during a read reads once more after it, since two reads side by
+   * side can carry the same revision (Slack's posting and its grant change without moving it) and the older could
+   * land last. An older list never replaces the save's answer; a failed read leaves the page as it is.
+   */
+  function changed(): Promise<void> {
+    if (!open || s.status !== 'ready') return Promise.resolve()
+    if (s.busy) { missed = true; return Promise.resolve() }
+    if (behind) { again = true; return behind }
+    const g = gen
+    const read = deps.agent.listNotifyChannels().then(
+      l => {
+        if (g !== gen) return
+        if (s.busy) missed = true
+        else if (l.rev >= (s.list?.rev ?? 0)) set({ list: l })
+      },
+      (e: unknown) => { console.warn('Inhouse: could not read the channel list again.', e) },
+    ).then(() => {
+      behind = null
+      if (!again) return
+      again = false
+      return changed()
+    })
+    behind = read
+    return read
   }
 
   const alertsOf = (l: NotifyChannelList) => l.channels.find(c => c.alerts)?.channelId ?? null
@@ -119,6 +154,7 @@ export function createNotifyStore(deps: { agent: NotifyAgent; toast: (text: stri
       }
     },
     retry: (): Promise<void> => (open ? read() : Promise.resolve()),
+    changed,
     add: (id: string) => save(l => ({ channelIds: [...l.channels.map(c => c.channelId), id], alertsChannelId: alertsOf(l) })),
     remove: (id: string) => save(l => ({ channelIds: l.channels.map(c => c.channelId).filter(x => x !== id), alertsChannelId: alertsOf(l) === id ? null : alertsOf(l) })),
     setAlerts: (id: string | null) => save(l => ({ channelIds: l.channels.map(c => c.channelId), alertsChannelId: id })),

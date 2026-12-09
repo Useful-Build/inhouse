@@ -1,7 +1,7 @@
 // Routes 168 and 169, on the real migrations, with a fake ConnectGateway. Every expected value is
 // written by hand. Ways they can fail, written down first:
-//  1. a Member reads or confirms a connection's tools (the matrix refuses first; each handler again, before the hub is
-//     asked), or an Admin can't;
+//  1. a Member confirms a connection's tools (the matrix refuses first; the handler again, before the hub is asked), or
+//     can't read them as themselves (the Permissions tab), or an Admin can't do both;
 //  2. the answer isn't the hub's stored snapshot as the contract shapes it (a field dropped, renamed or added);
 //  3. a confirm the hub refused writes a line, or one it took writes none, or the wrong counts;
 //  4. a hub refusal leaks its message, or reads as success.
@@ -27,9 +27,10 @@ afterEach(() => vi.restoreAllMocks())
 const snapshot: ConnectionTools = {
   generation: 2, policyRev: 5, list: { fetchedAtMs: T - 1000, ttlMs: 60_000, complete: true }, manifest: false,
   tools: [
-    { name: 'notes_read', hubName: 'helpdesk_notes_read', title: null, description: 'Read one note by id.', inputSchema: { type: 'object', properties: { id: { type: 'string' } } }, defHash: H1, mode: 'read', confirmedHash: H1, hidden: null, readOnlyHint: true, class: 'read', start: 'read' },
-    { name: 'notes_write', hubName: 'helpdesk_notes_write', title: 'Write', description: 'Add a note.', inputSchema: { type: 'object' }, defHash: H2, mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null, class: 'write', start: 'off' },
+    { name: 'notes_read', hubName: 'helpdesk_notes_read', title: null, description: 'Read one note by id.', inputSchema: { type: 'object', properties: { id: { type: 'string' } } }, defHash: H1, mode: 'read', confirmedHash: H1, hidden: null, readOnlyHint: true, class: 'read', start: 'read', rejectedWhy: null, added: false },
+    { name: 'notes_write', hubName: 'helpdesk_notes_write', title: 'Write', description: 'Add a note.', inputSchema: { type: 'object' }, defHash: H2, mode: 'new', confirmedHash: null, hidden: null, readOnlyHint: null, class: 'write', start: 'off', rejectedWhy: null, added: false },
   ],
+  notStored: 0,
 }
 
 function fakeHub(init: { tools?: HubResult<ConnectionTools>; confirm?: HubResult<{ policyRev: number }> } = {}) {
@@ -75,10 +76,10 @@ const json = async (r: Response) => (await r.json()) as Record<string, any>
 const body = (over: Record<string, unknown> = {}) => ({ generation: 2, ifRev: 5, tools: [{ name: 'notes_write', defHash: H2, mode: 'write' }, { name: 'notes_read', defHash: H1, mode: 'off' }], ...over })
 
 describe('who may read and confirm (failure 1)', () => {
-  it('the matrix: 168 and 169 for every Admin, never a Member', () => {
+  it('the matrix: 168 for a Member and every Admin, 169 for every Admin and never a Member', () => {
     const list = accessMatrix.find(x => x.method === 'GET' && x.pattern === '/api/tools/connections/:id/tools')!
     const confirm = accessMatrix.find(x => x.method === 'PUT' && x.pattern === '/api/tools/connections/:id/tools')!
-    expect(checkAccess(member, list, undefined, T)).toEqual({ refused: 'forbidden' })
+    expect(checkAccess(member, list, undefined, T)).toEqual({ ok: true })
     expect(checkAccess(admin, list, undefined, T)).toEqual({ ok: true })
     expect(checkAccess(firstAdmin, list, undefined, T)).toEqual({ ok: true })
     expect(checkAccess(member, confirm, undefined, T)).toEqual({ refused: 'forbidden' })
@@ -86,11 +87,13 @@ describe('who may read and confirm (failure 1)', () => {
     expect(checkAccess(firstAdmin, confirm, undefined, T)).toEqual({ ok: true })
   })
 
-  it('each handler refuses a Member again before the hub is asked; an Admin reads and confirms as an Admin', async () => {
+  it('the confirm refuses a Member again before the hub is asked; a Member reads as themselves; an Admin reads and confirms as an Admin', async () => {
     const f = fakeHub()
-    expect((await listConnectionTools(call(f.hub, member, { method: 'GET' }))).status).toBe(403)
     expect((await confirmConnectionTools(call(f.hub, member, { method: 'PUT', body: body() }))).status).toBe(403)
     expect(f.calls).toEqual([])
+    expect((await listConnectionTools(call(f.hub, member, { method: 'GET' }))).status).toBe(200)
+    expect(f.calls.map(c => [c.method, (c.req as { actor: unknown }).actor])).toEqual([['listConnectionTools', { memberId: 'memberId' in member ? member.memberId : '' }]])
+    f.calls.length = 0
     expect((await listConnectionTools(call(f.hub, admin, { method: 'GET' }))).status).toBe(200)
     expect((await confirmConnectionTools(call(f.hub, admin, { method: 'PUT', body: body() }))).status).toBe(200)
     const actor = { memberId: 'memberId' in admin ? admin.memberId : '' }
@@ -113,8 +116,22 @@ describe('route 168 answers the hub\'s stored snapshot (failure 2)', () => {
     expect(ConnectionToolsAnswerSchema.strict().safeParse(got).success).toBe(true)
     expect(got).toEqual({
       generation: 2, rev: 5, list: { fetchedAt: { iso: new Date(T - 1000).toISOString(), ms: T - 1000 }, ttlMs: 60_000, complete: true },
-      manifest: false, tools: snapshot.tools,
+      manifest: false, tools: snapshot.tools, notStored: 0,
     })
+  })
+
+  it('a tool the hub left out carries why, and the tools past what a connection holds are counted', async () => {
+    const out = { ...snapshot.tools[1]!, name: 'notes_bulk', hubName: 'helpdesk_notes_bulk', title: null, description: '', inputSchema: {}, hidden: 'rejected' as const, start: null, rejectedWhy: 'schema_too_wide' as const }
+    const tools: ConnectionTools = { ...snapshot, tools: [...snapshot.tools, out], notStored: 47 }
+    const got = await json(await listConnectionTools(call(fakeHub({ tools: { ok: true, value: tools } }).hub, firstAdmin, { method: 'GET' })))
+    expect(got.tools.map((t: { name: string; rejectedWhy: string | null }) => [t.name, t.rejectedWhy])).toEqual([['notes_read', null], ['notes_write', null], ['notes_bulk', 'schema_too_wide']])
+    expect(got.notStored).toBe(47)
+  })
+
+  it('a tool the hub added after connect says so: Needs approval by no admin\'s word yet', async () => {
+    const later = { ...snapshot.tools[1]!, name: 'notes_later', hubName: 'helpdesk_notes_later', mode: 'ask' as const, confirmedHash: H2, start: 'ask' as const, added: true }
+    const got = await json(await listConnectionTools(call(fakeHub({ tools: { ok: true, value: { ...snapshot, tools: [...snapshot.tools, later] } } }).hub, firstAdmin, { method: 'GET' })))
+    expect(got.tools.map((t: { name: string; mode: string; added: boolean }) => [t.name, t.mode, t.added])).toEqual([['notes_read', 'read', false], ['notes_write', 'new', false], ['notes_later', 'ask', true]])
   })
 })
 

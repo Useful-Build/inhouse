@@ -43,6 +43,7 @@ import type { ItemMode } from './test-support.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 import { plantFault } from '../../testing/planted-faults.ts'
 import { seedRandom, seededRandomForFile } from '../../testing/seeded-random.ts'
+import { timing } from '../timing.ts'
 
 // The planted-fault check's mock (CH-30): the binding itself unless PLANTED_FAULT is set.
 const db = plantFault(env.DB)
@@ -337,9 +338,9 @@ async function runSequence(withGrant: boolean, steps: Step[]): Promise<void> {
           now += s.ms
           break
         case 'sweep': {
-          // Half the time a minute has passed since the last claim, so any item still in flight is past its deadline.
-          if (s.late) now += 61_000
-          const stale = (await db.prepare("SELECT item_id FROM outbox_items WHERE state = 'sending' AND claimed_at_ms <= ?").bind(now - 60_000).all<{ item_id: string }>()).results
+          // Half the time the stale deadline has passed since the last claim, so any item still in flight is past it.
+          if (s.late) now += timing().staleSendingMs + 1_000
+          const stale = (await db.prepare("SELECT item_id FROM outbox_items WHERE state = 'sending' AND claimed_at_ms <= ?").bind(now - timing().staleSendingMs).all<{ item_id: string }>()).results
           await sweepOutbox({ db, nowMs: now, state: () => ({ ...object }), scheduler: { ensure: () => {} }, notify: note.notify, requestId: fresh('sweep') })
           for (const { item_id } of stale) {
             const after = await db.prepare('SELECT state FROM outbox_items WHERE item_id = ?').bind(item_id).first<{ state: string }>()

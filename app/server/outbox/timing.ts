@@ -6,10 +6,18 @@ const TIMING = Object.freeze({
   holdMs: 10_000,
   /** An approved row still unclaimed this long after `send_at_ms` lost its task: the sweep schedules it again. */
   lostTaskMs: 30_000,
-  /** The longest the dispatcher waits for the hub's answer. Past it the result is unclear: "Needs a check". */
-  hubTimeoutMs: 15_000,
-  /** A row still `sending` this long after its claim is unclear: the sweep moves it to "Needs a check". */
-  staleSendingMs: 60_000,
+  /**
+   * The longest the dispatcher waits for the hub's answer. Past it the result is unclear: "Needs a check" (a sure answer
+   * that lands later still settles it). It covers a connected write on a fresh list: a 2025 server's handshake (20 s) and
+   * its `tools/call` (60 s, hub/oauth/http.ts `MCP_CALL_TIMEOUT_MS`), with a margin for the address check and a sign-in's
+   * renewal. A write that must list the tools again first can take longer, and then reads as a check.
+   */
+  hubTimeoutMs: 90_000,
+  /**
+   * A row still `sending` this long after its claim is unclear: the sweep moves it to "Needs a check". The hub's wait
+   * and a minute for the claim, the permit and the result's write (the permit window is this less `hubTimeoutMs`).
+   */
+  staleSendingMs: 150_000,
   /** An unanswered card expires after this long. */
   expiresMs: 7 * 86_400_000,
   /**

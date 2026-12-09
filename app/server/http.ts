@@ -2,7 +2,7 @@
 // error's body is `{ "error": { code, reason?, current? } }`.
 import headersFile from '../public/_headers?raw'
 import { parseHeaders, respond } from '../shared/security-headers.ts'
-import { HTML_FILE_CSP } from '../shared/files/safe-markup.ts'
+import { HTML_FILE_CSP, PAGE_SANDBOX } from '../shared/files/safe-markup.ts'
 import type { AgentErrorCode } from '../shared/contract/index.ts'
 
 /** The `/*` block of public/_headers, parsed once per isolate. */
@@ -61,11 +61,12 @@ export const FILE_RESPONSE_HEADERS = { 'Content-Security-Policy': "default-src '
 
 /**
  * An HTML file's preview (route 172): the file's own no-network policy (the one stamped in it, safe-markup.ts),
- * shown only in a frame of the app itself, as a sandbox that may run script but never shares the app's origin: no
- * cookie, no storage, no call to the app with its sign-in, no fetch, no form post, no top-level navigation.
+ * shown only in a frame of the app itself, as a sandbox (PAGE_SANDBOX) that may run script, use its own forms and open a
+ * new tab, but never shares the app's origin: no cookie, no storage, no call to the app with its sign-in, no fetch, no
+ * form post, no top-level navigation.
  */
 export const HTML_PREVIEW_HEADERS = {
-  'Content-Security-Policy': `${HTML_FILE_CSP}; frame-ancestors 'self'; sandbox allow-scripts`,
+  'Content-Security-Policy': `${HTML_FILE_CSP}; frame-ancestors 'self'; sandbox ${PAGE_SANDBOX}`,
   'Cache-Control': 'private, no-store',
   'Cross-Origin-Resource-Policy': 'same-origin',
   // No DNS prefetch: a lookup of a name the page writes is a message out too.

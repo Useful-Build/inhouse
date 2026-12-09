@@ -34,6 +34,9 @@ import { sniffType } from '../../../shared/files/sniff.ts'
 import { HTML_STAMP } from '../../../shared/files/safe-markup.ts'
 import { badProxyPath, createProxy } from '../../src/proxy/server.ts'
 import { PROXY_URL, fakeEgress, type FakeEgress } from '../run/support/fake-egress.ts'
+import { PPTX_TYPE, PREVIEW_MAX_BYTES } from '../../../shared/files/preview.ts'
+import type { Preview, PreviewResult } from '../../src/files/convert.ts'
+import { deck } from './support/zip.ts'
 
 // Runs right after each read of a file being saved, so a test can cut a save between the read and the hash.
 const afterRead = vi.hoisted(() => ({ fn: null as (() => void) | null, opened: 0 }))
@@ -109,9 +112,9 @@ afterEach(() => {
   rmSync(elsewhere, { recursive: true, force: true })
 })
 
-function files(c: FileCaps = caps()) {
+function files(c: FileCaps = caps(), preview?: Preview | null) {
   const logs: Record<string, unknown>[] = []
-  return { f: createFiles({ fetch: egress.fetch, proxyUrl: PROXY_URL, cwd, caps: c, log: (e) => logs.push(e) }), logs }
+  return { f: createFiles({ fetch: egress.fetch, proxyUrl: PROXY_URL, cwd, caps: c, log: (e) => logs.push(e), ...(preview === undefined ? {} : { preview }) }), logs }
 }
 
 async function saveAll(c: FileCaps = caps(), before = new Map<string, string>()) {
@@ -429,6 +432,96 @@ describe("the answer's budget counts what the Worker kept (S-16 round 1)", () =>
     expect(events.map((e) => [e.type, 'path' in e ? e.path : '', 'reason' in e ? e.reason : ''])).toEqual([
       ['file_refused', 'outputs/a.csv', 'too_large'],
       ['file_saved', 'outputs/b.csv', ''],
+    ])
+  })
+})
+
+// A saved deck's preview (src/files/convert.ts makes it; these use a stand-in). Ways it can fail, written first:
+//  1. a preview is made or sent for a file that isn't a deck, or when the run's Worker takes none (below v8);
+//  2. it's sent somewhere but the deck's own path, without the deck's hash, or before the deck's `file_saved`;
+//  3. a refused or failed send still says pages, or nothing is said at all (the chat would wait on it);
+//  4. its bytes don't count toward the answer's total, or the maker is offered more room than the answer has left.
+describe("a saved deck's preview", () => {
+  const DECK = Buffer.from(deck())
+  const DECK_SHA = createHash('sha256').update(DECK).digest('hex')
+  const PREVIEW_PDF = Buffer.from('%PDF-1.7\n<</Type/Pages/Count 2>>\n')
+  const deckCaps = (over: Partial<FileCaps> = {}) => caps({ maxFileBytes: 10_000, allowedTypes: [PPTX_TYPE, 'application/pdf', 'text/csv'], ...over })
+  function maker(result: PreviewResult) {
+    const calls: { bytes: number; sha256: string; maxBytes: number }[] = []
+    const preview: Preview = async (_fh, bytes, sha256, maxBytes) => {
+      calls.push({ bytes, sha256, maxBytes })
+      return result
+    }
+    return { calls, preview }
+  }
+  async function saveWith(preview: Preview | null, c = deckCaps()) {
+    const events: RunEventBody[] = []
+    await files(c, preview).f.save(new Map(), (e) => void events.push(e))
+    return events
+  }
+
+  it('offers the maker no more room than the largest PDF the side panel opens, whatever the answer has left', async () => {
+    out('q3.pptx', DECK)
+    const m = maker({ kind: 'none', reason: 'test' })
+    await saveWith(m.preview, deckCaps({ maxFileBytes: 4 * PREVIEW_MAX_BYTES, maxAnswerBytes: 8 * PREVIEW_MAX_BYTES }))
+    expect(m.calls.map((c) => c.maxBytes)).toEqual([PREVIEW_MAX_BYTES])
+  })
+
+  it("sends the PDF to the deck's own path with the deck's hash, after its file_saved, then says its pages", async () => {
+    out('q3.pptx', DECK)
+    const m = maker({ kind: 'pdf', pdf: PREVIEW_PDF, pages: 2 })
+    const events = await saveWith(m.preview)
+    expect(events).toEqual([
+      { type: 'file_saved', path: 'outputs/q3.pptx', bytes: DECK.length, contentType: PPTX_TYPE, sha256: DECK_SHA },
+      { type: 'file_preview', path: 'outputs/q3.pptx', sha256: DECK_SHA, pages: 2 },
+    ])
+    expect(events.map((e) => RunEventBody.safeParse(e).success)).toEqual([true, true])
+    expect(m.calls).toEqual([{ bytes: DECK.length, sha256: DECK_SHA, maxBytes: 10_000 }])
+    expect(egress.previews.get('outputs/q3.pptx')).toEqual({ body: new Uint8Array(PREVIEW_PDF), contentType: 'application/pdf', sha256: createHash('sha256').update(PREVIEW_PDF).digest('hex'), of: DECK_SHA })
+    expect(egress.files.get('outputs/q3.pptx')?.body).toEqual(new Uint8Array(DECK))
+  })
+
+  it('makes none for a file that is not a deck, and none at all when the Worker takes no previews', async () => {
+    out('a.csv', 'a,1\n')
+    const m = maker({ kind: 'pdf', pdf: PREVIEW_PDF, pages: 2 })
+    expect((await saveWith(m.preview)).map((e) => e.type)).toEqual(['file_saved'])
+    rmSync(join(cwd, 'outputs'), { recursive: true, force: true })
+    out('q3.pptx', DECK)
+    expect((await saveWith(null)).map((e) => e.type)).toEqual(['file_saved'])
+    expect(m.calls).toEqual([])
+    expect(egress.previews.size).toBe(0)
+  })
+
+  it('says null pages when the maker has none or the Worker refuses the PDF, and counts only a kept one', async () => {
+    out('q3.pptx', DECK)
+    const none = await saveWith(maker({ kind: 'none', reason: 'macros' }).preview)
+    expect(none.at(-1)).toEqual({ type: 'file_preview', path: 'outputs/q3.pptx', sha256: DECK_SHA, pages: null })
+    expect(egress.previews.size).toBe(0)
+    for (const status of [409, 413, 415, 502]) {
+      egress = fakeEgress()
+      const real = egress.fetch
+      egress.fetch = async (url, init) => (init.method === 'PUT' && init.headers?.['x-inhouse-preview-of'] !== undefined ? Response.json({ error: 'x' }, { status }) : real(url, init))
+      const events = await saveWith(maker({ kind: 'pdf', pdf: PREVIEW_PDF, pages: 2 }).preview)
+      expect(events.at(-1), String(status)).toEqual({ type: 'file_preview', path: 'outputs/q3.pptx', sha256: DECK_SHA, pages: null })
+    }
+  })
+
+  it("offers the maker what the answer has left, and a kept preview's bytes count toward it", async () => {
+    out('a.pptx', DECK)
+    out('b.pptx', DECK)
+    out('c.csv', 'x'.repeat(100))
+    const m = maker({ kind: 'pdf', pdf: PREVIEW_PDF, pages: 2 })
+    const total = 2 * DECK.length + PREVIEW_PDF.length + 50
+    const events = await saveWith(m.preview, deckCaps({ maxAnswerBytes: total }))
+    // a: the deck, then its preview with the room left; b: the deck fits, its preview has 50 bytes left (the stand-in sends
+    // anyway, as the Worker is the one that counts); c: the CSV no longer fits.
+    expect(m.calls.map((c) => c.maxBytes)).toEqual([total - DECK.length, total - DECK.length - PREVIEW_PDF.length - DECK.length])
+    expect(events.map((e) => [e.type, 'path' in e ? e.path : '', 'reason' in e ? e.reason : ''])).toEqual([
+      ['file_saved', 'outputs/a.pptx', ''],
+      ['file_preview', 'outputs/a.pptx', ''],
+      ['file_saved', 'outputs/b.pptx', ''],
+      ['file_preview', 'outputs/b.pptx', ''],
+      ['file_refused', 'outputs/c.csv', 'too_large'],
     ])
   })
 })

@@ -188,6 +188,8 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   'GET /api/library/:id/preview': ['ok', 'ok', 'no', 'no', 'no'],
   // Row 173: dictation, a person's own use: the owner check, people only.
   'POST /api/dictation': ['obj', 'obj', 'no', 'no', 'no'],
+  // Row 174: a saved deck's PDF preview, as its download.
+  'GET /api/files/:fileId/preview': ['ok', 'ok', 'no', 'no', 'no'],
   // Rows 52 to 56: every person's.
   'GET /api/routines': ['ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/routines/:id/enabled': ['ok', 'ok', 'no', 'no', 'no'],
@@ -260,7 +262,7 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   'POST /api/tools/connections/:id/signin/start': ['no', 'ok', 'no', 'no', 'no'],
   'PUT /api/tools/connections/:id/credential': ['no', 'ok', 'no', 'no', 'no'],
   'POST /api/tools/connections/:id/check': ['no', 'ok', 'no', 'no', 'no'],
-  'GET /api/tools/connections/:id/tools': ['no', 'ok', 'no', 'no', 'no'],
+  'GET /api/tools/connections/:id/tools': ['ok', 'ok', 'no', 'no', 'no'],
   'PUT /api/tools/connections/:id/tools': ['no', 'ok', 'no', 'no', 'no'],
   'DELETE /api/tools/connections/:id': ['no', 'ok', 'no', 'no', 'no'],
   // Row 170: the public client ID page, outside sign-in. A `webhook` row: no principal passes it through sign-in.

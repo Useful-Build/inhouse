@@ -10,7 +10,8 @@
 // - Then snapshot.ts `callFresh` (a stale list is listed again first; a list is never a write) and so connectionCall:
 //   the fence, pause, the destination rule and drift.ts's last check on every hop, and write.ts's `writeTool`: exactly
 //   one `tools/call` POST, never retried, never resent after a restart. `sent: 'no'` only when no `tools/call` left.
-// - The answer is write.ts's `writeResultOf`: a ref of our own (`"<hubName> ran"`) and the server's text parts, capped.
+// - The answer is write.ts's `writeResultOf`: a ref of our own (`"<hubName> ran"`, or `"<hubName> answered with an
+//   error"` when the tool said so) and the server's text parts, capped.
 // The answer travels inside `ok(...)` (an object op answers a HubResult); outbox-entry/entry.ts unwraps it, and reads
 // anything else (a thrown op, an `err` from the object's guard) as `sent: 'unknown'`, since it can't know.
 import { z } from 'zod'

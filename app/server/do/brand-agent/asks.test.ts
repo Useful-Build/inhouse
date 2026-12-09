@@ -188,7 +188,7 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     const row = (await rowOf(db, id))!
     const updates = () => eventsOf(h, turnId).filter(e => e.type === 'action.updated')
     expect(updates()).toEqual([expect.objectContaining({ type: 'action.updated', actionId: id, rev: row.rev, state: 'waiting' })])
-    expect(notices.mock.calls).toEqual([[['approvals', 'problems', 'activity'], null]])
+    expect(notices.mock.calls).toEqual([[['approvals', 'problems', 'activity', 'permissions'], null]])
     await outbox(db, () => h.clock.now).answer({ memberId: ASKER, role: 'member' }, id, { choice: 'deny', ifRev: row.rev })
     await asks(h).deliver(id)
     expect(updates().map(e => e.type === 'action.updated' && e.state)).toEqual(['waiting', 'denied'])

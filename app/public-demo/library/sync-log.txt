@@ -1,0 +1,8 @@
+Inhouse demo: order sync log (sample data)
+
+2026-11-13 06:00  Shopify orders  182 read, 0 skipped
+2026-11-13 06:00  Refund requests  6 read
+2026-11-13 06:01  Sheet "Weekly numbers" updated
+2026-11-13 06:01  Done in 41 s
+
+Nothing failed.

@@ -3,7 +3,7 @@
 import type { AgentData, AgentState, ChatMessage, ClockTime, Instant, Money, ResourceKey, ToolChannel, Effort, Problem, Prose, RoutineHistoryRun, RoutineRunOutcome, StageIndex, ThinkingMode, ToolDetail, ToolSetup } from '../agent/types'
 import { calendarOf, daysBefore, fmtClock, fmtDay, fmtDayWord, fmtMoney, fmtProse, fmtTime, fmtWeekday, majorOf, moneyOf, partOfDay, type Display } from '../lib/format'
 import { display, nowOf } from './display'
-import { isConnected as connectionWorked } from '../screens/tools/page/view'
+import { isConnected as connectionWorked } from '../screens/tools/page/states'
 
 export const STAGE_TAGS = ['Watch', 'Act', 'Run'] as const
 

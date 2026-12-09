@@ -8,7 +8,7 @@
 //     claim's deadline (so the sweep can't call the row stale mid-send). If not, the row goes back to waiting with no
 //     call made, and its approver is told. No `await` sits between this check and the start of the hub call. A Pause after the
 //     permit can't recall the call; its result is recorded as usual.
-//  4. The hub call, 15 s limit.
+//  4. The hub call, 90 s limit (timing.ts `hubTimeoutMs`).
 //  5. The result, stored with a compare on the claim's attempt: the hub's `ok` is `sent`; an error with `sent: 'no'` is
 //     `failed` (the use released); anything else (a throw, a timeout, `sent: 'unknown'`, an answer that doesn't parse)
 //     is `needs_check`. No retry, ever: an unclear send is never sent again by the system.
@@ -82,9 +82,11 @@ export function writeRequest(row: OutboxActionRow, requestId: string): WriteRequ
 
 /**
  * A sent row's `result_json`: the safe ref and, for a connected tool's write, the tool's own answer text (outside data,
- * at most 16 KiB; ops/tables registers its retention and deletion). Only the turn waiting on the row reads `result`.
+ * at most 128 KiB; ops/tables registers its retention and deletion). Only the turn waiting on the row reads `result`.
+ * `toolError`: the tool ran and answered with an error of its own, so the row is sent (never sent again) but didn't succeed.
  */
-const sentJson = (o: Extract<SendOutcome, { kind: 'sent' }>): string => JSON.stringify({ ref: o.ref, ...(o.result !== undefined ? { result: o.result } : {}) })
+const sentJson = (o: Extract<SendOutcome, { kind: 'sent' }>): string =>
+  JSON.stringify({ ref: o.ref, ...(o.result !== undefined ? { result: o.result } : {}), ...(o.toolError ? { toolError: true } : {}) })
 
 /**
  * Stores one result for the claim's attempt: from `sending`, or (a late result) from an unresolved `needs_check`. A
@@ -136,8 +138,11 @@ export function sendAction(actionId: string, d: DispatchDeps): Promise<SendOutco
   return withSpan('outbox.send', { 'inhouse.action_id': actionId, 'inhouse.request_id': d.requestId }, async span => {
     const outcome = await sendOne(actionId, d)
     setAttrs(span, { 'inhouse.code': outcome.kind === 'failed' ? outcome.code : undefined, 'inhouse.why': outcome.kind === 'needs_check' ? outcome.why : undefined })
-    // `failed` and `needs_check` (the 90 s hub call that may or may not have sent) are failures a filter on errors finds.
-    markOutcome(span, outcome.kind, outcome.kind === 'failed' || outcome.kind === 'needs_check')
+    // `failed` and `needs_check` (the 90 s hub call that may or may not have sent) are failures a filter on errors finds,
+    // and so is a send the tool answered with an error of its own: sent, never sent again, but it didn't succeed
+    // (`upstream_rejected`, the name the egress.hub span gives a connected tool's own error).
+    const toolError = outcome.kind === 'sent' && outcome.toolError === true
+    markOutcome(span, toolError ? 'upstream_rejected' : outcome.kind, toolError || outcome.kind === 'failed' || outcome.kind === 'needs_check')
     return outcome
   })
 }

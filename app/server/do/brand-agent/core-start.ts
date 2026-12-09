@@ -229,6 +229,8 @@ export class AgentCoreStart extends AgentCoreState {
     this.sql.exec("UPDATE runs SET state = 'ended', ended_at_ms = ? WHERE run_id = ?", now, runId)
     this.sql.exec('UPDATE chat_state SET live_run_id = NULL WHERE chat_id = ? AND live_run_id = ?', run.chat_id, runId)
     this.d.live?.changed(['chat'], run.owner_id)
+    // What the run spent is the whole team's month: every open Usage page reads it again.
+    this.d.live?.changed(['usage'], null)
     return null
   }
 
