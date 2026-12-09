@@ -412,7 +412,7 @@ describe('staged, then saved (N40)', () => {
     expect(bare).toEqual([])
   })
 
-  it('a list that fails for a reason that says nothing of the token keeps the sign-in: the review lists again, and a failure there is answered with its reason', async () => {
+  it('a list that fails for a reason that says nothing of the token keeps the sign-in: the review lists again', async () => {
     const answers: [string, () => Response, string][] = [
       ['503', () => new Response('busy', { status: 503 }), 'unreachable'],
       ['429', () => new Response('slow down', { status: 429, headers: { 'Retry-After': '1' } }), 'rate_limited'],
