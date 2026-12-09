@@ -65,6 +65,43 @@ export function toolInText(data: AgentData, text: string, keys: readonly string[
   return best?.key ?? null
 }
 
+/**
+ * The server's words for a call to a tool connected by address (shared/step-label.ts `GENERIC_LABEL`, which
+ * step-data.test.ts pins equal; not imported, since that module brings every pack's operations into the chat's code).
+ */
+export const GENERIC_STEP = 'Using a tool'
+
+/** A step's words: the server's "Using a tool" names the connected tool its call went to ("Using Notion"); any other label stays. */
+export function stepWords(data: AgentData, label: string, tool: string | null): string {
+  const name = tool === null ? undefined : data.tools.details[tool]?.name
+  return label === GENERIC_STEP && name !== undefined ? `Using ${name}` : label
+}
+
+/** The status line's words for a screen reader: the newest step's label naming its tool as the visible line does (`stepWords`). */
+export function spokenStatus(data: AgentData, text: string, steps: readonly LiveStepInput[] | undefined): string {
+  const last = steps?.at(-1)
+  return last !== undefined && last.label === text && last.tool !== undefined ? stepWords(data, text, toolOfCall(data, last.tool)) : text
+}
+
+/** The connected tool a finished tool step used: the one its label names ("Shopify · orders"), else the one its kept call went to. */
+export function stepTool(data: AgentData, s: Pick<TraceStep, 'kind' | 'label' | 'detail'>): string | null {
+  if (s.kind !== 'tool') return null
+  const named = splitStep(s.label).tool
+  return (named !== null ? toolKeyOf(data, named) : null) ?? toolOfCall(data, s.detail)
+}
+
+/**
+ * How many different tools these steps used (Details' "Tools used"): each connected tool once, by its label or its kept
+ * call (`stepTool`), and a tool a label names that this reader has no record of, once by that name.
+ */
+export function toolsUsed(data: AgentData, steps: readonly TraceStep[]): number {
+  return new Set(steps.flatMap(s => {
+    const key = stepTool(data, s)
+    const named = s.kind === 'tool' ? splitStep(s.label).tool : null
+    return key !== null ? [key] : named !== null ? [`name:${named.toLowerCase()}`] : []
+  })).size
+}
+
 /** A tool step's label as the tool's name and what it read; any other label is only text. */
 export function splitStep(label: string): { tool: string | null; text: string } {
   const i = label.indexOf(' · ')
@@ -236,7 +273,7 @@ export function mapLiveStepsToTraceRows(
     const logo = toolLogo(data, tool)
     const icon: IconName = status === 'error' ? 'error' : status === 'running' ? 'progress_activity' : 'check'
     // The tool's name gives way only to its logo: with the glyph, the words keep the name.
-    const title = labelTool !== null && logo !== null ? cap1(text) : s.label
+    const title = labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool)
     return {
       id: s.id ?? s.stepId ?? `live-${i}`,
       label: s.label,
@@ -282,7 +319,7 @@ export function mapTraceToTraceRows(
 
   const flat: TraceRow[] = trace.steps.map((s, i) => {
     const { tool: labelTool, text } = splitStep(s.label)
-    const tool = s.kind === 'tool' ? (labelTool !== null ? toolKeyOf(data, labelTool) : null) ?? toolOfCall(data, s.detail) : null
+    const tool = stepTool(data, s)
     const logo = toolLogo(data, tool)
     const failed = isFailedStep(s)
     const finishedStatus: TraceRowStatus = failed ? 'error' : s.kind === 'approval' ? 'pending' : 'done'
@@ -299,7 +336,7 @@ export function mapTraceToTraceRows(
     return {
       id: `${trace.id}-${i}`,
       label: s.label,
-      title: logo !== null ? cap1(text) : s.label,
+      title: labelTool !== null && logo !== null ? cap1(text) : stepWords(data, s.label, tool),
       status,
       tool,
       logo,

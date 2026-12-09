@@ -230,7 +230,8 @@ Sidebar
             pointer or the keyboard is in the sidebar; "Your Inhouse agent", "Pinned" and "Recent chats" are small mono
             caps; Recent chats lists every chat the app has read (the chat list's first page, 50; pinned ones under
             Pinned), newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
-            list on the titles' line; the account row and the collapse button sit under the scroller, always in view
+            list on the titles' line; the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
+            `faint`, `muted-foreground` under the pointer, per theme); the account row and the collapse button sit under the scroller, always in view
             however long the list, and with one chat the room left is between See all and them; while rows go on
             under them a divider (`border-divider`, `[data-side-foot="under"]`) sits on top of the account row, gone
             at the list's end; Approvals' count is a sapphire tint (a sapphire dot on the rail, as is the bell's unread dot);
@@ -343,8 +344,10 @@ Notifications
   Path:     bell -> a line
   Selector: bell count
   Expected: reading a line drops the count, Mark all as read empties it; agent-sent bell notices say which person's chat
-            sent them (or that they came from a routine for `m_system` runs)
-  Covered:  e2e/navigation.spec.ts
+            sent them (or that they came from a routine for `m_system` runs); the pop-up is as tall as its list, up to
+            560px or the room under the bell less 16px, with the header (Notifications, Mark all as read) fixed and the
+            list scrolling under it (`[data-notices-scroll]`, `scrollbar-soft`)
+  Covered:  e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable)
 
 Crashes and error reports
   Path:     ?demo&crash=screen (a screen throws), ?demo&crash=rejection; /api/client-error, /api/unknown

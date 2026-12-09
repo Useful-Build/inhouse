@@ -439,6 +439,7 @@
   --color-success-text: var(--app-success-text);
   --color-tag-edge-strong: var(--app-tag-edge-strong);
   --spacing-select-height: min(288px, var(--radix-select-content-available-height));
+  --spacing-notifications-height: min(560px, var(--radix-popover-content-available-height));
   --spacing-below-topbar: var(--app-screen-below-topbar);
   --spacing-playhead: var(--app-playhead);
   --spacing-playhead-offset: calc(var(--app-playhead) / 2);
@@ -603,6 +604,10 @@
 }
 /* The phone drawer puts the sidebar's rows on a card: a hovered or open row takes the card's own hover step there. */
 @utility side-on-card { --app-side-hover: var(--accent); }
+/* A slim, light scrollbar on no track, for quiet lists (the sidebar, the notifications pop-up): the browser's default
+ * thumb reads as a heavy grey bar beside them. `faint` at rest, not `fill-strong`: at about 1.3:1 on the sidebar the
+ * thumb, which shows the list scrolls, gets lost. A step stronger under the pointer. */
+@utility scrollbar-soft { @apply scrollbar-thin scrollbar-thumb-faint hover:scrollbar-thumb-muted-foreground; }
 /* The app's split (shell/split.tsx, react-resizable-panels). Collapsing the sidebar is a move, not a cut: while the split
  * sets data-side-moving, its panes ease and the page follows; a drag (the library's data-resizing) never eases. While a
  * handle drags, no frame takes the pointer, so a page in the side panel can't swallow the moves, and the Skyspace cove
