@@ -1,0 +1,754 @@
+# Chats and conversation
+
+Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the map's open gaps.
+
+The entries below are the demo's chat (the mock agent). The product's chat, on the real client, is the last entry of
+this section.
+
+Chat: ask a question
+  Path:     Today or a chat -> composer -> Send
+  Selector: composer field, Send, Stop
+  Expected: the stuck-orders question gives the same table and a 6-step, 9.4 s trace; Stop ends the run and says nothing
+            was changed; Send is off while the field is empty
+  Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
+
+Chat: status line while it works (U-01, U-13, U-18)
+  Path:     any chat -> Send
+  Selector: `[data-thinking]` (the line), `[data-queued]` (chips), composer `[data-composer-send]`
+  Expected: from Send until the first step the line is the moving mark with "Thinking…"; a step's own words replace it
+            (a built-in connector's read says "Reading Shopify" with its logo); the line goes the moment the answer's
+            words show and a later step brings it back; the pool and budget notices are said in the line, so the dock
+            never changes height; the run's first message is never a "Queued" chip (it shows once, in the thread); Stop
+            during the start-up stops that turn ("You stopped your Inhouse agent."); at `turn.finished` the composer
+            says Send and the sidebar dot goes, even while the run is still released; never "Reading your question…";
+            the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
+  Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
+            src/state/chat-run.test.ts (no chip in the start-up window, Stop before `turn.started`, `isAnswering`),
+            e2e/chat-writing.spec.ts, e2e/real/run-status.spec.ts (fake socket holding `turn.started` and
+            `run.finished`), server/do/brand-agent/map-events.test.ts and src/screens/chat/step-data.test.ts (U-13),
+            build-support/no-invented-status.test.ts
+
+Chat: notes as bubbles, folded at turn end (U-02, option B)
+  Path:     any chat -> a question the agent answers in several steps (the demo: "Which products will run out before
+            Black Friday?"; with a table between two notes: "Which purchase orders are running late?")
+  Selector: `[data-note]` (a live note), `[data-answer-card]`, `[data-steps][data-folded]`, `[data-fold-note]`,
+            `[data-pending-turn]`
+  Expected: while live each text part is its own quiet bubble (no fill, a hairline) and each card sits where it came,
+            the status line under the newest; a table, work row, error or stage line between notes keeps the notes'
+            inset (cards keep their full width); at turn end the last text part steps up into the answer card (the same
+            element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
+            every note before the answer folds into "N updates · M steps" ("1 update · M steps" for a single note, so
+            the answer card stands alone) (the count from the live steps, shown at once, and the opened list shows those
+            same steps even once the trace is read; a turn that showed no step live takes its row from the trace, so
+            Details stay reachable), which opens to each note with the steps it led to, then Details; a draft or action
+            card after the answer's words stays its own card (never inside the answer card) and keeps its element and
+            state across the turn's end; the answer card's Sources cover every table of the turn; Copy, Reply and Report
+            a wrong answer take the answer card's words, not the folded notes; on a new chat's first question the card
+            slides into place (no room is added above the question); reduced motion skips the slide; the question bubble
+            and the answer's row keep their elements from Send to the end (the pending turn is a row from Send); each
+            note joins the log once
+  Covered:  src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words; property: every
+            part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
+            src/ui/agent/fold-hold.test.ts (live scroll position, first question slides with no room added, its room
+            handed to the reader right after its move), src/screens/chat/view.test.ts (`turnSteps`),
+            src/state/chat-run.test.ts (the demo's table between notes), e2e/chat-bubbles.spec.ts (per-frame sampler:
+            three bubbles live, card top constant, same nodes, each note added once, reduced motion; no room above a new
+            chat's first question), e2e/visual.spec.ts (`chat-bubbles` live, folded, open; `chat-bubbles-table` live,
+            folded; light, dark, 1440, 390)
+
+Chat: what the agent made (S-50, S-51)
+  Path:     an answer with a saved image, or a table
+  Selector: `[data-output-image]`, `[data-md-table] td[data-cell]`
+  Expected: a PNG, JPEG, WEBP or GIF the agent saved shows under its answer, never wider than the column at 390 from the
+            Library's signed-in file route (same origin, no CSP change), and an SVG it saved shows the same way from its
+            preview route (route 172, rebuilt script-free at save); a click on the picture ("Enlarge <name>") opens it
+            large in a window ("Image: <name>", Close or Escape); its chip below keeps Download, and a failed read hides
+            the image; in a table a text cell wraps at a readable width and a number, amount or date stays on one line
+  Covered:  e2e/real/run-status.spec.ts (inline image), e2e/file-download.spec.ts (the demo's saved SVG enlarges),
+            src/screens/chat/markdown/table-cells.test.ts
+
+Chat: side panel (desktop)
+  Path:     a chat -> ask for a page or a sheet (demo: "Make a dashboard of this week's numbers"; "... uses a CDN
+            library") -> the panel opens beside the chat; or a saved HTML or CSV file's chip -> Open <name>
+  Selector: `[data-side-panel]` (region "File: <name>"), its frame "Preview of <name>", `role=note` (the outside-load
+            note), chip button "Open <name>"
+  Expected: an HTML page or a CSV sheet the agent saves opens in a panel at the right of the chat by itself, only for a
+            live `file` event of a turn a send from this tab asked for (a question, a Regenerate or an edit), in the
+            chat the person has open on the Chats page, on a desktop, once per file id; an answer that saves several
+            opens it on its first, and a later answer's file takes its place; never for a chat's history, a turn this
+            tab follows after a reload or another tab's question (a followed run replays its frames from the first,
+            which can't be told from live ones), a phone, another chat or another page; closed (Close), it stays closed
+            for that file; the file's chip ("Open <name>", desktop only) opens it again. A page shows in the Library's
+            `PageFrame` from route 172 unchanged (`sandbox="allow-scripts"`, no `allow-same-origin`, the page's
+            no-network CSP; no new route, header, Bypass or `srcdoc`); a sheet is the app's own table (quoted commas,
+            line ends and doubled quotes kept in their cells, the first 500 rows with "Showing the first 500 of N rows.
+            Download to see all." past them, else "N rows"); PDF, XLSX, DOCX and every other type stay a download; a
+            page whose saved text names an outside address it would load as it opens (a script, a style sheet, a
+            picture, a frame, media, an outside `url()` or `@import`; never an `<a href>` link, an inline script's text
+            or a `data:` picture) shows "This page tried to load something from the internet, which Inhouse blocks."
+            above the frame, read from the saved page through the same route (the frame's CSP is what blocks; the note
+            only says why part of the page is missing); the panel has Download and Close; a read that fails says
+            "Couldn't load the page (or sheet). Download it instead."; on a phone nothing changes (the chip downloads,
+            decision 0031)
+  Covered:  src/state/side-panel.test.ts (the opening rule as a table, once per file, an answer's first file, the chip;
+            on the store with the demo agent: this tab's question opens it once and closed it stays closed, a file
+            another tab's question saved, replayed when this tab follows the run, doesn't),
+            src/screens/chat/panel/outside.test.ts (what counts as an outside load),
+            src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
+            with a byte order mark and a final line end, and keeps only the first rows while counting all),
+            src/agent/http/library.test.ts (the preview address), e2e/file-download.spec.ts (the demo: the page opens by
+            itself in its sandbox, the sheet saved with it doesn't take its place, Close then the chip opens it again,
+            the CSV as a table, the picture enlarges; a CDN page shows the note, its table still draws and no request
+            reaches the CDN), e2e/visual.spec.ts (`chat-side-panel`: the page and the sheet, light and dark, 1440),
+            e2e/live-scroll.spec.ts (the panel opening by itself while the answer's words are still being revealed,
+            after the reader moved off the question: the view holds, the row they were on stays in view)
+  Gaps:     a turn this tab didn't send (after a reload, or another tab's question in this chat) never opens the panel
+            by itself, even for a file saved after this tab joined: telling live frames from the attach's replay needs
+            the attach's last seq in the client, not done; a long job's continuation turns are the server's, so a page
+            one of them saves never opens by itself (its chip does); the outside-load note is read from the saved text
+            in the browser, not marked at save
+
+Lists while read, after a failed read (U-03, U-04, U-05)
+  Path:     Today, Approvals, Skills, Routines, Activity, Library, All chats, the bell, a chat, a routine, the trace
+            window
+  Selector: `[data-list-loading]`, `role=alert` "Couldn't load …" with Retry, `[data-chat-loading]`,
+            `[data-runs-loading]`
+  Expected: Today never shows the day-one screen while its tools, cards or routines are read (its skeleton does); a
+            page's "nothing here" words show only when its own list is read and empty; a failed read says so with Retry,
+            and Retry reads it again; the bell shows two quiet skeleton rows ("Loading notifications" to a screen
+            reader) while its list is read; the composer shows no "No model yet" while models are read and none is known
+            (Send waits; models already known, as in the demo's Loading scenario, send as usual); a stored chat shows a
+            quiet loading state until its history is in, and "Couldn't load this chat" when nothing could be read; a
+            routine's Last runs has a small skeleton; the trace window opens at once with "Loading the steps…", and a
+            failed read offers Retry (not kept for good); an answer's steps are read when its row comes near the view;
+            Activity's empty words show only when neither its action rows nor its lines show anything
+  Covered:  src/state/derive.first-day.test.ts (incl. a property over list states), src/screens/chat/traces.test.ts,
+            e2e/real/list-states.spec.ts, e2e/activity-empty.spec.ts, e2e/no-persona.spec.ts (the bell's skeleton and a
+            send in the Loading scenario)
+
+Chat: near and at the spending cap (S-45)
+  Path:     the demo (Cap reached) -> any chat -> Send; product: a brand with little of its monthly cap left
+  Selector: the cap notice and the turn's error line
+  Expected: at the cap (less than the $0.25 start hold left) the question gets the notice "Your team has reached its
+            spending limit." and is cancelled with "Your team has reached its spending limit, so this answer didn't
+            run." (demo and server alike); with some cap left, a step whose `max_tokens` worst case doesn't fit is sent
+            with `max_tokens` clamped to the room left (down to 2,048, priced at the clamped value; never a step that
+            can run web search), and a step that can't fit even then, or an answer the clamp cut short whose every
+            continuation was cut too, ends the answer with "There isn't enough left of this month's spending limit for
+            this model, so this answer stopped. Pick a cheaper model, like Instant, and ask again, or an admin can raise
+            the monthly spending limit in Settings." when the person's turn is on a model above Instant and the brand
+            has Instant on, else "There isn't enough left of this month's spending limit, so this answer stopped. An
+            admin can raise the monthly spending limit in Settings."
+  Covered:  e2e/memory.spec.ts and e2e/no-persona.spec.ts (demo at the cap), src/screens/chat/view.test.ts and
+            history.test.ts (the words), src/agent/contract/agent.contract.test.ts (the mock's cancel),
+            server/egress/model.test.ts, server/egress/spend-hold.test.ts and server/do/brand-agent/gate.test.ts (the
+            clamp, the cap's cut and the hold at a tight cap through settlement),
+            server/do/brand-agent/cheaper-mode.test.ts, server/usage/ledger.test.ts (headroom),
+            runner/test/run/max-tokens.test.ts (the real CLI on a cut answer)
+  Gaps:     the demo has no scenario for the near-cap failure words; a helper's call isn't clamped while a sibling holds
+            money (it waits for the sibling at admission)
+
+Chat: empty chat tool status
+  Path:     New chat with no messages
+  Selector: copy and action under "What should we look into?"
+  Expected: if tools exist but none can be read, the empty chat uses the same message as the composer tools menu and
+            offers Manage tools. Connect tools is only for when no tools have been connected.
+  Covered:  src/screens/Chats.test.ts
+
+Chat: composer files
+  Path:     composer -> paste or drop files
+  Selector: file chips (`[data-slot=attachment]`; a rejected one is `data-state="error"` with `data-rejected`, inside
+            one `role="alert"`)
+  Expected: chips appear (base `Attachment`, small, in the composer's top addon); a file over the 50 MB limit says why
+            and isn't added (10 files per message); each chat keeps its own draft and files. The composer is an
+            `InputGroup` (`[data-composer]`): its field is the group's control, so the card takes the focus look while
+            the field has focus, and the dashed border shows while files are dragged over it
+  Covered:  e2e/composer.spec.ts, src/ui/attachment-chip.test.ts
+
+Chat: Google Drive and Slack stubs
+  Path:     composer -> Attach -> From Google Drive; answer -> More -> Send to Slack
+  Selector: menuitem "From Google Drive", menuitem "Send to Slack", toast
+  Expected: demo-only Attach items (`From Google Drive`, `Screenshot of this page`) and `Send to Slack` in the demo say
+            "<What> isn't connected in this demo." and change nothing; the approver's "Ask Leo" left with the drafts
+            that carried it (they're findings since #726, and the product has no approver note). In the product build
+            `From Google Drive` and `Screenshot of this page` are hidden (`src/lib/product-flow.ts`)
+  Covered:  e2e/not-connected-stubs.spec.ts, src/lib/product-flow.test.ts, e2e/real/product-hides.spec.ts (the product's
+            Attach menu has Upload files and neither stub)
+
+Chat: Dictate
+  Path:     composer -> Dictate (a computer; a phone's slim row has none)
+  Selector: button "Dictate" / "Stop dictating", `[role=timer]`, status "Transcribing…", `[role=alert]`
+  Expected: the mic records (Chrome and Firefox WebM, Safari MP4, written as a 16 kHz mono WAV in the browser); a bar
+            over the field shows the m:ss timer, "Enter or the mic to finish, Escape to cancel"; it stops itself at 60
+            seconds ("Stopped at one minute."); finishing shows "Transcribing…" (mic disabled), then the text lands in
+            the field at the cursor (read when the text arrives, so a cursor moved meanwhile is respected; a selection
+            is replaced; a space kept beside the words around it, none before punctuation) and the cursor goes after it;
+            Enter finishes a recording and never sends the message, Escape drops it. Send is off while it transcribes,
+            and text that arrives after leaving the page or switching chat is dropped. The recorder loads on the first
+            press, outside Today's first load. Honest errors in the bar with Dismiss and the field untouched: microphone
+            blocked, none found, in use, browser can't record, over a minute, too short, too many in a row, today's hour
+            used, "Couldn't turn that into text". The demo answers one sample sentence after a short pause; the product
+            sends the clip to route 173 (`POST /api/dictation`, people only, English, 60 s and ~2.9 MB caps, 12 a minute
+            and 60 minutes of audio a day per member, a 30 s model timeout, Workers AI Whisper, nothing of the audio or
+            words stored or logged, spoken digits cleaned to digits only after an id word (order, number, SKU, invoice,
+            ticket, id) with three or more, or after "hash" with one or more, and never part of a longer number;
+            hyphenated digit groups Whisper writes ("order 104-42", "#844-75", "order number 9-1-2-3-4") joined after
+            order, ticket or invoice, after "hash" or as a "#" token, with at least four digits and never a date, a
+            phone number or after SKU). `Permissions-Policy` allows the microphone for the app's own origin only
+  Covered:  e2e/dictation.spec.ts (demo: record, stop, text at the cursor; Enter and Escape; blocked microphone),
+            src/lib/dictation.test.ts, src/lib/dictation-recorder.test.ts, src/agent/mock.dictation.test.ts,
+            server/api/dictation.test.ts, shared/dictation/*.test.ts, e2e/real/product-hides.spec.ts (the mic shows in
+            the product), evals/dictation (accuracy and the product-name A/B, run by hand with Cloudflare credentials)
+
+Chat: answer actions
+  Path:     answer -> hover or Tab into the row -> Reply, Copy, Regenerate, thumbs, More; More -> Send to #channel,
+            Delete
+  Selector: answer row buttons, `[data-answer-actions]`, menu "Message actions"
+  Expected: at rest every answer (the newest too) hides its actions; hover or keyboard focus shows them and an open More
+            menu keeps them; in the demo the menu has Send to #channel (when a channel is connected) and Delete, and the
+            row includes Good/Bad answer thumbs (a thumb only marks the answer: Bad answer opens nothing); a row whose
+            menu would be empty (the product on desktop with no channel) has no More button; in the product build
+            per-message `Delete` and `Good answer` / `Bad answer` are hidden (`src/lib/product-flow.ts`); the phone row
+            is Copy and More; markdown renders on Streamdown, loaded as its own chunk once the browser is idle (until it
+            is there the text shows as plain lines): `#` is an h2 (no h1), a single newline is a line break, `>100`
+            stays text, raw HTML shows as text, a fenced block is the base Code Block in plain text (a
+            keyboard-scrollable region named `Code block N, lang` with its own Copy button, `data-md-code`); code,
+            monospaced text and a diagram's text show `-->` or `=>` as typed (ligatures off), a table is a scrollable
+            region named `Table N: first columns` (`data-md-table`; a row wider than the header widens it), a
+            ` ```mermaid ` fence is a diagram (`data-md-diagram`): Mermaid runs only in the diagram frame (S-02b), made
+            on the first draw: a hidden `iframe[data-diagram-frame]` wrapper page that runs nothing and whose policy
+            refuses any frame navigation (`frame-src 'none'`), holding the drawing frame, `sandbox="allow-scripts"` with
+            no `allow-same-origin`; the wrapper is the app's own empty page at `/diagram-wrapper` (P6), served under its
+            own policy (`_headers`: `script-src 'self'`, `frame-src 'none'`, `frame-ancestors 'self'`, no other source,
+            never indexed; the page carries the same policy less `frame-ancestors` as a meta, so it holds without the
+            header, and `scripts/check-product-build.mjs` part 10 fails a product or demo build whose client output
+            lacks the page or its exact `_headers` block), because Firefox reads an inherited `'self'` against the
+            address of the page it came from and a `srcdoc` wrapper left the drawing page no script; the app checks the
+            page's marker before it puts the drawing frame in it; the drawing page is `srcdoc` (no address, no served
+            route), and loads only `/diagram-frame.js` (Mermaid, built into both builds, with the font as bytes) under a
+            no-network policy, and that script locks the page as it starts (a second policy with no script source at
+            all, so its own address can't be asked for again with data in the query), so nothing a diagram asks for (an
+            image shape, an image in a label, an address in its style, which the frame also makes inert before Mermaid
+            sees it) leaves the browser, and script in the frame can't navigate it anywhere, open a window or navigate
+            the app; its one window message is `ready` from the drawing frame's window, carrying a MessagePort, and
+            every draw and answer goes over that port in the protocol's exact shapes (a page the frame navigates to
+            can't answer); the frame is ready on that `ready`, never by counting loads (P6: the wrapper's first empty
+            page is skipped, any later wrapper load ends the frame, and a drawing-frame load after `ready` sends a
+            `check` the page must answer within 10 seconds, or the frame ends and the next diagram draws in a fresh
+            one); each chat's diagrams draw in a frame of their own (a draw for another chat ends the last one); after a
+            frame doesn't load in time, draws fail at once for 2 minutes instead of each waiting a minute; diagrams draw
+            in Chromium, Firefox and WebKit (CI runs the diagram specs in all three); a source over 200,000 characters
+            fails at once and a figure over 2,000,000 is never sent; `tidySvg` rebuilds the figure before it is shown or
+            saved from listed SVG elements and listed attributes (no `xmlns` or `xml:*` below the root, and no
+            `tabindex`, `autofocus`, `role`, `aria-*` or `data-*` but the five Mermaid's CSS selects on), holds its CSS
+            to the figure (scoped rules, listed declarations, a root that can't leave its box), keeps no class on the
+            root and prefixes every other (`ih-fig-`), so no app class applies, keeps its ids its own (each starts with
+            the figure's id, or is renamed to, and each is written once) and keeps a `#` reference (`href`, `url(#...)`,
+            a lone fragment only) only to an id the figure holds, so it can't take or draw an element of the app's or
+            another figure's, and refuses it unless it reads the same as HTML and as XML; drawn figures are cached by
+            size (8,000,000 characters); the card holds the figure in a box that contains its paint (`figure-box`), so
+            the controls around it stay clickable; a bordered card with the figure as `svg[role=img]` named `Diagram N`
+            (numbered on down the whole chat, across turns and across a turn's notes and card: the second answer's first
+            figure after one figure is Diagram 2) inside a keyboard-scrollable region (a figure wider than the card is
+            scaled down to fit it, down to 70% of its size, and only a wider one scrolls sideways), Show source and
+            Copy, a quiet "Drawing diagram…" line while its fence is open or the frame draws, and, if it can't be drawn
+            (a syntax mistake, a figure that would need HTML labels, a `style` or `classDef` line over 1,000 characters,
+            or a frame that didn't answer; each a typed `DiagramError` with its reason), a line saying so over its
+            source as a code block, with the reason in plain words when it is the syntax or HTML labels ("Couldn't draw
+            this diagram: its syntax has a mistake.", "…: it uses HTML labels, which aren't drawn."; any other reason
+            shows "Couldn't draw this diagram."; no diagram is refused for what it could load any more, so the "could
+            load something from the web" line is gone) (U-20); a drawn card has Download SVG, Download PNG and Expand (a
+            full-size window that Escape closes, focus back on Expand, the figure in a `figure-box` there too) (U-19);
+            ordinary labels such as `a<b` or `<b>x</b>` draw; a label's HTML keeps only `br`, `p`, `span`, `strong`,
+            `em`, `b`, `i`, `sub`, `sup` and `code`, with no attributes; the figure holds no link (a linked node is
+            kept, its link dropped), image, HTML, script, animation or address in its style or attributes, and a
+            diagram's own config can't turn on HTML labels or change the theme or its CSS; drawn figures take the
+            brand's chart colours (`--chart-1` to `--chart-5`) for pie slices, bars and lines, in light and dark, and
+            the agent is told (prompt v10, S-01) to answer a chart or diagram in chat as a Mermaid block of the types in
+            `shared/diagram-types.ts`, making a file only to keep or send; in the demo, asking for a chart draws a bar
+            and line chart and a pie, and "one of each diagram type" draws every listed type; a finished answer keeps
+            its drawn figure (no redraw when the answer ends); and half-written markdown (an open fence, a bold, a link)
+            is closed while the answer is still coming; both builds make in-app hash routes and HTTPS destinations on
+            exact hosts explicitly listed in the brand’s WebFetch setting clickable. An empty, missing or invalid list
+            leaves all external destinations as text; (S-26) in a checked answer a web link that stays text shows its
+            address in brackets after its label ("Trailgear bottles (https://trailgear.example.test/bottles)"), a bare
+            address once, while other blocked destinations (`mailto:`, `#note`) show only their label. Before a chat
+            answer is stored, every web address in its text goes through the fetch leak check (`taint.checkUrl`, in the
+            `/events/` egress route, server/egress/answer-links.ts), found with the chat renderer's own Markdown parser
+            (the micromark and GFM packages Streamdown runs, one copy of each, on the same pre-step text:
+            shared/answer-links.ts reads every link, image and definition destination and every bare address GFM links
+            from the parser's tree, so a CRLF, a quoted or list continuation line or an angle destination is read as the
+            renderer reads it; the parser drops a byte order mark that starts the answer and counts from after it, so
+            its offsets are moved on by it, and every span that gives a spelling is held against what the parser read
+            there: one that doesn't match stores the answer as removed), beside a scan of the text as written and as
+            CommonMark decodes it for every `http:`, `https:` and `www.` after any character, each read to the next
+            space, tab or line break (a no-break space, a byte order mark or a form feed doesn't end one) and in any
+            script; each address goes to the leak check as the URL parser reads it (alone and against the page) together
+            with the spelling the answer used, so a token in a part the URL parser drops (a `..` segment) or splits (a
+            user name from its host) is read too: one carrying a token the brand's tools, files or messages returned in
+            the last 7 days becomes "[link removed]" (a Markdown link keeps its label: "more details [link removed]"); a
+            link the person typed in this chat is kept exactly; the text is also read as the chat draws it, one node
+            after another, so an address that runs from one node into the next (a link's label, a code span, an image's
+            text or a blocked link's shown address, then the text right after it: `[https://host/?d=](x)` and an email)
+            is checked whole and its first part removed when it leaks, under each way the renderer can draw the text
+            (blocked links' addresses shown or not, images' text shown or not, an image with no text as its address or
+            nothing); a ` ```mermaid ` diagram is also read as Mermaid 12.3.0 draws its labels (its own entity codes
+            such as `#112;` and `#colon;` and its markers for them decoded, then character references with or without
+            `;` and with any number of digits, then YAML, JSON and quoted string escapes, then codes, markers and
+            references again (an escape can spell one), and once more as Mermaid writes it, each code back as a
+            reference read with the references around it (`&#56#49;` draws `81`), all after Mermaid's `encodeEntities`
+            takes a style or classDef line's last `;` out (`style:#&#104t;tp:` draws `http:`; a line that may be
+            frontmatter's or a directive's is read as written too; a diagram the frame's own style rewrite changes,
+            `shared/style-addresses.ts` decoding a style statement that names a loader before Mermaid reads it, is
+            removed: fail closed), as frontmatter and a directive draw (Mermaid takes them out before its codes:
+            references and escapes only, so a title's `h&#116;tps:` draws `https:`), and as a label that isn't HTML
+            draws it (set as text: a numeric reference typed with no `;` drawn as written, its codes and markers read as
+            references the browser decodes, after the escapes too), then directives and tags taken out (a comment ending
+            as HTML ends it: `<!-->` at once), each also with the marks a figure draws nothing for taken out: a markdown
+            string's quotes, ticks and emphasis, tag brackets, a style line's last `;`, a quoted string's `\`, a `%`
+            d3's date format drops; and read through the line breaks a label draws, `<br/>`, a flowchart's `\n` and a
+            label over two lines, as Mermaid draws them: each row trimmed (a space or a tab beside a break is gone), a
+            bare carriage return a break too, comment lines between a label's rows taken out, the codes and the
+            references read before the escapes too (a `\` that ends a row, a reference a label that isn't HTML draws as
+            written), a run that doesn't parse read again to each place its label can end while its host could still
+            parse (`"]-->B` glued after it; more than 8 such places remove the diagram, and every such run also goes to
+            the leak check by its spelling, beside a stand-in address, so it is removed when it holds a token: the text
+            can't say whether it is one label's unreadable address or two rows the figure draws apart), and a run of
+            more than 16 addresses read address by address, each also with the next (one that still doesn't parse
+            removes the diagram); elsewhere only what parses as an address there is kept; `htt#112;s://host/?d=<token>`
+            draws a full address), and an address there that leaks removes the whole diagram, one written out in its
+            source too; a diagram whose drawing Mermaid's order or HTML's parser decides is removed whole as unreadable
+            (fail closed), rather than read one more way: a scheme or `www.` that shows only through dropped marks (not
+            quotes: `{"https":true}` is kept) or through a span from a `<` to a later `>` (`htt<title>x</title>ps:`), a
+            directive that shares a line with other text, and, in a diagram that names the web, a tag with an attribute,
+            a comment or an element whose text the sanitizer drops, a `;` inside a word on a `style` or `classDef` line,
+            or a `%` d3 drops after `axisFormat`; such a diagram's rows are also read with the tags and marks left in,
+            and a scheme they show through a break removes it (`h\n<title>x</title>ttps:`, a tag left open in one label
+            before the next); any text with `mermaid` in it (written or decoded) is parsed; more than 16 bare addresses
+            in one run with no space (`https://a,https://b,...`) are one place removed unread, the answer kept; links
+            written back to back (`[1](a)[2](b)`) are each checked and kept; a line that opens more than 100 quotes and
+            list items stores the answer as removed (the parser is slow there in a way the parse budget doesn't count);
+            a routine's structured output (`finished.structuredOutput`: a morning check's cards) is cleaned in the same
+            batch, every string at any depth; a batch checks each address and spelling once, at most 128 and 8 at a
+            time, and removes the rest; a batch with nothing to check (every text past a budget) reads no typed links
+            and makes no check; a transient D1 failure (each message D1's error list says to retry) fails the push (the
+            runner resends), any other failed check removes its address; an email address or a `mailto:` link is not a
+            web address and is kept (the chat never opens one). Only an answer the check marked (`linksChecked`) shows a
+            blocked link's address beside its label; an answer stored before it shows the label only, and a blocked link
+            whose address has a user name or password shows its label only (a bare address is shown as the agent wrote
+            it). The cleaned text is scanned again: a place a removal paired into a new link removes every link in that
+            answer, and an answer past the scan's work budget (linear, `workBudget`, the merge of overlapping places
+            included) or past the batch's parse budget (`PARSE_BUDGET`: a cost model of the parser's time, about 3
+            seconds for a whole batch and its re-scans; only a text that may hold an address is parsed, and a very long
+            one dense with punctuation can pass it; a fenced code block's lines are charged their length and 8
+            characters a line (the parser's time on a line) where the parser surely reads them as code: a fence at the
+            first column with no HTML block that may be open, and no line before it that looks like a fence the check
+            doesn't read as one, so a long code answer with `#` comments and `d[k]:` is kept) is stored as "[answer
+            removed: it held more links than Inhouse could check]". A typed link is kept only when it's spelled exactly
+            as the URL parser writes it. Prompt v11 lets the agent give the address of a page web search returned or web
+            fetch opened in the chat, and a link in an approved brand fact or a team skill, never one from a record,
+            file or message (the helpers and the file skills say the same). In the demo, a web search answer lists its
+            search results as sources, and one on a site the list doesn't hold shows its address as text. External links
+            and images wait for the complete answer. Unlisted images display text and listed images remain subject to
+            the site’s CSP; Jump to latest appears when scrolled up mid-stream (see "Chat: scrolling")
+  Covered:  e2e/conversation.spec.ts (including unlisted links in the completed answer),
+            e2e/conversation-polish.spec.ts, e2e/brand-data.spec.ts, e2e/conversation-links.spec.ts (the demo's answer
+            with the WebFetch setting seeded: a listed host's link is clickable in the finished answer, with a new tab
+            and noreferrer; an unlisted host, or only its parent or a sibling listed, stays text with its address
+            shown), e2e/source-links.spec.ts (S-26: the demo's web search sources, a listed site's link beside an
+            unlisted result's address as text, and the search-only answer's sources), server/egress/answer-links.test.ts
+            and answer-links.property.test.ts (S-26: the answer-side check through the `/events/` route on the real
+            taint store; an address carrying a token from a record, a file, a Slack message or a past chat, in any
+            encoding the leak check reads and any Markdown form the renderer reads back to it, never reaches the stored
+            answer, and a clean source is kept; typed links, the batch cap, transient and lasting failures, the checked
+            mark; round 4: CRLF and continuation-line destinations, a token encoded twice in a dropped segment, an email
+            as user name and host, one parse budget per batch; P1b: 50 and 64 back-to-back citations kept, one leaking
+            citation removed alone, a routine result holding a record's link cleaned on the real taint store, a batch
+            with only over-budget texts asking nothing, D1's retryable errors, an email kept; and the shared lists in
+            `testing/answer-link-cases.ts` (wide spaces, another script, each block context), whose stored text is what
+            the render test renders), shared/answer-links.test.ts (where the scanner finds an address; round 4: the
+            parser's own reading of CRLF, continuation lines and angle destinations, the merge and the parse inside
+            their budgets by step count, and a property that a text the quick check turns away holds no address when
+            parsed anyway; an address runs through every character only JavaScript's `\s` calls a space, and one with no
+            ASCII letter after its scheme is read; a leading byte order mark moves every place one character on and
+            changes nothing else (fixed cases and a property), and a span read from the wrong place is reported
+            unmapped; P1b: an address across two nodes is a place, a run of more than 16 addresses is one unread place
+            at linear cost, 400 back-to-back links are 400 places, a line past 100 markers isn't parsed, and stacked
+            markers at the cap parse inside the bound; #948's follow-ups: a Mermaid label written with Mermaid's entity
+            codes or a markdown string removes its whole diagram (fixed cases and a property over generated labels,
+            clean ones kept), and a fenced code block is charged its length and 8 characters a line (600-line and
+            3,000-line code answers kept, crafted fences still past the budget, every line charged as code inside a
+            fenced block at the top of the parser's tree by a property, and code that fills the budget, a fence of blank
+            lines too, parsing within 5 times prose as long as its charge); Fable's nine diagram spellings (Mermaid's
+            typed markers, directives, dropped tags, references with no `;`, a style line's `;`, d3's `%`, YAML, JSON
+            and quoted string escapes), Fable's five fail-closed classes (an escape that spells a marker or a code, a
+            glued directive, a tag with an attribute or an open comment, an element dropped with its text, a style
+            line's `;` and d3's `%` inside a token with a `_`), line breaks read through, two lines that make no address
+            and a quoted `https` kept, and the reading in linear time on any mark at 400,000 characters),
+            src/screens/chat/markdown/diagram-links.test.ts (each of those spellings and classes and #948's drawn by
+            real Mermaid under jsdom as the frame draws them, the figure holding the leaking address and the check
+            removing the diagram, and 300 generated labels with those joints and an escaped marker: every figure that
+            draws a leaking address is a diagram the check removed; #953's follow-up: Fable's three line-break shapes (a
+            token in the host with the syntax glued after the label, many clean addresses jamming the run, a space or a
+            tab before a break), a flowchart's `\n` beside a tag, and CI's seed 1268031482 (a `\` ending a row), CI's
+            seed 607947625 (a comment HTML ends at once, `<!-->`, then a break; `<!--->` and `--!>` too) and a reference
+            with no `;` beside a code (`&#56#49;`, found by the deep tier), and Fable's review of #974: references
+            padded past 7 digits, and a tag, an open comment or a style line's `;` beside a break, and CI's seed
+            -1007145617 (a pie label: a marker-spelled reference in the scheme, a loose one in the token), the merge
+            queue's seed 1206537834 (a style line's last `;` closing a reference, `&#104t;`, after `<!-->`, and on a
+            classDef line in hex) with Fable's review of #995 (a style statement with a loader after a `;` or on a
+            label's second row, a CSS comment the frame takes out, and an ordinary chart with a directive, a comment and
+            style lines kept inside the budget) and CI's seed 1538829662 on #995 (a reference in an HTML frontmatter
+            title's scheme, on main too), with the `;` reading held to Mermaid's own patterns on generated lines and in
+            linear time, CI's seed -810348772 (a break in the scheme and a host no URL parser reads, `%e`) with Fable's
+            review of #982 (a `|` or a `>` in the host after a break, and five ordinary charts kept: a path-less link
+            ending its row before the next message, a comment line (sequence and gantt), a start state or the next
+            event), with Fable's review of #978 (a marker left open, an escape or an escaped marker in a title,
+            directive or quoted string, and the deep tier's seed 965884752), with 300 generated breaks over flowchart,
+            state, class, journey, sequence note, ER and block labels; Fable's review of #965: a row ending in a
+            label-end character, a comment line between rows, a bare carriage return, a label-end character before the
+            token, a token holding `www.` in a jammed run, and a node of 13 or 10 links one a row read inside the
+            budget; ordinary charts with line breaks kept, a link node before rows of edges with no spaces too),
+            build-support/answer-links-parser.test.ts (the check and Streamdown share one installed copy of each parser
+            package, pinned), src/screens/chat/answer-links.render.test.ts (S-26: no href, src or visible text the
+            renderer makes from a checked answer carries the token, read through the DOM; round 3's spellings; a long
+            hostile answer within a time bound; random fragments through the check and the real renderer, 3,000 per run,
+            120,000 locally, with no leak; round 4: the same with the leak check's production tokenizer as the oracle,
+            both host settings, and the run that failed on main replayed by its seed, -203137931; P1b: fixed cases and a
+            property that no run of characters the page draws across inline elements is an address carrying a token,
+            both host settings), server/do/brand-agent/typed-links.test.ts (`chatTypedLinks`),
+            src/lib/product-flow.test.ts. Chat tests parts.test.ts, markdown-links.test.ts and
+            markdown-links.property.test.ts cover WebFetch settings, the streaming gate, link parsing and exact-host
+            matching; `src/screens/chat/markdown/` holds `streamed.property.test.ts` (any prefix of a document renders
+            and keeps the link rules; live and done look the same), `markdown.differential.test.ts` (the old renderer's
+            output on a corpus, with the intended differences pinned) and `build-support/markdown-entry.test.ts` (the
+            renderer stays out of the entry chunk, and Mermaid out of both it and the renderer chunk); diagrams: the
+            last two tests in e2e/conversation.spec.ts (asks for a diagram: the figure is an `svg[role=img]`, inside the
+            column, Show source, and its source code block and figure text compute `font-variant-ligatures: none`; asks
+            for "a diagram ... with links": both of the demo's hostile diagrams draw clean, its linked node kept, no
+            request to their addresses leaving the browser, the figure kept when the answer ends), `diagram.test.ts`,
+            `diagram.property.test.ts` (an open fence never draws, with effects), `diagram-engine.test.ts` (draws one at
+            a time, through the frame), `diagram-frame.test.ts` (the frame's sandbox attribute, the port, the size
+            checks, and which messages end it), `src/diagram-frame/main.test.ts` (the frame's script: it locks its page
+            before Mermaid loads and never starts on one it can't lock, ready with one port, draws only from it, an
+            oversized figure answered as a failure), `figure-cache.test.ts`, `e2e/support/csp-probes.test.ts` (the CSP
+            guard lets through only the probes' own addresses, and only on the frame's srcdoc pages, plus the navigation
+            probe refused by frame-src on the wrapper page), `e2e/support/frame-requests.test.ts` (the request filter
+            takes the frame's script and its wrapper page once each at their exact addresses: a query on either, a
+            second request or the path elsewhere counts as a diagram's fetch), `diagram-protocol.test.ts` (the message
+            readers, with a property), `build-support/diagram-frame.test.ts` (the frame script, the wrapper page and
+            their `_headers` blocks, and no drawing page route), `build-support/figure-class-prefix.test.ts`,
+            `src/diagram-frame/style-addresses.test.ts`, `diagram-svg.property.test.ts` (any text is written so XML
+            reads it), `diagram-svg.test.ts` (hostile figures, CSS held to the figure, ids and references kept to the
+            figure, the same safe tree as HTML and XML, the narrowed source check, jsdom), `diagram-config.test.ts` (the
+            config lock, real Mermaid), `diagram-remount.test.ts` (a finished answer doesn't remount or redraw its
+            diagram), e2e/diagram-states.spec.ts (a fence Mermaid can't parse says its syntax has a mistake over its
+            source and logs it; Expand by keyboard and both downloads with their file types; a theme change draws the
+            figure again in the dark colours in the same card, and back), `src/agent/mock-diagrams.test.ts` (the demo's
+            rough diagram fails Mermaid's parser), `diagram-export.test.ts` (the SVG file, its size and the file names),
+            `diagram-why.test.ts` (each reason the engine gives shows its own line whatever the error's words say, and a
+            failure that isn't the syntax is never called a syntax mistake). e2e/diagram-engines.spec.ts (P6, in the
+            `desktop`, `diagram-firefox` and `diagram-webkit` projects, with e2e/diagram-states.spec.ts: every type
+            draws in one srcdoc frame that stays up, its wrapper the served page under the wrapper policy header, under
+            both policies; a navigation of the frame reaches no network and the next diagram draws; a window, a srcdoc
+            page or an about:blank page the frame makes loads nothing, each refused by the policy it inherited (its own
+            CSP report), and the drawing page and its srcdoc page ask for the frame's script again with data in its
+            query, which only the lock refuses; the about:blank page's WebRTC is held to `function` in all three (the
+            stated residual); a new chat draws in a fresh frame), e2e/diagram-types.spec.ts (each figure's box is its
+            natural width, shrunk to the card down to 70% of it, the card scrolls only past that, the drawing fills its
+            box, and a second answer's diagrams are numbered on from the first's; every type in
+            `shared/diagram-types.ts` draws through the sandboxed frame with no failure line and no request but the
+            app's code and the frame's script and the wrapper page (each asked for once, at its exact address), the
+            wrapper page at its address with no policy of its own in its markup, the frame policy and the locked policy
+            in the drawing page, unable to read the app's page and with WebRTC off; each of `FETCH_ATTACK_SAMPLES`
+            settles, drawn or failed, with every probe stopped in the browser and none reaching a route armed for them
+            (a same-origin fetch from the app's page is the positive control), and the `<img>`-in-a-label one now draws;
+            script in the frame navigating it to another site or to the app's own origin reaches no network (the app
+            page going to the same place is the positive control) and the app ends the frame, it opens no window and
+            navigates neither the app nor the wrapper, once the frame's script has started it loads nothing more (its
+            own script with data in the query, asked for from its page or from a page it makes inside itself, a
+            stylesheet, an image and a fetch all stop in the browser and none reaches a route armed for them; a
+            sandboxed page under the first policy alone, which does send that script request, is the positive control),
+            and a figure the frame was made to send to cover the page leaves the controls next to and under it
+            clickable; the chart's bars, line and pie slices compute the chart tokens, light and dark, with element
+            screenshots).
+  Gaps:     the product's own setting (route 11) isn't driven through a browser: a product chat answer needs a container
+            turn, so the link check runs on the demo's saved setting only; a link waiting for the finished answer is not
+            browser-tested (the demo answer shows its link and last words in one step), only the streaming half by
+            parts.test.ts; the product-side hide of per-message Delete and the thumbs isn't checked in a browser (it
+            needs a product answer, a container turn); (S-26) "[link removed]" isn't driven in a browser (it needs a
+            product answer that read private data, a container turn): the route and property tests cover it; the SDK's
+            assistant chat text and a run's structured output are checked: a link inside a text file the agent makes
+            through `/files/` is not (it needs a decision: refuse the save or keep it, and what an export of order links
+            should do); the SDK's own transcript in the session store keeps the answer as written (only the SDK reads
+            it, to resume); the drawn reading makes each of the renderer's choices for the whole text, so an answer
+            whose hosts are part listed and part not can draw a run it didn't read (a shown address, then the label of a
+            link the chat opens, then more text); the chat draws a definition's address after each reference to it, so
+            many references to one long definition (about 100 to a 300-character address) are past the scan budget and
+            the answer is removed; more than 64 back-to-back links to different addresses, or 127 to one, lose the links
+            past the cap on checks; 17 to 27 bare addresses joined with no space were checked one by one before (28 or
+            more removed the whole answer) and are now removed as a run; a bare address with no scheme and no `www.` and
+            a token-free address copied from a record aren't caught by the answer check (the prompt forbids the last; a
+            token-free one shows as text unless its host is listed); the demo has no "[link removed]" turn (phase 9);
+            the answer check reads a token only as far as the leak check's tokenizer does (a token encoded three or more
+            times, or glued to letters, passes there as it does for a fetch); an answer that holds an address and is
+            past the parse budget is removed whole (scanned once when nothing is removed: about 80,000 characters of
+            prose in paragraphs, or about 19,000 of one linked table, across one batch; code in a fence at the first
+            column is charged its length and 8 characters a line, about 500,000 characters of ordinary code to fill the
+            budget, but code in a list item's fence, after a line that opens an HTML block, or after any line that looks
+            like a fence away from the first column is charged as text, about 19,000 characters with no blank line), and
+            the budget is a measured model of the parser, not a proof: an input slower than the model would hold the
+            push longer, never leak; an email address in an answer (GFM links it as `mailto:`) isn't checked, by
+            decision (it is the answer, and the chat never opens it); an overloaded D1 isn't transient (its error list
+            says to send less), so its checks remove their addresses; a diagram's labels are read as Mermaid 12.3.0
+            decodes them, checked by drawing fixed and generated labels with real Mermaid under jsdom (six layout
+            stubs), not in a browser: the reading covers the spellings found so far, so a Mermaid upgrade, or a spelling
+            the generator doesn't make, can draw an address the check didn't read (refusing a figure whose text holds an
+            address its source doesn't spell, in `tidySvg`, is a later package; d3 drawing a token's digits from a
+            task's date through `axisFormat` is one it would catch); the fail-closed rules cost some clean diagrams, by
+            decision: one that holds an address and also `<<interface>>`, `a <b` or `<span style=...>` is removed, and
+            so is any diagram with a directive on a line of text; since #965, a link with no path in a round, curly,
+            circle or hexagon node followed by short nodes and a glued edge (`A("https://shop.example.test")`,
+            `B("Cart")`, `C("Checkout")`, `A-->B`) is removed too (more than 8 places its label could end), and a node
+            of links one a row holding `&amp;` overflows (at 15 in #965's review, 8 in #974's; no test pins it); since
+            #974, a node of links one a row with a Mermaid code beside a reference with no `;` (`&#56#49;`) overflows at
+            10 short links or 6 long ones (its sixth reading is charged too; a plain code such as `#36;` still fits 13);
+            knowing a label's own end from its opening delimiter is the follow-up that gives these back; a line break
+            inside an init directive's value (`"htt\nps:..."`) is drawn as two rows but read as one (directives are
+            taken out before the line-break reading), so an address split there is kept: found in #978's review, not
+            reached by the generator, a follow-up; a path-less host right before `<br/>` or an edge label's `|` is
+            removed by the one-row rule (found in #982's review), and a typed space or `>` where Mermaid wraps a label
+            can join an address the reading doesn't (`h\ntt>ps:`), not reached by the generator; an address that runs
+            through more than 16 nodes with no space is removed unread, and a citation followed by a footnote call or
+            bold text costs extra checks (about 32 such citations fit the cap, #1000)
+
+Chat: steps, sources and the answer's own cards
+  Path:     a finished answer in a chat (`#/chats/stuck`)
+  Selector: `[data-steps]` (`TraceCollapsible` button, `aria-expanded`, and Details), `[data-steps-meta]`,
+            `[data-sources]`, `[data-approval]`
+  Expected: a finished answer has a collapsed Chain of Thought steps line above its card ("Checked Shopify and ShipBob ·
+            6 steps", or "3 steps" with no check when no connected tool was read; a step that saved or sent something is
+            not "checked") that opens, in place, nested `Trace` rows with tool logos or kind icons and durations, ending
+            with Details and `[data-steps-meta]` (mode and duration only, no timestamp), the list growing from zero and
+            never drawn at full height before its opening animation starts; while streaming, `[data-thinking]` is one
+            `Trace` row under the newest item with `AgentMark` and the newest step's words, shimmering (U-02); the card
+            ends with one quiet Sources pill ("{N} sources", chevron) that opens a list of internal tool records (no
+            links, no numbered chips, and no pill when the answer cites nothing); a draft to approve is its own card
+            after the answer's card, built on the Confirmation pattern (`Item` with the brand-tint `bg-draft-sheet`, the
+            draft text in its own box, an "Open draft: <title>" link): a low-risk draft shows the main action (e.g.
+            "Approve and send to ShipBob") and "Review and edit", a money or customer draft shows only "Review" (no
+            one-tap approve; both open the review window), and once approved the card shows the approved line with Undo
+            while it can be undone (`[data-approval]` stays on the card); full-shell Skyspace runs hero intensity on
+            Today and blank New chat (with centered composer, 3-column Bento prompt cards and Routine dock, all in place
+            from the first frame of a load: the composer never drops and jumps back) and softly dims behind messages in
+            an active chat; the chat column is 880px
+  Covered:  e2e/conversation.spec.ts, e2e/sample-data.spec.ts, e2e/conversation-polish.spec.ts,
+            e2e/dots-and-today.spec.ts, e2e/dots-and-today-phone.spec.ts, e2e/new-chat-reload-layout.spec.ts,
+            e2e/chat-writing.spec.ts (on the page clock: the status line is one row taking each step's words, running
+            with its shimmer; the words show at least three at a time with nothing animating; the answer's text is about
+            620px and your bubble about 520px at 1440; an answer that cites nothing has its steps line and no Sources
+            pill)
+
+Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
+  Path:     a chat -> ask a question -> scroll up while it streams -> Jump to latest; Show more on a long message
+  Selector: role "log" "Conversation" (`aria-busy` while an answer's words still come), its scroll box
+            (`closest('.overflow-auto')`, role "region" "Messages"), `[data-scroll-anchor="true"]` (the newest
+            question), button "Jump to latest"
+  Expected: a chat opens at its last question (at the end when the rest fits); a new question (an ask, Regenerate,
+            Retry, a queued one starting) settles near the top with a peek of the turn before, and its answer grows
+            under it without moving it, and while the answer is live, or its words are still coming, the view never
+            follows its end (U-02, option A: following goes off as the answer goes live, ending any following left from
+            before it without moving the view; the question stays where it settled for the whole turn, Jump to latest
+            shows once the answer runs below the view and goes to the end once, and the turn's end doesn't scroll to the
+            end; a turn with notes still moves the view at the fold, on purpose, to hold the answer card still); a chat
+            whose scroll frame opens with an answer already live (a first message in a new chat, a chat opened mid-turn)
+            starts with following off, the same; a part whose words haven't started holds a line, so the thread never
+            shrinks under a pinned question; the chat's scroll box turns the browser's scroll anchoring off
+            (`overflow-anchor: none`), so a Retry from the bottom of a chat after a stopped answer doesn't move the view
+            down with the retried answer; after an answer, following stays off until the reader is back at the very end
+            (no room held under a pinned question) or taps Jump to latest at rest; with no answer since the chat opened
+            it follows as before (a chat that fits opens at its end and stays there); a scroll up (wheel, touch, keys)
+            holds while the answer streams and shows Jump to latest, which goes to the end (pressed from the keyboard,
+            focus moves to the composer as the button goes); any move the reader makes (a wheel, touch, a scroll key
+            with the focus in the thread or on the page, a press in the scrollbar, a drag or a script moving the view
+            off the pinned question) lets go of the question, so the answer's growth never takes the view back to it,
+            and the room held under the question goes as far as the view leaves it or the answer fills it (the view
+            doesn't move, and none is left once the thread fills the view, so the end of the thread is the answer's
+            end); a chat opened again while its answer is live is the reader's once it has opened at its question; the
+            room the fold holds under a turn's answer goes the same way, from the fold on; opening Show more, an
+            answer's steps or its sources holds the view (following stops until the reader is back at the end); Show
+            earlier messages loads above and the view keeps its place
+  Covered:  e2e/conversation.spec.ts (scroll up holds, Jump to latest, Regenerate pins the question with no room below),
+            e2e/conversation-polish.spec.ts (Show more holds the view), e2e/live-scroll.spec.ts (desktop; the phone runs
+            need `PHONE=1`: a wheel while the question is pinned, then the answer runs past the view: no room left under
+            it and nothing blank under the answer at the end; a script moving the view while the question is pinned (a
+            scrollbar drag) holds to the turn's end; after a turn whose notes fold in a tall view, a drag up past the
+            held room and back to the end leaves nothing blank; a chat opened again mid-answer (away to Today and back):
+            a drag holds and nothing moves the view down; the side panel opening by itself mid-answer (the thread
+            narrows and rewraps) after a drag: the view holds to the end of the words, never goes down, and the row the
+            reader was on stays in view; from the question settling to a second after the answer's last words, with the
+            words outgrowing the room under the question after the turn ends, the view and the question don't move a
+            pixel, the answer ends below the view, Jump to latest reaches the end; Jump to latest tapped while Stop
+            shows reaches the end and the growth after it doesn't take the view down; a Retry from the bottom after a
+            stopped partial answer (no room held under a question) is never followed by the browser's scroll anchoring
+            and doesn't snap to the end when it ends; the view is checked sample against sample, so a drop at the fold
+            followed by a snap back counts as a move down; the first message of a new chat, a diagram drawn after its
+            words, at desktop and phone width: nothing moves the view after the turn ends),
+            src/ui/agent/follow-end.test.ts (at rest it follows as before; the pin's peek is passed to Message Scroller;
+            after a wheel the room under the question shrinks by what the answer fills and the end turns following back
+            on; a script's move off the pin is told to Message Scroller as the reader's and gives back the room it left;
+            at rest at the very end of a pinned answer it goes to following the end; a chat mounting with its answer
+            live is handed to the reader once pinned, and a drag holds; a press in the scrollbar or a scroll key outside
+            a field takes over, a key in a field doesn't; a chat mounting with its answer live keeps it off until the
+            reader is at the end; the words outgrowing the pinned room leave it off until the reader is at the end;
+            following from before the answer ended without unpinning a new question; Jump while live doesn't turn it on,
+            ending at the end does; holdView stops it; a wheel down at the very end at rest moves nothing, so it comes
+            back after the frame, a wheel up doesn't bring it back), e2e/motion.spec.ts (MOTION=1 only: the question
+            settles in the top 40%, the pinned question and the view never jump more than 4px, Jump to latest goes to
+            the end)
+  Gaps:     Show earlier messages keeping the place isn't browser-tested; a Retry that hides more rows than it adds
+            (question, answer and note) doesn't pin the new question (Message Scroller only anchors a row added past the
+            old count)
+
+Chat: your message
+  Path:     a chat -> ask a question (a long one, a reply, with files)
+  Selector: `[data-chat-msg]` with `[data-slot=bubble]`, `[data-long-text]`, button "Show more" / "Show less"
+            (aria-expanded, aria-controls), Copy message, Edit message
+  Expected: your message is a Message at the end with a Bubble in the app's look (the `bubble` fill, rounded, the
+            reading size, up to the prose measure); a long one shows eight lines with Show more on Bubble's collapsible;
+            Copy and Edit sit beside it on desktop (hover or focus) and under it on a phone or touch screen; files show
+            under it
+  Covered:  e2e/conversation.spec.ts, e2e/conversation-polish.spec.ts
+
+Chat: time markers
+  Path:     a chat (`#/chats/refunds`), or a new question
+  Selector: `[data-thread-marker="time"]` (a Marker separator inside the row it heads)
+  Expected: a centred line with the time ("Today 8:03 AM", "Yesterday 8:03 AM", "Mon, Nov 16, 8:03 AM", "Nov 2, 8:03
+            AM", through `fmtMarkerTime`) before the first message with a time, before any block that starts an hour or
+            more after the last time, and at a day change; the person's message time comes from the `turn.queued` frame
+            (live), `at` on the stored message (history) or the chat's time (sample chats); answers' work rows show no
+            time of their own
+  Covered:  src/screens/chat/markers.test.ts (rules and properties: only before a block, never twice in a row, a day
+            change always marks), src/screens/chat/view.test.ts (the question's time), e2e/conversation.spec.ts (one
+            marker heads a new chat, none for a question a minute later), e2e/memory.spec.ts (the marker reads the
+            demo's time after a reload)
+
+Chat: model switch marker
+  Path:     a chat -> Model: Smart -> Fast -> ask
+  Selector: `[data-thread-marker="model"]`
+  Expected: "Switched to <model label>" above an answer turn whose model differs from the answer before it (answers
+            without a model don't count; a change inside one card isn't marked; a model the Models list doesn't name
+            gets no marker, never a raw id); it shows as soon as the run starts (from `turn.started`, above the status
+            line), not when the first part arrives, and is the same marker the first part then brings
+  Covered:  src/screens/chat/markers.test.ts, src/screens/chat/view.test.ts, e2e/conversation.spec.ts
+
+Chat: queue and edit
+  Path:     send two messages mid-answer, Edit a question
+  Selector: queued message, "Editing" label, Retry
+  Expected: queued messages wait and send in order, Stop pauses the queue, Escape in an edit restores the draft
+  Covered:  e2e/conversation-polish.spec.ts
+
+Chat: runs in the background
+  Path:     start an answer -> open another chat or the Library -> come back
+  Selector: sidebar running dot
+  Expected: the whole answer is there once; deleting a chat stops its run and Undo brings it back with a stopped note
+  Covered:  e2e/run-lifecycle.spec.ts
+
+Chat: See all and management
+  Path:     sidebar -> See all (`#/chats/all`)
+  Selector: search box, row menu, Select
+  Expected: search filters by title; rename, pin, copy link, delete with Undo, bulk delete; demo open-chat bar offers
+            Export (hidden in product); a reload keeps changes until Reset demo
+  Covered:  e2e/chats-manage.spec.ts, e2e/sample-data.spec.ts, src/lib/product-flow.test.ts
+  Gaps:     the product-side hide isn't checked in a browser (the product-flow helpers are plain flags, so dropping a
+            guard at its call site fails no test)
+
+Chat: links
+  Path:     `#/chats/<id>`, an unknown id or page
+  Selector: URL
+  Expected: Back and Forward move between chats; an unknown link lands where it would anyway and says so
+  Covered:  e2e/cross-screen.spec.ts, e2e/mock-behaviour.spec.ts, src/agent/mock-script.routines.test.ts,
+            e2e/state.spec.ts
+
+Chat: mock answers
+  Path:     ask a routine request or an off-script question
+  Selector: routine row, suggestion chips
+  Expected: a schedule and a time make one routine; an off-script question gets "can't answer from your tools yet" with
+            chips
+  Covered:  e2e/mock-behaviour.spec.ts (a chip's click), src/agent/mock-script.routines.test.ts (the words and the
+            chips)
+
+Chat: an action card in an answer (Stage 1 M2-H, the product; batches and admins cards, Stage 1 M3-U)
+  Path:     a product answer whose agent proposed an action (the `ask` part); the demo's "VIP tags for big spenders"
+            chat (its 450-change batch) and "Wholesale and gift tags" chat (a Needs a check, an ask card, a nudged ask
+            card)
+  Selector: `[data-action-card]` inside the answer's card
+  Expected: the card reads itself (`action(id)`) and is the one Approvals shows (see Approvals above, batch and admins
+            cards included); an `action.updated` for it in the followed run reads it again, one for another card or an
+            older rev doesn't; a card it can't read says so; the full list loads with its first opening (a lazy chunk,
+            outside Today's first load)
+  Covered:  src/screens/chat/AskCard.test.ts, src/agent/http/actions.test.ts, src/agent/mock-actions.test.ts (the demo's
+            batch in its chat, desktop and phone, both themes), src/agent/mock.asking.test.ts and
+            e2e/asking-demo-phone.spec.ts (the demo's ask cards in their chat: Allow once and its hold, Always allow, It
+            didn't go out, Pause in the hold)
+  Gaps:     no product browser spec (it needs a container turn that proposes an action; see Gaps above)
+
+Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo PR 2, the demo)
+  Path:     a product chat whose question became a long job, or the demo's seeded job chats (`catalog-audit`,
+            `seasonal-restock`, `ad-spend-audit`) and typed long tasks; reload it, or open it from another tab
+  Selector: `[data-job-status="running"]` (heading "Working on a long job", its last progress line and helpers, button
+            Cancel job) and `[data-job-status="ended"]` (heading "Long job finished" or "Long job stopped") above the
+            composer
+  Expected: while the job runs, the row shows its last progress (or that it keeps going on its own, or waits for an
+            answer to its question) and Cancel job (route 101) ends it at once, between turns or on a live turn, the row
+            becomes the stopped card and the focus moves to its heading; once it ends, the card says how (done, its
+            budget, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
+            DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
+            (route 100) is read again when the followed turn or run ends, when the tab comes back, and every 30 s while
+            a job runs that the tab follows no run of; the bell gets one notice per job. Turns the server wrote never
+            read as the person's: a job's continuation shows "Your Inhouse agent carried on with this task by itself.",
+            an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume nothing,
+            live and after a reload, never as a queued chip, and Try again never offers the server's text (none at all
+            on an action's or question's resume); a question that became a job shows no failure or "You stopped" for its
+            limit or the server's cut, whatever events land before its job starts, nor does a continuation (or a
+            question's resume inside the job) that carries on, is retried or ends for its budget (its card says so); a
+            person's Stop, Cancel or new message still says "You stopped"; the agent's history tools leave the server's
+            notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
+            follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
+            `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
+            stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer;
+            a typed long task stops its opening turn at its step limit and promotes to a long job on the demo clock,
+            stepping helper counts from 2 to 0 (respecting `s:job_cap` when set at or below $1.45)
+  Covered:  src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
+            src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
+            src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
+            e2e/jobs-demo-phone.spec.ts (phone, both themes, axe), e2e/visual.spec.ts, e2e/real/job-card.spec.ts (routes
+            100 and 101 answered by the spec; axe in light and dark, desktop and phone), e2e/api/jobs.spec.ts (sandbox
+            deploy: a cut turn becomes a job, the tab closes, a container is killed mid-step, one result and one notice;
+            Cancel between turns and on a live turn), e2e/api/job-soak.spec.ts (sandbox deploy, named runs only: the
+            2-hour job)
+  Gaps:     a job started from another tab while this one has the chat open and shows no job appears on the next open or
+            reload (the 30-second read and the read on return to the tab run only while a row shows); container survival
+            across reloads and multi-hour timing use seeded stand-ins in the demo
+
+Chat: the product's chat (real client)
+  Path:     product build on the test build or the sandbox deploy -> sign in as a seeded member -> a chat -> send,
+            reload, open a second tab
+  Selector: composer, Send, Stop, the pause control, `#/usage`
+  Expected: the answer streams from the scripted model; a reload or second tab reattaches to the live run from its
+            cursor; send, interrupt and stop act on the turn by id; one writer per chat; pause stops new and live runs
+            and resume starts nothing; history, search, memory notes and attached files come from the server; a text
+            file with more than 5,000 emails, ids or order numbers (up to 200,000, Stage 2 S-18) still reaches the
+            agent's work folder, and a web fetch or untrusted tool call carrying any of them is refused as a leak for 7
+            days after the file was last read; a file the agent writes with Write or Edit anywhere in its work folder
+            but `outputs/` is refused with where it goes, and one whose name is a type the chat can't save
+            (`dashboard.html`) is refused with the types it can (S-11), so the person only hears of files they get (M6
+            CAP-01); a file the runner refuses after the query is named, with why, at the end of the chat's next turn
+            prompt (prompt v10, S-04), and every turn the person starts ends with the time now, the brand's time zone
+            and the person's role (S-05); the agent makes PNG charts, data work and slide decks offline (matplotlib,
+            pandas, python-pptx; S-09, S-10); the Usage page matches the ledger and a reached cap refuses the turn; a
+            socket without a valid session, a wrong `Origin`, or a removed member is closed
+  Covered:  e2e/api/chats.spec.ts, e2e/api/runs.spec.ts, e2e/api/socket.spec.ts, e2e/api/live-turns.spec.ts,
+            e2e/api/pause.spec.ts, e2e/api/attachments.spec.ts, e2e/api/leak-file.spec.ts, e2e/api/memory.spec.ts,
+            e2e/api/usage.spec.ts, e2e/real/socket-csp.spec.ts, e2e/real/composer-no-models.spec.ts,
+            e2e/real/start-errors.spec.ts (the specs that need a run: the sandbox deploy only)

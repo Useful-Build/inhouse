@@ -1,0 +1,413 @@
+# Shell and states
+
+Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the map's open gaps.
+
+Product build: startup and initial loading screen
+  Path:     `npm run build:product`, any URL (`?demo` and `?demo=<anything>` included)
+  Selector: neutral loading status (`Loading…`) while the initial account read runs; alert "Couldn't load Inhouse." and
+            button "Retry" on failure, the product project (`E2E_PRODUCT=1`)
+  Expected: one neutral loading screen in place of every page during the initial account read. With Access unconfigured,
+            the read returns 503 and the load error with Retry replaces the requested page. The screen has no sample
+            names, demo switches or Reset demo. The build ignores `?demo` (`scripts/check-product-build.mjs` checks for
+            the absence of the demo clock).
+  Covered:  e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
+            then the app; no failure or retry screen shows it)
+
+Test build: the product Worker's API and app (P2)
+  Path:     `npm run build:product-test`, then `/api/*` with no Access JWT, and `/` in a browser
+  Selector: the `api` project (status and body), the `real-desktop` project, and `real-phone` with `PHONE=1` (heading
+            "Your sign-in ended" and load-error alert)
+  Expected: every `/api/*` path (an unknown one too) answers 401 `{"error":{"code":"unauthorized"}}` with the security
+            headers and `no-store`; the app loads under the enforced CSP. The first account read shows "Your sign-in
+            ended" on 401. One Access app, one host: a request sent to any other host that reaches the Worker is 401, a
+            token for another Access app's audience is 401, and the client ID page lists one return address (the app's
+            `/api/connect/callback`). The two paths Access may open without a sign-in, the client ID page
+            (`/oauth/client.json`) and the diagram frame's script (`/diagram-frame.js`), open nothing below them: any
+            path under either (`/oauth/client.json/`, `/diagram-frame.js/x`) answers an empty 404 with the security
+            headers, never the app's page, while the script itself stays the static asset. On 503, "Couldn't load
+            Inhouse." stays visible during Retry. A successful retry opens the requested page without a reload.
+  Covered:  e2e/api/skeleton.spec.ts, e2e/api/auth.spec.ts (another host, another app's audience),
+            e2e/api/socket.spec.ts (an upgrade on another host), e2e/api/connect-signin.spec.ts (one return address; the
+            404 under both open paths), e2e/real/skeleton.spec.ts, e2e/real/start-errors.spec.ts,
+            server/auth/authenticate.test.ts, server/auth/config.test.ts, server/api/socket.test.ts,
+            server/index.test.ts and scripts/check-product-config.test.mjs (the 404 under both open paths, and each
+            product config's `run_worker_first`)
+  Gaps:     a deployed test build has no second hostname reaching the same Worker, so the other-host cases run only on
+            the local test build; the Access Bypass on the two open paths is the house's (the ops repo), so the test
+            build checks only the Worker's half
+
+Live updates: lists and runs without a reload (S2b, product and test build)
+  Path:     sign in -> any page; change something in another tab, as another person, or through the agent (a routine it
+            makes, a question it asks, an answer that resumes a chat)
+  Selector: the page's own lists (Approvals' cards and questions, the chat's question card, Routines, Chats, Tools, the
+            sidebar's Approvals badge); no selector of its own
+  Expected: the chat socket stays open while someone is signed in and opens again after its 60-minute lease. After a
+            write that succeeds (a route, an `inhouse` MCP tool, or work inside BrandAgent: a run's start and end, a
+            routine slot's end, each new revision of an action (its send's result included), a question asked, answered
+            or expired, a connection sync that wrote, a job's bell notice) the server sends `{type:'changed', lists}`,
+            list names only, and the page reads each named list again (twice in a row reads once more, never in
+            parallel). On Approvals' notice every open card and the list share one read of the open questions and one of
+            the open actions (a notice during a read reads once more after it), and a card reads itself only when its
+            revision moved. A chat deleted in another tab leaves the list. A run that starts for this person elsewhere
+            (another tab, an answer on Approvals) sends `run.started` to that person's sockets only, and an open chat
+            follows it live. The person's chat list goes to their own sockets only; every other list goes to every
+            socket. A reconnect, and the window getting focus back (at most once per 30 s), reads every list and the
+            active runs again. A failed notice is logged and never fails the write. The demo has no socket and changes
+            nothing here.
+  Covered:  server/api.test.ts (a 2xx write notifies, a GET or a 409 doesn't, a failed notice is logged and the write
+            answers 200), server/mcp/server/index.test.ts and server/mcp/registry.test.ts (each tool's declared lists; a
+            refusal or read notifies nothing), server/do/brand-agent/sockets.test.ts (the two audiences, run start and
+            end, questions, unknown names, the lease), server/routines/end.test.ts (a slot's end notifies only after it
+            commits), src/agent/http/stream/socket.test.ts and src/agent/http/socket-client.test.ts (kept open, notices
+            read the named lists, run.started, the 30 s catch-up, a reopen catches up),
+            src/screens/chat/ChatQuestion.test.ts (a question answered elsewhere stops offering its options),
+            src/screens/approvals/open-questions.test.ts and agent-asks.test.ts (one shared read; a question asked
+            mid-read still shows), src/screens/chat/AskCard.test.ts (one list read for every open card),
+            server/do/brand-agent/asks.test.ts (one notice per new revision; the send's end delivers at once),
+            server/questions/questions.test.ts (the expiry's bell row before its notice), e2e/api/socket.spec.ts (the
+            two audiences on the real object: a chat notice reaches only its owner, a members notice everyone)
+  Gaps:     no browser spec yet: two tabs on the test build would show it end to end (the audience rule is proven on the
+            real object by `e2e/api/socket.spec.ts`). Personal settings aren't live across tabs (the route declares
+            nothing; focus catches up). The tool sign-in return (`GET /api/connect/callback`) sends no notice: the
+            connection sweep or the next focus shows it.
+
+Backend core: account menu, name and role (P2, test build)
+  Path:     sign in as a seeded person -> sidebar -> account and settings
+  Selector: menu "Account" (the name with the role as a badge beside it, the email on its own line), items Your
+            settings, Team settings, Sign out
+  Expected: the menu shows the signed-in person's own name, email and role (Admin or Member); Sign out navigates to the
+            Access logout path
+  Covered:  e2e/ship/backend-core.spec.ts (S1, S5, S7, S8), e2e/real/sign-out.spec.ts (local test-build navigation)
+
+Backend core: Members page, invite and remove (P2, test build)
+  Path:     Settings -> Members
+  Selector: button "Invite member", dialog "Invite a member" (fields Name, Work email, Job title, Role; button "Send
+            invite"), "Remove <name>", tag "Invited"
+  Expected: an invite shows the person with the Invited tag; their first sign-in binds it and lands as a Member with the
+            invited name; a removed member's next request is refused; a Member sees no Invite or Remove (the audit log
+            and its download are theirs by the access matrix); on a phone the page is read-only (Invite only)
+  Covered:  e2e/ship/backend-core.spec.ts (S5, S8, S9), e2e/api/members.spec.ts
+
+Backend core: Settings, typed and with conflicts (P2, test build)
+  Path:     Settings -> General (Time zone), Spending limits
+  Selector: dropdown "Time zone", field "Monthly spending limit", toast "Someone changed this"
+  Expected: a setting saves on the Worker and survives a reload; two tabs on one setting: the second save is refused and
+            shows what the setting is now; a Member sees team settings as text
+  Covered:  e2e/ship/backend-core.spec.ts (S2, S5, S6), e2e/api/revisions-paging.spec.ts
+  Gaps:     the brand setting `s:job_cap` is accepted by the Worker but has no Settings field yet
+
+Chat: long jobs and helpers (Stage 1 M1-P, product; demo PR 2, demo)
+  Path:     Chat -> any question (or demo seeded chats `catalog-audit`, `seasonal-restock`, `ad-spend-audit`,
+            `competitor-prices`)
+  Expected: a person's question that hits its step or spend limit, or runs 25 minutes (or a typed long task in the
+            demo), carries on by itself as a long job (up to 8 hours, within the job budget, `s:job_cap`); each carry-on
+            is the server's own note to the agent, which a reloaded chat shows as "Your Inhouse agent carried on with
+            this task by itself." and never as the person's message, and a failed carry-on's Try again asks the person's
+            own question; the agent can start two helpers (researcher: reads the web, apps, memory and past chats;
+            analyst: works on files with code), whose model calls go through the turn's egress grant and are on the
+            ledger; an Opus or Fable turn's researcher runs on Sonnet while Sonnet is on, any other turn's on its own
+            model; seeded demo traces show helper (`handoff`, `agent`) and web (`Searching the web`,
+            `Reading a web page`) steps with nested child steps
+  Covered:  server/do/brand-agent/helpers-jobs.test.ts, server/egress/model.test.ts, server/api/resolve-turn.test.ts,
+            server/prompt/{job,agents,system}.test.ts, server/do/brand-agent/jobs/engine.test.ts,
+            src/agent/mock-jobs.test.ts, e2e/jobs-demo-phone.spec.ts, e2e/api/helpers.spec.ts (sandbox deploy: a
+            scripted helper turn and its spend)
+  Gaps:     routine turns get no helpers (the job screens are "Chat: a long job's progress, Cancel and result" under
+            Chats); real helper execution is covered in sandbox tests while the demo replays helper and web traces and
+            live carry-on runs on the demo clock
+
+Backend core: photo (P2, test build)
+  Path:     Settings -> General -> Photo
+  Selector: file input "Photo file", Remove, the avatar in the account menu
+  Expected: a PNG, JPEG or WebP under the cap uploads to R2 and shows in the avatar after a reload; the Worker serves it
+            with `nosniff`
+  Covered:  e2e/ship/backend-core.spec.ts (S4), e2e/api/photo.spec.ts
+
+Backend core: audit log and its CSV (P2, test build)
+  Path:     Settings -> Audit log -> Download CSV
+  Selector: rows (person, what, detail, time), button "Download CSV"
+  Expected: a change shows as a line with the person's name and the time; the CSV has the header When, Who, What, Detail
+            and the same lines; the download is offered to a Member too (matrix rows 19 and 20); nothing can edit or
+            delete a line
+  Covered:  e2e/ship/backend-core.spec.ts (S3, S5, S7), e2e/api/audit.spec.ts
+
+Backend core: no support access (one door, test build)
+  Path:     Settings -> Data and privacy -> Access
+  Selector: no row "Inhouse team access"
+  Expected: there is no support access to give: Who can get in shows the team only; nothing signs in as the team: a
+            person is a Member or an Admin, and a row of the retired team sign-in signs no one in and never blocks its
+            subject from binding an invite (an Admin invite included); an Admin gets the same refusal as a Member on
+            another person's chat, run, trace, socket, chat input file and routine run chat, and on another Admin's; an
+            old grant or support line in the audit log reads "made a change this version no longer describes"
+  Covered:  e2e/api/matrix.spec.ts, e2e/api/socket.spec.ts, server/auth/p3-api-auth.test.ts, server/db/members.test.ts
+            (the retired row and an Admin invite), server/api/chats.test.ts, server/api/runs.test.ts,
+            server/api/attachments.test.ts, server/do/brand-agent/sockets.test.ts, server/api/audit.test.ts
+
+Backend core: "You're not on this team" (P2, test build)
+  Path:     sign in as someone who wasn't invited, or was removed -> any URL
+  Selector: heading "You're not on this team", button "Sign out"
+  Expected: one screen in place of every page, with a Sign out link to Access (not checked in e2e)
+  Covered:  e2e/ship/backend-core.spec.ts (S9)
+
+Test build and release smoke (P2)
+  Path:     `npm run build:product-test` -> `wrangler dev`; `e2e/smoke/` against the test build (CI) or a release
+            (`SMOKE_BASE_URL`)
+  Selector: the `api`, `real-desktop` and `smoke` projects (and `real-phone` with `PHONE=1`); `ship.yml` with
+            `build=test`
+  Expected: the API specs, the CSP-guarded browser specs and the read-only smoke pass; the ship recording of S1 to S9
+            runs on the test build (S10, the demo, is `agent-seam.spec.ts` with `build=demo`) and never against a
+            release
+  Covered:  e2e/api/*.spec.ts, e2e/real/skeleton.spec.ts, e2e/smoke/product.spec.ts, e2e/ship/backend-core.spec.ts
+
+Demo upgrade: a stored demo
+  Path:     a browser holding the demo as the build before the agent seam saved it -> open Today
+  Selector: sidebar chat, model button, chat composer, Today card "going out"
+  Expected: the started chat with its answer, the draft and the model pick are intact; the fixture's approval of the
+            Ridge reorder (a finding now) is dropped without a warning, so nothing is going out
+  Covered:  e2e/demo-upgrade.spec.ts
+
+Navigation: palette and shortcuts
+  Path:     Cmd+K or Search -> type
+  Selector: palette, shortcuts Cmd+Shift+O, Cmd+\
+  Expected: pages, settings pages and chats open; Escape returns focus; shortcuts skip fields except Cmd+K; the palette
+            loads the first time it opens or once the browser is idle (not with Today's first load); Cmd+K before it has
+            loaded opens it as soon as its chunk is in
+  Covered:  e2e/navigation.spec.ts, build-support/entry-graph.test.ts (the palette, cmdk and the base Code Block stay
+            out of the entry)
+
+Palette: theme switch
+  Path:     Cmd+K -> Switch to dark theme (or light); Settings -> General -> Theme
+  Selector: palette item, Theme dropdown, root `dark` class, body colour
+  Expected: the palette item flips light and dark, and Settings adds System (follows the OS setting live); each sets the
+            class and the page colour, is saved in `inhouse.theme` (System saves nothing) and survives a reload
+  Covered:  e2e/palette-theme.spec.ts
+
+Sidebar
+  Path:     sidebar -> collapse
+  Selector: head button "Search" (`⌘K` / `Ctrl+K`, a 20px glyph); first row "New chat" (`[data-new-chat]`, its `⌘⇧O`
+            chip `[data-new-chat-keys]` shown on desktop only while the pointer or a keyboard focus ring is on the row)
+            above nav "Main": Today, Approvals (count), Activity, Library, then group "Inhouse agent" (Routines, Skills,
+            Tools); Recent chats; rail: New chat, then Search; the bottom row: the account row and button "Sidebar"
+            (tooltip "Collapse sidebar" or "Expand sidebar" with `⌘\`); rail tooltips
+  Expected: on desktop the sidebar has no card: it sits on the page's wall behind one hairline, its mark (no tile) level
+            with the top bar's title; the selected row (a page, the open chat, the account row) turns to ink with a
+            filled icon and one short ink line on the sidebar's edge glides to it (it jumps with reduced motion; See all
+            and pages the sidebar doesn't list show no line); the other rows and See all wait a step quieter until the
+            pointer or the keyboard is in the sidebar; "Your Inhouse agent", "Pinned" and "Recent chats" are small mono
+            caps; Approvals' count is a sapphire tint (a sapphire dot on the rail, as is the bell's unread dot);
+            collapsing narrows the column over a quarter of a second while the icons hold their place; the phone drawer
+            is the same rows on a card, never quiet; New chat is the first row above Today (U-11) and is selected
+            (`aria-current="page"`, the marker on it) on a blank new chat; Search sits in the head where New chat was
+            and opens the command palette (rail and phone drawer too; on a phone it closes the drawer first); ⌘⇧O and ⌘\
+            work while typing in the composer, and the old chat keeps its draft; deleting the last chat focuses New
+            chat; on a phone a chat page's top bar has a New chat icon (44px, chat pages only); two nav sections, the
+            second labelled and announced as a group; no team card, no Tools/Skills/Usage list at the bottom; the
+            collapse button sits in the sidebar's bottom row beside the account row (desktop only; the top bar has
+            none), and on the rail above the avatar; no button opens a team window; the rail shows group 1, a divider,
+            group 2 and the avatar; the account row is selected on Settings and Usage; its avatar shows the person's own
+            initials from the first paint, before the members list is read (`avatarName`,
+            `src/state/avatar-name.test.ts`), never the first letter of their id; a skill's page keeps Skills selected;
+            collapses to a rail with focus kept on the button, stays collapsed after a reload, expands with the
+            shortcut; on desktop windows center in the room right of the sidebar; Approvals' count adds (Stage 1 M2-H,
+            the product) the action cards that wait on this person (an answer or a resolve their card's `can` allows,
+            never an admin's view of a member's card) and their open questions, read at start, on focus, on
+            `action.updated` and after each answer, and shown even while the stage locks the row
+            (`src/shell/asks-count.ts`)
+  Covered:  e2e/today-redesign.spec.ts (the 20px Search glyph, the New chat keys on hover and focus only),
+            e2e/navigation.spec.ts (order, `aria-current`, rail order, ⌘⇧O from the composer),
+            e2e/navigation-phone.spec.ts (drawer New chat 44px and closes, top-bar icon on chat pages),
+            e2e/models-and-scroll.spec.ts, e2e/help-account-menu.spec.ts, e2e/library.spec.ts, e2e/ui-round-3.spec.ts,
+            src/shell/asks-count.test.ts and e2e/real/actions-ui.spec.ts (the M2-H count)
+
+Account menu
+  Path:     sidebar -> account and settings
+  Selector: menu "Account" (name with the role badge, the email under it), items Your settings, Team settings, Usage |
+            Help and guides (demo only) | Sign out | the support line (`[data-support-line]`)
+  Expected: the role (Admin or Member) is a badge beside the name, the email on its own line, both cut with an ellipsis
+            when long; Your settings opens General and Team settings Inhouse agent (Stage 1 M2-I; the demo since
+            decision A13, which took its Stage and plan) (on a phone the settings menu first); Usage opens the Usage
+            page; there is no team entry; the support line reads "Inhouse support · the support address
+            (`shared/support-contact.ts`)" as plain text, not a link or an item; Help and guides is hidden in the
+            product build; Sign out says it isn't connected in the demo
+  Covered:  e2e/help-account-menu.spec.ts, e2e/visual.spec.ts, e2e/sample-data.spec.ts, e2e/phone.spec.ts,
+            e2e/overlays-keyboard.spec.ts, src/lib/product-flow.test.ts, e2e/real/product-hides.spec.ts (no Help and
+            guides in the product's account menu)
+
+Help and guides
+  Path:     account menu -> Help and guides (demo only)
+  Selector: dialog "Help and guides", guide buttons, the support line (`[data-support-line]`)
+  Expected: one guide open at a time and its text shows; under the guides, "Can't find it? Write to Inhouse support at
+            the support address (`shared/support-contact.ts`)." as plain text; by keyboard it opens quiet and Escape
+            gives focus back; on a phone it fits 390; hidden from the account menu in the product build
+            (`src/lib/product-flow.ts`)
+  Covered:  e2e/help-account-menu.spec.ts, e2e/sample-data.spec.ts, e2e/overlays-keyboard.spec.ts,
+            e2e/cross-screen.spec.ts, e2e/no-persona.spec.ts, e2e/settings-pages-phone.spec.ts,
+            src/lib/product-flow.test.ts, e2e/real/product-hides.spec.ts
+
+Problem panel
+  Path:     Today or Approvals -> a card, or an Activity line's Review the draft
+  Selector: the review window (960px wide and short, centered in the room right of the sidebar), top line with the
+            "Urgent" pill and the area (as on the cards), "Ask Inhouse" (the Watch main button and the More menu item),
+            "{n} of {N}" with Previous and Next, the draft document with Edit, sources toggle "Checked ...", the main
+            action and "More" (Don't send, Ask <approver> in the demo only, Ask Inhouse, Snooze until tomorrow, Not a
+            problem; hidden when it would be empty)
+  Expected: Previous and Next step through the cards that need you in the order the page shows them, and Approve moves
+            straight to the next once it's approved (a refused Approve stays on the draft and says why above the
+            buttons); a problem with no real draft (the product's morning-check placeholder) shows the Watch view
+            (suggestion, Ask Inhouse) at any stage; Escape on More closes the menu only; a window too narrow for two
+            columns (a narrow desktop with the sidebar open) stacks the brief over the draft; the approval actions as in
+            Approvals above; the footer (waiting only) holds only the buttons, left-aligned: the main action with the
+            amount it moves and More; who usually approves, when it's someone else, is a quiet note (person icon) under
+            the draft sheet, never in the footer; Ask <approver> says it isn't connected; Ask Inhouse (in the window and
+            the card menu) starts a chat holding the question that a reload keeps; no risk tag, memory line, step
+            timings or costs show; a purchase order shows its item table and total
+  Covered:  e2e/problem-panel.spec.ts, e2e/today-approvals.spec.ts, e2e/app.spec.ts, e2e/page-actions.spec.ts,
+            e2e/sample-data.spec.ts, e2e/phone.spec.ts, e2e/ship/needs-you-cards.spec.ts, e2e/ui-round-3.spec.ts,
+            src/state/derive.no-draft.test.ts
+
+Trace window
+  Path:     an answer's steps line, or an Activity row
+  Selector: dialog "What your Inhouse agent did", radio "Technical", button "Replay", `trace-row` (`aria-expanded`)
+  Expected: nested `Trace` rows from `mapTraceToTraceRows`; the plain view shows the question, time, and expanded
+            `plainIo` prose only (never mounts `CodeBlock`, raw `detail`, `io`, model ids, or token words); Technical
+            shows tokens, a slim duration bar per row aligned to ticks/playhead (D2), and expands each row into a
+            `CodeBlock size="sm"` with `detail`, kind, duration, `io.input`, and `cut`/`denied` badges; Replay maps `t`
+            to pending, running, or done and updates stats and playhead; an answer sent mid-run opens its own steps
+  Covered:  e2e/app.spec.ts, e2e/conversation-polish.spec.ts, e2e/no-persona.spec.ts, e2e/overlays-keyboard.spec.ts,
+            e2e/trace-replay.spec.ts (on the page clock: Replay from the start, Pause replay holds, the speed steps 1×,
+            2×, 5×, the replay ends on the full result, Restart, Stop and show everything)
+
+Notifications
+  Path:     bell -> a line
+  Selector: bell count
+  Expected: reading a line drops the count, Mark all as read empties it; agent-sent bell notices say which person's chat
+            sent them (or that they came from a routine for `m_system` runs)
+  Covered:  e2e/navigation.spec.ts
+
+Crashes and error reports
+  Path:     ?demo&crash=screen (a screen throws), ?demo&crash=rejection; /api/client-error, /api/unknown
+  Selector: alert "Something went wrong." in main, Try again, the support line (`[data-support-line]`)
+  Expected: a broken screen shows its own boundary and the shell keeps working; under Try again, "Write to Inhouse
+            support at the support address (`shared/support-contact.ts`)." as plain text (the whole-app screen says the
+            same); each error sends one scrubbed report (no query, hash, email or token) with the release; other /api
+            paths are 404 with the _headers security headers; no .map is served
+  Covered:  e2e/client-errors.spec.ts
+
+Route titles and focus
+  Path:     sidebar -> any page; a deep link; the first load
+  Selector: document.title, the page's h1
+  Expected: the tab reads "<Page> · Inhouse" (Settings pages "<Page> · Settings · Inhouse"); a route change focuses the
+            h1 and the first load leaves focus alone; a heavy page loads its own chunk on first visit and a deep link
+            opens it directly; an in-page hash change leaves focus where the person put it
+  Covered:  e2e/route-title-focus.spec.ts, e2e/route-title-focus-phone.spec.ts, e2e/route-chunk-failure.spec.ts
+
+Old tab after a deploy
+  Path:     a lazy page whose chunk fails to load
+  Selector: the composer draft, alert "Something went wrong.", Reload
+  Expected: the tab reloads once into the page and keeps the draft, without showing the crash screen; a second failure
+            within 30 s shows the error screen with Reload instead of looping; offline it shows the error screen and
+            doesn't reload; a page that is already open across a deploy is not covered by that reload: its API answers
+            must still parse in its strict parsers, so a route whose answer changes in a way the previous parser refuses
+            (a new key, a null where a string was) sends the new shape only to a client that says it reads it (route 84:
+            `X-Inhouse-Skill-Page`, server/api/skills.test.ts parses both shapes with a copy of the previous parser).
+            TODO (2026-12-05): remove `SkillPageV1Schema` and the `X-Inhouse-Skill-Page` header after one release
+            (target: the release after 2026-12-05)
+  Covered:  e2e/route-chunk-failure.spec.ts, e2e/route-title-focus.spec.ts, server/api/skills.test.ts,
+            e2e/api/skills.spec.ts
+
+Content Security Policy
+  Path:     every page any spec opens
+  Selector: `securitypolicyviolation` events, the CSP response header
+  Expected: no page reports a CSP violation and every app document carries the enforced CSP; menus, dialogs and the
+            phone scroll lock work under it
+  Covered:  every spec in e2e/, through the `test` fixture in e2e/csp.ts
+
+Keyboard and focus
+  Path:     Tab through the shell and overlays
+  Selector: Skip to content, F6
+  Expected: Skip to content is the first stop; overlays give focus back on close; no page drops focus to the document,
+            including an account-menu pick that closes the phone drawer
+  Covered:  e2e/overlays-keyboard.spec.ts, e2e/chats-manage.spec.ts, e2e/cross-screen.spec.ts,
+            e2e/account-menu-focus-phone.spec.ts
+
+The product without stages (Stage 1 M2-I)
+  Path:     the product (test build), every page and Settings page, the command palette, a skill's page, a routine's
+            panel
+  Selector: stage tags (screen reader text "Locked, included in a later stage"), Settings -> Spending limits -> "Pause
+            Inhouse agent"
+  Expected: no stage word ("Watch", "Act", "Run", "stage"), stage tag or Stage and plan entry anywhere, whatever the
+            stored technical `stage` setting says (kept, unread), and the same in the demo since decision A13 (option B:
+            no Stage switch, the demo's view is the product's, `useCtx`; its sample words name no stage, and only
+            Shopify (and Slack) offer drafts, as only they have write operations, #654); the view is pinned to the Act
+            view until M5: Approvals has no "In Act, ..." block and drops its empty drafts section ("Waiting for you 0",
+            "All caught up") while only the agent's actions or questions wait; Pause pauses and resumes; nothing is
+            locked; Today counts the morning check's cards (placeholder drafts, nothing to approve) as needing a look
+            ("1 thing needs you today.", "Needs you", "1 to look at"), never as approved; a tool's page says Read only,
+            with Draft for your approval and "Read, plus drafts you approve" only while a write operation on that tool
+            is enabled (`acts` on route C's detail, from `permission_ceiling`; never in a deployable build, N2), and
+            never Do by itself; an answer's More menu has no "Send to <channel>" (a demo stub); Activity hides no line
+            for its stage; a routine run skipped for its stage before M2-F reads "It wasn't available yet"; the audit
+            log keeps old lines as written
+  Covered:  e2e/real/no-stages.spec.ts, e2e/support/sample-data.test.ts (no stage word in the sample data) (the demo, in
+            three scenarios: every page and Settings page with the real Slack pages once Slack is connected, every Usage
+            tab, Help with each guide open, the bell, the palette and the demo switches; on a normal day every Today
+            card's window, every chat, every tool page, every skill page read from its list and every routine panel,
+            #725), e2e/real/product-settings.spec.ts, src/state/no-stages.test.ts,
+            src/screens/settings/product-settings.test.ts, src/screens/settings/slack-page.test.ts,
+            src/screens/skills.test.ts, src/lib/product-flow.test.ts, server/api/tools.test.ts,
+            server/api/tools-accounts.test.ts, server/routines/store.test.ts
+  Gaps:     no test-build spec reads Today's headline over a real morning-check card (it needs a container turn):
+            e2e/ship/watch.spec.ts S1 does, on the sandbox
+
+Scenarios
+  Path:     demo switcher -> every Scenario (no Stage switch: the demo has no stages since decision A13, option B, as
+            the product); demo switcher -> View as (Admin, Member: the demo catch-up's PR 3)
+  Selector: Scenario; the radio group "View as" with Admin and Member
+  Expected: every page opens with no crash, console error or other state's data; First day and Loading show their own
+            empty looks (Routines, Skills, Tools, Usage, Activity and the audit log each a real state); Cap reached
+            shows the banner; View as Member shows the signed-in person as a member (the page starts again, as them):
+            only their own cards and permissions, the refund they asked waiting for an admin with Withdraw, no Actions
+            and limits, no tool controls, and every admin write refused as the server's matrix refuses a Member (Pause
+            and Resume, brand and technical settings, inviting, roles and removing, a team memory line, the Slack
+            channel list: #770); back to Admin everything is as before (the choice is saved with the other switches, and
+            Reset demo puts it back to Admin)
+  Covered:  src/agent/mock.questions-ceiling.test.ts, e2e/questions-ceiling-demo-phone.spec.ts, e2e/data-states.spec.ts,
+            e2e/visual.spec.ts, e2e/app.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts
+
+Memory across reloads
+  Path:     change something -> reload -> Reset demo
+  Selector: Reset demo
+  Expected: drafts, started chats, model pick and Library view survive a reload; Reset demo puts Normal back; old saved
+            values load cleanly
+  Covered:  e2e/memory.spec.ts, e2e/state.spec.ts
+
+Phone layout (390) - FROZEN 2026-12-05 (docs/decisions/0031-desktop-first-phone-frozen.md): kept working only to
+e2e/phone-smoke.spec.ts (opens on Today with no sideways scroll, the drawer, New chat); the specs below run only with
+PHONE=1
+  Path:     every page at 390x844
+  Selector: sidebar, composer, menus, toasts
+  Expected: nothing cut or covered; tap targets are tap-size; toasts sit above the composer
+  Covered:  e2e/phone.spec.ts, e2e/chats-manage-phone.spec.ts, e2e/composer-phone.spec.ts,
+            e2e/conversation-phone.spec.ts, e2e/dots-and-today-phone.spec.ts, e2e/models-and-scroll-phone.spec.ts,
+            e2e/navigation-phone.spec.ts, e2e/page-actions-phone.spec.ts, e2e/page-details-phone.spec.ts,
+            e2e/pages-polish-phone.spec.ts, e2e/settings-pages-phone.spec.ts, e2e/slack-channel-phone.spec.ts,
+            e2e/text-fit-phone.spec.ts, e2e/today-approvals-phone.spec.ts
+
+Visual and a11y
+  Path:     every state in `e2e/states.ts`
+  Selector: screenshot, axe
+  Expected: visual shots match the Linux baselines in light and dark; axe finds no new WCAG 2.1 A or AA issue
+  Covered:  e2e/visual.spec.ts, e2e/a11y.spec.ts
+
+Motion (30 fps)
+  Path:     send, stream and finish an answer
+  Selector: every animation frame's scrollTop, scrollHeight and last message bottom
+  Expected: the view never jumps up and the bottom gap never jumps
+  Covered:  e2e/motion.spec.ts (manual only: `MOTION=1`, the `motion` workflow; not in CI's normal run)
+
+Sample data rules
+  Path:     the data files
+  Selector: n/a
+  Expected: no 24-hour time, UK spelling, old dates or the words sample, demo or mock in text a person reads; no persona
+            name from the old build
+  Covered:  e2e/sample-data.spec.ts, e2e/no-persona.spec.ts

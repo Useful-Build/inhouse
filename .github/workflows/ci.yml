@@ -901,6 +901,10 @@ jobs:
           PR_LABELS=$(gh api "repos/$REPO/pulls/$PR" --jq '[.labels[].name]')
           export PR_LABELS
           node app/scripts/size/pr-size.mjs
+      # The feature map's index and area files stay true (app/scripts/check-feature-map.mjs says what it checks). Here,
+      # not in the app's jobs, so a docs-only PR that edits the map is still checked.
+      - name: Feature map
+        run: node app/scripts/check-feature-map.mjs FEATURE_MAP.md
       # Dependabot's commits carry no trailer. A PR's author login is set by GitHub, unlike a commit's author.
       - name: Every commit has a Verified trailer
         if: github.event.pull_request.user.login != 'dependabot[bot]'
