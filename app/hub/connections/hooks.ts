@@ -27,7 +27,7 @@ import type { GuardedSend } from './send'
 import type { CallResult, ConnectionCallRequest, Fence } from './call'
 import type { CredentialClass, ResolvePublic } from './destinations'
 import type { Random } from '../oauth/protocol'
-import { revokeSignIn, signInCredential, SIGNIN_START, startSignIn, type RenewalTracker, type ReturnConfig } from '../oauth/flow'
+import { endLoginAfter, revokeSignIn, signInCredential, SIGNIN_START, startSignIn, type RenewalTracker, type ReturnConfig } from '../oauth/flow'
 import type { ProviderProfile } from '../oauth/providers'
 import type { ConnectionGatewayDeps } from './gateway'
 import { checkConnection, checkGateOp, checkListOp } from './check'
@@ -111,11 +111,13 @@ export const connectionHooks: ConnectionHooks = {
   credentialFor: async ctx => (ctx.record.binding.path === 'signin' ? signInCredential(ctx) : ctx.record.binding.path === 'key' ? keyCredentialFor(ctx) : err('not_configured', 'credentialFor:path')),
   // drift.ts: mode, hidden, the confirmed hash and generation, a write's pinned hash and freshness, now.
   beforeCall: driftBeforeCall,
-  // key.ts: a key the server refused ends first (`needs_key`), then drift.ts: a complete list stores the
-  // snapshot; a failed one only its failure; a HeaderMismatch makes it stale. The key's end goes first because it moves the
-  // state, which the later commit's fence would otherwise refuse.
+  // key.ts: a key the server refused ends first (`needs_key`), and oauth/flow.ts: a refused login with nothing to renew
+  // it (`sign_in_again`); then drift.ts: a complete list stores the snapshot; a failed one only its failure; a
+  // HeaderMismatch makes it stale. The ends go first because they move the state, which the later commit's fence would
+  // otherwise refuse.
   afterCall: async ctx => {
     endKeyAfter(ctx)
+    endLoginAfter(ctx)
     return driftAfterCall(ctx)
   },
   // write.ts: one POST, never retried; sent: 'no' only when nothing left.
