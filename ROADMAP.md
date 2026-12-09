@@ -23,6 +23,11 @@ Make Inhouse feel fast and never surprise the user.
   before the model call (container start, sign-in and grant checks, context and tool loading, prompt size), between
   tool calls, and between the model and the screen (streaming, buffering). Remove each hurdle until a turn starts and
   finishes close to Claude's own speed, then guard the times so they can't regress.
+- **Tool choice across many tools (priority).** House has 10 tools connected, some with hundreds of actions each.
+  Check that the agent finds and picks the right tool and action for a real task and then uses it properly: a set of
+  everyday tasks per connected tool, scored on whether the right call was made with the right inputs, plus the wrong
+  picks and misses. Fix what fails (tool search, names and descriptions, how many tools the model sees at once) and
+  keep the set as an eval to rerun whenever tools or the agent's prompt change.
 - **Tracing and observability.** Every request, agent run, tool call and approval in a trace, so bugs are found
   from traces. Plan: [tracing](docs/plans/2026-12-08-tracing/plan.md) (Cloudflare tracing per brand plus Langfuse
   Cloud US).
