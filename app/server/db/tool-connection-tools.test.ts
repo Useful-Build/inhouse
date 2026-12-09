@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallerScope, HubResult } from '../../hub/index/contract.ts'
 import { lastLineId, linesSince, reqId } from './test-support.ts'
 import { openStores } from './stores.ts'
+import { renderNotice } from '../notices/render.ts'
 import { changeOf, syncConnections } from './tool-connections.ts'
 import type { HubConnection, ToolRow } from './tool-connections.ts'
 
@@ -33,7 +34,7 @@ const sync = (value: unknown[], nowMs = T, extra: Partial<Parameters<typeof sync
 const toolRows = async (id: string) => (await db.prepare('SELECT * FROM tool_connection_tools WHERE account_id = ? ORDER BY name').bind(id).all<ToolRow>()).results
 const lines = async (since: number, id: string) =>
   (await linesSince(db, since)).filter(l => l.target_id === id && l.action === 'connection.tool_changed').map(l => JSON.parse(l.args_json) as Record<string, unknown>)
-const notices = async () => (await db.prepare("SELECT id, audience, template, link_json FROM notices WHERE id LIKE 'tool-changed-%'").all<Record<string, string>>()).results
+const notices = async () => (await db.prepare("SELECT id, audience, template, fields_json, link_json FROM notices WHERE id LIKE 'tool-changed-%'").all<Record<string, string>>()).results
 
 beforeEach(async () => {
   await db.batch([db.prepare('DELETE FROM tool_connection_tools'), db.prepare('DELETE FROM tool_connections'), db.prepare("DELETE FROM notices WHERE id LIKE 'tool-changed-%'")])
@@ -74,7 +75,7 @@ describe('one line and one notice per change, once (failure 1)', () => {
     const changed = [tool(s, 'notes_read', { mode: 'read', defHash: H2, hidden: 'changed' }), confirmed[1]!]
     await sync([conn(s, changed, { policyRev: 2, state: 'live' })], T + 2)
     expect((await lines(since, id)).slice(2)).toEqual([{ accountId: id, tool: `${s}_notes_read`, defHash: H2, change: 'changed' }])
-    expect(await notices()).toEqual([expect.objectContaining({ audience: 'admins', template: 'connection_tool_changed', link_json: JSON.stringify({ to: 'tool', key: id }) })])
+    expect(await notices()).toEqual([expect.objectContaining({ audience: 'admins', template: 'connection_one_tool_changed', fields_json: JSON.stringify({ connection: id }), link_json: JSON.stringify({ to: 'tool', key: id }) })])
     // A rerun: nothing more.
     expect(await sync([conn(s, changed, { policyRev: 2, state: 'live' })], T + 3)).toMatchObject({ ok: true, writes: 0 })
     expect((await lines(since, id)).length).toBe(3)
@@ -109,7 +110,7 @@ describe('one line and one notice per change, once (failure 1)', () => {
     expect((await toolRows(`mcp:${w}`)).map(r => [r.name, r.mode])).toEqual([['a', 'read'], ['waited', 'ask']])
   })
 
-  it('gone and rejected: a reviewed tool that leaves or breaks its bounds gets a line and a notice; a new rejected one a line only', async () => {
+  it('gone and rejected: a reviewed tool that leaves or breaks its bounds gets a line and is counted in the notice; a new rejected one a line only', async () => {
     const s = slug()
     const id = `mcp:${s}`
     await sync([conn(s, [tool(s, 'a', { mode: 'read' }), tool(s, 'b', { mode: 'write' })], { state: 'live' })])
@@ -120,7 +121,42 @@ describe('one line and one notice per change, once (failure 1)', () => {
       { accountId: id, tool: `${s}_b`, defHash: H2, change: 'rejected' },
       { accountId: id, tool: `${s}_c`, defHash: H1, change: 'rejected' },
     ])
+    expect(await notices()).toEqual([expect.objectContaining({ template: 'connection_tools_changed', fields_json: JSON.stringify({ connection: id, tools: 2 }) })])
+  })
+
+  it('one sync that changes many confirmed tools: a line each and one notice per connection naming it and the count; a rerun tells nothing', async () => {
+    const [s, t] = [slug(), slug()]
+    const names = Array.from({ length: 12 }, (_, i) => `tool_${String(i).padStart(2, '0')}`)
+    const reviewed = (c: string, n: readonly string[], over: Partial<HubTool> = {}) => conn(c, n.map(x => tool(c, x, { mode: 'read', ...over })), { state: 'live' })
+    await sync([reviewed(s, names), reviewed(t, ['a', 'b'])])
+    const since = await lastLineId(db)
+    // The servers behind both connections changed every tool (a new release, say): all hidden in one sync.
+    const changed = [reviewed(s, names, { defHash: H2, hidden: 'changed' }), reviewed(t, ['a', 'b'], { defHash: H2, hidden: 'changed' })]
+    await sync(changed, T + 1)
+    expect((await lines(since, `mcp:${s}`)).length).toBe(12)
+    expect((await lines(since, `mcp:${t}`)).length).toBe(2)
+    const told = await notices()
+    expect(told.map(n => [n.template, JSON.parse(n.fields_json), JSON.parse(n.link_json).key]).sort()).toEqual([
+      ['connection_tools_changed', { connection: `mcp:${s}`, tools: 12 }, `mcp:${s}`],
+      ['connection_tools_changed', { connection: `mcp:${t}`, tools: 2 }, `mcp:${t}`],
+    ].sort())
+    // The bell names each connection (its copy's name, the slug for one the browser never named) and the count.
+    const { rows, names: shown } = await openStores(env).notices.list({ id: 'm_admin', admin: true })
+    expect(rows.filter(r => r.id.startsWith('tool-changed-')).map(r => renderNotice(r, shown).text).sort()).toEqual([
+      `${s} changed 12 tools. Your Inhouse agent won't use them until an admin reviews them`,
+      `${t} changed 2 tools. Your Inhouse agent won't use them until an admin reviews them`,
+    ].sort())
+    // A rerun of the same list, and a later list with the same changes: no line, no notice.
+    expect(await sync(changed, T + 2)).toMatchObject({ ok: true, writes: 0 })
+    await sync(changed.map(c => ({ ...c, list: { fetchedAtMs: T + 50, ttlMs: 60_000, complete: true } })), T + 3)
+    expect((await lines(since, `mcp:${s}`)).length).toBe(12)
     expect((await notices()).length).toBe(2)
+    // One more tool changes later: one notice, for that one.
+    const later = [...names.slice(0, 11).map(x => tool(s, x, { mode: 'read', defHash: H2, hidden: 'changed' })), tool(s, names[11]!, { mode: 'read', hidden: 'gone' })]
+    await sync([conn(s, later, { state: 'live', list: { fetchedAtMs: T + 60, ttlMs: 60_000, complete: true } })], T + 4)
+    expect((await notices()).map(n => JSON.parse(n.fields_json)).filter(f => f.connection === `mcp:${s}`)).toEqual(
+      expect.arrayContaining([{ connection: `mcp:${s}` }, { connection: `mcp:${s}`, tools: 12 }]))
+    expect((await notices()).length).toBe(3)
   })
 
   it('two syncs at once that read the same change: one line, one notice', async () => {

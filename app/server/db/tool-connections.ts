@@ -9,11 +9,12 @@
 //   prompt's next read of the copy is current.
 // - Each connection's tool rows (`tool_connection_tools`: the server's name, our name, the hash, the mode
 //   and why it's hidden), in the same batch as the connection's row and guarded on it, with one `connection.tool_changed`
-//   line per (connection, tool, hash, change) and, when a tool an Admin confirmed is now hidden, one notice to
-//   the admins. Each line is guarded on the tool row not already saying that change (so two concurrent syncs can't
-//   both write it), and the rows never go back to an older list (FRESH orders by the hub's list time), so a sync
-//   that read the hub earlier but commits later can't make a change be written twice, while a change that comes back
-//   later is written again. The notice's id is the change and the hub state it was read in.
+//   line per (connection, tool, hash, change) and, when tools an Admin confirmed are now hidden, one notice for the
+//   connection naming how many. Each line is guarded on the tool row not already saying that change (so two concurrent
+//   syncs can't both write it), the notice on at least one of its tools not saying it yet, and the rows never go back
+//   to an older list (FRESH orders by the hub's list time), so a sync that read the hub earlier but commits later can't
+//   make a change be written twice, while a change that comes back later is written again. The notice's id is its
+//   changes and the hub state they were read in.
 // - The freshness stamp (`synced_at_ms`) is the clock read after the hub answered, not the request's start, here
 //   and in routes 161 and 163: a writer that started first but read the hub last isn't taken for the older one. An
 //   'absent' tombstone lands only on a row written before the sync asked the hub, so a sync whose list was read before a
@@ -307,24 +308,38 @@ export const changeOf = (t: { mode: string; hidden: string | null; added?: boole
 /** This batch's connection row write landed (the guard every tool statement carries). Two params: the account, the stamp. */
 const LANDED = 'SELECT 1 FROM tool_connections WHERE account_id = ? AND req_id = ?'
 
+/** One change a notice tells: the tool (the server's name), its hash and the change. */
+type Told = { tool: string; defHash: string; change: ToolChange; said: SaidGuard }
+
 /**
- * The notice's id: the change and the hub state it was read in (generation, policy revision, the list's fetch time), so
- * two syncs that read the same change write one notice, and a change that comes back in a later list writes another.
+ * The notice's id: its changes (sorted, so the hub's order doesn't matter) and the hub state they were read in
+ * (generation, policy revision, the list's fetch time), so two syncs that read the same changes write one notice, and a
+ * change that comes back in a later list writes another.
  */
-async function noticeIdOf(c: HubConnection, tool: string, defHash: string, change: ToolChange): Promise<string> {
+async function noticeIdOf(c: HubConnection, told: readonly Told[]): Promise<string> {
   const at = `${c.generation}|${c.policyRev}|${c.list?.fetchedAtMs ?? 'none'}`
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${c.accountId}|${tool}|${defHash}|${change}|${at}`)))
+  const changes = JSON.stringify(told.map(t => [t.tool, t.defHash, t.change]).sort())
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${c.accountId}|${changes}|${at}`)))
   return `tool-changed-${[...bytes].slice(0, 20).map(b => b.toString(16).padStart(2, '0')).join('')}`
 }
 
-/** The notice's insert, guarded on this batch's row write (`noticeInsert` takes no guard), still `ON CONFLICT (id) DO NOTHING`. */
-function guardedNotice(n: Parameters<typeof checkNotice>[1], accountId: string, stamp: string, said: SaidGuard): Stmt {
+/**
+ * The notice's insert, guarded on this batch's row write (`noticeInsert` takes no guard) and on at least one of its
+ * changes not said yet by its tool row (read before this batch's upserts, which come after it), still `ON CONFLICT (id)
+ * DO NOTHING`. The changes go in as one JSON parameter, since a connection's tools would pass D1's 100 bound
+ * parameters. Two syncs at once that read different lists can still both count a tool the first one told, when each
+ * also tells a change of its own; neither misses one.
+ */
+function guardedNotice(n: Parameters<typeof checkNotice>[1], accountId: string, stamp: string, said: readonly SaidGuard[]): Stmt {
   const { t, link } = checkNotice(NOTICE_TEMPLATES, n)
+  const unsaid = `SELECT 1 FROM json_each(?) j WHERE NOT EXISTS (SELECT 1 FROM tool_connection_tools WHERE account_id = ? AND name = j.value ->> 0
+    AND def_hash = j.value ->> 1 AND hidden IS j.value ->> 2 AND (mode = 'new') = j.value ->> 3)`
   return stmt(
     `INSERT INTO notices (id, audience, audience_member_id, template, fields_json, body, icon, person_id, at_ms, waiting, link_json, source)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (${LANDED}) AND NOT EXISTS (${SAID}) ON CONFLICT (id) DO NOTHING`,
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (${LANDED}) AND EXISTS (${unsaid}) ON CONFLICT (id) DO NOTHING`,
     n.id, n.audience, n.audienceMemberId ?? null, n.template, JSON.stringify(n.fields), n.body ?? null, n.icon, n.personId ?? null,
-    n.atMs, n.waiting ? 1 : 0, JSON.stringify(link), t.source, accountId, stamp, ...saidParams(said),
+    n.atMs, n.waiting ? 1 : 0, JSON.stringify(link), t.source, accountId, stamp,
+    JSON.stringify(said.map(g => [g.name, g.defHash, g.hidden, g.isNew ? 1 : 0])), accountId,
   )
 }
 
@@ -339,11 +354,14 @@ const saidParams = (g: SaidGuard) => [g.accountId, g.name, g.defHash, g.hidden, 
 
 /**
  * One connection's tool statements (empty when the rows already say what the hub says): each tool row written or
- * deleted, and for each change one guarded line and, for a confirmed tool now hidden, one guarded notice. Every
- * statement is guarded on this batch's connection row write.
+ * deleted, for each change one guarded line, and for the confirmed tools now hidden one guarded notice. Every
+ * statement is guarded on this batch's connection row write. The lines and the notice come before the tool rows'
+ * upserts, so their guards read the rows as they were before this batch.
  */
 async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: At & { stamp: string }): Promise<Stmt[]> {
   const out: Stmt[] = []
+  const upserts: Stmt[] = []
+  const told: Told[] = []
   const held = new Map(stored.map(t => [t.name, t] as const))
   const named = new Set(c.tools.map(t => t.name))
   // A tool the hub no longer holds (a never-reviewed tool that left): its row goes. First, so a name is free again.
@@ -367,17 +385,9 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
         params: [c.accountId, ...saidParams(said)],
         stamp: at.stamp,
       }))
-      if (change !== 'new' && (t.mode === 'read' || t.mode === 'write' || t.mode === 'ask')) {
-        // A personal connection's change is its owner's alone: no other Admin can open it (route 70 hides it), so their
-        // link would lead nowhere.
-        const to = c.owner !== null ? { audience: 'member' as const, audienceMemberId: c.owner } : { audience: 'admins' as const }
-        out.push(guardedNotice({
-          id: await noticeIdOf(c, t.name, t.defHash, change), ...to, template: 'connection_tool_changed', fields: {},
-          icon: 'alert', link: { to: 'tool', key: c.accountId }, atMs: at.nowMs,
-        }, c.accountId, at.stamp, said))
-      }
+      if (change !== 'new' && (t.mode === 'read' || t.mode === 'write' || t.mode === 'ask')) told.push({ tool: t.name, defHash: t.defHash, change, said })
     }
-    out.push(stmt(
+    upserts.push(stmt(
       `INSERT INTO tool_connection_tools (account_id, name, hub_name, def_hash, mode, hidden, generation, synced_at_ms)
        SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (${LANDED})
        ON CONFLICT (account_id, name) DO UPDATE SET hub_name = excluded.hub_name, def_hash = excluded.def_hash, mode = excluded.mode,
@@ -385,7 +395,18 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
       c.accountId, t.name, t.hubName, t.defHash, t.mode, t.hidden, c.generation, at.nowMs, c.accountId, at.stamp,
     ))
   }
-  return out
+  if (told.length > 0) {
+    // A personal connection's change is its owner's alone: no other Admin can open it (route 70 hides it), so their
+    // link would lead nowhere.
+    const to = c.owner !== null ? { audience: 'member' as const, audienceMemberId: c.owner } : { audience: 'admins' as const }
+    const [template, fields] = told.length === 1
+      ? ['connection_one_tool_changed', { connection: c.accountId }] as const
+      : ['connection_tools_changed', { connection: c.accountId, tools: told.length }] as const
+    out.push(guardedNotice({
+      id: await noticeIdOf(c, told), ...to, template, fields, icon: 'alert', link: { to: 'tool', key: c.accountId }, atMs: at.nowMs,
+    }, c.accountId, at.stamp, told.map(x => x.said)))
+  }
+  return [...out, ...upserts]
 }
 
 const rowGuard = (accountId: string, stamp: string) => ({ table: 'tool_connections' as const, where: 'account_id = ?', params: [accountId], stamp })

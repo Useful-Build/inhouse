@@ -29,7 +29,10 @@ const IDS_PER_STATEMENT = 90
 
 export function noticeReader({ db }: { db: D1Database }) {
   return {
-    /** The 50 newest notices `v` may see, newest first, each with whether `v` hasn't read it, and the names of the members shown. */
+    /**
+     * The 50 newest notices `v` may see, newest first, each with whether `v` hasn't read it, and the names they show: the
+     * members' (by member id) and the connections' a `connection` field names (by connection id).
+     */
     async list(v: Viewer): Promise<{ rows: NoticeRow[]; names: Map<string, string> }> {
       const rows = await all<NoticeRow>(db, stmt(
         `SELECT n.id, n.audience, n.template, n.fields_json, n.body, n.icon, n.person_id, n.at_ms, n.waiting, n.link_json,
@@ -46,6 +49,14 @@ export function noticeReader({ db }: { db: D1Database }) {
           `SELECT id, name FROM members WHERE id IN (${chunk.map(() => '?').join(',')}) AND name IS NOT NULL AND pseudonymised_at_ms IS NULL`, ...chunk,
         ))
         for (const m of got) names.set(m.id, m.name)
+      }
+      const connections = [...new Set(rows.map(r => (JSON.parse(r.fields_json) as { connection?: unknown }).connection).filter((x): x is string => typeof x === 'string'))]
+      for (let i = 0; i < connections.length; i += IDS_PER_STATEMENT) {
+        const chunk = connections.slice(i, i + IDS_PER_STATEMENT)
+        const got = await all<{ account_id: string; name: string }>(db, stmt(
+          `SELECT account_id, name FROM tool_connections WHERE account_id IN (${chunk.map(() => '?').join(',')})`, ...chunk,
+        ))
+        for (const c of got) names.set(c.account_id, c.name)
       }
       return { rows, names }
     },

@@ -764,8 +764,10 @@ Tools: connected by address (Stage 1 M4; the server side)
             never on a prepare the hub refuses or answers again, and a sync's `absent` tombstone or a new generation's
             prepare drops tokens a lost remove left behind); a sync that fails there is logged and the next one catches
             up; the page's `connection.changed` counts the hidden changed tools; each change gives one Activity line
-            ("connection.tool_changed") and, for a confirmed tool now hidden, one bell notice to the admins ("A
-            connected tool changed. Your Inhouse agent won't use it until an admin reviews it"). M4-T: the agent's read
+            ("connection.tool_changed") and, for the confirmed tools a sync finds newly hidden, one bell notice per
+            connection to the admins (a personal connection's owner) naming the connection by its current name and the
+            count ("Larkdesk changed 12 tools. Your Inhouse agent won't use them until an admin reviews them", or "...
+            changed a tool..." for one; "A connected tool" once the connection is gone). M4-T: the agent's read
             list (`/hub/`) holds each confirmed, unhidden `read` tool of a live (or `unavailable`) unpaused connection,
             as `<slug>_<tool>`, with our line naming the connection before its quoted description; a write, new, off or
             hidden tool never runs there; its answers come framed as outside data (an embedded text resource is read as

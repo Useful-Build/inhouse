@@ -243,7 +243,7 @@ describe('a sync of one connection (`only`, routes 169 and 164)', () => {
     const moved = { ok: true, value: [conn(a, { state: 'live', policyRev: 2, tools: [tool('t1', 'read', { defHash: 'd'.repeat(64), hidden: 'changed' })] })] }
     const counts = async (since: number) => ({
       lines: (await linesSince(db, since)).filter(l => l.target_id === id).map(l => l.action),
-      notices: (await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE template = 'connection_tool_changed' AND link_json LIKE ?").bind(`%${id}%`).first<number>('n')),
+      notices: (await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE template = 'connection_one_tool_changed' AND link_json LIKE ?").bind(`%${id}%`).first<number>('n')),
     })
     await sync(first)
     const cleanSince = await lastLineId(db)
@@ -255,7 +255,7 @@ describe('a sync of one connection (`only`, routes 169 and 164)', () => {
     expect(cleanCounts.notices).toBe(noticesBefore! + 1)
 
     await db.batch([db.prepare('DELETE FROM tool_connection_tools'), db.prepare('DELETE FROM tool_connections')])
-    await db.prepare('DELETE FROM notices WHERE template = \'connection_tool_changed\'').run()
+    await db.prepare('DELETE FROM notices WHERE template = \'connection_one_tool_changed\'').run()
     await sync(first)
     const since = await lastLineId(db)
     await expect(sync(moved, { only: id, beforeBatch: () => { throw new Error('planted failure before the write') } })).rejects.toThrow('planted')
@@ -283,7 +283,7 @@ describe('a sync of one connection (`only`, routes 169 and 164)', () => {
       await sync({ ok: true, value: [after] }, { only: `mcp:${s}` })
     }
     const told = async (s: string) => (await db.prepare(
-      "SELECT audience, audience_member_id FROM notices WHERE template = 'connection_tool_changed' AND link_json LIKE ?",
+      "SELECT audience, audience_member_id FROM notices WHERE template = 'connection_one_tool_changed' AND link_json LIKE ?",
     ).bind(`%mcp:${s}%`).all()).results
     expect(await told(mine)).toEqual([{ audience: 'member', audience_member_id: adminId }])
     expect(await told(team)).toEqual([{ audience: 'admins', audience_member_id: null }])

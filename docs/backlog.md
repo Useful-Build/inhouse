@@ -170,6 +170,11 @@ round were checked against `main` and dropped.
 
 ## Chat and screens
 
+- Demo "tool changed" notice still uses the old per-tool wording: `src/agent/sample-data/notifications.json` (the
+  Larkdesk notice) and `src/agent/mock.connections.test.ts` say "A connected tool changed...", while the product now
+  sends one notice per connection ("Larkdesk changed a tool..."). Move them to the new wording, and the demo Tools entry
+  in `docs/features/routines-activity-tools-skills-usage.md`, after #1166 merges (both change the pop-notifications
+  baselines). From the per-connection notice PR.
 - Side panel page frame (`src/screens/library/Previews.tsx` `PageFrame`): a link in a saved page with no `target` sends
   the frame itself to the address, which the app's `frame-src` refuses, so the frame shows the browser's refusal until
   the page is opened again. Options: the agent's page guidance asks for `target="_blank"`, or the preview stamps a
