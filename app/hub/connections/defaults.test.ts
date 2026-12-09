@@ -230,7 +230,8 @@ describe('route 169\'s defaults, through the gateway and the connection\'s objec
     const t = await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId })
     if (!t.ok) throw new Error(t.error.code)
     if (shape === KLAVIYO_LIKE) expect(listBytes).toBeGreaterThan(MCP_MAX_BYTES)
-    expect(listBytes).toBeLessThanOrEqual(MCP_LIST_MAX_BYTES)
+    // The cap is sized to this with room: about 45% over the Klaviyo-shaped page.
+    expect(listBytes * 1.4).toBeLessThanOrEqual(MCP_LIST_MAX_BYTES)
     expect(t.value.tools.map(x => x.name)).toEqual(catalog.map(x => x.name))
     expect(t.value.notStored).toBe(0)
     const shown = t.value.tools.filter(x => x.start !== null)

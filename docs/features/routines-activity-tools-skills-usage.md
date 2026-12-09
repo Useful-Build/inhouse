@@ -300,7 +300,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             connection holds (500 tools, or 2 MiB of their text) the first by name are stored, the ones already held
             first, and the page counts the rest (`[data-not-stored]`: "<n> more tools aren't shown. One connection holds
             up to 500 tools, fewer when their descriptions and inputs are long."). A vendor that lists its whole API in one page
-            (Klaviyo, about 350 tools past 4 MiB) is read up to 12 MiB a page and 16 MiB a list (a call's answer keeps
+            (Klaviyo, about 350 tools past 4 MiB) is read up to 8 MiB a page and 12 MiB a list (a call's answer keeps
             4 MiB), and Confirm and connect names every tool shown in one body of up to 128 KiB (route 169; Gorgias's
             250 tools were refused at the usual 16 KiB as "That isn't allowed"). A tool's inputs are held to 64 KiB, 12
             levels and 500 property entries (Mailchimp's campaign create and edit take 232 and 231, and were left out at

@@ -2,7 +2,7 @@
 // whole catalog past a call's 4 MiB cap reads whole in one page, over JSON and over an event stream; a page past the list
 // cap is too large and its body is not pulled past it; a call's answer keeps the call's cap (the control). An event
 // stream read in small pieces is split into the same events as read whole, searching each piece's text once.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { fixtures, MODERN } from '../../testing/fixtures/kit'
@@ -50,6 +50,21 @@ describe('a list page may be bigger than a call\'s answer, up to its own cap', (
       return new Response(new ReadableStream({ pull(c) { if (at >= bytes.length) c.close(); else { c.enqueue(bytes.slice(at, at + piece)); at += piece } } }), { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
     }), target(url))
     expect(out.kind === 'ok' && out.tools.length).toBe(catalog.length)
+  })
+
+  it('a page past a call\'s cap is parsed once (by the SDK), not also by the hub; a small one is read as before', async () => {
+    const parse = vi.spyOn(JSON, 'parse')
+    const big = () => parse.mock.calls.filter(([text]) => typeof text === 'string' && text.length > MCP_MAX_BYTES).length
+    const json = (text: string) => new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } })
+    const out = await sdkListTools(listed(id => json(listAnswer(id, catalog))), target(url))
+    expect(out.kind === 'ok' && out.tools.length).toBe(catalog.length)
+    expect(big()).toBe(1)
+    parse.mockClear()
+    // A page under a call's cap: the hub still reads it (an error's code), and the SDK too.
+    const small = catalog.slice(0, 20)
+    expect(await sdkListTools(listed(id => json(listAnswer(id, small))), target(url))).toMatchObject({ kind: 'ok' })
+    expect(parse.mock.calls.filter(([text]) => typeof text === 'string' && text.includes('"klaviyo_get_accounts"')).length).toBe(2)
+    parse.mockRestore()
   })
 
   it('a page past the list cap is too large, and its body is not read past it', async () => {

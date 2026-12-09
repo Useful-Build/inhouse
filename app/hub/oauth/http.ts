@@ -34,17 +34,19 @@ export const MCP_MAX_BYTES = 4 * 1024 * 1024
 /**
  * One `tools/list` answer (a page) may be this big. Vendors that list their whole API in one page outgrow the 4 MiB a
  * call's answer gets: Klaviyo's remote server lists about 350 tools, each with input and output schemas written out in
- * full (no `$ref`), well past 4 MiB in one page. The cap still bounds what one answer can make the hub hold: the read
- * text, its parse and the hashing peak at a few times this, inside a Worker's 128 MB. The snapshot keeps at most
- * CONNECTION_CAPS.snapshotBytes of it (no output schema is stored), so a big list costs memory only while it's read.
+ * full (no `$ref`), about 5 to 6 MB in one page (the test catalog shaped like it is 5.5 MiB). Sized to that with about
+ * 45% room, not more: one page is held as its read text, then parsed by the SDK (several times the text as objects),
+ * all inside a Worker's 128 MB that other requests share. So a page past MCP_MAX_BYTES isn't also parsed here
+ * (`mcpFetch` reads only small answers itself), and the read chunks are let go before the text is decoded. The
+ * snapshot keeps at most CONNECTION_CAPS.snapshotBytes of it (no output schema is stored).
  */
-export const MCP_LIST_MAX_BYTES = 12 * 1024 * 1024
+export const MCP_LIST_MAX_BYTES = 8 * 1024 * 1024
 
 /**
  * The whole events at the front of an event stream's text, and the rest (an event not yet ended). The text before
  * `searched` held no whole separator when it was last searched, so only the text after it is searched again, less the 3
  * characters a separator split across reads can start in: a long event read in many small pieces costs its length once,
- * not its length again for every piece (a 12 MiB list page in 4 KiB pieces would otherwise run past its deadline).
+ * not its length again for every piece (an 8 MiB list page in 4 KiB pieces would otherwise run past its deadline).
  */
 export function takeEvents(buffer: string, searched: number): { events: string[]; rest: string } {
   const separator = /\r?\n\r?\n/g
@@ -144,6 +146,8 @@ async function readCapped(res: Response, limit: number): Promise<Capped> {
     all.set(c, at)
     at += c.byteLength
   }
+  // Let the pieces go before the text is made, so a big answer is held twice at most, not three times.
+  chunks.length = 0
   try {
     return { kind: 'ok', text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(all), bytes: total }
   } catch {
@@ -453,8 +457,11 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
       throw new McpFetchRefused('no whole answer')
     }
     event.answer = 'response'
-    // Whatever the content type says: a JSON body, or the events of a stream that wasn't a 200.
-    const messages = type === 'text/event-stream' ? sseMessages(read.text) : [jsonObject(read.text)]
+    // Whatever the content type says: a JSON body, or the events of a stream that wasn't a 200. A list page bigger than
+    // any other answer may be (MCP_MAX_BYTES) is the list itself, never an error to read here: it isn't parsed twice
+    // (here and by the SDK), which would hold a few times its size more at once. Every smaller answer is read as before.
+    const bigList = rpc === 'tools/list' && read.bytes > MCP_MAX_BYTES
+    const messages = bigList ? [] : type === 'text/event-stream' ? sseMessages(read.text) : [jsonObject(read.text)]
     let answered = false
     for (const m of messages) if (m && note(m)) answered = true
     decide()

@@ -13,7 +13,7 @@ import {
   baseHubName, callable, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, readList, schemaWithinBounds, TOOL_BOUNDS, toolRefusal, toolWithinBounds, withList,
 } from './snapshot'
 import { binding } from './testing/kit'
-import { mailchimpCampaignInput } from './testing/catalog'
+import { mailchimpCampaignInput, vendorCatalog } from './testing/catalog'
 
 const T = 1_800_000_000_000
 const fresh = (): ConnectionRecord => ({ ...preparedRecord({ slug: 'helpdesk', input: binding(), memberId: 'mem_test_first_admin', nowMs: T, after: null }), listed: true })
@@ -504,6 +504,17 @@ describe('a real server\'s long descriptions and richer schemas are admitted', (
     expect(toolWithinBounds(tool('a', { description: 'd'.repeat(TOOL_BOUNDS.description + 1) }))).toBe(false)
     expect(schemaWithinBounds({ type: 'object', $comment: 'x'.repeat(TOOL_BOUNDS.schemaBytes) })).toBe(false)
     expect(schemaWithinBounds(deep(TOOL_BOUNDS.schemaDepth + 1))).toBe(false)
+  })
+
+  it('a catalog the size of Klaviyo\'s real input schemas (about 1.6 MiB stored) is stored whole, under the 2 MiB budget', async () => {
+    const tools = vendorCatalog({ prefix: 'klaviyo', count: 347, attrs: 42, output: false })
+    const r = await stored(fresh(), tools)
+    const bytes = new TextEncoder().encode(JSON.stringify(r.tools)).byteLength
+    expect(bytes).toBeGreaterThan(1.5 * 1024 * 1024)
+    expect(bytes).toBeLessThanOrEqual(CONNECTION_CAPS.snapshotBytes)
+    expect(r.tools.map(t => [t.name, t.hidden])).toEqual(tools.map(t => [t.name, null]))
+    expect(r.notStored ?? 0).toBe(0)
+    expect(checkRecord(r)).toEqual({ ok: true })
   })
 
   it('a list past the snapshot\'s byte cap is still stored: what fits is kept, by name after the held tools, and the rest counted', async () => {

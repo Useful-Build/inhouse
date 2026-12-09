@@ -58,9 +58,10 @@ const SDK_GRACE_MS = 1_000
 export const MAX_LIST_PAGES = 50
 /**
  * A whole list (probe, handshake and every page): at most this many answer bytes, and this long from its first request.
- * Each page alone is held to MCP_LIST_MAX_BYTES; the whole list gets a little more, so a list that pages is no worse off.
+ * Each page alone is held to MCP_LIST_MAX_BYTES (8 MiB); the whole list gets a little more (12 MiB), so a list that pages
+ * is no worse off. Pages are read one at a time, so only one is held as text at once.
  */
-export const LIST_BUDGET = { bytes: 16 * 1024 * 1024, ms: 60_000 } as const
+export const LIST_BUDGET = { bytes: 12 * 1024 * 1024, ms: 60_000 } as const
 
 const LIST_METHODS: ReadonlySet<string> = new Set(['server/discover', 'initialize', 'notifications/initialized', 'tools/list'])
 
