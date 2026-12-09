@@ -5,10 +5,12 @@
 //    "3 - 2", "> 5 items", an index (foo[0](bar)), a path's "\new", or a joiner inside Hindi; or glues two words
 //    together where a tag stood between them (a<br/>b);
 //  - it runs paragraphs together, or leaves blank lines and stray spaces where the marks were;
-//  - it loops forever on a mark it rewrites into another mark.
+//  - it reads a lone "\n" a vendor wrote on purpose (`joined with "\n"`) as escaped JSON and breaks the line there;
+//  - it loops forever on a mark it rewrites into another mark, or reads a long line once per mark in it.
 import { fc, test } from '@fast-check/vitest'
-import { describe, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { runs } from '../../../shared/testing/prop-runs'
+import { DEEP, doublingRatio } from '../../../shared/testing/wall-clock.ts'
 import { readableText, toolTitle } from './tool-text'
 
 /** The marks readableText promises to take out, each as a test on its result. */
@@ -66,7 +68,13 @@ describe('readableText', () => {
     ['placeholders with a space stay', 'Pass <workspace name> and <user id>.', 'Pass <workspace name> and <user id>.'],
     ['a tag between two words is a space', 'a<br/>b and <b>bold</b>, then c<br>d', 'a b and bold, then c<br>d'],
     ['a table keeps its cells, not its rule', '| Name | Type |\n|---|:---:|\n| id | string |', 'Name | Type\nid | string'],
-    ['a path keeps its backslashes when the text around it is escaped', 'Reads C:\\new\\table.txt and stops.\\nNext line.', 'Reads C:\\new\\table.txt and stops.\nNext line.'],
+    ['a path keeps its backslashes when the text around it is escaped', 'Reads C:\\new\\table.txt and stops.\\nNext line.\\nLast.', 'Reads C:\\new\\table.txt and stops.\nNext line.\nLast.'],
+    ['a path ends before an escape that starts a sentence', 'Reads C:\\new\\table.txt\\nNext and \\"q\\"', 'Reads C:\\new\\table.txt\nNext and "q"'],
+    ['one escape in quotes is what the vendor meant', 'Lines are joined with "\\n".', 'Lines are joined with "\\n".'],
+    ['one bare escape is what the vendor meant', 'Separate items with \\n (a newline).', 'Separate items with \\n (a newline).'],
+    ['a quoted tab stays', 'Print "\\t" for tabs', 'Print "\\t" for tabs'],
+    ['quoted escapes stay even when the text around them is escaped', 'Join with "\\n".\\nSplit on "\\t".\\nDone.', 'Join with "\\n".\nSplit on "\\t".\nDone.'],
+    ['an escape in a code span reads as quoted', 'Use `\\n` and `\\t`.', 'Use "\\n" and "\\t".'],
     ['a lone backslash-n between letters is not an escape', 'Saves to C:\\new', 'Saves to C:\\new'],
     ['an index is not a link, and a comparison is not a quote', 'Use foo[0](bar).\n> 5 items need >= 2 pages.', 'Use foo[0](bar).\n> 5 items need >= 2 pages.'],
     ['a joiner inside Hindi stays, one beside an emoji goes', 'क्\u200Dष 👍\u200D ok', 'क्\u200Dष ok'],
@@ -77,15 +85,33 @@ describe('readableText', () => {
     expect(readableText(raw)).toBe(want)
   })
 
-  // Ordinary words with markup around them, a space between each: every word the vendor wrote is still there.
-  const word = fc.stringMatching(/^[a-z]{2,8}$/)
-  test.prop([fc.array(fc.oneof({ weight: 2, arbitrary: word.map(w => ({ w })) }, { weight: 3, arbitrary: piece.map(m => ({ m })) }), { maxLength: 30 })], { numRuns: runs('default') })(
+  // Ordinary words with markup around them, a space between each: every word the vendor wrote is still there. Words
+  // carry digits, end punctuation and backslash sequences, and at most one is a lone escape a vendor wrote on purpose
+  // ("\n", `"\t"`, a Windows path); with one in the text, no escaped piece is drawn, since two escapes are escaped JSON.
+  const word = fc.stringMatching(/^[a-z0-9]{1,4}(?:\\[dws][a-z0-9]{1,3})?[.,:;!?%]?$/).filter(w => /[a-z0-9]/.test(w))
+  const lone = fc.constantFrom('\\n', '\\t', '"\\n"', '"\\t"', 'x\\ny', 'C:\\new\\table.txt', 'C:\\temp\\notes')
+  const ESCAPED = new Set(['\\n', '\\"', 'C:\\new\\table.txt'])
+  const plain = piece.filter(m => !ESCAPED.has(m))
+  const textOf = (one: string | null) => fc.array(fc.oneof({ weight: 2, arbitrary: word.map(w => ({ w })) }, { weight: 3, arbitrary: (one === null ? piece : plain).map(m => ({ m })) }), { maxLength: 30 })
+    .chain(parts => one === null ? fc.constant(parts) : fc.nat(parts.length).map(i => [...parts.slice(0, i), { w: one }, ...parts.slice(i)]))
+  test.prop([fc.option(lone).chain(textOf)], { numRuns: runs('default') })(
     'keeps every plain word, whatever markup is around it', parts => {
       const raw = parts.map(p => ('w' in p ? p.w : p.m)).join(' ')
       const out = readableText(raw)
       for (const p of parts) if ('w' in p) expect(out, `${JSON.stringify(p.w)} from ${JSON.stringify(raw)}`).toContain(p.w)
     },
   )
+
+  // Each mark the cleaner reads, repeated along one line: doubling the line about doubles the time, never quadruples it.
+  it.runIf(DEEP)('reads a long line of any mark in time linear in its length', () => {
+    const shapes: [string, (k: number) => string][] = [
+      ['table cells', k => '|a'.repeat(k)], ['spaced pipes', k => '| '.repeat(k) + 'x'], ['table rule', k => '|' + '---|'.repeat(k) + 'x'],
+      ['bold underscores', k => '__a '.repeat(k)], ['italic underscores', k => '_a'.repeat(k)], ['stars', k => '*a'.repeat(k)],
+      ['spaces', k => ' '.repeat(k) + 'x'], ['open brackets', k => '['.repeat(k) + 'x'], ['unclosed links', k => '[a]('.repeat(k)],
+      ['escapes', k => '"\\n '.repeat(k)], ['open tags', k => '<a '.repeat(k)], ['attributes', k => '<a' + ' b=1'.repeat(k)],
+    ]
+    for (const [name, at] of shapes) expect(doublingRatio(k => { readableText(at(k)) }, 50_000), name).toBeLessThan(3)
+  })
 })
 
 describe('toolTitle', () => {
@@ -99,6 +125,9 @@ describe('toolTitle', () => {
     [{ name: 'HTTPRequest', title: null }, 'HTTP request'],
     [{ name: 'getURL_v2', title: null }, 'Get URL v2'],
     [{ name: 'run_SQL_query', title: null }, 'Run SQL query'],
+    [{ name: 'OAuth2Token', title: null }, 'OAuth2 token'],
+    [{ name: 'IDs_list', title: null }, 'IDs list'],
+    [{ name: 'getIDs', title: null }, 'Get IDs'],
   ])('%j reads %s', (t, want) => {
     expect(toolTitle(t)).toBe(want)
   })
