@@ -184,6 +184,15 @@ describe('cutAttribute', () => {
     }
   })
 
+  it('keeps the longest prefix that fits, from a value many times the cap', () => {
+    const text = 'q'.repeat(MAX_ATTRIBUTE_BYTES * 16)
+    const cut = cutAttribute(text)
+    const kept = cut.slice(0, / \[cut: \d+ bytes\]$/.exec(cut)!.index)
+    const marker = cut.length - kept.length
+    expect(escapedBytesOf(kept) + marker).toBeLessThanOrEqual(MAX_ATTRIBUTE_BYTES)
+    expect(escapedBytesOf(text.slice(0, kept.length + 1)) + marker).toBeGreaterThan(MAX_ATTRIBUTE_BYTES)
+  })
+
   it('is applied to every span attribute', async () => {
     const [s] = await build([span({ input: 'z'.repeat(MAX_ATTRIBUTE_BYTES * 2) })])
     const input = attrs(s!)['langfuse.observation.input'] as string

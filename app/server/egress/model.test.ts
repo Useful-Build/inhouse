@@ -8,13 +8,15 @@
 //  5. a call is closed twice, never, or not at its worst case when cut (abort, cancel, renew `gone`);
 //  6. more upstream requests than granted slots; a refusal answered 429 (the CLI retries those);
 //  7. a model switched off mid-turn, or one outside the grant, still runs; the CLI's counts pass 50.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { AdmitAnswer, ModelCallWorst } from '../do/brand-agent/ports.ts'
 import { gatewayRequest, gatewayUpstream } from './gateway.ts'
 import { handleEgress } from './index.ts'
 import { deferred, egressRequest, GRANT, harness, sseFeed, TOKEN, until, NO_CAPTURE } from './testing/harness.ts'
 import type { Harness } from './testing/harness.ts'
-import { recordSpans } from '../testing/trace.ts'
+import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
+
+afterEach(stopRecordingSpans)
 
 const MSG = '/model/v1/messages'
 const small = { model: 'claude-sonnet-5-5', max_tokens: 1000, messages: [{ role: 'user', content: 'hi' }] }

@@ -4,6 +4,8 @@ import { z } from 'zod'
 import { WRITE_OPERATIONS } from '../../shared/packs/installed.ts'
 
 const id = z.string().min(1).max(200)
+/** A caller's request id, as `CallerScope.requestId` takes it: carried on into a connection's own call, for its span. */
+export const RequestIdSchema = id
 
 export const InstantSchema = z.strictObject({ iso: z.string(), ms: z.number() })
 

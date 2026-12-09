@@ -333,6 +333,16 @@ interface Scanner {
   main: RegExp
   /** The same pattern without left edges, tried only where a hit just ended: a marker will stand there next time. */
   afterHit: RegExp
+  /** The known values alone, matched in the text as written before any decoding; null with none. */
+  known: RegExp | null
+  /** Each known-value needle with its KMP failure table, for a value a size cap cut short. */
+  cutNeedles: readonly CutNeedle[]
+}
+
+interface CutNeedle {
+  needle: string
+  /** `fail[i]`: the longest proper prefix of `needle.slice(0, i + 1)` that is also its suffix. */
+  fail: Int32Array
 }
 
 // ---------- known values ----------
@@ -371,9 +381,62 @@ function scannerFor(known: readonly string[]): Scanner {
   const key = known.join('\u0000')
   if (cached?.key !== key) {
     const needles = knownNeedles(known)
-    cached = { key, scanner: { main: new RegExp(source(needles, true), 'g'), afterHit: new RegExp(source(needles, false), 'y') } }
+    cached = {
+      key,
+      scanner: {
+        main: new RegExp(source(needles, true), 'g'),
+        afterHit: new RegExp(source(needles, false), 'y'),
+        known: needles.length > 0 ? new RegExp(`(?:${needles.map(escapeRe).join('|')})[A-Za-z0-9_-]*`, 'g') : null,
+        cutNeedles: needles.map((needle) => ({ needle, fail: failureTable(needle) })),
+      },
+    }
   }
   return cached.scanner
+}
+
+function failureTable(needle: string): Int32Array {
+  const fail = new Int32Array(needle.length)
+  for (let i = 1, k = 0; i < needle.length; i++) {
+    while (k > 0 && needle[i] !== needle[k]) k = fail[k - 1]!
+    if (needle[i] === needle[k]) k++
+    fail[i] = k
+  }
+  return fail
+}
+
+const TRAILING_MARKER = /\[secret:[a-z_]+\]$/
+const PARTIAL_ESCAPE = /%[0-9A-Fa-f]?$/
+
+/**
+ * Where a known value cut short by a size cap starts: the earliest start of a suffix of `text` that is a prefix of a
+ * needle and at least `MIN_KNOWN_LENGTH` long, or -1. A cap applied before the scrub leaves such a start at the very end,
+ * and the exact-match scan can't see it. KMP over the last needle-length characters keeps it linear in the needles.
+ */
+function cutKnownStart(text: string, needles: readonly CutNeedle[]): number {
+  // A cut inside a `%XX` leaves it undecoded: match up to it, and the hit takes it too.
+  const end = text.length - (PARTIAL_ESCAPE.exec(text)?.[0].length ?? 0)
+  let start = -1
+  for (const { needle, fail } of needles) {
+    let k = 0
+    for (let i = Math.max(0, end - needle.length); i < end; i++) {
+      while (k > 0 && (k === needle.length || text[i] !== needle[k])) k = fail[k - 1]!
+      if (text[i] === needle[k]) k++
+    }
+    if (k >= MIN_KNOWN_LENGTH && (start === -1 || end - k < start)) start = end - k
+  }
+  if (start === -1) return -1
+  // A start inside the marker a previous scrub left at the end would cut that marker up on every later scrub.
+  const left = TRAILING_MARKER.exec(text)
+  return left !== null && start > left.index ? -1 : start
+}
+
+/** `hits` with the cut known value at `start..end` added: hits inside it go, one running into it reaches the end. */
+function withCutHit(hits: Hit[], start: number, end: number): Hit[] {
+  const out = hits.filter((h) => h.start < start)
+  const last = out.at(-1)
+  if (last !== undefined && last.end > start) out[out.length - 1] = { ...last, end }
+  else out.push({ start, end, kind: 'known' })
+  return out
 }
 
 // ---------- percent-encoding ----------
@@ -585,7 +648,10 @@ function scanHits(text: string, levels: Levels, scanner: Scanner): Hit[] {
   return hits
 }
 
-function scrubText(text: string, scanner: Scanner): string {
+function scrubText(written: string, scanner: Scanner): string {
+  // Decoding can eat a known value's first characters (`%0c` then `cGst...` decodes to a form feed then `Gst...`), so
+  // known values go from the text as written first. Without a `%` the decoded scan below sees the same text.
+  const text = scanner.known !== null && written.includes('%') ? written.replace(scanner.known, marker('known')) : written
   const layers: Int32Array[] = []
   let view = text
   let levels: Levels = null
@@ -597,6 +663,8 @@ function scrubText(text: string, scanner: Scanner): string {
     levels = decoded.levels
   }
   let hits = scanHits(view, levels, scanner)
+  const cut = cutKnownStart(view, scanner.cutNeedles)
+  if (cut !== -1) hits = withCutHit(hits, cut, view.length)
   if (hits.length === 0) return text
   for (let l = layers.length - 1; l >= 0; l--) {
     const from = layers[l]!

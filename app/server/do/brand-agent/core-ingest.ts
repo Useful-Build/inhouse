@@ -233,7 +233,7 @@ export class AgentCoreIngest extends AgentCoreStart {
         parts++
       } else {
         this.emit(t.run_id, t.turn_id, { type: 'step', turnId: t.turn_id, stepId: `${t.turn_id}.s${steps}`, label: b.label, tool: b.tool, ...(b.app !== undefined ? { app: b.app } : {}) })
-        this.trace(t.turn_id, now, { step: b.label, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }) })
+        this.trace(t.turn_id, now, { step: b.label, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }) })
         steps++
       }
     }

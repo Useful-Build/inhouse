@@ -45,6 +45,7 @@ import { POKE_ID, TICK_KIND } from '../../routines/tick.ts'
 import { createRunTokens } from './tokens.ts'
 import { safeError } from '../../safe-error.ts'
 import { withSpan } from '../../trace/span.ts'
+import { spanSink } from '../../trace/export.ts'
 import { PRINCIPAL_HEADER, SOCKET_REQUEST_ID_HEADER, SocketHub } from './sockets.ts'
 import { isLiveList } from '../../../shared/contract/keys.ts'
 import type { HubSocket } from './sockets.ts'
@@ -105,6 +106,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web, run) => turnSystemPrompt(turnPromptDeps(env, run ?? null), turnId, web), db: env.DB,
         modelUsable: modelUsable(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
         turnFacts: turnFactsOf(env.DB),
+        // Each settled turn's trace to Langfuse, only while the Worker holds the key.
+        traceSink: spanSink(env, p => ctx.waitUntil(p)),
         onEvent: e => this.hub.onEvent(e),
         sockets: this.hub,
         live: this.hub,

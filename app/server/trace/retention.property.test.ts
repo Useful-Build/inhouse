@@ -6,7 +6,8 @@ import { fc } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { runs } from '../../shared/testing/prop-runs.ts'
-import { cursorOf, cutoffMs, deleteExpiredTraces, traceIdOf } from './retention.ts'
+import { cursorOf, cutoffMs, deleteExpiredTraces } from './retention.ts'
+import { traceIdOf } from './langfuse.ts'
 import type { Cursor } from './retention.ts'
 
 const DAY = 86_400_000

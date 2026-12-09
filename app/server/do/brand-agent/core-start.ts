@@ -344,9 +344,16 @@ export class AgentCoreStart extends AgentCoreState {
     // The start hold (section 9). `reserved = 1` before the await: a cancel during it gives the hold back.
     this.sql.exec('UPDATE turns SET reserved = MAX(reserved, 1) WHERE turn_id = ?', turnId)
     await this.beforeStep?.('reserve', turnId)
-    const r = await this.d.ports.usage.reserve({
+    const reserve = {
       turnId, runId: t.run_id, chatId: t.chat_id, memberId: t.owner_id, model: t.model, nowMs: this.d.now(),
       ...(t.job_id === null ? {} : { jobId: t.job_id }),
+    }
+    // The start hold's amount, or the ledger's refusal (a cap or a budget: the ledger doing its job, not an error).
+    const r = await withSpan('usage.reserve', { 'inhouse.turn_id': turnId }, async span => {
+      const a = await this.d.ports.usage.reserve(reserve)
+      if ('refused' in a) markOutcome(span, a.refused, false)
+      else span.setAttribute('inhouse.reserved_micro', a.reservedMicro)
+      return a
     })
     t = this.current(turnId, gen, 'starting')
     if (!t) {

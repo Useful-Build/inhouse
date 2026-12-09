@@ -4,7 +4,7 @@
 // credential change or a trust flip that lands during an await is missed and the request still leaves; an await
 // between the last check and the send; a credential sent to where a redirect points; a write stopped before its POST
 // reported `sent: 'unknown'`, or one stopped after it reported `sent: 'no'`.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
@@ -12,11 +12,14 @@ import { parseKeyRing } from '../crypto/keyring'
 import { EraCache } from '../connectors/mcp/sdk'
 import { createRenewalTracker } from '../oauth/flow'
 import type { Upstream } from '../oauth/http'
+import { recordSpans, stopRecordingSpans } from '../../server/testing/trace'
 import { codeOf, connectionCall, type CallHost, type ConnectionCallRequest } from './call'
 import { connectionHooks, type ConnectionHooks } from './hooks'
 import { prepareConnection } from './gateway'
 import { checkRecord, withCredential, withPolicy, type ConnectionRecord } from './record'
 import { binding, ConnWorld, deferred, firstAdmin, KEYED, OPEN, server } from './testing/kit'
+
+afterEach(stopRecordingSpans)
 
 let fx: McpFixtures
 let w: ConnWorld
@@ -260,6 +263,17 @@ describe('a write: sent is no only when no tools/call left', () => {
       spy.mockRestore()
     }
     expect(toolCalls()).toBe(1)
+  })
+
+  it("the mcp.call span carries the caller's request id, and never the arguments", async () => {
+    const req = await liveWithWriteTool()
+    const rec = recordSpans()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    expect(await w.core(ID).connectionCall(ID, { ...req, requestId: 'req-write-1' })).toMatchObject({ ok: true })
+    const span = rec.one('mcp.call')
+    expect(span.attrs).toMatchObject({ 'inhouse.request_id': 'req-write-1', 'inhouse.tool': 'notes_write', 'inhouse.mode': 'write', 'inhouse.outcome': 'ok' })
+    expect(JSON.stringify(span.attrs)).not.toContain('hello')
+    vi.restoreAllMocks()
   })
 
   it('stopped at the last check before its POST: sent no, and the server saw no tools/call', async () => {

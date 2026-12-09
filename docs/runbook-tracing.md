@@ -9,8 +9,9 @@ Two places hold traces:
 
 - **Workers Observability** in the brand's own Cloudflare account: every request, turn, egress call, outbox send and
   scheduled task as spans and logs. No chat content. Kept 7 days.
-- **Langfuse Cloud (US)**, one project per brand: each turn as one trace with full content (model input and output,
-  tool arguments and results), credentials scrubbed. Staff only. Deleted after 90 days.
+- **Langfuse Cloud (US)**, one project per brand: each turn as one trace with full content (the person's message, the
+  answer, and each model call's input and output, which carry the tool arguments and results), credentials scrubbed.
+  Staff only. Deleted after 90 days.
 
 Ground rules: no Langfuse key, Cloudflare token or trace content goes in chat, an issue, a log line or this repo. Keys
 go through a T3 secret card or the ops repo.
@@ -54,6 +55,27 @@ Span names are dotted lower case. Attributes use the `inhouse.` prefix, plus OTe
 | `outbox.send` | The approved write actually sent to the vendor. A failed write here followed by a `finished` turn is the #1108 pattern |
 | `task.<name>` | One scheduled `BrandAgent` task (for example `task.langfuse-retention`, `task.outbox-sweep`) |
 | `connect.<step>` | One step of connecting a tool (sign-in start, callback, token exchange). Carries our refusal code and the vendor's error code |
+| `usage.reserve` | The turn's start hold on the usage ledger. `inhouse.reserved_micro` is the amount; a refused hold is outcome `refused` (`cap_reached`, `job_budget`) |
+| `usage.extend`, `usage.close`, `usage.settle` | The ledger's later steps for a turn: a model call's extra hold, its close, and the turn's settle. `inhouse.ledger_hold_micro` is the amount, `inhouse.call_id` the model call |
+| `mcp.call` | In the hub's own Worker: one call to a connected tool's server. Carries `inhouse.request_id`, `inhouse.mode` (read or write) and the hub's failure class as `inhouse.outcome` |
+
+**In Langfuse**, one trace per turn (trace id from the turn id, session = chat id, user = member id, the display name
+in the trace's metadata as `member_name`). Its observations:
+
+| Observation | What it covers |
+|---|---|
+| `turn` (agent) | The root. Input is the person's message, output the final answer (or the structured output). Attributes: the turn, run, chat and request ids, `inhouse.outcome` (`done`, `interrupted`, `stopped` or `failed`; `cancelled` when the turn has no outcome but a cancel reason), `inhouse.failure` or `inhouse.cancel_why`, model, prompt version, job and source, queue wait, and the ledger: `inhouse.reserved_micro`, `inhouse.settled_micro`, `inhouse.ledger` (`settled` or `released`). Only `failed` is ERROR: a person's stop is not a failure |
+| `<model>` (generation) | One model call, sent by the egress when the call closes: the request (system, messages, tools), the answer (text, thinking, tool calls), tokens with cache read and write, and the cost the ledger booked. ERROR when cut, refused or failed (`inhouse.close`); `inhouse.call_id` matches `usage.extend`. Time to first token is the answer's first byte. An input over 1 MB loses its oldest messages, whole, behind a `{ "cut": "<n> earlier messages left out" }` marker, so the messages the call answered stay |
+| `<tool name>` (tool) | One tool call from `turn_trace`: `inhouse.outcome` `ok`, `error`, `denied` or `unknown` (no result yet, such as a deferred call). A failure carries the tool's error text. A subagent's calls nest under its `Agent` call. A deferred call's outcome lands in the parked turn's trace when the resume turn settles; the resume's root names it in `inhouse.resumes_turn_id` |
+| `approval` | An outbox action that waited for a person (verdict `ask` or `exact`), from proposed to its final state. `inhouse.decision` is its state, `inhouse.wait_ms` the wait, `inhouse.error_code` a failed send's code; ERROR when it failed or needs a check. An answer, lapse or send result that lands after the turn's trace went out re-sends this span (same id, so Langfuse updates it in place) |
+| `hook.deny`, `hook.defer` | A permission hook that stopped or parked a tool call (allows aren't sent) |
+
+The turn's trace is sent once its money is settled, never before. A turn whose start hold never landed (`cap_reached`,
+`job_budget`) is never sent: it has no `usage_turns` row, so the delete task could never find it. Neither is a turn whose
+settle the ledger dropped (`ledger_call_dropped`: no `usage_turns` row, as after a D1 restore); its generations were
+already sent at each call's close, which is why a restore needs the cleanup under Retention. Tool spans have no
+duration (`turn_trace` records when a call started, not when its result came); the generations around them show the
+time.
 
 Common attributes: `inhouse.request_id`, `inhouse.turn_id`, `inhouse.chat_id`, `inhouse.route`, `inhouse.outcome`.
 Never a credential: if you see one, treat it as a leak (rotate the key per [runbook-backend.md](runbook-backend.md),
@@ -94,7 +116,26 @@ then fix the scrubber).
 - To be checked in the sandbox project before the first brand gets a key, three delete calls, each expected to answer
   2xx: (a) a known id older than the plan's read window (and that it is gone), (b) an id that was never stored, (c) the
   same id twice. The docs say nothing on any of these. If (b) or (c) answers 4xx, the job needs a change before it
-  ships to a brand.
+  ships to a brand. `app/scripts/sandbox/langfuse-delete-probe.mjs` makes exactly these three calls ((c) sends (a)'s
+  id again, twice in one body) and prints one status code per call, nothing else. Run it by hand from `app/`, with the
+  sandbox project's key from a T3 secret card file, never typed:
+  `LANGFUSE_KEY="$(cat <secret card file>)" node scripts/sandbox/langfuse-delete-probe.mjs --turn <old turn id>`, with a
+  sandbox turn older than the plan's read window (the script derives its trace id with `traceIdOf`), or with the
+  32-hex trace id itself in place of `--turn <old turn id>`.
+
+**A deleted person** (`app/ops/delete/person.ts`): the run also deletes every trace of theirs, of any age. It reads
+their turn ids from `usage_turns` (kept, so the ids are always there), maps each with `traceIdOf`, and sends bulk
+deletes of up to 1,000 ids, each under its own 8 s deadline, stopping at the first refusal. The run still finishes;
+its `done` entry in the deletion log has `reason: langfuse_pending` and a `langfuse` count of what went. Re-run the
+person's deletion (another plan, then run) once the cause is gone (a `429` resets the next day): it sends their ids
+again, and a repeated delete is harmless. Each person needs one call per 1,000 turns from the org's shared daily
+deletion budget. Log line: `langfuse_person_delete_failed` with `step` and `reason`, never an id, the key or a body.
+The job's caller must pass `langfuse: { key: env.TRACE_EXPORT_KEY }`; nothing calls the job in production yet, so
+wiring that caller is a gate before any brand key (see the steps below).
+
+**After a D1 restore**: turns made after the backup point are gone from `usage_turns`, so the delete task never finds
+their traces. In the brand's Langfuse project, delete the traces between the backup point and the restore by time
+range (Traces, filter on timestamp, select all, delete).
 
 Log lines to look for (Workers Observability, filter on `event`):
 
@@ -121,9 +162,12 @@ Nothing about a brand's Langfuse project lives in this repo. Steps:
    card, never into chat.
 3. The ops repo sets the product Worker secret `TRACE_EXPORT_KEY` to `base64(public:secret)` for that brand, through
    its own workflow (or a T3 secret card running `wrangler secret put`, which deploys a version).
-4. Check the brand's agreement names Langfuse (ClickHouse, Inc.) as a subprocessor, data stored in the US. A brand that
+4. Check person deletion reaches Langfuse: the caller that runs `runPersonDeletion` for this brand passes the key
+   (`langfuse: { key: env.TRACE_EXPORT_KEY }`, above). Until it does, a deleted person's traces stay up to 90 days, so
+   no brand key goes in.
+5. Check the brand's agreement names Langfuse (ClickHouse, Inc.) as a subprocessor, data stored in the US. A brand that
    refuses runs with the secret unset (export off).
-5. Verify: send one chat message. Within a minute, the brand's Langfuse project shows one trace for that turn. The next
+6. Verify: send one chat message. Within a minute, the brand's Langfuse project shows one trace for that turn. The next
    day, the Worker logs one `langfuse_retention_done`.
 
 To turn it off: delete the secret (`wrangler secret delete TRACE_EXPORT_KEY` through the ops repo). Export and the delete
@@ -136,11 +180,20 @@ To rotate: create the new key, set the secret, check one new trace lands, then d
 - Turns are never slowed or failed by export. Spans are sent fire-and-forget (`waitUntil`, 5 s timeout), never retried
   in a loop. A turn's outcome and the in-product trace (route 33) don't depend on Langfuse.
 - What you lose is the Langfuse copy of those turns. Workers Observability still has every span for 7 days.
-- Check [Langfuse status](https://status.langfuse.com) first. Then filter Workers logs for the exporter's failure
-  event (its name is to be confirmed when the exporter lands): a burst of `status:401` or `status:403` means a bad or revoked key (rotate it); `status:413` means a request
-  over Langfuse's size limit (a bug in the cut, file it in `docs/backlog.md`); `TimeoutError` or `5xx` means Langfuse is
-  slow or down (wait).
+- Check [Langfuse status](https://status.langfuse.com) first. Then filter Workers logs (the product Worker and its
+  `BrandAgent`) on `event` = `trace_export_failed`. Each failed request logs one line, and its `status` says why:
+  - `401` or `403`: a bad or revoked key. Rotate it.
+  - `timeout` (no answer within 5 s), `network`, or a `5xx`: Langfuse is slow or down. Wait.
+  - `413` or `too_large`: a request over Langfuse's size limit. A bug in the cut: file it in `docs/backlog.md`.
+  - `rejected`: Langfuse answered 2xx but refused some spans. `invalid`, `build` or `threw`: a bug in building the
+    spans (`build` lines also carry `error`, the error's class). File these in `docs/backlog.md`.
+- `trace_export_partial` with `part: d1` (a warning, not a failure): the turn was sent without the person's display
+  name and its approvals, because the D1 read failed.
+- No `TRACE_EXPORT_KEY`: nothing is built or sent, and nothing is logged.
 - Turns that ran while Langfuse was down aren't backfilled.
+- A `BrandAgent` evicted (a deploy, a crash) between a turn's settle and its send loses that turn's root and tool
+  spans for good: the send is held only by `waitUntil`, not stored. The turn's generations (sent by the egress) stay,
+  with no root. Rare; not backfilled.
 
 ## Dashboards and alerts to set up
 
@@ -167,10 +220,13 @@ on Hobby, 20 on Core), so on Hobby set only the first two:
 
 - `Turn by id`: traces where `inhouse.turn_id` equals a value.
 - `Request by id`: events and traces where `inhouse.request_id` equals a value.
-- `Tool timeouts`: `egress.hub` spans with a timeout outcome, grouped by connector, with duration (the
-  `inhouse.outcome` value for a timeout is pending: set the filter once the spans land).
+- `Tool timeouts`: there is no separate timeout value. A connected server that doesn't answer in time is
+  `inhouse.outcome` = `lost` on the hub's `mcp.call` span (a dropped answer reads the same), and the product's
+  `egress.hub` span shows it as `upstream_unavailable`. Save the hub query: `mcp.call` spans where `inhouse.outcome`
+  is `lost`, grouped by `inhouse.tool`, with `inhouse.ms`.
 - `Failed writes`: `outbox.send` spans with an error outcome.
-- `Export failures`: log events from the exporter's failure event (name pending, as above), count per hour (alert when over 10% of turns).
+- `Export failures`: events where `event` is `trace_export_failed`, count per hour grouped by `status` (alert when
+  over 10% of turns).
 - `Langfuse retention`: events `langfuse_retention_done` and `langfuse_retention_failed`, last 7 days (one a day is
   healthy).
 

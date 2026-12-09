@@ -1,7 +1,8 @@
 // A recording tracer for tests: `installTracing` gets an `enterSpan` that keeps every span (its name, attributes,
 // exceptions, statuses, and whether it has ended), so a test can say which spans a code path opened and what they hold.
 // A span ends as the runtime's does: when its callback returns, or when the thenable it returned settles.
-import { afterEach } from 'vitest'
+// No vitest import: the hub's tests use it too, and the hub's CI job has no app/node_modules to resolve vitest from.
+// Each test file removes the tracer itself with `afterEach(stopRecordingSpans)`.
 import { installTracing } from '../trace/span.ts'
 
 export interface RecordedSpan {
@@ -20,7 +21,7 @@ export interface Recorder {
   one(name: string): RecordedSpan
 }
 
-/** Starts recording spans until the test ends (the tracer is removed after each test). */
+/** Starts recording spans until `stopRecordingSpans` runs (each test file calls it after each test). */
 export function recordSpans(): Recorder {
   const spans: RecordedSpan[] = []
   const enterSpan = (name: string, cb: (span: Span) => unknown): unknown => {
@@ -53,4 +54,5 @@ export function recordSpans(): Recorder {
   }
 }
 
-afterEach(() => installTracing(null))
+/** Removes the recording tracer, so no span leaks into the next test. */
+export const stopRecordingSpans = (): void => installTracing(null)

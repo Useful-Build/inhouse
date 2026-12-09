@@ -46,9 +46,10 @@ export type ConnectionCallRequest =
    * A script's read: `trustedOnly` refuses it at every last check unless the connection is trusted
    * now (drift.ts), and `budget` holds the call to what the script has left (sdk.ts `McpToolCall.budget`).
    * `as` (a read and a write): the member the call acts for; a personal connection's call starts only for its owner.
+   * `requestId` (a read and a write): the caller's request id, on the call's `mcp.call` span only.
    */
-  | { kind: 'read'; tool: string; args: Record<string, unknown>; refreshed?: Refreshed; trustedOnly?: true; budget?: { bytes: number; ms: number }; as?: string }
-  | { kind: 'write'; tool: string; args: Record<string, unknown>; expect: WriteExpect; refreshed?: Refreshed; as?: string }
+  | { kind: 'read'; tool: string; args: Record<string, unknown>; refreshed?: Refreshed; trustedOnly?: true; budget?: { bytes: number; ms: number }; as?: string; requestId?: string }
+  | { kind: 'write'; tool: string; args: Record<string, unknown>; expect: WriteExpect; refreshed?: Refreshed; as?: string; requestId?: string }
 
 /**
  * A write's pins and what let it out: `switch` (the tool is On) passes only while the tool is `write`; `approval` (a
@@ -367,7 +368,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       const budget = req.kind === 'read' ? req.budget : undefined
       // One span and one line per call to the connected server: its tool, read or write, and the SDK's failure class (a
       // tool's own error, a timeout, a lost answer) apart from the hub's code `hub_call` names. Never its arguments or result.
-      const out: McpCallOk | McpFail = await withSpan('mcp.call', { 'inhouse.account_id': r0.accountId, 'inhouse.tool': tool.name, 'inhouse.mode': req.kind }, async span => {
+      const out: McpCallOk | McpFail = await withSpan('mcp.call', { 'inhouse.account_id': r0.accountId, 'inhouse.tool': tool.name, 'inhouse.mode': req.kind, 'inhouse.request_id': req.requestId }, async span => {
         const started = host.now()
         const o: McpCallOk | McpFail = await sdkCallTool(sdk, target, { tool: definition, args, mode: req.kind, session: null, ...(once ? { once } : {}), ...(budget ? { budget } : {}) })
         const ms = Math.max(0, host.now() - started)

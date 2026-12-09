@@ -28,6 +28,7 @@
 import type { DueTask, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { withSeed } from '../do/brand-agent/scheduler.ts'
 import { LANGFUSE_HOST } from '../egress/langfuse.ts'
+import { traceIdOf } from './langfuse.ts'
 import { nextDaily } from '../ops/backup-handlers.ts'
 import { safeError } from '../safe-error.ts'
 
@@ -48,13 +49,6 @@ export const SPREAD_MINUTES = 180
 
 /** Traces whose turn started before this instant are deleted. */
 export const cutoffMs = (nowMs: number): number => nowMs - RETENTION_DAYS * DAY_MS
-
-// The trace id recipe the exporter uses (the tracker's shared contract): the first 32 hex of SHA-256 of the turn id.
-const encoder = new TextEncoder()
-export async function traceIdOf(turnId: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(turnId)))
-  return Array.from(digest, b => b.toString(16).padStart(2, '0')).join('').slice(0, 32)
-}
 
 /** Where the last accepted delete stopped: the last row's `created_at_ms` and turn id. */
 export interface Cursor { at: number; id: string }
@@ -108,6 +102,23 @@ export function deleteRequest(key: string, traceIds: readonly string[]): { url: 
   }
 }
 
+/**
+ * One bulk delete under the caller's signal: null when Langfuse accepted it, else a reason that names only a status or
+ * an error class, never a body or the key. Never throws.
+ */
+async function sendDelete(key: string, ids: readonly string[], fetchImpl: Fetch, signal: AbortSignal): Promise<string | null> {
+  const req = deleteRequest(key, ids)
+  let res: Response
+  try {
+    res = await fetchImpl(req.url, { ...req.init, signal })
+  } catch (err) {
+    return safeError(err)
+  }
+  // The body is never read: Langfuse answers `{ message }`, and an empty or odd 200 body is still an accepted delete.
+  await res.body?.cancel()
+  return res.ok ? null : `status:${res.status}`
+}
+
 export type RetentionOutcome =
   | { kind: 'off' }
   | { kind: 'done'; deleted: number; next: Cursor }
@@ -140,24 +151,14 @@ export async function deleteExpiredTraces(deps: {
     if (rows.length === 0) return { kind: 'done', deleted: 0, next: deps.after }
     if (deadline.signal.aborted) return { kind: 'failed', step: 'delete', reason: 'TimeoutError' }
     const ids = await Promise.all(rows.map(r => traceIdOf(r.turn_id)))
-    const req = deleteRequest(key, ids)
-    let res: Response
-    try {
-      res = await deps.fetch(req.url, { ...req.init, signal: deadline.signal })
-    } catch (err) {
-      return { kind: 'failed', step: 'delete', reason: safeError(err) }
-    }
-    // The body is never read: Langfuse answers `{ message }`, and an empty or odd 200 body is still an accepted delete.
-    await res.body?.cancel()
-    if (!res.ok) return { kind: 'failed', step: 'delete', reason: `status:${res.status}` }
+    const refused = await sendDelete(key, ids, deps.fetch, deadline.signal)
+    if (refused !== null) return { kind: 'failed', step: 'delete', reason: refused }
     const last = rows[rows.length - 1]
     return { kind: 'done', deleted: ids.length, next: { at: last.created_at_ms, id: last.turn_id } }
   } finally {
     clearTimeout(timer)
   }
 }
-
-type TraceEnv = Env & { TRACE_EXPORT_KEY?: string }
 
 /**
  * The daily task, seeded (ensure semantics). Re-arms first (same cursor), so an alarm that fires twice or a restart
@@ -175,7 +176,7 @@ export function createLangfuseRetentionTask(fetcher: Fetch = (url, init) => fetc
       armed = true
     }
     try {
-      const key = (ctx.env as TraceEnv).TRACE_EXPORT_KEY
+      const key = ctx.env.TRACE_EXPORT_KEY
       arm(key, after)
       const out = await deleteExpiredTraces({ key, nowMs: ctx.nowMs, db: ctx.env.DB, after, fetch: fetcher })
       if (out.kind === 'done') {
@@ -197,3 +198,46 @@ export function createLangfuseRetentionTask(fetcher: Fetch = (url, init) => fetc
 }
 
 export const langfuseRetentionTask: TaskHandler = createLangfuseRetentionTask()
+
+export type PersonTracesOutcome =
+  | { kind: 'off' }
+  | { kind: 'done'; deleted: number }
+  | { kind: 'failed'; deleted: number; reason: string }
+
+/**
+ * A deleted person's traces, found the way the daily job finds old ones: every turn of theirs in `usage_turns` (kept for
+ * the deployment's life, so the ids are always there), mapped with `traceIdOf`, sent in bulk deletes of up to 1,000 ids,
+ * each under its own `RUN_DEADLINE_MS`. It stops at the first refusal (a 429 from the shared deletion bucket included)
+ * and says so; nothing is lost, because a re-run of the person's deletion reads the same ids again and Langfuse's delete
+ * is safe to repeat. No key, no work. Never throws.
+ */
+export async function deletePersonTraces(deps: { key: string | undefined; db: D1Database; memberId: string; fetch: Fetch }): Promise<PersonTracesOutcome> {
+  const key = deps.key?.trim()
+  if (!key) return { kind: 'off' }
+  let turnIds: string[]
+  try {
+    const { results } = await deps.db.prepare('SELECT turn_id FROM usage_turns WHERE member_id = ? ORDER BY turn_id').bind(deps.memberId).all<{ turn_id: string }>()
+    turnIds = results.map(r => r.turn_id)
+  } catch (err) {
+    console.warn({ event: 'langfuse_person_delete_failed', step: 'read', reason: safeError(err) })
+    return { kind: 'failed', deleted: 0, reason: safeError(err) }
+  }
+  let deleted = 0
+  for (let at = 0; at < turnIds.length; at += MAX_DELETE_IDS) {
+    const ids = await Promise.all(turnIds.slice(at, at + MAX_DELETE_IDS).map(traceIdOf))
+    const deadline = new AbortController()
+    const timer = setTimeout(() => deadline.abort(Object.assign(new Error('run deadline'), { name: 'TimeoutError' })), RUN_DEADLINE_MS)
+    let refused: string | null
+    try {
+      refused = await sendDelete(key, ids, deps.fetch, deadline.signal)
+    } finally {
+      clearTimeout(timer)
+    }
+    if (refused !== null) {
+      console.warn({ event: 'langfuse_person_delete_failed', step: 'delete', reason: refused, deleted })
+      return { kind: 'failed', deleted, reason: refused }
+    }
+    deleted += ids.length
+  }
+  return { kind: 'done', deleted }
+}

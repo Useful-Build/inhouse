@@ -21,6 +21,7 @@ import type { DueTask, TaskContext } from './scheduler.ts'
 import type { ActionTexts, AsksDeps } from './asks.ts'
 import { ACTIONS_TOOL_PREFIX, recordInvocation } from './invocations.ts'
 import { storedProjection } from './projection.ts'
+import type { TraceSpan } from '../../trace/langfuse.ts'
 
 const db = env.DB
 const TOOL = `${ACTIONS_TOOL_PREFIX}shopify_order_tag_add`
@@ -106,9 +107,9 @@ describe('admission (failure 1)', () => {
 })
 
 /** A waiting action of this turn, made through the outbox with the turn's invocation. */
-async function action(h: Harness, turnId: string, chat: string, order = 1) {
+async function action(h: Harness, turnId: string, chat: string, order = 1, toolUseId = fresh('toolu')) {
   const r = await outbox(db, () => h.clock.now).request(
-    requestCtx({ nowMs: h.clock.now, chatId: chat, invocation: { runId: h.turn(turnId).run_id, turnId, toolUseId: fresh('toolu') } }),
+    requestCtx({ nowMs: h.clock.now, chatId: chat, invocation: { runId: h.turn(turnId).run_id, turnId, toolUseId } }),
     { operation: 'shopify.order.tag_add', args: tagArgs(order) }, { mode: 'tool' },
   )
   if (r.outcome === 'refused') throw new Error(r.reason)
@@ -143,6 +144,40 @@ describe('the chat: the ask part and action.updated (failure 2)', () => {
     await settle()
     expect(h.core.addPart(turnId, { type: 'routine', routine: card })).toBe(false)
   }))
+
+  it("an answer that lands after the turn's trace was sent re-sends its approval span, same key and parent, with the outcome", async () => {
+    const sent: TraceSpan[][] = []
+    await inAgent(async h => {
+      const { turnId, chat } = await liveTurn(h)
+      const toolUseId = fresh('toolu')
+      h.push(turnId, ev.started(), { type: 'sdk', truncated: false, message: { type: 'assistant', message: { content: [{ type: 'tool_use', id: toolUseId, name: TOOL, input: {} }] } } })
+      await settle()
+      const id = await action(h, turnId, chat, 1, toolUseId)
+      await asks(h).deliver(id)
+      expect(sent).toEqual([])
+      h.push(turnId, ev.success(), ev.released(null, false))
+      await settle()
+      expect(sent).toHaveLength(1)
+      const first = sent[0]!.find(s => s.key === `approval:${id}`)!
+      expect(first).toMatchObject({ parentKey: `tool:${toolUseId}`, attributes: { 'inhouse.decision': 'waiting' } })
+      expect(first.attributes).not.toHaveProperty(['inhouse.wait_ms'])
+
+      h.clock.now += 90_000
+      const row = (await rowOf(db, id))!
+      await outbox(db, () => h.clock.now).answer({ memberId: ASKER, role: 'member' }, id, { choice: 'deny', ifRev: row.rev })
+      await asks(h).deliver(id)
+      await settle()
+      expect(sent).toHaveLength(2)
+      expect(sent[1]).toEqual([expect.objectContaining({
+        turnId, key: `approval:${id}`, parentKey: `tool:${toolUseId}`, startMs: first.startMs, endMs: h.clock.now,
+        attributes: expect.objectContaining({ 'inhouse.decision': 'denied', 'inhouse.wait_ms': h.clock.now - first.startMs }),
+      })])
+      // A pass that finds no new revision sends nothing more.
+      await asks(h).deliver(id)
+      await settle()
+      expect(sent).toHaveLength(2)
+    }, { traceSink: spans => void (async () => { const s = await spans; if (s !== null) sent.push([...s]) })() })
+  })
 
   it('the deliver task emits action.updated for each new revision, once', () => inAgent(async h => {
     const { turnId, chat } = await liveTurn(h)

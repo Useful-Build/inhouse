@@ -209,6 +209,24 @@ round were checked against `main` and dropped.
 - Index `usage_turns(created_at_ms, turn_id)` (forward-only migration, no new table to register) if the table passes
   about 1M rows: the daily Langfuse delete read scans it for the oldest 1,000 turns past 90 days, and an index adds a
   write to every start hold (`ledger.reserve`), so it isn't worth it before then.
+- Langfuse tool spans carry no arguments, no result and no duration: `turn_trace` records a call's start and outcome
+  only (the arguments and results are in the generations around it). Follow-up: send `tool` spans from the egress
+  (`egress/hub.ts`, `egress/actions.ts`), which know the arguments, the result and the real start and end; the
+  `turn_trace` spans then stay as the fallback for built-in tools. From the exporter PR (`feat/tracing-export`).
+- A subagent's model calls (generations) sit at the trace's root, not under its `Agent` tool span: the egress doesn't
+  know the tool use id a call runs under. From the exporter PR.
+- A `BrandAgent` evicted between a turn's settle and its Langfuse send loses that turn's root and tool spans: the send
+  is held only by `waitUntil`. A durable fix is a `trace-export:<turnId>` due task written in the settle's own step and
+  sent from the alarm, but its send (up to 5 s) would then sit in the scheduler's 10 s pass budget; not worth it at
+  this rate. From the exporter PR.
+- Person deletion has no production caller yet (`ops/delete/person.ts`); its caller must pass the Langfuse key so a
+  deleted person's traces go too. A gate before the first brand key (`docs/runbook-tracing.md`). When that caller
+  becomes a scheduler task, cap the delete batches it sends per pass (person deletion has no total deadline). From the
+  exporter PR.
+- A late approval re-send can race the turn's own trace send, so an older approval state may land last in Langfuse.
+  The window is the few seconds between settle and send; accept unless it shows up. From the exporter PR.
+- `fitMessages` turns the whole conversation into JSON on every model call before the call's lease is released
+  (`egress/model.ts`); move it into the export sink's promise if model-call latency shows it. From the exporter PR.
 - **Scrubber: credentials that still pass** (`server/trace/scrub.ts`, scrubber round 3 review). Each survives today:
   command flags with a space (`--password x`, `--token x`, `--api-key x`, `mysql -pX`, and `["--token", "x"]` in
   `scrubDeep`); plural and short field names (`tokens`, `secrets`, `api_keys`, `bearer`, `auth`, `pwd`, `jwt`,
@@ -244,6 +262,13 @@ round were checked against `main` and dropped.
 - **Scrubber: the deep doubling check is noisy on a loaded machine** (`server/trace/scrub.test.ts`): it read 3.3 and
   4.5 on inputs that are linear (a backslash run before `\"cookie\":`, `Bearer ` repeated) on a laptop at load 28.
   Watch it in `deep.yml`; take the best of several timings if it flakes there.
+- **Scrubber: not idempotent on a JWT start glued to a percent-encoded Authorization header** (`server/trace/scrub.ts`):
+  S3 found `a=1&b=eyJabcd.eyJabcd.authorization%3A%22Basic+connect+https%3A%2F%2Fu%3A!*0*a~~.%40db.example.com%2Fx+now`
+  (no known values; property seed 563566538 at 1,000 runs). The first scrub leaves `Basic+connect+...`, the second turns
+  it into `[secret:bearer]`. The text is half-formed, so nothing leaks on the second pass; make the first pass take it.
+- **Scrubber: a known value cut inside a `%XX` it holds** (`server/trace/scrub.ts` `cutKnownStart`): the cut rule counts
+  characters in the decoded text, and a value holding `%XX` decodes twice, so a cut of 8 or more of its characters can
+  read as fewer and stay. Same root as the `%XX` known-value item above.
 
 ## Ops repo
 

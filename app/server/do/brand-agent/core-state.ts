@@ -11,6 +11,9 @@ import { agentStrings, drawEvent, fitRow } from '../../../shared/typed-links-dra
 import type { StoredAttachment } from './run-start.ts'
 import { FLUSH_RETRY_MS, FLUSH_TURN_PREFIX, fixTurnRows, storedProjection, writeProjection } from './projection.ts'
 import { ModelGate } from './gate.ts'
+import { approvalResend, turnTraceFacts } from './trace-export.ts'
+import type { ApprovalRow } from './trace-export.ts'
+import { buildTurnSpans } from '../../trace/turn-spans.ts'
 import { callsMicro } from './turn-calls.ts'
 import { safeError } from '../../safe-error.ts'
 import { JobEngine } from './jobs/engine.ts'
@@ -44,6 +47,11 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       refuseTurn: (turnId, reason) => {
         const t = this.turn(turnId)
         if (t && t.fenced === 0 && (t.state === 'live' || t.state === 'starting')) this.fence(t, { outcome: 'failed', reason })
+      },
+      settled: (turnId, s) => {
+        // The turn's trace, read now (this step) and sent after: never in the way of the queue or the turn.
+        const sink = this.d.traceSink
+        if (sink !== undefined) sink(turnTraceFacts(this.sql, this.d.db, turnId, { settledMicro: s.micro, how: s.how }).then(f => (f === null ? null : buildTurnSpans(f))))
       },
     })
     this.jobs = new JobEngine({
@@ -181,6 +189,21 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     if (!had) this.addPart(turnId, { type: 'question', questionId })
     this.chatEvent(chatId, { type: 'question.updated', questionId, state: 'open' })
     this.changed(['approvals', 'notifications'], null)
+  }
+
+  /** An action's row changed (asks.ts `deliver`): its approval span again, when the turn's trace was already sent. */
+  approvalChanged(row: ApprovalRow): void {
+    const sink = this.d.traceSink
+    if (sink === undefined) return
+    // Called from `deliver` outside its own try: a throw here would skip that delivery's report, so it stops here.
+    let span
+    try {
+      span = approvalResend(this.sql, row)
+    } catch (err) {
+      console.warn({ event: 'trace_export_failed', status: 'build', error: safeError(err) })
+      return
+    }
+    if (span !== null) sink([span])
   }
 
   /** A question of this chat was settled: answered, expired or withdrawn. */
