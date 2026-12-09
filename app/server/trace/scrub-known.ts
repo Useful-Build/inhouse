@@ -49,10 +49,12 @@ export function knownNeedles(known: readonly string[]): string[] {
         escaped = JSON.stringify(escaped).slice(1, -1)
         forms.push(escaped, escaped.replaceAll('/', '\\/'))
       }
-      // A literal `%XX` in the value is decoded with the text around it: each form also goes as the scan will read it.
-      const read = forms.flatMap((f) => [f, ...decodings(f)])
-      // A decoded form is as short as it reads (`%41%42%43` is `ABC`), so the minimum length holds for it too.
-      for (const needle of read.flatMap((f) => [f, f.replaceAll(' ', '+')])) {
+      // The value and its decoded text, each in every escaping, go at any length: a value holding `%40` may be an encoded
+      // password, and its decoded text (`p%40ss12` is `p@ss12`) is the secret wherever it stands.
+      for (const needle of forms.flatMap((f) => [f, f.replaceAll(' ', '+')])) if (!touchesMarker(needle)) needles.add(needle)
+      // A literal `%XX` in a form is also decoded with the text around it, so each form also goes as the scan will read
+      // it. Those readings hold the minimum: one decoded short (`%2541%2541%2541` read as `AAA`) would replace a word.
+      for (const needle of forms.flatMap(decodings).flatMap((f) => [f, f.replaceAll(' ', '+')])) {
         if (needle.length >= MIN_KNOWN_LENGTH && !touchesMarker(needle)) needles.add(needle)
       }
     }
@@ -119,7 +121,12 @@ export function needleIndex(needles: readonly string[]): NeedleIndex {
   return index
 }
 
-/** For each position of `text`, the furthest end of a needle that starts there or before it (0 with none). */
+const MARKER = /\[secret:[a-z_]{1,24}\]/g
+
+/**
+ * For each position of `text`, the furthest end of a needle that starts there or before it (0 with none). A needle
+ * starting inside a marker is not one: a known value that is a marker's word (`credential`) would cut it up next time.
+ */
 export function needleReach(text: string, index: NeedleIndex): Int32Array {
   const reach = new Int32Array(text.length)
   let node = 0
@@ -134,6 +141,7 @@ export function needleReach(text: string, index: NeedleIndex): Int32Array {
     // The longest needle ending here starts first; later ends are further, so each write only raises a start's reach.
     if (index.longest[node]! > 0) reach[i + 1 - index.longest[node]!] = i + 1
   }
+  if (text.includes(MARKER_START)) for (const m of text.matchAll(MARKER)) reach.fill(0, m.index + 1, m.index + m[0].length)
   for (let i = 1; i < text.length; i++) reach[i] = Math.max(reach[i]!, reach[i - 1]!)
   return reach
 }

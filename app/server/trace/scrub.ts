@@ -36,6 +36,7 @@ import { AUTH_SCHEME, AUTH_WORD, AUTH_WORD_ONLY, bareEnd, credentialShaped, line
 type Kind = 'known' | 'private_key' | 'jwt' | 'anthropic' | 'api_key' | 'oauth' | 'bearer' | 'cookie' | 'credential'
 
 const marker = (kind: Kind): string => `[secret:${kind}]`
+const MARKER_SOURCE = String.raw`\[secret:[a-z_]{1,24}\]`
 
 /** Nested values deeper than this are replaced by a marker rather than walked. */
 const MAX_DEPTH = 64
@@ -211,7 +212,7 @@ const BARE_AUTH = [
 function source(needles: readonly string[], edges: boolean, afterKnown = false): string {
   const at = (edge: string): string => (edges ? edge : '')
   return [
-    String.raw`(?<marker>\[secret:[a-z_]{1,24}\])`,
+    `(?<marker>${MARKER_SOURCE})`,
     // A known value takes the rest of the word it ends in as a hit that runs to a known value's end does (`scanHits`).
     ...(needles.length > 0 ? [`(?<known>${needles.map(escapeRe).join('|')})`] : []),
     `(?<pem>${PEM})`,
@@ -259,7 +260,8 @@ function scannerFor(known: readonly string[]): Scanner {
         main: new RegExp(source(needles, true), 'g'),
         afterHit: new RegExp(source(needles, false), 'y'),
         afterKnown: new RegExp(source(needles, false, true), 'y'),
-        known: needles.length > 0 ? new RegExp(`${needleSource}[A-Za-z0-9_-]*`, 'g') : null,
+        // A marker is matched to be skipped whole, as the scan reads it: a known value inside one is not there.
+        known: needles.length > 0 ? new RegExp(`${MARKER_SOURCE}|${needleSource}[A-Za-z0-9_-]*`, 'g') : null,
         needles: needles.length > 0 ? new RegExp(needleSource, 'g') : null,
         index: needles.length > 0 ? needleIndex(needles) : null,
         cutNeedles: needles.map((needle) => ({ needle, fail: failureTable(needle) })),
@@ -573,7 +575,9 @@ function spansOf(written: string, scanner: Scanner): Hit[] {
   // leaves the rest, a lone `\` of a split escape). Without a `%` the decoded scan below sees the same text.
   let pre: Hit[] = []
   if (scanner.known !== null && written.includes('%')) {
-    pre = [...written.matchAll(scanner.known)].map((m): Hit => ({ start: m.index, end: m.index + m[0].length, kind: 'known' }))
+    pre = [...written.matchAll(scanner.known)]
+      .filter((m) => !m[0].startsWith(MARKER_START))
+      .map((m): Hit => ({ start: m.index, end: m.index + m[0].length, kind: 'known' }))
     // Only where a match here runs into it: a cut start alone is left to the decoded scan, which still reads a secret
     // glued in front of it (`ghp_...` then a known value's start) whole.
     const cut = cutKnownStart(written, scanner.cutNeedles)

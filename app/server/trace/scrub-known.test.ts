@@ -33,6 +33,10 @@ it.each([
   ['the word after a known value, through a Bearer token', 'sv73DebcF%2BUD.Gsv73DebcF%2BUD.G-Bearer%20vr1R3xNiK6fS6eyJ', ['sv73DebcF+UD.G'], '[secret:known]'],
   ['the word after a known value, through a key block', `Bearer eQly1clw1Usi0Bm1%5CfF${PEM}`, ['Usi0Bm1\\f'], '[secret:bearer]'],
   ['the word after a known value, through the next one', 'Jwg9FJ9"Jwg9FJ9"RJwg9FJ9""', ['Jwg9FJ9"'], '[secret:known]"'],
+  // A known value that is a marker's own word is never found inside the marker the first scrub left.
+  ['a known value that is a marker word', 'password=hunter2 credential x', ['credential'], 'password=[secret:credential] [secret:known] x'],
+  ['a known value that is a marker word, in encoded text', 'password=hunter2 credential x%20', ['credential'], 'password=[secret:credential] [secret:known] x%20'],
+  ['a known value decoding to a marker word', 'password=hunter2 known %6B%6E%6F%77%6E', ['%6B%6E%6F%77%6E'], 'password=[secret:credential] [secret:known] [secret:known]'],
 ])('%s', (_label, text, known, expected) => {
   const once = scrubSecrets(text, known)
   expect(once).toBe(expected)
@@ -57,12 +61,26 @@ it('replaces a known value that holds a literal `%XX`, JSON-escaped and URL-enco
   }
 })
 
-it('takes no needle shorter than the minimum, a decoded form included', () => {
-  // `%41%42%43` is 9 characters as written and `ABC` decoded: that would replace the word anywhere. Such a value is
-  // found only as written, so inside a percent-encoded text its decoded form stays (`K#+\\%0aA` is 7 characters there).
-  expect(knownNeedles(['%41%42%43']).filter((n) => n.length < 8)).toEqual([])
-  expect(scrub('ABC and %41%42%43', ['%41%42%43'])).toBe('ABC and [secret:known]')
-  expect(scrub(`/go?next=${encodeURIComponent('said K#+\\%0aA')}`, ['K#+\\%0aA'])).toBe('/go?next=said%20K%23%2B%5C%250aA')
+it('replaces a known value\'s decoded text at any length, and its `%XX` read with the text around it from the minimum', () => {
+  // `p%40ss12` may be an encoded password: `p@ss12` is the secret wherever it stands, written, encoded or in a form body.
+  const encodedPassword: [text: string, out: string][] = [
+    ['login with p@ss12 ok', 'login with [secret:known] ok'],
+    ['/go?next=note%20p%2540ss12%20here', '/go?next=note%20[secret:known]%20here'],
+    ['/go?next=note%20p%40ss12%20here', '/go?next=note%20[secret:known]%20here'],
+    ['a=1&b=login+with+p%40ss12+ok', 'a=1&b=login+with+[secret:known]+ok'],
+    ['{"pw":"x p@ss12"}', '{"pw":"x [secret:known]"}'],
+  ]
+  for (const [text, expected] of encodedPassword) {
+    const out = scrub(text, ['p%40ss12'])
+    expect(out, text).toBe(expected)
+    expect(scrub(out, ['p%40ss12']), text).toBe(out)
+  }
+  expect(scrub('ABC and %41%42%43', ['%41%42%43'])).toBe('[secret:known] and [secret:known]')
+  expect(scrub(`/go?next=${encodeURIComponent('said K#+\\%0aA')}`, ['K#+\\%0aA'])).toBe('/go?next=said%20[secret:known]')
+  // A literal `%XX` read with the text around it is a reading of the value, not the value: one that reads shorter than
+  // the minimum would replace a word anywhere (`%2541%2541%2541` read twice is `AAA`).
+  expect(knownNeedles(['%2541%2541%2541'])).toContain('%41%41%41')
+  expect(knownNeedles(['%2541%2541%2541'])).not.toContain('AAA')
 })
 
 // The automaton against a plain search, over a small alphabet (surrogate halves and `%` included) so needles overlap,

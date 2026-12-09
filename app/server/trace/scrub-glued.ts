@@ -1,6 +1,5 @@
 // Test only: random texts that glue secret pieces, credential names, separators, encodings and known values together,
 // for scrub.differential.test.ts. Pieces touch with no space between them, where the scrubber's reading is most fragile.
-import { MIN_KNOWN_LENGTH, percentDecoded } from './scrub-known.ts'
 
 /** A seeded generator in [0, 1). */
 export function seeded(seed: number): () => number {
@@ -45,16 +44,9 @@ export function gluedCase(rnd: () => number): { text: string; known: string[] } 
   const int = (n: number): number => Math.floor(rnd() * n)
   const pick = <T>(a: readonly T[]): T => a[int(a.length)]!
   const run = (alpha: string, min: number, max: number): string => Array.from({ length: min + int(max - min + 1) }, () => alpha[int(alpha.length)]).join('')
-  // A value that decodes shorter than the minimum (`%41%42%43...`) is one the scrubber now matches only as written, on
-  // purpose (scrub-known.test.ts pins it), so it isn't drawn here: the baseline would redact its few decoded letters anywhere.
-  const random = (): string => {
-    for (;;) {
-      const v = run(AL + '"\\%#+ -_/!.&=:', 8, 16)
-      let shortest = v.length
-      for (let d = percentDecoded(v), i = 0; d !== null && i < 3; d = percentDecoded(d.text), i++) shortest = Math.min(shortest, d.text.length)
-      if (shortest >= MIN_KNOWN_LENGTH) return v
-    }
-  }
+  // A random value may hold a literal `%XX`, and may decode shorter than the minimum length: its decoded text is a
+  // secret too.
+  const random = (): string => run(AL + '"\\%#+ -_/!.&=:', 8, 16)
   const known = Array.from({ length: int(3) }, () => (rnd() < 0.5 ? pick(KNOWN_POOL) : random()))
   const forms = (v: string): string[] => {
     const json = JSON.stringify(v).slice(1, -1)
