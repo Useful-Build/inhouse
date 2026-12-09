@@ -110,8 +110,7 @@ Tools: list and pages
             "Review tools, <name>", "Try again, <name>" or "Connect, <name>" (accessible names; the button reads the
             first words) and "Remove, <name>"
   Expected: Connected holds every tool that has worked (built-in, and by address once it has been live, amber where a
-            login or key was lost) and the Slack channel row, whose line is "Chat with your Inhouse agent and get its
-            notices" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
+            login or key was lost) and the Slack channel row, whose line is "Chat with your agent and get notices" so it reads apart from the "Slack workspace" tool; what works now comes first, then what needs a
             look (paused, lost), by name within each; its count is every row, "7 of 8" while some can't be read now.
             Not connected holds everything else, each stored state in exactly one section
             (`src/screens/tools/list.ts`): a connection by address waiting for its sign-in or key says "Finish

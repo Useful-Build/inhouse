@@ -34,7 +34,7 @@ const DOT_OF: Record<ToolState, string> = { connecting: AMBER_DOT, disconnected:
 
 const SECTION_HEAD = 'mb-1.5'
 /** The channel row's line on the list: the same app as a tool (Slack workspace), used for something else. */
-const CHANNEL_LINE = 'Chat with your Inhouse agent and get its notices'
+const CHANNEL_LINE = 'Chat with your agent and get notices'
 // A section with one item gives it the full width, so its status sits at the right edge like the rows above and below.
 const ONE = (n: number) => n === 1 ? 'grid-cols-1' : undefined
 const rule = <Separator className="my-4.5 bg-border" />

@@ -31,7 +31,7 @@ test('Tools has two sections: Connected holds the Slack channel beside the tools
   await expect(headings(page)).toHaveText([/^Connected/, /^Not connected/])
   // The channel sits with the tools, and its line says what it's for.
   const slack = main(page).locator('[data-channel-row]')
-  await expect(slack).toContainText('Chat with your Inhouse agent and get its notices')
+  await expect(slack).toContainText('Chat with your agent and get notices')
   await expect(slack).toContainText('Connected Nov 2')
   // Unfinished first (by name), then what's offered: the tool being set up, the connect left unfinished, then the catalog.
   const keys = await page.locator('[data-not-connected]').evaluateAll(els => els.map(e => e.getAttribute('data-not-connected')))
