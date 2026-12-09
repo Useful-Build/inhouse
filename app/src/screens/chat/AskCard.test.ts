@@ -671,7 +671,7 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect([...host.querySelectorAll('[data-card-rows] li')].map(l => l.textContent)).toEqual(['ticket_id: 4821', 'Something else'])
     expect(host.querySelector('[data-card-unreviewed]')).not.toBeNull()
   })
-  test('a call with no arguments says it takes none; a card of another guardrail is not this variant', async () => {
+  test('a call with no arguments says so; a card of another guardrail is not this variant', async () => {
     await show({ actionId: AC, initial: write({ lines: argumentLines({}) }) })
     expect(text()).toContain('This tool takes no inputs.')
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: write({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', guardrail: 'customer', reachesCustomer: true }) })
