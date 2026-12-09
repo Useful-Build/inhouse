@@ -43,6 +43,9 @@ Make Inhouse feel fast and never surprise the user.
   drill and runbook rehearsals, and a fresh-account install (master plan section 9).
 - **Operator tools.** One place to see every brand's health, spend, errors, agent quality and grants, and to roll fixes
   out safely (master plan section 10).
+- **Persistent staging copy of house.** Not scheduled. A fixed address with test stores, real keys and real vendor
+  accounts; each fleet PR deploys there, full live QA moves to the fleet PR, and house QA shrinks to a ~5 minute deploy
+  smoke (`VERIFY.md` §5).
 
 ## Done
 
