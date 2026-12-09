@@ -3,6 +3,13 @@ import type { PlaywrightTestProject } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { TEST_BUILD_HUB_CONFIG, TEST_BUILD_WORKER_CONFIG, testAccessConfig, testBuildPort, testIssuerJwks } from './e2e/support/test-build/issuer.ts'
 
+// No Mac runs Playwright (AGENTS.md §4: E2E, a11y and visual run in GitHub CI, never locally): on macOS a run refuses
+// unless CI is set. Listing tests (`--list`, as scripts/test-ids.mjs does) starts no browser or server, so it stays
+// allowed. No lock exempts it: the heavy lock's one laptop exception is `npm run dev`, which doesn't load this file.
+if (process.platform === 'darwin' && !process.env.CI && !process.argv.includes('--list')) {
+  throw new Error('Playwright runs in GitHub CI, never on a Mac (AGENTS.md §4). Push and read the CI logs and artifacts; to re-check some tests, dispatch targeted.yml (VERIFY.md §4).')
+}
+
 // Artifacts go to VERIFY_DIR when it's set, else to e2e-artifacts/. Runs against the
 // production build.
 const out = process.env.VERIFY_DIR ?? 'e2e-artifacts'

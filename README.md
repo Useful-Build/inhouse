@@ -59,7 +59,7 @@ npm run build       # CI
 npm run test:e2e    # CI: every Playwright project, against the production build
 ```
 
-Outside Wasim's laptop, the first E2E run needs a browser: `npx playwright install chromium`. The visual baselines are Linux renders, so CI runs the visual projects in the Playwright image, and baselines update through the `baselines` workflow; on macOS `npm run test:e2e` skips them. See `app/README.md`.
+E2E runs in CI. On a Linux or Windows machine, the first run needs a browser: `npx playwright install chromium`. On any Mac, Playwright refuses to run unless `CI` is set (`app/playwright.config.ts`); push and read the CI results instead. The visual baselines are Linux renders, so CI runs the visual projects in the Playwright image, and baselines update through the `baselines` workflow. See `app/README.md`.
 
 ## Contributing
 

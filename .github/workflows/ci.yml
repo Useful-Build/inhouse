@@ -935,6 +935,18 @@ jobs:
           if [ -n "$missing" ]; then
             echo "::error::Commits without a Verified: trailer:"; printf '%s' "$missing"; exit 1
           fi
+      # AGENTS.md §6's table: the comments rule on added lines only, and clean before review (§5.3). Each script's header
+      # says what it refuses; the same commands run on a laptop with the base as origin/main.
+      - name: No ids in added comments
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node app/scripts/check-comment-ids.mjs "$BASE" "$HEAD"
+      - name: No scratch files
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node app/scripts/check-scratch-files.mjs "$BASE" "$HEAD"
       - name: Flag changes to existing checks
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
