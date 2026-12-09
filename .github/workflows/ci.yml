@@ -934,3 +934,10 @@ jobs:
           { echo "### Changed existing checks"; echo '```'; echo "$files"; echo '```'
             echo "Reviewer: the PR body must explain each one."; } >> "$GITHUB_STEP_SUMMARY"
           echo "::warning::This PR changes existing checks. See the job summary."
+      # Every agent reads AGENTS.md whole, so it has a byte budget: it grows only by a rules PR that raises this number
+      # (Lane 4). Mechanics go to docs/ instead (AGENTS.md §2). Same command on a laptop, from the repo root.
+      - name: AGENTS.md within its byte budget
+        run: |
+          budget=15361 size=$(wc -c < AGENTS.md)
+          echo "AGENTS.md: $size of $budget bytes"
+          [ "$size" -le "$budget" ] || { echo "::error::AGENTS.md is $size bytes, over its $budget-byte budget. Move mechanics to docs/ (AGENTS.md §2), or raise the budget in a rules PR."; exit 1; }

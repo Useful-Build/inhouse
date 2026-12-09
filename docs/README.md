@@ -17,6 +17,7 @@ disagrees with it: fix the doc.
 - [architecture.md](architecture.md): the code layout, the demo and product builds, the Worker, hub and runner.
 - [data-map.md](data-map.md): every store, what it holds and who can see it.
 - [adopted-libraries.md](adopted-libraries.md): the base libraries we build on, how they're pinned, and their changelogs.
+- [ci.md](ci.md): how CI runs: which job runs what, the sandbox deploy, the test inventory, the deep tier.
 - [runbook.md](runbook.md): the demo Worker. [runbook-backend.md](runbook-backend.md): brand operations (pause,
   key rotation, member removal, restore, teardown, hub release, rollback).
 - [onboarding-checklist.md](onboarding-checklist.md): setting up a new brand.

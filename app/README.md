@@ -20,7 +20,7 @@ npm run dev        # http://localhost:5173 (the demo switcher shows in dev; on W
 npm run typecheck  # tsc -b
 npm run lint       # oxlint
 npm run test:unit  # Vitest: src/**/*.test.ts (property tests included) and build-support/; prints its property seed and budget (PROP_SEED=<n> replays; PROP_TIER=deep PROP_SHARE=k/n is one share of the deep tier, shared/testing/prop-budget.ts)
-npm run test:e2e   # Playwright against the production build (runs in CI; not on Wasim's laptop, see VERIFY.md §6)
+npm run test:e2e   # Playwright against the production build (runs in CI, see AGENTS.md §4)
 ```
 
 On Wasim's laptop only the light checks run (typecheck, lint, unit tests). Builds, E2E, a11y and visual suites run in GitHub CI on the PR. The commands for them below are documented as what CI runs, not as laptop steps.
