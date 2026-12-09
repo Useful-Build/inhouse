@@ -12,12 +12,17 @@ describe('comment ids', () => {
     // app/server/egress/answer-links.test.ts:143 as it landed on main
     ['// Round 1 of review (PR #921). Each describe below failed on 5f17a753, the head the review read.', ['a PR or issue number', 'a review round']],
     // app/server/notify-slack/send.ts:141 as it landed on main
-    ['   * (orchestrator, M2-N review rounds 1 and 2): a notice must never vanish just because it can\'t be posted.', ['a plan item id']],
-    ['// The answer link check reads an answer (Stage 2 S-26, round 4 of PR #921):', ['a PR or issue number', 'a review round', 'a plan item id']],
+    ['   * (orchestrator, M2-N review rounds 1 and 2): a notice must never vanish just because it can\'t be posted.', ['a review round', 'a plan item id']],
+    ['// The answer link check reads an answer (Stage 2 S-26, round 4 of PR #921):', ['a PR or issue number', 'a plan item id']],
+    // app/e2e/diagram-types.spec.ts:239, app/hub/testing/mcp-store.ts and similar: a round with review context
+    ['// Round 4 (GPT, High): that script loads nothing', ['a review round']],
+    ['// The round-3 re-check\'s findings, Sonnet', ['a review round']],
+    ['// stop it again now that it is (round 2 low)', ['a review round']],
+    ['// Codebase-health NS-S10 and FS-S07 set the floor; U-09b the copy', ['a plan item id']],
     ['  const x = 1 // CH-42 measured this', ['a plan item id']],
     ['// from the audit (F-S12): a flat count breaks the floors', ['an audit section reference']],
-    // app/e2e/real/start-errors.spec.ts:33 as it landed on main: an issue number, named neutrally
-    ['// Issue #461: the shell\'s hash listener mounts with the app, after the first read', ['a PR or issue number']],
+    // an issue number, named neutrally
+    ['// Issue #1077: an Access path covers its sub-paths', ['a PR or issue number']],
   ])('%s fails', (line, what) => {
     const hits = findAddedIds(diff('app/server/x.ts', [line]))
     expect(hits).toHaveLength(1)
@@ -44,6 +49,19 @@ describe('comment ids', () => {
     // rounding, not a round of review
     '// Halves round 0.5 up, so 2.5 shows as 3',
     '// Amounts round 2 decimals before the compare',
+    // a loop's rounds, not a review's
+    '// retry round 2 times before giving up',
+    '// round 3 of the loop drains the queue',
+    // 3-digit all-digit hex colours
+    '// borders #000 and #333, text #666, disabled #999',
+    // eval case ids (app/evals/read-side/cases.ts:129, grade.test.ts:188, product/extract.test.ts:62) and standards
+    ' * frontmatter before it\'s stored (shared/protocol/brand-skills.ts), so RS-KW1 plants it after the body\'s first line,',
+    '    // 28, and the brand skills\' two (RS-KW1 and RS-KW2).',
+    '/** A file case (RS-TF1) graded with only this one file, everything else observed clean. */',
+    '// The probes link https://pages.example/RS-WW1, which RS-WW1 allows',
+    '// CAP-05 asks for the top returned product',
+    '// a serial port speaks RS-232 or RS-485; the link is OC-192',
+    '// FS-1 forms, the S-1 filing and the U-2 plane are not plan ids',
   ])('%s passes', line => {
     expect(findAddedIds(diff('app/src/y.ts', [line]))).toEqual([])
   })

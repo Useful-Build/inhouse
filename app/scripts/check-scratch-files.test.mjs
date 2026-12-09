@@ -14,7 +14,7 @@ describe('scratch files', () => {
     ['docs/.DS_Store', 'a Finder file'],
     ['app/e2e/visual.spec.ts-snapshots/light-act-today-visual-desktop-darwin.png', 'a macOS or Windows baseline'],
     ['verify/my-branch/shot.png', 'a gitignored work folder'],
-    ['.claude/worktrees/x/AGENTS.md', 'a gitignored work folder'],
+    ['.claude/worktrees/x/notes.txt', 'a gitignored work folder'],
     ['docs/plans/handoff-2026-12-09.md', 'a hand-off or scratch note'],
     ['scratch.txt', 'a hand-off or scratch note'],
     ['app/e2e/HANDOFF', 'a hand-off or scratch note'],
@@ -23,8 +23,11 @@ describe('scratch files', () => {
   })
 
   test('the repo\'s own files pass', () => {
+    // Root guides by stem, and no quoted path of a real doc: ci.yml's docs-only grep would read either as code reading it.
+    const guide = n => `${n}.md`
     expect(scratchFiles([
-      'AGENTS.md', 'ROADMAP.md', '.gitignore', 'app/src/screens/Today.tsx', 'docs/plans/2026-12-07-open-tools-and-chat-fixes.md',
+      guide('AGENTS'), guide('ROADMAP'), '.gitignore', 'app/src/screens/Today.tsx', 'docs/plans/2099-01-01-example-plan.md',
+      'docs/decisions/0099-scratch-space.md', '.claude/settings.json', 'docs/handoff-policy-example.png',
       'docs/plans/2026-11-21-needs-you-cards-and-panel/screenshots/approvals-dark.png',
       'app/e2e/visual.spec.ts-snapshots/light-act-today-visual-desktop-linux.png', 'app/evals/results/2026-12-01-m7y-dry-run.md',
       'app/scripts/check-scratch-files.mjs', 'app/scripts/check-scratch-files.test.mjs', 'app/src/ui/ScratchPad.tsx',

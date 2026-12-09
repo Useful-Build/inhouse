@@ -1,7 +1,7 @@
 // pr-gates (AGENTS.md §5.3, clean before review): a PR may not add a file that only served the work on its branch:
 // backups and merge leftovers, logs, editor swap files, macOS screenshots of baselines, anything under the gitignored
-// verify/ or .claude/ folders, a hand-off or scratch note anywhere, or a new file in the repo root that isn't one of
-// its guides (AGENTS.md §2: no extra guide files there). Only added files count, and not one main's side of the merge
+// verify/ or .claude/worktrees/ folders, a hand-off or scratch note anywhere, or a new file in the repo root that isn't
+// one of its guides (AGENTS.md §2: no extra guide files there). Only added files count, and not one main's side of the merge
 // base also adds (a PR that brings main into a fleet/<topic> branch carries main's files again; they passed in their
 // own PR). An exception goes in check-scratch-files.allow.json: the path and a reason; an entry whose file is gone at
 // head or that no rule refuses fails. Same command locally and in CI, from anywhere in the repo:
@@ -12,20 +12,22 @@ import { pathToFileURL } from 'node:url'
 
 const MAIN = 'origin/main'
 
-// The files a root may hold. A new one is a rules change (Lane 4), so it edits this list in the same PR.
-export const ROOT_FILES = new Set([
-  'AGENTS.md', 'REVIEW.md', 'VERIFY.md', 'DESIGN.md', 'FEATURE_MAP.md', 'ROADMAP.md', 'README.md', 'SECURITY.md',
-  'CONTRIBUTING.md', 'LICENSE', '.gitignore', '.gitattributes',
-])
+// The files a root may hold. A new one is a rules change (Lane 4), so it edits this list in the same PR. The guides are
+// built from their stems: ci.yml's changes job reads a quoted `<name>.md` anywhere in app/ code as code that reads that
+// doc, which would take the docs-only fast path away from every PR that edits a guide.
+const GUIDES = ['AGENTS', 'REVIEW', 'VERIFY', 'DESIGN', 'FEATURE_MAP', 'ROADMAP', 'README', 'SECURITY', 'CONTRIBUTING']
+export const ROOT_FILES = new Set([...GUIDES.map(n => `${n}.md`), 'LICENSE', '.gitignore', '.gitattributes'])
 
 const RULES = [
   ['a backup or merge leftover', p => /\.(bak|orig|rej|tmp|swp|swo)$|~$/.test(p)],
   ['a log', p => /\.log$/.test(p)],
   ['a Finder file', p => /(^|\/)\.DS_Store$/.test(p)],
   ['a macOS or Windows baseline', p => /-(darwin|win32)\.png$/.test(p)],
-  ['a gitignored work folder', p => /^(verify|\.claude)\//.test(p)],
-  // A note (.md, .txt or no extension), not code: this check's own files are named for scratch files.
-  ['a hand-off or scratch note', p => /(^|\/)[^/.]*(hand-?off|scratch)[^/.]*(\.(md|txt))?$/i.test(p)],
+  // As .gitignore has them: a deliberately committed .claude/settings.json is fine.
+  ['a gitignored work folder', p => /^(verify|\.claude\/worktrees)\//.test(p)],
+  // A note (.md, .txt or no extension) whose name starts with the word: `handoff-2026-12-09.md`, `HANDOFF`,
+  // `scratch.txt`. Not code (this check's own files), and not a doc that only mentions it (`0033-scratch-space.md`).
+  ['a hand-off or scratch note', p => /(^|\/)(hand-?off|scratch)([-_][^/.]*)?(\.(md|txt))?$/i.test(p)],
   ['a new file in the repo root', p => !p.includes('/') && !ROOT_FILES.has(p)],
 ]
 

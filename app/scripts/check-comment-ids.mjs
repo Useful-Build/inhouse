@@ -1,6 +1,6 @@
 // pr-gates (AGENTS.md §6, the comments rule): a code or test comment a PR adds may not carry a PR or issue number, the
 // number of a round of review, a plan item id or an audit section reference; those belong in the commit message. Only added lines
-// count, so the comment lines already in the tree (about 1,700) don't fail anyone, and their number can only go down (the
+// count, so the comment lines already in the tree (about 1,300) don't fail anyone, and their number can only go down (the
 // ratchet). Not counted: a line the same diff removes elsewhere (a move), a line main's side of the merge base also
 // adds (a PR that brings main into a fleet/<topic> branch carries main's lines again; they passed in their own PR), and
 // files .gitattributes (as on the base) marks generated. An exception goes in check-comment-ids.allow.json: the file,
@@ -16,14 +16,21 @@ const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/
 const MAIN = 'origin/main'
 
 // Each pattern names what it catches, for the error line. Kept narrow on purpose: a false hit blocks a PR, so a
-// standard's name (UTF-8, SHA-256), a hex colour, a quoted or backticked example id ("#844-75", `#1042`), an HTML or
-// Mermaid entity code (`#123;`), a store's order number ("Order #4821") and rounding
-// ("round 0.5 up", "round 2 decimals") must never match.
+// standard's name (UTF-8, SHA-256, RS-232), a hex colour (#333), a quoted or backticked example id ("#844-75",
+// `#1042`), an HTML or Mermaid entity code (`#123;`), a store's order number ("Order #4821"), an eval case id (RS-KW1,
+// CAP-05), rounding ("round 0.5 up") and a loop's rounds ("retry round 2 times") must never match.
+// (The forms below use N for a digit, so this file passes its own check.)
+// - PR or issue numbers: `PR N`, `PR-N`, or `#` and 4 or 5 digits (PR numbers passed 1000 in 2026-12; a 3-digit `#NNN`
+//   is as often a colour).
+// - Review rounds: the words "review" and "round" in a row, or a round number with review context after it:
+//   `round N of review`, `round N fix`, `round-N re-check`, `Round N (GPT, High)`, `round N low`.
+// - Plan item ids: the forms the audit plans and trackers use, with at least 2 digits: `CH-NN`, `S-NN`, `U-NN`,
+//   `S-NNb`, `NS-SNN`, `FS-SNN`, and milestone work packages (`MN-X`, `MN-PN`).
 export const ID_PATTERNS = [
   // Read with quoted and backticked spans taken out (see idsIn).
-  ['a PR or issue number', /\bPR[ -]?#?\d+\b|(?<![\w&/#'])(?<![Oo][Rr][Dd][Ee][Rr][Ss]? )#\d{2,5}\b(?![-\d;])/],
-  ['a review round', /\bround[ -]?\d+\b(?!\.\d|\s+(?:decimals?|digits?|places?|significant|dp|sf|up|down|half)\b)|\breview round\b/i],
-  ['a plan item id', /\b(?:CH|S|U|CAP|NS|FS|RS|OC|HX)-[A-Z]{0,3}\d+[a-z]?\b|\bM\d{1,2}-[A-Z]{1,2}\d*\b/],
+  ['a PR or issue number', /\bPR[ -]?#?\d+\b|(?<![\w&/#'])(?<![Oo][Rr][Dd][Ee][Rr][Ss]? )#\d{4,5}\b(?![-\d;])/],
+  ['a review round', /\breview rounds?\b|\bround[ -]?\d+(?:\s+and\s+\d+)?(?:'s)?\s*(?:of\s+(?:the\s+)?review|reviews?\b|fix(?:es)?\b|re-?checks?\b|findings?\b|\((?:GPT|Fable|Opus|Sonnet|Neon|Gemini|Codex|Astra)\b|(?:critical|high|medium|low)\b)/i],
+  ['a plan item id', /\b(?:CH|S|U)-\d{2,3}[a-z]?\b|\b(?:NS|FS)-S\d{2,3}\b|\bM\d{1,2}-[A-Z]{1,2}\d*\b/],
   ['an audit section reference', /\b[FAO]-(?:S|Q|P|§)\d+/],
 ]
 
