@@ -23,6 +23,7 @@ import { PromptBentoSlot } from '../ui/chat'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
+import { spokenStatus } from './chat/step-data'
 import { answerText, turnKey, turnLayout, turnSlots } from './chat/bubbles'
 import type { FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
@@ -608,7 +609,7 @@ function Thread() {
       )}
       {/* What the agent is doing, read out once per step (the visible line is in the card, hidden from the log). In one tree
           slot across blank and active states, so the first step of a first question is heard. */}
-      <div role="status" className="sr-only">{thinkingText}</div>
+      <div role="status" className="sr-only">{spokenStatus(ctx.data, thinkingText, view?.liveSteps)}</div>
 
       {/* The bottom dock: toasts stack above it (data-bottom-dock). Kept in one tree slot across blank and active
           states so Composer never unmounts or drops focus on the first send. */}

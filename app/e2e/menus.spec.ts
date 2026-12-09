@@ -193,3 +193,48 @@ test.describe('1440x700', () => {
   })
 })
 const shot700 = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await atRest(page); await page.screenshot({ path: `${OUT}/${name}.png` }) }
+
+// A short window: the notifications pop-up stays inside the window (16px clear of its foot), its header stays put, and
+// its list scrolls under the header to the last notification.
+test.describe('1440x560', () => {
+  test.use({ viewport: { width: 1440, height: 560 } })
+  test('Notifications: the pop-up fits a short window and its list scrolls under the header', async ({ page }) => {
+    await start(page, '#/today')
+    await page.getByRole('button', { name: 'Notifications' }).click()
+    const pop = page.getByRole('dialog', { name: 'Notifications' })
+    const header = pop.getByRole('heading', { name: 'Notifications' })
+    await expect(pop.getByText('Mark all as read')).toBeVisible()
+    await shot560(page, 'notifications-1440x560')
+    const box = await pop.evaluate(el => ({ bottom: el.getBoundingClientRect().bottom, vh: window.innerHeight }))
+    expect(box.bottom, 'the pop-up ends 16px above the window\'s foot').toBeLessThanOrEqual(box.vh - 16 + 0.5)
+    const headerTop = (await header.boundingBox())!.y
+    // Scrolled to its end, the list shows its last line whole, inside the list's own box.
+    const r = await pop.locator('[data-notices-scroll]').evaluate(el => {
+      el.scrollTop = el.scrollHeight
+      const box = el.getBoundingClientRect(), last = [...el.querySelectorAll('button')].at(-1)!.getBoundingClientRect()
+      return { scrolls: el.scrollHeight > el.clientHeight, top: last.top - box.top, under: last.bottom - box.bottom }
+    })
+    expect(r.scrolls, 'the list scrolls in a short window').toBe(true)
+    expect(r.top, 'the last line starts inside the list').toBeGreaterThanOrEqual(-1)
+    expect(r.under, 'the last line ends inside the list').toBeLessThanOrEqual(1)
+    expect((await header.boundingBox())!.y, 'the header stays put while the list scrolls').toBe(headerTop)
+    await shot560(page, 'notifications-1440x560-end')
+  })
+  test('Notifications: a keyboard focus ring on a line draws whole inside the scrolling list', async ({ page }) => {
+    await start(page, '#/today')
+    await page.getByRole('button', { name: 'Notifications' }).click()
+    const list = page.getByRole('dialog', { name: 'Notifications' }).locator('[data-notices-scroll]')
+    await expect(list.getByRole('button').first()).toBeVisible()
+    // Tab from Mark all as read onto the first line, which sits on the list's top edge.
+    await expect.poll(async () => { await page.keyboard.press('Tab'); return list.evaluate(el => el.contains(document.activeElement)) }, { message: 'focus reaches a line' }).toBe(true)
+    const r = await list.evaluate(el => {
+      const f = document.activeElement as HTMLElement, s = getComputedStyle(f), b = f.getBoundingClientRect(), box = el.getBoundingClientRect()
+      // The ring's outer edge: the outline's offset plus its width past the border box.
+      const out = parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth)
+      return { ring: f.matches(':focus-visible') && s.outlineStyle !== 'none', top: b.top - out - box.top, left: b.left - out - box.left, right: box.right - (b.right + out), bottom: box.bottom - (b.bottom + out) }
+    })
+    expect(r.ring, 'the line shows a focus ring').toBe(true)
+    for (const side of ['top', 'left', 'right', 'bottom'] as const) expect(r[side], `the ring's ${side} edge is inside the list`).toBeGreaterThanOrEqual(-0.5)
+  })
+})
+const shot560 = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await atRest(page); await page.screenshot({ path: `${OUT}/${name}.png` }) }
