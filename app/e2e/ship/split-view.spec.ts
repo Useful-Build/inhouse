@@ -61,7 +61,11 @@ interface Saved { fileId: string; name: string; bytes: number; contentType: stri
 const chats: string[] = []
 const library: { id: string; by: Actor }[] = []
 test.afterEach(async ({ request, context }) => {
-  for (const p of context.pages()) await p.unrouteAll({ behavior: 'ignoreErrors' })
+  // Closed first, so no clip ends on the page noticing its chat or file was removed.
+  for (const p of context.pages()) {
+    await p.unrouteAll({ behavior: 'ignoreErrors' })
+    await p.close()
+  }
   if (chats.length > 0) {
     const r = await call(request, dana, 'POST', '/api/chats/delete', { json: { ids: chats.splice(0) } })
     expect(r.status, r.text).toBe(200)
@@ -230,8 +234,8 @@ test('S6: An Excel workbook, a PDF, Markdown and code each open in the side pane
   await enlarge.click()
   const large = page.getByRole('dialog', { name: 'Image: refunds-by-product.svg' })
   await expect(large.getByRole('img', { name: 'refunds-by-product.svg' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'File: refunds-by-product.svg' })).toHaveCount(0)
-  await expect(code, 'the panel keeps the file it had').toBeVisible()
+  // The window is modal, so the page behind it is out of the accessibility tree: the panel is found by its attribute.
+  await expect(page.locator('[data-side-panel]'), 'the panel keeps the file it had').toHaveAttribute('aria-label', 'File: reorder.py')
   await shot(page, 'S6-picture-window')
   await large.getByRole('radiogroup', { name: 'Zoom' }).getByRole('radio', { name: 'Actual size' }).click()
   await expect(large.locator('[data-image-zoom]')).toHaveAttribute('data-image-zoom', 'actual')
@@ -341,7 +345,10 @@ test.describe('a limit switched in another tab', () => {
     await lines.first().hover()
     await shot(other, 'S8-audit-line-arrived')
     expect(await sameLoad(other), 'the other tab never loaded again').toBe(true)
+    // The reel shows a test's first video, this tab's; the other tab, where the change arrives, is its own clip.
+    const video = other.video()
     await other.close()
+    if (video) await test.info().attach('video-other tab', { path: await video.path(), contentType: 'video/webm' })
   })
 })
 
@@ -358,6 +365,8 @@ test('S9: A chat started on another device joins the open sidebar, and a file a 
   await listening(page)
   await mark(page)
 
+  // A beat on the sidebar as it was, so the new chat is seen arriving.
+  await recent.hover()
   // Dana starts a chat on her phone: it joins the sidebar here.
   const title = `Restock plan ${uid()}`
   chats.push(await createChat(request, dana, undefined, title))
@@ -365,7 +374,8 @@ test('S9: A chat started on another device joins the open sidebar, and a file a 
   await recent.getByText(title, { exact: true }).hover()
   await shot(page, 'S9-chat-joined-the-sidebar')
 
-  // An Admin adds a file to the Library: it joins the list Dana has open.
+  // An Admin adds a file to the Library: it joins the list Dana has open (a beat on it empty of that file first).
+  await page.getByRole('heading', { level: 1, name: 'All files' }).hover()
   const name = `Supplier prices ${uid()}.csv`
   await upload(request, admin, name, Buffer.from('Product,Price\nTrail Shell Jacket,$92\nSummit Fleece,$48\n'), 'text/csv')
   const row = page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: name })
@@ -377,5 +387,7 @@ test('S9: A chat started on another device joins the open sidebar, and a file a 
   const gone = chats.pop()!
   expect((await call(request, dana, 'POST', '/api/chats/delete', { json: { ids: [gone] } })).status).toBe(200)
   await expect(recent.getByText(title, { exact: true })).toHaveCount(0)
+  await recent.hover()
+  await shot(page, 'S9-chat-left-the-sidebar')
   expect(await sameLoad(page), 'the page never loaded again').toBe(true)
 })
