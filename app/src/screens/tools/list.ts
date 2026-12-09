@@ -88,8 +88,10 @@ export function toolsList(input: ListInput): { connected: ConnectedRow[]; notCon
     if (input.hit(nameOf(k), descOf(k))) notConnected.push({ kind: 'tool', key: k, name: nameOf(k), status: input.view(k).listLine, reason: null, action: null, remove: false, offered: false })
   }
   for (const c of tools.catalog) {
-    if (seen.has(c.k) || !input.hit(c.name, c.desc)) continue
+    if (seen.has(c.k)) continue
+    // Seen before the search, so a search can't swap in the listed entry by the same key (Connect by address) for it.
     seen.add(c.k)
+    if (!input.hit(c.name, c.desc)) continue
     const failed = input.failedAt(c.k)
     const label = failed !== null ? 'Try again' : 'Connect'
     notConnected.push({

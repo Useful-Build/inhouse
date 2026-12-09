@@ -116,6 +116,12 @@ describe('a built-in tool, a channel and the catalog', () => {
     // A built-in tool by the same key (Klaviyo being set up) is that row: the entry isn't offered twice.
     expect(keys(list({ beingConnected: ['klaviyo'], details: { klaviyo: detail('Klaviyo') } }, { listed: [klaviyo, notion] }).notConnected)).toEqual(['klaviyo', 'notion'])
     expect(keys(list({ connected: ['notion'], details: { notion: detail('Notion') } }, { listed: [notion] }).notConnected)).toEqual([])
+    // A built-in catalog tool by the same key stays that row under a search that misses its own line but hits the listed
+    // entry's: the search finds neither, not the listed entry's Connect by address in its place.
+    const builtIn = { catalog: [{ k: 'notion', name: 'Notion', desc: 'Docs', accountId: 'notion:ws' }] }
+    const byLine = (needle: string) => list(builtIn, { listed: [notion], hit: (n, d) => `${n} ${d}`.toLowerCase().includes(needle) }).notConnected
+    expect(byLine('databases')).toEqual([])
+    expect(byLine('docs').map(r => [r.kind, r.key])).toEqual([['catalog', 'notion']])
     // Without the connect ladder (the demo) or for a Member, the offer has no button.
     expect(list({}, { listed: [notion], byAddress: false }).notConnected[0]!.action).toBeNull()
     expect(list({}, { listed: [notion], who: 'member' }).notConnected[0]!.action).toBeNull()
