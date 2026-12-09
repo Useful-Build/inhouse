@@ -130,8 +130,9 @@ describe('the deep-only tests check (CH-28)', () => {
     expect(checkLines([]).ok).toBe(false)
   })
 
-  it('the real tree: no stray gate in any test file, and share 1\'s deep-only test is the CH-32 rerun', () => {
+  it('the real tree: no stray gate in any test file, and share 1\'s deep-only tests are the CH-32 rerun and the scrub sweep', () => {
     expect(scan(APP, 'DEEP_SHARE_ONE')).toEqual([
+      { gate: 'DEEP_SHARE_ONE', kind: 'describe', file: 'server/trace/scrub.differential.test.ts', title: 'glued texts at seeds 1 to 200,000 against the baseline' },
       { gate: 'DEEP_SHARE_ONE', kind: 'describe', file: 'src/screens/chat/answer-links.render.test.ts', title: 'round 4 at the seed that failed on main, -203137931' },
     ])
   })
