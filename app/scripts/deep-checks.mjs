@@ -22,8 +22,8 @@ import { normalTitle, toInventory } from './test-inventory.mjs'
 
 /**
  * Each gate's deep-only tests, counted. Move it with the tests: a test added or deleted fails the check until then.
- * DEEP: #957's 11 (#965's "rows of blanks in a diagram are read once" among them), and #1161's tool-text linear
- * line check. DEEP_SHARE_ONE: CH-32's rerun.
+ * DEEP: #957's 11 (#965's "rows of blanks in a diagram are read once" among them). DEEP_SHARE_ONE: CH-32's rerun.
+ * DEEP also counts the tool-text check that a long line of any mark is read in linear time.
  */
 export const EXPECTED = { DEEP: 13, DEEP_SHARE_ONE: 1 }
 export const GATES = Object.keys(EXPECTED)

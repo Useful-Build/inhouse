@@ -93,8 +93,9 @@ test('from the pasted address to a read: the connector detect named, its key, it
   await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: /^Read-only tools\s·\s2$/ })).toBeVisible()
   await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: /^Write\/delete tools\s·\s1$/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Permission for every write/delete tool: Needs approval' })).toBeVisible()
-  await expect(stepOf(page, 'review')).toContainText('orders_find')
-  await expect(stepOf(page, 'review')).toContainText('order_note_add')
+  // Each tool is named as people read it (orders_find reads "Orders find"), in its group, at its starting level.
+  await expect(stepOf(page, 'review').locator('[data-permission-group="read"]').getByRole('button', { name: 'Permission for Orders find: Always allow' })).toBeVisible()
+  await expect(stepOf(page, 'review').locator('[data-permission-group="write"]').getByRole('button', { name: 'Permission for Order note add: Needs approval' })).toBeVisible()
   await page.getByRole('button', { name: 'Confirm and connect' }).click()
   await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   await expect(stepOf(page, 'connected')).toContainText(`Your Inhouse agent can read ${name} now.`)
