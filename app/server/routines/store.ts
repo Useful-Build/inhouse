@@ -260,7 +260,7 @@ export async function runNow(db: D1Database, routineId: string, clientKey: strin
   if (!r || r.deleted_at_ms !== null) return { refused: 'not_found' }
   const brand = await brandFacts(db)
   if (typeof brand.tz !== 'string') return { refused: 'unavailable' }
-  const settings = await submitSettings(db)
+  const settings = await submitSettings(db, r.origin)
   if ('refused' in settings) return { refused: 'settings', code: settings.refused.code, ...(settings.refused.reason ? { reason: settings.refused.reason } : {}) }
   const slot = await renderSlot(r, settings, {
     slot_key: key, kind: 'manual', local_date: intlZone(brand.tz)(at.nowMs).date, local_time: null, tz: brand.tz,

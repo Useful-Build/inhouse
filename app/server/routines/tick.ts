@@ -123,15 +123,18 @@ async function decideAll(db: D1Database, brand: BrandFacts, routines: RoutineRow
     await alertStatement(db, 'tz_invalid', now).run()
     return { moved: 0, stoppedEarly: false }
   }
-  const settings = await submitSettings(db)
-  if ('refused' in settings) {
-    console.error({ event: 'routine_settings_refused', code: settings.refused.code, reason: settings.refused.reason ?? null })
+  // A system routine may run on a stronger model than a team one (brand.ts `SYSTEM_ROUTINE_FLOOR`).
+  const [team, system] = await Promise.all([submitSettings(db, 'team'), submitSettings(db, 'system')])
+  // The floor applies only when the floor model is usable, so a refusal is the brand's own and the same for both.
+  if ('refused' in team || 'refused' in system) {
+    const { refused } = 'refused' in team ? team : (system as Extract<typeof system, { refused: unknown }>)
+    console.error({ event: 'routine_settings_refused', code: refused.code, reason: refused.reason ?? null })
     return { moved: 0, stoppedEarly: false }
   }
   let moved = 0
   for (const r of behind.slice(0, DECIDE_LIMIT)) {
     try {
-      moved += await decideRoutine(db, r, brand.tz, settings, now)
+      moved += await decideRoutine(db, r, brand.tz, r.origin === 'system' ? system : team, now)
     } catch (err) {
       console.error({ event: 'routine_decide_failed', routineId: r.id, error: safeError(err) })
     }
