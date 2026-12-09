@@ -1,9 +1,10 @@
 // HttpAgent, part 1 of 3: the state it holds, the socket and every read. client.ts is the entry: the class is split in layers, each extending the one before.
 import { deviceTimeZone } from '../../lib/format'
+import { crumb } from '../../breadcrumbs'
 import { AgentError } from '../types'
-import type { AgentData, AgentNotice, LibraryFile, LiveHandlers, Me, MemberRecord, RefreshList, ResourceKey, ResourceStatus, RoutineDef } from '../types'
-import { LIVE_LISTS, isLiveList } from '../../../shared/contract/keys'
-import type { LiveList } from '../../../shared/contract/keys'
+import type { AgentData, AgentNotice, LibraryFile, LiveHandlers, LiveRead, Me, MemberRecord, RefreshList, ResourceKey, ResourceStatus, RoutineDef } from '../types'
+import { LIVE_LISTS } from '../../../shared/contract/keys'
+import { ChangeListeners, staleAfter } from './live'
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { Problem } from '../../../shared/contract/problem'
 import type { SetAsideRecord } from '../../../shared/contract/state'
@@ -27,6 +28,16 @@ import type { Contract } from './transport'
 import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, RECENT_CHATS, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CATCH_UP_EVERY_MS, replaceChat, byRecent, replaceById, SOCKET_VERSION, HttpAgentBase } from './client-shared'
 import type { Slices, HttpAgentOptions, Loaded } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
+
+/**
+ * The list this client holds for a stale one, read again by the client itself. The rest (Approvals' cards, the permissions
+ * and limits, the Slack channels, the audit log) are held by the pages that show them, which listen (`onChanged`). A
+ * person's own settings come with `meta`'s read.
+ */
+const HELD_AS: Partial<Record<LiveRead, RefreshList>> = {
+  meta: 'meta', personal: 'meta', members: 'members', memory: 'memory', tools: 'tools', routines: 'routines', skills: 'skills', library: 'library',
+  problems: 'problems', activity: 'activity', notifications: 'notifications', chat: 'chat', usage: 'usage',
+}
 
 export class HttpAgentReads extends HttpAgentBase {
   private noticeListeners = new Set<(n: AgentNotice) => void>()
@@ -84,6 +95,7 @@ export class HttpAgentReads extends HttpAgentBase {
       onReauth: () => this.reauth(),
       onNotice: n => this.liveNotice(n),
       onReopen: () => this.catchUpNow(),
+      onTrouble: (what, e) => this.liveOn?.trouble(what, e),
       ...(o.after ? { after: o.after } : {}),
     })
     // A chunk that fails to load is reported where a write needs it, not here.
@@ -295,10 +307,12 @@ export class HttpAgentReads extends HttpAgentBase {
     return p
   }
   private loadList(list: RefreshList): Promise<void> {
+    crumb('refetch', { id: list })
     return {
       library: () => this.loadLibrary(true), problems: () => this.loadProblems(true), activity: () => this.loadActivity(true), notifications: () => this.loadNotifications(true),
       skills: () => this.loadSkills(true, true), routines: () => this.loadRoutines(true), memory: () => this.loadMemory(true), tools: () => this.loadTools(true),
       chat: () => this.loadChats(true), members: () => this.refreshMembers(), meta: () => this.refreshMeta(),
+      usage: () => this.refreshUsage(), audit: () => this.refreshAudit(),
     }[list]()
   }
 
@@ -306,7 +320,8 @@ export class HttpAgentReads extends HttpAgentBase {
 
   /** What the app does with the live notices, while `live` holds the socket open. */
   private liveOn: LiveHandlers | null = null
-  private approvalsListeners = new Set<() => void>()
+  /** The pages that keep their own copy of a list (live.ts). */
+  private changes = new ChangeListeners()
   /** When every list was last read again (`catchUp`'s 30 seconds count from it). */
   private caughtUpAt = -Infinity
 
@@ -320,7 +335,8 @@ export class HttpAgentReads extends HttpAgentBase {
       this.socket.keep(false)
     }
   }
-  onApprovalsChanged = (l: () => void): (() => void) => { this.approvalsListeners.add(l); return () => { this.approvalsListeners.delete(l) } }
+  onChanged = (lists: readonly LiveRead[], l: () => void): (() => void) => this.changes.on(lists, l)
+  onApprovalsChanged = (l: () => void): (() => void) => this.changes.on(['approvals'], l)
   catchUp = (): void => {
     if (this.now() - this.caughtUpAt < CATCH_UP_EVERY_MS) return
     this.catchUpNow()
@@ -329,17 +345,22 @@ export class HttpAgentReads extends HttpAgentBase {
   protected catchUpNow() {
     if (this.s.res.meta.status !== 'ready') return
     this.caughtUpAt = this.now()
-    for (const list of LIVE_LISTS) this.liveRead(list)
+    this.stale(LIVE_LISTS)
     this.liveOn?.caughtUp()
   }
-  /** A notice: its lists read again (one read at a time per list: a notice while one is out asks one more after it), or a run to follow. */
+  /** A notice: its lists read again, or a run to follow. */
   private liveNotice(n: SocketNotice) {
-    if (n.type === 'run.started') { this.liveOn?.runStarted({ runId: n.runId, chatId: n.chatId }); return }
-    for (const name of n.lists) if (isLiveList(name)) this.liveRead(name)
+    if (n.type === 'run.started') { crumb('run.started', { id: n.runId }); this.liveOn?.runStarted({ runId: n.runId, chatId: n.chatId }); return }
+    this.stale(n.lists)
   }
-  private liveRead(list: LiveList) {
-    if (list === 'approvals') this.approvalsListeners.forEach(l => l())
-    else void this.refreshList(list, true)
+  /**
+   * The named lists are stale (live.ts): the ones held here are read again (one read at a time per list: a notice while
+   * one is out asks one more after it), and the pages that keep their own copy are told once.
+   */
+  private stale(names: readonly string[]) {
+    const lists = staleAfter(names)
+    for (const list of new Set(lists.flatMap(l => HELD_AS[l] ?? []))) void this.refreshList(list, true)
+    this.changes.tell(lists)
   }
   /**
    * After a run (U-15): usage and the bell always; any other list only when the run's events touched it (`touchedBy`). A
@@ -548,6 +569,20 @@ export class HttpAgentReads extends HttpAgentBase {
       const rest = this.s.usageMonths.filter(m => m.monthKey !== usage.monthKey && m.monthKey !== undefined)
       this.patch({ usage, usageMonths: [usage, ...rest] })
     } catch (e) { this.afterRefreshFailed(e, 'the spending') }
+  }
+  /**
+   * Route 19's first page again: the lines newer than the newest one held join the top, so the pages already read stay
+   * (and the place in them). A whole page of new lines may have a gap after it: the list starts over from that page.
+   */
+  private async refreshAudit() {
+    try {
+      const page = await this.http.call({ method: 'GET', path: '/api/audit', schema: 'audit' })
+      const newest = this.s.audit[0]?.id
+      const fresh = newest === undefined ? page.items : page.items.filter(l => l.id > newest)
+      if (fresh.length === 0) return
+      if (fresh.length === page.items.length) this.patch({ audit: page.items, auditNext: page.nextCursor })
+      else this.patch({ audit: [...fresh, ...this.s.audit] })
+    } catch (e) { this.afterRefreshFailed(e, 'the audit log') }
   }
   protected async refreshModels() {
     try { this.patch({ served: await readModels(this.http) }) } catch (e) { this.afterRefreshFailed(e, 'the models') }

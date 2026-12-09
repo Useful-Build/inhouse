@@ -3,10 +3,16 @@
 // WebSocket upgrade GET, never on a plain GET. (vi.mock fails in this pool, "asyncLocalStorage.disable() is not
 // implemented", so the parts come in as arguments.) A write row's 2xx tells the sockets its lists, after the answer.
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { api } from './api.ts'
 import type { ApiParts } from './api.ts'
 import { unwiredStores } from './testing/auth-fixtures.ts'
+import { recordSpans, stopRecordingSpans } from './testing/trace.ts'
+import { AccessRefusedError } from './auth/index.ts'
+import { StoreUnavailableError } from './db/sql.ts'
+import { routes } from './routes.ts'
+
+afterEach(stopRecordingSpans)
 
 const handler = vi.fn(async () => new Response('{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' } }))
 const checkOrigin = vi.fn<ApiParts['checkOrigin']>()
@@ -16,8 +22,14 @@ const parts: ApiParts = {
   checkOrigin,
   checkAccess: () => ({ ok: true }),
   stores: () => unwiredStores,
-  routes: [{ method: 'GET', pattern: '/api/probe', handler }, { method: 'POST', pattern: '/api/probe', handler, changes: ['chat', 'approvals'] }],
-  accessMatrix: (['GET', 'POST'] as const).map(method => ({ method, pattern: '/api/probe', class: 'baseline', allow: ['member'] })),
+  routes: [
+    { method: 'GET', pattern: '/api/probe', handler }, { method: 'POST', pattern: '/api/probe', handler, changes: ['chat', 'approvals'] },
+    { method: 'GET', pattern: '/api/return', handler, changes: ['tools'] },
+  ],
+  accessMatrix: [
+    ...(['GET', 'POST'] as const).map(method => ({ method, pattern: '/api/probe', class: 'baseline' as const, allow: ['member' as const] })),
+    { method: 'GET', pattern: '/api/return', class: 'baseline', allow: ['member'] },
+  ],
   changed,
 }
 /** What the request left running after its answer (`ctx.waitUntil`). */
@@ -48,6 +60,18 @@ describe('the live notice after a write', () => {
     await Promise.all(after)
     expect(changed).not.toHaveBeenCalled()
   })
+  test("a read that writes (the sign-in's return) sends its lists with its redirect, and none with a refusal", async () => {
+    const back = () => api(parts, new Request('http://brand.localhost:8787/api/return'), env, ctx, 'req-1')
+    handler.mockResolvedValueOnce(new Response(null, { status: 303, headers: { Location: '/tools/x?connected=1' } }))
+    expect((await back()).status).toBe(303)
+    await Promise.all(after)
+    expect(changed.mock.calls.map(c => c.slice(1))).toEqual([[['tools'], 'm_probe']])
+    changed.mockClear()
+    handler.mockResolvedValueOnce(new Response('{"error":{"code":"forbidden"}}', { status: 403 }))
+    expect((await back()).status).toBe(403)
+    await Promise.all(after)
+    expect(changed).not.toHaveBeenCalled()
+  })
   test('a failed notice is logged and never fails the write', async () => {
     changed.mockRejectedValueOnce(new Error('object unreachable'))
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -56,6 +80,23 @@ describe('the live notice after a write', () => {
       await Promise.all(after)
       expect(logged).toHaveBeenCalledWith(expect.objectContaining({ event: 'live_notice_failed', requestId: 'req-1', pattern: '/api/probe' }))
     } finally { logged.mockRestore() }
+  })
+})
+
+describe('the lists each route names', () => {
+  // A write another open page shows must name that page's list, or the page keeps the old rows until a reload.
+  test.each([
+    ['PUT', '/api/settings/personal/:key', ['personal']],
+    ['PUT', '/api/settings/brand/:key', ['meta', 'usage']],
+    ['PUT', '/api/notify/channels', ['channels', 'permissions']],
+    ['POST', '/api/permissions/:id/remove', ['permissions']],
+    ['PUT', '/api/ceiling/:operation', ['permissions']],
+    ['GET', '/api/connect/callback', ['tools']],
+  ] as const)('%s %s', (method, pattern, lists) => {
+    expect(routes.find(r => r.method === method && r.pattern === pattern)?.changes).toEqual(lists)
+  })
+  test("only the sign-in's return is a read that names lists", () => {
+    expect(routes.filter(r => r.method === 'GET' && r.changes !== undefined).map(r => r.pattern)).toEqual(['/api/connect/callback'])
   })
 })
 
@@ -90,5 +131,61 @@ describe('the Origin check', () => {
     const res = await call()
     expect(checkOrigin).not.toHaveBeenCalled()
     expect(res.status).toBe(200)
+  })
+})
+
+describe('the api.request span: the answer the client got, a refusal as an outcome', () => {
+  test('a handler\'s ordinary AccessRefusedError: 403, outcome refused with its reason, no exception and no error status', async () => {
+    const rec = recordSpans()
+    handler.mockRejectedValueOnce(new AccessRefusedError('not_owner'))
+    const res = await call()
+    expect(res.status).toBe(403)
+    const span = rec.one('api.request')
+    expect(span.attrs).toMatchObject({
+      'inhouse.request_id': 'req-1', 'inhouse.route': 'GET /api/probe', 'inhouse.role': 'member', 'inhouse.matrix_class': 'baseline',
+      'inhouse.outcome': 'refused', 'inhouse.refused_at': 'object', 'inhouse.reason': 'not_owner', 'http.response.status_code': 403,
+    })
+    expect([span.exceptions, span.statuses, span.ended]).toEqual([[], [], true])
+  })
+
+  test('a refusal after the handler answered 200 records the 403 the client got, not the handler\'s status', async () => {
+    const rec = recordSpans()
+    const own: ApiParts = {
+      ...parts,
+      accessMatrix: [{ method: 'GET', pattern: '/api/probe', class: 'personal', allow: ['member'] }],
+      routes: [{ method: 'GET', pattern: '/api/probe', handler: async c => {
+        try { c.access.requireObject({ ownerId: 'm_other' }) } catch { /* caught: the gate still refuses the answer */ }
+        return new Response('{"ok":true}', { status: 200 })
+      } }],
+    }
+    const res = await api(own, new Request('http://brand.localhost:8787/api/probe'), env, ctx, 'req-2')
+    expect(res.status).toBe(403)
+    expect(rec.one('api.request').attrs).toMatchObject({ 'http.response.status_code': 403, 'inhouse.outcome': 'refused', 'inhouse.reason': 'not_owner' })
+  })
+
+  test('refusals before the handler (sign-in, Origin) are in the span too, with their step and reason', async () => {
+    const rec = recordSpans()
+    checkOrigin.mockReturnValue('bad_origin')
+    expect((await call({ method: 'POST' })).status).toBe(403)
+    const signedOut: ApiParts = { ...parts, authenticate: async () => ({ refused: 'unauthorized' }) }
+    expect((await api(signedOut, new Request('http://brand.localhost:8787/api/probe'), env, ctx, 'req-3')).status).toBe(401)
+    expect(handler).not.toHaveBeenCalled()
+    expect(rec.named('api.request').map(s => [s.attrs['inhouse.refused_at'], s.attrs['inhouse.reason'], s.attrs['http.response.status_code'], s.statuses])).toEqual([
+      ['origin', 'bad_origin', 403, []], ['auth', 'unauthorized', 401, []],
+    ])
+  })
+
+  test('a store outage (503) and a bug (thrown) are errors', async () => {
+    const rec = recordSpans()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      handler.mockRejectedValueOnce(new StoreUnavailableError('d1', new Error('down')))
+      expect((await call()).status).toBe(503)
+      handler.mockRejectedValueOnce(new TypeError('bug'))
+      await expect(call()).rejects.toThrow(TypeError)
+    } finally { logged.mockRestore() }
+    const [outage, bug] = rec.named('api.request')
+    expect([outage!.attrs['inhouse.outcome'], outage!.statuses]).toEqual(['unavailable', [{ code: 'error', message: 'unavailable' }]])
+    expect([bug!.exceptions, bug!.statuses]).toEqual([[{ name: 'TypeError' }], [{ code: 'error', message: 'TypeError' }]])
   })
 })

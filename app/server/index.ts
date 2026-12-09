@@ -2,18 +2,23 @@
 // every request here is an API call, the public client ID page, a path under or another spelling of an open path, or
 // a request the Worker passes to the assets binding (a path with a dot that isn't a static file). The API's request
 // path, and its rules, are server/api.ts.
+import { tracing } from 'cloudflare:workers'
 import { accessMatrix } from './access-matrix.ts'
 import { brandAgent } from './do/brand-agent/client.ts'
 import { api } from './api.ts'
 import type { ApiParts } from './api.ts'
 import { authenticate, checkAccess, checkOrigin } from './auth/index.ts'
 import { openStores } from './db/stores.ts'
-import { apiError, SECURITY_HEADERS } from './http.ts'
+import { apiError, SECURITY_HEADERS, withRequestId } from './http.ts'
 import { publicRoutes, routes, webhookRoutes } from './routes.ts'
 import { safeError } from './safe-error.ts'
+import { installTracing } from './trace/span.ts'
 import { servePublic } from './public/serve.ts'
 import { serveWebhook } from './webhooks/serve.ts'
 import { respond } from '../shared/security-headers.ts'
+
+// Custom spans (trace/span.ts) on, for this Worker and every Durable Object and entrypoint it exports.
+installTracing(tracing)
 
 // The Durable Object classes, each in its owner's file: the Durable Objects the Worker config binds, and the
 // egress entrypoints the Runner registers as intercepts.
@@ -60,15 +65,20 @@ export default {
       return pastOpenPath(pathname) ? respond(SECURITY_HEADERS, 404) : env.ASSETS.fetch(request)
     }
     const requestId = crypto.randomUUID()
-    // Shopify's privacy webhooks, the one exception to sign-in, authenticated by Shopify's HMAC (webhooks/serve.ts).
-    const hook = await serveWebhook(webhookRoutes, accessMatrix, request, env, requestId)
-    if (hook) return hook
-    try {
-      return await api(parts, request, env, ctx, requestId)
-    } catch (err) {
-      // Logged with the request id; the answer carries no detail.
-      console.error({ event: 'api_error', requestId, error: safeError(err) })
-      return apiError('unknown')
-    }
+    // Every `/api` answer names its request id, the one its logs, spans and the turn it starts carry.
+    return withRequestId(await serveApi(request, env, ctx, requestId), requestId)
   },
 } satisfies ExportedHandler<Env>
+
+async function serveApi(request: Request, env: Env, ctx: ExecutionContext, requestId: string): Promise<Response> {
+  // Shopify's privacy webhooks, the one exception to sign-in, authenticated by Shopify's HMAC (webhooks/serve.ts).
+  const hook = await serveWebhook(webhookRoutes, accessMatrix, request, env, requestId)
+  if (hook) return hook
+  try {
+    return await api(parts, request, env, ctx, requestId)
+  } catch (err) {
+    // Logged with the request id; the answer carries no detail.
+    console.error({ event: 'api_error', requestId, error: safeError(err) })
+    return apiError('unknown')
+  }
+}

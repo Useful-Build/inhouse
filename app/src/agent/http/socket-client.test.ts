@@ -165,7 +165,7 @@ describe('live notices', () => {
     await agent.whenLoaded()
     const started: { runId: string; chatId: string }[] = []
     let caughtUp = 0
-    const stop = agent.live({ runStarted: r => started.push(r), caughtUp: () => { caughtUp++ } })
+    const stop = agent.live({ runStarted: r => started.push(r), caughtUp: () => { caughtUp++ }, trouble: () => undefined })
     await settle()
     const count = (path: string) => s.calls.filter(c => c.method === 'GET' && c.path === path).length
     return { agent, sockets, timers, started, caughtUp: () => caughtUp, stop, count, tick: (ms: number) => { clock += ms }, ...s }
@@ -195,6 +195,46 @@ describe('live notices', () => {
     expect(t.count('/api/chats?limit=50')).toBe(chats + 1)
     expect(t.count('/api/memory')).toBe(memory)
     expect(approvals).toBe(1)
+  })
+
+  test('a page that keeps its own copy of a list is told once per notice; the spending and a person\'s own settings are read again here', async () => {
+    const t = await live()
+    t.sockets[0].onopen?.()
+    const told = { permissions: 0, both: 0, audit: 0, stopped: 0 }
+    t.agent.onChanged(['permissions'], () => { told.permissions++ })
+    t.agent.onChanged(['permissions', 'channels'], () => { told.both++ })
+    t.agent.onChanged(['audit'], () => { told.audit++ })
+    t.agent.onChanged(['permissions'], () => { told.stopped++ })()
+    const usage = t.count('/api/usage')
+    const me = t.count('/api/me')
+    t.sockets[0].say({ type: 'changed', lists: ['channels', 'permissions', 'usage'] })
+    await settle(); await settle()
+    // The audit log has a line for a change to what the team shares, so its page reads again too.
+    expect(told).toEqual({ permissions: 1, both: 1, audit: 1, stopped: 0 })
+    expect(t.count('/api/usage')).toBe(usage + 1)
+    expect(t.count('/api/me')).toBe(me)
+    // A person's own lists: their settings come with `me`, and the audit log holds nothing of them.
+    t.sockets[0].say({ type: 'changed', lists: ['personal'] })
+    await settle(); await settle()
+    expect(t.count('/api/me')).toBe(me + 1)
+    expect(told).toEqual({ permissions: 1, both: 1, audit: 1, stopped: 0 })
+  })
+
+  test('the audit log read again puts new lines on top and keeps the pages already read', async () => {
+    const line = (id: number) => ({ id, at: iso(id * 1000), actorId: 'm_Sam', who: 'Sam Mercer', what: `Change ${id}`, detail: '' })
+    let first = { items: [line(4), line(3)], nextCursor: 'older' as string | null }
+    const t = await live({ ...reads(), 'GET /api/audit': () => ({ body: first }), 'GET /api/audit?cursor=older': { body: { items: [line(2), line(1)], nextCursor: null } } })
+    await t.agent.loadMore('audit')
+    expect(t.agent.read().auditLog.map(l => l.id)).toEqual([4, 3, 2, 1])
+    first = { items: [line(5), line(4)], nextCursor: 'older2' }
+    await t.agent.refresh('audit')
+    expect(t.agent.read().auditLog.map(l => l.id)).toEqual([5, 4, 3, 2, 1])
+    expect(t.agent.read().more.audit).toBe(false)
+    // A whole page of new lines may have a gap behind it: the log starts over from that page.
+    first = { items: [line(9), line(8)], nextCursor: 'older3' }
+    await t.agent.refresh('audit')
+    expect(t.agent.read().auditLog.map(l => l.id)).toEqual([9, 8])
+    expect(t.agent.read().more.audit).toBe(true)
   })
 
   test('a chat deleted in another tab leaves the list on the chat notice; one only on a later page stays', async () => {
@@ -230,11 +270,18 @@ describe('live notices', () => {
     await settle(); await settle()
     expect(t.count('/api/routines')).toBe(routines)
     expect(t.caughtUp()).toBe(0)
+    // A catch-up makes every list stale: each page with its own copy is told once, and `me` is read once (not once for
+    // the team's settings and once for the person's).
+    let pages = 0
+    t.agent.onChanged(['permissions', 'channels', 'audit'], () => { pages++ })
+    const me = t.count('/api/me')
     t.tick(30_000)
     t.agent.catchUp()
     await settle(); await settle()
     expect(t.count('/api/routines')).toBe(routines + 1)
     expect(t.caughtUp()).toBe(1)
+    expect(pages).toBe(1)
+    expect(t.count('/api/me')).toBe(me + 1)
     t.tick(29_000)
     t.agent.catchUp()
     expect(t.caughtUp()).toBe(1)

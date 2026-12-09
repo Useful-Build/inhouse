@@ -614,7 +614,7 @@ describe('HTML and SVG: kept as made safe, shown through the preview (tests 3 an
     for (const who of [personPrincipal(A, 'member'), personPrincipal(B, 'admin'), personPrincipal(C, 'member')]) {
       const res = await preview(who, file.id)
       expect(res.status).toBe(200)
-      const csp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+      const csp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
       expect(Object.fromEntries(res.headers)).toEqual({
         'content-type': 'text/html; charset=utf-8',
         'content-length': String(enc.encode(`<!DOCTYPE html>${HTML_STAMP}`).length + PAGE.length - '<!DOCTYPE html>'.length),

@@ -9,7 +9,15 @@
 //  - a re-attach from the seq the last attach started at, which brought nothing, isn't asked again (no loop);
 //  - close codes follow `closeOutcome`: 4401 asks `onReauth` (true: reconnect with the sign-in it holds), 4409 asks for a
 //    reload, 1012 and any other drop reconnect with a growing wait;
-//  - only a followed run's socket says `held` while it reconnects: one kept open for notices alone reconnects quietly.
+//  - only a followed run's socket says `held` while it reconnects: one kept open for notices alone reconnects quietly;
+//  - an open socket is asked every 25 s whether it is still there (`SOCKET_PING`, answered by the server's runtime). No
+//    message of any kind within 10 s means it died without a close (a laptop's sleep, a network change): it is dropped
+//    and opened again, which is a reopen, so what was missed is read again. A server from before the heartbeat (a
+//    rollback) never answers, and a new socket every 35 s would read every list again each time: so silence drops a socket only
+//    when the page's first socket never answered (it may have died before its first answer) or when a ping was
+//    answered since the last such drop; the next socket that stays silent from its first ping is left alone.
+import { SOCKET_PING, SOCKET_PONG } from '../../../../shared/contract/keys'
+import { crumb } from '../../../breadcrumbs'
 import type { AgentErrorCode, LinkState, RunFrame } from '../../types'
 import { closeOutcome } from './close'
 import { RunFeed } from './feed'
@@ -42,10 +50,15 @@ export interface ChatSocketOptions {
   onReauth: () => Promise<boolean>
   after?: (fn: () => void, ms: number) => unknown
   cancel?: (timer: unknown) => void
+  /** The heartbeat's own timer (a test moves it on); `cancelBeat` stops one. */
+  beatAfter?: (fn: () => void, ms: number) => unknown
+  cancelBeat?: (timer: unknown) => void
   /** A live notice arrived. */
   onNotice?: (n: SocketNotice) => void
   /** The socket opened again after a drop or a reauth (never its first open): notices may have been missed. */
   onReopen?: () => void
+  /** A run can't be followed: the chunk with the schemas didn't load, the socket couldn't open or send, or the server refused the run. `what` is words of ours, `e` carries the detail. */
+  onTrouble?: (what: string, e: unknown) => void
 }
 
 interface Sub {
@@ -58,6 +71,9 @@ interface Sub {
 
 const WAIT_MIN_MS = 500
 const WAIT_MAX_MS = 10_000
+/** How often an open socket is asked whether it is still there, and how long any message may take to follow. */
+export const BEAT_EVERY_MS = 25_000
+export const BEAT_WAIT_MS = 10_000
 
 export class ChatSocket {
   private subs = new Map<string, Sub>()
@@ -81,6 +97,13 @@ export class ChatSocket {
   private kept = false
   /** The socket has opened since our last close, so the next open is a reopen. */
   private openedOnce = false
+  /** The heartbeat's pending timer, and whether anything arrived since the last ping. */
+  private beatTimer: unknown = null
+  private heard = false
+  /** The server has answered a ping since the last socket dropped for its silence: only then does silence mean a dead socket. */
+  private answers = false
+  /** A socket was dropped for a ping no server on this page has ever answered: the next such silence is an older server's. */
+  private probed = false
   private readonly o: ChatSocketOptions
   constructor(o: ChatSocketOptions) { this.o = o }
 
@@ -112,6 +135,7 @@ export class ChatSocket {
     const sub: Sub = { feed: new RunFeed(runId, { accepts: v => this.parts?.accepts(v) ?? false, parseEvent: r => this.parts?.parseEvent(r) ?? null, logSkip: s => this.parts?.logSkip?.(s) }, fromSeq), onFrame, askedFrom: null }
     if (onRefused) sub.onRefused = onRefused
     this.subs.set(runId, sub)
+    crumb('run.attach', { id: runId })
     // A socket that is open follows the new run at once; one that isn't attaches every run when it opens.
     if (this.ws && this.opened) this.attachFrom(runId, sub, sub.feed.contiguous)
     void this.ensure(first)
@@ -121,6 +145,7 @@ export class ChatSocket {
   private detach(runId: string, sub: Sub) {
     if (this.subs.get(runId) !== sub) return
     this.subs.delete(runId)
+    crumb('run.detach', { id: runId })
     if (this.ws && this.opened) this.sendMsg({ type: 'detach', runId })
     if (!this.wanted()) this.shut()
   }
@@ -132,8 +157,39 @@ export class ChatSocket {
     this.shut()
   }
 
+  private stopBeat() {
+    if (this.beatTimer !== null) { (this.o.cancelBeat ?? clearTimeout)(this.beatTimer as never); this.beatTimer = null }
+  }
+  /** Waits, pings, and waits for anything to arrive: silence means the socket is dead, whatever it says. */
+  private beat(ws: SocketLike) {
+    const later = this.o.beatAfter ?? ((fn, t) => setTimeout(fn, t))
+    this.stopBeat()
+    this.beatTimer = later(() => {
+      if (this.ws !== ws) return
+      this.heard = false
+      try { ws.send(SOCKET_PING) } catch (e) { console.warn('Inhouse: could not send on the chat socket.', e) }
+      this.beatTimer = later(() => {
+        if (this.ws !== ws) return
+        if (this.heard) { this.beat(ws); return }
+        // Never answered on this page: an older server or a dead socket, and one socket can't tell which. The first
+        // such silence is taken for a dead socket (dropped below, once); a second socket just as silent is the older
+        // server: it stays and isn't asked again, and each later one asks once more.
+        if (!this.answers && this.probed) { this.beatTimer = null; return }
+        this.probed = true
+        // An answer heard so far says nothing about the next socket's server (one rolled back under an open tab never
+        // answers again): the next socket earns its own, or stays.
+        this.answers = false
+        // Dead without a close: dropped here, then handled as any other drop (reconnect, reopen, catch up).
+        ws.onopen = ws.onmessage = ws.onclose = null
+        try { ws.close() } catch { /* already closed */ }
+        this.closed(1006)
+      }, BEAT_WAIT_MS)
+    }, BEAT_EVERY_MS)
+  }
+
   private shut() {
     this.epoch++
+    this.stopBeat()
     if (this.timer !== null) { (this.o.cancel ?? clearTimeout)(this.timer as never); this.timer = null }
     const ws = this.ws
     this.ws = null; this.opened = false; this.connecting = false; this.wait = WAIT_MIN_MS; this.settled = false; this.reauthStreak = 0; this.reauthing = false; this.openedOnce = false
@@ -148,6 +204,8 @@ export class ChatSocket {
     try { this.parts ??= await this.o.parts() } catch (e) {
       this.connecting = false
       console.error('Inhouse: the schemas chunk did not load, so no answer can be followed.', e)
+      crumb('socket.error')
+      this.o.onTrouble?.('the schemas chunk did not load, so no answer can be followed', e)
       return
     }
     this.connecting = false
@@ -159,25 +217,37 @@ export class ChatSocket {
   private connect() {
     const epoch = this.epoch
     let ws: SocketLike
-    try { ws = this.o.open() } catch (e) { console.warn('Inhouse: could not open the chat socket.', e); this.drop(); return }
+    try { ws = this.o.open() } catch (e) {
+      console.warn('Inhouse: could not open the chat socket.', e)
+      crumb('socket.error')
+      this.o.onTrouble?.('could not open the chat socket', e)
+      this.drop()
+      return
+    }
     this.ws = ws
     this.opened = false
     ws.onopen = () => {
       if (epoch !== this.epoch) return
       this.opened = true
       this.settled = false
+      crumb('socket.open')
       this.setLink('live')
       // Every run still followed is attached again from where its feed is contiguous.
       for (const [runId, sub] of this.subs) this.attachFrom(runId, sub, sub.feed.reattachFrom())
       if (this.openedOnce) this.o.onReopen?.()
       this.openedOnce = true
+      this.beat(ws)
     }
     ws.onmessage = e => { if (epoch === this.epoch) this.message(e.data) }
     ws.onclose = e => { if (epoch === this.epoch) this.closed(e.code) }
   }
 
   private sendMsg(m: { type: 'attach'; runId: string; fromSeq: number } | { type: 'detach'; runId: string }) {
-    try { this.ws?.send(JSON.stringify(m)) } catch (e) { console.warn('Inhouse: could not send on the chat socket.', e) }
+    try { this.ws?.send(JSON.stringify(m)) } catch (e) {
+      console.warn('Inhouse: could not send on the chat socket.', e)
+      crumb('socket.error')
+      this.o.onTrouble?.('could not send on the chat socket', e)
+    }
   }
   private attachFrom(runId: string, sub: Sub, fromSeq: number) {
     sub.askedFrom = fromSeq
@@ -185,6 +255,8 @@ export class ChatSocket {
   }
 
   private message(data: unknown) {
+    this.heard = true
+    if (data === SOCKET_PONG) { this.answers = true; return }
     let raw: unknown
     try { raw = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data as ArrayBuffer)) } catch { return }
     if (typeof raw !== 'object' || raw === null) return
@@ -198,6 +270,7 @@ export class ChatSocket {
     const sub = this.subs.get(c.runId)
     if (!sub) return
     if (c.type === 'refused') {
+      this.o.onTrouble?.('the server refused to follow the run', Object.assign(new Error('The server refused the run.'), { code: c.code }))
       this.subs.delete(c.runId)
       sub.onRefused?.(c.code)
       if (!this.wanted()) this.shut()
@@ -230,8 +303,11 @@ export class ChatSocket {
   }
 
   private closed(code: number) {
+    this.stopBeat()
     const wasOpen = this.opened
     this.ws = null; this.opened = false
+    // A close before the socket opened is the connection failing, not an open one ending.
+    crumb(wasOpen ? 'socket.close' : 'socket.error', { n: code })
     const out = closeOutcome(code)
     if (!this.wanted()) { this.shut(); return }
     switch (out.kind) {

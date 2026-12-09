@@ -182,6 +182,7 @@
   --app-z-raised: 1;     /* a raised layer inside a surface, like a card's buttons over its stretched link */
   --app-z-sidebar: 2;
   --app-z-composer: 5;   /* the composer and the chat's bottom dock */
+  --app-z-panel: 6;      /* the chat's side panel at full screen: over the chat and its composer, under every window */
   --app-z-window: 31;    /* Help, the team window, the file viewer */
   --app-z-bar: 40;       /* a floating selection bar */
   --app-z-trace: 41;     /* the trace, over a window */
@@ -244,6 +245,7 @@
   --app-today-rest: calc(20vh + 66px);
   --app-chat-empty-top: 12vh;
   --app-viewer-image: 64vh;
+  --app-image-window: 74vh;      /* an answer's picture, enlarged: the window's room for it under its header */
   --app-card-name: 2.6em;         /* two lines of a file card's name */
   /* PR 6: Library */
   --app-card-meta: 2lh;           /* two lines of a file card's "from" line (read off the line's own height) */
@@ -408,6 +410,7 @@
   --z-index-raised: var(--app-z-raised);
   --z-index-sidebar: var(--app-z-sidebar);
   --z-index-composer: var(--app-z-composer);
+  --z-index-panel: var(--app-z-panel);
   --z-index-window-scrim: calc(var(--app-z-window) - 1);
   --z-index-window: var(--app-z-window);
   --z-index-bar: var(--app-z-bar);
@@ -439,6 +442,7 @@
   --spacing-today-rest: var(--app-today-rest);
   --spacing-chat-empty-top: var(--app-chat-empty-top);
   --spacing-viewer-image: var(--app-viewer-image);
+  --spacing-image-window: var(--app-image-window);
   --spacing-card-name: var(--app-card-name);
   --spacing-card-meta: var(--app-card-meta);
   --spacing-safe-bottom: var(--app-safe-bottom);
@@ -553,7 +557,7 @@
 .skyspace-room {
   background: linear-gradient(180deg, var(--app-cove-wall) 0%, var(--background) 62%, var(--background) 100%);
 }
-[data-skyspace-offset="full"] { --app-cove-shift: 126px; }
+[data-skyspace-offset="full"] { --app-cove-shift: calc(var(--app-sidebar) / 2); }
 [data-skyspace-offset="rail"] { --app-cove-shift: 31px; }
 .skyspace-cove, .skyspace-inner {
   transition: left .24s var(--app-side-ease);
@@ -594,11 +598,16 @@
 }
 /* The phone drawer puts the sidebar's rows on a card: a hovered or open row takes the card's own hover step there. */
 @utility side-on-card { --app-side-hover: var(--accent); }
-/* Collapsing is a move, not a cut: the column narrows and the page follows. */
-@utility side-move {
-  transition: width .24s var(--app-side-ease);
+/* The app's split (shell/split.tsx, react-resizable-panels). Collapsing the sidebar is a move, not a cut: while the split
+ * sets data-side-moving, its panes ease and the page follows; a drag (the library's data-resizing) never eases. While a
+ * handle drags, no frame takes the pointer, so a page in the side panel can't swallow the moves, and the Skyspace cove
+ * follows the sidebar's edge at once instead of easing after it. */
+[data-group][data-side-moving]:not([data-resizing]) > [data-panel] {
+  transition: flex-grow .24s var(--app-side-ease);
   @media (prefers-reduced-motion: reduce) { transition: none; }
 }
+[data-group][data-resizing] iframe { pointer-events: none; }
+:root:has([data-group][data-resizing]) :is(.skyspace-cove, .skyspace-inner) { transition: none; }
 /* The hairline between the sidebar and the page, on the main column's left edge. It fades out at both ends. */
 @utility side-rule {
   &::before {
@@ -613,6 +622,17 @@
   transition: font-variation-settings .2s linear;
   @media (prefers-reduced-motion: reduce) { transition: none; }
 }
+
+/* Code (src/lib/highlight.ts): Shiki's token kinds on the tag palette, so code follows light and dark with one theme.
+ * The text's own colour is the block's. */
+[data-tok="keyword"] { color: var(--tag-violet-text); }
+[data-tok="string"], [data-tok="string-expression"], [data-tok="inserted"] { color: var(--tag-green-text); }
+[data-tok="comment"] { color: var(--foreground-3); }
+[data-tok="constant"], [data-tok="changed"] { color: var(--warning-text); }
+[data-tok="function"], [data-tok="link"] { color: var(--brand-text); }
+[data-tok="parameter"] { color: var(--tag-brown-text); }
+[data-tok="punctuation"] { color: var(--foreground-2); }
+[data-tok="deleted"] { color: var(--destructive-text); }
 
 /* ---------- motion ---------- */
 @keyframes ih-wind { 0% { -webkit-mask-position: -70% 0; mask-position: -70% 0; } 100% { -webkit-mask-position: 170% 0; mask-position: 170% 0; } }

@@ -45,7 +45,7 @@ function placeMarker(el: HTMLElement, snap = false) {
  * sidebar's edge, glides to it. The other rows wait a step quieter until the pointer or the keyboard is in the sidebar
  * (`group/side`, NavItem's and ChatRow's `hush`). The phone drawer is the same rows on a card, never quiet (no hover).
  *
- * The `<aside>` is the column: on desktop its width animates on a collapse. Inside it one scroller holds the rows at
+ * The `<aside>` fills the split's first pane, whose width eases on a collapse (shell/split.tsx). Inside it one scroller holds the rows at
  * the column's final width, so an expand reveals them without reflow, and a scrollbar that takes room narrows the rows
  * instead of covering them. The marker sits on the column's own edge, so it rides that edge through a collapse; it is
  * placed again as the rows scroll.
@@ -133,7 +133,7 @@ export function Sidebar() {
   // sidebar's do (12px in, on one axis with the mark, Search and New chat), so on a collapse they hold their place
   // while the column narrows.
   if (rail) return (
-    <aside id="sidebar" aria-label="Sidebar" className="group/side side-move relative z-sidebar flex w-sidebar-rail flex-none flex-col overflow-hidden">
+    <aside id="sidebar" aria-label="Sidebar" className="group/side relative z-sidebar flex h-full w-full flex-col overflow-hidden">
       {line}
       <div onScroll={follow} className="box-border flex min-h-0 w-sidebar-rail flex-1 flex-col items-start gap-px overflow-x-hidden overflow-y-auto pt-2 pb-3 pl-3">
       <span className="ml-2.25 flex h-14.5 flex-none items-center">
@@ -166,8 +166,8 @@ export function Sidebar() {
   // A quiet text control (See all): with the rows, it waits a step quieter.
   const hushed = phone ? '' : 'text-foreground-3 transition-colors group-hover/side:text-foreground group-has-focus-visible/side:text-foreground'
   const aside = (
-      <aside id="sidebar" aria-label="Sidebar" className={cn('group/side relative box-border flex w-sidebar flex-none flex-col overflow-hidden',
-        phone ? 'side-on-card my-2.5 mr-0 ml-2.5 min-h-0 flex-1 rounded-2xl border border-border bg-card shadow-float' : 'side-move z-sidebar')}>
+      <aside id="sidebar" aria-label="Sidebar" className={cn('group/side relative box-border flex flex-col overflow-hidden',
+        phone ? 'side-on-card my-2.5 mr-0 ml-2.5 min-h-0 w-sidebar flex-1 rounded-2xl border border-border bg-card shadow-float' : 'z-sidebar h-full w-full')}>
         {line}
         {/* The drawer's card has a border, so its scroller takes the room the card leaves. */}
         <div onScroll={follow} className={cn('box-border flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3 pt-2 pb-3', phone ? 'w-full' : 'w-sidebar')}>
@@ -228,6 +228,7 @@ export function Sidebar() {
       </aside>
   )
 
+  // On a desktop it is the split's first pane (shell/split.tsx), which sizes it and holds the handle on its edge.
   if (!phone) return aside
   return (
     <Sheet open={sideOpen} onOpenChange={open => patch({ sideOpen: open })}>

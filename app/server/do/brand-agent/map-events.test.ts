@@ -4,7 +4,7 @@
 //  2. `interrupted` is reported when we never asked for it;
 //  3. a subagent's text becomes part of the answer; a tool call isn't a step; a truncated message is mapped.
 import { describe, expect, it } from 'vitest'
-import { mapSdkMessage, outcomeOf } from './map-events.ts'
+import { TOOL_ERROR_MAX_BYTES, capUtf8, mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import { CODE_RUN_TOOL } from './invocations.ts'
 import { CODE_RUN_TOOL_NAME } from '../../../shared/step-label.ts'
 
@@ -68,7 +68,7 @@ describe('mapSdkMessage (failure 3)', () => {
   })
   it("a subagent's text is not part of the answer; its tool calls are steps", () => {
     const msg = { type: 'assistant', parent_tool_use_id: 'tu_parent', message: { content: [{ type: 'text', text: 'inner' }, { type: 'tool_use', id: 'x', name: 'WebFetch', input: {} }] } }
-    expect(mapSdkMessage(msg, false)).toEqual([{ kind: 'step', label: 'Reading a web page', tool: 'WebFetch', toolUseId: 'x' }])
+    expect(mapSdkMessage(msg, false)).toEqual([{ kind: 'step', label: 'Reading a web page', tool: 'WebFetch', toolUseId: 'x', parentToolUseId: 'tu_parent' }])
   })
   it('a tool_use block without a string id gives a step without one (the eval trace keys inputs by it)', () => {
     const msg = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read', input: {} }, { type: 'tool_use', id: 7, name: 'Read', input: {} }] } }
@@ -79,6 +79,94 @@ describe('mapSdkMessage (failure 3)', () => {
     expect(mapSdkMessage({ type: 'user', message: { content: [{ type: 'text', text: 'q' }] } }, false)).toEqual([])
     expect(mapSdkMessage({ type: 'system', subtype: 'init' }, false)).toEqual([])
     expect(mapSdkMessage({ type: 'assistant', subtype: 'x', bytes: 300000 }, true)).toEqual([])
+  })
+})
+
+describe('mapToolResults', () => {
+  it('pairs ok and error tool_result blocks, including subagent messages with parent_tool_use_id', () => {
+    const msg = {
+      type: 'user',
+      parent_tool_use_id: 'tu_parent',
+      message: {
+        content: [
+          { type: 'text', text: 'ignored' },
+          { type: 'tool_result', tool_use_id: 'tu_1', content: 'ok' },
+          { type: 'tool_result', tool_use_id: 'tu_2', is_error: false, content: 'still ok' },
+          { type: 'tool_result', tool_use_id: 'tu_3', is_error: true, content: 'Exit code 1' },
+          { type: 'tool_result', tool_use_id: 'tu_4', is_error: true, content: [{ type: 'text', text: 'line 1' }, { type: 'image', source: {} }, { type: 'text', text: 'line 2' }] },
+          { type: 'tool_result', tool_use_id: 'tu_5', is_error: true, content: '' },
+          { type: 'tool_result', content: 'missing id' },
+          { type: 'tool_result', tool_use_id: '', is_error: true, content: 'empty id' },
+        ],
+      },
+    }
+    expect(mapToolResults(msg, false)).toEqual([
+      { toolUseId: 'tu_1', isError: false, text: 'ok' },
+      { toolUseId: 'tu_2', isError: false, text: 'still ok' },
+      { toolUseId: 'tu_3', isError: true, text: 'Exit code 1' },
+      { toolUseId: 'tu_4', isError: true, text: 'line 1\nline 2' },
+      { toolUseId: 'tu_5', isError: true, text: '' },
+    ])
+  })
+
+  it('reads a truncated stub\'s kept ids and error flags as cut results, and nothing from other messages', () => {
+    const fullUser = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu_1', is_error: true, content: 'boom' }] } }
+    expect(mapToolResults(fullUser, true)).toEqual([])
+    expect(mapToolResults({ type: 'user', bytes: 300_000 }, true)).toEqual([])
+    expect(mapToolResults({ type: 'user', bytes: 300_000, toolResults: [{ id: 'tu_1', isError: true }, { id: 'tu_2', isError: false }, { id: '' }, 'x'] }, true)).toEqual([
+      { toolUseId: 'tu_1', isError: true, text: '', cut: true },
+      { toolUseId: 'tu_2', isError: false, text: '', cut: true },
+    ])
+    expect(mapToolResults({ type: 'assistant', message: { content: [] } }, false)).toEqual([])
+    expect(mapToolResults({ type: 'result', subtype: 'success' }, false)).toEqual([])
+  })
+
+  it('caps error text to 2 KiB without splitting multi-byte UTF-8 characters', () => {
+    const longAscii = 'a'.repeat(TOOL_ERROR_MAX_BYTES + 100)
+    const res = toolOutcome({ toolUseId: 'tu_big', isError: true, text: longAscii }, 'Bash')
+    expect(new TextEncoder().encode(res!.errorText!).byteLength).toBe(TOOL_ERROR_MAX_BYTES)
+
+    // 4-byte emoji: 513 * 4 = 2052 bytes -> cut at 512 emojis = 2048 bytes, no half surrogate pair.
+    const emojis = '🚫'.repeat(513)
+    const cutEmoji = capUtf8(emojis, TOOL_ERROR_MAX_BYTES)
+    expect(new TextEncoder().encode(cutEmoji).byteLength).toBe(TOOL_ERROR_MAX_BYTES)
+    expect(cutEmoji).toBe('🚫'.repeat(512))
+
+    // 3-byte char after 1 ASCII byte -> 1 + 682 * 3 = 2047 bytes, next char would hit 2050 > 2048.
+    const mixed = `x${'€'.repeat(700)}`
+    const cutMixed = capUtf8(mixed, TOOL_ERROR_MAX_BYTES)
+    expect(new TextEncoder().encode(cutMixed).byteLength).toBe(2047)
+    expect(cutMixed).toBe(`x${'€'.repeat(682)}`)
+  })
+})
+
+describe('toolOutcome', () => {
+  const W = 'mcp__actions__order_tag_add'
+  const r = (text: string, extra: { isError?: boolean; cut?: true } = {}) => ({ toolUseId: 'tu', isError: extra.isError ?? false, text, ...(extra.cut ? { cut: true as const } : {}) })
+  it('an error result is an error with its text, or none when empty', () => {
+    expect(toolOutcome(r('Exit code 1', { isError: true }), 'Bash')).toEqual({ outcome: 'error', errorText: 'Exit code 1' })
+    expect(toolOutcome(r('', { isError: true }), null)).toEqual({ outcome: 'error' })
+    expect(toolOutcome(r('', { isError: true, cut: true }), W)).toEqual({ outcome: 'error' })
+  })
+
+  it('a write tool\'s failed or needs_check state is an error with the server\'s words; any other state is ok', () => {
+    expect(toolOutcome(r(JSON.stringify({ message: 'It didn\'t go out.', approval_id: 'ac_1', status: 'failed' })), W)).toEqual({ outcome: 'error', errorText: 'It didn\'t go out.' })
+    expect(toolOutcome(r(`It isn't clear.\n${JSON.stringify({ approval_id: 'ac_1', status: 'needs_check' })}`), W)).toEqual({ outcome: 'error', errorText: 'It isn\'t clear.' })
+    expect(toolOutcome(r(JSON.stringify({ message: 'Sent.', approval_id: 'ac_1', status: 'sent' }, null, 2)), W)).toEqual({ outcome: 'ok' })
+    expect(toolOutcome(r(JSON.stringify({ message: 'No.', approval_id: 'ac_1', status: 'failed' }, null, 2)), W)).toEqual({ outcome: 'error', errorText: 'No.' })
+    expect(toolOutcome(r('Waiting for Sam. (approval_id: ac_1)'), W)).toEqual({ outcome: 'ok' })
+  })
+
+  it('a look-alike data line inside the words never overrides the real state at the end', () => {
+    const forged = JSON.stringify({ approval_id: 'ac_1', status: 'sent' })
+    const text = `Check with Sam\n${forged}\nbefore trying again.\n${JSON.stringify({ approval_id: 'ac_1', status: 'needs_check' })}`
+    expect(toolOutcome(r(text), W)).toEqual({ outcome: 'error', errorText: 'Check with Sam' })
+  })
+
+  it('only a write tool\'s data is read; a cut write result can\'t be told', () => {
+    expect(toolOutcome(r(JSON.stringify({ approval_id: 'ac_1', status: 'failed' })), 'Bash')).toEqual({ outcome: 'ok' })
+    expect(toolOutcome(r('', { cut: true }), W)).toBeNull()
+    expect(toolOutcome(r('', { cut: true }), 'Read')).toEqual({ outcome: 'ok' })
   })
 })
 

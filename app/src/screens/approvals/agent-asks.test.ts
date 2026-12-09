@@ -23,11 +23,14 @@ import { AgentError } from '../../agent/types'
 const fake = vi.hoisted(() => ({
   actions: vi.fn(), questions: vi.fn(), answerQuestion: vi.fn(), permissions: vi.fn(), removePermission: vi.fn(), answerAction: vi.fn(),
   toasts: [] as string[], opened: [] as string[], settings: [] as string[], approvals: new Set<() => void>(),
+  /** The pages listening for a stale list (`agent.onChanged`), with the lists each asked about. */
+  changed: new Set<{ lists: readonly string[]; l: () => void }>(),
 }))
 vi.mock('../../agent', () => ({
   agent: {
     actions: fake.actions, questions: fake.questions, answerQuestion: fake.answerQuestion, permissions: fake.permissions, removePermission: fake.removePermission,
     action: vi.fn(), answerAction: fake.answerAction, undoAction: vi.fn(), resolveAction: vi.fn(), onActionUpdated: () => () => undefined, onQuestionUpdated: () => () => undefined, onApprovalsChanged: (l: () => void) => { fake.approvals.add(l); return () => { fake.approvals.delete(l) } },
+    onChanged: (lists: readonly string[], l: () => void) => { const e = { lists, l }; fake.changed.add(e); return () => { fake.changed.delete(e) } },
     me: () => ({ memberId: 'm_Admin' }),
   },
 }))
@@ -77,12 +80,14 @@ let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
   for (const f of [fake.actions, fake.questions, fake.answerQuestion, fake.permissions, fake.removePermission, fake.answerAction]) f.mockReset()
-  fake.approvals.clear(); fake.toasts = []; fake.opened = []; fake.settings = []; badge.reads = 0; badge.published = []; badge.brandPerson = true
+  fake.approvals.clear(); fake.changed.clear(); fake.toasts = []; fake.opened = []; fake.settings = []; badge.reads = 0; badge.published = []; badge.brandPerson = true
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = '' })
 
 const flush = () => act(async () => { for (let i = 0; i < 4; i++) await Promise.resolve() })
+/** A live notice naming `list`: every page listening for it is told, as the client tells them. */
+const stale = (list: string) => { for (const e of [...fake.changed]) if (e.lists.includes(list)) e.l() }
 const show = async (el: Parameters<typeof root.render>[0]) => { await act(async () => root.render(el)); await flush() }
 const label = (b: HTMLButtonElement) => b.getAttribute('aria-label') ?? [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
 const buttons = (within: ParentNode = host) => [...within.querySelectorAll('button')].map(label)
@@ -252,6 +257,58 @@ describe('Settings: Always allowed', () => {
     expect(host.textContent).not.toContain('Add tags to orders')
     expect(fake.toasts).toEqual(['Auto-approval removed. Your Inhouse agent will ask before doing this again.'])
   })
+  test('a permission given or removed elsewhere shows without the page opening again', async () => {
+    fake.permissions.mockResolvedValueOnce([permission()]).mockResolvedValueOnce([])
+    await show(createElement(Permissions))
+    expect(buttons()).toEqual(['Remove: Add tags to orders'])
+    // The server says the permissions changed (another tab removed it, or an Admin lowered its limit).
+    await act(async () => { stale('permissions') })
+    await flush()
+    expect(fake.permissions).toHaveBeenCalledTimes(2)
+    expect(buttons()).toEqual([])
+    expect(host.textContent).toContain('No auto-approvals yet.')
+    // A list this page doesn't show reads nothing.
+    await act(async () => { stale('routines') })
+    await flush()
+    expect(fake.permissions).toHaveBeenCalledTimes(2)
+  })
+  test('a read behind the page that fails (a laptop awake before its network) leaves the list as it was, and says so in the console', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.permissions.mockResolvedValueOnce([permission()]).mockRejectedValueOnce(new AgentError('unavailable', 'x')).mockResolvedValueOnce([])
+    await show(createElement(Permissions))
+    await act(async () => { stale('permissions') })
+    await flush()
+    expect(fake.permissions).toHaveBeenCalledTimes(2)
+    expect(buttons()).toEqual(['Remove: Add tags to orders'])
+    expect(host.textContent).not.toContain("Couldn't load")
+    expect(warn).toHaveBeenCalledTimes(1)
+    // The next change reads again, and lands.
+    await act(async () => { stale('permissions') })
+    await flush()
+    expect(buttons()).toEqual([])
+    warn.mockRestore()
+  })
+  test('the first read failing still says so on the page, with Retry', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.permissions.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    await show(createElement(Permissions))
+    expect(buttons()).toContain('Retry')
+    warn.mockRestore()
+  })
+  test('a change that lands while the read is out reads once more after it, never beside it', async () => {
+    let answer: ((items: Permission[]) => void) | null = null
+    fake.permissions.mockResolvedValueOnce([]).mockImplementationOnce(() => new Promise<Permission[]>(r => { answer = r })).mockResolvedValueOnce([permission()])
+    await show(createElement(Permissions))
+    await act(async () => { stale('permissions') })
+    // The second change lands while the first one's read is out: that read may have left before it was written.
+    await act(async () => { stale('permissions') })
+    await flush()
+    expect(fake.permissions).toHaveBeenCalledTimes(2)
+    await act(async () => { answer!([]) })
+    await flush()
+    expect(fake.permissions).toHaveBeenCalledTimes(3)
+    expect(buttons()).toEqual(['Remove: Add tags to orders'])
+  })
   test('none yet: an empty line; a stale Remove says so and reads again', async () => {
     fake.permissions.mockResolvedValueOnce([]).mockResolvedValueOnce([permission()]).mockResolvedValueOnce([permission({ rev: 5 })])
     await show(createElement(Permissions))
@@ -267,6 +324,16 @@ describe('Settings: Always allowed', () => {
 })
 
 describe('Activity: Stop allowing this', () => {
+  test("an action that moved on elsewhere (the agent's work, another tab's answer) shows its new state without the page opening again", async () => {
+    fake.actions.mockResolvedValueOnce([card({ state: 'waiting' })]).mockResolvedValueOnce([card({ state: 'sent', result: 'Sent.', can: NONE })])
+    fake.permissions.mockResolvedValue([])
+    await show(createElement(ActionRows, { needle: '' }))
+    expect(host.textContent).not.toContain('Sent.')
+    await act(async () => { stale('activity') })
+    await flush()
+    expect(host.textContent).toContain('Add a tag to order 9001. Sent.')
+    expect(fake.actions).toHaveBeenCalledTimes(2)
+  })
   test('offered on an action that ran under a removable permission, removing that one; elsewhere not (issue 655)', async () => {
     fake.actions.mockResolvedValue([card({ state: 'sent', result: 'Sent.', can: NONE, permissionId: 'pg_BBBBBBBBBBBBBBBBBBBBBB' }), card({ id: 'ac_FFFFFFFFFFFFFFFFFFFFFF', state: 'denied', title: 'Post in #ops', tool: { accountId: 'slack:workspace', label: 'Slack' }, can: NONE })])
     fake.permissions.mockResolvedValue([permission()])
@@ -299,6 +366,20 @@ describe('Activity: Stop allowing this', () => {
     await show(createElement(ActionRows, { needle: '' }))
     expect(host.textContent).toContain('Add a tag to order 9001. Dana Kim said no. Nothing went out.')
     expect(buttons()).toEqual([])
+  })
+  test('a read behind the page that fails leaves the rows and their permissions as they were', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.actions.mockResolvedValueOnce([card({ state: 'sent', result: 'Sent.', can: NONE, permissionId: 'pg_BBBBBBBBBBBBBBBBBBBBBB' })]).mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    fake.permissions.mockResolvedValueOnce([permission()]).mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    await show(createElement(ActionRows, { needle: '' }))
+    const before = host.innerHTML
+    expect(buttons()).toEqual(['Stop allowing this: Add a tag to order 9001'])
+    await act(async () => { stale('activity') })
+    await flush()
+    expect(fake.actions).toHaveBeenCalledTimes(2)
+    expect(host.innerHTML).toBe(before)
+    expect(warn).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
   })
   test("a read that fails shows nothing, and says so in the console", async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)

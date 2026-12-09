@@ -8,7 +8,7 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
-import { APPROVAL_LABEL, approvedHead, classify, isTrusted, notes, permissionCanSpeak, report } from './lanes.mjs'
+import { APPROVAL_LABEL, approvedHead, classify, isTrusted, notes, permissionCanSpeak, report, whyNotInPr } from './lanes.mjs'
 
 /** GitHub caps a PR's file list at 3000 and a comparison's at 300. */
 const COMPARE_FILE_CAP = 300
@@ -93,14 +93,16 @@ function filesBetween(repo, from, to) {
 
 /**
  * The approval record: the head a `wasim-approved: <sha>` line names (made at or after the label was last added), and
- * the files changed since. Fails closed when the PR has more commits than the API lists (250), so the SHA can't be checked.
+ * the files changed since. Whether the SHA is in the PR comes from the compare API, which (unlike the PR's commit list,
+ * capped at 250) works at any size.
  */
 function approval(repo, pr, prData, comments) {
   const timeline = getAll(`repos/${repo}/issues/${pr}/timeline?per_page=100`)
   const labeledAt = timeline.filter(e => e.event === 'labeled' && e.label?.name === APPROVAL_LABEL).map(e => e.created_at).at(-1) ?? null
   const baseChangedAt = timeline.filter(e => e.event === 'base_ref_changed').map(e => e.created_at)
-  const commitShas = getAll(`repos/${repo}/pulls/${pr}/commits?per_page=100`).map(c => c.sha)
-  const head = approvedHead({ labeledAt, comments, commitShas, baseChangedAt, commitCount: prData.commits })
+  const status = (from, to) => ghText([`repos/${repo}/compare/${from}...${to}?per_page=1`, '--jq', '.status']).trim()
+  const notInPr = sha => whyNotInPr(sha, { head: prData.head.sha, base: prData.base.sha, status })
+  const head = approvedHead({ labeledAt, comments, notInPr, baseChangedAt })
   if (head.problem) return { approvalProblem: head.problem }
   if (head.needsLine) return { approvalNeedsLine: true }
   if (head.sha === prData.head.sha) return { approvedDeltaFiles: [], approvedSha: head.sha }

@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { McpFixtures } from '../../../test/upstreams/mcp/index'
 import { MODERN_KEY } from '../../../test/upstreams/mcp/modern'
 import { fixtures, LEGACY, MODERN, signIn } from '../../testing/fixtures/kit'
-import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, TOKEN_TIMEOUT_MS, type WireEvent } from '../../oauth/http'
-import { clientOptions, EraCache, ERA_TTL_MS, sdkCallTool, sdkListTools, transportOptions, type McpTarget, type SdkDeps } from './sdk'
+import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, TOKEN_TIMEOUT_MS, type WireEvent } from '../../oauth/http'
+import { clientOptions, EraCache, ERA_TTL_MS, failureOf, sdkCallTool, sdkListTools, transportOptions, type McpTarget, type SdkDeps } from './sdk'
 
 let fx: McpFixtures
 let clock: number
@@ -136,6 +136,42 @@ describe('#646: a 2025 server that answers the probe in-band over an event strea
     const url = `${LEGACY}/sse/mcp`
     expect(await sdkListTools(inband(-32021, 'same'), target(url))).toMatchObject({ kind: 'error', reason: 'rejected' })
     expect(wire(url)).toEqual([])
+  })
+})
+
+describe('a server that declares no `tools` capability is still asked for its list', () => {
+  /** The legacy fixture, its `initialize` answer declaring nothing; `list`: what its `tools/list` answers instead of the fixture's. */
+  const undeclared = (list?: (id: unknown) => unknown): SdkDeps => ({
+    ...deps,
+    upstream: async req => {
+      const body = req.method === 'POST' ? ((await req.clone().json()) as { id?: unknown; method?: string }) : {}
+      if (body.method === 'tools/list' && list) { await fx.fetch(req); return Response.json(list(body.id)) }
+      const res = await fx.fetch(req)
+      if (body.method !== 'initialize') return res
+      const answer = (await res.json()) as { result: Record<string, unknown> }
+      return Response.json({ ...answer, result: { ...answer.result, capabilities: {} } }, { status: res.status, headers: res.headers })
+    },
+  })
+
+  it('its tools are listed, every page', async () => {
+    const url = `${LEGACY}/mcp`
+    const out = await sdkListTools(undeclared(), target(url))
+    expect(out).toMatchObject({ kind: 'ok', era: 'legacy' })
+    expect(out.kind === 'ok' && out.tools.map(t => t.name)).toEqual(['notes_search', 'notes_read', 'notes_write', 'region_lookup'])
+    expect(wire(url).filter(m => m === 'tools/list')).toHaveLength(2)
+  })
+
+  it('"Method not found" from one that declared none is no tools, not a failure; from one that declared them it is a failure', async () => {
+    const url = `${LEGACY}/mcp`
+    const notFound = (id: unknown) => ({ jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found' } })
+    expect(await sdkListTools(undeclared(notFound), target(url))).toMatchObject({ kind: 'ok', tools: [], excluded: [] })
+    const declared: SdkDeps = { ...deps, upstream: async req => {
+      const body = (await req.clone().json()) as { id?: unknown; method?: string }
+      return body.method === 'tools/list' ? Response.json(notFound(body.id)) : fx.fetch(req)
+    } }
+    expect(await sdkListTools(declared, target(url))).toMatchObject({ kind: 'error', reason: 'rejected' })
+    // Any other error from an undeclared server is a failure too.
+    expect(await sdkListTools(undeclared(id => ({ jsonrpc: '2.0', id, error: { code: -32603, message: 'Internal error' } })), target(url))).toMatchObject({ kind: 'error', reason: 'rejected' })
   })
 })
 
@@ -613,6 +649,16 @@ describe('one wire-count test per recovery branch', () => {
     expect(out).toMatchObject({ kind: 'error', reason: 'insufficient_scope', sent: 'unknown' })
     expect(fx.log.entries.map(e => `${e.host} ${e.rpc ?? e.method}`)).toEqual([`${new URL(MODERN).host} tools/call`])
   })
+
+  it('a 403 insufficient_scope carries the scope its challenge named, as scope tokens only', async () => {
+    const url = `${MODERN}/as/std/mcp`
+    const s = await signIn(fx, 'std', { scope: 'notes:read' })
+    const bearer = { header: 'Authorization', value: `Bearer ${s.access}` }
+    const out = await sdkCallTool(deps, target(url, { credential: bearer }), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })
+    expect(out).toMatchObject({ kind: 'error', reason: 'insufficient_scope', scopes: ['notes:write'] })
+    expect(failureOf({ method: 'POST', rpc: 'tools/call', id: 1, fate: 'sent', answer: 'response', status: 403, insufficientScope: true })).toEqual({ reason: 'insufficient_scope' })
+    expect(failureOf({ method: 'POST', rpc: 'tools/call', id: 1, fate: 'sent', answer: 'response', status: 403, challengedScopes: ['a'] })).toEqual({ reason: 'forbidden' })
+  })
 })
 
 describe('input_required (2026-07-28 basic/patterns/mrtr)', () => {
@@ -669,7 +715,7 @@ describe('planted bad answers write nothing to the console and carry no upstream
   })
 })
 
-describe('S-23: a read tool\'s call waits 45 s; its handshake, lists and writes keep 20 s', () => {
+describe('S-23: a tool\'s call waits 60 s, a read\'s or a write\'s; its handshake and lists keep 20 s', () => {
   /** Every timer delay set while `fn` runs, with the hub's default timeouts (no `timeoutMs` in the deps). */
   async function delaysOf(fn: (d: SdkDeps) => Promise<unknown>): Promise<number[]> {
     const spy = vi.spyOn(globalThis, 'setTimeout')
@@ -680,18 +726,18 @@ describe('S-23: a read tool\'s call waits 45 s; its handshake, lists and writes 
     return delays
   }
 
-  it('the read call\'s tools/call gets MCP_READ_TIMEOUT_MS; its handshake, a list and a write get MCP_TIMEOUT_MS', async () => {
+  it('a read\'s and a write\'s tools/call get MCP_CALL_TIMEOUT_MS; the handshake and a list get MCP_TIMEOUT_MS', async () => {
     const url = `${MODERN}/open/mcp`
     const list = await delaysOf(d => sdkListTools(d, target(url)))
     expect(list).toContain(MCP_TIMEOUT_MS)
-    expect(list).not.toContain(MCP_READ_TIMEOUT_MS)
+    expect(list).not.toContain(MCP_CALL_TIMEOUT_MS)
     const read = await delaysOf(async d => expect(await sdkCallTool(d, target(url), { tool: def('notes_read'), args: { id: 'n1' }, mode: 'read' })).toMatchObject({ kind: 'ok' }))
-    // One tools/call request at 45 s; the handshake before it keeps 20 s.
-    expect(read.filter(ms => ms === MCP_READ_TIMEOUT_MS)).toHaveLength(1)
+    // One tools/call request at 60 s; the handshake before it keeps 20 s.
+    expect(read.filter(ms => ms === MCP_CALL_TIMEOUT_MS)).toHaveLength(1)
     expect(read).toContain(MCP_TIMEOUT_MS)
     const write = await delaysOf(async d => expect(await sdkCallTool(d, target(url), { tool: WRITE, args: { folder: 'ops', text: 'x' }, mode: 'write' })).toMatchObject({ kind: 'ok' }))
     expect(write).toContain(MCP_TIMEOUT_MS)
-    expect(write).not.toContain(MCP_READ_TIMEOUT_MS)
-    expect([MCP_TIMEOUT_MS, MCP_READ_TIMEOUT_MS, TOKEN_TIMEOUT_MS]).toEqual([20_000, 45_000, 10_000])
+    expect(write.filter(ms => ms === MCP_CALL_TIMEOUT_MS)).toHaveLength(1)
+    expect([MCP_TIMEOUT_MS, MCP_CALL_TIMEOUT_MS, TOKEN_TIMEOUT_MS]).toEqual([20_000, 60_000, 10_000])
   })
 })

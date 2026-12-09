@@ -92,8 +92,8 @@
 //  - a URL inside a URL's query (3 rounds of encoding) and 3+ rounds of percent-encoding in general;
 //  - `;` used as a query parameter separator, and non-HTTP schemes such as `ws://` or `ftp://` URLs;
 //  - mixed-case base64 split across host labels (URL hostnames are lower-cased);
-//  - `connection_tokens` is keyed by `accountId` without `generation`, so own tokens survive a connection rebinding
-//    for up to 7 days;
+//  - `connection_tokens` is keyed by `accountId` without `generation`, so own tokens survive a rebind to new sign-in
+//    details at the same address for up to 7 days (a remove deletes them: db/tool-connections.ts `tombstoneBatch`);
 //  - low-entropy enumeration: an untrusted server returning `#1000`–`#9999` makes every 4-digit order name "own" for
 //    that connection;
 //  - a narrow `toolConnectionStore.trusted` audit race if route 171 removes the connection between `this.get(accountId)`

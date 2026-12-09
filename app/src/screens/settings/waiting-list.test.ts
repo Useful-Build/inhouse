@@ -8,7 +8,7 @@
 //     with its old rev;
 //  6. a second click on a row whose decision is on its way sends a second decision.
 // Every promise is a deferred the test settles, so the order is the test's, not the event loop's.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AgentError } from '../../agent/types'
 import type { WaitingMemory } from '../../agent/types'
 import { waitingList } from './waiting-list'
@@ -52,6 +52,33 @@ describe('reading the list (failure 1)', () => {
     expect(h.list.get().status).toBe('failed')
     h.list.read(); h.reads[4].resolve([]); await flush()
     expect(h.list.get()).toMatchObject({ status: 'ready', facts: [] })
+  })
+})
+
+describe('the list changed elsewhere', () => {
+  it('reads again behind the page: a failed read leaves the facts shown, a 403 still closes the section, and nothing says "reading"', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const h = harness()
+    h.list.read(); h.reads[0].resolve([fact('a')]); await flush()
+    h.list.changed()
+    expect(h.list.get().reading).toBe(false)
+    h.reads[1].reject(new AgentError('unavailable', 'Down.')); await flush()
+    expect(h.list.get()).toMatchObject({ status: 'ready', facts: [fact('a')], reading: false })
+    expect(warn).toHaveBeenCalledTimes(1)
+    h.list.changed(); h.reads[2].resolve([fact('a'), fact('b')]); await flush()
+    expect(h.list.get()).toMatchObject({ status: 'ready', facts: [fact('a'), fact('b')] })
+    // No longer an Admin: the section goes, whatever it showed.
+    h.list.changed(); h.reads[3].reject(new AgentError('forbidden', 'No.')); await flush()
+    expect(h.list.get()).toMatchObject({ status: 'refused', facts: [] })
+    warn.mockRestore()
+  })
+  it('before any list is shown (a failed first read), a change reads as Retry does', async () => {
+    const h = harness()
+    h.list.read(); h.reads[0].reject(new AgentError('unavailable', 'Down.')); await flush()
+    h.list.changed()
+    expect(h.list.get().reading).toBe(true)
+    h.reads[1].reject(new AgentError('unavailable', 'Down.')); await flush()
+    expect(h.list.get().status).toBe('failed')
   })
 })
 

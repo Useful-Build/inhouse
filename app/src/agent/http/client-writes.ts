@@ -408,6 +408,7 @@ export class HttpAgentWrites extends HttpAgentReads {
     giveCredential: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.giveConnectionCredential(this.http, id, input)) },
     tools: async (id) => { const m = await import('./connections'); return this.plain(() => m.readConnectionTools(this.http, id)) },
     confirmTools: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.confirmConnectionTools(this.http, id, input)) },
+    setTrusted: async (id, input) => { const m = await import('./connections'); return this.plain(() => m.setConnectionTrusted(this.http, id, input)) },
   }
   // ----- A chat's long job (routes 100 and 101); ./jobs loads on first use -----
   job = async (chatId: string): Promise<Job | null> => { const m = await import('./jobs'); return this.plain(() => m.readChatJob(this.http, chatId)) }
@@ -438,9 +439,9 @@ export class HttpAgentWrites extends HttpAgentReads {
       throw e
     }
   }
-  /** Route 41. A 401, or a 403 for a person who was removed, is the signed-out state, as on every other call. */
-  downloadFile = async (fileId: string): Promise<{ blob: Blob; name: string | null }> => {
-    try { return await (await import('./files')).downloadFile(this.http, fileId) } catch (e) {
+  /** Routes 41 and 174. A 401, or a 403 for a person who was removed, is the signed-out state, as on every other call. */
+  downloadFile = async (fileId: string, o?: { preview?: boolean }): Promise<{ blob: Blob; name: string | null }> => {
+    try { return await (await import('./files')).downloadFile(this.http, fileId, o) } catch (e) {
       if (e instanceof AgentError && HttpAgent.gone(e)) this.failStatus('meta', e)
       throw e
     }

@@ -10,7 +10,7 @@
 //  - an address that is a firewall page, a redirect or a REST API was read as a tool, or a redirect was followed;
 //  - a metadata address at a private address was asked, or answered as anything but `metadata_address_refused`;
 //  - a refusal reached the API as something other than 400 `invalid` with one reason from the fixed list;
-//  - the check sent a credential, a tool call or a request after the lists, or passed a server that answers with none;
+//  - the check sent a credential, a tool call or a request after the lists;
 //  - a known server wasn't asked for plain tools, or a second endpoint on its origin was.
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '@playwright/test'
@@ -92,18 +92,22 @@ test('a built connector is named only for an address with no MCP server on a hos
   expect((await detected(request, DETECT_ADDRESSES.blocked)).connector).toBeNull()
 })
 
-test('a redirect is `blocked`, never followed, same origin or not; the log holds the one request', async ({ request }) => {
+test('a redirect to another origin is `blocked` and never followed; the log holds the one request', async ({ request }) => {
   const before = await logMark(request)
-  for (const h of [DETECT_HOSTILE.redirectSameOrigin, DETECT_HOSTILE.redirectCrossOrigin]) {
-    expect(await detected(request, h.url), h.url).toMatchObject({ outcome: 'blocked', reason: 'redirected', era: null })
-  }
+  expect(await detected(request, DETECT_HOSTILE.redirectCrossOrigin.url)).toMatchObject({ outcome: 'blocked', reason: 'redirected', era: null })
   const s = await fixtureState(request)
-  // Control: each redirecting address was asked once (a 3xx answered), by the probe with no credential.
-  expect(linesAt(s, before, HOSTS.modern, '/moved/mcp')).toEqual(['POST server/discover none'])
+  // Control: the redirecting address was asked once (a 307 answered), by the probe with no credential, and its target never.
   expect(linesAt(s, before, HOSTS.redirect)).toEqual(['POST server/discover none'])
-  expect(since(s, before).filter(l => l.path === '/moved/mcp').map(l => [l.status, l.location])).toEqual([[308, `${MODERN}/open/mcp`]])
-  // Nothing followed it: the same-origin target saw no request carrying either redirect's marks (a probe's own is `/moved`).
   expect(since(s, before).filter(l => l.host === HOSTS.redirect).map(l => l.status)).toEqual([307])
+  expect(since(s, before).filter(l => l.path === '/open/mcp')).toEqual([])
+})
+
+test('a 308 to the same origin is followed once, and detect answers the moved address', async ({ request }) => {
+  const before = await logMark(request)
+  expect(await detected(request, DETECT_HOSTILE.redirectSameOrigin.url)).toMatchObject({ outcome: 'open', era: 'modern', destinations: { mcp: `${MODERN}/open/mcp` } })
+  const s = await fixtureState(request)
+  expect(since(s, before).filter(l => l.path === '/moved/mcp').map(l => [l.status, l.location])).toEqual([[308, `${MODERN}/open/mcp`]])
+  expect(linesAt(s, before, HOSTS.modern, '/open/mcp')).toEqual(['POST server/discover none', 'POST tools/list none'])
 })
 
 test('a metadata address at a private address is refused: one reason, and the address is never asked', async ({ request }) => {
@@ -130,8 +134,10 @@ test('every refusal reaches the API as 400 `invalid` with one reason from the fi
     expectError(r, 400, 'invalid', reason)
     expect(REASONS, reason).toContain(r.json.error.reason)
   }
-  // The body is checked before the hub: an http address, a query and a user part never reach it.
-  for (const url of ['http://tool.example.com/mcp', `${MODERN}/mcp?x=1`, `https://user:pw@${HOSTS.modern}/mcp`]) expect((await detect(request, url)).status, url).toBe(400)
+  // The body is checked before the hub: an http address, a fragment and a user part never reach it.
+  for (const url of ['http://tool.example.com/mcp', `${MODERN}/mcp#x`, `https://user:pw@${HOSTS.modern}/mcp`]) expect((await detect(request, url)).status, url).toBe(400)
+  // A query naming a secret reaches the hub and is refused there with its reason.
+  expectError(await detect(request, `${MODERN}/open/mcp?api_key=x`), 400, 'invalid', 'address_secret_query')
 })
 
 test('an Admin detects and checks; a Member is refused', async ({ request }) => {

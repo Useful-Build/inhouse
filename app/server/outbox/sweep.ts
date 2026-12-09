@@ -2,9 +2,9 @@
 //  1. repairs the gate when it and the object disagree (gate.ts: the sync that lapses every approved row);
 //  2. schedules the send of an approved row still unclaimed 30 s past its hold (its task was lost); the send task claims
 //     it with the same conditional update as always;
-//  3. moves a row `sending` for more than 60 s to `needs_check` (compare on its attempt), never back to `approved`.
+//  3. moves a row `sending` for more than 150 s (timing.ts `staleSendingMs`) to `needs_check` (compare on its attempt), never back to `approved`.
 //     Stage 1 M3-B (N22): item-aware. A batch row is exempt (its items take minutes); an item `sending` for more than
-//     60 s is `needs_check` instead (compare on its attempt), and a batch still sending whose task hasn't run for 30 s
+//     150 s is `needs_check` instead (compare on its attempt), and a batch still sending whose task hasn't run for 30 s
 //     (it was lost, or an item just went stale) is scheduled again, so it carries on or ends;
 //  4. expires a waiting card past its 7 days;
 //  5. lapses an approval not claimed within 10 minutes of being given (the approval age cap; the claim checks it too).
@@ -22,6 +22,7 @@ import { linesForStamped, UNRELEASED_USE } from './sql.ts'
 import { timing } from './timing.ts'
 import { isSwitchRow, SWITCH_APPROVED_SQL } from './switch.ts'
 import { LAPSE_TEXT, NEEDS_CHECK_TEXT, SWITCH_WITHDRAWN_TEXT } from './words.ts'
+import { setAttrs, withSpan } from '../trace/span.ts'
 
 export const SWEEP_ID = 'outbox-sweep'
 
@@ -39,7 +40,16 @@ export interface SweepDeps {
 
 export interface SweepResult { synced: boolean; rescheduled: number; stale: number; expired: number; tooOld: number }
 
-export async function sweepOutbox(d: SweepDeps): Promise<SweepResult> {
+/** One sweep in a span with what it did (counts only). */
+export function sweepOutbox(d: SweepDeps): Promise<SweepResult> {
+  return withSpan('outbox.sweep', { 'inhouse.request_id': d.requestId }, async span => {
+    const r = await sweepOnce(d)
+    setAttrs(span, { 'inhouse.synced': r.synced, 'inhouse.rescheduled': r.rescheduled, 'inhouse.stale': r.stale, 'inhouse.expired': r.expired, 'inhouse.too_old': r.tooOld })
+    return r
+  })
+}
+
+async function sweepOnce(d: SweepDeps): Promise<SweepResult> {
   const t = timing()
   const who = { atMs: d.nowMs, actorId: SYSTEM_MEMBER_ID, requestId: d.requestId }
   const gate = await readGate(d.db)

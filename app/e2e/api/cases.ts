@@ -101,6 +101,8 @@ export const CASES: Record<string, RouteCase> = {
   'POST /api/chats/:id/attachments': { design: d('personal', PEOPLE), path: `/api/chats/${NO_CHAT}/attachments`, bytes: { content: Buffer.from('x'), contentType: 'application/octet-stream' }, passes: 404 },
   'GET /api/chats/:id/files': { design: d('personal', PEOPLE), path: `/api/chats/${NO_CHAT}/files`, passes: 404 },
   'GET /api/files/:fileId': { design: d('baseline', PEOPLE), path: '/api/files/f_e2e_nobody', passes: 404 },
+  // Row 174: a saved deck's PDF preview; an id nobody has: 404.
+  'GET /api/files/:fileId/preview': { design: d('baseline', PEOPLE), path: '/api/files/f_e2e_nobody/preview', passes: 404 },
   'GET /api/usage': { design: d('baseline', PEOPLE), path: '/api/usage', passes: 200 },
   'GET /api/memory': { design: d('baseline', PEOPLE), path: '/api/memory', passes: 200 },
   'PUT /api/memory/personal/:id/forgotten': { design: d('personal', PEOPLE), path: `/api/memory/personal/${NO_MEMORY}/forgotten`, json: { forgotten: true, ifRev: 1 }, passes: 404 },
@@ -224,7 +226,7 @@ export const CASES: Record<string, RouteCase> = {
   'POST /api/tools/connections/:id/signin/start': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}/signin/start`, json: {}, passes: 404 },
   'PUT /api/tools/connections/:id/credential': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}/credential`, json: {}, passes: 400 },
   'POST /api/tools/connections/:id/check': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}/check`, json: {}, passes: 404 },
-  'GET /api/tools/connections/:id/tools': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, passes: 404 },
+  'GET /api/tools/connections/:id/tools': { design: d('baseline', ['member', 'admin']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, passes: 404 },
   'PUT /api/tools/connections/:id/tools': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}/tools`, json: {}, passes: 400 },
   'DELETE /api/tools/connections/:id': { design: d('baseline', ['admin']), path: `/api/tools/connections/${NO_CONNECTION}`, passes: 404 },
   // Row 170: the public client ID page, outside sign-in (a `webhook`-class row, so no principal passes it through

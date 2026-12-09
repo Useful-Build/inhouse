@@ -210,7 +210,7 @@ const DESTINATION_KEYS = ['mcp', 'metadata', 'issuer', 'authorize', 'token', 're
 const LIST_KEYS = ['fetchedAtMs', 'ttlMs', 'complete']
 /** `ConnectionSummary`'s tools, `ConnectionTools`' tools (route 168) and a `WriteToolInfo`. */
 const SUMMARY_TOOL_KEYS = ['name', 'hubName', 'defHash', 'mode', 'hidden']
-const TOOL_KEYS = ['name', 'hubName', 'title', 'description', 'inputSchema', 'defHash', 'mode', 'confirmedHash', 'hidden', 'readOnlyHint', 'class', 'start']
+const TOOL_KEYS = ['name', 'hubName', 'title', 'description', 'inputSchema', 'defHash', 'mode', 'confirmedHash', 'hidden', 'readOnlyHint', 'class', 'start', 'rejectedWhy', 'added']
 const WRITE_TOOL_KEYS = ['accountId', 'name', 'hubName', 'description', 'inputSchema', 'defHash', 'generation', 'policyRev', 'trusted', 'mode']
 /** Every other value's exact keys: sign-in start (route 165), complete and fail, disconnect, pause, detect, defaults, confirm, trust, check. */
 const VALUE_SHAPES: string[][] = [
@@ -241,7 +241,8 @@ function strictRow(row: unknown): string | null {
   if (sameKeys(row, [...VIEW_KEYS, 'tools'])) {
     const { tools, ...view } = row as { tools: unknown[] }
     if (!strictView(view)) return 'a connection summary with fields beyond the contract'
-    return tools.every(t => sameKeys(t, SUMMARY_TOOL_KEYS)) ? null : 'a connection summary tool with fields beyond the contract'
+    // `added` is there only on a tool the server added after connect (`added: true`).
+    return tools.every(t => sameKeys(t, SUMMARY_TOOL_KEYS) || sameKeys(t, [...SUMMARY_TOOL_KEYS, 'added'])) ? null : 'a connection summary tool with fields beyond the contract'
   }
   return sameKeys(row, WRITE_TOOL_KEYS) ? null : 'a list row with fields beyond the contract'
 }
@@ -261,7 +262,7 @@ function strictHubResult(body: unknown): string | null {
       return null
     }
     if (sameKeys(v, VIEW_KEYS)) return strictView(v) ? null : 'a connection with fields beyond the contract'
-    if (sameKeys(v, ['generation', 'policyRev', 'list', 'manifest', 'tools'])) {
+    if (sameKeys(v, ['generation', 'policyRev', 'list', 'manifest', 'tools', 'notStored'])) {
       const t = v as { list: unknown; tools: unknown[] }
       return nullOr(t.list, LIST_KEYS) && t.tools.every(x => sameKeys(x, TOOL_KEYS)) ? null : 'a tool list with fields beyond the contract'
     }

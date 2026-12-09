@@ -20,7 +20,7 @@ export const libraryDownloadPath = (id: string): string => `/api/library/${encod
 
 /**
  * Route 172, `GET /api/library/:id/preview` an HTML or SVG file's safe text, served to be shown, never as a
- * download: HTML only inside the viewer's sandboxed frame (its own no-network CSP with `sandbox allow-scripts`), SVG as
+ * download: HTML only inside the viewer's sandboxed frame (its own no-network CSP with its `sandbox`, PAGE_SANDBOX), SVG as
  * a picture. Every other type is 404 there.
  */
 export const libraryPreviewPath = (id: string): string => `/api/library/${encodeURIComponent(id)}/preview`

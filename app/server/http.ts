@@ -2,7 +2,7 @@
 // error's body is `{ "error": { code, reason?, current? } }`.
 import headersFile from '../public/_headers?raw'
 import { parseHeaders, respond } from '../shared/security-headers.ts'
-import { HTML_FILE_CSP } from '../shared/files/safe-markup.ts'
+import { HTML_FILE_CSP, PAGE_SANDBOX } from '../shared/files/safe-markup.ts'
 import type { AgentErrorCode } from '../shared/contract/index.ts'
 
 /** The `/*` block of public/_headers, parsed once per isolate. */
@@ -23,6 +23,21 @@ export function apiError(code: AgentErrorCode, extra: { reason?: string; current
   const headers = new Headers(extra.headers)
   headers.set('Content-Type', 'application/json; charset=utf-8')
   return respond(SECURITY_HEADERS, STATUS[code], { headers, body: JSON.stringify({ error }) })
+}
+
+/** The response header that names the request id an `/api` answer was logged and traced under. */
+export const REQUEST_ID_HEADER = 'X-Request-Id'
+
+/**
+ * `response` with `X-Request-Id` set, so a person's report or a browser error can name the request its logs and spans
+ * carry. Rebuilt, as a fetched or upgraded response's headers are immutable; a 101 keeps its socket.
+ */
+export function withRequestId(response: Response, requestId: string): Response {
+  const { webSocket } = response as Response & { webSocket?: unknown }
+  const headers = new Headers(response.headers)
+  headers.set(REQUEST_ID_HEADER, requestId)
+  const init = { status: response.status, statusText: response.statusText, headers, ...(webSocket ? { webSocket } : {}) }
+  return new Response(response.body, init as ResponseInit)
 }
 
 /** A JSON answer. */
@@ -46,11 +61,12 @@ export const FILE_RESPONSE_HEADERS = { 'Content-Security-Policy': "default-src '
 
 /**
  * An HTML file's preview (route 172): the file's own no-network policy (the one stamped in it, safe-markup.ts),
- * shown only in a frame of the app itself, as a sandbox that may run script but never shares the app's origin: no
- * cookie, no storage, no call to the app with its sign-in, no fetch, no form post, no top-level navigation.
+ * shown only in a frame of the app itself, as a sandbox (PAGE_SANDBOX) that may run script, use its own forms and open a
+ * new tab, but never shares the app's origin: no cookie, no storage, no call to the app with its sign-in, no fetch, no
+ * form post, no top-level navigation.
  */
 export const HTML_PREVIEW_HEADERS = {
-  'Content-Security-Policy': `${HTML_FILE_CSP}; frame-ancestors 'self'; sandbox allow-scripts`,
+  'Content-Security-Policy': `${HTML_FILE_CSP}; frame-ancestors 'self'; sandbox ${PAGE_SANDBOX}`,
   'Cache-Control': 'private, no-store',
   'Cross-Origin-Resource-Policy': 'same-origin',
   // No DNS prefetch: a lookup of a name the page writes is a message out too.

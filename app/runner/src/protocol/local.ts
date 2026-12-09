@@ -14,7 +14,11 @@ export type RunConfig = z.infer<typeof RunConfig>
 
 /** Root -> session. */
 export const RootMessage = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('run'), config: RunConfig }),
+  /**
+   * `previews`: the run's Worker takes a deck's PDF preview (`PREVIEWS_VERSION`), so the session makes one for each deck
+   * it saves. Absent is false.
+   */
+  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional() }),
   z.strictObject({ type: z.literal('interrupt') }),
   /**
    * The SIGTERM path: `interrupt()`, flush, then end the run with a `failed` event (reason `stopped`). `endWithinMs`
@@ -80,10 +84,35 @@ export function parseSessionMessage(raw: unknown): { ok: true; message: ParsedSe
   return { ok: true, message: { type: 'event', event: body.data as SessionEvent } }
 }
 
+/** At most this many `tool_result`s are named in a stub, each id at most `STUB_ID_MAX` characters. */
+const STUB_RESULTS_MAX = 64
+const STUB_ID_MAX = 128
+
+/**
+ * A `user` message's `tool_result` ids and error flags, so a stub still tells the Worker which calls failed (the trace
+ * pairs each step's outcome by id). Empty for any other message.
+ */
+function stubToolResults(message: Record<string, unknown>): { id: string; isError: boolean }[] {
+  const inner = message.message
+  if (message.type !== 'user' || typeof inner !== 'object' || inner === null) return []
+  const content = (inner as { content?: unknown }).content
+  if (!Array.isArray(content)) return []
+  const out: { id: string; isError: boolean }[] = []
+  for (const b of content) {
+    if (out.length >= STUB_RESULTS_MAX) break
+    if (typeof b !== 'object' || b === null) continue
+    const block = b as { type?: unknown; tool_use_id?: unknown; is_error?: unknown }
+    if (block.type !== 'tool_result' || typeof block.tool_use_id !== 'string' || block.tool_use_id === '' || block.tool_use_id.length > STUB_ID_MAX) continue
+    out.push({ id: block.tool_use_id, isError: block.is_error === true })
+  }
+  return out
+}
+
 /**
  * Caps an SDK message for an `sdk` event. A message over `maxBytes` (as JSON) becomes a stub with its `type`, `subtype`
- * and size. The root applies this to every `sdk` event, whatever the session sent. Never throws: a message JSON can't
- * encode (a BigInt, a cycle, or nesting past the stack) gives null, and the caller ends the session.
+ * and size, and for a `user` message its `tool_result`s' ids and error flags (`toolResults`) when they fit. The root
+ * applies this to every `sdk` event, whatever the session sent. Never throws: a message JSON can't encode (a BigInt, a
+ * cycle, or nesting past the stack) gives null, and the caller ends the session.
  */
 export function capSdkMessage(message: Record<string, unknown>, maxBytes: number): { message: Record<string, unknown>; truncated: boolean } | null {
   let text: string
@@ -97,5 +126,7 @@ export function capSdkMessage(message: Record<string, unknown>, maxBytes: number
   const stub: Record<string, unknown> = { bytes }
   if (typeof message.type === 'string') stub.type = message.type.slice(0, 64)
   if (typeof message.subtype === 'string') stub.subtype = message.subtype.slice(0, 64)
+  const results = stubToolResults(message)
+  if (results.length > 0 && Buffer.byteLength(JSON.stringify({ ...stub, toolResults: results })) <= maxBytes) stub.toolResults = results
   return { message: stub, truncated: true }
 }

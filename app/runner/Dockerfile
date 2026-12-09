@@ -27,6 +27,27 @@ RUN pip install --no-deps --require-hashes --only-binary=:all: --no-cache-dir --
       --target /usr/local/lib/python3.11/dist-packages -r /tmp/requirements.txt \
  && rm -rf /usr/local/lib/python3.11/dist-packages/bin /usr/local/lib/python3.11/dist-packages/share
 
+# LibreOffice for deck previews (src/files/convert.ts): The Document Foundation's own build, not Debian's (bookworm's
+# 7.4.7 was still open to CVE-2026-63271 on Debian's tracker, read 2026-12-08). The tarball is pinned by its sha256 (ADD
+# fails the build on any other bytes); it's TDF's 26.8.3 release, whose signature checked out against TDF's code signing
+# key (C283 9ECA D940 8FBE 9531 C3E9 F434 A1EF AFEE AEA3) on 2026-12-08, from the permanent archive URL. Only the debs a
+# headless Impress to PDF conversion needs are kept: no Writer, no Calc, no Base, no Java bridge. This stage's files never
+# reach the image: the install below reads them through a bind mount.
+# To bump: take the new release's x86-64 deb tarball from downloadarchive.documentfoundation.org/libreoffice/old/, check
+# its .asc with `gpg --verify` against the key above, put its sha256 and URL here, the folder name in convert.ts
+# (SOFFICE) and below, and let CI's runner job build and run the deck-preview probe.
+FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS libreoffice
+ADD --checksum=sha256:e7cd3538e85818ff9dd9bb65386769fde927011242aace5a144989f4000dcabf \
+    https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.3.1/deb/x86_64/LibreOffice_26.8.3.1_Linux_x86-64_deb.tar.gz /tmp/lo.tgz
+RUN set -eu; mkdir /tmp/lo /debs; tar -xzf /tmp/lo.tgz -C /tmp/lo; \
+    for d in /tmp/lo/*/DEBS/*.deb; do \
+      case "$(basename "$d")" in \
+        libobasis26.8-core_*|libobasis26.8-draw_*|libobasis26.8-impress_*|libobasis26.8-graphicfilter_*|libobasis26.8-images_*|libobasis26.8-en-us_*|libobasis26.8-ooofonts_*|\
+        libreoffice26.8-ure_*|libreoffice26.8-impress_*|libreoffice26.8-draw_*|libreoffice26.8-en-us_*|libreoffice26.8_*) cp "$d" /debs/ ;; \
+      esac; \
+    done; \
+    test "$(ls /debs | wc -l)" -eq 12 || { ls /debs; echo "expected the 12 kept LibreOffice debs" >&2; exit 1; }
+
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1
 # - bubblewrap, socat: the Agent SDK's Bash sandbox on Linux (ripgrep ships inside the CLI).
 # - tini: PID 1 reaps orphans, so a session's leftovers don't linger as zombies the pool's release would wait on.
@@ -56,6 +77,37 @@ RUN apt-get update \
       python3-lxml=4.9.2-1+deb12u1 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=wheels /usr/local/lib/python3.11/dist-packages /usr/local/lib/python3.11/dist-packages
+
+# LibreOffice (the stage above) and what it needs from Debian, for deck previews (about +236 MB, measured 2026-12-08):
+# - fonts-crosextra-carlito, fonts-crosextra-caladea, fonts-liberation: metric-compatible stand-ins for Calibri, Cambria
+#   and Arial/Times, the fonts python-pptx's default theme names, so text wraps as it does in PowerPoint;
+# - the X, D-Bus, NSS, cairo, GLib and CUPS libraries soffice.bin links against even headless (the build checks none is
+#   missing). No JRE: nothing here pulls one in, and the build checks there is none.
+# Pinned to bookworm's versions as above (checked 2026-12-08). The conversion's own settings: macros off and locked,
+# Java off (image/libreoffice/inhouse.xcd, installed as a registry layer LibreOffice reads before any user profile).
+COPY runner/image/libreoffice/inhouse.xcd /tmp/inhouse.xcd
+RUN --mount=type=bind,from=libreoffice,source=/debs,target=/tmp/lo-debs \
+    apt-get update \
+ && apt-get install -y --no-install-recommends \
+      fonts-liberation=1:1.07.4-11 \
+      fonts-crosextra-carlito=20220224-1 \
+      fonts-crosextra-caladea=20200211-1 \
+      libxinerama1=2:1.1.4-3 \
+      libxrandr2=2:1.5.2-2+b1 \
+      libx11-xcb1=2:1.8.4-2+deb12u2 \
+      libsm6=2:1.2.3-1 \
+      libice6=2:1.0.10-1 \
+      libdbus-1-3=1.14.10-1~deb12u1 \
+      libnss3=2:3.87.1-1+deb12u4 \
+      libcairo2=1.16.0-7 \
+      libglib2.0-0=2.74.6-2+deb12u9 \
+      libcups2=2.4.2-3+deb12u11 \
+ && dpkg -i /tmp/lo-debs/*.deb \
+ && rm -rf /var/lib/apt/lists/* \
+ && install -o root -g root -m 0644 /tmp/inhouse.xcd /opt/libreoffice26.8/share/registry/inhouse.xcd && rm /tmp/inhouse.xcd \
+ && test -x /opt/libreoffice26.8/program/soffice \
+ && ! { ldd /opt/libreoffice26.8/program/soffice.bin; ldd /opt/libreoffice26.8/program/libmergedlo.so; } | grep 'not found' \
+ && ! command -v java && ! test -e /usr/lib/jvm
 
 # The session user pool, made here so nothing writes /etc/passwd at run time: s00..s63, each with its own uid and group
 # (30000 up), no login shell and no home in /etc/passwd (the runner sets HOME to the user's own folder under /users).
