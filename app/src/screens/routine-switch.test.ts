@@ -4,7 +4,8 @@
 //  - the Routines row promises a next run for a routine switched off, which won't run.
 import { describe, expect, test } from 'vitest'
 import fc from 'fast-check'
-import { routineSwitch, rowNextRun } from './routine-switch'
+import { routineSwitch } from './routine-switch'
+import { rowNextRun } from './routine-next-run'
 
 describe('routineSwitch', () => {
   test('an enabled routine shows on while the agent is paused, and a click saves it off', () => {

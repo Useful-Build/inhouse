@@ -19,7 +19,8 @@ import { Button, EmptyState, Icon, IconButton, MenuItem, Page, PageHeader, Stage
 import { Confirm, TAP } from '../ui/fields'
 import { NO_MOTION } from '../ui/motion'
 import { claimTrigger, rememberTrigger, restoreFocus, keepForToast } from '../ui/dialogs'
-import { routineSwitch, rowNextRun } from './routine-switch'
+import { routineSwitch } from './routine-switch'
+import { rowNextRun } from './routine-next-run'
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 
