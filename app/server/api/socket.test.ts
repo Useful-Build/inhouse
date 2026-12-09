@@ -7,7 +7,9 @@
 //  4. a version this build doesn't speak streams anything (must close `4409`);
 //  5. an upgrade on any host but the app's gets a socket, or reaches a store (must be 401 first);
 //  6. an Admin's socket follows a run that isn't theirs (a Member's, another Admin's or a routine's, owned by the routine
-//     principal), or is refused differently from a Member's.
+//     principal), or is refused differently from a Member's;
+//  7. the heartbeat's ping gets no answer from the real object (every tab would then take its socket for dead and open a
+//     new one every 35 seconds), or reaches the object's own message handler (waking it for nothing).
 import { runInDurableObject } from 'cloudflare:test'
 import { env as baseEnv } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
@@ -21,6 +23,7 @@ import { BRAND, OTHER_HOST, TEAM, authEnv, fakeStores, issuer } from '../testing
 import type { Issuer } from '../testing/auth-fixtures.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { PRINCIPAL_HEADER } from '../do/brand-agent/sockets.ts'
+import { SOCKET_PING, SOCKET_PONG } from '../../shared/contract/keys.ts'
 
 let good: Issuer
 beforeAll(async () => { good = await issuer() })
@@ -106,6 +109,27 @@ describe('route 34 (4.10)', () => {
     ws.send(JSON.stringify({ type: 'attach', runId, fromSeq: 0 }))
     expect(await answer, 'the socket is m_member\'s, not the spoofed one').toEqual({ message: { type: 'refused', runId, code: 'not_found' } })
     ws.close(1000)
+  })
+
+  it("the heartbeat's ping is answered pong by the runtime, and never reaches the object's message handler", async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { call } = setup()
+    const res = await call(BRAND.origin, '/api/socket?v=1', { ...upgrade, Origin: BRAND.origin, 'Cf-Access-Jwt-Assertion': await jwt('member') })
+    expect(res.status).toBe(101)
+    const ws = res.webSocket!
+    ws.accept()
+    const heard: unknown[] = []
+    const two = new Promise<void>(resolve => ws.addEventListener('message', e => { heard.push(e.data); if (heard.length === 2) resolve() }))
+    ws.send(SOCKET_PING)
+    // A socket's messages are handled in order: this refusal comes after whatever the ping did.
+    const runId = 'r_NoSuchRunNoSuchRun0001'
+    ws.send(JSON.stringify({ type: 'attach', runId, fromSeq: 0 }))
+    await two
+    expect(heard).toEqual([SOCKET_PONG, JSON.stringify({ type: 'refused', runId, code: 'not_found' })])
+    // The handler says so when a message it can't read reaches it: the ping never did.
+    expect(warned).not.toHaveBeenCalledWith({ event: 'socket_bad_message' })
+    ws.close(1000)
+    vi.restoreAllMocks()
   })
 
   it('a version this build does not speak closes 4409', async () => {

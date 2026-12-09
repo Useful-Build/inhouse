@@ -120,10 +120,11 @@ export type Handler = (c: HandlerContext) => Promise<Response>
 /**
  * `pattern` is a path such as `/api/members/:id/role`; a `:name` segment matches one non-empty path segment. A write
  * row says which live lists its 2xx changes (`changes`, maybe none), and the request path tells the open tabs
- * (api.ts): a write row without the field is a type error, so no write is missed by accident.
+ * (api.ts): a write row without the field is a type error, so no write is missed by accident. A read names lists only
+ * when it writes (the sign-in's return, which answers with a redirect).
  */
 export type Route =
-  | { readonly method: 'GET'; readonly pattern: string; readonly handler: Handler }
+  | { readonly method: 'GET'; readonly pattern: string; readonly handler: Handler; readonly changes?: readonly LiveList[] }
   | { readonly method: Exclude<Method, 'GET'>; readonly pattern: string; readonly handler: Handler; readonly changes: readonly LiveList[] }
 
 /**
@@ -160,9 +161,9 @@ export const routes: readonly Route[] = [
   /* 5 */ { method: 'PUT', pattern: '/api/members/:id/role', handler: changeMemberRole, changes: ['members', 'meta'] },
   /* 6 */ { method: 'DELETE', pattern: '/api/members/:id', handler: removeMember, changes: ['members'] },
   /* 7 */ { method: 'GET', pattern: '/api/settings/personal', handler: getPersonalSettings },
-  /* 8 */ { method: 'PUT', pattern: '/api/settings/personal/:key', handler: putPersonalSetting, changes: [] },
+  /* 8 */ { method: 'PUT', pattern: '/api/settings/personal/:key', handler: putPersonalSetting, changes: ['personal'] },
   /* 9 */ { method: 'GET', pattern: '/api/settings/brand', handler: getBrandSettings },
-  /* 10 */ { method: 'PUT', pattern: '/api/settings/brand/:key', handler: putBrandSetting, changes: ['meta'] },
+  /* 10 */ { method: 'PUT', pattern: '/api/settings/brand/:key', handler: putBrandSetting, changes: ['meta', 'usage'] },
   /* 11 */ { method: 'GET', pattern: '/api/settings/technical', handler: getTechnicalSettings },
   /* 12 */ { method: 'PUT', pattern: '/api/settings/technical/:key', handler: putTechnicalSetting, changes: ['meta'] },
   /* 13 */ { method: 'PUT', pattern: '/api/photo', handler: putPhoto, changes: ['members'] },
@@ -230,7 +231,8 @@ export const routes: readonly Route[] = [
   /* 56 */ { method: 'POST', pattern: '/api/routines/:id/restore', handler: restoreRoutine, changes: ['routines'] },
   // P5 W1 (p5-w1.md section 9): the sign-in's return. P5's rows start at 68; 68, the static Slack account's connect start,
   // is gone since open-tools T3b (a connection's sign-in starts at 165).
-  /* 69 */ { method: 'GET', pattern: '/api/connect/callback', handler: connectCallback },
+  // The one read that writes: the return connects the account, so its redirect tells the open Tools pages.
+  /* 69 */ { method: 'GET', pattern: '/api/connect/callback', handler: connectCallback, changes: ['tools'] },
   // P5 W3: the Tools page (route C reads, D pauses or resumes, E disconnects), over W1's ConnectGateway and connector store.
   /* 70 */ { method: 'GET', pattern: '/api/tools', handler: tools.listTools },
   /* 71 */ { method: 'PUT', pattern: '/api/tools/:accountId/paused', handler: tools.setToolPaused, changes: ['tools'] },
@@ -238,7 +240,7 @@ export const routes: readonly Route[] = [
   // P5 W4 (p5-w4.md section 10): the Slack channels listed for notices (F reads, G picks through HUB_DELIVERY, H saves).
   /* 73 */ { method: 'GET', pattern: '/api/notify/channels', handler: listNotifyChannels },
   /* 74 */ { method: 'GET', pattern: '/api/notify/channels/available', handler: availableNotifyChannels },
-  /* 75 */ { method: 'PUT', pattern: '/api/notify/channels', handler: putNotifyChannels, changes: [] },
+  /* 75 */ { method: 'PUT', pattern: '/api/notify/channels', handler: putNotifyChannels, changes: ['channels', 'permissions'] },
   // P5 W5: the test build's test-fakes hook (404 elsewhere), for the connector API specs.
   /* 76 */ { method: 'POST', pattern: '/api/ops/test-fakes', handler: testFakes, changes: [] },
   // P6a: rows 77 to 85 (rows 68 to 76 are P5's; P6a holds 77 to 85 and 87 to 89; 86 is main's routine runs). W2's 77 and 78 (wired): the waiting team facts and
@@ -262,7 +264,7 @@ export const routes: readonly Route[] = [
   /* 96 */ { method: 'GET', pattern: '/api/data-access/export/check', handler: checkExport },
   // Stage 1 M2-A (rows 110 to 119): a person's "Always allow" permissions, and removing one.
   /* 110 */ { method: 'GET', pattern: '/api/permissions', handler: listPermissions },
-  /* 111 */ { method: 'POST', pattern: '/api/permissions/:id/remove', handler: removePermission, changes: [] },
+  /* 111 */ { method: 'POST', pattern: '/api/permissions/:id/remove', handler: removePermission, changes: ['permissions'] },
   // Stage 1 M1-B (N3): a chat's long job, and its owner's Cancel.
   /* 100 */ { method: 'GET', pattern: '/api/chats/:id/job', handler: getChatJob },
   /* 101 */ { method: 'POST', pattern: '/api/jobs/:id/cancel', handler: cancelJob, changes: [] },
@@ -280,7 +282,7 @@ export const routes: readonly Route[] = [
   /* 141 */ { method: 'POST', pattern: '/api/questions/:id/answer', handler: answerQuestionRoute, changes: ['approvals', 'notifications'] },
   // Stage 1 M3-C (rows 150 to 159): the Inhouse ceiling, read and set one operation at a time.
   /* 150 */ { method: 'GET', pattern: '/api/ceiling', handler: getCeiling },
-  /* 151 */ { method: 'PUT', pattern: '/api/ceiling/:operation', handler: putCeiling, changes: [] },
+  /* 151 */ { method: 'PUT', pattern: '/api/ceiling/:operation', handler: putCeiling, changes: ['permissions'] },
   // Row 152: what the agent does in Shopify (its reads and its writes with their state), read by a Member too.
   /* 152 */ { method: 'GET', pattern: '/api/tools/shopify/tools', handler: getShopifyTools },
   // Stage 1 M4 (rows 160 to 171; 170, outside sign-in, is M4-O1b's): a tool connected by address. M4-R2's are 161 to 163

@@ -132,7 +132,11 @@ export const openRun = (s: Pick<UiState, 'fresh' | 'chatId' | 'runs'>): ChatRun 
  * A chat's stored messages in the order the agent stored them (by position), and where the page before them starts.
  * `files`: what the read pages' turns saved (each once), for their chips after a reload.
  */
-export interface ChatHistory { messages: ChatMessage[]; files: TurnFile[]; next: string | null; state: 'loading' | 'ready' | 'error' }
+export interface ChatHistory {
+  messages: ChatMessage[]; files: TurnFile[]; next: string | null; state: 'loading' | 'ready' | 'error'
+  /** Read before a gap in the live updates (the socket dropped, the window was away): a turn may have come and gone unseen, so the newest page is read again when the chat shows. */
+  stale?: true
+}
 
 export interface UiState {
   // demo switches (dev only)

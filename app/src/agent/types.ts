@@ -13,6 +13,7 @@ import type { AgentNotice, AgentNotification } from '../../shared/contract/notic
 import type { AgentData } from '../../shared/contract/data'
 import type { WaitingMemory } from '../../shared/contract/memory-approvals'
 import type { ErrorReason, ResourceKey } from '../../shared/contract/common'
+import type { LiveList } from '../../shared/contract/keys'
 import type { Me } from '../../shared/contract/me'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 import type { InviteInput, MemberRole } from '../../shared/contract/members'
@@ -34,7 +35,9 @@ import type {
 export type { Stage, StageIndex, Scenario, Effort, AgentErrorCode, ErrorReason, ResourceKey, ResourceStatus, Instant, Money, ClockTime, Prose } from '../../shared/contract/common'
 export type { AgentMeta } from '../../shared/contract/meta'
 /** The lists `refresh` reads again (the resource each shows by): the ones the agent's work fills, and what a live notice names. */
-export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'skills' | 'routines' | 'memory' | 'tools' | 'chat' | 'members' | 'meta'>
+export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'skills' | 'routines' | 'memory' | 'tools' | 'chat' | 'members' | 'meta' | 'usage' | 'audit'>
+/** What can go stale behind an open page (`onChanged`): a list a live notice names, or the audit log, which any change to what the team shares may add a line to. */
+export type LiveRead = LiveList | 'audit'
 
 /** What the app does with the live notices (`live`): follow a run of this person's that started, and catch up after a gap. */
 export interface LiveHandlers {
@@ -215,6 +218,11 @@ export interface AgentClient {
   catchUp(): void
   /** A live notice said Approvals' cards and questions changed (they have no snapshot here): the screens showing them read again. The demo never calls it. */
   onApprovalsChanged(listener: () => void): () => void
+  /**
+   * One of `lists` went stale (a live notice named it, or a catch-up after a gap): a page that keeps its own copy reads
+   * again. Called once per notice, however many of its lists were named. Returns the stop. The demo never calls it.
+   */
+  onChanged(lists: readonly LiveRead[], listener: () => void): () => void
   /** `id` is a run id, a turn id, or a `trace` on a message, problem or activity line. Null when the steps aren't available. */
   getTrace(id: string): Promise<Trace | null>
   /** The owner's recovery for a chat whose session is damaged: the history stays, the next message starts the session fresh. */

@@ -163,8 +163,6 @@ round were checked against `main` and dropped.
   by Wasim on 2026-12-05; `src/screens/chat/bubbles.ts` still keeps one note as a bubble.
 - **Routine card in the product**: only the demo sends a `routine` part. `routine_create` and `routine_update` should
   return a card (name, schedule, next run, Open) as the demo does.
-- **Routines page** doesn't show a routine the agent just made until a reload. Re-read the list on open, or push a
-  "routines changed" event.
 - **"Switched to <model>"** shows only after the answer ends; stamp the picked model when the run starts.
 - **Composer prefill**: "Edit in a chat" on a routine or skill leaves the caret at the start; put it at the end.
 - **Diagrams**: two figures in one chat are both labelled "Diagram 1"; the diagram actions sit above the figure (check
@@ -173,7 +171,20 @@ round were checked against `main` and dropped.
 - **Scroll**: a scrollbar drag may leave following on, since the follow gate treats pointerdown as resume (#975).
   `Parts.tsx` `min-h-lh` assumes a one-line status line; `LiveSteps.tsx` has nothing to anchor on with only the status
   line in view (#898).
-- After one Safari reload the avatar showed "M" instead of the person's initials (live test, 2026-12-06).
+- **Live updates, what's left**: an invited person's first sign-in sends no `members` notice (the bind is in the
+  sign-in path), so the Invited tag clears only on the next focus. A routine's run history (`Routines.tsx`) and a long
+  job's card (`JobStatus.tsx`) still re-check on a timer as well as on the notice; drop the timers once the notices
+  have a release behind them. `usage` is read twice at the end of a person's own run (the run's end and the notice).
+  The connect card's one-off question read, a skill page's own read and the batch sheet aren't on the notice. The
+  saved screen state (`localStorage`) is last-tab-wins across two tabs. An older chat page being scrolled to
+  (`loadHistory` with `more`) while a read after a gap replaces the thread (more than a page was written meanwhile)
+  lands in front of the new page with the turns between missing; drop it when the thread's cursor has moved. A
+  refused sign-in return (`GET /api/connect/callback`) still sends `tools` to every tab (one read each); send it only
+  when the return connected something. A socket that dies before the server's first `pong` (the page's first 35
+  seconds) isn't found by the heartbeat. While a page loads, a change made between a list's first read and the
+  socket's first open is told to no one in that tab (a first open is no catch-up), and a notice for a list whose
+  first read is still out is dropped (`refreshList` reads again only a list that is ready): both wait for the next
+  notice or focus.
 - A tag holding curly quotes can still read ambiguously on a card even with the display escape (#937, #952).
 - **Composer tool switches** (from #1082): switching off a built-in tool (Shopify) in "Tools read in this chat" is
   still the screen's alone; only tools connected by address reach the run (`connectionsOff`). A built-in needs the hub's

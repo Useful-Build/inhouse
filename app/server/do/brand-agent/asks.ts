@@ -381,7 +381,8 @@ export class Asks {
     if (!seen || seen.rev < row.rev) {
       this.p.core.chatEvent(row.chat_id, { type: 'action.updated', actionId: row.id, rev: row.rev, state: row.state })
       sql.exec('INSERT INTO ask_seen (action_id, rev, at_ms) VALUES (?, ?, ?) ON CONFLICT (action_id) DO UPDATE SET rev = excluded.rev, at_ms = excluded.at_ms', actionId, row.rev, now)
-      this.p.core.changed(['approvals', 'problems', 'activity'], null)
+      // `permissions`: an answer may have granted "Always allow", and a pause or a limit may have revoked one.
+      this.p.core.changed(['approvals', 'problems', 'activity', 'permissions'], null)
     }
     const r = await deliverReport({
       store: d1Reports(db), nowMs: now,
