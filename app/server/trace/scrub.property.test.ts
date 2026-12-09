@@ -252,9 +252,20 @@ function nest(leaf: unknown, steps: readonly { container: string; key: string; j
   return node
 }
 
+type Part = [before: string, lead: string, sample: Sample, after: string]
+/**
+ * Whether no secret is also ordinary text in the input (a password drawn as `toString` beside the word `toString`): a
+ * leak is looked for everywhere, so a secret that is also the text around it can't be told from a survivor.
+ */
+const secretsOnlyAsSecrets = (parts: readonly Part[]): boolean => {
+  const leaks = parts.flatMap(([, , s]) => s.leaks)
+  const ordinary = parts.map(([before, edge, s, after]) => `${before}${edge}${leaks.reduce((t, l) => t.split(l).join('\u0000'), s.text)} ${after}`).join('\n')
+  return leaks.every((leak) => !ordinary.includes(leak))
+}
+
 test.prop(
   [
-    fc.array(fc.tuple(around, lead, secretSample, around), { minLength: 1, maxLength: 4 }),
+    fc.array(fc.tuple(around, lead, secretSample, around), { minLength: 1, maxLength: 4 }).filter(secretsOnlyAsSecrets),
     fc.constantFrom(...CONTAINERS),
     stepsArb,
     fc.array(fc.stringMatching(/^[a-z0-9]{0,7}$/), { maxLength: 3 }),
@@ -322,7 +333,11 @@ const ordinaryPiece = fc.oneof(
   re(/^t_[0-9a-z]{6,26}$/),
   re(/^[mc]_[0-9A-Za-z]{6,26}$/).map((s) => s.replace(/[QXZ]/g, 'k')),
   fc.tuple(fc.integer({ min: 0, max: 99999 }), fc.integer({ min: 0, max: 99 })).map(([a, b]) => `$${a}.${String(b).padStart(2, '0')}`),
-  fc.tuple(fc.domain(), re(/^[a-z]{1,8}(-[a-z]{1,8}){0,2}$/), fc.integer({ min: 1, max: 99 })).map(([host, path, n]) => `https://${host}/${path}?page=${n}&q=${path}#top`),
+  fc
+    .tuple(fc.domain(), re(/^[a-z]{1,8}(-[a-z]{1,8}){0,2}$/), fc.integer({ min: 1, max: 99 }))
+    .map(([host, path, n]) => `https://${host}/${path}?page=${n}&q=${path}#top`)
+    // A host or path drawn as a vendor key (`xoxa-a-aaaaaa`, `xapp-aa-aaaaa`, `sk-ant-aaaaaaaa`) is a secret, not ordinary.
+    .filter((url) => !/(?:^|[^A-Za-z0-9])(?:xox[a-z]-|xapp-|sk-|pk-|ya29\.)/.test(url)),
   fc.constantFrom(
     'code=200', 'state=open', 'state=pending', '?code=404&state=ok', 'const code = 1', 'if (state === "open") {}',
     'task-force', 'risk-adjusted', 'ask-me-anything', 'desk-lamp-with-a-very-long-descriptive-name',
