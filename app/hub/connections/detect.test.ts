@@ -691,15 +691,27 @@ describe('the catalog\'s servers, replayed from their metadata as read on the da
     expect(seen.map(s => s.url)).toContain('https://access.stripe.com/.well-known/oauth-authorization-server/mcp')
   })
 
-  it('a server closed to Inhouse (Xero, Canva, Intercom, Square) is refused not_approved before any request, in any spelling of its address', async () => {
+  it('a server deferred for later (Xero, Canva, Intercom, Square) is refused not_approved before any request: any spelling of its address, and Intercom\'s EU and SSE addresses', async () => {
     const closed = CATALOG.filter(e => e.closed !== undefined)
     expect(closed.map(e => e.key)).toEqual(['xero', 'canva', 'intercom', 'square'])
-    for (const e of closed) {
-      for (const url of [e.endpoint, e.endpoint.replace('https://mcp.', 'https://MCP.')]) {
-        const { seen, ctx } = rig(async () => new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } }))
-        expect(refusedWith(await detectConnection(ctx, { url }, { manifests: MANIFESTS })), url).toBe('not_approved')
-        expect(seen, url).toEqual([])
-      }
+    const spellings = (a: string): string[] => {
+      const u = new URL(a)
+      const upper = `https://${u.host.toUpperCase()}${u.pathname}`
+      return [a, upper, `${a}/`, `${a}?ref=inhouse`, `${upper}/?ref=inhouse`]
+    }
+    const addresses = closed.flatMap(e => [e.endpoint, ...(e.alsoAt ?? [])])
+    expect(addresses).toEqual(expect.arrayContaining(['https://mcp.eu.intercom.com/mcp', 'https://mcp.eu.intercom.com/sse', 'https://mcp.intercom.com/sse']))
+    for (const url of addresses.flatMap(spellings)) {
+      const { seen, ctx } = rig(async () => new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } }))
+      expect(refusedWith(await detectConnection(ctx, { url }, { manifests: MANIFESTS })), url).toBe('not_approved')
+      expect(seen, url).toEqual([])
+    }
+    // The control: another path on the same host, or a host that only starts like one, is no closed address and is asked.
+    for (const url of ['https://mcp.intercom.com/mcp/other', 'https://mcp.squareup.com.example/mcp']) {
+      const { seen, ctx } = rig(async () => new Response(null, { status: 404 }))
+      const r = await detectConnection(ctx, { url }, { manifests: MANIFESTS })
+      expect(r.ok ? '' : (r.error as { message: string }).message, url).not.toContain('not_approved')
+      expect(seen.length, url).toBeGreaterThan(0)
     }
   })
 })

@@ -342,22 +342,31 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             remove). The client: registration when the server offers it, before our ID page (Airtable advertises the
             page but turns it away after the login); our ID page only where there's no registration. Before the person
             leaves for the page, the start asks the authorize address once (no credential, no cookie); an OAuth client
-            refusal there (Xero's "redirect_uri is not registered") uses an Admin's app, or refuses with
+            refusal there (a "redirect_uri is not registered" answer) uses an Admin's app, or refuses with
             `client_not_accepted` ("The tool's login server turned Inhouse's sign-in away before you could log in. It
-            may only take apps it has approved."). Xero's sign-in asks its read scopes only (no `accounting.settings`).
-            A catalog entry `closed` to Inhouse (Xero, Canva, Intercom, Square: its vendor lets in only clients or return
-            addresses it approved) is never listed, and its address is refused at the Address step before any request
-            (`not_approved`: "This tool only lets in apps it has approved, and it hasn't approved Inhouse yet.") and at a
-            sign-in's start for a connection prepared before. A 2025 server that refuses the 2026-07-28 probe with
+            may only take apps it has approved."). Xero's manifest pins its read scopes (no `accounting.settings`), unused
+            while Xero is deferred. A catalog entry `closed` (Xero, Canva, Intercom, Square: each needs a registered app,
+            an allowlist or a custom build, deferred until a client needs it, Wasim 2026-12-09) is never listed, even
+            proven, and its address in any spelling (upper-case host, trailing slash, query, `#` part; `closedEntryFor`)
+            or at the vendor's other address for the same server (`alsoAt`: Intercom's EU and SSE ones) is refused at the
+            Address step before any request (`not_approved`: "This tool isn't available in Inhouse yet." with "It's on
+            our list for later. You can connect any other tool now.") and at a sign-in's start for a connection prepared
+            before. A list that fails once signed in (`list_unreadable`, `server_refused`, `version_unsupported`) says
+            what to try there, never to check the address. A 2025 server that refuses the 2026-07-28 probe with
             -32022 naming only 2025 versions (Customer.io's `version_unsupported` after sign-in) gets the 2025
             handshake, as the spec and the SDK read it.
             The nightly `catalog-metadata` workflow (`app/scripts/catalog-metadata.mjs`) reads every entry's public
             metadata and opens an issue when any of it moved
   Covered:  src/screens/tools/connect/ConnectTool.test.ts ("the catalog grid": hidden with nothing proven, proven
             entries in order with logo, line and the brand-wide line before the ladder, Connect checks the exact
-            address, a Member gets none), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry,
+            address, a Member gets none, a proven closed entry is no card; Klaviyo signed in: a first list that failed
+            shows its reason and advice, and reads again to its tools), shared/catalog.property.test.ts (closed wins over
+            proven; a closed address in any spelling, nothing else), src/screens/tools/connect/words.test.ts (the
+            signed-in advice, the deferred copy), hub/connections/snapshot.test.ts (a non-boolean read-only hint is a
+            write), hub/connectors/mcp/manifests/manifests.test.ts (one manifest per entry,
             nothing classed, the same resource), hub/connections/detect.test.ts (S256 required; Airtable's and Stripe's
-            metadata replayed; a closed entry refused before any request), hub/oauth/flow-catalog.test.ts ("the
+            metadata replayed; a closed entry refused before any request, in any spelling and at Intercom's EU and SSE
+            addresses), hub/oauth/flow-catalog.test.ts ("the
             catalog's sign-in edges": a closed entry refused at start with nothing sent, pathed issuer, the PRM's
             resource spelling, PKCE, `invalid_client`, an Admin's app kept, untrusted on connect; "a login server that
             revokes at its token address": detect, setup, sign-in, a refused check's revocation and a remove's),
@@ -368,9 +377,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             odd tool never fails a list), hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason)
   Gaps:     no entry is proven yet (the live proof needs the vendors' accounts), so no brand sees the grid; tools are
             classed at that proof, from the signed-in list; Canva's logo is a stand-in (no official square SVG is
-            public); Xero, Canva, Intercom and Square are `closed` until their vendors allow Inhouse (Xero's and
-            Canva's developer servers take an app registered in their portals: a new entry each, once one is
-            registered); Klaviyo's first list after sign-in failed on house for a reason the review now shows (to read
+            public); Xero, Canva, Intercom and Square are `closed`, deferred until a client needs them (Xero's and
+            Canva's developer servers take an app registered in their portals: a new entry each then; Intercom and Square
+            allowlist each return address on request); Intercom's AU workspaces have no MCP server yet; Klaviyo's first list after sign-in failed on house for a reason the review now shows (to read
             on the next live try); no e2e spec drives the grid (it is hidden until a proof)
 
 Chat: connect a tool from a card (Wave 3 C4; an Admin's own chat, product only)

@@ -236,13 +236,13 @@ round were checked against `main` and dropped.
 - Scope step-up: the hub remembers a 403 `insufficient_scope`'s scopes on the record (`stepUp`) and the next sign-in
   asks them, but the tool page doesn't say so. Add `stepUp` to the hub's `ConnectionView`, carry it through the server's
   connection read, and show "Sign in again to allow this" on the tool page's sign-in line (audit row #22).
-- Vendors closed to Inhouse (`closed` in `app/shared/catalog.ts`; refused `not_approved` at the Address step): Xero's
-  `mcp.xero.com` takes only client IDs it has allow-listed (audit idea 5); Canva's `mcp.canva.com` refuses our return
-  address; Intercom and Square check registered return addresses against an allowlist. Each needs a vendor step
-  (Wasim's call): register an Inhouse app in Xero's and Canva's developer portals and add their developer servers
-  (`api.xero.com/mcp/v1`, `api.canva.com/connect/v1/mcp`, both "register an app" connects) as new catalog entries; ask
-  Intercom's support and Square's allowlist form to allow each brand's return address, then drop `closed` (2026-12-09
-  connect QA).
+- Vendors deferred until a client needs them (`closed` in `app/shared/catalog.ts`; refused `not_approved`, "isn't
+  available yet", at the Address step; Wasim, 2026-12-09): Xero's `mcp.xero.com` takes only client IDs it has
+  allow-listed (audit idea 5); Canva's `mcp.canva.com` refuses our return address; Intercom and Square check registered
+  return addresses against an allowlist. When a client needs one: register an Inhouse app in Xero's or Canva's developer
+  portal and add its developer server (`api.xero.com/mcp/v1`, `api.canva.com/connect/v1/mcp`, both "register an app"
+  connects) as a new catalog entry; or ask Intercom's support or Square's allowlist form to allow each brand's return
+  address, then drop `closed` (2026-12-09 connect QA).
 - Klaviyo: on house its first tool list after sign-in failed for a reason the review hid as "offers no tools" (now shown
   with the reason); read it on the next live try and fix what it names (2026-12-09 connect QA).
 - Connect wizard: a vendor entry left half-connected by an earlier try (Gorgias, Airtable) shows "Signed in at <host>"
