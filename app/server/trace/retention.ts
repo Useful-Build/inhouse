@@ -151,8 +151,8 @@ export async function deleteExpiredTraces(deps: {
     if (rows.length === 0) return { kind: 'done', deleted: 0, next: deps.after }
     if (deadline.signal.aborted) return { kind: 'failed', step: 'delete', reason: 'TimeoutError' }
     const ids = await Promise.all(rows.map(r => traceIdOf(r.turn_id)))
-    const failed = await sendDelete(key, ids, deps.fetch, deadline.signal)
-    if (failed !== null) return { kind: 'failed', step: 'delete', reason: failed }
+    const refused = await sendDelete(key, ids, deps.fetch, deadline.signal)
+    if (refused !== null) return { kind: 'failed', step: 'delete', reason: refused }
     const last = rows[rows.length - 1]
     return { kind: 'done', deleted: ids.length, next: { at: last.created_at_ms, id: last.turn_id } }
   } finally {
@@ -227,15 +227,15 @@ export async function deletePersonTraces(deps: { key: string | undefined; db: D1
     const ids = await Promise.all(turnIds.slice(at, at + MAX_DELETE_IDS).map(traceIdOf))
     const deadline = new AbortController()
     const timer = setTimeout(() => deadline.abort(Object.assign(new Error('run deadline'), { name: 'TimeoutError' })), RUN_DEADLINE_MS)
-    let failed: string | null
+    let refused: string | null
     try {
-      failed = await sendDelete(key, ids, deps.fetch, deadline.signal)
+      refused = await sendDelete(key, ids, deps.fetch, deadline.signal)
     } finally {
       clearTimeout(timer)
     }
-    if (failed !== null) {
-      console.warn({ event: 'langfuse_person_delete_failed', step: 'delete', reason: failed, deleted })
-      return { kind: 'failed', deleted, reason: failed }
+    if (refused !== null) {
+      console.warn({ event: 'langfuse_person_delete_failed', step: 'delete', reason: refused, deleted })
+      return { kind: 'failed', deleted, reason: refused }
     }
     deleted += ids.length
   }
