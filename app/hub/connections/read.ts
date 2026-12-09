@@ -10,8 +10,10 @@
 // - A call resolves our name to the server's inside the connection's own object, checks it is a confirmed read now, and
 //   goes through snapshot.ts `callFresh` (a stale list is refreshed first) and so through connectionCall: the fence, pause,
 //   the destination rule and drift.ts's last check on every hop. Its answer is the text parts, `structuredContent` as JSON
-//   and the count of dropped parts; the egress frames it as outside data (egress/hub.ts). Nothing from the server's
-//   error text is kept: a refusal is our code and our tool name.
+//   and the count of dropped parts; the egress frames it as outside data (egress/hub.ts). A tool that ran and
+//   answered with an error of its own (`isError`) is an answer too, marked, under the same cut and framing, so the model
+//   can read what went wrong; a script's read gets it as the bare refusal it always was. Nothing from a protocol
+//   error's text is kept: a refusal is our code and our tool name.
 // - The connection's trust (the leak rule's word) is the hub's record, listed with each tool; the egress's
 //   `argGuard` reads it from this list, never from D1.
 //
@@ -29,7 +31,7 @@
 import { z } from 'zod'
 import type { HubErrorCode, HubResult } from '../index/contract'
 import { err, ok } from '../index/errors'
-import { CONNECTION_SLUG, HUB_TOOL_NAME, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
+import { CONNECTION_SLUG, HUB_TOOL_NAME, RequestIdSchema, RESERVED_CONNECTION_SLUGS } from '../index/schemas'
 import { log } from '../index/log'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { CONNECTION_TOO_LARGE, MAX_RESULT_BYTES, type ConnectionReadAnswer, type ConnectionReadResult, type ConnectionReads, type ConnectionReadTool } from '../registry/registry'
@@ -90,6 +92,8 @@ const ReadCallSchema = z.strictObject({
   // any shaping.
   trustedOnly: z.literal(true).optional(),
   budget: z.strictObject({ bytes: z.int().min(0).max(MAX_READ_BYTES), ms: z.int().min(0).max(DEADLINE_MS) }).optional(),
+  // The caller's request id, for the call's span.
+  requestId: RequestIdSchema.optional(),
 })
 
 /**
@@ -102,20 +106,23 @@ const ReadCallSchema = z.strictObject({
 export async function readCallOp(ctx: ObjectOpContext, raw: unknown): Promise<ConnectionReadResult> {
   const parsed = ReadCallSchema.safeParse(raw)
   if (!parsed.success) return err('invalid_args', 'req')
-  const { hubName, args, trustedOnly, budget } = parsed.data
+  const { hubName, args, trustedOnly, budget, requestId } = parsed.data
   const r = await shownNow(ctx)
   if (!r) return err('unknown_tool')
   const tool = r.tools.find(t => t.hubName === hubName)
   if (!tool || !readToolsOf(r).tools.some(t => t.hubName === hubName)) return err('unknown_tool', hubName)
   if (trustedOnly && !r.trusted) return err('unknown_tool', hubName)
-  const res = await callFresh(ctx, { kind: 'read', tool: tool.name, args, ...(ctx.as !== undefined ? { as: ctx.as } : {}), ...(trustedOnly ? { trustedOnly } : {}), ...(budget ? { budget } : {}) })
+  const res = await callFresh(ctx, { kind: 'read', tool: tool.name, args, ...(ctx.as !== undefined ? { as: ctx.as } : {}), ...(trustedOnly ? { trustedOnly } : {}), ...(budget ? { budget } : {}), ...(requestId !== undefined ? { requestId } : {}) })
   // Our code and our name only: a refusal's own detail can name a destination or a server's word.
   if (!res.ok) return { ...err(res.error.code, hubName, res.error.retryAfterMs), ...(budget ? { bytes: res.bytes ?? 0 } : {}) }
   if (res.value.kind !== 'read') return err('internal', hubName)
+  // A script reads data, never a server's error words: its tool error stays a refusal (the bytes it read are charged).
+  if (budget && res.value.isError) return { ...err('upstream_rejected', hubName), ...{ bytes: res.value.bytes ?? 0 } }
   const answer: ConnectionReadAnswer = {
     texts: res.value.result.content.map(p => p.text),
     ...(res.value.structured !== undefined ? { structuredContent: res.value.structured } : {}),
     dropped: res.value.dropped,
+    ...(res.value.isError ? { isError: true as const } : {}),
   }
   if (budget) return ok({ ...answer, bytes: res.value.bytes ?? 0 })
   // a direct read past the cap is cut (its last text part says how much was left out), never refused whole.
@@ -128,7 +135,7 @@ const ReadSetSchema = z.strictObject({
   trusted: z.boolean(),
   tools: z.array(z.strictObject({ hubName: z.string().regex(HUB_TOOL_NAME), description: z.string(), inputSchema: z.record(z.string(), z.unknown()) })),
 })
-const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), bytes: z.int().min(0).optional() })
+const ReadAnswerSchema = z.strictObject({ texts: z.array(z.string()), structuredContent: z.record(z.string(), z.unknown()).optional(), dropped: z.int().min(0), isError: z.literal(true).optional(), bytes: z.int().min(0).optional() })
 const ReadBytesSchema = z.int().min(0)
 
 const toolsOf = (set: ReadSet): ConnectionReadTool[] =>
@@ -164,7 +171,7 @@ async function readSetOf(deps: ConnectionGatewayDeps, accountId: string, as: str
  * listed, read, scripted and proposed to only for its owner; absent, for no one. A connection in `off` (switched off for
  * the run's message) is none of those, and its object is never asked.
  */
-export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefined, off: ReadonlySet<string> = new Set()): ConnectionReads {
+export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefined, off: ReadonlySet<string> = new Set(), requestId?: string): ConnectionReads {
   return {
     async list(name) {
       if (name !== undefined) {
@@ -192,7 +199,7 @@ export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefi
       const slug = slugOfName(name)
       if (slug === null || off.has(`mcp:${slug}`)) return err('unknown_tool')
       const accountId = `mcp:${slug}`
-      const req = { hubName: name, args, ...(opts.trustedOnly ? { trustedOnly: true } : {}), ...(opts.budget ? { budget: opts.budget } : {}) }
+      const req = { hubName: name, args, ...(opts.trustedOnly ? { trustedOnly: true } : {}), ...(opts.budget ? { budget: opts.budget } : {}), ...(requestId !== undefined ? { requestId } : {}) }
       const r = (await settledAnswer(deps.object(accountId).connectionOp(accountId, READ_CALL, req, as))) as ConnectionReadResult
       if (!r.ok) {
         // A script's refusal keeps the bytes it read, as a count only; every other field is the object's HubResult.

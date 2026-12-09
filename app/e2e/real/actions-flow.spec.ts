@@ -155,8 +155,12 @@ test('Allow once: the countdown runs out on the page clock while nothing goes ou
   // The page's clock jumps 30 s: its countdown says it's going out. The server's hold hasn't ended, so the card on the
   // server is still approved and nothing has reached the store. No browser timer decides a send. The card's own reads of
   // the server are held meanwhile (a read in the hold would draw the server's countdown again), then let through.
+  // Released by switching the handler to pass every read on, never by `page.unroute`: removing a page's last route makes
+  // Playwright continue the routes still held in it on its own, so a held read continued after that is handled twice
+  // ("Route is already handled!", #1144). Each read is continued exactly once: held before the switch, or at once after.
   const heldReads: Route[] = []
-  const holdRead = (route: Route) => { if (route.request().method() === 'GET') heldReads.push(route); else void route.continue() }
+  let holding = true
+  const holdRead = (route: Route) => { if (holding && route.request().method() === 'GET') heldReads.push(route); else void route.continue() }
   await page.route(`**/api/actions/${row.id}`, holdRead)
   await page.clock.runFor(30_000)
   await expect(card.getByRole('timer')).toHaveText('Going out now')
@@ -165,7 +169,7 @@ test('Allow once: the countdown runs out on the page clock while nothing goes ou
   expect(held.state).toBe('approved')
   expect(await writesOf(request, tag)).toEqual([])
   await expect(card.getByRole('timer')).toHaveText('Going out now')
-  await page.unroute(`**/api/actions/${row.id}`, holdRead)
+  holding = false
   for (const r of heldReads) await r.continue()
 
   // The server's hold ends; the send runs on its alarm; the card reads itself until it settles.

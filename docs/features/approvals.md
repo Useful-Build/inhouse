@@ -270,12 +270,12 @@ demo's Larkdesk ticket chat)
             "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."), `[data-card-args]` with one
             `[data-arg]` per argument (`[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
-            note), buttons Approve and No
-  Expected: (S-39) a call's arguments may be up to 32 KB of JSON, 8 levels deep and 200 values, each field name at most
-            128 bytes, and the card's lines together at most 96 KB (each line repeats the names above its value); past
-            one of those, or holding a text-direction character, a Unicode tag character (so the England, Scotland and
-            Wales flag emoji, which are built from tag characters, are refused), another invisible character (a format
-            character such as a zero-width space or a soft hyphen, or a default-ignorable one such as a variation
+            note), buttons Approve and No, and for an Admin who may approve it "Always allow this tool"
+  Expected: (S-39) a call's arguments may be up to 256 KB of JSON, 16 levels deep and 5,000 values, each field name at
+            most 128 bytes, and the card's lines together at most 512 KB (each line repeats the names above its value);
+            past one of those, or holding a text-direction character, a Unicode tag character (so the England, Scotland
+            and Wales flag emoji, which are built from tag characters, are refused), another invisible character (a
+            format character such as a zero-width space or a soft hyphen, or a default-ignorable one such as a variation
             selector, U+034F or a Hangul filler), a control character other than a line break, a tab or a CRLF pair (a
             lone carriage return is refused), U+2028 or U+2029, half of a character (a lone surrogate), 8 or more
             combining marks in a row, or a `__proto__`, `constructor` or `prototype` key, the call is refused before any
@@ -288,38 +288,63 @@ demo's Larkdesk ticket chat)
             joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown." A value past 600
             characters or 8 lines is folded to 6 lines with "Show all" under it, which opens it in place and becomes
             "Show less" (the same button, `aria-expanded` true, keeping the focus); its whole text is on the card either
-            way, so what goes out is exactly what the card shows. The card names the tool and lists every argument the
-            tool will receive as a name and its value, in full (a long note wraps, nothing is cut; a name that is one
-            word set reads as words, "ticket_id" as "Ticket id", a nested or look-alike name stays exactly as the tool
-            wrote it; true and false read Yes and No, and a string that looks like one of those ("Yes", "4821", "[]") is
-            shown quoted in the mono face, so the two never read alike; a value's control, zero-width and right-to-left
-            marks show as their \uXXXX escapes, so it can't hide or reorder what it says); one line the reader can't
-            take whole puts every line back as the server wrote it, never fewer; nothing from the tool's own description
-            is on it (N44); it asks the admins only, no Allow once or Always allow, and the asker as a member sees
-            "Waiting for an admin" with Withdraw and the same arguments; (S-40) on the one tool an Admin marked "members
-            can approve" the member's card is their own, every time: "<connection> · Needs your approval", the sentence
-            "Inhouse hasn't reviewed this custom tool yet, so each use needs its own approval.", Approve and No (still
-            no Allow once or Always allow). Only `mcp.tool.call` reads the mark. The mark moved or removed hands each
-            member's waiting card it no longer covers to the admins in the same write (a new rev; their Approve is a
-            403, the card reads "Waiting for an admin" with Withdraw, and it stays the admins' if the mark comes back);
-            a card made before the mark stays the admins'. Removed during the hold, the send is stopped and the card
-            waits again as the admins', lapsed `approver_not_allowed` ("The approver can no longer approve this, so it
-            needs approval again."); any other lapse back to waiting (a Pause, a stale approval, a restore hold, a
-            lowered limit) hands such a card over too, its notice still to the member who approved, and a card whose
-            insert comes after the mark was removed is the admins' from the start; turned off and back on within the
-            hold, the approval made under it goes out. Once claimed, a send isn't stopped by the mark, as for every
-            claimed approval. The mark is per tool, so the same tool reconnected keeps it; a card from before the
+            way, so what goes out is exactly what the card shows. A card with more than 40 argument rows shows the first
+            40 with "Show all <n> details" under them (`[data-args-show-all]`, `aria-expanded`), which shows every other
+            row in place, in order, and becomes "Show fewer details"; only such a call takes a body past 64 KiB on the
+            actions route (512 KiB), every other message keeps 64 KiB. The card names the tool and lists every argument
+            the tool will receive as a name and its value, in full (a long note wraps, nothing is cut; a name that is
+            one word set reads as words, "ticket_id" as "Ticket id", a nested or look-alike name stays exactly as the
+            tool wrote it; true and false read Yes and No, and a string that looks like one of those ("Yes", "4821",
+            "[]") is shown quoted in the mono face, so the two never read alike; a value's control, zero-width and
+            right-to-left marks show as their \uXXXX escapes, so it can't hide or reorder what it says); one line the
+            reader can't take whole puts every line back as the server wrote it, never fewer; nothing from the tool's
+            own description is on it (N44); it asks the admins only, no Allow once or Always allow, and the asker as a
+            member sees "Waiting for an admin" with Withdraw and the same arguments; (S-40) on the one tool an Admin
+            marked "members can approve" the member's card is their own, every time: "<connection> · Needs your
+            approval", the sentence "Inhouse hasn't reviewed this custom tool yet, so each use needs its own approval.",
+            Approve and No (still no Allow once or Always allow). Only `mcp.tool.call` reads the mark. The mark moved or
+            removed hands each member's waiting card it no longer covers to the admins in the same write (a new rev;
+            their Approve is a 403, the card reads "Waiting for an admin" with Withdraw, and it stays the admins' if the
+            mark comes back); a card made before the mark stays the admins'. Removed during the hold, the send is
+            stopped and the card waits again as the admins', lapsed `approver_not_allowed` ("The approver can no longer
+            approve this, so it needs approval again."); any other lapse back to waiting (a Pause, a stale approval, a
+            restore hold, a lowered limit) hands such a card over too, its notice still to the member who approved, and
+            a card whose insert comes after the mark was removed is the admins' from the start; turned off and back on
+            within the hold, the approval made under it goes out. Once claimed, a send isn't stopped by the mark, as for
+            every claimed approval. The mark is per tool, so the same tool reconnected keeps it; a card from before the
             reconnect still never reaches the tool (the hub refuses its old generation, `definition_changed`); labels
             stack over values on a phone. After the hold it says "Sent." and the demo's agent adds its line to the chat
-            (the demo's follow-up shows when the chat's history is next read, as the product's does)
+            (the demo's follow-up shows when the chat's history is next read, as the product's does). An Admin who may
+            approve the card (the admins' card, or their own) also gets "Always allow this tool" when the card was made
+            only because the tool is on Needs approval (the card's `levelTool`: the tool's own name and the hash the
+            call was scoped to; never for a Member, a batch, a card no longer waiting, a script's proposal or an
+            `approval_request` card). It reads the tool's list (route 168) and, only when the tool is still listed at
+            that hash, not hidden and still on Needs approval (`ask`), approves this use ("Approved. Once it has gone
+            out, <tool> is set to Always allow. Keep this page open until then."). The level waits for the use to settle
+            (sent, failed, checked or taken back), because a route 169 confirm moves the policy revision the approved
+            use is sent at and the hub would refuse it (`definition_changed`); then, read again and still the card's
+            tool on Needs approval, the tool is set to Always allow (`write` for a write tool, `read` for a read-only
+            one; a level as its Permissions tab sets it, never a grant): "<tool> is always allowed now, so your Inhouse
+            agent won't ask next time." (after Undo in the hold: "Taken back. Nothing went out. <tool> is always allowed
+            now, ..."). A tool changed, hidden, Blocked or already Always allow at the press changes nothing ("This tool
+            changed, or an admin set it, since the card was made, so nothing was done. ..."); one an admin set meanwhile
+            is left as they set it ("<tool> wasn't set to Always allow: it changed, or an admin set it, since the card
+            was made. ..."); a refused approval sets no level; a level the hub refuses says "<tool> still needs
+            approval: it couldn't be set to Always allow. Set it on the tool's page."; a page closed before the use
+            settles leaves the tool on Needs approval
   Covered:  src/agent/mock-actions.test.ts, src/agent/mock.connections.test.ts and e2e/any-tool-cards-ui-phone.spec.ts
             (the demo: the card in its chat and on Approvals, Approve and its hold, a Member's view; the 9-line internal
             note folded, Show all and Show less keeping the focus, and the joiner note for the Persian tag; axe, no
             sideways scroll and a screenshot in light and dark), e2e/visual.spec.ts (act-chat-ticket-refund,
-            act-approvals), src/screens/chat/unreviewed.test.ts (every argument the server writes is a row, with the
-            value it sent; the fold and the joiner note), src/screens/chat/AskCard.test.ts (the fold, Show all, the
-            joiner note), src/screens/chat/connected-writes.property.test.ts (S-39: any arguments pass every rule and
-            the card gives back the same JSON byte for byte, or are refused for a true reason),
+            act-approvals), src/screens/chat/allow-tool.test.ts ("Always allow this tool": who gets it, the level only
+            after the use settles, the read-only mode, a tool not on Needs approval, a level set meanwhile, a refused
+            approval or level, Undo in the hold), server/outbox/level-after-send.test.ts (sent before the level at the
+            pinned revision; a level in the hold makes the hub refuse the use; no `levelTool` on a script's or an
+            `approval_request` card), server/egress/mcp-writes.test.ts (the card's `levelTool` only for an Admin who may
+            approve a waiting card), src/screens/chat/unreviewed.test.ts (every argument the server writes is a row,
+            with the value it sent; the fold and the joiner note), src/screens/chat/AskCard.test.ts (the fold, Show all,
+            the joiner note), src/screens/chat/connected-writes.property.test.ts (S-39: any arguments pass every rule
+            and the card gives back the same JSON byte for byte, or are refused for a true reason),
             server/egress/mcp-writes.test.ts and hub/outbox-entry/gateway.test.ts (the caps and characters at the
             egress, the outbox and the hub), server/egress/arg-guard.property.test.ts (a joiner or style selector inside
             another tool's token is still caught), e2e/real/connected-write-card-ui.spec.ts (S-39, test build: a
@@ -344,9 +369,11 @@ demo's Larkdesk ticket chat)
             the hold, the admin unaffected), server/permissions/decide.table.test.ts and decide.property.test.ts (I15 to
             I17), server/permissions/claim-guard.property.test.ts (D7: the claim's SQL agrees with the decision for any
             stored mark), src/screens/chat/AskCard.test.ts
-  Gaps:     the card's title is our name for the tool (`larkdesk_close_ticket`), not a sentence; a Unicode tag character
-            is refused even in a flag emoji that uses them (England, Scotland, Wales); a joiner is refused in a field
-            name, never only noted
+  Gaps:     the 40-row fold of a long argument list is held by src/screens/chat/AskCard.test.ts only, not yet in a
+            browser; the card's title is our name for the tool (`larkdesk_close_ticket`), not a sentence; a Unicode tag
+            character is refused even in a flag emoji that uses them (England, Scotland, Wales); a joiner is refused in
+            a field name, never only noted; "Always allow this tool" has no real-build spec yet (unit and server tests
+            only)
 
 Approvals and chat: a connected tool's write switched On (decision 0033: the switch is the approval)
   Path:     test build -> Tools -> a tool connected by address -> its page: each confirmed write tool's switch (Off, Ask
@@ -366,11 +393,18 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             card; nothing changes for Ask each time. The volume cap: after 10 switch calls in one turn, or 100 in a day,
             per connection (an Undone one counts), the next call is a `count` card for the asker. A person's routine
             runs On tools as its creator; a system routine's call is refused (no one to ask). The tool's answer is kept
-            up to 16 KiB in `result_json`, handed only to the inline waiter that saw it go out, framed as that tool's
-            data and captured for the leak rule as that connection's (never in the audit line or the card). A turn holds
-            at most 3 waits at once (a 4th call answers that it is waiting, with no result); a job's or a routine's turn
-            waits only for a switch write. "Members can use changes" (`t:mcp_member_approve`) is a set of tool
-            connections (migration 0903): an Admin turns it on or off per connection on its page, and it reads only for
+            up to 128 KiB in `result_json`, cut as a read's answer is, its structured content kept beside its text,
+            handed only to the inline waiter that saw it go out (a switch write's, and an approved call's once its OK
+            came while the turn waited: a lookup a server doesn't mark read-only needs approval, and its answer still
+            reaches the agent), framed as that tool's data and captured for the leak rule as that connection's (never in
+            the audit line or the card). A tool that ran and answered with an error of its own is sent, not a check: its
+            ref reads "`<tool>` answered with an error" (the card and Activity show that, the card under "Sent."), and
+            the waiting turn reads "It went out, but it didn't succeed: `<ref>`. Don't tell the person it's done." with
+            the error text framed and marked `error` with our note, as a read's is (never "Done."). An approval that
+            comes after the wait ended resumes the chat with the ref alone (`docs/backlog.md`). A turn holds at most 3
+            waits at once (a 4th call answers that it is waiting, with no result); a job's or a routine's turn waits
+            only for a switch write. "Members can use changes" (`t:mcp_member_approve`) is a set of tool connections
+            (migration 0903): an Admin turns it on or off per connection on its page, and it reads only for
             `mcp.tool.call`. The prompt (v14) says how each mode works
   Covered:  server/outbox/switch.test.ts (S1 to S6), server/permissions/decide.property.test.ts (I20 to I22),
             server/permissions/decide.table.test.ts, server/permissions/claim-guard.property.test.ts (D7, D9: the SQL

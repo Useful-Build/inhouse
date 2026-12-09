@@ -13,14 +13,20 @@
 //   Metadata-only log entries are still saved."
 // - Caching (/ai-gateway/features/caching/): `cf-aig-skip-cache: true`.
 // - Request handling (/ai-gateway/configuration/request-handling/): `cf-aig-max-attempts` sets the attempts (1: no retry).
+// - Custom metadata (/ai-gateway/observability/custom-metadata/, read 2026-12-08): `cf-aig-metadata`, a JSON object of
+//   string, number or boolean values, at most 10 entries and 12 KB, keys starting `cf.` reserved. Ours names the turn
+//   and the request, so a gateway log line joins the turn's trace.
 import { SYSTEM_ROUTINE_PROMPTS } from '../routines/prompts.ts'
 import { createScriptedModel, routesFor, SCENARIOS } from '@scripted-model'
 import type { MessagesRequest, ScenarioRoute, ScriptedModel } from '@scripted-model'
 
 export type ModelPath = '/v1/messages' | '/v1/messages/count_tokens'
 
+/** The ids a call carries to the gateway's log (`cf-aig-metadata`): its turn and the request that sent the turn. */
+export interface CallMeta { turnId: string; requestId?: string }
+
 /** One call upstream. `headers` are the forwarded Messages API headers; credentials are added here only. */
-export type ModelUpstream = (path: ModelPath, init: { body: string; headers: Headers; signal: AbortSignal }) => Promise<Response>
+export type ModelUpstream = (path: ModelPath, init: { body: string; headers: Headers; signal: AbortSignal; meta: CallMeta }) => Promise<Response>
 
 /** The Workers AI binding's gateway method, as much of it as the egress uses. */
 export interface AiGatewayBinding {
@@ -28,7 +34,7 @@ export interface AiGatewayBinding {
 }
 
 /** The gateway request for one call (pure, so its exact shape is tested): no `x-api-key`, no run token. */
-export function gatewayRequest(baseUrl: string, path: ModelPath, init: { body: string; headers: Headers; signal: AbortSignal }, gatewayToken: string): Request {
+export function gatewayRequest(baseUrl: string, path: ModelPath, init: { body: string; headers: Headers; signal: AbortSignal; meta: CallMeta }, gatewayToken: string): Request {
   const headers = new Headers(init.headers)
   headers.delete('x-api-key')
   headers.delete('authorization')
@@ -36,6 +42,7 @@ export function gatewayRequest(baseUrl: string, path: ModelPath, init: { body: s
   headers.set('cf-aig-collect-log-payload', 'false')
   headers.set('cf-aig-skip-cache', 'true')
   headers.set('cf-aig-max-attempts', '1')
+  headers.set('cf-aig-metadata', JSON.stringify({ turn_id: init.meta.turnId, ...(init.meta.requestId !== undefined ? { request_id: init.meta.requestId } : {}) }))
   return new Request(`${baseUrl.replace(/\/+$/, '')}${path}`, { method: 'POST', headers, body: init.body, signal: init.signal, redirect: 'manual' })
 }
 

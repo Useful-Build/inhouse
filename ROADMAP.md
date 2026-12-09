@@ -16,6 +16,9 @@ chat scroll fix, and the rest of the Phase 9 list.
 
 Make Inhouse feel fast and never surprise the user.
 
+- **Tracing and observability.** Every request, agent run, tool call and approval in a trace, so bugs are found
+  from traces. Plan: [tracing](docs/plans/2026-12-08-tracing/plan.md) (Cloudflare tracing per brand plus Langfuse
+  Cloud US).
 - **Restrictiveness audit: balanced, not locked down.** Inhouse is an internal tool for a brand's own trusted team, not
   a public agent. Walk the whole setup (connect, sign-in, tools, permissions, approvals, the agent's limits, uploads,
   pages) and list every restriction. Compare each one with other agents (Claude, ChatGPT, OpenBot and the like) and

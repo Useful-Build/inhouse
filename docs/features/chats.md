@@ -12,6 +12,18 @@ Chat: ask a question
             was changed; Send is off while the field is empty
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
 
+Chat: its title in the top bar
+  Path:     Today or New chat -> ask a question -> the chat's top bar
+  Selector: `[data-topbar-title]`, the chat's row in Recent chats
+  Expected: a new chat's title is its first question whole, on one line (spaces and line breaks folded), so the top bar
+            shows all of it and cuts it with an ellipsis only where its room ends; only a question longer than 200
+            characters (the most a title may be, `ChatTitleSchema`) is cut, at a word break and never on a little word,
+            with "…"; the sidebar's row and the lists show the same title, each cut by its own width
+  Covered:  src/state/chat-title.test.ts (a question that fits is the title whole; the cut; the longest title is the
+            server's; property: every question gives a title the server takes), e2e/file-download.spec.ts (an
+            82-character question shows whole on one line)
+  Gaps:     chats started before this change keep the 40-character titles they were saved with
+
 Chat: status line while it works (U-01, U-13, U-18)
   Path:     any chat -> Send
   Selector: `[data-thinking]` (the line), `[data-queued]` (chips), composer `[data-composer-send]`
@@ -58,55 +70,182 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
 
 Chat: what the agent made (S-50, S-51)
   Path:     an answer with a saved image, or a table
-  Selector: `[data-output-image]`, `[data-md-table] td[data-cell]`
-  Expected: a PNG, JPEG, WEBP or GIF the agent saved shows under its answer, never wider than the column at 390 from the
+  Selector: `[data-output-figure]`, `[data-output-image]`, the window "Image: <name>" with `[data-image-zoom]`,
+            `[data-md-table] td[data-cell]`
+  Expected: a PNG, JPEG, WEBP or GIF the agent saved shows under its answer at the column's full width, in a framed card
+            like a diagram's (a 16:9 box from the first paint, the picture fitted inside, its name under it), from the
             Library's signed-in file route (same origin, no CSP change), and an SVG it saved shows the same way from its
-            preview route (route 172, rebuilt script-free at save); a click on the picture ("Enlarge <name>") opens it
-            large in a window ("Image: <name>", Close or Escape); its chip below keeps Download, and a failed read hides
-            the image; in a table a text cell wraps at a readable width and a number, amount or date stays on one line
-  Covered:  e2e/real/run-status.spec.ts (inline image), e2e/file-download.spec.ts (the demo's saved SVG enlarges),
-            src/screens/chat/markdown/table-cells.test.ts
+            preview route (route 172, rebuilt script-free at save); pictures never open in the side panel; a click on
+            the picture ("Enlarge <name>") opens it large in a window ("Image: <name>") with a Zoom choice, Fit (the
+            whole picture in the window) or Actual size (its own pixels, the window scrolling it on both axes; an SVG's
+            size is the one its own tag gives, its viewBox when it has no width and height), Download and Close; Escape
+            or a click outside closes it; its card below keeps Download, and a failed read hides the image; the picture
+            and its card show again after a reload (the history names the turn's files); in a table a text cell wraps at
+            a readable width and a number, amount or date stays on one line
+  Covered:  e2e/real/run-status.spec.ts (inline image), e2e/real/chat-files-reload.spec.ts (the picture after a reload),
+            e2e/file-download.spec.ts (the demo's saved SVG at the column's width, enlarges, Fit and Actual size, Escape
+            and a click outside close it), src/screens/chat/markdown/table-cells.test.ts
+
+Chat: a saved file's card
+  Path:     an answer that saved a file (demo: "Make a dashboard of this week's numbers")
+  Selector: `[data-file-card]` (`data-open` while the panel shows it), its button "Open <name>" (`[data-file-open]`,
+            `aria-current` while open), "Download <name>"
+  Expected: each file the answer saved is one card under it (one per row, up to 448px): a tile in the type's colour with
+            its icon (a page, a sheet, a PDF, a picture, else a document), the name on one line and a quiet line with
+            its kind and size ("HTML page · 6 KB", "Excel sheet · 11 KB", "PDF", "Markdown", "JSON", "Text file", "Word
+            document", "PNG image", "ZIP file"); a deck says "Slides · 6 slides · 117 KB" once its preview is ready,
+            "Slides · 117 KB · Getting the preview ready" while its answer is live and "Slides · 117 KB · No preview for
+            this one. Download it to open in PowerPoint." when none came, and its downloads are "Download PowerPoint"
+            plus "Download PDF" once its preview is ready; on a desktop the whole card of a file the side panel shows
+            opens it there, with a hover step and a focus ring around the card, and the one the panel shows has a
+            sapphire edge and tint; Download is its own button on the right with a tooltip; on a phone, and for a type
+            that only downloads, the card has Download alone; a person's own attachments keep the small chip
+  Covered:  e2e/file-download.spec.ts (Open from the card, the open card, Download, the kind line of each kind),
+            src/lib/file-meta.test.ts (the kind words), src/lib/svg-size.test.ts (an SVG's own size), e2e/visual.spec.ts
+            (`chat-side-panel`, light and dark)
+  Gaps:     the title is the file's name: a page's own `<title>` isn't read for it; the line doesn't count a workbook's
+            sheets or a PDF's pages (that needs the file read for every card)
 
 Chat: side panel (desktop)
   Path:     a chat -> ask for a page or a sheet (demo: "Make a dashboard of this week's numbers"; "... uses a CDN
-            library") -> the panel opens beside the chat; or a saved HTML or CSV file's chip -> Open <name>
-  Selector: `[data-side-panel]` (region "File: <name>"), its frame "Preview of <name>", `role=note` (the outside-load
-            note), chip button "Open <name>"
-  Expected: an HTML page or a CSV sheet the agent saves opens in a panel at the right of the chat by itself, only for a
-            live `file` event of a turn a send from this tab asked for (a question, a Regenerate or an edit), in the
-            chat the person has open on the Chats page, on a desktop, once per file id; an answer that saves several
-            opens it on its first, and a later answer's file takes its place; never for a chat's history, a turn this
-            tab follows after a reload or another tab's question (a followed run replays its frames from the first,
-            which can't be told from live ones), a phone, another chat or another page; closed (Close), it stays closed
-            for that file; the file's chip ("Open <name>", desktop only) opens it again. A page shows in the Library's
-            `PageFrame` from route 172 unchanged (`sandbox="allow-scripts"`, no `allow-same-origin`, the page's
-            no-network CSP; no new route, header, Bypass or `srcdoc`); a sheet is the app's own table (quoted commas,
-            line ends and doubled quotes kept in their cells, the first 500 rows with "Showing the first 500 of N rows.
-            Download to see all." past them, else "N rows"); PDF, XLSX, DOCX and every other type stay a download; a
-            page whose saved text names an outside address it would load as it opens (a script, a style sheet, a
-            picture, a frame, media, an outside `url()` or `@import`; never an `<a href>` link, an inline script's text
-            or a `data:` picture) shows "This page tried to load something from the internet, which Inhouse blocks."
-            above the frame, read from the saved page through the same route (the frame's CSP is what blocks; the note
-            only says why part of the page is missing); the panel has Download and Close; a read that fails says
-            "Couldn't load the page (or sheet). Download it instead."; on a phone nothing changes (the chip downloads,
-            decision 0031)
-  Covered:  src/state/side-panel.test.ts (the opening rule as a table, once per file, an answer's first file, the chip;
-            on the store with the demo agent: this tab's question opens it once and closed it stays closed, a file
-            another tab's question saved, replayed when this tab follows the run, doesn't),
+            library"; "Save the numbers in every format" for a workbook, a PDF, Markdown, JSON and a text file) -> the
+            panel opens beside the chat; or a saved file's card -> Open <name>
+  Selector: `[data-side-panel]` (region "File: <name>", `data-full` at full screen), its frame "Preview of <name>",
+            `role=note` (the outside-load note), the radio group "Sheet" (a workbook's sheets), `[data-pdf-view]` and
+            its `[data-pdf-page]` groups "Page N of <name>", `[data-panel-markdown]` (article "<name>"),
+            `[data-panel-code]` (region "Contents of <name>", `data-highlighted` once coloured), `[data-panel-note]`,
+            separator "Resize panel", buttons "Full screen" / "Exit full screen", "Download <name>", "Close"; the card's
+            button "Open <name>"
+  Expected: a file the panel shows (an HTML page, a CSV or Excel sheet, a PDF, a Markdown file, or JSON, code or plain
+            text) the agent saves opens as the right half of a split beside the chat by itself, only for a live `file`
+            event of a turn a send from this tab asked for (a question, a Regenerate or an edit), in the chat the person
+            has open on the Chats page, on a desktop, once per file id; an answer that saves several opens it on its
+            first, and a later answer's file takes its place; never for a chat's history, a turn this tab follows after
+            a reload or another tab's question (a followed run replays its frames from the first, which can't be told
+            from live ones), a phone, another chat or another page; closed (Close), it stays closed for that file; the
+            file's card ("Open <name>", desktop only) opens it again. After a reload the chat's history names the files
+            each of its turns saved (route 24's `files`), so the same cards (Open and Download), and a saved picture
+            under its answer, come back as they were live, each once (a turn read on two history pages, or a run
+            followed after the reload, adds none twice), and the panel still doesn't open by itself; a file deleted from
+            the Library since keeps its chip (its chat's owner can still download it, route 41), and its page preview or
+            picture, read from the Library, says "Couldn't load the preview. Download it instead." or hides, as it does
+            live. The split: the panel runs the window's full height from the page's column to the window's right edge
+            (the top bar stays over the chat), one hairline between them and no card around it; the split is one
+            react-resizable-panels group with the sidebar and the page's column (`src/shell/split.tsx`, shadcn's
+            Resizable), always mounted, so the chat isn't remounted as the panel opens; a handle on that line (a
+            sapphire line on hover and while dragging, an ink line on keyboard focus) drags it, even across the page in
+            the frame, and takes the library's keys: ArrowLeft (wider) and ArrowRight (narrower) by a twentieth of the
+            window, End (the panel at its narrowest, 360px) and Home (the chat at its least); its `aria-valuenow` is the
+            chat column's share in percent; the chat always keeps 380px; the panel keeps its pixel width when the window
+            resizes; the width (640px at first) is kept in this browser and the panel opens at it again. Full screen
+            covers the chat (top bar and composer hidden and out of the tab order, kept as they were) up to the sidebar,
+            which stays; Exit full screen, Escape outside the page's frame (a window or a menu takes its own Escape, and
+            a key in the frame stays the page's) or Close bring the chat back. Full screen belongs to its file: the
+            panel opening another chat's or another file's (by hand or by itself) opens beside the chat. In a window too
+            narrow for the sidebar (or its rail), a 380px chat and a 360px panel (761 to 939px with the sidebar out),
+            the panel shows at full screen with no Full screen button, Close the only way back, until the window has
+            room again. A page shows in the Library's `PageFrame` from route 172, edge to edge, and the person can use
+            it as any page: its sandbox (`PAGE_SANDBOX`, the frame's attribute and the route's CSP alike) is
+            `allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox`, never `allow-same-origin` or
+            `allow-top-navigation`, with the page's no-network CSP (`form-action 'none'` still stops every post; a link
+            meant for a new tab opens there as an ordinary tab); no new route, Bypass or `srcdoc`; a sheet is the app's
+            own table (quoted commas, line ends and doubled quotes kept in their cells, the first 500 rows with "Showing
+            the first 500 of N rows. Download to see all." past them, else "N rows"); an Excel workbook (`.xlsx`) is
+            read by SheetJS in a worker, off the page's thread, as a tab per visible sheet (a hidden sheet isn't shown)
+            with the same table and line, each cell as Excel shows it (its number format kept: "$9,120.00", "1.6%", "Nov
+            7, 2026"), never its formula, only its first 50 columns read ("Showing the first 50 of N columns."), and a
+            workbook over 8 MB, or over 64 MB once unzipped, says it's too large and points to Download, and one the
+            reader can't finish in 10 s says "Couldn't load the sheet."; a PDF is its pages at the panel's width (PDF.js
+            through react-pdf, from the file's bytes, no WebAssembly, no links or form fields, its character maps and
+            standard fonts from the app's own `/pdfjs/` files), its text selectable, each page drawn as it comes near
+            the view, the first 50 pages with "N pages" under them (or "Showing the first 50 of N pages. Download to see
+            all."), a PDF with a password says so and points to Download, a broken one says "Couldn't load the PDF.",
+            and one over 32 MB says it's too large without being fetched; a Markdown file is a page of text (the app's
+            renderer, its file look: a page's type with the chat's link rules, so a link to a host the brand lists for
+            web fetches opens in a new tab, any other address shows as text, and no picture loads), its first 256 KB
+            ("Showing the first 256 KB. Download to see all."); JSON is laid out two spaces deep (as it is if it doesn't
+            parse) and, with code and plain text, shows with line numbers, coloured by the app's highlighter (Shiki, one
+            module with the chat's code blocks) when its language is known (a line past 2,000 characters, or a text past
+            50,000, stays plain); these read the first 2 MB and show the first 5,000 lines ("Showing the first 2 MB." or
+            "Showing the first 5,000 lines.", then "Download to see all."); each of those views is its own chunk, none
+            in the first load (`scripts/check-product-build.mjs` part 11); pictures never open in the panel (they
+            enlarge under their answer); DOCX, PPTX and every other type stay a download; a page whose saved text names
+            an outside address it would load as it opens (a script, a style sheet, a picture, a frame, media, an outside
+            `url()` or `@import`; never an `<a href>` link, an inline script's text or a `data:` picture) shows "This
+            page tried to load something from the internet, which Inhouse blocks." above the frame, read from the saved
+            page through the same route (the frame's CSP is what blocks; the note only says why part of the page is
+            missing); the panel has Full screen, Download and Close; a read that fails says "Couldn't load the page
+            (sheet, PDF or file). Download it instead."; on a phone nothing changes (the chip downloads, decision 0031)
+  Covered:  src/state/pane-width.test.ts (`splitFits` at the edges), src/state/side-panel.test.ts (the opening rule as a
+            table, full screen kept only for its own file, once per file, an answer's first file, the chip; on the store
+            with the demo agent: this tab's question opens it once and closed it stays closed, a file another tab's
+            question saved, replayed when this tab follows the run, doesn't), src/screens/chat/files.property.test.ts
+            (the chips after a reload: live events, history pages with a turn on two, and a followed run's replay give
+            every turn the same files, each once), src/state/history.test.ts (the demo's saved files come back with its
+            history as the live view had them; two pages sharing a turn), server/api/chats.test.ts (route 24 names its
+            page's turns' saved files, oldest first: a superseded one stays its turn's; a pending one, an attachment or
+            another chat's never shows), e2e/real/chat-files-reload.spec.ts (test build: a live answer's page, sheet and
+            picture, then a reload: the chips and the picture are back, the panel stays shut, the chips open it),
             src/screens/chat/panel/outside.test.ts (what counts as an outside load),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
             with a byte order mark and a final line end, and keeps only the first rows while counting all),
+            src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, hidden sheets left out, an empty
+            sheet, a broken file, a stray cell far to the right read only to 50 columns; property: the first rows read
+            back and every row counted, from workbooks SheetJS writes), src/screens/chat/panel/xlsx-run.test.ts (too
+            large zipped, unzipped or zip64, not a zip, the reader's deadline; property: the zip size read never
+            throws), src/screens/chat/panel/text-cut.test.ts (the line and Markdown caps; property: the lines kept are
+            the file's own), src/screens/chat/panel/too-large.test.ts (a PDF over the cap isn't fetched),
+            src/screens/chat/markdown-links.test.ts (a saved file links only to listed hosts), src/lib/highlight.test.ts
+            (fence and file names to grammars, token kinds, a long unterminated line stays plain and fast; property: the
+            highlighted text is the code, every language), src/state/side-panel.test.ts (the kind of each type),
             src/agent/http/library.test.ts (the preview address), e2e/file-download.spec.ts (the demo: the page opens by
-            itself in its sandbox, the sheet saved with it doesn't take its place, Close then the chip opens it again,
-            the CSV as a table, the picture enlarges; a CDN page shows the note, its table still draws and no request
-            reaches the CDN), e2e/visual.spec.ts (`chat-side-panel`: the page and the sheet, light and dark, 1440),
+            itself in its sandbox, the sheet saved with it doesn't take its place, Close then the card opens it again,
+            the CSV as a table, the picture enlarges; the workbook opens by itself, its two sheets and not the hidden
+            one, formats kept; the PDF's two pages and their text; the Markdown page, its listed link in a new tab and
+            an unlisted one as text; a locked and a broken PDF; the JSON laid out and coloured; the text file; the split
+            edge to edge, 640px at first, a drag both ways across the frame, the chat's 380px, the keys, the width kept
+            on reopening; Full screen up to the sidebar, Escape in the frame kept by the page, Escape outside and Exit
+            full screen, Close at full screen; a hover and a click inside the demo page; a CDN page shows the note, its
+            table still draws and no request reaches the CDN), src/state/pane-width.test.ts (the saved width read,
+            clamped and kept; blocked storage), server/api/library.test.ts and e2e/api/library.spec.ts (the route's
+            sandbox), e2e/library.spec.ts and e2e/real/html-preview-sandbox.spec.ts (the frame's sandbox),
+            e2e/visual.spec.ts (`chat-side-panel`: the page and the sheet, light and dark, 1440),
             e2e/live-scroll.spec.ts (the panel opening by itself while the answer's words are still being revealed,
             after the reader moved off the question: the view holds, the row they were on stays in view)
-  Gaps:     a turn this tab didn't send (after a reload, or another tab's question in this chat) never opens the panel
-            by itself, even for a file saved after this tab joined: telling live frames from the attach's replay needs
-            the attach's last seq in the client, not done; a long job's continuation turns are the server's, so a page
-            one of them saves never opens by itself (its chip does); the outside-load note is read from the saved text
-            in the browser, not marked at save
+  Gaps:     the demo forgets a chat started in it when the page reloads, so the reload's chips are proven on the test
+            build only (e2e/real/chat-files-reload.spec.ts, its stored turn played by the spec); a turn this tab didn't
+            send (after a reload, or another tab's question in this chat) never opens the panel by itself, even for a
+            file saved after this tab joined: telling live frames from the attach's replay needs the attach's last seq
+            in the client, not done; a long job's continuation turns are the server's, so a page one of them saves never
+            opens by itself (its card does); the outside-load note is read from the saved text in the browser, not
+            marked at save; a plain link with no `target` sends the frame itself to the address, which the app's
+            `frame-src` refuses (the frame shows the browser's refusal until the page is opened again), and no browser
+            test opens a new tab from a page yet (the demo page has no link); with `allow-popups` a page can open an
+            outside address in a new tab after a click, carrying what the page itself shows in the address (no cookie,
+            storage or app data: the frame's origin stays opaque)
+
+Chat: a deck's PDF preview in the side panel (desktop)
+  Path:     a chat -> ask for slides (demo: "Make this week's numbers into slides") -> the deck's card says the preview
+            is being made, then the panel opens on its PDF preview; or the card -> Open <name>
+  Selector: `[data-file-line]` on the card, with "Download PowerPoint" and (once the preview is ready) "Download PDF";
+            in the panel `[data-pdf-view]`, `[data-pdf-page="N"]` (group "Page N of <name>"), `[data-panel-note]` ("6
+            pages"), header buttons "Download PowerPoint" and "Download PDF"
+  Expected: when the agent saves a `.pptx` (made as before, unchanged), the runner converts it to PDF with LibreOffice
+            (pre-flighted, sandboxed, no network) and keeps the PDF beside the deck (never a second card); the card
+            reads "Getting the preview ready" while the answer is live, then "Slides · N slides · size", and the panel
+            opens by itself as it does for any file it shows, in the PDF viewer as is (every slide a page, the viewer's
+            own page note, nothing more); the card and the panel both offer Download PowerPoint (the deck) and Download
+            PDF (route 174, named after the deck); a deck with no preview (refused, failed, a Worker below protocol v8)
+            keeps its card with "No preview for this one", Download PowerPoint only, and doesn't open in the panel
+  Covered:  e2e/file-download.spec.ts (the preparing line, the count, the PDF in the panel, both downloads from the card
+            and the panel), src/lib/file-meta.test.ts (the three lines), src/state/side-panel.test.ts (a deck opens only
+            with a preview), server/files-io/preview.test.ts (the preview PUT, the ledger's word, route 174),
+            runner/test/files/convert.test.ts (the pre-flight, the sandbox's command line, the private copy),
+            runner/test/files/files.test.ts (sent after the deck, its pages or null), runner/test/run/audit.test.ts (v8
+            only), the container probe `deck-preview` (a python-pptx deck converted in the image; one with macros
+            refused)
+  Gaps:     no CJK font in the image (such text shows blank in the preview); a phone has no side panel, so a deck there
+            only downloads
 
 Lists while read, after a failed read (U-03, U-04, U-05)
   Path:     Today, Approvals, Skills, Routines, Activity, Library, All chats, the bell, a chat, a routine, the trace
@@ -211,146 +350,150 @@ Chat: answer actions
             per-message `Delete` and `Good answer` / `Bad answer` are hidden (`src/lib/product-flow.ts`); the phone row
             is Copy and More; markdown renders on Streamdown, loaded as its own chunk once the browser is idle (until it
             is there the text shows as plain lines): `#` is an h2 (no h1), a single newline is a line break, `>100`
-            stays text, raw HTML shows as text, a fenced block is the base Code Block in plain text (a
-            keyboard-scrollable region named `Code block N, lang` with its own Copy button, `data-md-code`); code,
-            monospaced text and a diagram's text show `-->` or `=>` as typed (ligatures off), a table is a scrollable
-            region named `Table N: first columns` (`data-md-table`; a row wider than the header widens it), a
-            ` ```mermaid ` fence is a diagram (`data-md-diagram`): Mermaid runs only in the diagram frame (S-02b), made
-            on the first draw: a hidden `iframe[data-diagram-frame]` wrapper page that runs nothing and whose policy
-            refuses any frame navigation (`frame-src 'none'`), holding the drawing frame, `sandbox="allow-scripts"` with
-            no `allow-same-origin`; the wrapper is the app's own empty page at `/diagram-wrapper` (P6), served under its
-            own policy (`_headers`: `script-src 'self'`, `frame-src 'none'`, `frame-ancestors 'self'`, no other source,
-            never indexed; the page carries the same policy less `frame-ancestors` as a meta, so it holds without the
-            header, and `scripts/check-product-build.mjs` part 10 fails a product or demo build whose client output
-            lacks the page or its exact `_headers` block), because Firefox reads an inherited `'self'` against the
-            address of the page it came from and a `srcdoc` wrapper left the drawing page no script; the app checks the
-            page's marker before it puts the drawing frame in it; the drawing page is `srcdoc` (no address, no served
-            route), and loads only `/diagram-frame.js` (Mermaid, built into both builds, with the font as bytes) under a
-            no-network policy, and that script locks the page as it starts (a second policy with no script source at
-            all, so its own address can't be asked for again with data in the query), so nothing a diagram asks for (an
-            image shape, an image in a label, an address in its style, which the frame also makes inert before Mermaid
-            sees it) leaves the browser, and script in the frame can't navigate it anywhere, open a window or navigate
-            the app; its one window message is `ready` from the drawing frame's window, carrying a MessagePort, and
-            every draw and answer goes over that port in the protocol's exact shapes (a page the frame navigates to
-            can't answer); the frame is ready on that `ready`, never by counting loads (P6: the wrapper's first empty
-            page is skipped, any later wrapper load ends the frame, and a drawing-frame load after `ready` sends a
-            `check` the page must answer within 10 seconds, or the frame ends and the next diagram draws in a fresh
-            one); each chat's diagrams draw in a frame of their own (a draw for another chat ends the last one); after a
-            frame doesn't load in time, draws fail at once for 2 minutes instead of each waiting a minute; diagrams draw
-            in Chromium, Firefox and WebKit (CI runs the diagram specs in all three); a source over 200,000 characters
-            fails at once and a figure over 2,000,000 is never sent; `tidySvg` rebuilds the figure before it is shown or
-            saved from listed SVG elements and listed attributes (no `xmlns` or `xml:*` below the root, and no
-            `tabindex`, `autofocus`, `role`, `aria-*` or `data-*` but the five Mermaid's CSS selects on), holds its CSS
-            to the figure (scoped rules, listed declarations, a root that can't leave its box), keeps no class on the
-            root and prefixes every other (`ih-fig-`), so no app class applies, keeps its ids its own (each starts with
-            the figure's id, or is renamed to, and each is written once) and keeps a `#` reference (`href`, `url(#...)`,
-            a lone fragment only) only to an id the figure holds, so it can't take or draw an element of the app's or
-            another figure's, and refuses it unless it reads the same as HTML and as XML; drawn figures are cached by
-            size (8,000,000 characters); the card holds the figure in a box that contains its paint (`figure-box`), so
-            the controls around it stay clickable; a bordered card with the figure as `svg[role=img]` named `Diagram N`
-            (numbered on down the whole chat, across turns and across a turn's notes and card: the second answer's first
-            figure after one figure is Diagram 2) inside a keyboard-scrollable region (a figure wider than the card is
-            scaled down to fit it, down to 70% of its size, and only a wider one scrolls sideways), Show source and
-            Copy, a quiet "Drawing diagram…" line while its fence is open or the frame draws, and, if it can't be drawn
-            (a syntax mistake, a figure that would need HTML labels, a `style` or `classDef` line over 1,000 characters,
-            or a frame that didn't answer; each a typed `DiagramError` with its reason), a line saying so over its
-            source as a code block, with the reason in plain words when it is the syntax or HTML labels ("Couldn't draw
-            this diagram: its syntax has a mistake.", "…: it uses HTML labels, which aren't drawn."; any other reason
-            shows "Couldn't draw this diagram."; no diagram is refused for what it could load any more, so the "could
-            load something from the web" line is gone) (U-20); a drawn card has Download SVG, Download PNG and Expand (a
-            full-size window that Escape closes, focus back on Expand, the figure in a `figure-box` there too) (U-19);
-            ordinary labels such as `a<b` or `<b>x</b>` draw; a label's HTML keeps only `br`, `p`, `span`, `strong`,
-            `em`, `b`, `i`, `sub`, `sup` and `code`, with no attributes; the figure holds no link (a linked node is
-            kept, its link dropped), image, HTML, script, animation or address in its style or attributes, and a
-            diagram's own config can't turn on HTML labels or change the theme or its CSS; drawn figures take the
-            brand's chart colours (`--chart-1` to `--chart-5`) for pie slices, bars and lines, in light and dark, and
-            the agent is told (prompt v10, S-01) to answer a chart or diagram in chat as a Mermaid block of the types in
-            `shared/diagram-types.ts`, making a file only to keep or send; in the demo, asking for a chart draws a bar
-            and line chart and a pie, and "one of each diagram type" draws every listed type; a finished answer keeps
-            its drawn figure (no redraw when the answer ends); and half-written markdown (an open fence, a bold, a link)
-            is closed while the answer is still coming; both builds make in-app hash routes and HTTPS destinations on
-            exact hosts explicitly listed in the brand’s WebFetch setting clickable. An empty, missing or invalid list
-            leaves all external destinations as text; (S-26) in a checked answer a web link that stays text shows its
-            address in brackets after its label ("Trailgear bottles (https://trailgear.example.test/bottles)"), a bare
-            address once, while other blocked destinations (`mailto:`, `#note`) show only their label. Before a chat
-            answer is stored, every web address in its text goes through the fetch leak check (`taint.checkUrl`, in the
-            `/events/` egress route, server/egress/answer-links.ts), found with the chat renderer's own Markdown parser
-            (the micromark and GFM packages Streamdown runs, one copy of each, on the same pre-step text:
-            shared/answer-links.ts reads every link, image and definition destination and every bare address GFM links
-            from the parser's tree, so a CRLF, a quoted or list continuation line or an angle destination is read as the
-            renderer reads it; the parser drops a byte order mark that starts the answer and counts from after it, so
-            its offsets are moved on by it, and every span that gives a spelling is held against what the parser read
-            there: one that doesn't match stores the answer as removed), beside a scan of the text as written and as
-            CommonMark decodes it for every `http:`, `https:` and `www.` after any character, each read to the next
-            space, tab or line break (a no-break space, a byte order mark or a form feed doesn't end one) and in any
-            script; each address goes to the leak check as the URL parser reads it (alone and against the page) together
-            with the spelling the answer used, so a token in a part the URL parser drops (a `..` segment) or splits (a
-            user name from its host) is read too: one carrying a token the brand's tools, files or messages returned in
-            the last 7 days becomes "[link removed]" (a Markdown link keeps its label: "more details [link removed]"); a
-            link the person typed in this chat is kept exactly; the text is also read as the chat draws it, one node
-            after another, so an address that runs from one node into the next (a link's label, a code span, an image's
-            text or a blocked link's shown address, then the text right after it: `[https://host/?d=](x)` and an email)
-            is checked whole and its first part removed when it leaks, under each way the renderer can draw the text
-            (blocked links' addresses shown or not, images' text shown or not, an image with no text as its address or
-            nothing); a ` ```mermaid ` diagram is also read as Mermaid 12.3.0 draws its labels (its own entity codes
-            such as `#112;` and `#colon;` and its markers for them decoded, then character references with or without
-            `;` and with any number of digits, then YAML, JSON and quoted string escapes, then codes, markers and
-            references again (an escape can spell one), and once more as Mermaid writes it, each code back as a
-            reference read with the references around it (`&#56#49;` draws `81`), all after Mermaid's `encodeEntities`
-            takes a style or classDef line's last `;` out (`style:#&#104t;tp:` draws `http:`; a line that may be
-            frontmatter's or a directive's is read as written too; a diagram the frame's own style rewrite changes,
-            `shared/style-addresses.ts` decoding a style statement that names a loader before Mermaid reads it, is
-            removed: fail closed), as frontmatter and a directive draw (Mermaid takes them out before its codes:
-            references and escapes only, so a title's `h&#116;tps:` draws `https:`), and as a label that isn't HTML
-            draws it (set as text: a numeric reference typed with no `;` drawn as written, its codes and markers read as
-            references the browser decodes, after the escapes too), then directives and tags taken out (a comment ending
-            as HTML ends it: `<!-->` at once), each also with the marks a figure draws nothing for taken out: a markdown
-            string's quotes, ticks and emphasis, tag brackets, a style line's last `;`, a quoted string's `\`, a `%`
-            d3's date format drops; and read through the line breaks a label draws, `<br/>`, a flowchart's `\n` and a
-            label over two lines, as Mermaid draws them: each row trimmed (a space or a tab beside a break is gone), a
-            bare carriage return a break too, comment lines between a label's rows taken out, the codes and the
-            references read before the escapes too (a `\` that ends a row, a reference a label that isn't HTML draws as
-            written), a run that doesn't parse read again to each place its label can end while its host could still
-            parse (`"]-->B` glued after it; more than 8 such places remove the diagram, and every such run also goes to
-            the leak check by its spelling, beside a stand-in address, so it is removed when it holds a token: the text
-            can't say whether it is one label's unreadable address or two rows the figure draws apart), and a run of
-            more than 16 addresses read address by address, each also with the next (one that still doesn't parse
-            removes the diagram); elsewhere only what parses as an address there is kept; `htt#112;s://host/?d=<token>`
-            draws a full address), and an address there that leaks removes the whole diagram, one written out in its
-            source too; a diagram whose drawing Mermaid's order or HTML's parser decides is removed whole as unreadable
-            (fail closed), rather than read one more way: a scheme or `www.` that shows only through dropped marks (not
-            quotes: `{"https":true}` is kept) or through a span from a `<` to a later `>` (`htt<title>x</title>ps:`), a
-            directive that shares a line with other text, and, in a diagram that names the web, a tag with an attribute,
-            a comment or an element whose text the sanitizer drops, a `;` inside a word on a `style` or `classDef` line,
-            or a `%` d3 drops after `axisFormat`; such a diagram's rows are also read with the tags and marks left in,
-            and a scheme they show through a break removes it (`h\n<title>x</title>ttps:`, a tag left open in one label
-            before the next); any text with `mermaid` in it (written or decoded) is parsed; more than 16 bare addresses
-            in one run with no space (`https://a,https://b,...`) are one place removed unread, the answer kept; links
-            written back to back (`[1](a)[2](b)`) are each checked and kept; a line that opens more than 100 quotes and
-            list items stores the answer as removed (the parser is slow there in a way the parse budget doesn't count);
-            a routine's structured output (`finished.structuredOutput`: a morning check's cards) is cleaned in the same
-            batch, every string at any depth; a batch checks each address and spelling once, at most 128 and 8 at a
-            time, and removes the rest; a batch with nothing to check (every text past a budget) reads no typed links
-            and makes no check; a transient D1 failure (each message D1's error list says to retry) fails the push (the
-            runner resends), any other failed check removes its address; an email address or a `mailto:` link is not a
-            web address and is kept (the chat never opens one). Only an answer the check marked (`linksChecked`) shows a
-            blocked link's address beside its label; an answer stored before it shows the label only, and a blocked link
-            whose address has a user name or password shows its label only (a bare address is shown as the agent wrote
-            it). The cleaned text is scanned again: a place a removal paired into a new link removes every link in that
-            answer, and an answer past the scan's work budget (linear, `workBudget`, the merge of overlapping places
-            included) or past the batch's parse budget (`PARSE_BUDGET`: a cost model of the parser's time, about 3
-            seconds for a whole batch and its re-scans; only a text that may hold an address is parsed, and a very long
-            one dense with punctuation can pass it; a fenced code block's lines are charged their length and 8
-            characters a line (the parser's time on a line) where the parser surely reads them as code: a fence at the
-            first column with no HTML block that may be open, and no line before it that looks like a fence the check
-            doesn't read as one, so a long code answer with `#` comments and `d[k]:` is kept) is stored as "[answer
-            removed: it held more links than Inhouse could check]". A typed link is kept only when it's spelled exactly
-            as the URL parser writes it. Prompt v11 lets the agent give the address of a page web search returned or web
-            fetch opened in the chat, and a link in an approved brand fact or a team skill, never one from a record,
-            file or message (the helpers and the file skills say the same). In the demo, a web search answer lists its
-            search results as sources, and one on a site the list doesn't hold shows its address as text. External links
-            and images wait for the complete answer. Unlisted images display text and listed images remain subject to
-            the site’s CSP; Jump to latest appears when scrolled up mid-stream (see "Chat: scrolling")
+            stays text, raw HTML shows as text, a fenced block is the base Code Block (a keyboard-scrollable region
+            named `Code block N, lang` with its own Copy button, `data-md-code`), coloured by the app's highlighter
+            (Shiki, `src/lib/highlight.ts`, loaded with the first such block, `data-highlighted` once coloured) when its
+            language is one it knows (TypeScript, JavaScript, JSON, Python, HTML, CSS, SQL, shell, Markdown, YAML, TOML,
+            INI) and the block is finished, plain text while it's still being written and for any other language, the
+            text exactly the same either way; code, monospaced text and a diagram's text show `-->` or `=>` as typed
+            (ligatures off), a table is a scrollable region named `Table N: first columns` (`data-md-table`; a row wider
+            than the header widens it), a ` ```mermaid ` fence is a diagram (`data-md-diagram`): Mermaid runs only in
+            the diagram frame (S-02b), made on the first draw: a hidden `iframe[data-diagram-frame]` wrapper page that
+            runs nothing and whose policy refuses any frame navigation (`frame-src 'none'`), holding the drawing frame,
+            `sandbox="allow-scripts"` with no `allow-same-origin`; the wrapper is the app's own empty page at
+            `/diagram-wrapper` (P6), served under its own policy (`_headers`: `script-src 'self'`, `frame-src 'none'`,
+            `frame-ancestors 'self'`, no other source, never indexed; the page carries the same policy less
+            `frame-ancestors` as a meta, so it holds without the header, and `scripts/check-product-build.mjs` part 10
+            fails a product or demo build whose client output lacks the page or its exact `_headers` block), because
+            Firefox reads an inherited `'self'` against the address of the page it came from and a `srcdoc` wrapper left
+            the drawing page no script; the app checks the page's marker before it puts the drawing frame in it; the
+            drawing page is `srcdoc` (no address, no served route), and loads only `/diagram-frame.js` (Mermaid, built
+            into both builds, with the font as bytes) under a no-network policy, and that script locks the page as it
+            starts (a second policy with no script source at all, so its own address can't be asked for again with data
+            in the query), so nothing a diagram asks for (an image shape, an image in a label, an address in its style,
+            which the frame also makes inert before Mermaid sees it) leaves the browser, and script in the frame can't
+            navigate it anywhere, open a window or navigate the app; its one window message is `ready` from the drawing
+            frame's window, carrying a MessagePort, and every draw and answer goes over that port in the protocol's
+            exact shapes (a page the frame navigates to can't answer); the frame is ready on that `ready`, never by
+            counting loads (P6: the wrapper's first empty page is skipped, any later wrapper load ends the frame, and a
+            drawing-frame load after `ready` sends a `check` the page must answer within 10 seconds, or the frame ends
+            and the next diagram draws in a fresh one); each chat's diagrams draw in a frame of their own (a draw for
+            another chat ends the last one); after a frame doesn't load in time, draws fail at once for 2 minutes
+            instead of each waiting a minute; diagrams draw in Chromium, Firefox and WebKit (CI runs the diagram specs
+            in all three); a source over 200,000 characters fails at once and a figure over 2,000,000 is never sent;
+            `tidySvg` rebuilds the figure before it is shown or saved from listed SVG elements and listed attributes (no
+            `xmlns` or `xml:*` below the root, and no `tabindex`, `autofocus`, `role`, `aria-*` or `data-*` but the five
+            Mermaid's CSS selects on), holds its CSS to the figure (scoped rules, listed declarations, a root that can't
+            leave its box), keeps no class on the root and prefixes every other (`ih-fig-`), so no app class applies,
+            keeps its ids its own (each starts with the figure's id, or is renamed to, and each is written once) and
+            keeps a `#` reference (`href`, `url(#...)`, a lone fragment only) only to an id the figure holds, so it
+            can't take or draw an element of the app's or another figure's, and refuses it unless it reads the same as
+            HTML and as XML; drawn figures are cached by size (8,000,000 characters); the card holds the figure in a box
+            that contains its paint (`figure-box`), so the controls around it stay clickable; a bordered card with the
+            figure as `svg[role=img]` named `Diagram N` (numbered on down the whole chat, across turns and across a
+            turn's notes and card: the second answer's first figure after one figure is Diagram 2) inside a
+            keyboard-scrollable region (a figure wider than the card is scaled down to fit it, down to 70% of its size,
+            and only a wider one scrolls sideways), Show source and Copy, a quiet "Drawing diagram…" line while its
+            fence is open or the frame draws, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
+            labels, a `style` or `classDef` line over 1,000 characters, or a frame that didn't answer; each a typed
+            `DiagramError` with its reason), a line saying so over its source as a code block, with the reason in plain
+            words when it is the syntax or HTML labels ("Couldn't draw this diagram: its syntax has a mistake.", "…: it
+            uses HTML labels, which aren't drawn."; any other reason shows "Couldn't draw this diagram."; no diagram is
+            refused for what it could load any more, so the "could load something from the web" line is gone) (U-20); a
+            drawn card has Download SVG, Download PNG and Expand (a full-size window that Escape closes, focus back on
+            Expand, the figure in a `figure-box` there too) (U-19); ordinary labels such as `a<b` or `<b>x</b>` draw; a
+            label's HTML keeps only `br`, `p`, `span`, `strong`, `em`, `b`, `i`, `sub`, `sup` and `code`, with no
+            attributes; the figure holds no link (a linked node is kept, its link dropped), image, HTML, script,
+            animation or address in its style or attributes, and a diagram's own config can't turn on HTML labels or
+            change the theme or its CSS; drawn figures take the brand's chart colours (`--chart-1` to `--chart-5`) for
+            pie slices, bars and lines, in light and dark, and the agent is told (prompt v10, S-01) to answer a chart or
+            diagram in chat as a Mermaid block of the types in `shared/diagram-types.ts`, making a file only to keep or
+            send; in the demo, asking for a chart draws a bar and line chart and a pie, and "one of each diagram type"
+            draws every listed type; a finished answer keeps its drawn figure (no redraw when the answer ends); and
+            half-written markdown (an open fence, a bold, a link) is closed while the answer is still coming; both
+            builds make in-app hash routes and HTTPS destinations on exact hosts explicitly listed in the brand’s
+            WebFetch setting clickable. An empty, missing or invalid list leaves all external destinations as text;
+            (S-26) in a checked answer a web link that stays text shows its address in brackets after its label
+            ("Trailgear bottles (https://trailgear.example.test/bottles)"), a bare address once, while other blocked
+            destinations (`mailto:`, `#note`) show only their label. Before a chat answer is stored, every web address
+            in its text goes through the fetch leak check (`taint.checkUrl`, in the `/events/` egress route,
+            server/egress/answer-links.ts), found with the chat renderer's own Markdown parser (the micromark and GFM
+            packages Streamdown runs, one copy of each, on the same pre-step text: shared/answer-links.ts reads every
+            link, image and definition destination and every bare address GFM links from the parser's tree, so a CRLF, a
+            quoted or list continuation line or an angle destination is read as the renderer reads it; the parser drops
+            a byte order mark that starts the answer and counts from after it, so its offsets are moved on by it, and
+            every span that gives a spelling is held against what the parser read there: one that doesn't match stores
+            the answer as removed), beside a scan of the text as written and as CommonMark decodes it for every `http:`,
+            `https:` and `www.` after any character, each read to the next space, tab or line break (a no-break space, a
+            byte order mark or a form feed doesn't end one) and in any script; each address goes to the leak check as
+            the URL parser reads it (alone and against the page) together with the spelling the answer used, so a token
+            in a part the URL parser drops (a `..` segment) or splits (a user name from its host) is read too: one
+            carrying a token the brand's tools, files or messages returned in the last 7 days becomes "[link removed]"
+            (a Markdown link keeps its label: "more details [link removed]"); a link the person typed in this chat is
+            kept exactly; the text is also read as the chat draws it, one node after another, so an address that runs
+            from one node into the next (a link's label, a code span, an image's text or a blocked link's shown address,
+            then the text right after it: `[https://host/?d=](x)` and an email) is checked whole and its first part
+            removed when it leaks, under each way the renderer can draw the text (blocked links' addresses shown or not,
+            images' text shown or not, an image with no text as its address or nothing); a ` ```mermaid ` diagram is
+            also read as Mermaid 12.3.0 draws its labels (its own entity codes such as `#112;` and `#colon;` and its
+            markers for them decoded, then character references with or without `;` and with any number of digits, then
+            YAML, JSON and quoted string escapes, then codes, markers and references again (an escape can spell one),
+            and once more as Mermaid writes it, each code back as a reference read with the references around it
+            (`&#56#49;` draws `81`), all after Mermaid's `encodeEntities` takes a style or classDef line's last `;` out
+            (`style:#&#104t;tp:` draws `http:`; a line that may be frontmatter's or a directive's is read as written
+            too; a diagram the frame's own style rewrite changes, `shared/style-addresses.ts` decoding a style statement
+            that names a loader before Mermaid reads it, is removed: fail closed), as frontmatter and a directive draw
+            (Mermaid takes them out before its codes: references and escapes only, so a title's `h&#116;tps:` draws
+            `https:`), and as a label that isn't HTML draws it (set as text: a numeric reference typed with no `;` drawn
+            as written, its codes and markers read as references the browser decodes, after the escapes too), then
+            directives and tags taken out (a comment ending as HTML ends it: `<!-->` at once), each also with the marks
+            a figure draws nothing for taken out: a markdown string's quotes, ticks and emphasis, tag brackets, a style
+            line's last `;`, a quoted string's `\`, a `%` d3's date format drops; and read through the line breaks a
+            label draws, `<br/>`, a flowchart's `\n` and a label over two lines, as Mermaid draws them: each row trimmed
+            (a space or a tab beside a break is gone), a bare carriage return a break too, comment lines between a
+            label's rows taken out, the codes and the references read before the escapes too (a `\` that ends a row, a
+            reference a label that isn't HTML draws as written), a run that doesn't parse read again to each place its
+            label can end while its host could still parse (`"]-->B` glued after it; more than 8 such places remove the
+            diagram, and every such run also goes to the leak check by its spelling, beside a stand-in address, so it is
+            removed when it holds a token: the text can't say whether it is one label's unreadable address or two rows
+            the figure draws apart), and a run of more than 16 addresses read address by address, each also with the
+            next (one that still doesn't parse removes the diagram); elsewhere only what parses as an address there is
+            kept; `htt#112;s://host/?d=<token>` draws a full address), and an address there that leaks removes the whole
+            diagram, one written out in its source too; a diagram whose drawing Mermaid's order or HTML's parser decides
+            is removed whole as unreadable (fail closed), rather than read one more way: a scheme or `www.` that shows
+            only through dropped marks (not quotes: `{"https":true}` is kept) or through a span from a `<` to a later
+            `>` (`htt<title>x</title>ps:`), a directive that shares a line with other text, and, in a diagram that names
+            the web, a tag with an attribute, a comment or an element whose text the sanitizer drops, a `;` inside a
+            word on a `style` or `classDef` line, or a `%` d3 drops after `axisFormat`; such a diagram's rows are also
+            read with the tags and marks left in, and a scheme they show through a break removes it
+            (`h\n<title>x</title>ttps:`, a tag left open in one label before the next); any text with `mermaid` in it
+            (written or decoded) is parsed; more than 16 bare addresses in one run with no space
+            (`https://a,https://b,...`) are one place removed unread, the answer kept; links written back to back
+            (`[1](a)[2](b)`) are each checked and kept; a line that opens more than 100 quotes and list items stores the
+            answer as removed (the parser is slow there in a way the parse budget doesn't count); a routine's structured
+            output (`finished.structuredOutput`: a morning check's cards) is cleaned in the same batch, every string at
+            any depth; a batch checks each address and spelling once, at most 128 and 8 at a time, and removes the rest;
+            a batch with nothing to check (every text past a budget) reads no typed links and makes no check; a
+            transient D1 failure (each message D1's error list says to retry) fails the push (the runner resends), any
+            other failed check removes its address; an email address or a `mailto:` link is not a web address and is
+            kept (the chat never opens one). Only an answer the check marked (`linksChecked`) shows a blocked link's
+            address beside its label; an answer stored before it shows the label only, and a blocked link whose address
+            has a user name or password shows its label only (a bare address is shown as the agent wrote it). The
+            cleaned text is scanned again: a place a removal paired into a new link removes every link in that answer,
+            and an answer past the scan's work budget (linear, `workBudget`, the merge of overlapping places included)
+            or past the batch's parse budget (`PARSE_BUDGET`: a cost model of the parser's time, about 3 seconds for a
+            whole batch and its re-scans; only a text that may hold an address is parsed, and a very long one dense with
+            punctuation can pass it; a fenced code block's lines are charged their length and 8 characters a line (the
+            parser's time on a line) where the parser surely reads them as code: a fence at the first column with no
+            HTML block that may be open, and no line before it that looks like a fence the check doesn't read as one, so
+            a long code answer with `#` comments and `d[k]:` is kept) is stored as "[answer removed: it held more links
+            than Inhouse could check]". A typed link is kept only when it's spelled exactly as the URL parser writes it.
+            Prompt v11 lets the agent give the address of a page web search returned or web fetch opened in the chat,
+            and a link in an approved brand fact or a team skill, never one from a record, file or message (the helpers
+            and the file skills say the same). In the demo, a web search answer lists its search results as sources, and
+            one on a site the list doesn't hold shows its address as text. External links and images wait for the
+            complete answer. Unlisted images display text and listed images remain subject to the site’s CSP; Jump to
+            latest appears when scrolled up mid-stream (see "Chat: scrolling")
   Covered:  e2e/conversation.spec.ts (including unlisted links in the completed answer),
             e2e/conversation-polish.spec.ts, e2e/brand-data.spec.ts, e2e/conversation-links.spec.ts (the demo's answer
             with the WebFetch setting seeded: a listed host's link is clickable in the finished answer, with a new tab

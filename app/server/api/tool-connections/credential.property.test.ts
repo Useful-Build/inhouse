@@ -36,7 +36,7 @@ const keyArb = tail.map(t => `CANARY-${t}`)
 const codes = ['connect_refused', 'connect_stale', 'paused', 'not_configured', 'invalid_args', 'upstream_unavailable', 'key_unavailable', 'internal', 'not_built', 'rate_limited', 'definition_changed', 'needs_key', 'credentials_rejected', 'unknown_tool'] as const
 const answerArb = fc.oneof(
   fc.constant<'ok'>('ok'),
-  fc.record({ code: fc.constantFrom(...codes), reason: fc.constantFrom('credential_rejected', 'open_without_credential', 'unreachable', 'not a reason'), echo: fc.boolean() }),
+  fc.record({ code: fc.constantFrom(...codes), reason: fc.constantFrom('credential_rejected', 'list_unreadable', 'unreachable', 'not a reason'), echo: fc.boolean() }),
 )
 
 test.prop({ key: keyArb, answer: answerArb, kind: fc.constantFrom('key', 'client') as fc.Arbitrary<'key' | 'client'> }, { numRuns: 40 })('the key is in nothing the route answers or writes', async ({ key, answer, kind }) => {

@@ -14,6 +14,7 @@ import { DEFAULT_TZ } from '../usage/month.ts'
 import type { CardFactsReader, CardFactsView } from './detail.ts'
 import type { CardFactsRequest } from '../../hub/index/contract.ts'
 import { OPERATIONS } from './operations/index.ts'
+import type { OperationEntry } from './operations/types.ts'
 
 /**
  * The hub's fixed account ids. Shopify's is fixed; Slack's is the brand's Slack connection (`mcp:<slug>`, open-tools T3b),
@@ -182,4 +183,15 @@ export function outboxFacts(d: {
       }
     },
   }
+}
+
+/**
+ * Stage 1 M3 (card details, #488): the store's facts for a call whose operation names any (its orders, its draft lines'
+ * variants), read from the write store the action is for; null when it names none or the store didn't answer.
+ */
+export async function cardFactsFor(facts: OutboxFacts, entry: OperationEntry, r: Resolved, shop: string | null): Promise<CardFactsView | null> {
+  if (!facts.cardFacts || !entry.facts || !entry.detail || entry.connector !== 'shopify' || shop === null || r.accountId !== ACCOUNT_IDS.shopify) return null
+  const wanted = entry.facts(r.args)
+  if (wanted.orderIds.length === 0 && wanted.variantIds.length === 0) return null
+  return facts.cardFacts({ accountId: ACCOUNT_IDS.shopify, expect: { connectedAtMs: r.accountGen, shop }, ...wanted })
 }

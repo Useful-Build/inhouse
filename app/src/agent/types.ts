@@ -13,6 +13,7 @@ import type { AgentNotice, AgentNotification } from '../../shared/contract/notic
 import type { AgentData } from '../../shared/contract/data'
 import type { WaitingMemory } from '../../shared/contract/memory-approvals'
 import type { ErrorReason, ResourceKey } from '../../shared/contract/common'
+import type { LiveList } from '../../shared/contract/keys'
 import type { Me } from '../../shared/contract/me'
 import type { AvailableChannels, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
 import type { InviteInput, MemberRole } from '../../shared/contract/members'
@@ -28,13 +29,15 @@ import type { ToolList } from '../../shared/contract/tools'
 import type { Question } from '../../shared/contract/questions'
 import type { Job } from '../../shared/contract/jobs'
 import type {
-  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionToolsAnswer, DetectAnswer, PrepareConnectionInput,
+  ConfirmToolsInput, ConfirmToolsResult, ConnectionCredentialInput, ConnectionDetail, ConnectionSignInStart, ConnectionToolsAnswer, ConnectionTrustedInput, ConnectionTrustedResult, DetectAnswer, PrepareConnectionInput,
 } from '../../shared/contract/connections'
 
 export type { Stage, StageIndex, Scenario, Effort, AgentErrorCode, ErrorReason, ResourceKey, ResourceStatus, Instant, Money, ClockTime, Prose } from '../../shared/contract/common'
 export type { AgentMeta } from '../../shared/contract/meta'
 /** The lists `refresh` reads again (the resource each shows by): the ones the agent's work fills, and what a live notice names. */
-export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'skills' | 'routines' | 'memory' | 'tools' | 'chat' | 'members' | 'meta'>
+export type RefreshList = Extract<ResourceKey, 'library' | 'problems' | 'activity' | 'notifications' | 'skills' | 'routines' | 'memory' | 'tools' | 'chat' | 'members' | 'meta' | 'usage' | 'audit'>
+/** What can go stale behind an open page (`onChanged`): a list a live notice names, or the audit log, which any change to what the team shares may add a line to. */
+export type LiveRead = LiveList | 'audit'
 
 /** What the app does with the live notices (`live`): follow a run of this person's that started, and catch up after a gap. */
 export interface LiveHandlers {
@@ -42,6 +45,8 @@ export interface LiveHandlers {
   runStarted(run: { runId: string; chatId: string }): void
   /** Every list was read again after a gap (the socket reconnected, the window came back): read the active runs again too. */
   caughtUp(): void
+  /** A run can't be followed (the socket couldn't open or send, or the server refused the run). `what` is words of ours, `e` carries the detail. */
+  trouble(what: string, e: unknown): void
 }
 export type { ProblemSource, ProblemFact, Draft, DraftItem, Problem } from '../../shared/contract/problem'
 export type { AvailableChannel, AvailableChannels, NotifyChannel, NotifyChannelList, PutNotifyChannels } from '../../shared/contract/notify-slack'
@@ -50,7 +55,7 @@ export type { RoutineDef, RoutineRun } from '../../shared/contract/routine'
 export type { RoutineHistoryRun, RoutineRunHistory, RoutineRunOutcome } from '../../shared/contract/routines'
 export type { BrandSkillVisibility, SkillDef, SkillReference, SkillSuggestion } from '../../shared/contract/skill'
 import type { BrandSkillVisibility } from '../../shared/contract/skill'
-export type { TraceStepKind, TraceStep, Trace } from '../../shared/contract/trace'
+export type { StepOutcome, TraceStepKind, TraceStep, Trace } from '../../shared/contract/trace'
 export type { ModelMode } from '../../shared/contract/model'
 export type { MemoryLine, MemoryData } from '../../shared/contract/memory'
 export type { WaitingMemory } from '../../shared/contract/memory-approvals'
@@ -107,6 +112,8 @@ export interface ConnectionsClient {
   tools(id: string): Promise<ConnectionToolsAnswer>
   /** Route 169: confirms each tool as a read, a write or off. A stale generation or revision is `conflict`. */
   confirmTools(id: string, input: ConfirmToolsInput): Promise<ConfirmToolsResult>
+  /** Route 164: whether another tool's data may go to it (the leak guard's trust), at the revision read. A stale one is `conflict`. */
+  setTrusted(id: string, input: ConnectionTrustedInput): Promise<ConnectionTrustedResult>
 }
 
 export const STAGES: Stage[] = ['Watch', 'Act', 'Run']
@@ -213,6 +220,11 @@ export interface AgentClient {
   catchUp(): void
   /** A live notice said Approvals' cards and questions changed (they have no snapshot here): the screens showing them read again. The demo never calls it. */
   onApprovalsChanged(listener: () => void): () => void
+  /**
+   * One of `lists` went stale (a live notice named it, or a catch-up after a gap): a page that keeps its own copy reads
+   * again. Called once per notice, however many of its lists were named. Returns the stop. The demo never calls it.
+   */
+  onChanged(lists: readonly LiveRead[], listener: () => void): () => void
   /** `id` is a run id, a turn id, or a `trace` on a message, problem or activity line. Null when the steps aren't available. */
   getTrace(id: string): Promise<Trace | null>
   /** The owner's recovery for a chat whose session is damaged: the history stays, the next message starts the session fresh. */
@@ -330,8 +342,11 @@ export interface AgentClient {
   dataExportUrl(): string | null
   /** Route 96: resolves when Export everything (route 95) would start now; rejects with an `AgentError` (a conflict for a brand too big for one download, a refusal, storage down). Nothing is checked in the demo, which builds its sample itself. */
   checkDataExport(): Promise<void>
-  /** Route 41: one chat file's bytes, and the name the server gave it (null when it gave none). Rejects with an `AgentError`. The demo serves a sample file. */
-  downloadFile(fileId: string): Promise<{ blob: Blob; name: string | null }>
+  /**
+   * Route 41: one chat file's bytes, and the name the server gave it (null when it gave none); with `preview`, route 174:
+   * a saved deck's PDF preview instead. Rejects with an `AgentError`. The demo serves a sample file.
+   */
+  downloadFile(fileId: string, o?: { preview?: boolean }): Promise<{ blob: Blob; name: string | null }>
   /** Whether this client keeps attachments on the server (the real one). The demo doesn't: its files stay in the composer and the send names them by a made-up id. */
   uploadsFiles(): boolean
   /** Route 39: keeps `file` in the chat (which must exist) and answers its id. Rejects with an `AgentError` (a refusal has its `reason`) or `UploadCancelled` when `signal` aborts. */
@@ -435,3 +450,5 @@ export interface AgentClient {
 
 /** The longest chat title a person can set. Longer titles are cut. */
 export const CHAT_TITLE_MAX = 80
+/** The longest a chat's title may be (`ChatTitleSchema`'s most): a first question up to this long is its chat's title whole. */
+export const CHAT_TITLE_LONGEST = 200

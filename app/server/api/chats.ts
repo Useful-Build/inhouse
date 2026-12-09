@@ -113,9 +113,12 @@ export const getChat: Handler = async c => {
   const rows: StoredMessage[] = await stores.chats.messages(chatId.data, before, HISTORY_PAGE + 1)
   const page = rows.slice(0, HISTORY_PAGE)
   const last = page.at(-1)
+  // The files the page's turns saved: the chips (and inline pictures) their live `file` events showed.
+  const files = await stores.files.savedOfTurns(chatId.data, [...new Set(page.map(m => m.turnId))])
   return apiJson({
     chat: summary(chat, new Set(runs.filter(r => r.live).map(r => r.chatId))),
     messages: await stores.chats.withQuestionCards(chatId.data, page),
+    files,
     nextCursor: rows.length > HISTORY_PAGE && last ? encodeCursor(`p${last.pos}`) : null,
     runs,
   })

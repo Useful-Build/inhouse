@@ -44,6 +44,21 @@ describe('the local channel', () => {
     },
   )
 
+  it('capSdkMessage keeps a stubbed user message\'s tool_result ids and error flags, and drops them when they would not fit', () => {
+    const message = { type: 'user', message: { content: [
+      { type: 'tool_result', tool_use_id: 'tu_ok', content: 'a'.repeat(4000) },
+      { type: 'tool_result', tool_use_id: 'tu_err', is_error: true, content: 'b'.repeat(4000) },
+      { type: 'text', text: 'not a result' },
+      { type: 'tool_result', tool_use_id: '', is_error: true, content: 'no id' },
+    ] } }
+    expect(capSdkMessage(message, 1024)).toEqual({
+      truncated: true,
+      message: { type: 'user', bytes: Buffer.byteLength(JSON.stringify(message)), toolResults: [{ id: 'tu_ok', isError: false }, { id: 'tu_err', isError: true }] },
+    })
+    expect(capSdkMessage(message, 60)!.message).not.toHaveProperty('toolResults')
+    expect(capSdkMessage({ type: 'assistant', message: { content: [{ type: 'tool_result', tool_use_id: 'x', content: 'c'.repeat(2000) }] } }, 1024)!.message).not.toHaveProperty('toolResults')
+  })
+
   // Values JSON can't encode on any platform. (Deep nesting is the session's depth cap, tested in session.test.ts: how
   // deep JSON.stringify gets before the stack runs out differs by platform; Linux's CI runner encodes 300k levels.)
   it('capSdkMessage gives null, never throws, on a message JSON cannot encode (a BigInt, a cycle)', () => {

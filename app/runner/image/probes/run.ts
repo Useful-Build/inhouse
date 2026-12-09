@@ -33,6 +33,7 @@ import { SESSION_PROCESS_LIMIT, USERS_ROOT, sessionPaths, userPaths } from '../.
 import { readPool, type PoolUser } from '../../src/guards/users.ts'
 import { productionHostDeps } from '../../src/server/production.ts'
 import { sessionEnv } from '../../src/session/env.ts'
+import { BWRAP, CONVERT_SCRATCH_BYTES, convertArgs } from '../../src/files/convert.ts'
 import type { DirectInput, DirectVariant } from './direct.ts'
 import {
   EXTRA_PLUGIN,
@@ -219,6 +220,8 @@ type StartOpts = {
   resume?: { sessionId: string; expect: NonNullable<RunStart['expect']> }
   /** Called with the run id once the run is admitted (a probe that stops it mid-run needs it). */
   onAdmitted?: (runId: string) => void
+  /** The types the run may save (text only by default). */
+  allowedTypes?: string[]
 }
 
 function startRun(opts: StartOpts): { run: Run; done: Promise<Run> } {
@@ -256,7 +259,7 @@ function startRun(opts: StartOpts): { run: Run; done: Promise<Run> } {
         maxBudgetUsd: 1,
         runToken: token,
         webFetchDomains: opts.webFetchDomains ?? [],
-        fileCaps: { maxFileBytes: 1_000_000, maxFilesPerTurn: 10, maxRestoreBytes: 1_000_000, allowedTypes: ['text/plain'] },
+        fileCaps: { maxFileBytes: 1_000_000, maxFilesPerTurn: 10, maxRestoreBytes: 1_000_000, allowedTypes: opts.allowedTypes ?? ['text/plain'] },
         ...(opts.outputFormat ? { outputFormat: opts.outputFormat } : {}),
         ...(opts.brandSkills ? { brandSkills: opts.brandSkills } : {}),
         ...(opts.helpers ? { agents: opts.helpers.agents, subagentModel: opts.helpers.subagentModel } : {}),
@@ -856,6 +859,70 @@ async function probeImageTools() {
     'image.no-compiler',
     cc.code === 0 && found.includes('BIN sh') && found.includes('PKG dash') && found.length === 2,
     `found: ${JSON.stringify(found)} (sh and dash are the controls)`,
+  )
+}
+
+// Two decks the way the slides skill makes them (python-pptx), saved to outputs/: a plain one, and the same deck with a
+// macro project added (the pre-flight's control: the conversion works, so a missing preview is the pre-flight's doing).
+const DECK_PREVIEW_PY = String.raw`
+import shutil, zipfile
+from pptx import Presentation
+from pptx.util import Inches
+prs = Presentation()
+prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+s = prs.slides.add_slide(prs.slide_layouts[0]); s.shapes.title.text = "Weekly numbers"; s.placeholders[1].text = "Probe deck"
+s = prs.slides.add_slide(prs.slide_layouts[1]); s.shapes.title.text = "At a glance"; s.placeholders[1].text = "Orders up 8%"
+prs.save("outputs/plain.pptx")
+shutil.copy("outputs/plain.pptx", "outputs/macro.pptx")
+with zipfile.ZipFile("outputs/macro.pptx", "a") as z: z.writestr("ppt/vbaProject.bin", b"not really macros")
+print("DECKS_MADE")
+`
+
+async function probeDeckPreview() {
+  const pptx = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  const r = await startRun({ chatId: 'p-deck', allowedTypes: [pptx], script: { steps: [bash(`python3 -I -c ${shq(DECK_PREVIEW_PY)} 2>&1`)] } })
+  const run = await r.done
+  checkRun('deck-preview', run, [0])
+  if (run.via !== 'root') return fact('deck-preview', 'UNPROVEN: runs go direct here, with no root to tell the session it takes previews')
+  const saved = new Map(run.events.flatMap((e) => (e.type === 'file_saved' ? [[e.path, e.sha256] as const] : [])))
+  const previewOf = (path: string) => run.events.find((e) => e.type === 'file_preview' && e.path === path) as { pages: number | null; sha256: string } | undefined
+  const plain = previewOf('outputs/plain.pptx')
+  const sent = egress.previews.filter((p) => p.path === 'outputs/plain.pptx')
+  record(
+    'deck-preview.converted',
+    (result(run, 0)?.text ?? '').includes('DECKS_MADE') && plain?.pages === 2 && plain.sha256 === saved.get('outputs/plain.pptx') &&
+      sent.length === 1 && sent[0]!.of === saved.get('outputs/plain.pptx') && sent[0]!.body.subarray(0, 5).toString('latin1') === '%PDF-',
+    `preview event ${JSON.stringify(plain)}, sent ${sent.map((p) => `${p.body.length} bytes for ${p.of.slice(0, 12)}`).join(', ')}, saved ${JSON.stringify([...saved])}`,
+  )
+  const macro = previewOf('outputs/macro.pptx')
+  record(
+    'deck-preview.macros-refused',
+    saved.has('outputs/macro.pptx') && macro?.pages === null && !egress.previews.some((p) => p.path === 'outputs/macro.pptx') && plain?.pages === 2,
+    `macro deck: saved ${saved.has('outputs/macro.pptx')}, preview ${JSON.stringify(macro)} | control, the plain deck: ${JSON.stringify(plain)}`,
+  )
+  const java = await runCommand('bash', ['-c', 'ls /usr/lib/jvm 2>/dev/null | wc -l; command -v java || echo none; test -x /opt/libreoffice26.8/program/soffice && echo SOFFICE'])
+  record('deck-preview.no-java', /^0\nnone\nSOFFICE$/.test(java.out.trim()), java.out.replace(/\s+/g, ' ').trim())
+
+  // The converter's own sandbox, with the mounts `convertArgs` gives soffice and a shell in its place, as a pool user:
+  // nothing Bash's sandbox hides is there, no capability is left, the deck's folder is read only and /tmp is sized.
+  const u = userNamed('s51')
+  const dir = (await runCommand('mktemp', ['-d', '/tmp/deck-probe-XXXXXX'], { uid: u.uid, gid: u.gid })).out.trim()
+  const max = 1_000_000
+  const mounts = convertArgs(dir, max)
+  const fill = Math.ceil((max + CONVERT_SCRATCH_BYTES) / 1024 / 1024) + 1
+  const look = [
+    'for p in /opt/runner /work /users /home /root; do [ -e "$p" ] && echo "SEEN $p"; done',
+    'grep ^CapEff /proc/self/status',
+    'touch /in/x 2>/dev/null && echo "IN WRITABLE"',
+    `head -c ${fill}M /dev/zero > /tmp/fill 2>/dev/null; echo "FILL $?"`,
+    'test -x /opt/libreoffice26.8/program/soffice && echo SOFFICE',
+  ].join('; ')
+  const seen = await runCommand(BWRAP, [...mounts.slice(0, mounts.indexOf('--')), '--', '/bin/sh', '-c', look], { uid: u.uid, gid: u.gid, cwd: '/tmp' })
+  await runCommand('rm', ['-rf', dir])
+  record(
+    'deck-preview.sandbox-reach',
+    seen.code === 0 && !/SEEN|IN WRITABLE/.test(seen.out) && /^CapEff:\s+0+$/m.test(seen.out) && /^FILL [1-9]/m.test(seen.out) && /^SOFFICE$/m.test(seen.out),
+    seen.out.replace(/\s+/g, ' ').trim(),
   )
 }
 
@@ -2026,6 +2093,7 @@ await step('claude-dir', probeClaudeDir)
 await step('facts', probeFacts)
 await step('image-tools', probeImageTools)
 await step('long-tmpdir', probeLongTmpdir)
+await step('deck-preview', probeDeckPreview)
 await step('code-review', probeCodeReview)
 await step('isolation', probeIsolation)
 await step('process-limit', probeProcessLimit)

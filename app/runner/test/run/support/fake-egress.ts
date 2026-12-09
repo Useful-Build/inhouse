@@ -4,6 +4,7 @@
 import { FileListing, StoreAppend, StoreListSubkeys, StoreLoad } from '../../../../shared/protocol/index.ts'
 import type { Fetch } from '../../../src/store/adapter.ts'
 import { PROBE_HEADER } from '../../../../shared/files/probe.ts'
+import { PREVIEW_OF_HEADER } from '../../../../shared/files/preview.ts'
 import { createHash } from 'node:crypto'
 import { isTextLikeContentType } from '../../../../shared/taint/index.ts'
 
@@ -17,6 +18,8 @@ export type FakeEgress = {
   parts: Map<string, Map<string, unknown[]>>
   /** The chat's files by path. */
   files: Map<string, { body: Uint8Array; contentType?: string }>
+  /** Deck previews by the deck's path: the PDF, its type and hash, and the deck hash it was sent for. */
+  previews: Map<string, { body: Uint8Array; contentType?: string; sha256?: string; of: string }>
   /** Every request, as method and path. */
   calls: string[]
   /** Paths a GET answered 304 for (the runner held that binary file's bytes). */
@@ -39,6 +42,7 @@ export function fakeEgress(): FakeEgress {
   const egress: FakeEgress = {
     parts: new Map(),
     files: new Map(),
+    previews: new Map(),
     calls: [],
     notModified: [],
     probed: [],
@@ -104,7 +108,9 @@ export function fakeEgress(): FakeEgress {
           // A stream body is read to its end, as the Worker does; its declared length must be what arrived.
           const body = init.body instanceof Uint8Array ? init.body : init.body instanceof ReadableStream ? new Uint8Array(await new Response(init.body).arrayBuffer()) : new TextEncoder().encode(String(init.body))
           if (init.body instanceof ReadableStream && Number(init.headers?.['content-length']) !== body.length) return new Response('{"error":"length_mismatch"}', { status: 400 })
-          egress.files.set(name, { body: new Uint8Array(body), contentType: init.headers?.['content-type'] })
+          const of = init.headers?.[PREVIEW_OF_HEADER]
+          if (of !== undefined) egress.previews.set(name, { body: new Uint8Array(body), contentType: init.headers?.['content-type'], sha256: init.headers?.['x-inhouse-sha256'], of })
+          else egress.files.set(name, { body: new Uint8Array(body), contentType: init.headers?.['content-type'] })
           return Response.json({ ok: true })
         }
       }

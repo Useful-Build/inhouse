@@ -77,6 +77,15 @@ describe('the upgrade (4.10, socket expiry)', () => {
     expect(h.hub.open(JSON.stringify({ ...owner, extra: 1 }), '1')).toEqual({ refuse: 'unauthorized' })
   }))
 
+  it('keeps the upgrade\'s request id on the socket for its log lines; a malformed one is not kept', () => inAgent(async h => {
+    const kept = h.hub.open(JSON.stringify(owner), '1', 'b5c1e2a0-0000-4000-8000-000000000001')
+    expect(kept).toMatchObject({ accept: { requestId: 'b5c1e2a0-0000-4000-8000-000000000001' } })
+    for (const bad of ['', 'has space', 'x'.repeat(65), null]) {
+      const a = h.hub.open(JSON.stringify(owner), '1', bad)
+      expect('accept' in a && a.accept, String(bad)).not.toHaveProperty('requestId')
+    }
+  }))
+
   it('leases: min(expMs, now + 60 min); the smoke member 15 minutes', () => inAgent(async h => {
     const lease = (p: SocketPrincipal) => {
       const a = h.connect(p).answer
@@ -588,11 +597,13 @@ describe('live notices (names only, two audiences)', () => {
         { type: 'run.started', runId: a.runId, chatId: 'c1' },
         { type: 'changed', lists: ['chat'] },
         { type: 'changed', lists: ['chat'] },
+        { type: 'changed', lists: ['usage'] },
       ])
       // Nothing of the run's own stream: the socket follows no run.
       expect(ws.out).toEqual([])
     }
-    for (const ws of others) expect(notices(ws)).toEqual([])
+    // Everyone else hears only that the month's spending moved (the team's list), nothing of the run or its chat.
+    for (const ws of others) expect(notices(ws)).toEqual([{ type: 'changed', lists: ['usage'] }])
   }))
 
   it('a shared list goes to every socket, a person list to its owner only; each name once, unknown names dropped', () => inAgent(async h => {
@@ -605,6 +616,10 @@ describe('live notices (names only, two audiences)', () => {
     h.hub.changed(['chat'], null)
     h.hub.changed(['nope' as LiveList], MEMBER)
     expect([notices(mine), notices(theirs)]).toEqual([[], []])
+    // A person's own settings are theirs alone, like their chats; the permissions and the channels are the team's.
+    h.hub.changed(['personal', 'permissions', 'channels'], MEMBER)
+    expect(notices(mine)).toEqual([{ type: 'changed', lists: ['permissions', 'channels'] }, { type: 'changed', lists: ['personal'] }])
+    expect(notices(theirs)).toEqual([{ type: 'changed', lists: ['permissions', 'channels'] }])
   }))
 
   it('a socket past its lease is closed 4401 and told nothing; a socket gone from the runtime stops nobody else', () => inAgent(async h => {

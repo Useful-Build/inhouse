@@ -4,6 +4,8 @@
 // Nothing here carries a credential back: a key or a client secret goes in (route 166) and never comes out.
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
+import { CONNECTION_NAME } from '../catalog.ts'
+import { CONNECTION_TOOLS_MAX } from './connection-limits.ts'
 import type {
   ConnectionEra, ConnectionPath, ConnectionState, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, DetectOutcome, ToolClass, ToolStart,
 } from '../../hub/index/contract.ts'
@@ -19,9 +21,9 @@ export const ConnectionSlugSchema = z.string().regex(/^[a-z][a-z0-9]{1,23}$/)
 
 /**
  * The connection's name and about line: the only text a browser types here, kept in D1 and shown to the model as
- * our words. Letters, digits, spaces and a few marks; no line break, markup, backtick or bracket.
+ * our words. The name's characters are `CONNECTION_NAME` (catalog.ts, free of zod so the connect page can use it).
  */
-export const ConnectionNameSchema = z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,39}$/u)
+export const ConnectionNameSchema = z.string().regex(CONNECTION_NAME)
 export const ConnectionAboutSchema = z.string().regex(/^[\p{L}\p{N} .,&'():;!?/-]{0,160}$/u)
 
 export const ConnectionStateSchema = z.enum(['waiting_signin', 'waiting_key', 'needs_review', 'live', 'sign_in_again', 'needs_key', 'unavailable'])
@@ -31,17 +33,22 @@ export const ConnectionEraSchema = z.enum(['modern', 'legacy'])
 export const DetectOutcomeSchema = z.enum(['open', 'signin', 'signin_needs_app', 'key', 'blocked', 'not_mcp'])
 export const ConnectionToolModeSchema = z.enum(['new', 'read', 'write', 'ask', 'off'])
 export const ConnectionToolHiddenSchema = z.enum(['changed', 'gone', 'rejected'])
+/** Why a `rejected` tool can't be used as its server wrote it: the hub's `ToolRefusal` (hub/index/contract.ts). */
+export const ToolRefusalSchema = z.enum(['schema_too_large', 'schema_too_deep', 'schema_too_wide', 'schema_ref', 'schema_shape', 'text_too_long', 'header_rule', 'name'])
+export type ToolRefusal = z.infer<typeof ToolRefusalSchema>
 /** What a tool does: a reviewed manifest's class, else the server's own hint (`read` or `write`). */
 export const ToolClassSchema = z.enum(['read', 'write', 'send', 'destructive'])
-/** What the defaults set it to on connect: `read` On, `ask` Ask each time, `off` Off. */
+/** What the defaults set it to on connect: `read` Always allow, `ask` Needs approval, `off` Blocked. */
 export const ToolStartSchema = z.enum(['read', 'ask', 'off'])
 
 /** An exact https address: no user part, query or fragment. Whether it's public is the hub's check. */
 const AddressSchema = z.string().max(2048).regex(/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/)
+/** The MCP endpoint's address: as above, and it may carry a query (a server's own options), part of the exact address. */
+const McpAddressSchema = z.string().max(2048).regex(/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/)
 /** A tool definition's hash: SHA-256, lower-case hex. */
-const DefHashSchema = z.string().regex(/^[0-9a-f]{64}$/)
+export const DefHashSchema = z.string().regex(/^[0-9a-f]{64}$/)
 /** The server's own tool name, as the wire carries it. */
-const ServerToolNameSchema = z.string().min(1).max(128).regex(/^[A-Za-z0-9_.-]+$/)
+export const ServerToolNameSchema = z.string().min(1).max(128).regex(/^[A-Za-z0-9_.-]+$/)
 /** Ours: `<slug>_<tool>`, at most 50. */
 const HubToolNameSchema = z.string().regex(/^[a-z][a-z0-9_]{0,49}$/)
 const IfRevSchema = z.number().int().min(1).max(999_999_999)
@@ -49,7 +56,7 @@ const SettingsSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.st
 
 /** Every address a connection may reach, by purpose. The screen names them for the person connecting to confirm. */
 export const ConnectionDestinationsSchema = z.object({
-  mcp: AddressSchema,
+  mcp: McpAddressSchema,
   metadata: z.array(AddressSchema).max(4),
   issuer: AddressSchema.nullable(),
   authorize: AddressSchema.nullable(),
@@ -60,7 +67,7 @@ export const ConnectionDestinationsSchema = z.object({
 export type ConnectionDestinations = z.infer<typeof ConnectionDestinationsSchema>
 
 // ---- Route 160: `POST /api/tools/connections/detect` ----
-export const DetectInputSchema = z.object({ url: AddressSchema }).strict()
+export const DetectInputSchema = z.object({ url: McpAddressSchema }).strict()
 /**
  * `reason`: one of the fixed codes (`app/shared/connect-reasons.ts` says each in words) when it refuses.
  * `connector`: only on `not_mcp`, the id of the built connector the hub carries for that host: the id route 161 takes, never made from a name.
@@ -92,6 +99,11 @@ export const PrepareConnectionInputSchema = z.object({
    * call it, and only they manage it; any Admin can remove it. Absent or false: "Everyone".
    */
   personal: z.boolean().optional(),
+  /**
+   * New sign-in details for a connection that exists at this generation (its login server's metadata changed): an Admin
+   * reviewed what detect read again and confirms it. Same slug and endpoint, a new generation, every credential dropped.
+   */
+  rebind: z.object({ generation: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).strict().optional(),
 }).strict()
 export type PrepareConnectionInput = z.infer<typeof PrepareConnectionInputSchema>
 
@@ -134,6 +146,8 @@ export const UpdateConnectionInputSchema = z.object({
 // ---- Route 164: `PUT /api/tools/connections/:id/trusted` ----
 export const ConnectionTrustedInputSchema = z.object({ trusted: z.boolean(), ifRev: IfRevSchema }).strict()
 export const ConnectionTrustedResultSchema = z.object({ trusted: z.boolean(), rev: z.number().int().min(1) })
+export type ConnectionTrustedInput = z.infer<typeof ConnectionTrustedInputSchema>
+export type ConnectionTrustedResult = z.infer<typeof ConnectionTrustedResultSchema>
 
 // ---- Route 165: `POST /api/tools/connections/:id/signin/start` ----
 /** `host`: the login page's host, which the screen names before the person leaves. */
@@ -152,6 +166,8 @@ export type ConnectionCredentialInput = z.infer<typeof ConnectionCredentialInput
 export const ConnectionCheckResultSchema = z.object({ listed: z.number().int().min(0) })
 
 // ---- Route 168: `GET /api/tools/connections/:id/tools`: the stored snapshot, exactly as the model would read it ----
+/** The most tools one connection stores (connection-limits.ts, which the connect page reads without zod). */
+export { CONNECTION_TOOLS_MAX }
 /**
  * The longest description and title a stored tool keeps, in characters: the hub's `TOOL_TEXT_MAX` (hub/index/schemas.ts),
  * written out (tool-text.test.ts pins them equal): a lower cap here would refuse a whole hub answer (route 168, the write list).
@@ -172,6 +188,10 @@ export const ConnectionToolSchema = z.object({
   class: ToolClassSchema,
   /** Null for a tool that can't be confirmed now (`changed`, `gone`, `rejected`). */
   start: ToolStartSchema.nullable(),
+  /** Why a `rejected` tool is; null when it isn't, or when it was rejected before reasons were kept. Absent from an older hub. */
+  rejectedWhy: ToolRefusalSchema.nullable().optional(),
+  /** The server added it after connect and the hub set it to Needs approval: no admin has set its level yet. Absent from an older hub. */
+  added: z.boolean().optional(),
 })
 export type ConnectionTool = z.infer<typeof ConnectionToolSchema>
 export const ConnectionToolsAnswerSchema = z.object({
@@ -180,7 +200,9 @@ export const ConnectionToolsAnswerSchema = z.object({
   list: ListFreshnessSchema.nullable(),
   /** The classes are a reviewed manifest's; false: each tool describes itself. */
   manifest: z.boolean(),
-  tools: z.array(ConnectionToolSchema).max(200),
+  tools: z.array(ConnectionToolSchema).max(CONNECTION_TOOLS_MAX),
+  /** How many tools the server listed past what one connection stores (they aren't shown or usable). Absent from an older hub. */
+  notStored: z.number().int().min(0).optional(),
 })
 export type ConnectionToolsAnswer = z.infer<typeof ConnectionToolsAnswerSchema>
 
@@ -194,13 +216,13 @@ export const ConfirmToolsInputSchema = z.union([
     generation: z.number().int().min(1),
     ifRev: IfRevSchema,
     tools: z.array(z.object({ name: ServerToolNameSchema, defHash: DefHashSchema, mode: z.enum(['read', 'write', 'ask', 'off']) }).strict())
-      .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
+      .min(1).max(CONNECTION_TOOLS_MAX).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
   }).strict(),
   z.object({
     generation: z.number().int().min(1),
     ifRev: IfRevSchema,
     defaults: z.array(z.object({ name: ServerToolNameSchema, defHash: DefHashSchema }).strict())
-      .min(1).max(200).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
+      .min(1).max(CONNECTION_TOOLS_MAX).refine(t => new Set(t.map(x => x.name)).size === t.length, 'Each tool once'),
   }).strict(),
 ])
 export type ConfirmToolsInput = z.infer<typeof ConfirmToolsInputSchema>

@@ -56,7 +56,7 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'chat_messages', orderBy: ['n'], mode: 'append_only', createdColumn: 'at_ms', pageRows: 500, after: ['chats'] },
   // No foreign key, but a tool call belongs to its chat.
   { name: 'tool_calls', orderBy: ['turn_id', 'n'], mode: 'insert_only', createdColumn: 'at_ms', after: ['chats'] },
-  { name: 'chat_files', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['chats'], r2KeyColumns: ['r2_key'] },
+  { name: 'chat_files', orderBy: ['id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['chats'], r2KeyColumns: ['r2_key', 'preview_key'] },
   { name: 'usage_months', orderBy: ['month'], mode: 'snapshot' },
   { name: 'usage_jobs', orderBy: ['job_id'], mode: 'paged', createdColumn: 'created_at_ms' },
   { name: 'usage_turns', orderBy: ['turn_id'], mode: 'paged', createdColumn: 'created_at_ms', after: ['usage_months'] },
@@ -123,7 +123,7 @@ export const TABLE_RULES: readonly TableRule[] = [
   { name: 'eval_fixture_log', orderBy: ['seq'], mode: 'snapshot' },
   { name: 'eval_fixture_switch', orderBy: ['address'], mode: 'snapshot' },
   // Stage 1 M4-R2 (0800): the copy of the tools connected by address, at most 20 live a brand plus their tombstones, and
-  // at most 200 tools each: whole snapshots, the tools after their connections (a foreign key). The own-token digests
+  // at most 500 tools each (CONNECTION_TOOLS_MAX): whole snapshots, the tools after their connections (a foreign key). The own-token digests
   // grow with every capture, and `seen_at_ms` moves on a repeat (as egress_taint): paged.
   { name: 'tool_connections', orderBy: ['account_id'], mode: 'snapshot' },
   { name: 'tool_connection_tools', orderBy: ['account_id', 'name'], mode: 'snapshot', after: ['tool_connections'] },

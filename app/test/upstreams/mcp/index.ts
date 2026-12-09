@@ -12,7 +12,7 @@ import { FixtureLoginServer } from './as'
 import { blockedFetch, privateTrapFetch, redirectFetch } from './detect'
 import { createHelpdeskServer, HELPDESK_KEY } from './helpdesk'
 import { LegacyMcpServer } from './legacy'
-import { createModernServer, MODERN_BEARER_KEY, MODERN_KEY } from './modern'
+import { createModernServer, createOriginLoginServer, MODERN_BEARER_KEY, MODERN_KEY } from './modern'
 import { FakeRestApi, REST_KEY } from '../rest/server'
 import { credentialOf, FIXTURE_EPOCH_MS, HOSTS, isObject, WireLog, type WireEntry } from './wire'
 
@@ -32,6 +32,7 @@ export function createMcpFixtures(opts: { now?: () => number } = {}) {
   let clockMs = FIXTURE_EPOCH_MS
   const as = new FixtureLoginServer({ now: opts.now ?? (() => clockMs) })
   const modern = createModernServer(as, revokedKeys)
+  const originLogin = createOriginLoginServer(as, revokedKeys)
   const legacy = new LegacyMcpServer(as)
   const helpdesk = createHelpdeskServer(as, revokedKeys)
   const rest = new FakeRestApi()
@@ -53,6 +54,9 @@ export function createMcpFixtures(opts: { now?: () => number } = {}) {
         return redirectFetch
       case HOSTS.rest:
         return rest.fetch
+      case HOSTS.originLogin:
+        // One origin, two servers: the login server's document and endpoints, and the MCP server.
+        return req => (/^\/(?:\.well-known\/oauth-authorization-server$|origin\/)/.test(new URL(req.url).pathname) ? as.fetch(req) : originLogin.fetch(req))
       case HOSTS.privateTrap:
         return privateTrapFetch
       default:
@@ -91,6 +95,7 @@ export function createMcpFixtures(opts: { now?: () => number } = {}) {
     log,
     as,
     modern,
+    originLogin,
     legacy,
     helpdesk,
     rest,
@@ -127,6 +132,7 @@ export function createMcpFixtures(opts: { now?: () => number } = {}) {
       revokedKeys.clear()
       as.reset()
       modern.reset()
+      originLogin.reset()
       legacy.reset()
       helpdesk.reset()
       rest.reset()

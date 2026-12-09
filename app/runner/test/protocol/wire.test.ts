@@ -51,6 +51,7 @@ import {
   auditEntryForPeer,
   startForPeer,
   TYPED_LINKS_VERSION,
+  PREVIEWS_VERSION,
   HELPER_DESCRIPTION_MAX_BYTES,
   HELPER_PROMPT_MAX_BYTES,
   auditInputSha256,
@@ -279,11 +280,12 @@ describe('run events', () => {
 })
 
 describe('versions', () => {
-  it('v7 accepts itself and v6 (current and previous; v5 and older are no longer spoken, v1 was never deployed)', () => {
-    expect(PROTOCOL_VERSION).toBe(7)
-    expect(ACCEPTED_VERSIONS).toEqual([7, 6])
+  it('v8 accepts itself and v7 (current and previous; v6 and older are no longer spoken, v1 was never deployed)', () => {
+    expect(PROTOCOL_VERSION).toBe(8)
+    expect(ACCEPTED_VERSIONS).toEqual([8, 7])
+    expect(acceptsVersion('8')).toBe(true)
     expect(acceptsVersion('7')).toBe(true)
-    expect(acceptsVersion('6')).toBe(true)
+    expect(acceptsVersion('6')).toBe(false)
     expect(acceptsVersion('5')).toBe(false)
     expect(acceptsVersion('4')).toBe(false)
     expect(acceptsVersion('3')).toBe(false)
@@ -300,12 +302,12 @@ describe('versions', () => {
 
   // v6 widens the skill caps (35 skills, 24,000 characters, 384 KiB). A v5 runner's strict schema refuses a start
   // over its own (25, 12,000, 192 KiB), so the Worker cuts the list for it rather than have the chat refused.
-  // v7 bumped past it: both accepted versions speak the wide caps, so the v5 cut below is kept (and tested) for a
+  // v7 and v8 bumped past it: both accepted versions speak the wide caps, so the v5 cut below is kept (and tested) for a
   // peer no accepted version is any more.
-  it('the skill-caps gate: v6 (v7 bumped past it: both accepted versions speak it)', () => {
+  it('the skill-caps gate: v6 (v7 and v8 bumped past it: both accepted versions speak it)', () => {
     expect(SKILL_CAPS_VERSION).toBe(6)
     expect(PROTOCOL_VERSION).toBeGreaterThan(SKILL_CAPS_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(SKILL_CAPS_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(SKILL_CAPS_VERSION)
   })
 
   const skillFile = (name: string, body = 'Steps.') => ({ name, description: `Does ${name}.`, body })
@@ -373,12 +375,28 @@ describe('versions', () => {
     },
   )
 
-  // v7 is the typed links' version, the current one; the one before it is below it, so a v7 side must strip
-  // `webFetchTyped` for its v6 peer (startForPeer), and a runner refuses a v6 start carrying it.
-  it('the typed-links gate: v7, the current version; the previous one is below it', () => {
+  // v7 is the typed links' version; v8 bumped past it, so both accepted versions speak it. The v6 strip below is kept
+  // (and tested) for a peer no accepted version is any more, and a runner still refuses a v6 start carrying it.
+  it('the typed-links gate: v7 (v8 bumped past it: both accepted versions speak it)', () => {
     expect(TYPED_LINKS_VERSION).toBe(7)
-    expect(PROTOCOL_VERSION).toBe(TYPED_LINKS_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(TYPED_LINKS_VERSION)
+    expect(PROTOCOL_VERSION).toBeGreaterThan(TYPED_LINKS_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(TYPED_LINKS_VERSION)
+  })
+
+  // v8 is the previews' version, the current one; the one before it is below it, so a runner makes no preview (and sends
+  // no `file_preview`) on a v7 run.
+  it('the previews gate: v8, the current version; the previous one is below it', () => {
+    expect(PREVIEWS_VERSION).toBe(8)
+    expect(PROTOCOL_VERSION).toBe(PREVIEWS_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(PREVIEWS_VERSION)
+  })
+
+  it('file_preview: a deck path and its hash, with a page count or null', () => {
+    const sha256 = 'a'.repeat(64)
+    const ok = (body: Record<string, unknown>) => RunEventBody.safeParse({ type: 'file_preview', path: 'outputs/q3.pptx', sha256, ...body }).success
+    expect(ok({ pages: 12 })).toBe(true)
+    expect(ok({ pages: null })).toBe(true)
+    for (const bad of [{ pages: 0 }, { pages: 1.5 }, { pages: 10_001 }, {}, { pages: 3, sha256: 'A'.repeat(64) }, { pages: 3, extra: 1 }]) expect(ok(bad), JSON.stringify(bad)).toBe(false)
   })
 
   it('startForPeer: a v6 peer gets no webFetchTyped, a v7 peer gets the start as it is', () => {

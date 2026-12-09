@@ -7,15 +7,29 @@ import { forbiddenKeyHeader } from '../connections/headers'
 
 export type { Upstream }
 
+/** The most scopes a sign-in asks or a record remembers. */
+export const MAX_SCOPES = 40
+export const SCOPE_TOKEN = /^[\x21\x23-\x5b\x5d-\x7e]{1,200}$/
+/** Scope tokens (RFC 6749 section 3.3) only, deduplicated, the first 40: anything else a server sent is dropped. */
+export const scopeTokens = (from: readonly string[]): string[] => [...new Set(from.filter(s => SCOPE_TOKEN.test(s)))].slice(0, MAX_SCOPES)
 /**
- * Token endpoint: 10 s, 64 KiB. MCP requests: 20 s, 4 MiB; a read tool's `tools/call` request (sdk.ts) 45 s (a
- * slow report or warehouse query). Discovery and registration share the token bounds; the handshake, lists and writes
- * keep 20 s.
+ * The `scope` a `WWW-Authenticate` challenge names (RFC 6750 section 3), quoted or bare, split on spaces. Parsed here, not
+ * with the MCP SDK: this module loads in the server's tests too (through `connections/record.ts`), where the SDK isn't.
+ */
+export function challengeScope(header: string): string[] {
+  const m = /(?:^|[\s,])scope=(?:"([^"]*)"|([^\s,"]+))/i.exec(header)
+  return (m?.[1] ?? m?.[2] ?? '').split(' ')
+}
+
+/**
+ * Token endpoint: 10 s, 64 KiB. MCP requests: 20 s, 4 MiB; a tool's `tools/call` request (sdk.ts), a read's or a
+ * write's, 60 s (a slow report, a warehouse query, a page or a campaign being built). Discovery and registration share
+ * the token bounds; the handshake and lists keep 20 s.
  */
 export const TOKEN_TIMEOUT_MS = 10_000
 export const TOKEN_MAX_BYTES = 64 * 1024
 export const MCP_TIMEOUT_MS = 20_000
-export const MCP_READ_TIMEOUT_MS = 45_000
+export const MCP_CALL_TIMEOUT_MS = 60_000
 export const MCP_MAX_BYTES = 4 * 1024 * 1024
 
 /** An https URL whose host is exactly one of `allowed`, with no credentials in it. Null otherwise. */
@@ -194,6 +208,8 @@ export type WireEvent = {
   /** A -32022 that names a 2026-07-28 or later version among those it supports. */
   modernVersions?: boolean
   insufficientScope?: boolean
+  /** A 403 `insufficient_scope`'s `scope` (RFC 6750 section 3), as scope tokens only (`scopeTokens`). */
+  challengedScopes?: string[]
   retryAfterMs?: number
   /**
    * The operation's whole budget ran out here: refused before it left, or its answer cut short. Which half ran
@@ -212,7 +228,7 @@ export type McpFetchOptions = {
   /** At most this many `tools/call` POSTs may leave for this operation. */
   maxCalls: number
   timeoutMs?: number
-  /** A `tools/call` request's own deadline (a read's, 45 s); every other request keeps `timeoutMs`. */
+  /** A `tools/call` request's own deadline (a tool's call, 60 s); every other request keeps `timeoutMs`. */
   callTimeoutMs?: number
   maxBytes?: number
   /** Every request is appended here, in order. */
@@ -332,7 +348,11 @@ export function mcpFetch(upstream: Upstream, o: McpFetchOptions): McpFetch {
       throw new McpFetchRefused('no answer')
     }
     event.status = res.status
-    if (res.status === 403 && /error="?insufficient_scope"?/.test(res.headers.get('WWW-Authenticate') ?? '')) event.insufficientScope = true
+    if (res.status === 403 && /error="?insufficient_scope"?/.test(res.headers.get('WWW-Authenticate') ?? '')) {
+      event.insufficientScope = true
+      const scopes = scopeTokens(challengeScope(res.headers.get('WWW-Authenticate') ?? ''))
+      if (scopes.length > 0) event.challengedScopes = scopes
+    }
     if (res.status === 429) event.retryAfterMs = retryAfterMs(res.headers)
     const passed = new Headers()
     for (const h of PASSED_HEADERS) {

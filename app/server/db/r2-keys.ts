@@ -46,6 +46,8 @@ export const sessionKey = (chatId: string, sessionId: string, projectHash: strin
 export const CHAT_FILES_PREFIX = 'files/'
 /** A chat file's bytes: `files/<chatId>/<fileId>` (an attachment or an output). */
 export const chatFileKey = (chatId: string, fileId: string): string => `${CHAT_FILES_PREFIX}${chatId}/${fileId}`
+/** A deck's PDF preview: `files/<chatId>/<fileId>.pdf`, beside the deck, named by its row's `preview_key`. */
+export const previewKey = (chatId: string, fileId: string): string => `${chatFileKey(chatId, fileId)}.pdf`
 /** Every file of one chat, `files/<chatId>/` (the chat cascade lists and deletes it). */
 export const chatFilesPrefix = (chatId: string): string => `${CHAT_FILES_PREFIX}${segment('chatId', chatId)}/`
 /** Every session of one chat, `sessions/<chatId>/` (the chat cascade lists and deletes it). */

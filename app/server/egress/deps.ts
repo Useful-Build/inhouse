@@ -7,6 +7,7 @@ import type { SettingsView } from '../model/catalog.ts'
 import type { ModelUpstream } from './gateway.ts'
 import type { HubRouteDeps } from './hub.ts'
 import type { ActionsRouteDeps } from './actions.ts'
+import type { SpanSink } from '../trace/export.ts'
 
 /** The BrandAgent's RPC as the egress uses it (`noteCountTokens` included, W1's ports.ts). */
 export type EgressRpc = BrandAgentRpc
@@ -42,6 +43,8 @@ export interface EgressDeps {
   /** The `actions` route's deps. Absent: `/actions/` is 404. */
   actions?: ActionsRouteDeps
   waitUntil(p: Promise<unknown>): void
+  /** Langfuse export (trace/export.ts): each model call's generation at its close. Absent: no key, nothing built. */
+  traceSink?: SpanSink
   setInterval(fn: () => void, ms: number): ReturnType<typeof setInterval>
   clearInterval(t: ReturnType<typeof setInterval>): void
   setTimeout(fn: () => void, ms: number): ReturnType<typeof setTimeout>

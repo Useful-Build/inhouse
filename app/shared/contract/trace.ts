@@ -5,6 +5,9 @@ import { DurationMsSchema, MoneySchema } from './common.ts'
 export const TraceStepKindSchema = z.enum(['root', 'model', 'tool', 'agent', 'wait', 'handoff', 'approval', 'answer', 'fail'])
 export type TraceStepKind = z.infer<typeof TraceStepKindSchema>
 
+export const StepOutcomeSchema = z.enum(['ok', 'error'])
+export type StepOutcome = z.infer<typeof StepOutcomeSchema>
+
 /**
  * The eval build's kept input of one tool call (p3-eval-observability rev 2, rec 5): its JSON text, `cut` when the trace's
  * 256 KB of inputs ran out on it (or none was kept: `input` is then empty). `denied`: a hook denied this call (rec 6, the
@@ -16,12 +19,16 @@ export type StepIo = z.infer<typeof StepIoSchema>
 /**
  * `startMs` and `endMs` are ms from the start of the run. `costUpTo`: a model call still open, counted in the trace's cost
  * at its admitted worst case until it closes (so the cost is an upper bound while one is set). `io`: a `tool` step's
- * kept input (eval build, owner only).
+ * kept input (eval build, owner only). `outcome` and `errorText`: paired from the SDK `tool_result` (`errorText` capped
+ * to 2 KiB and present only when `outcome` is `'error'`). Optional so rows written before outcomes existed still parse.
+ *
+ * Not strict, as `TraceUsageSchema`: a client built before a step gains a field must still read the trace.
  */
 export const TraceStepSchema = z.object({
   label: z.string(), kind: TraceStepKindSchema, startMs: DurationMsSchema, endMs: DurationMsSchema, depth: z.number(), detail: z.string(),
   costUpTo: z.boolean().optional(), io: StepIoSchema.optional(),
-})
+  outcome: StepOutcomeSchema.optional(), errorText: z.string().max(2048).optional(),
+}).refine(s => s.errorText === undefined || s.outcome === 'error', { message: 'errorText requires outcome: "error"' })
 export type TraceStep = z.infer<typeof TraceStepSchema>
 
 /**

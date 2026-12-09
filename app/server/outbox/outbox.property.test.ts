@@ -31,6 +31,7 @@ import type { OutboxActionRow } from './types.ts'
 import { floorAt, runs } from '../../shared/testing/prop-runs.ts'
 import { plantFault } from '../testing/planted-faults.ts'
 import { seedRandom, seededRandomForFile } from '../testing/seeded-random.ts'
+import { timing } from './timing.ts'
 
 // The planted-fault check's mock (CH-30): the binding itself unless PLANTED_FAULT is set.
 const db = plantFault(env.DB)
@@ -64,7 +65,7 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
     }),
   },
   { weight: 2, arbitrary: fc.record({ k: fc.constant('undo' as const), i: idx, stale: fc.boolean() }) },
-  { weight: 5, arbitrary: fc.record({ k: fc.constant('tick' as const), ms: fc.oneof({ weight: 19, arbitrary: fc.integer({ min: 0, max: 70_000 }) }, { weight: 1, arbitrary: fc.constant(8 * 86_400_000) }) }) },
+  { weight: 5, arbitrary: fc.record({ k: fc.constant('tick' as const), ms: fc.oneof({ weight: 19, arbitrary: fc.integer({ min: 0, max: timing().staleSendingMs + 10_000 }) }, { weight: 1, arbitrary: fc.constant(8 * 86_400_000) }) }) },
   // flipAt: a fast Pause then Resume at the dispatcher's n-th read of the object's pause state (1 before the claim, 2 at
   // the claim, 3 and 4 at the permit); 5 inside the hub call (after the permit); 6 to 11 as the dispatcher's 1st to 6th
   // D1 call settles (every await of the claim and the send); 0 never.
@@ -269,7 +270,7 @@ async function runSequence(steps: Step[]): Promise<number> {
       }
       case 'sweep': {
         await sweepOutbox({ db, nowMs: now, state: () => ({ ...object }), scheduler: { ensure: () => {} }, notify: note.notify, requestId: fresh('sweep') })
-        const stuck = await db.prepare("SELECT id FROM outbox_actions WHERE state = 'sending' AND claimed_at_ms <= ?").bind(now - 60_000).all()
+        const stuck = await db.prepare("SELECT id FROM outbox_actions WHERE state = 'sending' AND claimed_at_ms <= ?").bind(now - timing().staleSendingMs).all()
         if (stuck.results.length > 0) problems.push('P4: a sending row past its deadline after a sweep')
         break
       }
@@ -348,7 +349,7 @@ async function runSequence(steps: Step[]): Promise<number> {
 // (the first property's expiry case) lapses every approval at once and leaves the send path nothing to send.
 const sendStepArb: fc.Arbitrary<Step> = stepArb
   .filter(s => ['dispatch', 'crash', 'sweep', 'flip', 'late', 'resolve', 'tick', 'undo', 'revoke'].includes(s.k))
-  .map(s => (s.k === 'tick' && s.ms > 70_000 ? { k: 'tick', ms: s.ms % 70_001 } : s))
+  .map(s => (s.k === 'tick' && s.ms > timing().staleSendingMs + 10_000 ? { k: 'tick', ms: s.ms % (timing().staleSendingMs + 10_001) } : s))
 const PREFIX: Step[] = [
   { k: 'grant', perDay: 2 },
   { k: 'request', order: 1 },
@@ -387,8 +388,8 @@ const FIXED: [string, Step[]][] = [
   ['an unclear answer: needs a check, an admin says it didn\'t', [req(), ans('once'), HOLD, send('bad'), { k: 'resolve', i: 0, outcome: 'failed', by: 'admin' }]],
   ['a Pause lapses an approval back to waiting', [req(), ans('once'), { k: 'flip', hookFails: false, pulse: false }]],
   ['the grant revoked in the hold: the claim sends it back to waiting', [{ k: 'grant', perDay: 3 }, req(), { k: 'revoke' }, HOLD, send('ok')]],
-  ['a crash after the claim, then the sweep: needs a check', [req(), ans('once'), HOLD, { k: 'crash', i: 0, at: 'after_claim' }, { k: 'tick', ms: 61_000 }, { k: 'sweep' }]],
-  ['a crash after the call, then the sweep: needs a check', [req(), ans('once'), HOLD, { k: 'crash', i: 0, at: 'after_call' }, { k: 'tick', ms: 61_000 }, { k: 'sweep' }]],
+  ['a crash after the claim, then the sweep: needs a check', [req(), ans('once'), HOLD, { k: 'crash', i: 0, at: 'after_claim' }, { k: 'tick', ms: timing().staleSendingMs + 1_000 }, { k: 'sweep' }]],
+  ['a crash after the call, then the sweep: needs a check', [req(), ans('once'), HOLD, { k: 'crash', i: 0, at: 'after_call' }, { k: 'tick', ms: timing().staleSendingMs + 1_000 }, { k: 'sweep' }]],
   ['a hanging call, then its late result: sent', [req(), ans('once'), HOLD, send('hang'), { k: 'late', result: 'ok' }]],
   ['a hanging call, then a refusal: failed', [req(), ans('once'), HOLD, send('hang'), { k: 'late', result: 'no' }]],
   ['waiting past 7 days: expired', [req(), { k: 'tick', ms: 8 * 86_400_000 }, { k: 'sweep' }]],

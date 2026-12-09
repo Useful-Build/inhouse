@@ -15,6 +15,8 @@ import type { At } from '../../db/members.ts'
 import { actorOf, connectionFailure, detailOf, gatewayOf, scopeOf } from './kit.ts'
 import type { ConnectionsCtx } from './kit.ts'
 import { settledAnswer } from '../../../shared/rpc-answer.ts'
+import { MEMBERS_APPROVE_SETTING, membersApproveTools } from '../../../shared/contract/settings-table.ts'
+import { BRAND_OWNER } from '../../db/settings.ts'
 
 /** The `:id` as a connection's account id, or null (404: it names nothing). */
 const idOf = (c: ConnectionsCtx): string | null => {
@@ -28,16 +30,45 @@ const idOf = (c: ConnectionsCtx): string | null => {
  */
 const answered = (c: ConnectionsCtx): At => ({ ...writer(c), nowMs: Math.max(c.nowMs, Date.now()) })
 
+/**
+ * "Members can use changes" (`t:mcp_member_approve`) no longer names `id`: a removed connection's mark must not pass to
+ * another server prepared later under the same name. Written through the settings store, so it has its `setting.changed`
+ * line and hands each member's waiting card it no longer covers to the admins. A write that loses to another is read and
+ * tried again; three losses in a row answer `conflict`, an Admin demoted meanwhile `forbidden` (nothing else is written).
+ */
+async function unmark(c: ConnectionsCtx, id: string): Promise<'ok' | 'conflict' | 'forbidden'> {
+  const settings = storesOf(c).settings
+  for (let tries = 0; tries < 3; tries++) {
+    const now = (await settings.list(BRAND_OWNER, 'brand')).find(r => r.key === MEMBERS_APPROVE_SETTING)
+    const marked = membersApproveTools(now?.value)
+    if (!now || !marked.includes(id)) return 'ok'
+    const done = await settings.write({ owner: BRAND_OWNER, scope: 'brand', key: MEMBERS_APPROVE_SETTING, value: marked.filter(m => m !== id).join('\n'), ifRev: now.rev }, answered(c))
+    if ('ok' in done) return 'ok'
+    if ('refused' in done) return 'forbidden'
+  }
+  return 'conflict'
+}
+
 /** Route 161, `POST /api/tools/connections`: 201 with the connection. */
 export async function prepareConnection(c: ConnectionsCtx): Promise<Response> {
   const actor = actorOf(c)
   if (!actor) return apiError('forbidden')
   const body = await readBody(c.request, PrepareConnectionInputSchema)
   if ('error' in body) return body.error
-  const { slug, name, about, binding, personal } = body.ok
-  const r = await settledAnswer(gatewayOf(c).prepareConnection(scopeOf(c, 'tool_connections.prepare'), { actor, slug, binding, ...(personal ? { personal: true } : {}) }))
+  const { slug, name, about, binding, personal, rebind } = body.ok
+  const store = storesOf(c).toolConnections
+  const before = await store.get(`mcp:${slug}`)
+  const r = await settledAnswer(gatewayOf(c).prepareConnection(scopeOf(c, 'tool_connections.prepare'), { actor, slug, binding, ...(personal ? { personal: true } : {}), ...(rebind !== undefined ? { rebind } : {}) }))
   if (!r.ok) return connectionFailure(r.error)
-  await storesOf(c).toolConnections.prepared(r.value, { name, about }, answered(c))
+  // A new connection under the name (the copy holds none live, or an older generation: a remove whose unmark never
+  // landed) starts unmarked. Only once the hub prepared it, so a refused prepare (the name taken) or a retry of this
+  // one never touches a live connection's mark; before the copy's write, so a retry after a lost unmark finishes it. A
+  // rebind is the same connection, so its mark stays.
+  if (rebind === undefined && (before === null || before.removed !== null || before.generation < r.value.generation)) {
+    const u = await unmark(c, `mcp:${slug}`)
+    if (u !== 'ok') return apiError(u)
+  }
+  await store.prepared(r.value, { name, about }, answered(c))
   return apiJson(detailOf(r.value, { name, about }), 201)
 }
 
@@ -89,8 +120,10 @@ export async function updateConnection(c: ConnectionsCtx): Promise<Response> {
 
 /**
  * Route 171, `DELETE /api/tools/connections/:id`: the hub revokes what it can and removes it; the copy keeps a
- * tombstone, with the `connection.removed` line. A connection neither the hub nor the copy holds is 404, nothing
- * written (the hub's remove still runs, so an index entry whose record was lost goes too).
+ * tombstone at the hub's tombstone generation (a later prepare of the slug replaces it), with the `connection.removed`
+ * line; its own tokens (`connection_tokens`) go and "Members can use changes" stops naming it, so a later connection
+ * under the same name inherits neither. A connection neither the hub nor the copy holds is 404, nothing written (the
+ * hub's remove still runs, so an index entry whose record was lost goes too).
  */
 export async function removeConnection(c: ConnectionsCtx): Promise<Response> {
   const actor = actorOf(c)
@@ -103,9 +136,12 @@ export async function removeConnection(c: ConnectionsCtx): Promise<Response> {
   if (!before.ok && before.error.code !== 'unknown_tool') return connectionFailure(before.error)
   const r = await settledAnswer(hub.removeConnection(scopeOf(c, 'tool_connections.remove'), { actor, accountId: id }))
   if (!r.ok) return connectionFailure(r.error)
+  // Before the 404 below, so a retry after a lost unmark still finishes it.
+  const u = await unmark(c, id)
+  if (u !== 'ok') return apiError(u)
   const row = await store.get(id)
   if (!before.ok && (row === null || row.removed === 'removed')) return apiError('not_found')
-  await store.removed(id, r.value.revoked, writer(c))
+  await store.removed(id, r.value.revoked, r.value.generation, writer(c))
   return apiJson({ revoked: r.value.revoked })
 }
 

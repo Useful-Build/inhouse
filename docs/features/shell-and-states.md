@@ -53,7 +53,27 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             follows it live. The person's chat list goes to their own sockets only; every other list goes to every
             socket. A reconnect, and the window getting focus back (at most once per 30 s), reads every list and the
             active runs again. A failed notice is logged and never fails the write. The demo has no socket and changes
-            nothing here.
+            nothing here. Every page that shows a list reads it through the same notice, the ones that keep their own
+            copy too: Always allowed and Activity's action rows (`permissions`), the action limits and a tool's own
+            switches (`permissions`), where notices go (`channels`), the Usage page and the header's spend (`usage`,
+            sent when a run ends and when the spending limit changes), a routine's run history, a long job's card,
+            memories waiting for review, and a person's own settings in their other tabs (`personal`, to that person
+            only). A page mid-save holds a notice until its save answers, so it never drops what the person is doing.
+            The audit log reads its new lines while it's open, after any shared change. A tool sign-in that returns
+            names `tools`, so the tool shows connected in every tab. An open chat reads its newest stored page again
+            after a gap (a socket that reopened, a tab that came back) and keeps the older pages it already scrolled to;
+            a chat opened by link, outside the list's first page, follows a run that starts elsewhere. The socket
+            answers `ping` with `pong` without waking the brand's object; a page that hears nothing for 10 seconds after
+            its 25-second ping opens a new socket and catches up. A socket that never answers is replaced once only: the
+            page's first silent socket (it may have died before its first answer), or one that goes silent after
+            answering; the next socket that is silent from its first ping is left alone (a server from before the
+            heartbeat, at load or after a rollback under an open tab, never answers). A question's or an action's card
+            that reaches its turn after the turn ended (its hook ran late, so the live stream never carried it) shows in
+            the open chat: when a question or an action changes, the open chat reads its stored thread again, or at the
+            end of its run if one is being written in the tab. A read behind a list already shown that fails (a laptop
+            awake before its network) leaves the list as it is and says so in the console: Always allowed, the action
+            limits, a tool's switches, Activity's action rows, memories waiting for review and where notices go; only a
+            page with nothing to show says it couldn't load.
   Covered:  server/api.test.ts (a 2xx write notifies, a GET or a 409 doesn't, a failed notice is logged and the write
             answers 200), server/mcp/server/index.test.ts and server/mcp/registry.test.ts (each tool's declared lists; a
             refusal or read notifies nothing), server/do/brand-agent/sockets.test.ts (the two audiences, run start and
@@ -65,11 +85,24 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             mid-read still shows), src/screens/chat/AskCard.test.ts (one list read for every open card),
             server/do/brand-agent/asks.test.ts (one notice per new revision; the send's end delivers at once),
             server/questions/questions.test.ts (the expiry's bell row before its notice), e2e/api/socket.spec.ts (the
-            two audiences on the real object: a chat notice reaches only its owner, a members notice everyone)
-  Gaps:     no browser spec yet: two tabs on the test build would show it end to end (the audience rule is proven on the
-            real object by `e2e/api/socket.spec.ts`). Personal settings aren't live across tabs (the route declares
-            nothing; focus catches up). The tool sign-in return (`GET /api/connect/callback`) sends no notice: the
-            connection sweep or the next focus shows it.
+            two audiences on the real object: a chat notice reaches only its owner, a members notice everyone),
+            src/agent/http/live.property.test.ts (which lists a notice makes stale; each listener told once; a read
+            never overlaps and the last change is always read; a held notice lands once on release),
+            src/agent/http/stream/heartbeat.test.ts (a silent socket is replaced, a live one kept, a server that never
+            answered is left alone), server/api/socket.test.ts (the real object's runtime answers `ping` with `pong`),
+            src/state/history-gap.test.ts (an open chat's history after a gap; a chat outside the list follows a run),
+            src/state/late-card.test.ts (a card that reached its turn after the turn ended), server/api.test.ts (the
+            lists each route names; the sign-in return), server/do/brand-agent/sockets.test.ts (`personal` reaches its
+            owner only; a run's end names `usage`), src/screens/approvals/agent-asks.test.ts (Always allowed and
+            Activity read again on a notice), src/screens/settings/notify-store.test.ts (a quiet read on a notice),
+            e2e/real/live-updates.spec.ts (two tabs: an action limit switched in one shows in the other with its audit
+            line; a chat made elsewhere joins the sidebar and leaves on delete; sandbox deploy: a routine the agent
+            makes appears on the open Routines page, a late answer's reply appears in the open chat)
+  Gaps:     an invited person's first sign-in sends no `members` notice (the bind happens in the sign-in path, before
+            any brand object is known to be listening): the Invited tag clears on the next focus or reload. Personal
+            settings across tabs have unit coverage only. A routine's run history and a long job's card still also
+            re-check on a timer while work is running. The two container specs in `e2e/real/live-updates.spec.ts` run
+            only on a sandbox deploy.
 
 Backend core: account menu, name and role (P2, test build)
   Path:     sign in as a seeded person -> sidebar -> account and settings
@@ -184,11 +217,12 @@ Palette: theme switch
 
 Sidebar
   Path:     sidebar -> collapse
-  Selector: head button "Search" (`⌘K` / `Ctrl+K`, a 20px glyph); first row "New chat" (`[data-new-chat]`, its `⌘⇧O`
-            chip `[data-new-chat-keys]` shown on desktop only while the pointer or a keyboard focus ring is on the row)
-            above nav "Main": Today, Approvals (count), Activity, Library, then group "Inhouse agent" (Routines, Skills,
-            Tools); Recent chats; rail: New chat, then Search; the bottom row: the account row and button "Sidebar"
-            (tooltip "Collapse sidebar" or "Expand sidebar" with `⌘\`); rail tooltips
+  Selector: separator "Resize sidebar" on its right edge (desktop, full sidebar); head button "Search" (`⌘K` / `Ctrl+K`,
+            a 20px glyph); first row "New chat" (`[data-new-chat]`, its `⌘⇧O` chip `[data-new-chat-keys]` shown on
+            desktop only while the pointer or a keyboard focus ring is on the row) above nav "Main": Today, Approvals
+            (count), Activity, Library, then group "Inhouse agent" (Routines, Skills, Tools); Recent chats; rail: New
+            chat, then Search; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
+            "Expand sidebar" with `⌘\`); rail tooltips
   Expected: on desktop the sidebar has no card: it sits on the page's wall behind one hairline, its mark (no tile) level
             with the top bar's title; the selected row (a page, the open chat, the account row) turns to ink with a
             filled icon and one short ink line on the sidebar's edge glides to it (it jumps with reduced motion; See all
@@ -208,16 +242,24 @@ Sidebar
             initials from the first paint, before the members list is read (`avatarName`,
             `src/state/avatar-name.test.ts`), never the first letter of their id; a skill's page keeps Skills selected;
             collapses to a rail with focus kept on the button, stays collapsed after a reload, expands with the
-            shortcut; on desktop windows center in the room right of the sidebar; Approvals' count adds (Stage 1 M2-H,
-            the product) the action cards that wait on this person (an answer or a resolve their card's `can` allows,
-            never an admin's view of a member's card) and their open questions, read at start, on focus, on
-            `action.updated` and after each answer, and shown even while the stage locks the row
-            (`src/shell/asks-count.ts`)
+            shortcut; on desktop the full sidebar's right edge resizes it (the split's first handle,
+            `src/shell/split.tsx`: a `col-resize` cursor and a sapphire line on hover, a drag, ArrowLeft and ArrowRight
+            by a twentieth of the window, End to its widest) from 200px to 420px, 252px at first, keeping its pixel
+            width when the window resizes; Home or Enter on the handle, or a drag well past 200px, collapses it to the
+            rail as the button does (the choice is kept the same way); the page's column, the room windows center in and
+            the Skyspace cove follow it; the width is kept in this browser and comes back after a collapse and a reload;
+            the rail has no handle and the phone drawer keeps its own width; on desktop windows center in the room right
+            of the sidebar; Approvals' count adds (Stage 1 M2-H, the product) the action cards that wait on this person
+            (an answer or a resolve their card's `can` allows, never an admin's view of a member's card) and their open
+            questions, read at start, on focus, on `action.updated` and after each answer, and shown even while the
+            stage locks the row (`src/shell/asks-count.ts`)
   Covered:  e2e/today-redesign.spec.ts (the 20px Search glyph, the New chat keys on hover and focus only),
             e2e/navigation.spec.ts (order, `aria-current`, rail order, ⌘⇧O from the composer),
             e2e/navigation-phone.spec.ts (drawer New chat 44px and closes, top-bar icon on chat pages),
             e2e/models-and-scroll.spec.ts, e2e/help-account-menu.spec.ts, e2e/library.spec.ts, e2e/ui-round-3.spec.ts,
-            src/shell/asks-count.test.ts and e2e/real/actions-ui.spec.ts (the M2-H count)
+            src/shell/asks-count.test.ts and e2e/real/actions-ui.spec.ts (the M2-H count), e2e/navigation.spec.ts and
+            src/state/pane-width.test.ts (the resize: hover line and cursor, drag, its widest, the keys, a reload, Home
+            to the rail, the rail's lack of a handle, the button's collapse kept after a reload)
 
 Account menu
   Path:     sidebar -> account and settings
@@ -271,11 +313,23 @@ Trace window
   Expected: nested `Trace` rows from `mapTraceToTraceRows`; the plain view shows the question, time, and expanded
             `plainIo` prose only (never mounts `CodeBlock`, raw `detail`, `io`, model ids, or token words); Technical
             shows tokens, a slim duration bar per row aligned to ticks/playhead (D2), and expands each row into a
-            `CodeBlock size="sm"` with `detail`, kind, duration, `io.input`, and `cut`/`denied` badges; Replay maps `t`
-            to pending, running, or done and updates stats and playhead; an answer sent mid-run opens its own steps
+            `CodeBlock size="sm"` with `detail`, kind, duration, `io.input`, and `cut`/`denied`/`failed` badges; a tool
+            step with `outcome: 'error'` renders as failed in both views (`Failed after ...`, or just `Failed` when the
+            step has no measured time, `Problems`/`Errors` count, destructive bar/text); the plain view says only "This
+            step ran into a problem" and Technical shows its capped `errorText`; a write whose own answer is `failed` or
+            `needs_check` counts as failed (the server's words are its `errorText`); a call a hook denied counts once
+            (its `fail` step); a deferred call's result pairs onto the asking turn's step; a result over the runner's
+            cap keeps its error flag; Replay maps `t` to pending, running, or done and updates stats and playhead; an
+            answer sent mid-run opens its own steps
   Covered:  e2e/app.spec.ts, e2e/conversation-polish.spec.ts, e2e/no-persona.spec.ts, e2e/overlays-keyboard.spec.ts,
             e2e/trace-replay.spec.ts (on the page clock: Replay from the start, Pause replay holds, the speed steps 1×,
-            2×, 5×, the replay ends on the full result, Restart, Stop and show everything)
+            2×, 5×, the replay ends on the full result, Restart, Stop and show everything),
+            src/overlays/TraceWindow.test.ts (the failed tool step in stock-over-limit, Plain and Technical),
+            server/do/brand-agent/runs-read.test.ts (pairing, failed writes, the cap stub, a hook denial, a deferred
+            call)
+  Gaps:     a product tool step is timed only at its call, so its own duration reads 0; a write tool's result over the
+            runner's cap shows no outcome (its state was in the dropped part); a `code_run` script's proposed writes
+            aren't paired; tool error text is stored and shown in Technical unscrubbed (docs/backlog.md)
 
 Notifications
   Path:     bell -> a line
@@ -289,9 +343,14 @@ Crashes and error reports
   Selector: alert "Something went wrong." in main, Try again, the support line (`[data-support-line]`)
   Expected: a broken screen shows its own boundary and the shell keeps working; under Try again, "Write to Inhouse
             support at the support address (`shared/support-contact.ts`)." as plain text (the whole-app screen says the
-            same); each error sends one scrubbed report (no query, hash, email or token) with the release; other /api
-            paths are 404 with the _headers security headers; no .map is served
-  Covered:  e2e/client-errors.spec.ts
+            same); each error sends one scrubbed report (no query, hash, email or token) with the release, the route
+            template (only the app's own page, tab and API words; a skill, tool or file name shows as `:id`), the last
+            request id and the last 10 breadcrumbs (kinds, ids, codes and times, never text); a store failure, a socket
+            attach failure and a run that started for the open chat but wasn't followed in 10 s send one too, at most 1
+            per kind a minute and 10 a page load; other /api paths are 404 with the _headers security headers; no .map
+            is served
+  Covered:  e2e/client-errors.spec.ts, src/breadcrumbs.test.ts, src/breadcrumbs.property.test.ts,
+            src/report-error.test.ts, src/state/store-live.test.ts, server/client-error.test.ts
 
 Route titles and focus
   Path:     sidebar -> any page; a deep link; the first load

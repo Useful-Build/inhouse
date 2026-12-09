@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest'
 import { CONNECT_REASON_TEXT } from '../../../shared/connect-reasons'
 import { AgentError } from '../types'
 import { Transport } from './transport'
-import { confirmConnectionTools, detectAddress, giveConnectionCredential, prepareConnection, readConnection, readConnectionTools, startConnectionSignIn } from './connections'
+import { confirmConnectionTools, detectAddress, giveConnectionCredential, prepareConnection, readConnection, readConnectionTools, setConnectionTrusted, startConnectionSignIn } from './connections'
 
 const instant = { iso: '2026-11-29T10:00:00.000Z', ms: Date.parse('2026-11-29T10:00:00.000Z') }
 const NO_ADDRESSES = { metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }
@@ -66,6 +66,15 @@ describe('each route', () => {
     expect(await confirmConnectionTools(d.transport, 'mcp:ledgerline', defaults)).toEqual({ rev: 4 })
     expect(d.calls[0]).toEqual({ method: 'PUT', path: '/api/tools/connections/mcp%3Aledgerline/tools', body: defaults })
   })
+  test('164 puts the trust at the revision read and reads the answer through the shared schema', async () => {
+    const s = server(200, { trusted: true, rev: 5 })
+    expect(await setConnectionTrusted(s.transport, 'mcp:ledgerline', { trusted: true, ifRev: 4 })).toEqual({ trusted: true, rev: 5 })
+    expect(s.calls).toEqual([{ method: 'PUT', path: '/api/tools/connections/mcp%3Aledgerline/trusted', body: { trusted: true, ifRev: 4 } }])
+    await expect(setConnectionTrusted(server(200, { trusted: true }).transport, 'mcp:ledgerline', { trusted: true, ifRev: 4 })).rejects.toMatchObject({ code: 'unknown' })
+    // A stale revision keeps its conflict, for the page to say so.
+    await expect(setConnectionTrusted(server(409, { error: { code: 'conflict', message: 'stale', current: null } }).transport, 'mcp:ledgerline', { trusted: false, ifRev: 4 }))
+      .rejects.toMatchObject({ code: 'conflict' })
+  })
   test('166 puts the key and resolves with nothing: the empty 204 is the answer, and no value comes back', async () => {
     const s = server(204, undefined)
     expect(await giveConnectionCredential(s.transport, 'mcp:ledgerline', { kind: 'key', key: 'k-123' })).toBeUndefined()
@@ -81,7 +90,7 @@ describe('each route', () => {
 })
 
 describe('a body the shared schema refuses is never sent', () => {
-  test('a bad address, a key with a space, a header with a space, a tool listed twice', async () => {
+  test('a bad address, a key with a space, a header with a space, a tool listed twice, a revision of 0', async () => {
     const s = server(200, {})
     await expect(detectAddress(s.transport, 'http://mcp.example.com/mcp')).rejects.toThrow()
     await expect(giveConnectionCredential(s.transport, 'mcp:ledgerline', { kind: 'key', key: 'two words' })).rejects.toThrow()
@@ -90,6 +99,7 @@ describe('a body the shared schema refuses is never sent', () => {
       binding: { transport: 'https', path: 'key', destinations: DETECT.destinations, key: { header: 'X Api Key', prefix: '' }, settings: {} },
     })).rejects.toThrow()
     await expect(confirmConnectionTools(s.transport, 'mcp:ledgerline', { generation: 1, ifRev: 1, tools: [{ name: 'a', defHash: HASH, mode: 'read' }, { name: 'a', defHash: HASH, mode: 'write' }] })).rejects.toThrow()
+    await expect(setConnectionTrusted(s.transport, 'mcp:ledgerline', { trusted: true, ifRev: 0 })).rejects.toThrow()
     expect(s.calls).toEqual([])
   })
 })

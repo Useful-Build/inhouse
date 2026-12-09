@@ -1,8 +1,11 @@
 // Scrubbing for client error reports. Shared: the client scrubs before it sends, the Worker again before it logs
 // (a report can come from anything that can POST, not only our client).
 
-export const REPORT_KINDS = ['error', 'rejection', 'boundary', 'route'] as const
-export type ReportKind = (typeof REPORT_KINDS)[number]
+// The report's words live in report-words.ts (the client's first load takes them without the scrub); named here too.
+export { CRUMB_KINDS, CRUMBS_MAX, REPORT_KINDS, SLUG, TEMPLATE, slug } from './report-words.ts'
+export type { Crumb, CrumbKind, ReportKind, ReportTrace } from './report-words.ts'
+import { REPORT_KINDS } from './report-words.ts'
+import type { ReportKind } from './report-words.ts'
 
 export interface ClientErrorReport {
   message: string

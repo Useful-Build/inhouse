@@ -28,20 +28,22 @@ Library: HTML and SVG files (S-20)
   Expected: an HTML file is kept with the stamp as its first tags (after a doctype when only ASCII whitespace, closed
             comments and `<?` leads come before it, so the page keeps standards mode; anything else, `<!-->` or other
             whitespace included, and it goes at the very start): the no-network CSP, DNS prefetch off, and a script that
-            takes WebRTC away (`RTCPeerConnection` undefined); it's shown in an `<iframe sandbox="allow-scripts">`
-            (never allow-same-origin) from `GET /api/library/:id/preview` (route 172), whose own CSP adds
-            `frame-ancestors 'self'; sandbox allow-scripts`: the page's inline script and style run, but it reads no
-            cookie or app page, calls no /api/* and reaches no other address; a quiet placeholder shows until it loads,
-            and a page that can't be loaded shows "Couldn't load the preview. Download it instead." with Download still
-            there; on a phone the frame is a square so the viewer scrolls past it; an SVG is kept cleaned (no script,
-            foreignObject, on* handler, outside href or url(), animation of an href, handler or style, doctype or
-            comment) and shown as a picture from the same route; the route answers only the way the viewer loads each
-            (HTML in a frame, SVG as a picture, or a script's fetch): opened as its own tab it's 404; both download as
-            attachments with nosniff and `application/octet-stream` (from the Library and from a chat) and carry the
-            same bytes; an SVG whose first element isn't svg, and an HTML or SVG over 5 MiB as sent or once made safe,
-            are refused; a saved HTML or SVG counts toward an answer's 50 files and 200 MB at its made-safe size; a .csv
-            that starts with `<` stays a CSV; the leak check scans both like any text file; the demo Library's
-            weekly-numbers-dashboard.html shows its script-drawn numbers the same way
+            takes WebRTC away (`RTCPeerConnection` undefined); it's shown in an
+            `<iframe sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox">` (`PAGE_SANDBOX`;
+            never allow-same-origin or allow-top-navigation) from `GET /api/library/:id/preview` (route 172), whose own
+            CSP adds `frame-ancestors 'self'` and the same `sandbox` flags: the page's inline script, style and forms
+            run (`form-action 'none'` still stops every post) and a link meant for a new tab opens there, but it reads
+            no cookie or app page, calls no /api/* and its own requests reach no other address; a quiet placeholder
+            shows until it loads, and a page that can't be loaded shows "Couldn't load the preview. Download it
+            instead." with Download still there; on a phone the frame is a square so the viewer scrolls past it; an SVG
+            is kept cleaned (no script, foreignObject, on* handler, outside href or url(), animation of an href, handler
+            or style, doctype or comment) and shown as a picture from the same route; the route answers only the way the
+            viewer loads each (HTML in a frame, SVG as a picture, or a script's fetch): opened as its own tab it's 404;
+            both download as attachments with nosniff and `application/octet-stream` (from the Library and from a chat)
+            and carry the same bytes; an SVG whose first element isn't svg, and an HTML or SVG over 5 MiB as sent or
+            once made safe, are refused; a saved HTML or SVG counts toward an answer's 50 files and 200 MB at its
+            made-safe size; a .csv that starts with `<` stays a CSV; the leak check scans both like any text file; the
+            demo Library's weekly-numbers-dashboard.html shows its script-drawn numbers the same way
   Covered:  e2e/real/html-preview-sandbox.spec.ts (and a previewed page that sets its own `location` to another origin:
             the app page's `default-src 'self'` refuses the frame that address as `frame-src`, and no request reaches
             it), e2e/library.spec.ts, e2e/state.spec.ts (the demo's 36 files), e2e/api/library.spec.ts,
@@ -83,8 +85,10 @@ Chat files: caps and GIF
             server/egress/files.test.ts, server/api/attachments.test.ts, server/api/library.test.ts,
             server/do/runner/runner.test.ts, runner/test/files/files.test.ts, runner/test/protocol/wire.test.ts,
             e2e/composer.spec.ts, e2e/api/attachments.spec.ts
-  Gaps:     text files over 20 MB are refused until the leak check streams (follow-up); an image file (PNG, JPEG, WebP,
-            GIF) is told by its signature (a GIF by its block structure), not decoded: its text is leak-checked (#913:
+  Gaps:     a refused file's note under its answer and the "left out" note about earlier files are live only (the server
+            stores neither event), so a reload drops them while the saved files' chips stay (docs/backlog.md); text
+            files over 20 MB are refused until the leak check streams (follow-up); an image file (PNG, JPEG, WebP, GIF)
+            is told by its signature (a GIF by its block structure), not decoded: its text is leak-checked (#913:
             metadata decoded, every other byte scanned for runs of 8+ text characters), but text drawn in the picture, a
             shorter run, a run of fewer than 4 different characters (or of fewer after a scanned chunk's type that
             starts it), an order name in a run shorter than 16, a zlib stream inside a chunk that isn't compressed by

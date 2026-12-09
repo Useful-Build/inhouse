@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { LIST_TTL_MS } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
-import type { CallerScope } from '../index/contract'
+import { CONNECTION_CAPS, type CallerScope } from '../index/contract'
 import { ok } from '../index/errors'
 import { mcpFetch, type Upstream, type WireEvent } from '../oauth/http'
 import { buildRegistry, type HubConnector, type ReadyGatewayDeps } from '../registry/registry'
@@ -230,7 +230,7 @@ describe('a script\'s refresh, refused or not stored, is still the script\'s (#8
     await expect(api.graphql('{ shop { name } }')).rejects.toThrow(CODE_BYTES_MESSAGE)
   })
 
-  it('a refresh read in full but not stored (past the snapshot\'s tool cap) is charged every byte it read', async () => {
+  it('a refresh past the snapshot\'s tool cap, read in full and stored only up to the cap, is charged every byte it read', async () => {
     await connect()
     let wire = 0
     let bent = false
@@ -238,10 +238,10 @@ describe('a script\'s refresh, refused or not stored, is still the script\'s (#8
       const list = await isList(req)
       let res = await next(req)
       if (list && !bent && res.headers.get('Content-Type')?.includes('json')) {
-        // The server now lists 250 tools: read whole, refused by the snapshot's cap, so nothing is stored.
+        // The server now lists more tools than a snapshot holds: read whole, stored up to the cap.
         const msg = (await res.json()) as { result: { tools: unknown[]; nextCursor?: string } }
         delete msg.result.nextCursor
-        msg.result.tools.push(...Array.from({ length: 250 }, (_, i) => ({ name: `extra_${i}`, inputSchema: { type: 'object' } })))
+        msg.result.tools.push(...Array.from({ length: CONNECTION_CAPS.snapshotTools }, (_, i) => ({ name: `extra_${i}`, inputSchema: { type: 'object' } })))
         res = new Response(JSON.stringify(msg), { status: 200, headers: { 'Content-Type': 'application/json' } })
         bent = true
       }
@@ -250,9 +250,10 @@ describe('a script\'s refresh, refused or not stored, is still the script\'s (#8
     }
     const api = apiFor()
     w.clock.ms += LIST_TTL_MS + 1
-    await expect(api.call('opn', 'notes_search', { query: 'fern' })).rejects.toThrow()
+    await api.call('opn', 'notes_search', { query: 'fern' })
     expect(bent).toBe(true)
+    expect(record('opn').notStored).toBeGreaterThan(0)
     expect(api.bytes).toBe(wire)
-    expect(toolCalls()).toEqual([])
+    expect(toolCalls()).toHaveLength(1)
   })
 })

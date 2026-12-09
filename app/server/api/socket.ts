@@ -6,7 +6,7 @@
 // object (`requireObject` with themselves, like a list), an Admin's too. Nobody else gets a socket (one door).
 import { apiError } from '../http.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
-import { PRINCIPAL_HEADER } from '../do/brand-agent/sockets.ts'
+import { PRINCIPAL_HEADER, SOCKET_REQUEST_ID_HEADER } from '../do/brand-agent/sockets.ts'
 import type { SocketPrincipal } from '../do/brand-agent/sockets.ts'
 import type { Handler, HandlerContext } from '../routes.ts'
 
@@ -29,7 +29,8 @@ export const openSocket: Handler = async (c: HandlerContext) => {
   if (c.request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return apiError('invalid')
   const who = socketPrincipal(c)
   if (who instanceof Response) return who
-  // A new request with only what the object reads: the upgrade, the version in the URL, and the principal set here.
-  const headers = new Headers({ Upgrade: 'websocket', [PRINCIPAL_HEADER]: JSON.stringify(who) })
+  // A new request with only what the object reads: the upgrade, the version in the URL, the principal set here and the
+  // request id the socket's log lines carry.
+  const headers = new Headers({ Upgrade: 'websocket', [PRINCIPAL_HEADER]: JSON.stringify(who), [SOCKET_REQUEST_ID_HEADER]: c.requestId })
   return brandAgent(c.env).fetch(new Request(c.request.url, { method: 'GET', headers }))
 }

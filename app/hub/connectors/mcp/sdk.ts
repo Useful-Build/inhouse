@@ -44,7 +44,7 @@
 
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
 import type { McpToolResult } from '../../registry/registry'
-import { MCP_MAX_BYTES, MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
+import { MCP_CALL_TIMEOUT_MS, MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
 
 export const SDK_CLIENT_INFO = { name: 'Inhouse', version: '1.0.0' } as const
 /** A cached era is used for at most this long, whatever the server's `ttlMs` says. */
@@ -111,7 +111,7 @@ export type McpFailure =
   | 'version'
   /** Any other JSON-RPC error, or a 4xx. */
   | 'rejected'
-  /** The tool answered `isError: true`. */
+  /** The tool answered `isError: true` with no text to hand on (one with text is an answer: `McpCallOk.isError`). */
   | 'tool_error'
   /** The server asked for input the hub doesn't give, or (a write) answered `input_required` at all. */
   | 'needs_input'
@@ -127,6 +127,8 @@ export type McpFail = {
   wire: WireEvent[]
   /** Answer bytes read over the whole operation, retries included (`wireBytes`); set by every failure this module makes. */
   bytes?: number
+  /** An `insufficient_scope` refusal's challenged scopes (http.ts `challengedScopes`), when it named any. */
+  scopes?: string[]
 }
 
 /**
@@ -136,8 +138,12 @@ export type McpFail = {
  * fresh, the shortest any page said (a page without one says 0); null on a 2025 server, whose lists carry none.
  */
 export type McpListOk = { kind: 'ok'; tools: Tool[]; excluded: Tool[]; ttlMs: number | null; era: Era; wire: WireEvent[]; bytes?: number }
-/** `bytes`: answer bytes read over the whole call, retries included, before any shaping (a script is charged these). */
-export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; era: Era; session: LegacySession | null; wire: WireEvent[]; bytes: number }
+/**
+ * `bytes`: answer bytes read over the whole call, retries included, before any shaping (a script is charged these).
+ * `isError`: the tool ran and answered `isError: true` with text (a tool execution error, MCP server/tools "Error
+ * Handling"): the text is its answer, for the model to read and correct from. Never a protocol error.
+ */
+export type McpCallOk = { kind: 'ok'; result: McpToolResult; dropped: number; structured?: Record<string, unknown>; isError?: true; era: Era; session: LegacySession | null; wire: WireEvent[]; bytes: number }
 
 /** Answer bytes an operation read, every request together (retries included), as our fetch counted them off the wire. */
 export const wireBytes = (record: readonly WireEvent[]): number => record.reduce((n, e) => n + (e.bytes ?? 0), 0)
@@ -176,20 +182,20 @@ type Op = {
   record: WireEvent[]
   abort: AbortController
   timeoutMs: number
-  /** A `tools/call` request's deadline (a read's is MCP_READ_TIMEOUT_MS; otherwise `timeoutMs`). */
+  /** A `tools/call` request's deadline (MCP_CALL_TIMEOUT_MS for a tool's call; otherwise `timeoutMs`). */
   callTimeoutMs: number
   /** What a lost answer does now: cancels the waiting request; while connecting, closes the transport too. */
   lost: () => void
 }
 
 /**
- * `readCall`: a read tool's call, whose `tools/call` requests get MCP_READ_TIMEOUT_MS; its handshake, lists and
- * writes keep MCP_TIMEOUT_MS (so a whole read stays inside the list grace, snapshot.ts).
+ * `toolCall`: a tool's call (a read or a write), whose `tools/call` requests get MCP_CALL_TIMEOUT_MS; its handshake
+ * and lists keep MCP_TIMEOUT_MS (so a whole call stays inside the list grace, snapshot.ts).
  */
-function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>, maxCalls: number, budget?: { bytes: number; ms: number }, readCall = false): Op {
+function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>, maxCalls: number, budget?: { bytes: number; ms: number }, toolCall = false): Op {
   const record: WireEvent[] = []
   const timeoutMs = deps.timeoutMs ?? MCP_TIMEOUT_MS
-  const callTimeoutMs = deps.timeoutMs ?? (readCall ? MCP_READ_TIMEOUT_MS : MCP_TIMEOUT_MS)
+  const callTimeoutMs = deps.timeoutMs ?? (toolCall ? MCP_CALL_TIMEOUT_MS : MCP_TIMEOUT_MS)
   const op: Op = { call: allow.has('tools/call'), fetch: null as unknown as McpFetch, record, abort: new AbortController(), timeoutMs, callTimeoutMs, lost: () => {} }
   op.lost = () => op.abort.abort(new DOMException('answer lost', 'AbortError'))
   op.fetch = mcpFetch(deps.upstream, {
@@ -295,7 +301,7 @@ function remember(deps: SdkDeps, target: McpTarget, client: Client): Era | null 
 const toolCallSent = (record: WireEvent[]) => record.some(e => e.rpc === 'tools/call' && e.fate === 'sent')
 
 /** Why the last request that left failed, read from the wire record (never from an SDK error's text). */
-export function failureOf(event: WireEvent | undefined): { reason: McpFailure; retryAfterMs?: number } {
+export function failureOf(event: WireEvent | undefined): { reason: McpFailure; retryAfterMs?: number; scopes?: string[] } {
   if (!event || event.fate !== 'sent') return { reason: 'blocked' }
   switch (event.answer) {
     case 'network':
@@ -314,7 +320,7 @@ export function failureOf(event: WireEvent | undefined): { reason: McpFailure; r
   }
   const status = event.status ?? 0
   if (status === 401) return { reason: 'unauthorized' }
-  if (status === 403) return { reason: event.insufficientScope ? 'insufficient_scope' : 'forbidden' }
+  if (status === 403) return event.insufficientScope ? { reason: 'insufficient_scope', ...(event.challengedScopes ? { scopes: event.challengedScopes } : {}) } : { reason: 'forbidden' }
   if (status === 429) return event.retryAfterMs === undefined ? { reason: 'rate_limited' } : { reason: 'rate_limited', retryAfterMs: event.retryAfterMs }
   if (status >= 500 || (status >= 300 && status < 400) || status < 200) return { reason: 'unavailable' }
   if (event.rpcCode === -32020) return { reason: 'header_mismatch' }
@@ -324,10 +330,13 @@ export function failureOf(event: WireEvent | undefined): { reason: McpFailure; r
   return { reason: 'malformed' }
 }
 
+/** JSON-RPC's "Method not found". */
+const METHOD_NOT_FOUND = -32601
+
 const lastSent = (record: WireEvent[], rpc?: string) => [...record].reverse().find(e => e.fate === 'sent' && (rpc === undefined || e.rpc === rpc))
 
-function fail(op: Op, reason: McpFailure, retryAfterMs?: number): McpFail {
-  return { kind: 'error', reason, sent: toolCallSent(op.record) ? 'unknown' : 'no', ...(retryAfterMs !== undefined ? { retryAfterMs } : {}), wire: op.record, bytes: wireBytes(op.record) }
+function fail(op: Op, reason: McpFailure, retryAfterMs?: number, scopes?: string[]): McpFail {
+  return { kind: 'error', reason, sent: toolCallSent(op.record) ? 'unknown' : 'no', ...(retryAfterMs !== undefined ? { retryAfterMs } : {}), ...(scopes ? { scopes } : {}), wire: op.record, bytes: wireBytes(op.record) }
 }
 
 /** What a budget that ran out on this operation's last request makes of the failure, or null. */
@@ -344,7 +353,7 @@ function failFrom(op: Op, deps: SdkDeps, target: McpTarget, rpc?: string): McpFa
   if (op.record.some(e => e.overBudget)) return fail(op, 'over_budget')
   const f = failureOf(rpc ? (lastSent(op.record, rpc) ?? lastSent(op.record)) : lastSent(op.record))
   if (f.reason === 'version') deps.eras.drop(target.endpoint, target.generation)
-  return fail(op, f.reason, f.retryAfterMs)
+  return fail(op, f.reason, f.retryAfterMs, f.scopes)
 }
 
 /**
@@ -365,7 +374,9 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
     }
     const era = remember(deps, target, client)
     if (!era) return fail(op, 'malformed')
-    if (!client.getServerCapabilities()?.tools) return { kind: 'ok', tools: [], excluded: [], ttlMs: era === 'modern' ? 0 : null, era, wire: op.record, bytes: wireBytes(op.record) }
+    // The capability is a server's own word about itself, and real servers list tools without declaring it: the list
+    // is asked for either way. Only a server that declared none and doesn't know the method has no tools.
+    const declared = Boolean(client.getServerCapabilities()?.tools)
     const tools: Tool[] = []
     const excluded: Tool[] = []
     let ttlMs: number | null = null
@@ -377,6 +388,9 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
       try {
         res = await client.request({ method: 'tools/list', params: cursor === undefined ? {} : { cursor } }, requestOptions(op))
       } catch {
+        if (!declared && page === 0 && lastSent(op.record, 'tools/list')?.rpcCode === METHOD_NOT_FOUND) {
+          return { kind: 'ok', tools: [], excluded: [], ttlMs: era === 'modern' ? 0 : null, era, wire: op.record, bytes: wireBytes(op.record) }
+        }
         return failFrom(op, deps, target, 'tools/list')
       }
       // A tool whose x-mcp-header declarations break the rule is left out, and named. The rule is the
@@ -421,8 +435,10 @@ export type McpToolCall = {
 }
 
 /**
- * Text parts only; other part types are dropped and counted. Null when `content` isn't a list. `structured`: the
- * result's `structuredContent` when it is a JSON object (kept as JSON for a connection's read, apart
+ * The parts an answer keeps, as text (MCP 2025-11-25 server/tools "Tool Result"): a text part as it is; an embedded
+ * resource that carries text, as that text; a resource link, as one line with its name and URI (never fetched). An
+ * image, audio, a binary resource and anything else is dropped and counted. Null when `content` isn't a list.
+ * `structured`: the result's `structuredContent` when it is a JSON object (kept as JSON for a connection's read, apart
  * from `result`, so a compiled connector's answer is unchanged); anything else there isn't kept.
  */
 function textOf(result: Record<string, unknown>): { result: McpToolResult; dropped: number; structured?: Record<string, unknown> } | null {
@@ -430,13 +446,28 @@ function textOf(result: Record<string, unknown>): { result: McpToolResult; dropp
   const content: McpToolResult['content'] = []
   let dropped = 0
   for (const part of result.content as unknown[]) {
-    const p = part as { type?: unknown; text?: unknown }
-    if (typeof p === 'object' && p !== null && p.type === 'text' && typeof p.text === 'string') content.push({ type: 'text', text: p.text })
+    const text = partText(part)
+    if (text !== null) content.push({ type: 'text', text })
     else dropped++
   }
   const sc = result.structuredContent
   if (typeof sc === 'object' && sc !== null && !Array.isArray(sc)) return { result: { content }, dropped, structured: sc as Record<string, unknown> }
   return { result: { content }, dropped }
+}
+
+/** One content part as text, or null when it has none to keep. */
+function partText(part: unknown): string | null {
+  if (typeof part !== 'object' || part === null) return null
+  const p = part as { type?: unknown; text?: unknown; resource?: unknown; uri?: unknown; name?: unknown }
+  if (p.type === 'text') return typeof p.text === 'string' ? p.text : null
+  if (p.type === 'resource') {
+    const r = p.resource as { text?: unknown } | null | undefined
+    return typeof r === 'object' && r !== null && typeof r.text === 'string' ? r.text : null
+  }
+  if (p.type === 'resource_link' && typeof p.uri === 'string' && p.uri !== '') {
+    return typeof p.name === 'string' && p.name !== '' ? `Link: ${p.name} (${p.uri})` : `Link: ${p.uri}`
+  }
+  return null
 }
 
 /**
@@ -447,7 +478,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
   const read = call.mode === 'read'
   /** Whether the recovery rules may send it a second time: a read not asked `once`. */
   const again = read && call.once !== true
-  const op = operation(deps, target, CALL_METHODS, again ? 2 : 1, read ? call.budget : undefined, read)
+  const op = operation(deps, target, CALL_METHODS, again ? 2 : 1, read ? call.budget : undefined, true)
   const reuse = read && call.session && call.session.endpoint === target.endpoint && call.session.generation === target.generation ? call.session : null
   let recovered = false
   let conn = connection(op, target, reuse)
@@ -502,7 +533,7 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
         }
         // An answer that may mean the cached era is wrong: the next operation probes again (never this call).
         if (f.reason === 'version' || f.reason === 'rejected' || f.reason === 'malformed') deps.eras.drop(target.endpoint, target.generation)
-        return fail(op, f.reason, f.retryAfterMs)
+        return fail(op, f.reason, f.retryAfterMs, f.scopes)
       }
       if (isInputRequiredResult(res)) {
         const asks = typeof res.inputRequests === 'object' && res.inputRequests !== null && Object.keys(res.inputRequests).length > 0
@@ -514,13 +545,18 @@ export async function sdkCallTool(deps: SdkDeps, target: McpTarget, call: McpToo
         }
         return fail(op, 'needs_input')
       }
-      if (res.isError === true) return fail(op, 'tool_error')
       const text = textOf(res)
+      // A tool execution error is the tool's answer: its text goes on, marked (clients SHOULD give it to the model).
+      // One whose only payload is `structuredContent` goes on with that JSON as its text (the spec has a server send that
+      // text part beside it); one with nothing to hand on stays a bare refusal.
+      const isError = res.isError === true
+      if (isError && text !== null && text.result.content.length === 0 && text.structured !== undefined) text.result.content.push({ type: 'text', text: JSON.stringify(text.structured) })
+      if (isError && (!text || text.result.content.length === 0)) return fail(op, 'tool_error')
       if (!text) return fail(op, 'malformed')
       const sid = conn.transport.sessionId
       const version = conn.client.getNegotiatedProtocolVersion() ?? usedSession?.protocolVersion
       const session = read && era === 'legacy' && sid !== undefined && version !== undefined ? { endpoint: target.endpoint, generation: target.generation, id: sid, protocolVersion: version } : null
-      return { kind: 'ok', result: text.result, dropped: text.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), era, session, wire: op.record, bytes: wireBytes(op.record) }
+      return { kind: 'ok', result: text.result, dropped: text.dropped, ...(text.structured !== undefined ? { structured: text.structured } : {}), ...(isError ? { isError: true as const } : {}), era, session, wire: op.record, bytes: wireBytes(op.record) }
     }
   } finally {
     await conn.client.close()

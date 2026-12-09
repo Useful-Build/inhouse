@@ -137,12 +137,12 @@ export const notices = (): { list: OutboxNotice[]; notify: (n: OutboxNotice) => 
  * paused. For tests outside the outbox (the egress's) that need a real send without naming the dispatcher (the
  * egress's import boundary).
  */
-export async function sendNow(db: D1Database, actionId: string, nowMs: number, o: { result?: string } = {}) {
+export async function sendNow(db: D1Database, actionId: string, nowMs: number, o: { result?: string; isError?: true } = {}) {
   const hub = fakeHub(db, () => 'ok')
   const gateway: WriteGateway = {
     async runAction(req) {
       const a = await hub.gateway.runAction(req)
-      return o.result !== undefined && a.ok ? { ok: true, value: { ...a.value, result: o.result } } : a
+      return o.result !== undefined && a.ok ? { ok: true, value: { ...a.value, result: o.result, ...(o.isError ? { isError: true as const } : {}) } } : a
     },
   }
   await sendAction(actionId, { db, nowMs, hub: gateway, notify: notices().notify, requestId: fresh('send'), again: () => {}, gate: { paused: false, pauseGen: 0 }, timeoutMs: 1_000 })

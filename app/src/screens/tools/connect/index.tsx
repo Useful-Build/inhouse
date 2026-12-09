@@ -11,24 +11,25 @@ import { AgentError } from '../../../agent/types'
 import { useUi } from '../../../state/store'
 import { Button, EmptyState, Icon, Page, PageHeader } from '../../../ui'
 import { catalogEntryFor, listedCatalog } from '../../../../shared/catalog'
+import { REASON_SIGNIN_CHANGED } from '../../../../shared/connect-reasons'
 import type { CatalogEntry } from '../../../../shared/catalog'
 import { AddressStep, WhoUsesIt } from './AddressStep'
 import { CatalogGrid } from './CatalogGrid'
 import { ConnectedStep } from './ConnectedStep'
-import { AppBody, ConnectorBody, Details, KeyBody, OpenBody, SignInBody } from './FoundStep'
+import { AppBody, ConnectorBody, Details, KeyBody, OpenBody, SignInBody, SignInChange } from './FoundStep'
 import { Ladder, Step } from './Ladder'
 import type { StepState } from './Ladder'
 import { NoticeCard } from './NoticeCard'
 import { DefaultsReview, ReviewStep } from './ReviewStep'
 import {
-  DEFAULT_KEY_PLACE, STEP_IDS, confirmTools, countModes, countsLine, defaultTools, detailsOk, firstConnect, foundOf, hostOf, idOfSlug, nameOfHost, parseAddress, settingsFor, shortAddress, signInHost,
+  DEFAULT_KEY_PLACE, STEP_IDS, confirmTools, countModes, countsLine, defaultTools, detailsOk, firstConnect, foundOf, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
   slugOfName, startMarks, stepOfState, WHO_SUMMARY,
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveFor } from './leave'
-import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberPending } from './pending'
+import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberPending, takeReturnRefusal } from './pending'
 import type { ChatConnect } from './pending'
-import { needsClient, noticeOf, noticeOfReason } from './words'
+import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason, returnNoticeOf } from './words'
 import type { Notice, Where } from './words'
 
 /** What the page is waiting on, so each button can stand still while it does. */
@@ -38,6 +39,10 @@ type Busy = 'detect' | 'prepare' | 'signin' | 'credential' | 'tools' | 'confirm'
 const sameAddress = (a: string, b: string): boolean => {
   try { return new URL(a).href === new URL(b).href } catch { return false }
 }
+
+/** Whether the review offers "Trust with other tools' data": a catalog tool's first review only (`fresh`). */
+const offersTrust = (c: ConnectionDetail, fresh: boolean): boolean =>
+  fresh && c.destinations !== null && catalogEntryFor(c.destinations.mcp) !== null
 
 /** The chat card this page connects for: an address card's, at the bare page before it has a slug or at the slug it got. */
 function chatConnectHere(connectKey: string): (ChatConnect & { kind: 'address' }) | null {
@@ -65,7 +70,7 @@ export function ConnectTool() {
   // Read once: the card's chat and question stay the same while this page is open (only the slug fills in). Dropped when the
   // card is no longer open, so a card left behind never takes the page over again.
   const [fromChat, setFromChat] = useState(() => chatConnectHere(connectKey))
-  const [chatAnswer, setChatAnswer] = useState<'sent' | 'failed' | null>(null)
+  const [chatAnswer, setChatAnswer] = useState<'failed' | null>(null)
   // The card's way back as it now stands (its slug fills in), kept here so leaving the page can drop it, and a remount restore it.
   const card = useRef(fromChat)
   // Leaving for the tool's sign-in, whose return needs the way back.
@@ -82,6 +87,8 @@ export function ConnectTool() {
   const [snap, setSnap] = useState<ConnectionToolsAnswer | null>(null)
   const [start, setStart] = useState<Record<string, boolean>>({})
   const [marks, setMarks] = useState<Record<string, boolean>>({})
+  /** A catalog tool's trust as the Admin set it on the review; null: untouched, so Confirm leaves it as the hub holds it. */
+  const [trustPick, setTrustPick] = useState<boolean | null>(null)
   const [notice, setNotice] = useState<{ at: StepId | 'page'; n: Notice } | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
   const [done, setDone] = useState<(ModeCounts & { atMs: number | null }) | null>(null)
@@ -89,11 +96,16 @@ export function ConnectTool() {
   const [rereview, setRereview] = useState(false)
   // The login server takes no Inhouse app by itself: the registered-app card stays until its ID and secret are saved.
   const [needsApp, setNeedsApp] = useState(false)
+  // The sign-in's details changed since it was set up: what detect reads now, for an Admin to confirm (null until asked),
+  // and whether that login server takes no Inhouse app by itself (what `needsApp` becomes once they're confirmed).
+  const [renewed, setRenewed] = useState<{ destinations: DetectAnswer['destinations']; needsApp: boolean } | null>(null)
   // Bumped each time a connection is opened or the flow starts again, so an answer for an earlier one is ignored.
   const seq = useRef(0)
   // The latest connection, read by the route effect and the actions: state set a moment ago isn't in their closures yet.
   const connRef = useRef<ConnectionDetail | null>(null)
   const alive = useRef(true)
+  // A confirm on its way: `busy` is state, so a second click in the same moment (before the button redraws disabled) would read it as free.
+  const confirming = useRef(false)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   useStopOnRestore(() => { setBusy(null); leaving.current = false })
   // Left without finishing (Back, another page): the card's way back goes with the page, so a later visit is a plain one.
@@ -111,7 +123,7 @@ export function ConnectTool() {
     seq.current++
     connRef.current = null
     setNeedsApp(false)
-    setChecked(null); setConn(null); setSnap(null); setStart({}); setMarks({}); setNotice(null); setBusy(null); setDone(null); setRereview(false); setAddressError(null)
+    setChecked(null); setConn(null); setSnap(null); setStart({}); setMarks({}); setTrustPick(null); setNotice(null); setBusy(null); setDone(null); setRereview(false); setAddressError(null); setRenewed(null)
     setPlace({ ...DEFAULT_KEY_PLACE })
     setWho('everyone')
   }
@@ -125,7 +137,8 @@ export function ConnectTool() {
       if (!alive.current || mine !== seq.current) return false
       const m = startMarks(t.tools)
       setSnap(t); setStart(m); setMarks(m)
-      setRereview(c.state === 'live' && t.tools.some(x => x.hidden === 'changed' || (x.hidden === null && x.mode === 'new')))
+      // A tool the server added since is already Needs approval (`added`): no admin has seen it, so the review opens for it too.
+      setRereview(c.state === 'live' && t.tools.some(x => x.hidden === 'changed' || (x.hidden === null && (x.mode === 'new' || x.added === true))))
       if (c.state === 'live') {
         const confirmed = t.tools.filter(x => x.hidden === null)
         setDone({ ...countModes(confirmed.map(x => x.mode)), atMs: null })
@@ -151,13 +164,22 @@ export function ConnectTool() {
     // Nothing of an earlier connection stays on screen while this one opens, and its late answers are ignored.
     const mine = ++seq.current
     connRef.current = null
-    setConn(null); setSnap(null); setStart({}); setMarks({}); setDone(null); setRereview(false); setNeedsApp(false); setBusy('load'); setNotice(null)
+    setConn(null); setSnap(null); setStart({}); setMarks({}); setTrustPick(null); setDone(null); setRereview(false); setNeedsApp(false); setBusy('load'); setNotice(null)
     try {
       const c = await agent.connections.read(idOfSlug(slug))
       if (!alive.current || mine !== seq.current) return
       connRef.current = c
       setConn(c); setName(c.name); setAbout(c.about)
+      // Back from a sign-in the tool or Inhouse refused: say why beside the "Sign in" step, once.
+      const refused = takeReturnRefusal(slug)
       const at = stepOfState(c.state)
+      if (refused !== null) {
+        const n = returnNoticeOf(refused.code, refused.reason, c.name, refused.vendor ?? null)
+        // The connection moved past its sign-in meanwhile (another tab, another Admin): that step is folded, so the
+        // refusal is a toast instead (App.tsx held it back for this page), never silent.
+        if (at === 'signin') setNotice({ at: 'signin', n })
+        else useUi.getState().showToast(`${n.title}. ${n.text}`, { icon: 'error', key: 'connect-return' })
+      }
       if (at === 'review' || at === 'connected') await loadTools(c)
     } catch (e) { if (alive.current && mine === seq.current) say('page', e, 'load') }
     finally { if (alive.current && mine === seq.current) setBusy(b => (b === 'load' ? null : b)) }
@@ -275,6 +297,42 @@ export function ConnectTool() {
     if (!(await beginSignIn(c))) setBusy(null)
   }
 
+  /** The sign-in was refused because its details changed: the endpoint is asked again with no login, and what it says now is shown beside what was confirmed. */
+  async function reviewSignIn(): Promise<void> {
+    const c = conn
+    if (c === null || c.destinations === null) return
+    setNotice(null); setBusy('detect')
+    try {
+      const d = await agent.connections.detect(c.destinations.mcp)
+      if (!alive.current) return
+      const kind = foundOf(d)
+      if (kind === 'refused') { setNotice({ at: 'signin', n: noticeOfReason(d.reason, 'signin') }); return }
+      // Only a sign-in at the same address can move to new details; anything else is a new connection.
+      if ((kind !== 'signin' && kind !== 'app') || d.destinations.mcp !== c.destinations.mcp) { setNotice({ at: 'signin', n: NO_SIGNIN_NOW }); return }
+      setRenewed({ destinations: d.destinations, needsApp: kind === 'app' })
+    } catch (e) { if (alive.current) say('signin', e, 'detect') }
+    finally { if (alive.current) setBusy(b => (b === 'detect' ? null : b)) }
+  }
+
+  /** An Admin confirmed the new details: the same slug moves to them at a new generation, and signs in again from here. */
+  async function confirmRenewed(): Promise<void> {
+    const c = conn
+    const r = renewed
+    if (c === null || r === null || c.transport !== 'https') return
+    setBusy('prepare')
+    try {
+      const next = await agent.connections.prepare({
+        slug: c.slug, name: c.name, about: c.about, rebind: { generation: c.generation },
+        binding: { transport: 'https', path: 'signin', destinations: r.destinations, settings: c.settings },
+        ...(c.personal ? { personal: true } : {}),
+      })
+      if (!alive.current) return
+      connRef.current = next
+      setConn(next); setRenewed(null); setNotice(null); setNeedsApp(r.needsApp)
+    } catch (e) { if (alive.current) say('signin', e, 'prepare') }
+    finally { if (alive.current) setBusy(b => (b === 'prepare' ? null : b)) }
+  }
+
   async function saveApp(clientId: string, clientSecret: string | null): Promise<void> {
     let c = conn
     if (c === null) {
@@ -332,27 +390,38 @@ export function ConnectTool() {
     if (c !== null) enter(c)
   }
 
-  /** Connected what a chat's card proposed: the card's Connect, which resumes that chat's turn. */
+  /** Connected what a chat's card proposed: the card's Connect, which resumes that chat's turn, and back to that chat to see it. */
   function answerCard(c: ConnectionDetail): void {
     const at = card.current
     if (at === null || at.slug !== c.slug) return
     card.current = null
     forgetChatConnect()
     agent.answerQuestion(at.questionId, 'Connect').then(
-      () => { if (alive.current) setChatAnswer('sent') },
+      () => { if (alive.current) openChat(at.chatId) },
       (e: unknown) => { console.warn('Inhouse: could not answer the chat card.', e); if (alive.current) setChatAnswer('failed') },
     )
   }
 
   async function confirm(): Promise<void> {
-    if (conn === null || snap === null) return
+    if (conn === null || snap === null || confirming.current) return
+    confirming.current = true
     // On connect the hub's defaults, exactly as the page showed them; after connect the boxes.
     const fresh = firstConnect(snap.tools)
     const sent = fresh ? null : confirmTools(snap.tools, marks)
     const counts = countModes(sent === null ? snap.tools.flatMap(t => (t.start === null ? [] : [t.start])) : sent.map(t => t.mode))
     setBusy('confirm'); setNotice(null)
     try {
-      const at = { generation: snap.generation, ifRev: snap.rev }
+      // The trust first, while no tool is on yet; the confirm then goes at the revision it moved to. Setting the same
+      // value again (a retry after a failed confirm) leaves the revision where it is.
+      // Only where the box is on screen (a catalog tool's first review): a choice never carries to another connection.
+      const pick = offersTrust(conn, fresh) ? trustPick : null
+      let ifRev = snap.rev
+      if (pick !== null) {
+        ifRev = (await agent.connections.setTrusted(conn.id, { trusted: pick, ifRev: snap.rev })).rev
+        // Held as the hub now holds it, so a retry after a failed confirm goes at the revision the trust moved to.
+        if (alive.current) { setSnap(sn => (sn === null ? sn : { ...sn, rev: ifRev })); setConn(c => (c === null ? c : { ...c, trusted: pick })); setTrustPick(null) }
+      }
+      const at = { generation: snap.generation, ifRev }
       await agent.connections.confirmTools(conn.id, sent === null ? { ...at, defaults: defaultTools(snap.tools) } : { ...at, tools: sent })
       const now = await agent.connections.read(conn.id)
       if (!alive.current) return
@@ -360,7 +429,17 @@ export function ConnectTool() {
       setConn(now)
       // The Tools list and the tool's page follow the hub: read them again, so "Open" shows it connected.
       if (now.state === 'live') { setRereview(false); setDone({ ...counts, atMs: Date.now() }); void agent.retry('tools'); answerCard(now) }
-      else setNotice({ at: 'review', n: { title: "We couldn't connect it", text: "The tools were saved, but the connection isn't live yet. Read them again in a moment.", advice: null, reason: null } })
+      else {
+        // Saved, but not live: the list on screen is a revision behind now. Read it again (as after a conflict), so the next
+        // Confirm is on what was saved; if it can't be read, the read's own failure shows, with its retry.
+        setSnap(null)
+        if (!(await loadTools(now, 'review'))) return
+        // A server that isn't answering stays that way however often the tools are confirmed: say what it waits for, not "again".
+        const who = now.name
+        setNotice({ at: 'review', n: now.state === 'unavailable'
+          ? { title: `${who} isn't answering`, text: `The tools were saved. The connection goes live once ${who}'s tools can be read again. We try each time your agent needs it.`, advice: null, reason: null }
+          : { title: "We couldn't connect it", text: "The tools were saved, but the connection isn't live yet. Confirm again in a moment.", advice: null, reason: null } })
+      }
     } catch (e) {
       if (!alive.current) return
       // A changed list or revision: the page reads the tools again, so the next Confirm is on what is there now.
@@ -371,11 +450,18 @@ export function ConnectTool() {
         if (!(await loadTools(conn, 'review'))) return
       }
       say('review', e, 'confirm')
-    } finally { if (alive.current) setBusy(b => (b === 'confirm' ? null : b)) }
+    } finally {
+      confirming.current = false
+      if (alive.current) setBusy(b => (b === 'confirm' ? null : b))
+    }
   }
 
   if (me === null) return null
-  const back = <Button variant="quiet" onClick={() => go('apps')} className="gap-1"><Icon name="arrow_back" size={17} />Tools</Button>
+  // Opened from a chat's card, the way back is that chat at every step (its card still offers Connect and Not now until
+  // the connect finishes); otherwise Tools.
+  const back = fromChat !== null
+    ? <Button variant="quiet" onClick={() => openChat(fromChat.chatId)} className="gap-1"><Icon name="arrow_back" size={17} />Back to the chat</Button>
+    : <Button variant="quiet" onClick={() => go('apps')} className="gap-1"><Icon name="arrow_back" size={17} />Tools</Button>
   if (!manage) {
     return (
       <Page className="pt-4.5">
@@ -414,6 +500,7 @@ export function ConnectTool() {
   const destinations = conn?.destinations ?? checked?.detect.destinations ?? null
   const loginHost = destinations !== null ? signInHost(destinations) : null
   const asked = parseAddress(address)
+  const moved = checked !== null ? movedTo(checked.url, checked.detect.destinations.mcp) : null
   // Before the connection exists its name and about line must be savable: the first action saves them.
   const held = working || (conn === null && checked !== null && !detailsOk(name, about))
   const here = (id: StepId) => (notice !== null && notice.at === id ? <NoticeCard notice={notice.n} host={mcpHost ?? (asked.ok ? hostOf(asked.url) : null)} /> : null)
@@ -441,11 +528,22 @@ export function ConnectTool() {
         </Step>
 
         <Step id="signin" n={2} state={stateOf('signin')} title={stepTwo} summary={stepTwoDone}>
+          {conn === null && moved !== null && (
+            <p data-address-moved className="mt-1 text-sm text-pretty text-muted-foreground">
+              That address moved to <span className="font-mono text-foreground">{shortAddress(moved)}</span>, so that's the one Inhouse will use.
+            </p>
+          )}
           {kind === 'open' && checked !== null && conn === null && !working && (
             <OpenBody name={name} host={mcpHost ?? ''} busy={held} onContinue={() => { void continueOpen() }} />
           )}
-          {kind === 'signin' && <SignInBody name={shownName ?? name} host={loginHost} busy={held} onSignIn={() => { void signIn() }} />}
-          {kind === 'app' && <AppBody name={shownName ?? name} host={loginHost} busy={held} onSave={(id, secret) => { void saveApp(id, secret) }} />}
+          {kind === 'signin' && renewed === null && <SignInBody name={shownName ?? name} host={loginHost} busy={held} onSignIn={() => { void signIn() }} />}
+          {renewed !== null && conn !== null && conn.destinations !== null && (
+            <SignInChange changes={signInChanges(conn.destinations, renewed.destinations)} busy={working} onConfirm={() => { void confirmRenewed() }} onCancel={() => setRenewed(null)} />
+          )}
+          {notice?.at === 'signin' && notice.n.reason === REASON_SIGNIN_CHANGED && renewed === null && conn !== null && conn.transport === 'https' && conn.path === 'signin' && (
+            <Button className="mt-3" variant="outline" size="lg" disabled={working} onClick={() => { void reviewSignIn() }}>Review the new sign-in details</Button>
+          )}
+          {kind === 'app' && renewed === null && <AppBody name={shownName ?? name} host={loginHost} busy={held} onSave={(id, secret) => { void saveApp(id, secret) }} />}
           {kind === 'key' && (mcpHost !== null || builtKey) && (
             <KeyBody name={shownName ?? name} host={builtKey ? null : mcpHost} busy={held}
               place={conn === null ? place : undefined} onPlace={conn === null ? setPlace : undefined} onSave={k => { void saveKey(k) }} />
@@ -460,12 +558,14 @@ export function ConnectTool() {
         <Step id="review" n={3} state={stateOf('review')} title="Review the tools" summary={done !== null ? countsLine(done) : undefined}>
           {snap !== null && snap.tools.length > 0
             ? firstConnect(snap.tools)
-              ? <DefaultsReview name={shownName ?? name} tools={snap.tools} manifest={snap.manifest} takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
-              : <ReviewStep name={shownName ?? name} tools={snap.tools} manifest={snap.manifest} start={start} marks={marks} onMark={(n, on) => setMarks(m => ({ ...m, [n]: on }))}
+              ? <DefaultsReview name={shownName ?? name} tools={snap.tools} notStored={snap.notStored ?? 0} manifest={snap.manifest}
+                  trust={conn !== null && offersTrust(conn, true) ? { trusted: trustPick ?? conn.trusted, onChange: setTrustPick } : null} takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
+              : <ReviewStep name={shownName ?? name} tools={snap.tools} notStored={snap.notStored ?? 0} manifest={snap.manifest} start={start} marks={marks} onMark={(n, on) => setMarks(m => ({ ...m, [n]: on }))}
                   takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
             : busy === 'tools' || (snap === null && notice === null) ? <p role="status" className="mt-1 text-sm text-muted-foreground">Reading its tools.</p>
             : snap !== null ? <p className="mt-1 text-sm text-pretty text-muted-foreground">{shownName ?? 'The tool'} offers no tools we can list.</p> : null}
-          {notice?.at === 'review' && snap === null && conn !== null && <Button className="mt-3" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn, 'review') }}>Read the tools again</Button>}
+          {/* Never a dead end: a list that couldn't be read, or came back empty, can be asked for again (route 168 reads the server's list afresh once its stored one is stale). */}
+          {conn !== null && busy !== 'tools' && ((notice?.at === 'review' && snap === null) || (snap !== null && snap.tools.length === 0)) && <Button className="mt-3" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn, 'review') }}>Read the tools again</Button>}
           {here('review')}
         </Step>
 
@@ -482,12 +582,7 @@ export function ConnectTool() {
           {done !== null && shownName !== null
             ? <ConnectedStep name={shownName} counts={done} atMs={done.atMs} by={me.name || null} onOpen={() => { if (conn !== null) openTool(conn.id) }} onBack={() => go('apps')} onAnother={() => { resetFlow(); setAddress(''); go('connect', { connectKey: '' }) }} />
             : notice?.at === 'connected' ? null : <p role="status" className="mt-1 text-sm text-muted-foreground">Reading what was confirmed.</p>}
-          {done !== null && fromChat !== null && (
-            <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
-              {chatAnswer !== null && <p role="status" className="m-0 min-w-0 flex-1 text-sm text-muted-foreground">{chatAnswer === 'sent' ? 'Your Inhouse agent carries on in the chat.' : "The chat isn't waiting for this any more."}</p>}
-              <Button size="lg" onClick={() => openChat(fromChat.chatId)}>Back to the chat</Button>
-            </div>
-          )}
+          {done !== null && chatAnswer === 'failed' && <p role="status" className="mt-3.5 text-sm text-muted-foreground">The chat isn't waiting for this any more.</p>}
         </Step>
       </Ladder>
     </Page>

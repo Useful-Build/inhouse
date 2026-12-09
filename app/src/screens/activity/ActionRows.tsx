@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard, Permission } from '../../agent/types'
 import { useCtx, useUi } from '../../state/store'
+import { useLiveRead } from '../../state/store-hooks'
 import { fmtWhen } from '../../lib/format'
 import { display, nowOf } from '../../state/display'
 import { Button, Icon, SectionHeader } from '../../ui'
@@ -31,15 +32,14 @@ export function ActionRows({ needle, onCount }: { needle: string; onCount?: (n: 
   const meId = agent.me()?.memberId
   const whose = (a: ActionCard) => whoseCard(a, meId, id => data.people.members.find(m => m.id === id)?.name)
   // A list that can't be read shows nothing here (the audit log has every action, and Approvals says when a read fails),
-  // and says so in the console.
-  const readPermissions = useCallback(() => {
-    agent.permissions().then(setPermissions, (e: unknown) => { console.warn('Inhouse: could not read the permissions for Activity.', e); setPermissions([]) })
-  }, [])
-  useEffect(() => {
-    if (!brandPerson) return
-    agent.actions().then(a => setActions(a.slice(0, ACTION_ROWS_MAX)), (e: unknown) => { console.warn("Inhouse: could not read the agent's actions for Activity.", e); setActions([]) })
-    readPermissions()
-  }, [brandPerson, readPermissions])
+  // and says so in the console. A read behind rows already shown that fails leaves them as they are.
+  const readPermissions = useCallback(() => agent.permissions().then(setPermissions, (e: unknown) => { console.warn('Inhouse: could not read the permissions for Activity.', e) }), [])
+  const read = useCallback(() => Promise.all([
+    agent.actions().then(a => setActions(a.slice(0, ACTION_ROWS_MAX)), (e: unknown) => { console.warn("Inhouse: could not read the agent's actions for Activity.", e); setActions(a => a ?? []) }),
+    readPermissions(),
+  ]), [readPermissions])
+  // Read again when an action moves on or a permission changes anywhere (the agent's work, an answer in another tab).
+  useLiveRead(['activity', 'approvals', 'permissions'], read, { on: brandPerson })
 
   const rows = (brandPerson ? (actions ?? []) : []).filter(a => !needle || actionLine(a, whose(a)).toLowerCase().includes(needle))
   const count = brandPerson && actions === null ? null : rows.length

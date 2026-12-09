@@ -207,4 +207,5 @@ list.
 - `e2e/ship/chat-progress.spec.ts`
 - `e2e/ship/open-tools.spec.ts`
 - `e2e/ship/sidebar-sections.spec.ts`
+- `e2e/ship/split-view.spec.ts`
 - `e2e/support-reset.spec.ts`

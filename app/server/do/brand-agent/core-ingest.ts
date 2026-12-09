@@ -3,8 +3,8 @@ import type { TurnFailure } from '../../../shared/contract/runs.ts'
 import type { PushAck, RunEvent, RunEventBody } from '../../../shared/protocol/index.ts'
 import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
-import { mapSdkMessage, outcomeOf } from './map-events.ts'
-import type { TurnOutcome } from './map-events.ts'
+import { mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
+import type { ToolResult, TurnOutcome } from './map-events.ts'
 import { activeRuns, runsHealth, traceOf } from './runs-read.ts'
 import type { RunScope, RunsHealth } from './ports.ts'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
@@ -12,8 +12,9 @@ import type { Trace } from '../../../shared/contract/trace.ts'
 import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst } from './ports.ts'
 import { safeError } from '../../safe-error.ts'
 import { recoverable } from './jobs/rules.ts'
-import { FIRST_ROUTES, LAST_ROUTES, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS } from './core-shared.ts'
-import type { TurnRow, Waiting } from './core-shared.ts'
+import { FIRST_ROUTES, LAST_ROUTES, parkedTurnIdOf, questionIdOf, resumeKeyOf, finishedEvent, RELEASE_WAIT_MS, EFFECT_RETRY_MS, turnAttrs } from './core-shared.ts'
+import { markOutcome, withSpan } from '../../trace/span.ts'
+import type { Resume, TurnRow, Waiting } from './core-shared.ts'
 import { AgentCoreStart } from './core-start.ts'
 
 declare const __INHOUSE_EVAL_BUILD__: boolean
@@ -84,8 +85,17 @@ export class AgentCoreIngest extends AgentCoreStart {
 
   // ---------- the model gate (8.2; the egress's calls) ----------
 
+  /** The gate's admission in a span: how long the call waited and the gate's answer (a refusal is our code). */
   admitModelCall(turnId: string, callId: string, worst: ModelCallWorst): Promise<AdmitAnswer> {
-    return this.gate.admit(turnId, callId, worst)
+    const t = this.turn(turnId)
+    return withSpan('model.gate', { ...(t ? turnAttrs(t) : { 'inhouse.turn_id': turnId }), 'inhouse.call_id': callId, 'inhouse.worst_micro': worst.micro }, async span => {
+      const started = this.d.now()
+      const a = await this.gate.admit(turnId, callId, worst)
+      span.setAttribute('inhouse.wait_ms', Math.max(0, this.d.now() - started))
+      // A refusal or `busy` is the gate doing its job (a cap, a budget, a closed turn), not an error.
+      markOutcome(span, 'granted' in a ? 'granted' : 'busy' in a ? 'busy' : a.refused, false)
+      return a
+    })
   }
   modelRoom(turnId: string, worstMicro: number): Promise<number | null> {
     return this.gate.room(turnId, worstMicro)
@@ -121,7 +131,7 @@ export class AgentCoreIngest extends AgentCoreStart {
       this.sql.exec('UPDATE turns SET runner_last_seq = ?, last_push_ms = ?, watch_json = NULL WHERE turn_id = ?', ev.seq, now, turnId)
       t = this.turn(turnId)!
       const ended = this.ingestOne(t, ev, now)
-      if (ev.type === 'file_saved') void this.drainEffects(turnId)
+      if (ev.type === 'file_saved' || ev.type === 'file_preview') void this.drainEffects(turnId)
       if (ended) return { ackSeq: ev.seq, stop: false }
       t = this.turn(turnId)!
     }
@@ -151,6 +161,11 @@ export class AgentCoreIngest extends AgentCoreStart {
         progress()
         this.sql.exec('INSERT INTO turn_effects (turn_id, seq, kind, json) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING',
           t.turn_id, ev.seq, 'confirm', JSON.stringify({ path: ev.path, sha256: ev.sha256 }))
+        return false
+      case 'file_preview':
+        progress()
+        this.sql.exec('INSERT INTO turn_effects (turn_id, seq, kind, json) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING',
+          t.turn_id, ev.seq, 'preview', JSON.stringify({ path: ev.path, sha256: ev.sha256, pages: ev.pages }))
         return false
       case 'file_refused':
         progress()
@@ -211,6 +226,7 @@ export class AgentCoreIngest extends AgentCoreStart {
   private mapSdk(t: TurnRow, ev: Extract<RunEvent, { type: 'sdk' }>, now: number) {
     // A job turn's background tasks are its progress.
     if (t.job_id !== null) this.jobs.progress(t, ev.message, ev.truncated)
+    for (const r of mapToolResults(ev.message, ev.truncated)) this.recordToolOutcome(t, r)
     const blocks = mapSdkMessage(ev.message, ev.truncated)
     if (blocks.length === 0) return
     let parts = t.parts_n
@@ -222,11 +238,36 @@ export class AgentCoreIngest extends AgentCoreStart {
         parts++
       } else {
         this.emit(t.run_id, t.turn_id, { type: 'step', turnId: t.turn_id, stepId: `${t.turn_id}.s${steps}`, label: b.label, tool: b.tool, ...(b.app !== undefined ? { app: b.app } : {}) })
-        this.trace(t.turn_id, now, { step: b.label, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }) })
+        this.trace(t.turn_id, now, { step: b.label, tool: b.tool, ...(b.toolUseId === undefined ? {} : { id: b.toolUseId }), ...(b.parentToolUseId === undefined ? {} : { parent: b.parentToolUseId }) })
         steps++
       }
     }
     this.sql.exec('UPDATE turns SET parts_n = ?, steps_n = ? WHERE turn_id = ?', parts, steps, t.turn_id)
+  }
+
+  /**
+   * Pairs a tool_result's outcome onto its recorded tool_use step; unrecorded steps (e.g. StructuredOutput) match no row.
+   * A deferred call's result comes in its resume turn, which never records the call's tool_use again, so that one id
+   * pairs onto the parked turn's step (the same chat's, never another's).
+   */
+  private recordToolOutcome(t: TurnRow, result: ToolResult): void {
+    let turnId = t.turn_id
+    if (t.resume_json !== null) {
+      const resume = JSON.parse(t.resume_json) as Resume
+      const parked = this.turn(parkedTurnIdOf(resume.questionId))
+      if (resume.toolUseId === result.toolUseId && parked?.chat_id === t.chat_id) turnId = parked.turn_id
+    }
+    const row = this.sql.exec<{ tool: string | null }>(
+      "SELECT json_extract(json, '$.tool') AS tool FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ? LIMIT 1",
+      turnId, result.toolUseId,
+    ).toArray()[0]
+    if (row === undefined) return
+    const o = toolOutcome(result, row.tool)
+    if (o === null) return
+    this.sql.exec(
+      "UPDATE turn_trace SET outcome = ?, error_text = ? WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?",
+      o.outcome, o.errorText ?? null, turnId, result.toolUseId,
+    )
   }
 
   protected trace(turnId: string, now: number, record: Record<string, string>) {
@@ -319,21 +360,27 @@ export class AgentCoreIngest extends AgentCoreStart {
     this.draining.add(turnId)
     try {
       for (let i = 0; i < 1000; i++) {
-        const row = this.sql.exec<{ seq: number; json: string; chat_id: string; run_id: string }>(
-          `SELECT e.seq, e.json, t.chat_id, t.run_id FROM turn_effects e JOIN turns t ON t.turn_id = e.turn_id
+        const row = this.sql.exec<{ seq: number; kind: string; json: string; chat_id: string; run_id: string }>(
+          `SELECT e.seq, e.kind, e.json, t.chat_id, t.run_id FROM turn_effects e JOIN turns t ON t.turn_id = e.turn_id
             WHERE e.turn_id = ? ORDER BY e.seq LIMIT 1`, turnId).toArray()[0]
         if (!row) break
-        const { path, sha256 } = JSON.parse(row.json) as { path: string; sha256: string }
+        const { path, sha256, pages } = JSON.parse(row.json) as { path: string; sha256: string; pages?: number | null }
+        // A preview follows its deck's confirm in seq order, so the deck is saved by the time its word is recorded.
+        const preview = row.kind === 'preview'
         let file: ChatFile | null
         try {
-          file = await this.d.ports.files.confirm(row.chat_id, turnId, path, sha256, this.d.now())
+          file = preview
+            ? await this.d.ports.files.previewed(row.chat_id, turnId, path, sha256, pages ?? null)
+            : await this.d.ports.files.confirm(row.chat_id, turnId, path, sha256, this.d.now())
         } catch (err) {
           console.error({ event: 'file_confirm_failed', error: safeError(err) })
           this.d.scheduler.schedule({ id: `run-advance:${row.run_id}`, kind: 'run-advance', dueAtMs: this.d.now() + EFFECT_RETRY_MS })
           return
         }
         const gone = this.sql.exec('DELETE FROM turn_effects WHERE turn_id = ? AND seq = ?', turnId, row.seq).rowsWritten === 0
-        if (!gone && file) {
+        if (!gone && file && preview) {
+          this.emit(row.run_id, turnId, { type: 'file.preview', turnId, fileId: file.id, pages: file.previewPages ?? 0 })
+        } else if (!gone && file) {
           this.emit(row.run_id, turnId, { type: 'file', turnId, fileId: file.id, name: file.name, bytes: file.bytes, contentType: file.contentType })
           // A saved file is a Library file and an Activity line for the whole team.
           this.d.live?.changed(['library', 'activity'], null)

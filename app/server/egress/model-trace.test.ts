@@ -1,0 +1,133 @@
+// A model call's Langfuse generation, sent by the egress at the call's close. Ways it can go wrong: no sink still costs
+// a collector; the generation misses the request, the answer (text, thinking, a tool call's input), the usage or the
+// cost the ledger books; a cut or refused call reads as a whole answer; the sink sees the run token.
+import { describe, expect, it } from 'vitest'
+import type { TraceSpan } from '../trace/langfuse.ts'
+import { createOutputCollector, MAX_OUTPUT_CHARS } from '../trace/generation.ts'
+import { handleEgress } from './index.ts'
+import { egressRequest, GRANT, harness, sseFeed, TOKEN, NO_CAPTURE } from './testing/harness.ts'
+import type { Harness } from './testing/harness.ts'
+
+const MSG = '/model/v1/messages'
+const body = { model: 'claude-sonnet-5-5', max_tokens: 1000, system: 'You are Inhouse.', messages: [{ role: 'user', content: 'How many orders?' }], tools: [{ name: 'orders', input_schema: { type: 'object' } }] }
+const call = (h: Harness, b: unknown = body, signal?: AbortSignal) => handleEgress(egressRequest(MSG, { body: b, ...(signal ? { signal } : {}) }), h.deps, NO_CAPTURE)
+const settle = (h: Harness) => Promise.all(h.waits)
+
+async function traced(): Promise<{ h: Harness; sunk: TraceSpan[] }> {
+  const sunk: TraceSpan[] = []
+  const h = await harness({ traceSink: spans => void (async () => sunk.push(...((await spans) ?? [])))() }, { ...GRANT, requestId: 'req-g' })
+  return { h, sunk }
+}
+
+describe('the generation of a whole answer', () => {
+  it('carries the request, the answer, the usage and the booked cost, in the turn and keyed by the call', async () => {
+    const { h, sunk } = await traced()
+    h.answer = async () => Response.json({ type: 'message', content: [{ type: 'text', text: 'Twelve.' }], usage: { input_tokens: 1000, output_tokens: 500, cache_read_input_tokens: 200, cache_creation_input_tokens: 100 } })
+    expect((await call(h)).status).toBe(200)
+    await settle(h)
+    expect(sunk).toHaveLength(1)
+    const g = sunk[0]!
+    const released = h.rpc.callsOf('releaseModelCall')[0]!.args as [string, string, { usage: { micro: number } }]
+    expect(g).toMatchObject({
+      turnId: GRANT.turnId, key: `gen:${released[1]}`, type: 'generation', name: 'claude-sonnet-5-5', model: 'claude-sonnet-5-5', status: 'ok',
+      chatId: GRANT.chatId, memberId: GRANT.memberId,
+      input: { system: 'You are Inhouse.', messages: body.messages, tools: body.tools },
+      output: { role: 'assistant', content: [{ type: 'text', text: 'Twelve.' }] },
+      usage: { input: 1000, output: 500, cacheRead: 200, cacheWrite: 100 },
+      attributes: { 'inhouse.turn_id': GRANT.turnId, 'inhouse.request_id': 'req-g', 'inhouse.close': 'tally', 'http.response.status_code': 200, 'gen_ai.request.max_tokens': 1000 },
+    })
+    expect(g.type === 'generation' && g.costUsd).toBe(released[2].usage.micro / 1_000_000)
+    expect(g.type === 'generation' && g.costUsd).toBeGreaterThan(0)
+    expect(JSON.stringify(sunk)).not.toContain(TOKEN)
+  })
+
+  it("the model service's own error is a failed generation at zero cost", async () => {
+    const { h, sunk } = await traced()
+    h.answer = async () => Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, { status: 529 })
+    await call(h)
+    await settle(h)
+    expect(sunk[0]).toMatchObject({ status: 'error', statusMessage: 'refused', costUsd: 0, attributes: { 'inhouse.close': 'refused' } })
+  })
+
+  it('no sink: nothing is built, and the answer is the same', async () => {
+    const h = await harness()
+    h.answer = async () => Response.json({ type: 'message', content: [{ type: 'text', text: 'Twelve.' }], usage: { input_tokens: 1, output_tokens: 1 } })
+    const res = await call(h)
+    await settle(h)
+    expect(await res.json()).toMatchObject({ content: [{ type: 'text', text: 'Twelve.' }] })
+    expect(h.deps.traceSink).toBeUndefined()
+  })
+})
+
+describe('the generation of a stream', () => {
+  it('rebuilds thinking, text and a tool call from the events the caller got unchanged', async () => {
+    const { h, sunk } = await traced()
+    const feed = sseFeed()
+    h.answer = async () => new Response(feed.stream, { headers: { 'content-type': 'text/event-stream' } })
+    const res = await call(h, { ...body, stream: true })
+    const reading = res.text()
+    feed.send({ type: 'message_start', message: { usage: { input_tokens: 50, output_tokens: 1 } } })
+    feed.send({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } })
+    feed.send({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Count the ' } })
+    feed.send({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'orders.' } })
+    feed.send({ type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } })
+    feed.send({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Let me ' } })
+    feed.send({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'check.' } })
+    feed.send({ type: 'content_block_start', index: 2, content_block: { type: 'tool_use', id: 'tu_1', name: 'orders', input: {} } })
+    feed.send({ type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: '{"day":' } })
+    feed.send({ type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: '"today"}' } })
+    feed.send({ type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 40 } })
+    feed.send({ type: 'message_stop' })
+    feed.end()
+    const text = await reading
+    await settle(h)
+    expect(text).toContain('"thinking_delta"')
+    expect(sunk).toHaveLength(1)
+    expect(sunk[0]).toMatchObject({
+      status: 'ok', usage: { input: 50, output: 40 },
+      output: { role: 'assistant', content: [{ type: 'thinking', thinking: 'Count the orders.' }, { type: 'text', text: 'Let me check.' }, { type: 'tool_use', id: 'tu_1', name: 'orders', input: { day: 'today' } }] },
+    })
+  })
+
+  it('a stream the caller left is a cut generation with what came so far', async () => {
+    const { h, sunk } = await traced()
+    const feed = sseFeed()
+    h.answer = async () => new Response(feed.stream, { headers: { 'content-type': 'text/event-stream' } })
+    const ac = new AbortController()
+    const res = await call(h, { ...body, stream: true }, ac.signal)
+    const reader = res.body!.getReader()
+    feed.send({ type: 'message_start', message: { usage: { input_tokens: 10, output_tokens: 1 } } })
+    feed.send({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: 'Half' } })
+    await reader.read()
+    await reader.read()
+    ac.abort()
+    await settle(h)
+    expect(sunk[0]).toMatchObject({ status: 'error', statusMessage: 'cut', attributes: { 'inhouse.close': 'cut' }, output: { content: [{ type: 'text', text: 'Half' }] } })
+  })
+})
+
+describe('the output collector', () => {
+  const enc = new TextEncoder()
+  const ev = (e: object) => enc.encode(`event: x\ndata: ${JSON.stringify(e)}\n\n`)
+
+  it('takes events split anywhere across chunks, and keeps a broken tool input as the text that came', () => {
+    const c = createOutputCollector()
+    const all = new Uint8Array([
+      ...ev({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 't', name: 'n', input: {} } }),
+      ...ev({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"a":' } }),
+      ...enc.encode('data: not json\n\n'),
+    ])
+    for (let i = 0; i < all.length; i += 7) c.push(all.slice(i, i + 7))
+    expect(c.output()).toEqual({ role: 'assistant', content: [{ type: 'tool_use', id: 't', name: 'n', input: '{"a":' }] })
+  })
+
+  it('stops keeping past its cap and says so', () => {
+    const c = createOutputCollector()
+    c.push(ev({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }))
+    const piece = 'x'.repeat(100_000)
+    for (let i = 0; i < 12; i++) c.push(ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } }))
+    const out = c.output()
+    expect(out.cut).toBe(true)
+    expect((out.content[0] as { text: string }).text.length).toBeLessThanOrEqual(MAX_OUTPUT_CHARS)
+  })
+})
