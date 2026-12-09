@@ -8,7 +8,7 @@ import type { DueTask, TaskContext } from '../do/brand-agent/scheduler.ts'
 import { T0, inAgent } from '../testing/brand-agent/core-harness.ts'
 import {
   LANGFUSE_RETENTION_TASK_ID, MAX_DELETE_IDS, RUN_DEADLINE_MS, SPREAD_MINUTES, createLangfuseRetentionTask, cursorOf, cutoffMs,
-  deleteExpiredTraces, deleteRequest, nextRunMs, spreadMinute,
+  deleteExpiredTraces, deletePersonTraces, deleteRequest, nextRunMs, spreadMinute,
 } from './retention.ts'
 // The exporter's own recipe, which the job imports: the pin below holds the two together.
 import { traceIdOf } from './langfuse.ts'
@@ -33,11 +33,11 @@ function fakeFetch(answer: (c: Call) => Response | Promise<Response> = () => new
 }
 const sent = (c: Call) => (JSON.parse(String(c.init.body)) as { traceIds: string[] }).traceIds
 
-async function addTurns(rows: { id: string; at: number }[]) {
+async function addTurns(rows: { id: string; at: number; member?: string }[]) {
   await db.prepare("INSERT OR IGNORE INTO usage_months (month, cap_micro) VALUES ('2026-01', 0)").run()
   if (rows.length === 0) return
   await db.batch(rows.map(r => db.prepare(`INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms)
-    VALUES (?, 'r_x', 'c_x', 'm_x', 'claude-sonnet-5-5', '2026-01', 0, ?)`).bind(r.id, r.at)))
+    VALUES (?, 'r_x', 'c_x', ?, 'claude-sonnet-5-5', '2026-01', 0, ?)`).bind(r.id, r.member ?? 'm_x', r.at)))
 }
 
 beforeEach(async () => {
@@ -294,5 +294,70 @@ describe('the task', () => {
       expect(calls.map(sent)).toEqual([[await traceIdOf('t_soon')]])
       expect(due()).toEqual([{ id: LANGFUSE_RETENTION_TASK_ID, due_at_ms: slot + 2 * DAY }])
     }, { handlers: { [LANGFUSE_RETENTION_TASK_ID]: withKey } })
+  })
+})
+
+describe('a deleted person', () => {
+  const turnsOf = (member: string, n: number) => Array.from({ length: n }, (_, i) => ({ id: `t_${member}_${String(i).padStart(4, '0')}`, at: NOW - i, member }))
+
+  it('does nothing without a key', async () => {
+    await addTurns(turnsOf('m_p', 2))
+    const { fetch, calls } = fakeFetch()
+    expect(await deletePersonTraces({ key: undefined, db, memberId: 'm_p', fetch })).toEqual({ kind: 'off' })
+    expect(await deletePersonTraces({ key: '  ', db, memberId: 'm_p', fetch })).toEqual({ kind: 'off' })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('deletes every trace of that person, of any age, in calls of at most 1,000 ids, and none of another member\'s', async () => {
+    const p = turnsOf('m_p', MAX_DELETE_IDS + 3)
+    const q = turnsOf('m_q', 5)
+    await addTurns([...p, ...q])
+    const { fetch, calls } = fakeFetch()
+    expect(await deletePersonTraces({ key: KEY, db, memberId: 'm_p', fetch })).toEqual({ kind: 'done', deleted: p.length })
+    expect(calls.map(c => sent(c).length)).toEqual([MAX_DELETE_IDS, 3])
+    for (const c of calls) expect(c.init).toMatchObject({ method: 'DELETE', headers: { authorization: `Basic ${KEY}` } })
+    const all = calls.flatMap(sent)
+    expect(new Set(all)).toEqual(new Set(await Promise.all(p.map(t => traceIdOf(t.id)))))
+    expect(all).toHaveLength(p.length)
+    for (const t of q) expect(all).not.toContain(await traceIdOf(t.id))
+  })
+
+  it('stops at the first refusal, says how many went, logs a status only, and a second run sends them all again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await addTurns(turnsOf('m_p', MAX_DELETE_IDS + 1))
+    let n = 0
+    const { fetch, calls } = fakeFetch(() => (++n === 2 ? new Response('{"message":"secret body"}', { status: 429 }) : new Response(null, { status: 200 })))
+    expect(await deletePersonTraces({ key: KEY, db, memberId: 'm_p', fetch })).toEqual({ kind: 'failed', deleted: MAX_DELETE_IDS, reason: 'status:429' })
+    expect(calls).toHaveLength(2)
+    expect(warn.mock.calls).toEqual([[{ event: 'langfuse_person_delete_failed', step: 'delete', reason: 'status:429', deleted: MAX_DELETE_IDS }]])
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(KEY)
+    expect(await deletePersonTraces({ key: KEY, db, memberId: 'm_p', fetch })).toEqual({ kind: 'done', deleted: MAX_DELETE_IDS + 1 })
+  })
+
+  it('never throws: a fetch that throws or a D1 read that fails is a failed outcome', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await addTurns(turnsOf('m_p', 1))
+    const boom = async () => {
+      throw new TypeError('network down')
+    }
+    expect(await deletePersonTraces({ key: KEY, db, memberId: 'm_p', fetch: boom })).toEqual({ kind: 'failed', deleted: 0, reason: 'TypeError' })
+    const broken = { prepare: () => { throw new Error('D1 down') } } as unknown as D1Database
+    expect(await deletePersonTraces({ key: KEY, db: broken, memberId: 'm_p', fetch: boom })).toMatchObject({ kind: 'failed', deleted: 0 })
+  })
+
+  it('aborts a hung delete at its deadline', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await addTurns(turnsOf('m_p', 1))
+    vi.useFakeTimers()
+    let called!: () => void
+    const reached = new Promise<void>(r => { called = r })
+    const hung = (_url: string, init: RequestInit) => new Promise<Response>((_, reject) => {
+      init.signal!.addEventListener('abort', () => reject(init.signal!.reason))
+      called()
+    })
+    const out = deletePersonTraces({ key: KEY, db, memberId: 'm_p', fetch: hung })
+    await reached
+    await vi.advanceTimersByTimeAsync(RUN_DEADLINE_MS)
+    expect(await out).toEqual({ kind: 'failed', deleted: 0, reason: 'TimeoutError' })
   })
 })

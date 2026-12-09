@@ -18,6 +18,7 @@ import { openStores } from '../../server/db/stores.ts'
 import { seedBrand } from '../../server/seed/seed.ts'
 import type { Seeded } from '../../server/seed/seed.ts'
 import { retiredKindRow } from '../../server/testing/retired-kind.ts'
+import { traceIdOf } from '../../server/trace/langfuse.ts'
 import { planExport, runExport } from '../export/export.ts'
 import { coreTables } from '../tables/core.ts'
 import { tables } from '../tables/index.ts'
@@ -244,6 +245,58 @@ describe('idempotent (failure 5)', () => {
       expect(withoutLog(await snapshotAll(db, bucket))).toEqual(withoutLog(settled))
     })
   }
+})
+
+describe('their Langfuse traces (failure 2)', () => {
+  const addTurn = (turnId: string, memberId: string) => db.batch([
+    db.prepare("INSERT OR IGNORE INTO usage_months (month, cap_micro) VALUES ('2026-01', 0)"),
+    db.prepare(`INSERT INTO usage_turns (turn_id, run_id, chat_id, member_id, model, month, reserved_micro, created_at_ms)
+      VALUES (?, 'r_x', 'c_x', ?, 'claude-sonnet-5-5', '2026-01', 0, ?)`).bind(turnId, memberId, BASE),
+  ])
+  const KEY = btoa('pk-lf-test:sk-lf-test')
+
+  it('deletes the person\'s traces by their turns\' ids and none of another member\'s; a refused delete is finished by a re-run', async () => {
+    const p = await addPerson(db, { role: 'member', status: 'active' }, seeded.members.admin, BASE)
+    const q = await addPerson(db, { role: 'member', status: 'active' }, seeded.members.admin, BASE)
+    for (const [t, m] of [[`t_${p.id}_1`, p.id], [`t_${p.id}_2`, p.id], [`t_${q.id}_1`, q.id]]) await addTurn(t, m)
+    const bodies: string[][] = []
+    let answer = 429
+    const fetch = async (_url: string, init: RequestInit) => {
+      bodies.push((JSON.parse(String(init.body)) as { traceIds: string[] }).traceIds)
+      return new Response(null, { status: answer })
+    }
+    const warn = console.warn
+    console.warn = () => undefined
+    try {
+      const d = deps({ langfuse: { key: KEY, fetch } })
+      const first = await runPersonDeletion(d, await planOk(d, p.id))
+      expect(first).toMatchObject({ ok: { langfusePending: true, removed: { langfuse: 0 } } })
+      const log = (await listDeletionLog(bucket)).filter(e => 'ok' in first && e.entry.runId === first.ok.runId)
+      expect(log.find(e => e.entry.phase === 'done')!.entry.reason).toBe('langfuse_pending')
+
+      answer = 200
+      const again = deps({ langfuse: { key: KEY, fetch } })
+      const second = await runPersonDeletion(again, await planOk(again, p.id))
+      expect(second).toMatchObject({ ok: { removed: { langfuse: 2 } } })
+      expect(second).not.toHaveProperty('ok.langfusePending')
+      const want = [await traceIdOf(`t_${p.id}_1`), await traceIdOf(`t_${p.id}_2`)].sort()
+      expect(bodies.map(b => [...b].sort())).toEqual([want, want])
+      expect(bodies.flat()).not.toContain(await traceIdOf(`t_${q.id}_1`))
+    } finally {
+      console.warn = warn
+    }
+  })
+
+  it('sends nothing without a key', async () => {
+    const p = await addPerson(db, { role: 'member', status: 'active' }, seeded.members.admin, BASE)
+    await addTurn(`t_${p.id}_1`, p.id)
+    let calls = 0
+    const d = deps({ langfuse: { key: undefined, fetch: async () => { calls++; return new Response(null) } } })
+    const r = await runPersonDeletion(d, await planOk(d, p.id))
+    expect(r).toHaveProperty('ok')
+    expect(r).not.toHaveProperty('ok.removed.langfuse')
+    expect(calls).toBe(0)
+  })
 })
 
 describe('the registry guard (failure 9)', () => {
