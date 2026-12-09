@@ -23,9 +23,10 @@ import { normalTitle, toInventory } from './test-inventory.mjs'
 /**
  * Each gate's deep-only tests, counted. Move it with the tests: a test added or deleted fails the check until then.
  * DEEP: #957's 11 (#965's "rows of blanks in a diagram are read once" among them). DEEP_SHARE_ONE: CH-32's rerun and
- * the trace scrubber's sweep against its baseline.
+ * the trace scrubber's two sweeps against its baseline (the fixed seeds and the nightly window). DEEP also holds the
+ * trace scrubber's CPU budget against that baseline.
  */
-export const EXPECTED = { DEEP: 12, DEEP_SHARE_ONE: 2 }
+export const EXPECTED = { DEEP: 13, DEEP_SHARE_ONE: 3 }
 export const GATES = Object.keys(EXPECTED)
 
 /** The link files: each must hold at least one DEEP test (PR-2 moved their timed checks to the deep tier). */

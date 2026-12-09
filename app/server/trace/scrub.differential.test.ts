@@ -1,9 +1,11 @@
 // The scrubber never replaces less than it did before it was made idempotent. scrub-baseline.ts is that scrubber, kept
 // unchanged as the oracle: for glued texts (scrub-glued.ts) every character it replaced is replaced here too, and a second
-// scrub changes nothing. The PR run draws random seeds; the deep tier's first share sweeps a fixed range of them.
+// scrub changes nothing. The PR run draws from the fixed seeds 1 to 200,000; the deep tier's first share sweeps all of
+// them, then a window of seeds that moves each night.
 import { fc, test } from '@fast-check/vitest'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, inject, it } from 'vitest'
 import { DEEP_SHARE_ONE, runs } from '../../shared/testing/prop-runs.ts'
+import { DEEP, fastestOf3Async } from '../../shared/testing/wall-clock.ts'
 import { baselineSpans } from './scrub-baseline.ts'
 import { gluedCase, seeded } from './scrub-glued.ts'
 import { scrubSecrets, secretSpans } from './scrub.ts'
@@ -21,6 +23,18 @@ function failure(text: string, known: readonly string[]): string | null {
   return twice === once ? null : `a second scrub turns ${JSON.stringify(once)} into ${JSON.stringify(twice)}`
 }
 
+/**
+ * Whether `text` fails the bar only in the known follow-up class (`KNOWN_FOLLOW_UPS` below pins one): a second scrub
+ * that reads an `Authorization` value's first word, glued to a known value's marker, as its credential.
+ */
+function isKnownFollowUp(text: string, known: readonly string[]): boolean {
+  const replaced = new Uint8Array(text.length)
+  for (const s of secretSpans(text, known)) replaced.fill(1, s.start, s.end)
+  if (baselineSpans(text, known).some((b) => replaced.subarray(b.start, b.end).includes(0))) return false
+  const once = scrubSecrets(text, known)
+  return scrubSecrets(once, known) !== once && /authorization(?::|%3a)[ +]?[^\s[\]]*\[secret:known\]/i.test(once)
+}
+
 const caseOf = (seed: number): string => {
   const { text, known } = gluedCase(seeded(seed))
   const why = failure(text, known)
@@ -28,7 +42,7 @@ const caseOf = (seed: number): string => {
 }
 
 // Each glued text is a few dozen characters, so a run checks ten. Seeds come from the range the deep sweep below proves
-// clean: past it, about one text in 100,000 still trips a known class (listed as follow-up work), and a pull request's
+// clean: past it, a rare text still trips a class (the nightly window below reports each), and a pull request's
 // checks must not fail on a draw.
 test.prop([fc.integer({ min: 1, max: 200_000 - 9 })], { numRuns: runs('default') })('replaces all the baseline replaced in glued texts, and scrubbing twice changes nothing', (seed) => {
   const failed = Array.from({ length: 10 }, (_, i) => caseOf(seed + i)).filter(Boolean)
@@ -43,6 +57,27 @@ describe.runIf(DEEP_SHARE_ONE)('glued texts at seeds 1 to 200,000 against the ba
       if (why !== '') failed.push(why)
     }
     expect(failed).toEqual([])
+  })
+})
+
+// Tonight's window starts at the run's seed (deep.yml draws one for each share every night, and PROP_SEED replays it),
+// so each night checks texts no earlier night did. A text of a known follow-up class (`KNOWN_FOLLOW_UPS` below) is
+// counted, not failed; any other is a new class, and fails the night with its seed.
+const RUN_SEED = Number((inject as (key: string) => unknown)('propSeed'))
+const WINDOW = 100_000
+
+describe.runIf(DEEP_SHARE_ONE)('glued texts in a seed window that moves each night against the baseline', () => {
+  it('finds no new class of text the scrubber replaces less of, or changes on a second scrub', { timeout: 900_000 }, () => {
+    const fresh: string[] = []
+    let followUps = 0
+    for (let seed = RUN_SEED; seed < RUN_SEED + WINDOW && fresh.length < 10; seed++) {
+      const { text, known } = gluedCase(seeded(seed))
+      if (failure(text, known) === null) continue
+      if (isKnownFollowUp(text, known)) followUps++
+      else fresh.push(caseOf(seed))
+    }
+    console.log(`Glued texts at seeds ${RUN_SEED} to ${RUN_SEED + WINDOW - 1}: ${fresh.length} of a new class, ${followUps} of a known follow-up class.`)
+    expect(fresh).toEqual([])
   })
 })
 
@@ -179,3 +214,54 @@ it.each(PINNED)('%s', (text, known, once) => {
   expect(scrubSecrets(text, known)).toBe(once)
   expect(failure(text, known)).toBeNull()
 })
+
+// Known follow-ups, seen and not fixed yet: each row pins what the scrubber does with it today (the first scrub and the
+// second), so a change to either shows here. The nightly window counts texts of this class (`isKnownFollowUp`).
+const KNOWN_FOLLOW_UPS: [label: string, text: string, known: string[], once: string, twice: string][] = [
+  // An `Authorization` value whose first word runs into a known value: the first scrub keeps the word (`YAA+B`), and the
+  // second reads it, now followed by a marker, as the credential. Main does the same.
+  [
+    'an Authorization value\'s first word glued to a known value changes on a second scrub (seed -5815489405)',
+    `a=1&b=Authorization%3A+YAA%2BB%5C%5CXzIqtAa%2BO%2BVM${BEGIN.replaceAll(' ', '+')}%0AMIIEvQIBADANBgkqhkiG9w0BAQEFAASC%0A-----END+PRIVATE+KEY-----${XOXB}%22`,
+    ['n4m%A3ExH5=lL', '\\XzIqtAa+O+VM'],
+    `a=1&b=Authorization%3A+YAA%2BB[secret:known]${XOXB}%22`,
+    'a=1&b=Authorization%3A+[secret:bearer]%22',
+  ],
+]
+
+it.each(KNOWN_FOLLOW_UPS)('known follow-up: %s', (_label, text, known, once, twice) => {
+  expect(scrubSecrets(text, known)).toBe(once)
+  expect(scrubSecrets(once, known)).toBe(twice)
+  expect(isKnownFollowUp(text, known)).toBe(true)
+})
+
+// The CPU budget, in the deep tier (the clock is read nowhere else): a trace of 1 MB of glued texts, dense with
+// secrets, names and encodings, takes at most `BUDGET` times as long as the baseline on the same text. The reads that
+// make the scrubber idempotent cost more than the baseline's one pass (5.4 times in workerd, 3.3 in node, on a laptop);
+// a scan gone quadratic, or a pattern tried at every character of a hit, costs far more.
+const BUDGET = 8
+it.runIf(DEEP)('scrubs a 1 MB trace of glued texts within 8 times the baseline\'s time', async () => {
+  const parts: string[] = []
+  for (let seed = 1, size = 0; size < 1_000_000; seed++) {
+    const { text } = gluedCase(seeded(seed))
+    parts.push(text)
+    size += text.length + 1
+  }
+  const trace = parts.join('\n')
+  const known = ['hunter2-hunter2/ab+c', 'Zq9wP3mN7vB2', 'p%40ss12']
+  // workerd's clock moves only across I/O, so each timed run ends on a timer turn.
+  const turn = () => new Promise((resolve) => setTimeout(resolve, 0))
+  const took = await fastestOf3Async(
+    async () => {
+      secretSpans(trace, known)
+      await turn()
+    },
+    async () => {
+      baselineSpans(trace, known)
+      await turn()
+    },
+    BUDGET,
+  )
+  console.log(`1 MB glued trace: ${took.guarded.toFixed(0)} ms, the baseline ${took.calibration.toFixed(0)} ms.`)
+  expect(took.guarded / took.calibration).toBeLessThan(BUDGET)
+}, 600_000)

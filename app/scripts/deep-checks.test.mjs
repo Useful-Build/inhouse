@@ -133,19 +133,21 @@ describe('the deep-only tests check (CH-28)', () => {
   it('the real tree: no stray gate in any test file, and share 1\'s deep-only tests are the CH-32 rerun and the scrub sweep', () => {
     expect(scan(APP, 'DEEP_SHARE_ONE')).toEqual([
       { gate: 'DEEP_SHARE_ONE', kind: 'describe', file: 'server/trace/scrub.differential.test.ts', title: 'glued texts at seeds 1 to 200,000 against the baseline' },
+      { gate: 'DEEP_SHARE_ONE', kind: 'describe', file: 'server/trace/scrub.differential.test.ts', title: 'glued texts in a seed window that moves each night against the baseline' },
       { gate: 'DEEP_SHARE_ONE', kind: 'describe', file: 'src/screens/chat/answer-links.render.test.ts', title: 'round 4 at the seed that failed on main, -203137931' },
     ])
   })
 
   // The real tree's deep-only timed tests (#957's), so a test added, deleted or moved off its gate fails a PR's unit
   // run, not only the nightly. Pinned by hand, like EXPECTED: move both with the tests.
-  it('the real tree: the 12 deep-only timed tests, by file', () => {
+  it('the real tree: the 13 deep-only timed tests, by file', () => {
     const tests = scan(APP, 'DEEP')
-    expect(tests).toHaveLength(12)
+    expect(tests).toHaveLength(13)
     const byFile = {}
     for (const t of tests) byFile[t.file] = (byFile[t.file] ?? 0) + 1
     expect(byFile).toEqual({
       'server/do/brand-agent/typed-links.test.ts': 1,
+      'server/trace/scrub.differential.test.ts': 1,
       'server/trace/scrub.test.ts': 1,
       'shared/answer-links.test.ts': 6,
       'shared/typed-links-drawn.test.ts': 2,
