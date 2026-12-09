@@ -220,7 +220,13 @@ round were checked against `main` and dropped.
   sent from the alarm, but its send (up to 5 s) would then sit in the scheduler's 10 s pass budget; not worth it at
   this rate. From the exporter PR.
 - Person deletion has no production caller yet (`ops/delete/person.ts`); its caller must pass the Langfuse key so a
-  deleted person's traces go too. A gate before the first brand key (`docs/runbook-tracing.md`). From the exporter PR.
+  deleted person's traces go too. A gate before the first brand key (`docs/runbook-tracing.md`). When that caller
+  becomes a scheduler task, cap the delete batches it sends per pass (person deletion has no total deadline). From the
+  exporter PR.
+- A late approval re-send can race the turn's own trace send, so an older approval state may land last in Langfuse.
+  The window is the few seconds between settle and send; accept unless it shows up. From the exporter PR.
+- `fitMessages` turns the whole conversation into JSON on every model call before the call's lease is released
+  (`egress/model.ts`); move it into the export sink's promise if model-call latency shows it. From the exporter PR.
 
 ## Ops repo
 

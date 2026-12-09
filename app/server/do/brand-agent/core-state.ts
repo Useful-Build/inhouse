@@ -195,7 +195,14 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   approvalChanged(row: ApprovalRow): void {
     const sink = this.d.traceSink
     if (sink === undefined) return
-    const span = approvalResend(this.sql, row)
+    // Called from `deliver` outside its own try: a throw here would skip that delivery's report, so it stops here.
+    let span
+    try {
+      span = approvalResend(this.sql, row)
+    } catch (err) {
+      console.warn({ event: 'trace_export_failed', status: 'build', error: safeError(err) })
+      return
+    }
     if (span !== null) sink([span])
   }
 

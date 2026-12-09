@@ -223,6 +223,16 @@ describe('an approval that changes after the turn was sent', () => {
     })])
   }))
 
+  it('a span that can\'t be built is logged once and never throws into the delivery', () => traced(async (h, sent) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(() => h.core.approvalChanged(null as unknown as ApprovalRow)).not.toThrow()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'trace_export_failed', status: 'build' }))
+    await settle()
+    expect(sent).toEqual([])
+    vi.restoreAllMocks()
+  }))
+
   it('nothing goes for a turn whose settle the ledger dropped', () => traced(async (h, sent) => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const a = ok(await h.submit('c1', 'key-late02'))
