@@ -378,14 +378,17 @@ test('Side panel: in a window too narrow for the split (800px) the panel shows a
   await expect(field).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800)
   // On the next visit, with room for the split, it opens at the width it was kept at (640 at first), not one from the narrow
-  // window. (Within one visit the split remembers the pane's own last size.)
+  // window, as far as the room allows: the sidebar keeps the 292px it was kept at above (252 and one step of 40), so the
+  // panel gives way first and takes the rest beside the chat's 380px, less the handle's hairline. (Within one visit the
+  // split remembers the pane's own last size.)
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.reload()
   await expect(field).toBeFocused()
   await field.fill("Make a dashboard of this week's numbers")
   await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
   await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
-  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(640)
+  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(Math.min(640, 1280 - 292 - 380 - 1))
+  expect(Math.round((await page.locator('#sidebar-pane').boundingBox())!.width)).toBe(292)
 })
 
 test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the sidebar keeps its width and the chat its least, also after a resize', async ({ page }) => {
@@ -411,10 +414,11 @@ test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the
   await expect.poll(panelWidth).toBeGreaterThanOrEqual(638)
   expect(await panelWidth()).toBeLessThanOrEqual(642)
   expect(await width('#sidebar-pane')).toBe(252)
-  // Then widened by hand past what 1100px holds beside the sidebar (four steps of a twentieth of the window), and back to
-  // 1100px: the narrowing window takes its room from the panel again, not the sidebar.
+  // Then widened by hand past what 1100px holds beside the sidebar (two steps of a twentieth of the window, 784px: more
+  // would pass the 808px the chat's least leaves, and the split takes that from the sidebar), and back to 1100px: the
+  // narrowing window takes its room from the panel again, not the sidebar.
   await page.getByRole('separator', { name: 'Resize panel' }).focus()
-  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft')
+  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowLeft')
   await expect.poll(panelWidth).toBeGreaterThan(640)
   expect(await width('#sidebar-pane')).toBe(252)
   await page.setViewportSize({ width: 1100, height: 800 })
