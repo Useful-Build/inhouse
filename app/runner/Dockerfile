@@ -1,7 +1,7 @@
 # The runner image (P3 R0, R2's guards). The build context is app/ (so app/shared/ can be bundled); what it holds is in
 # Dockerfile.dockerignore, next to this file. Build it as CI does, from app/runner/:
 #   docker build -f Dockerfile -t inhouse-runner ..
-# Build stage (P3 R1): bundle the root entry and the session entry with app/shared/protocol/ and app/shared/files/, zod resolved from the
+# Build stage (P3 R1): bundle the root entry and the session entry with app/shared/protocol/, app/shared/files/ and app/shared/chat-title.ts, zod resolved from the
 # runner's own node_modules (never app/node_modules). The Agent SDK stays external: it spawns its own CLI.
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS build
 WORKDIR /runner
@@ -10,6 +10,7 @@ RUN npm ci --no-audit --no-fund
 COPY runner/src ./src
 COPY shared/protocol /shared/protocol
 COPY shared/files /shared/files
+COPY shared/chat-title.ts /shared/chat-title.ts
 RUN npm run build
 
 # The Python libraries from PyPI (S-09, S-10): matplotlib, pandas, numpy, python-pptx and what they import, one wheel
