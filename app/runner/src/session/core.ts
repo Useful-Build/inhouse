@@ -24,7 +24,7 @@ import { createStoreAdapter, type Fetch } from '../store/adapter.ts'
 import { safeError } from '../safe-error.ts'
 import { libraryGetHook } from './library-get.ts'
 import { mcpServers } from './mcp-servers.ts'
-import { TITLE_TIMEOUT_MS, askTitle } from './title.ts'
+import { TITLE_GRACE_MS, TITLE_TIMEOUT_MS, askTitle } from './title.ts'
 import type { QueryGuards } from './seam.ts'
 
 export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options: Options }) => Pick<Query, 'interrupt'> & McpControls & AsyncIterable<SDKMessage>
@@ -600,6 +600,8 @@ export async function runSession(deps: {
   if (ended) return
 
   // 4. The end: the deferred call, files, the store, then the one terminal event.
+  // The turn has its result: the title gets a short grace, beside the end's saves, and is cut after it.
+  const titleGrace = titling === null ? undefined : setTimeout(() => titleCut.abort(), TITLE_GRACE_MS)
   let terminal: Extract<SessionEvent, { type: 'finished' | 'failed' }>
   const check = store.resumeCheck()
   // A resume that ended before the SDK touched the store (stopped, interrupted or an SDK error before its first load):
@@ -662,8 +664,9 @@ export async function runSession(deps: {
   }
   if (!filesDone && !deadlineCut.signal.aborted) filesDone = await files.save(before, emit, deadlineCut.signal)
   if (!filesDone) log({ type: 'files_save_cut', why: "the stop's deadline" })
-  // The title goes before the terminal event (nothing is sent after it); a stop's deadline cuts the wait.
+  // The title goes before the terminal event (nothing is sent after it); its grace or a stop's deadline cuts the wait.
   if (titling !== null && (await settleOrCut(titling, deadlineCut.signal)) === null) titleCut.abort()
+  clearTimeout(titleGrace)
   clearTimeout(deadlineTimer)
   await emit(terminal)
 }

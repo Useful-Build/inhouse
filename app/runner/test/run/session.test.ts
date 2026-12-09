@@ -50,6 +50,7 @@ import type { Preview } from '../../src/files/convert.ts'
 import { PPTX_TYPE } from '../../../shared/files/preview.ts'
 import { deck } from '../files/support/zip.ts'
 import { gate, testQueryGuards, testSessionUsers } from './support/test-seams.ts'
+import { TITLE_GRACE_MS } from '../../src/session/title.ts'
 
 const result = { type: 'result', subtype: 'success', is_error: false, num_turns: 2, total_cost_usd: 0.01, usage: { input_tokens: 5 } } as unknown as SDKMessage
 const assistant = { type: 'assistant', message: { content: [] } } as unknown as SDKMessage
@@ -1761,6 +1762,27 @@ describe("runSession: a new chat's title", () => {
     expect(h.events().map((e) => e.type)).toEqual(['sdk', 'sdk', 'checkpoint', 'finished'])
     expect(h.logs.filter((l) => l.type === 'chat_title_failed')).toEqual([{ type: 'chat_title_failed', error: 'TitleUnanswered:429' }])
   })
+
+  it("a title call that hangs holds the run's end no longer than its grace, then is cut and logged", async () => {
+    const egress = fakeEgress()
+    const store = egress.fetch
+    let asked = 0
+    // As a real fetch does: it answers nothing until its signal aborts, then rejects.
+    egress.fetch = (url, init) => {
+      if (new URL(url).pathname !== '/model/v1/messages') return store(url, init)
+      asked++
+      return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true }))
+    }
+    const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress })
+    const began = Date.now()
+    h.deliver({ type: 'run', config: config({ resume: false, prompt: 'hello', titleFrom: 'hello' }) })
+    await h.done
+    expect(Date.now() - began).toBeLessThan(TITLE_GRACE_MS + 1_500)
+    expect(asked).toBe(1)
+    expect(h.events().some((e) => e.type === 'title')).toBe(false)
+    expect(h.events().at(-1)).toMatchObject({ type: 'finished' })
+    expect(h.logs.filter((l) => l.type === 'chat_title_failed')).toHaveLength(1)
+  }, TITLE_GRACE_MS + 5_000)
 
   it('a start without titleFrom (a later message, a resume, a routine) never asks', async () => {
     const t = titled(named('Never asked'))
