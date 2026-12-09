@@ -1,7 +1,7 @@
 // Client error reports to the Worker (`POST /api/client-error`, worker/index.ts), which logs them to Workers Logs. Each
 // report's context is read here when the error happens; the limits, the scrub and the send (report-send.ts) load on the
 // first report, so they stay out of the page's first load.
-import type { ReportKind } from '../worker/scrub.ts'
+import type { ReportKind } from '../worker/report-words.ts'
 import { noteRoute, traceOf } from './breadcrumbs'
 import { demoEnabled } from './shell/demo'
 
