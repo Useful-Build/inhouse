@@ -1,5 +1,6 @@
 // The Permissions tab of a tool connected by address (the rules are levels.ts). Read-only tools, then write/delete
-// tools, each a card of rows: the tool's name, its description cut to one line, its level and a chevron that opens what
+// tools, each a card of rows (the first 5 until Show all, when there are more than 6): the tool's name, its description
+// cut to one line (Show more opens it as plain text), its level and a chevron that opens what
 // the agent reads (the description in full and what it can be given). An Admin sets one tool from its row, or a whole
 // group from its header; a Member reads the same levels and gets nothing to press. A change is one route 169 confirm at
 // the generation, revision and hashes the page read, so a bulk change has the same per-tool checks as one tool, and the
@@ -14,9 +15,10 @@ import { agent } from '../../../agent'
 import type { ConnectionTool, ConnectionToolsAnswer } from '../../../agent/types'
 import { useUi } from '../../../state/store'
 import { notStoredText } from '../connect/words'
-import { Icon } from '../../../ui'
+import { Button, Icon } from '../../../ui'
 import { Confirm } from '../../../ui/fields'
-import { GROUP_TITLE, LEVELS, bulkChanges, confirmTools, groupLevel, levelLook, permissionGroups, savedToast, turnsOnWrites, unchanged, unchangedToast, unreadToast } from './levels'
+import { ToolDescription } from '../ToolDescription'
+import { GROUP_TITLE, LEVELS, bulkChanges, confirmTools, folds, groupLevel, levelLook, permissionGroups, savedToast, shownRows, turnsOnWrites, unchanged, unchangedToast, unreadToast } from './levels'
 import type { Change, GroupLevel, Kind, Level, NotUsedRow, PermRow } from './levels'
 import type { State } from './view'
 
@@ -36,11 +38,11 @@ function LevelText({ level }: { level: GroupLevel }) {
  * The level's menu: the three levels, Needs approval with its line, a check by the one that holds. A group's trigger
  * may show Mixed; the menu never offers it.
  */
-function LevelMenu({ value, label, disabled, onPick }: { value: GroupLevel; label: string; disabled: boolean; onPick: (l: Level) => void }) {
+function LevelMenu({ value, label, disabled, onPick, className }: { value: GroupLevel; label: string; disabled: boolean; onPick: (l: Level) => void; className?: string }) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger disabled={disabled} aria-label={`${label}: ${levelLook(value).label}`} data-level={value}
-        className="flex h-8 max-w-full flex-none cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm text-foreground hover:bg-accent disabled:cursor-default disabled:text-foreground-3 aria-expanded:bg-accent">
+        className={cn('flex h-8 max-w-full flex-none cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm text-foreground hover:bg-accent disabled:cursor-default disabled:text-foreground-3 aria-expanded:bg-accent', className)}>
         <LevelText level={value} />
         <Icon name="expand_more" size={17} className="flex-none text-muted-foreground" />
       </DropdownMenuTrigger>
@@ -69,28 +71,33 @@ function Detail({ id, tool }: { id: string; tool: ConnectionTool }) {
   return (
     <div id={id} data-permission-detail className="px-4 pb-4">
       <div className="mb-1.5 text-xs text-muted-foreground">What the agent reads <span className="font-mono">{tool.name}</span></div>
-      <pre tabIndex={0} className={cn(PRE, 'wrap-anywhere whitespace-pre-wrap')}>{tool.description === '' ? '(no description)' : tool.description}</pre>
+      <pre data-model-text tabIndex={0} className={cn(PRE, 'wrap-anywhere whitespace-pre-wrap')}>{tool.description === '' ? '(no description)' : tool.description}</pre>
       {hasArgs && <>
         <div className="mt-3 mb-1.5 text-xs text-muted-foreground">What it can be given</div>
-        <pre tabIndex={0} className={cn(PRE, 'whitespace-pre')}>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
+        <pre data-model-schema tabIndex={0} className={cn(PRE, 'whitespace-pre')}>{JSON.stringify(tool.inputSchema, null, 2)}</pre>
       </>}
     </div>
   )
 }
 
-function Row({ row, first, admin, busy, onPick }: { row: PermRow; first: boolean; admin: boolean; busy: boolean; onPick: (l: Level) => void }) {
+function Row({ row, first, admin, busy, flush, onPick }: { row: PermRow; first: boolean; admin: boolean; busy: boolean; flush: boolean; onPick: (l: Level) => void }) {
   const id = useId()
   const [open, setOpen] = useState(false)
   return (
     <li data-permission={row.name} data-level={row.level ?? undefined} className={cn(!first && 'border-t border-divider')}>
-      <div className="flex min-h-13 items-center gap-3 py-2 pr-2 pl-4">
-        <div className="w-1/3 min-w-0 flex-none">
-          <div className="truncate text-base font-strong">{row.title}</div>
+      {/* Top-aligned, each part centred on the first 32px line: a description opened under Show more grows the row
+          downwards and the level and chevron stay where they were. */}
+      <div className={cn('flex items-start gap-3 py-2.5 pr-2', flush ? 'pl-4.5' : 'pl-4')}>
+        <div className="w-1/3 min-w-0 flex-none pt-1">
+          <div className="line-clamp-2 text-base font-strong wrap-anywhere">{row.title}</div>
           {row.destructive && <div data-destructive className="text-sm text-warning-text">This tool can delete things.</div>}
+          {row.note !== null && <div data-note className="text-sm text-warning-text">{row.note}</div>}
         </div>
-        <div className={cn(DESC, 'min-w-0 flex-1 truncate')}>{row.text}</div>
+        <div className={cn(DESC, 'min-w-0 flex-1 pt-1.5')}>
+          <ToolDescription text={row.text} of={row.title} />
+        </div>
         {row.status !== null
-          ? <Badge variant="outline" size="lg" className="flex-none">{row.status}</Badge>
+          ? <span className="flex h-8 flex-none items-center"><Badge variant="outline" size="lg">{row.status}</Badge></span>
           : admin && row.settable
             ? <LevelMenu value={row.level!} label={`Permission for ${row.title}`} disabled={busy} onPick={onPick} />
             : <span data-level={row.level!} className="flex h-8 flex-none items-center gap-1.5 px-2 text-sm"><LevelText level={row.level!} /></span>}
@@ -104,23 +111,54 @@ function Row({ row, first, admin, busy, onPick }: { row: PermRow; first: boolean
   )
 }
 
-function Group({ kind, rows, admin, busy, onPick }: { kind: Kind; rows: PermRow[]; admin: boolean; busy: boolean; onPick: (changes: Change[]) => void }) {
+/**
+ * One group (Read-only tools, Write/delete tools): its title and count, its level (an Admin's menu sets every tool in it,
+ * the rows Show all hides included, and Mixed counts them too), then its rows. Past SHOWN + 1 rows only the first SHOWN
+ * show until "Show all N". The Permissions tab shows it as a card; the connect review (`flush`) inside its own box.
+ */
+export function PermissionGroup({ kind, rows, admin, busy, onPick, flush = false }: {
+  kind: Kind; rows: readonly PermRow[]; admin: boolean; busy: boolean; onPick: (changes: Change[]) => void; flush?: boolean
+}) {
   const id = useId()
+  const [all, setAll] = useState(false)
   const title = GROUP_TITLE[kind]
   const level = groupLevel(rows)
   const settable = admin && rows.some(r => r.settable)
+  const Heading = flush ? 'h3' : 'h2'
   return (
-    <section aria-labelledby={id} data-permission-group={kind} data-level={level ?? undefined} className="mt-6">
-      <div className="mb-2 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1">
-        <h2 id={id} className="min-w-0 flex-1 text-base font-semibold">{title} <span className="font-normal text-muted-foreground">{'· '}{rows.length}</span></h2>
+    <section aria-labelledby={id} data-permission-group={kind} data-level={level ?? undefined} className={flush ? 'border-t border-divider' : 'mt-6'}>
+      {/* The level sits over the rows' levels: right of it are the rows' chevron (32px), its gap and the row's inset. */}
+      <div className={cn('flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1 pr-2', flush ? 'pt-3 pb-1 pl-4.5' : 'mb-2')}>
+        <Heading id={id} className="min-w-0 flex-1 text-base font-semibold">{title} <span className="font-normal text-muted-foreground">{'·\u00a0'}{rows.length}</span></Heading>
         {level !== null && (settable
-          ? <LevelMenu value={level} label={`Permission for every ${title.toLowerCase().replace(' tools', ' tool')}`} disabled={busy} onPick={l => onPick(bulkChanges(rows, l))} />
-          : <span className="flex h-8 items-center gap-1.5 px-2 text-sm"><LevelText level={level} /></span>)}
+          ? <LevelMenu value={level} label={`Permission for every ${title.toLowerCase().replace(' tools', ' tool')}`} disabled={busy} onPick={l => onPick(bulkChanges(rows, l))} className="mr-11" />
+          : <span className="mr-11 flex h-8 items-center gap-1.5 px-2 text-sm"><LevelText level={level} /></span>)}
       </div>
-      <ul className={cn(CARD, 'm-0 list-none p-0')}>
-        {rows.map((r, i) => <Row key={r.name} row={r} first={i === 0} admin={admin} busy={busy} onPick={l => onPick([{ row: r, level: l }])} />)}
-      </ul>
+      <div className={cn(!flush && CARD)}>
+        <ul id={`${id}-rows`} className="m-0 list-none p-0">
+          {shownRows(rows, all).map((r, i) => <Row key={r.name} row={r} first={i === 0} admin={admin} busy={busy} flush={flush} onPick={l => onPick([{ row: r, level: l }])} />)}
+        </ul>
+        {folds(rows.length) && (
+          <div className={cn('border-t border-divider py-1.5', flush ? 'pl-4.5' : 'pl-4')}>
+            <Button variant="link" size="sm" className="h-8 text-brand-text" aria-expanded={all} aria-controls={`${id}-rows`} onClick={() => setAll(a => !a)}>
+              {all ? 'Show fewer' : `Show all ${rows.length}`}
+            </Button>
+          </div>
+        )}
+      </div>
     </section>
+  )
+}
+
+/** The question before a change lets a write run without a card, the same on the tab and on connect. */
+export function WritesConfirm({ changes, name, onCancel, onConfirm }: { changes: readonly Change[]; name: string; onCancel: () => void; onConfirm: () => void }) {
+  const writes = turnsOnWrites(changes)
+  const asked = writes.length === 1 ? `Always allow ${writes[0]!.row.title}` : `Always allow ${writes.length} tools`
+  return (
+    <Confirm label={asked} title={`${asked}?`} action="Always allow" onCancel={onCancel} onConfirm={onConfirm}>
+      Your Inhouse agent uses {writes.length === 1 ? 'it' : 'them'} in {name} without asking first. Each use waits 10 seconds so it can be
+      undone, and after 10 uses in one reply, or 100 in a day, it asks again.
+    </Confirm>
   )
 }
 
@@ -135,7 +173,7 @@ function NotUsed({ rows }: { rows: NotUsedRow[] }) {
         <ul className={cn(CARD, 'm-0 mt-2 list-none p-0')}>
           {rows.map((r, i) => (
             <li key={r.name} data-permission={r.name} className={cn('flex min-h-13 flex-wrap items-center gap-x-3 px-4 py-2', i > 0 && 'border-t border-divider')}>
-              <span className="w-1/3 min-w-0 flex-none truncate text-base font-strong">{r.title}</span>
+              <span className="line-clamp-2 w-1/3 min-w-0 flex-none text-base font-strong wrap-anywhere">{r.title}</span>
               <span className={cn(DESC, 'min-w-0 flex-1')}>{r.reason}</span>
             </li>
           ))}
@@ -195,22 +233,15 @@ export function Permissions({ connectionId, name, state, snap, admin, onRead }: 
     ? `Choose when your Inhouse agent can use each tool in ${name}.`
     : `An admin chooses when your Inhouse agent can use each tool in ${name}.`
   const empty = groups.read.length === 0 && groups.write.length === 0 && groups.notUsed.length === 0
-  const writes = asking === null ? 0 : turnsOnWrites(asking).length
-  const asked = asking === null ? '' : writes === 1 ? `Always allow ${turnsOnWrites(asking)[0]!.row.title}` : `Always allow ${writes} tools`
   return (
     <div data-permissions aria-busy={busy || undefined}>
       <p className={cn(DESC, 'mt-5')}>{empty ? `${name} offers no tools we can list.` : intro}</p>
-      {groups.read.length > 0 && <Group kind="read" rows={groups.read} admin={admin} busy={busy} onPick={pick} />}
-      {groups.write.length > 0 && <Group kind="write" rows={groups.write} admin={admin} busy={busy} onPick={pick} />}
+      {groups.read.length > 0 && <PermissionGroup kind="read" rows={groups.read} admin={admin} busy={busy} onPick={pick} />}
+      {groups.write.length > 0 && <PermissionGroup kind="write" rows={groups.write} admin={admin} busy={busy} onPick={pick} />}
       {groups.notUsed.length > 0 && <NotUsed rows={groups.notUsed} />}
       {/* Tools the server listed past what one connection holds: counted, so the list never reads as all of them. */}
       {(snap.notStored ?? 0) > 0 && <p data-not-stored className={cn(DESC, 'mt-3')}>{notStoredText(snap.notStored ?? 0)}</p>}
-      {asking !== null && (
-        <Confirm label={asked} title={`${asked}?`} action="Always allow" onCancel={() => setAsking(null)} onConfirm={() => { void save(asking) }}>
-          Your Inhouse agent uses {writes === 1 ? 'it' : 'them'} in {name} without asking first. Each use waits 10 seconds so it can be
-          undone, and after 10 uses in one reply, or 100 in a day, it asks again.
-        </Confirm>
-      )}
+      {asking !== null && <WritesConfirm changes={asking} name={name} onCancel={() => setAsking(null)} onConfirm={() => { void save(asking) }} />}
     </div>
   )
 }

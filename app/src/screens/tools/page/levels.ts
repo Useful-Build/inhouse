@@ -11,6 +11,8 @@
 // read-only tool, anything else a write. The confirm's own floor uses the same class, so Always allow on a read-only
 // tool is always a mode the hub takes.
 import type { ConnectionTool } from '../../../agent/types'
+import { defaultTools, firstConnect } from '../connect/flow'
+import { toolTitle } from '../tool-text'
 import { refusalText } from '../connect/words'
 import { lostOf } from './view'
 import type { State } from './view'
@@ -68,6 +70,8 @@ export interface PermRow {
   status: 'Waiting for review' | 'Hidden' | null
   /** A reviewed manifest classes it destructive. */
   destructive: boolean
+  /** A line under the name in a review: the tool is new since the last confirm, or its text changed. */
+  note: string | null
   tool: ConnectionTool
 }
 /** A tool the agent can't use at all: it left the list, or it's outside our bounds. Never set. */
@@ -77,7 +81,6 @@ export interface Groups { read: PermRow[]; write: PermRow[]; notUsed: NotUsedRow
 /** What a row says while the connection can't be read: the tool is held, not blocked. */
 const HELD: Record<'login' | 'key' | 'down', string> = { login: 'Waiting for a sign-in', key: 'Waiting for a new key', down: 'Unavailable now' }
 
-const titleOf = (t: ConnectionTool): string => (t.title !== null && t.title.trim() !== '' ? t.title : t.name)
 const byTitle = <R extends { title: string }>(a: R, b: R): number => a.title.localeCompare(b.title)
 
 /** The tools in their groups, each by title; the ones the agent can't use apart. */
@@ -86,7 +89,7 @@ export function permissionGroups(tools: readonly ConnectionTool[], state: State)
   const held = lost !== null ? HELD[lost] : null
   const out: Groups = { read: [], write: [], notUsed: [] }
   for (const t of tools) {
-    const title = titleOf(t)
+    const title = toolTitle(t)
     if (t.hidden === 'gone') { out.notUsed.push({ name: t.name, title, reason: "The tool isn't offered any more.", tool: t }); continue }
     if (t.hidden === 'rejected') { out.notUsed.push({ name: t.name, title, reason: refusalText(t.rejectedWhy), tool: t }); continue }
     const described = t.description.trim() !== '' ? t.description : ''
@@ -94,12 +97,90 @@ export function permissionGroups(tools: readonly ConnectionTool[], state: State)
     const level = changed ? null : levelOf(t.mode)
     const status = changed ? 'Hidden' : level === null ? 'Waiting for review' : null
     const text = held ?? (changed ? 'Hidden since it changed. An admin checks it first.' : described)
-    out[kindOf(t)].push({ name: t.name, title, text, kind: kindOf(t), level, settable: held === null && level !== null, status, destructive: t.class === 'destructive', tool: t })
+    out[kindOf(t)].push({ name: t.name, title, text, kind: kindOf(t), level, settable: held === null && level !== null, status, destructive: t.class === 'destructive', note: null, tool: t })
   }
   out.read.sort(byTitle)
   out.write.sort(byTitle)
   out.notUsed.sort(byTitle)
   return out
+}
+
+/** A group shows its first SHOWN rows until Show all, but only past SHOWN + 1: one row is never hidden behind a button. */
+export const SHOWN = 5
+export const folds = (count: number): boolean => count > SHOWN + 1
+/** The rows a group shows: all of them once opened (`all`) or when it doesn't fold, else the first SHOWN. */
+export const shownRows = <R>(rows: readonly R[], all: boolean): readonly R[] => (all || !folds(rows.length) ? rows : rows.slice(0, SHOWN))
+
+/**
+ * The review in the connect ladder (on connect, and again after it for a new or changed tool): an Admin's levels, each
+ * kept with the definition it was picked for. Until a tool is picked it stands where Confirm would leave it untouched
+ * (`reviewStart`), and a pick made on another definition counts for nothing.
+ */
+export type Picks = Readonly<Record<string, { defHash: string; level: Level }>>
+type Mode4 = 'read' | 'write' | 'ask' | 'off'
+
+/**
+ * The mode Confirm sends for a tool nobody picked, or null for one a review doesn't list (gone, left out). On connect
+ * (`fresh`): the hub's own start (route 168's `start`). After it: a tool confirmed a read at this definition stays a
+ * read, and one On or Blocked at this definition in this generation (`hidden === null`) stays so; anything else, a new
+ * tool, a changed text or a rebind (a new generation, `changed` with the same hash), needs approval. So a review never
+ * turns a write On, or a blocked tool back on, by itself.
+ */
+export function reviewStart(t: ConnectionTool, fresh: boolean): Mode4 | null {
+  if (t.hidden !== null && t.hidden !== 'changed') return null
+  if (fresh) return t.start
+  if (t.confirmedHash === t.defHash && t.mode === 'read') return 'read'
+  if ((t.mode === 'write' || t.mode === 'off') && t.hidden === null && t.confirmedHash === t.defHash) return t.mode
+  return 'ask'
+}
+
+const pickOf = (t: ConnectionTool, picks: Picks): Level | null => {
+  const p = picks[t.name]
+  return p !== undefined && p.defHash === t.defHash ? p.level : null
+}
+
+/** The picks after a change (one row or a group's menu). */
+export function withPicks(picks: Picks, changes: readonly Change[]): Picks {
+  const next = { ...picks }
+  for (const c of changes) next[c.row.name] = { defHash: c.row.tool.defHash, level: c.level }
+  return next
+}
+
+/** The note a review row carries: why it is being reviewed again. A rebind alone (same text) needs none. */
+function noteOf(t: ConnectionTool): string | null {
+  if (t.added === true && t.hidden === null) return 'The server added this tool since you last confirmed. It needs approval before each use.'
+  if (t.hidden === 'changed' && t.confirmedHash !== null && t.confirmedHash !== t.defHash) return 'This tool changed since you last confirmed it. Read it again.'
+  return null
+}
+
+/** The review's rows, in the Permissions tab's groups and order, each at its pick or where Confirm would leave it. Every one can be set. */
+export function reviewGroups(tools: readonly ConnectionTool[], picks: Picks): Pick<Groups, 'read' | 'write'> {
+  const fresh = firstConnect(tools)
+  const out: Pick<Groups, 'read' | 'write'> = { read: [], write: [] }
+  for (const t of tools) {
+    const start = reviewStart(t, fresh)
+    if (start === null) continue
+    const level = pickOf(t, picks) ?? levelOf(start)!
+    out[kindOf(t)].push({ name: t.name, title: toolTitle(t), text: t.description.trim() !== '' ? t.description : '', kind: kindOf(t), level, settable: true, status: null, destructive: t.class === 'destructive', note: noteOf(t), tool: t })
+  }
+  out.read.sort(byTitle)
+  out.write.sort(byTitle)
+  return out
+}
+
+/**
+ * What Confirm sends: exactly the level each row shows. On connect with nothing moved from its start, the hub's own
+ * defaults, as before. Else every listed tool once, at its hash: one nobody moved keeps `reviewStart`'s mode exactly,
+ * a moved one takes the mode for its level (Always allow on a write is `write`; the hub still holds it to its class,
+ * the Members mark and the volume cap).
+ */
+export function reviewConfirm(tools: readonly ConnectionTool[], picks: Picks):
+  { defaults: { name: string; defHash: string }[] } | { tools: { name: string; defHash: string; mode: Mode4 }[] } {
+  const fresh = firstConnect(tools)
+  const listed = tools.flatMap(t => { const start = reviewStart(t, fresh); return start === null ? [] : [{ t, start }] })
+  const moved = ({ t, start }: { t: ConnectionTool; start: Mode4 }) => { const p = pickOf(t, picks); return p !== null && p !== levelOf(start) }
+  if (fresh && !listed.some(moved)) return { defaults: defaultTools(tools) }
+  return { tools: listed.map(x => ({ name: x.t.name, defHash: x.t.defHash, mode: moved(x) ? modeFor(x.t, pickOf(x.t, picks)!) : x.start })) }
 }
 
 /** A group's level from the rows that have one: Mixed when they differ, null when none has one. */

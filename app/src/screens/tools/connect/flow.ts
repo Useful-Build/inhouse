@@ -159,31 +159,15 @@ const STEP: Record<ConnectionDetail['state'], StepId> = {
 /** Where a prepared connection stands, by the hub's word. `live` is done; a list that can't be read just now is still the review. */
 export const stepOfState = (state: ConnectionDetail['state']): StepId => STEP[state]
 
-/** A tool the review can confirm: one the hub left out (`rejected`) is named with why, one that's `gone` isn't shown. */
-export const selectable = (t: ConnectionTool): boolean => t.hidden === null || t.hidden === 'changed'
-
 /**
  * Defaults apply on connect only: while no tool of the connection has been confirmed (the hub refuses them after). The
- * review then shows what the hub will set and sends `defaults`; after that every change is an Admin's own box or switch.
+ * review then shows what the hub will set and sends `defaults` when nothing moved; after that every change is an Admin's own level.
  */
 export const firstConnect = (tools: readonly ConnectionTool[]): boolean => tools.every(t => t.confirmedHash === null)
 
 const byName = (a: ConnectionTool, b: ConnectionTool) => a.name.localeCompare(b.name)
-const rejectedTools = (tools: readonly ConnectionTool[]): ConnectionTool[] => tools.filter(t => t.hidden === 'rejected').sort(byName)
-
-/**
- * The connect review's lists, by the start the hub gave each tool (route 168's `start`, the hub's defaults.ts decides it):
- * Always allow, Needs approval and Blocked. `rejected`: the tools the hub left out, each with its reason.
- */
-export function startGroups(tools: readonly ConnectionTool[]): { on: ConnectionTool[]; ask: ConnectionTool[]; off: ConnectionTool[]; rejected: ConnectionTool[] } {
-  const open = tools.filter(t => t.start !== null).sort(byName)
-  return {
-    on: open.filter(t => t.start === 'read'),
-    ask: open.filter(t => t.start === 'ask'),
-    off: open.filter(t => t.start === 'off'),
-    rejected: rejectedTools(tools),
-  }
-}
+/** The tools the hub left out, each with its reason, by name. */
+export const rejectedTools = (tools: readonly ConnectionTool[]): ConnectionTool[] => tools.filter(t => t.hidden === 'rejected').sort(byName)
 
 /** The connect review's footer: how many tools start in each of the three levels. */
 export const startTally = (on: number, ask: number, off: number): string =>
@@ -223,50 +207,3 @@ export function connectedLine(name: string, c: ModeCounts): string {
     c.off > 0 ? `${plural(c.off, 'tool is', 'tools are')} blocked until an admin allows ${c.off === 1 ? 'it' : 'them'} from the tool's page.` : null,
   ].filter(p => p !== null).join(' ')
 }
-
-/**
- * What each tool starts as in a review after connect (a changed or new tool): a tool confirmed at this definition keeps
- * its mark; any other starts unchecked, whatever its class, so an Admin chooses each new or changed read.
- */
-export function startMarks(tools: readonly ConnectionTool[]): Record<string, boolean> {
-  const marks: Record<string, boolean> = {}
-  for (const t of tools) {
-    if (!selectable(t)) continue
-    marks[t.name] = t.confirmedHash === t.defHash && t.mode === 'read'
-  }
-  return marks
-}
-
-/** The two lists, fixed when the snapshot loads (the server's own hint) so a row doesn't jump when it's checked; the person decides in the boxes. */
-export function groupTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { reads: ConnectionTool[]; writes: ConnectionTool[]; rejected: ConnectionTool[] } {
-  const open = tools.filter(selectable).sort(byName)
-  return {
-    reads: open.filter(t => marks[t.name] === true),
-    writes: open.filter(t => marks[t.name] !== true),
-    rejected: rejectedTools(tools),
-  }
-}
-
-/** The review's tally: how many tools are checked as reads, how many aren't. */
-export function tally(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { reads: number; writes: number } {
-  const open = tools.filter(selectable)
-  const reads = open.filter(t => marks[t.name] === true).length
-  return { reads, writes: open.length - reads }
-}
-
-/**
- * The confirm's tools: each one the person saw, at the hash they saw, as a read or a write. A write starts Ask each time
- * (every use waits for an approval, decision 0033); only a tool already On at this same definition, on this same
- * connection generation (`hidden === null`), stays On, so a review never turns a write On by itself: a rebind keeps the
- * hash but marks the tool `changed`, and it goes back to Ask each time. The tool page's Permissions tab sets one Always allow.
- * A tool an Admin blocked stays Blocked the same way: a review of another tool never opens it again.
- */
-export function confirmTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { name: string; defHash: string; mode: 'read' | 'write' | 'ask' | 'off' }[] {
-  return tools.filter(selectable).map(t => ({
-    name: t.name, defHash: t.defHash,
-    mode: marks[t.name] === true ? 'read' as const : (t.mode === 'write' || t.mode === 'off') && t.hidden === null && t.confirmedHash === t.defHash ? t.mode : 'ask' as const,
-  }))
-}
-
-/** A closed row's text: the whole description (nothing is cut; the open row adds the stored text and schema), else the title. */
-export const summaryOf = (t: Pick<ConnectionTool, 'title' | 'description'>): string => (t.description.trim() !== '' ? t.description : t.title ?? '')

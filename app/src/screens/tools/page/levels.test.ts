@@ -5,14 +5,20 @@
 //    level, or a tool waiting for review, hidden since it changed or held while the login is lost can be set;
 //  - a group with tools at different levels shows one of them instead of Mixed, or Mixed is ever a level that's sent;
 //  - a bulk change sends a tool that can't be set, one already at the level, or another hash than the one read;
-//  - a partial failure names the wrong tools, or a toast uses dashes or an Oxford comma.
+//  - a partial failure names the wrong tools, or a toast uses dashes or an Oxford comma;
+//  - a group hides a single row behind Show all, or shows fewer than SHOWN while folded;
+//  - on connect, Confirm sends something other than the rows show: a pick made on another definition counts, a tool
+//    left at its start is sent at another mode than the hub's own start, or nothing picked sends modes not the defaults;
+//  - after connect, a review turns a write On or a blocked tool back on by itself (a rebind carries On forward), sends
+//    the defaults the hub refuses then, sends a tool the hub left out, or says a tool changed when only the sign-in did.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { ConnectionTool } from '../../../agent/types'
 import {
-  GROUP_TITLE, LEVELS, bulkChanges, confirmTools, groupLevel, levelOf, listOf, modeFor, permissionGroups, savedToast, turnsOnWrites, unchanged, unchangedToast, unreadToast,
+  GROUP_TITLE, LEVELS, SHOWN, bulkChanges, confirmTools, reviewConfirm, reviewGroups, groupLevel, levelOf, listOf, modeFor, permissionGroups, savedToast, shownRows,
+  turnsOnWrites, unchanged, unchangedToast, unreadToast, withPicks,
 } from './levels'
-import type { Level, PermRow } from './levels'
+import type { Level, PermRow, Picks } from './levels'
 
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
 const tool = (name: string, o: Partial<ConnectionTool> = {}): ConnectionTool => ({
@@ -147,4 +153,116 @@ describe('after a change', () => {
     expect(listOf(['A', 'B'])).toBe('A and B')
     for (const words of [savedToast(changes), unchangedToast(changes), unreadToast(changes, true), unreadToast(changes, false)]) expect(words).not.toMatch(/[–—!]/)
   })
+})
+
+describe('a long group shows its first rows', () => {
+  test.prop([fc.integer({ min: 0, max: 40 })])('past SHOWN + 1 rows it shows the first SHOWN, else all; opened, all', n => {
+    const rows = Array.from({ length: n }, (_, i) => i)
+    expect(shownRows(rows, true)).toEqual(rows)
+    expect(shownRows(rows, false)).toEqual(n > SHOWN + 1 ? rows.slice(0, SHOWN) : rows)
+  })
+})
+
+describe('levels on connect', () => {
+  // Before connect: nothing confirmed, each tool at its start.
+  const fresh = (name: string, o: Partial<ConnectionTool> = {}) => tool(name, { mode: 'new', confirmedHash: null, ...o })
+  const TOOLS = [
+    fresh('read_a'), fresh('read_b'),
+    fresh('send_c', { class: 'send', readOnlyHint: false, start: 'ask' }), fresh('drop_d', { class: 'destructive', readOnlyHint: false, start: 'off' }),
+    fresh('write_e', { class: 'write', readOnlyHint: false, start: 'ask' }), fresh('gone_f', { hidden: 'rejected', start: null }),
+  ]
+  test('the rows are the tab\'s groups at each start; nothing picked sends the hub\'s defaults', () => {
+    const g = reviewGroups(TOOLS, {})
+    expect(g.read.map(r => [r.name, r.level, r.settable])).toEqual([['read_a', 'allow', true], ['read_b', 'allow', true]])
+    expect(g.write.map(r => [r.name, r.level])).toEqual([['drop_d', 'blocked'], ['send_c', 'approve'], ['write_e', 'approve']])
+    expect(reviewConfirm(TOOLS, {})).toEqual({ defaults: ['read_a', 'read_b', 'send_c', 'drop_d', 'write_e'].map(n => ({ name: n, defHash: hash(n.length) })) })
+  })
+  test('the write group set to Always allow sends every write as `write` and keeps each read at its own start', () => {
+    const g = reviewGroups(TOOLS, {})
+    const picks = withPicks({}, bulkChanges(g.write, 'allow'))
+    expect(reviewGroups(TOOLS, picks).write.map(r => r.level)).toEqual(['allow', 'allow', 'allow'])
+    expect(groupLevel(reviewGroups(TOOLS, picks).write)).toBe('allow')
+    expect(reviewConfirm(TOOLS, picks)).toEqual({ tools: [
+      { name: 'read_a', defHash: hash(6), mode: 'read' }, { name: 'read_b', defHash: hash(6), mode: 'read' },
+      { name: 'send_c', defHash: hash(6), mode: 'write' }, { name: 'drop_d', defHash: hash(6), mode: 'write' }, { name: 'write_e', defHash: hash(7), mode: 'write' },
+    ] })
+  })
+  test('a pick back to its start counts as no pick, and one made on another definition counts for nothing', () => {
+    const row = reviewGroups(TOOLS, {}).write.find(r => r.name === 'send_c')!
+    expect(reviewConfirm(TOOLS, withPicks(withPicks({}, [{ row, level: 'blocked' }]), [{ row, level: 'approve' }]))).toHaveProperty('defaults')
+    const stale: Picks = { send_c: { defHash: hash(99), level: 'allow' } }
+    expect(reviewGroups(TOOLS, stale).write.find(r => r.name === 'send_c')!.level).toBe('approve')
+    expect(reviewConfirm(TOOLS, stale)).toHaveProperty('defaults')
+  })
+  test.prop([fc.array(fc.tuple(fc.constantFrom('read_a', 'read_b', 'send_c', 'drop_d', 'write_e'), LEVEL), { maxLength: 8 })])(
+    'whatever is picked, Confirm sends exactly the level each row shows, at the hash it shows, every start tool once', changes => {
+      let picks: Picks = {}
+      for (const [name, level] of changes) {
+        const g = reviewGroups(TOOLS, picks)
+        picks = withPicks(picks, [{ row: [...g.read, ...g.write].find(r => r.name === name)!, level }])
+      }
+      const rows = (({ read, write }) => [...read, ...write])(reviewGroups(TOOLS, picks))
+      const sent = reviewConfirm(TOOLS, picks)
+      const modes = 'defaults' in sent ? sent.defaults.map(d => ({ ...d, mode: TOOLS.find(t => t.name === d.name)!.start! })) : sent.tools
+      expect(modes.map(m => m.name).sort()).toEqual(rows.map(r => r.name).sort())
+      for (const m of modes) {
+        const r = rows.find(x => x.name === m.name)!
+        expect(levelOf(m.mode)).toBe(r.level)
+        expect(m.defHash).toBe(r.tool.defHash)
+      }
+    },
+  )
+})
+
+describe('the review after connect (a tool added or changed, or a sign-in again)', () => {
+  const CHANGED = 'This tool changed since you last confirmed it. Read it again.'
+  const ADDED = 'The server added this tool since you last confirmed. It needs approval before each use.'
+  const TOOLS = [
+    tool('get_ticket'), // a read confirmed at this definition
+    write('send_reply', { mode: 'write', confirmedHash: hash(10), defHash: hash(10) }), // On at this definition
+    write('drop_all', { mode: 'off', class: 'destructive' }), // Blocked
+    write('close_ticket', { mode: 'write', confirmedHash: hash(1), defHash: hash(12), hidden: 'changed', start: null }), // its text changed
+    write('add_note', { mode: 'write', hidden: 'changed', start: null }), // a sign-in again: same text, new generation
+    tool('list_tags', { mode: 'read', hidden: 'changed', start: null }), // the same for a read, which stays a read
+    write('tag_ticket', { added: true }), // the server added it
+    tool('gone_one', { hidden: 'gone', start: null }), tool('bad_one', { hidden: 'rejected', start: null }),
+  ]
+  const rows = (picks: Picks = {}) => (({ read, write: w }) => [...read, ...w])(reviewGroups(TOOLS, picks))
+  test('a read confirmed at this definition stays a read; a write On or Blocked stays so only at this definition and generation; anything else needs approval, so no write turns On by itself', () => {
+    expect(rows().map(r => [r.name, r.level, r.settable])).toEqual([
+      ['get_ticket', 'allow', true], ['list_tags', 'allow', true],
+      ['add_note', 'approve', true], ['close_ticket', 'approve', true], ['drop_all', 'blocked', true], ['send_reply', 'allow', true], ['tag_ticket', 'approve', true],
+    ])
+    expect(reviewConfirm(TOOLS, {})).toEqual({ tools: [
+      { name: 'get_ticket', defHash: hash(10), mode: 'read' }, { name: 'send_reply', defHash: hash(10), mode: 'write' }, { name: 'drop_all', defHash: hash(8), mode: 'off' },
+      { name: 'close_ticket', defHash: hash(12), mode: 'ask' }, { name: 'add_note', defHash: hash(8), mode: 'ask' }, { name: 'list_tags', defHash: hash(9), mode: 'read' },
+      { name: 'tag_ticket', defHash: hash(10), mode: 'ask' },
+    ] })
+  })
+  test('a row says why it is back: an added tool, or a changed text; a sign-in again alone (same text) says nothing', () => {
+    expect(rows().filter(r => r.note !== null).map(r => [r.name, r.note])).toEqual([['close_ticket', CHANGED], ['tag_ticket', ADDED]])
+  })
+  test('the write group set to Always allow sends every listed write as `write`, the changed and the added ones too, and leaves the reads alone', () => {
+    const picks = withPicks({}, bulkChanges(reviewGroups(TOOLS, {}).write, 'allow'))
+    const sent = reviewConfirm(TOOLS, picks)
+    expect('tools' in sent && sent.tools.map(t => [t.name, t.mode])).toEqual([
+      ['get_ticket', 'read'], ['send_reply', 'write'], ['drop_all', 'write'], ['close_ticket', 'write'], ['add_note', 'write'], ['list_tags', 'read'], ['tag_ticket', 'write'],
+    ])
+  })
+  test.prop([fc.array(fc.tuple(fc.integer({ min: 0, max: 6 }), LEVEL), { maxLength: 10 })])(
+    'whatever is picked, Confirm names each listed tool once at the level its row shows and the hash it shows, never the defaults, never one the hub left out', changes => {
+      let picks: Picks = {}
+      for (const [i, level] of changes) picks = withPicks(picks, [{ row: rows(picks)[i]!, level }])
+      const sent = reviewConfirm(TOOLS, picks)
+      if (!('tools' in sent)) throw new Error('after connect the review never sends the defaults')
+      const shown = rows(picks)
+      expect(sent.tools.map(t => t.name).sort()).toEqual(shown.map(r => r.name).sort())
+      for (const t of sent.tools) {
+        const r = shown.find(x => x.name === t.name)!
+        expect(levelOf(t.mode)).toBe(r.level)
+        expect(t.defHash).toBe(r.tool.defHash)
+        expect(t.mode === 'read' ? r.tool.class : 'read').toBe('read')
+      }
+    },
+  )
 })

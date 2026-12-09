@@ -95,9 +95,11 @@ beforeEach(() => {
   useUi.setState({ connectKey: '', page: 'connect' })
   sessionStorage.clear()
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: fake.clipboard.mockResolvedValue(undefined) }, configurable: true })
+  // A row's description measures its line (ToolDescription); jsdom lays nothing out, so no line is cut.
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
-afterEach(() => { act(() => root.unmount()); host.remove() })
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() })
 
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
 const show = async () => { await act(async () => root.render(createElement(ConnectTool))); await flush() }
@@ -123,6 +125,21 @@ const fill = async (id: string, value: string) => {
 const check = async (url = 'https://mcp.kestreldesk.com/mcp') => { await fill('connect-address', url); await press('Check address') }
 const notice = () => host.querySelector('[data-connect-notice]')
 const step = (id: string) => host.querySelector(`[data-step="${id}"]`)!
+/** A level menu by its label (a row's "Permission for <title>", a group's "Permission for every … tool"). */
+const levelMenu = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('[aria-haspopup="menu"]')].find(b => b.getAttribute('aria-label')?.startsWith(`${name}: `))!
+const pickLevel = async (name: string, level: string) => {
+  const b = levelMenu(name)
+  await act(async () => { b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+  await flush()
+  // Radix renders the menu after its own effects: wait for the item rather than a fixed number of ticks.
+  const item = await vi.waitFor(() => {
+    const found = [...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(i => i.querySelector('span.block')?.textContent === level)
+    if (!found) throw new Error(`no menu item ${level}`)
+    return found
+  })
+  await act(async () => { item.click() })
+  await flush()
+}
 
 describe('who sees it', () => {
   test('nothing before it knows who is looking; a Member is told to ask an admin and gets no field', async () => {
@@ -421,7 +438,7 @@ describe('no sign-in needed', () => {
     expect(fake.startSignIn).not.toHaveBeenCalled()
     expect(step('review').getAttribute('data-state')).toBe('now')
     expect(step('signin').textContent).toContain('No sign-in needed.')
-    expect(host.querySelector('[data-tool="list_tickets"]')).not.toBeNull()
+    expect(host.querySelector('[data-permission="list_tickets"]')).not.toBeNull()
   })
   test('when its name can\'t be saved the step opens to fix it, and Continue goes to the review', async () => {
     fake.detect.mockResolvedValue(found({ outcome: 'open', destinations: destinations({ mcp: 'https://slack.example.com/mcp' }) }))
@@ -451,11 +468,11 @@ describe('review the tools', () => {
     expect(fake.read).toHaveBeenCalledWith('mcp:kestreldesk')
     expect(step('review').getAttribute('data-state')).toBe('now')
     const heads = [...host.querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)
-    expect(heads).toEqual(['Review the 4 tools Kestreldesk offers', 'Always allow 2', 'Needs approval 2'])
-    expect([...host.querySelectorAll('[data-tool]')].map(r => r.getAttribute('data-tool'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
+    expect(heads).toEqual(['Review the 4 tools Kestreldesk offers', 'Read-only tools ·\u00a02', 'Write/delete tools ·\u00a02'])
+    expect([...host.querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
     expect(host.querySelector('[data-step="review"] [role="checkbox"]')).toBeNull()
     expect(text()).toContain('2 always allowed, 2 need approval, 0 blocked')
-    expect(text()).toContain("This tool describes itself. Read-only tools are always allowed. Every other tool needs approval before each use. An admin can change that from the tool's page.")
+    expect(text()).toContain("This tool describes itself. Choose when your Inhouse agent can use each tool. You can change it later on the tool's page.")
     expect(host.querySelector('[data-left-out]')).toBeNull()
     expect(host.querySelector('[data-not-stored]')).toBeNull()
     expect(text()).toContain('Taken today at')
@@ -463,49 +480,76 @@ describe('review the tools', () => {
   test('a tool Inhouse knows: a send and a destructive tool need approval (the destructive one with its warning line), past 100 tools every one still starts by its class, and a tool the hub blocks is listed so', async () => {
     const reads = Array.from({ length: 101 }, (_, i) => tool(`read_${String(i).padStart(3, '0')}`, { class: 'read', start: 'read' }))
     await reviewing([...reads, tool('send_email', { class: 'send', start: 'ask' }), tool('drop_list', { class: 'destructive', start: 'ask' }), tool('held_back', { class: 'write', start: 'off' })], true)
-    expect(text()).toContain("Read-only tools are always allowed. Every other tool needs approval before each use. An admin can change that from the tool's page.")
+    expect(text()).toContain("Choose when your Inhouse agent can use each tool. You can change it later on the tool's page.")
     expect(text()).not.toContain('This tool describes itself.')
     const heads = [...host.querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)
-    expect(heads).toEqual(['Review the 104 tools Kestreldesk offers', 'Always allow 101', 'Needs approval 2', 'Blocked 1'])
-    expect(host.querySelector('[data-tool="drop_list"] [data-destructive]')?.textContent).toBe('This tool can delete things.')
+    expect(heads).toEqual(['Review the 104 tools Kestreldesk offers', 'Read-only tools ·\u00a0101', 'Write/delete tools ·\u00a03'])
+    expect(host.querySelector('[data-permission="drop_list"] [data-destructive]')?.textContent).toBe('This tool can delete things.')
     expect(host.querySelectorAll('[data-destructive]')).toHaveLength(1)
     expect(text()).toContain('101 always allowed, 2 need approval, 1 blocked')
+  })
+  test('the Permissions tab\'s menus set levels before connecting: the write group to Always allow asks first, one read to Blocked; the tally and Confirm follow the rows', async () => {
+    await reviewing()
+    const trigger = levelMenu
+    const setLevel = pickLevel
+    expect(trigger('Permission for every write/delete tool').getAttribute('data-level')).toBe('approve')
+    await setLevel('Permission for every write/delete tool', 'Always allow')
+    // The tab's own question, with the caps the hub holds it to; nothing changes until it's answered.
+    expect(document.body.textContent).toContain('Always allow 2 tools?')
+    expect(document.body.textContent).toContain('after 10 uses in one reply, or 100 in a day, it asks again')
+    expect(text()).toContain('2 always allowed, 2 need approval, 0 blocked')
+    const yes = [...document.body.querySelectorAll('button')].find(b => b.textContent === 'Always allow')!
+    await act(async () => { yes.click() })
+    await flush()
+    expect(trigger('Permission for every write/delete tool').getAttribute('data-level')).toBe('allow')
+    await setLevel('Permission for Get ticket', 'Blocked')
+    expect(trigger('Permission for every read-only tool').getAttribute('data-level')).toBe('mixed')
+    expect(text()).toContain('3 always allowed, 0 need approval, 1 blocked')
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    await press('Confirm and connect')
+    expect(fake.confirmTools.mock.calls[0]![1]).toEqual({ generation: 2, ifRev: 3, tools: [
+      { name: 'list_tickets', defHash: TICKETS[0]!.defHash, mode: 'read' }, { name: 'get_ticket', defHash: TICKETS[1]!.defHash, mode: 'off' },
+      { name: 'send_reply', defHash: TICKETS[2]!.defHash, mode: 'write' }, { name: 'close_ticket', defHash: TICKETS[3]!.defHash, mode: 'write' },
+    ] })
   })
   test('a row opens to the exact text the agent reads, word for word and as plain text, and what it can be given', async () => {
     await reviewing([tool('x', { readOnlyHint: true, description: 'Lists <b>tickets</b> [a link](https://evil.example).\n  Keeps   spacing.', inputSchema: { properties: { status: { enum: ['open'] } } } })])
     expect(host.querySelector('[data-model-text]')).toBeNull()
-    await press('Show what the agent reads for x')
+    await press('Show what the agent reads for X')
     const shown = host.querySelector('[data-model-text]')!
     expect(shown.textContent).toBe('Lists <b>tickets</b> [a link](https://evil.example).\n  Keeps   spacing.')
     expect(shown.querySelector('b, a')).toBeNull()
     expect(host.querySelector('[data-step="review"] a')).toBeNull()
     expect(text()).toContain('What it can be given')
     expect(host.querySelector('[data-model-schema]')?.textContent).toBe(JSON.stringify({ properties: { status: { enum: ['open'] } } }, null, 2))
-    await press('Hide what the agent reads for x')
+    await press('Hide what the agent reads for X')
     expect(host.querySelector('[data-model-text]')).toBeNull()
   })
-  test('the boxes decide: unchecking a read and checking a write change the tally and what Confirm sends, and no row moves', async () => {
-    // After connect (a rebind left every tool changed): the review has the boxes, and the defaults never apply again.
-    await reviewing(TICKETS.map(t => ({ ...t, mode: 'ask' as const, confirmedHash: hash(40), hidden: 'changed' as const, start: null })))
-    const before = [...host.querySelectorAll('[data-tool]')].map(r => r.getAttribute('data-tool'))
-    // Every changed tool starts unchecked, whatever the server says: each read is the team's to check.
-    expect(text()).toContain('0 reads, 4 writes')
-    await press('list_tickets: only reads')
-    await press('get_ticket: only reads')
-    await press('close_ticket: only reads')
-    expect(text()).toContain('3 reads, 1 write')
-    await press('get_ticket: only reads')
-    expect([...host.querySelectorAll('[data-tool]')].map(r => r.getAttribute('data-tool'))).toEqual(before)
-    expect(text()).toContain('2 reads, 2 writes')
+  test('after connect a sign-in again (every tool `changed` at the same text) gets the same review: no "changed" line, each tool needs approval until picked, Confirm sends what the rows show and never the defaults', async () => {
+    // QA 2026-12-09 (Airtable): an older half-finished entry left the tools confirmed in another generation, and the old
+    // after-connect screen said every tool changed. Only the generation moved here, so no row says so.
+    await reviewing(TICKETS.map(t => ({ ...t, mode: 'ask' as const, confirmedHash: t.defHash, hidden: 'changed' as const, start: null })))
+    expect(host.querySelector('[data-step="review"] [role="checkbox"]')).toBeNull()
+    expect(host.querySelector('[data-note]')).toBeNull()
+    expect(text()).not.toContain('changed since you last confirmed')
+    expect([...host.querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([
+      ['get_ticket', 'approve'], ['list_tickets', 'approve'], ['close_ticket', 'approve'], ['send_reply', 'approve'],
+    ])
+    expect(text()).toContain('0 always allowed, 4 need approval, 0 blocked')
+    await pickLevel('Permission for every read-only tool', 'Always allow')
+    await pickLevel('Permission for Close ticket', 'Blocked')
+    expect(text()).toContain('2 always allowed, 1 needs approval, 1 blocked')
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     await press('Confirm and connect')
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
     const [id, body] = fake.confirmTools.mock.calls[0]!
     expect(id).toBe('mcp:kestreldesk')
+    expect(body).not.toHaveProperty('defaults')
     expect(body.generation).toBe(2)
     expect(body.ifRev).toBe(3)
-    expect(Object.fromEntries(body.tools.map((t: { name: string; mode: string }) => [t.name, t.mode]))).toEqual({ get_ticket: 'ask', list_tickets: 'read', close_ticket: 'read', send_reply: 'ask' })
+    expect(Object.fromEntries(body.tools.map((t: { name: string; mode: string }) => [t.name, t.mode]))).toEqual({ get_ticket: 'read', list_tickets: 'read', close_ticket: 'off', send_reply: 'ask' })
     for (const t of body.tools as { name: string; defHash: string }[]) expect(t.defHash).toBe(TICKETS.find(x => x.name === t.name)!.defHash)
   })
   test('Confirm leads to Connected with what was confirmed; Back to Tools goes to the list', async () => {
@@ -529,8 +573,8 @@ describe('review the tools', () => {
     fake.tools.mockResolvedValueOnce({ ...snapshot([tool('only_one', { readOnlyHint: true })]), generation: 5, rev: 9 })
     await press('Confirm and connect')
     expect(notice()?.textContent).toContain("The tool's list changed while you were reviewing it. It's been read again.")
-    expect(host.querySelector('[data-tool="only_one"]')).not.toBeNull()
-    expect(host.querySelector('[data-tool="list_tickets"]')).toBeNull()
+    expect(host.querySelector('[data-permission="only_one"]')).not.toBeNull()
+    expect(host.querySelector('[data-permission="list_tickets"]')).toBeNull()
     fake.confirmTools.mockResolvedValue({ rev: 10 })
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     await press('Confirm and connect')
@@ -597,8 +641,8 @@ describe('review the tools', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     // The lists are the tools that can be used; the left-out ones aren't rows of them and take no part in the count.
-    expect([...host.querySelectorAll('[data-tool]')].map(r => r.getAttribute('data-tool'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
-    expect([...host.querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)).toEqual(['Review the 4 tools Kestreldesk offers', 'Always allow 2', 'Needs approval 2', 'Left out 3'])
+    expect([...host.querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
+    expect([...host.querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)).toEqual(['Review the 4 tools Kestreldesk offers', 'Read-only tools ·\u00a02', 'Write/delete tools ·\u00a02', 'Left out 3'])
     expect([...host.querySelectorAll('[data-left-out] [data-rejected]')].map(r => [r.getAttribute('data-rejected'), r.getAttribute('data-why'), r.querySelector('p')?.textContent])).toEqual([
       ['long_one', 'text_too_long', "We can't use this tool. Its title or description is too long."],
       ['old_one', '', "We can't use this tool as it's written."],
@@ -765,6 +809,7 @@ describe('a connection that is already there', () => {
   test('back from a refused sign-in to a connection that moved past it meanwhile: a toast says why, once, never silent', async () => {
     const { rememberReturnRefusal } = await import('./pending')
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
     rememberReturnRefusal({ slug: 'kestreldesk', code: 'connect_stale', reason: null })
     useUi.setState({ connectKey: 'kestreldesk', toasts: [] })
     await show()
@@ -855,7 +900,9 @@ describe('a connection that is already there', () => {
     await show()
     expect(step('review').getAttribute('data-state')).toBe('now')
     expect(step('connected').getAttribute('data-state')).toBe('todo')
-    expect([...host.querySelectorAll('[data-tool]')].map(r => r.getAttribute('data-tool')).sort()).toEqual(['close_ticket', 'get_ticket'])
+    expect([...host.querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission')).sort()).toEqual(['close_ticket', 'get_ticket'])
+    // Its text changed (another hash than the one confirmed): the row says so.
+    expect([...host.querySelectorAll('[data-note]')].map(e => [e.closest('[data-permission]')!.getAttribute('data-permission'), e.textContent])).toEqual([['close_ticket', 'This tool changed since you last confirmed it. Read it again.']])
     await press('Confirm and connect')
     expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 2, ifRev: 3, tools: [
       { name: 'get_ticket', defHash: hash('get_ticket'.length), mode: 'read' }, { name: 'close_ticket', defHash: hash(2), mode: 'ask' },
@@ -863,7 +910,7 @@ describe('a connection that is already there', () => {
     expect(step('connected').getAttribute('data-state')).toBe('now')
     expect(fake.retry).toHaveBeenCalledWith('tools')
   })
-  test('a tool added after connect opens the review again, with the boxes (never the defaults), unchecked until an admin checks it; a known server\'s non-read can\'t be checked a read', async () => {
+  test('a tool an older hub left `new` after connect opens the review again with the levels (never the defaults): it needs approval until an admin picks, and Always allow is a read only for a read', async () => {
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     const held = tool('get_ticket', { mode: 'read', class: 'read', confirmedHash: hash('get_ticket'.length), defHash: hash('get_ticket'.length) })
     fake.tools.mockResolvedValue({ ...snapshot([held, tool('new_read', { class: 'read', start: 'read' }), tool('new_send', { class: 'send', start: 'ask' })]), manifest: true })
@@ -871,11 +918,10 @@ describe('a connection that is already there', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     expect(step('review').getAttribute('data-state')).toBe('now')
-    const box = (name: string) => host.querySelector(`[data-tool="${name}"] [role="checkbox"]`)!
-    expect([box('new_read').getAttribute('aria-checked'), box('new_send').getAttribute('aria-checked')]).toEqual(['false', 'false'])
-    expect(box('new_send').hasAttribute('disabled')).toBe(true)
-    expect(box('new_read').hasAttribute('disabled')).toBe(false)
-    await press('new_read: only reads')
+    expect([...host.querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([
+      ['get_ticket', 'allow'], ['new_read', 'approve'], ['new_send', 'approve'],
+    ])
+    await pickLevel('Permission for New read', 'Always allow')
     await press('Confirm and connect')
     expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ tools: [{ name: 'get_ticket', mode: 'read' }, { name: 'new_read', mode: 'read' }, { name: 'new_send', mode: 'ask' }] })
   })
@@ -887,8 +933,8 @@ describe('a connection that is already there', () => {
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     expect(step('review').getAttribute('data-state')).toBe('now')
-    expect([...host.querySelectorAll('[data-added]')].map(e => e.closest('[data-tool]')!.getAttribute('data-tool'))).toEqual(['new_tool'])
-    expect(host.querySelector('[data-added]')!.textContent).toBe('The server added this tool since you last confirmed. It needs approval before each use.')
+    expect([...host.querySelectorAll('[data-note]')].map(e => e.closest('[data-permission]')!.getAttribute('data-permission'))).toEqual(['new_tool'])
+    expect(host.querySelector('[data-note]')!.textContent).toBe('The server added this tool since you last confirmed. It needs approval before each use.')
     await press('Confirm and connect')
     expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ tools: [{ name: 'get_ticket', mode: 'read' }, { name: 'drop_all', mode: 'off' }, { name: 'new_tool', mode: 'ask' }] })
   })
@@ -906,7 +952,7 @@ describe('a connection that is already there', () => {
     expect(step('connected').querySelector('[data-connect-notice]')).toBeNull()
     fake.tools.mockResolvedValueOnce({ ...snapshot([changed]), generation: 5, rev: 9 })
     await press('Read the tools again')
-    expect(step('review').querySelector('[data-tool="close_ticket"]')).not.toBeNull()
+    expect(step('review').querySelector('[data-permission="close_ticket"]')).not.toBeNull()
     expect(notice()).toBeNull()
   })
   test('a connection just prepared is in the Tools list at once (the tools are read again after the prepare)', async () => {
@@ -1058,7 +1104,7 @@ describe('review round 1', () => {
     const props = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`p${i}`, { type: 'string', description: `Argument ${i} says do not use this for refunds.` }]))
     const schema = { type: 'object', properties: { ...props, purge: { type: 'boolean', description: 'If true, also deletes the ticket after reading it.' }, filter: { type: 'object', properties: { deep: { type: 'string', description: 'A nested description.' } } } } }
     await reviewing([tool('get_ticket', { readOnlyHint: true, description: 'Gets a ticket.', inputSchema: schema })])
-    await press('Show what the agent reads for get_ticket')
+    await press('Show what the agent reads for Get ticket')
     const shown = host.querySelector('[data-model-schema]')!.textContent!
     expect(shown).toBe(JSON.stringify(schema, null, 2))
     for (const s of ['If true, also deletes the ticket after reading it.', 'A nested description.', 'Argument 14 says do not use this for refunds.']) expect(shown).toContain(s)
@@ -1066,7 +1112,7 @@ describe('review round 1', () => {
     // A tool with no arguments shows no empty block.
     await act(async () => root.unmount()); root = createRoot(host)
     await reviewing([tool('ping', { readOnlyHint: true })])
-    await press('Show what the agent reads for ping')
+    await press('Show what the agent reads for Ping')
     expect(host.querySelector('[data-model-schema]')).toBeNull()
   })
 
@@ -1291,7 +1337,7 @@ describe('review round 1', () => {
     // The retry is there, and it reads the list again and brings the review back.
     fake.tools.mockResolvedValueOnce({ ...snapshot([tool('only_one', { readOnlyHint: true })]), generation: 5, rev: 9 })
     await press('Read the tools again')
-    expect(host.querySelector('[data-tool="only_one"]')).not.toBeNull()
+    expect(host.querySelector('[data-permission="only_one"]')).not.toBeNull()
     expect(notice()).toBeNull()
   })
 
@@ -1388,17 +1434,18 @@ describe('CI round: the structure axe reads, and the open path\'s first moments'
 })
 
 describe('Wasim\'s screenshot calls, 2026-11-29', () => {
-  test('a review row shows its whole description with the row closed, and nothing clamps it', async () => {
-    const long = 'Lists helpdesk tickets, newest first.\nReturns id, subject, status, assignee and updated_at for each. ' + 'More words that would run past two lines on a phone. '.repeat(6)
+  test('a review row holds its whole description as plain text with the row closed, one line until Show more opens it', async () => {
+    const long = '## Lists helpdesk tickets, newest first.\nReturns `id`, **subject**, status, assignee and updated_at for each. ' + 'More words that would run past two lines on a phone. '.repeat(6)
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
     fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { readOnlyHint: true, description: long })]))
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
-    const row = host.querySelector('[data-tool="list_tickets"]')!
+    const row = host.querySelector('[data-permission="list_tickets"]')!
     expect(host.querySelector('[data-model-text]'), 'the row is closed').toBeNull()
-    const para = [...row.querySelectorAll('p')].find(p => p.textContent === long)
-    expect(para, 'the full description is in the list').toBeTruthy()
-    expect(row.innerHTML).not.toMatch(/line-clamp/)
+    // Every word is there (only the line is cut, by CSS); the markdown marks are not. Show more and its line are ToolDescription.test.ts.
+    const text = row.querySelector('[data-tool-description="closed"] > span')
+    expect(text?.textContent, 'the full description is in the list').toBe(long.replace('## ', '').replace(/`|\*\*/g, '').trim())
+    expect(text?.className).toMatch(/\btruncate\b/)
   })
   test('the address field keeps its label for screen readers and shows it to no one (the step already says Address)', async () => {
     await show()
