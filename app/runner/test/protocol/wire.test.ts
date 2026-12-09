@@ -52,6 +52,9 @@ import {
   startForPeer,
   TYPED_LINKS_VERSION,
   PREVIEWS_VERSION,
+  TITLES_VERSION,
+  TITLE_FROM_MAX_CHARS,
+  TITLE_TEXT_MAX_CHARS,
   HELPER_DESCRIPTION_MAX_BYTES,
   HELPER_PROMPT_MAX_BYTES,
   auditInputSha256,
@@ -140,6 +143,7 @@ const bodyArb: fc.Arbitrary<RunEventBody> = fc.oneof(
     usage: fc.dictionary(fc.string().filter((k) => k !== '__proto__'), fc.nat()),
   }),
   fc.record({ type: fc.constant('failed' as const), reason, message: fc.string({ maxLength: 100 }) }),
+  fc.record({ type: fc.constant('title' as const), text: fc.string({ minLength: 1, maxLength: TITLE_TEXT_MAX_CHARS }) }),
 )
 
 describe('RunStart', () => {
@@ -155,8 +159,9 @@ describe('RunStart', () => {
   )
 
   // outputFormat, webSearch and brandSkills are the optional fields (v2, additive: structured output; absent is off),
-  // and the helpers' agents, subagentModel and actions (additive the same way), and the typed links' webFetchTyped (v7, the same way).
-  const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped']
+  // and the helpers' agents, subagentModel and actions (additive the same way), the typed links' webFetchTyped (v7, the
+  // same way) and a new chat's titleFrom (v9, the same way).
+  const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped', 'titleFrom']
   it.prop([runStartArb, fc.constantFrom(...Object.keys(RunStart.shape).filter((k) => !OPTIONAL_START_KEYS.includes(k)))])('refuses a missing field', (start, key) => {
     const copy: Record<string, unknown> = { ...start }
     delete copy[key]
@@ -248,6 +253,8 @@ describe('RunStart', () => {
       },
       subagentModel: 's'.repeat(128),
       actions: false,
+      // v9: a new chat's first message at its cap, six bytes of JSON a character.
+      titleFrom: '\u0001'.repeat(TITLE_FROM_MAX_CHARS),
     }
     expect(RunStart.safeParse(start).success).toBe(true)
     expect(new TextEncoder().encode(JSON.stringify(start)).length).toBeLessThanOrEqual(RUN_START_MAX_BYTES)
@@ -280,11 +287,12 @@ describe('run events', () => {
 })
 
 describe('versions', () => {
-  it('v8 accepts itself and v7 (current and previous; v6 and older are no longer spoken, v1 was never deployed)', () => {
-    expect(PROTOCOL_VERSION).toBe(8)
-    expect(ACCEPTED_VERSIONS).toEqual([8, 7])
+  it('v9 accepts itself and v8 (current and previous; v7 and older are no longer spoken, v1 was never deployed)', () => {
+    expect(PROTOCOL_VERSION).toBe(9)
+    expect(ACCEPTED_VERSIONS).toEqual([9, 8])
+    expect(acceptsVersion('9')).toBe(true)
     expect(acceptsVersion('8')).toBe(true)
-    expect(acceptsVersion('7')).toBe(true)
+    expect(acceptsVersion('7')).toBe(false)
     expect(acceptsVersion('6')).toBe(false)
     expect(acceptsVersion('5')).toBe(false)
     expect(acceptsVersion('4')).toBe(false)
@@ -375,20 +383,50 @@ describe('versions', () => {
     },
   )
 
-  // v7 is the typed links' version; v8 bumped past it, so both accepted versions speak it. The v6 strip below is kept
-  // (and tested) for a peer no accepted version is any more, and a runner still refuses a v6 start carrying it.
-  it('the typed-links gate: v7 (v8 bumped past it: both accepted versions speak it)', () => {
+  // v7 is the typed links' version; v8 and v9 bumped past it, so every accepted version speaks it. The v6 strip below is
+  // kept (and tested) for a peer no accepted version is any more, and a runner still refuses a v6 start carrying it.
+  it('the typed-links gate: v7 (bumped past: every accepted version speaks it)', () => {
     expect(TYPED_LINKS_VERSION).toBe(7)
     expect(PROTOCOL_VERSION).toBeGreaterThan(TYPED_LINKS_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(TYPED_LINKS_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(TYPED_LINKS_VERSION)
   })
 
-  // v8 is the previews' version, the current one; the one before it is below it, so a runner makes no preview (and sends
-  // no `file_preview`) on a v7 run.
-  it('the previews gate: v8, the current version; the previous one is below it', () => {
+  // v8 is the previews' version; v9 bumped past it, so both accepted versions speak it.
+  it('the previews gate: v8 (v9 bumped past it: both accepted versions speak it)', () => {
     expect(PREVIEWS_VERSION).toBe(8)
-    expect(PROTOCOL_VERSION).toBe(PREVIEWS_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(PREVIEWS_VERSION)
+    expect(PROTOCOL_VERSION).toBeGreaterThan(PREVIEWS_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(PREVIEWS_VERSION)
+  })
+
+  // v9 is the titles' version, the current one; the one before it is below it, so a v8 peer never gets `titleFrom` and a
+  // runner sends no `title` event on a v8 run.
+  it('the titles gate: v9, the current version; the previous one is below it', () => {
+    expect(TITLES_VERSION).toBe(9)
+    expect(PROTOCOL_VERSION).toBe(TITLES_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(TITLES_VERSION)
+  })
+
+  it('startForPeer: a v8 peer gets no titleFrom, a v9 peer gets the start as it is', () => {
+    const start = { runId: 'r', titleFrom: 'What sold best last week?' }
+    expect(startForPeer(start, 9)).toEqual({ start, dropped: [] })
+    expect(startForPeer(start, 8)).toEqual({ start: { runId: 'r' }, dropped: ['titleFrom'] })
+    expect(startForPeer({ runId: 'r' }, 8)).toEqual({ start: { runId: 'r' }, dropped: [] })
+  })
+
+  it('RunStart.titleFrom: 1 to TITLE_FROM_MAX_CHARS characters, or absent', () => {
+    const start = fc.sample(runStartArb, 1)[0]!
+    const ok = (titleFrom: unknown) => RunStart.safeParse({ ...start, titleFrom }).success
+    expect(ok(undefined)).toBe(true)
+    expect(ok('x')).toBe(true)
+    expect(ok('x'.repeat(TITLE_FROM_MAX_CHARS))).toBe(true)
+    for (const bad of ['', 'x'.repeat(TITLE_FROM_MAX_CHARS + 1), 3, null]) expect(ok(bad), JSON.stringify(bad)).toBe(false)
+  })
+
+  it('title: 1 to TITLE_TEXT_MAX_CHARS characters of text, nothing else', () => {
+    const ok = (body: Record<string, unknown>) => RunEventBody.safeParse({ type: 'title', ...body }).success
+    expect(ok({ text: 'Best sellers by channel' })).toBe(true)
+    expect(ok({ text: 'x'.repeat(TITLE_TEXT_MAX_CHARS) })).toBe(true)
+    for (const bad of [{}, { text: '' }, { text: 'x'.repeat(TITLE_TEXT_MAX_CHARS + 1) }, { text: 3 }, { text: 'ok', extra: 1 }]) expect(ok(bad), JSON.stringify(bad)).toBe(false)
   })
 
   it('file_preview: a deck path and its hash, with a page count or null', () => {

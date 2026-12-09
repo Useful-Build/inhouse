@@ -1,0 +1,116 @@
+// A new chat's short title in the turn engine. Ways it could go wrong, written first:
+//  - a later message, a resume, a job's step, structured output or a routine's run asks for a title (a chat named again
+//    after the person has read it, or a routine's chat named from its prompt);
+//  - a title replaces a name the person gave the chat, or lands on another person's chat;
+//  - the model's words reach the chat as they came (quotes, a label, an answer instead of a name), or a blank answer
+//    wipes the first message;
+//  - a `title` event for a turn whose start never asked for one renames the chat (a runner can't name chats unasked);
+//  - the open sidebar and top bar keep the first message until a reload (no `chat` notice to the owner).
+import { describe, expect, it, vi } from 'vitest'
+import { env } from 'cloudflare:test'
+import { RunStart, TITLE_FROM_MAX_CHARS, type RunStart as Start } from '../../../shared/protocol/index.ts'
+import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
+import { d1Chat, ev, fullAnswer, inAgent, MEMBER, OTHER, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
+import { titleFromOf } from './run-start.ts'
+
+const startOf = (h: Harness, turnId: string): Start => h.pool.calls.filter(c => c.method === 'place').map(c => c.args[0] as Start).find(s => s.runId === turnId)!
+const turnId = (a: Awaited<ReturnType<Harness['core']['submitTurn']>>) => {
+  if ('refused' in a) throw new Error(`refused: ${JSON.stringify(a)}`)
+  return a.turnId
+}
+const chatRow = (id: string) => env.DB.prepare('SELECT title, custom_title FROM chats WHERE id = ?').bind(id).first<{ title: string; custom_title: string | null }>()
+
+/** A chat's first turn, started and named `text` by the runner; the notices its owner's sockets were sent. */
+async function named(h: Harness, chatId: string, text: string) {
+  const id = turnId(await h.submit(chatId, `k-${chatId}`, { text: 'What sold best last week, by channel?' }))
+  await settle()
+  const notices = vi.spyOn(h.hub, 'changed')
+  await h.push(id, ev.started(), { type: 'title', text })
+  await settle()
+  return { id, notices }
+}
+
+describe('which start asks for a title (titleFrom)', () => {
+  it("only a chat's first turn: its message, trimmed; the next turn's start has none, and both parse", () => inAgent(async h => {
+    await d1Chat('c_t1', MEMBER)
+    const first = turnId(await h.submit('c_t1', 'k1', { text: '  What sold best last week, by channel?\n' }))
+    await settle()
+    expect(startOf(h, first).titleFrom).toBe('What sold best last week, by channel?')
+    await h.push(first, ev.started(), ...fullAnswer('Linen shirts.', 2))
+    await settle()
+    const second = turnId(await h.submit('c_t1', 'k2', { text: 'And the week before?' }))
+    await settle()
+    expect('titleFrom' in startOf(h, second)).toBe(false)
+    for (const id of [first, second]) expect(RunStart.safeParse(startOf(h, id)).success).toBe(true)
+  }))
+
+  it('never a resume, a job step, structured output, a routine (the system member) or a later turn; a long message is cut whole', () => {
+    const base = { text: 'What sold best?', ownerId: MEMBER, resume: false, job: false, structured: false, otherTurns: 0 }
+    expect(titleFromOf(base)).toBe('What sold best?')
+    for (const over of [{ resume: true }, { job: true }, { structured: true }, { ownerId: SYSTEM_MEMBER_ID }, { otherTurns: 1 }, { text: ' \n ' }]) {
+      expect(titleFromOf({ ...base, ...over }), JSON.stringify(over)).toBeUndefined()
+    }
+    expect(titleFromOf({ ...base, text: 'x'.repeat(TITLE_FROM_MAX_CHARS + 5) })).toHaveLength(TITLE_FROM_MAX_CHARS)
+    // A cut never leaves half of a character the start's JSON would carry as a lone surrogate.
+    const cut = titleFromOf({ ...base, text: `${'x'.repeat(TITLE_FROM_MAX_CHARS - 1)}😀` })!
+    expect(cut).toBe('x'.repeat(TITLE_FROM_MAX_CHARS - 1))
+  })
+})
+
+describe("the runner's title event", () => {
+  it("names the chat with the cleaned words and tells the owner's sockets, once", () => inAgent(async h => {
+    await d1Chat('c_t2', MEMBER)
+    const { notices } = await named(h, 'c_t2', '"Best sellers by channel."')
+    expect(await chatRow('c_t2')).toEqual({ title: 'Best sellers by channel', custom_title: null })
+    expect(notices.mock.calls).toEqual([[['chat'], MEMBER]])
+  }))
+
+  it('never replaces a name the person gave the chat, and tells no one', () => inAgent(async h => {
+    await d1Chat('c_t3', MEMBER)
+    await env.DB.prepare("UPDATE chats SET custom_title = 'Q3 channels' WHERE id = 'c_t3'").run()
+    const { notices } = await named(h, 'c_t3', 'Best sellers by channel')
+    expect(await chatRow('c_t3')).toEqual({ title: 'A chat', custom_title: 'Q3 channels' })
+    expect(notices).not.toHaveBeenCalled()
+  }))
+
+  it.each([
+    ['a blank answer', ' '],
+    ['an answer instead of a name', 'Linen shirts sold best last week, mostly online and in the Leeds shop'],
+    ['a refusal', "Sorry, I can't name that"],
+  ])('%s leaves the first message as the title', (_, text) => inAgent(async h => {
+    await d1Chat('c_t4', MEMBER)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { notices } = await named(h, 'c_t4', text)
+    expect(await chatRow('c_t4')).toEqual({ title: 'A chat', custom_title: null })
+    expect(notices).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'chat_title_unusable' }))
+    warn.mockRestore()
+  }))
+
+  it("a title for a turn whose start didn't ask is refused loudly and renames nothing", () => inAgent(async h => {
+    await d1Chat('c_t5', MEMBER)
+    const first = turnId(await h.submit('c_t5', 'k1'))
+    await settle()
+    await h.push(first, ev.started(), ...fullAnswer('Done.', 2))
+    await settle()
+    const second = turnId(await h.submit('c_t5', 'k2'))
+    await settle()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const notices = vi.spyOn(h.hub, 'changed')
+    await h.push(second, ev.started(), { type: 'title', text: 'Renamed later' })
+    await settle()
+    expect((await chatRow('c_t5'))!.title).toBe('A chat')
+    expect(notices.mock.calls.filter(c => c[0].includes('chat') && c[0].length === 1)).toEqual([])
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({ event: 'chat_title_unasked' }))
+    error.mockRestore()
+  }))
+
+  it("never lands on another person's chat of the same id", () => inAgent(async h => {
+    await d1Chat('c_t6', OTHER)
+    const id = turnId(await h.submit('c_t6', 'k1'))
+    await settle()
+    await h.push(id, ev.started(), { type: 'title', text: 'Best sellers by channel' })
+    await settle()
+    expect((await chatRow('c_t6'))!.title).toBe('A chat')
+  }))
+})

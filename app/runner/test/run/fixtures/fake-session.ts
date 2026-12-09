@@ -59,6 +59,7 @@
 //   audit-after-end    sends finished, then one audit entry; writes the root's answer to `audit-reply.json` in its cwd
 //   audit-expired      sends one audit entry whose expiresAt has passed; then one sdk event {type: 'audits', replies}
 //                      with the answer, then finished
+//   title              sends a `title` event (`Best sellers by channel`), then finished
 // Every stop message it gets is written to `stop-message.json` in its cwd, as sent.
 // A stop before any run message ends it with failed/stopped ("stopped before the run started"), as the real session does.
 // A file named `hold-ready` in its cwd holds `ready` back until SIGUSR2 (it writes `waiting-for-usr2` once it listens).
@@ -458,6 +459,12 @@ channel.onMessage((line) => {
       // What the root told this session about previews, then a deck's preview event: the root passes it on from v8 only.
       event({ type: 'sdk', message: { type: 'previews', previews: (raw as { previews?: boolean }).previews ?? null }, truncated: false })
       event({ type: 'file_preview', path: 'outputs/deck.pptx', sha256: '0'.repeat(64), pages: 3 })
+      finished()
+      end()
+      break
+    case 'title':
+      // A new chat's title: the root passes it on from v9 only.
+      event({ type: 'title', text: 'Best sellers by channel' })
       finished()
       end()
       break
