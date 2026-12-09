@@ -11,13 +11,13 @@
 //  - an `unavailable` connection left out of the list, so nothing but the Tools page could ever recover it;
 //  - a direct read over the cap refused whole instead of cut, cut past the cap, or a script's read (held to its
 //    own budget) cut at the display cap.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { LIST_TTL_MS } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { Upstream } from '../oauth/http'
 import * as G from './gateway'
-import { recordSpans } from '../../server/testing/trace'
+import { recordSpans, stopRecordingSpans } from '../../server/testing/trace'
 import { objectOps } from './hooks'
 import { connectionReads, readToolsOf, slugOfName } from './read'
 import { MAX_RESULT_BYTES } from '../registry/registry'
@@ -25,6 +25,8 @@ import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ConnectionRecord } from './record'
 import { freshForCall, LIST_TTL } from './snapshot'
 import { binding, ConnWorld, deferred, firstAdmin, server } from './testing/kit'
+
+afterEach(stopRecordingSpans)
 
 const MODERN = `https://${HOSTS.modern}`
 const LEGACY = `https://${HOSTS.legacy}`

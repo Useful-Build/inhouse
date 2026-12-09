@@ -15,10 +15,12 @@
 import { fc, test } from '@fast-check/vitest'
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { alarmPort, backoffMs, createScheduler } from './scheduler.ts'
 import type { AlarmPort, DueTask, SqlScheduler, TaskHandler, TaskResult } from './scheduler.ts'
-import { recordSpans } from '../../testing/trace.ts'
+import { recordSpans, stopRecordingSpans } from '../../testing/trace.ts'
+
+afterEach(stopRecordingSpans)
 
 /** Far past the wall clock, so the runtime never fires an alarm on its own: only `runDurableObjectAlarm` does. */
 const T = 4_102_444_800_000

@@ -3,13 +3,15 @@
 // WebSocket upgrade GET, never on a plain GET. (vi.mock fails in this pool, "asyncLocalStorage.disable() is not
 // implemented", so the parts come in as arguments.) A write row's 2xx tells the sockets its lists, after the answer.
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { api } from './api.ts'
 import type { ApiParts } from './api.ts'
 import { unwiredStores } from './testing/auth-fixtures.ts'
-import { recordSpans } from './testing/trace.ts'
+import { recordSpans, stopRecordingSpans } from './testing/trace.ts'
 import { AccessRefusedError } from './auth/index.ts'
 import { StoreUnavailableError } from './db/sql.ts'
+
+afterEach(stopRecordingSpans)
 
 const handler = vi.fn(async () => new Response('{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' } }))
 const checkOrigin = vi.fn<ApiParts['checkOrigin']>()

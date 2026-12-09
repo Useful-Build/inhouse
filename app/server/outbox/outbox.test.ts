@@ -16,7 +16,7 @@
 //     expired card, or leaves the gate out of step;
 //  8. an audit line holds an argument, or is written when its change didn't apply.
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AuditArgsSchema } from '../../shared/contract/audit.ts'
 import { answerAction, getAction, listActions, resolveAction, undoAction } from '../api/actions.ts'
 import { openStores } from '../db/stores.ts'
@@ -38,7 +38,9 @@ import {
 } from './test-support.ts'
 import type { HubMode } from './test-support.ts'
 import type { OutboxActionRow } from './types.ts'
-import { recordSpans } from '../testing/trace.ts'
+import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
+
+afterEach(stopRecordingSpans)
 
 const db = env.DB
 const T0 = 1_800_000_000_000
