@@ -14,8 +14,7 @@ const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
  */
 export function toolLogo(data: AgentData, key: string | null): string | null {
   const d = key === null ? undefined : data.tools.details[key]
-  if (d === undefined) return null
-  return d.connection === undefined ? key : d.connection.logo ?? null
+  return d === undefined ? null : d.connection === undefined ? key : d.connection.logo ?? null
 }
 
 /** The key of a connected tool by its name ("Meta Ads" is `meta-ads`, "Mailchimp" may be `mcp:mailchimp`), or null when no tool has that name. */
@@ -227,10 +226,10 @@ export function mapLiveStepsToTraceRows(
       ? (outcome === 'running' ? 'running' : outcome === 'failed' ? 'error' : 'done')
       : 'done'
     const { tool: labelTool, text } = splitStep(s.label)
-    // The server's key first: a connector the brand has, then the tool the raw call went to (never a tool whose name is the
-    // call's: a connection named "Task" isn't the agent's helper), so a live row never guesses from words when the call says.
-    const tool = (s.app !== undefined && Object.hasOwn(data.tools.details, s.app) ? s.app : null)
-      ?? (s.tool ? toolOfCall(data, s.tool) : null)
+    // The tool the raw call went to first (the connector key the server sends, `app`, is read from the same call by the
+    // same rule; never a tool whose name is the call's: a connection named "Task" isn't the agent's helper), so a live row
+    // never guesses from words when the call says.
+    const tool = (s.tool ? toolOfCall(data, s.tool) : null)
       ?? (labelTool !== null ? toolKeyOf(data, labelTool) : null)
       ?? toolInText(data, s.label, keys)
     const logo = toolLogo(data, tool)

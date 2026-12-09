@@ -55,13 +55,13 @@ describe('splitFits', () => {
 
 describe('splitWidths', () => {
   it('a 1100px window opens a 640px panel at 468px, so the 252px sidebar and the chat keep theirs', () => {
-    expect(splitWidths(1100, { sidebar: 252, panel: 640 })).toEqual({ sidebar: 252, chat: 380, panel: 468 })
+    expect(splitWidths(1100, { sidebar: 252, panel: 640 })).toEqual({ sidebar: 252, panel: 468 })
   })
   it('a window with room for every kept width changes none of them', () => {
-    expect(splitWidths(1440, { sidebar: 252, panel: 640 })).toEqual({ sidebar: 252, chat: 548, panel: 640 })
+    expect(splitWidths(1440, { sidebar: 252, panel: 640 })).toEqual({ sidebar: 252, panel: 640 })
   })
   it('a wide sidebar narrows only once the panel is at its least', () => {
-    expect(splitWidths(1100, { sidebar: 420, panel: 640 })).toEqual({ sidebar: 360, chat: 380, panel: 360 })
+    expect(splitWidths(1100, { sidebar: 420, panel: 640 })).toEqual({ sidebar: 360, panel: 360 })
   })
 
   test.prop([
@@ -70,15 +70,14 @@ describe('splitWidths', () => {
     fc.integer({ min: SIDE_PANEL_WIDTH.min, max: SIDE_PANEL_WIDTH.max }),
   ])('in any window the split fits, every pane keeps its least and fills it, and none grows past its kept width', (width, sidebar, panel) => {
     const got = splitWidths(width, { sidebar, panel })
-    expect(got.sidebar + got.chat + got.panel).toBe(width)
-    expect(got.chat).toBeGreaterThanOrEqual(CHAT_MIN_WIDTH)
+    expect(width - got.sidebar - got.panel).toBeGreaterThanOrEqual(CHAT_MIN_WIDTH)
     expect(got.sidebar).toBeGreaterThanOrEqual(SIDEBAR_WIDTH.min)
     expect(got.panel).toBeGreaterThanOrEqual(SIDE_PANEL_WIDTH.min)
     expect(got.sidebar).toBeLessThanOrEqual(sidebar)
     expect(got.panel).toBeLessThanOrEqual(panel)
     // The panel gives way first: the sidebar narrows only when the panel is already at its least.
     if (got.sidebar < sidebar) expect(got.panel).toBe(SIDE_PANEL_WIDTH.min)
-    if (sidebar + CHAT_MIN_WIDTH + panel <= width) expect(got).toEqual({ sidebar, chat: width - sidebar - panel, panel })
+    if (sidebar + CHAT_MIN_WIDTH + panel <= width) expect(got).toEqual({ sidebar, panel })
   })
 })
 
@@ -87,7 +86,7 @@ describe('fitWidths', () => {
   // The split at 1100px after the panel opened at its kept 640px: the library dropped the sidebar to its 62px rail.
   const squeezed = { width: 1100, sidebar: 62, panel: 640, rail: false, forced: false }
   it('gives the room back from the panel, so the sidebar keeps its kept width', () => {
-    expect(fitWidths(squeezed, kept)).toEqual({ sidebar: 252, chat: 380, panel: 468 })
+    expect(fitWidths(squeezed, kept)).toEqual({ sidebar: 252, panel: 468 })
   })
   it('leaves the split alone with no open panel, the sidebar at its rail or the panel at full screen', () => {
     expect(fitWidths({ ...squeezed, panel: null }, kept)).toBeNull()
@@ -97,10 +96,10 @@ describe('fitWidths', () => {
   it('leaves a window too narrow for the split alone, where the chat could not keep its least', () => {
     const least = SIDEBAR_WIDTH.min + CHAT_MIN_WIDTH + SIDE_PANEL_WIDTH.min
     expect(fitWidths({ ...squeezed, width: least - 1 }, kept)).toBeNull()
-    expect(fitWidths({ ...squeezed, width: least }, kept)).toEqual({ sidebar: SIDEBAR_WIDTH.min, chat: CHAT_MIN_WIDTH, panel: SIDE_PANEL_WIDTH.min })
+    expect(fitWidths({ ...squeezed, width: least }, kept)).toEqual({ sidebar: SIDEBAR_WIDTH.min, panel: SIDE_PANEL_WIDTH.min })
   })
   it('widens a narrowed panel back toward its kept width as the window widens', () => {
-    expect(fitWidths({ width: 1440, sidebar: 252, panel: 468, rail: false, forced: false }, kept)).toEqual({ sidebar: 252, chat: 548, panel: 640 })
+    expect(fitWidths({ width: 1440, sidebar: 252, panel: 468, rail: false, forced: false }, kept)).toEqual({ sidebar: 252, panel: 640 })
   })
   it('changes nothing when the split already shows the widths, within a pixel of rounding', () => {
     expect(fitWidths({ width: 1440, sidebar: 252, panel: 640, rail: false, forced: false }, kept)).toBeNull()
@@ -119,8 +118,7 @@ describe('fitWidths', () => {
     const got = fitWidths({ width, sidebar, panel, rail, forced }, { sidebar: ks, panel: kp })
     if (got === null) return
     expect(panel !== null && !rail && !forced && splitFits(width, false)).toBe(true)
-    expect(got.sidebar + got.chat + got.panel).toBe(width)
-    expect(got.chat).toBeGreaterThanOrEqual(CHAT_MIN_WIDTH)
+    expect(width - got.sidebar - got.panel).toBeGreaterThanOrEqual(CHAT_MIN_WIDTH)
     expect(got.sidebar).toBeGreaterThanOrEqual(SIDEBAR_WIDTH.min)
     expect(got.panel).toBeGreaterThanOrEqual(SIDE_PANEL_WIDTH.min)
     expect(fitWidths({ width, sidebar: got.sidebar, panel: got.panel, rail, forced }, { sidebar: ks, panel: kp })).toBeNull()

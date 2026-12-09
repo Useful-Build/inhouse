@@ -83,7 +83,7 @@ export function AppSplit({ column, panel, slot }: {
     const s = sidebar.current, c = pagePane.current, p = sidePanel.current
     if (!s || !c || !p) return
     const at = s.getSize().inPixels, pan = p.getSize().inPixels
-    const w = fitWidths({ width: at + c.getSize().inPixels + pan, sidebar: at, panel: panel ? pan : null, rail: useUi.getState().sideCollapsed, forced },
+    const w = fitWidths({ width: at + c.getSize().inPixels + pan, sidebar: at, panel: panel ? pan : null, rail, forced },
       { sidebar: readWidth(SIDEBAR_WIDTH), panel: readWidth(SIDE_PANEL_WIDTH) })
     // The panel first, so the room it gives back is there for the sidebar (each in px; the chat takes the rest).
     if (w) { p.resize(w.panel); s.resize(w.sidebar) }

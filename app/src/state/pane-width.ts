@@ -34,15 +34,15 @@ export const splitFits = (width: number, rail: boolean): boolean =>
   width >= (rail ? SIDEBAR_RAIL : SIDEBAR_WIDTH.min) + CHAT_MIN_WIDTH + SIDE_PANEL_WIDTH.min
 
 /**
- * The widths beside an open side panel in a split `width` px wide (`splitFits` holds), from the widths the person kept: the
+ * The widths beside an open side panel in a split `width` px wide (`splitFits` holds; the chat takes the rest), from the widths the person kept: the
  * panel narrows first so the chat keeps CHAT_MIN_WIDTH, never under its own least; only then the sidebar, never under its
  * own least (`splitFits` guarantees the room). Left to itself the split takes missing room from the sidebar first and drops
  * it to its rail behind the store's back, so the full sidebar was drawn clipped inside a 62px strip.
  */
-export function splitWidths(width: number, kept: { sidebar: number; panel: number }): { sidebar: number; chat: number; panel: number } {
+export function splitWidths(width: number, kept: { sidebar: number; panel: number }): { sidebar: number; panel: number } {
   const panel = clampWidth(kept.panel, SIDE_PANEL_WIDTH.min, width - kept.sidebar - CHAT_MIN_WIDTH)
   const sidebar = clampWidth(kept.sidebar, SIDEBAR_WIDTH.min, width - CHAT_MIN_WIDTH - panel)
-  return { sidebar, chat: width - sidebar - panel, panel }
+  return { sidebar, panel }
 }
 
 /**
@@ -50,15 +50,15 @@ export function splitWidths(width: number, kept: { sidebar: number; panel: numbe
  * kept layout coming back), or null to leave it as it is. Left: no open panel (`panel` null), the sidebar at its rail (the
  * store's choice), a panel at full screen (`forced`), and a window too narrow for the split (`splitFits`), where the
  * chat's least can't be kept. Else `splitWidths` from the kept widths, so a panel narrowed for a small window widens back
- * as the window does; null when the split already shows them (`now`, in px, within a pixel of rounding).
+ * as the window does; null when the split already shows them (`now`, in px, within a pixel of rounding each).
  */
 export function fitWidths(
   now: { width: number; sidebar: number; panel: number | null; rail: boolean; forced: boolean },
   kept: { sidebar: number; panel: number },
-): { sidebar: number; chat: number; panel: number } | null {
+): { sidebar: number; panel: number } | null {
   if (now.panel === null || now.rail || now.forced || !splitFits(now.width, false)) return null
   const w = splitWidths(now.width, kept)
-  return Math.abs(w.sidebar - now.sidebar) < 2 && Math.abs(w.panel - now.panel) < 2 ? null : w
+  return Math.abs(w.sidebar - now.sidebar) + Math.abs(w.panel - now.panel) < 3 ? null : w
 }
 
 /** `width` inside `min`..`max`, rounded to a whole pixel. When `max` is under `min` (a window too narrow for both), `min` wins. */
