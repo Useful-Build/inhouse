@@ -24,15 +24,25 @@ function failure(text: string, known: readonly string[]): string | null {
 }
 
 /**
- * Whether `text` fails the bar only in the known follow-up class (`KNOWN_FOLLOW_UPS` below pins one): a second scrub
- * that reads an `Authorization` value's first word, glued to a known value's marker, as its credential.
+ * Whether `text` fails the bar only in a known follow-up class (`KNOWN_FOLLOW_UPS` below pins one of each): a second
+ * scrub that reads an `Authorization` value's first word, glued to a known value's marker, as its credential, or one
+ * that reads an OAuth value across a known value's marker.
  */
 function isKnownFollowUp(text: string, known: readonly string[]): boolean {
   const replaced = new Uint8Array(text.length)
   for (const s of secretSpans(text, known)) replaced.fill(1, s.start, s.end)
   if (baselineSpans(text, known).some((b) => replaced.subarray(b.start, b.end).includes(0))) return false
   const once = scrubSecrets(text, known)
-  return scrubSecrets(once, known) !== once && /authorization(?::|%3a)[ +]?[^\s[\]]*\[secret:known\]/i.test(once)
+  const twice = scrubSecrets(once, known)
+  if (twice === once) return false
+  if (/authorization(?::|%3a)[ +]?[^\s[\]]*\[secret:known\]/i.test(once)) return true
+  // The second class: the second scrub reads an OAuth value across a known value's marker, so the one change it makes
+  // puts `[secret:oauth]` over a stretch of the first output that holds `[secret:known]`.
+  let p = 0
+  while (once[p] === twice[p]) p++
+  const OAUTH = '[secret:oauth]'
+  const rest = twice.slice(p + OAUTH.length)
+  return twice.startsWith(OAUTH, p) && once.endsWith(rest) && once.slice(p, once.length - rest.length).includes('[secret:known]')
 }
 
 const caseOf = (seed: number): string => {
@@ -216,7 +226,7 @@ it.each(PINNED)('%s', (text, known, once) => {
 })
 
 // Known follow-ups, seen and not fixed yet: each row pins what the scrubber does with it today (the first scrub and the
-// second), so a change to either shows here. The nightly window counts texts of this class (`isKnownFollowUp`).
+// second), so a change to either shows here. The nightly window counts texts of these classes (`isKnownFollowUp`).
 const KNOWN_FOLLOW_UPS: [label: string, text: string, known: string[], once: string, twice: string][] = [
   // An `Authorization` value whose first word runs into a known value: the first scrub keeps the word (`YAA+B`), and the
   // second reads it, now followed by a marker, as the credential. Main does the same.
@@ -226,6 +236,16 @@ const KNOWN_FOLLOW_UPS: [label: string, text: string, known: string[], once: str
     ['n4m%A3ExH5=lL', '\\XzIqtAa+O+VM'],
     `a=1&b=Authorization%3A+YAA%2BB[secret:known]${XOXB}%22`,
     'a=1&b=Authorization%3A+[secret:bearer]%22',
+  ],
+  // An OAuth name (`id_token`) in an encoded URL whose value starts with a known value: the first scrub replaces the
+  // known value and keeps the rest of the value, and the second reads the name, now followed by a marker, as an OAuth
+  // value and replaces the rest. Main does the same, character for character. Found by the nightly window.
+  [
+    'an OAuth value starting with a known value changes on a second scrub (seed -1986065026)',
+    `/go?next=${ANT}CZTG2tQjbTWVvPoh2fxi%5C%22id_token%5C%22%3A%5C%22%255C%22%2F9Y3-YS2Yvx%224K%23!%2C%20OQhwG9rtTte1%2F%2F0${XOXB}8rQpUd8NW6ePJFDcset-cookie%3A%20sid%3Dabcdef123456%3B%20Path%3D%2FBearer%20YXBWFbbWwq5HM63k1IoDEunt1${PROJ}9NEsmcsaH4cmamXHM8sqD`,
+    ['"/9Y3-YS2Yvx"4', 'K#!0_"!+'],
+    `/go?next=[secret:anthropic]%5C%22id_token%5C%22%3A%5C%22%255C[secret:known]%23!%2C%20OQhwG9rtTte1%2F%2F0${XOXB}8rQpUd8NW6ePJFDcset-cookie%3A%20sid%3Dabcdef123456%3B%20Path%3D%2F[secret:bearer]`,
+    '/go?next=[secret:anthropic]%5C%22id_token%5C%22%3A%5C%22[secret:oauth]',
   ],
 ]
 
