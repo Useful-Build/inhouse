@@ -20,7 +20,7 @@ import {
   TraceTitle,
 } from '../../ui/agent'
 import { TAP } from '../../ui/fields'
-import { mapLiveStepsToTraceRows, sourcesOf, stepRows, stepsShown, toolNames, type TraceRow } from './step-data'
+import { KIND_ICON, mapLiveStepsToTraceRows, sourcesOf, stepRows, stepsShown, toolNames, type TraceRow } from './step-data'
 import { foldLabel, noteGroups, type AgentMsg } from './bubbles'
 import { AgentPart } from './Parts'
 import type { TurnStep } from './view'
@@ -155,7 +155,7 @@ export function SourcesRow({ parts, trace, onToggle }: { parts: readonly Message
           <ul role="list" className="flex flex-col gap-1">
             {sources.map(s => (
               <li key={s.id} className="flex items-center gap-3 rounded-xl px-1.5 py-1.5 hover:bg-fill-hover">
-                <StepToolTile logo={s.logo} icon={s.tool === null ? 'link' : 'build'} />
+                <StepToolTile logo={s.logo} icon={s.tool === null ? 'link' : KIND_ICON.tool} />
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-foreground wrap-anywhere">{s.title}</div>
                   <div className="text-sm text-muted-foreground wrap-anywhere">{s.read ? `${s.toolName} · ${s.read}` : s.toolName}</div>

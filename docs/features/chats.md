@@ -30,9 +30,11 @@ Chat: status line while it works (U-01, U-13, U-18)
   Expected: from Send until the first step the line is the moving mark with "Thinking…"; a step's own words replace it
             (a built-in connector's read says "Reading Shopify" with its logo); a step that uses any connected tool shows
             that tool's logo, resolved as the Tools page does (`toolLogo`: a built-in tool's key, a connection's earned
-            `connection.logo`, its raw call `mcp__apps__<slug>_…` traced to `mcp:<slug>`), else the neutral tool glyph,
-            never initials; a step that uses no tool (thinking, writing) shows none; the steps list and the sources row
-            use the same mapping; the line goes the moment the answer's
+            `connection.logo`, its raw call `mcp__apps__<id>_…` traced to the built-in `<id>` or `mcp:<id>`, `toolOfCall`),
+            else the neutral tool tile (`KIND_ICON.tool`), never initials; a step that uses no tool (thinking, writing,
+            a web or memory search) shows none, and a connection's name ("Web", "Memory") never claims one by its words;
+            the steps list and the sources row use the same mapping, the steps list also once the turn is over (a stored
+            step keeps its call), and a row with no logo keeps its status mark; the line goes the moment the answer's
             words show and a later step brings it back; the pool and budget notices are said in the line, so the dock
             never changes height; the run's first message is never a "Queued" chip (it shows once, in the thread); Stop
             during the start-up stops that turn ("You stopped your Inhouse agent."); at `turn.finished` the composer
@@ -144,7 +146,8 @@ Chat: side panel (desktop)
             resizes; the width (640px at first) is kept in this browser and the panel opens at it again. When that
             width leaves the chat less than 380px beside the sidebar (a mid-size window, say 1100px, or a window
             narrowed with the panel open), the panel narrows instead (never under 360px, `splitWidths`), and only then
-            the sidebar (never under 200px); the split never drops the sidebar to its rail on its own. Full screen
+            the sidebar (never under 200px), and it widens back to its kept width as the window does (`fitWidths`); the
+            split never drops the sidebar to its rail on its own. Full screen
             covers the chat (top bar and composer hidden and out of the tab order, kept as they were) up to the sidebar,
             which stays; Exit full screen, Escape outside the page's frame (a window or a menu takes its own Escape, and
             a key in the frame stays the page's) or Close bring the chat back. Full screen belongs to its file: the
@@ -184,7 +187,8 @@ Chat: side panel (desktop)
             missing); the panel has Full screen, Download and Close; a read that fails says "Couldn't load the page
             (sheet, PDF or file). Download it instead."; on a phone nothing changes (the chip downloads, decision 0031)
   Covered:  src/state/pane-width.test.ts (`splitFits` at the edges; `splitWidths` as a property: everything fits, each
-            pane keeps its least, the panel gives way first), src/state/side-panel.test.ts (the opening rule as a
+            pane keeps its least, the panel gives way first; `fitWidths`: no fit with the rail, a closed or forced panel or a
+            window under the split's least, a narrowed panel widening back, and a fit that asks for no other), src/state/side-panel.test.ts (the opening rule as a
             table, full screen kept only for its own file, once per file, an answer's first file, the chip; on the store
             with the demo agent: this tab's question opens it once and closed it stays closed, a file another tab's
             question saved, replayed when this tab follows the run, doesn't), src/screens/chat/files.property.test.ts
@@ -245,7 +249,8 @@ Chat: a deck's PDF preview in the side panel (desktop)
             opens by itself as it does for any file it shows, in the PDF viewer as is (every slide a page, the viewer's
             own page note, nothing more); the card and the panel both offer Download PowerPoint (the deck) and Download
             PDF (route 174, named after the deck): the card as two buttons, the panel's header as one Download glyph
-            (the same as Full screen's and Close's family and size) with a menu of the two; a deck with no preview (refused, failed, a Worker below protocol v8)
+            (the same as Full screen's and Close's family and size) with a menu of the two (the button stays enabled
+            while a download runs and the items wait, so focus comes back to it after a pick); a deck with no preview (refused, failed, a Worker below protocol v8)
             keeps its card with "No preview for this one", Download PowerPoint only, and doesn't open in the panel
   Covered:  e2e/file-download.spec.ts (the preparing line, the count, the PDF in the panel, both downloads from the card
             and the panel), src/lib/file-meta.test.ts (the three lines), src/state/side-panel.test.ts (a deck opens only

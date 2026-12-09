@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import tracesJson from '@sample/traces.json'
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import { ICON_NAMES } from '../../ui/icon-manifest'
-import { KIND_ICON, PLAIN_STEP_FAILED, connectionOfTool, isScriptStep, mapLiveStepsToTraceRows, mapTraceToTraceRows, plainStepDetail, SCRIPT_STEP, sourcesOf, stepRows, stepsShown, toolInText, toolKeyOf, toolLogo, type TraceLiveOutcome, type TraceRow } from './step-data'
+import { KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, mapLiveStepsToTraceRows, mapTraceToTraceRows, plainStepDetail, SCRIPT_STEP, sourcesOf, stepRows, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, type TraceLiveOutcome, type TraceRow } from './step-data'
 
 const data = { tools: { details: { klaviyo: { name: 'Klaviyo' }, gmail: { name: 'Gmail' }, library: { name: 'Library' }, shopify: { name: 'Shopify' }, shipbob: { name: 'ShipBob' } } } } as unknown as AgentData
 const step = (label: string, startMs = 0, endMs = 100, kind: TraceStepKind = 'tool', depth = 1, detail = ''): TraceStep => ({ label, kind, startMs, endMs, depth, detail })
@@ -164,6 +164,9 @@ describe('a script step and the tools connected by address', () => {
     shopify: { name: 'Shopify' },
     'mcp:kestreldesk': { name: 'Kestrel Desk', connection: conn('kestreldesk') },
     'mcp:mailchimp': { name: 'Mailchimp', connection: conn('mailchimp', 'mailchimp') },
+    'mcp:web': { name: 'Web', connection: conn('web') },
+    'mcp:memory': { name: 'Memory', connection: conn('memory') },
+    'mcp:1password': { name: '1Password', connection: conn('1password', 'onepassword') },
   } } } as unknown as AgentData
   test('a script step has its own icon, and every icon is a real one', () => {
     const rows = flatten(mapTraceToTraceRows(withAddress, { ...trace(), steps: [step(SCRIPT_STEP), step('Shopify · paid orders')] }))
@@ -189,14 +192,14 @@ describe('a script step and the tools connected by address', () => {
     expect(isScriptStep(step('Running a command'))).toBe(false)
   })
   test('a step that names a tool connected by address shows no logo, in a finished trace and a live one', () => {
-    // Kestrel Desk's address earned no logo: its steps are its own (named, counted as read) with the tool glyph, no image.
+    // Kestrel Desk's address earned no logo: its steps are its own (named, counted as read), no image, and a done row keeps
+    // its check like any step with no logo.
     expect(toolKeyOf(withAddress, 'Kestrel Desk')).toBe('mcp:kestreldesk')
     expect(toolLogo(withAddress, 'mcp:kestreldesk')).toBeNull()
-    expect(toolInText(withAddress, 'Reading Kestrel Desk tickets', ['shopify', 'mcp:kestreldesk'])).toBe('mcp:kestreldesk')
     const [row] = mapTraceToTraceRows(withAddress, { ...trace(), steps: [step('Kestrel Desk · open tickets')] })
     expect(row).toMatchObject({ tool: 'mcp:kestreldesk', logo: null, icon: KIND_ICON.tool, title: 'Kestrel Desk · open tickets' })
     expect(mapLiveStepsToTraceRows(withAddress, [{ label: 'Kestrel Desk · open tickets', tool: 'Kestrel Desk' }], { outcome: 'done' })[0])
-      .toMatchObject({ tool: 'mcp:kestreldesk', logo: null, icon: KIND_ICON.tool })
+      .toMatchObject({ tool: 'mcp:kestreldesk', logo: null, icon: 'check' })
     expect(stepRows(withAddress, trace('Kestrel Desk · open tickets'))[0]).toMatchObject({ tool: 'mcp:kestreldesk', read: true })
   })
   test("a step's logo is resolved as the Tools page's: a built-in tool's key, a connection's earned vendor logo, else none", () => {
@@ -204,12 +207,15 @@ describe('a script step and the tools connected by address', () => {
     expect(toolLogo(withAddress, 'mcp:mailchimp')).toBe('mailchimp')
     expect(toolLogo(withAddress, 'mcp:kestreldesk')).toBeNull()
     expect(toolLogo(withAddress, 'stripe')).toBeNull()
-    // A live step's raw call names its connection (`<slug>_<tool>` on the apps or actions server), even under generic words.
-    expect(connectionOfTool(withAddress, 'mcp__apps__mailchimp_audiences_list')).toBe('mcp:mailchimp')
-    expect(connectionOfTool(withAddress, 'mcp__actions__kestreldesk_ticket_close')).toBe('mcp:kestreldesk')
-    expect(connectionOfTool(withAddress, 'mcp__apps__notion_pages_search')).toBeNull()
-    expect(connectionOfTool(withAddress, 'mcp__apps__code_run')).toBeNull()
-    expect(connectionOfTool(withAddress, 'WebSearch')).toBeNull()
+    // A raw call names its tool (`<id>_<tool>` on the apps or actions server): a built-in connector's key first, else a
+    // connection's slug (one may start with a digit, as the catalog makes them), even under generic words.
+    expect(toolOfCall(withAddress, 'mcp__apps__shopify_orders_list')).toBe('shopify')
+    expect(toolOfCall(withAddress, 'mcp__apps__mailchimp_audiences_list')).toBe('mcp:mailchimp')
+    expect(toolOfCall(withAddress, 'mcp__actions__kestreldesk_ticket_close')).toBe('mcp:kestreldesk')
+    expect(toolOfCall(withAddress, 'mcp__apps__1password_items_list')).toBe('mcp:1password')
+    expect(toolOfCall(withAddress, 'mcp__apps__notion_pages_search')).toBeNull()
+    expect(toolOfCall(withAddress, 'mcp__apps__code_run')).toBeNull()
+    expect(toolOfCall(withAddress, 'WebSearch')).toBeNull()
     const live = (s: { label: string; tool?: string; app?: string }) => mapLiveStepsToTraceRows(withAddress, [s])[0]
     expect(live({ label: 'Reading Shopify', tool: 'mcp__apps__shopify_orders_list', app: 'shopify' })).toMatchObject({ tool: 'shopify', logo: 'shopify' })
     expect(live({ label: 'Using a tool', tool: 'mcp__apps__mailchimp_audiences_list' })).toMatchObject({ tool: 'mcp:mailchimp', logo: 'mailchimp', title: 'Using a tool' })
@@ -220,8 +226,41 @@ describe('a script step and the tools connected by address', () => {
     // The finished list and the sources row read the same mapping.
     const [done] = mapTraceToTraceRows(withAddress, { ...trace(), steps: [step('Mailchimp · audiences')] })
     expect(done).toMatchObject({ tool: 'mcp:mailchimp', logo: 'mailchimp' })
+    expect(live({ label: 'Using a tool', tool: 'mcp__apps__1password_items_list' })).toMatchObject({ tool: 'mcp:1password', logo: 'onepassword' })
     const table: MessagePart = { type: 'table', table: { title: '', summary: '', rows: [], sources: ['Mailchimp · Audiences', 'Kestrel Desk · Tickets'] } }
     expect(sourcesOf(withAddress, [table], null).map(x => [x.tool, x.logo])).toEqual([['mcp:mailchimp', 'mailchimp'], ['mcp:kestreldesk', null]])
+  })
+  test("the agent's own steps are never claimed by a connection whose name their words use (a connection named Web or Memory)", () => {
+    const keys = Object.keys(withAddress.tools.details)
+    expect(toolInText(withAddress, 'Searching the web', keys)).toBeNull()
+    expect(toolInText(withAddress, 'Searching memory', keys)).toBeNull()
+    expect(toolInText(withAddress, 'Reading Kestrel Desk tickets', keys)).toBeNull()
+    expect(toolInText(withAddress, 'Reading Shopify orders', keys)).toBe('shopify')
+    const live = (label: string, tool: string) => mapLiveStepsToTraceRows(withAddress, [{ label, tool }], { outcome: 'done' })[0]
+    expect(live('Searching the web', 'WebSearch')).toMatchObject({ tool: null, logo: null, icon: 'check', title: 'Searching the web' })
+    expect(live('Searching memory', 'mcp__inhouse__memory_search')).toMatchObject({ tool: null, logo: null, icon: 'check' })
+    // Its own calls still name it.
+    expect(live('Using a tool', 'mcp__apps__web_pages_read')).toMatchObject({ tool: 'mcp:web', logo: null })
+  })
+  test('a step keeps the logo its live line showed once the turn is over: the stored step keeps its call', () => {
+    const calls = [
+      { label: 'Reading Shopify', tool: 'mcp__apps__shopify_orders_list', app: 'shopify' },
+      { label: 'Using a tool', tool: 'mcp__apps__mailchimp_audiences_list' },
+      { label: 'Using a tool', tool: 'mcp__actions__kestreldesk_ticket_close' },
+      { label: 'Using a tool', tool: 'mcp__apps__notion_pages_search' },
+      { label: 'Searching the web', tool: 'WebSearch' },
+    ]
+    const live = flatten(mapLiveStepsToTraceRows(withAddress, calls, { outcome: 'done' }))
+    // runs-read.ts stores a tool step's label and its call (as `detail`): no connector key, no logo.
+    const stored: Trace = { ...trace(), steps: calls.map(c => step(c.label, 0, 100, 'tool', 1, c.tool)) }
+    const done = flatten(mapTraceToTraceRows(withAddress, stored))
+    expect(done.map(r => [r.tool, r.logo])).toEqual(live.map(r => [r.tool, r.logo]))
+    expect(done.map(r => r.logo)).toEqual(['shopify', 'mailchimp', null, null, null])
+    // A call to a tool this reader doesn't have (Notion) matches none, live and finished: the plain words, no tool.
+    expect(live[3]).toMatchObject({ tool: null, logo: null, title: 'Using a tool' })
+    expect(done[3]).toMatchObject({ tool: null, logo: null, title: 'Using a tool', icon: KIND_ICON.tool })
+    // And stepsShown draws the same rows from the stored trace as it did from the live steps.
+    expect(flatten(stepsShown(withAddress, stored, undefined).tree).map(r => r.logo)).toEqual(flatten(stepsShown(withAddress, null, calls).tree).map(r => r.logo))
   })
 })
 

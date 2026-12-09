@@ -132,11 +132,13 @@ export function SidePanel({ file }: { file: PanelFile }) {
         {deck ? (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <IconButton icon="download" label="Download" disabled={busy !== null} aria-busy={busy !== null || undefined} />
+              {/* Never disabled: a menu closing after a pick gives focus back to its button, and a disabled one can't take
+                  it, so focus would fall to the page. The items wait instead. */}
+              <IconButton icon="download" label="Download" aria-busy={busy !== null || undefined} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" collisionPadding={16} aria-label="Download" className="border-input">
-              <DropdownMenuItem onSelect={() => { void download('file') }}>Download PowerPoint</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => { void download('preview') }}>Download PDF</DropdownMenuItem>
+              <DropdownMenuItem disabled={busy !== null} onSelect={() => { void download('file') }}>Download PowerPoint</DropdownMenuItem>
+              <DropdownMenuItem disabled={busy !== null} onSelect={() => { void download('preview') }}>Download PDF</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (

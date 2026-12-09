@@ -1,6 +1,7 @@
 // What an answer's steps and sources say, read from its trace and its parts. A trace's tool step is labelled
-// "<tool> · <what it read>" (the tool's name as the Tools page spells it); a step that names no connected tool has no logo,
-// and one that names a connected tool with no known logo shows the neutral tool glyph.
+// "<tool> · <what it read>" (the tool's name as the Tools page spells it); a step that names no connected tool has no logo.
+// One that uses a connected tool with no known logo has none either: its row keeps its status mark, and the status line and
+// the sources draw the neutral tool tile (`KIND_ICON.tool`).
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import type { IconName } from '../../ui/icon-manifest'
 
@@ -24,15 +25,16 @@ export function toolKeyOf(data: AgentData, name: string): string | null {
 }
 
 /**
- * The connection a raw tool call goes to: a tool connected by address is `<slug>_<tool>` on the `apps` server (a read) or the
- * `actions` server (a proposed change), and its connection is `mcp:<slug>` (a slug has no underscore). Null for any other
- * call, or a connection this reader can't see.
+ * The tool a raw call went to, by its key: a hub call is `<id>_<tool>` on the `apps` server (a read) or the `actions` server
+ * (a proposed change), where `<id>` is a built-in connector's key or a connection's slug (its key `mcp:<slug>`; a slug is
+ * `[a-z0-9]`, no underscore). The built-in first, as the server reads it (shared/step-label.ts). Null for any other call,
+ * or a tool this reader can't see. A live step carries the call (`tool`), a stored one keeps it as its `detail`
+ * (server/do/brand-agent/runs-read.ts), so a finished row shows the logo its live line showed.
  */
-const CONNECTION_TOOL = /^mcp__(?:apps|actions)__([a-z][a-z0-9]*)_/
-export function connectionOfTool(data: AgentData, tool: string): string | null {
-  const slug = CONNECTION_TOOL.exec(tool)?.[1]
-  const key = slug === undefined ? null : `mcp:${slug}`
-  return key !== null && Object.hasOwn(data.tools.details, key) ? key : null
+const HUB_CALL = /^mcp__(?:apps|actions)__([a-z0-9]+)_/
+export function toolOfCall(data: AgentData, call: string): string | null {
+  const id = HUB_CALL.exec(call)?.[1]
+  return id === undefined ? null : [id, `mcp:${id}`].find(k => Object.hasOwn(data.tools.details, k)) ?? null
 }
 
 /**
@@ -47,13 +49,15 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
  * The tool a step's text names first ("Reading Shopify orders…" is `shopify`), as its key. Only among `keys` (the brand's
- * connected tools), by whole words, and the one named earliest in the text wins; null when it names none.
+ * connected tools), by whole words, and the one named earliest in the text wins; null when it names none. Never a tool
+ * connected by address: its name is the person's own ("Web", "Memory") and would claim the agent's own steps ("Searching
+ * the web"); its calls name it (`toolOfCall`).
  */
 export function toolInText(data: AgentData, text: string, keys: readonly string[]): string | null {
   let best: { key: string; at: number } | null = null
   for (const key of keys) {
     const name = data.tools.details[key]?.name
-    if (!name) continue
+    if (!name || key.startsWith('mcp:')) continue
     const m = new RegExp(`(^|\\W)${escapeRe(name)}(?!\\w)`, 'i').exec(text)
     const at = m ? m.index + m[1].length : -1
     if (at >= 0 && (best === null || at < best.at)) best = { key, at }
@@ -223,14 +227,14 @@ export function mapLiveStepsToTraceRows(
       ? (outcome === 'running' ? 'running' : outcome === 'failed' ? 'error' : 'done')
       : 'done'
     const { tool: labelTool, text } = splitStep(s.label)
-    // The server's key first: a connector the brand has, then the connection the raw call went to, so a live row
-    // never guesses from words when the call says.
+    // The server's key first: a connector the brand has, then the tool the raw call went to, so a live row never guesses
+    // from words when the call says.
     const tool = (s.app !== undefined && Object.hasOwn(data.tools.details, s.app) ? s.app : null)
-      ?? (s.tool ? connectionOfTool(data, s.tool) ?? toolKeyOf(data, s.tool) : null)
+      ?? (s.tool ? toolOfCall(data, s.tool) ?? toolKeyOf(data, s.tool) : null)
       ?? (labelTool !== null ? toolKeyOf(data, labelTool) : null)
       ?? toolInText(data, s.label, keys)
     const logo = toolLogo(data, tool)
-    const icon: IconName = status === 'error' ? 'error' : status === 'running' ? 'progress_activity' : tool !== null && logo === null ? KIND_ICON.tool : 'check'
+    const icon: IconName = status === 'error' ? 'error' : status === 'running' ? 'progress_activity' : 'check'
     // The tool's name gives way only to its logo: with the glyph, the words keep the name.
     const title = labelTool !== null && logo !== null ? cap1(text) : s.label
     return {
@@ -262,7 +266,8 @@ export function stepsShown(data: AgentData, trace: Trace | null | undefined, liv
 
 /**
  * Maps a finished `Trace` into a nested `TraceRow` tree from `depth`.
- * `fail` maps to `error`, `approval` to `pending`, connected tools get their logo via `toolKeyOf`, and replay time `t`
+ * `fail` maps to `error`, `approval` to `pending`, a tool step gets its tool's logo (named in its label, else its kept call:
+ * `toolOfCall`), and replay time `t`
  * maps each step to `pending`, `running`, or its finished status.
  */
 export function mapTraceToTraceRows(
@@ -277,7 +282,7 @@ export function mapTraceToTraceRows(
 
   const flat: TraceRow[] = trace.steps.map((s, i) => {
     const { tool: labelTool, text } = splitStep(s.label)
-    const tool = s.kind === 'tool' && labelTool !== null ? toolKeyOf(data, labelTool) : null
+    const tool = s.kind === 'tool' ? (labelTool !== null ? toolKeyOf(data, labelTool) : null) ?? toolOfCall(data, s.detail) : null
     const logo = toolLogo(data, tool)
     const failed = isFailedStep(s)
     const finishedStatus: TraceRowStatus = failed ? 'error' : s.kind === 'approval' ? 'pending' : 'done'

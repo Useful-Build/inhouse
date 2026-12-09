@@ -209,17 +209,21 @@ test('Side panel: a deck shows its PDF preview once it is ready; the card and th
   await expect(downloadMenu).toHaveCount(0)
   // Each pick opens the menu anew, once the last one has finished closing (a menu still easing out takes the next press
   // on its button as a press outside it).
+  const panelDownload = panel.getByRole('button', { name: 'Download', exact: true })
   const fromPanel = async (name: string) => {
     await expect(downloadMenu).toHaveCount(0)
-    await panel.getByRole('button', { name: 'Download', exact: true }).click()
+    await panelDownload.click()
     return downloadMenu.getByRole('menuitem', { name })
   }
   const fromCard = async (name: string) => card.getByRole('button', { name })
   for (const pick of [fromPanel, fromCard]) {
     const [pdf] = await Promise.all([page.waitForEvent('download'), (await pick('Download PDF')).click()])
+    // A pick from the menu gives focus back to its button, so a keyboard user carries on from there.
+    if (pick === fromPanel) await expect(panelDownload).toBeFocused()
     expect(pdf.suggestedFilename()).toBe('weekly-numbers.pdf')
     expect(readFileSync(await pdf.path()).subarray(0, 5).toString('latin1')).toBe('%PDF-')
     const [deck] = await Promise.all([page.waitForEvent('download'), (await pick('Download PowerPoint')).click()])
+    if (pick === fromPanel) await expect(panelDownload).toBeFocused()
     expect(deck.suggestedFilename()).toBe('weekly-numbers.pptx')
     expect(readFileSync(await deck.path()).length).toBe(116_560)
   }
@@ -401,12 +405,17 @@ test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the
   }
   await fits()
   await page.screenshot({ path: test.info().outputPath('side-panel-1100.png') })
-  // Wider, the panel widened by hand past what 1100px holds beside the sidebar (four steps of a twentieth of the window),
-  // then back to 1100px: the narrowing window takes its room from the panel again, not the sidebar.
+  const panelWidth = async () => Math.round((await panel.boundingBox())!.width)
+  // Wider, the panel takes back its kept 640px (it gave room only for the smaller window), within the handle's hairline.
   await page.setViewportSize({ width: 1440, height: 800 })
+  await expect.poll(panelWidth).toBeGreaterThanOrEqual(638)
+  expect(await panelWidth()).toBeLessThanOrEqual(642)
+  expect(await width('#sidebar-pane')).toBe(252)
+  // Then widened by hand past what 1100px holds beside the sidebar (four steps of a twentieth of the window), and back to
+  // 1100px: the narrowing window takes its room from the panel again, not the sidebar.
   await page.getByRole('separator', { name: 'Resize panel' }).focus()
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft')
-  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBeGreaterThan(1100 - 252 - 380)
+  await expect.poll(panelWidth).toBeGreaterThan(640)
   expect(await width('#sidebar-pane')).toBe(252)
   await page.setViewportSize({ width: 1100, height: 800 })
   await fits()

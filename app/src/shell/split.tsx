@@ -10,7 +10,7 @@ import { useGroupRef, usePanelRef } from 'react-resizable-panels'
 import type { LayoutChangedMeta } from 'react-resizable-panels'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { useUi } from '../state/store'
-import { CHAT_MIN_WIDTH, SIDEBAR_RAIL, SIDEBAR_WIDTH, SIDE_PANEL_WIDTH, readWidth, saveWidth, showSidebarWidth, splitWidths } from '../state/pane-width'
+import { CHAT_MIN_WIDTH, SIDEBAR_RAIL, SIDEBAR_WIDTH, SIDE_PANEL_WIDTH, fitWidths, readWidth, saveWidth, showSidebarWidth } from '../state/pane-width'
 import { Sidebar } from './Sidebar'
 import { usePanelFull } from './panel-full'
 
@@ -79,13 +79,14 @@ export function AppSplit({ column, panel, slot }: {
 
   // The panel opening at its kept width, or the window narrowing beside it, can leave too little room. The split then takes
   // it from the sidebar first and drops it to its rail on its own, while the store still says expanded, so the full sidebar
-  // drew clipped in the rail. Instead the panel gives the room back (splitWidths), and the sidebar keeps the width it was kept at.
+  // drew clipped in the rail. Instead the panel gives the room back, and takes it again as the window widens (fitWidths).
   const fitPanel = () => {
     const g = split.current, s = sidebar.current, c = pagePane.current, p = sidePanel.current
-    if (!g || !s || !c || !p || forced || !s.isCollapsed() || useUi.getState().sideCollapsed) return
-    const width = s.getSize().inPixels + c.getSize().inPixels + p.getSize().inPixels
-    const w = splitWidths(width, { sidebar: readWidth(SIDEBAR_WIDTH), panel: readWidth(SIDE_PANEL_WIDTH) })
-    g.setLayout({ 'sidebar-pane': w.sidebar / width * 100, 'page-pane': w.chat / width * 100, 'side-panel-pane': w.panel / width * 100 })
+    if (!g || !s || !c) return
+    const at = s.getSize().inPixels, pan = panel && p ? p.getSize().inPixels : null
+    const width = at + c.getSize().inPixels + (pan ?? 0)
+    const w = fitWidths({ width, sidebar: at, panel: pan, rail: useUi.getState().sideCollapsed, forced }, { sidebar: readWidth(SIDEBAR_WIDTH), panel: readWidth(SIDE_PANEL_WIDTH) })
+    if (w) g.setLayout({ 'sidebar-pane': w.sidebar / width * 100, 'page-pane': w.chat / width * 100, 'side-panel-pane': w.panel / width * 100 })
   }
 
   return (

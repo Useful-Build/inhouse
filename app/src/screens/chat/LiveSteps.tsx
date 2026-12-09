@@ -6,7 +6,7 @@ import { readingTools } from '../../state/derive'
 import { useCtx } from '../../state/store'
 import { AgentMark } from '../../ui'
 import { StepToolTile, Trace, TraceLine, TraceTitle } from '../../ui/agent'
-import { mapLiveStepsToTraceRows } from './step-data'
+import { KIND_ICON, mapLiveStepsToTraceRows } from './step-data'
 import type { LiveStep } from './view'
 
 export function StatusLine({ text, steps, className }: { text: string; steps?: readonly LiveStep[]; className?: string }) {
@@ -21,7 +21,7 @@ export function StatusLine({ text, steps, className }: { text: string; steps?: r
           <AgentMark live />
           <TraceLine status="running" className="text-base">
             {/* The tool the step uses: its logo, or the neutral tool glyph when it has none; nothing for a step that uses no tool. */}
-            {row?.tool != null && <StepToolTile logo={row.logo} icon="build" size="sm" iconSize={13} />}
+            {row?.tool != null && <StepToolTile logo={row.logo} icon={KIND_ICON.tool} size="sm" iconSize={13} />}
             <TraceTitle>{row ? row.title : text}</TraceTitle>
           </TraceLine>
         </div>
