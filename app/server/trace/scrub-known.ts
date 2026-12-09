@@ -28,6 +28,13 @@ const touchesMarker = (needle: string): boolean => {
   return false
 }
 
+/** What decoding `text` once, twice and three times makes of it, as the scan's decoded view would. */
+function decodings(text: string): string[] {
+  const out: string[] = []
+  for (let d = percentDecoded(text); d !== null && out.length < MAX_DECODES; d = percentDecoded(d.text)) out.push(d.text)
+  return out
+}
+
 /** `known` as the strings to find in the decoded text: each value raw, JSON-escaped one to three times, and with `+` for spaces (a form body). */
 export function knownNeedles(known: readonly string[]): string[] {
   const needles = new Set<string>()
@@ -42,7 +49,9 @@ export function knownNeedles(known: readonly string[]): string[] {
         escaped = JSON.stringify(escaped).slice(1, -1)
         forms.push(escaped, escaped.replaceAll('/', '\\/'))
       }
-      for (const needle of forms.flatMap((f) => [f, f.replaceAll(' ', '+')])) if (!touchesMarker(needle)) needles.add(needle)
+      // A literal `%XX` in the value is decoded with the text around it: each form also goes as the scan will read it.
+      const read = forms.flatMap((f) => [f, ...decodings(f)])
+      for (const needle of read.flatMap((f) => [f, f.replaceAll(' ', '+')])) if (!touchesMarker(needle)) needles.add(needle)
     }
   }
   // Longest first: a value that holds another goes whole.

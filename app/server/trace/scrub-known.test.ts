@@ -34,3 +34,21 @@ it.each([
   expect(once).toBe(expected)
   expect(scrubSecrets(once, known)).toBe(once)
 })
+
+const scrub = (text: string, known: readonly string[]): string => scrubSecrets(text, known)
+
+it('replaces a known value that holds a literal `%XX`, JSON-escaped and URL-encoded once or twice', () => {
+  // The text's decoding decodes the value's own `%XX` too, so each needle is also matched as decoding reads it.
+  const once = (t: string) => `/go?next=${encodeURIComponent(t)}`
+  const twice = (t: string) => once(`/in?x=${encodeURIComponent(t)}`)
+  const literalPercent: [value: string, wrap: (t: string) => string, out: string][] = [
+    ['K#%00" $_+a.', once, '/go?next=said%20[secret:known]%20twice'],
+    ['K#+\\%0aA', once, '/go?next=said%20[secret:known]%20twice'],
+    ['K#A-%00\\', twice, '/go?next=%2Fin%3Fx%3Dsaid%2520[secret:known]%2520twice'],
+  ]
+  for (const [value, wrap, expected] of literalPercent) {
+    const out = scrub(wrap(`said ${JSON.stringify(value).slice(1, -1)} twice`), [value])
+    expect(out, value).toBe(expected)
+    expect(scrub(out, [value]), value).toBe(out)
+  }
+})
