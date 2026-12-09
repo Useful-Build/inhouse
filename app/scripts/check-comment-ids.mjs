@@ -22,7 +22,7 @@ const MAIN = 'origin/main'
 // (The forms below use N for a digit, so this file passes its own check.)
 // - PR or issue numbers: `PR N`, `PR-N`, or `#` and 4 or 5 digits (PR numbers passed 1000 in 2026-12; a 3-digit `#NNN`
 //   is as often a colour).
-// - Review rounds: the words "review" and "round" in a row, or a round number with review context after it:
+// - Rounds of review: the two words "review" and "round" in a row, or a round number with review context after it:
 //   `round N of review`, `round N fix`, `round-N re-check`, `Round N (GPT, High)`, `round N low`.
 // - Plan item ids: the forms the audit plans and trackers use, with at least 2 digits: `CH-NN`, `S-NN`, `U-NN`,
 //   `S-NNb`, `NS-SNN`, `FS-SNN`, and milestone work packages (`MN-X`, `MN-PN`).
