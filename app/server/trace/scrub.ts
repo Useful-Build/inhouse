@@ -23,19 +23,17 @@
 // or can only start where the character before it can't continue its body, and the value readers read each character
 // once.
 
+import { cutKnownStart, failureTable, knownNeedles, levelAt, MARKER_START, MAX_DECODES, percentDecoded } from './scrub-known.ts'
+import type { CutNeedle, Levels } from './scrub-known.ts'
+
 type Kind = 'known' | 'private_key' | 'jwt' | 'anthropic' | 'api_key' | 'oauth' | 'bearer' | 'cookie' | 'credential'
 
 const marker = (kind: Kind): string => `[secret:${kind}]`
-const MARKER_START = '[secret:'
 
-/** Values the Worker holds shorter than this are ignored: they would eat ordinary words. */
-const MIN_KNOWN_LENGTH = 8
 /** Nested values deeper than this are replaced by a marker rather than walked. */
 const MAX_DEPTH = 64
 /** Objects, arrays and strings walked in one value; past it each is replaced by a marker rather than walked. */
 const MAX_NODES = 200_000
-/** Percent-encoding undone at most this many times: an encoded value in a redirect URL inside a redirect URL. */
-const MAX_DECODES = 3
 
 // ---------- credential names ----------
 
@@ -126,12 +124,6 @@ function regionReader(text: string, levels: Levels, boundary: string, test: (reg
 }
 
 // ---------- value readers ----------
-
-// How many times each character of the decoded text was percent-encoded (null: none was). A reader ends a value only at
-// a delimiter encoded no deeper than the `=` or quote that opened it: in `password=p%26ss` the `&` is data, while in
-// `next=%2Fcb%3Fcode%3Dx%26state%3Dy` the encoded `&` ends the encoded `code`.
-type Levels = Uint8Array | null
-const levelAt = (levels: Levels, i: number): number => (levels === null ? 0 : levels[i]!)
 
 /**
  * Where a string's content ends: the first backslash before its closing quote. The string opened with `quote` after `k`
@@ -342,41 +334,7 @@ interface Scanner {
   cutNeedles: readonly CutNeedle[]
 }
 
-interface CutNeedle {
-  needle: string
-  /** `fail[i]`: the longest proper prefix of `needle.slice(0, i + 1)` that is also its suffix. */
-  fail: Int32Array
-}
-
 // ---------- known values ----------
-
-/** A needle that ends with the start of a marker could match across one on the next scrub. Never a real secret. */
-const touchesMarker = (needle: string): boolean => {
-  if (needle.includes(MARKER_START)) return true
-  for (let i = 1; i < MARKER_START.length; i++) if (needle.endsWith(MARKER_START.slice(0, i))) return true
-  return false
-}
-
-/** `known` as the strings to find in the decoded text: each value raw, JSON-escaped one to three times, and with `+` for spaces (a form body). */
-function knownNeedles(known: readonly string[]): string[] {
-  const needles = new Set<string>()
-  for (const value of known) {
-    if (typeof value !== 'string' || value.length < MIN_KNOWN_LENGTH) continue
-    const decoded = percentDecoded(value)
-    for (const form of decoded === null ? [value] : [value, decoded.text]) {
-      const forms = [form]
-      // JSON in JSON in JSON is common in agent traces (a tool result quoting a request body), so three levels deep.
-      let escaped = form
-      for (let level = 1; level <= 3; level++) {
-        escaped = JSON.stringify(escaped).slice(1, -1)
-        forms.push(escaped, escaped.replaceAll('/', '\\/'))
-      }
-      for (const needle of forms.flatMap((f) => [f, f.replaceAll(' ', '+')])) if (!touchesMarker(needle)) needles.add(needle)
-    }
-  }
-  // Longest first: a value that holds another goes whole.
-  return [...needles].sort((a, b) => b.length - a.length)
-}
 
 let cached: { key: string; scanner: Scanner } | undefined
 
@@ -399,42 +357,6 @@ function scannerFor(known: readonly string[]): Scanner {
   return cached.scanner
 }
 
-function failureTable(needle: string): Int32Array {
-  const fail = new Int32Array(needle.length)
-  for (let i = 1, k = 0; i < needle.length; i++) {
-    while (k > 0 && needle[i] !== needle[k]) k = fail[k - 1]!
-    if (needle[i] === needle[k]) k++
-    fail[i] = k
-  }
-  return fail
-}
-
-const TRAILING_MARKER = /\[secret:[a-z_]+\]$/
-const PARTIAL_ESCAPE = /%[0-9A-Fa-f]?$/
-
-/**
- * Where a known value cut short by a size cap starts: the earliest start of a suffix of `text` that is a prefix of a
- * needle and at least `MIN_KNOWN_LENGTH` long, or -1. A cap applied before the scrub leaves such a start at the very end,
- * and the exact-match scan can't see it. KMP over the last needle-length characters keeps it linear in the needles.
- */
-function cutKnownStart(text: string, needles: readonly CutNeedle[]): number {
-  // A cut inside a `%XX` leaves it undecoded: match up to it, and the hit takes it too.
-  const end = text.length - (PARTIAL_ESCAPE.exec(text)?.[0].length ?? 0)
-  let start = -1
-  for (const { needle, fail } of needles) {
-    let k = 0
-    for (let i = Math.max(0, end - needle.length); i < end; i++) {
-      while (k > 0 && (k === needle.length || text[i] !== needle[k])) k = fail[k - 1]!
-      if (text[i] === needle[k]) k++
-    }
-    if (k >= MIN_KNOWN_LENGTH && (start === -1 || end - k < start)) start = end - k
-  }
-  if (start === -1) return -1
-  // A start inside the marker a previous scrub left at the end would cut that marker up on every later scrub.
-  const left = TRAILING_MARKER.exec(text)
-  return left !== null && start > left.index ? -1 : start
-}
-
 /** `hits` with the cut known value at `start..end` added: hits inside it go, one running into it reaches the end. */
 function withCutHit(hits: Hit[], start: number, end: number): Hit[] {
   const out = hits.filter((h) => h.start < start)
@@ -442,46 +364,6 @@ function withCutHit(hits: Hit[], start: number, end: number): Hit[] {
   if (last !== undefined && last.end > start) out[out.length - 1] = { ...last, end }
   else out.push({ start, end, kind: 'known' })
   return out
-}
-
-// ---------- percent-encoding ----------
-
-const hexValue = (c: number): number => (c >= 48 && c <= 57 ? c - 48 : c >= 65 && c <= 70 ? c - 55 : c >= 97 && c <= 102 ? c - 87 : -1)
-
-/**
- * `text` with each `%XX` of an ASCII character decoded, and for each decoded character (plus the end) where it starts in
- * `text`; null when there is nothing to decode. Other bytes stay encoded: no secret syntax needs them.
- */
-function percentDecoded(text: string, levels: Levels = null): { text: string; from: Int32Array; levels: Uint8Array } | null {
-  if (!text.includes('%')) return null
-  const from = new Int32Array(text.length + 1)
-  const decodedLevels = new Uint8Array(text.length)
-  const parts: string[] = []
-  let o = 0
-  let plain = 0
-  let any = false
-  for (let i = 0; i < text.length; ) {
-    if (text.charCodeAt(i) === 37 && i + 2 < text.length) {
-      const hi = hexValue(text.charCodeAt(i + 1))
-      const lo = hexValue(text.charCodeAt(i + 2))
-      if (hi >= 0 && hi < 8 && lo >= 0) {
-        parts.push(text.slice(plain, i), String.fromCharCode(hi * 16 + lo))
-        decodedLevels[o] = 1 + Math.max(levelAt(levels, i), levelAt(levels, i + 1), levelAt(levels, i + 2))
-        from[o++] = i
-        i += 3
-        plain = i
-        any = true
-        continue
-      }
-    }
-    decodedLevels[o] = levelAt(levels, i)
-    from[o++] = i
-    i++
-  }
-  if (!any) return null
-  parts.push(text.slice(plain))
-  from[o] = text.length
-  return { text: parts.join(''), from: from.subarray(0, o + 1), levels: decodedLevels.subarray(0, o) }
 }
 
 // ---------- the scan ----------
