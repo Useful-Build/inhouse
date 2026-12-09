@@ -46,7 +46,8 @@ async function run(guards: QueryGuards) {
       (async function* () {
         yield result
       })(),
-      { interrupt: async () => undefined },
+      // No MCP servers here (no proxy in the env), so the tools check never asks.
+      { interrupt: async () => undefined, initializationResult: async () => ({}) as never, mcpServerStatus: async () => [], reconnectMcpServer: async () => {} },
     )
   }
   const done = runSession({
