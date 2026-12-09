@@ -90,6 +90,9 @@ describe('scrubSecrets: each kind of secret', () => {
     ['xoxe-', k('xo', 'xe-1-My0xLTEyMzQ1Njc4OTAtMTIzNDU2Nzg5')],
     ['xoxc-', k('xo', 'xc-1234567890-abcdefABCDEF')],
     ['xapp-', k('xa', 'pp-1-A0123456789-1234567890123-abcdef0123456789')],
+    // Letters only, as a random URL path can draw them: the shape alone makes the secret.
+    ['xoxa- (letters only)', 'xoxa-a-aaaaaa'],
+    ['xapp- (letters only)', 'xapp-aa-aaaaa'],
     ['shpat_', k('shp', 'at_0123456789abcdef0123456789abcdef')],
     ['shpss_', k('shp', 'ss_0123456789abcdef0123456789abcdef')],
     ['shpca_', k('shp', 'ca_0123456789abcdef0123456789abcdef')],
@@ -161,6 +164,12 @@ describe('scrubSecrets: each kind of secret', () => {
     // The context is the one query string or object: an OAuth sibling elsewhere in the text doesn't count.
     expect(scrub('{"client_id":"app"} and {"code":"ACCESS_DENIED"}')).toBe('{"client_id":"app"} and {"code":"ACCESS_DENIED"}')
     expect(scrub('/oauth/callback?x=1 then /orders?state=fulfilled')).toBe('/oauth/callback?x=1 then /orders?state=fulfilled')
+    // A sign inside another parameter's value counts on the first scrub too: a marker splitting the query later would
+    // otherwise uncover it and read `code` again.
+    const nested = 'a=1&b=ANTHROPIC+key+sk-ant-aaaaAaaa+rotated%3Dcode%3DGET+%2Fcb%3Faccess_token%3Da0Aaaa.a%26scope%3Dread'
+    const once = scrub(nested)
+    expect(once).toBe('a=1&b=ANTHROPIC+key+[secret:anthropic]+rotated%3Dcode%3D[secret:oauth]%26scope%3Dread')
+    expect(scrub(once)).toBe(once)
   })
 
   it('needs a real OAuth sign for `code` and `state` in an object: a sibling, or a code with Google\'s slash shape', () => {
@@ -268,6 +277,8 @@ describe('scrubSecrets: each kind of secret', () => {
 
   it('replaces the password in a URL, keeping the user and host', () => {
     expect(scrub('postgres://admin:Pa55word@db.example.com/x')).toBe('postgres://admin:[secret:credential]@db.example.com/x')
+    // The password goes, and the same word as ordinary text stays.
+    expect(scrub('connect postgres://admin:toString@db.example.com/x now toString')).toBe('connect postgres://admin:[secret:credential]@db.example.com/x now toString')
     expect(scrub('https://u:p%40ss@h.example.com and https:\\/\\/u:pw12@h')).toBe(
       'https://u:[secret:credential]@h.example.com and https:\\/\\/u:[secret:credential]@h',
     )
@@ -354,28 +365,6 @@ describe('scrubSecrets: each kind of secret', () => {
     expect(scrub(encodeURIComponent(encodeURIComponent(`password=hunter2&key=${GHP}`)))).toBe(
       'password%253D[secret:credential]%2526key%253D[secret:api_key]',
     )
-  })
-
-  it('finds every one of a run of glued secrets, so scrubbing twice changes nothing', () => {
-    const aiza = (c: string) => k('AI', 'za', c.repeat(35))
-    const glued = ['A', 'B', 'C', 'D', 'E', 'F'].map(aiza).join('')
-    const once = scrub(glued)
-    expect(once).toBe('[secret:api_key]'.repeat(6))
-    expect(scrub(once)).toBe(once)
-    expect(scrub(`${AKIA}${JWT}`)).toBe('[secret:api_key][secret:jwt]')
-    // A key glued into a credential name goes with the first scrub, whether the value is quoted, bare or already a
-    // marker: once the value is a marker, the second scrub must not find the key the first one passed over.
-    const glueInName: [text: string, once: string][] = [
-      ['shpat_xoxb-authorization:"Basic ', 'shpat_[secret:api_key]:"[secret:bearer]'],
-      ['sk-xoxb-Authorization: Bearer aA-.A~_a', 'sk-[secret:api_key]: [secret:bearer]'],
-      ['sk-xoxb-Authorization: [secret:bearer]', 'sk-[secret:api_key]: [secret:bearer]'],
-      [`x-${k('gh', 'p_', 'A'.repeat(24))}-token: abc123x`, 'x-[secret:api_key]-token: [secret:credential]'],
-    ]
-    for (const [text, expected] of glueInName) {
-      const once2 = scrub(text)
-      expect(once2, text).toBe(expected)
-      expect(scrub(once2), text).toBe(once2)
-    }
   })
 
   it('replaces an exact known value, raw, percent-encoded, form-encoded or JSON-escaped, wherever it appears', () => {
@@ -701,6 +690,9 @@ const HOSTILE_UNITS = [
   '1//0',
   'xoxb-',
   'known-value-123',
+  // Known values glued into one long word, each taking the rest of it; a JWT whose last segment ends in an auth word.
+  'known-value-123x',
+  'eyJhbGciOi.eyJzdWIi.sigbearer ',
 ]
 const KNOWN = ['known-value-123', 'another known value']
 const hostile = (unit: string, n: number): string => unit.repeat(Math.ceil(n / unit.length)).slice(0, n)

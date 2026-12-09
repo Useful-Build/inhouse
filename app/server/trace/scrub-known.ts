@@ -28,6 +28,13 @@ const touchesMarker = (needle: string): boolean => {
   return false
 }
 
+/** What decoding `text` once, twice and three times makes of it, as the scan's decoded view would. */
+function decodings(text: string): string[] {
+  const out: string[] = []
+  for (let d = percentDecoded(text); d !== null && out.length < MAX_DECODES; d = percentDecoded(d.text)) out.push(d.text)
+  return out
+}
+
 /** `known` as the strings to find in the decoded text: each value raw, JSON-escaped one to three times, and with `+` for spaces (a form body). */
 export function knownNeedles(known: readonly string[]): string[] {
   const needles = new Set<string>()
@@ -42,7 +49,14 @@ export function knownNeedles(known: readonly string[]): string[] {
         escaped = JSON.stringify(escaped).slice(1, -1)
         forms.push(escaped, escaped.replaceAll('/', '\\/'))
       }
+      // The value and its decoded text, each in every escaping, go at any length: a value holding `%40` may be an encoded
+      // password, and its decoded text (`p%40ss12` is `p@ss12`) is the secret wherever it stands.
       for (const needle of forms.flatMap((f) => [f, f.replaceAll(' ', '+')])) if (!touchesMarker(needle)) needles.add(needle)
+      // A literal `%XX` in a form is also decoded with the text around it, so each form also goes as the scan will read
+      // it. Those readings hold the minimum: one decoded short (`%2541%2541%2541` read as `AAA`) would replace a word.
+      for (const needle of forms.flatMap(decodings).flatMap((f) => [f, f.replaceAll(' ', '+')])) {
+        if (needle.length >= MIN_KNOWN_LENGTH && !touchesMarker(needle)) needles.add(needle)
+      }
     }
   }
   // Longest first: a value that holds another goes whole.
@@ -64,34 +78,27 @@ export function failureTable(needle: string): Int32Array {
  * that repeats into itself, `...0j` then `jC20...`), in time linear in the text whatever the needles' lengths.
  */
 export interface NeedleIndex {
-  /** Per node: its first child, its next sibling and the character that leads to it. */
-  child: number[]
-  sibling: number[]
-  code: number[]
+  /** Per node: its children, by the character that leads to each. */
+  next: Map<number, number>[]
   fail: number[]
   /** Per node: the length of the longest needle ending there, its own or one through its failure links; 0 with none. */
   longest: number[]
 }
 
-const step = (index: NeedleIndex, node: number, c: number): number => {
-  for (let n = index.child[node]!; n !== -1; n = index.sibling[n]!) if (index.code[n] === c) return n
-  return -1
-}
+const step = (index: NeedleIndex, node: number, c: number): number => index.next[node]!.get(c) ?? -1
 
 export function needleIndex(needles: readonly string[]): NeedleIndex {
-  const index: NeedleIndex = { child: [-1], sibling: [-1], code: [-1], fail: [0], longest: [0] }
+  const index: NeedleIndex = { next: [new Map()], fail: [0], longest: [0] }
   for (const needle of needles) {
     let node = 0
     for (let i = 0; i < needle.length; i++) {
       let next = step(index, node, needle.charCodeAt(i))
       if (next === -1) {
-        next = index.child.length
-        index.child.push(-1)
-        index.sibling.push(index.child[node]!)
-        index.code.push(needle.charCodeAt(i))
+        next = index.next.length
+        index.next.push(new Map())
         index.fail.push(0)
         index.longest.push(0)
-        index.child[node] = next
+        index.next[node]!.set(needle.charCodeAt(i), next)
       }
       node = next
     }
@@ -101,12 +108,12 @@ export function needleIndex(needles: readonly string[]): NeedleIndex {
   const queue = [0]
   for (let q = 0; q < queue.length; q++) {
     const parent = queue[q]!
-    for (let node = index.child[parent]!; node !== -1; node = index.sibling[node]!) {
+    for (const [c, node] of index.next[parent]!) {
       queue.push(node)
       if (parent !== 0) {
         let f = index.fail[parent]!
-        while (f !== 0 && step(index, f, index.code[node]!) === -1) f = index.fail[f]!
-        index.fail[node] = Math.max(0, step(index, f, index.code[node]!))
+        while (f !== 0 && step(index, f, c) === -1) f = index.fail[f]!
+        index.fail[node] = Math.max(0, step(index, f, c))
       }
       if (index.longest[node] === 0) index.longest[node] = index.longest[index.fail[node]!]!
     }
@@ -114,7 +121,12 @@ export function needleIndex(needles: readonly string[]): NeedleIndex {
   return index
 }
 
-/** For each position of `text`, the furthest end of a needle that starts there or before it (0 with none). */
+const MARKER = /\[secret:[a-z_]{1,24}\]/g
+
+/**
+ * For each position of `text`, the furthest end of a needle that starts there or before it (0 with none). A needle
+ * starting inside a marker is not one: a known value that is a marker's word (`credential`) would cut it up next time.
+ */
 export function needleReach(text: string, index: NeedleIndex): Int32Array {
   const reach = new Int32Array(text.length)
   let node = 0
@@ -129,8 +141,25 @@ export function needleReach(text: string, index: NeedleIndex): Int32Array {
     // The longest needle ending here starts first; later ends are further, so each write only raises a start's reach.
     if (index.longest[node]! > 0) reach[i + 1 - index.longest[node]!] = i + 1
   }
+  if (text.includes(MARKER_START)) for (const m of text.matchAll(MARKER)) reach.fill(0, m.index + 1, m.index + m[0].length)
   for (let i = 1; i < text.length; i++) reach[i] = Math.max(reach[i]!, reach[i - 1]!)
   return reach
+}
+
+const WORD_CHAR = /[A-Za-z0-9_-]/
+
+/** Each stretch of `text` inside a needle (`reach` from `needleReach`), with the rest of the word it ends in. */
+export function knownWordSpans(text: string, reach: Int32Array): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = []
+  for (let i = 0; i < text.length; i++) {
+    if (reach[i]! <= i) continue
+    const start = i
+    while (i < text.length && reach[i]! > i) i++
+    while (i < text.length && WORD_CHAR.test(text[i]!)) i++
+    out.push({ start, end: i })
+    i--
+  }
+  return out
 }
 
 const TRAILING_MARKER = /\[secret:[a-z_]+\]$/
