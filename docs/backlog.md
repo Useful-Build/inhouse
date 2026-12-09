@@ -206,6 +206,16 @@ round were checked against `main` and dropped.
 
 ## Tracing
 
+- **Scrubber: a cut known value holding `%XX`** (`server/trace/scrub.ts`, exporter review): a known value like
+  `Ab%41%42...` cut by a size cap keeps most of itself, since the cut-start rule runs on decoded text. Fix: also run
+  `cutKnownStart` on the text before percent-decoding. Test: cut such a value at every offset from 8.
+- **Scrubber: a credential name before a known value, in text with a `%`** (`server/trace/scrub.ts:653`, exporter
+  review): `Bearer PREFIXhunter2hunter2 %20` with known `hunter2hunter2` gives `Bearer PREFIX[secret:known] %20`, so the
+  part in front of the known value leaks. Fix: let the credential-name rule run on the text before known values are
+  replaced, or widen the hit to the name's whole value. Test: that input scrubs to `Bearer [secret:...]`.
+- **Scrubber: a percent-encoded known value with a non-ASCII character** is never caught, even whole. Worker secrets
+  are ASCII in practice. Fix: encode known values with `encodeURIComponent` for the percent form. Test: a known value
+  with `é`, percent-encoded.
 - Index `usage_turns(created_at_ms, turn_id)` (forward-only migration, no new table to register) if the table passes
   about 1M rows: the daily Langfuse delete read scans it for the oldest 1,000 turns past 90 days, and an index adds a
   write to every start hold (`ledger.reserve`), so it isn't worth it before then.
