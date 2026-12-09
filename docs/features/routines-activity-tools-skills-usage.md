@@ -354,8 +354,7 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             server/egress/mcp-writes.test.ts and server/egress/hub-reads.test.ts (the refusal's words),
             scripts/catalog-metadata.test.mjs, build-support/connect-known-servers.test.ts
   Gaps:     no entry is proven yet (the live proof needs the vendors' accounts), so no brand sees the grid; tools are
-            classed at that proof, from the signed-in list; Canva's logo is a stand-in (no official square SVG is
-            public); Xero's server takes only the ID pages it approved and offers no registration, so it answers
+            classed at that proof, from the signed-in list; Xero's server takes only the ID pages it approved and offers no registration, so it answers
             `client_not_accepted` until Xero allows Inhouse; Canva may require a registered app; no e2e spec drives the
             grid (it is hidden until a proof)
 
