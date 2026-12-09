@@ -6,11 +6,11 @@
 // and the reader's place hold). On a phone it holds the column only: the sidebar is a drawer there, and there is no panel.
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { usePanelRef } from 'react-resizable-panels'
+import { useGroupRef, usePanelRef } from 'react-resizable-panels'
 import type { LayoutChangedMeta } from 'react-resizable-panels'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { useUi } from '../state/store'
-import { CHAT_MIN_WIDTH, SIDEBAR_RAIL, SIDEBAR_WIDTH, SIDE_PANEL_WIDTH, readWidth, saveWidth, showSidebarWidth } from '../state/pane-width'
+import { CHAT_MIN_WIDTH, SIDEBAR_RAIL, SIDEBAR_WIDTH, SIDE_PANEL_WIDTH, readWidth, saveWidth, showSidebarWidth, splitWidths } from '../state/pane-width'
 import { Sidebar } from './Sidebar'
 import { usePanelFull } from './panel-full'
 
@@ -28,7 +28,9 @@ export function AppSplit({ column, panel, slot }: {
   const rail = useUi(s => s.sideCollapsed) && !phone
   const { full, forced } = usePanelFull()
   const group = useRef<HTMLDivElement>(null)
+  const split = useGroupRef()
   const sidebar = usePanelRef()
+  const pagePane = usePanelRef()
   const sidebarEl = useRef<HTMLDivElement>(null)
   const sidePanel = usePanelRef()
 
@@ -63,7 +65,7 @@ export function AppSplit({ column, panel, slot }: {
   // A pane's size in px is read from the page, which a key's resize has not reached yet when this runs: the widths are
   // read on the next frame, once it has.
   const changed = (_: unknown, meta: LayoutChangedMeta) => {
-    if (!meta.isUserInteraction) return
+    if (!meta.isUserInteraction) { queueMicrotask(fitPanel); return }
     const s = sidebar.current
     if (s) {
       const collapsed = s.isCollapsed()
@@ -75,8 +77,19 @@ export function AppSplit({ column, panel, slot }: {
     if (p && !forced) requestAnimationFrame(() => saveWidth(SIDE_PANEL_WIDTH, p.getSize().inPixels))
   }
 
+  // The panel opening at its kept width, or the window narrowing beside it, can leave too little room. The split then takes
+  // it from the sidebar first and drops it to its rail on its own, while the store still says expanded, so the full sidebar
+  // drew clipped in the rail. Instead the panel gives the room back (splitWidths), and the sidebar keeps the width it was kept at.
+  const fitPanel = () => {
+    const g = split.current, s = sidebar.current, c = pagePane.current, p = sidePanel.current
+    if (!g || !s || !c || !p || forced || !s.isCollapsed() || useUi.getState().sideCollapsed) return
+    const width = s.getSize().inPixels + c.getSize().inPixels + p.getSize().inPixels
+    const w = splitWidths(width, { sidebar: readWidth(SIDEBAR_WIDTH), panel: readWidth(SIDE_PANEL_WIDTH) })
+    g.setLayout({ 'sidebar-pane': w.sidebar / width * 100, 'page-pane': w.chat / width * 100, 'side-panel-pane': w.panel / width * 100 })
+  }
+
   return (
-    <ResizablePanelGroup id="app-split" elementRef={group} onLayoutChanged={changed} className="min-w-0 flex-1">
+    <ResizablePanelGroup id="app-split" groupRef={split} elementRef={group} onLayoutChanged={changed} className="min-w-0 flex-1">
       {phone ? <Sidebar /> : (
         <ResizablePanel id="sidebar-pane" panelRef={sidebar} elementRef={sidebarEl} groupResizeBehavior="preserve-pixel-size"
           defaultSize={rail ? SIDEBAR_RAIL : readWidth(SIDEBAR_WIDTH)} minSize={SIDEBAR_WIDTH.min} maxSize={SIDEBAR_WIDTH.max}
@@ -89,7 +102,7 @@ export function AppSplit({ column, panel, slot }: {
       {/* The rail has no handle. The column's hairline (side-rule) is the line, so this one shows only as it is used, and it
           takes no room (-mr-px): the page starts where the sidebar ends, as it always has. */}
       {!phone && <ResizableHandle aria-label="Resize sidebar" disabled={rail} hidden={rail} className="z-sidebar -mr-px bg-transparent" />}
-      <ResizablePanel id="page-pane" minSize={CHAT_MIN_WIDTH}>{column}</ResizablePanel>
+      <ResizablePanel id="page-pane" panelRef={pagePane} minSize={CHAT_MIN_WIDTH}>{column}</ResizablePanel>
       {/* At full screen the panel covers the column and this handle; it can't be reached until the panel comes back. In a
           window too narrow for the split (forced), its pane takes no room, so the sidebar and the column keep theirs. */}
       {panel && <ResizableHandle aria-label="Resize panel" disabled={full} hidden={full} className="z-raised" />}

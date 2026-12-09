@@ -33,6 +33,18 @@ export const CHAT_MIN_WIDTH = 380
 export const splitFits = (width: number, rail: boolean): boolean =>
   width >= (rail ? SIDEBAR_RAIL : SIDEBAR_WIDTH.min) + CHAT_MIN_WIDTH + SIDE_PANEL_WIDTH.min
 
+/**
+ * The widths beside an open side panel in a split `width` px wide (`splitFits` holds), from the widths the person kept: the
+ * panel narrows first so the chat keeps CHAT_MIN_WIDTH, never under its own least; only then the sidebar, never under its
+ * own least (`splitFits` guarantees the room). Left to itself the split takes missing room from the sidebar first and drops
+ * it to its rail behind the store's back, so the full sidebar was drawn clipped inside a 62px strip.
+ */
+export function splitWidths(width: number, kept: { sidebar: number; panel: number }): { sidebar: number; chat: number; panel: number } {
+  const panel = clampWidth(kept.panel, SIDE_PANEL_WIDTH.min, width - kept.sidebar - CHAT_MIN_WIDTH)
+  const sidebar = clampWidth(kept.sidebar, SIDEBAR_WIDTH.min, width - CHAT_MIN_WIDTH - panel)
+  return { sidebar, chat: width - sidebar - panel, panel }
+}
+
 /** `width` inside `min`..`max`, rounded to a whole pixel. When `max` is under `min` (a window too narrow for both), `min` wins. */
 export function clampWidth(width: number, min: number, max: number): number {
   return Math.round(Math.max(min, Math.min(max, width)))

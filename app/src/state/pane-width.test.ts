@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // The sidebar's and the side panel's saved widths. Ways it could break: a saved width outside the pane's limits (an old
-// value, a hand edit, junk) squeezes the page or the pane; blocked storage throws instead of starting at the default.
+// value, a hand edit, junk) squeezes the page or the pane; blocked storage throws instead of starting at the default; a panel
+// opened at its kept width in a mid-size window leaves the chat or the sidebar less than their least.
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SIDE_PANEL_WIDTH, SIDEBAR_WIDTH, clampWidth, readWidth, saveWidth, splitFits } from './pane-width'
+import { CHAT_MIN_WIDTH, SIDE_PANEL_WIDTH, SIDEBAR_WIDTH, clampWidth, readWidth, saveWidth, splitFits, splitWidths } from './pane-width'
 
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear() })
 
@@ -49,5 +50,34 @@ describe('splitFits', () => {
     [802, true, true], [801, true, false], [1440, false, true], [1440, true, true],
   ])('a %ipx window, sidebar a rail %s: the panel fits beside the chat %s', (width, rail, fits) => {
     expect(splitFits(width, rail)).toBe(fits)
+  })
+})
+
+describe('splitWidths', () => {
+  it('a 1100px window opens a 640px panel at 468px, so the 252px sidebar and the chat keep theirs', () => {
+    expect(splitWidths(1100, { sidebar: 252, panel: 640 })).toEqual({ sidebar: 252, chat: 380, panel: 468 })
+  })
+  it('a window with room for every kept width changes none of them', () => {
+    expect(splitWidths(1440, { sidebar: 252, panel: 640 })).toEqual({ sidebar: 252, chat: 548, panel: 640 })
+  })
+  it('a wide sidebar narrows only once the panel is at its least', () => {
+    expect(splitWidths(1100, { sidebar: 420, panel: 640 })).toEqual({ sidebar: 360, chat: 380, panel: 360 })
+  })
+
+  test.prop([
+    fc.integer({ min: SIDEBAR_WIDTH.min + CHAT_MIN_WIDTH + SIDE_PANEL_WIDTH.min, max: 3000 }),
+    fc.integer({ min: SIDEBAR_WIDTH.min, max: SIDEBAR_WIDTH.max }),
+    fc.integer({ min: SIDE_PANEL_WIDTH.min, max: SIDE_PANEL_WIDTH.max }),
+  ])('in any window the split fits, every pane keeps its least and fills it, and none grows past its kept width', (width, sidebar, panel) => {
+    const got = splitWidths(width, { sidebar, panel })
+    expect(got.sidebar + got.chat + got.panel).toBe(width)
+    expect(got.chat).toBeGreaterThanOrEqual(CHAT_MIN_WIDTH)
+    expect(got.sidebar).toBeGreaterThanOrEqual(SIDEBAR_WIDTH.min)
+    expect(got.panel).toBeGreaterThanOrEqual(SIDE_PANEL_WIDTH.min)
+    expect(got.sidebar).toBeLessThanOrEqual(sidebar)
+    expect(got.panel).toBeLessThanOrEqual(panel)
+    // The panel gives way first: the sidebar narrows only when the panel is already at its least.
+    if (got.sidebar < sidebar) expect(got.panel).toBe(SIDE_PANEL_WIDTH.min)
+    if (sidebar + CHAT_MIN_WIDTH + panel <= width) expect(got).toEqual({ sidebar, chat: width - sidebar - panel, panel })
   })
 })

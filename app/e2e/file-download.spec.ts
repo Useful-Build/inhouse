@@ -198,12 +198,25 @@ test('Side panel: a deck shows its PDF preview once it is ready; the card and th
   await last.scrollIntoViewIfNeeded()
   await expect(last).toContainText('Next week')
 
-  // Both downloads, from the panel and from the card: the deck itself, and its PDF.
-  for (const where of [panel, card]) {
-    const [pdf] = await Promise.all([page.waitForEvent('download'), where.getByRole('button', { name: 'Download PDF' }).click()])
+  // Both downloads, from the panel and from the card: the deck itself, and its PDF. The panel's header keeps one Download
+  // glyph beside Full screen and Close, and its menu holds the two formats; the card has a button for each.
+  await expect(panel.getByRole('button', { name: 'Download PDF' })).toHaveCount(0)
+  const downloadMenu = page.getByRole('menu', { name: 'Download' })
+  await panel.getByRole('button', { name: 'Download', exact: true }).click()
+  await expect(downloadMenu.getByRole('menuitem')).toHaveText(['Download PowerPoint', 'Download PDF'])
+  await page.screenshot({ path: test.info().outputPath('side-panel-download-menu.png') })
+  await page.keyboard.press('Escape')
+  await expect(downloadMenu).toHaveCount(0)
+  const fromPanel = async (name: string) => {
+    await panel.getByRole('button', { name: 'Download', exact: true }).click()
+    return downloadMenu.getByRole('menuitem', { name })
+  }
+  const fromCard = async (name: string) => card.getByRole('button', { name })
+  for (const pick of [fromPanel, fromCard]) {
+    const [pdf] = await Promise.all([page.waitForEvent('download'), (await pick('Download PDF')).click()])
     expect(pdf.suggestedFilename()).toBe('weekly-numbers.pdf')
     expect(readFileSync(await pdf.path()).subarray(0, 5).toString('latin1')).toBe('%PDF-')
-    const [deck] = await Promise.all([page.waitForEvent('download'), where.getByRole('button', { name: 'Download PowerPoint' }).click()])
+    const [deck] = await Promise.all([page.waitForEvent('download'), (await pick('Download PowerPoint')).click()])
     expect(deck.suggestedFilename()).toBe('weekly-numbers.pptx')
     expect(readFileSync(await deck.path()).length).toBe(116_560)
   }
@@ -366,6 +379,33 @@ test('Side panel: in a window too narrow for the split (800px) the panel shows a
   await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
   await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
   await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(640)
+})
+
+test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the sidebar keeps its width and the chat its least, also after a resize', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await ask(page, "Make a dashboard of this week's numbers")
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeVisible()
+  const width = async (sel: string) => Math.round((await page.locator(sel).boundingBox())!.width)
+  // The sidebar at its own 252px (not squeezed to the 62px rail with its labels cut), the chat at its least 380px, and the
+  // panel taking the rest (1100 - 252 - 380, less the handle's hairline) instead of its 640px default.
+  const fits = async () => {
+    await expect.poll(() => width('#sidebar-pane')).toBe(252)
+    expect(await width('[data-page-column]')).toBeGreaterThanOrEqual(380)
+    expect(Math.round((await panel.boundingBox())!.width)).toBeGreaterThanOrEqual(360)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1100)
+  }
+  await fits()
+  await page.screenshot({ path: test.info().outputPath('side-panel-1100.png') })
+  // Wider, the panel given all it can have (Home on its handle: the chat at its least), then back to 1100px: the narrowing
+  // window takes its room from the panel again, not the sidebar.
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await page.getByRole('separator', { name: 'Resize panel' }).focus()
+  await page.keyboard.press('Home')
+  await expect.poll(() => width('[data-page-column]')).toBe(380)
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await fits()
 })
 
 test('Side panel: the page takes the pointer: hovering a day shades it, a click writes its numbers', async ({ page }) => {
