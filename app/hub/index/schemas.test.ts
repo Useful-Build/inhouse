@@ -171,10 +171,10 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(WriteResultSchema.safeParse({ ok: false, error }).success).toBe(false)
     expect(WriteResultSchema.safeParse({ ok: false, error, sent: 'yes' }).success).toBe(false)
     expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x', body: {} } }).success).toBe(false)
-    // The server's text rides beside the ref, at most 16 KiB of UTF-8 (so a multibyte answer is counted in bytes).
-    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(16 * 1024) } }).success).toBe(true)
-    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(16 * 1024 + 1) } }).success).toBe(false)
-    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'é'.repeat(8 * 1024 + 1) } }).success).toBe(false)
+    // The server's text rides beside the ref, at most 128 KiB of UTF-8 (so a multibyte answer is counted in bytes).
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(128 * 1024) } }).success).toBe(true)
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'a'.repeat(128 * 1024 + 1) } }).success).toBe(false)
+    expect(WriteResultSchema.safeParse({ ok: true, value: { ref: 'x ran', result: 'é'.repeat(64 * 1024 + 1) } }).success).toBe(false)
   })
 
   // Ways it can go wrong, written first: an item past the batch's end, an item 0, a batch longer
@@ -261,7 +261,11 @@ describe('schemas.ts mirrors contract.ts', () => {
       authorize: 'https://login.example.com/authorize', token: 'https://login.example.com/token', registration: null, revoke: null,
     }
     expect(DetectRequestSchema.safeParse({ actor, url: 'https://mcp.example.com:8443/v1/mcp' }).success).toBe(true)
-    for (const url of ['http://mcp.example.com/mcp', 'https://user@mcp.example.com/mcp', 'https://mcp.example.com/mcp?x=1', 'https://mcp.example.com/mcp#f', 'https://mcp.example.com/m cp', 'mcp.example.com', ''])
+    // The MCP address may carry a query (the server's own options); every other address stays without one.
+    expect(DetectRequestSchema.safeParse({ actor, url: 'https://mcp.example.com/mcp?x=1' }).success).toBe(true)
+    expect(PrepareConnectionRequestSchema.safeParse({ actor, slug: 'helpdesk', binding: { transport: 'https', path: 'none', destinations: { ...destinations, mcp: 'https://mcp.example.com/mcp?project_ref=a&read_only=true' }, settings: {} } }).success).toBe(true)
+    expect(PrepareConnectionRequestSchema.safeParse({ actor, slug: 'helpdesk', binding: { transport: 'https', path: 'none', destinations: { ...destinations, token: 'https://login.example.com/token?x=1' }, settings: {} } }).success).toBe(false)
+    for (const url of ['http://mcp.example.com/mcp', 'https://user@mcp.example.com/mcp', 'https://mcp.example.com/mcp#f', 'https://mcp.example.com/m cp', 'mcp.example.com', ''])
       expect(DetectRequestSchema.safeParse({ actor, url }).success, url).toBe(false)
     for (const kind of ['admin', 'inhouse', 'member']) expect(ConnectionActorSchema.safeParse({ kind, memberId: 'm_1' }).success, kind).toBe(false)
     const binding = { transport: 'https', path: 'key', destinations, key: { header: 'Authorization', prefix: 'Bearer ' }, settings: {} }
@@ -320,6 +324,6 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(ConnectReturnSchema.safeParse({ iss: ['https://login.example.com'] }).success).toBe(true)
     for (const bad of [{}, { iss: [] }, { iss: null, memberId: 'm_1' }])
       expect(ConnectReturnSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false)
-    expect(CONNECTION_CAPS).toEqual({ perBrand: 20, snapshotTools: 200, confirmedTools: 100, snapshotBytes: 2 * 1024 * 1024 })
+    expect(CONNECTION_CAPS).toEqual({ perBrand: 20, snapshotTools: 500, snapshotBytes: 2 * 1024 * 1024 })
   })
 })

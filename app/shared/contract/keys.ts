@@ -10,15 +10,26 @@ export const RESOURCE_KEYS = [
 
 /**
  * The lists a live `changed` notice on the chat socket names (names only, never rows): each one a tab reads again
- * through its own route, so the route decides what that person sees. `approvals` is Approvals' cards and questions.
+ * through its own route, so the route decides what that person sees. `approvals` is Approvals' cards and questions;
+ * `permissions` the standing permissions and the limits on what the agent may do (they are shown together);
+ * `channels` the Slack channels listed for notices; `usage` the month's spending; `personal` a person's own settings.
  */
 export const LIVE_LISTS = [
   'meta', 'members', 'memory', 'tools', 'routines', 'skills', 'library', 'problems', 'activity', 'notifications', 'chat', 'approvals',
+  'permissions', 'channels', 'usage', 'personal',
 ] as const
 export type LiveList = (typeof LIVE_LISTS)[number]
 export const isLiveList = (name: string): name is LiveList => (LIVE_LISTS as readonly string[]).includes(name)
-/** The lists only their owner's sockets hear of: a person's chats are their own (one door). Every other list goes to every socket. */
-export const PERSON_LISTS: readonly LiveList[] = ['chat']
+/** The lists only their owner's sockets hear of: a person's chats and settings are their own (one door). Every other list goes to every socket. */
+export const PERSON_LISTS: readonly LiveList[] = ['chat', 'personal']
+
+/**
+ * The chat socket's heartbeat: the browser sends `SOCKET_PING` and the object's runtime answers `SOCKET_PONG` by itself
+ * (an auto-response, so the object stays asleep). A socket that has died without a close, as after a laptop's sleep or a
+ * network change, is found by the missing answer: without it the tab would wait for notices that can no longer arrive.
+ */
+export const SOCKET_PING = 'ping'
+export const SOCKET_PONG = 'pong'
 
 /** The actions the UI asks `me().can` about, each tied to one access-matrix row. */
 export const CAN_KEYS = [

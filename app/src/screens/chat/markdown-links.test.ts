@@ -126,3 +126,16 @@ test('a blocked address is shown as text even when it carries markup, which stay
   expect(out).not.toMatch(/<(?:a|script)\b/)
   expect(out).toContain('x (https://evil.example.test/?q=%3Cscript%3E)')
 })
+
+// A Markdown file the agent saved is as untrusted as its answer: page type, but the chat's link rules. An unlisted link stays
+// text with its address beside it, so data in it is seen and never one click from leaving; it shows no picture at all.
+test('a saved file (look "file") links only to listed hosts and in-app routes, shows an unlisted address as text, and no picture', () => {
+  const text = '[Full report](https://unlisted.example.test/c?d=9120) [Docs](https://docs.example.test/a) [Mail](mailto:a@b.test) [Tools](#/tools) ![Chart](https://docs.example.test/a.png)'
+  const out = renderToStaticMarkup(createElement(Markdown, { text, look: 'file', linkHosts: ['docs.example.test'] }))
+  expect(out.match(/<a\b/g)).toHaveLength(2)
+  expect(out).toContain('href="https://docs.example.test/a"')
+  expect(out).toContain('href="#/tools"')
+  expect(out).not.toMatch(/href="[^"]*unlisted/)
+  expect(out).toContain('Full report (https://unlisted.example.test/c?d=9120)')
+  expect(out).not.toContain('<img')
+})

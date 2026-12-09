@@ -25,11 +25,17 @@ import type { DeletionLogEntry } from './log.ts'
 import { deleteKeys, ident, isMemberId, listAll, personPrefix, registryOf } from './r2.ts'
 import type { JobDeps } from './r2.ts'
 import { ALLOWED, deletionRules } from './rules.ts'
+import { deletePersonTraces } from '../../server/trace/retention.ts'
 import type { DeletionRule } from './rules.ts'
 
 export interface DeletionDeps extends JobDeps {
   /** Defaults to `deletionRules` (rules.ts); tests pass fixtures. */
   rules?: Readonly<Record<string, DeletionRule>>
+  /**
+   * The brand's Langfuse export key (`TRACE_EXPORT_KEY`) and a fetch: the person's traces are deleted there too. The
+   * caller that wires this job into the Worker passes the env's key; no key, nothing is sent.
+   */
+  langfuse?: { key: string | undefined; fetch?: (url: string, init: RequestInit) => Promise<Response> }
 }
 
 /**
@@ -197,7 +203,7 @@ export async function planPersonDeletion(deps: DeletionDeps, input: { memberId: 
 }
 
 export type PersonDeletionResult =
-  | { ok: { runId: string; removed: Record<string, number> } }
+  | { ok: { runId: string; removed: Record<string, number>; /** Langfuse refused a delete: a re-run finishes it. */ langfusePending?: true } }
   | { refused: 'plan_stale'; planned: Readonly<Record<string, number>>; now: Record<string, number> }
   | { refused: DeletionRefusal }
 
@@ -301,6 +307,15 @@ export async function runPersonDeletion(deps: DeletionDeps, plan: PersonDeletion
   }
   await testing.afterStep?.('objects')
 
-  await log.write('done', { removed })
-  return { ok: { runId: log.runId, removed: Object.fromEntries(removed.map(r => [r.store, r.count])) } }
+  // Langfuse last: its trace ids come from `usage_turns`, which this run keeps, so a send that fails here is finished by
+  // a re-run, and the `done` entry says one is due.
+  let langfusePending = false
+  if (deps.langfuse !== undefined) {
+    const out = await deletePersonTraces({ key: deps.langfuse.key, db, memberId, fetch: deps.langfuse.fetch ?? ((url, init) => fetch(url, init)) })
+    if (out.kind !== 'off') removed.push({ store: 'langfuse', count: out.deleted })
+    langfusePending = out.kind === 'failed'
+  }
+
+  await log.write('done', { removed, ...(langfusePending ? { reason: 'langfuse_pending' } : {}) })
+  return { ok: { runId: log.runId, removed: Object.fromEntries(removed.map(r => [r.store, r.count])), ...(langfusePending ? { langfusePending: true as const } : {}) } }
 }

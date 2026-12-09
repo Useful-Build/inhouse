@@ -10,13 +10,14 @@
 // - Then snapshot.ts `callFresh` (a stale list is listed again first; a list is never a write) and so connectionCall:
 //   the fence, pause, the destination rule and drift.ts's last check on every hop, and write.ts's `writeTool`: exactly
 //   one `tools/call` POST, never retried, never resent after a restart. `sent: 'no'` only when no `tools/call` left.
-// - The answer is write.ts's `writeResultOf`: a ref of our own (`"<hubName> ran"`) and the server's text parts, capped.
+// - The answer is write.ts's `writeResultOf`: a ref of our own (`"<hubName> ran"`, or `"<hubName> answered with an
+//   error"` when the tool said so) and the server's text parts, capped.
 // The answer travels inside `ok(...)` (an object op answers a HubResult); outbox-entry/entry.ts unwraps it, and reads
 // anything else (a thrown op, an `err` from the object's guard) as `sent: 'unknown'`, since it can't know.
 import { z } from 'zod'
 import type { HubResult, WriteResult } from '../index/contract'
 import { hubError, ok } from '../index/errors'
-import { DEF_HASH, ServerToolNameSchema } from '../index/schemas'
+import { DEF_HASH, RequestIdSchema, ServerToolNameSchema } from '../index/schemas'
 import type { ObjectOpContext } from './hooks'
 import { callable, callFresh } from './snapshot'
 import type { WriteExpect } from './call'
@@ -34,12 +35,15 @@ export type McpWriteInput = {
   expect: WriteExpect
   /** The row's acting member (WriteRequest `actingMemberId`): a personal connection's write goes out for its owner only. */
   as?: string
+  /** The write's request id (WriteRequest `requestId`), for the call's span. */
+  requestId?: string
 }
 
 export const WriteCallSchema = z.strictObject({
   tool: ServerToolNameSchema,
   args: z.record(z.string(), z.unknown()),
   expect: z.strictObject({ generation: z.int().min(1), defHash: z.string().regex(DEF_HASH), policyRev: z.int().min(1), authority: z.enum(['switch', 'approval']) }),
+  requestId: RequestIdSchema.optional(),
 })
 
 const refused = (code: Parameters<typeof hubError>[0], detail?: string): HubResult<WriteResult> => ok({ ok: false, error: hubError(code, detail), sent: 'no' })
@@ -48,7 +52,7 @@ const refused = (code: Parameters<typeof hubError>[0], detail?: string): HubResu
 export async function writeCallOp(ctx: ObjectOpContext, raw: unknown): Promise<HubResult<WriteResult>> {
   const parsed = WriteCallSchema.safeParse(raw)
   if (!parsed.success) return refused('invalid_args', 'req')
-  const { tool: name, args, expect } = parsed.data
+  const { tool: name, args, expect, requestId } = parsed.data
   const r = ctx.read()
   if (!r) return refused('not_configured')
   if (r.paused) return refused('paused')
@@ -62,6 +66,6 @@ export async function writeCallOp(ctx: ObjectOpContext, raw: unknown): Promise<H
   if (expect.generation !== r.generation || expect.policyRev !== r.policyRev || expect.defHash !== tool.defHash || !callable(r, tool, 'write')) {
     return refused('definition_changed')
   }
-  const res = await callFresh(ctx, { kind: 'write', tool: name, args, expect, ...(ctx.as !== undefined ? { as: ctx.as } : {}) })
+  const res = await callFresh(ctx, { kind: 'write', tool: name, args, expect, ...(ctx.as !== undefined ? { as: ctx.as } : {}), ...(requestId !== undefined ? { requestId } : {}) })
   return ok(writeResultOf(tool.hubName, res))
 }

@@ -15,6 +15,8 @@ export const HOSTS = {
   blocked: `blocked.${FIXTURE_DOMAIN}`,
   redirect: `redirect.${FIXTURE_DOMAIN}`,
   rest: `rest.${FIXTURE_DOMAIN}`,
+  /** A server with no resource metadata whose login server is its own origin (a 2025-03-26 server; as.ts `origin`). */
+  originLogin: `origin-login.${FIXTURE_DOMAIN}`,
   /** A private address a hostile metadata document names (detect.ts). Registered only as a trap that logs. */
   privateTrap: '10.0.0.7',
 } as const

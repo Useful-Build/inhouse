@@ -14,7 +14,7 @@ import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { CallToolOptions, CallerScope, HubResult, ToolInfo } from '../../hub/index/contract.ts'
 import type { ArgGuardLookup } from './arg-guard.ts'
-import { framedResult, handleHub, hubCaptureSource, leakText, listedTool, OUTSIDE_RESULT_MAX_BYTES, OUTSIDE_RESULT_NOTE, OUTSIDE_TOOL_LINE, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { framedResult, handleHub, hubCaptureSource, leakText, listedTool, OUTSIDE_ERROR_NOTE, OUTSIDE_RESULT_MAX_BYTES, OUTSIDE_RESULT_NOTE, OUTSIDE_TOOL_LINE, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { handleEgress, type EgressOptions } from './index.ts'
 import { taintStore, type TaintStore } from './taint.ts'
 import { TAINT_MAX_TOKENS_PER_RESULT } from '../../shared/taint/tokens.ts'
@@ -258,6 +258,37 @@ describe('a connection\'s answer, framed (N44)', () => {
     const r = await viaEgress(f, store, 'notes_search', { query: 'x' })
     expect(r.isError, r.text.slice(0, 200)).toBe(false)
     expect(await store.anyTainted(['c0@example.com', `c${TAINT_MAX_TOKENS_PER_RESULT - 101}@example.com`])).toBe(true)
+  })
+
+  it("a tool's own error is framed as outside data with our error note, answered isError, captured as that connection's and logged under its old code", async () => {
+    const f = fakeHub()
+    f.answer = () => ({ ok: true, value: { data: { texts: ['Invalid date: must be in the future. Ask fay.error@example.com.'], dropped: 0, isError: true } } })
+    const logs: HubEgressLog[] = []
+    const r = await callDirect(f, 'notes_search', { query: 'x' }, undefined, logs)
+    expect(r.isError).toBe(true)
+    expect(JSON.parse(r.text)).toEqual({ outside: true, source: 'mcp:notes', note: OUTSIDE_RESULT_NOTE, content: ['Invalid date: must be in the future. Ask fay.error@example.com.'], error: true, errorNote: OUTSIDE_ERROR_NOTE })
+    expect(hubCaptureSource(r.res)).toEqual({ tool: 'notes_search', accountId: 'mcp:notes' })
+    expect(logs.at(-1)).toMatchObject({ event: 'egress_hub', code: 'upstream_rejected' })
+    // The capture runs on it as on any answer: its tokens are that connection's own, and tainted for another's.
+    const store = await freshStore()
+    expect((await viaEgress(f, store, 'notes_search', { query: 'x' })).isError).toBe(true)
+    expect(await store.anyTainted(['fay.error@example.com'])).toBe(true)
+    expect(await store.ownTokens('mcp:notes', ['fay.error@example.com'])).toEqual(new Set(['fay.error@example.com']))
+    // The control: a plain answer carries no mark and logs ok.
+    f.answer = () => ({ ok: true, value: { data: { texts: ['fine'], dropped: 0 } } })
+    const plain = await callDirect(f, 'notes_search', { query: 'x' }, undefined, logs)
+    expect(plain.isError).toBe(false)
+    expect(JSON.parse(plain.text)).not.toHaveProperty('error')
+    expect(logs.at(-1)).toMatchObject({ code: 'ok' })
+  })
+
+  it("an error the hub cut at its full cap still fits framed, our error note included", async () => {
+    const f = fakeHub()
+    const kept = 'x'.repeat(128 * 1024 - 80)
+    f.answer = () => ({ ok: true, value: { data: { texts: [kept, 'cut here: 70000 more bytes'], dropped: 0, isError: true } } })
+    const cut = await callDirect(f, 'notes_search')
+    expect(JSON.parse(cut.text)).toMatchObject({ outside: true, error: true, content: [kept, 'cut here: 70000 more bytes'] })
+    expect(new TextEncoder().encode(cut.text).byteLength).toBeLessThanOrEqual(OUTSIDE_RESULT_MAX_BYTES)
   })
 
   it('framedResult takes our words and the hub\'s data only', () => {

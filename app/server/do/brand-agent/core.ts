@@ -516,8 +516,10 @@ export class AgentCore extends AgentCoreIngest {
   checkRunToken(tokenHash: string, route: EgressRoute): RunGrant | { refused: TokenRefusal } {
     const grant = this.d.tokens.check(tokenHash, route, this.d.now())
     if ('refused' in grant) return grant
-    // The connections the person switched off for this message, read from the turn itself on every call.
-    return { ...grant, ...connectionsOffFrom(this.turn(grant.turnId)?.connections_off_json ?? null) }
+    // The connections the person switched off for this message and the request that sent it, read from the turn itself
+    // on every call.
+    const t = this.turn(grant.turnId)
+    return { ...grant, ...connectionsOffFrom(t?.connections_off_json ?? null), ...(t?.request_id ? { requestId: t.request_id } : {}) }
   }
 
   noteCountTokens(turnId: string): boolean {
@@ -612,6 +614,8 @@ export class AgentCore extends AgentCoreIngest {
       webSearch: parked.web_search === 'on',
       ...(parked.web_fetch_on === 'off' ? { webFetchOn: false } : {}),
       ...(parked.subagent_model === null ? {} : { subagentModel: parked.subagent_model }),
+      // The resume carries on the parked turn's request, so its calls join the same trace.
+      ...(parked.request_id === null ? {} : { requestId: parked.request_id }),
     }
     const answer = this.admit(turn, hash, [], {
       ...(parked.output_format_json === null ? {} : { outputFormat: JSON.parse(parked.output_format_json) as OutputFormat }),

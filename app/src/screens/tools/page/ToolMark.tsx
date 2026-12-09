@@ -2,7 +2,7 @@
 // same tile a logo sits on (an unknown address has no file, and a missing file would draw as a broken image). Decorative: the name is always beside it.
 import { cn } from '@/lib/utils'
 import { LogoTile } from '../../../ui'
-import { initialsOf } from './view'
+import { initialsOf } from './initials'
 
 const SIZE = { sm: 'size-5.5 rounded-sm text-2xs', lg: 'size-11.5 rounded-xl text-md', xl: 'size-16 rounded-2xl text-xl' } as const
 

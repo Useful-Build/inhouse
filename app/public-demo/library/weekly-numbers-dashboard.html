@@ -23,6 +23,10 @@
   .legend em { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
   svg { display: block; width: 100%; height: auto; }
   svg text { font: 11px system-ui, sans-serif; fill: var(--muted); }
+  .pick { margin: 8px 0 0; min-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pick b { color: var(--ink); }
+  .day { cursor: pointer; fill: transparent; }
+  .day:hover, .day.on { fill: rgba(61, 90, 128, .08); }
   .note { margin-top: 18px; padding: 10px 12px; border-radius: 8px; background: #fbf4e6; color: #6a4a12; }
 </style>
 </head>
@@ -33,6 +37,7 @@
 <h2>Revenue by day</h2>
 <div class="legend"><span><em style="background:#3d5a80"></em>This week</span><span><em style="background:#c9d3e0"></em>Last week</span></div>
 <svg id="chart" viewBox="0 0 640 220" role="img" aria-label="Revenue by day, this week against last week"></svg>
+<p class="pick" id="picked" aria-live="polite">Pick a day to compare it with the week before.</p>
 <p class="note">Refund requests more than doubled, mostly the Trail Shell Jacket in size M, which runs small.</p>
 <script>
   const tiles = [
@@ -65,12 +70,26 @@
     add('line', { x1: left, x2: 640, y1: y, y2: y, stroke: '#e6e6e9' })
     add('text', { x: left - 6, y: y + 4, 'text-anchor': 'end' }, v === 0 ? '0' : `$${v / 1000}k`)
   }
+  const picked = document.getElementById('picked')
   days.forEach((d, i) => {
+    // A day's column: hovering shades it and names its numbers; a click writes them under the chart.
+    const col = document.createElementNS(ns, 'rect')
+    for (const [k, v] of Object.entries({ x: left + i * slot, y: 10, width: slot, height: bottom - 10, rx: 4, class: 'day', 'data-day': d })) col.setAttribute(k, v)
+    const tip = document.createElementNS(ns, 'title')
+    tip.textContent = `${d}: ${fmt(thisWeek[i], true)} this week, ${fmt(lastWeek[i], true)} last week`
+    col.appendChild(tip)
+    col.addEventListener('click', () => {
+      for (const c of svg.querySelectorAll('.day')) c.classList.toggle('on', c === col)
+      const change = Math.round(((thisWeek[i] - lastWeek[i]) / lastWeek[i]) * 100)
+      picked.innerHTML = `<b>${d}</b>: ${fmt(thisWeek[i], true)} this week, ${fmt(lastWeek[i], true)} last week (${change >= 0 ? '+' : ''}${change}%)`
+    })
     const x = left + i * slot + slot * 0.18
     const w = slot * 0.3
     add('rect', { x, y: bottom - (lastWeek[i] / max) * height, width: w, height: (lastWeek[i] / max) * height, rx: 3, fill: '#c9d3e0' })
     add('rect', { x: x + w + 2, y: bottom - (thisWeek[i] / max) * height, width: w, height: (thisWeek[i] / max) * height, rx: 3, fill: '#3d5a80' })
     add('text', { x: x + w + 1, y: bottom + 16, 'text-anchor': 'middle' }, d)
+    // Over the bars, so a click on a bar picks its day.
+    svg.appendChild(col)
   })
 </script>
 </body>

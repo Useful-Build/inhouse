@@ -15,6 +15,7 @@ import type { WriteGateway as WriteApi, WriteRequest, WriteResult } from '../ind
 import { hubError } from '../index/errors'
 import { CONNECTION_ACCOUNT_ID } from '../index/schemas'
 import { log } from '../index/log'
+import { safeError } from '../../server/safe-error'
 import { flushTestLogs, signInFor } from '../signin/signin'
 import { writeSideFor } from '../packs/writes'
 import { postSlackOutboxAction, type SlackOutboxStub } from '../connectors/slack/outbox'
@@ -52,8 +53,9 @@ export class WriteGateway extends WorkerEntrypoint<Env> implements WriteApi {
   async runAction(req: WriteRequest): Promise<WriteResult> {
     try {
       return await runWriteAction(this.#deps(), req)
-    } catch {
-      log('hub_internal', { code: 'internal' })
+    } catch (e) {
+      // By name, under the action's request id (never the request itself, which holds the write's arguments).
+      log('hub_internal', { code: 'internal', outcome: safeError(e), ...(typeof req?.requestId === 'string' ? { requestId: req.requestId } : {}) })
       return { ok: false, error: hubError('internal'), sent: 'unknown' }
     } finally {
       await flushTestLogs(this.env)

@@ -1,6 +1,7 @@
 // Chat files: routes 39 to 41.
 // - 39 uploads an attachment to the caller's own chat (another person's is 404, before `requireObject`).
 // - 40 lists a chat's current files: the owner's own chat only (an Admin's too; another person's is 404).
+// - 174 downloads a saved deck's PDF preview, to the people route 41 serves the deck to, the same way.
 // - 41 downloads one: an output to any person on the brand (outputs are the team's), an input to its chat's owner
 //   only. Always as an attachment, `nosniff` (the site headers), `default-src 'none'; sandbox` and
 //   `private, no-store` (`FILE_RESPONSE_HEADERS`, which `keepPhotoHeaders` keeps), the stored type (HTML and SVG as
@@ -15,6 +16,7 @@ import { downloadName, servedType, typeAllowed } from '../files-io/caps.ts'
 import type { StoredFile } from '../files-io/store.ts'
 import { FILE_RESPONSE_HEADERS, apiError, apiJson } from '../http.ts'
 import type { Handler } from '../routes.ts'
+import { PREVIEW_TYPE } from '../../shared/files/preview.ts'
 
 const item = (f: StoredFile): ChatFileItem =>
   ChatFileItemSchema.parse({ fileId: f.id, kind: f.kind, path: f.path, name: f.name, bytes: f.bytes, contentType: f.contentType, atMs: f.createdAtMs })
@@ -83,23 +85,48 @@ export const listChatFiles: Handler = async c => {
 const disposition = (name: string) =>
   `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`)}`
 
+/** A saved file the caller may read (route 41's rules), or null: answered 404 whatever the reason. */
+async function readable(a: ApiCtx): Promise<(StoredFile & { ownerId: string }) | null> {
+  const id = FileIdSchema.safeParse(a.params.fileId)
+  if (!id.success) return null
+  const stores = storesOf(a)
+  const f = await stores.files.savedById(id.data)
+  if (!f || !typeAllowed(f.contentType)) return null
+  // Only a person: an input is its chat owner's alone (an Admin's ask included); an output any person's on the brand.
+  if (a.principal.kind !== 'person') return null
+  if (f.kind === 'input' && f.ownerId !== a.principal.memberId) return null
+  // A Library delete withdraws an output from everyone but its chat's owner, until a restore.
+  if (f.kind === 'output' && f.ownerId !== a.principal.memberId && (await stores.library.withdrawn(f.id))) return null
+  return f
+}
+
 /** Route 41, `GET /api/files/:fileId`: the bytes, as an attachment. */
 export const getFile: Handler = async c => {
   const a: ApiCtx = c
-  const id = FileIdSchema.safeParse(a.params.fileId)
-  if (!id.success) return apiError('not_found')
-  const stores = storesOf(a)
-  const f = await stores.files.savedById(id.data)
-  if (!f || !typeAllowed(f.contentType)) return apiError('not_found')
-  // Only a person: an input is its chat owner's alone (an Admin's ask included); an output any person's on the brand.
-  if (a.principal.kind !== 'person') return apiError('not_found')
-  if (f.kind === 'input' && f.ownerId !== a.principal.memberId) return apiError('not_found')
-  // A Library delete withdraws an output from everyone but its chat's owner, until a restore.
-  if (f.kind === 'output' && f.ownerId !== a.principal.memberId && (await stores.library.withdrawn(f.id))) return apiError('not_found')
-  const body = await stores.files.readBytes(f)
+  const f = await readable(a)
+  if (!f) return apiError('not_found')
+  const body = await storesOf(a).files.readBytes(f)
   if (!body) return apiError('not_found')
   return new Response(body, {
     status: 200,
     headers: { 'Content-Type': servedType(f.contentType), 'Content-Length': String(f.bytes), 'Content-Disposition': disposition(downloadName(f.name, f.contentType)), ...FILE_RESPONSE_HEADERS },
+  })
+}
+
+/**
+ * Route 174, `GET /api/files/:fileId/preview`: a saved deck's PDF preview, as an attachment named after the deck
+ * (`Q3 review.pptx` gives `Q3 review.pdf`), to whoever may download the deck. 404 for a file with no preview.
+ */
+export const getFilePreview: Handler = async c => {
+  const a: ApiCtx = c
+  if (new URL(a.request.url).search !== '') return apiError('invalid')
+  const f = await readable(a)
+  if (!f?.preview) return apiError('not_found')
+  const body = await storesOf(a).files.readBytes({ r2Key: f.preview.r2Key })
+  if (!body) return apiError('not_found')
+  const name = `${f.name.replace(/\.pptx$/i, '')}.pdf`
+  return new Response(body, {
+    status: 200,
+    headers: { 'Content-Type': PREVIEW_TYPE, 'Content-Length': String(f.preview.bytes), 'Content-Disposition': disposition(downloadName(name, PREVIEW_TYPE)), ...FILE_RESPONSE_HEADERS },
   })
 }

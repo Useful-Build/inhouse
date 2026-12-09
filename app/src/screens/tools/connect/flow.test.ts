@@ -11,8 +11,8 @@ import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import { ConnectionStateSchema, DetectInputSchema, DetectOutcomeSchema, RESERVED_CONNECTION_SLUGS } from '../../../../shared/contract/connections'
 import type { ConnectionTool } from '../../../agent/types'
 import {
-  RESERVED_SLUGS, STEP_IDS, credentialProblem, confirmTools, foundOf, groupTools, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress,
-  signInHost, slugOfId, slugOfName, startMarks, stepOfState, summaryOf, tally, firstConnect, startGroups, defaultTools, countModes, countsLine, connectedLine,
+  RESERVED_SLUGS, STEP_IDS, credentialProblem, confirmTools, foundOf, groupTools, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
+  signInHost, slugOfId, slugOfName, startMarks, stepOfState, summaryOf, tally, firstConnect, startGroups, startTally, defaultTools, countModes, countsLine, connectedLine,
 } from './flow'
 
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
@@ -26,18 +26,20 @@ describe('parseAddress', () => {
     expect(parseAddress('mcp.kestreldesk.com/mcp')).toEqual({ ok: true, url: 'https://mcp.kestreldesk.com/mcp' })
     expect(parseAddress('  https://parcelwise.com/ ')).toEqual({ ok: true, url: 'https://parcelwise.com' })
     expect(parseAddress('https://x.example.com:8443/a/b/')).toEqual({ ok: true, url: 'https://x.example.com:8443/a/b/' })
+    // A query is the server's own options and part of the exact address: kept as typed, the root's `/` with it.
+    expect(parseAddress('https://mcp.example.com/mcp?project_ref=abc&read_only=true')).toEqual({ ok: true, url: 'https://mcp.example.com/mcp?project_ref=abc&read_only=true' })
+    expect(parseAddress('mcp.example.com?x=1')).toEqual({ ok: true, url: 'https://mcp.example.com/?x=1' })
   })
   test('each refusal says why and nothing is fixed quietly', () => {
     expect(parseAddress('')).toEqual({ ok: false, text: "Paste the tool's address." })
     expect(parseAddress('http://mcp.example.com/mcp')).toEqual({ ok: false, text: CONNECT_REASON_TEXT.address_not_https })
     expect(parseAddress('ftp://mcp.example.com/mcp')).toEqual({ ok: false, text: CONNECT_REASON_TEXT.address_not_https })
     expect(parseAddress('https://a:b@mcp.example.com/mcp')).toMatchObject({ ok: false, text: 'Leave the name and password out of the address.' })
-    expect(parseAddress('https://mcp.example.com/mcp?x=1')).toMatchObject({ ok: false, text: 'Paste the address without anything after a ? or a #.' })
-    expect(parseAddress('https://mcp.example.com/mcp#top')).toMatchObject({ ok: false })
+    expect(parseAddress('https://mcp.example.com/mcp#top')).toMatchObject({ ok: false, text: 'Paste the address without anything after a #.' })
     expect(parseAddress('https://')).toMatchObject({ ok: false, text: "That doesn't look like an address." })
   })
   test('property: an address it accepts is one detect accepts; anything it refuses carries a sentence', () => {
-    fc.assert(fc.property(fc.oneof(fc.webUrl(), fc.string({ maxLength: 60 }), fc.domain().map(d => `${d}/mcp`), fc.constantFrom('https://a.b/c?d', 'HTTP://x.y', 'https://u@h.io')), raw => {
+    fc.assert(fc.property(fc.oneof(fc.webUrl(), fc.webUrl({ withQueryParameters: true }), fc.string({ maxLength: 60 }), fc.domain().map(d => `${d}/mcp`), fc.constantFrom('https://a.b/c?d', 'HTTP://x.y', 'https://u@h.io')), raw => {
       const r = parseAddress(raw)
       if (r.ok) expect(DetectInputSchema.safeParse({ url: r.url }).success, r.url).toBe(true)
       else expect(r.text.length).toBeGreaterThan(5)
@@ -77,6 +79,9 @@ describe('names', () => {
     expect(nameProblem('')).toMatch(/^Start with a letter or number/)
     expect(nameProblem('a'.repeat(41))).toMatch(/^Start with a letter or number/)
     expect(nameProblem('<b>x</b>')).toMatch(/^Start with a letter or number/)
+    // A region, a pair or a plan: the marks a real tool's name carries; brackets, braces, backticks and line breaks stay out.
+    for (const ok of ['HubSpot (EU)', 'Zapier + Gmail', 'Stripe, test', 'Notion: Sales', 'Sales/Ops']) expect(nameProblem(ok), ok).toBeNull()
+    for (const bad of ['Notion [EU]', 'Notion {x}', 'Notion `x`', 'Notion\nx', 'Notion; x']) expect(nameProblem(bad), bad).toMatch(/^Start with a letter or number/)
   })
   test('the reserved slugs are the contract\'s, and an id round-trips only for a well-formed slug', () => {
     expect([...RESERVED_SLUGS].sort()).toEqual([...RESERVED_CONNECTION_SLUGS].sort())
@@ -103,9 +108,31 @@ describe('addresses on screen', () => {
     expect(hostOf('not an address')).toBe('not an address')
     expect(shortAddress('https://mcp.kestreldesk.com/mcp')).toBe('mcp.kestreldesk.com/mcp')
     expect(shortAddress('https://parcelwise.com/')).toBe('parcelwise.com')
+    // A moved address is named only when it is another address, whatever the spelling of the same one.
+    expect(movedTo('https://mcp.example.com/mcp', 'https://mcp.example.com/mcp/')).toBe('https://mcp.example.com/mcp/')
+    expect(movedTo('https://mcp.example.com', 'https://mcp.example.com/')).toBeNull()
+    expect(movedTo('https://mcp.example.com/mcp?x=1', 'https://mcp.example.com/mcp?x=1')).toBeNull()
+    expect(shortAddress('https://mcp.example.com/mcp?project_ref=abc')).toBe('mcp.example.com/mcp?project_ref=abc')
     expect(signInHost({ authorize: 'https://auth.kestreldesk.com/authorize', issuer: 'https://id.kestreldesk.com' })).toBe('auth.kestreldesk.com')
     expect(signInHost({ authorize: null, issuer: 'https://id.kestreldesk.com' })).toBe('id.kestreldesk.com')
     expect(signInHost({ authorize: null, issuer: null })).toBeNull()
+  })
+
+  test('signInChanges names each sign-in part that changed, as a person reads it, and nothing that didn\'t', () => {
+    const before = { metadata: ['https://a.example.com/.well-known/oauth-protected-resource/mcp'], issuer: 'https://id.example.com', authorize: 'https://id.example.com/authorize', token: 'https://id.example.com/token', registration: null, revoke: null }
+    expect(signInChanges(before, before)).toEqual([])
+    expect(signInChanges(before, { ...before, token: 'https://id2.example.com/token', registration: 'https://id.example.com/register' })).toEqual([
+      { label: 'Token address', was: 'id.example.com/token', now: 'id2.example.com/token' },
+      { label: 'Registration', was: 'None', now: 'id.example.com/register' },
+    ])
+    expect(signInChanges(before, { ...before, metadata: [] })).toEqual([{ label: 'Details read from', was: 'a.example.com/.well-known/oauth-protected-resource/mcp', now: 'None' }])
+  })
+
+  test('signInChanges reads an address spelled another way as no change: a pathless one with or without its `/`, metadata in another order', () => {
+    const meta = ['https://a.example.com/.well-known/oauth-protected-resource/mcp', 'https://a.example.com/.well-known/oauth-protected-resource']
+    const stored = { metadata: meta, issuer: 'https://id.example.com/', authorize: 'https://id.example.com/authorize', token: 'https://id.example.com/token', registration: null, revoke: null }
+    expect(signInChanges(stored, { ...stored, issuer: 'https://id.example.com', metadata: [...meta].reverse() })).toEqual([])
+    expect(signInChanges(stored, { ...stored, issuer: 'https://id2.example.com' })).toEqual([{ label: 'Login server', was: 'id.example.com', now: 'id2.example.com' }])
   })
 })
 
@@ -145,23 +172,29 @@ describe('the key\'s place', () => {
 })
 
 describe('the defaults on connect, as the hub gave them', () => {
-  test('only before any tool was confirmed; the lists follow `start`, capped reads are counted, and only confirmable tools are sent', () => {
+  test('only before any tool was confirmed; the lists follow `start`, a tool the hub left out is named apart with its reason, and only confirmable tools are sent', () => {
     const tools = [
       tool('b_read', { class: 'read', start: 'read' }), tool('a_read', { class: 'read', start: 'read' }), tool('capped', { class: 'read', start: 'off' }),
       tool('send', { class: 'send', start: 'ask' }), tool('drop', { class: 'destructive', start: 'off' }), tool('gone_one', { hidden: 'gone', start: null }),
+      tool('wide', { hidden: 'rejected', start: null, rejectedWhy: 'schema_too_wide' }), tool('bad_name', { hidden: 'rejected', start: null, rejectedWhy: 'name' }),
     ]
     expect(firstConnect(tools)).toBe(true)
     expect(firstConnect([...tools, tool('done', { mode: 'off', confirmedHash: hash(4) })])).toBe(false)
     const g = startGroups(tools)
     expect([g.on, g.ask, g.off].map(l => l.map(t => t.name))).toEqual([['a_read', 'b_read'], ['send'], ['capped', 'drop']])
-    expect([g.left, g.capped]).toEqual([1, 1])
+    expect(g.rejected.map(t => [t.name, t.rejectedWhy])).toEqual([['bad_name', 'name'], ['wide', 'schema_too_wide']])
     expect(defaultTools(tools).map(t => t.name)).toEqual(['b_read', 'a_read', 'capped', 'send', 'drop'])
   })
   test('the counts in words: only what is there, and nothing at all says so', () => {
-    expect(countsLine(countModes(['read', 'read', 'off']))).toBe('2 reads on, 1 off.')
-    expect(countsLine(countModes(['read', 'write', 'ask', 'ask']))).toBe('1 read on, 1 write on, 2 ask each time.')
-    expect(countsLine(countModes([]))).toBe('Nothing is on yet.')
-    expect(connectedLine('Desk', countModes(['off']))).toBe("Your Inhouse agent can't read anything in Desk yet. 1 tool is off until an admin turns it on from the tool's page.")
+    expect(countsLine(countModes(['read', 'read', 'off']))).toBe('2 always allowed, 1 blocked.')
+    expect(countsLine(countModes(['read', 'write', 'ask', 'ask']))).toBe('2 always allowed, 2 need approval.')
+    expect(countsLine(countModes(['ask']))).toBe('1 needs approval.')
+    expect(countsLine(countModes([]))).toBe('Nothing is allowed yet.')
+    expect(connectedLine('Desk', countModes(['off']))).toBe("Your Inhouse agent can't use anything in Desk yet. 1 tool is blocked until an admin allows it from the tool's page.")
+    // A server that marks nothing read-only is usable all the same: each use asks first, and the line says so.
+    expect(connectedLine('Desk', countModes(['ask', 'ask']))).toBe('Your Inhouse agent can use Desk now. 2 tools need approval before each use.')
+    expect(connectedLine('Desk', countModes(['read', 'ask']))).toBe('Your Inhouse agent can read Desk now. 1 tool needs approval before each use.')
+    expect(startTally(2, 1, 0)).toBe('2 always allowed, 1 needs approval, 0 blocked')
   })
 })
 
@@ -180,12 +213,12 @@ describe('the review', () => {
     ])
     expect(marks).toEqual({ a: false, b: false, c: false, d: true, e: false, f: false })
   })
-  test('the lists keep the starting grouping; left-out tools are counted, never listed; the tally follows the boxes', () => {
+  test('the lists keep the starting grouping; a rejected tool is named apart and a gone one is in no list; the tally follows the boxes', () => {
     const start = startMarks(tools)
     const g = groupTools(tools, start)
     expect(g.reads.map(t => t.name)).toEqual(['get_ticket'])
     expect(g.writes.map(t => t.name)).toEqual(['close_ticket', 'list_tickets', 'moved', 'send_reply'])
-    expect(g.left).toBe(2)
+    expect(g.rejected.map(t => t.name)).toEqual(['bad_one'])
     // Control: a box checked later changes the tally and not the lists (the caller passes the starting marks to the lists).
     const later = { ...start, send_reply: true, list_tickets: true, get_ticket: false }
     expect(groupTools(tools, start).reads.map(t => t.name)).toEqual(['get_ticket'])

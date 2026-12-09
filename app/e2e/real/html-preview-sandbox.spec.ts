@@ -49,7 +49,7 @@ test('the HTML preview runs its own script in a sandbox that reads no cookie, ca
   await page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: name }).first().click()
   const viewer = page.getByRole('dialog', { name: `File: ${name}` })
   const frameEl = viewer.locator('iframe')
-  await expect(frameEl).toHaveAttribute('sandbox', 'allow-scripts')
+  await expect(frameEl).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox')
   await expect(frameEl).toHaveAttribute('title', `Preview of ${name}`)
 
   const frame = viewer.frameLocator('iframe')
@@ -115,7 +115,7 @@ test('an HTML preview that sends its own frame to another address goes nowhere: 
   await page.getByLabel('Files to upload').setInputFiles({ name, mimeType: 'text/html', buffer: Buffer.from(LEAVES) })
   await page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: name }).first().click()
   const frameEl = page.getByRole('dialog', { name: `File: ${name}` }).locator('iframe')
-  await expect(frameEl).toHaveAttribute('sandbox', 'allow-scripts')
+  await expect(frameEl).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox')
 
   // The navigation was tried: the app page's own policy (default-src 'self', so frame-src) reports refusing it, or the
   // browser reports the request it stopped before it left.

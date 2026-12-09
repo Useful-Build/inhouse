@@ -43,8 +43,11 @@ import { armStopAfterBatch, currentTimings, isolateId, loadTestControls, runAlar
 import { testControlsOn } from '../../ops/test-switch.ts'
 import { POKE_ID, TICK_KIND } from '../../routines/tick.ts'
 import { createRunTokens } from './tokens.ts'
-import { PRINCIPAL_HEADER, SocketHub } from './sockets.ts'
-import { isLiveList } from '../../../shared/contract/keys.ts'
+import { safeError } from '../../safe-error.ts'
+import { withSpan } from '../../trace/span.ts'
+import { spanSink } from '../../trace/export.ts'
+import { PRINCIPAL_HEADER, SOCKET_REQUEST_ID_HEADER, SocketHub } from './sockets.ts'
+import { SOCKET_PING, SOCKET_PONG, isLiveList } from '../../../shared/contract/keys.ts'
 import type { HubSocket } from './sockets.ts'
 import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
 import type { EgressRoute, RunGrant, TokenRefusal } from './tokens.ts'
@@ -72,6 +75,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
+    // The sockets' heartbeat, answered by the runtime without waking the object (keys.ts).
+    // https://developers.cloudflare.com/durable-objects/api/state/#setwebsocketautoresponse
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(SOCKET_PING, SOCKET_PONG))
     void ctx.blockConcurrencyWhile(async () => {
       const sql = ctx.storage.sql
       createAgentTables(sql)
@@ -103,6 +109,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web, run) => turnSystemPrompt(turnPromptDeps(env, run ?? null), turnId, web), db: env.DB,
         modelUsable: modelUsable(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
         turnFacts: turnFactsOf(env.DB),
+        // Each settled turn's trace to Langfuse, only while the Worker holds the key.
+        traceSink: spanSink(env, p => ctx.waitUntil(p)),
         onEvent: e => this.hub.onEvent(e),
         sockets: this.hub,
         live: this.hub,
@@ -184,7 +192,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
    */
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return apiError('invalid')
-    const opened = this.hub.open(request.headers.get(PRINCIPAL_HEADER), new URL(request.url).searchParams.get('v'))
+    const opened = this.hub.open(request.headers.get(PRINCIPAL_HEADER), new URL(request.url).searchParams.get('v'), request.headers.get(SOCKET_REQUEST_ID_HEADER))
     if ('refuse' in opened) return apiError(opened.refuse)
     const [client, server] = Object.values(new WebSocketPair())
     if ('close' in opened) {
@@ -202,8 +210,14 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   }
   // The runtime answers a Close frame itself (`web_socket_auto_reply_to_close`, compatibility date 2026-11-13), and a
   // closed socket leaves `getWebSockets()`; nothing else is kept per socket.
-  async webSocketClose(): Promise<void> {}
-  async webSocketError(): Promise<void> {}
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    // The browser's close code, under the upgrade's request id (no span is held open for the socket's life).
+    withSpan('socket.close', { 'inhouse.request_id': this.hub.requestIdOf(ws) ?? undefined, 'inhouse.close_code': code, 'inhouse.by': 'client' }, () => undefined)
+  }
+  // A socket's error is logged under the request that opened it; the runtime closes the socket itself.
+  async webSocketError(ws: WebSocket, error: unknown): Promise<void> {
+    console.error({ event: 'socket_error', requestId: this.hub.requestIdOf(ws), error: safeError(error) })
+  }
 
   // ---------- the egress (8.1, 8.2, 8.6, 8.7) ----------
   async ingest(turnId: string, events: RunEvent[]): Promise<PushAck | { gone: true }> {
@@ -297,10 +311,11 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   // ---------- the API (routes 24, 27, 29-31, 35-37, 49) ----------
   /** Route 29's turn only: a structured-output format or an end task sent over RPC is dropped (`TaskContext.runs.submit` adds them). */
   async submitTurn(turn: SubmitTurn): Promise<SendTurnResult | Refusal> {
-    const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchOn, webFetchTyped, webSearch, subagentModel } = turn
+    const { chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchOn, webFetchTyped, webSearch, subagentModel, requestId } = turn
     return this.core.submitTurn({
       chatId, input, by, model, pickerId, effort, sideModel, maxTurns, webFetchDomains, webFetchTyped: webFetchTyped === true, webSearch,
       ...(webFetchOn === undefined ? {} : { webFetchOn }), ...(subagentModel === undefined ? {} : { subagentModel }),
+      ...(requestId === undefined ? {} : { requestId }),
     })
   }
   /** The member who owns a turn, or null: route 30 and 31 answer another person's turn 404 before acting. */

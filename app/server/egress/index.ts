@@ -27,6 +27,7 @@ import { modelRoute } from './model.ts'
 import { storeRoute } from './store.ts'
 import { TaintOverflowError, taintStore, type CaptureTaint, type TaintSource } from './taint.ts'
 import { safeError } from '../safe-error.ts'
+import { spanSink } from '../trace/export.ts'
 
 /** The test issuer's compile-time switch (vite.config.ts); true in the test and eval builds only. */
 declare const __INHOUSE_TEST_BUILD__: boolean
@@ -171,6 +172,7 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
       const res = await d.mcp(withoutToken(request), {
         memberId: grant.memberId, chatId: grant.chatId, runId: grant.runId, turnId: grant.turnId,
         ...(grant.connectionsOff !== undefined ? { connectionsOff: grant.connectionsOff } : {}),
+        ...(grant.requestId !== undefined ? { requestId: grant.requestId } : {}),
       })
       return captureResponse(res, d, { route: 'mcp' }, opts.captureTaint)
     }
@@ -241,6 +243,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     hub: { ...hubRouteDeps(withTestShop(env.HUB as unknown as ReadGatewayLike, env.DB, env), entry => console.log(entry), taintStore(env.DB, env.AUDIT_HASH_KEY, () => Date.now()), g => actingMemberFor(env.DB, runOf(g))), scripts: { ...actions, rpc } },
     actions,
     waitUntil: p => ctx.waitUntil(p),
+    traceSink: spanSink(env, p => ctx.waitUntil(p)),
     setInterval: (fn, ms) => setInterval(fn, ms),
     clearInterval: t => clearInterval(t),
     setTimeout: (fn, ms) => setTimeout(fn, ms),

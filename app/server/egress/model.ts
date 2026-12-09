@@ -14,7 +14,10 @@ import type { ModelCallUsage, ModelCallWorst } from '../do/brand-agent/ports.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { EgressDeps } from './deps.ts'
 import { safeError } from '../safe-error.ts'
+import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
+import { createOutputCollector, generationSpan, inputOfRequest, outputOfMessage } from '../trace/generation.ts'
 import { PreSendError } from './gateway.ts'
+import type { CallMeta } from './gateway.ts'
 import { mapUpstreamError, messagesError, modelRequestHeaders, parseJson, readCapped, responseHeaders } from './http.ts'
 
 /** The largest request body the model route takes (8.2). */
@@ -39,6 +42,9 @@ export const FIRST_BYTE_TIMEOUT_MS = { stream: 120_000, whole: 600_000 } as cons
  * deltas, so 5 minutes of silence is a dead stream, not a slow one; closed cut.
  */
 export const STREAM_IDLE_TIMEOUT_MS = 300_000
+
+/** The ids a call names to the gateway's log. */
+const metaOf = (grant: RunGrant): CallMeta => ({ turnId: grant.turnId, ...(grant.requestId !== undefined ? { requestId: grant.requestId } : {}) })
 
 const ZERO: TokenUsage = { inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0 }
 
@@ -76,7 +82,7 @@ async function cliCount(body: object, headers: Headers, grant: RunGrant, d: Egre
   if (!(await d.rpc.noteCountTokens(grant.turnId))) return messagesError(400, 'invalid_request_error', 'count_tokens limit for this turn reached')
   let res: Response
   try {
-    res = await d.upstream('/v1/messages/count_tokens', { body: JSON.stringify(body), headers, signal: AbortSignal.timeout(COUNT_TIMEOUT_MS) })
+    res = await d.upstream('/v1/messages/count_tokens', { body: JSON.stringify(body), headers, signal: AbortSignal.timeout(COUNT_TIMEOUT_MS), meta: metaOf(grant) })
   } catch {
     return messagesError(503, 'api_error', 'The model service did not answer.')
   }
@@ -92,9 +98,9 @@ async function passBack(res: Response): Promise<Response> {
 }
 
 /** The gate's own count of the projection: the tokens, or `fallback` (a 4xx: keep the byte bound), or `unavailable`. */
-async function countProjection(projection: object, headers: Headers, d: EgressDeps): Promise<number | 'fallback' | 'unavailable'> {
+async function countProjection(projection: object, headers: Headers, meta: CallMeta, d: EgressDeps): Promise<number | 'fallback' | 'unavailable'> {
   try {
-    const res = await d.upstream('/v1/messages/count_tokens', { body: JSON.stringify(projection), headers, signal: AbortSignal.timeout(COUNT_TIMEOUT_MS) })
+    const res = await d.upstream('/v1/messages/count_tokens', { body: JSON.stringify(projection), headers, signal: AbortSignal.timeout(COUNT_TIMEOUT_MS), meta })
     if (res.status >= 400 && res.status < 500) {
       await res.body?.cancel()
       return 'fallback'
@@ -111,12 +117,12 @@ async function countProjection(projection: object, headers: Headers, d: EgressDe
 }
 
 /** The worst case of a call (8.2 steps 1-4), or the answer that refuses it before admission. */
-export async function worstCase(insp: Inspected, model: string, price: Price, headers: Headers, d: EgressDeps): Promise<ModelCallWorst | Response> {
+export async function worstCase(insp: Inspected, model: string, price: Price, headers: Headers, meta: CallMeta, d: EgressDeps): Promise<ModelCallWorst | Response> {
   const search = insp.searchUses * SEARCH_INPUT_ALLOWANCE
   const at = (input: number) => priceWorst(price, insp.modifiers, { inputTokens: input + search, rate: insp.rate, maxTokens: insp.maxTokens, searchUses: insp.searchUses })
   let input = insp.byteBound
   if (insp.mustCount || at(input) > START_HOLD_MICRO) {
-    const counted = await countProjection(insp.projection, headers, d)
+    const counted = await countProjection(insp.projection, headers, meta, d)
     if (counted === 'unavailable') return messagesError(503, 'api_error', 'The model service did not answer the token count.')
     if (counted !== 'fallback') input = countedInput(counted)
   }
@@ -132,7 +138,7 @@ async function messages(request: Request, body: object, model: string, headers: 
   // A web_search server tool always counts at least one use (request.ts), so this refuses every search request with the
   // switch off, before anything is priced, admitted or sent.
   if (insp.searchUses > 0 && !webSearch) return messagesError(400, 'invalid_request_error', 'web search is off for this brand')
-  const first = await worstCase(insp, model, price, headers, d)
+  const first = await worstCase(insp, model, price, headers, metaOf(grant), d)
   if (first instanceof Response) return first
 
   const { turnId } = grant
@@ -147,7 +153,21 @@ async function messages(request: Request, body: object, model: string, headers: 
   if ('gone' in confirmed) return messagesError(503, 'api_error', 'The call was closed before it started.')
 
   const clamped = worst.maxTokens !== first.maxTokens
-  return new CallLease(request, turnId, callId, worst, price, insp.modifiers, clamped, d).run(sent, headers, sent.stream === true)
+  // Only with an export sink: the request and the answer are kept for the call's generation span (trace/generation.ts).
+  const trace = d.traceSink === undefined ? undefined : { grant, model, body: sent }
+  const lease = new CallLease(request, turnId, callId, worst, price, insp.modifiers, clamped, d, trace)
+  // The call's span runs from the send to the close, which for a stream comes after this answer is returned: the span
+  // waits on the close (kept alive by `waitUntil`), and the send runs inside it so the upstream fetch is its child.
+  let answer!: Promise<Response>
+  d.waitUntil(withSpan('egress.model', {
+    'gen_ai.request.model': model, 'inhouse.turn_id': turnId, 'inhouse.request_id': grant.requestId, 'inhouse.call_id': callId,
+    'inhouse.stream': sent.stream === true, 'inhouse.clamped': clamped, 'inhouse.worst_micro': worst.micro,
+  }, span => {
+    lease.span = span
+    answer = lease.run(sent, headers, sent.stream === true, metaOf(grant))
+    return lease.done
+  }))
+  return answer
 }
 
 /**
@@ -192,7 +212,13 @@ type CloseKind = 'unsent' | 'refused' | 'tally' | 'cut'
 class CallLease {
   private closed: CloseKind | null = null
   private readonly upstreamAbort = new AbortController()
-  private readonly done: Promise<void>
+  /** Settles once the call is closed (its span ends then). */
+  readonly done: Promise<void>
+  /** The call's span: its outcome, usage and timings are set on it at the close. */
+  span: Span | undefined
+  /** The upstream's answer: its status and how long its headers took from the send. */
+  private upstreamStatus: number | undefined
+  private firstByteMs: number | undefined
   private resolveDone!: () => void
   private timer: ReturnType<typeof setInterval> | undefined
   private usage: () => TokenUsage = () => ZERO
@@ -201,6 +227,10 @@ class CallLease {
   /** The answer's `stop_reason` once known (S-45: a clamped call stopped at `max_tokens` was cut by the cap). */
   private stopReason: () => string | null = () => null
   private readonly onAbort = () => void this.close(this.whole() ? 'tally' : 'cut')
+  /** When the request went upstream (unset: never sent). */
+  private sentAtMs: number | undefined
+  /** The answer as the generation span shows it (only with a trace). */
+  private output: () => unknown = () => undefined
 
   private readonly request: Request
   private readonly turnId: string
@@ -211,8 +241,10 @@ class CallLease {
   /** Sent with `max_tokens` clamped to the room left under the cap (S-45, `clampToRoom`). */
   private readonly clamped: boolean
   private readonly d: EgressDeps
+  /** What the call's generation span needs beyond the lease's own facts; absent when nothing is exported. */
+  private readonly trace: { grant: RunGrant; model: string; body: Record<string, unknown> } | undefined
 
-  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, d: EgressDeps) {
+  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown> }) {
     this.request = request
     this.turnId = turnId
     this.callId = callId
@@ -221,6 +253,7 @@ class CallLease {
     this.modifiers = modifiers
     this.clamped = clamped
     this.d = d
+    this.trace = trace
     this.done = new Promise(r => (this.resolveDone = r))
     // The close outlives the response (`waitUntil`), and runs when the caller drops its request.
     d.waitUntil(this.done)
@@ -257,6 +290,18 @@ class CallLease {
       : tally
     // A whole answer the model stopped at a `max_tokens` the cap clamped: the cap cut it (the turn keeps that, S-45).
     const capCut = this.clamped && kind === 'tally' && this.stopReason() === 'max_tokens'
+    if (this.span) {
+      setAttrs(this.span, {
+        'http.response.status_code': this.upstreamStatus, 'inhouse.first_byte_ms': this.firstByteMs,
+        'gen_ai.usage.input_tokens': usage.inputTokens, 'gen_ai.usage.output_tokens': usage.outputTokens,
+        'gen_ai.usage.cache_read.input_tokens': usage.cacheReadTokens, 'gen_ai.usage.cache_creation.input_tokens': usage.cacheWrite5mTokens + usage.cacheWrite1hTokens,
+        'inhouse.cost_micro': usage.micro, 'inhouse.cap_cut': capCut,
+      })
+      // Only a whole answer is a success: a cut, a refusal, a call never sent, and a 3xx (closed as `tally` at zero) fail.
+      const redirected = this.upstreamStatus !== undefined && this.upstreamStatus >= 300
+      markOutcome(this.span, kind === 'tally' && redirected ? 'redirected' : kind, kind !== 'tally' || redirected)
+    }
+    this.exportGeneration(kind, usage)
     try {
       await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(capCut ? { capCut: true as const } : {}) })
     } catch (e) {
@@ -267,12 +312,35 @@ class CallLease {
     }
   }
 
+  /** The call's generation, handed to the export sink (sent after the answer, never in its way). */
+  private exportGeneration(kind: CloseKind, usage: ModelCallUsage): void {
+    const sink = this.d.traceSink
+    if (sink === undefined || this.trace === undefined) return
+    const { grant, model, body } = this.trace
+    const endMs = this.d.now()
+    let span
+    try {
+      span = generationSpan({
+        turnId: this.turnId, callId: this.callId, chatId: grant.chatId, memberId: grant.memberId,
+        ...(grant.requestId !== undefined ? { requestId: grant.requestId } : {}), model,
+        startMs: this.sentAtMs ?? endMs, endMs, close: kind,
+        ...(this.upstreamStatus !== undefined ? { status: this.upstreamStatus } : {}),
+        ...(this.firstByteMs !== undefined ? { firstByteMs: this.firstByteMs } : {}),
+        maxTokens: this.worst.maxTokens, usage, micro: usage.micro, input: inputOfRequest(body), output: this.output(),
+      })
+    } catch (e) {
+      this.d.log({ event: 'trace_export_failed', status: 'build', error: safeError(e) })
+      return
+    }
+    sink([span])
+  }
+
   /** The answer for a call this lease already closed (the caller gone, a timeout, the lease gone). */
   private closedAnswer(): Response {
     return this.request.signal.aborted ? messagesError(499, 'api_error', 'The caller went away.') : messagesError(504, 'api_error', 'The model service did not answer in time.')
   }
 
-  async run(body: object, headers: Headers, stream: boolean): Promise<Response> {
+  async run(body: object, headers: Headers, stream: boolean, meta: CallMeta): Promise<Response> {
     // Gone during the confirm, or before the send: nothing went upstream.
     if (this.request.signal.aborted) {
       await this.close('unsent')
@@ -284,8 +352,12 @@ class CallLease {
       void this.close('cut')
     }, stream ? FIRST_BYTE_TIMEOUT_MS.stream : FIRST_BYTE_TIMEOUT_MS.whole)
     let res: Response
+    const sentAt = this.d.now()
+    this.sentAtMs = sentAt
     try {
-      res = await this.d.upstream('/v1/messages', { body: JSON.stringify(body), headers, signal: this.upstreamAbort.signal })
+      res = await this.d.upstream('/v1/messages', { body: JSON.stringify(body), headers, signal: this.upstreamAbort.signal, meta })
+      this.upstreamStatus = res.status
+      this.firstByteMs = Math.max(0, this.d.now() - sentAt)
     } catch (e) {
       this.d.clearTimeout(firstByte)
       if (this.closed) return this.closedAnswer()
@@ -334,6 +406,7 @@ class CallLease {
         } else {
           this.usage = () => usage
           this.stopReason = () => stopReasonOfMessage(json)
+          if (this.trace) this.output = () => outputOfMessage(json)
           await this.close('tally')
         }
         return new Response(text, { status: res.status, headers: h })
@@ -350,6 +423,8 @@ class CallLease {
     this.usage = () => tally.usage()
     this.whole = () => tally.complete && tally.sawFinalUsage
     this.stopReason = () => tally.stopReason
+    const collector = this.trace ? createOutputCollector() : undefined
+    if (collector) this.output = () => collector.output()
     const reader = res.body!.getReader()
     const end = async () => {
       if (tally.complete && !tally.sawUsage) this.d.log({ event: 'egress_model_no_usage', route: 'model', shape: 'stream' })
@@ -376,6 +451,7 @@ class CallLease {
             return
           }
           tally.push(value)
+          collector?.push(value)
           c.enqueue(value)
         } catch (e) {
           this.d.clearTimeout(idle)

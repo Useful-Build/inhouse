@@ -8,7 +8,7 @@ import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/in
 import { LIST_TTL_MS, MODERN_KEY } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { err } from '../index/errors'
-import { WriteToolInfoSchema } from '../index/schemas'
+import { WRITE_RESULT_MAX_BYTES, WriteResultSchema, WriteToolInfoSchema } from '../index/schemas'
 import { MCP_MAX_BYTES, type Upstream } from '../oauth/http'
 import type { ConnectionCallRequest } from './call'
 import * as G from './gateway'
@@ -29,6 +29,7 @@ const MODERN_OPEN = `https://${HOSTS.modern}/open/mcp`
 const MODERN_KEYED = `https://${HOSTS.modern}/key/mcp`
 const MODERN_LOSSY = `https://${HOSTS.modern}/lossy/mcp`
 const MODERN_LOSSY_KNOWN = `https://${HOSTS.modern}/lossy-known/mcp`
+const MODERN_LOSSY_CATALOG = `https://${HOSTS.modern}/lossy-catalog/mcp`
 const MODERN_HEADER_DRIFT = `https://${HOSTS.modern}/header-drift/mcp`
 const LEGACY_OPEN = `https://${HOSTS.legacy}/mcp`
 const LEGACY_SSE = `https://${HOSTS.legacy}/sse/mcp`
@@ -145,7 +146,7 @@ describe.each([
     expect(mapped.ok && mapped.value.ref).not.toContain('written')
   })
 
-  it('isError: 1 tools/call POST, upstream_rejected, sent: unknown', async () => {
+  it("isError with text: 1 tools/call POST, an answer marked as the tool's error; the result says so and carries its text", async () => {
     await prepareAndConfirm(url)
     onToolCall(async (body, req, next) => {
       await next(req)
@@ -158,6 +159,20 @@ describe.each([
           isError: true,
         },
       })
+    })
+    const res = await w.core(ID).connectionCall(ID, writeReq())
+    expect(res).toMatchObject({ ok: true, value: { kind: 'write', isError: true, era } })
+    expect(toolCalls(url)).toBe(1)
+    // It went out and was answered: sent, with the error named in our ref and the server's text as its result.
+    expect(writeResultOf('helpdesk_notes_write', res)).toEqual({ ok: true, value: { ref: 'helpdesk_notes_write answered with an error', result: 'upstream boom', isError: true } })
+    expect(record().state).toBe('live')
+  })
+
+  it('isError with no text: 1 tools/call POST, upstream_rejected, sent: unknown', async () => {
+    await prepareAndConfirm(url)
+    onToolCall(async (body, req, next) => {
+      await next(req)
+      return jsonRes({ jsonrpc: '2.0', id: body.id, result: { ...(era === 'modern' ? { resultType: 'complete' } : {}), content: [], isError: true } })
     })
     const res = await w.core(ID).connectionCall(ID, writeReq())
     expect(res).toMatchObject({ ok: false, error: { code: 'upstream_rejected' }, sent: 'unknown' })
@@ -210,6 +225,8 @@ describe.each([
       sent: 'unknown',
     })
     expect(toolCalls(url)).toBe(1)
+    // An open connection has no sign-in to ask the scope at: nothing is remembered for one.
+    expect(record().stepUp).toBeUndefined()
   })
 
   it('HeaderMismatch (-32020): 1 POST, definition_changed, sent: unknown, marks list stale', async () => {
@@ -333,6 +350,76 @@ describe.each([
   })
 })
 
+// A write's answer is kept as a read's is. Ways it could break: a long answer cut at the old 16 KiB, a
+// structuredContent-only answer lost, the same JSON sent twice, or an answer past the cap refused when it went out already.
+describe('a write\'s answer is kept as a read\'s (128 KB, structuredContent kept)', () => {
+  const answer = (content: { type: 'text'; text: string }[], structuredContent?: Record<string, unknown>, isError = false) =>
+    onToolCall(async (body, req, next) => {
+      await next(req)
+      return jsonRes({ jsonrpc: '2.0', id: body.id, result: { resultType: 'complete', content, ...(structuredContent ? { structuredContent } : {}), ...(isError ? { isError: true } : {}) } })
+    })
+  const valueOf = async () => {
+    const mapped = writeResultOf('helpdesk_notes_write', await w.core(ID).connectionCall(ID, writeReq()))
+    expect(WriteResultSchema.safeParse(mapped).success).toBe(true)
+    return mapped.ok ? mapped.value : undefined
+  }
+  const resultOf = async () => (await valueOf())?.result
+
+  it('a 100 KB answer arrives whole', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    const page = 'Campaign draft, section by section. '.repeat(2_850)
+    expect(new TextEncoder().encode(page).length).toBeGreaterThan(100 * 1024)
+    answer([{ type: 'text', text: page }])
+    expect(await resultOf()).toBe(page)
+  })
+
+  it('a 300 KB answer is cut within 128 KB, its last line saying how much was left out', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    answer([{ type: 'text', text: 'x'.repeat(300 * 1024) }])
+    const result = (await resultOf())!
+    expect(new TextEncoder().encode(result).length).toBeLessThanOrEqual(WRITE_RESULT_MAX_BYTES)
+    expect(result).toMatch(/cut here: \d+ more bytes$/)
+  })
+
+  it('structuredContent is kept: alone, beside other text, and once when a text part already is that JSON', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    answer([], { id: 'cmp_7', status: 'draft' })
+    expect(await resultOf()).toBe('{"id":"cmp_7","status":"draft"}')
+    answer([{ type: 'text', text: 'Saved.' }], { id: 'cmp_7' })
+    expect(await resultOf()).toBe('Saved.\n\n{"id":"cmp_7"}')
+    answer([{ type: 'text', text: '{"id":"cmp_7"}' }], { id: 'cmp_7' })
+    expect(await resultOf()).toBe('{"id":"cmp_7"}')
+  })
+
+  it('a 70 KB answer whose text part echoes its structuredContent arrives once and whole, not cut', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    const structured = { id: 'cmp_7', sections: Array.from({ length: 700 }, (_, i) => `Section ${i}: ${'draft copy '.repeat(8)}`) }
+    const json = JSON.stringify(structured)
+    // Fits the cap once, not twice.
+    expect(new TextEncoder().encode(json).length * 2).toBeGreaterThan(WRITE_RESULT_MAX_BYTES)
+    answer([{ type: 'text', text: json }], structured)
+    expect(await resultOf()).toBe(json)
+  })
+
+  it('a 300 KB error answer is cut the same way and keeps its mark and its ref', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    answer([{ type: 'text', text: 'x'.repeat(300 * 1024) }], undefined, true)
+    const value = (await valueOf())!
+    expect(value).toMatchObject({ ref: 'helpdesk_notes_write answered with an error', isError: true })
+    expect(new TextEncoder().encode(value.result!).length).toBeLessThanOrEqual(WRITE_RESULT_MAX_BYTES)
+    expect(value.result).toMatch(/cut here: \d+ more bytes$/)
+  })
+
+  it('a 70 KB error whose text part echoes its structuredContent arrives once, whole and marked', async () => {
+    await prepareAndConfirm(MODERN_OPEN)
+    const structured = { code: 'locked', folders: Array.from({ length: 700 }, (_, i) => `Folder ${i}: ${'is locked '.repeat(8)}`) }
+    const json = JSON.stringify(structured)
+    expect(new TextEncoder().encode(json).length * 2).toBeGreaterThan(WRITE_RESULT_MAX_BYTES)
+    answer([{ type: 'text', text: json }], structured, true)
+    expect(await valueOf()).toEqual({ ref: 'helpdesk_notes_write answered with an error', result: json, isError: true })
+  })
+})
+
 describe('modern fixture plants directly (lossy, header-drift, revoked key)', () => {
   it('/lossy/mcp: a write sends 1 POST and is sent: unknown; a read of a server no manifest knows is sent once too', async () => {
     await prepareAndConfirm(MODERN_LOSSY)
@@ -360,6 +447,13 @@ describe('modern fixture plants directly (lossy, header-drift, revoked key)', ()
     const wRes = await w.core(ID).connectionCall(ID, writeReq())
     expect(wRes).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
     expect(toolCalls(MODERN_LOSSY_KNOWN)).toBe(1)
+  })
+
+  it('/lossy-catalog/mcp: a manifest that classes no tool makes no read ours: it is a read on the server\'s word, sent once', async () => {
+    await prepareAndConfirm(MODERN_LOSSY_CATALOG)
+    const rRes = await w.core(ID).connectionCall(ID, { kind: 'read', tool: 'notes_search', args: { query: 'mug' } })
+    expect(rRes).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    expect(toolCalls(MODERN_LOSSY_CATALOG)).toBe(1)
   })
 
   it('/header-drift/mcp: real HeaderMismatch gives 1 POST, definition_changed, sent: unknown, no list retry', async () => {
@@ -752,8 +846,10 @@ describe('exhaustive matrix and properties (fast-check)', () => {
             if (!res.ok) expect(res.sent, label).toBe('no')
           } else {
             expect(posts, label).toBe(1)
-            if (outcome === 'ok') {
+            if (outcome === 'ok' || outcome === 'isError') {
+              // A tool's own error with text is an answer (marked), as clean as any: it went out and was answered.
               expect(res.ok, label).toBe(true)
+              if (res.ok) expect(res.value.kind === 'write' && res.value.isError === true, label).toBe(outcome === 'isError')
             } else {
               expect(res.ok, label).toBe(false)
               if (!res.ok) expect(res.sent, label).toBe('unknown')

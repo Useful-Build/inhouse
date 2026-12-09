@@ -71,7 +71,7 @@ export async function mcpWriteVia(stub: ConnectionOpStub, input: McpWriteInput):
   let answer: unknown
   try {
     // As the row's acting member: a personal connection's object refuses anyone but its owner before anything is sent.
-    answer = await settledAnswer(stub.connectionOp(input.accountId, WRITE_CALL, { tool: input.tool, args: input.args, expect: input.expect }, input.as))
+    answer = await settledAnswer(stub.connectionOp(input.accountId, WRITE_CALL, { tool: input.tool, args: input.args, expect: input.expect, ...(input.requestId !== undefined ? { requestId: input.requestId } : {}) }, input.as))
   } catch {
     log('hub_internal', { accountId: input.accountId, code: 'mcp_write_threw' })
     return { ok: false, error: hubError('internal'), sent: 'unknown' }
@@ -134,6 +134,7 @@ export async function runWriteAction(deps: WriteGatewayDeps, req: WriteRequest):
           accountId, tool: mcpArgs.data.tool, args: mcpArgs.data.arguments,
           expect: { generation: expect.generation, defHash: expect.defHash, policyRev: expect.policyRev, authority: expect.authority },
           ...(actingMemberId !== undefined ? { as: actingMemberId } : {}),
+          requestId,
         })
       }
       break

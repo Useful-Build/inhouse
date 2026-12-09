@@ -69,7 +69,7 @@ async function paste(page: Page, address: string) {
   await page.getByLabel('Address', { exact: true }).fill(address)
   await page.getByRole('button', { name: 'Check address' }).click()
 }
-/** Names the connection before it is saved (a removed slug is never prepared again). */
+/** Names the connection before it is saved (each test its own slug). */
 async function nameIt(page: Page): Promise<string> {
   const name = unique()
   await stepOf(page, 'signin').getByRole('button', { name: 'Edit name' }).click()
@@ -145,8 +145,8 @@ for (const [era, address] of [['2026-07-28-only', `${MODERN}/open/mcp`], ['2025-
     await page.getByRole('button', { name: 'Confirm and connect' }).click()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     expect(await detailOf(request, id)).toMatchObject({ state: 'live' })
-    // The defaults, from the server's own hints: the search is a read, On; the write is Off.
-    expect(await modesOf(request, id)).toMatchObject({ notes_search: 'read', notes_write: 'off' })
+    // The defaults, from the server's own hints: the search is a read, always allowed; the write needs approval.
+    expect(await modesOf(request, id)).toMatchObject({ notes_search: 'read', notes_write: 'ask' })
 
     // In chat: listed (framed, untrusted, its source), called, and the answer is the fixture's own data, framed as outside data.
     const listed = await namesListed(request, slug)
@@ -201,7 +201,7 @@ test('a key: from the pasted address to Connected on the screen, then a read wit
   await page.getByRole('button', { name: 'Confirm and connect' }).click()
   await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
   expect(await detailOf(request, id)).toMatchObject({ state: 'live' })
-  expect(await modesOf(request, id)).toMatchObject({ ticket_get: 'read', ticket_reply: 'off' })
+  expect(await modesOf(request, id)).toMatchObject({ ticket_get: 'read', ticket_reply: 'ask' })
 
   // A read with the key the screen saved: the ticket is the helpdesk fixture's own, and the key left the page once, in the credential call.
   const ticket = framedContent(await hubOp(request, { method: 'callTool', name: `${slug}_ticket_get`, args: { ticket_id: 1001 } }))
@@ -309,7 +309,7 @@ test('a return carrying another login server\'s `iss`, or none, is refused and t
   ] as const) {
     const refused = await signInWith(request, tamper)
     expect(refused.status, what).toBe(303)
-    expect(refused.location, what).toMatch(/^\/tools(\/mcp)?\?connect_error=connect_refused$/)
+    expect(refused.location, what).toMatch(/^\/tools(\/mcp)?\?connect_error=connect_refused&connect_reason=issuer_mismatch$/)
     // Still waiting for a login: no token was kept, so nothing lists and nothing is called.
     expect(await detailOf(request, refused.id), what).toMatchObject({ state: 'waiting_signin' })
     expect(await namesListed(request, refused.slug), what).toEqual([])

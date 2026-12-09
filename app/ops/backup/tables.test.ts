@@ -11,7 +11,8 @@
 //  6. a table with unbounded text columns is read 5,000 rows a page, so one page can pass D1's 50 MB result limit.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
-import { READ_PAGE_ROWS } from './format.ts'
+import { CONNECTION_CAPS } from '../../hub/index/contract.ts'
+import { READ_PAGE_ROWS, SNAPSHOT_MAX_ROWS } from './format.ts'
 import { TABLE_RULES } from './tables.ts'
 
 const db = env.DB
@@ -76,5 +77,13 @@ describe('read pages (failure 6)', () => {
   it('reads the tables with unbounded text columns at most 500 rows a page, and no table more than 5,000', () => {
     for (const name of ['chat_messages', 'routine_slots', 'today_items', 'notices']) expect(TABLE_RULES.find(r => r.name === name)?.pageRows, name).toBeLessThanOrEqual(500)
     for (const r of TABLE_RULES) expect(r.pageRows ?? READ_PAGE_ROWS, r.name).toBeLessThanOrEqual(5_000)
+  })
+})
+
+describe('a snapshot table\'s rows stay within the limit', () => {
+  it('the connected tools: every connection of a brand at its tool cap fits one snapshot', () => {
+    // `tool_connection_tools` is backed up whole; past the limit the backup fails (`snapshot_too_large`).
+    expect(TABLE_RULES.find(r => r.name === 'tool_connection_tools')!.mode).toBe('snapshot')
+    expect(CONNECTION_CAPS.perBrand * CONNECTION_CAPS.snapshotTools).toBeLessThanOrEqual(SNAPSHOT_MAX_ROWS)
   })
 })

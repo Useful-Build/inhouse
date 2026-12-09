@@ -12,6 +12,11 @@ export class FakeFileLedger implements FileLedgerPort {
     this.calls.push({ method: 'confirm', args: [chatId, turnId, path, sha256, nowMs] })
     return this.pending.get(`${chatId} ${turnId} ${path} ${sha256}`) ?? null
   }
+  async previewed(chatId: string, turnId: string, path: string, sha256: string, pages: number | null): Promise<ChatFile | null> {
+    this.calls.push({ method: 'previewed', args: [chatId, turnId, path, sha256, pages] })
+    const f = this.pending.get(`${chatId} ${turnId} ${path} ${sha256}`)
+    return f ? { ...f, previewPages: pages ?? 0 } : null
+  }
   async inputsOf(chatId: string, fileIds: readonly string[]): Promise<{ ok: true; files: ChatFile[] } | { missing: string[] }> {
     this.calls.push({ method: 'inputsOf', args: [chatId, fileIds] })
     const have = (this.inputs.get(chatId) ?? []).filter(f => f.kind === 'input')

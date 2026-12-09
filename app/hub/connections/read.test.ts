@@ -11,19 +11,22 @@
 //  - an `unavailable` connection left out of the list, so nothing but the Tools page could ever recover it;
 //  - a direct read over the cap refused whole instead of cut, cut past the cap, or a script's read (held to its
 //    own budget) cut at the display cap.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/index'
 import { LIST_TTL_MS } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { Upstream } from '../oauth/http'
 import * as G from './gateway'
+import { recordSpans, stopRecordingSpans } from '../../server/testing/trace'
 import { objectOps } from './hooks'
 import { connectionReads, readToolsOf, slugOfName } from './read'
 import { MAX_RESULT_BYTES } from '../registry/registry'
-import { MCP_READ_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
+import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ConnectionRecord } from './record'
 import { freshForCall, LIST_TTL } from './snapshot'
 import { binding, ConnWorld, deferred, firstAdmin, server } from './testing/kit'
+
+afterEach(stopRecordingSpans)
 
 const MODERN = `https://${HOSTS.modern}`
 const LEGACY = `https://${HOSTS.legacy}`
@@ -109,6 +112,14 @@ describe('only confirmed, unhidden read tools of a live, unpaused connection are
     expect(await reads().writeTool!('notes_notes_write')).toMatchObject({ accountId: 'mcp:notes' })
     expect(await reads().call('notes_notes_search', { query: 'fern' })).toMatchObject({ ok: true })
     expect(count(url, 'tools/call')).toBe(1)
+  })
+
+  it("a read's mcp.call span carries the run's request id through the connection's object", async () => {
+    await prepare('notes', `${MODERN}/open/mcp`)
+    await confirm('notes', { notes_search: 'read' })
+    const rec = recordSpans()
+    expect(await connectionReads(w.deps(), undefined, new Set(), 'req-read-1').call('notes_notes_search', { query: 'fern' })).toMatchObject({ ok: true })
+    expect(rec.one('mcp.call').attrs).toMatchObject({ 'inhouse.request_id': 'req-read-1', 'inhouse.mode': 'read' })
   })
 
   it('a changed tool is hidden from the list and never runs; the unchanged one still does; the stored text is what is listed', async () => {
@@ -256,7 +267,8 @@ describe('callFresh as the read path uses it (#791)', () => {
     await prepare('flaky', url)
     await confirm('flaky', { notes_read: 'read' })
     fx.setToolsVersion(url, 2)
-    later(LIST_TTL_MS)
+    // Past a failed refresh's grace (drift.test.ts holds the grace itself).
+    later(LIST_TTL_MS + LIST_TTL.failedGraceMs)
     expect(await reads().call('flaky_notes_read', { id: 'n1' })).toMatchObject({ ok: false })
     expect(record('flaky').state).toBe('unavailable')
     expect(await names()).toEqual(['flaky_notes_read'])
@@ -323,10 +335,10 @@ describe('callFresh as the read path uses it (#791)', () => {
 
 it('a call\'s grace outlasts a read\'s longest path, so a slow answer that lands is kept', () => {
   // A handshake and a call, then a new handshake and the call again on a session the server lost.
-  expect(LIST_TTL.callGraceMs).toBeGreaterThan(2 * (MCP_TIMEOUT_MS + MCP_READ_TIMEOUT_MS))
+  expect(LIST_TTL.callGraceMs).toBeGreaterThan(2 * (MCP_TIMEOUT_MS + MCP_CALL_TIMEOUT_MS))
   // A list with no cache hint (`ttlMs: 0`) refreshed for this call; the read's answer lands 44 s later.
   const list = { list: { fetchedAtMs: 1000, ttlMs: 0, complete: true }, lastError: null }
-  expect(freshForCall(list, { fetchedAtMs: 1000, untilMs: 1000 + LIST_TTL.callGraceMs }, 1000 + MCP_READ_TIMEOUT_MS - 1000)).toBe(true)
+  expect(freshForCall(list, { fetchedAtMs: 1000, untilMs: 1000 + LIST_TTL.callGraceMs }, 1000 + MCP_CALL_TIMEOUT_MS - 1000)).toBe(true)
 })
 
 describe('S-21: a direct read past the cap is cut, never refused whole', () => {
@@ -361,5 +373,75 @@ describe('S-21: a direct read past the cap is cut, never refused whole', () => {
     // A script's read is held to the script's budget, not the display cap: the whole answer.
     const s = await reads().call('notes_notes_search', { query: 'fern' }, { budget: { bytes: 4 * 1024 * 1024, ms: 20_000 } })
     expect(s).toMatchObject({ ok: true, value: { texts: [page], structuredContent: { note: 'the same page as JSON' } } })
+  })
+})
+
+describe("a tool's own error and its non-text parts reach the reader", () => {
+  const isCall = async (req: Request) => (await req.clone().text()).includes('"tools/call"')
+  /** The fixture's own answer (so the call reached it), its result's fields replaced with `fields`. */
+  const answering = (fields: Record<string, unknown>) => async (req: Request, next: Upstream) => {
+    const call = await isCall(req)
+    const res = await next(req)
+    if (!call) return res
+    const body = (await res.json()) as { result: Record<string, unknown> }
+    Object.assign(body.result, fields)
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  const ready = async () => {
+    const url = `${MODERN}/open/mcp`
+    await prepare('notes', url)
+    await confirm('notes', { notes_search: 'read' })
+    return url
+  }
+
+  it("`isError` with text is the read's answer, marked; the connection stays live", async () => {
+    const url = await ready()
+    through = answering({ content: [{ type: 'text', text: 'Invalid query: at least 3 letters.' }], isError: true })
+    expect(await reads().call('notes_notes_search', { query: 'fe' })).toEqual({ ok: true, value: { texts: ['Invalid query: at least 3 letters.'], dropped: 0, isError: true } })
+    expect(count(url, 'tools/call')).toBe(1)
+    expect(record('notes').state).toBe('live')
+    // The control: the next plain answer carries no mark.
+    through = (req, next) => next(req)
+    const plain = await reads().call('notes_notes_search', { query: 'fern' })
+    expect(plain.ok && 'isError' in plain.value).toBe(false)
+  })
+
+  it('an error past the cap is cut as any answer is, and keeps its mark', async () => {
+    await ready()
+    const page = 'Row 7 failed validation. '.repeat(12_000)
+    through = answering({ content: [{ type: 'text', text: page }], isError: true })
+    const r = await reads().call('notes_notes_search', { query: 'fern' })
+    expect(r.ok, JSON.stringify(r).slice(0, 200)).toBe(true)
+    if (!r.ok) return
+    expect(new TextEncoder().encode(JSON.stringify(r.value)).byteLength).toBeLessThanOrEqual(MAX_RESULT_BYTES)
+    expect(r.value.isError).toBe(true)
+    expect(page.startsWith(r.value.texts[0]!)).toBe(true)
+    expect(r.value.texts[1]).toMatch(/^cut here: \d+ more bytes$/)
+  })
+
+  it("a script's read gets a tool error as the refusal it always was, charged the bytes it read", async () => {
+    const url = await ready()
+    through = answering({ content: [{ type: 'text', text: 'Invalid query.' }], isError: true })
+    const s = await reads().call('notes_notes_search', { query: 'fe' }, { budget: { bytes: 4 * 1024 * 1024, ms: 20_000 } })
+    expect(s).toMatchObject({ ok: false, error: { code: 'upstream_rejected' } })
+    expect(JSON.stringify(s)).not.toContain('Invalid query')
+    expect(!s.ok && s.bytes).toBeGreaterThan(0)
+    expect(count(url, 'tools/call')).toBe(1)
+  })
+
+  it('an error with no text stays the bare refusal, with nothing of the server in it', async () => {
+    await ready()
+    through = answering({ content: [{ type: 'image', data: 'AAAA', mimeType: 'image/png' }], isError: true })
+    expect(await reads().call('notes_notes_search', { query: 'fern' })).toMatchObject({ ok: false, error: { code: 'upstream_rejected' } })
+  })
+
+  it('an embedded text resource and a resource link are read as text; an image is counted as left out', async () => {
+    await ready()
+    through = answering({ content: [
+      { type: 'resource', resource: { uri: 'file:///notes/n1.md', mimeType: 'text/markdown', text: '# Fern mug' } },
+      { type: 'image', data: 'AAAA', mimeType: 'image/png' },
+      { type: 'resource_link', uri: 'https://notes.example/n1', name: 'Fern mug note' },
+    ] })
+    expect(await reads().call('notes_notes_search', { query: 'fern' })).toEqual({ ok: true, value: { texts: ['# Fern mug', 'Link: Fern mug note (https://notes.example/n1)'], dropped: 1 } })
   })
 })

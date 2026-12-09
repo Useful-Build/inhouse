@@ -16,7 +16,7 @@
 //     expired card, or leaves the gate out of step;
 //  8. an audit line holds an argument, or is written when its change didn't apply.
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AuditArgsSchema } from '../../shared/contract/audit.ts'
 import { answerAction, getAction, listActions, resolveAction, undoAction } from '../api/actions.ts'
 import { openStores } from '../db/stores.ts'
@@ -27,17 +27,21 @@ import { channel, insertGrant, person } from '../permissions/test-support.ts'
 import { runBatch, stmt } from '../db/sql.ts'
 import { cardOf } from './card.ts'
 import { claimStmt } from './claim.ts'
-import { sendAction } from './dispatch.ts'
+import { PERMIT_RESULT_MARGIN_MS, sendAction } from './dispatch.ts'
 import type { DispatchDeps } from './dispatch.ts'
 import { syncGate } from './gate.ts'
 import { sweepOutbox } from './sweep.ts'
 import { outboxFacts } from './facts.ts'
 import { openOutbox } from './store.ts'
+import { timing } from './timing.ts'
 import {
   ADMIN, ASKER, HUB_FACTS, OTHER, SHOP_GEN, fakeHub, fresh, notices, outbox, requestCtx, rowOf, tagArgs, tagKey, unreleasedUses, world,
 } from './test-support.ts'
 import type { HubMode } from './test-support.ts'
 import type { OutboxActionRow } from './types.ts'
+import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
+
+afterEach(stopRecordingSpans)
 
 const db = env.DB
 const T0 = 1_800_000_000_000
@@ -362,6 +366,20 @@ describe('the result (failure 5)', () => {
     })
   }
 
+  // The outbox.send span: a needs_check and a definite failure are errors with their code; a send is not.
+  for (const [mode, outcome, detail, statuses] of [
+    ['hang', 'needs_check', 'timeout', [{ code: 'error', message: 'needs_check' }]],
+    ['no', 'failed', 'upstream_rejected', [{ code: 'error', message: 'failed' }]],
+    ['ok', 'sent', null, []],
+  ] as const) {
+    it(`the outbox.send span on ${mode}: ${outcome}${statuses.length > 0 ? ', an error' : ''}`, async () => {
+      const rec = recordSpans()
+      await sendWith(mode)
+      const sp = rec.one('outbox.send')
+      expect([sp.attrs['inhouse.outcome'], sp.attrs['inhouse.why'] ?? sp.attrs['inhouse.code'] ?? null, sp.statuses, sp.ended]).toEqual([outcome, detail, statuses, true])
+    })
+  }
+
   it('no write binding: failed `not_configured`, nothing sent, the use released', async () => {
     await grant()
     const r = await ask(1)
@@ -435,6 +453,9 @@ describe('"Needs a check" (failure 6)', () => {
   })
 })
 
+/** The permit's deadline after the claim (dispatch.ts `permitBy`). */
+const PERMIT = timing().staleSendingMs - timing().hubTimeoutMs - PERMIT_RESULT_MARGIN_MS
+
 describe('the sweep (failure 7)', () => {
   const sweep = (state = { paused: false, pauseGen: 0 }) => {
     const ensured: string[] = []
@@ -458,12 +479,12 @@ describe('the sweep (failure 7)', () => {
     expect(d1.hub.calls.length + d2.hub.calls.length).toBe(1)
   })
 
-  it('a sending row past 60 s becomes a check, never approved again; an expired card expires', async () => {
+  it('a sending row past its stale mark (150 s) becomes a check, never approved again; an expired card expires', async () => {
     const a = await approved()
     now += 10_000
     await runBatch(db, [claimStmt({ actionId: a.id, nowMs: now, pauseGen: 0, stamp: fresh('crash') })])
     const stale = await waitingId(2)
-    now += 59_000
+    now += timing().staleSendingMs - 1_000
     await sweep().run
     expect(await rowOf(db, a.id)).toMatchObject({ state: 'sending' })
     now += 2_000
@@ -650,8 +671,8 @@ describe('review round 1', () => {
   it('the permit has a deadline: past it no call starts, so the sweep never races a send (nit 11)', async () => {
     const a = await approved()
     now += 10_000
-    // The deadline is the claim + 60 s (stale) - 15 s (the hub's limit) - 5 s (the result's write): 40 s, inclusive.
-    const d = dispatch(a.id, { clock: () => now + 40_000 })
+    // The deadline is the claim + 150 s (stale) - 90 s (the hub's limit) - 5 s (the result's write): 55 s, inclusive.
+    const d = dispatch(a.id, { clock: () => now + PERMIT })
     expect(await d.run).toEqual({ kind: 'not_claimed' })
     expect(d.hub.calls).toEqual([])
     expect(await rowOf(db, a.id)).toMatchObject({ state: 'waiting', lapsed_reason: 'stale_approval' })
@@ -660,7 +681,7 @@ describe('review round 1', () => {
   it('the permit just inside its deadline still sends (nit 11, round 2)', async () => {
     const a = await approved()
     now += 10_000
-    const d = dispatch(a.id, { clock: () => now + 39_999 })
+    const d = dispatch(a.id, { clock: () => now + PERMIT - 1 })
     expect(await d.run).toMatchObject({ kind: 'sent' })
     expect(d.hub.calls).toHaveLength(1)
   })
