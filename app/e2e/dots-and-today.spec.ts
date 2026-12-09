@@ -149,6 +149,9 @@ test('Composer tools menu: the list scrolls under a fixed label and Manage tools
   const label = menu.getByText('Tools read in this chat', { exact: true })
   const manage = menu.getByRole('menuitem', { name: /Manage tools/ })
   const list = menu.getByRole('group', { name: 'Tools read in this chat' })
+  // Measured once the menu's open animation has settled, so its scale doesn't read as movement.
+  await expect(menu).toBeVisible()
+  await atRest(page)
   // The sample's 7 tools are more than the list's height holds (index.css `--app-menu-tools-list`), so the list scrolls.
   const size = () => list.evaluate(el => ({ scroll: el.scrollHeight, client: el.clientHeight, top: el.scrollTop }))
   const before = await size()

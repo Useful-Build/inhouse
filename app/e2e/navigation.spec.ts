@@ -332,10 +332,10 @@ test('Notifications: one read by clicking it drops the count in the bell, Mark a
 test('Sidebar sections: Today, Approvals, Activity and Library first, then the "Your agent" group announced as a group; Usage lives in the account menu', async ({ fx, page }) => {
   await start(page, fx)
   const nav = side(page).getByRole('navigation', { name: 'Main' })
-  // Each row's label as shown: the icon ligatures (`.ms`), the words only a screen reader hears and the Approvals count left out.
+  // Each row's label as shown: the icon ligatures (`.ms`) and the Approvals count left out.
   const names = (where: ReturnType<typeof side>) => where.getByRole('button').evaluateAll(els => els.map(e => {
     const c = e.cloneNode(true) as HTMLElement
-    c.querySelectorAll('.ms, .sr-only').forEach(i => i.remove())
+    c.querySelectorAll('.ms').forEach(i => i.remove())
     return (c.textContent ?? '').replace(/\d+$/, '').trim()
   }))
   // The label names the group for a screen reader.

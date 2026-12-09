@@ -66,16 +66,17 @@ export function NavItem({ icon, iconWeight, leading, label, active, locked, mark
   const current = 'aria-current' in rest ? rest['aria-current'] : active ? 'page' : undefined
   // Muted text on the selected fill falls under 4.5:1, so on a selected row it steps up a level.
   const quiet = active ? 'text-foreground-3' : 'text-muted-foreground'
-  // The count is read with the name ("Approvals, 1 waiting"), never instead of it: the badge and dot are only drawn.
-  const named = <>{label}{count != null && <span className="sr-only">, {countLabel}</span>}</>
+  // The count is read with the name ("Approvals, 1 waiting"), never instead of it: the badge and dot are only drawn. One
+  // aria-label, not hidden text beside the label: Chrome reads a hidden span as its own block and spaces it off the label.
+  const counted = count != null ? `${label}, ${countLabel}${tag ? `, locked, included in a later stage: ${tag}` : ''}` : undefined
   const row = (
-    <button type={type} {...rest} aria-current={current} className={cn(navItemVariants({ size, tone, avatar, rail, active, locked, marked, hush }), rail && 'relative', className)}>
+    <button type={type} aria-label={counted} {...rest} aria-current={current} className={cn(navItemVariants({ size, tone, avatar, rail, active, locked, marked, hush }), rail && 'relative', className)}>
       {leading}
       {/* A fixed 20px box, so labels line up whatever the glyph's own width. */}
       {icon && <span className="flex w-5 flex-none justify-center"><Icon name={icon} size={size && size !== 'default' ? 18 : 20} weight={marked && active ? 400 : iconWeight} fill={!!(marked && active)} className={marked ? 'icon-fill-ease' : undefined} /></span>}
-      {rail ? <span className="sr-only">{named}</span> : (
+      {rail ? <span className="sr-only">{label}</span> : (
         <span className="min-w-0 flex-1">
-          <span className="ellipsis block">{named}</span>
+          <span className="ellipsis block">{label}</span>
           {detail && <span className={cn('mt-px block text-xs font-normal', quiet)}>{detail}</span>}
         </span>
       )}
