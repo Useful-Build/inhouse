@@ -16,8 +16,7 @@
 //  - the position right after a hit counts as a clean edge, as it will when a marker stands there, so a secret glued to
 //    the one before it is found in the same pass;
 //  - no value reader runs into a marker (`[` ends a bare value, and a value that is already a marker is left alone);
-//  - a credential name is passed over whole, its value replaced or already a marker, and its own letters are read as text
-//    of their own both times, so a key glued into it goes with the first scrub;
+//  - a credential name taken is skipped whole, but its letters are read as text of their own: a glued key goes at once;
 //  - the regions that decide `code` and `state` end at `[` and `]`, so a marker can split a region but never join two:
 //    a context can only shrink, and a value left alone once is left alone again.
 // Linear time: every lookbehind is bounded, every pattern that can scan far either succeeds (consuming what it scanned)
@@ -515,8 +514,7 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
   const quoted = (text[q] === '"' || text[q] === "'") && levelAt(levels, q) <= level
   const start = quoted ? q + 1 : at
   const end = quoted ? stringEnd(text, start, text[q]!, q - at, levels, levelAt(levels, q)) : bareEnd(text, at, levels, level)
-  // A value already replaced: the name is passed over as the first scrub passed it (before the empty check: `[` ends a
-  // bare value, and a name turned down would have its letters read in a way the first scrub never did).
+  // A value already replaced: the name is passed over as the first scrub did (checked first, as `[` ends a bare value).
   if (text.startsWith(MARKER_START, start)) return { end: start }
   if (end === start) return undefined
   // An Authorization value is a scheme and a credential, in a header line, after `=` (a Java map, a form field) or bare
@@ -657,8 +655,7 @@ function scanHits(text: string, levels: Levels, scanner: Scanner): Hit[] {
       pos = m.index + 1
       continue
     }
-    // A name taken is passed over whole, the same way on the next scrub, so a key glued into it (`sk-xoxb-Authorization`)
-    // is read now, as text of its own. A name holds no `:` or `=`, so nothing in it reads as a name again.
+    // A key glued into a name taken (`sk-xoxb-Authorization`) is read now; a name holds no `:` or `=` to read again.
     const nameEnd = m.index + (m.groups!.name?.length ?? 0)
     for (const h of scanHits(text.slice(m.index, nameEnd), levels?.subarray(m.index, nameEnd) ?? null, scanner)) {
       hits.push({ start: m.index + h.start, end: m.index + h.end, kind: h.kind })
@@ -673,8 +670,14 @@ function scanHits(text: string, levels: Levels, scanner: Scanner): Hit[] {
 
 function scrubText(written: string, scanner: Scanner): string {
   // Decoding can eat a known value's first characters (`%0c` then `cGst...` decodes to a form feed then `Gst...`), so
-  // known values go from the text as written first. Without a `%` the decoded scan below sees the same text.
-  const text = scanner.known !== null && written.includes('%') ? written.replace(scanner.known, marker('known')) : written
+  // known values go from the text as written first, one cut short at the end too (or a shorter value matching its start
+  // leaves the rest, a lone `\` of a split escape). Without a `%` the decoded scan below sees the same text.
+  let text = written
+  if (scanner.known !== null && written.includes('%')) {
+    const hits = [...written.matchAll(scanner.known)].map((m): Hit => ({ start: m.index, end: m.index + m[0].length, kind: 'known' }))
+    const cut = cutKnownStart(written, scanner.cutNeedles)
+    text = render(written, cut === -1 ? hits : withCutHit(hits, cut, written.length))
+  }
   const layers: Int32Array[] = []
   let view = text
   let levels: Levels = null
@@ -693,14 +696,12 @@ function scrubText(written: string, scanner: Scanner): string {
     const from = layers[l]!
     hits = hits.map((h) => ({ start: from[h.start]!, end: from[h.end]!, kind: h.kind }))
   }
-  let out = ''
-  let at = 0
-  for (const h of hits) {
-    out += text.slice(at, h.start) + marker(h.kind)
-    at = h.end
-  }
-  return out + text.slice(at)
+  return render(text, hits)
 }
+
+/** `text` with each hit, in order and apart, replaced by its marker. */
+const render = (text: string, hits: readonly Hit[]): string =>
+  hits.map((h, i) => text.slice(i === 0 ? 0 : hits[i - 1]!.end, h.start) + marker(h.kind)).join('') + text.slice(hits.at(-1)?.end ?? 0)
 
 /** `text` with every credential replaced by `[secret:<kind>]`; `known` is the exact secret values the Worker holds. */
 export function scrubSecrets(text: string, known: readonly string[]): string {

@@ -420,6 +420,14 @@ describe('scrubSecrets: each kind of secret', () => {
     expect(scrub('error: login hunter2-h', known)).toBe('error: login [secret:known]')
     expect(scrub('?pw=hunter2-hunter2%2', known)).toBe('?pw=[secret:known]')
     expect(scrub('error: login hunter2', known)).toBe('error: login hunter2')
+    // JSON-escaped and cut inside its last `\\` after a `%`: the raw value matches its start in the text as written,
+    // and the lone backslash left must go with it.
+    const splitEscapes: [value: string, lead: string][] = [['K#$ -A \\\\', '%3D'], ['K#$00-$\\\\', '%3D'], ['K#$_ ^0\\\\', '%20']]
+    for (const [value, lead] of splitEscapes) {
+      const once = scrub(`${lead}${JSON.stringify(value).slice(1, 11)}`, [value])
+      expect(once, value).toBe(`${lead}[secret:known]`)
+      expect(scrub(once, [value]), value).toBe(once)
+    }
   })
 })
 
