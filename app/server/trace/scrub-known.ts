@@ -59,6 +59,80 @@ export function failureTable(needle: string): Int32Array {
   return fail
 }
 
+/**
+ * The needles as one Aho-Corasick automaton: a pass over a text finds every occurrence, overlapping ones too (a value
+ * that repeats into itself, `...0j` then `jC20...`), in time linear in the text whatever the needles' lengths.
+ */
+export interface NeedleIndex {
+  /** Per node: its first child, its next sibling and the character that leads to it. */
+  child: number[]
+  sibling: number[]
+  code: number[]
+  fail: number[]
+  /** Per node: the length of the longest needle ending there, its own or one through its failure links; 0 with none. */
+  longest: number[]
+}
+
+const step = (index: NeedleIndex, node: number, c: number): number => {
+  for (let n = index.child[node]!; n !== -1; n = index.sibling[n]!) if (index.code[n] === c) return n
+  return -1
+}
+
+export function needleIndex(needles: readonly string[]): NeedleIndex {
+  const index: NeedleIndex = { child: [-1], sibling: [-1], code: [-1], fail: [0], longest: [0] }
+  for (const needle of needles) {
+    let node = 0
+    for (let i = 0; i < needle.length; i++) {
+      let next = step(index, node, needle.charCodeAt(i))
+      if (next === -1) {
+        next = index.child.length
+        index.child.push(-1)
+        index.sibling.push(index.child[node]!)
+        index.code.push(needle.charCodeAt(i))
+        index.fail.push(0)
+        index.longest.push(0)
+        index.child[node] = next
+      }
+      node = next
+    }
+    index.longest[node] = needle.length
+  }
+  // Breadth first, so a node's failure link (shallower) is final before the node is.
+  const queue = [0]
+  for (let q = 0; q < queue.length; q++) {
+    const parent = queue[q]!
+    for (let node = index.child[parent]!; node !== -1; node = index.sibling[node]!) {
+      queue.push(node)
+      if (parent !== 0) {
+        let f = index.fail[parent]!
+        while (f !== 0 && step(index, f, index.code[node]!) === -1) f = index.fail[f]!
+        index.fail[node] = Math.max(0, step(index, f, index.code[node]!))
+      }
+      if (index.longest[node] === 0) index.longest[node] = index.longest[index.fail[node]!]!
+    }
+  }
+  return index
+}
+
+/** For each position of `text`, the furthest end of a needle that starts there or before it (0 with none). */
+export function needleReach(text: string, index: NeedleIndex): Int32Array {
+  const reach = new Int32Array(text.length)
+  let node = 0
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    let next = step(index, node, c)
+    while (next === -1 && node !== 0) {
+      node = index.fail[node]!
+      next = step(index, node, c)
+    }
+    node = Math.max(0, next)
+    // The longest needle ending here starts first; later ends are further, so each write only raises a start's reach.
+    if (index.longest[node]! > 0) reach[i + 1 - index.longest[node]!] = i + 1
+  }
+  for (let i = 1; i < text.length; i++) reach[i] = Math.max(reach[i]!, reach[i - 1]!)
+  return reach
+}
+
 const TRAILING_MARKER = /\[secret:[a-z_]+\]$/
 const PARTIAL_ESCAPE = /%[0-9A-Fa-f]?$/
 

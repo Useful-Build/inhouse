@@ -763,6 +763,18 @@ describe('scrubSecrets: linear time on hostile text', () => {
     CEILING_MS,
   )
 
+  // Known values of 600 and 2,000 characters of quotes and backslashes, whose escaped needles run to thousands: the work
+  // per hit must not grow with a value's length (trying each start a needle's length back took 0.6 to 0.9 s on a laptop).
+  const LONG_KNOWN = ['"\\'.repeat(300), '"\\'.repeat(1000)]
+  it.each(['password=a&', 'pass=a&', '"pass":"a",'])(
+    'scrubs 100 KB of %j with long known values inside the ceiling, and again to the same text',
+    (unit) => {
+      const once = scrubSecrets(hostile(unit, 100_000), LONG_KNOWN)
+      expect(scrubSecrets(once, LONG_KNOWN)).toBe(once)
+    },
+    CEILING_MS,
+  )
+
   // The time budget, in the deep tier (the clock is read nowhere else): twice the text takes about twice as long. Each
   // timed run scrubs 4 million characters (a short text many times), because workerd's clock moves in whole
   // milliseconds and only across I/O (so each run ends on a timer turn); at 2 million, one of several hundred inputs
