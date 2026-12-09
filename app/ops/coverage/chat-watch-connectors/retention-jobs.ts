@@ -207,24 +207,26 @@ export const toolCallsSteps: RetentionJob = {
 
 const FILES_ROUND = 50
 const CHAT_TRASH = "FROM library_marks m LEFT JOIN chat_files f ON f.id = m.file_id WHERE m.source = 'chat' AND m.deleted_at_ms < ?"
-type ChatTrashRow = { id: string; r2_key: string | null }
+type ChatTrashRow = { id: string; r2_key: string | null; preview_key: string | null }
 
 export const chatFilesTrash: RetentionJob = {
   async plan(ctx) {
     const c = cut(ctx, 'chat_files', 'trash')
-    const rows = await all<ChatTrashRow>(ctx.db, stmt(`SELECT m.file_id AS id, f.r2_key ${CHAT_TRASH} ORDER BY m.file_id LIMIT ?`, c, ctx.limit + 1))
+    const rows = await all<ChatTrashRow>(ctx.db, stmt(`SELECT m.file_id AS id, f.r2_key, f.preview_key ${CHAT_TRASH} ORDER BY m.file_id LIMIT ?`, c, ctx.limit + 1))
     const selected = rows.slice(0, ctx.limit)
     const files = selected.filter(row => row.r2_key !== null).length
-    return { counts: { chat_files: files, library_marks: selected.length, 'files/': files }, units: selected.map(row => row.id), cutoffs: [logged('chat_files', 'trash', c)], more: rows.length > ctx.limit }
+    // A deck's PDF preview (0906) is an object of its own beside the deck's.
+    const objects = files + selected.filter(row => row.preview_key !== null).length
+    return { counts: { chat_files: files, library_marks: selected.length, 'files/': objects }, units: selected.map(row => row.id), cutoffs: [logged('chat_files', 'trash', c)], more: rows.length > ctx.limit }
   },
   async run(ctx, plan, round) {
     const c = cut(ctx, 'chat_files', 'trash')
     const removed: Record<string, number> = {}
     for (const part of chunks(plan.units, FILES_ROUND)) {
-      const trash = await all<ChatTrashRow>(ctx.db, stmt(`SELECT m.file_id AS id, f.r2_key ${CHAT_TRASH} AND m.file_id IN (${marks(part.length)})`, c, ...part))
+      const trash = await all<ChatTrashRow>(ctx.db, stmt(`SELECT m.file_id AS id, f.r2_key, f.preview_key ${CHAT_TRASH} AND m.file_id IN (${marks(part.length)})`, c, ...part))
       if (trash.length === 0) continue
       const files = trash.filter(row => row.r2_key !== null)
-      const keys = trash.map(row => row.r2_key).filter(key => key !== null)
+      const keys = trash.flatMap(row => [row.r2_key, row.preview_key]).filter(key => key !== null)
       await deleteKeys(ctx.bucket, keys)
       const fileIds = files.map(f => f.id)
       const markIds = trash.map(row => row.id)

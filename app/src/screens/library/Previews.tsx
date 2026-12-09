@@ -7,31 +7,22 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useAgentData } from '../../state/store'
 import { fmtMediaLength } from '../../lib/format'
+import { typeTone } from '../../lib/file-meta'
 import { display } from '../../state/display'
 import { Icon } from '../../ui'
+import { PAGE_SANDBOX } from '../../../shared/files/safe-markup'
 
-const GREY = 'bg-fill text-foreground-2'
-const AMBER = 'bg-warning-tint text-warning-text'
-const TONE: Record<string, string> = {
-  PDF: 'bg-destructive-tint text-destructive-text', MD: 'bg-brand-tint text-brand-text',
-  JSON: AMBER, SQL: AMBER, PY: AMBER,
-  PNG: GREY, JPG: GREY, ICS: GREY,
-  CSV: 'bg-tag-green-tint text-tag-green-text', XLSX: 'bg-tag-green-tint text-tag-green-text',
-  HTML: 'bg-tag-teal-tint text-tag-teal-text', SVG: GREY,
-  M4A: 'bg-tag-violet-tint text-tag-violet-text', MP4: 'bg-tag-teal-tint text-tag-teal-text',
-  ZIP: 'bg-tag-brown-tint text-tag-brown-text',
-}
 
 export function TypeBadge({ type, size = 40 }: { type: string; size?: number }) {
   return (
-    <span aria-hidden="true" className={`inline-flex flex-none items-center justify-center font-mono font-semibold tracking-[0.02em] ${TONE[type] ?? GREY}`}
+    <span aria-hidden="true" className={`inline-flex flex-none items-center justify-center font-mono font-semibold tracking-[0.02em] ${typeTone(type)}`}
       style={{ width: size, height: size, borderRadius: size * 0.28, fontSize: size * 0.27 }}>{type}</span>
   )
 }
 
 /** A small type chip beside a file name. */
 export function TypeChip({ type }: { type: string }) {
-  return <span aria-hidden="true" className={`inline-flex h-5 flex-none items-center rounded-sm px-[7px] font-mono text-2xs font-semibold tracking-[0.03em] ${TONE[type] ?? GREY}`}>{type}</span>
+  return <span aria-hidden="true" className={`inline-flex h-5 flex-none items-center rounded-sm px-[7px] font-mono text-2xs font-semibold tracking-[0.03em] ${typeTone(type)}`}>{type}</span>
 }
 
 /** First page of a document Inhouse agent made. Sizes use the page's own width, so it reads the same small or large. */
@@ -73,8 +64,9 @@ export function DocPage({ doc }: { doc: DocPreview }) {
 }
 
 /**
- * An HTML page, run in a sandbox: `allow-scripts` only, never `allow-same-origin`, so its own script runs but it
- * has no cookie, storage or sign-in of the app's, and its page's own CSP stops every fetch. A quiet placeholder holds its
+ * An HTML page, run in a sandbox (PAGE_SANDBOX: its own script and forms, links to a new tab, never `allow-same-origin`),
+ * so the person can use it as they would any page, but it has no cookie, storage or sign-in of the app's, and its page's
+ * own CSP stops every fetch. A quiet placeholder holds its
  * place until the page has loaded. The frame's own answer can't be read (its origin is opaque), so a fetch of the same
  * address reads only the status: a page that can't be had (deleted, signed out) says so and points to the viewer's
  * Download, never the server's answer shown in the frame. On a phone the frame is a square, so the viewer around it
@@ -98,9 +90,11 @@ export function PageFrame({ src, title, phone, fill }: { src: string; title: str
     return () => ctl.abort()
   }, [src])
   const box = fill ? 'h-full' : phone ? 'aspect-square' : 'h-viewer-image'
+  // Filling the side panel, the page runs edge to edge; in the viewer it is a framed sheet.
+  const frame = fill ? '' : 'rounded-lg border border-border'
   if (answer === 'failed') {
     return (
-      <div role="status" className={`flex ${box} w-full items-center justify-center rounded-lg border border-border bg-card px-6 text-center text-sm text-muted-foreground`}>
+      <div role="status" className={cn('flex w-full items-center justify-center bg-card px-6 text-center text-sm text-muted-foreground', box, frame)}>
         Couldn&apos;t load the preview. Download it instead.
       </div>
     )
@@ -108,9 +102,9 @@ export function PageFrame({ src, title, phone, fill }: { src: string; title: str
   const ready = loaded && answer === 'ok'
   return (
     <div className={`relative ${box} w-full`} aria-busy={!ready}>
-      <iframe src={src} title={title} sandbox="allow-scripts" referrerPolicy="no-referrer" onLoad={() => setLoaded(true)}
-        className={cn('block size-full rounded-lg border border-border bg-[#fff]', !ready && 'invisible')} />
-      {!ready && <Skeleton aria-hidden="true" className="absolute inset-0 rounded-lg" />}
+      <iframe src={src} title={title} sandbox={PAGE_SANDBOX} referrerPolicy="no-referrer" onLoad={() => setLoaded(true)}
+        className={cn('block size-full bg-[#fff]', frame, !ready && 'invisible')} />
+      {!ready && <Skeleton aria-hidden="true" className={cn('absolute inset-0', fill ? 'rounded-none' : 'rounded-lg')} />}
     </div>
   )
 }

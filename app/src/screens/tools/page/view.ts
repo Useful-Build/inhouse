@@ -2,6 +2,7 @@
 // The pure rules, apart from React so a test can pin each: who is looking, what the status says, which one notice shows and what it
 // asks of the person. Every line is ours, from the hub's state word; nothing the tool says.
 import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
+import { STATE } from './states'
 
 /**
  * Where a personal connection's files go: the Library is the team's, so a file the agent saves from someone's own tool is
@@ -17,35 +18,8 @@ export function whoIs(can: { editTechnical: boolean } | null | undefined): Who {
   return can?.editTechnical === true ? 'admin' : 'member'
 }
 
-export type State = ToolConnectionDetail['state']
-
-/**
- * What each state of the hub means for the page. (A table, not comparisons: the app's icon check reads every quoted word with an
- * underscore as an icon name, and a state word isn't one.)
- * `waits`: the credential it waits for on that path. `worked`: it has been connected, so the Tools list files it under Connected.
- * `lost`: it worked and now doesn't (the one notice). `review`: signed in, an Admin confirms the tools next.
- */
-const STATE: Record<State, { waits: 'signin' | 'key' | null; worked: boolean; lost: 'login' | 'key' | 'down' | null; review: boolean; first: boolean }> = {
-  waiting_signin: { waits: 'signin', worked: false, lost: null, review: false, first: true },
-  waiting_key: { waits: 'key', worked: false, lost: null, review: false, first: true },
-  needs_review: { waits: null, worked: false, lost: null, review: true, first: false },
-  live: { waits: null, worked: true, lost: null, review: false, first: false },
-  sign_in_again: { waits: 'signin', worked: true, lost: 'login', review: false, first: false },
-  needs_key: { waits: 'key', worked: true, lost: 'key', review: false, first: false },
-  unavailable: { waits: null, worked: true, lost: 'down', review: false, first: false },
-}
-
-/** A state the person has to hear about: something was working and now isn't. */
-export const needsAttention = (c: Pick<ToolConnectionDetail, 'state'>): boolean => STATE[c.state].lost !== null
-
-/** The Tools list puts a tool that has worked under Connected, and one still being set up under Being connected. */
-export const isConnected = (state: State): boolean => STATE[state].worked
-
-/** How a tool that worked stopped: its login ended, its key was refused, or its tools can't be read now. Null while it works or was never connected. */
-export const lostOf = (state: State): 'login' | 'key' | 'down' | null => STATE[state].lost
-
-/** Signed in, and an Admin confirms its tools next. */
-export const isReview = (state: State): boolean => STATE[state].review
+export type { State } from './states'
+export { isConnected, isReview, lostOf, needsAttention } from './states'
 
 /** The tag by the name. */
 export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state'>, paused: boolean): string {
@@ -113,13 +87,6 @@ export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state'>, name
       : { title: 'An admin is setting this up', text: "It shows here as connected when it's ready. There's nothing for you to do." }
   }
   return null
-}
-
-/** Two letters for the tile: the first letters of the first two words, else the first two letters. */
-export function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(w => w !== '')
-  const letters = words.length > 1 ? `${words[0]![0]}${words[1]![0]}` : (words[0] ?? '').slice(0, 2)
-  return letters.toUpperCase()
 }
 
 /**

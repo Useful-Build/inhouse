@@ -23,9 +23,10 @@ export type ConnectionReadTool = { name: string; accountId: string; trusted: boo
 
 /**
  * A connection's read answer: the text parts, `structuredContent` as JSON, and how many other parts were dropped. The
- * egress frames it as outside data (server/egress/hub.ts); nothing here is shaped for the model.
+ * egress frames it as outside data (server/egress/hub.ts); nothing here is shaped for the model. `isError`: the tool
+ * ran and answered with an error of its own, and `texts` is that error's text (outside data like any answer).
  */
-export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; bytes?: number }
+export type ConnectionReadAnswer = { texts: string[]; structuredContent?: Record<string, unknown>; dropped: number; isError?: true; bytes?: number }
 
 /**
  * A read's result. `bytes` (a script's read only): the answer bytes the call read off the wire, retries

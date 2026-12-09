@@ -68,6 +68,8 @@ const LIVE_JOB_COST_MINOR = 145
 const START_MS = 400
 /** U-02: how long after its last part a turn with progress notes ends. */
 const ANSWER_END_MS = 600
+/** How long the demo's deck takes to get its preview ready (the runner's conversion of a short deck takes about a second). */
+const PREVIEW_MS = 1200
 const DEFAULT_PROGRESS_STEPS: { label: string; helpers: number }[] = [
   { label: 'Joining 60-day ShipBob return postage', helpers: 1 },
   { label: 'Writing final margin comparison', helpers: 0 },
@@ -453,6 +455,13 @@ export class ChatEngine {
           const saved: TurnFile = { turnId: turn.turnId, fileId: f.fileId, name: f.name, bytes: f.bytes, contentType: f.contentType }
           this.savedFiles.set(turn.chatId, [...(this.savedFiles.get(turn.chatId) ?? []), saved])
           this.emit(run, { type: 'file', ...saved })
+          // A deck's preview follows a moment later, as the runner's conversion does.
+          if (f.preview !== undefined) {
+            await this.pause_(PREVIEW_MS, turn)
+            if (this.epoch !== myEpoch) return false
+            saved.previewPages = f.preview.pages
+            this.emit(run, { type: 'file.preview', turnId: turn.turnId, fileId: f.fileId, pages: f.preview.pages })
+          }
         }
       }
       // U-02: a turn that said progress notes ends a moment after its answer, as the server's does (the SDK's result comes

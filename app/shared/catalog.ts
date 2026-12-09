@@ -27,7 +27,7 @@ export type CatalogEntry = {
   /** The card's one line: what the agent can do with it, plain. */
   line: string
   endpoint: string
-  /** The resource its metadata names, when that isn't the endpoint (Airtable's has no path). Its manifest names the same. */
+  /** The resource its metadata names, when that isn't the endpoint (Airtable's has no path): what the nightly check expects. */
   resource?: string
   signIn: { issuer: string; authorize: string; token: string; registration: string | null }
   client: 'cimd+dcr' | 'cimd' | 'dcr'
@@ -74,8 +74,8 @@ export const CATALOG: readonly CatalogEntry[] = [
     proven: null,
   },
   {
-    // Its resource metadata names the server without the endpoint's path (the manifest's `resource`), and its login
-    // server is an issuer with a path.
+    // Its resource metadata names the server without the endpoint's path (a same-origin prefix, so the sign-in takes it),
+    // and its login server is an issuer with a path.
     key: 'airtable', name: 'Airtable', line: 'Bases, tables and records.',
     endpoint: 'https://mcp.airtable.com/mcp', resource: 'https://mcp.airtable.com',
     signIn: { issuer: 'https://airtable.com/oauth2/v1', authorize: 'https://airtable.com/oauth2/v1/authorize', token: 'https://airtable.com/oauth2/v1/token', registration: 'https://airtable.com/oauth2/v1/register' },
@@ -173,6 +173,14 @@ export function catalogEntryFor(address: string): CatalogEntry | null {
   }
   return CATALOG.find(e => e.endpoint === href) ?? null
 }
+
+/**
+ * A connection's name: letters, digits, spaces and a few marks ("HubSpot (EU)", "Zapier + Gmail"); no line break, markup,
+ * backtick, semicolon or `[ ] { } < >`. The prompt always names a connection with its slug after it, so a comma in a
+ * name never splits one name into two. Here rather than in the zod contract: the connect page checks a name with it,
+ * and a zod object built in the browser probes `new Function`, which the CSP blocks (shared/contract/jitless.ts).
+ */
+export const CONNECTION_NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'()+\/,:-]{0,39}$/u
 
 /** A connection's slug made from a tool's name, as the connect page makes it: a catalog entry's connection is `mcp:<slug>`. */
 export const slugOfName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24)

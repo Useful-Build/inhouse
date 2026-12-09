@@ -448,6 +448,13 @@ channel.onMessage((line) => {
         end()
       })()
       break
+    case 'preview':
+      // What the root told this session about previews, then a deck's preview event: the root passes it on from v8 only.
+      event({ type: 'sdk', message: { type: 'previews', previews: (raw as { previews?: boolean }).previews ?? null }, truncated: false })
+      event({ type: 'file_preview', path: 'outputs/deck.pptx', sha256: '0'.repeat(64), pages: 3 })
+      finished()
+      end()
+      break
     case 'audit-helper':
       void (async () => {
         const replies: unknown[] = []

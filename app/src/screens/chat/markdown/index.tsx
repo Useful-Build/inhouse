@@ -5,7 +5,7 @@
 // (build-support/markdown-entry.test.ts pins that); tests import it directly.
 import { Suspense, lazy, useState } from 'react'
 import type { ReactElement } from 'react'
-import { stripFrontmatter } from './policy'
+import { pageType, stripFrontmatter } from './policy'
 import type { MarkdownProps } from './renderer'
 
 export type { Look } from './policy'
@@ -32,7 +32,7 @@ export function Markdown(props: MarkdownProps) {
   const [Loaded] = useState(() => ready)
   if (Loaded) return <Loaded {...props} />
   return (
-    <Suspense fallback={<p data-markdown-loading="" className="whitespace-pre-wrap">{props.look === 'page' ? stripFrontmatter(props.text) : props.text}</p>}>
+    <Suspense fallback={<p data-markdown-loading="" className="whitespace-pre-wrap">{props.look !== undefined && pageType(props.look) ? stripFrontmatter(props.text) : props.text}</p>}>
       <Renderer {...props} />
     </Suspense>
   )

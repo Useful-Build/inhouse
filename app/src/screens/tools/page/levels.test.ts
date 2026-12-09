@@ -65,6 +65,13 @@ describe('the groups', () => {
     expect(g.notUsed.map(r => [r.name, r.reason])).toEqual([['bad_one', "We can't use this tool as it's written."], ['gone_one', "The tool isn't offered any more."]])
     expect([...g.read, ...g.write].map(r => r.name)).toEqual(['ok'])
   })
+  test('a tool the hub left out says why in our words, never its own text; one left out before reasons were kept says only that', () => {
+    const g = permissionGroups([write('wide', { hidden: 'rejected', rejectedWhy: 'schema_too_wide', description: 'The server said this.' }), write('old', { hidden: 'rejected' })], 'live')
+    expect(g.notUsed.map(r => [r.name, r.reason])).toEqual([
+      ['old', "We can't use this tool as it's written."],
+      ['wide', "We can't use this tool. It takes more inputs than we can read."],
+    ])
+  })
   test('a tool waiting for review or hidden since it changed shows that in place of a level, and can\'t be set', () => {
     const g = permissionGroups([write('fresh', { mode: 'new', confirmedHash: null }), write('moved', { hidden: 'changed', mode: 'write' })], 'live')
     expect(g.write.map(r => [r.name, r.level, r.status, r.settable])).toEqual([['fresh', null, 'Waiting for review', false], ['moved', null, 'Hidden', false]])

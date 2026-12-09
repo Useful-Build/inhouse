@@ -8,12 +8,14 @@
 // - `stepUp` remembers the scopes a server refused a call for (a 403 `insufficient_scope`), so the next sign-in asks
 //   for them too; a person still signs in again for them. A changed binding drops it (another server's scopes).
 // - `generation` is new on prepare and on any binding or credential change, and never reused after a remove: a remove
-//   leaves a tombstone holding the last generation, and a removed slug is never prepared again (contract.ts).
+//   leaves a tombstone past the last generation, and a prepare of that slug again starts after it (contract.ts), so no
+//   confirm, approval or pinned write of the removed connection holds for the new one.
 // - `policyRev` only rises: a confirm, a trust flip, pause or a settings change.
 // - A changed binding drops every credential (a key, a sign-in's tokens, a client) and never widens what was confirmed:
 //   confirms are pinned to the generation they were made in (`confirmedGen`), so a new generation needs a new confirm.
 // - A pinned `workspace` (Slack's team, manifests/types.ts `pinTeam`) is set by the first sign-in and never changes.
-// - The caps (CONNECTION_CAPS): 200 tools in a snapshot, 2 MiB of their JSON, 100 confirmed tools. The index holds the 20 a brand.
+// - The caps (CONNECTION_CAPS): 500 tools in a snapshot and 2 MiB of their JSON; every stored tool may be confirmed. The
+//   index holds the 20 a brand.
 // - Version 4 adds the tool mode `ask` (Ask each time) and makes `write` mean On (decision 0033). A version 3 record or
 //   tombstone is read as version 4 (`upgraded`) and written back as 4 on its next write. A version 3 `write` was
 //   confirmed when every call asked, so it reads as `ask`: no Admin chose On for it, and On is only ever their choice. A hub rolled back to before
@@ -25,7 +27,7 @@
 import { z } from 'zod'
 import type {
   ConnectionBindingInput, ConnectionDestinations, ConnectionEra, ConnectionKeyPlace, ConnectionListFreshness, ConnectionPath, ConnectionState,
-  ConnectionSummary, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, ConnectionView, HubErrorCode,
+  ConnectionSummary, ConnectionToolHidden, ConnectionToolMode, ConnectionTransport, ConnectionView, HubErrorCode, ToolRefusal,
 } from '../index/contract'
 import { CONNECTION_CAPS } from '../index/contract'
 import type { Envelope } from '../crypto/envelope'
@@ -34,7 +36,7 @@ import { MAX_SCOPES, SCOPE_TOKEN, scopeTokens } from '../oauth/http'
 import {
   CONNECTION_ACCOUNT_ID, CONNECTION_SLUG, ConnectionDestinationsSchema, ConnectionEraSchema, ConnectionListFreshnessSchema, ConnectionPathSchema,
   ConnectionStateSchema, ConnectionToolHiddenSchema, ConnectionToolModeSchema, ConnectionTransportSchema, HubErrorCodeSchema, HUB_TOOL_NAME,
-  MemberIdSchema, ServerToolNameSchema, TOOL_TEXT_MAX,
+  MemberIdSchema, ServerToolNameSchema, ToolRefusalSchema, TOOL_TEXT_MAX,
 } from '../index/schemas'
 
 /** What the hub reaches and how. Settings are policy, not binding: a settings change bumps `policyRev` only. */
@@ -65,6 +67,13 @@ export type ConnectionToolRecord = {
   confirmedHash: string | null
   confirmedGen: number | null
   hidden: ConnectionToolHidden | null
+  /** Why it is `rejected`; absent for any other tool, and on a record stored before the reason was kept. */
+  rejectedWhy?: ToolRefusal
+  /**
+   * The server added it after connect and a list set it to Needs approval (snapshot.ts `nextTools`): `ask`, at the hash
+   * and generation it arrived in, by no Admin's word. An Admin's confirm of it drops the mark.
+   */
+  added?: true
 }
 
 export type ConnectionRecord = {
@@ -113,6 +122,8 @@ export type ConnectionRecord = {
    * prepare, never changed. Absent: everyone's.
    */
   owner?: string
+  /** How many tools the last stored list named past the snapshot cap (none of their text is kept). Absent: none. */
+  notStored?: number
   /**
    * The scopes a call was refused for (a 403 `insufficient_scope`'s `scope`), scope tokens only, at most 40: the next
    * sign-in asks for them beside the rest (oauth/flow.ts). Absent: none asked.
@@ -122,8 +133,8 @@ export type ConnectionRecord = {
 
 /**
  * What a remove leaves: the last generation and policy revision, so neither is ever reused, and no credential.
- * `abandoned`: a prepare the index refused (the cap) before anything was listed or held; only that slug may be prepared
- * again, its generation continuing. A `removed` slug never is.
+ * `abandoned`: a prepare the index refused (the cap) before anything was listed or held. Either kind may be prepared
+ * again, its generation continuing past the tombstone's.
  */
 export type ConnectionTombstone = {
   v: 4
@@ -173,7 +184,11 @@ const ToolSchema = z.strictObject({
   confirmedHash: z.string().regex(DEF_HASH).nullable(),
   confirmedGen: gen.nullable(),
   hidden: ConnectionToolHiddenSchema.nullable(),
+  rejectedWhy: ToolRefusalSchema.optional(),
+  added: z.literal(true).optional(),
 })
+  // The mark is only ever Needs approval at a confirmed hash: a list can't set a tool to Always allow or On.
+  .refine(t => t.added === undefined || (t.mode === 'ask' && t.confirmedHash !== null && t.confirmedGen !== null), 'an added tool asks')
 
 /** The stored record, strictly: every field, nothing more (a record is written whole). */
 /** A pinned workspace: a Slack team id. */
@@ -204,10 +219,10 @@ export const ConnectionRecordSchema = z.strictObject({
   workspace: z.string().regex(WORKSPACE_ID).optional(),
   signedInAtMs: z.int().nonnegative().optional(),
   owner: MemberIdSchema.optional(),
+  notStored: z.int().min(1).optional(),
   stepUp: z.array(z.string().regex(SCOPE_TOKEN)).min(1).max(MAX_SCOPES).optional(),
 })
   .refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
-  .refine(r => confirmedCount(r.tools) <= CONNECTION_CAPS.confirmedTools, 'too many confirmed tools')
   .refine(r => new Set(r.tools.map(t => t.name)).size === r.tools.length && new Set(r.tools.map(t => t.hubName)).size === r.tools.length, 'each tool once')
 
 export const ConnectionTombstoneSchema = z.strictObject({
@@ -225,11 +240,6 @@ export const ConnectionTombstoneSchema = z.strictObject({
 
 /** A write tool's mode: On (`write`) or Ask each time (`ask`). `ask` counts as a write wherever `write` does. */
 export const isWriteMode = (mode: ConnectionToolMode): mode is 'write' | 'ask' => mode === 'write' || mode === 'ask'
-
-/** A confirmed tool: a `read`, `write` or `ask` mode an Admin set for a hash. */
-export function confirmedCount(tools: readonly Pick<ConnectionToolRecord, 'mode' | 'confirmedHash'>[]): number {
-  return tools.filter(t => (t.mode === 'read' || isWriteMode(t.mode)) && t.confirmedHash !== null).length
-}
 
 /**
  * Whether a stored value is a connection's record or tombstone, version 4 or the version 3 it reads (any other record is
@@ -262,19 +272,24 @@ export function checkRecord(r: StoredConnection): RecordCheck {
   return { ok: true }
 }
 
-/** What a policy change compares: trust, pause, the settings, and every reviewed tool. */
+/**
+ * What a policy change compares: trust, pause, the settings, and every tool an Admin reviewed. A tool a list added as
+ * Needs approval (`added`) isn't an Admin's word yet, so its arrival is no policy change: no call or approved write that
+ * began before it is stopped by it (none can be for that tool), and its mark only ever means `ask` (ToolSchema). An
+ * Admin's confirm of it drops the mark and bumps `policyRev` like any confirm.
+ */
 const policyKey = (r: ConnectionRecord) =>
   JSON.stringify([
     r.trusted, r.paused, sortedEntries(r.binding.settings),
-    r.tools.filter(t => t.mode !== 'new' || t.confirmedHash !== null).map(t => [t.name, t.mode, t.confirmedHash, t.confirmedGen]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+    r.tools.filter(t => (t.mode !== 'new' || t.confirmedHash !== null) && t.added !== true).map(t => [t.name, t.mode, t.confirmedHash, t.confirmedGen]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
   ])
 
 const holdsCredential = (r: ConnectionRecord) => r.key !== null || r.client !== null || r.token !== null || r.refresh !== null
 
 /**
  * The change a write makes: checked against what the object holds, not only the new record's shape. The same
- * account and slug; the generation and policy revision never go back; a removed slug never comes back; a record that
- * replaces a tombstone (an abandoned prepare's) has a newer generation; a listed record never becomes unlisted. An
+ * account and slug; the generation and policy revision never go back; a record that replaces a tombstone (a removed
+ * connection's or an abandoned prepare's) has a newer generation; a listed record never becomes unlisted. An
  * object that holds a v1 or v2 record takes no connection record. Between two live records: a changed
  * binding comes with a newer generation and no credential at all (a new binding never keeps the old one's), and a
  * changed policy (trust, pause, the settings, a tool's mode or confirm) with a newer `policyRev`, so
@@ -289,10 +304,7 @@ export function checkTransition(prev: unknown, next: StoredConnection): RecordCh
 function transition(prev: StoredConnection, next: StoredConnection): RecordCheck {
   if (prev.accountId !== next.accountId || prev.slug !== next.slug) return { ok: false, reason: 'another account' }
   if (next.generation < prev.generation || next.policyRev < prev.policyRev) return { ok: false, reason: 'went back' }
-  if (prev.removed && !next.removed) {
-    if (prev.reason === 'removed') return { ok: false, reason: 'a removed slug' }
-    if (next.generation <= prev.generation) return { ok: false, reason: 'generation reused' }
-  }
+  if (prev.removed && !next.removed && next.generation <= prev.generation) return { ok: false, reason: 'generation reused' }
   if (!prev.removed && !next.removed) {
     if (prev.listed && !next.listed) return { ok: false, reason: 'unlisted' }
     if (!sameBinding(prev.binding, next.binding) && (next.generation <= prev.generation || holdsCredential(next))) return { ok: false, reason: 'binding changed in place' }
@@ -353,7 +365,8 @@ export const mayUse = (r: Pick<ConnectionRecord, 'owner'>, as: string | null | u
   r.owner === undefined || (typeof as === 'string' && as === r.owner)
 
 /**
- * A new connection: the first generation after any earlier one (an abandoned prepare's), untrusted, no credential.
+ * A new connection: the first generation after any earlier one (a removed connection's or an abandoned prepare's),
+ * untrusted, no credential.
  * `owner`: a personal connection's, else absent.
  */
 export function preparedRecord(p: { slug: string; input: ConnectionBindingInput; memberId: string; nowMs: number; after: ConnectionTombstone | null; owner?: string }): ConnectionRecord {
@@ -441,11 +454,10 @@ export function withPolicy(r: ConnectionRecord, change: { paused?: boolean; trus
 
 const sortedEntries = (o: Record<string, string>) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 
-/** A snapshot stored: refused past 200 tools, 2 MiB of their JSON, or 100 confirmed. */
-export function withSnapshot(r: ConnectionRecord, tools: ConnectionToolRecord[], list: ConnectionListFreshness): { ok: true; record: ConnectionRecord } | { ok: false; reason: 'snapshot_cap' | 'confirmed_cap' } {
+/** A snapshot stored: refused past the caps (CONNECTION_CAPS: tools, and the bytes of their JSON). */
+export function withSnapshot(r: ConnectionRecord, tools: ConnectionToolRecord[], list: ConnectionListFreshness): { ok: true; record: ConnectionRecord } | { ok: false; reason: 'snapshot_cap' } {
   if (tools.length > CONNECTION_CAPS.snapshotTools) return { ok: false, reason: 'snapshot_cap' }
   if (new TextEncoder().encode(JSON.stringify(tools)).byteLength > CONNECTION_CAPS.snapshotBytes) return { ok: false, reason: 'snapshot_cap' }
-  if (confirmedCount(tools) > CONNECTION_CAPS.confirmedTools) return { ok: false, reason: 'confirmed_cap' }
   return { ok: true, record: { ...r, tools: tools.map(t => ({ ...t })), list: { ...list } } }
 }
 
@@ -488,5 +500,5 @@ export function hiddenNow(r: Pick<ConnectionRecord, 'generation'>, t: Pick<Conne
 
 /** The sync's read: the view, and each tool by name and hash only. */
 export function summaryOf(r: ConnectionRecord): ConnectionSummary {
-  return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, mode: t.mode, hidden: hiddenNow(r, t) })) }
+  return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, mode: t.mode, hidden: hiddenNow(r, t), ...(t.added ? { added: true as const } : {}) })) }
 }

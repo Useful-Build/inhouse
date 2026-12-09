@@ -680,7 +680,7 @@ describe('#795 round 1: what a review found', () => {
         await a
         await vi.advanceTimersByTimeAsync(TOKEN_TIMEOUT_MS)
       }
-      expect(await removing).toEqual({ ok: true, value: { revoked: false } })
+      expect(await removing).toEqual({ ok: true, value: { revoked: false, generation: 3 } })
     } finally {
       vi.useRealTimers()
     }

@@ -8,8 +8,9 @@ import { cn } from '@/lib/utils'
 import { CodeSnippet } from '../../../ui/code-snippet'
 import { copyText } from '../copy'
 import { Diagram } from './diagram'
+import { OpenFenceContext } from './open-fence'
 import { numberLike } from './table-cells'
-import { DIAGRAM_LANGUAGE, imageSrc, linkTarget } from './policy'
+import { DIAGRAM_LANGUAGE, imageSrc, linkTarget, pageType } from './policy'
 import type { Look } from './policy'
 
 type HastNode = NonNullable<ExtraProps['node']>
@@ -39,8 +40,14 @@ const listClass = (page: boolean, ordered: boolean) => cn(
  */
 export const LinkHostsContext = createContext<readonly string[]>([])
 
+/** An answer's code block; the last one stays plain while its fence is still open (the answer is still writing it). */
+function Code({ text, lang, name, last }: { text: string; lang: string; name: string; last: boolean }) {
+  const live = useContext(OpenFenceContext) && last
+  return <CodeSnippet text={text} lang={lang} live={live} label={name.replace(/^c/, 'C')} copyLabel={`Copy ${name}`} onCopy={t => copyText(t, 'Code copied')} />
+}
+
 function build(look: Look): Components {
-  const page = look === 'page'
+  const page = pageType(look)
   function Link({ href, children, node }: Props<'a'>) {
     const to = linkTarget(href, look, useContext(LinkHostsContext), textOf(node))
     if (!to) return <>{children}</>
@@ -86,7 +93,7 @@ function build(look: Look): Components {
       // A mermaid fence is a diagram (Mermaid loads with the first one drawn); its numbering is its own.
       if (lang === DIAGRAM_LANGUAGE) return <Diagram source={text} n={n} last={node?.properties?.dataMdLast === true} />
       const name = `code block ${n}${lang ? `, ${lang}` : ''}`
-      return <CodeSnippet text={text} label={`Code block ${n}${lang ? `, ${lang}` : ''}`} copyLabel={`Copy ${name}`} onCopy={t => copyText(t, 'Code copied')} />
+      return <Code text={text} lang={lang} name={name} last={node?.properties?.dataMdLast === true} />
     },
     table: ({ children, node }: Props<'table'>) => {
       const n = Number(node?.properties?.dataMdN)
@@ -118,7 +125,7 @@ function textOfCells(thead: HastNode | undefined): string[] {
 }
 
 // One set of components per look, built once, so every element keeps its component type for the life of the page.
-const built = { chat: build('chat'), page: build('page') } satisfies Record<Look, Components>
+const built = { chat: build('chat'), page: build('page'), file: build('file') } satisfies Record<Look, Components>
 export function componentsFor(look: Look): Components {
   return built[look]
 }

@@ -2,7 +2,7 @@
 // What a pasted address becomes, what a host names a tool, which step a connection's state is, and what the review sends.
 import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAnswer } from '../../../agent/types'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
-import { slugOfName } from '../../../../shared/catalog'
+import { CONNECTION_NAME, slugOfName } from '../../../../shared/catalog'
 export { KNOWN_SERVERS, settingsFor } from './known-servers'
 export type { KnownServer } from './known-servers'
 
@@ -20,8 +20,9 @@ export const slugOfId = (id: string): string | null => /^mcp:([a-z][a-z0-9]{1,23
 export type Address = { ok: true; url: string } | { ok: false; text: string }
 
 /**
- * What the person pasted, as the exact https address detect takes (no user part, query or fragment). A bare host gets
- * `https://`; `http://` and a query are refused in words, never fixed quietly. A site's root is its origin alone.
+ * What the person pasted, as the exact https address detect takes (no user part or fragment; a query, the server's own
+ * options, is kept as it was typed). A bare host gets `https://`; `http://` and a `#` are refused in words, never fixed
+ * quietly. A site's root is its origin alone. A query naming a key or a token is the hub's to refuse, in its own words.
  */
 export function parseAddress(raw: string): Address {
   const text = raw.trim()
@@ -31,10 +32,10 @@ export function parseAddress(raw: string): Address {
   try { url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`) } catch { return { ok: false, text: "That doesn't look like an address." } }
   if (url.protocol !== 'https:') return { ok: false, text: CONNECT_REASON_TEXT.address_not_https }
   if (url.username !== '' || url.password !== '') return { ok: false, text: 'Leave the name and password out of the address.' }
-  if (url.search !== '' || url.hash !== '') return { ok: false, text: 'Paste the address without anything after a ? or a #.' }
-  // What detect's own address check takes (the contract's AddressSchema): a plain host, and the path's usual characters.
-  const out = url.origin + (url.pathname === '/' ? '' : url.pathname)
-  if (!/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?$/.test(out) || out.length > 2048) return { ok: false, text: "That doesn't look like an address." }
+  if (url.hash !== '') return { ok: false, text: 'Paste the address without anything after a #.' }
+  // What detect's own address check takes (the contract's McpAddressSchema): a plain host, the path's and the query's usual characters.
+  const out = url.origin + (url.pathname === '/' && url.search === '' ? '' : url.pathname) + url.search
+  if (!/^https:\/\/[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)?(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$/.test(out) || out.length > 2048) return { ok: false, text: "That doesn't look like an address." }
   return { ok: true, url: out }
 }
 
@@ -43,9 +44,32 @@ export function hostOf(address: string): string {
   try { return new URL(address).host } catch { return address }
 }
 
-/** The address a person reads: host and path, no scheme. */
+/** The address a person reads: host, path and query (part of the exact address), no scheme. */
 export function shortAddress(address: string): string {
-  try { const u = new URL(address); return u.host + (u.pathname === '/' ? '' : u.pathname) } catch { return address }
+  try { const u = new URL(address); return u.host + (u.pathname === '/' && u.search === '' ? '' : u.pathname) + u.search } catch { return address }
+}
+
+/**
+ * The address detect answered when it isn't the one asked: the server moved it on the same origin (a `/mcp` that wants
+ * `/mcp/`), and the moved one is what the Admin confirms and calls go to. Null when they're the same address.
+ */
+export function movedTo(asked: string, mcp: string): string | null {
+  try { return new URL(asked).href === new URL(mcp).href ? null : mcp } catch { return null }
+}
+
+type SignInAddresses = Pick<DetectAnswer['destinations'], 'metadata' | 'issuer' | 'authorize' | 'token' | 'registration' | 'revoke'>
+const SIGNIN_PARTS: [keyof SignInAddresses, string][] = [['issuer', 'Login server'], ['authorize', 'Sign-in page'], ['token', 'Token address'], ['registration', 'Registration'], ['revoke', 'Sign-out address'], ['metadata', 'Details read from']]
+
+/**
+ * What changed in a sign-in's addresses, part by part, as a person reads them ("None" for one that's gone or new).
+ * Compared as the hub compares them (record.ts `sameBinding`): each address in its normal form (a pathless one ends in
+ * `/`), the metadata addresses in any order, so an address only spelled another way is no change.
+ */
+export function signInChanges(before: SignInAddresses, after: SignInAddresses): { label: string; was: string; now: string }[] {
+  const read = (v: string | readonly string[] | null): string => (v === null ? 'None' : typeof v === 'string' ? shortAddress(v) : v.length === 0 ? 'None' : v.map(shortAddress).join(', '))
+  const href = (a: string): string => { try { return new URL(a).href } catch { return a } }
+  const key = (v: string | readonly string[] | null): string => JSON.stringify(v === null ? null : typeof v === 'string' ? href(v) : v.map(href).sort())
+  return SIGNIN_PARTS.flatMap(([k, label]) => (key(before[k]) === key(after[k]) ? [] : [{ label, was: read(before[k]), now: read(after[k]) }]))
 }
 
 const SKIP_LABELS = new Set(['mcp', 'api', 'www', 'app', 'apps', 'server'])
@@ -63,12 +87,11 @@ export function nameOfHost(host: string): string {
   return words === '' ? '' : words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-const NAME = /^[\p{L}\p{N}][\p{L}\p{N} .&'-]{0,39}$/u
 const ABOUT = /^[\p{L}\p{N} .,&'():;!?/-]{0,160}$/u
 
 /** Why a name can't be used, in words, or null. The slug comes from it, so it must leave at least a letter and a character. */
 export function nameProblem(name: string): string | null {
-  if (!NAME.test(name)) return 'Start with a letter or number. Use letters, numbers, spaces and . & \' - only, 40 at most.'
+  if (!CONNECTION_NAME.test(name)) return 'Start with a letter or number. Use letters, numbers, spaces and . & \' ( ) + / , : - only, 40 at most.'
   const slug = slugOfName(name)
   if (!/^[a-z][a-z0-9]{1,23}$/.test(slug)) return 'Use at least 2 letters or numbers, and start with a letter.'
   if (RESERVED_SLUGS.includes(slug)) return 'Inhouse already uses that name.'
@@ -136,7 +159,7 @@ const STEP: Record<ConnectionDetail['state'], StepId> = {
 /** Where a prepared connection stands, by the hub's word. `live` is done; a list that can't be read just now is still the review. */
 export const stepOfState = (state: ConnectionDetail['state']): StepId => STEP[state]
 
-/** A tool the review can confirm: a tool the hub left out (`rejected`, `gone`) is only counted. */
+/** A tool the review can confirm: one the hub left out (`rejected`) is named with why, one that's `gone` isn't shown. */
 export const selectable = (t: ConnectionTool): boolean => t.hidden === null || t.hidden === 'changed'
 
 /**
@@ -146,21 +169,25 @@ export const selectable = (t: ConnectionTool): boolean => t.hidden === null || t
 export const firstConnect = (tools: readonly ConnectionTool[]): boolean => tools.every(t => t.confirmedHash === null)
 
 const byName = (a: ConnectionTool, b: ConnectionTool) => a.name.localeCompare(b.name)
+const rejectedTools = (tools: readonly ConnectionTool[]): ConnectionTool[] => tools.filter(t => t.hidden === 'rejected').sort(byName)
 
 /**
  * The connect review's lists, by the start the hub gave each tool (route 168's `start`, the hub's defaults.ts decides it):
- * On, Ask each time and Off. `capped`: reads that start Off because only 100 tools can be on. Left-out tools are only counted.
+ * Always allow, Needs approval and Blocked. `rejected`: the tools the hub left out, each with its reason.
  */
-export function startGroups(tools: readonly ConnectionTool[]): { on: ConnectionTool[]; ask: ConnectionTool[]; off: ConnectionTool[]; left: number; capped: number } {
+export function startGroups(tools: readonly ConnectionTool[]): { on: ConnectionTool[]; ask: ConnectionTool[]; off: ConnectionTool[]; rejected: ConnectionTool[] } {
   const open = tools.filter(t => t.start !== null).sort(byName)
   return {
     on: open.filter(t => t.start === 'read'),
     ask: open.filter(t => t.start === 'ask'),
     off: open.filter(t => t.start === 'off'),
-    left: tools.length - open.length,
-    capped: open.filter(t => t.class === 'read' && t.start === 'off').length,
+    rejected: rejectedTools(tools),
   }
 }
+
+/** The connect review's footer: how many tools start in each of the three levels. */
+export const startTally = (on: number, ask: number, off: number): string =>
+  `${on} always allowed, ${ask} ${ask === 1 ? 'needs' : 'need'} approval, ${off} blocked`
 
 /** What the defaults send: each tool the page showed, at the hash it showed. The hub sets each one's mode. */
 export const defaultTools = (tools: readonly ConnectionTool[]): { name: string; defHash: string }[] =>
@@ -171,25 +198,29 @@ export type ModeCounts = { read: number; write: number; ask: number; off: number
 export const countModes = (modes: readonly string[]): ModeCounts => ({
   read: modes.filter(m => m === 'read').length, write: modes.filter(m => m === 'write').length, ask: modes.filter(m => m === 'ask').length, off: modes.filter(m => m === 'off').length,
 })
-/** The counts as a line: "2 reads on, 1 asks each time, 3 off." */
+/** The counts as a line: "3 always allowed, 1 needs approval, 2 blocked." A read and a write that runs are both always allowed. */
 export function countsLine(c: ModeCounts): string {
+  const allowed = c.read + c.write
   const parts = [
-    c.read > 0 ? `${c.read} ${c.read === 1 ? 'read' : 'reads'} on` : null,
-    c.write > 0 ? `${c.write} ${c.write === 1 ? 'write' : 'writes'} on` : null,
-    c.ask > 0 ? `${c.ask} ${c.ask === 1 ? 'asks' : 'ask'} each time` : null,
-    c.off > 0 ? `${c.off} off` : null,
+    allowed > 0 ? `${allowed} always allowed` : null,
+    c.ask > 0 ? `${c.ask} ${c.ask === 1 ? 'needs' : 'need'} approval` : null,
+    c.off > 0 ? `${c.off} blocked` : null,
   ].filter(p => p !== null)
-  return parts.length === 0 ? 'Nothing is on yet.' : `${parts.join(', ')}.`
+  return parts.length === 0 ? 'Nothing is allowed yet.' : `${parts.join(', ')}.`
 }
 
-/** What the agent may do now, in words: reads, writes On, writes that ask, and tools left off. */
+/**
+ * What the agent may do now, in words: reads, writes that run, tools that need approval, and blocked ones. A server
+ * that marks none of its tools read-only is still usable (each use asks first), so the first line never says it isn't.
+ */
 export function connectedLine(name: string, c: ModeCounts): string {
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
   return [
-    c.read > 0 ? `Your Inhouse agent can read ${name} now.` : `Your Inhouse agent can't read anything in ${name} yet.`,
+    c.read > 0 ? `Your Inhouse agent can read ${name} now.`
+      : c.write + c.ask > 0 ? `Your Inhouse agent can use ${name} now.` : `Your Inhouse agent can't use anything in ${name} yet.`,
     c.write > 0 ? `${plural(c.write, 'write runs', 'writes run')} without asking.` : null,
-    c.ask > 0 ? `${plural(c.ask, 'write asks', 'writes ask')} an admin each time.` : null,
-    c.off > 0 ? `${plural(c.off, 'tool is', 'tools are')} off until an admin turns ${c.off === 1 ? 'it' : 'them'} on from the tool's page.` : null,
+    c.ask > 0 ? `${plural(c.ask, 'tool needs', 'tools need')} approval before each use.` : null,
+    c.off > 0 ? `${plural(c.off, 'tool is', 'tools are')} blocked until an admin allows ${c.off === 1 ? 'it' : 'them'} from the tool's page.` : null,
   ].filter(p => p !== null).join(' ')
 }
 
@@ -207,12 +238,12 @@ export function startMarks(tools: readonly ConnectionTool[]): Record<string, boo
 }
 
 /** The two lists, fixed when the snapshot loads (the server's own hint) so a row doesn't jump when it's checked; the person decides in the boxes. */
-export function groupTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { reads: ConnectionTool[]; writes: ConnectionTool[]; left: number } {
+export function groupTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { reads: ConnectionTool[]; writes: ConnectionTool[]; rejected: ConnectionTool[] } {
   const open = tools.filter(selectable).sort(byName)
   return {
     reads: open.filter(t => marks[t.name] === true),
     writes: open.filter(t => marks[t.name] !== true),
-    left: tools.length - open.length,
+    rejected: rejectedTools(tools),
   }
 }
 
@@ -228,11 +259,12 @@ export function tally(tools: readonly ConnectionTool[], marks: Record<string, bo
  * (every use waits for an approval, decision 0033); only a tool already On at this same definition, on this same
  * connection generation (`hidden === null`), stays On, so a review never turns a write On by itself: a rebind keeps the
  * hash but marks the tool `changed`, and it goes back to Ask each time. The tool page's Permissions tab sets one Always allow.
+ * A tool an Admin blocked stays Blocked the same way: a review of another tool never opens it again.
  */
-export function confirmTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { name: string; defHash: string; mode: 'read' | 'write' | 'ask' }[] {
+export function confirmTools(tools: readonly ConnectionTool[], marks: Record<string, boolean>): { name: string; defHash: string; mode: 'read' | 'write' | 'ask' | 'off' }[] {
   return tools.filter(selectable).map(t => ({
     name: t.name, defHash: t.defHash,
-    mode: marks[t.name] === true ? 'read' as const : t.mode === 'write' && t.hidden === null && t.confirmedHash === t.defHash ? 'write' as const : 'ask' as const,
+    mode: marks[t.name] === true ? 'read' as const : (t.mode === 'write' || t.mode === 'off') && t.hidden === null && t.confirmedHash === t.defHash ? t.mode : 'ask' as const,
   }))
 }
 

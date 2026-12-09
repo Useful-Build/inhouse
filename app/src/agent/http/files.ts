@@ -35,9 +35,12 @@ export function cleanName(raw: string): string | null {
   return name === '' ? null : name
 }
 
-/** Route 41, `GET /api/files/:fileId`: the file and the name the server gave it (null when it gave none). Rejects with an `AgentError`. */
-export async function downloadFile(http: Transport, fileId: string): Promise<{ blob: Blob; name: string | null }> {
-  const { blob, disposition } = await http.download(`/api/files/${encodeURIComponent(fileId)}`)
+/**
+ * Route 41, `GET /api/files/:fileId`: the file and the name the server gave it (null when it gave none); with `preview`,
+ * route 174, `GET /api/files/:fileId/preview`: a saved deck's PDF preview. Rejects with an `AgentError`.
+ */
+export async function downloadFile(http: Transport, fileId: string, o: { preview?: boolean } = {}): Promise<{ blob: Blob; name: string | null }> {
+  const { blob, disposition } = await http.download(`/api/files/${encodeURIComponent(fileId)}${o.preview === true ? '/preview' : ''}`)
   return { blob, name: nameFromDisposition(disposition) }
 }
 

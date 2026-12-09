@@ -7,6 +7,7 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import https from 'node:https'
 import type { Socket } from 'node:net'
 import { PROBE_HEADER } from '../../../shared/files/probe.ts'
+import { PREVIEW_OF_HEADER } from '../../../shared/files/preview.ts'
 import { safeError } from '../safe-error.ts'
 
 class UpstreamTimeout extends Error {}
@@ -27,7 +28,7 @@ const MCP_ROUTES: ReadonlySet<string> = new Set(['mcp', 'hub', 'actions'])
  * body's framing, and a saved file's hash and probe flag (`x-inhouse-sha256`, `x-inhouse-probe`, src/files/files.ts). Nothing else: no caller
  * credentials (the egress adds the real key) and no token but the proxy's own.
  */
-const REQUEST_HEADERS = new Set(['content-type', 'content-length', 'accept', 'user-agent', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id', 'x-inhouse-sha256', PROBE_HEADER])
+const REQUEST_HEADERS = new Set(['content-type', 'content-length', 'accept', 'user-agent', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id', 'x-inhouse-sha256', PROBE_HEADER, PREVIEW_OF_HEADER])
 const forwardsRequestHeader = (name: string) => REQUEST_HEADERS.has(name) || name.startsWith('anthropic-')
 
 /**

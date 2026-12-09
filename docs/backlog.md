@@ -107,6 +107,15 @@ round were checked against `main` and dropped.
   land. Add a live-caller guard in each statement, 403 on refusal (one-door slice 2 review).
 - Admin-versus-second-Admin refusal unit tests on the write and control routes 23, 25 to 31, 39 and 49 (one-door slice 1
   review).
+- **An approval that comes after the wait gives the agent no answer**: a connected tool's call that needs approval
+  hands its answer to the turn only while that turn waits (`server/egress/actions.ts` `sentResult`, 120 s and 30 s more
+  once approved). Approved later, the resume turn (`server/do/brand-agent/asks.ts`) carries the ref alone ("<tool> ran"),
+  so a lookup on a server that marks nothing read-only returns nothing. The resume's text is the person's turn, not
+  outside data, so the answer can't ride there: let the `approvals` tool's view return it framed and captured as that
+  connection's (2026-12-08 vendor live test, N2).
+- **The prompt still says only a switched-On call's answer comes back** (`server/prompt/actions.ts`
+  `CONNECTED_WRITE_WORDS`): an approved call's does too now, and the tool's listed description says so. Word it with the
+  next prompt edit, which runs the evals (2026-12-08 vendor live test, N2).
 
 ## Files, Library and skills
 
@@ -126,7 +135,29 @@ round were checked against `main` and dropped.
   (#918). The Share dialog shows the live date and label, not the captured ones; `Skills.tsx` uses a dummy
   `{ id: '', rev: 0 }` in the demo.
 
+- SheetJS (`xlsx`) is vendored from cdn.sheetjs.com (`app/vendor/xlsx-0.20.3.tgz`), so `npm audit` and Dependabot
+  don't cover it: check https://cdn.sheetjs.com and its advisories by hand on each SheetJS release, and bump it as
+  `docs/adopted-libraries.md` says.
+- Deck previews (`app/runner/src/files/convert.ts`): watch TDF's security advisories and Debian's `libreoffice` tracker
+  for an OOXML Impress CVE, and bump the pinned tarball as `docs/adopted-libraries.md` says; if Debian ships a patched
+  build again, moving back to it saves owning the patching. No CJK font is installed, so Japanese, Chinese or Korean text
+  in a deck shows blank in its preview (Noto CJK adds about 100 MB). Conversions aren't limited across sessions: several
+  decks at once on one runner each take up to 1 GiB; if that ever bites, a runner-wide queue, or the research's phase 2
+  (the same conversion in its own scale-to-zero Container with no network).
+- Slides skill (`app/runner/image/plugin/skills/slides/SKILL.md`): its `fit()` sets a placeholder's left and width
+  only, and python-pptx then writes y=0 and cy=0 for it, so a title can sit at the slide's top with no height (in
+  PowerPoint and in the PDF preview alike). Keeping the layout's top and height fixes it; held out of the slides preview
+  PR, which keeps the agent's decks unchanged.
+- File cards don't say how many sheets a workbook has or pages a PDF has ("Excel sheet · 3 sheets · 24 KB"): that
+  needs each file read for its card, or the count stored at save.
+
 ## Chat and screens
+
+- Side panel page frame (`src/screens/library/Previews.tsx` `PageFrame`): a link in a saved page with no `target` sends
+  the frame itself to the address, which the app's `frame-src` refuses, so the frame shows the browser's refusal until
+  the page is opened again. Options: the agent's page guidance asks for `target="_blank"`, or the preview stamps a
+  `<base target="_blank">`. No browser test opens a new tab from a page yet (the demo page has no link). From the
+  split-view PR.
 
 - **Fold a single progress note** ("1 update · 8 steps") like two or more, so the answer card stands alone. Approved
   by Wasim on 2026-12-05; `src/screens/chat/bubbles.ts` still keeps one note as a bubble.

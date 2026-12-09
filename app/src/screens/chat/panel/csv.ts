@@ -7,6 +7,8 @@ export interface CsvTable {
   rows: string[][]
   /** How many rows the file has, the header included. */
   total: number
+  /** How many columns the file has, when its rows were read only to the columns shown (a workbook). */
+  width?: number
 }
 
 export function parseCsv(text: string, keep: number): CsvTable {
@@ -61,7 +63,7 @@ export function sheetView(t: CsvTable, o: { cut: boolean; columns: number }): Sh
   const [head = [], ...kept] = t.rows
   const rows = o.cut && kept.length > 0 && t.rows.length === t.total ? kept.slice(0, -1) : kept
   const total = Math.max(0, t.total - 1 - (o.cut ? 1 : 0))
-  const width = Math.max(head.length, ...rows.map(r => r.length))
+  const width = Math.max(t.width ?? 0, head.length, ...rows.map(r => r.length))
   const shown = Math.min(width, o.columns)
   const cells = (r: string[]) => Array.from({ length: shown }, (_, i) => r[i] ?? '')
   const lines: string[] = []

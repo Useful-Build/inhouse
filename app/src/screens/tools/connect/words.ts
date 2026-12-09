@@ -3,6 +3,8 @@
 // Plain words, no dashes, no exclamation marks.
 import { REASON_NO_CLIENT, connectReasonText, isConnectReasonCode } from '../../../../shared/connect-reasons'
 import type { ConnectReasonCode } from '../../../../shared/connect-reasons'
+import { CONNECTION_TOOLS_MAX } from '../../../../shared/contract/connections'
+import type { ToolRefusal } from '../../../../shared/contract/connections'
 import type { VendorError } from '../../../../shared/vendor-error'
 import { CONNECT_REFUSAL, NOT_FOUND } from '../../../../shared/contract/error-codes'
 import { AgentError } from '../../../agent/types'
@@ -24,12 +26,13 @@ const ADVICE: Partial<Record<ConnectReasonCode, string | null>> = {
   address_not_https: CHECK_ADDRESS, address_not_public: CHECK_ADDRESS, address_unresolved: CHECK_ADDRESS, firewall_page: CHECK_ADDRESS, redirected: CHECK_ADDRESS,
   not_mcp: CHECK_ADDRESS, metadata_address_refused: CHECK_ADDRESS, metadata_unreadable: CHECK_ADDRESS, metadata_mismatch: CHECK_ADDRESS, list_unreadable: CHECK_ADDRESS,
   version_unsupported: CHECK_ADDRESS, server_refused: CHECK_ADDRESS, destination_refused: CHECK_ADDRESS,
+  address_secret_query: 'Take that part out of the address, and add the key in the next step instead.',
   timed_out: LATER, unreachable: LATER, answer_too_large: LATER, rate_limited: LATER,
   credential_rejected: 'Check you copied all of it, then try again.',
   no_client: "Register an app on the tool's login server, then paste its ID and secret here.",
   client_not_accepted: "Ask the tool's team to allow Inhouse, or check its docs for another way to connect.",
   signin_refused: 'Try signing in again.',
-  signin_changed: 'Start again from the address.',
+  signin_changed: 'Review the new sign-in details, then sign in again.',
   issuer_mismatch: 'Start again from the address.',
   settings_invalid: null,
 }
@@ -81,8 +84,32 @@ export function detailsText(n: Notice, host: string | null, when: string): strin
   return [n.title, n.text, ...(n.reason ? [`Reason: ${n.reason}`] : []), ...(n.said ? [n.said] : []), ...(host ? [`Host: ${host}`] : []), `When: ${when}`].join('\n')
 }
 
+/** The address no longer asks for a sign-in (or answers at another address): new details can't be confirmed in place. */
+export const NO_SIGNIN_NOW: Notice = {
+  title: "We couldn't start the sign-in", text: 'That address no longer asks for a sign-in the same way.', advice: 'Remove the tool, then connect it again from its address.', reason: null,
+}
+
 /** The login server takes no Inhouse app by itself: the screen asks for a registered app's ID and secret instead. */
 export const needsClient = (error: unknown): boolean => error instanceof AgentError && error.reason === REASON_NO_CLIENT
+
+const UNUSABLE = "We can't use this tool"
+const REFUSAL: Record<ToolRefusal, string> = {
+  schema_too_large: `${UNUSABLE}. What it can be given is larger than we can read.`,
+  schema_too_deep: `${UNUSABLE}. What it can be given is nested deeper than we can read.`,
+  schema_too_wide: `${UNUSABLE}. It takes more inputs than we can read.`,
+  schema_ref: `${UNUSABLE}. What it can be given points to a part we can't find or follow.`,
+  schema_shape: `${UNUSABLE}. What it can be given isn't written the way the standard asks.`,
+  text_too_long: `${UNUSABLE}. Its title or description is too long.`,
+  header_rule: `${UNUSABLE}. It asks to set a request header in a way we don't allow.`,
+  name: `${UNUSABLE}. Its name is too long or has characters a tool name can't have.`,
+}
+
+/** Why a tool its server offers is left out, in one line of ours. No reason: it was left out before reasons were kept. */
+export const refusalText = (why: ToolRefusal | null | undefined): string => (why ? REFUSAL[why] : `${UNUSABLE} as it's written.`)
+
+/** The tools a server listed past what one connection holds: they are in no list, so the page says how many. */
+export const notStoredText = (n: number): string =>
+  `${n === 1 ? "1 more tool isn't shown" : `${n} more tools aren't shown`}. One connection holds up to ${CONNECTION_TOOLS_MAX} tools.`
 
 const SIGN_IN_AGAIN = 'Try signing in again.'
 /** What a code the sign-in's return carries says when it has no listed reason. The tool's own words never show on the page. */

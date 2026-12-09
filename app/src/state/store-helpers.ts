@@ -1,6 +1,7 @@
 // Helpers the UI store's actions share: message ids, started chats, a chat's additions and the initial UI.
 import { agent, now } from '../agent'
 import type { ChatMessage } from '../agent/types'
+import { titleOf } from './chat-title'
 import { RELOAD_NOTE, STOPPED_NOTE } from '../screens/chat/notes'
 import { instantOf } from '../lib/format'
 import { STARTED_CHAT_PREFIX } from './chatIds'
@@ -20,21 +21,9 @@ let chatSeq = 0
 export const demoTime = () => new Date(now())
 /** A write the agent took back: it already told the person with a notice, so the console gets the detail. */
 export const logFailure = (what: string) => (e: unknown) => { console.warn(`Inhouse: ${what}.`, e) }
-/** A started chat's title: the question when it's short, else its first words cut at a word break. */
-const TITLE_MAX = 40
-const shortTitle = (text: string): string => {
-  const t = text.trim().replace(/\s+/g, ' ')
-  if (t.length <= TITLE_MAX) return t || 'New chat'
-  let out = ''
-  for (const w of t.split(' ')) { const next = out ? `${out} ${w}` : w; if (next.length > TITLE_MAX - 1) break; out = next }
-  // A first word longer than the cap is cut; a title never ends on a little word or a stop.
-  if (!out) out = t.slice(0, TITLE_MAX - 1)
-  out = out.replace(/(\s+(a|an|the|and|or|of|for|to|in|on|by|with|from|at|my|our|is|are))+$/i, '').replace(/[\s,.;:!?-]+$/, '')
-  return out + '…'
-}
 /** A chat started now, titled from its first words. */
 export const startedChat = (text: string): ChatEntry =>
-  ({ id: `${STARTED_CHAT_PREFIX}${chatSession}-${++chatSeq}`, title: shortTitle(text), at: instantOf(demoTime().getTime()) })
+  ({ id: `${STARTED_CHAT_PREFIX}${chatSession}-${++chatSeq}`, title: titleOf(text), at: instantOf(demoTime().getTime()) })
 /** The notes a stopped answer leaves: Retry asks its question again. */
 export const isStoppedNote = (m: ChatMessage): boolean => m.role === 'event' && (m.text === STOPPED_NOTE || m.text === RELOAD_NOTE)
 
@@ -68,7 +57,7 @@ export const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'a
   drafts: {}, composerFocus: 0, modelMenuAsk: 0,
   feedback: {},
   setMenu: false,
-  sidePanel: closedPanel(),
+  sidePanel: closedPanel(), panelFull: false,
 })
 
 /**

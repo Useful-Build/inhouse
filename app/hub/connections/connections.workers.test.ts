@@ -29,7 +29,7 @@ type ObjectStub = {
 }
 
 describe('a connection is prepared, listed and removed through the gateway', () => {
-  it('prepare, get, list, update, remove, then the list no longer holds it and the slug stays removed', async () => {
+  it('prepare, get, list, update, remove, then the list no longer holds it and the slug is prepared again past its tombstone', async () => {
     const prepared = await connect.prepareConnection!(server, { actor, slug: 'wkopen', binding })
     expect(prepared).toMatchObject({ ok: true, value: { accountId: 'mcp:wkopen', slug: 'wkopen', generation: 1, policyRev: 1, trusted: false, paused: false, state: 'needs_review', destinations: destinations(OPEN) } })
     expect(await connect.getConnection!(server, { actor: { memberId: 'mem_admin' }, accountId: 'mcp:wkopen' })).toEqual(prepared)
@@ -37,13 +37,14 @@ describe('a connection is prepared, listed and removed through the gateway', () 
     expect(listed.ok && (listed.value as ConnectionView[]).map(c => c.accountId)).toContain('mcp:wkopen')
     expect(await connect.updateConnection!(server, { actor, accountId: 'mcp:wkopen', ifRev: 1, settings: { plain_tools: 'on' } })).toMatchObject({ ok: true, value: { policyRev: 2, settings: { plain_tools: 'on' } } })
 
-    expect(await connect.removeConnection!(server, { actor, accountId: 'mcp:wkopen' })).toEqual({ ok: true, value: { revoked: true } })
+    expect(await connect.removeConnection!(server, { actor, accountId: 'mcp:wkopen' })).toEqual({ ok: true, value: { revoked: true, generation: 2 } })
     const after = await connect.listConnections!(server)
     expect(after.ok && (after.value as ConnectionView[]).map(c => c.accountId)).not.toContain('mcp:wkopen')
     expect(await connect.getConnection!(server, { actor, accountId: 'mcp:wkopen' })).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
-    expect(await connect.prepareConnection!(server, { actor, slug: 'wkopen', binding })).toMatchObject({ ok: false, error: { message: 'invalid arguments: slug_removed' } })
     // The status row says what the object holds.
     expect(await gateways.ServerGateway.status!(server, 'mcp:wkopen')).toMatchObject({ ok: true, value: { kind: 'mcp_runtime', state: 'disconnected' } })
+    // Prepared again: a new connection past the tombstone, untrusted, with nothing of the removed one's.
+    expect(await connect.prepareConnection!(server, { actor, slug: 'wkopen', binding })).toMatchObject({ ok: true, value: { accountId: 'mcp:wkopen', generation: 3, trusted: false, settings: {} } })
   })
 
   it('connectionCall lists the open fixture\'s tools from the wire, through the object', async () => {

@@ -107,8 +107,15 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
    * The demo keeps no file: an answer's saved file (demo-files.ts) comes from its sample in the demo build, and every
    * other id answers a small sample, named by the chip that asked.
    */
-  downloadFile = async (fileId: string): Promise<{ blob: Blob; name: string | null }> => {
+  downloadFile = async (fileId: string, o?: { preview?: boolean }): Promise<{ blob: Blob; name: string | null }> => {
     const saved = demoFile(fileId)
+    if (o?.preview === true) {
+      // A deck's preview: the sample deck's PDF beside it in the demo build; any other file has none (as route 174's 404).
+      if (saved?.preview === undefined) return this.rejected(NOT_FOUND, 'This file has no preview.', false)
+      const res = await fetch(saved.preview.path)
+      if (!res.ok) return this.rejected('unavailable', `Couldn't read ${saved.name}.`, false)
+      return { blob: await res.blob(), name: saved.name.replace(/\.pptx$/i, '.pdf') }
+    }
     if (!saved) return { blob: new Blob(['A sample file from the demo.\n'], { type: 'text/plain' }), name: null }
     const res = await fetch(saved.path)
     if (!res.ok) return this.rejected('unavailable', `Couldn't read ${saved.name}.`, false)

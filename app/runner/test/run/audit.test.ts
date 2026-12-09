@@ -15,6 +15,7 @@
 // Protocol v7, also written first:
 // - v5 is still spoken (a start the v7 Worker no longer sends: its checks are a version behind);
 // - a v6 start that carries `webFetchTyped` is admitted (a v6 Worker never sends it: `startForPeer` drops it).
+// Protocol v8 (deck previews) accepts [8, 7]: v6 is no longer spoken, and both accepted versions carry typed links.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -130,10 +131,24 @@ describe('audit entries', () => {
   })
 })
 
-describe('the helper keys on the wire (v6 and v7)', () => {
+describe('deck previews on the wire (v8)', () => {
+  // Ways it could fail, written first: a v7 Worker gets a `file_preview` its strict schema refuses (the whole stream with
+  // it), or the session is told previews are taken when they aren't (or not told at v8).
+  it.each([
+    [8, true, 1],
+    [7, false, 0],
+  ])('a run started at v%i: the session is told previews %s, and the root passes on %i file_preview', async (version, previews, sent) => {
+    const events = await postRun(root, runStart({ prompt: 'preview', runId: `t_preview-v${version}`, chatId: `chat-preview-v${version}` }), version)
+    expect(events.find((e) => e.type === 'sdk')).toMatchObject({ message: { type: 'previews', previews } })
+    expect(events.filter((e) => e.type === 'file_preview')).toHaveLength(sent)
+    expect(ends(events)).toEqual([expect.objectContaining({ type: 'finished' })])
+  })
+})
+
+describe('the helper keys on the wire (v7 and v8)', () => {
   const sent = (events: RunEvent[]) => events.flatMap((e) => (e.type === 'audit' ? [e.entry] : []))
-  // v5 is no longer spoken (v7 accepts [7, 6]), so every version a run can start at carries the helper keys.
-  it.each([6, 7])('a run started at v%i: both entries keep agentId and inputSha256, on the AuditPost and on the audit event', async (version) => {
+  // v6 is no longer spoken (v8 accepts [8, 7]), so every version a run can start at carries the helper keys.
+  it.each([7, 8])('a run started at v%i: both entries keep agentId and inputSha256, on the AuditPost and on the audit event', async (version) => {
     const events = await postRun(root, runStart({ prompt: 'audit-helper', runId: `t_audit-helper-v${version}`, chatId: `chat-audit-helper-v${version}` }), version)
     const want = [
       { agentId: 'agent-7', inputSha256: '0'.repeat(64) },
@@ -144,28 +159,27 @@ describe('the helper keys on the wire (v6 and v7)', () => {
     expect(ends(events)).toEqual([expect.objectContaining({ type: 'finished' })])
   })
 
-  it('a run started at v6 has no total in its fileCaps and is admitted as it is', async () => {
+  it('a run started at v7 with no total in its fileCaps is admitted as it is', async () => {
     const start = runStart({ prompt: 'echo:m:1' })
     expect(start.fileCaps).not.toHaveProperty('maxAnswerBytes')
-    await postRun(root, start, 6)
+    await postRun(root, start, 7)
   })
 
-  // Since v7 v5 is no longer spoken either: a v4 or v5 start is refused (426) before it's read, with or without
-  // the answer's total, so no run's entries go out to it; at v6 and v7 the same start is admitted.
-  it.each([4, 5])('v%i is no longer spoken (426), so a start carrying fileCaps.maxAnswerBytes is never admitted at it; at v6 and v7 it is', async (old) => {
+  // Since v8 v6 is no longer spoken either: a v5 or v6 start is refused (426) before it's read, with or without
+  // the answer's total, so no run's entries go out to it; at v7 and v8 the same start is admitted.
+  it.each([5, 6])('v%i is no longer spoken (426), so a start carrying fileCaps.maxAnswerBytes is never admitted at it; at v7 and v8 it is', async (old) => {
     const base = runStart({ prompt: 'echo:m:1', runId: `t_audit-total-v${old}`, chatId: `chat-audit-total-v${old}` })
     const start = { ...base, fileCaps: { ...base.fileCaps, maxAnswerBytes: 1_000_000 } }
     const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(old) }, body: JSON.stringify(start) })
     expect(res.status).toBe(426)
     expect(root.egress.audits.filter((a) => a.turnId === start.runId)).toEqual([])
-    for (const v of [6, 7]) await postRun(root, { ...start, runId: `${start.runId}-v${v}`, chatId: `${start.chatId}-v${v}` }, v)
+    for (const v of [7, 8]) await postRun(root, { ...start, runId: `${start.runId}-v${v}`, chatId: `${start.chatId}-v${v}` }, v)
   })
 
-  it('a v6 start carrying webFetchTyped is refused (400), never admitted; the same start at v7 is', async () => {
+  it('a start carrying webFetchTyped is refused (426) at v6, which is no longer spoken, and admitted at v7 and v8', async () => {
     const start = runStart({ prompt: 'echo:m:1', webFetchDomains: ['docs.example.com'], webFetchTyped: ['https://example.com/a'] })
     const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: '6' }, body: JSON.stringify(start) })
-    expect(res.status).toBe(400)
-    expect(((await res.json()) as { error: string }).error).toMatch(/only from v7/)
-    await postRun(root, { ...start, runId: `${start.runId}-v7`, chatId: `${start.chatId}-v7` }, 7)
+    expect(res.status).toBe(426)
+    for (const v of [7, 8]) await postRun(root, { ...start, runId: `${start.runId}-v${v}`, chatId: `${start.chatId}-v${v}` }, v)
   })
 })

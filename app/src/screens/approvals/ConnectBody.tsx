@@ -110,7 +110,7 @@ export function ConnectBody({ question, connect, open, busy, onAnswer }: {
           <span className="font-mono text-foreground-2" data-connect-host>{host}</span>
         </p>
       )}
-      <p className="m-0 text-muted-foreground">Reads on, changes off</p>
+      <p className="m-0 text-muted-foreground">Reads allowed, changes need approval</p>
       {connect.kind === 'address' && <p className="m-0 font-strong text-warning-text">Not a tool Inhouse knows</p>}
       {entry?.seesAsOne === true && <p className="m-0 text-pretty text-warning-text">{SEES_AS_ONE_LINE}</p>}
       {open && phase.at !== 'done' && (
