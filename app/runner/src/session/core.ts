@@ -21,6 +21,7 @@ import type { Preview } from '../files/convert.ts'
 import { RootMessage, capSdkMessage, monotonicMs, type RunConfig, type SessionEvent } from '../protocol/local.ts'
 import { LOCAL_MAX_DEPTH, deeperThan, type LineResult } from '../protocol/ndjson.ts'
 import { createStoreAdapter, type Fetch } from '../store/adapter.ts'
+import { safeError } from '../safe-error.ts'
 import { libraryGetHook } from './library-get.ts'
 import { mcpServers } from './mcp-servers.ts'
 import type { QueryGuards } from './seam.ts'
@@ -162,7 +163,7 @@ export async function serversDown(q: McpControls, names: readonly string[], log:
   const atStart = await statusOf()
   const down = names.filter((n) => atStart.get(n) !== 'connected')
   if (down.length === 0) return []
-  await Promise.all(down.map((name) => q.reconnectMcpServer(name).catch((e: unknown) => log({ type: 'mcp_reconnect_failed', server: name, status: atStart.get(name) ?? 'missing', error: message(e).slice(0, 300) }))))
+  await Promise.all(down.map((name) => q.reconnectMcpServer(name).catch((e: unknown) => log({ type: 'mcp_reconnect_failed', server: name, status: atStart.get(name) ?? 'missing', error: safeError(e) }))))
   const after = await statusOf()
   return down.filter((n) => after.get(n) !== 'connected').map((n) => `${n} (${after.get(n) ?? 'missing'})`)
 }
