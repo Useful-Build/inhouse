@@ -107,3 +107,5 @@ export const credentialShaped = (v: string, name: string): boolean =>
 export const MAX_PROSE_VALUE = 64
 // A scheme no list can hold (`Klaviyo-API-Key <key>`, `Bot <token>`): a word, then the credential.
 export const AUTH_WORD = /[A-Za-z][A-Za-z0-9_.-]{0,40}[ \t+]{1,8}(?=([^\s"'\\,;&]{1,64}))/y
+/** The word alone, for a credential that starts with a quote or escape: only a hit there makes it one. */
+export const AUTH_WORD_ONLY = /[A-Za-z][A-Za-z0-9_.-]{0,40}[ \t+]{1,8}/y

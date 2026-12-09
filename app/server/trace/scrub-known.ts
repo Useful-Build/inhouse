@@ -138,6 +138,22 @@ export function needleReach(text: string, index: NeedleIndex): Int32Array {
   return reach
 }
 
+const WORD_CHAR = /[A-Za-z0-9_-]/
+
+/** Each stretch of `text` inside a needle (`reach` from `needleReach`), with the rest of the word it ends in. */
+export function knownWordSpans(text: string, reach: Int32Array): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = []
+  for (let i = 0; i < text.length; i++) {
+    if (reach[i]! <= i) continue
+    const start = i
+    while (i < text.length && reach[i]! > i) i++
+    while (i < text.length && WORD_CHAR.test(text[i]!)) i++
+    out.push({ start, end: i })
+    i--
+  }
+  return out
+}
+
 const TRAILING_MARKER = /\[secret:[a-z_]+\]$/
 const PARTIAL_ESCAPE = /%[0-9A-Fa-f]?$/
 

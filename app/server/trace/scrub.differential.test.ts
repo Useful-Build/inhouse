@@ -26,7 +26,8 @@ it('finds every one of a run of glued secrets, so scrubbing twice changes nothin
     ['sk-xoxb-Authorization: [secret:bearer]', 'sk-[secret:api_key]: [secret:bearer]'],
     [`x-${k('gh', 'p_', 'A'.repeat(24))}-token: abc123x`, 'x-[secret:api_key]-token: [secret:credential]'],
     ['a=1&b=%5Cauthorization%3A%22Basic+connect+redis%3A%2F%2F%3Aa-%2B~a-~*%40db.example.com%2Fx+now', 'a=1&b=%5Cauthorization%3A%22[secret:bearer]%3A%2F%2F%3A[secret:credential]%40db.example.com%2Fx+now'],
-    ['a=1&b=eyJ--00.A0_0.authorization%3A%22Basic+connect+redis%3A%2F%2F%3A%2B!0*%24*-.%40db.example.com%2Fx+now', 'a=1&b=[secret:jwt]%3A%22[secret:bearer]%3A%2F%2F%3A[secret:credential]%40db.example.com%2Fx+now'],
+    // The name a JWT ran into is read as after a clean edge: its quoted value goes whole.
+    ['a=1&b=eyJ--00.A0_0.authorization%3A%22Basic+connect+redis%3A%2F%2F%3A%2B!0*%24*-.%40db.example.com%2Fx+now', 'a=1&b=[secret:jwt]%3A%22[secret:bearer]'],
     ['a=1&b=_authorization%3A%22Basic+connect+https%3A%2F%2Fu%3AA0..*0_-%40db.example.com%2Fx+now', 'a=1&b=_authorization%3A%22[secret:bearer]%3A%2F%2Fu%3A[secret:credential]%40db.example.com%2Fx+now'],
   ]
   for (const [text, expected] of passedOver) {
