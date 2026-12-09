@@ -19,7 +19,7 @@ test('Slack and each catalog address wear their logo; an unknown, look-alike or 
   }
 })
 
-test('every logo it can name is a file in public/logos at the path the page asks for, and every catalog vendor has one', () => {
+test('every logo it can name is a file in public/logos, and every catalog vendor has one', () => {
   expect(LOGO_KEYS.map(k => logoSrc(k).slice('/logos/'.length)).sort()).toEqual(logoFiles())
   for (const e of CATALOG) expect(LOGO_KEYS, e.key).toContain(e.key)
 })
