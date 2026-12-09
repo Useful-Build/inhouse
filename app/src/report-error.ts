@@ -1,43 +1,16 @@
-// Client error reports to the Worker (`POST /api/client-error`, worker/index.ts), which logs them to Workers Logs.
+// Client error reports to the Worker (`POST /api/client-error`, worker/index.ts), which logs them to Workers Logs. Each
+// report's context is read here when the error happens; the limits, the scrub and the send (report-send.ts) load on the
+// first report, so they stay out of the page's first load.
 import type { ReportKind } from '../worker/scrub.ts'
-import { scrubReport } from '../worker/scrub.ts'
 import { noteRoute, traceOf } from './breadcrumbs'
 import { demoEnabled } from './shell/demo'
 
-/** The commit this bundle was built from (vite.config.ts `define`, from RELEASE_SHA). */
-declare const __RELEASE_SHA__: string
-
-const ENDPOINT = '/api/client-error'
-/** At most this many reports per page load, and one per kind in this many ms: a loop of failures costs a few requests, not a flood. */
-const MAX_PER_LOAD = 10
-const KIND_GAP_MS = 60_000
-const seen = new Set<string>()
-
-/** Whether a report of `kind` may go now: one per kind per minute, MAX_PER_LOAD in all. The clock is a parameter so a test can move it. */
-export function createReportLimit(now: () => number = Date.now) {
-  const last = new Map<ReportKind, number>()
-  let total = 0
-  return (kind: ReportKind): boolean => {
-    const t = now()
-    if (total >= MAX_PER_LOAD || t - (last.get(kind) ?? -Infinity) < KIND_GAP_MS) return false
-    total++
-    last.set(kind, t)
-    return true
-  }
-}
-const allow = createReportLimit()
-
-/** An Error as is, a string as the message; anything else by its type and top-level keys only, never its contents. */
-function asError(kind: ReportKind, value: unknown): Error {
-  if (value instanceof Error) return value
-  if (typeof value === 'string') return new Error(value)
-  const what = kind === 'rejection' ? 'rejection' : 'error'
-  if (value === null) return new Error(`Non-Error ${what}: null`)
-  if (Array.isArray(value)) return new Error(`Non-Error ${what}: array(${value.length})`)
-  if (typeof value !== 'object') return new Error(`Non-Error ${what}: ${typeof value}`)
-  const keys = Object.keys(value)
-  const shown = keys.slice(0, 10).join(',') + (keys.length > 10 ? ',…' : '')
-  return new Error(`Non-Error ${what}: object {${shown}}`)
+type Sender = typeof import('./report-send')
+let sender: Promise<Sender> | null = null
+/** report-send.ts, loaded once. A failed load (a deploy replaced the chunk, the network dropped) is tried again next time. */
+function loadSender(): Promise<Sender> {
+  sender ??= import('./report-send').catch((e: unknown) => { sender = null; throw e })
+  return sender
 }
 
 /** An error's own `code` (an `AgentError`'s), when it has one. */
@@ -48,30 +21,21 @@ const codeOf = (value: unknown): string | undefined =>
 const labelOf = (what: string): string => what.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 /**
- * Sends one scrubbed report with the session's context (the last request id, the route, the last breadcrumbs). The same
- * error is sent once, and the limit above holds. `what` names a failure in words of our own code (`logFailure`'s).
+ * Reports one error with the session's context (the last request id, the route, the last breadcrumbs), read now, as they
+ * are at the error. The scrub, the limits (the same error once, one per kind a minute, 10 a page load) and the send load
+ * on the first report (report-send.ts). `what` names a failure in words of our own code (`logFailure`'s).
  */
 export function reportError(kind: ReportKind, value: unknown, what?: string): void {
   // Under Node (the unit tests, the contract suite) there is no page to report from.
   if (typeof location === 'undefined') return
-  const error = asError(kind, value)
   const code = codeOf(value)
-  // Keyed without the kind, so an error that reaches two hooks is still sent once.
-  const key = `${error.message}\n${error.stack?.split('\n', 3).join('\n') ?? ''}`
-  if (seen.has(key) || !allow(kind)) return
-  seen.add(key)
-  const body = JSON.stringify({
-    ...scrubReport({
-      message: error.message, stack: error.stack ?? '', url: location.href, release: __RELEASE_SHA__, kind,
-      // Reports from the E2E demo switches are flagged, so log queries can drop them.
-      demo: demoCrash() !== null,
-    }),
+  const report = {
+    kind, value, at: Date.now(), url: location.href,
+    // Reports from the E2E demo switches are flagged, so log queries can drop them.
+    demo: demoCrash() !== null,
     trace: traceOf({ ...(what ? { label: labelOf(what) } : {}), ...(code ? { code } : {}) }),
-  })
-  // A string body goes as text/plain, which sendBeacon always allows; the Worker parses it as JSON.
-  if (navigator.sendBeacon?.(ENDPOINT, body)) return
-  fetch(ENDPOINT, { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'application/json' } })
-    .catch(e => console.warn('Inhouse: could not send the error report.', e))
+  }
+  void loadSender().then(m => m.sendReport(report), (e: unknown) => console.warn('Inhouse: could not load the error report sender.', e))
 }
 
 /** The `window` error and unhandled rejection hooks. Call once, before the first render. */

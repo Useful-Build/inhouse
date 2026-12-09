@@ -6,6 +6,12 @@ vi.mock('./shell/demo', () => ({ demoEnabled: () => false }))
 
 const MINUTE = 60_000
 
+/** The send code loads on the first report (report-send.ts): wait for it and for the sends queued behind it. */
+async function settled() {
+  await vi.dynamicImportSettled()
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+}
+
 async function load() {
   vi.resetModules()
   return { report: await import('./report-error'), crumbs: await import('./breadcrumbs') }
@@ -13,9 +19,9 @@ async function load() {
 
 describe('createReportLimit', () => {
   it('lets a kind through once a minute, kinds apart, and 10 in all', async () => {
-    const { report } = await load()
+    const send = await import('./report-send')
     let t = 0
-    const allow = report.createReportLimit(() => t)
+    const allow = send.createReportLimit(() => t)
     expect(allow('error')).toBe(true)
     expect(allow('error')).toBe(false)
     expect(allow('failure')).toBe(true)
@@ -51,6 +57,7 @@ describe('reportError', () => {
     crumbs.noteRequestId('req-77')
     crumbs.crumb('socket.close', { n: 1006 })
     report.reportError('failure', Object.assign(new Error('boom'), { code: 'offline' }), 'could not follow the answer being written')
+    await settled()
     expect(posts).toHaveLength(1)
     const { url, body } = posts[0]!
     expect(url).toBe('/api/client-error')
@@ -68,9 +75,11 @@ describe('reportError', () => {
     report.reportError('failure', one)
     report.reportError('failure', new Error('two'))
     report.reportError('attach', one)
+    await settled()
     expect(posts.map(p => p.body.kind)).toEqual(['failure'])
     vi.advanceTimersByTime(MINUTE)
     report.reportError('failure', new Error('two'))
+    await settled()
     expect(posts.map(p => p.body.kind)).toEqual(['failure', 'failure'])
   })
 
@@ -80,12 +89,14 @@ describe('reportError', () => {
     report.reportError('no-attach', miss('r_1'))
     vi.advanceTimersByTime(MINUTE)
     report.reportError('no-attach', miss('r_2'))
+    await settled()
     expect(posts.map(p => p.body.kind)).toEqual(['no-attach', 'no-attach'])
   })
 
   it('stops at 10 reports in a page load', async () => {
     const { report } = await load()
     for (let i = 0; i < 25; i++) { report.reportError('failure', new Error(`e${i}`)); vi.advanceTimersByTime(MINUTE) }
+    await settled()
     expect(posts).toHaveLength(10)
   })
 
@@ -93,6 +104,41 @@ describe('reportError', () => {
     vi.unstubAllGlobals()
     const { report } = await load()
     expect(() => report.reportError('failure', new Error('x'))).not.toThrow()
+    await settled()
     expect(posts).toHaveLength(0)
+  })
+
+  it('reports made before the send code loads all go, in order, each with its context as it was at the error', async () => {
+    const { report, crumbs } = await load()
+    crumbs.noteRequestId('req-1')
+    crumbs.crumb('socket.open')
+    report.reportError('failure', new Error('first'))
+    // Happens after the first error but before the send code has loaded: not part of the first report.
+    crumbs.noteRequestId('req-2')
+    crumbs.crumb('socket.close', { n: 1006 })
+    vi.stubGlobal('location', { href: 'https://brand.example/#/today', hash: '#/today', search: '' })
+    report.reportError('attach', new Error('second'))
+    expect(posts).toHaveLength(0)
+    await settled()
+    expect(posts.map(p => p.body.message)).toEqual(['first', 'second'])
+    expect(posts[0]!.body.trace).toMatchObject({ req: 'req-1', route: '#/chats/:id', crumbs: [{ k: 'socket.open' }] })
+    expect((posts[0]!.body.trace as { crumbs: unknown[] }).crumbs).toHaveLength(1)
+    expect(posts[1]!.body.trace).toMatchObject({ req: 'req-2', route: '#/today', crumbs: [{ k: 'socket.open' }, { k: 'socket.close', n: 1006 }] })
+    for (const p of posts) expect(TraceSchema.safeParse(p.body.trace).success).toBe(true)
+  })
+
+  it('a send code that fails to load drops that report with a warning, and the next report loads it again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.doMock('./report-send', () => { throw new Error('chunk gone') })
+    const { report } = await load()
+    report.reportError('failure', new Error('lost'))
+    await settled()
+    expect(posts).toHaveLength(0)
+    expect(warn).toHaveBeenCalledWith('Inhouse: could not load the error report sender.', expect.anything())
+    vi.doUnmock('./report-send')
+    report.reportError('attach', new Error('next'))
+    await settled()
+    expect(posts.map(p => p.body.message)).toEqual(['next'])
+    warn.mockRestore()
   })
 })
