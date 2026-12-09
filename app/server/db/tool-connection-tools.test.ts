@@ -47,6 +47,9 @@ describe('what a tool\'s state tells', () => {
     expect(changeOf({ mode: 'new', hidden: 'rejected' })).toBe('rejected')
     expect(changeOf({ mode: 'read', hidden: null })).toBeNull()
     expect(changeOf({ mode: 'off', hidden: null })).toBeNull()
+    // A tool the hub added as Needs approval is told as new; the same mode by an Admin's word tells nothing.
+    expect(changeOf({ mode: 'ask', hidden: null, added: true })).toBe('new')
+    expect(changeOf({ mode: 'ask', hidden: null })).toBeNull()
   })
 })
 
@@ -81,6 +84,29 @@ describe('one line and one notice per change, once (failure 1)', () => {
     expect((await lines(since, id)).length).toBe(3)
     expect((await notices()).length).toBe(1)
     expect((await toolRows(id))[0]).toMatchObject({ def_hash: H2, mode: 'read', hidden: null, synced_at_ms: T + 4 })
+  })
+
+  it('a tool the hub added as Needs approval after connect: one `new` line and no notice, once, across a rerun, two syncs at once and the Admin\'s own confirm', async () => {
+    const s = slug()
+    const id = `mcp:${s}`
+    await sync([conn(s, [tool(s, 'a', { mode: 'read' })], { state: 'live' })])
+    const since = await lastLineId(db)
+    const added = [tool(s, 'a', { mode: 'read' }), tool(s, 'later', { mode: 'ask', added: true })]
+    await Promise.all([sync([conn(s, added, { state: 'live' })], T + 1), sync([conn(s, added, { state: 'live' })], T + 1)])
+    expect(await lines(since, id)).toEqual([{ accountId: id, tool: `${s}_later`, defHash: H1, change: 'new' }])
+    expect((await toolRows(id)).map(r => [r.name, r.mode, r.hidden])).toEqual([['a', 'read', null], ['later', 'ask', null]])
+    expect(await sync([conn(s, added, { state: 'live' })], T + 2)).toMatchObject({ ok: true, writes: 0 })
+    // An Admin sets it Always allow (the hub's mark is gone): the row follows, and route 169's own line is the only one.
+    await sync([conn(s, [tool(s, 'a', { mode: 'read' }), tool(s, 'later', { mode: 'read' })], { state: 'live', policyRev: 2 })], T + 3)
+    expect((await lines(since, id)).length).toBe(1)
+    expect(await notices()).toEqual([])
+    // A tool that waited as `new` before the hub added it was already told: no second line for it.
+    const w = slug()
+    await sync([conn(w, [tool(w, 'a', { mode: 'read' }), tool(w, 'waited')], { state: 'live' })], T + 4)
+    const from = await lastLineId(db)
+    await sync([conn(w, [tool(w, 'a', { mode: 'read' }), tool(w, 'waited', { mode: 'ask', added: true })], { state: 'live' })], T + 5)
+    expect(await lines(from, `mcp:${w}`)).toEqual([])
+    expect((await toolRows(`mcp:${w}`)).map(r => [r.name, r.mode])).toEqual([['a', 'read'], ['waited', 'ask']])
   })
 
   it('gone and rejected: a reviewed tool that leaves or breaks its bounds gets a line and a notice; a new rejected one a line only', async () => {
@@ -189,7 +215,7 @@ describe('the rows are the hub\'s word (failure 2)', () => {
     await sync([conn(s, [tool(s, 'a', { mode: 'read' })])], T + 3)
     expect((await toolRows(id)).map(r => [r.name, r.mode])).toEqual([['a', 'read']])
     // Route 171's remove: the tombstone and no tool row.
-    await openStores(env).toolConnections.removed(id, true, { actorId: 'm_system', requestId: reqId(), nowMs: T + 4 })
+    await openStores(env).toolConnections.removed(id, true, 0, { actorId: 'm_system', requestId: reqId(), nowMs: T + 4 })
     expect(await toolRows(id)).toEqual([])
   })
 })

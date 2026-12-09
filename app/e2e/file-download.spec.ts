@@ -1,8 +1,8 @@
 // A file in the conversation has a Download button: Download <file name>, which fetches it through the client and saves it.
 // The demo serves a small sample file, so the whole path (chip, click, saved file) runs without a server. On the real client
 // an attachment's download answers 404 until the composer's upload is wired to route 39 (the upload PR).
-// A page or a sheet the agent saves opens in the side panel beside the chat; a picture it saves shows under the answer
-// and enlarges. The demo's answers save the sample files in public-demo/library/ (src/agent/demo-files.ts).
+// A file the agent saves opens in the side panel beside the chat (a page, a sheet, a workbook, a PDF, a deck's PDF preview,
+// Markdown, JSON or text); a picture it saves shows under the answer and enlarges. The demo's answers save the sample files in public-demo/library/ (src/agent/demo-files.ts).
 import { readFileSync } from 'node:fs'
 import { test as plainTest } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -50,7 +50,7 @@ test('Side panel: a page the agent saves opens beside the chat by itself, in its
   const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
   await expect(panel).toBeVisible()
   // The Library's frame, unchanged: only its own script runs, with no origin of its own.
-  await expect(panel.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts')
+  await expect(panel.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox')
   await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
   await expect(panel.getByRole('note')).toHaveCount(0)
   // The answer ends with the page still beside it; the sheet saved with it didn't take its place.
@@ -73,12 +73,326 @@ test('Side panel: a page the agent saves opens beside the chat by itself, in its
   await expect(sheet.locator('iframe')).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('side-panel-sheet.png') })
 
-  // A picture shows under the answer and opens large in a window.
+  // A picture shows under the answer at the column's full width, in a framed card, never in the panel.
+  await expect(log.getByRole('button', { name: 'Open refunds-by-product.svg' })).toHaveCount(0)
+  const figure = log.locator('[data-output-figure]')
+  const figureBox = (await figure.boundingBox())!
+  const rowBox = (await figure.locator('..').boundingBox())!
+  expect(Math.abs(figureBox.width - rowBox.width)).toBeLessThanOrEqual(1)
+  // It opens large in a window, fitted at first; Actual size shows its own pixels, the window scrolling it.
   await log.getByRole('button', { name: 'Enlarge refunds-by-product.svg' }).click()
   const large = page.getByRole('dialog', { name: 'Image: refunds-by-product.svg' })
-  await expect(large.getByRole('img', { name: 'refunds-by-product.svg' })).toBeVisible()
-  await large.getByRole('button', { name: 'Close' }).click()
+  const picture = large.getByRole('img', { name: 'refunds-by-product.svg' })
+  await expect(picture).toBeVisible()
+  const zoom = large.getByRole('radiogroup', { name: 'Zoom' })
+  await expect(zoom.getByRole('radio', { name: 'Fit' })).toHaveAttribute('aria-checked', 'true')
+  const room = large.locator('[data-image-zoom]')
+  await expect(room).toHaveAttribute('data-image-zoom', 'fit')
+  const roomBox = (await room.boundingBox())!
+  const fitted = (await picture.boundingBox())!
+  expect(fitted.height).toBeLessThanOrEqual(roomBox.height)
+  expect(fitted.width).toBeLessThanOrEqual(roomBox.width)
+  await zoom.getByRole('radio', { name: 'Actual size' }).click()
+  await expect(room).toHaveAttribute('data-image-zoom', 'actual')
+  // The demo's SVG has only a viewBox (640 x 400): that's its actual size, not the browser's stand-in for it.
+  await expect.poll(async () => Math.round((await picture.boundingBox())!.width)).toBe(640)
+  expect(Math.round((await picture.boundingBox())!.height)).toBe(400)
+  await expect(large.getByRole('button', { name: 'Download refunds-by-product.svg' })).toBeVisible()
+  // Escape closes it, and so does a click outside.
+  await page.keyboard.press('Escape')
   await expect(large).toHaveCount(0)
+  await expect(sheet).toBeVisible()
+  await log.getByRole('button', { name: 'Enlarge refunds-by-product.svg' }).click()
+  await expect(large).toBeVisible()
+  await page.mouse.click(8, 8)
+  await expect(large).toHaveCount(0)
+})
+
+test('Side panel: a workbook, a PDF, Markdown, JSON and a text file each open in their own view, from the app alone', async ({ page }) => {
+  const outside: string[] = []
+  await ask(page, 'Save the numbers in every format')
+  const app = new URL(page.url()).origin
+  page.on('request', r => { if (!/^(data|blob):/.test(r.url()) && new URL(r.url()).origin !== app) outside.push(r.url()) })
+  const log = page.getByRole('log', { name: 'Conversation' })
+  // Each card says what the file is.
+  const card = (name: string) => log.locator('[data-file-card]').filter({ hasText: name })
+  await expect(card('weekly-numbers.xlsx')).toContainText('Excel sheet · 11 KB')
+  await expect(card('weekly-summary.pdf')).toContainText('PDF · 2 KB')
+  await expect(card('weekly-notes.md')).toContainText('Markdown · 1 KB')
+  await expect(card('weekly-numbers.json')).toContainText('JSON · 1 KB')
+  await expect(card('sync-log.txt')).toContainText('Text file · 1 KB')
+
+  // The workbook opens by itself: a tab per sheet it shows (not the hidden one), each cell as Excel formats it.
+  const book = page.getByRole('region', { name: 'File: weekly-numbers.xlsx' })
+  await expect(book).toBeVisible()
+  const sheets = book.getByRole('radiogroup', { name: 'Sheet' })
+  await expect(sheets.getByRole('radio')).toHaveText(['Daily', 'By product'])
+  await expect(book.getByRole('columnheader')).toHaveText(['Day', 'Date', 'Orders', 'Revenue', 'Refund rate'])
+  await expect(book.getByRole('row').nth(1).getByRole('cell')).toHaveText(['Sat', 'Nov 7, 2026', '182', '$9,120.00', '1.6%'])
+  await expect(book).toContainText('7 rows')
+  await sheets.getByRole('radio', { name: 'By product' }).click()
+  await expect(book.getByRole('columnheader')).toHaveText(['Product', 'Units', 'Revenue', 'Refunds'])
+  await expect(book.getByRole('row').nth(1).getByRole('cell')).toHaveText(['Trail Shell Jacket', '64', '$11,520', '5'])
+  await expect(book).toContainText('4 rows')
+  await page.screenshot({ path: test.info().outputPath('side-panel-workbook.png') })
+
+  // The PDF: its pages, their text, the count.
+  await log.getByRole('button', { name: 'Open weekly-summary.pdf' }).click()
+  const pdf = page.getByRole('region', { name: 'File: weekly-summary.pdf' })
+  await expect(pdf.getByRole('group', { name: 'Page 1 of weekly-summary.pdf' })).toContainText('Weekly numbers')
+  await expect(pdf.locator('[data-pdf-page="1"] canvas')).toBeVisible()
+  await expect(pdf.locator('[data-panel-note]')).toHaveText('2 pages')
+  const second = pdf.getByRole('group', { name: 'Page 2 of weekly-summary.pdf' })
+  await second.scrollIntoViewIfNeeded()
+  await expect(second).toContainText('By product')
+  await page.screenshot({ path: test.info().outputPath('side-panel-pdf.png') })
+  // PDF.js's data files are the app's own, copied at build (the address would otherwise answer the app's page).
+  const font = await page.request.get('/pdfjs/standard_fonts/LiberationSans-Regular.ttf')
+  expect(font.status()).toBe(200)
+  expect((await font.body()).subarray(0, 4).toString('hex')).toBe('00010000')
+
+  // Markdown: a page of text; a link to a listed host opens in a new tab, any other address stays text; its code block is coloured.
+  await log.getByRole('button', { name: 'Open weekly-notes.md' }).click()
+  const notes = page.getByRole('region', { name: 'File: weekly-notes.md' }).getByRole('article', { name: 'weekly-notes.md' })
+  await expect(notes.getByRole('heading', { name: 'Week of Nov 7' })).toBeVisible()
+  await expect(notes.getByRole('link', { name: 'the help pages' })).toHaveAttribute('target', '_blank')
+  await expect(notes.getByRole('link', { name: 'the full report' })).toHaveCount(0)
+  await expect(notes).toContainText('the full report (https://reports.example.test/week-45)')
+  await expect(notes.getByRole('table')).toBeVisible()
+  await expect(notes.locator('[data-md-code][data-highlighted] [data-tok="keyword"]').first()).toHaveText(/select/)
+
+  // JSON: laid out two spaces deep, with line numbers, and coloured.
+  await log.getByRole('button', { name: 'Open weekly-numbers.json' }).click()
+  const json = page.getByRole('region', { name: 'File: weekly-numbers.json' })
+  const code = json.getByRole('region', { name: 'Contents of weekly-numbers.json' })
+  await expect(code).toContainText('"week": "2026-W45",')
+  await expect(json.locator('[data-panel-code][data-highlighted]')).toBeVisible()
+  await expect(json.locator('[data-tok]').first()).toBeVisible()
+  expect(await code.locator('[data-slot=code-block-line]').count()).toBeGreaterThan(20)
+
+  // A text file: as it is, uncoloured.
+  await log.getByRole('button', { name: 'Open sync-log.txt' }).click()
+  const text = page.getByRole('region', { name: 'File: sync-log.txt' })
+  await expect(text.getByRole('region', { name: 'Contents of sync-log.txt' })).toContainText('Nothing failed.')
+  await expect(text.locator('[data-tok]')).toHaveCount(0)
+  expect(outside).toEqual([])
+})
+
+test('Side panel: a deck shows its PDF preview once it is ready; the card and the panel offer Download PowerPoint and Download PDF', async ({ page }) => {
+  await ask(page, "Make this week's numbers into slides")
+  const log = page.getByRole('log', { name: 'Conversation' })
+  const card = log.locator('[data-file-card]').filter({ hasText: 'weekly-numbers.pptx' })
+  // The preparing state while the runner converts it: the deck downloads, there's no PDF yet.
+  await expect(card.locator('[data-file-line]')).toHaveText('Slides · 117 KB · Getting the preview ready')
+  await expect(card.getByRole('button', { name: 'Download PowerPoint' })).toBeVisible()
+  await expect(card.getByRole('button', { name: 'Download PDF' })).toHaveCount(0)
+  // Then the slide count, and the panel opens by itself on the PDF viewer, every slide a page.
+  await expect(card.locator('[data-file-line]')).toHaveText('Slides · 6 slides · 117 KB')
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers.pptx' })
+  await expect(panel.locator('[data-pdf-page="1"] canvas')).toBeVisible()
+  await expect(panel.getByRole('group', { name: 'Page 1 of weekly-numbers.pptx' })).toContainText('Weekly numbers')
+  await expect(panel.locator('[data-pdf-page]')).toHaveCount(6)
+  await expect(panel.locator('[data-panel-note]')).toHaveText('6 pages')
+  await page.screenshot({ path: test.info().outputPath('side-panel-slides.png') })
+  const last = panel.getByRole('group', { name: 'Page 6 of weekly-numbers.pptx' })
+  await last.scrollIntoViewIfNeeded()
+  await expect(last).toContainText('Next week')
+
+  // Both downloads, from the panel and from the card: the deck itself, and its PDF.
+  for (const where of [panel, card]) {
+    const [pdf] = await Promise.all([page.waitForEvent('download'), where.getByRole('button', { name: 'Download PDF' }).click()])
+    expect(pdf.suggestedFilename()).toBe('weekly-numbers.pdf')
+    expect(readFileSync(await pdf.path()).subarray(0, 5).toString('latin1')).toBe('%PDF-')
+    const [deck] = await Promise.all([page.waitForEvent('download'), where.getByRole('button', { name: 'Download PowerPoint' }).click()])
+    expect(deck.suggestedFilename()).toBe('weekly-numbers.pptx')
+    expect(readFileSync(await deck.path()).length).toBe(116_560)
+  }
+})
+
+// A PDF the panel can't open says so and points to Download: one locked with a password (e2e/fixtures/locked.pdf, a real
+// RC4-locked page; PDF.js asks for its password), and one whose bytes aren't a PDF at all. Neither asks for a password.
+for (const [what, body, said] of [
+  ['locked with a password', readFileSync(new URL('./fixtures/locked.pdf', import.meta.url)), 'This PDF has a password. Download it to open it.'],
+  ['broken', Buffer.from('%PDF-1.7\nnot really a PDF\n'), "Couldn't load the PDF. Download it instead."],
+] as const) {
+  test(`Side panel: a PDF that is ${what} says so and points to Download`, async ({ page }) => {
+    await page.route('**/library/weekly-summary.pdf', r => r.fulfill({ status: 200, contentType: 'application/pdf', body }))
+    let asked = false
+    page.on('dialog', d => { asked = true; void d.dismiss() })
+    await ask(page, 'Save the numbers in every format')
+    const log = page.getByRole('log', { name: 'Conversation' })
+    await log.getByRole('button', { name: 'Open weekly-summary.pdf' }).click()
+    const pdf = page.getByRole('region', { name: 'File: weekly-summary.pdf' })
+    await expect(pdf.getByRole('status')).toHaveText(said)
+    await expect(pdf.locator('[data-pdf-page]')).toHaveCount(0)
+    await expect(pdf.getByRole('button', { name: 'Download weekly-summary.pdf' })).toBeVisible()
+    expect(asked).toBe(false)
+  })
+}
+
+test('Side panel: a split beside the chat, edge to edge; its edge drags (over the page too) and takes arrow keys, and the width is kept', async ({ page }) => {
+  await ask(page, "Make a dashboard of this week's numbers")
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+  // The panel runs the window's full height to its right edge; the page's column ends one hairline (the handle) before it.
+  const view = page.viewportSize()!
+  const at = (await panel.boundingBox())!
+  expect([Math.round(at.y), Math.round(at.x + at.width), Math.round(at.height)]).toEqual([0, view.width, view.height])
+  const column = page.locator('[data-page-column]')
+  const col = (await column.boundingBox())!
+  expect(Math.round(at.x - (col.x + col.width))).toBe(1)
+  const handle = page.getByRole('separator', { name: 'Resize panel' })
+  // The split's handle (react-resizable-panels) names the pane before it, the chat's column, and says its share.
+  await expect(handle).toHaveAttribute('aria-controls', 'page-pane')
+  await expect(handle).toHaveAttribute('aria-valuenow', /^\d+(\.\d+)?$/)
+  const width = async () => Math.round((await panel.boundingBox())!.width)
+  // It opens at 640px the first time.
+  expect(await width()).toBe(640)
+
+  // Dragged 120px left it widens by 120px; then 200px right, across the page in the frame, it narrows by 200px.
+  const h = (await handle.boundingBox())!
+  const x = h.x + h.width / 2, y = h.y + h.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 120, y, { steps: 5 })
+  await page.mouse.move(x + 80, y, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(width).toBe(560)
+  // The chat keeps its least width: a drag far left stops with 380px left for it.
+  const h2 = (await handle.boundingBox())!
+  await page.mouse.move(h2.x + h2.width / 2, y)
+  await page.mouse.down()
+  await page.mouse.move(0, y, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => Math.round((await column.boundingBox())!.width)).toBe(380)
+
+  // From the keyboard: End gives the chat all it can have (the panel at its narrowest, 360px), an arrow moves the
+  // handle a twentieth of the window (72px at 1440), Home gives the panel all it can have.
+  await handle.focus()
+  await page.keyboard.press('End')
+  await expect.poll(width).toBe(360)
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(width).toBe(432)
+  await page.keyboard.press('Home')
+  await expect.poll(async () => Math.round((await column.boundingBox())!.width)).toBe(380)
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(width).toBe(432)
+
+  // Closed and opened again from its card, it keeps the width it was left at.
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(panel).toHaveCount(0)
+  await page.getByRole('log', { name: 'Conversation' }).getByRole('button', { name: 'Open weekly-numbers-dashboard.html' }).click()
+  await expect(panel).toBeVisible()
+  expect(await width()).toBe(432)
+})
+
+test('Side panel: Full screen covers the chat up to the sidebar; Escape outside the page and Exit full screen bring it back', async ({ page }) => {
+  await ask(page, "Make a dashboard of this week's numbers")
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+  const field = page.getByRole('textbox', { name: 'Message Inhouse' })
+  const split = (await panel.boundingBox())!.width
+  const view = page.viewportSize()!
+  const sidebar = (await page.getByRole('complementary', { name: 'Sidebar' }).boundingBox())!
+
+  await panel.getByRole('button', { name: 'Full screen', exact: true }).click()
+  const exit = panel.getByRole('button', { name: 'Exit full screen' })
+  await expect(exit).toBeFocused()
+  const full = (await panel.boundingBox())!
+  expect([Math.round(full.x), Math.round(full.width), Math.round(full.height)]).toEqual([Math.round(sidebar.width), view.width - Math.round(sidebar.width), view.height])
+  await expect(field).toBeHidden()
+  await expect(page.getByRole('separator', { name: 'Resize panel' })).toHaveCount(0)
+  await expect(page.getByRole('complementary', { name: 'Sidebar' })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('side-panel-full-screen.png') })
+
+  // Escape pressed inside the page stays the page's: the panel stays full screen.
+  await panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' }).click()
+  await page.keyboard.press('Escape')
+  await expect(exit).toBeVisible()
+  // Outside the frame it leaves full screen, and the chat is back as it was.
+  await exit.focus()
+  await page.keyboard.press('Escape')
+  await expect(panel.getByRole('button', { name: 'Full screen', exact: true })).toBeFocused()
+  await expect(field).toBeVisible()
+  expect(Math.round((await panel.boundingBox())!.width)).toBe(Math.round(split))
+
+  await panel.getByRole('button', { name: 'Full screen', exact: true }).click()
+  await expect(field).toBeHidden()
+  await exit.click()
+  await expect(field).toBeVisible()
+  // Closing at full screen brings the chat back too, and the panel opens again at its split width.
+  await panel.getByRole('button', { name: 'Full screen', exact: true }).click()
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(field).toBeVisible()
+  await page.getByRole('log', { name: 'Conversation' }).getByRole('button', { name: 'Open weekly-numbers-dashboard.html' }).click()
+  await expect(panel.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible()
+})
+
+test('Side panel: in a window too narrow for the split (800px) the panel shows at full screen, with no way back but Close; with room again it sits beside the chat', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 800 })
+  await ask(page, "Make a dashboard of this week's numbers")
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+  const field = page.getByRole('textbox', { name: 'Message Inhouse' })
+  const sidebar = (await page.getByRole('complementary', { name: 'Sidebar' }).boundingBox())!
+  const box = (await panel.boundingBox())!
+  expect([Math.round(box.x), Math.round(box.x + box.width)]).toEqual([Math.round(sidebar.width), 800])
+  await expect(field).toBeHidden()
+  await expect(panel.getByRole('button', { name: 'Full screen', exact: true })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: 'Exit full screen' })).toHaveCount(0)
+  // Nothing is pushed past the window's edge.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800)
+  await page.screenshot({ path: test.info().outputPath('side-panel-narrow.png') })
+  // The sidebar's handle still takes keys here; that moves the sidebar, not the panel's kept width.
+  const sidebarHandle = page.getByRole('separator', { name: 'Resize sidebar' })
+  await sidebarHandle.focus()
+  await page.keyboard.press('ArrowRight')
+  // With room for the split, the panel sits beside the chat again.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(field).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 800, height: 800 })
+  await expect(field).toBeHidden()
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(field).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800)
+  // On the next visit, with room for the split, it opens at the width it was kept at (640 at first), not one from the narrow
+  // window. (Within one visit the split remembers the pane's own last size.)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.reload()
+  await expect(field).toBeFocused()
+  await field.fill("Make a dashboard of this week's numbers")
+  await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
+  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+  await expect.poll(async () => Math.round((await panel.boundingBox())!.width)).toBe(640)
+})
+
+test('Side panel: the page takes the pointer: hovering a day shades it, a click writes its numbers', async ({ page }) => {
+  await ask(page, "Make a dashboard of this week's numbers")
+  const frame = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' }).frameLocator('iframe')
+  const thu = frame.locator('[data-day="Thu"]')
+  await expect(thu).toBeAttached()
+  const fill = () => thu.evaluate(el => getComputedStyle(el).fill)
+  const rest = await fill()
+  await thu.hover()
+  await expect.poll(fill).not.toBe(rest)
+  await thu.click()
+  await expect(frame.locator('#picked')).toHaveText('Thu: $9,180 this week, $8,510 last week (+8%)')
+})
+
+test('Chat title: the whole first question shows in the top bar on one line, with no ellipsis while it fits', async ({ page }) => {
+  await fxFor(page, undefined).seed({ demo: { ambient: 'Always' } })
+  await page.goto('/?demo#/today')
+  const question = 'Create for me a nice dashboard about this week\'s numbers, by channel and by product'
+  const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
+  await field.fill(question)
+  await page.locator('[data-composer] [data-composer-send]').click()
+  const title = page.locator('[data-topbar-title]')
+  await expect(title).toHaveText(question)
+  expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height < 30)).toBe(true)
+  // The sidebar's row carries the same title (cut there only by its own width).
+  await expect(page.getByRole('group', { name: 'Recent chats' }).getByText(question)).toBeVisible()
 })
 
 // Plain Playwright `test`, not the CSP guard: the page in the frame loads a CDN script on purpose, and the frame's

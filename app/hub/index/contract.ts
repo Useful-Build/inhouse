@@ -222,8 +222,11 @@ export interface ConnectGateway {
   confirmConnectionTools(scope: CallerScope, req: ConfirmToolsRequest): Promise<HubResult<{ policyRev: number }>>
   /** Route 169's defaults on connect (connections/defaults.ts), the one place they're decided. */
   applyConnectionDefaults(scope: CallerScope, req: ApplyDefaultsRequest): Promise<HubResult<DefaultsApplied>>
-  /** Route 171: revokes what it can, removes the record, then the index. */
-  removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>>
+  /**
+   * Route 171: revokes what it can, removes the record, then the index. `generation`: the tombstone's (0 when nothing was
+   * ever prepared), so the product's copy keeps it and a late write of the removed connection never brings it back.
+   */
+  removeConnection(scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean; generation: number }>>
   /**
    * The sync's read: every connection the index lists, each tool by name and hash only. One whose object
    * can't be read is named (`unreadable`), never left out; one whose object holds no record is gone and left out.
@@ -243,7 +246,7 @@ export interface ConnectGateway {
  * value (8 MB at most on SQLite-backed objects, limits page checked 2026-12-08), and the runtime may keep a string in
  * two bytes a character, so this stays under half of that, with room for the rest of the record.
  */
-export const CONNECTION_CAPS = { perBrand: 20, snapshotTools: 200, confirmedTools: 100, snapshotBytes: 2 * 1024 * 1024 } as const
+export const CONNECTION_CAPS = { perBrand: 20, snapshotTools: 500, snapshotBytes: 2 * 1024 * 1024 } as const
 
 /**
  * What a sign-in's return forwards to the hub, always: every `iss` value it carried, in order, or null for none. An
@@ -303,11 +306,17 @@ export type ConnectionBindingInput =
   | { transport: 'connector'; connector: string; settings: Record<string, string> }
 
 /**
- * Route 161. `slug` names the account (`mcp:<slug>`) and its tools' `hubName`s; it is never reused after a remove.
+ * Route 161. `slug` names the account (`mcp:<slug>`) and its tools' `hubName`s. A removed slug may be prepared again:
+ * its generation continues past the tombstone's, so nothing confirmed or approved for the removed connection holds.
  * `personal`: the connection is the actor's own ("Only me"): its record holds the actor as `owner`, and only the actor's
  * runs list or call it. Left out: everyone's. An actor can only make a connection their own, never another person's.
  */
-export type PrepareConnectionRequest = { actor: ConnectionActor; slug: string; binding: ConnectionBindingInput; personal?: boolean }
+/**
+ * `rebind`: the connection exists at that generation and an Admin confirmed new sign-in details for the same endpoint
+ * (its metadata changed since it was prepared). The record moves to a new generation under the same slug with every
+ * credential dropped, so nothing approved or signed in under the old details holds.
+ */
+export type PrepareConnectionRequest = { actor: ConnectionActor; slug: string; binding: ConnectionBindingInput; personal?: boolean; rebind?: { generation: number } }
 
 /** Route 163. Each field left out stays as it is; any change bumps `policyRev`. */
 export type UpdateConnectionRequest = { actor: ConnectionActor; accountId: string; ifRev: number; settings?: Record<string, string> }
@@ -356,6 +365,14 @@ export type ConnectionToolMode = 'new' | 'read' | 'write' | 'ask' | 'off'
 /** Why a tool is hidden: its hash isn't the confirmed one, it left the list, or it's outside the bounds. */
 export type ConnectionToolHidden = 'changed' | 'gone' | 'rejected'
 /**
+ * Why a `rejected` tool can't be used as it's written: a closed set, so a reviewer reads the cause and the tool's own
+ * text is never kept. `schema_*`: its input schema is too large, nested too deeply, has too many properties, points at
+ * a definition that isn't local or can't be found, or isn't a schema the walk can read. `text_too_long`: its
+ * description or title. `header_rule`: its `x-mcp-header` declarations break the 2026-07-28 rule. `name`: the server's
+ * name for it isn't one a call can carry (it shows under the nearest name the record can hold).
+ */
+export type ToolRefusal = 'schema_too_large' | 'schema_too_deep' | 'schema_too_wide' | 'schema_ref' | 'schema_shape' | 'text_too_long' | 'header_rule' | 'name'
+/**
  * What a tool does, as the hub classes it: a reviewed manifest's word for a known server (`send` reaches outside the
  * brand: an email, a public post, a share link), else the server's own hint (`readOnlyHint === true` is a `read`,
  * anything else a `write`). A tool a manifest doesn't name is a `write`.
@@ -383,10 +400,17 @@ export type ConnectionTool = {
   class: ToolClass
   /** What the defaults would set it to; null for a tool that can't be confirmed (`gone`, `rejected`, `changed`). */
   start: ToolStart | null
+  /** Why it is `rejected`; null for any other tool, and for one rejected before the reason was kept. */
+  rejectedWhy: ToolRefusal | null
+  /** The server added it after connect and the hub set it to Needs approval: no Admin has set its level yet. */
+  added: boolean
 }
 
-/** Route 168's answer. `manifest`: the classes are a reviewed manifest's, not the server's own hints. */
-export type ConnectionTools = { generation: number; policyRev: number; list: ConnectionListFreshness | null; manifest: boolean; tools: ConnectionTool[] }
+/**
+ * Route 168's answer. `manifest`: the classes are a reviewed manifest's, not the server's own hints. `notStored`: how
+ * many tools the server listed past the snapshot cap (none of their text is kept).
+ */
+export type ConnectionTools = { generation: number; policyRev: number; list: ConnectionListFreshness | null; manifest: boolean; tools: ConnectionTool[]; notStored: number }
 
 /** Route 169: each tool by name and the hash the reviewer saw, for this generation. */
 export type ConfirmToolsRequest = {
@@ -407,7 +431,7 @@ export type DefaultsApplied = { policyRev: number; read: number; ask: number; of
 
 /** One connection as the sync reads it: the view, and each tool by name and hash only (no text, no schema). */
 export type ConnectionSummary = ConnectionView & {
-  tools: { name: string; hubName: string; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null }[]
+  tools: { name: string; hubName: string; defHash: string; mode: ConnectionToolMode; hidden: ConnectionToolHidden | null; added?: true }[]
 }
 
 /** One entry of the sync's read: a connection's summary, or one the hub listed but couldn't read now, and why. */
@@ -559,14 +583,14 @@ export type WriteRequest = {
  * `THROTTLE_WAIT_MS.default` when it's absent, and clamps any value to `THROTTLE_WAIT_MS.min` to `.max`. A throttle
  * that may have run something is `sent: 'unknown'` like any other unclear answer.
  */
-export type WriteResult = { ok: true; value: { ref: string; result?: string } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
+export type WriteResult = { ok: true; value: { ref: string; result?: string; isError?: true } } | { ok: false; error: HubError; sent: 'no' | 'unknown' }
 
 /**
- * A connected write's `value.result`: the text parts of the server's answer, joined, at most this many UTF-8 bytes (cut
- * at a character boundary). Outside data: the product hands it only to the waiting turn, framed as such, after its taint
+ * A connected write's `value.result`: the server's answer (its text parts and `structuredContent`), joined, at most this
+ * many UTF-8 bytes, cut as a read's answer is (registry/cut.ts; the same 128 KB as `MAX_RESULT_BYTES`). Outside data: the product hands it only to the waiting turn, framed as such, after its taint
  * capture; a card, the audit log, Activity and a resume turn keep `ref` only.
  */
-export const WRITE_RESULT_MAX_BYTES = 16 * 1024
+export const WRITE_RESULT_MAX_BYTES = 128 * 1024
 
 /** How long a batch waits before it tries a throttled item again (see `WriteResult`). */
 export const THROTTLE_WAIT_MS = { default: 2_000, min: 1_000, max: 60_000 } as const

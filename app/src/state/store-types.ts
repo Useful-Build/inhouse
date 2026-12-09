@@ -3,6 +3,7 @@ import type { StoreApi } from 'zustand'
 import { agent } from '../agent'
 import type { AgentData, AgentState, Attachment, ChatMessage, Instant, Scenario, SetAsideReason, SkillDef } from '../agent/types'
 import type { ChatView } from '../screens/chat/view'
+import type { TurnFile } from '../../shared/contract/runs'
 import type { PanelFile, SidePanel } from './side-panel'
 
 export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'settings'
@@ -117,14 +118,25 @@ export const defaultChatId = (data: AgentData): string | null => data.chat.chats
 export const openChatKey = (s: Pick<UiState, 'fresh' | 'chatId'>, data: AgentData): string | null =>
   s.fresh ? null : s.chatId ?? defaultChatId(data)
 
+/** The file the chat's side panel shows: only beside its own chat, open on the Chats page, on a desktop. */
+export const shownPanel = (s: Pick<UiState, 'phone' | 'page' | 'chatList' | 'fresh' | 'chatId' | 'sidePanel'>): PanelFile | null =>
+  s.phone || s.page !== 'chats' || s.chatList || s.sidePanel.open === null || s.sidePanel.open.chatId !== openChatKey(s, agent.read()) ? null : s.sidePanel.open.file
+
 /** The open chat's run, or undefined when it isn't answering (a new chat, or no chat at all, never is). */
 export const openRun = (s: Pick<UiState, 'fresh' | 'chatId' | 'runs'>): ChatRun | undefined => {
   const key = openChatKey(s, agent.read())
   return key === null ? undefined : own(s.runs, key)
 }
 
-/** A chat's stored messages in the order the agent stored them (by position), and where the page before them starts. */
-export interface ChatHistory { messages: ChatMessage[]; next: string | null; state: 'loading' | 'ready' | 'error' }
+/**
+ * A chat's stored messages in the order the agent stored them (by position), and where the page before them starts.
+ * `files`: what the read pages' turns saved (each once), for their chips after a reload.
+ */
+export interface ChatHistory {
+  messages: ChatMessage[]; files: TurnFile[]; next: string | null; state: 'loading' | 'ready' | 'error'
+  /** Read before a gap in the live updates (the socket dropped, the window was away): a turn may have come and gone unseen, so the newest page is read again when the chat shows. */
+  stale?: true
+}
 
 export interface UiState {
   // demo switches (dev only)
@@ -336,11 +348,14 @@ export interface UiState {
 export interface UiState {
   /** The chat's side panel (side-panel.ts): the page or sheet it shows, and the files it opened by itself. Not saved. */
   sidePanel: SidePanel
+  /** The side panel fills the room right of the sidebar, over the chat (its Full screen). Off when it closes. Not saved. */
+  panelFull: boolean
 }
 export interface UiActions {
   /** Opens the side panel on a file of chat `chatId` (its chip). */
   openSidePanel(chatId: string, file: PanelFile): void
   closeSidePanel(): void
+  setPanelFull(full: boolean): void
 }
 
 export interface UiActions {

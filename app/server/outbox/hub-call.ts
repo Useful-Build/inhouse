@@ -26,17 +26,17 @@ export const THROTTLE_WAIT_MS = { default: 2_000, min: 1_000, max: 60_000 } as c
  * The hub's MCP write result cap: the hub contract's `WRITE_RESULT_MAX_BYTES`, copied here because the product build
  * takes only types from the hub's contract (hub-call.test.ts keeps the two equal).
  */
-export const WRITE_RESULT_MAX_BYTES = 16 * 1024
+export const WRITE_RESULT_MAX_BYTES = 128 * 1024
 const utf8Bytes = (s: string) => new TextEncoder().encode(s).byteLength
 
 /**
  * The hub's answer, as the dispatcher trusts it: a safe ref, or a closed error code with what the hub knows was sent.
  * `retryAfterMs` (Stage 1 M3, N22): how long a throttled call (`rate_limited`, nothing ran) asks to wait. `result`: a
- * connected tool's own answer text (at most 16 KiB), outside data the outbox stores apart from the ref and hands only
+ * connected tool's own answer text (at most 128 KiB), outside data the outbox stores apart from the ref and hands only
  * to the turn that waits on it (egress/actions.ts), never to a card, a resume turn or the audit log.
  */
 const ResultSchema = z.union([
-  z.object({ ok: z.literal(true), value: z.object({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES).optional() }) }),
+  z.object({ ok: z.literal(true), value: z.object({ ref: z.string().max(500), result: z.string().refine(t => utf8Bytes(t) <= WRITE_RESULT_MAX_BYTES).optional(), isError: z.literal(true).optional() }) }),
   z.object({
     ok: z.literal(false),
     error: z.object({ code: ActionFailCodeSchema, retryAfterMs: z.number().int().min(0).max(86_400_000).optional(), message: z.string().max(4_000).optional() }),
@@ -46,7 +46,7 @@ const ResultSchema = z.union([
 
 export type SendOutcome =
   | { kind: 'not_claimed' }
-  | { kind: 'sent'; ref: string; result?: string }
+  | { kind: 'sent'; ref: string; result?: string; toolError?: true }
   | { kind: 'failed'; code: string; retryAfterMs?: number }
   /** `partial` (#487): a multi-order call the hub says went out in part, its groups by order number. */
   | { kind: 'needs_check'; why: NeedsCheckWhy; partial?: PartialGroups }
@@ -66,7 +66,7 @@ export function outcomeOf(answer: HubAnswer): SendOutcome {
   const parsed = ResultSchema.safeParse(answer.value)
   if (!parsed.success) return { kind: 'needs_check', why: 'bad_result' }
   const r = parsed.data
-  if (r.ok) return { kind: 'sent', ref: safeRef(r.value.ref), ...(r.value.result !== undefined ? { result: r.value.result } : {}) }
+  if (r.ok) return { kind: 'sent', ref: safeRef(r.value.ref), ...(r.value.result !== undefined ? { result: r.value.result } : {}), ...(r.value.isError ? { toolError: true as const } : {}) }
   if (r.sent !== 'no') {
     const partial = partialOf(r.error.code, r.error.message)
     return { kind: 'needs_check', why: 'unknown', ...(partial ? { partial } : {}) }

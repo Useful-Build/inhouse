@@ -227,12 +227,12 @@ describe('Slack connected on the runtime model', () => {
     expect(Object.keys(modes(on.w))).not.toContain('slack_read_file')
   })
 
-  it('starts reads On, the send on Ask each time, every other write Off', async () => {
+  it('starts reads On and every write on Needs approval, none Blocked', async () => {
     const { w } = await connect(['privateSearch'])
     expect(modes(w)).toEqual({
       slack_search_public: 'read', slack_search_public_and_private: 'read', slack_search_channels: 'read', slack_search_users: 'read',
       slack_read_channel: 'read', slack_read_thread: 'read', slack_list_user_channels: 'read', slack_list_channel_members: 'read', slack_read_user_profile: 'read',
-      slack_send_message: 'ask', slack_schedule_message: 'off', slack_add_reaction: 'off',
+      slack_send_message: 'ask', slack_schedule_message: 'ask', slack_add_reaction: 'ask',
     })
   })
 
@@ -294,15 +294,18 @@ describe('Slack connected on the runtime model', () => {
     expect(reached(slack, 'slack_send_message')).toHaveLength(2)
   })
 
-  it('another write starts Off and is refused whatever lets it out, until an Admin sets it', async () => {
+  it('another write starts on Needs approval: only an approval lets it out, and once an Admin blocks it nothing does', async () => {
     const { w, slack } = await connect([])
     const args = { channel_id: 'C0TEST0001', timestamp: '1700000000.000100', name: 'eyes' }
-    for (const a of ['switch', 'approval'] as const) expect(codeOf(await write(w, 'slack_add_reaction', args, a)), a).toBe('unknown_tool')
+    // Not switched On, so the switch alone never sends it.
+    expect(codeOf(await write(w, 'slack_add_reaction', args, 'switch'))).toBe('write_refused')
     expect(reached(slack, 'slack_add_reaction')).toEqual([])
+    expect(codeOf(await write(w, 'slack_add_reaction', args, 'approval'))).toBe('ok')
+    expect(reached(slack, 'slack_add_reaction')).toHaveLength(1)
     const r = record(w)
     const t = r.tools.find(x => x.name === 'slack_add_reaction')!
-    must(await w.deps().hooks.confirmConnectionTools({ deps: w.deps() }, { actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev, tools: [{ name: t.name, defHash: t.defHash, mode: 'ask' }] }))
-    expect(codeOf(await write(w, 'slack_add_reaction', args, 'approval'))).toBe('ok')
+    must(await w.deps().hooks.confirmConnectionTools({ deps: w.deps() }, { actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev, tools: [{ name: t.name, defHash: t.defHash, mode: 'off' }] }))
+    for (const a of ['switch', 'approval'] as const) expect(codeOf(await write(w, 'slack_add_reaction', args, a)), a).toBe('unknown_tool')
     expect(reached(slack, 'slack_add_reaction')).toHaveLength(1)
   })
 

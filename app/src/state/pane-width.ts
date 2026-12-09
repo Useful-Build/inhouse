@@ -1,0 +1,67 @@
+// The widths a person drags the sidebar and the chat's side panel to, kept in this browser so the next visit opens the
+// same. A width that was never saved, can't be read or isn't a number starts at the pane's own default; any saved width
+// is clamped to the pane's limits on the way in and on the way out, so a stale or hand-edited value can't squeeze the page.
+
+export interface PaneWidth {
+  /** The browser storage key. */
+  key: string
+  /** The width it starts at, in CSS pixels. */
+  initial: number
+  min: number
+  max: number
+}
+
+/** The desktop sidebar: 252px as before; narrower than 200 cuts the nav labels, wider than 420 crowds the page. */
+export const SIDEBAR_WIDTH: PaneWidth = { key: 'inhouse.ui.sidebarWidth.v1', initial: 252, min: 200, max: 420 }
+
+/** The collapsed sidebar, the icon rail: index.css's `--app-sidebar-rail`. */
+export const SIDEBAR_RAIL = 62
+
+/**
+ * The chat's side panel. Its widest is also held back by the room the chat needs (CHAT_MIN_WIDTH): the split's group keeps
+ * the page's column at least that wide. 640px gives a saved page room for its own layout at the first open.
+ */
+export const SIDE_PANEL_WIDTH: PaneWidth = { key: 'inhouse.ui.sidePanelWidth.v1', initial: 640, min: 360, max: 1600 }
+
+/** The least the chat keeps beside the side panel: its composer and a short answer still read. */
+export const CHAT_MIN_WIDTH = 380
+
+/**
+ * Whether a window this wide holds the sidebar (or its rail), the chat and the side panel at their least. Narrower (a
+ * small laptop window, phones are below 761px) the panel shows at full screen instead (shell/panel-full.ts).
+ */
+export const splitFits = (width: number, rail: boolean): boolean =>
+  width >= (rail ? SIDEBAR_RAIL : SIDEBAR_WIDTH.min) + CHAT_MIN_WIDTH + SIDE_PANEL_WIDTH.min
+
+/** `width` inside `min`..`max`, rounded to a whole pixel. When `max` is under `min` (a window too narrow for both), `min` wins. */
+export function clampWidth(width: number, min: number, max: number): number {
+  return Math.round(Math.max(min, Math.min(max, width)))
+}
+
+/** The pane's saved width, clamped; its default when none is saved or storage can't be read. */
+export function readWidth(pane: PaneWidth): number {
+  let raw: string | null
+  try { raw = localStorage.getItem(pane.key) }
+  catch (e) {
+    console.warn('Inhouse: could not read a saved pane width.', e)
+    return pane.initial
+  }
+  const n = raw === null || raw.trim() === '' ? Number.NaN : Number(raw)
+  return Number.isFinite(n) ? clampWidth(n, pane.min, pane.max) : pane.initial
+}
+
+/** Keeps the pane's width, clamped. Storage that refuses the write leaves the next visit at the default, and says why. */
+export function saveWidth(pane: PaneWidth, width: number): void {
+  try { localStorage.setItem(pane.key, String(clampWidth(width, pane.min, pane.max))) }
+  catch (e) { console.warn('Inhouse: could not save a pane width.', e) }
+}
+
+/**
+ * Shows the desktop sidebar at `width` (the `--app-sidebar` token on <html>, which its column, the room windows center in
+ * and the Skyspace cove read), or at the token's own width with null (the phone drawer). main.tsx applies the saved
+ * width before the first render, so the sidebar never eases from the default to it as the page opens.
+ */
+export function showSidebarWidth(width: number | null): void {
+  if (width === null) document.documentElement.style.removeProperty('--app-sidebar')
+  else document.documentElement.style.setProperty('--app-sidebar', `${width}px`)
+}

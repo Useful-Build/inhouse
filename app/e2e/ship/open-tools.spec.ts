@@ -1,5 +1,5 @@
 // Ship spec for open tools (docs/plans/2026-12-07-open-tools-and-chat-fixes.md, decision 0033): Shopify's tool list, a
-// connected tool's Off / Ask each time / On switch and its Members mark, the connect ladder with Who uses it, and a routine
+// connected tool's level on its Permissions tab (Always allow, Needs approval or Blocked) and its Members mark, the connect ladder with Who uses it, and a routine
 // the agent made waiting switched off for a person. Real people on the TEST BUILD (`build=test`): the product Worker, the
 // test hub, the recorded Shopify and the MCP fixtures (test/upstreams/mcp). Desktop 1440x900. Each test is titled
 // `S<n>: ...` (the card before its clip).
@@ -101,33 +101,31 @@ test('S1: Shopify\'s tool page lists every read and change with its state; an Ad
   await shot(page, 'S1-shopify-member')
 })
 
-test('S2: a connected tool\'s page sets each tool Off, Ask each time or On, and an Admin decides whether Members can use its changes', async ({ page, context, request }) => {
+test('S2: a connected tool\'s Permissions tab sets each tool Always allow, Needs approval or Blocked, and an Admin decides whether Members can use its changes', async ({ page, context, request }) => {
   const name = `Notes desk ${uid()}`
   const id = await connectNotes(request, name)
 
   await openAs(page, context, 'admin', `#/tools/${id}`)
   await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
-  // A read is on with no switch; the write has the three-way switch, set where the Admin left it.
-  await expect(page.locator('[data-ability="notes_search"]')).toContainText('On')
-  await expect(page.locator('[data-ability="notes_search"]').getByRole('radio')).toHaveCount(0)
-  const write = page.locator('[data-ability="notes_write"]')
-  await expect(write).toHaveAttribute('data-switch', 'ask')
-  await expect(write.getByRole('radio')).toHaveText(['Off', 'Ask each time', 'On'])
-  await expect(write.getByRole('radio', { name: 'Ask each time', exact: true })).toBeChecked()
+  await main(page).getByRole('tab', { name: 'Permissions' }).click()
+  // The read is Always allow; the write is at Needs approval, where the Admin left it.
+  await expect(page.locator('[data-permission="notes_search"]')).toHaveAttribute('data-level', 'allow')
+  const write = page.locator('[data-permission="notes_write"]')
+  await expect(write).toHaveAttribute('data-level', 'approve')
   const members = page.locator('[data-members-approve]')
   await expect(members).toHaveAttribute('data-members-approve', 'off')
   await expect(members.getByRole('switch', { name: `Members can use changes in ${name}` })).not.toBeChecked()
   await shot(page, 'S2-tool-ask')
 
-  // On runs it without a card, so it asks first and says what On means.
-  await write.getByRole('radio', { name: 'On', exact: true }).click()
-  const confirm = page.getByRole('dialog', { name: /^Turn on / }).or(page.getByRole('alertdialog', { name: /^Turn on / }))
+  // Always allow runs it without a card, so it asks first and says what that means.
+  await write.getByRole('button', { name: 'Permission for notes_write: Needs approval' }).click()
+  await page.getByRole('menuitemradio', { name: /^Always allow/ }).click()
+  const confirm = page.getByRole('dialog', { name: /^Always allow / }).or(page.getByRole('alertdialog', { name: /^Always allow / }))
   await expect(confirm).toContainText('Each use waits 10 seconds so it can be undone')
   await shot(page, 'S2-turn-on')
-  await confirm.getByRole('button', { name: 'Turn on' }).click()
-  await expect(write).toHaveAttribute('data-switch', 'write')
-  await expect(write.getByRole('radio', { name: 'On', exact: true })).toBeChecked()
-  // The hub holds it: the stored mode is On.
+  await confirm.getByRole('button', { name: 'Always allow', exact: true }).click()
+  await expect(write).toHaveAttribute('data-level', 'allow')
+  // The hub holds it: the stored mode is a write that runs without a card.
   await expect.poll(async () => {
     const r = await call(request, admin, 'GET', `/api/tools/connections/${id}/tools`)
     return (r.json.tools as { name: string; mode: string }[]).find(t => t.name === 'notes_write')?.mode
@@ -136,9 +134,11 @@ test('S2: a connected tool\'s page sets each tool Off, Ask each time or On, and 
   // A Member sees the tool with nothing to switch, and the plain words for how their changes go.
   await openAs(page, context, 'dana', `#/tools/${id}`)
   await expect(main(page).getByRole('heading', { level: 1, name })).toBeVisible()
+  await main(page).getByRole('tab', { name: 'Permissions' }).click()
   await expect(members).toContainText(`Your changes in ${name} work as an admin set each tool`)
-  await expect(main(page).getByRole('radio')).toHaveCount(0)
+  await expect(main(page).locator('[aria-haspopup="menu"]')).toHaveCount(0)
   await expect(main(page).getByRole('switch')).toHaveCount(0)
+  await expect(write).toHaveAttribute('data-level', 'allow')
   await shot(page, 'S2-tool-member')
 })
 
@@ -170,8 +170,8 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, review what
   const review = page.locator('[data-step="review"]')
   await expect(review).toHaveAttribute('data-state', 'now')
   await expect(review).toContainText(new RegExp(`Review the \\d tools ${name} offers`))
-  await expect(review).toContainText('Reads are on.')
-  await expect(review).toContainText(/2 on, \d ask each time, \d off/)
+  await expect(review).toContainText('Read-only tools are always allowed.')
+  await expect(review).toContainText(/2 always allowed, \d needs? approval, 0 blocked/)
   await shot(page, 'S3-review')
   await page.getByRole('button', { name: 'Confirm and connect' }).click()
 

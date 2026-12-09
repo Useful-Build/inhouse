@@ -381,6 +381,12 @@ channel.onMessage((line) => {
       finished()
       end()
       break
+    case 'stubbed':
+      // What a real session sends for a message over the cap: its own stub, already small enough for the root.
+      event({ type: 'sdk', message: { type: 'user', bytes: 300 * 1024, toolResults: [{ id: 'tu_1', isError: true }] }, truncated: true })
+      finished()
+      end()
+      break
     case 'grandchild': {
       // Spawned the way the SDK's default spawn starts the CLI (0.3.328 spawnLocalProcess: its own stdio pipes). If the
       // shell could reach the session's channel, "leaked" would land on the root's parser and end the run as
@@ -447,6 +453,13 @@ channel.onMessage((line) => {
         finished()
         end()
       })()
+      break
+    case 'preview':
+      // What the root told this session about previews, then a deck's preview event: the root passes it on from v8 only.
+      event({ type: 'sdk', message: { type: 'previews', previews: (raw as { previews?: boolean }).previews ?? null }, truncated: false })
+      event({ type: 'file_preview', path: 'outputs/deck.pptx', sha256: '0'.repeat(64), pages: 3 })
+      finished()
+      end()
       break
     case 'audit-helper':
       void (async () => {

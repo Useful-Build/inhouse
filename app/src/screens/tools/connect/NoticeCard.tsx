@@ -1,5 +1,6 @@
 // A refusal, in place of what the step would have shown: what happened and what to do in two short
-// lines, the reason's short name for the team out of the way, and Copy details. Only our own words and a fixed reason code.
+// lines, the reason's short name for the team out of the way, and Copy details. Only our own words and a fixed reason code
+// show; the login server's bounded error (`Notice.said`) goes only into Copy details.
 import { useState } from 'react'
 import { display } from '../../../state/display'
 import { fmtTime } from '../../../lib/format'

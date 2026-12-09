@@ -1,6 +1,7 @@
 import { exports } from 'cloudflare:workers'
-import { reset } from 'cloudflare:test'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createExecutionContext, env, reset } from 'cloudflare:test'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ServerGateway } from './index'
 import type { CallerScope, HubResult, ToolInfo } from './contract'
 import { testUpstreams } from '../testing/index'
 import { FakeShop } from '../signin/testing/kit'
@@ -120,5 +121,24 @@ describe('ServerGateway', () => {
     expect(await exports.ServerGateway.status(server, FIXTURE_ACCOUNT)).toMatchObject({ ok: true, value: { state: 'active', kid: 'ktest-2' } })
     expect(await exports.ServerGateway.reencrypt(server, FIXTURE_ACCOUNT)).toEqual({ ok: true, value: { kid: 'ktest-2', changed: false } })
     expect(await exports.ServerGateway.status(server, 'Bad Id')).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+  })
+})
+
+describe('a throw inside a gateway call', () => {
+  it('is internal, logged as one hub_internal line with the caller\'s request id and the safe name, never the message', async () => {
+    const plain: Record<string, unknown> = { ...env }
+    delete plain.INHOUSE_TEST_BUILD
+    const broken = { ...plain, SIGNIN: { idFromName: () => { throw new TypeError('binding text CANARY-gw') } } } as unknown as Env
+    const gate = new ServerGateway(createExecutionContext(), broken)
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      expect(await gate.status(server, FIXTURE_ACCOUNT)).toMatchObject({ ok: false, error: { code: 'internal' } })
+      const lines = spy.mock.calls.map(c => JSON.parse(String(c[0])) as Record<string, unknown>).filter(l => l.event === 'hub_internal')
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toMatchObject({ event: 'hub_internal', code: 'internal', outcome: 'TypeError', requestId: 'req-2' })
+      expect(JSON.stringify(spy.mock.calls)).not.toContain('CANARY')
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

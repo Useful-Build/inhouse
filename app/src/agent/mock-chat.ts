@@ -7,6 +7,7 @@ import type {
   ActiveRun, ChatList, ChatPage, ChatSendInput, Instant, MessagePart, RunFrame, SendTurnResult, StoredMessage, TurnFailure, AgentErrorCode,
 } from './types'
 import type { ErrorReason } from '../../shared/contract/common'
+import type { TurnFile } from '../../shared/contract/runs'
 import type { TraceKey } from './data'
 import type { Job, JobOutcome } from '../../shared/contract/jobs'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, RATE_LIMITED, REASON } from '../../shared/contract/error-codes'
@@ -67,6 +68,8 @@ const LIVE_JOB_COST_MINOR = 145
 const START_MS = 400
 /** U-02: how long after its last part a turn with progress notes ends. */
 const ANSWER_END_MS = 600
+/** How long the demo's deck takes to get its preview ready (the runner's conversion of a short deck takes about a second). */
+const PREVIEW_MS = 1200
 const DEFAULT_PROGRESS_STEPS: { label: string; helpers: number }[] = [
   { label: 'Joining 60-day ShipBob return postage', helpers: 1 },
   { label: 'Writing final margin comparison', helpers: 0 },
@@ -79,6 +82,8 @@ export class ChatEngine {
   /** `chatId/clientTurnKey` to what the send answered, so a retry answers the same turn. */
   private sendKeys = new Map<string, { hash: string; result: SendTurnResult }>()
   private damaged = new Set<string>()
+  /** The files each chat's turns saved, oldest first (the server's saved outputs): a history page names its turns' files. */
+  private savedFiles = new Map<string, TurnFile[]>()
   private idSeq = 0
   private epoch = 0
   private activeJobRuns = new Map<string, { run: MockRun; controller: AbortController; contTurn?: MockTurn; wakeNow?: AbortController; fenced?: 'paused' | 'deleted' | 'reset' }>()
@@ -89,6 +94,7 @@ export class ChatEngine {
     this.turnsById.clear()
     this.sendKeys.clear()
     this.damaged.clear()
+    this.savedFiles.clear()
     this.activeJobRuns.forEach(j => { j.fenced = 'reset'; j.controller.abort() })
     this.activeJobRuns.clear()
   }
@@ -169,7 +175,9 @@ export class ChatEngine {
     const runs: ActiveRun[] = [...this.h.mockRuns.values()].filter(r => r.live && r.chatId === id).map(r => ({ runId: r.runId, chatId: r.chatId, lastSeq: r.frames.length, live: true }))
     const chat = this.h.summary(base)
     this.h.seen[`chat:${id}`] = chat.rev
-    return { chat, messages: page, nextCursor: first && first.pos > 0 ? this.h.cursorOf(`p${first.pos}`) : null, runs }
+    const turns = new Set(page.map(m => m.turnId))
+    const files = (this.savedFiles.get(id) ?? []).filter(f => turns.has(f.turnId))
+    return { chat, messages: page, files, nextCursor: first && first.pos > 0 ? this.h.cursorOf(`p${first.pos}`) : null, runs }
   }
 
   resetSession(chatId: string): Promise<void> {
@@ -442,7 +450,20 @@ export class ChatEngine {
         if (isPendingQuestion(part)) { emitPart(asks!.askInChat(turn.chatId)); this.h.questionAsked() }
         else emitPart(part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part)
       }
-      if (!refused && !promoted && !isLongTask) for (const f of s.files ?? []) this.emit(run, { type: 'file', turnId: turn.turnId, fileId: f.fileId, name: f.name, bytes: f.bytes, contentType: f.contentType })
+      if (!refused && !promoted && !isLongTask) {
+        for (const f of s.files ?? []) {
+          const saved: TurnFile = { turnId: turn.turnId, fileId: f.fileId, name: f.name, bytes: f.bytes, contentType: f.contentType }
+          this.savedFiles.set(turn.chatId, [...(this.savedFiles.get(turn.chatId) ?? []), saved])
+          this.emit(run, { type: 'file', ...saved })
+          // A deck's preview follows a moment later, as the runner's conversion does.
+          if (f.preview !== undefined) {
+            await this.pause_(PREVIEW_MS, turn)
+            if (this.epoch !== myEpoch) return false
+            saved.previewPages = f.preview.pages
+            this.emit(run, { type: 'file.preview', turnId: turn.turnId, fileId: f.fileId, pages: f.preview.pages })
+          }
+        }
+      }
       // U-02: a turn that said progress notes ends a moment after its answer, as the server's does (the SDK's result comes
       // after the last text), so the answer shows as the newest bubble before the notes fold.
       if (s.notes?.length && !promoted && !isLongTask) {

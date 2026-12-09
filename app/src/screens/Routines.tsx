@@ -9,6 +9,7 @@ import type { Instant } from '../agent/types'
 import { fmtNextRun, fmtWeekdayAt } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { useCtx, useUi } from '../state/store'
+import { useChanged } from '../state/store-hooks'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -198,6 +199,8 @@ function useRunHistory(id: string, runNows: number, attempt: number, stage: numb
   const [got, setGot] = useState<{ id: string; runs: readonly RoutineHistoryRun[] | 'failed' }>()
   // While a run is still going, ask again every 15 s so the open panel sees it end: never while the tab is hidden, and for 10 minutes at most.
   const [tick, setTick] = useState(0)
+  // A run that started or ended anywhere (the schedule, another tab's Run now) tells the open panel at once.
+  const changed = useChanged(['routines'])
   const running = got?.id === id && got.runs !== 'failed' && got.runs.some(x => x.outcome === 'running')
   useEffect(() => {
     if (!running || tick >= RUN_RECHECK_MAX) return
@@ -216,7 +219,7 @@ function useRunHistory(id: string, runNows: number, attempt: number, stage: numb
       if (live) setGot(prev => (prev?.id === id && prev.runs !== 'failed' ? prev : { id, runs: 'failed' }))
     })
     return () => { live = false }
-  }, [id, runNows, attempt, stage, tick])
+  }, [id, runNows, attempt, stage, tick, changed])
   return got?.id === id ? got.runs : undefined
 }
 

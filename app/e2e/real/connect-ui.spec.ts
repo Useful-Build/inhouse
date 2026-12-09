@@ -82,7 +82,7 @@ async function paste(page: Page, address: string) {
   await page.getByLabel('Address', { exact: true }).fill(address)
   await page.getByRole('button', { name: 'Check address' }).click()
 }
-/** Names the connection before it is saved: the first action prepares it, and a removed slug is never prepared again. */
+/** Names the connection before it is saved: the first action prepares it under that slug. */
 async function nameIt(page: Page): Promise<string> {
   const name = unique()
   await stepOf(page, 'signin').getByRole('button', { name: 'Edit name' }).click()
@@ -176,7 +176,7 @@ test.describe('the address step', () => {
     await expect(page.locator('[data-connect-notice]')).toContainText('firewall_page')
     await checkBothThemes(page, 'connect-refused')
     const cases: [string, keyof typeof CONNECT_REASON_TEXT][] = [
-      [`${MODERN}/moved/mcp`, 'redirected'],
+      [`https://${HOSTS.redirect}/mcp`, 'redirected'],
       ['https://10.0.0.7/mcp', 'address_not_public'],
       [`${MODERN}/private-meta/mcp`, 'metadata_address_refused'],
     ]
@@ -240,15 +240,15 @@ test.describe('a key', () => {
     expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain(HELPDESK_KEY)
     expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'needs_review' })
 
-    // The review: the server's own hints make what starts On and Off; a row opens to the stored words, word for word.
+    // The review: the server's own hints make what starts Always allow and what needs approval; a row opens to the stored words, word for word.
     const stored = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; description: string; readOnlyHint: boolean | null }[] }
     const reads = stored.tools.filter(t => t.readOnlyHint === true).map(t => t.name).sort()
     const writes = stored.tools.filter(t => t.readOnlyHint !== true).map(t => t.name).sort()
     expect(reads.length + writes.length, 'the helpdesk fixture lists its four tools').toBe(4)
     expect(reads.length, 'the fixture marks some tools read-only').toBeGreaterThan(0)
-    await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: `On ${reads.length}` })).toBeVisible()
-    await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: `Off ${writes.length}` })).toBeVisible()
-    await expect(stepOf(page, 'review')).toContainText('This tool describes itself. Reads are on.')
+    await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: `Always allow ${reads.length}` })).toBeVisible()
+    await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: `Needs approval ${writes.length}` })).toBeVisible()
+    await expect(stepOf(page, 'review')).toContainText('This tool describes itself. Read-only tools are always allowed.')
     await expect(stepOf(page, 'review').getByRole('checkbox')).toHaveCount(0)
     const first = stored.tools.find(t => t.name === reads[0])!
     await page.getByRole('button', { name: `Show what the agent reads for ${first.name}` }).click()
@@ -257,15 +257,15 @@ test.describe('a key', () => {
     await page.getByRole('button', { name: `Hide what the agent reads for ${first.name}` }).click()
 
     // Confirming connects exactly what it showed: the hub's defaults.
-    await expect(stepOf(page, 'review')).toContainText(`${reads.length} on, 0 ask each time, ${writes.length} off`)
+    await expect(stepOf(page, 'review')).toContainText(`${reads.length} always allowed, ${writes.length} ${writes.length === 1 ? 'needs' : 'need'} approval, 0 blocked`)
     await page.getByRole('button', { name: 'Confirm and connect' }).click()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     await expect(stepOf(page, 'connected')).toContainText(`Your Inhouse agent can read ${name} now.`)
-    await expect(stepOf(page, 'connected')).toContainText(`${writes.length} ${writes.length === 1 ? 'tool is' : 'tools are'} off until an admin turns`)
+    await expect(stepOf(page, 'connected')).toContainText(`${writes.length} ${writes.length === 1 ? 'tool needs' : 'tools need'} approval before each use.`)
     await expect(page.locator('[data-step]')).toHaveCount(4)
     await checkBothThemes(page, 'connect-connected')
     const now = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; mode: string }[] }
-    expect(Object.fromEntries(now.tools.map(t => [t.name, t.mode]))).toEqual(Object.fromEntries(stored.tools.map(t => [t.name, reads.includes(t.name) ? 'read' : 'off'])))
+    expect(Object.fromEntries(now.tools.map(t => [t.name, t.mode]))).toEqual(Object.fromEntries(stored.tools.map(t => [t.name, reads.includes(t.name) ? 'read' : 'ask'])))
     expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'live', name })
     // Nothing of the key anywhere, still.
     expect(await page.content()).not.toContain(HELPDESK_KEY)

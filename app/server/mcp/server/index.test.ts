@@ -11,11 +11,13 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it, vi } from 'vitest'
 import { handleMcp } from './index.ts'
+import type { McpScope } from './index.ts'
 import { dataOf } from './test-support.ts'
+import { TOOL_HANDLERS } from '../tools/index.ts'
 
 const db = env.DB
 const NOW = 1_800_000_000_000
-const SCOPE = { memberId: 'm_system', chatId: 'c_wire', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA' }
+const SCOPE: McpScope = { memberId: 'm_system', chatId: 'c_wire', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA' }
 
 const THE_20 = [
   'memory_search', 'memory_save', 'memory_update', 'memory_forget', 'memory_list',
@@ -220,5 +222,20 @@ describe('the live notice after a call', () => {
       expect(logged).toHaveBeenCalledWith(expect.objectContaining({ event: 'live_notice_failed', tool: 'memory_save' }))
     } finally { logged.mockRestore() }
     expect(await db.prepare("SELECT COUNT(*) AS n FROM memories WHERE text = 'Saved even when the notice fails.'").first<number>('n')).toBe(1)
+  })
+})
+
+describe('the request id a tool call carries', () => {
+  it('the turn\'s own (the grant\'s) when the scope has one; a fresh mcp- id per call when it has none', async () => {
+    const spy = vi.spyOn(TOOL_HANDLERS.get('memory_list')!, 'call')
+    try {
+      await call('memory_list', {}, { ...SCOPE, requestId: 'req-turn' })
+      await call('memory_list', {})
+      const ids = spy.mock.calls.map(c => (c[1] as { requestId: string }).requestId)
+      expect(ids[0]).toBe('req-turn')
+      expect(ids[1]).toMatch(/^mcp-[0-9a-f-]{36}$/)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

@@ -1641,7 +1641,9 @@
           "startSeconds": 0.2,
           "endSeconds": 0.9,
           "depth": 1,
-          "detail": "Refused: over the limit, nothing was asked or sent"
+          "detail": "Refused: over the limit, nothing was asked or sent",
+          "outcome": "error",
+          "errorText": "Over the limit, nothing was asked or sent"
         },
         {
           "label": "Wrote the answer",

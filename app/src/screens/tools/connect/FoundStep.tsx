@@ -80,11 +80,39 @@ export function SignInBody({ name, host, busy, onSignIn, children }: {
     <div>
       <p className={SUB}>
         {host !== null && <><span className={MONO}>{host}</span> is where you sign in. </>}
-        Someone with a {name} account signs in once, and the password stays with {name}.
+        Someone signs in once with their {name} account, and the password stays with {name}.
       </p>
       {children}
       <div className="mt-3.5 flex flex-wrap gap-2.5">
         <Button size="lg" className={LONG_LABEL} disabled={busy} onClick={onSignIn}>{host !== null ? `Sign in at ${host}` : 'Sign in'}</Button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The tool's sign-in details changed since it was set up: what detect reads now, part by part beside what was confirmed.
+ * Confirming moves the connection to the new details (a new sign-in follows); nothing changes until then.
+ */
+export function SignInChange({ changes, busy, onConfirm, onCancel }: {
+  changes: { label: string; was: string; now: string }[]; busy: boolean; onConfirm: () => void; onCancel: () => void
+}) {
+  return (
+    <div data-signin-change className="mt-3.5">
+      <p className={SUB}>{changes.length === 0 ? 'The sign-in details read the same as when it was set up. Try signing in again in a moment.' : 'Check the new sign-in details. Confirm them only if you expect this change, then sign in again.'}</p>
+      {changes.length > 0 && (
+        <dl className="m-0 mt-2.5">
+          {changes.map(c => (
+            <Row key={c.label} k={c.label}>
+              <span className="block text-muted-foreground">Was <span className={MONO}>{c.was}</span></span>
+              <span className="block">Now <span className={MONO}>{c.now}</span></span>
+            </Row>
+          ))}
+        </dl>
+      )}
+      <div className="mt-3.5 flex flex-wrap gap-2.5">
+        {changes.length > 0 && <Button size="lg" disabled={busy} onClick={onConfirm}>Confirm the new details</Button>}
+        <Button variant="outline" size="lg" disabled={busy} onClick={onCancel}>Not now</Button>
       </div>
     </div>
   )

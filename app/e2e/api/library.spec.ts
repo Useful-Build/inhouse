@@ -204,7 +204,7 @@ test.describe('uploads, listing and the byte path', () => {
       expect(got.status, got.text).toBe(200)
       expect(got.bytes.toString()).toBe(`${META}<p>hi</p>`)
       expect(got.headers['content-type']).toBe('text/html; charset=utf-8')
-      expect(got.headers['content-security-policy']).toBe(`${CSP}; frame-ancestors 'self'; sandbox allow-scripts`)
+      expect(got.headers['content-security-policy']).toBe(`${CSP}; frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox`)
       expect(got.headers['x-content-type-options']).toBe('nosniff')
       expect(got.headers['cross-origin-resource-policy']).toBe('same-origin')
       expect(got.headers['cache-control']).toBe('private, no-store')

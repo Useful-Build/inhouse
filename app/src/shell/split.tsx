@@ -1,0 +1,104 @@
+// The app's columns on a desktop: the sidebar, the page's column and, beside an open chat, its side panel, as one resizable
+// split (shadcn's Resizable, on react-resizable-panels). The library sizes the panes and runs the two handles (drag, the
+// arrow keys, Home and End, the separator's ARIA values); this keeps the widths in this browser (pane-width.ts) and keeps
+// the sidebar's collapse, a store choice, in step with the split.
+// The split is always there, so the page's column is never remounted when the side panel opens or closes (a live answer
+// and the reader's place hold). On a phone it holds the column only: the sidebar is a drawer there, and there is no panel.
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
+import { usePanelRef } from 'react-resizable-panels'
+import type { LayoutChangedMeta } from 'react-resizable-panels'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
+import { useUi } from '../state/store'
+import { CHAT_MIN_WIDTH, SIDEBAR_RAIL, SIDEBAR_WIDTH, SIDE_PANEL_WIDTH, readWidth, saveWidth, showSidebarWidth } from '../state/pane-width'
+import { Sidebar } from './Sidebar'
+import { usePanelFull } from './panel-full'
+
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+export function AppSplit({ column, panel, slot }: {
+  /** The page's column: the top bar and the page. */
+  column: ReactNode
+  /** Whether the chat's side panel shows (desktop only). */
+  panel: boolean
+  /** Takes the element the side panel portals into (Chats), and null when it goes. */
+  slot: (el: HTMLDivElement | null) => void
+}) {
+  const phone = useUi(s => s.phone)
+  const rail = useUi(s => s.sideCollapsed) && !phone
+  const { full, forced } = usePanelFull()
+  const group = useRef<HTMLDivElement>(null)
+  const sidebar = usePanelRef()
+  const sidebarEl = useRef<HTMLDivElement>(null)
+  const sidePanel = usePanelRef()
+
+  // The phone drawer keeps the token's own width; on a desktop the sidebar's pane sets it as it resizes (below).
+  useLayoutEffect(() => { if (phone) showSidebarWidth(null) }, [phone])
+
+  // A collapse or an expand from the store (the toggle, the shortcut) moves the split; the panes ease while it runs
+  // (index.css, data-side-moving), never during a drag. A collapse the split made itself (a drag past the sidebar's
+  // least width, Enter or Home on its handle) is already there.
+  const was = useRef(rail)
+  useEffect(() => {
+    if (was.current === rail) return
+    was.current = rail
+    const p = sidebar.current, g = group.current, el = sidebarEl.current
+    if (!p || !g || !el || p.isCollapsed() === rail) return
+    if (!reducedMotion()) {
+      g.dataset.sideMoving = ''
+      const done = (e: TransitionEvent) => {
+        if (e.target !== el || e.propertyName !== 'flex-grow') return
+        delete g.dataset.sideMoving
+        el.removeEventListener('transitionend', done)
+        el.removeEventListener('transitioncancel', done)
+      }
+      el.addEventListener('transitionend', done)
+      el.addEventListener('transitioncancel', done)
+    }
+    if (rail) p.collapse()
+    else p.resize(readWidth(SIDEBAR_WIDTH))
+  }, [rail, sidebar])
+
+  // What a person did to the split (a drag released, a key) is kept: the widths, and a collapse or expand of the sidebar.
+  // A pane's size in px is read from the page, which a key's resize has not reached yet when this runs: the widths are
+  // read on the next frame, once it has.
+  const changed = (_: unknown, meta: LayoutChangedMeta) => {
+    if (!meta.isUserInteraction) return
+    const s = sidebar.current
+    if (s) {
+      const collapsed = s.isCollapsed()
+      if (!collapsed) requestAnimationFrame(() => { if (!s.isCollapsed()) saveWidth(SIDEBAR_WIDTH, s.getSize().inPixels) })
+      if (collapsed !== useUi.getState().sideCollapsed) useUi.getState().toggleSidebar()
+    }
+    // A forced panel's pane is 0 px wide (the panel covers the column instead): that isn't a width the person chose.
+    const p = sidePanel.current
+    if (p && !forced) requestAnimationFrame(() => saveWidth(SIDE_PANEL_WIDTH, p.getSize().inPixels))
+  }
+
+  return (
+    <ResizablePanelGroup id="app-split" elementRef={group} onLayoutChanged={changed} className="min-w-0 flex-1">
+      {phone ? <Sidebar /> : (
+        <ResizablePanel id="sidebar-pane" panelRef={sidebar} elementRef={sidebarEl} groupResizeBehavior="preserve-pixel-size"
+          defaultSize={rail ? SIDEBAR_RAIL : readWidth(SIDEBAR_WIDTH)} minSize={SIDEBAR_WIDTH.min} maxSize={SIDEBAR_WIDTH.max}
+          collapsible collapsedSize={SIDEBAR_RAIL}
+          // The rows inside keep the sidebar's own width while it eases to the rail, so only an expanded width is shown.
+          onResize={size => { if (!sidebar.current?.isCollapsed()) showSidebarWidth(Math.round(size.inPixels)) }}>
+          <Sidebar />
+        </ResizablePanel>
+      )}
+      {/* The rail has no handle. The column's hairline (side-rule) is the line, so this one shows only as it is used, and it
+          takes no room (-mr-px): the page starts where the sidebar ends, as it always has. */}
+      {!phone && <ResizableHandle aria-label="Resize sidebar" disabled={rail} hidden={rail} className="z-sidebar -mr-px bg-transparent" />}
+      <ResizablePanel id="page-pane" minSize={CHAT_MIN_WIDTH}>{column}</ResizablePanel>
+      {/* At full screen the panel covers the column and this handle; it can't be reached until the panel comes back. In a
+          window too narrow for the split (forced), its pane takes no room, so the sidebar and the column keep theirs. */}
+      {panel && <ResizableHandle aria-label="Resize panel" disabled={full} hidden={full} className="z-raised" />}
+      {panel && (
+        <ResizablePanel id="side-panel-pane" panelRef={sidePanel} groupResizeBehavior="preserve-pixel-size"
+          defaultSize={forced ? 0 : readWidth(SIDE_PANEL_WIDTH)} minSize={forced ? 0 : SIDE_PANEL_WIDTH.min} maxSize={forced ? 0 : SIDE_PANEL_WIDTH.max}>
+          <div ref={slot} data-panel-slot className="contents" />
+        </ResizablePanel>
+      )}
+    </ResizablePanelGroup>
+  )
+}

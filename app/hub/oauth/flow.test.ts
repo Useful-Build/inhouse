@@ -18,7 +18,7 @@ import { createMcpUpstream, mintTestCode, NOTES_TEST } from '../../test/upstream
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { CallerScope } from '../index/contract'
 import { parseKeyRing } from '../crypto/keyring'
-import { seal } from '../crypto/envelope'
+import { open, seal } from '../crypto/envelope'
 import { CLIENT_DOC_URL } from '../testing/fixtures/kit'
 import { prepareConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
@@ -26,12 +26,20 @@ import { rebound, type ConnectionRecord } from '../connections/record'
 import { admin, ConnWorld, firstAdmin, RETURN, server } from '../connections/testing/kit'
 import { buildRegistry } from '../registry/registry'
 import * as G from './gateway'
-import { clientIdPage, issRefusal, MAX_SCOPES, returnAddress, scopesFrom, signInCredential, type StoredClients } from './flow'
-import { TOKEN_TIMEOUT_MS } from './http'
+import { clientIdPage, issRefusal, returnAddress, scopesFrom, signInCredential, withOfflineAccess, type StoredClients } from './flow'
+import { MAX_SCOPES, TOKEN_TIMEOUT_MS } from './http'
 import { ringJson } from '../signin/testing/kit'
 import { authorize, codeOf, complete, ENDPOINT, guardConsole, prep, raw, refusedWith, removeViaGateway, signIn, signinDestinations, start, started, storeApp, world } from './testing/flow-kit'
 
 guardConsole()
+
+// The plain-Node build leaves the fixtures' manifests out (`__INHOUSE_HUB_TEST__` is false here); the sign-in reads them
+// as the test bundle does, so a fixture server's pinned scopes (`scopes-pinned`) hold.
+vi.mock('../connectors/mcp/manifests/index', async importOriginal => {
+  const real = await importOriginal<typeof import('../connectors/mcp/manifests/index')>()
+  const { FIXTURE_MANIFESTS } = await import('../connectors/mcp/manifests/fixtures')
+  return { ...real, loadManifests: async () => [...real.MANIFESTS, ...FIXTURE_MANIFESTS] }
+})
 
 describe('a clean sign-in (control for every refusal below)', () => {
   it('starts, returns, checks the staged tokens and saves them: needs_review, a new generation, nothing printed', async () => {
@@ -42,7 +50,8 @@ describe('a clean sign-in (control for every refusal below)', () => {
     expect(s.host).toBe(HOSTS.login)
     const u = new URL(s.authorizeUrl)
     expect(`${u.origin}${u.pathname}`).toBe(`${endpointBaseOf('std')}/authorize`)
-    expect(u.searchParams.get('client_id')).toBe(CLIENT_DOC_URL)
+    // Registration is offered, so the client is the one it registered (before our ID page, which `std` also takes).
+    expect(u.searchParams.get('client_id')).toMatch(/^std-client-/)
     expect(u.searchParams.get('redirect_uri')).toBe(RETURN)
     expect(u.searchParams.get('resource')).toBe(ENDPOINT('std'))
     expect(u.searchParams.get('code_challenge_method')).toBe('S256')
@@ -53,26 +62,59 @@ describe('a clean sign-in (control for every refusal below)', () => {
     expect(after.generation).toBe(before.generation + 1)
     expect(after.token).not.toBeNull()
     expect(after.refresh).not.toBeNull()
-    // The code went only to the token endpoint, with `resource`, and the check listed with the token, then without.
-    expect(fx.as.tokenRequests).toEqual([{ profile: 'std', grant: 'authorization_code', authMethod: 'none', resourceSent: true, outcome: 'ok' }])
-    // The access token went only to the endpoint; the check's second half asked the endpoint with no credential, after.
+    // The code went only to the token endpoint, with `resource`, and the check listed with the token.
+    expect(fx.as.tokenRequests).toEqual([{ profile: 'std', grant: 'authorization_code', authMethod: 'client_secret_post', resourceSent: true, outcome: 'ok' }])
+    // The access token went only to the endpoint, and nothing asked the endpoint without it.
     const modern = fx.log.entries.filter(e => e.host === HOSTS.modern)
     const bearers = modern.filter(e => e.credential === 'bearer')
     expect(bearers.length).toBeGreaterThan(0)
     expect(new Set(bearers.map(e => e.path))).toEqual(new Set(['/as/std/mcp']))
     expect(fx.log.entries.filter(e => e.credential === 'bearer' && e.host !== HOSTS.modern)).toEqual([])
-    expect(modern.filter(e => e.credential === 'none' && e.path === '/as/std/mcp' && e.seq > bearers.at(-1)!.seq).length).toBeGreaterThan(0)
+    expect(modern.filter(e => e.credential === 'none' && e.path === '/as/std/mcp' && e.seq > bearers[0]!.seq)).toEqual([])
     expect(fx.log.entries.some(e => e.rpc === 'tools/call')).toBe(false)
   })
 })
 
 describe('where the client comes from, in order (N40)', () => {
-  it('our ID page when the server takes it: no registration', async () => {
+  it('registration before our ID page when a server offers both (Airtable turns the page away only after the login)', async () => {
     const { w, fx } = world()
-    const id = await prep(w, 'cimd', signinDestinations('std'))
-    await signIn(w, fx, id)
+    const id = await prep(w, 'both', signinDestinations('std'))
+    const s = started(await start(w, id))
+    expect(fx.as.registrations).toEqual([{ profile: 'std', applicationType: 'web', outcome: 'created' }])
+    expect(fx.as.clientDocFetches).toEqual([])
+    expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toMatch(/^std-client-/)
+  })
+
+  it('our ID page when the server takes it and offers no registration', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'cimd', signinDestinations('cimd-only', { registration: null }))
+    const probes: URL[] = []
+    const base = fx.fetch
+    w.upstream = async req => {
+      if (req.method === 'GET' && new URL(req.url).pathname.endsWith('/cimd-only/authorize')) probes.push(new URL(req.url))
+      return base(req)
+    }
+    const s = started(await start(w, id))
+    expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toBe(CLIENT_DOC_URL)
+    // The hub's probe of the authorize address took its own state and challenge: the browser's are used once, by it.
+    const sent = new URL(s.authorizeUrl).searchParams
+    expect(probes).toHaveLength(1)
+    expect(probes[0]!.searchParams.get('state')).not.toBe(sent.get('state'))
+    expect(probes[0]!.searchParams.get('code_challenge')).not.toBe(sent.get('code_challenge'))
+    w.upstream = base
+    const cb = await authorize(fx, s.authorizeUrl)
+    expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
     expect(fx.as.registrations).toEqual([])
-    expect(fx.as.clientDocFetches.map(f => f.outcome)).toEqual(['ok'])
+    // Read twice: once when the start asks the authorize address whether it takes our client, once at the sign-in itself.
+    expect(fx.as.clientDocFetches.map(f => f.outcome)).toEqual(['ok', 'ok'])
+  })
+
+  it('a registration refused falls through to our ID page where the server takes it', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'regrefusedcimd', signinDestinations('reg-refused-cimd'))
+    const s = started(await start(w, id))
+    expect(fx.as.registrations).toEqual([{ profile: 'reg-refused-cimd', applicationType: 'web', outcome: 'refused' }])
+    expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toBe(CLIENT_DOC_URL)
   })
 
   it('registration when there is no ID page: application_type "web" and both return addresses; then that registration is reused for this issuer', async () => {
@@ -93,6 +135,19 @@ describe('where the client comes from, in order (N40)', () => {
     expect(fx.as.registrations).toHaveLength(1)
   })
 
+  it('a saved registration made for another return address registers again (the brand\'s host moved)', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'regmoved', signinDestinations('reg-only'))
+    await signIn(w, fx, id)
+    const first = new URL(started(await start(w, id)).authorizeUrl).searchParams.get('client_id')
+    expect(fx.as.registrations).toHaveLength(1)
+    w.connectReturn = 'https://moved.example.com/api/connect/callback'
+    const u = new URL(started(await start(w, id)).authorizeUrl)
+    expect(fx.as.registrations).toHaveLength(2)
+    expect(u.searchParams.get('client_id')).not.toBe(first)
+    expect(u.searchParams.get('redirect_uri')).toBe('https://moved.example.com/api/connect/callback')
+  })
+
   it('a registration offered and refused falls through to the app an Admin registered', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'regrefused', signinDestinations('reg-refused'))
@@ -111,6 +166,33 @@ describe('where the client comes from, in order (N40)', () => {
     const before = raw(w, id)
     expect(refusedWith(await start(w, id))).toBe('no_client')
     expect(raw(w, id)).toEqual(before)
+  })
+
+  it('our ID page turned away and nothing else offered: `client_not_accepted` before anyone leaves, never `no_client`, nothing written', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'cimdawaynoreg', signinDestinations('cimd-away-noreg', { registration: null }))
+    const before = raw(w, id)
+    expect(refusedWith(await start(w, id))).toBe('client_not_accepted')
+    expect(fx.as.clientDocFetches.map(f => f.outcome)).toEqual(['turned_away'])
+    expect(raw(w, id)).toEqual(before)
+  })
+
+  it('our ID page turned away, but an Admin registered an app: that app is used', async () => {
+    const { w } = world()
+    const id = await prep(w, 'cimdawayapp', signinDestinations('cimd-away-noreg', { registration: null }))
+    await storeApp(w, id)
+    const s = started(await start(w, id))
+    expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toBe(FIXTURE_APP.clientId)
+  })
+
+  it('an authorize address that answers a login page (or anything but a client refusal) keeps our ID page', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'cimdpage', signinDestinations('cimd-only', { registration: null }))
+    const base = fx.fetch
+    w.upstream = async req => (req.method === 'GET' && new URL(req.url).pathname.endsWith('/cimd-only/authorize') ? new Response('<html>log in</html>', { status: 400, headers: { 'Content-Type': 'text/html' } }) : base(req))
+    const s = started(await start(w, id))
+    expect(new URL(s.authorizeUrl).searchParams.get('client_id')).toBe(CLIENT_DOC_URL)
+    expect(fx.as.registrations).toEqual([])
   })
 
   it('a registration saved for one issuer is never used at another', async () => {
@@ -315,23 +397,42 @@ describe('staged, then saved (N40)', () => {
     expect(fx.as.revoked).toHaveLength(2)
   })
 
-  it('a server that answers the list with no credential isn\'t connected (open_without_credential)', async () => {
+  it('no list is sent to the server without the staged token: one that also answers with none is connected', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'openanon', signinDestinations('std'))
     const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
     const base = fx.fetch
-    let bearer = ''
+    const bare: string[] = []
     w.upstream = async req => {
-      const auth = req.headers.get('Authorization')
-      if (auth) bearer = auth
-      // The anonymous list is answered as if it carried the staged token.
-      return base(auth || req.method !== 'POST' || !req.url.startsWith(ENDPOINT('std')) ? req : new Request(req, { headers: { ...Object.fromEntries(req.headers), Authorization: bearer } }))
+      if (req.method === 'POST' && req.url.startsWith(ENDPOINT('std')) && !req.headers.get('Authorization')) bare.push(req.url)
+      return base(req)
     }
-    expect(refusedWith(await complete(w, id, cb))).toBe('open_without_credential')
-    expect(raw(w, id).token).toBeNull()
+    expect(await complete(w, id, cb)).toMatchObject({ ok: true })
+    expect(raw(w, id).token).not.toBeNull()
+    expect(bare).toEqual([])
   })
 
-  it('a granted set that doesn\'t cover what was asked is scope_mismatch, dropped', async () => {
+  it('a list that fails for a reason that says nothing of the token keeps the sign-in: the review lists again', async () => {
+    const answers: [string, () => Response][] = [
+      ['503', () => new Response('busy', { status: 503 })],
+      ['429', () => new Response('slow down', { status: 429, headers: { 'Retry-After': '1' } })],
+      ['400 JSON-RPC', () => Response.json({ jsonrpc: '2.0', id: 1, error: { code: -32603, message: 'internal' } }, { status: 400 })],
+      ['not JSON', () => new Response('<html>oops</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })],
+    ]
+    for (const [label, answer] of answers) {
+      const { w, fx } = world()
+      const id = await prep(w, `keep${answers.findIndex(a => a[0] === label)}x`, signinDestinations('std'))
+      const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
+      const base = fx.fetch
+      w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? answer() : base(req))
+      expect(await complete(w, id, cb), label).toMatchObject({ ok: true })
+      expect(raw(w, id).token, label).not.toBeNull()
+      expect(raw(w, id).state, label).toBe('needs_review')
+      expect(fx.as.revoked, label).toEqual([])
+    }
+  })
+
+  it('a person who grants less than was asked still connects (optional scopes left out on the consent page): the login holds the grant', async () => {
     const { w, fx } = world()
     const id = await prep(w, 'narrow', signinDestinations('std'))
     const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
@@ -342,8 +443,39 @@ describe('staged, then saved (N40)', () => {
       const body = (await res.json()) as Record<string, unknown>
       return Response.json({ ...body, scope: 'other:scope' })
     }
+    expect(await complete(w, id, cb)).toEqual({ ok: true, value: { accountId: id } })
+    const after = raw(w, id)
+    expect(after.state).toBe('needs_review')
+    const ring = await parseKeyRing(w.ringJson)
+    if (!ring.ok) throw new Error('ring')
+    const opened = await open(ring.ring, id, 'token', after.token!)
+    if (!opened.ok) throw new Error('token')
+    expect((JSON.parse(opened.plaintext) as { scopes: string[] }).scopes).toEqual(['other:scope'])
+  })
+
+  it('a server whose manifest pins its scopes must grant exactly them: less is scope_mismatch, dropped', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'pinnednarrow', signinDestinations('scopes-pinned'))
+    const s = started(await start(w, id))
+    // Exactly the manifest's, though this login server lists `offline_access` too.
+    expect(new URL(s.authorizeUrl).searchParams.get('scope')).toBe('notes:read notes:write')
+    const cb = await authorize(fx, s.authorizeUrl)
+    const base = fx.fetch
+    w.upstream = async req => {
+      const res = await base(req)
+      if (!req.url.endsWith('/scopes-pinned/token')) return res
+      const body = (await res.json()) as Record<string, unknown>
+      return Response.json({ ...body, scope: 'notes:read' })
+    }
     expect(codeOf(await complete(w, id, cb))).toBe('scope_mismatch')
     expect(raw(w, id).token).toBeNull()
+  })
+
+  it('a manifest that pins its scopes asks exactly them, whatever a refused call left remembered', async () => {
+    const { w } = world()
+    const id = await prep(w, 'pinnedstep', signinDestinations('scopes-pinned'))
+    w.store(id).put('record', { ...raw(w, id), stepUp: ['notes:admin'] })
+    expect(new URL(started(await start(w, id)).authorizeUrl).searchParams.get('scope')).toBe('notes:read notes:write')
   })
 })
 
@@ -352,6 +484,29 @@ describe('scopes (N40): the challenge first, else the resource metadata, at most
     const { w } = world()
     const id = await prep(w, 'scopes', signinDestinations('std'))
     expect(new URL(started(await start(w, id)).authorizeUrl).searchParams.get('scope')).toBe('notes:read')
+  })
+
+  it('a login server that lists offline_access gets it asked too, with consent; one that doesn\'t, doesn\'t', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'offline', signinDestinations('offline'))
+    const url = new URL(started(await start(w, id)).authorizeUrl)
+    expect(url.searchParams.get('scope')).toBe('notes:read offline_access')
+    expect(url.searchParams.get('prompt')).toBe('consent')
+    expect(await complete(w, id, await authorize(fx, url.href))).toMatchObject({ ok: true })
+    const plain = new URL(started(await start(w, await prep(w, 'notoffline', signinDestinations('std')))).authorizeUrl)
+    expect(plain.searchParams.get('scope')).toBe('notes:read')
+    expect(plain.searchParams.get('prompt')).toBeNull()
+  })
+
+  it('offline_access: added only beside another scope, once, and never past 40', () => {
+    expect(withOfflineAccess(['a'], ['a', 'offline_access'])).toEqual(['a', 'offline_access'])
+    expect(withOfflineAccess(['a', 'offline_access'], ['offline_access'])).toEqual(['a', 'offline_access'])
+    expect(withOfflineAccess([], ['offline_access'])).toEqual([])
+    expect(withOfflineAccess(['a'], ['a'])).toEqual(['a'])
+    expect(withOfflineAccess(['a'], undefined)).toEqual(['a'])
+    expect(withOfflineAccess(['a'], 'offline_access')).toEqual(['a'])
+    const full = Array.from({ length: MAX_SCOPES }, (_, i) => `s${i}`)
+    expect(withOfflineAccess(full, ['offline_access'])).toEqual(full)
   })
 
   it('the rule', () => {
@@ -375,7 +530,7 @@ describe('using the login: renewal, step-up and revocation', () => {
     fx.setClock(w.clock.ms)
     const [a, b] = await Promise.all([w.core(id).connectionCall(id, { kind: 'list' }), w.core(id).connectionCall(id, { kind: 'list' })])
     expect(a.ok && b.ok, JSON.stringify([a, b])).toBe(true)
-    expect(fx.as.tokenRequests.filter(t => t.grant === 'refresh_token')).toEqual([{ profile: 'std', grant: 'refresh_token', authMethod: 'none', resourceSent: true, outcome: 'ok' }])
+    expect(fx.as.tokenRequests.filter(t => t.grant === 'refresh_token')).toEqual([{ profile: 'std', grant: 'refresh_token', authMethod: 'client_secret_post', resourceSent: true, outcome: 'ok' }])
     const renewed = raw(w, id)
     expect(renewed.generation).toBe(signed.generation)
     expect(renewed.policyRev).toBe(signed.policyRev)
@@ -411,6 +566,22 @@ describe('using the login: renewal, step-up and revocation', () => {
     expect(fx.as.tokenRequests).toHaveLength(tokensBefore)
     expect(fx.log.entries.filter(e => e.rpc === 'tools/call')).toHaveLength(1)
     expect(raw(w, id).token).toEqual(r.token)
+  })
+
+  it('the scope a 403 named is remembered, and the next sign-in asks it beside the rest (step-up), once', async () => {
+    const { w, fx } = world()
+    const id = await prep(w, 'stepask', signinDestinations('std'))
+    await signIn(w, fx, id)
+    const r = raw(w, id)
+    w.hooks.beforeCall = () => null
+    const tool = { name: 'notes_write', hubName: 'stepask_notes_write', title: null, description: 'x', inputSchema: { type: 'object' }, readOnlyHint: null, defHash: 'a'.repeat(64), mode: 'read' as const, confirmedHash: 'a'.repeat(64), confirmedGen: r.generation, hidden: null }
+    w.store(id).put('record', { ...r, state: 'live', tools: [tool], policyRev: r.policyRev + 1 })
+    for (let i = 0; i < 2; i++) expect(await w.core(id).connectionCall(id, { kind: 'read', tool: 'notes_write', args: { text: 'x' } })).toMatchObject({ ok: false, error: { code: 'scope_mismatch' } })
+    expect(raw(w, id).stepUp).toEqual(['notes:write'])
+    // Nothing else moved: the login, its tokens and the generation stay; a person signs in again for the wider grant.
+    expect(raw(w, id)).toMatchObject({ state: 'live', token: r.token, generation: r.generation })
+    const url = new URL(started(await start(w, id)).authorizeUrl)
+    expect(url.searchParams.get('scope')).toBe('notes:read notes:write')
   })
 
   it('a remove revokes both tokens at the server\'s revocation address', async () => {
@@ -488,7 +659,6 @@ describe('done when: the notes fixture connects on the new path from a pasted ad
   })
 })
 
-
 describe('#795 round 1: what a review found', () => {
   it('a revocation address that never answers can\'t hold a remove: each POST gives up at the deadline, revoked false, the index entry goes', async () => {
     const { w, fx } = world()
@@ -510,7 +680,7 @@ describe('#795 round 1: what a review found', () => {
         await a
         await vi.advanceTimersByTimeAsync(TOKEN_TIMEOUT_MS)
       }
-      expect(await removing).toEqual({ ok: true, value: { revoked: false } })
+      expect(await removing).toEqual({ ok: true, value: { revoked: false, generation: 3 } })
     } finally {
       vi.useRealTimers()
     }

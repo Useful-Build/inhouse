@@ -9,12 +9,16 @@ import type { EgressRoute, RunTokens } from './tokens.ts'
 import { cheaperMode } from './cheaper-mode.ts'
 import type { TurnOutcome } from './map-events.ts'
 import type { SocketAuthority } from './authority.ts'
+import type { SpanSink } from '../../trace/export.ts'
 import type { LiveNotices } from './sockets.ts'
 import type { TurnFacts } from '../../prompt/turn-context.ts'
 import type { TurnWeb } from '../../prompt/web.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 
 // ---------- numbers (p3-design 1.3, 4.3, 4.4, 4.6, 4.11) ----------
+/** A turn's ids as its spans carry them. */
+export const turnAttrs = (t: TurnRow) => ({ 'inhouse.turn_id': t.turn_id, 'inhouse.run_id': t.run_id, 'inhouse.chat_id': t.chat_id, 'inhouse.request_id': t.request_id ?? undefined })
+
 export const STARTING_DEADLINE_MS = 3 * 60_000
 export const WATCH_EVERY_MS = 60_000
 /** No push for this long on a live turn: ask the runner. */
@@ -44,6 +48,8 @@ export const RESUME_RETRY_MS = 60_000
 
 /** P6's question id for a turn's deferral (one per turn: a deferred run stops there): `q_` and the turn id's random part. */
 export const questionIdOf = (turnId: string): string => `q_${turnId.slice(2)}`
+/** The turn that parked a question: `questionIdOf`'s inverse (turn ids are `t_` and the same random part). */
+export const parkedTurnIdOf = (questionId: string): string => `t_${questionId.slice(2)}`
 /** The resume turn's client key, so a second `resumeDeferred` for the question finds the first one's turn. */
 export const resumeKeyOf = (questionId: string): string => `resume_${questionId}`
 
@@ -79,6 +85,8 @@ export interface TurnRow {
   web_fetch_typed_json: string | null
   // The connections switched off for the message (JSON list, sorted), null for none.
   connections_off_json: string | null
+  // The `/api` request that sent the turn, or the turn's own id; null on a turn stored before it (schema.ts).
+  request_id: string | null
   created_at_ms: number; claimed_at_ms: number | null; started_at_ms: number | null; ended_at_ms: number | null
 }
 
@@ -100,6 +108,11 @@ export interface Watch { ambiguous?: true; stopped?: true; unknownAt?: number; u
 
 export interface CoreDeps {
   sql: SqlStorage
+  /**
+   * Langfuse export (trace/export.ts): each turn's spans once its money is settled, when its start hold landed
+   * (trace-export.ts). Absent: the Worker holds no key, so nothing is read or built.
+   */
+  traceSink?: SpanSink
   scheduler: Scheduler
   tokens: RunTokens
   ports: BrandAgentPorts

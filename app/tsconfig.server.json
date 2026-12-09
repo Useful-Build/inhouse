@@ -5,7 +5,7 @@
     // The product Worker's bindings, from `npx wrangler types -c wrangler.product.jsonc --strict-vars false server/worker-configuration.d.ts`.
     // No test types here (`cloudflare:test` must not typecheck in deployable code): the server tests and their setup are
     // tsconfig.server-test.json's.
-    "types": ["./server/worker-configuration.d.ts", "vite/client"],
+    "types": ["./server/worker-configuration.d.ts", "./server/trace/env.d.ts", "vite/client"],
     // Typed from W1's real module; builds other than the test build resolve it to server/auth/issuer-off.ts (vite.config.ts).
     "paths": { "@test-issuer": ["./server/auth/test-issuer.ts"], "@scripted-model": ["./test/scripted-model/index.ts"], "@test-controls": ["./server/ops/test-controls.ts"], "@test-shop": ["./server/egress/test-shop.ts"], "@test-fakes": ["./server/ops/test-fakes.ts"], "@eval-trace": ["./server/eval-trace/on.ts"] },
   },

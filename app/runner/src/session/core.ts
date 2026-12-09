@@ -17,6 +17,7 @@ import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/c
 import { z } from 'zod'
 import { AuditEntry, DEFERRED_INPUT_MAX_BYTES, SDK_MESSAGE_MAX_BYTES, STRUCTURED_MAX_DEPTH, STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes, jsonDepth } from '../../../shared/protocol/index.ts'
 import { createFiles, errnoOf, snapshotOutputs } from '../files/files.ts'
+import type { Preview } from '../files/convert.ts'
 import { RootMessage, capSdkMessage, monotonicMs, type RunConfig, type SessionEvent } from '../protocol/local.ts'
 import { LOCAL_MAX_DEPTH, deeperThan, type LineResult } from '../protocol/ndjson.ts'
 import { createStoreAdapter, type Fetch } from '../store/adapter.ts'
@@ -288,6 +289,8 @@ export async function runSession(deps: {
   cwd: string
   env: NodeJS.ProcessEnv
   io: SessionIo
+  /** Makes saved decks' PDF previews (src/files/convert.ts); null where LibreOffice isn't installed. */
+  preview?: Preview | null
   log?: (entry: Record<string, unknown>) => void
   auditTimeoutMs?: number
 }): Promise<void> {
@@ -358,6 +361,8 @@ export async function runSession(deps: {
   let interrupted = false
   const abort = new AbortController()
   let resolveRun!: (config: RunConfig) => void
+  /** The run's Worker takes deck previews (the root says so with the run). */
+  let previews = false
   const runConfig = new Promise<RunConfig>((r) => (resolveRun = r))
   let gotRun = false
   /** Ends the streaming prompt, so the SDK ends the run once its turn is over. */
@@ -399,6 +404,7 @@ export async function runSession(deps: {
         return
       }
       gotRun = true
+      previews = m.previews === true
       resolveRun(m.config)
     } else if (m.type === 'interrupt') {
       interrupted = true
@@ -460,7 +466,7 @@ export async function runSession(deps: {
   })
   // The main agent's tool calls in its current turn: the deferral check at the end, and the defer hook's `loneToolCall`.
   const turn = new TurnToolUses()
-  const files = createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log })
+  const files = createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log, preview: previews ? deps.preview ?? null : null })
   // A `library_get` mid-run brings its copy's path in through the run's own restore step.
   const hooks: Options['hooks'] = { PostToolUse: [libraryGetHook((path) => files.bringIn(path, stopCut.signal), log)] }
   let options: Options

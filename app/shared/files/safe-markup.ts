@@ -13,9 +13,21 @@
 /**
  * The no-network policy for an HTML file: its own inline script and style, `data:` images, fonts and media, and nothing
  * else: no fetch, no outside script, style, image or frame, no form posts, no `<base>`. The preview route sends the same
- * policy as a header with `sandbox allow-scripts` and `frame-ancestors 'self'` added (which a meta tag can't carry).
+ * policy as a header with `sandbox` (PAGE_SANDBOX) and `frame-ancestors 'self'` added (which a meta tag can't carry).
  */
 export const HTML_FILE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+
+/**
+ * The sandbox an HTML page runs in: the frame's `sandbox` attribute (Previews.tsx `PageFrame`, the Library's viewer and
+ * the chat's side panel) and the preview route's CSP `sandbox` directive, the same flags in both, since a browser keeps
+ * only what both allow. Never `allow-same-origin` (the page would share the app's cookies, storage and sign-in) and
+ * never `allow-top-navigation` (it could take the app's tab away).
+ * - `allow-scripts`: the page's own inline script runs (its charts, tooltips, filters).
+ * - `allow-forms`: its own forms work in the page (a filter, a calculator); `form-action 'none'` still stops every post.
+ * - `allow-popups` and `allow-popups-to-escape-sandbox`: a link meant for a new tab opens there, as an ordinary tab of
+ *   the site it names. The preview route answers no top-level load, so a new tab can never show a page unsandboxed.
+ */
+export const PAGE_SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox'
 
 /** The CSP tag, the first of the stamp. */
 export const HTML_CSP_META = `<meta http-equiv="Content-Security-Policy" content="${HTML_FILE_CSP}">`

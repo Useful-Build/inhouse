@@ -15,6 +15,7 @@ import type { HandlerEnv, Route } from './routes.ts'
 import type { LiveList } from '../shared/contract/keys.ts'
 import type { Principal } from './auth/principal.ts'
 import { safeError } from './safe-error.ts'
+import { markOutcome, setAttrs, withSpan } from './trace/span.ts'
 
 export interface ApiParts {
   authenticate: typeof authenticate
@@ -28,6 +29,9 @@ export interface ApiParts {
   changed: (env: Env, lists: readonly LiveList[], ownerId: string | null) => Promise<void>
 }
 
+/** The caller as a span names it: a person's role, or the service token's name. */
+const roleOf = (p: Principal): string => (p.kind === 'person' ? p.role : p.name)
+
 /** Whose person lists a write changed: the caller's own, when it has a member row. */
 const ownerOf = (p: Principal): string | null => ('memberId' in p ? p.memberId : null)
 
@@ -40,7 +44,31 @@ export function handlerEnv(env: Env): HandlerEnv {
   return Object.freeze(Object.fromEntries(Object.entries(env).filter(([k]) => !drop.includes(k)))) as HandlerEnv
 }
 
-export async function api(parts: ApiParts, request: Request, env: Env, ctx: ExecutionContext, requestId: string): Promise<Response> {
+/**
+ * One `/api` request in one span, from before sign-in to the answer the client gets: its route (the pattern, never the
+ * path's ids), the matrix row's class, who asked by role, the status sent and our outcome. A refusal (sign-in, Origin,
+ * the matrix, the object gate) is `refused` with its closed reason, never an error; a 5xx is an error.
+ */
+export function api(parts: ApiParts, request: Request, env: Env, ctx: ExecutionContext, requestId: string): Promise<Response> {
+  return withSpan('api.request', { 'inhouse.request_id': requestId }, async span => {
+    const note: Outcome = { outcome: undefined }
+    const res = await answer(parts, request, env, ctx, requestId, span, note)
+    span.setAttribute('http.response.status_code', res.status)
+    markOutcome(span, note.outcome ?? (res.status >= 500 ? 'failed' : 'ok'), res.status >= 500)
+    return res
+  })
+}
+
+/** What `answer` learned about the request's outcome before its status says it (a refusal, say). */
+interface Outcome { outcome: string | undefined }
+
+async function answer(parts: ApiParts, request: Request, env: Env, ctx: ExecutionContext, requestId: string, span: Span, note: Outcome): Promise<Response> {
+  // A refusal's answer, with what refused it on the span: the step and its closed reason (what the client is told).
+  const refuse = (at: string, code: Parameters<typeof apiError>[0], reason?: string): Response => {
+    note.outcome = code === 'unavailable' ? 'unavailable' : 'refused'
+    setAttrs(span, { 'inhouse.refused_at': at, 'inhouse.reason': reason ?? code })
+    return apiError(code, reason ? { reason } : {})
+  }
   const nowMs = Date.now()
   let stores: AuthStores
   try {
@@ -50,25 +78,28 @@ export async function api(parts: ApiParts, request: Request, env: Env, ctx: Exec
     return apiError('unavailable')
   }
   const auth = await parts.authenticate(request, env, stores, nowMs, requestId)
-  if ('refused' in auth) return apiError(auth.refused, 'reason' in auth ? { reason: auth.reason } : {})
+  if ('refused' in auth) return refuse('auth', auth.refused, 'reason' in auth ? auth.reason : undefined)
   const { principal } = auth
+  span.setAttribute('inhouse.role', roleOf(principal))
   // The API serves no CORS: a preflight gets 405, never a route.
   if (request.method === 'OPTIONS') return respond(SECURITY_HEADERS, 405, { headers: { Allow: 'GET, HEAD, POST, PUT, DELETE' } })
   const upgrade = request.headers.get('Upgrade')?.toLowerCase() === 'websocket'
   if (upgrade || (request.method !== 'GET' && request.method !== 'HEAD')) {
     const reason = parts.checkOrigin(request, env)
-    if (reason) return apiError('forbidden', { reason })
+    if (reason) return refuse('origin', 'forbidden', reason)
   }
   const { pathname } = new URL(request.url)
   const found = matchRoute(parts.routes, request.method, pathname)
-  if (!found) return apiError('not_found')
+  if (!found) return refuse('route', 'not_found')
+  span.setAttribute('inhouse.route', `${found.route.method} ${found.route.pattern}`)
   const row = parts.accessMatrix.find(r => r.method === found.route.method && r.pattern === found.route.pattern)
   if (!row) {
     console.error({ event: 'route_without_matrix_row', requestId, method: found.route.method, pattern: found.route.pattern })
     return apiError('unknown')
   }
+  span.setAttribute('inhouse.matrix_class', row.class)
   const decision = parts.checkAccess(principal, row, undefined, nowMs)
-  if ('refused' in decision) return apiError('forbidden', decision.reason ? { reason: decision.reason } : {})
+  if ('refused' in decision) return refuse('matrix', 'forbidden', decision.reason)
   const gate = objectGate(principal, row, nowMs)
   // A `report` row's handler gets no stores; every other handler's stores close at the first refusal.
   const handlerStores = row.class === 'report' ? undefined : closedAfterRefusal(stores, () => gate.refusal !== null)
@@ -79,26 +110,31 @@ export async function api(parts: ApiParts, request: Request, env: Env, ctx: Exec
     })
   } catch (err) {
     // A refusal answers 403 whatever the handler threw after it (a closed store's StoresClosed included).
-    if (gate.refusal) return apiError('forbidden', gate.refusal.reason ? { reason: gate.refusal.reason } : {})
-    if (err instanceof AccessRefusedError) return apiError('forbidden', err.reason ? { reason: err.reason } : {})
+    if (gate.refusal) return refuse('object', 'forbidden', gate.refusal.reason)
+    if (err instanceof AccessRefusedError) return refuse('object', 'forbidden', err.reason)
     // D1 or R2 failed (the stores' storage boundary, server/db/sql.ts): 503, logged by name. Anything else is a bug: 500.
     if (err instanceof StoreUnavailableError) {
       console.error({ event: 'store_unavailable', requestId, error: err.name })
+      note.outcome = 'unavailable'
       return apiError('unavailable')
     }
     throw err
   }
   // Fails closed on the outcome, not the call: any refusal is 403 whatever the handler answered (it may have caught it),
   // and a row whose rule needs the object never answers 1xx or 2xx (a 101 upgrade included) without a passing check.
-  if (gate.refusal) return apiError('forbidden', gate.refusal.reason ? { reason: gate.refusal.reason } : {})
+  if (gate.refusal) return refuse('object', 'forbidden', gate.refusal.reason)
   if (decision.objectCheck === 'required' && response.status < 300 && !gate.passed) {
     console.error({ event: 'object_check_skipped', requestId, method: row.method, pattern: row.pattern })
     return apiError('unknown')
   }
   const { route } = found
-  if (route.method !== 'GET' && route.changes.length > 0 && response.status >= 200 && response.status < 300) {
+  const changes = route.changes ?? []
+  // A write's 2xx, or the redirect a read that writes answers with (the sign-in's return, whatever it says: a refused
+  // return costs the open pages one read).
+  const told = response.status >= 200 && response.status < 300 || (route.method === 'GET' && response.status === 303)
+  if (changes.length > 0 && told) {
     // A failed notice is logged, never the write's failure: the tab that wrote has its answer, the others catch up on focus.
-    ctx.waitUntil(parts.changed(env, route.changes, ownerOf(principal)).catch((err: unknown) => {
+    ctx.waitUntil(parts.changed(env, changes, ownerOf(principal)).catch((err: unknown) => {
       console.error({ event: 'live_notice_failed', requestId, method: route.method, pattern: route.pattern, error: safeError(err) })
     }))
   }

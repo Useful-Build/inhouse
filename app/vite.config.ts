@@ -10,6 +10,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import { restoreOnAnyEnd, restoreRedirect, snapshotRedirect } from './build-support/demo-deploy-redirect.ts'
 import type { RedirectSnapshot } from './build-support/demo-deploy-redirect.ts'
 import { diagramFrame } from './build-support/diagram-frame.ts'
+import { pdfjsData } from './build-support/pdfjs-data.ts'
 
 const appRoot = fileURLToPath(new URL('.', import.meta.url))
 const sampleData = fileURLToPath(new URL('./src/agent/sample-data', import.meta.url))
@@ -80,19 +81,21 @@ function keepSourceMapsOut(): Plugin {
  * Every module id in the client build's graph, relative to app/ with forward slashes, written beside the client output
  * (dist/client-modules.json, dist-product/client-modules.json), never into it, so it isn't served.
  * scripts/check-product-build.mjs reads it: a string scan alone can't prove a tree-shaken or renamed import is gone.
+ * Beside it, client-chunks.json: each JavaScript chunk's file and the module ids in it, so the check can tell what the
+ * first load carries (part 11: the side panel's viewers stay out of it).
  */
 function writeModuleList(): Plugin {
+  const rel = (id: string) => (id.startsWith('\0') ? id : relative(appRoot, id)).split(sep).join('/')
   return {
     name: 'inhouse:module-list',
     apply: 'build',
     applyToEnvironment: env => env.name === 'client',
-    writeBundle(options) {
+    writeBundle(options, bundle) {
       const assetsDir = resolve(options.dir ?? 'dist/client')
-      const ids = [...this.getModuleIds()].map(id => {
-        const file = id.startsWith('\0') ? id : relative(appRoot, id)
-        return file.split(sep).join('/')
-      }).sort()
+      const ids = [...this.getModuleIds()].map(rel).sort()
       writeFileSync(resolve(assetsDir, '..', 'client-modules.json'), JSON.stringify(ids, null, 2) + '\n')
+      const chunks = Object.fromEntries(Object.values(bundle).flatMap(o => (o.type === 'chunk' ? [[o.fileName, o.moduleIds.map(rel).sort()]] : [])))
+      writeFileSync(resolve(assetsDir, '..', 'client-chunks.json'), JSON.stringify(chunks, null, 2) + '\n')
     },
   }
 }
@@ -221,6 +224,8 @@ export default defineConfig(({ mode }) => {
       react(), tailwindcss(), cloudflare(product ? { configPath: PRODUCT_CONFIG[mode] } : undefined), keepSourceMapsOut(), writeModuleList(),
       // S-02b: the diagram frame's script (Mermaid), the same in the demo and the product (build-support/diagram-frame.ts).
       ...diagramFrame(),
+      // The side panel's PDF view reads PDF.js's character maps and standard fonts from the app's own origin.
+      ...pdfjsData(),
       ...(product ? [keepDemoDeployRedirect(), productHtmlTitle(), writeServerModuleList()] : demoPublicFiles()),
     ],
     resolve: {

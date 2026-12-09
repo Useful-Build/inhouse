@@ -20,7 +20,7 @@
 // outlives it inside that group. A process that left the group (setsid) is `SessionUsers.release()`'s to end (seam.ts).
 import { spawn, type ChildProcess } from 'node:child_process'
 import type { Duplex, Readable } from 'node:stream'
-import { SDK_MESSAGE_MAX_BYTES, auditEntryForPeer, type AuditEntry } from '../../../shared/protocol/index.ts'
+import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, auditEntryForPeer, type AuditEntry } from '../../../shared/protocol/index.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type RootMessage, type RunConfig, type SessionEvent } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
@@ -184,7 +184,7 @@ export function hostSession(opts: {
       sentRun = true
       // A stop that came first: the session gets the stop only, never the run, and ends without starting a query.
       if (stopping) return send({ type: 'stop', endWithinMs: stopEndWithinMs(opts.stopGraceMs) })
-      send({ type: 'run', config })
+      send({ type: 'run', config, previews: opts.protocol >= PREVIEWS_VERSION })
       if (interruptPending) send({ type: 'interrupt' })
       return
     }
@@ -208,11 +208,14 @@ export function hostSession(opts: {
       return
     }
     let event = m.event
+    // A Worker below `PREVIEWS_VERSION` doesn't know the event (its strict schema would refuse the stream): never sent.
+    if (event.type === 'file_preview' && opts.protocol < PREVIEWS_VERSION) return
     storeResult(event)
     if (event.type === 'sdk') {
       const capped = capSdkMessage(event.message, SDK_MESSAGE_MAX_BYTES)
       if (capped === null) return failProtocol('an sdk message JSON cannot encode')
-      event = { ...event, ...capped }
+      // A stub the session already made fits the cap: it stays marked truncated, so the Worker never reads it as whole.
+      event = { ...event, message: capped.message, truncated: event.truncated || capped.truncated }
     }
     stream.emit(event)
     if (stream.ended) killAfterGrace()

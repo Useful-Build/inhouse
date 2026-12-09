@@ -142,6 +142,8 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'GET', pattern: '/api/library/:id/preview', class: 'baseline', allow: ['member', 'admin'] },
   // Row 173: dictation, a person's own use.
   { method: 'POST', pattern: '/api/dictation', class: 'personal', allow: ['member', 'admin'] },
+  // Row 174: a saved deck's PDF preview, the same people as its download.
+  { method: 'GET', pattern: '/api/files/:fileId/preview', class: 'baseline', allow: ['member', 'admin'] },
   // Rows 52 to 56: the Routines page, everyone's.
   { method: 'GET', pattern: '/api/routines', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'PUT', pattern: '/api/routines/:id/enabled', class: 'baseline', allow: ['member', 'admin'] },
@@ -199,7 +201,7 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'PUT', pattern: '/api/ceiling/:operation', class: 'baseline', allow: ['admin'] },
   // The Shopify tool list (row 152): read only, so a Member reads it too.
   { method: 'GET', pattern: '/api/tools/shopify/tools', class: 'baseline', allow: ['member', 'admin'] },
-  // A tool connected by address (rows 160 to 169 and 171): an Admin.
+  // A tool connected by address (rows 160 to 169 and 171): an Admin; a Member reads its tools (row 168).
   { method: 'POST', pattern: '/api/tools/connections/detect', class: 'baseline', allow: ['admin'] },
   { method: 'POST', pattern: '/api/tools/connections', class: 'baseline', allow: ['admin'] },
   { method: 'GET', pattern: '/api/tools/connections/:id', class: 'baseline', allow: ['admin'] },
@@ -208,7 +210,7 @@ export const DESIGN_ROWS: readonly AccessRow[] = [
   { method: 'POST', pattern: '/api/tools/connections/:id/signin/start', class: 'baseline', allow: ['admin'] },
   { method: 'PUT', pattern: '/api/tools/connections/:id/credential', class: 'baseline', allow: ['admin'] },
   { method: 'POST', pattern: '/api/tools/connections/:id/check', class: 'baseline', allow: ['admin'] },
-  { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'baseline', allow: ['admin'] },
+  { method: 'GET', pattern: '/api/tools/connections/:id/tools', class: 'baseline', allow: ['member', 'admin'] },
   { method: 'PUT', pattern: '/api/tools/connections/:id/tools', class: 'baseline', allow: ['admin'] },
   { method: 'DELETE', pattern: '/api/tools/connections/:id', class: 'baseline', allow: ['admin'] },
   // Row 170: the public Client ID Metadata Document, outside sign-in.

@@ -31,7 +31,7 @@ import type { IndexAdd, IndexEntry } from './index'
 
 /** A connection's own SignIn object, as the gateway calls it. */
 export type ConnectionObjectStub = {
-  prepareConnection(req: { accountId: string; slug: string; binding: PrepareConnectionRequest['binding']; memberId: string; personal?: boolean }): Promise<HubResult<{ view: ConnectionView; fresh: boolean }>>
+  prepareConnection(req: { accountId: string; slug: string; binding: PrepareConnectionRequest['binding']; memberId: string; personal?: boolean; rebind?: { generation: number } }): Promise<HubResult<{ view: ConnectionView; fresh: boolean }>>
   /** `as`: who asks; a personal connection answers its owner only (record.ts `mayUse`). */
   getConnection(accountId: string, as?: string): Promise<HubResult<ConnectionView>>
   updateConnection(req: { accountId: string; ifRev: number; settings?: Record<string, string>; as?: string }): Promise<HubResult<ConnectionView>>
@@ -90,7 +90,7 @@ const reservedByRegistry = (registry: Registry, slug: string) => registry.module
 export async function prepareConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: PrepareConnectionRequest): Promise<HubResult<ConnectionView>> {
   const r = refusal(scope, PrepareConnectionRequestSchema, req)
   if (!r.ok) return r.error
-  const { slug, binding, actor, personal } = r.req
+  const { slug, binding, actor, personal, rebind } = r.req
   if (reservedByRegistry(deps.registry, slug)) return err('invalid_args', 'slug')
   if (binding.transport === 'connector') {
     // A built connector: only one this deployment carries (its hosts and key place are its own reviewed config, so
@@ -108,7 +108,7 @@ export async function prepareConnection(deps: ConnectionGatewayDeps, scope: Call
   if (!listed.ok) return listed
   if (listed.value.length >= CONNECTION_CAPS.perBrand && !listed.value.some(e => e.accountId === accountId)) return err('invalid_args', 'connections_cap')
   const object = deps.object(accountId)
-  const prepared = await settledAnswer(object.prepareConnection({ accountId, slug, binding, memberId: actor.memberId, ...(personal === true ? { personal: true } : {}) }))
+  const prepared = await settledAnswer(object.prepareConnection({ accountId, slug, binding, memberId: actor.memberId, ...(personal === true ? { personal: true } : {}), ...(rebind !== undefined ? { rebind } : {}) }))
   if (!prepared.ok) return prepared
   const generation = prepared.value.view.generation
   const added = await settledAnswer(deps.index().indexAdd({ accountId, slug, generation }))
@@ -203,13 +203,13 @@ export async function updateConnection(deps: ConnectionGatewayDeps, scope: Calle
  * connection's included: a remove only takes away (no read, no call, no credential), and a connection whose owner left
  * must still be removable.
  */
-export async function removeConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean }>> {
+export async function removeConnection(deps: ConnectionGatewayDeps, scope: CallerScope, req: { actor: ConnectionActor; accountId: string }): Promise<HubResult<{ revoked: boolean; generation: number }>> {
   const r = refusal(scope, ConnectionRefRequestSchema, req)
   if (!r.ok) return r.error
   return removeOne(deps, r.req.accountId)
 }
 
-async function removeOne(deps: ConnectionGatewayDeps, accountId: string): Promise<HubResult<{ revoked: boolean }>> {
+async function removeOne(deps: ConnectionGatewayDeps, accountId: string): Promise<HubResult<{ revoked: boolean; generation: number }>> {
   // What the index lists for it before the object is asked (for an object that turns out to hold nothing).
   const before = await settledAnswer(deps.index().indexList())
   if (!before.ok) return before
@@ -218,18 +218,19 @@ async function removeOne(deps: ConnectionGatewayDeps, accountId: string): Promis
   if (!removed.ok) return removed
   let upTo: number | null
   if (removed.value.generation > 0) {
-    // The object holds a `removed` tombstone now, which no prepare gets past: whatever is listed goes.
-    upTo = null
+    // The object holds a `removed` tombstone now: every entry the removed connection listed goes (each is at or below
+    // its generation), never a newer prepare's of the same slug (that starts past the tombstone).
+    upTo = removed.value.generation
   } else if (entry !== null) {
     // An entry whose object holds nothing (a lost object): only that entry, never a newer prepare's.
     upTo = entry.generation
   } else {
     // Never prepared and not listed: nothing to do, and the slug stays free.
-    return ok({ revoked: true })
+    return ok({ revoked: true, generation: 0 })
   }
   const unlisted = await settledAnswer(deps.index().indexRemove(accountId, upTo))
   if (!unlisted.ok) return unlisted
-  return ok({ revoked: removed.value.revoked })
+  return ok({ revoked: removed.value.revoked, generation: removed.value.generation })
 }
 
 /**

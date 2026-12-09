@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { LinkHostsContext, componentsFor } from './components'
 import { OpenFenceContext } from './open-fence'
 import { rehypeBlockedLinkAddress, rehypeLowercaseSchemes, rehypeNumberBlocks, remarkHtmlAsText, remarkTableWidth } from './plugins'
-import { endsInOpenFence, hostPrefixes, keepBareGreaterThan, stripFrontmatter } from './policy'
+import { endsInOpenFence, hostPrefixes, keepBareGreaterThan, pageType, stripFrontmatter } from './policy'
 import type { Look } from './policy'
 
 export type { Look }
@@ -33,6 +33,7 @@ export interface MarkdownProps { text: string; look?: Look; linkHosts?: readonly
 
 /**
  * `look`: `chat` for an answer, `page` for a document on its own page (frontmatter stripped, larger type, its headings from h2).
+ * `file` for a Markdown file the agent saved: a page's type with the chat's link rules (its text is as untrusted as an answer).
  * `linkHosts`: the exact hosts an https link, image or bare address may go to (none by default).
  * `live`: the text is still being written or revealed, so half-written markdown is closed for the moment (a code fence, a bold).
  * `linksChecked`: the server checked this answer's addresses before it was stored (S-26), so a blocked link may show its
@@ -40,17 +41,20 @@ export interface MarkdownProps { text: string; look?: Look; linkHosts?: readonly
  * `diagramsBefore`: the diagrams of the chat's earlier texts, so this text's first diagram is the next number, not "Diagram 1" again.
  */
 export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = false, linksChecked = false, diagramsBefore = 0 }: MarkdownProps) {
-  const page = look === 'page'
+  const page = pageType(look)
+  // Only a team-written page links to any https address; a chat answer and a saved file keep to the listed hosts.
+  const anyHttps = look === 'page'
   const hosts = linkHosts.join(',')
   // One list per set of hosts (a host name holds no comma), so a new array with the same hosts keeps the steps below.
   const hostList = useMemo<readonly string[]>(() => (hosts === '' ? NO_HOSTS : hosts.split(',')), [hosts])
   const rehype = useMemo(() => {
     // A page is written by the team: any https address may pass here (the components still allow no image on it). In chat only the listed hosts do.
-    const prefixes = page ? ['*'] : hostPrefixes(hostList)
+    const prefixes = anyHttps ? ['*'] : hostPrefixes(hostList)
     return [
       rehypeLowercaseSchemes,
       // S-26: in chat a blocked web link of a checked answer keeps its address as text (the sanitizer below would drop it).
-      ...(page || !linksChecked ? [] : [[rehypeBlockedLinkAddress, { linkHosts: hostList }]]),
+      // A saved file's blocked link shows its address too: nothing checked it, so what it would send is left in view.
+      ...(anyHttps || !(linksChecked || look === 'file') ? [] : [[rehypeBlockedLinkAddress, { linkHosts: hostList }]]),
       ...Object.values(keptRehype),
       [hardenPlugin, {
         defaultOrigin: ORIGIN, allowedLinkPrefixes: prefixes, allowedImagePrefixes: prefixes, allowedProtocols: [], allowDataImages: false,
@@ -59,7 +63,7 @@ export function Markdown({ text, look = 'chat', linkHosts = NO_HOSTS, live = fal
       // Ours last, once the sanitizer and `harden` are done with the tree.
       [rehypeNumberBlocks, { diagramsBefore }],
     ]
-  }, [page, hostList, linksChecked, diagramsBefore])
+  }, [anyHttps, look, hostList, linksChecked, diagramsBefore])
   // The same component set for the life of the page: hosts reach the link and image overrides through a context (components.tsx).
   const components = componentsFor(look)
   // A diagram waits for its closing fence: while the text streams and ends inside an open one, its last code block is unfinished.

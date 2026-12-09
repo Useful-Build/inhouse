@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { AuditActionSchema, AuditArgsSchema, LibraryTypeSchema } from './audit.ts'
 import type { AuditAction, AuditArgs, ConnectOutcome } from './audit.ts'
 import type { HubErrorCode } from '../../hub/index/contract.ts'
+import { CONNECTION_TOOLS_MAX } from './connections.ts'
 import { settingSpec } from './settings.ts'
 import { FILE_CAPS } from '../../server/files-io/caps.ts'
 
@@ -454,7 +455,8 @@ describe('Stage 1 M4 (M4-A): connection lines carry an account id, revisions, cl
     expect(ok({ action: 'connection.credential', accountId: acct, kind: 'key', outcome: 'ok', key: 'sk_live_abc' })).toBe(false)
     expect(ok({ action: 'connection.tool_changed', accountId: acct, tool: 'Search Tickets', defHash: 'f'.repeat(64), change: 'new' })).toBe(false)
     expect(ok({ action: 'connection.tool_changed', accountId: acct, tool: 'helpdesk_search', defHash: 'F'.repeat(64), change: 'new' })).toBe(false)
-    expect(ok({ action: 'connection.tools_confirmed', accountId: acct, generation: 1, policyRev: 1, read: 201, write: 0, off: 0 })).toBe(false)
+    expect(ok({ action: 'connection.tools_confirmed', accountId: acct, generation: 1, policyRev: 1, read: CONNECTION_TOOLS_MAX + 1, write: 0, off: 0 })).toBe(false)
+    expect(ok({ action: 'connection.tools_confirmed', accountId: acct, generation: 1, policyRev: 1, read: CONNECTION_TOOLS_MAX, write: 0, off: 0 })).toBe(true)
     expect(ok({ action: 'connection.trusted', accountId: acct, trusted: true, policyRev: 0 })).toBe(false)
   })
 })
