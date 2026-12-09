@@ -10,9 +10,13 @@
 // workbook, PDF, Markdown, code and deck are this chat's own attachments (route 39, read back through route 41), and the
 // page and the picture are Library files (route 63, read back through routes 172 and 64). The deck's PDF preview is the
 // one exception: the runner makes it with LibreOffice and the test build has no runner, so route 174 answers with the
-// demo's stored preview of the same deck (public-demo/library/weekly-numbers.pptx.pdf). S8 and S9 make their changes
-// through the real API with the pages already open and their sockets listening, and check the pages never loaded again;
-// e2e/real/live-updates.spec.ts proves the same notices (and the agent's routine, which needs a container).
+// demo's stored preview of the same deck (public-demo/library/weekly-numbers.pptx.pdf), and the played turn names its
+// page count (`previewPages`, read from that PDF), as the runner's `file_preview` would. That count is what makes the
+// card say how many slides it has and offer Download PDF. The S5 to S7 titles say what is replayed, so the reel's cards
+// do too. S8 and S9 make their changes through the real API with the pages already open and their sockets listening, and
+// check that the tab was sent the change's notice, that the change showed before the tab was focused or shown (either of
+// which reads every list again), and that the page never loaded again. e2e/real/live-updates.spec.ts proves the same
+// notices (and the agent's routine, which needs a container).
 // The files are the demo's invented samples (public-demo/library/). Each test makes and removes its own chat, Library
 // files and limit; nothing reads another test's leftovers.
 //
@@ -125,7 +129,7 @@ async function answered(page: Page, request: APIRequestContext, title: string, q
   return { chatId, saved }
 }
 
-test('S5: A page and a sheet the agent saved open in the side panel beside the chat, and the panel\'s edge drags to resize it', async ({ page, request }) => {
+test('S5: A page and a sheet the agent saved open in the side panel beside the chat, and the panel\'s edge drags to resize it (the agent\'s turn is replayed; the files are real)', async ({ page, request }) => {
   await answered(page, request, "This week's dashboard", "Make a dashboard of this week's numbers", "Here's the dashboard, with the numbers as a sheet.", async chatId => [
     await upload(request, dana, 'weekly-numbers-dashboard.html', sample('weekly-numbers-dashboard.html'), 'text/html'),
     await attach(request, chatId, 'weekly-numbers.csv', sample('weekly-numbers.csv'), 'text/csv'),
@@ -179,7 +183,7 @@ def to_reorder(stock: dict[str, int]) -> list[str]:
 print(to_reorder({"Trail Shell Jacket": 4, "Ridge 30L Pack": 22, "Summit Fleece": 7}))
 `
 
-test('S6: An Excel workbook, a PDF, Markdown and code each open in the side panel; a picture enlarges in its own window instead', async ({ page, request }) => {
+test('S6: An Excel workbook, a PDF, Markdown and code each open in the side panel; a picture enlarges in its own window instead (the agent\'s turn is replayed; the files are real)', async ({ page, request }) => {
   await answered(page, request, 'Numbers in every format', 'Save the numbers in every format', 'Saved them as a workbook, a PDF summary, notes, a script and a chart.', async chatId => [
     await attach(request, chatId, 'weekly-numbers.xlsx', sample('weekly-numbers.xlsx'), XLSX),
     await attach(request, chatId, 'weekly-summary.pdf', sample('weekly-summary.pdf'), 'application/pdf'),
@@ -243,19 +247,26 @@ test('S6: An Excel workbook, a PDF, Markdown and code each open in the side pane
   await expect(large).toHaveCount(0)
 })
 
-test('S7: A deck\'s card opens its slides as a PDF in the side panel, with Download PowerPoint and Download PDF', async ({ page, request }) => {
+test('S7: A deck\'s card opens its slides as a PDF in the side panel, with Download PowerPoint and Download PDF (the agent\'s turn is replayed; the PDF preview is the demo deck\'s stored one)', async ({ page, request }) => {
+  const deckBytes = sample('weekly-numbers.pptx')
   const preview = sample('weekly-numbers.pptx.pdf')
+  // The demo deck's own figures, so a regenerated sample still matches: its size as the card writes it (fileSize in
+  // src/lib/file-meta.ts, written out: a spec doesn't import what it checks) and its preview's page count.
+  const kb = `${Math.max(1, Math.round(deckBytes.length / 1e3))} KB`
+  const pages = (preview.toString('latin1').match(/\/Type\s*\/Page(?![A-Za-z])/g) ?? []).length
+  expect(pages, 'the stored preview has pages').toBeGreaterThan(1)
   let deckId = ''
   await page.route(/\/api\/files\/f_[A-Za-z0-9_-]{22}\/preview$/, route => (route.request().url().includes(`/api/files/${deckId}/preview`)
     ? route.fulfill({ status: 200, body: preview, headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="weekly-numbers.pdf"' } })
     : route.fallback()))
   await answered(page, request, 'Weekly numbers deck', "Make this week's numbers into slides", 'Here are the slides for this week.', async chatId => {
-    const deck = await attach(request, chatId, 'weekly-numbers.pptx', sample('weekly-numbers.pptx'), PPTX)
+    const deck = await attach(request, chatId, 'weekly-numbers.pptx', deckBytes, PPTX)
     deckId = deck.fileId
-    return [{ ...deck, previewPages: 6 }]
+    // Played, as the runner's `file_preview` would say it: this drives the card's slide count and its Download PDF.
+    return [{ ...deck, previewPages: pages }]
   })
   const card = log(page).locator('[data-file-card]').filter({ hasText: 'weekly-numbers.pptx' })
-  await expect(card.locator('[data-file-line]')).toHaveText('Slides · 6 slides · 117 KB')
+  await expect(card.locator('[data-file-line]')).toHaveText(`Slides · ${pages} slides · ${kb}`)
   await expect(card.getByRole('button', { name: 'Download PowerPoint' })).toBeVisible()
   await expect(card.getByRole('button', { name: 'Download PDF' })).toBeVisible()
   await shot(page, 'S7-deck-card')
@@ -264,10 +275,10 @@ test('S7: A deck\'s card opens its slides as a PDF in the side panel, with Downl
   const panel = page.getByRole('region', { name: 'File: weekly-numbers.pptx' })
   await expect(panel.locator('[data-pdf-page="1"] canvas')).toBeVisible()
   await expect(panel.getByRole('group', { name: 'Page 1 of weekly-numbers.pptx' })).toContainText('Weekly numbers')
-  await expect(panel.locator('[data-pdf-page]')).toHaveCount(6)
-  await expect(panel.locator('[data-panel-note]')).toHaveText('6 pages')
+  await expect(panel.locator('[data-pdf-page]')).toHaveCount(pages)
+  await expect(panel.locator('[data-panel-note]')).toHaveText(`${pages} pages`)
   await shot(page, 'S7-slides-in-the-panel')
-  const last = panel.getByRole('group', { name: 'Page 6 of weekly-numbers.pptx' })
+  const last = panel.getByRole('group', { name: `Page ${pages} of weekly-numbers.pptx` })
   await last.scrollIntoViewIfNeeded()
   await expect(last).toContainText('Next week')
   await last.hover()
@@ -276,10 +287,10 @@ test('S7: A deck\'s card opens its slides as a PDF in the side panel, with Downl
   // From the panel: the deck itself (route 41, the real bytes), then its PDF.
   const [deck] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Download PowerPoint' }).click()])
   expect(deck.suggestedFilename()).toBe('weekly-numbers.pptx')
-  expect(readFileSync(await deck.path()).length).toBe(116_560)
+  expect(readFileSync(await deck.path()).equals(deckBytes), 'the deck downloads as it was saved').toBe(true)
   const [pdf] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Download PDF' }).click()])
   expect(pdf.suggestedFilename()).toBe('weekly-numbers.pdf')
-  expect(readFileSync(await pdf.path()).subarray(0, 5).toString('latin1')).toBe('%PDF-')
+  expect(readFileSync(await pdf.path()).equals(preview), 'the PDF downloads as route 174 sent it').toBe(true)
 })
 
 // ---------- S8 and S9: live updates with no reload ----------
@@ -287,17 +298,39 @@ test('S7: A deck\'s card opens its slides as a PDF in the side panel, with Downl
 /** Marks the page as loaded now; `sameLoad` is false after any reload or navigation away. */
 const mark = (page: Page) => page.evaluate(() => { (window as unknown as { liveMark?: true }).liveMark = true })
 const sameLoad = (page: Page) => page.evaluate(() => (window as unknown as { liveMark?: true }).liveMark === true)
-/** Each page of the context says when its socket opens: a change made after that can only reach it by a notice. */
+type LiveWindow = { liveOpen?: true; liveTold?: string[]; liveWakes?: number }
+/**
+ * Each page of the context says when its socket opens (`listening`), records every list a `changed` notice names
+ * (`told`), and counts the times it was focused or shown (`wakes`): either reads every list again (store-live.ts
+ * `catchUp`), so a change that showed after one could have come from that read and not the notice.
+ */
 const watchSocket = (context: BrowserContext) => context.addInitScript(() => {
+  const w = window as unknown as LiveWindow
+  w.liveWakes = 0
+  window.addEventListener('focus', () => { w.liveWakes! += 1 })
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') w.liveWakes! += 1 })
   const Native = window.WebSocket
   window.WebSocket = class extends Native {
     constructor(url: string | URL, protocols?: string | string[]) {
       super(url, protocols)
-      this.addEventListener('open', () => { (window as unknown as { liveOpen?: true }).liveOpen = true })
+      this.addEventListener('open', () => { w.liveOpen = true })
+      this.addEventListener('message', (e: MessageEvent) => {
+        if (typeof e.data !== 'string' || !e.data.startsWith('{')) return
+        const m = JSON.parse(e.data) as { type?: string; lists?: string[] }
+        if (m.type === 'changed') (w.liveTold ??= []).push(...(m.lists ?? []))
+      })
     }
   }
 })
-const listening = (page: Page) => page.waitForFunction(() => (window as unknown as { liveOpen?: true }).liveOpen === true)
+const listening = (page: Page) => page.waitForFunction(() => (window as unknown as LiveWindow).liveOpen === true)
+/** How many notices the tab has been sent so far: a later `told` counts only what comes after. */
+const toldSoFar = (page: Page) => page.evaluate(() => (window as unknown as LiveWindow).liveTold?.length ?? 0)
+/** The tab's socket was sent a `changed` notice naming `list`, after the first `from` ones. */
+const told = (page: Page, list: string, from: number) => expect.poll(
+  () => page.evaluate(([l, f]) => ((window as unknown as LiveWindow).liveTold ?? []).slice(f as number).includes(l as string), [list, from] as const),
+  { message: `a "${list}" notice on the tab's socket` },
+).toBe(true)
+const wakes = (page: Page) => page.evaluate(() => (window as unknown as LiveWindow).liveWakes ?? 0)
 
 // S8's limit, switched off before it and after it.
 const OP = 'shopify.draft_order.create'
@@ -319,13 +352,17 @@ test('S8: A limit an Admin switches in one tab shows in their other tab with no 
     await expect(switchOn(other)).not.toBeChecked()
     await listening(other)
     await mark(other)
+    const toldBefore = await toldSoFar(other)
+    const wokeBefore = await wakes(other)
 
     await switchOn(page).click()
     await expect(switchOn(page)).toBeChecked()
     await shot(page, 'S8-switched-on-here')
-    // The other tab, brought to the front: on, with no reload.
-    await other.bringToFront()
+    // On in the other tab by the notice alone: before it is brought to the front (a focus reads every list again).
+    await told(other, 'permissions', toldBefore)
     await expect(switchOn(other)).toBeChecked()
+    expect(await wakes(other), 'the other tab was not focused or shown before the switch showed on').toBe(wokeBefore)
+    await other.bringToFront()
     await switchOn(other).hover()
     await shot(other, 'S8-on-in-the-other-tab')
 
@@ -334,14 +371,18 @@ test('S8: A limit an Admin switches in one tab shows in their other tab with no 
     await expect(other.getByRole('heading', { level: 1, name: 'Audit log', exact: true })).toBeVisible()
     const lines = main(other).getByText(`up to ${perDay.toLocaleString('en-US')} a day`)
     await expect(lines).toHaveCount(1)
-    // Off again in the first tab: its line joins the log open in the other.
+    // Off again in the first tab: its line joins the log open in the other, again before that tab is in front.
     await page.bringToFront()
+    const toldOff = await toldSoFar(other)
+    const wokeOff = await wakes(other)
     await switchOn(page).click()
     const ask = `Turn off “${TITLE}”?`
     await page.getByRole('dialog', { name: ask }).or(page.getByRole('alertdialog', { name: ask })).getByRole('button', { name: 'Turn off' }).click()
     await expect(switchOn(page)).not.toBeChecked()
-    await other.bringToFront()
+    await told(other, 'permissions', toldOff)
     await expect(lines).toHaveCount(2)
+    expect(await wakes(other), 'the other tab was not focused or shown before the line arrived').toBe(wokeOff)
+    await other.bringToFront()
     await lines.first().hover()
     await shot(other, 'S8-audit-line-arrived')
     expect(await sameLoad(other), 'the other tab never loaded again').toBe(true)
@@ -366,12 +407,15 @@ test('S9: A chat started on another device joins the open sidebar, and a file a 
   await expect(recent.getByText(earlier, { exact: true })).toBeVisible()
   await listening(page)
   await mark(page)
+  const wokeBefore = await wakes(page)
 
   // A beat on the sidebar as it was, so the new chat is seen arriving.
   await recent.hover()
   // Dana starts a chat on her phone: it joins the sidebar here.
   const title = `Restock plan ${uid()}`
+  const toldChat = await toldSoFar(page)
   chats.push(await createChat(request, dana, undefined, title))
+  await told(page, 'chat', toldChat)
   await expect(recent.getByText(title, { exact: true })).toBeVisible()
   await recent.getByText(title, { exact: true }).hover()
   await shot(page, 'S9-chat-joined-the-sidebar')
@@ -379,17 +423,22 @@ test('S9: A chat started on another device joins the open sidebar, and a file a 
   // An Admin adds a file to the Library: it joins the list Dana has open (a beat on it empty of that file first).
   await page.getByRole('heading', { level: 1, name: 'All files' }).hover()
   const name = `Supplier prices ${uid()}.csv`
+  const toldFile = await toldSoFar(page)
   await upload(request, admin, name, Buffer.from('Product,Price\nTrail Shell Jacket,$92\nSummit Fleece,$48\n'), 'text/csv')
   const row = page.getByRole('list', { name: 'Files' }).getByRole('listitem').filter({ hasText: name })
+  await told(page, 'library', toldFile)
   await expect(row).toBeVisible()
   await row.hover()
   await shot(page, 'S9-file-joined-the-library')
 
   // Deleted there, the chat leaves here too.
   const gone = chats.pop()!
+  const toldGone = await toldSoFar(page)
   expect((await call(request, dana, 'POST', '/api/chats/delete', { json: { ids: [gone] } })).status).toBe(200)
+  await told(page, 'chat', toldGone)
   await expect(recent.getByText(title, { exact: true })).toHaveCount(0)
   await recent.hover()
   await shot(page, 'S9-chat-left-the-sidebar')
+  expect(await wakes(page), 'the page was not focused or shown again while the changes arrived').toBe(wokeBefore)
   expect(await sameLoad(page), 'the page never loaded again').toBe(true)
 })
