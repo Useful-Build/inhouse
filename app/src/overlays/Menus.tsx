@@ -45,13 +45,17 @@ export function Notifications({ children }: { children: ReactNode }) {
   return (
     <Popover open={pop === 'notif'} onOpenChange={o => patch({ pop: o ? 'notif' : null })}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align="end" collisionPadding={16} aria-label="Notifications" className="w-popover-notifications p-2"
+      {/* As tall as its list, up to the room under the bell (less the 16px collision padding) or a fixed cap. The header
+          stays put and the list scrolls under it. */}
+      <PopoverContent align="end" collisionPadding={16} aria-label="Notifications" className="flex max-h-notifications-height w-popover-notifications flex-col p-2"
         // Escape closes only this popover. Only while it's open: a closing one still hears keys during its exit animation.
         onEscapeKeyDown={e => { if (useUi.getState().pop === 'notif') e.stopPropagation() }}>
         <div className="flex items-center px-3 pt-2.5 pb-2">
           <h2 className="flex-1 text-md font-semibold">Notifications</h2>
           {unread > 0 && <button type="button" className="rounded-xs text-sm text-foreground-3" onClick={() => markRead(items.map(n => n.id))}>Mark all as read</button>}
         </div>
+        {/* The list clips its overflow on every side, so its focus rings draw inside their rows. */}
+        <div data-notices-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-soft">
         {noticeState === 'loading' && items.length === 0 && (
           <div role="status" data-list-loading className="flex flex-col">
             <span className="sr-only">Loading notifications</span>
@@ -70,11 +74,11 @@ export function Notifications({ children }: { children: ReactNode }) {
         {noticeState === 'error' && (
           <div role="alert" className="flex items-center gap-3 px-3 pt-0 pb-2.5 text-sm text-foreground-2">
             <span className="min-w-0 flex-1">Couldn't load notifications.</span>
-            <button type="button" className="rounded-xs font-medium text-foreground" onClick={() => { agent.retry('notifications').catch((e: unknown) => console.warn('Inhouse: could not read notifications again.', e)) }}>Retry</button>
+            <button type="button" className="rounded-xs font-medium text-foreground focus-visible:-outline-offset-2" onClick={() => { agent.retry('notifications').catch((e: unknown) => console.warn('Inhouse: could not read notifications again.', e)) }}>Retry</button>
           </div>
         )}
         {items.map(n => (
-          <button key={n.id} type="button" className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-accent focus-within:bg-accent"
+          <button key={n.id} type="button" className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-accent focus-within:bg-accent focus-visible:-outline-offset-2"
             onClick={() => { markRead([n.id]); n.go() }}>
             {n.person
               ? <Avatar who={n.person} size={34} fontSize={13} />
@@ -86,6 +90,7 @@ export function Notifications({ children }: { children: ReactNode }) {
             {n.unread && <><span className="sr-only">Unread</span><i aria-hidden="true" className="mt-1.75 size-1.75 flex-none rounded-full bg-foreground" /></>}
           </button>
         ))}
+        </div>
       </PopoverContent>
     </Popover>
   )
