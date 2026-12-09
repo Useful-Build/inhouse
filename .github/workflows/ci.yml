@@ -109,6 +109,11 @@ jobs:
             [ "$rc" = 1 ] || verdict false "git grep for $f failed (exit $rc)"
           done <<< "$files"
           verdict true "every changed file is documentation"
+      # The feature map's index and area files stay true (app/scripts/check-feature-map.mjs says what it checks). A
+      # whole-tree check, so it runs here, on every event: a docs-only PR that edits the map is still checked, and the
+      # merge queue checks the tree two PRs make together (each can pass alone). Same command on a laptop, from the root.
+      - name: Feature map
+        run: node app/scripts/check-feature-map.mjs FEATURE_MAP.md
       # CH-42's shadow selection: what a path-based selector would run for these files (app/scripts/shadow-select.mjs).
       # It prints only; no job reads it, and every job runs as above. The scorecard reads its line from this log.
       - name: Shadow selection (prints only)

@@ -1,0 +1,177 @@
+# Today
+
+Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the map's open gaps.
+
+In the product build Today, Activity, the bell, the Library and Routines are real, backed by the API (P4 routes 52 to
+66, and route 86 for a routine's own runs), not demo data. The `?demo` entries below describe the demo build. Product
+proof: `e2e/api/today.spec.ts`, `e2e/api/activity.spec.ts`, `e2e/api/bell.spec.ts`, `e2e/api/library.spec.ts`,
+`e2e/api/routines.spec.ts` on the test build and the ship spec `e2e/ship/watch.spec.ts` (S1 to S8).
+
+Today: findings, Approvals line and freshness line (Today redesign, build 1)
+  Path:     Today
+  Selector: article cards `[data-finding]` (one column on desktop: a label row with the badge and "Ask Inhouse", the
+            title and sub on the left with the amount and its note on the right, a footer row for the suggestion) (one
+            list, urgent first, then newest), "Urgent" pill, "Suggested: <next>", "Ask Inhouse";
+            `[data-approvals-line]`; `[data-check-line]`; `[data-bottom-dock]`
+  Expected: the morning check's findings are one list (urgent first, then newest) with no Approve, Send or sort menu; a
+            card's "Ask Inhouse" asks a question quoting the finding's own facts, and its "···" menu holds only Snooze
+            until tomorrow and Not a problem; the headline counts the findings ("3 things need you today."); the
+            Approvals line says "{n} waiting for you · Open Approvals" when a question waits, "{n} waiting for your OK ·
+            Open Approvals" when only actions do, counts what the sidebar badge counts, and is hidden at 0; the
+            freshness line ("Last checked 6:00 AM · next tomorrow at 6:00 AM") shares the row on desktop; with cards the
+            composer docks at the foot and the cards scroll above it, and the layout picked on open holds for the visit
+            (setting the last card aside keeps it docked, with Activity's note); while the lists are read the page draws
+            in the layout stored here for the next open (`inhouse.ui.todayLayout.v1`: docked while cards show, centred
+            otherwise; not from a failed read or a phone), so a brand with cards never opens centred and then jumps, and
+            the composer is the same element in both layouts, keeping its text and focus; tab order follows the docked
+            layout (greeting, cards, composer), and a focused card is never hidden under the docked composer; a list
+            (findings, tools or routines) that failed shows its own error with Retry (beside the cards when there are
+            any), never a quiet day or day one; a store that disconnects after its first check says "Shopify isn't
+            connected." in amber with "Open Tools", never day one's welcome, and only once the tools are read; a status
+            card from the server ("The 6:00 AM check didn't finish") isn't a card but the amber line with its fix ("Run
+            the check again", or "View routine" for someone who can't run it, "Open Tools" for a store that isn't
+            connected), the headline says "Your store wasn't checked today." and the page never says "all caught up"; a
+            quiet day reads "You're all caught up." with "Checked at 6:00 AM." (and "Nothing needs you." only once
+            Approvals' lists are read and nothing waits; a check from an earlier day reads "Checked Thu, Nov 12, 6:00
+            AM." without it); figures a day old or more show "As of" in amber. The product has no numbers yet, so its
+            quiet day shows the sample questions; the demo's Quiet day and Check failed show sample figures (sales,
+            orders waiting, refunds), each beside the question that explains it, and the weekly routine
+  Covered:  e2e/today-redesign.spec.ts, e2e/dots-and-today.spec.ts, e2e/today-approvals.spec.ts, e2e/app.spec.ts,
+            e2e/page-actions.spec.ts, src/state/today.test.ts, src/state/today-layout.test.ts,
+            src/shell/asks-count.test.ts
+
+Today: first-day checklist and Hide setup
+  Path:     Today on day one -> Hide setup; "Finish setup"; Tools -> Show setup
+  Selector: `[data-setup]`, `[data-setup-step]`, `[data-hide-setup]`, `[data-finish-setup]`, Tools `[data-show-setup]`
+  Expected: day one shows "Let's get your Inhouse agent ready." and a checklist (connect the store: Connect for whoever
+            may connect tools (Tools' own answer, `can.editTechnical`), which opens the store's Tools page, being
+            connected ("Connecting today" when the store has a setup date, as its row on Tools says, else "Being
+            connected"), done; the first check: After Shopify, Due at, done; invite the team: admins only, optional) in
+            place of any "0 of 0 tools connected"; Hide setup leaves "Start with a question." and "Finish setup · N
+            steps left" under the greeting, lasts through a reload (kept in this browser, per person:
+            `inhouse.ui.setupHidden.v1`), and both "Finish setup" and Tools' Show setup bring it back; anyone else reads
+            "Ask an admin to connect Shopify." under the store step, with no button; Hide setup moves focus to "Finish
+            setup", and Finish setup back to Hide setup; the checklist goes once the store's first check is in (the
+            optional team step doesn't keep it), and a hidden flag is cleared then; Tools offers Show setup only once
+            Today's lists are read; with no cards the page centres the greeting, composer and content near 40% of the
+            window, and Hide setup eases the move (none with reduced motion). The demo's First day and Setup hidden
+            scenarios start it shown and hidden
+  Covered:  e2e/today-redesign.spec.ts, e2e/data-states.spec.ts, e2e/visual.spec.ts, src/state/today.test.ts,
+            src/state/setup-hidden.test.ts, src/screens/today-connect.test.ts (the store step's Connect and its note:
+            the demo never leaves the store unconnected on day one)
+
+Today and New chat: sample questions
+  Path:     Today with no cards; blank New chat
+  Selector: `[data-prompt-bento]`, `[data-prompt-card]`, `[data-prompt-routine]`
+  Expected: one table for the product and the demo (src/state/sample-questions.ts): no store gives the three no-tools
+            questions and no routine; Shopify gives three questions from its pool, turning by the brand's local date
+            (never random), skipping a topic that has a card today, and Slack takes the last place; a helpdesk or 3PL
+            adds nothing yet; the weekly routine opens as an editable draft in a new chat, never a scheduled job;
+            Today's composer reads "Ask about orders, stock, refunds or sales" with Shopify connected and "Message
+            Inhouse" with none. Tool pages keep their own example questions
+  Covered:  e2e/today-redesign.spec.ts, src/state/sample-questions.test.ts
+
+Today: failed morning check (product)
+  Path:     Today before the current day's morning check has run or is late
+  Selector: the check's "didn't finish" card
+  Expected: if the previous local date's latest check failed, its card is still visible (before the deadline on a due
+            day, all day on a day off, never from two days back, never with no routine). A morning with no known failure
+            stays empty before the deadline. After the deadline, a missing check shows the usual "hasn't run today"
+            card.
+  Covered:  server/today/view.test.ts
+
+Today: three store checks a day (product, Today build 2 PR 1)
+  Path:     Today, the bell, Activity, `GET /api/today`
+  Selector: the cards of the shown run; the "hasn't run" card; the bell's check notices
+  Expected: the "Store check" (formerly the morning check; migration 0900 moves the seeded row unless an admin changed
+            its times or day of the month) runs daily at 06:00 and on weekdays also at 13:00 and 18:00 in the brand's
+            zone (`more_days_mask`; any schedule edit clears it), catching up for 4 hours. A card's key is its problem
+            kind (8 kinds; `<kind>-<suffix>` is put back to its kind, any other key is invalid; the kind sets the area
+            and corrects a severity it doesn't take). One card per kind a day: a later run updates its text and sources
+            and keeps its first time (`draftedAt`); a kind a later complete run doesn't find leaves; an incomplete later
+            run keeps the earlier cards of the kinds read from the areas it couldn't read; a failed or invalid run
+            changes nothing; snooze and "Not a problem" hold for the day. The bell rings only for ids not yet stored
+            that day ("The store check found N things" first, then "A later check found N new"). Past a later time's
+            deadline with no run, the card names that time ("The 1:00 PM check hasn't run"). `GET /api/today` adds
+            `newAt` (cards a later check of today found first, with when) and `check: { lastAt, nextAt }` (the shown
+            run's end and the schedule's next time; null when the check is off; a check that is on with no time in 32
+            days fails loud). The client's use of `newAt` and `check` waits for Today build 1.
+  Covered:  server/today/checks.test.ts (incl. the dedupe model property), server/today/view.test.ts,
+            server/today/normalise.test.ts, server/routines/slots.more-days.test.ts, server/migrations/0900.test.ts,
+            server/routines/store.test.ts, ops/soak/collect.test.ts, e2e/api/today.spec.ts
+
+Today: the store's figures (product, Today build 2 PR 3)
+  Path:     `GET /api/today` `summary`
+  Selector: `[data-figures]`, `[data-figure="sales|waiting|refunds"]`, `[data-as-of]` on a quiet Today (Today build 1's
+            figures)
+  Expected: the check's end schedules the `today-figures` task, which reads the closed brand-local days of D-14..D-1 not
+            yet read in this zone through the hub's three figure reads and stores them (`today_figure_days`, migration
+            0901): sales (`totalPriceSet` of orders not cancelled or test, by processed day) and refunds (by refund
+            day), in the shop currency's minor unit; a day not read is null, never 0. Waiting orders are read at every
+            check. A big store fills over re-armed runs (40 pages a run, 60 s apart, at most 3 runs a check; a rate
+            limit re-arms at the hub's retry time). The summary (`today_summaries`) gives sales for D-7..D-1 with the
+            week before, refunds with their share of sales (null on zero sales), and the waiting count with the oldest
+            order's time; a figure with any unread day is null, mixed currencies give null, a refused read leaves its
+            figure null (logged) until the next check, an order with more than 10 refunds leaves those days' refunds
+            null, and all three null writes no summary. Every run stores the sales days it fully passed, so a store too
+            big for one check fills over several. A paused hub writes nothing; a tool or argument the hub refuses as
+            ours (`invalid_args`, `unknown_tool`) throws. `summary` is the newest one up to 7 days old, else null; with
+            no Shopify the check clears it and the stored days (another shop reads its own), and a failed turn on a
+            store that isn't connected schedules no figures. An overtaken check run stores no cards (a later check's
+            find still rings). The product's Today shows `summary` as its figures on a quiet day (or a check that didn't
+            finish), each beside its question; with none, the sample questions.
+  Covered:  server/today/figures-task.test.ts (incl. the figures property across 23- and 25-hour days in JPY, USD and
+            KWD), server/today/today.test.ts, server/today/checks.test.ts, server/migrations/0901.test.ts,
+            hub/packs/ecommerce-shopify/figures-store.test.ts, src/agent/http/today.test.ts, e2e/api/today.spec.ts,
+            e2e/real/today-figures.spec.ts (the stored summary on the product's Today)
+  Gaps:     a refund on an order more than 60 days old isn't visible to this access (Shopify's limit), so refunds can be
+            short as the waiting orders can; a day's sales are as read the morning after, so an order cancelled later
+            isn't taken back out; a brand pointed at another shop with no check in between keeps the old shop's days
+            until the next check that finds no store (an operator step)
+
+Today: snooze and dismiss
+  Path:     Today -> card "···" menu -> Snooze or Dismiss
+  Selector: card menu items, Approvals badge
+  Expected: the card leaves Today and Approvals, the badge agrees, a reload keeps it, Reset demo clears it
+  Covered:  e2e/page-actions.spec.ts
+
+Today: open a card
+  Path:     Today -> click the card
+  Selector: one real button per card, the "···" menu is separate
+  Expected: the problem panel opens; the menu doesn't open it
+  Covered:  e2e/today-approvals.spec.ts
+
+Today: composer logo row
+  Path:     Today -> composer
+  Selector: tool logos, "+N" chip
+  Expected: 3 logos, a +N chip for the rest, and the count is real (in the button's name); the label is written out only
+            when it says what the logos can't: no tools connected, some off in this chat, or some not read yet. The row
+            and the "Tools read in this chat" menu (a chat's composer too) list the built-in tools the agent reads now,
+            then each tool connected by address that is live and not paused (`chatTools`): everyone's, and the reader's
+            own personal ones (route 70 lists no one else's); the counts are the Tools page's (every connection that has
+            worked is connected; the demo's Normal day reads 7 with Larkdesk). A connection's tile is the Tools page's
+            mark (`ToolMark`, small and round in the stack: its initials), never an image by its key, which has no file.
+            A connection switched off in the menu is sent with the message (`connectionsOff` on route 29) and its turn
+            neither lists, calls nor scripts its reads, nor lists or takes its writes (the hub's `connectionsOff` scope
+            and the actions route), nor has a script propose to it; the turns that carry on that message (a question's
+            resume, a job's next steps, an approval's resume) keep the list. A Slack post (`slack_channel_post`,
+            `approval_request` for one, a script's proposal) while the brand's Slack connection is switched off is
+            refused with a plain reason, and `notification_send`'s post to a listed channel goes to the bell instead.
+            Try again on a send that didn't go resends its first list under its key, whatever the switches say now. With
+            no tool read now but one connected (a paused connection, say), the menu says "Your Inhouse agent can't read
+            any of your tools right now.", never "No tools are connected yet." beside "0 of 1 tools connected"; a
+            built-in tool's switch is the screen's alone
+  Covered:  e2e/dots-and-today.spec.ts (Larkdesk's initials in the stack), e2e/data-states.spec.ts,
+            e2e/real/composer-tools-ui.spec.ts (test build: a live connection listed with its initials and no image,
+            switched off and named in the send's `connectionsOff`; on Today too; a paused one isn't listed),
+            src/state/derive.chat-tools.test.ts (the empty note agrees with the counts), src/state/chat-run.test.ts (Try
+            again keeps the list), server/api/tools.test.ts (owner-only personal connections),
+            shared/contract/runs.test.ts, server/do/brand-agent/core.test.ts (the turn's grant carries the list),
+            server/do/brand-agent/p6-seams.test.ts, jobs/engine.test.ts and asks.test.ts (the resume and continuation
+            turns carry it), server/egress/hub.test.ts (the hub's scope), server/egress/mcp-writes.test.ts (no write
+            listed or taken; a Slack post refused), server/egress/script-proposals.test.ts (nothing admitted or proposed
+            to it; a Slack proposal refused), server/mcp/tools/approvals/tools.test.ts and notifications/send.test.ts
+            (Slack refused, the bell instead), hub/connections/read.test.ts (not listed, run or proposed to),
+            hub/index/schemas.test.ts
+  Gaps:     a built-in tool's switch doesn't reach the run, and the switches are one map for the session
+            (docs/backlog.md)

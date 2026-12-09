@@ -7,7 +7,8 @@ disagrees with it: fix the doc.
 
 - [AGENTS.md](../AGENTS.md): how agents work here (lanes, branches, merging). [REVIEW.md](../REVIEW.md) and
   [VERIFY.md](../VERIFY.md): review and checks. [DESIGN.md](../DESIGN.md): the design bar.
-  [FEATURE_MAP.md](../FEATURE_MAP.md): every feature and its test.
+  [FEATURE_MAP.md](../FEATURE_MAP.md): every feature and its test, an index of the area files in
+  [features/](features/).
 - [ROADMAP.md](../ROADMAP.md): themes in order (Now, Next, Later, Done).
 - [backlog.md](backlog.md): open fixes, bugs and deferred review findings. The one list; add deferred work here.
 

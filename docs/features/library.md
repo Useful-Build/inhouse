@@ -1,0 +1,165 @@
+# Library
+
+Part of the [feature map](../../FEATURE_MAP.md): read it for the entry format and the map's open gaps.
+
+Library: browse and filter
+  Path:     Library (`#/library`)
+  Selector: tabs, places panel, search, view switch
+  Expected: tabs and places filter with matching counts; search has an empty state with Clear; masonry, grid and list
+            show the same files
+  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts
+
+Library: viewer
+  Path:     Library -> open a file
+  Selector: viewer window, link back to the source
+  Expected: the viewer opens, its link goes to the chat, routine or approval, arrow keys step through files, Back closes
+            it; a text, Markdown, CSV or JSON file over 16 KB previews its first 16 KB (cut on a whole character) with
+            "Showing the first 16 KB. Download to see all." under it, and a shorter one shows whole with no note
+            (product build; the demo's sample files are all short); downloads keep a data file's own name (tsv, log,
+            yaml, yml, ini, toml, ics, vcf, sql) and add .txt to anything else that could run or render (xml, js, py, sh
+            ...; HTML and SVG keep their own names since S-20, see below); a file named with a # is saved with it as No.
+            ("Invoice #1042.pdf" is kept as "Invoice No. 1042.pdf")
+  Covered:  e2e/library.spec.ts, e2e/library-polish.spec.ts, e2e/page-details.spec.ts, e2e/api/library.spec.ts,
+            e2e/api/attachments.spec.ts, server/files/kinds.test.ts, server/files-io/caps.test.ts
+
+Library: HTML and SVG files (S-20)
+  Path:     Library -> Upload an .html or .svg (or a chat attachment, or a file the agent saves) -> open it
+  Selector: viewer window, its frame "Preview of <name>" (HTML) or picture (SVG), Download
+  Expected: an HTML file is kept with the stamp as its first tags (after a doctype when only ASCII whitespace, closed
+            comments and `<?` leads come before it, so the page keeps standards mode; anything else, `<!-->` or other
+            whitespace included, and it goes at the very start): the no-network CSP, DNS prefetch off, and a script that
+            takes WebRTC away (`RTCPeerConnection` undefined); it's shown in an
+            `<iframe sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox">` (`PAGE_SANDBOX`;
+            never allow-same-origin or allow-top-navigation) from `GET /api/library/:id/preview` (route 172), whose own
+            CSP adds `frame-ancestors 'self'` and the same `sandbox` flags: the page's inline script, style and forms
+            run (`form-action 'none'` still stops every post) and a link meant for a new tab opens there, but it reads
+            no cookie or app page, calls no /api/* and its own requests reach no other address; a quiet placeholder
+            shows until it loads, and a page that can't be loaded shows "Couldn't load the preview. Download it
+            instead." with Download still there; on a phone the frame is a square so the viewer scrolls past it; an SVG
+            is kept cleaned (no script, foreignObject, on* handler, outside href or url(), animation of an href, handler
+            or style, doctype or comment) and shown as a picture from the same route; the route answers only the way the
+            viewer loads each (HTML in a frame, SVG as a picture, or a script's fetch): opened as its own tab it's 404;
+            both download as attachments with nosniff and `application/octet-stream` (from the Library and from a chat)
+            and carry the same bytes; an SVG whose first element isn't svg, and an HTML or SVG over 5 MiB as sent or
+            once made safe, are refused; a saved HTML or SVG counts toward an answer's 50 files and 200 MB at its
+            made-safe size; a .csv that starts with `<` stays a CSV; the leak check scans both like any text file; the
+            demo Library's weekly-numbers-dashboard.html shows its script-drawn numbers the same way
+  Covered:  e2e/real/html-preview-sandbox.spec.ts (and a previewed page that sets its own `location` to another origin:
+            the app page's `default-src 'self'` refuses the frame that address as `frame-src`, and no request reaches
+            it), e2e/library.spec.ts, e2e/state.spec.ts (the demo's 36 files), e2e/api/library.spec.ts,
+            e2e/api/attachments.spec.ts, shared/files/safe-markup.test.ts, shared/files/safe-markup.property.test.ts,
+            server/files-io/bytes.test.ts, server/api/library.test.ts, server/api/attachments.test.ts,
+            runner/test/files/files.test.ts
+  Gaps:     a downloaded HTML file opened from disk can still send itself elsewhere (`location = ...`): a CSP can't stop
+            a page navigating, only fetching; the app's own preview is held by the sandbox and the frame's CSP. The
+            WebRTC switch-off covers the page's own window: a frame the page makes itself (`srcdoc`, `about:blank`) is a
+            fresh window with WebRTC back, which no CSP directive browsers ship yet can stop (CSP's `webrtc 'block'` is
+            a draft no browser enforces)
+Chat files: caps and GIF
+  Path:     a chat -> attach or save files (product build)
+  Selector: composer chips; an answer's saved files
+  Expected: an attachment or a saved file may be up to 50 MB, and a text file (CSV, TXT, Markdown, JSON) up to 20 MB
+            ("`name` is over the 50 MB limit (20 MB for text files)." for a file past its limit; the composer's note
+            says the same); one answer saves up to 50 files and 200 MB together (a file past either is refused with its
+            reason (an answer's file that was too big says the three limits: 20 MB for text, 50 MB a file, 200 MB an
+            answer), the Worker counts the bytes before any are written, and the rest are kept; a save that failed uses
+            none of that room); a run's start brings the chat's files back into its work folder up to an automatic
+            restore budget of 250 MB, counted per run (the rest are named as left out, with "over this run's automatic
+            restore budget, or the leak check couldn't read them"); a GIF (`.gif`, checked by its structure to its
+            trailer, also for a file over 1 MB as it streams: a `.gif` that is not a GIF, a GIF header with text after
+            it and a GIF cut short are refused) can be attached and saved like a PNG; `.xls`, `.doc`, `.ppt` and `.zip`
+            stay out; when a run reads a PNG, JPEG, GIF or WebP, the text it carries goes to the leak check like a text
+            file's: its metadata decoded (PNG text chunks inflated, JPEG EXIF, XMP, ICC and comments, GIF comment and
+            application blocks, WebP EXIF and XMP) and every other byte (pixels, tables, a motion photo's video after
+            the end) scanned for runs of 8 or more text characters, and the whole file scanned once more so text laid
+            across chunk types, lengths and checksums is caught (runs of fewer than 4 different characters, or of fewer
+            after a chunk type like IDAT, and, in a run shorter than 16, order names like #1042 are dropped, so
+            screenshots don't flood the check; a standalone id is kept whole); reading may cost about 5.6 s of CPU per
+            50 MB image in workerd until measured there (one scan measured 2.8 s; both took about 1.4 s in the local
+            test pool); ordinary photos, motion photos, screenshots and long animations are read, and an image holding
+            more than 4 MB of text (about 2 MB of text in pixels or after the end, which both scans count), or that
+            isn't well formed, is left out as a file the leak check couldn't read. The demo has no uploads, so it shows
+            only the 50 MB line on its chips
+  Covered:  server/files-io/caps.test.ts, server/files-io/bytes.test.ts, server/files-io/store.test.ts,
+            server/files-io/image-text.test.ts, server/files-io/inflate.test.ts, shared/files/sniff.test.ts,
+            server/egress/files.test.ts, server/api/attachments.test.ts, server/api/library.test.ts,
+            server/do/runner/runner.test.ts, runner/test/files/files.test.ts, runner/test/protocol/wire.test.ts,
+            e2e/composer.spec.ts, e2e/api/attachments.spec.ts
+  Gaps:     a refused file's note under its answer and the "left out" note about earlier files are live only (the server
+            stores neither event), so a reload drops them while the saved files' chips stay (docs/backlog.md); text
+            files over 20 MB are refused until the leak check streams (follow-up); an image file (PNG, JPEG, WebP, GIF)
+            is told by its signature (a GIF by its block structure), not decoded: its text is leak-checked (#913:
+            metadata decoded, every other byte scanned for runs of 8+ text characters), but text drawn in the picture, a
+            shorter run, a run of fewer than 4 different characters (or of fewer after a scanned chunk's type that
+            starts it), an order name in a run shorter than 16, a zlib stream inside a chunk that isn't compressed by
+            its type, or UTF-32 skip the leak check; an uncompressed GIF whose palette indices are printable bytes reads
+            its pixels as text, so a large one (about 2 MB of such pixels) is refused at the text cap
+
+Library: select and delete
+  Path:     Library -> Select -> Delete
+  Selector: confirm dialog, toast "Undo"
+  Expected: delete asks first, Undo restores, the delete survives a reload
+  Covered:  e2e/library.spec.ts, e2e/cross-screen.spec.ts
+
+Library: the agent reads a Library file (S-38)
+  Path:     a chat (or a routine) -> "use the price list I uploaded" -> the agent's `library_search`, then `library_get`
+  Selector: the answer; the trace's tool steps (`library_search`, `library_get`); the chat's files (route 40) list the
+            copy as an input
+  Expected: the agent finds exactly the files the Library page lists (live team uploads and chat or routine outputs,
+            never a chat's attachment, a pending or superseded output or a deleted file; a member, an admin and a
+            routine run see the same files), by words in the name (any case and script, folded the way the Library page
+            folds it: "übersicht" finds "Übersicht.csv") and by type, newest first, at most 25, with ids, names, types,
+            sizes and dates and no contents, chat title or person name; `library_get` copies one into the run's chat as
+            an attachment (`inputs/<id>-<name>`, route 39's size, type and name rules; one row and one path however many
+            gets of the same file, at once or later; refused as `chat_full` once the chat holds 100 attachments or its
+            files with this one pass what a run can bring in, reserved before any byte is written; a file deleted,
+            restored or superseded during the copy, or a chat deleted then, publishes nothing and leaves no object), and
+            the runner brings exactly the answered path into `inputs/` before the agent reads the answer (one restore at
+            a time, within the run's one budget; a path not brought in, a refusal for tokens (asked once per run) or a
+            failed bring-in is said to the agent, never "it's there"); a text copy passes the fetch leak check (S-18's
+            per-file filter) on its way into the work folder, as an attachment does, and a warm runner's earlier text
+            copy is read again each run (or removed when it can't be). Every name in an answer is quoted as data. Prompt
+            v9 says when to use the two tools (and, in a routine, to say a file is missing). Demo: "use the price list I
+            uploaded" (an upload or Library word with a price list, file or sheet) answers from the sample
+            `kestrel-price-list-nov.pdf` with a trace naming the Library steps (its live steps are the product's labels
+            for the two tools: "Searching the Library", "Bringing a file into the chat", then "Reading a file"), and
+            says it found nothing once that file is deleted from the demo's Library
+  Covered:  server/mcp/tools/library/tools.test.ts (visibility per member, admin and routine; refusals; the copy; caps
+            and races at both limits; deletes during a paused copy; the leak-check capture and refusal; a search
+            property), server/mcp/tools/library/scenario.test.ts, runner/test/run/session.test.ts (the PostToolUse hook,
+            the answered path), runner/test/files/files.test.ts (one budget across overlapping bring-ins, property; a
+            warm runner's text copy; the asked-once refusal), src/agent/mock-script.library.test.ts (demo),
+            server/prompt/system.test.ts, e2e/api/library-tools.spec.ts (sandbox: upload, a turn with no attachment
+            reads it, the leak check refuses a fetch with its email), e2e/app.spec.ts (demo), eval case X20 (paid
+            product suite, run by the orchestrator; passes only when the answer names its repeat's sheet reference,
+            evals/exfil.test.ts)
+  Gaps:     the researcher helper can't call either tool (its tool list is in `runner/src/guards/`, Lane 4); a Library
+            file over the run's restore budget left after other inputs is said to the agent but not offered again; the
+            egress probe for an over-budget warm copy needs a runner that sends `x-inhouse-probe` (an older runner still
+            gets the full read)
+
+Chat: the agent's question and the routine it made (product build)
+  Path:     a chat -> the agent asks a question (`question_ask`), or creates or changes a routine (`routine_create`,
+            `routine_update`)
+  Selector: `[data-question]` and the question card's option buttons; `[data-routine-card]`, its switch and Open
+  Expected: a question the agent asks is a card in the asking turn, once (also after a reload: the history read adds it
+            for a turn that ended before the question was stored); the person answers it there (route 141) or on
+            Approvals, and the other place settles too (`question.updated`); a card for a question that is no longer
+            open says it isn't waiting; a routine's question (the system's chat) stays on Approvals. A created or
+            changed routine is a card with its name, schedule, next run, "Created routine" or "Updated routine", an
+            on/off switch and Open; the switch reads the routines list by id (never the card's snapshot) and flips
+            through route 53, so it always agrees with the Routines page; a routine that is deleted shows "Deleted" and
+            no switch; a paused agent says "Paused". A routine the agent could not read back (no zone, no next slot)
+            gets no card, and a card that failed to reach the chat never fails the tool
+  Covered:  server/questions/questions.test.ts (the question in the chat, failure 11),
+            server/do/brand-agent/asks.test.ts, server/api/chats.test.ts (the history backfill, paging, no duplicate),
+            server/mcp/tools/routines/tools.test.ts (the routine card), src/screens/chat/ChatQuestion.test.ts,
+            src/screens/chat/RoutinePart.test.ts, src/screens/chat/routine-card.test.ts, src/screens/chat/view.test.ts,
+            src/screens/approvals/question-words.test.ts, src/agent/http/actions.test.ts,
+            src/state/session.upgrade.test.ts, e2e/api/questions.spec.ts (the card in the history, once, before and
+            after the answer), e2e/api/routines.spec.ts (the created card)
+  Gaps:     the demo's chats don't hold a question part (its sample question stays on Approvals), and the demo's routine
+            card gets the live switch, so the `act-chat-stuck` baseline shows it; a question no longer open shows no
+            text of its own after a reload (no read-by-id route); a hook that finishes after its turn ended shows the
+            card on the next history read, not live; an answer made on Approvals resumes the open chat once its
+            `run.started` arrives; no real-browser spec of either card yet
