@@ -5,7 +5,9 @@
 // - the check reads the servers before the CLI's startup wait is over, or reads a status shape it doesn't report;
 // - a server down only at startup isn't brought back by the one reconnect, so a blip fails the run;
 // - the CLI touches the store before the prompt goes in, so the root's `released` says the query ran and the Worker
-//   ends the turn instead of placing it once more.
+//   ends the turn instead of placing it once more;
+// - a hub that answers the connect but can't list its tools (the egress's `initialize` reads the list for this) lets the
+//   turn go on with no store tools, or a brand with nothing connected (an empty list) can't run at all.
 import http from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
@@ -30,41 +32,52 @@ const temp = () => {
   return d
 }
 
-type Down = 'never' | 'always' | 'first-connect'
+/**
+ * How the stub `/hub/` behaves. `http-down`: 503 to everything (the route unreachable); `http-down-once`: 503 to the first
+ * connect only; `list-fails`: as the egress answers when the hub can't list its tools (`initialize` and `tools/list`
+ * both a JSON-RPC error, server/egress/hub.ts); `list-fails-after-connect`: `initialize` answered without the hub and
+ * only `tools/list` failing (the egress before it read the list at connect); `empty`: a brand with nothing connected.
+ */
+type Hub = 'up' | 'http-down' | 'http-down-once' | 'list-fails' | 'list-fails-after-connect' | 'empty'
 
-/** The proxy's two MCP routes as JSON over streamable HTTP; `/hub/` answers 503 as `down` says. */
-async function stubProxy(down: Down): Promise<{ url: string; model: () => number }> {
+/** The proxy's two MCP routes as JSON over streamable HTTP, and the model route (it records each request's tools). */
+async function stubProxy(hubIs: Hub): Promise<{ url: string; modelTools: string[][] }> {
   let hubConnects = 0
-  let modelRequests = 0
+  const modelTools: string[][] = []
   const server = http.createServer((req, res) => {
     void (async () => {
       const chunks: Buffer[] = []
       for await (const c of req) chunks.push(c as Buffer)
       const path = new URL(req.url ?? '/', 'http://stub').pathname
+      const m = chunks.length > 0 ? (JSON.parse(Buffer.concat(chunks).toString('utf8')) as { id?: unknown; method?: string; params?: { protocolVersion?: string }; tools?: { name: string }[] }) : {}
       if (path.startsWith('/model/')) {
-        modelRequests++
+        modelTools.push((m.tools ?? []).map((t) => t.name))
         return res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'stub model' } }))
       }
-      const m = chunks.length > 0 ? (JSON.parse(Buffer.concat(chunks).toString('utf8')) as { id?: unknown; method?: string; params?: { protocolVersion?: string } }) : {}
       const hub = path === '/hub/'
       if (hub && m.method === 'initialize') hubConnects++
-      if (hub && (down === 'always' || (down === 'first-connect' && hubConnects === 1))) return res.writeHead(503).end('down')
+      if (hub && (hubIs === 'http-down' || (hubIs === 'http-down-once' && hubConnects === 1))) return res.writeHead(503).end('down')
       if (req.method !== 'POST') return res.writeHead(405).end()
       if (m.id === undefined) return res.writeHead(202).end()
-      const ok = (result: unknown) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }))
-      if (m.method === 'initialize') return ok({ protocolVersion: m.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: hub ? 'apps-stub' : 'inhouse-stub', version: '0' } })
-      if (m.method === 'tools/list') return ok({ tools: [{ name: hub ? 'shopify_orders' : 'memory_search', description: 'stub', inputSchema: { type: 'object', properties: {} } }] })
-      if (m.method === 'ping') return ok({})
-      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'no such method' } }))
+      const answer = (body: Record<string, unknown>) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: m.id, ...body }))
+      const listFails = hub && (hubIs === 'list-fails' ? m.method === 'initialize' || m.method === 'tools/list' : hubIs === 'list-fails-after-connect' && m.method === 'tools/list')
+      if (listFails) return answer({ error: { code: -32603, message: 'hub: internal' } })
+      if (m.method === 'initialize') return answer({ result: { protocolVersion: m.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: hub ? 'apps-stub' : 'inhouse-stub', version: '0' } } })
+      if (m.method === 'tools/list') {
+        const tools = hub ? (hubIs === 'empty' ? [] : ['shopify_orders']) : ['memory_search']
+        return answer({ result: { tools: tools.map((name) => ({ name, description: 'stub', inputSchema: { type: 'object', properties: {} } })) } })
+      }
+      if (m.method === 'ping') return answer({ result: {} })
+      answer({ error: { code: -32601, message: 'no such method' } })
     })()
   })
   servers.push(server)
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, model: () => modelRequests }
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, modelTools }
 }
 
-async function run(down: Down) {
-  const proxy = await stubProxy(down)
+async function run(hubIs: Hub) {
+  const proxy = await stubProxy(hubIs)
   const home = temp()
   const sent: { type: string; event?: { type: string; reason?: string; message?: string } }[] = []
   let deliver: (m: unknown) => void = () => {}
@@ -85,28 +98,42 @@ async function run(down: Down) {
   deliver({ type: 'run', config })
   await done
   const events = sent.filter((m) => m.type === 'event').map((m) => m.event!)
-  return { events, terminal: events.at(-1)!, modelRequests: proxy.model(), queryStarted: sent.some((m) => m.type === 'query_started') }
+  const modelTools = proxy.modelTools
+  return { events, terminal: events.at(-1)!, modelRequests: modelTools.length, appsToolsSent: modelTools.some((ts) => ts.some((t) => t.startsWith('mcp__apps__'))), queryStarted: sent.some((m) => m.type === 'query_started') }
 }
 
 describe('the tools check, with the real CLI', () => {
-  it('apps down at startup and on its reconnect: the model is never asked, the store never touched, and the session could not start the turn', async () => {
-    const r = await run('always')
+  const cantStart = (servers: string) => ({ type: 'failed', reason: 'session_crashed', message: `the run's tools didn't connect: ${servers}` })
+
+  it.each([
+    ['unreachable (503 to everything)', 'http-down'],
+    ["up but its hub can't list its tools", 'list-fails'],
+  ] as const)('apps %s: the model is never asked, the store never touched, and the session could not start the turn', async (_, hubIs) => {
+    const r = await run(hubIs)
     expect(r.modelRequests).toBe(0)
     expect(r.events.filter((e) => e.type === 'sdk')).toEqual([])
     // No store call: the root's `released` says the query never ran, which the Worker's once-more placement needs.
     expect(r.queryStarted).toBe(false)
-    expect(r.terminal).toEqual({ type: 'failed', reason: 'session_crashed', message: "the run's tools didn't connect: apps (failed)" })
+    expect(r.terminal).toEqual(cantStart('apps (failed)'))
   }, 60_000)
 
-  it('apps down only at startup: its reconnect brings it back and the turn goes on to the model', async () => {
-    const r = await run('first-connect')
+  it.each([
+    ['apps down only at its first connect: its reconnect brings it back', 'http-down-once', true],
+    ['both servers up', 'up', true],
+    ['apps up with nothing connected (no tools)', 'empty', false],
+  ] as const)('%s, and the turn goes on to the model', async (_, hubIs, appsTools) => {
+    const r = await run(hubIs)
     expect(r.modelRequests).toBeGreaterThan(0)
+    expect(r.appsToolsSent).toBe(appsTools)
     expect(r.terminal).not.toMatchObject({ reason: 'session_crashed' })
   }, 60_000)
 
-  it('both servers up: the turn goes on to the model', async () => {
-    const r = await run('never')
+  // Why the egress reads the hub's list at connect: the CLI calls a server whose tools/list fails connected, with no
+  // tools, so a check of the servers' status alone lets the turn go on without them. Pinned so a CLI bump that changes
+  // it shows here.
+  it("the CLI's own view: connected, and the turn runs with no apps tools, when only tools/list fails", async () => {
+    const r = await run('list-fails-after-connect')
     expect(r.modelRequests).toBeGreaterThan(0)
-    expect(r.terminal).not.toMatchObject({ reason: 'session_crashed' })
+    expect(r.appsToolsSent).toBe(false)
   }, 60_000)
 })

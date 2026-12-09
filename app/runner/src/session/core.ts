@@ -587,10 +587,12 @@ export async function runSession(deps: {
   const untouchedResume = check.state === 'pending' && !store.touched()
   if (resumeRefused !== null || check.state === 'failed') {
     terminal = { type: 'failed', reason: 'store', message: `the store doesn't hold the transcript to resume: ${resumeRefused ?? (check.state === 'failed' ? check.error : '')}`.slice(0, 2000) }
-  } else if (toolsDown.length > 0) {
+  } else if (toolsDown.length > 0 && !stopping) {
     // The session couldn't start the turn: no prompt went in, so no model call and nothing the turn did (each server had
-    // its reconnect in `serversDown`). The Worker holds an unasked `session_crashed` that came before any query and
-    // places the turn once more, in a fresh session, before it fails it.
+    // its reconnect in `serversDown`). On a first run the Worker holds an unasked `session_crashed` that came before any
+    // query and places the turn once more, in a fresh session, before it fails it. A resume has loaded its transcript by
+    // now (the SDK loads it at startup), so the root says the query ran and the turn fails as a try-again, its chat
+    // resumable as it was. A stop that came meanwhile is the end it reports.
     terminal = { type: 'failed', reason: 'session_crashed', message: `the run's tools didn't connect: ${toolsDown.join(', ')}` }
   } else if (check.state === 'pending' && !stopping && !abort.signal.aborted && (result !== null || !untouchedResume)) {
     // An unstopped query that ended (with a result, or after writing to the store) without the SDK ever loading the main
