@@ -356,6 +356,11 @@
   --muted-foreground: var(--app-menu-muted);
 }
 
+/* Both resize handles' line (shell/split.tsx), from quiet tokens rather than the base's sapphire: a soft line on hover, a
+ * little stronger while dragging. A focused handle keeps the base's ink ring. Unlayered, so it wins over the base's classes. */
+[data-slot="resizable-handle"][data-separator="hover"]:not(:focus-visible)::after { background-color: var(--border-strong); }
+[data-slot="resizable-handle"][data-separator="active"]:not(:focus-visible)::after { background-color: var(--faint); }
+
 /* ---------- Tailwind theme: maps the app's tokens to classes (after ui-base.css's) ---------- */
 @theme inline {
   --radius-2xs: calc(var(--radius) * .2);  /*  2px */
