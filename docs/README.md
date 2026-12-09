@@ -50,7 +50,7 @@ Finished, kept at their path because code or specs cite them (each has a status 
 [M4 acceptance evidence](m4-acceptance-evidence.md).
 
 History: [history/](history/) holds finished, retired and superseded plans (the backend plan and its phases, the
-setup plan, the 2026-11-22 master plan, connect any tool, the UI plans). Read them for why, not for what's current.
+setup plan, the 2026-11-22 master plan, connect any tool, the UI plans, the 2026-11-24 cleanup audit plan). Read them for why, not for what's current.
 
 ## Evals
 
