@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'vitest'
 import { DEEP, doublingRatioAsync } from '../../shared/testing/wall-clock.ts'
-import { scrubDeep, scrubSecrets } from './scrub.ts'
+import { CREDENTIAL_WORDS, OAUTH_NAMES, scrubDeep, scrubSecrets } from './scrub.ts'
 
 const scrub = (text: string, known: readonly string[] = []): string => scrubSecrets(text, known)
 
@@ -84,8 +84,25 @@ describe('scrubSecrets: each kind of secret', () => {
     expect(scrub(`got ${token} back`)).toBe('got [secret:oauth] back')
   })
 
-  it('keeps product slugs that look like a key prefix', () => {
-    expect(scrub('sku sk-blue-cotton-shirt-large and sk-red-wool-hat')).toBe('sku sk-blue-cotton-shirt-large and sk-red-wool-hat')
+  it('keeps product slugs and SKUs that look like a key prefix', () => {
+    for (const text of [
+      'sku sk-blue-cotton-shirt-large and sk-red-wool-hat',
+      'Order #1001, SKU sk-1234-ABCD-blue-cotton-tee-xl, total $12.50',
+      'sk-2026-SUMMER-Linen-Shirt-XL-Navy and sk-AB12-CD34-EF56-GH78-IJ90',
+      'sk-abcdefghijklmnopqrstuvwxyz is all letters',
+    ]) {
+      expect(scrub(text)).toBe(text)
+    }
+  })
+
+  it.each([
+    k('sk-', 'proj-', 'AbCdEf_123-xyz'.repeat(4)),
+    k('sk-', 'svcacct-', 'AbCdEf_123-xyz'.repeat(4)),
+    k('sk-', 'admin-', 'AbCdEf_123-xyz'.repeat(4)),
+    k('sk-', 'AbCdEf123456GhIjKl789012MnOpQr345678StUvWx'),
+    k('sk-', '0123456789abcdef0123456789abcdef'),
+  ])('replaces an OpenAI-shaped key %s', (key) => {
+    expect(scrub(`key ${key} rotated`)).toBe('key [secret:api_key] rotated')
   })
 
   it('replaces OAuth values in a query string, keeping the names', () => {
@@ -113,6 +130,23 @@ describe('scrubSecrets: each kind of secret', () => {
     // The context is the one query string or object: an OAuth sibling elsewhere in the text doesn't count.
     expect(scrub('{"client_id":"app"} and {"code":"ACCESS_DENIED"}')).toBe('{"client_id":"app"} and {"code":"ACCESS_DENIED"}')
     expect(scrub('/oauth/callback?x=1 then /orders?state=fulfilled')).toBe('/oauth/callback?x=1 then /orders?state=fulfilled')
+  })
+
+  it('needs a real OAuth sign for `code` and `state` in an object: a sibling, or a code with Google\'s slash shape', () => {
+    const discount = '{"discount":{"code":"WELCOME10ABCD1234","state":"active"}}'
+    expect(scrub(discount)).toBe(discount)
+    expect(scrubDeep({ discount: { code: 'WELCOME10ABCD1234', state: 'active' } }, [])).toEqual({ discount: { code: 'WELCOME10ABCD1234', state: 'active' } })
+    expect(scrub('{"code":"WELCOME10ABCD1234","state":"active","redirect_uri":"https://a.example/cb"}')).toBe(
+      '{"code":"[secret:oauth]","state":"[secret:oauth]","redirect_uri":"https://a.example/cb"}',
+    )
+    expect(scrubDeep({ code: 'WELCOME10ABCD1234', state: 'active', grant_type: 'authorization_code' }, [])).toEqual({
+      code: '[secret:oauth]',
+      state: '[secret:oauth]',
+      grant_type: 'authorization_code',
+    })
+    expect(scrubDeep({ code: '4/0AfJohXn_abcd1234', state: 'Zm9vYmFy' }, [])).toEqual({ code: '[secret:oauth]', state: '[secret:oauth]' })
+    // A callback URL carries `code` and `state` alone: there a random code is enough.
+    expect(scrub('GET /app/return?code=a1b2c3d4e5f6a7b8c9d0&state=xyz')).toBe('GET /app/return?code=[secret:oauth]&state=[secret:oauth]')
   })
 
   it.each([
@@ -159,6 +193,34 @@ describe('scrubSecrets: each kind of secret', () => {
     )
   })
 
+  it('replaces any long value under a header-style credential name, letters only included', () => {
+    expect(scrub('x-api-key: abcdefghijklmnopqrstuvwxyz\nX-Auth-Token: OnlyLettersHereToo')).toBe(
+      'x-api-key: [secret:credential]\nX-Auth-Token: [secret:credential]',
+    )
+    // A short word there is still prose.
+    expect(scrub('X-Api-Key: required, X-Auth-Token: missing')).toBe('X-Api-Key: required, X-Auth-Token: missing')
+  })
+
+  it('replaces any value past a prose word\'s length under a credential name', () => {
+    expect(scrub(`password: ${'a'.repeat(65)} end`)).toBe('password: [secret:credential] end')
+    expect(scrub(`Cookie: ${'a'.repeat(65)}\nHost: x`)).toBe('Cookie: [secret:cookie]\nHost: x')
+  })
+
+  it.each([
+    ['curl -u admin:hunter2pass https://api.example.com', 'curl -u [secret:credential] https://api.example.com'],
+    ['curl --user admin:hunter2pass https://x', 'curl --user [secret:credential] https://x'],
+    ["curl --user='admin:hunter2pass' https://x", "curl --user='[secret:credential]' https://x"],
+    ['curl -U proxyuser:pw1 --proxy-user p:q x', 'curl -U [secret:credential] --proxy-user [secret:credential] x'],
+    [`curl https://api.stripe.com -u ${k('sk', '_test_51Habcdefghijklmnop')}:`, 'curl https://api.stripe.com -u [secret:credential]'],
+    [JSON.stringify({ cmd: 'curl -u "admin:hunter2pass" x' }), '{"cmd":"curl -u \\"[secret:credential]\\" x"}'],
+  ])('replaces the user and password in a command line: %s', (text, out) => {
+    expect(scrub(text)).toBe(out)
+  })
+
+  it.each(['sort -u file.txt', 'set -u', 'ps -u root', 'the run-u a:b label', 'tmux -u'])('keeps a `-u` flag without a pair: %s', (text) => {
+    expect(scrub(text)).toBe(text)
+  })
+
   it('keeps counts and cursors that are named like a token, and prose after a credential name', () => {
     const text = 'max_tokens=1024 {"max_tokens":1024,"input_tokens":12,"tokens_used":5,"token_count":3,"next_page_token":"abc"}'
     expect(scrub(text)).toBe(text)
@@ -189,15 +251,29 @@ describe('scrubSecrets: each kind of secret', () => {
     expect(scrub('-----BEGIN PRIVATE KEY-----\\nMIIEvQIBADANBgkq\\nAbC')).toBe('[secret:private_key]')
   })
 
-  it('reads a key joined into one line by spaces whole, but stops a truncated one at its first space', () => {
+  it('reads a key joined into one line by spaces whole, and a truncated one to its blank line, string end or text end', () => {
     const joined = '-----BEGIN PRIVATE KEY----- MIIEvQIBADANBgkq AbCdEf== -----END PRIVATE KEY-----'
     expect(scrub(`key: ${joined} end`)).toBe('key: [secret:private_key] end')
-    // Without the END line the words after it are not the key, and a cookie there is still found.
-    expect(scrub('-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq Cookie: sid=a1b2c3d4e5')).toBe('[secret:private_key] Cookie: [secret:cookie]')
-    // In a form body the space is `+`, a base64 character too.
-    expect(scrub('b=-----BEGIN+PRIVATE+KEY-----%0AMIIEvQIBADANBgkq+Cookie%3A+sid%3Da1b2c3d4e5')).toBe(
-      'b=[secret:private_key]+Cookie%3A+[secret:cookie]',
+    // Without the END line nothing marks where the key stops, so every space-joined line of it goes.
+    expect(scrub('-----BEGIN PRIVATE KEY----- MIIEvQIBADANBgkq MIIEvQIBADANBgkq AbCdEf')).toBe('[secret:private_key]')
+    expect(scrub('-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq AbCdEf Cookie: sid=a1b2c3d4e5')).toBe('[secret:private_key]')
+    expect(scrub('-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq AbCdEf\n\nThanks, Ann')).toBe('[secret:private_key]\n\nThanks, Ann')
+    expect(scrub(JSON.stringify({ key: '-----BEGIN PRIVATE KEY-----\nMIIEvQ AbCdEf', next: 'kept' }))).toBe('{"key":"[secret:private_key]","next":"kept"}')
+    expect(scrub(JSON.stringify(JSON.stringify({ key: '-----BEGIN PRIVATE KEY-----\nMIIEvQ AbCdEf', next: 'kept' })))).toBe(
+      '"{\\"key\\":\\"[secret:private_key]\\",\\"next\\":\\"kept\\"}"',
     )
+    // A quote inside the text is not the end unless it closes the string the key opened in, so a header the key
+    // swallowed can't leave its value behind.
+    const digest = 'Authorization: Digest username="a", response="Zq9w0rd"'
+    expect(scrub(`-----BEGIN PRIVATE KEY-----\nMIIEvQ ${digest}`)).toBe('[secret:private_key]')
+    expect(scrub(JSON.stringify({ key: `-----BEGIN PRIVATE KEY-----\nMIIEvQ ${digest}`, next: 'kept' }))).toBe(
+      '{"key":"[secret:private_key]","next":"kept"}',
+    )
+    // The next block starts where this one stops, so its header lines don't hide its body.
+    const encrypted = '-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0A1B\n\nMIIEpAIBAAKCAQEA'
+    expect(scrub(`-----BEGIN RSA PRIVATE KEY-----\\nMIIEvQ\n${encrypted}`)).toBe('[secret:private_key][secret:private_key]')
+    // In a form body the space is `+`, and the field ends at `&`.
+    expect(scrub('b=-----BEGIN+PRIVATE+KEY-----%0AMIIEvQIBADANBgkq+AbCdEf&c=kept')).toBe('b=[secret:private_key]&c=kept')
   })
 
   it('replaces an encrypted PEM and a PGP key block, their header lines and a truncated body included', () => {
@@ -236,6 +312,10 @@ describe('scrubSecrets: each kind of secret', () => {
     expect(once).toBe('[secret:api_key]'.repeat(6))
     expect(scrub(once)).toBe(once)
     expect(scrub(`${AKIA}${JWT}`)).toBe('[secret:api_key][secret:jwt]')
+    // A name that holds a key prefix (`xoxb-...`) is taken whole with its value, and left whole the second time.
+    const once2 = scrub('shpat_xoxb-authorization:"Basic ')
+    expect(once2).toBe('shpat_xoxb-authorization:"[secret:bearer]')
+    expect(scrub(once2)).toBe(once2)
   })
 
   it('replaces an exact known value, raw, percent-encoded, form-encoded or JSON-escaped, wherever it appears', () => {
@@ -252,6 +332,40 @@ describe('scrubSecrets: each kind of secret', () => {
   it('takes the longest known value first and ignores values shorter than 8 characters', () => {
     expect(scrub('abcdefghij and abcdefgh', ['abcdefgh', 'abcdefghij'])).toBe('[secret:known] and [secret:known]')
     expect(scrub('a short secret1 stays', ['secret1', ''])).toBe('a short secret1 stays')
+  })
+})
+
+// A real name for each credential word, written here rather than read from the scrubber, so a word dropped there fails.
+const CREDENTIAL_EXAMPLES: Record<string, string> = {
+  token: 'auth_token', secret: 'webhook_secret', password: 'db_password', passwd: 'passwd', passphrase: 'key_passphrase',
+  credential: 'gcp_credential', credentials: 'credentials', apikey: 'x-api-key', privatekey: 'private_key', secretkey: 'secret_key',
+  secretaccesskey: 'aws_secret_access_key', signingkey: 'signing_key', encryptionkey: 'encryption_key', masterkey: 'master_key',
+  sessionkey: 'session_key', sessionid: 'JSESSIONID', sessid: 'PHPSESSID',
+}
+const OAUTH_EXAMPLES = ['access_token', 'refresh_token', 'id_token', 'client_secret', 'code_verifier']
+
+describe('every credential name', () => {
+  it('has a real example for each word the scrubber lists, and lists each word with an example', () => {
+    expect([...CREDENTIAL_WORDS].sort()).toEqual(Object.keys(CREDENTIAL_EXAMPLES).sort())
+    expect([...OAUTH_NAMES].sort()).toEqual(OAUTH_EXAMPLES.map((n) => n.replaceAll('_', '')).sort())
+  })
+
+  const SPELLINGS = [(n: string) => n, (n: string) => n.toUpperCase(), (n: string) => n.replace(/[_-]([a-z])/g, (_m, c: string) => c.toUpperCase())]
+  it.each(Object.entries(CREDENTIAL_EXAMPLES))('%s (%s): a value after the name goes, in text and in an object', (_word, example) => {
+    for (const name of SPELLINGS.map((spell) => spell(example))) {
+      expect(scrub(`${name}=Zq9wValue`), name).toBe(`${name}=[secret:credential]`)
+      expect(scrub(`{"${name}":"Zq9wValue"}`), name).toBe(`{"${name}":"[secret:credential]"}`)
+      expect(scrub(`${name}: Zq9w-Value-1`), name).toBe(`${name}: [secret:credential]`)
+      expect(scrubDeep({ [name]: 'Zq9wValue' }, []), name).toEqual({ [name]: '[secret:credential]' })
+      expect(scrubDeep([{ name, value: 'Zq9wValue' }], []), name).toEqual([{ name, value: '[secret:credential]' }])
+    }
+  })
+
+  it.each(OAUTH_EXAMPLES)('%s: an OAuth value goes, in text and in an object', (example) => {
+    for (const name of SPELLINGS.map((spell) => spell(example))) {
+      expect(scrub(`${name}=Zq9wValue`), name).toBe(`${name}=[secret:oauth]`)
+      expect(scrubDeep({ [name]: 'Zq9wValue' }, []), name).toEqual({ [name]: '[secret:oauth]' })
+    }
   })
 })
 
@@ -487,6 +601,41 @@ const HOSTILE_UNITS = [
 const KNOWN = ['known-value-123', 'another known value']
 const hostile = (unit: string, n: number): string => unit.repeat(Math.ceil(n / unit.length)).slice(0, n)
 
+// Every name a value is read after, built from the scrubber's own lists so a name added there is covered here, in every
+// way a name meets its value, repeated with nothing between: each repeat is a name whose value runs into the next.
+const VALUE_NAMES = [
+  ...CREDENTIAL_WORDS, ...OAUTH_NAMES, 'pass', 'authorization', 'Proxy-Authorization', 'cookie', 'Set-Cookie', 'x-api-key', 'code', 'state',
+]
+const NAME_FORMS = [
+  (n: string) => `${n}:`, (n: string) => `${n}=`, (n: string) => `${n}: `, (n: string) => `${n} = `, (n: string) => `--${n}=`,
+  (n: string) => `[${n}]=`, (n: string) => `"${n}":`, (n: string) => `'${n}':`, (n: string) => `\\"${n}\\":`, (n: string) => `"${n}":"`,
+  (n: string) => `${n}:"`, (n: string) => `?${n}=a&`, (n: string) => `{"${n}":"a",`,
+]
+// Every prefix a pattern starts on, repeated, and each with a tail that almost completes it.
+const ENTRY_POINTS = [
+  'sk-', 'sk-proj-', 'sk-ant-', 'pk-lf-', 'ghp_', 'github_pat_', 'xoxb-', 'xapp-', 'shpat_', 'AKIA', 'AIza', 'sk_live_', 'whsec_',
+  'ya29.', '1//0', '1\\/\\/0', 'GOCSPX-', 'eyJ', 'eyJa.eyJa.', '-----BEGIN PRIVATE KEY-----', '-----END PRIVATE KEY-----', 'https://a:',
+  'postgres://u:p', 'Bearer ', 'Basic ', 'Digest a="', '-u ', '-u a:', '--user=', '%3D', '%25', '[secret:', '[secret:oauth]',
+]
+// A backslash run beside each JSON key form, in each quoting: a key pattern tried at every backslash rescans the run.
+const backslashForms = (n: string): [string, (size: number) => string][] =>
+  ['"', "'", '\\"'].flatMap((q): [string, (size: number) => string][] => [
+    [`{${q}${n}${q}:${q}a${q}, then a backslash run`, (size) => `{${q}${n}${q}:${q}a${q},x:1,${'\\'.repeat(size)}}`],
+    [`a backslash run, then ${q}${n}${q}:`, (size) => `{${'\\'.repeat(size)}${q}${n}${q}:${q}a${q}}`],
+    [`${q}${n}, a backslash run, then ${q}:`, (size) => `{${q}${n}${'\\'.repeat(size)}${q}:${q}a${q}}`],
+  ])
+const runOf = (unit: string): [string, (size: number) => string] => [`${JSON.stringify(unit)} repeated`, (size) => hostile(unit, size)]
+const HOSTILE: [string, (size: number) => string][] = [
+  ...HOSTILE_UNITS.map(runOf),
+  ...VALUE_NAMES.flatMap((n) => NAME_FORMS.map((form) => runOf(form(n)))),
+  ...ENTRY_POINTS.flatMap((p) => [runOf(p), runOf(`${p}aaaa`), runOf(`${p}aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-`)]),
+  ...VALUE_NAMES.flatMap(backslashForms),
+]
+// The ceiling for 100 KB of any input above. A linear scan takes a few milliseconds there; the quadratic shapes this
+// list was built against took 3 to 5 s. The test timeout is the clock (vitest fails a synchronous test that overran it),
+// with room for a CI runner several times slower than a laptop.
+const CEILING_MS = 500
+
 describe('scrubSecrets: linear time on hostile text', () => {
   it.each(HOSTILE_UNITS)('scrubs 1 MB of %j, and again to the same text', (unit) => {
     const text = hostile(unit, 1_000_000)
@@ -494,22 +643,33 @@ describe('scrubSecrets: linear time on hostile text', () => {
     expect(scrubSecrets(once, KNOWN)).toBe(once)
   })
 
+  it.each(HOSTILE)(
+    'scrubs 100 KB of %s inside the ceiling, and again to the same text',
+    (_label, make) => {
+      const text = make(100_000)
+      const once = scrubSecrets(text, KNOWN)
+      expect(scrubSecrets(once, KNOWN)).toBe(once)
+    },
+    CEILING_MS,
+  )
+
   // The time budget, in the deep tier (the clock is read nowhere else): twice the text takes about twice as long. Each
-  // timed run scrubs 2 million characters (a short text many times), because workerd's clock moves in whole
-  // milliseconds and only across I/O (so each run ends on a timer turn). The old patterns took about 4 times as long on
+  // timed run scrubs 4 million characters (a short text many times), because workerd's clock moves in whole
+  // milliseconds and only across I/O (so each run ends on a timer turn); at 2 million, one of several hundred inputs
+  // read a noisy 3.6 on linear code. The old patterns took about 4 times as long on
   // twice the backslashes at this size.
   test.runIf(DEEP)('twice the hostile text takes about twice as long', async () => {
     const turn = () => new Promise((resolve) => setTimeout(resolve, 0))
     const n = 2_000
-    const repeats = 2_000_000 / n
-    for (const unit of HOSTILE_UNITS) {
-      const texts = new Map([n, 2 * n].map((size) => [size, hostile(unit, size)]))
+    const repeats = 4_000_000 / n
+    for (const [label, make] of HOSTILE) {
+      const texts = new Map([n, 2 * n].map((size) => [size, make(size)]))
       const ratio = await doublingRatioAsync(async (size) => {
         const text = texts.get(size)!
         for (let r = 0; r < repeats; r++) scrubSecrets(text, KNOWN)
         await turn()
       }, n)
-      expect(ratio, unit).toBeLessThan(3)
+      expect(ratio, label).toBeLessThan(3)
     }
   }, 600_000)
 })

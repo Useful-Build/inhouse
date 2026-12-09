@@ -23,8 +23,9 @@ All new tracing code lives in `app/server/trace/`. One module per concern:
   context. `TraceSpan` (turn id, key, parent key, name, observation type `agent | generation | tool | span | event`,
   start and end ms, status and message, attributes, input, output, chat id, member id, member name, model and usage
   for generations). `toOtlpJson(spans, resource)` and `sendSpans(spans, config, fetch)`: scrubs every input, output
-  and string attribute with `scrubDeep`, cuts any attribute over 1 MB with a marker, keeps each request under 4 MB,
-  5 s timeout, returns `'sent' | 'failed'`, never throws. Endpoint is fixed:
+  and string attribute with `scrubDeep`, and only then cuts any attribute over 1 MB with a marker (a cut first could
+  drop a private key's END line, and a key without one is scrubbed to its blank line or the end of its string), keeps
+  each request under 4 MB, 5 s timeout, returns `'sent' | 'failed'`, never throws. Endpoint is fixed:
   `https://us.cloud.langfuse.com/api/public/otel/v1/traces`. Auth from the Worker secret `TRACE_EXPORT_KEY`
   (Langfuse's `base64(public:secret)`); no secret, no export.
 

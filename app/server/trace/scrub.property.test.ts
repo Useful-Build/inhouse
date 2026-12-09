@@ -73,8 +73,9 @@ const anthropicKey = fc.oneof(b64u(8, 90), b64u(93, 93).map((k) => `api03-${k}AA
 const anthropicSample = anthropicKey.map((k) => sample(`ANTHROPIC key sk-ant-${k} rotated`, [`sk-ant-${k}`]))
 
 const vendorKey = fc.oneof(
-  // OpenAI-style keys hold a digit and a capital (a product slug like `sk-blue-shirt` doesn't).
-  fc.tuple(re(/^[A-Za-z0-9_-]{9,29}$/), re(/^[A-Za-z0-9_-]{9,29}$/)).map(([a, b]) => `sk-${a}Q7${b}`),
+  // OpenAI keys: a project, service account or admin key, or a legacy key's unbroken run of letters and digits.
+  re(/^sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{20,80}$/),
+  fc.tuple(re(/^[A-Za-z0-9]{9,29}$/), re(/^[A-Za-z0-9]{9,29}$/)).map(([a, b]) => `sk-${a}Q7${b}`),
   fc.tuple(fc.constantFrom('pk', 'sk'), fc.uuid()).map(([p, u]) => `${p}-lf-${u}`),
   re(/^gh[pousr]_[A-Za-z0-9]{20,40}$/),
   re(/^github_pat_[A-Za-z0-9_]{20,60}$/),
@@ -134,6 +135,8 @@ const credentialSample = fc
       (n: string, v: string) => `{'${n}': '${v}'}`,
       (n: string, v: string) => `${n}="${v}"`,
       (n: string, v: string) => `--${n}=${v}`,
+      (_n: string, v: string) => `curl -u admin:${v} https://a.example`,
+      (_n: string, v: string) => `curl --user="admin:${v}" https://a.example`,
     ),
   )
   .map(([name, value, wrap]) => sample(wrap(name, value), [value]))
@@ -256,6 +259,7 @@ const credentialName = fc
       ['password'], ['passwd'], ['api', 'key'], ['access', 'token'], ['refresh', 'token'], ['id', 'token'], ['client', 'secret'],
       ['code', 'verifier'], ['secret'], ['private', 'key'], ['session', 'token'], ['authorization'], ['proxy', 'authorization'],
       ['cookie'], ['set', 'cookie'], ['x', 'api', 'key'], ['aws', 'secret', 'access', 'key'], ['webhook', 'secret'], ['auth', 'token'],
+      ['session', 'id'], ['phpsessid'], ['jsessionid'], ['passphrase'], ['signing', 'key'],
     ),
     fc.constantFrom('snake', 'kebab', 'camel', 'upper', 'title'),
   )
@@ -307,7 +311,9 @@ const ordinaryPiece = fc.oneof(
     '{"code":"invalid_grant","error_description":"Bad"}', '{"code":"ECONNRESET"}', '{"discount_code":{"code":"SUMMERSALE10"}}',
     '{"state":"California"}', '{"state":"CANCELLED"}', 'GET /orders?state=fulfilled&limit=50', 'GET /orders?code=SUMMERSALE10&state=open',
     'max_tokens=1024', '{"max_tokens":1024,"input_tokens":12,"tokens_used":5,"token_count":3}', '{"next_page_token":"abc"}',
-    'sk-blue-cotton-shirt-large', 'password: required', 'token: missing', '{"password":null}',
+    'sk-blue-cotton-shirt-large', 'sk-1234-ABCD-blue-cotton-tee-xl', 'sk-2026-SUMMER-Linen-Shirt-L', 'password: required',
+    'token: missing', '{"password":null}', 'x-api-key: required', 'sort -u file.txt',
+    '{"discount":{"code":"WELCOME10ABCD1234","state":"active"}}', '{"code":"GIFT2026ABCDEFGH1234","state":"redeemed"}',
     'https://shop.example.com/search?q=50%25%20off&sort=price', 'http://localhost:8080/path',
   ),
   re(/^[a-z]{1,12}$/),

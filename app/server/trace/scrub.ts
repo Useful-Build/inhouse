@@ -40,12 +40,17 @@ const MAX_DECODES = 3
 
 const norm = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '')
 
-const OAUTH_NAMES = new Set(['accesstoken', 'refreshtoken', 'idtoken', 'clientsecret', 'codeverifier'])
+/** Names whose value is an OAuth secret, normalized (`access_token`, `accessToken` and `ACCESS-TOKEN` are all `accesstoken`). */
+export const OAUTH_NAMES: ReadonlySet<string> = new Set(['accesstoken', 'refreshtoken', 'idtoken', 'clientsecret', 'codeverifier'])
 // Names that end like a credential but hold a page cursor. `max_tokens`, `input_tokens`, `tokens_used` and
 // `token_count` never reach the list below: they don't end in a credential word.
 const CURSOR_NAMES = new Set(['pagetoken', 'nextpagetoken', 'prevpagetoken', 'previouspagetoken', 'nexttoken', 'continuationtoken', 'synctoken'])
-const CREDENTIAL_END =
-  /(?:token|secret|password|passwd|passphrase|credentials?|apikey|privatekey|secretkey|secretaccesskey|signingkey|encryptionkey|masterkey|sessionkey|sessionid|sessid)$/
+/** A name that ends in one of these words, normalized, holds a credential (`db_password`, `X-Shopify-Access-Token`, `PHPSESSID`). */
+export const CREDENTIAL_WORDS: readonly string[] = [
+  'token', 'secret', 'password', 'passwd', 'passphrase', 'credential', 'credentials', 'apikey', 'privatekey', 'secretkey',
+  'secretaccesskey', 'signingkey', 'encryptionkey', 'masterkey', 'sessionkey', 'sessionid', 'sessid',
+]
+const CREDENTIAL_END = new RegExp(`(?:${CREDENTIAL_WORDS.join('|')})$`)
 
 /** The kind of secret a field or parameter with this name holds, in any case and in snake, kebab or camel case. */
 function credentialKind(name: string): Kind | null {
@@ -59,10 +64,12 @@ function credentialKind(name: string): Kind | null {
 
 // `code` and `state` are also an order's discount code, an error code and a US state, so their values go only in an
 // OAuth context: a sibling only OAuth uses (`redirect_uri`, `client_id`, `grant_type`, a PKCE field...), an authorize,
-// callback or token path before the query, or `code` and `state` together with a code that looks random: letters and
-// digits, and 16 characters or a symbol, as an OAuth code always has (`4/0Af...`) and `?code=SUMMERSALE10&state=open`
-// doesn't. The context is the one query string or form body, or the one JSON object
-// (in text, the stretch between braces), that holds the name.
+// callback or token path before the query, or `code` and `state` together as a callback carries them. In a query
+// string (a callback URL) the code must look random: letters and digits, and 16 characters or a symbol, as GitHub's
+// 20 hex and Google's `4/0Af...` do and `?code=SUMMERSALE10&state=open` doesn't. In an object a generated discount or
+// gift code beside its status (`{"code":"WELCOME10ABCD1234","state":"active"}`) looks just as random, so there only
+// Google's slash shape counts without a sibling. The context is the one query string or form body, or the one JSON
+// object (in text, the stretch between braces), that holds the name.
 const OAUTH_SIGNS = new Set(['redirecturi', 'clientid', 'granttype', 'codechallenge', 'responsetype', ...OAUTH_NAMES])
 const isCodeOrState = (name: string): boolean => {
   const n = norm(name)
@@ -71,7 +78,7 @@ const isCodeOrState = (name: string): boolean => {
 const looksRandom = (v: string): boolean =>
   v.length >= 8 && /[A-Za-z]/.test(v) && /[0-9]/.test(v) && !/\s/.test(v) && (v.length >= 16 || /[^A-Za-z0-9]/.test(v))
 
-function oauthContext(names: Iterable<readonly [name: string, value: unknown]>): boolean {
+function oauthContext(names: Iterable<readonly [name: string, value: unknown]>, callback: boolean): boolean {
   let code: unknown
   let state = false
   for (const [name, value] of names) {
@@ -80,16 +87,17 @@ function oauthContext(names: Iterable<readonly [name: string, value: unknown]>):
     if (n === 'code') code = value
     if (n === 'state') state = true
   }
-  return state && typeof code === 'string' && looksRandom(code)
+  return state && typeof code === 'string' && looksRandom(code) && (callback || code.includes('/'))
 }
 
 const QUERY_PARAM = /(?:^|[?&;#])([A-Za-z_][A-Za-z0-9_.-]{0,63})=([^&#]*)/g
 const OAUTH_PATH = /\/(?:oauth2?|authorize|callback|token)(?=[/?#]|$)/i
 const queryHasOAuth = (region: string): boolean =>
-  OAUTH_PATH.test(region) || oauthContext([...region.matchAll(QUERY_PARAM)].map((m) => [m[1]!, m[2]] as const))
+  OAUTH_PATH.test(region) || oauthContext([...region.matchAll(QUERY_PARAM)].map((m) => [m[1]!, m[2]] as const), true)
 
-const JSON_KEY = /\\*["']([A-Za-z_][A-Za-z0-9_.-]{0,63})\\*["'][ \t]*:[ \t]*(?:\\*["']([^"'\\]*))?/g
-const jsonHasOAuth = (region: string): boolean => oauthContext([...region.matchAll(JSON_KEY)].map((m) => [m[1]!, m[2]] as const))
+// A key's escape run is read from its start only: a match tried at every backslash of a long run rescans the run.
+const JSON_KEY = /(?<!\\)\\*["']([A-Za-z_][A-Za-z0-9_.-]{0,63})\\*["'][ \t]*:[ \t]*(?:\\*["']([^"'\\]*))?/g
+const jsonHasOAuth = (region: string): boolean => oauthContext([...region.matchAll(JSON_KEY)].map((m) => [m[1]!, m[2]] as const), false)
 
 const QUERY_BOUNDARY = ' \t\r\n\f\v"\'<>{}[]\\`|^'
 const JSON_BOUNDARY = '{}[]'
@@ -213,8 +221,19 @@ function lineEnd(text: string, from: number, levels: Levels, level: number): num
 const AUTH_SCHEME =
   /(?:bearer|basic|digest|token|api-?key|aws4-hmac-sha256|aws|negotiate|ntlm|oauth|hawk|hoba|mutual|scram-sha-(?:1|256)|vapid|dpop|mac|sharedkey|ssws|key|geniekey|splunk)[ \t+]+[^\s]/iy
 
-/** A lone word after `name:` is prose ("Authorization: required"); a credential holds a digit, a symbol or a capital inside. */
-const credentialShaped = (v: string): boolean => v.length >= 6 && (/[0-9+/=_~%.-]/.test(v) || /.[A-Z]/.test(v))
+/**
+ * Whether a lone value after `name:` is a credential, not prose ("Password: required"). A credential holds a digit, a
+ * symbol or a capital inside. A header-style name (`x-api-key`, `X-Shopify-Access-Token`: hyphenated, so not a word in
+ * a sentence) takes any value of 12 characters or more, letters only included, as no English word after it is that long.
+ */
+const credentialShaped = (v: string, name: string): boolean =>
+  v.length >= 6 && (/[0-9+/=_~%.-]/.test(v) || /.[A-Z]/.test(v) || (v.length >= 12 && /^-*[A-Za-z0-9]+-/.test(name)))
+/**
+ * A lone value after `name:` longer than this is taken without the prose check. A turned-down value is read again from
+ * the next name inside it (`password:password:...`), so only a short one may be turned down, or the scan is quadratic;
+ * and an unbroken run this long is no word in a sentence.
+ */
+const MAX_PROSE_VALUE = 64
 
 // ---------- patterns ----------
 
@@ -230,11 +249,13 @@ const JWT_EDGE = String.raw`(?<=^|[^A-Za-z0-9_-]|${ESCAPE_BEFORE})`
 // A name starts a word: not after a word character, a hyphen (`x-api-key` is read whole) or a backslash (`\\npassword` is
 // an escaped newline, then the name). One character back only: a marker's `]` must never let a name start sooner than
 // the text it replaced did, or the next scrub would find more.
+// A command-line flag follows a space or a quote, never a word or another flag's hyphen.
+const CLI_EDGE = String.raw`(?<=^|[^A-Za-z0-9_-]|${ESCAPE_BEFORE})`
 const NAME_EDGE = String.raw`(?:(?<=${ESCAPE_BEFORE})|(?<![A-Za-z0-9_.\\-]))`
 
 const PEM_LABEL = String.raw`(?:[ +][A-Z0-9]{1,12}){0,4}[ +]PRIVATE[ +]KEY(?:[ +]BLOCK)?-----`
 // The body is base64, whitespace and escapes, plus the header lines an encrypted PEM (`Proc-Type:`, `DEK-Info:`) or a
-// PGP block (`Version:`, `Comment:`) carries at the start of a line. A truncated block is cut by `truncatedPemEnd`.
+// PGP block (`Version:`, `Comment:`) carries at the start of a line. A truncated block ends where `truncatedPemEnd` says.
 const PEM =
   String.raw`-----BEGIN${PEM_LABEL}` +
   String.raw`(?:(?<=[\r\n]|\\n|-----)[A-Za-z][A-Za-z0-9-]{0,30}:[ \t+][^\r\n\\]{0,256}|[A-Za-z0-9+/=\s\\])*` +
@@ -248,8 +269,10 @@ const JWT = String.raw`eyJ${SEG}{4,}\.(?:${SEG}*\.${SEG}+\.${SEG}+\.${SEG}*|${SE
 const API_KEYS = [
   // Langfuse keys are `pk-lf-<uuid>` and `sk-lf-<uuid>`.
   '(?:pk|sk)-lf-[A-Za-z0-9-]{8,}',
-  // OpenAI-style keys; a digit and a capital keep product slugs (`sk-blue-cotton-shirt-large`) out.
-  'sk-(?=[A-Za-z0-9_-]{0,100}[0-9])(?=[A-Za-z0-9_-]{0,100}[A-Z])[A-Za-z0-9_-]{20,}',
+  // OpenAI keys: a project, service account or admin key, or a legacy `sk-` and an unbroken run of 20+ letters and
+  // digits. A SKU or a slug (`sk-1234-ABCD-blue-cotton-tee-xl`) breaks into short hyphenated words.
+  'sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}',
+  'sk-(?=[A-Za-z0-9]{0,100}[0-9])(?=[A-Za-z0-9]{0,100}[A-Za-z])[A-Za-z0-9]{20,}[A-Za-z0-9_-]*',
   'gh[pousr]_[A-Za-z0-9]{20,}',
   'github_pat_[A-Za-z0-9_]{20,}',
   'xox[a-z]-[A-Za-z0-9-]{8,}',
@@ -266,6 +289,8 @@ const GOOGLE_OAUTH = [
   String.raw`1(?:\\{0,3}/){2}0[A-Za-z0-9_-]{16,}`,
   'GOCSPX-[A-Za-z0-9_-]{16,}',
 ]
+// `curl -u user:password` and its long forms. The whole pair goes: with Stripe's `-u sk_live_...:` the user is the key.
+const CLI_USER = String.raw`(?:-[uU]|--(?:proxy-)?user)(?:[ \t+]{1,8}|=)\\{0,3}["']?(?<cliValue>[^\s:'"\\[\]]{1,128}:[^\s'"\\]{0,256})`
 // `scheme://user:password@host`: the password is the secret; the last `@` before the path ends it.
 const URL_CREDENTIAL = String.raw`[A-Za-z][A-Za-z0-9+.-]{1,20}:(?:\\{0,3}/){2}[^\s/?#@:"'<>\\[\]]{0,128}:[^\s/?#"'<>\\[\]]{1,256}@`
 const TOKEN_CHAR = String.raw`(?:[A-Za-z0-9._~+/%-]|\\/)`
@@ -294,6 +319,7 @@ function source(needles: readonly string[], edges: boolean): string {
     `(?<oauthToken>${at(EDGE)}(?:${GOOGLE_OAUTH.join('|')}))`,
     `(?<urlCredential>${at(EDGE)}${URL_CREDENTIAL})`,
     `(?<bareAuth>${at(EDGE)}(?:${BARE_AUTH.join('|')}))`,
+    `(?<cliUser>${at(CLI_EDGE)}${CLI_USER})`,
     String.raw`${at(NAME_EDGE)}(?<name>-{0,2}[A-Za-z][A-Za-z0-9_.-]{0,63})(?<close>\\*["']|\])?(?<sep>[ \t+]{0,8}[:=][ \t+]{0,8})`,
   ].join('|')
 }
@@ -416,51 +442,72 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
   const quoted = (text[q] === '"' || text[q] === "'") && levelAt(levels, q) <= level
   const start = quoted ? q + 1 : at
   const end = quoted ? stringEnd(text, start, text[q]!, q - at, levels, levelAt(levels, q)) : bareEnd(text, at, levels, level)
-  if (end === start || text.startsWith(MARKER_START, start)) return undefined
+  if (end === start) return undefined
+  // A value already replaced: the first scrub took the name with it, so the name's own letters are not read again.
+  if (text.startsWith(MARKER_START, start)) return { end: start }
   if (quoted || tight) return hitOf(start, end, kind)
   if (quotedKey) return /^(?:null|true|false)$/.test(text.slice(start, end)) ? undefined : hitOf(start, end, kind)
   // `name: value` or `name = value`: a header line, YAML, an INI file, or prose.
+  const value = end - start > MAX_PROSE_VALUE ? null : text.slice(start, end)
   if (kind === 'bearer') {
     AUTH_SCHEME.lastIndex = start
     if (AUTH_SCHEME.test(text)) return hitOf(start, lineEnd(text, start, levels, level), kind)
   }
   // A cookie header starts `name=value`. Decided on that first token, so turning a line down never costs the line.
-  if (kind === 'cookie') return text.slice(start, end).includes('=') ? hitOf(start, lineEnd(text, start, levels, level), kind) : undefined
-  return credentialShaped(text.slice(start, end)) ? hitOf(start, end, kind) : undefined
+  if (kind === 'cookie') return value === null || value.includes('=') ? hitOf(start, lineEnd(text, start, levels, level), kind) : undefined
+  return value === null || credentialShaped(value, name) ? hitOf(start, end, kind) : undefined
 }
 
 const PEM_HEADER_LINE = /[A-Za-z][A-Za-z0-9-]{0,30}:[ \t+][^\r\n\\]{0,256}/y
+const LINE_BREAK = /[ \t]*(?:\r\n|\n|\r|\\r\\n|\\n|\\r)/y
+// A blank line, the next block's `-----`, or a quote or `&` that may end the string or form field holding the block
+// (base64 holds none of them).
+const PEM_STOP = /(?:\r\n|\n|\r|\\r\\n|\\n|\\r)[ \t]*(?:\r\n|\n|\r|\\r\\n|\\n|\\r)|-----|["'&]/g
 
 /**
- * Where a block with no END line stops: at its first space or tab outside a header line. A whole block may have its
- * lines joined by spaces (a key pasted into one line), but without the END line nothing marks where it stops, and the
- * words after it (`Cookie: sid=…`) must stay readable to the rules that redact them.
+ * Where a block that starts at `start` with no END line stops. Nothing marks its end (a truncated value, or a key
+ * pasted into one line), so it is read as wide as it can be: to a blank line, the next block, the end of the quoted
+ * string or the form field that opened right before it, or the end of the text. A few words after a key are lost that way; none of the
+ * key is, and nothing it swallowed (a header name) can leave a value behind it unread.
  */
-function truncatedPemEnd(text: string, bodyStart: number, end: number): number {
+function truncatedPemEnd(text: string, levels: Levels, start: number, bodyStart: number): number {
   let i = bodyStart
-  while (i < end && (text[i] === ' ' || text[i] === '\t')) i++
-  let lineStart = true
-  for (; i < end; i++) {
-    if (lineStart) {
-      PEM_HEADER_LINE.lastIndex = i
-      if (PEM_HEADER_LINE.test(text) && PEM_HEADER_LINE.lastIndex <= end) {
-        i = PEM_HEADER_LINE.lastIndex - 1
-        lineStart = false
-        continue
-      }
+  const skipBreak = (): boolean => {
+    LINE_BREAK.lastIndex = i
+    if (!LINE_BREAK.test(text)) return false
+    i = LINE_BREAK.lastIndex
+    return true
+  }
+  skipBreak()
+  // An encrypted PEM or a PGP block opens with header lines and a blank line, which don't end it.
+  let headers = false
+  for (;;) {
+    PEM_HEADER_LINE.lastIndex = i
+    if (!PEM_HEADER_LINE.test(text)) break
+    i = PEM_HEADER_LINE.lastIndex
+    headers = true
+    if (!skipBreak()) break
+  }
+  if (headers) skipBreak()
+  const opener = text[start - 1]
+  const quote = opener === '"' || opener === "'" ? opener : null
+  // The string's escape level: a quote closes it only after as many backslashes as opened it (see `stringEnd`).
+  let k = 0
+  if (quote !== null) while (text[start - 2 - k] === '\\') k++
+  const level = levelAt(levels, start - 1)
+  PEM_STOP.lastIndex = i
+  for (let m = PEM_STOP.exec(text); m !== null; m = PEM_STOP.exec(text)) {
+    const c = m[0]
+    if (c === '&' ? opener !== '=' : c !== quote) {
+      if (c.length > 1) return m.index
+      continue
     }
-    const c = text[i]
-    if (c === ' ' || c === '\t') return i
-    lineStart = c === '\n' || c === '\r' || (c === 'n' && text[i - 1] === '\\')
+    if (c === '&') return m.index
+    let run = 0
+    while (text[m.index - 1 - run] === '\\') run++
+    if (levelAt(levels, m.index) <= level && run >= k && (run - k) % (2 * k + 2) === 0) return m.index - k
   }
-  // In a form body a space is `+`, which base64 also uses, so the block runs on into `+Cookie` and stops at the `:`.
-  // A body word that ends at a `:` is that name, not key text.
-  if (text[end] === ':') {
-    let j = end
-    while (j > bodyStart && /[A-Za-z0-9]/.test(text[j - 1])) j--
-    if (j < end && j > bodyStart && text[j - 1] === '+' && /[A-Za-z]/.test(text[j])) return j - 1
-  }
-  return end
+  return text.length
 }
 
 interface Contexts {
@@ -475,7 +522,7 @@ function read(text: string, levels: Levels, m: RegExpExecArray, contexts: Contex
   if (g.marker !== undefined) return { end }
   if (g.known !== undefined) return hitOf(start, end, 'known')
   if (g.pem !== undefined) {
-    return hitOf(start, g.pemEnd !== undefined ? end : truncatedPemEnd(text, text.indexOf('-----', start + 10) + 5, end), 'private_key')
+    return hitOf(start, g.pemEnd !== undefined ? end : truncatedPemEnd(text, levels, start, text.indexOf('-----', start + 10) + 5), 'private_key')
   }
   if (g.jwt !== undefined) return hitOf(start, end, 'jwt')
   if (g.anthropic !== undefined) return hitOf(start, end, 'anthropic')
@@ -487,6 +534,7 @@ function read(text: string, levels: Levels, m: RegExpExecArray, contexts: Contex
     return hitOf(start + password, end - 1, 'credential')
   }
   if (g.bareAuth !== undefined) return hitOf(start, end, 'bearer')
+  if (g.cliUser !== undefined) return hitOf(end - g.cliValue!.length, end, 'credential')
   return readName(text, levels, m, contexts)
 }
 
@@ -616,7 +664,7 @@ class Walker {
 
   private fields(record: Record<string, unknown>, depth: number): Record<string, unknown> {
     const entries = Object.keys(record).map((key) => [key, record[key]] as const)
-    const oauth = oauthContext(entries)
+    const oauth = oauthContext(entries, false)
     // A `{name, value}` or `{key, value}` header entry: the value of one named like a credential.
     let valueKind: Kind | null = null
     for (const [key, v] of entries) if (key === 'name' || key === 'key') valueKind ??= headerKind(v)
