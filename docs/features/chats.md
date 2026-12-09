@@ -37,7 +37,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             step keeps its call), and a row with no logo keeps its status mark; what the steps line and the sources pill
             open to loads on demand (`StepsLists.tsx`, outside Today's first load): at idle once the shell has painted and
             on the header's hover or focus, and a header opens only once it's loaded, so its list never shows empty and
-            the header never changes size (a failed load says "Couldn't load the steps. Try again." in a toast and
+            the header never changes size (a failed load says "Couldn't load this list. Try again." in a toast and
             the next click loads again); the line goes the moment the answer's
             words show and a later step brings it back; the pool and budget notices are said in the line, so the dock
             never changes height; the run's first message is never a "Queued" chip (it shows once, in the thread); Stop
