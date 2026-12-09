@@ -20,6 +20,11 @@ describe('comment ids', () => {
     ['// stop it again now that it is (round 2 low)', ['a review round']],
     ['// Codebase-health NS-S10 and FS-S07 set the floor; U-09b the copy', ['a plan item id']],
     ['  const x = 1 // CH-42 measured this', ['a plan item id']],
+    // app/e2e/diagram-types.spec.ts:88 and similar: a round number with a colon, comma, bracket or 's after it
+    ['// Round 4: that script locked the page', ['a review round']],
+    ['// (round 1, Opus M3) kept the order', ['a review round']],
+    ['// Round 3\'s second review dropped it', ['a review round']],
+    ['// see OC-W4-9 for why', ['a plan item id']],
     ['// from the audit (F-S12): a flat count breaks the floors', ['an audit section reference']],
     // an issue number, named neutrally
     ['// Issue #1077: an Access path covers its sub-paths', ['a PR or issue number']],

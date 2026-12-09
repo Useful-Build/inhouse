@@ -23,14 +23,15 @@ const MAIN = 'origin/main'
 // - PR or issue numbers: `PR N`, `PR-N`, or `#` and 4 or 5 digits (PR numbers passed 1000 in 2026-12; a 3-digit `#NNN`
 //   is as often a colour).
 // - Rounds of review: the two words "review" and "round" in a row, or a round number with review context after it:
-//   `round N of review`, `round N fix`, `round-N re-check`, `Round N (GPT, High)`, `round N low`.
+//   `round N of review`, `round N fix`, `round-N re-check`, `Round N (GPT, High)`, `round N low`, or a round number
+//   followed by `'s`, a colon, a comma, a closing bracket or an opening bracket (`Round N: ...`, `(round N, GPT)`).
 // - Plan item ids: the forms the audit plans and trackers use, with at least 2 digits: `CH-NN`, `S-NN`, `U-NN`,
-//   `S-NNb`, `NS-SNN`, `FS-SNN`, and milestone work packages (`MN-X`, `MN-PN`).
+//   `S-NNb`, `NS-SNN`, `FS-SNN`, `OC-WN-N`, and milestone work packages (`MN-X`, `MN-PN`).
 export const ID_PATTERNS = [
   // Read with quoted and backticked spans taken out (see idsIn).
   ['a PR or issue number', /\bPR[ -]?#?\d+\b|(?<![\w&/#'])(?<![Oo][Rr][Dd][Ee][Rr][Ss]? )#\d{4,5}\b(?![-\d;])/],
-  ['a review round', /\breview rounds?\b|\bround[ -]?\d+(?:\s+and\s+\d+)?(?:'s)?\s*(?:of\s+(?:the\s+)?review|reviews?\b|fix(?:es)?\b|re-?checks?\b|findings?\b|\((?:GPT|Fable|Opus|Sonnet|Neon|Gemini|Codex|Astra)\b|(?:critical|high|medium|low)\b)/i],
-  ['a plan item id', /\b(?:CH|S|U)-\d{2,3}[a-z]?\b|\b(?:NS|FS)-S\d{2,3}\b|\bM\d{1,2}-[A-Z]{1,2}\d*\b/],
+  ['a review round', /\breview rounds?\b|\bround[ -]?\d+(?:\s+and\s+\d+)?(?:'s)?\s*(?:of\s+(?:the\s+)?review|reviews?\b|fix(?:es)?\b|re-?checks?\b|findings?\b|\((?:GPT|Fable|Opus|Sonnet|Neon|Gemini|Codex|Astra)\b|(?:critical|high|medium|low)\b)|\bround[ -]?\d+(?:'s\b|(?=[:,)]|\s+\())/i],
+  ['a plan item id', /\b(?:CH|S|U)-\d{2,3}[a-z]?\b|\b(?:NS|FS)-S\d{2,3}\b|\bM\d{1,2}-[A-Z]{1,2}\d*\b|\bOC-W\d+-\d+\b/],
   ['an audit section reference', /\b[FAO]-(?:S|Q|P|§)\d+/],
 ]
 

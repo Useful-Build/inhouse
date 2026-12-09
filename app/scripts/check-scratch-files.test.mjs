@@ -18,6 +18,10 @@ describe('scratch files', () => {
     ['docs/plans/handoff-2026-12-09.md', 'a hand-off or scratch note'],
     ['scratch.txt', 'a hand-off or scratch note'],
     ['app/e2e/HANDOFF', 'a hand-off or scratch note'],
+    ['docs/plans/2026-12-09-handoff.md', 'a hand-off or scratch note'],
+    ['session-handoff.md', 'a hand-off or scratch note'],
+    ['scratchpad.md', 'a hand-off or scratch note'],
+    ['hand_off.md', 'a hand-off or scratch note'],
   ])('%s fails as %s', (path, why) => {
     expect(scratchFiles([path])).toEqual([{ path, why }])
   })

@@ -25,9 +25,10 @@ const RULES = [
   ['a macOS or Windows baseline', p => /-(darwin|win32)\.png$/.test(p)],
   // As .gitignore has them: a deliberately committed .claude/settings.json is fine.
   ['a gitignored work folder', p => /^(verify|\.claude\/worktrees)\//.test(p)],
-  // A note (.md, .txt or no extension) whose name starts with the word: `handoff-2026-12-09.md`, `HANDOFF`,
-  // `scratch.txt`. Not code (this check's own files), and not a doc that only mentions it (`0033-scratch-space.md`).
-  ['a hand-off or scratch note', p => /(^|\/)(hand-?off|scratch)([-_][^/.]*)?(\.(md|txt))?$/i.test(p)],
+  // A note (.md, .txt or no extension) whose name starts or ends with the word: `handoff-2026-12-09.md`, `HANDOFF`,
+  // `scratch.txt`, `2026-12-09-handoff.md`, `scratchpad.md`. Not code (this check's own files), and not a doc that only
+  // mentions it mid-name (`0033-scratch-space.md`).
+  ['a hand-off or scratch note', p => /(^|\/)(hand[-_]?off|scratch(pad)?)([-_][^/.]*)?(\.(md|txt))?$|[-_](hand[-_]?off|scratch(pad)?)(\.(md|txt))?$/i.test(p)],
   ['a new file in the repo root', p => !p.includes('/') && !ROOT_FILES.has(p)],
 ]
 
