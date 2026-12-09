@@ -1,11 +1,11 @@
 // The chat's status line while a turn is live (U-01 words, U-02 place): one line under the turn's newest item, never inside a
-// bubble. The moving mark, the logo of the connector the newest step uses, and the line's words (statusText: a step's
-// label, a notice that holds the turn back, else "Thinking…"), shimmering. Hidden from the live log: Chats.tsx announces
+// bubble. The moving mark, the logo of the tool the newest step uses (any connected tool, step-data.ts `toolLogo`), and the
+// line's words (statusText: a step's label, a notice that holds the turn back, else "Thinking…"), shimmering. Hidden from the live log: Chats.tsx announces
 // the same words through an sr-only status region, so a screen reader hears one update per step.
 import { readingTools } from '../../state/derive'
 import { useCtx } from '../../state/store'
-import { AgentMark, LogoTile } from '../../ui'
-import { Trace, TraceLine, TraceTitle } from '../../ui/agent'
+import { AgentMark } from '../../ui'
+import { StepToolTile, Trace, TraceLine, TraceTitle } from '../../ui/agent'
 import { mapLiveStepsToTraceRows } from './step-data'
 import type { LiveStep } from './view'
 
@@ -20,7 +20,8 @@ export function StatusLine({ text, steps, className }: { text: string; steps?: r
         <div className="flex min-w-0 items-center gap-2.5">
           <AgentMark live />
           <TraceLine status="running" className="text-base">
-            {row?.tool != null && <LogoTile k={row.tool} size="sm" round />}
+            {/* The tool the step uses: its logo, or the neutral tool glyph when it has none; nothing for a step that uses no tool. */}
+            {row?.tool != null && <StepToolTile logo={row.logo} icon="build" size="sm" iconSize={13} />}
             <TraceTitle>{row ? row.title : text}</TraceTitle>
           </TraceLine>
         </div>

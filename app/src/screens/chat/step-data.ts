@@ -1,20 +1,38 @@
 // What an answer's steps and sources say, read from its trace and its parts. A trace's tool step is labelled
-// "<tool> · <what it read>" (the tool's name as the Tools page spells it); a step that names no connected tool has no logo.
+// "<tool> · <what it read>" (the tool's name as the Tools page spells it); a step that names no connected tool has no logo,
+// and one that names a connected tool with no known logo shows the neutral tool glyph.
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import type { IconName } from '../../ui/icon-manifest'
 
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /**
- * A tool connected by address (`mcp:<slug>`) has no logo file: a step that names one shows the plain step icon, never a broken image
- * (Stage 1 M4-U2b). Only a built-in tool is a key a step's logo is drawn for.
+ * The logo a connected tool's steps wear, resolved as the Tools page and the composer resolve it: a built-in tool's own key;
+ * a tool connected by address, the vendor logo its exact address earned (`connection.logo`), else none (the row shows the
+ * neutral tool glyph, never initials and never an image by its `mcp:<slug>` key, which has no file).
  */
-const hasLogo = (key: string): boolean => !key.startsWith('mcp:')
+export function toolLogo(data: AgentData, key: string): string | null {
+  const d = data.tools.details[key]
+  if (d === undefined) return null
+  return d.connection === undefined ? key : d.connection.logo ?? null
+}
 
-/** The key (and logo) of a connected tool by its name ("Meta Ads" is `meta-ads`), or null when no tool has that name. */
+/** The key of a connected tool by its name ("Meta Ads" is `meta-ads`, "Mailchimp" may be `mcp:mailchimp`), or null when no tool has that name. */
 export function toolKeyOf(data: AgentData, name: string): string | null {
   const n = name.trim().toLowerCase()
-  return Object.keys(data.tools.details).find(k => hasLogo(k) && data.tools.details[k].name.toLowerCase() === n) ?? null
+  return Object.keys(data.tools.details).find(k => data.tools.details[k].name.toLowerCase() === n) ?? null
+}
+
+/**
+ * The connection a raw tool call goes to: a tool connected by address is `<slug>_<tool>` on the `apps` server (a read) or the
+ * `actions` server (a proposed change), and its connection is `mcp:<slug>` (a slug has no underscore). Null for any other
+ * call, or a connection this reader can't see.
+ */
+const CONNECTION_TOOL = /^mcp__(?:apps|actions)__([a-z][a-z0-9]*)_/
+export function connectionOfTool(data: AgentData, tool: string): string | null {
+  const slug = CONNECTION_TOOL.exec(tool)?.[1]
+  const key = slug === undefined ? null : `mcp:${slug}`
+  return key !== null && Object.hasOwn(data.tools.details, key) ? key : null
 }
 
 /**
@@ -35,7 +53,7 @@ export function toolInText(data: AgentData, text: string, keys: readonly string[
   let best: { key: string; at: number } | null = null
   for (const key of keys) {
     const name = data.tools.details[key]?.name
-    if (!name || !hasLogo(key)) continue
+    if (!name) continue
     const m = new RegExp(`(^|\\W)${escapeRe(name)}(?!\\w)`, 'i').exec(text)
     const at = m ? m.index + m[1].length : -1
     if (at >= 0 && (best === null || at < best.at)) best = { key, at }
@@ -78,7 +96,7 @@ export function toolNames(data: AgentData, rows: readonly StepRow[]): string[] {
   return keys.map(k => data.tools.details[k].name)
 }
 
-export interface Source { id: string; /** The tool's key when it is a connected one (its logo), else null. */ tool: string | null; toolName: string; title: string; read?: string; ms?: number }
+export interface Source { id: string; /** The tool's key when it is a connected one, else null. */ tool: string | null; /** Its logo (`toolLogo`), else null. */ logo: string | null; toolName: string; title: string; read?: string; ms?: number }
 
 const words = (t: string) => t.toLowerCase().match(/[a-z0-9#]{3,}/g) ?? []
 
@@ -104,8 +122,9 @@ export function sourcesOf(data: AgentData, parts: readonly MessagePart[], trace:
       const hit = own.find(x => !taken.has(x.i) && words(splitStep(x.s.label).text).some(w => mine.has(w))) ?? own.find(x => !taken.has(x.i))
       if (hit) taken.add(hit.i)
       const ms = hit ? hit.s.endMs - hit.s.startMs : 0
+      const key = toolKeyOf(data, toolName)
       out.push({
-        id: src, tool: toolKeyOf(data, toolName), toolName, title: tool === null ? src : text,
+        id: src, tool: key, logo: key === null ? null : toolLogo(data, key), toolName, title: tool === null ? src : text,
         ...(hit ? { read: splitStep(hit.s.label).text } : {}), ...(ms > 0 ? { ms } : {}),
       })
     }
@@ -121,11 +140,13 @@ export interface TraceRow {
   id: string
   /** The full raw label from the event or trace step (`Shopify · orders, stock, returns`). */
   label: string
-  /** Display title: strips the connected `<Tool> · ` prefix when a tool logo is shown beside it. */
+  /** Display title: strips the connected `<Tool> · ` prefix when the tool's logo is shown beside it. */
   title: string
   status: TraceRowStatus
-  /** Connected tool key when one matches (`LogoTile`), else null (`Icon` uses `icon`). */
+  /** The connected tool the step used, by its key, else null. */
   tool: string | null
+  /** That tool's logo (`toolLogo`, drawn by `LogoTile`), else null: `icon` shows instead (the tool glyph for a tool with none). */
+  logo: string | null
   /** Fallback Material Symbols icon name in the subset (`icon-manifest.ts`). */
   icon: IconName
   depth: number
@@ -154,7 +175,7 @@ export const KIND_ICON: Record<TraceStepKind, IconName> = {
   approval: 'front_hand',
 }
 
-export interface LiveStepInput { id?: string; stepId?: string; label: string; tool?: string; /** A built-in connector's key, sent by the server with the step (U-13). */ app?: string; depth?: number }
+export interface LiveStepInput { id?: string; stepId?: string; label: string; /** The raw tool the step called (`mcp__apps__shopify_orders_list`). */ tool?: string; /** A built-in connector's key, sent by the server with the step (U-13). */ app?: string; depth?: number }
 
 /** Nest flat rows in arrival order by `depth`: every node appears once and `parent.depth < child.depth` always holds. */
 function buildTree(flat: readonly TraceRow[]): TraceRow[] {
@@ -202,19 +223,23 @@ export function mapLiveStepsToTraceRows(
       ? (outcome === 'running' ? 'running' : outcome === 'failed' ? 'error' : 'done')
       : 'done'
     const { tool: labelTool, text } = splitStep(s.label)
-    // The server's key first (U-13): a connector the brand has, with a logo, so a live row never guesses from words.
-    const tool = (s.app !== undefined && Object.hasOwn(data.tools.details, s.app) && hasLogo(s.app) ? s.app : null)
-      ?? (s.tool ? toolKeyOf(data, s.tool) : null)
+    // The server's key first (U-13): a connector the brand has, then the connection the raw call went to, so a live row
+    // never guesses from words when the call says.
+    const tool = (s.app !== undefined && Object.hasOwn(data.tools.details, s.app) ? s.app : null)
+      ?? (s.tool ? connectionOfTool(data, s.tool) ?? toolKeyOf(data, s.tool) : null)
       ?? (labelTool !== null ? toolKeyOf(data, labelTool) : null)
       ?? toolInText(data, s.label, keys)
-    const icon: IconName = status === 'error' ? 'error' : status === 'running' ? 'progress_activity' : 'check'
-    const title = labelTool !== null && tool !== null ? cap1(text) : s.label
+    const logo = tool === null ? null : toolLogo(data, tool)
+    const icon: IconName = status === 'error' ? 'error' : status === 'running' ? 'progress_activity' : tool !== null && logo === null ? KIND_ICON.tool : 'check'
+    // The tool's name gives way only to its logo: with the glyph, the words keep the name.
+    const title = labelTool !== null && logo !== null ? cap1(text) : s.label
     return {
       id: s.id ?? s.stepId ?? `live-${i}`,
       label: s.label,
       title,
       status,
       tool,
+      logo,
       icon,
       depth: Math.max(0, s.depth ?? 0),
       children: [],
@@ -253,6 +278,7 @@ export function mapTraceToTraceRows(
   const flat: TraceRow[] = trace.steps.map((s, i) => {
     const { tool: labelTool, text } = splitStep(s.label)
     const tool = s.kind === 'tool' && labelTool !== null ? toolKeyOf(data, labelTool) : null
+    const logo = tool === null ? null : toolLogo(data, tool)
     const failed = isFailedStep(s)
     const finishedStatus: TraceRowStatus = failed ? 'error' : s.kind === 'approval' ? 'pending' : 'done'
     let status: TraceRowStatus
@@ -268,9 +294,10 @@ export function mapTraceToTraceRows(
     return {
       id: `${trace.id}-${i}`,
       label: s.label,
-      title: tool !== null ? cap1(text) : s.label,
+      title: logo !== null ? cap1(text) : s.label,
       status,
       tool,
+      logo,
       icon: failed && !isScriptStep(s) ? 'error' : isScriptStep(s) ? 'code' : KIND_ICON[s.kind],
       depth: Math.max(0, s.depth),
       kind: s.kind,

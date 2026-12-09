@@ -35,7 +35,7 @@ function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
         return (
           <div key={r.id} className="flex min-w-0 flex-col gap-1.5">
             <TraceLine status={r.status === 'done' ? undefined : r.status} className="w-full gap-2.5 px-1 py-0.5 text-sm">
-              <TraceRowMark tool={r.tool} icon={r.icon} tileSize="sm" iconSize={15} />
+              <TraceRowMark logo={r.logo} icon={r.icon} tileSize="sm" iconSize={15} />
               <TraceTitle className={cn('flex-1 whitespace-normal wrap-anywhere', r.status === 'error' ? 'text-destructive' : 'text-foreground-2')}>{r.title}</TraceTitle>
               {ms > 0 && <TraceDescription>{fmtDuration(ms, d)}</TraceDescription>}
             </TraceLine>
@@ -135,7 +135,7 @@ export function SourcesRow({ parts, trace, onToggle }: { parts: readonly Message
   const [open, setOpen] = useState(false)
   const sources = sourcesOf(ctx.data, parts, trace)
   if (sources.length === 0) return null
-  const tools = [...new Set(sources.flatMap(s => (s.tool === null ? [] : [s.tool])))]
+  const tools = [...new Set(sources.flatMap(s => (s.logo === null ? [] : [s.logo])))]
   const d = display()
 
   return (
@@ -155,7 +155,7 @@ export function SourcesRow({ parts, trace, onToggle }: { parts: readonly Message
           <ul role="list" className="flex flex-col gap-1">
             {sources.map(s => (
               <li key={s.id} className="flex items-center gap-3 rounded-xl px-1.5 py-1.5 hover:bg-fill-hover">
-                <StepToolTile tool={s.tool} />
+                <StepToolTile logo={s.logo} icon={s.tool === null ? 'link' : 'build'} />
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-foreground wrap-anywhere">{s.title}</div>
                   <div className="text-sm text-muted-foreground wrap-anywhere">{s.read ? `${s.toolName} · ${s.read}` : s.toolName}</div>

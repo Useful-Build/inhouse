@@ -28,7 +28,11 @@ Chat: status line while it works (U-01, U-13, U-18)
   Path:     any chat -> Send
   Selector: `[data-thinking]` (the line), `[data-queued]` (chips), composer `[data-composer-send]`
   Expected: from Send until the first step the line is the moving mark with "Thinking…"; a step's own words replace it
-            (a built-in connector's read says "Reading Shopify" with its logo); the line goes the moment the answer's
+            (a built-in connector's read says "Reading Shopify" with its logo); a step that uses any connected tool shows
+            that tool's logo, resolved as the Tools page does (`toolLogo`: a built-in tool's key, a connection's earned
+            `connection.logo`, its raw call `mcp__apps__<slug>_…` traced to `mcp:<slug>`), else the neutral tool glyph,
+            never initials; a step that uses no tool (thinking, writing) shows none; the steps list and the sources row
+            use the same mapping; the line goes the moment the answer's
             words show and a later step brings it back; the pool and budget notices are said in the line, so the dock
             never changes height; the run's first message is never a "Queued" chip (it shows once, in the thread); Stop
             during the start-up stops that turn ("You stopped your Inhouse agent."); at `turn.finished` the composer

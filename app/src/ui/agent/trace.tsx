@@ -46,11 +46,11 @@ export function TraceCollapsible(props: ComponentProps<typeof BaseTraceCollapsib
   return <BaseTraceCollapsible {...props} className={cn('*:data-[slot=trace-collapsible-content]:overflow-clip *:data-[slot=trace-collapsible-content]:fill-mode-backwards', props.className)} />
 }
 
-/** A tool logo tile when `tool` is connected, or a round neutral tile with an icon when it isn't. */
-export function StepToolTile({ tool, icon = 'link', size = 'md', iconSize = 14, className }: {
-  tool: string | null; icon?: string; size?: 'xs' | 'sm' | 'md'; iconSize?: number; className?: string
+/** A tool's logo tile when it has one (`logo`), or a round neutral tile with an icon when it hasn't. */
+export function StepToolTile({ logo, icon = 'link', size = 'md', iconSize = 14, className }: {
+  logo: string | null; icon?: string; size?: 'xs' | 'sm' | 'md'; iconSize?: number; className?: string
 }) {
-  if (tool !== null) return <LogoTile k={tool} size={size} round className={cn(size === 'md' && 'size-7', className)} />
+  if (logo !== null) return <LogoTile k={logo} size={size} round className={cn(size === 'md' && 'size-7', className)} />
   const box = size === 'xs' ? 'size-4.5' : size === 'sm' ? 'size-5.5' : 'size-7'
   return (
     <span aria-hidden="true" className={cn('flex flex-none items-center justify-center rounded-full border border-border bg-fill text-muted-foreground', box, className)}>
@@ -59,16 +59,16 @@ export function StepToolTile({ tool, icon = 'link', size = 'md', iconSize = 14, 
   )
 }
 
-/** Icon slot for a Trace row: a round tool logo when matched, else the step's kind icon. */
-export function TraceRowMark({ tool, icon, status, tileSize = 'xs', iconSize = 15, className }: {
-  tool: string | null
+/** Icon slot for a Trace row: the round logo of the tool it used when it has one, else the row's icon. */
+export function TraceRowMark({ logo, icon, status, tileSize = 'xs', iconSize = 15, className }: {
+  logo: string | null
   icon: string
   status?: 'done' | 'running' | 'error' | 'pending'
   tileSize?: 'xs' | 'sm' | 'md'
   iconSize?: number
   className?: string
 }) {
-  if (tool !== null) return <LogoTile k={tool} size={tileSize} round className={className} />
+  if (logo !== null) return <LogoTile k={logo} size={tileSize} round className={className} />
   return (
     <TraceIcon className={cn(status === 'running' && icon === 'progress_activity' && 'animate-spin motion-reduce:animate-none', className)}>
       <Icon name={icon} size={iconSize} />
