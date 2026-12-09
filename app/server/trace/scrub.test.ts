@@ -363,10 +363,19 @@ describe('scrubSecrets: each kind of secret', () => {
     expect(once).toBe('[secret:api_key]'.repeat(6))
     expect(scrub(once)).toBe(once)
     expect(scrub(`${AKIA}${JWT}`)).toBe('[secret:api_key][secret:jwt]')
-    // A name that holds a key prefix (`xoxb-...`) is taken whole with its value, and left whole the second time.
-    const once2 = scrub('shpat_xoxb-authorization:"Basic ')
-    expect(once2).toBe('shpat_xoxb-authorization:"[secret:bearer]')
-    expect(scrub(once2)).toBe(once2)
+    // A key glued into a credential name goes with the first scrub, whether the value is quoted, bare or already a
+    // marker: once the value is a marker, the second scrub must not find the key the first one passed over.
+    const glueInName: [text: string, once: string][] = [
+      ['shpat_xoxb-authorization:"Basic ', 'shpat_[secret:api_key]:"[secret:bearer]'],
+      ['sk-xoxb-Authorization: Bearer aA-.A~_a', 'sk-[secret:api_key]: [secret:bearer]'],
+      ['sk-xoxb-Authorization: [secret:bearer]', 'sk-[secret:api_key]: [secret:bearer]'],
+      [`x-${k('gh', 'p_', 'A'.repeat(24))}-token: abc123x`, 'x-[secret:api_key]-token: [secret:credential]'],
+    ]
+    for (const [text, expected] of glueInName) {
+      const once2 = scrub(text)
+      expect(once2, text).toBe(expected)
+      expect(scrub(once2), text).toBe(once2)
+    }
   })
 
   it('replaces an exact known value, raw, percent-encoded, form-encoded or JSON-escaped, wherever it appears', () => {
@@ -387,6 +396,23 @@ describe('scrubSecrets: each kind of secret', () => {
 
   it('replaces a known value whose first characters a stray `%X` would decode away', () => {
     expect(scrub('label %0cGstbGYtX3df here', ['cGstbGYtX3df'])).toBe('label %0[secret:known] here')
+  })
+
+  // A truncated key opened after `\"` ends at the next `\"`, here inside the known value: its tail would stay, and no
+  // later scrub would see the whole value again.
+  it('takes the rest of a known value that another secret stops inside, in text and in a form body', () => {
+    const known = ['K#!0_"!+']
+    const text = '\\"-----BEGIN PRIVATE KEY-----\\nAA0+ K#!0_\\"!+ twice: K#!0_\\"!+'
+    const cases: [input: string, once: string][] = [
+      [text, '\\"[secret:private_key] twice: [secret:known]'],
+      [`a=1&b=${encodeURIComponent(text).replaceAll('%20', '+')}`, 'a=1&b=%5C%22[secret:private_key]+twice%3A+[secret:known]'],
+      ['password=abcK#!0_\\"!+ x', 'password=[secret:credential] x'],
+    ]
+    for (const [input, expected] of cases) {
+      const once = scrub(input, known)
+      expect(once, input).toBe(expected)
+      expect(scrub(once, known), input).toBe(once)
+    }
   })
 
   it('replaces a known value cut short at the end, from 8 of its characters, even inside a split escape', () => {
@@ -658,6 +684,8 @@ const HOSTILE_UNITS = [
   'https://a:',
   'authorization: ',
   'password: ',
+  // A credential name taken, its own letters read again for a glued key.
+  'x-sk-aaaa-xoxb-aaaaaaaa-eyJa.b-token=v ',
   'Cookie: a',
   'aaaa-',
   'A',

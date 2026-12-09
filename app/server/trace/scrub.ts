@@ -16,6 +16,8 @@
 //  - the position right after a hit counts as a clean edge, as it will when a marker stands there, so a secret glued to
 //    the one before it is found in the same pass;
 //  - no value reader runs into a marker (`[` ends a bare value, and a value that is already a marker is left alone);
+//  - a credential name is passed over whole, its value replaced or already a marker, and its own letters are read as text
+//    of their own both times, so a key glued into it goes with the first scrub;
 //  - the regions that decide `code` and `state` end at `[` and `]`, so a marker can split a region but never join two:
 //    a context can only shrink, and a value left alone once is left alone again.
 // Linear time: every lookbehind is bounded, every pattern that can scan far either succeeds (consuming what it scanned)
@@ -335,6 +337,8 @@ interface Scanner {
   afterHit: RegExp
   /** The known values alone, matched in the text as written before any decoding; null with none. */
   known: RegExp | null
+  /** The same, tried at one place. */
+  knownAt: RegExp | null
   /** Each known-value needle with its KMP failure table, for a value a size cap cut short. */
   cutNeedles: readonly CutNeedle[]
 }
@@ -381,12 +385,14 @@ function scannerFor(known: readonly string[]): Scanner {
   const key = known.join('\u0000')
   if (cached?.key !== key) {
     const needles = knownNeedles(known)
+    const knownSource = `(?:${needles.map(escapeRe).join('|')})[A-Za-z0-9_-]*`
     cached = {
       key,
       scanner: {
         main: new RegExp(source(needles, true), 'g'),
         afterHit: new RegExp(source(needles, false), 'y'),
-        known: needles.length > 0 ? new RegExp(`(?:${needles.map(escapeRe).join('|')})[A-Za-z0-9_-]*`, 'g') : null,
+        known: needles.length > 0 ? new RegExp(knownSource, 'g') : null,
+        knownAt: needles.length > 0 ? new RegExp(knownSource, 'y') : null,
         cutNeedles: needles.map((needle) => ({ needle, fail: failureTable(needle) })),
       },
     }
@@ -509,9 +515,10 @@ function readName(text: string, levels: Levels, m: RegExpExecArray, contexts: Co
   const quoted = (text[q] === '"' || text[q] === "'") && levelAt(levels, q) <= level
   const start = quoted ? q + 1 : at
   const end = quoted ? stringEnd(text, start, text[q]!, q - at, levels, levelAt(levels, q)) : bareEnd(text, at, levels, level)
-  if (end === start) return undefined
-  // A value already replaced: the first scrub took the name with it, so the name's own letters are not read again.
+  // A value already replaced: the name is passed over as the first scrub passed it (before the empty check: `[` ends a
+  // bare value, and a name turned down would have its letters read in a way the first scrub never did).
   if (text.startsWith(MARKER_START, start)) return { end: start }
+  if (end === start) return undefined
   // An Authorization value is a scheme and a credential, in a header line, after `=` (a Java map, a form field) or bare
   // after a quoted name. Read before the prose check, which would take the scheme word and leave the credential.
   if (kind === 'bearer' && !quoted) {
@@ -615,6 +622,17 @@ function read(text: string, levels: Levels, m: RegExpExecArray, contexts: Contex
   return readName(text, levels, m, contexts)
 }
 
+// Where a hit ending at `end` really ends: past any known value it stops inside (a truncated key read to a quote in one),
+// whose tail no scrub would take again. Only starts one needle's length back are tried: bounded work per hit.
+function throughKnown(text: string, end: number, { knownAt, cutNeedles }: Scanner): number {
+  const longest = cutNeedles[0]?.needle.length ?? 0
+  for (let s = Math.max(0, end - longest + 1); knownAt !== null && s < end; s++) {
+    knownAt.lastIndex = s
+    if (knownAt.test(text) && knownAt.lastIndex > end) [end, s] = [knownAt.lastIndex, Math.max(s, knownAt.lastIndex - longest)]
+  }
+  return end
+}
+
 function scanHits(text: string, levels: Levels, scanner: Scanner): Hit[] {
   const hits: Hit[] = []
   const contexts: Contexts = {
@@ -639,11 +657,16 @@ function scanHits(text: string, levels: Levels, scanner: Scanner): Hit[] {
       pos = m.index + 1
       continue
     }
-    if (found.hit !== undefined) {
-      hits.push(found.hit)
-      afterHit = found.end
+    // A name taken is passed over whole, the same way on the next scrub, so a key glued into it (`sk-xoxb-Authorization`)
+    // is read now, as text of its own. A name holds no `:` or `=`, so nothing in it reads as a name again.
+    const nameEnd = m.index + (m.groups!.name?.length ?? 0)
+    for (const h of scanHits(text.slice(m.index, nameEnd), levels?.subarray(m.index, nameEnd) ?? null, scanner)) {
+      hits.push({ start: m.index + h.start, end: m.index + h.end, kind: h.kind })
     }
-    pos = found.end
+    const hitEnd = found.hit === undefined ? -1 : throughKnown(text, found.hit.end, scanner)
+    if (found.hit !== undefined) hits.push({ ...found.hit, end: hitEnd })
+    pos = Math.max(found.end, hitEnd)
+    if (found.hit !== undefined) afterHit = pos
   }
   return hits
 }
