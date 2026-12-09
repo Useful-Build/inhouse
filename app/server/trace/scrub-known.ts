@@ -51,7 +51,10 @@ export function knownNeedles(known: readonly string[]): string[] {
       }
       // A literal `%XX` in the value is decoded with the text around it: each form also goes as the scan will read it.
       const read = forms.flatMap((f) => [f, ...decodings(f)])
-      for (const needle of read.flatMap((f) => [f, f.replaceAll(' ', '+')])) if (!touchesMarker(needle)) needles.add(needle)
+      // A decoded form is as short as it reads (`%41%42%43` is `ABC`), so the minimum length holds for it too.
+      for (const needle of read.flatMap((f) => [f, f.replaceAll(' ', '+')])) {
+        if (needle.length >= MIN_KNOWN_LENGTH && !touchesMarker(needle)) needles.add(needle)
+      }
     }
   }
   // Longest first: a value that holds another goes whole.
@@ -73,34 +76,27 @@ export function failureTable(needle: string): Int32Array {
  * that repeats into itself, `...0j` then `jC20...`), in time linear in the text whatever the needles' lengths.
  */
 export interface NeedleIndex {
-  /** Per node: its first child, its next sibling and the character that leads to it. */
-  child: number[]
-  sibling: number[]
-  code: number[]
+  /** Per node: its children, by the character that leads to each. */
+  next: Map<number, number>[]
   fail: number[]
   /** Per node: the length of the longest needle ending there, its own or one through its failure links; 0 with none. */
   longest: number[]
 }
 
-const step = (index: NeedleIndex, node: number, c: number): number => {
-  for (let n = index.child[node]!; n !== -1; n = index.sibling[n]!) if (index.code[n] === c) return n
-  return -1
-}
+const step = (index: NeedleIndex, node: number, c: number): number => index.next[node]!.get(c) ?? -1
 
 export function needleIndex(needles: readonly string[]): NeedleIndex {
-  const index: NeedleIndex = { child: [-1], sibling: [-1], code: [-1], fail: [0], longest: [0] }
+  const index: NeedleIndex = { next: [new Map()], fail: [0], longest: [0] }
   for (const needle of needles) {
     let node = 0
     for (let i = 0; i < needle.length; i++) {
       let next = step(index, node, needle.charCodeAt(i))
       if (next === -1) {
-        next = index.child.length
-        index.child.push(-1)
-        index.sibling.push(index.child[node]!)
-        index.code.push(needle.charCodeAt(i))
+        next = index.next.length
+        index.next.push(new Map())
         index.fail.push(0)
         index.longest.push(0)
-        index.child[node] = next
+        index.next[node]!.set(needle.charCodeAt(i), next)
       }
       node = next
     }
@@ -110,12 +106,12 @@ export function needleIndex(needles: readonly string[]): NeedleIndex {
   const queue = [0]
   for (let q = 0; q < queue.length; q++) {
     const parent = queue[q]!
-    for (let node = index.child[parent]!; node !== -1; node = index.sibling[node]!) {
+    for (const [c, node] of index.next[parent]!) {
       queue.push(node)
       if (parent !== 0) {
         let f = index.fail[parent]!
-        while (f !== 0 && step(index, f, index.code[node]!) === -1) f = index.fail[f]!
-        index.fail[node] = Math.max(0, step(index, f, index.code[node]!))
+        while (f !== 0 && step(index, f, c) === -1) f = index.fail[f]!
+        index.fail[node] = Math.max(0, step(index, f, c))
       }
       if (index.longest[node] === 0) index.longest[node] = index.longest[index.fail[node]!]!
     }
