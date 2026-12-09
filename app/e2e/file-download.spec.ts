@@ -409,16 +409,19 @@ test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the
   await fits()
   await page.screenshot({ path: test.info().outputPath('side-panel-1100.png') })
   const panelWidth = async () => Math.round((await panel.boundingBox())!.width)
-  // A drag on the sidebar's handle (24px narrower, then back) keeps the sidebar's width and leaves the panel's kept 640px
-  // alone: the panel's fitted width here is not what the person chose.
+  // Drags on the sidebar's handle (24px narrower and back, then 40px wider and back) keep the sidebar's width and leave the
+  // panel's kept 640px alone: the panel's fitted width here is not what the person chose, and widening the sidebar past the
+  // chat's least carries on into the panel, narrowing it, which isn't a width the person chose for the panel either.
   const edge = (await page.getByRole('separator', { name: 'Resize sidebar' }).boundingBox())!
-  const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2]
-  for (const dx of [-24, 24]) {
-    const from = dx < 0 ? x : x - 24
-    await page.mouse.move(from, y)
+  let x = edge.x + edge.width / 2
+  const y = edge.y + edge.height / 2
+  for (const dx of [-24, 24, 40, -40]) {
+    await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.mouse.move(from + dx, y, { steps: 4 })
+    await page.mouse.move(x + dx, y, { steps: 4 })
     await page.mouse.up()
+    x += dx
+    if (dx === 40) await expect.poll(panelWidth).toBeLessThan(468)
   }
   await expect.poll(() => width('#sidebar-pane')).toBe(252)
   // Wider, the panel takes back its kept 640px (it gave room only for the smaller window), within the handle's hairline.
@@ -435,6 +438,39 @@ test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the
   expect(await width('#sidebar-pane')).toBe(252)
   await page.setViewportSize({ width: 1100, height: 800 })
   await fits()
+})
+
+test('Split: a key on a handle keeps its width at once, so a window resize right after it never loses it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await ask(page, "Make a dashboard of this week's numbers")
+  const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
+  await expect(panel.frameLocator('iframe').getByRole('heading', { name: 'Weekly numbers' })).toBeVisible()
+  const sidebar = () => page.locator('#sidebar-pane').boundingBox().then(b => Math.round(b!.width))
+  await expect.poll(sidebar).toBe(252)
+  await page.getByRole('separator', { name: 'Resize sidebar' }).focus()
+  // The key goes in with the page's next frames held, so a width read on a later frame is never read: only one kept by the
+  // change itself survives. The window narrows straight after, which fits the panes from the kept widths.
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame
+    window.requestAnimationFrame = () => 0
+    try { document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })) }
+    finally { window.requestAnimationFrame = frame }
+  })
+  await page.setViewportSize({ width: 1100, height: 800 })
+  // One step is a twentieth of the 1440px window: 252 + 72. Kept, the sidebar has it after a reload too.
+  await expect.poll(sidebar).toBe(324)
+  await page.setViewportSize({ width: 1440, height: 800 })
+  await page.reload()
+  await expect.poll(sidebar).toBe(324)
+  // A drag on the sidebar's own handle is kept too (the split marks the dragged handle until the release is reported).
+  const edge = (await page.getByRole('separator', { name: 'Resize sidebar' }).boundingBox())!
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(edge.x + edge.width / 2 - 24, edge.y + edge.height / 2, { steps: 4 })
+  await page.mouse.up()
+  await expect.poll(sidebar).toBe(300)
+  await page.reload()
+  await expect.poll(sidebar).toBe(300)
 })
 
 test('Side panel: the page takes the pointer: hovering a day shades it, a click writes its numbers', async ({ page }) => {

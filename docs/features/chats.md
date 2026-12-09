@@ -37,7 +37,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             step keeps its call), and a row with no logo keeps its status mark; what the steps line and the sources pill
             open to loads on demand (`StepsLists.tsx`, outside Today's first load): at idle once the shell has painted and
             on the header's hover or focus, and a header opens only once it's loaded, so its list never shows empty and
-            the header never changes size; the line goes the moment the answer's
+            the header never changes size (a failed load says "Couldn't load the steps. Try again." in a toast and
+            the next click loads again); the line goes the moment the answer's
             words show and a later step brings it back; the pool and budget notices are said in the line, so the dock
             never changes height; the run's first message is never a "Queued" chip (it shows once, in the thread); Stop
             during the start-up stops that turn ("You stopped your Inhouse agent."); at `turn.finished` the composer
@@ -151,7 +152,8 @@ Chat: side panel (desktop)
             width leaves the chat less than 380px beside the sidebar (a mid-size window, say 1100px, or a window
             narrowed with the panel open), the panel narrows instead (never under 360px, `splitWidths`), and only then
             the sidebar (never under 200px), and it widens back to its kept width as the window does (`fitWidths`); the
-            split never drops the sidebar to its rail on its own. Full screen
+            split never drops the sidebar to its rail on its own, and a resize keeps only the width of the pane whose
+            handle was used, at once (a drag that carries on into the pane beyond never changes that pane's kept width). Full screen
             covers the chat (top bar and composer hidden and out of the tab order, kept as they were) up to the sidebar,
             which stays; Exit full screen, Escape outside the page's frame (a window or a menu takes its own Escape, and
             a key in the frame stays the page's) or Close bring the chat back. Full screen belongs to its file: the

@@ -14,17 +14,17 @@ import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger } fr
 import { TAP } from '../../ui/fields'
 import { sourcesOf, stepRows, stepsShown, toolNames } from './step-data'
 import { foldLabel, type AgentMsg } from './bubbles'
-import { listsChunk } from './lists-chunk'
+import { listsChunk, openWhenLoaded } from './lists-chunk'
 import type { TurnStep } from './view'
 
-// A failed preload is left to the open that needs it, which loads it again and fails loud.
+// A failed preload is left to the open that needs it, which loads again and says so if that fails too (openWhenLoaded).
 const preload = () => { listsChunk.load().catch(() => {}) }
 
 /** A header's open: at once when the lists are here, else once they are (never an empty list that fills in). */
-function useListOpen(onToggle: (() => void) | undefined) {
+function useListOpen(what: 'steps' | 'sources', onToggle: (() => void) | undefined) {
   const [open, setOpen] = useState(false)
   const change = (o: boolean) => {
-    if (o && listsChunk.get() === undefined) { void listsChunk.load().then(() => { onToggle?.(); setOpen(true) }); return }
+    if (o && listsChunk.get() === undefined) { void openWhenLoaded(listsChunk, what, () => { onToggle?.(); setOpen(true) }); return }
     onToggle?.()
     setOpen(o)
   }
@@ -44,7 +44,7 @@ export function StepsLine({ trace, traceId, live, notes = [], model, onToggle }:
 }) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
-  const [open, setOpen] = useListOpen(onToggle)
+  const [open, setOpen] = useListOpen('steps', onToggle)
   const rows = trace ? stepRows(ctx.data, trace) : null
   // The steps listed, live ones while the view has any (the trace adds only its meta): a turn with none and no notes has no line.
   const { n, tree } = stepsShown(ctx.data, trace, live)
@@ -83,7 +83,7 @@ export function StepsLine({ trace, traceId, live, notes = [], model, onToggle }:
 export function SourcesRow({ parts, trace, onToggle }: { parts: readonly MessagePart[]; trace: TraceData | null | undefined; onToggle?: () => void }) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
-  const [open, setOpen] = useListOpen(onToggle)
+  const [open, setOpen] = useListOpen('sources', onToggle)
   const sources = sourcesOf(ctx.data, parts, trace)
   if (sources.length === 0) return null
   const tools = [...new Set(sources.flatMap(s => (s.logo === null ? [] : [s.logo])))]
