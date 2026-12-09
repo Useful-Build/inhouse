@@ -6,7 +6,7 @@ Never call a change done from reading code alone. Prove it by running the real a
 
 ## 2. What tests to write
 
-- E2E tests first: drive real user flows in Playwright with `retries: 0`, `forbidOnly` enforced in CI (`!!process.env.CI`), and zero fixed sleeps (`waitForTimeout` is banned by lint; use web-first assertions or `page.clock`). Update `FEATURE_MAP.md` for any user-facing change.
+- E2E tests first: drive real user flows in Playwright with `retries: 0`, `forbidOnly` enforced in CI (`!!process.env.CI`), and zero fixed sleeps (`waitForTimeout` is banned by lint; use web-first assertions or `page.clock`). Update the area's `docs/features/` file for any user-facing change.
 - Property tests (`fast-check`): for parsers, reducers, storage round-trips, and state logic, define invariants and failure modes before coding instead of writing trivial after-the-fact unit tests.
 - Differential tests: when migrating a system or swapping a mock for a real implementation, run old and new on the same inputs and diff the outputs.
 
@@ -45,7 +45,7 @@ Light checks run on the laptop and everything else in CI (`AGENTS.md` §4): push
 
 - Any TS, app, or server code (local): `npm run typecheck && npm run lint && npm run test:unit`
 - UI screen or component (CI): the `desktop`, `phone-smoke`, `visual-desktop` and `a11y` Playwright projects run inside the four `e2e (n/4)` jobs (one quarter each). For visual proof, see §5. Update Linux baselines only through `baselines.yml`, and only for intentional changes after inspecting every changed PNG (never commit `-darwin.png`).
-- Hub or runner (local, light): `cd app/hub && npm run typecheck && npm run test:node` (plus `cd app && node --test scripts/check-hub-config.test.mjs`); `cd app/runner && npm test && npm run typecheck && npm run check:zod`. In `app/hub/`, `npm run test:workers`, `npm run bundle`, and `npm run bundle:test`, plus `check-hub-build.mjs` and `check-hub-config.mjs` in `app/`, run in CI's `hub` job (or under the heavy lock).
+- Hub or runner (local, light): `cd app/hub && npm run typecheck && npm run test:node` (plus `cd app && node --test scripts/check-hub-config.test.mjs`); `cd app/runner && npm test && npm run typecheck && npm run check:zod`. In `app/hub/`, `npm run test:workers`, `npm run bundle`, and `npm run bundle:test`, plus `check-hub-build.mjs` and `check-hub-config.mjs` in `app/`, run in CI's `hub` job.
 - Docs-only PRs: when every changed file is a `.md` outside `app/` and `.github/` that no code in `app/` names by path, CI's `changes` job skips every suite and `ci` passes in about a minute (the PR has no preview).
 - Fleet PRs: a PR into `fleet/<topic>` runs only CI's `fast`, `unit`, `hub`, `runner`, `ignore-scripts` and `inventory` jobs; `e2e` and `test-build` are skipped. The heavy suites run on the push to `fleet/<topic>` (each merge) and on the final `fleet/<topic>` PR into `main`.
 - Draft PRs (decision D7, 2026-12-05): open PRs as drafts while iterating. A draft PR into `main` runs the same fast set as a fleet PR (`fast`, `unit`, `hub`, `runner` without its image, `ignore-scripts`, `inventory`), and `ci` passes on it while the PR is still a draft (`ci` reads the PR's live state: a re-run of a draft run after the PR was marked ready fails). Marking it ready for review runs the whole suite on the same commit (and every later push does); the merge queue always runs everything. Prove a fix on a draft with a targeted run, and mark the PR ready only when it is ready to be reviewed and merged.

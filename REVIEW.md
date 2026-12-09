@@ -13,7 +13,7 @@ The lane decides how strong the review is and whether Wasim is needed. A mixed d
 | Lane | When it applies | To merge | Who merges |
 |---|---|---|---|
 | 1. Low | Non-policy docs, copy, non-property unit tests outside the paths in §3, tiny scoped fixes | CI green + author self-check | Auto-merge |
-| 2. Normal | Features, UI screens, refactors, non-sensitive API or state changes | CI green + 1 fresh-context Opus 5.5 (high) review with no open Critical/High (for Opus-built work too: a fresh Opus may review Opus; Gemini 4 Neon high may stand in when Opus is unavailable) + live QA noted (user-facing) + `FEATURE_MAP.md` updated | Auto-merge |
+| 2. Normal | Features, UI screens, refactors, non-sensitive API or state changes | CI green + 1 fresh-context Opus 5.5 (high) review with no open Critical/High (for Opus-built work too: a fresh Opus may review Opus; Gemini 4 Neon high may stand in when Opus is unavailable) + live QA noted (user-facing) + the area's `docs/features/` file updated | Auto-merge |
 | 3. High | Any Lane 3 path (§3), with no Lane 4 item | CI green + the reviewers for the builder's model (below), with no open Critical/High, each writing `Gate check: on ledger` when the PR has ledger items (§3) | Auto-merge |
 | 4. Wasim's OK | Any Lane 4 item (§3) | Everything Lane 3 needs + Wasim's yes, recorded as the `wasim-approved` label | Auto-merge, armed after his yes |
 

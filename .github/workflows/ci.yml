@@ -125,7 +125,7 @@ jobs:
       # merge queue checks the file two PRs make together (each can pass alone). Same command on a laptop, from the root.
       - name: AGENTS.md within its byte budget
         run: |
-          budget=15380 size=$(wc -c < AGENTS.md)
+          budget=15563 size=$(wc -c < AGENTS.md)
           echo "AGENTS.md: $size of $budget bytes"
           [ "$size" -le "$budget" ] || { echo "::error::AGENTS.md is $size bytes, over its $budget-byte budget. Move mechanics to docs/ (AGENTS.md §2), or raise the budget in a rules PR."; exit 1; }
 
