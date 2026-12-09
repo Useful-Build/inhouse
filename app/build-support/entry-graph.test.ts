@@ -78,4 +78,12 @@ describe("what stays out of Today's first load", () => {
     expect(files).toContain('src/screens/chat/ask-part.tsx')
     for (const f of ['src/screens/chat/AskCard.tsx', 'src/screens/chat/ask-card.ts', 'src/screens/chat/unreviewed.ts', 'src/screens/chat/ItemRow.tsx', 'src/ui/agent/fold-hold.tsx']) expect(files).not.toContain(f)
   })
+
+  it('what the steps line and the sources row open to loads on demand: only their headers are in the entry', () => {
+    expect(files).toContain('src/screens/chat/Steps.tsx')
+    expect(files).toContain('src/screens/chat/lists-chunk.ts')
+    expect(files).not.toContain('src/screens/chat/StepsLists.tsx')
+    // And the idle prefetch loads it, so a first open never waits (App.tsx).
+    expect(readFileSync(join(APP, 'src/App.tsx'), 'utf8')).toMatch(/^\s*listsChunk\.load,$/m)
+  })
 })

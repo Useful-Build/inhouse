@@ -34,7 +34,10 @@ Chat: status line while it works (U-01, U-13, U-18)
             else the neutral tool tile (`KIND_ICON.tool`), never initials; a step that uses no tool (thinking, writing,
             a web or memory search) shows none, and a connection's name ("Web", "Memory") never claims one by its words;
             the steps list and the sources row use the same mapping, the steps list also once the turn is over (a stored
-            step keeps its call), and a row with no logo keeps its status mark; the line goes the moment the answer's
+            step keeps its call), and a row with no logo keeps its status mark; what the steps line and the sources pill
+            open to loads on demand (`StepsLists.tsx`, outside Today's first load): at idle once the shell has painted and
+            on the header's hover or focus, and a header opens only once it's loaded, so its list never shows empty and
+            the header never changes size; the line goes the moment the answer's
             words show and a later step brings it back; the pool and budget notices are said in the line, so the dock
             never changes height; the run's first message is never a "Queued" chip (it shows once, in the thread); Stop
             during the start-up stops that turn ("You stopped your Inhouse agent."); at `turn.finished` the composer
@@ -143,7 +146,8 @@ Chat: side panel (desktop)
             the frame, and takes the library's keys: ArrowLeft (wider) and ArrowRight (narrower) by a twentieth of the
             window, End (the panel at its narrowest, 360px) and Home (the chat at its least); its `aria-valuenow` is the
             chat column's share in percent; the chat always keeps 380px; the panel keeps its pixel width when the window
-            resizes; the width (640px at first) is kept in this browser and the panel opens at it again. When that
+            resizes; the width (640px at first) is kept in this browser and the panel opens at it again (only a resize of
+            the panel itself keeps it: a drag on the sidebar's handle never saves the panel's fitted width). When that
             width leaves the chat less than 380px beside the sidebar (a mid-size window, say 1100px, or a window
             narrowed with the panel open), the panel narrows instead (never under 360px, `splitWidths`), and only then
             the sidebar (never under 200px), and it widens back to its kept width as the window does (`fitWidths`); the

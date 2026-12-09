@@ -342,6 +342,50 @@ test('Conversation: the steps line expands and collapses and opens the trace, so
   expect((await page.locator('[data-composer]').boundingBox())!.width).toBeLessThanOrEqual(880)
 })
 
+test('Conversation: the steps line and the sources pill open only once their lists have loaded, never empty, and keep their size', async ({ page }) => {
+  // The lists load on demand (StepsLists.tsx): held back here, so the idle prefetch and the hover can't have brought them.
+  let release!: () => void
+  const held = new Promise<void>(r => { release = r })
+  let asked = 0
+  await page.route('**/StepsLists*', async route => { asked++; await held; await route.continue() })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await start(page, 'Normal', '#/chats/stuck')
+  const first = log(page).locator('[data-answer]').first()
+  const steps = first.getByRole('button', { name: /\d+ steps/ })
+  const pill = first.locator('[data-sources]').getByRole('button')
+  await expect(steps).toBeVisible()
+  await expect(pill).toBeVisible()
+  const size = async (l: Locator) => { const b = (await l.boundingBox())!; return [Math.round(b.width), Math.round(b.height)] }
+  const [stepsSize, pillSize] = [await size(steps), await size(pill)]
+  // Any moment a header says it's open while its list isn't there is counted: that would be the flash.
+  await first.evaluate(el => {
+    const w = window as unknown as { emptyOpen: number }
+    w.emptyOpen = 0
+    const check = () => {
+      const s = el.querySelector('[data-steps] [aria-expanded="true"]')
+      const p = el.querySelector('[data-sources] [aria-expanded="true"]')
+      if (s && !el.querySelector('[data-steps] [data-slot=trace-collapsible-content] button')) w.emptyOpen++
+      if (p && !el.querySelector('[data-sources] li')) w.emptyOpen++
+    }
+    new MutationObserver(check).observe(el, { subtree: true, childList: true, attributes: true })
+  })
+  // Hovering asks for the lists; a click before they're here doesn't open an empty list.
+  await steps.hover()
+  await expect.poll(() => asked).toBeGreaterThan(0)
+  await steps.click()
+  await pill.click()
+  await expect(steps).toHaveAttribute('aria-expanded', 'false')
+  await expect(pill).toHaveAttribute('aria-expanded', 'false')
+  release()
+  // Here now: each opens with its list whole, and neither header changed size.
+  await expect(steps).toHaveAttribute('aria-expanded', 'true')
+  await expect(first.getByRole('button', { name: 'Details', exact: true })).toBeVisible()
+  await expect(pill).toHaveAttribute('aria-expanded', 'true')
+  await expect(first.locator('[data-sources] li')).toHaveCount(2)
+  expect(await first.evaluate(() => (window as unknown as { emptyOpen: number }).emptyOpen)).toBe(0)
+  expect([await size(steps), await size(pill)]).toEqual([stepsSize, pillSize])
+})
+
 test('Conversation: a mermaid fence is drawn as a diagram, with its source one click away', async ({ page }) => {
   await start(page, 'Normal', '#/today')
   await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill(DIAGRAM_Q)

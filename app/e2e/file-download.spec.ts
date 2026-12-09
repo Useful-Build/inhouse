@@ -409,6 +409,18 @@ test('Side panel: in a mid-size window (1100px) the panel opens narrower, so the
   await fits()
   await page.screenshot({ path: test.info().outputPath('side-panel-1100.png') })
   const panelWidth = async () => Math.round((await panel.boundingBox())!.width)
+  // A drag on the sidebar's handle (24px narrower, then back) keeps the sidebar's width and leaves the panel's kept 640px
+  // alone: the panel's fitted width here is not what the person chose.
+  const edge = (await page.getByRole('separator', { name: 'Resize sidebar' }).boundingBox())!
+  const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2]
+  for (const dx of [-24, 24]) {
+    const from = dx < 0 ? x : x - 24
+    await page.mouse.move(from, y)
+    await page.mouse.down()
+    await page.mouse.move(from + dx, y, { steps: 4 })
+    await page.mouse.up()
+  }
+  await expect.poll(() => width('#sidebar-pane')).toBe(252)
   // Wider, the panel takes back its kept 640px (it gave room only for the smaller window), within the handle's hairline.
   await page.setViewportSize({ width: 1440, height: 800 })
   await expect.poll(panelWidth).toBeGreaterThanOrEqual(638)

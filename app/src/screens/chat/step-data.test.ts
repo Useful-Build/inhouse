@@ -5,6 +5,8 @@ import { describe, expect, test } from 'vitest'
 import tracesJson from '@sample/traces.json'
 import type { AgentData, MessagePart, Trace, TraceStep, TraceStepKind } from '../../agent/types'
 import { ICON_NAMES } from '../../ui/icon-manifest'
+import { CONNECTOR_NAMES } from '../../../shared/step-label'
+import { ConnectionSlugSchema, RESERVED_CONNECTION_SLUGS } from '../../../shared/contract/connections'
 import { KIND_ICON, PLAIN_STEP_FAILED, isScriptStep, mapLiveStepsToTraceRows, mapTraceToTraceRows, plainStepDetail, SCRIPT_STEP, sourcesOf, stepRows, stepsShown, toolInText, toolKeyOf, toolLogo, toolOfCall, type TraceLiveOutcome, type TraceRow } from './step-data'
 
 const data = { tools: { details: { klaviyo: { name: 'Klaviyo' }, gmail: { name: 'Gmail' }, library: { name: 'Library' }, shopify: { name: 'Shopify' }, shipbob: { name: 'ShipBob' } } } } as unknown as AgentData
@@ -167,7 +169,7 @@ describe('a script step and the tools connected by address', () => {
     'mcp:web': { name: 'Web', connection: conn('web') },
     'mcp:memory': { name: 'Memory', connection: conn('memory') },
     'mcp:task': { name: 'Task', connection: conn('task') },
-    'mcp:1password': { name: '1Password', connection: conn('1password', 'onepassword') },
+    'mcp:k2desk': { name: 'K2 Desk', connection: conn('k2desk', 'onepassword') },
   } } } as unknown as AgentData
   test('a script step has its own icon, and every icon is a real one', () => {
     const rows = flatten(mapTraceToTraceRows(withAddress, { ...trace(), steps: [step(SCRIPT_STEP), step('Shopify · paid orders')] }))
@@ -209,11 +211,12 @@ describe('a script step and the tools connected by address', () => {
     expect(toolLogo(withAddress, 'mcp:kestreldesk')).toBeNull()
     expect(toolLogo(withAddress, 'stripe')).toBeNull()
     // A raw call names its tool (`<id>_<tool>` on the apps or actions server): a built-in connector's key first, else a
-    // connection's slug (one may start with a digit, as the catalog makes them), even under generic words.
+    // connection's slug (a letter, then letters and digits: ConnectionSlugSchema), even under generic words.
     expect(toolOfCall(withAddress, 'mcp__apps__shopify_orders_list')).toBe('shopify')
     expect(toolOfCall(withAddress, 'mcp__apps__mailchimp_audiences_list')).toBe('mcp:mailchimp')
     expect(toolOfCall(withAddress, 'mcp__actions__kestreldesk_ticket_close')).toBe('mcp:kestreldesk')
-    expect(toolOfCall(withAddress, 'mcp__apps__1password_items_list')).toBe('mcp:1password')
+    expect(toolOfCall(withAddress, 'mcp__apps__k2desk_tickets_list')).toBe('mcp:k2desk')
+    expect(toolOfCall(withAddress, 'mcp__apps__2desk_tickets_list')).toBeNull()
     expect(toolOfCall(withAddress, 'mcp__apps__notion_pages_search')).toBeNull()
     expect(toolOfCall(withAddress, 'mcp__apps__code_run')).toBeNull()
     expect(toolOfCall(withAddress, 'WebSearch')).toBeNull()
@@ -227,9 +230,16 @@ describe('a script step and the tools connected by address', () => {
     // The finished list and the sources row read the same mapping.
     const [done] = mapTraceToTraceRows(withAddress, { ...trace(), steps: [step('Mailchimp · audiences')] })
     expect(done).toMatchObject({ tool: 'mcp:mailchimp', logo: 'mailchimp' })
-    expect(live({ label: 'Using a tool', tool: 'mcp__apps__1password_items_list' })).toMatchObject({ tool: 'mcp:1password', logo: 'onepassword' })
+    expect(live({ label: 'Using a tool', tool: 'mcp__apps__k2desk_tickets_list' })).toMatchObject({ tool: 'mcp:k2desk', logo: 'onepassword' })
     const table: MessagePart = { type: 'table', table: { title: '', summary: '', rows: [], sources: ['Mailchimp · Audiences', 'Kestrel Desk · Tickets'] } }
     expect(sourcesOf(withAddress, [table], null).map(x => [x.tool, x.logo])).toEqual([['mcp:mailchimp', 'mailchimp'], ['mcp:kestreldesk', null]])
+  })
+  test("a connection can never take a built-in connector's id, so a call to it never wears a built-in vendor's logo", () => {
+    // toolOfCall reads `<id>` as the built-in connector first: that's only safe while no connection's slug can be one.
+    for (const id of CONNECTOR_NAMES.keys()) {
+      expect(RESERVED_CONNECTION_SLUGS as readonly string[]).toContain(id)
+      expect(ConnectionSlugSchema.safeParse(id).success).toBe(false)
+    }
   })
   test("the agent's own steps are never claimed by a connection whose name their words use (a connection named Web or Memory)", () => {
     const keys = Object.keys(withAddress.tools.details)

@@ -25,12 +25,13 @@ export function toolKeyOf(data: AgentData, name: string): string | null {
 
 /**
  * The tool a raw call went to, by its key: a hub call is `<id>_<tool>` on the `apps` server (a read) or the `actions` server
- * (a proposed change), where `<id>` is a built-in connector's key or a connection's slug (its key `mcp:<slug>`; a slug is
- * `[a-z0-9]`, no underscore). The built-in first, as the server reads it (shared/step-label.ts). Null for any other call,
+ * (a proposed change), where `<id>` is a built-in connector's key or a connection's slug (its key `mcp:<slug>`; a slug is a
+ * letter then letters and digits, no underscore: shared/contract/connections.ts `ConnectionSlugSchema`). The built-in first,
+ * as the server reads it (shared/step-label.ts); a connection can't take a built-in's id (`RESERVED_CONNECTION_SLUGS`). Null for any other call,
  * or a tool this reader can't see. A live step carries the call (`tool`), a stored one keeps it as its `detail`
  * (server/do/brand-agent/runs-read.ts), so a finished row shows the logo its live line showed.
  */
-const HUB_CALL = /^mcp__(?:apps|actions)__([a-z0-9]+)_/
+const HUB_CALL = /^mcp__(?:apps|actions)__([a-z][a-z0-9]*)_/
 export function toolOfCall(data: AgentData, call: string): string | null {
   const id = HUB_CALL.exec(call)?.[1]
   return id === undefined ? null : [id, `mcp:${id}`].find(k => Object.hasOwn(data.tools.details, k)) ?? null
