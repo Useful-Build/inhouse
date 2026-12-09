@@ -18,7 +18,7 @@
 import actionsRaw from '@sample/actions.json'
 import routinesRaw from '@sample/routines.json'
 import { routineIdOf } from './data'
-import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionResolution, BatchCovers, CeilingList, CeilingRow, CeilingValues, MessagePart, Permission, Question, StoredMessage, UpdateCeilingInput } from './types'
+import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPage, ActionResolution, AnswerFrom, BatchCovers, CeilingList, CeilingRow, CeilingValues, MessagePart, Permission, Question, StoredMessage, UpdateCeilingInput } from './types'
 import { AgentError } from './types'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
@@ -98,8 +98,9 @@ export const FIRST_LINES = 10
 const scoped = (session: string, id: string): string => `${id.slice(0, 2)}${session.padEnd(12, '0').slice(0, 12)}${id.slice(-9).padStart(10, '0')}`
 /** How long after a card settles (or a question is answered) the agent picks its chat up again. */
 const RESUME_AFTER_MS = 3_000
-/** The demo's hold, as the product's. */
+/** The demo's holds, as the product's: an approval from the card in its chat holds the shorter one. */
 export const DEMO_HOLD_MS = 10_000
+export const DEMO_CHAT_HOLD_MS = 5_000
 /** The card a routine's run asks (`routineAsk`): one id, as the sample cards' are. */
 export const ROUTINE_ASK_ID = 'ac_demoRoutineAsk0000000'
 const NONE: ActionCard['can'] = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }
@@ -476,7 +477,7 @@ export class MockActions {
   }
   get(id: string): ActionCard { return this.view(this.find(id)) }
 
-  answer(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers): ActionCard {
+  answer(id: string, ifRev: number, choice: ActionChoice, covers?: BatchCovers, from?: AnswerFrom): ActionCard {
     const row = this.settled(this.find(id))
     const c = row.card
     if (c.rev !== ifRev || c.state !== 'waiting') this.conflict(row)
@@ -503,7 +504,7 @@ export class MockActions {
       // A channel that isn't listed gets no permission (one for it can't stand): the answer goes through the hold and lapses at its end.
       // A tag card's permission covers its exact tags only (`where`), so another tag still asks.
       const permissionId = choice === 'always' && row.operation && this.listed(row.operation) ? this.grant(row.operation, c.askedBy, row.where, row.routine) : undefined
-      row.sendAtMs = this.h.now() + DEMO_HOLD_MS
+      row.sendAtMs = this.h.now() + (from === 'chat' ? DEMO_CHAT_HOLD_MS : DEMO_HOLD_MS)
       row.card = { ...rest, state: 'approved', rev: c.rev + 1, can: { ...NONE, undo: true }, ...(batch ? { batch } : {}), ...(permissionId ? { permissionId } : {}) }
     }
     return this.view(row)

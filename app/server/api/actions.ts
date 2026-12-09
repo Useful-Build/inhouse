@@ -96,9 +96,10 @@ async function answerOf(c: Ctx, id: string, change: OutboxChange): Promise<Respo
 }
 
 /**
- * Route 122, `POST /api/actions/:id/answer` `{ choice, ifRev, upTo?, totals? }`: a batch's answer carries the items it
+ * Route 122, `POST /api/actions/:id/answer` `{ choice, ifRev, upTo?, totals?, from? }`: a batch's answer carries the items it
  * covers and their totals as the card showed them (the outbox refuses it for a single action, and refuses a batch's
- * without them, `invalid`; totals that no longer match are 409 `totals_changed`).
+ * without them, `invalid`; totals that no longer match are 409 `totals_changed`). `from` 'chat' (the card in its chat)
+ * holds an approval for the shorter chat hold; anything else, the full one.
  */
 export async function answerAction(c: Ctx): Promise<Response> {
   const id = ActionIdSchema.safeParse(c.params.id)

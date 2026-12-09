@@ -13,7 +13,7 @@
 // whose values hold a joiner character says so in a note: the card holds exactly what is sent.
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { agent } from '../../agent'
-import type { ActionCard } from '../../agent/types'
+import type { ActionCard, AnswerFrom } from '../../agent/types'
 import type { KeyboardEvent, MouseEvent } from 'react'
 import { AgentError } from '../../agent/types'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
@@ -117,16 +117,17 @@ const ICON: Record<ActionCard['state'], string> = {
  */
 export function AskPart({ actionId }: { actionId: string }) {
   // Keyed by the action: another card is another card (View as switches the chat's part from the Admin's card to the Member's).
-  return <AskCard key={actionId} actionId={actionId} />
+  return <AskCard key={actionId} actionId={actionId} from="chat" />
 }
 
 /**
  * `actionId` names the card; `initial` is the card when the caller has already read it (Approvals' list). `onChange`
  * hears every newer card (an answer, a re-read). `onOpenChat` adds an Open link for a card whose chat this person may
  * open (`chatId` is set). `whose` is the asker's name when the card isn't the viewer's own (ask-card.ts `whoseCard`).
+ * `from` is where the card is shown, sent with its answers: an approval from its chat holds a shorter time.
  */
-export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null, className }: {
-  actionId: string; initial?: ActionCard; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void; whose?: Whose; className?: string
+export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null, className, from }: {
+  actionId: string; initial?: ActionCard; onChange?: (card: ActionCard) => void; onOpenChat?: (chatId: string) => void; whose?: Whose; className?: string; from: AnswerFrom
 }) {
   const [read, setRead] = useState<Read | null>(() => (initial ? { card: initial, at: Date.now() } : null))
   const [failed, setFailed] = useState<string | null>(null)
@@ -257,8 +258,8 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
     setBusy(true)
     setRefusal(null)
     const covers = coversOf(shown)
-    const sent = b.kind === 'level' ? approveForLevel(shown)
-      : b.kind === 'answer' ? agent.answerAction(shown.id, shown.rev, b.choice, covers)
+    const sent = b.kind === 'level' ? approveForLevel(shown, from)
+      : b.kind === 'answer' ? agent.answerAction(shown.id, shown.rev, b.choice, covers, from)
         : b.kind === 'undo' ? agent.undoAction(shown.id, shown.rev)
           : b.kind === 'withdraw' ? agent.withdrawAction(shown.id, shown.rev)
             : agent.resolveAction(shown.id, shown.rev, b.outcome, item)

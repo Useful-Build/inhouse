@@ -205,12 +205,21 @@ export type ActionChoice = z.infer<typeof ActionChoiceSchema>
 export const ActionAnswerTotalsSchema = z.object({ records: z.number().int().min(0), units: z.number().int().min(0) }).strict()
 export type ActionAnswerTotals = z.infer<typeof ActionAnswerTotalsSchema>
 
+/**
+ * Where the person answered: the card in its chat, or the Approvals page. An approval from the chat's card is held a
+ * shorter time (server/outbox/timing.ts `chatHoldMs`), as its Undo sits right there in the conversation. Only the
+ * answerer's own hold is shortened by it, so the browser's word is enough; with no `from`, the full hold.
+ */
+export const AnswerFromSchema = z.enum(['chat', 'approvals'])
+export type AnswerFrom = z.infer<typeof AnswerFromSchema>
+
 /** `POST /api/actions/:id/answer`. `upTo` and `totals` come together or not at all. */
 export const AnswerActionInputSchema = z.object({
   choice: ActionChoiceSchema,
   ifRev: RowIfRevSchema,
   upTo: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
   totals: ActionAnswerTotalsSchema.optional(),
+  from: AnswerFromSchema.optional(),
 }).strict().refine(a => (a.upTo === undefined) === (a.totals === undefined), { message: 'upTo and totals come together', path: ['totals'] })
 
 /** `undoAction(id, ifRev)`: an approved action, before its claim. */
