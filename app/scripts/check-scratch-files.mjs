@@ -18,7 +18,8 @@ const RULES = [
   ['a Finder file', p => /(^|\/)\.DS_Store$/.test(p)],
   ['a macOS or Windows baseline', p => /-(darwin|win32)\.png$/.test(p)],
   ['a gitignored work folder', p => /^(verify|\.claude)\//.test(p)],
-  ['a hand-off or scratch note', p => /(^|\/)[^/]*(hand-?off|scratch)[^/]*$/i.test(p)],
+  // A note (.md, .txt or no extension), not code: this check's own files are named for scratch files.
+  ['a hand-off or scratch note', p => /(^|\/)[^/.]*(hand-?off|scratch)[^/.]*(\.(md|txt))?$/i.test(p)],
   ['a new file in the repo root', p => !p.includes('/') && !ROOT_FILES.has(p)],
 ]
 

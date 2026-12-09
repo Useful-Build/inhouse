@@ -16,7 +16,8 @@ describe('scratch files', () => {
     ['verify/my-branch/shot.png', 'a gitignored work folder'],
     ['.claude/worktrees/x/AGENTS.md', 'a gitignored work folder'],
     ['docs/plans/handoff-2026-12-09.md', 'a hand-off or scratch note'],
-    ['app/src/Scratch.tsx', 'a hand-off or scratch note'],
+    ['scratch.txt', 'a hand-off or scratch note'],
+    ['app/e2e/HANDOFF', 'a hand-off or scratch note'],
   ])('%s fails as %s', (path, why) => {
     expect(scratchFiles([path])).toEqual([{ path, why }])
   })
@@ -26,6 +27,7 @@ describe('scratch files', () => {
       'AGENTS.md', 'ROADMAP.md', '.gitignore', 'app/src/screens/Today.tsx', 'docs/plans/2026-12-07-open-tools-and-chat-fixes.md',
       'docs/plans/2026-11-21-needs-you-cards-and-panel/screenshots/approvals-dark.png',
       'app/e2e/visual.spec.ts-snapshots/light-act-today-visual-desktop-linux.png', 'app/evals/results/2026-12-01-m7y-dry-run.md',
+      'app/scripts/check-scratch-files.mjs', 'app/scripts/check-scratch-files.test.mjs', 'app/src/ui/ScratchPad.tsx',
     ])).toEqual([])
   })
 })
