@@ -31,6 +31,14 @@ export const TOKEN_MAX_BYTES = 64 * 1024
 export const MCP_TIMEOUT_MS = 20_000
 export const MCP_CALL_TIMEOUT_MS = 60_000
 export const MCP_MAX_BYTES = 4 * 1024 * 1024
+/**
+ * One `tools/list` answer (a page) may be this big. Vendors that list their whole API in one page outgrow the 4 MiB a
+ * call's answer gets: Klaviyo's remote server lists about 350 tools, each with input and output schemas written out in
+ * full (no `$ref`), well past 4 MiB in one page. The cap still bounds what one answer can make the hub hold: the read
+ * text, its parse and the hashing peak at a few times this, inside a Worker's 128 MB. The snapshot keeps at most
+ * CONNECTION_CAPS.snapshotBytes of it (no output schema is stored), so a big list costs memory only while it's read.
+ */
+export const MCP_LIST_MAX_BYTES = 12 * 1024 * 1024
 
 /** An https URL whose host is exactly one of `allowed`, with no credentials in it. Null otherwise. */
 export function allowedUrl(raw: string, allowed: readonly string[]): URL | null {

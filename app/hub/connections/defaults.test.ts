@@ -23,6 +23,8 @@ import { preparedRecord, type ConnectionRecord } from './record'
 import { confirmed, readList, TOOL_BOUNDS, toolsOf, withDefaults, withList } from './snapshot'
 import { binding, ConnWorld, firstAdmin, server } from './testing/kit'
 import { writeToolsOf } from './write'
+import { GORGIAS_LIKE, KLAVIYO_LIKE, listAnswer, vendorCatalog } from './testing/catalog'
+import { MCP_LIST_MAX_BYTES, MCP_MAX_BYTES } from '../oauth/http'
 
 const T = 1_800_000_000_000
 const fresh = (): ConnectionRecord => ({ ...preparedRecord({ slug: 'helpdesk', input: binding(), memberId: 'mem_test_first_admin', nowMs: T, after: null }), listed: true })
@@ -206,5 +208,37 @@ describe('route 169\'s defaults, through the gateway and the connection\'s objec
     expect(Object.fromEntries(after.value.tools.map(x => [x.name, x.mode]))).toMatchObject({ notes_search: 'read', notes_read: 'read', region_lookup: 'read', notes_write: 'ask' })
     expect(out.value).toEqual({ policyRev: after.value.policyRev, read: after.value.tools.filter(x => x.mode === 'read').length, ask: after.value.tools.filter(x => x.mode === 'ask').length, off: 0 })
     expect(await G.applyConnectionDefaults(w.deps(), server, { ...req, ifRev: after.value.policyRev })).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+  })
+
+  // Klaviyo's whole API in one page, past a call's 4 MiB, and Gorgias's 250 tools: each is read, stored whole and
+  // connected with its defaults, every tool the review shows confirmable.
+  it.each([['Klaviyo', KLAVIYO_LIKE], ['Gorgias', GORGIAS_LIKE]] as const)('a vendor catalog the size of %s\'s connects', async (_vendor, shape) => {
+    const fx = createMcpFixtures()
+    const endpoint = `https://${HOSTS.modern}/open/mcp`
+    const catalog = vendorCatalog(shape)
+    let listBytes = 0
+    const w = new ConnWorld(async req => {
+      const msg = req.method === 'POST' ? (JSON.parse(await req.clone().text()) as { id?: unknown; method?: string }) : null
+      if (req.url !== endpoint || msg?.method !== 'tools/list') return fx.fetch(req)
+      const text = listAnswer(msg.id, catalog)
+      listBytes = new TextEncoder().encode(text).byteLength
+      return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } })
+    })
+    w.ops = objectOps
+    const accountId = `mcp:${shape.prefix}`
+    expect((await G.prepareConnection(w.deps(), server, { actor: firstAdmin, slug: shape.prefix, binding: binding(endpoint) })).ok).toBe(true)
+    const t = await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId })
+    if (!t.ok) throw new Error(t.error.code)
+    if (shape === KLAVIYO_LIKE) expect(listBytes).toBeGreaterThan(MCP_MAX_BYTES)
+    expect(listBytes).toBeLessThanOrEqual(MCP_LIST_MAX_BYTES)
+    expect(t.value.tools.map(x => x.name)).toEqual(catalog.map(x => x.name))
+    expect(t.value.notStored).toBe(0)
+    const shown = t.value.tools.filter(x => x.start !== null)
+    expect(shown).toHaveLength(catalog.length)
+    const out = await G.applyConnectionDefaults(w.deps(), server, { actor: firstAdmin, accountId, generation: t.value.generation, ifRev: t.value.policyRev, tools: shown.map(x => ({ name: x.name, defHash: x.defHash })) })
+    if (!out.ok) throw new Error(`${out.error.code}: ${out.error.message}`)
+    expect(out.value.read + out.value.ask + out.value.off).toBe(catalog.length)
+    const after = await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId })
+    expect(after.ok && after.value.tools.every(x => x.mode !== 'new' && x.confirmedHash === x.defHash)).toBe(true)
   })
 })

@@ -13,6 +13,7 @@ import {
   baseHubName, callable, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, readList, schemaWithinBounds, TOOL_BOUNDS, toolRefusal, toolWithinBounds, withList,
 } from './snapshot'
 import { binding } from './testing/kit'
+import { mailchimpCampaignInput } from './testing/catalog'
 
 const T = 1_800_000_000_000
 const fresh = (): ConnectionRecord => ({ ...preparedRecord({ slug: 'helpdesk', input: binding(), memberId: 'mem_test_first_admin', nowMs: T, after: null }), listed: true })
@@ -475,6 +476,28 @@ describe('a real server\'s long descriptions and richer schemas are admitted', (
     expect(checkRecord(after)).toEqual({ ok: true })
     expect(toolsOf(after, null).tools.find(t => t.name === 'slack_send_message')).toMatchObject({ hidden: null, start: expect.anything() })
     expect(confirm(after, 'slack_send_message', 'write').tools.find(t => t.name === 'slack_send_message')).toMatchObject({ mode: 'write', hidden: null })
+  })
+
+  it('Mailchimp\'s campaign create and edit (232 and 231 inputs, past the old 200) are admitted, stored and confirmable', async () => {
+    /** Property entries across a schema, as the walk counts them (every `properties` map, nested ones and `oneOf` branches too). */
+    const entries = (n: unknown): number => {
+      if (n === null || typeof n !== 'object') return 0
+      const o = n as Record<string, unknown>
+      const own = o.properties !== undefined ? Object.keys(o.properties as object).length : 0
+      return own + Object.values(o).reduce<number>((sum, v) => sum + (Array.isArray(v) ? v.reduce<number>((a, x) => a + entries(x), 0) : entries(v)), 0)
+    }
+    const create = tool('post_campaigns', { description: 'Create a new Mailchimp campaign.', inputSchema: mailchimpCampaignInput(false) as never })
+    const edit = tool('patch_campaigns_id', { description: 'Update some or all of the settings for a specific campaign.', inputSchema: mailchimpCampaignInput(true) as never })
+    expect([create, edit].map(t => entries(t.inputSchema))).toEqual([232, 231])
+    for (const t of [create, edit]) {
+      expect(new TextEncoder().encode(JSON.stringify(t.inputSchema)).length).toBeLessThan(TOOL_BOUNDS.schemaBytes)
+      expect(toolRefusal(t)).toBeNull()
+    }
+    const r = await stored(fresh(), [tool('get_campaigns'), create, edit])
+    expect(r.tools.map(t => [t.name, t.hidden])).toEqual([['get_campaigns', null], ['post_campaigns', null], ['patch_campaigns_id', null]])
+    expect(r.tools[1]!.inputSchema).toEqual(create.inputSchema)
+    expect(checkRecord(r)).toEqual({ ok: true })
+    expect(confirm(confirm(r, 'post_campaigns', 'write'), 'patch_campaigns_id', 'write').tools.map(t => t.mode)).toEqual(['new', 'write', 'write'])
   })
 
   it('the hard caps still stand: a description, size and depth past each bound is rejected', () => {

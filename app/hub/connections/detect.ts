@@ -38,7 +38,7 @@ import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import { HTTPS_ADDRESS, MCP_ADDRESS } from '../index/schemas'
 import { closedEntryFor } from '../../shared/catalog'
-import { MCP_MAX_BYTES } from '../oauth/http'
+import { MCP_LIST_MAX_BYTES, MCP_MAX_BYTES } from '../oauth/http'
 import { SDK_CLIENT_INFO } from '../connectors/mcp/sdk'
 import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
@@ -49,8 +49,9 @@ import { reasonOfHop, refuse } from './refusal'
 import type { GuardedSend, HopResult } from './send'
 import { endpointWithSettings } from './settings'
 
-export type DetectLimits = { posts: number; gets: number; probeBytes: number; metadataBytes: number; requestMs: number; totalMs: number }
-export const DETECT_LIMITS: DetectLimits = { posts: 4, gets: 6, probeBytes: MCP_MAX_BYTES, metadataBytes: 64 * 1024, requestMs: 10_000, totalMs: 40_000 }
+/** `listBytes`: the `tools/list` answer, which may be as big as a connection's own list reads it (MCP_LIST_MAX_BYTES). */
+export type DetectLimits = { posts: number; gets: number; probeBytes: number; listBytes: number; metadataBytes: number; requestMs: number; totalMs: number }
+export const DETECT_LIMITS: DetectLimits = { posts: 4, gets: 6, probeBytes: MCP_MAX_BYTES, listBytes: MCP_LIST_MAX_BYTES, metadataBytes: 64 * 1024, requestMs: 10_000, totalMs: 40_000 }
 
 const MODERN_VERSION = '2026-07-28'
 const LEGACY_VERSION = '2025-11-25'
@@ -269,7 +270,7 @@ class Run {
   /** A POST of one JSON-RPC request to the pasted address. */
   post(url: string, headers: Record<string, string>, id: number, method: string, params: Obj): Promise<Verdict> {
     const body = JSON.stringify({ jsonrpc: '2.0', id, method, params })
-    return this.request({ method: 'POST', url, own: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers }, body }, (res, signal) => readProbe(res, id, this.limits.probeBytes, signal))
+    return this.request({ method: 'POST', url, own: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers }, body }, (res, signal) => readProbe(res, id, method === 'tools/list' ? this.limits.listBytes : this.limits.probeBytes, signal))
   }
 
   /** A GET of a metadata address (the hop is a server's to name, so a refusal of it is `metadata_address_refused`). */

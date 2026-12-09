@@ -45,14 +45,19 @@ import { classedBy, classOf, manifestOf, shownOf, startsOf } from './defaults'
  * properties and hops), sized so real servers' tools fit: Slack's official server writes long tool and parameter
  * descriptions (search syntax, message formatting), and the old 1024 and 200 rejected 13 of its 16 tools.
  * The whole snapshot is bounded apart (CONNECTION_CAPS.snapshotBytes, record.ts `withSnapshot`).
+ *
+ * `schemaBytes` is what bounds a schema's cost: the prompt and code-mode declarations it becomes, what the record stores
+ * and the walk here. The property count only refuses a schema made of thousands of tiny entries. Measured on the vendors'
+ * API documents: Mailchimp's campaign create and edit take 232 and 231 entries (41 segment condition types of about 4
+ * fields each) in about 43 KB, and 200 left both out; Klaviyo's widest tool inside the byte and depth bounds takes 105.
  */
 export const TOOL_BOUNDS = {
   /** A schema's canonical JSON, in UTF-8 bytes. */
   schemaBytes: 64 * 1024,
   /** Schema levels (the root is level 1). */
   schemaDepth: 12,
-  /** Property entries across a whole schema. */
-  schemaProperties: 200,
+  /** Property entries across a whole schema: twice Mailchimp's widest tool (232). */
+  schemaProperties: 500,
   /** How many `$ref` hops a reference may take before it reaches a schema that isn't one. */
   refHops: 8,
   /** The tool's own description and title, in characters: what the record and the wire schemas hold (schemas.ts). */

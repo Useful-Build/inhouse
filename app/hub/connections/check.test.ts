@@ -17,7 +17,7 @@ import { HOSTS } from '../../test/upstreams/mcp/wire'
 import type { HubResult } from '../index/contract'
 import { ok } from '../index/errors'
 import type { McpFailure } from '../connectors/mcp/sdk'
-import { McpFetchRefused, type Upstream } from '../oauth/http'
+import { MCP_LIST_MAX_BYTES, McpFetchRefused, type Upstream } from '../oauth/http'
 import { prepareConnection } from './gateway'
 import { anonymousListing, checkConnection, listingOfSdk, runCheck, upstreamOver } from './check'
 import { listingOfHubError, type Listing } from './listing'
@@ -278,8 +278,8 @@ describe('a refusal carries no request or response text', () => {
     60_000,
   )
 
-  it('the list with no credential reads nothing past the list: a body that is huge is `answer_too_large`', async () => {
-    const send = guardedSender({ destinations: () => null, upstream: async () => async () => new Response(new Uint8Array(6 * 1024 * 1024), { status: 200, headers: { 'Content-Type': 'application/json' } }), resolvePublic: fixtureResolver, bound: false })
+  it('the list with no credential reads nothing past the list: a body past the list page cap is `answer_too_large`', async () => {
+    const send = guardedSender({ destinations: () => null, upstream: async () => async () => new Response(new Uint8Array(MCP_LIST_MAX_BYTES + 1), { status: 200, headers: { 'Content-Type': 'application/json' } }), resolvePublic: fixtureResolver, bound: false })
     expect(await anonymousListing(send, 'https://big.example.com/mcp')).toMatchObject({ ok: false, reason: 'answer_too_large' })
   })
 })

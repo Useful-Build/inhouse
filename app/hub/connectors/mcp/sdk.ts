@@ -34,7 +34,8 @@
 //   server starts its own session. `sent: 'no'` only when no `tools/call` POST left the hub.
 // No console output, and nothing from an upstream body, header or error message reaches a result.
 //
-// Bounds: each request has `mcpFetch`'s deadline and byte cap; a whole list also has a total budget (`LIST_BUDGET`:
+// Bounds: each request has `mcpFetch`'s deadline and byte cap (a list's page MCP_LIST_MAX_BYTES, any other answer
+// MCP_MAX_BYTES); a whole list also has a total budget (`LIST_BUDGET`:
 // every page's bytes and the time since its first request), so 50 pages can't hold 50 times either. Output-schema
 // validation can't run: the Client gets a validator that throws (`refusingValidator`), so the workerd shim's default
 // (`@cfworker/json-schema`) is never used, and the definition we pass carries no `outputSchema` anyway.
@@ -46,7 +47,7 @@
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
 import { z } from 'zod'
 import type { McpToolResult } from '../../registry/registry'
-import { MCP_CALL_TIMEOUT_MS, MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
+import { MCP_CALL_TIMEOUT_MS, MCP_LIST_MAX_BYTES, MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
 
 export const SDK_CLIENT_INFO = { name: 'Inhouse', version: '1.0.0' } as const
 /** A cached era is used for at most this long, whatever the server's `ttlMs` says. */
@@ -55,8 +56,11 @@ export const ERA_TTL_MS = 3_600_000
 const SDK_GRACE_MS = 1_000
 /** A list longer than this many pages is refused (a cursor that never ends). */
 export const MAX_LIST_PAGES = 50
-/** A whole list (probe, handshake and every page): at most this many answer bytes, and this long from its first request. */
-export const LIST_BUDGET = { bytes: 8 * 1024 * 1024, ms: 60_000 } as const
+/**
+ * A whole list (probe, handshake and every page): at most this many answer bytes, and this long from its first request.
+ * Each page alone is held to MCP_LIST_MAX_BYTES; the whole list gets a little more, so a list that pages is no worse off.
+ */
+export const LIST_BUDGET = { bytes: 16 * 1024 * 1024, ms: 60_000 } as const
 
 const LIST_METHODS: ReadonlySet<string> = new Set(['server/discover', 'initialize', 'notifications/initialized', 'tools/list'])
 
@@ -95,6 +99,7 @@ export type SdkDeps = {
   now: () => number
   eras: EraCache
   timeoutMs?: number
+  /** Each answer's cap: a call's (default MCP_MAX_BYTES) and a list's (default MCP_LIST_MAX_BYTES) alike. */
   maxBytes?: number
   /** A list's total budget (default `LIST_BUDGET`). */
   listBudget?: { bytes: number; ms: number }
@@ -206,7 +211,8 @@ function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>,
   const record: WireEvent[] = []
   const timeoutMs = deps.timeoutMs ?? MCP_TIMEOUT_MS
   const callTimeoutMs = deps.timeoutMs ?? (toolCall ? MCP_CALL_TIMEOUT_MS : MCP_TIMEOUT_MS)
-  const op: Op = { call: allow.has('tools/call'), fetch: null as unknown as McpFetch, record, abort: new AbortController(), timeoutMs, callTimeoutMs, lost: () => {} }
+  const call = allow.has('tools/call')
+  const op: Op = { call, fetch: null as unknown as McpFetch, record, abort: new AbortController(), timeoutMs, callTimeoutMs, lost: () => {} }
   op.lost = () => op.abort.abort(new DOMException('answer lost', 'AbortError'))
   op.fetch = mcpFetch(deps.upstream, {
     endpoint: target.endpoint,
@@ -215,7 +221,8 @@ function operation(deps: SdkDeps, target: McpTarget, allow: ReadonlySet<string>,
     maxCalls,
     timeoutMs,
     callTimeoutMs,
-    maxBytes: deps.maxBytes ?? MCP_MAX_BYTES,
+    // A list's pages may be bigger than a call's answer (a vendor's whole catalog in one page).
+    maxBytes: deps.maxBytes ?? (call ? MCP_MAX_BYTES : MCP_LIST_MAX_BYTES),
     record,
     ...(budget ? { budget } : {}),
     // A stream that ended or broke without its answer: the SDK's request is cancelled now, not at its own timeout.
