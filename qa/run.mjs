@@ -1,32 +1,36 @@
 #!/usr/bin/env node
 // Film QA journeys with the live-qa skill and build one reel and report for the run.
 //
-//   node qa/run.mjs --target <origin> [--run <dir>] [--interval <ms>] [--title <text>] <batch | flow.js>...
+//   node qa/run.mjs --target <origin> [--run <dir>] [--interval <ms>] [--title <text>] <batch | flow.js[@arg]>...
 //
-// Batches (qa/house/README.md): release, chat and vendors run on house after a release; the
-// flows in qa/sandbox/ and qa/preview/ are named by path. The target is an argument, never a file
-// in this repo: each flow says `__TARGET__` where the origin goes, and this fills it into a temp
-// copy. The origin is scrubbed from what this prints (report.md keeps it; it stays local).
-// A flow can ask for a slower frame interval with a `// qa-interval: <ms>` line (long streaming);
-// --interval overrides it for every flow. Exit: 0 PASS, 1 any flow failed or crashed, 2 no reel
-// evidence, 3 the captioned reel didn't render (raw.mp4, steps and report are intact), 64 usage,
-// 75 another QA run is using Aside.
-import { execFileSync, spawnSync } from "node:child_process";
+// Batches are listed below (qa/README.md says what each proves). The target is an argument,
+// never a file in this repo: each flow says `__TARGET__` where the origin goes, and this fills it
+// into a temp copy; `flow.js@Klaviyo` also fills `__ARG__` with "Klaviyo". The origin is scrubbed
+// from what this prints (report.md keeps it; it stays local). A flow can ask for a slower frame
+// interval with a `// qa-interval: <ms>` line; --interval overrides it for every flow.
+// live-qa needs Aside on Wasim's Mac: this never runs on a fleet or cloud runner.
+// Exit: 0 PASS, 1 a flow failed or crashed, 2 nothing filmed, 3 the captioned reel didn't render
+// (raw.mp4, steps and report are intact), 64 usage, 75 another QA run holds the Aside lock.
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import readline from "node:readline";
 
 const HERE = import.meta.dirname;
 const SKILL = process.env.LIVE_QA_SCRIPTS || path.join(os.homedir(), ".agents/skills/live-qa/scripts");
-// House only: what needs real sign-in, real model answers, real vendors or real store data (VERIFY.md §5).
+const LOCK = path.join(os.homedir(), ".live-qa-aside.lock");
 const BATCHES = {
+  preview: ["preview/tools-and-composer.js", "preview/look-and-feel.js"],
   release: ["house/release-landed.js"],
-  chat: ["house/chat-answer.js", "house/chat-read-notion.js", "house/chat-read-paypal.js", "house/chat-read-stripe.js"],
-  vendors: ["house/connect-klaviyo.js", "house/connect-customerio.js", "house/routine-runs.js"],
+  chat: ["house/chat-answer.js", "house/chat-read.js@Notion", "house/chat-read.js@PayPal", "house/chat-read.js@Stripe",
+    "house/chat-approval.js", "house/chat-question-card.js", "house/routine-from-chat.js"],
+  files: ["house/side-panel-html.js", "house/side-panel-md-csv.js"],
+  vendors: ["house/connect-deferred-xero.js", "house/connect.js@Klaviyo", "house/connect.js@Customer.io", "house/routine-runs.js"],
 };
 
 function usage(msg) {
-  console.error(`qa/run: ${msg}\nusage: node qa/run.mjs --target <origin> [--run <dir>] [--interval <ms>] [--title <text>] <batch | flow.js>...\nbatches: ${Object.keys(BATCHES).join(", ")}`);
+  console.error(`qa/run: ${msg}\nusage: node qa/run.mjs --target <origin> [--run <dir>] [--interval <ms>] [--title <text>] <batch | flow.js[@arg]>...\nbatches: ${Object.keys(BATCHES).join(", ")}`);
   process.exit(64);
 }
 
@@ -41,51 +45,85 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i].startsWith("-")) usage(`unknown option ${args[i]}`);
   else picks.push(args[i]);
 }
-if (!target) usage("--target is required (house: gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops; or the PR's preview or sandbox origin)");
+if (!target) usage("--target is required (house: gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops; or a PR preview's origin)");
 let origin;
 try { origin = new URL(target); } catch { usage("--target is not a URL"); }
 if (origin.protocol !== "https:" || origin.pathname !== "/" || origin.search || origin.hash) usage("--target must be a bare https origin");
 origin = origin.origin;
 if (!picks.length) usage("name a batch or flow files");
 
-const flows = picks.flatMap((p) => BATCHES[p] ? BATCHES[p].map((f) => path.join(HERE, f)) : [path.resolve(p)]);
-for (const f of flows) if (!fs.existsSync(f)) usage(`no such flow: ${path.relative(process.cwd(), f)}`);
+const flows = picks.flatMap((p) => Object.hasOwn(BATCHES, p) ? BATCHES[p].map((f) => path.join(HERE, f)) : [path.resolve(p)]).map((spec) => {
+  const at = spec.lastIndexOf("@");
+  const file = at > spec.lastIndexOf("/") ? spec.slice(0, at) : spec, arg = at > spec.lastIndexOf("/") ? spec.slice(at + 1) : null;
+  if (!fs.existsSync(file)) usage(`no such flow: ${path.relative(process.cwd(), file)}`);
+  const src = fs.readFileSync(file, "utf8");
+  if (!src.includes("__TARGET__")) usage(`${path.basename(file)} never says __TARGET__`);
+  if ((arg !== null) !== src.includes("__ARG__")) usage(`${path.basename(file)} ${arg === null ? "needs an @arg" : "takes no @arg"}`);
+  if (arg !== null && !/^[\w. -]+$/.test(arg)) usage(`@arg "${arg}" may hold letters, digits, spaces, dots and dashes only`);
+  return { file, arg, src, name: path.basename(file, ".js") + (arg ? "-" + arg.replace(/[^\w.-]+/g, "-") : "") };
+});
 for (const s of ["qa-film.mjs", "qa-reel.mjs"]) if (!fs.existsSync(path.join(SKILL, s))) usage(`live-qa's ${s} not found in ${SKILL}`);
 
-// One QA run on Aside at a time (live-qa's rule): a second one would film the other's tab state.
-const busy = spawnSync("pgrep", ["-f", "qa-film\\.mjs"], { encoding: "utf8" }).stdout.trim();
-if (busy) { console.error(`qa/run: another QA flow is running (pid ${busy.split("\n").join(", ")}); one Aside run at a time`); process.exit(75); }
-
+// Reels live in the main checkout's gitignored verify/, even when this runs from a worktree.
+const git = (...a) => execFileSync("git", a, { cwd: HERE, encoding: "utf8" }).trim();
 if (!runDir) {
-  const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: HERE, encoding: "utf8" }).trim();
-  const branch = execFileSync("git", ["branch", "--show-current"], { cwd: HERE, encoding: "utf8" }).trim() || "detached";
+  const main = path.dirname(git("rev-parse", "--path-format=absolute", "--git-common-dir"));
+  const branch = (git("branch", "--show-current") || "detached").replace(/\//g, "-");
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 13);
-  runDir = path.join(root, "verify", branch.replace(/\//g, "-"), "qa", `${stamp}-${picks.map((p) => path.basename(p, ".js")).join("+")}`.slice(0, 120));
+  runDir = path.join(main, "verify", branch, "qa", `${stamp}-${picks.map((p) => path.basename(p, ".js").replace(/@.*/, "")).join("+")}`.slice(0, 120));
 }
 runDir = path.resolve(runDir);
-fs.mkdirSync(runDir, { recursive: true });
-const scrub = (s) => s.split(origin).join("<target>").split(new URL(origin).host).join("<target-host>");
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "qa-run-"));
+if (fs.existsSync(runDir) && fs.readdirSync(runDir).length) usage(`${runDir} isn't empty: film into a fresh run folder`);
 
-let worst = 0;
-for (const flow of flows) {
-  const src = fs.readFileSync(flow, "utf8");
-  if (!src.includes("__TARGET__")) usage(`${path.basename(flow)} never says __TARGET__`);
-  const copy = path.join(tmp, path.basename(flow));
-  fs.writeFileSync(copy, src.split("__TARGET__").join(origin));
-  const own = /^\/\/ qa-interval: (\d+)$/m.exec(src)?.[1];
-  const film = ["--run", runDir, ...(interval || own ? ["--interval", interval || own] : []), copy];
-  console.log(`\n== ${path.basename(flow)}`);
-  const r = spawnSync("node", [path.join(SKILL, "qa-film.mjs"), ...film], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  process.stdout.write(scrub(r.stdout || ""));
-  process.stderr.write(scrub(r.stderr || ""));
-  if (r.status === 64) process.exit(64);
-  worst = Math.max(worst, r.status === 0 ? 0 : 1);
+// One QA run on Aside at a time (live-qa's rule). The lock holds this process's pid; a lock whose
+// process is gone is stale and taken over.
+function lock() {
+  for (let tries = 0; tries < 2; tries++) {
+    try { fs.writeFileSync(LOCK, String(process.pid), { flag: "wx" }); return; }
+    catch (e) {
+      if (e.code !== "EEXIST") throw e;
+      const pid = Number(fs.readFileSync(LOCK, "utf8"));
+      let alive = false;
+      try { process.kill(pid, 0); alive = true; } catch (k) { alive = k.code === "EPERM"; }
+      if (alive) { console.error(`qa/run: another QA run (pid ${pid}) holds ${LOCK}; one Aside run at a time`); process.exit(75); }
+      fs.rmSync(LOCK, { force: true });
+    }
+  }
+  throw new Error(`could not take ${LOCK}`);
 }
-fs.rmSync(tmp, { recursive: true, force: true });
 
-const reel = spawnSync("node", [path.join(SKILL, "qa-reel.mjs"), "--run", runDir, "--title", title || `QA: ${picks.join(", ")}`], { encoding: "utf8" });
-process.stdout.write(scrub(reel.stdout || ""));
-process.stderr.write(scrub(reel.stderr || ""));
+const scrub = (s) => s.split(origin).join("<target>").split(new URL(origin).host).join("<target-host>");
+// Runs a child, printing its lines live with the origin scrubbed; resolves to its exit status.
+function run(cmd, argv) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, argv, { stdio: ["ignore", "pipe", "pipe"] });
+    readline.createInterface({ input: child.stdout }).on("line", (l) => console.log(scrub(l)));
+    readline.createInterface({ input: child.stderr }).on("line", (l) => console.error(scrub(l)));
+    child.on("close", (code) => resolve(code ?? 1));
+  });
+}
+
+lock();
+fs.mkdirSync(runDir, { recursive: true });
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "qa-run-"));
+let worst = 0, reelStatus = 1;
+try {
+  for (const f of flows) {
+    let body = f.src.split("__TARGET__").join(origin);
+    if (f.arg !== null) body = body.split("__ARG__").join(f.arg);
+    const copy = path.join(tmp, `${f.name}.js`);
+    fs.writeFileSync(copy, body);
+    const own = /^\/\/ qa-interval: (\d+)$/m.exec(f.src)?.[1];
+    console.log(`\n== ${f.name}`);
+    const status = await run("node", [path.join(SKILL, "qa-film.mjs"), "--run", runDir, "--name", f.name,
+      ...(interval || own ? ["--interval", interval || own] : []), copy]);
+    if (status === 64) { worst = 64; break; }
+    worst = Math.max(worst, status === 0 ? 0 : 1);
+  }
+  if (worst !== 64) reelStatus = await run("node", [path.join(SKILL, "qa-reel.mjs"), "--run", runDir, "--title", title || `QA: ${picks.join(", ")}`]);
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(LOCK, { force: true });
+}
 // qa-reel: 0 PASS, 1 FAIL/CRASHED/NO STEPS, 2 no frames, 3 render failed with the evidence intact.
-process.exit(reel.status === 2 ? 2 : worst || reel.status !== 0 && reel.status !== 3 ? 1 : reel.status);
+process.exitCode = worst === 64 ? 64 : reelStatus === 2 ? 2 : worst || (reelStatus !== 0 && reelStatus !== 3) ? 1 : reelStatus;

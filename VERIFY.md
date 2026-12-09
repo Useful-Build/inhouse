@@ -75,34 +75,33 @@ A full run before merging a fleet PR (or a sandbox `full=true`) is right only wh
 
 ## 5. Live QA, visual proof, and milestones
 
-- Live QA runs with the global `live-qa` skill (`~/.agents/skills/live-qa`): it drives Wasim's signed-in Aside browser, films each journey and returns a captioned reel plus a pass/fail report. `aside exec` is for lookups only, never for QA. Its three stages, mapped to Inhouse:
-  - Stage 1, before merge (every user-facing or agent-behavior PR, fleet PRs included), on the PR's own deploy, never a local build:
-    - The PR preview (the Workers Preview: demo build, fake data, §3's flow check) for screens, layout, look and feel, copy, and flows that need no sign-in or real data.
-    - The PR sandbox (§3: real build, test sign-in, seeded data) for product flows on seeded data: chat with seeded answers, approvals, routines on and off, tools page lists, the files panel.
-    - A PR films only the changed flow or bug plus the 2-5 journeys next to it, never the full suite; a bug fix films the bug first (on house when only house shows it), then the fix.
+- Live QA runs with the global `live-qa` skill (`~/.agents/skills/live-qa`): it drives Wasim's signed-in Aside browser, films each journey and returns a captioned reel plus a pass/fail report. `aside exec` is for lookups only, never for QA. live-qa needs Aside on the Mac, so it's a `needs-local` item, never run on fleet or cloud runners. Each journey runs at one stage only, the cheapest that can prove it:
+  - The PR preview (stage 1, before merge; the Workers Preview: demo build, fake data, no sign-in): live-qa for what the demo build shows: screens, layout, look and feel at 1440 and 1100 px, copy, the tools list and composer menu. Flows: `qa/preview/`. A PR films only its changed flow plus the 2-5 journeys next to it, never the full set.
+  - The PR sandbox (§3: real build, seeded data): no live-qa. Aside can't sign in there (the test sign-in is a header made from a private key) and there's no live model, so the sandbox stage is CI's Playwright E2E on seeded data, which already proves those product flows deterministically.
   - Stage 2, before release: skipped. The merge queue runs CI on the merged result, and house deploys `main`.
-  - Stage 3, after each house release: the house deployment (its origin is the ops variable `HOUSE_BRAND_ORIGIN`, read with `gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops`; never write it into this repo). Only what needs house: the real Access sign-in, real model answers, real vendor connects and sign-ins (Klaviyo, Customer.io, Stripe and so on), real store data, and deploy, secrets and migrations having landed, plus a short "the release landed" check. Its reusable flows and batches are `qa/house/` ([README](qa/house/README.md)); they never repeat a journey the preview or sandbox proves.
-  - No journey runs at two stages. Each runs at the cheapest stage that can prove it:
+  - House (stage 3, after each house release): everything that needs a real model or real vendors: a real answer, vendor reads, an approval card and its hold, a question card, a routine made in chat (on, then off), files made in chat in the side panel, vendor connects and routine runs on real store data. Flows and batches: `qa/house/` ([README](qa/README.md)). Every house run also checks the release landed: `release-landed.js` plus a step for that release's own visible change, which is mandatory (the house checks alone can't tell which build is live).
 
     | Journey | Stage |
     |---|---|
-    | Every screen at 1440 and 1100 px: layout, copy, raw markdown, unclamped text, empty areas, clipped labels | PR preview |
-    | Composer tools menu, tools page lists, a deferred vendor's notice | PR sandbox |
-    | Approval cards and their hold, question cards, routines from chat and on/off, the files side panel | PR sandbox |
-    | The release landed: Access sign-in, main's build live with the real connections | House (`release`) |
-    | Real model answers and real vendor reads (Notion, PayPal, Stripe) | House (`chat`) |
-    | Real vendor connects (Klaviyo, Customer.io) and routine runs on real store data | House (`vendors`) |
+    | Every screen at 1440 and 1100 px: layout, copy, raw markdown, overflow | PR preview (`look-and-feel.js`) |
+    | Tools list and composer tools menu: sections, counts, logos | PR preview (`tools-and-composer.js`) |
+    | Product flows on seeded data | PR sandbox: CI's Playwright E2E, no live-qa |
+    | The release landed, with its own visible change | House (`release`) |
+    | Real answers, vendor reads, approval hold, question card, routine from chat | House (`chat`) |
+    | Files made in chat, in the side panel at 1440 and 1100 px | House (`files`) |
+    | Deferred vendor notice, vendor connects, routine runs on real store data | House (`vendors`) |
     | Langfuse traces of house chats | House (manual) |
 
-  - House is the production test on Wasim's test stores, so house QA may do anything a real user can: send chats, approve or deny cards, create and switch routines, connect and remove tools, change settings. The skill's limits still hold: no typing passwords, codes or card numbers; no real-money payments or plan changes; anything created carries a `QA` name, and the setup is left as it was found.
+  - A bug fix films the bug and then the fix at the stage that shows it: on the preview when the demo build shows it; a bug only house shows is filmed on house, and its fix is filmed on house after the release that ships it.
+  - House is the production test on Wasim's test stores, so house QA may do anything a real user can: send chats, approve or deny cards, create and switch routines, connect and remove tools, change settings. The skill's limits still hold: no typing passwords, codes or card numbers; no real-money payments or plan changes; what a flow creates in Inhouse (chats, routines, files) carries a `QA` name, and the setup is left as it was found.
   - QA runs in a fresh context, never the PR's builder. A failure is re-run once: fails again, it's a finding; passes on the re-run, it's reported as flaky with both reels, never as a pass.
-  - Look and feel: the 1440 and 1100 px sweep belongs to the PR preview. At every stage the reviewer still judges each reel's stills for unclamped text, raw markdown or symbols, empty areas, clipped labels and initials where a logo should be.
-  - Proof in the PR: `Live QA: PASS - <what was verified>` plus the reel's local path. Reels stay local under gitignored `verify/<branch>/qa/`; a reel leaves the Mac only with Wasim's OK.
+  - Look and feel: the full sweep runs on the preview. At every stage the reviewer still judges each reel's stills for unclamped text, raw markdown or symbols, empty areas, clipped labels and initials where a logo should be.
+  - Proof in the PR: `Live QA: PASS - <what was verified>` plus the reel's local path. In any PR text or comment, write `house`, never its origin. Reels and reports stay local under gitignored `verify/<branch>/qa/` in the main checkout; a reel leaves the Mac only with Wasim's OK.
 - Visual proof (UI changes): every CI run that isn't cancelled uploads its Playwright output as the `playwright-shard-<n>`, `playwright-test-build-api` and `playwright-test-build-real` artifacts. On a green run the shard artifacts hold the named screenshots specs take of the screens they test (`page.screenshot` into `outputPath`, mostly light, at the spec's width); the test-build artifacts hold reports only. On a failing run they also hold the failure screenshots and traces (CI records no video; the trace holds a snapshot of every step). Fix any clipping, overflow, contrast, or wrapping issue you find in these:
   - Any UI change: download the `playwright-shard-<n>` artifacts and inspect the screenshots of the screens you changed. For every state in light and dark at 1440px (phone is frozen, [decision 0031](docs/decisions/0031-desktop-first-phone-frozen.md); `phone-smoke` is its only check), use the visual baselines below (`visual.spec.ts` covers each state in both themes).
   - Intentional UI change: run `gh workflow run baselines --ref <branch>`. It uploads the new desktop Linux PNGs as the `visual-baselines` artifact (add `-f phone=true` for the frozen phone ones, only when asked). Download them into `app/e2e/visual.spec.ts-snapshots/`, look at each one and commit only the desktop PNGs unless phone was asked. Then inspect each changed PNG in the PR's file view (GitHub shows before and after).
   - Failing run: inspect the expected, actual and diff images in the same artifacts.
-  - Flow check: use the PR's Workers Preview URL (the demo build, deployed by `preview.yml` after `ci` passes). For product or container behavior, use the ops-repo sandbox deploy (§3).
+  - Flow check: use the PR's Workers Preview URL (the demo build, deployed by `preview.yml` after `ci` passes). For product or container behavior, use the PR sandbox deploy (§3).
   - Animated transitions: check frame by frame, not with spaced screenshots. Run `gh workflow run motion --ref <branch>` (add `-f phone=true` for the 390px loop); it records 30 fps video and per-frame JSON at desktop (the 390px loop runs only with `PHONE=1`) and uploads them as the `motion` artifact, even on failure.
   - Keep any artifacts you download in gitignored `verify/<branch>/`.
 - Milestone QA only: reserve full multi-screen acceptance checklists and `ship.yml` video recordings (`gh workflow run ship -f pr=<n> -f spec=<file>`) for major milestone releases or big features, not everyday PRs.

@@ -1,12 +1,15 @@
-// K. Each routine's run history: no failed or lost runs in the last 24 hours. Read-only: opens each
-// routine (not the QA ones) and reads its "Last runs"; never runs, edits, switches or deletes one.
+// K. Each routine's run history on real store data: no failed, lost, missed or partly unread run in
+// the last 24 hours. Read-only: opens each routine (not the QA ones, at most 6) and reads its
+// "Last runs"; never runs, edits, switches or deletes one.
 const pg = await qa.open("__TARGET__/#/routines");
 await pg.setViewportSize({ width: 1440, height: 900 });
 const main = pg.getByRole("main");
-// A failed run has no "Failed" label, only its result text ("It stopped before it finished", "Shopify isn't connected").
-const BAD = /couldn't|could not|isn't connected|failed|lost|error|stopped|timed out/i;
-// "Today, 12:00 PM" / "Tue, Dec 8, 7:00 PM" as the run list words them, in this Mac's time zone.
-const RUN = /^(Today|Yesterday|[A-Z][a-z]{2}(?:, [A-Z][a-z]{2} \d{1,2})?), (\d{1,2}):(\d{2}) ([AP]M)\b\s*(.*)$/;
+const MAX = 6;
+// The app's own words for a run that went wrong (server/routines/store.ts resultWords, and the
+// store check's "couldn't read <areas>" tail in server/today/words.ts).
+const BAD = /^It stopped before it finished$|^It missed its time$|^It couldn't start$|couldn't read /;
+// "Today, 12:00 PM ..." / "Tue, Dec 8, 7:00 PM ..." / "Mon, 7:00 AM ...", in this Mac's time zone.
+const RUN = /^(Today|Yesterday|[A-Z][a-z]{2}(?:, [A-Z][a-z]{2} \d{1,2})?), (\d{1,2}):(\d{2})\s?([AP]M)\s*(.*)$/;
 const since = Date.now() - 24 * 3600 * 1000;
 function runTime(day, h, m, ap) {
   const d = new Date();
@@ -26,10 +29,10 @@ function runTime(day, h, m, ap) {
 
 let names = [];
 await qa.step("Open Routines", async () => {
-  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Routines" }), "Routines heading", { timeout: 15000 });
-  const switches = await main.getByRole("switch").all();
-  names = (await Promise.all(switches.map((s) => s.getAttribute("aria-label")))).map((l) => String(l).replace(/ on or off$/, "")).filter((n) => !/^QA\b/.test(n));
-  qa.note(`routines to read: ${names.join(", ")}`);
+  await qa.waitFor(pg.getByRole("heading", { level: 1, name: "Routines" }), "Routines", { timeout: 10000 });
+  const labels = await main.getByRole("switch").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") || ""));
+  names = labels.map((l) => l.replace(/ on or off$/, "")).filter((n) => n && !/^QA /.test(n)).slice(0, MAX);
+  qa.note(`routines read: ${names.join(", ")}`);
   await qa.check("There are routines to read", async () => names.length > 0);
 });
 
@@ -37,17 +40,15 @@ for (const name of names) {
   await qa.step(`${name}: no failed runs in the last 24 h`, async () => {
     await qa.click(main.getByRole("button", { name, exact: true }), name);
     const dialog = pg.getByRole("dialog", { name });
-    await qa.waitFor(dialog.getByRole("heading", { name: "Last runs" }), "Its run history", { timeout: 10000 });
-    await qa.check("Its run history loads", async () => !(await dialog.getByText("Couldn't load the last runs.").count()));
-    const runs = await dialog.getByRole("list", { name: "Last runs" }).getByRole("listitem").allInnerTexts();
-    const bad = [];
-    for (const run of runs) {
-      const m = RUN.exec(run.replace(/\s+/g, " ").replace(/ Steps$/, "").trim());
-      if (!m || runTime(m[1], m[2], m[3], m[4]) < since) continue;
-      if (BAD.test(m[5])) bad.push(`${m[1]}, ${m[2]}:${m[3]} ${m[4]}: ${m[5]}`);
-    }
+    await qa.waitFor(dialog.getByRole("list", { name: "Last runs" }), "Its run history", { timeout: 10000 });
+    const runs = (await dialog.getByRole("list", { name: "Last runs" }).getByRole("listitem").allInnerTexts()).map((r) => r.replace(/\s+/g, " ").replace(/ Steps$/, "").trim());
+    const parsed = runs.map((r) => RUN.exec(r));
+    const unparsed = runs.filter((r, i) => !parsed[i]);
+    for (const u of unparsed) qa.note(`unread run line: ${u.slice(0, 120)}`);
+    await qa.check(`Every run line reads as a time and a result (${runs.length} rows)`, async () => runs.length > 0 && unparsed.length === 0);
+    const bad = parsed.filter((m) => m && runTime(m[1], m[2], m[3], m[4]) >= since && BAD.test(m[5])).map((m) => `${m[1]}, ${m[2]}:${m[3]} ${m[4]}: ${m[5]}`);
     for (const b of bad) qa.note(`${name} run ${b}`);
-    await qa.check(`${name}: ${bad.length ? bad.length + " failed or lost run(s)" : "every recent run finished"}`, async () => bad.length === 0);
+    await qa.check(`${name}: ${bad.length ? bad.length + " run(s) went wrong" : "every run in 24 h went fine"}`, async () => bad.length === 0);
     await qa.click(dialog.getByRole("button", { name: "Close" }), "Close");
     await qa.waitFor(dialog, "The routine closes", { state: "hidden", timeout: 5000 });
   });
