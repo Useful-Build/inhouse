@@ -420,6 +420,11 @@ export interface AgentClient {
   /** Route 140: the open questions asked of this person, oldest first. */
   questions(): Promise<Question[]>
   /**
+   * Route 140 with `?settled=`: one question asked of this person once it is no longer open (answered, expired or
+   * withdrawn), or null (still open, someone else's, or gone). A chat's card reads it after a reload to say how it ended.
+   */
+  settledQuestion(id: string): Promise<Question | null>
+  /**
    * Route 141: answers a question with one of its options, exactly. Resolves to the answered question. Answered by someone
    * else, expired or withdrawn: `conflict` with the question as it is now; `unavailable` when the answer is kept but the
    * waiting turn couldn't be reached (the same answer again goes on).

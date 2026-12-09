@@ -33,6 +33,7 @@ import { GooDefs, Page as PageBox, SkyspaceBackground } from './ui'
 import { Today } from './screens/Today'
 import { Chats } from './screens/Chats'
 import { useChatIsBlank } from './screens/chat/open-messages'
+import { listsChunk } from './screens/chat/lists-chunk'
 import { SETTINGS_PAGES, settingsTabs } from './screens/settings/menu'
 import { useShortcuts } from './shell/shortcuts'
 
@@ -62,6 +63,8 @@ const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
 const PREFETCH: (() => Promise<unknown>)[] = [
   approvalsChunk.load, routinesChunk.load, activityChunk.load, toolsChunk.load, skillsChunk.load,
   problemChunk.load, paletteChunk.load,
+  // What an answer's steps line and sources row open to (screens/chat/StepsLists.tsx), so a first open never waits.
+  listsChunk.load,
 ]
 const Library = lazyRoute(chunk(() => import('./screens/Library')), m => m.Library)
 const Usage = lazyRoute(chunk(() => import('./screens/Usage')), m => m.Usage)

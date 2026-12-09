@@ -215,7 +215,7 @@ export const DATA: AgentData = {
   defaultModel,
   library: { places: library.places },
   help: helpGuides,
-  chat: { chats, recentCount: chatList.recent },
+  chat: { chats },
   more: { audit: false, members: false },
   resources: Object.fromEntries(RESOURCE_KEYS.map(k => [k, { status: 'ready' }])) as Record<ResourceKey, ResourceStatus>,
 }

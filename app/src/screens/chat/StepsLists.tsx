@@ -1,0 +1,107 @@
+// What the steps line and the sources row open to: the finished steps (each with its tool's logo or its mark and how
+// long it took, notes folded in when there are any, Details at the foot) and the answer's sources. Loaded on demand, outside
+// Today's first load (scripts/check-bundle.mjs): Steps.tsx keeps the two headers, preloads this at idle and on a header's
+// hover or focus, and opens a header only once it's here, so a list never shows empty or changes the header's size.
+import { cn } from '@/lib/utils'
+import { fmtDuration, type Display } from '../../lib/format'
+import { display } from '../../state/display'
+import { useCtx, useUi } from '../../state/store'
+import { Button, Icon } from '../../ui'
+import { StepToolTile, Trace, TraceDescription, TraceLine, TraceRowMark, TraceTitle } from '../../ui/agent'
+import { TAP } from '../../ui/fields'
+import { KIND_ICON, mapLiveStepsToTraceRows, type Source, type TraceRow } from './step-data'
+import { noteGroups, type AgentMsg } from './bubbles'
+import { AgentPart } from './Parts'
+import type { TurnStep } from './view'
+
+function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
+  return (
+    // Full-width rows, so durations line up down the column: Trace sizes a row that holds a line to its content (`w-fit`,
+    // through a child selector a plain `w-full` on the row can't beat), and `cn` swaps that one class for this.
+    <Trace className="gap-1.5 *:has-[>[data-slot=trace-line]]:w-full">
+      {rows.map(r => {
+        const ms = r.endMs !== undefined && r.startMs !== undefined ? Math.max(0, r.endMs - r.startMs) : 0
+        return (
+          <div key={r.id} className="flex min-w-0 flex-col gap-1.5">
+            <TraceLine status={r.status === 'done' ? undefined : r.status} className="w-full gap-2.5 px-1 py-0.5 text-sm">
+              <TraceRowMark logo={r.logo} icon={r.icon} tileSize="sm" iconSize={15} />
+              <TraceTitle className={cn('flex-1 whitespace-normal wrap-anywhere', r.status === 'error' ? 'text-destructive' : 'text-foreground-2')}>{r.title}</TraceTitle>
+              {ms > 0 && <TraceDescription>{fmtDuration(ms, d)}</TraceDescription>}
+            </TraceLine>
+            {r.children.length > 0 && (
+              <div className="ml-2.5 border-l border-border pl-3.5">
+                <StepBranch rows={r.children} d={d} />
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </Trace>
+  )
+}
+
+/**
+ * The steps line's list: each step, or with notes folded (option B) each note with the live steps that followed it when any
+ * showed live, else the notes and then the trace's steps; Details (opens the trace window), the mode that answered and how long.
+ */
+export function StepsList({ tree, live, notes, traceId, meta }: {
+  tree: readonly TraceRow[]; live: readonly TurnStep[] | undefined; notes: readonly AgentMsg[]; traceId: string; meta: string
+}) {
+  const ctx = useCtx()
+  const phone = useUi(s => s.phone)
+  const openTrace = useUi(s => s.openTrace)
+  const d = display()
+  const byNote = live !== undefined && live.length > 0
+  const liveTree = (steps: readonly TurnStep[]) => mapLiveStepsToTraceRows(ctx.data, steps, { outcome: 'done' })
+  return (
+    <>
+      {notes.length > 0
+        ? (
+          <div data-fold-notes className="flex flex-col gap-2">
+            {/* Each note with the steps it led to, as the turn went; a turn from history lists its notes, then its steps. */}
+            {(byNote ? noteGroups(notes, live) : [...notes.map(note => ({ note, steps: [] as TurnStep[] })), { note: null, steps: [] as TurnStep[] }]).map((g, i) => (
+              <div key={g.note?.id ?? `pre-${i}`} className="flex flex-col gap-1.5">
+                {g.note && g.note.part.type === 'text' && (
+                  <div data-fold-note className="px-1 text-base leading-normal text-foreground-2 *:text-base *:leading-normal">
+                    <AgentPart part={g.note.part} trace={g.note.trace} id={g.note.id} />
+                  </div>
+                )}
+                {byNote
+                  ? g.steps.length > 0 && <div className="ml-2.5 border-l border-border pl-3.5"><StepBranch rows={liveTree(g.steps)} d={d} /></div>
+                  : g.note === null && tree.length > 0 && <StepBranch rows={tree} d={d} />}
+              </div>
+            ))}
+          </div>
+        )
+        : <StepBranch rows={tree} d={d} />}
+      <div className="mt-2 flex flex-wrap items-center gap-x-3">
+        <Button variant="quiet" size="sm" onClick={() => openTrace(traceId)}
+          className={cn('h-7 gap-0.5 rounded-md pr-1 pl-1.5 text-sm text-muted-foreground hover:bg-fill-hover hover:text-foreground hover:no-underline', phone && TAP)}>
+          Details<Icon name="chevron_right" size={17} />
+        </Button>
+        {meta && <span data-steps-meta className="text-sm text-muted-foreground tabular-nums">{meta}</span>}
+      </div>
+    </>
+  )
+}
+
+/** The sources row's list: a plain list of internal tool records (no links), each with its tool and the read it came from. */
+export function SourcesList({ sources }: { sources: readonly Source[] }) {
+  const d = display()
+  return (
+    <Trace className="gap-1">
+      <ul role="list" className="flex flex-col gap-1">
+        {sources.map(s => (
+          <li key={s.id} className="flex items-center gap-3 rounded-xl px-1.5 py-1.5 hover:bg-fill-hover">
+            <StepToolTile logo={s.logo} icon={s.tool === null ? 'link' : KIND_ICON.tool} />
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-medium text-foreground wrap-anywhere">{s.title}</div>
+              <div className="text-sm text-muted-foreground wrap-anywhere">{s.read ? `${s.toolName} · ${s.read}` : s.toolName}</div>
+            </div>
+            {s.ms !== undefined && <TraceDescription className="text-sm">{fmtDuration(s.ms, d)}</TraceDescription>}
+          </li>
+        ))}
+      </ul>
+    </Trace>
+  )
+}

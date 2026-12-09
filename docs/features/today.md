@@ -150,7 +150,9 @@ Today: composer logo row
             then each tool connected by address that is live and not paused (`chatTools`): everyone's, and the reader's
             own personal ones (route 70 lists no one else's); the counts are the Tools page's (every connection that has
             worked is connected; the demo's Normal day reads 7 with Larkdesk). A connection's tile is the Tools page's
-            mark (`ToolMark`, small and round in the stack: its initials), never an image by its key, which has no file.
+            mark (`ToolMark`): the vendor logo its exact address earned (`connection.logo`), in the menu and the stack,
+            else its initials in the menu and its first letter in the round stack (the next tile covers a second);
+            never an image by its key, which has no file.
             A connection switched off in the menu is sent with the message (`connectionsOff` on route 29) and its turn
             neither lists, calls nor scripts its reads, nor lists or takes its writes (the hub's `connectionsOff` scope
             and the actions route), nor has a script propose to it; the turns that carry on that message (a question's
@@ -161,7 +163,8 @@ Today: composer logo row
             no tool read now but one connected (a paused connection, say), the menu says "Your Inhouse agent can't read
             any of your tools right now.", never "No tools are connected yet." beside "0 of 1 tools connected"; a
             built-in tool's switch is the screen's alone
-  Covered:  e2e/dots-and-today.spec.ts (Larkdesk's initials in the stack), e2e/data-states.spec.ts,
+  Covered:  e2e/dots-and-today.spec.ts (Larkdesk's first letter in the stack), src/components/tool-tile.test.ts (a
+            known-logo connection's logo in the menu and the stack; one letter in the stack), e2e/data-states.spec.ts,
             e2e/real/composer-tools-ui.spec.ts (test build: a live connection listed with its initials and no image,
             switched off and named in the send's `connectionsOff`; on Today too; a paused one isn't listed),
             src/state/derive.chat-tools.test.ts (the empty note agrees with the counts), src/state/chat-run.test.ts (Try

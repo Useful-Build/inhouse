@@ -179,6 +179,11 @@ describe('who may connect', () => {
     expect(host.textContent).toContain('Only an Admin can connect tools.')
     expect(buttons()).toEqual(['Not now'])
   })
+  test('a card this Admin answered Connect on, drawn again after a reload, says how it ended', async () => {
+    await show(card({ state: 'answered', answer: 'Connect', answeredBy: 'm_Admin', answeredAt: instant(2000) }))
+    expect(buttons()).toEqual([])
+    expect(host.textContent).toContain('An Admin chose Connect.')
+  })
   test('settled cards offer nothing', async () => {
     await show(card({ state: 'answered', answer: 'Connect', answeredBy: 'm_Other', answeredAt: instant(2000) }))
     expect(buttons()).toEqual([])

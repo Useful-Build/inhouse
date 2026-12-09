@@ -140,9 +140,9 @@ describe('the deep-only tests check (CH-28)', () => {
 
   // The real tree's deep-only timed tests (#957's), so a test added, deleted or moved off its gate fails a PR's unit
   // run, not only the nightly. Pinned by hand, like EXPECTED: move both with the tests.
-  it('the real tree: the 13 deep-only timed tests, by file', () => {
+  it('the real tree: the deep-only timed tests, by file', () => {
     const tests = scan(APP, 'DEEP')
-    expect(tests).toHaveLength(13)
+    expect(tests).toHaveLength(14)
     const byFile = {}
     for (const t of tests) byFile[t.file] = (byFile[t.file] ?? 0) + 1
     expect(byFile).toEqual({
@@ -153,6 +153,7 @@ describe('the deep-only tests check (CH-28)', () => {
       'shared/typed-links-drawn.test.ts': 2,
       'shared/typed-links-text.test.ts': 1,
       'src/screens/chat/answer-links.render.test.ts': 1,
+      'src/screens/tools/tool-text.property.test.ts': 1,
     })
     expect(tests.map(t => t.title)).toContain('rows of blanks in a diagram are read once (the comment-line pattern doesn\'t read on from every row)')
   })

@@ -2,7 +2,8 @@
 //  1. "Ask me ..." makes no question part, or the part names a question the Approvals list doesn't hold;
 //  2. the question stays open once answered, or a second answer isn't refused with the question as it is now;
 //  3. it shows where the demo shows no actions (the other scenarios): an answer there would find nothing;
-//  4. a seeded question changes, or a question is asked unprompted (the seeded chats are visual baselines).
+//  4. a seeded question changes, or a question is asked unprompted (the seeded chats are visual baselines);
+//  5. a reload loses a question asked in a chat: its card can't say what was answered, or an open one stops waiting.
 import { describe, expect, it, vi } from 'vitest'
 import { QuestionIdSchema } from '../../shared/contract/questions'
 
@@ -60,6 +61,22 @@ describe('the demo agent asks a question in a chat', () => {
     const a = fresh()
     await asked(a)
     expect(new Set(await asked(a)).size).toBe(2)
+  })
+
+  it('a reload keeps the questions asked in chats: an answered one reads by its id with the answer, an open one still waits, a new ask takes a new id', async () => {
+    const a = fresh()
+    const [answered] = await asked(a)
+    const [open] = await asked(a)
+    await a.answerQuestion(answered!, 'Keep it in this chat')
+    expect(await a.settledQuestion(open!)).toBeNull()
+    // The reload: a new client over the same saved state.
+    const b = new MockAgent()
+    expect(await b.settledQuestion(answered!)).toMatchObject({ id: answered, state: 'answered', answer: 'Keep it in this chat', answeredBy: b.me()!.memberId })
+    expect((await b.questions()).map(q => q.id).filter(id => id === answered || id === open)).toEqual([open])
+    expect(await b.settledQuestion(open!)).toBeNull()
+    const again = (await asked(b)).at(-1)
+    expect([answered, open]).not.toContain(again)
+    expect(await b.answerQuestion(open!, 'Post it in #ops-alerts')).toMatchObject({ id: open, state: 'answered' })
   })
 
   it('asks nothing unprompted: the seeded questions are the same two', async () => {

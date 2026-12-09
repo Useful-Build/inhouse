@@ -1,8 +1,7 @@
 // The connect screens' pure rules. Ways they could break, written first:
 //  - a pasted address is sent as something detect refuses (a query, a user part, http), or fixed quietly instead of refused in words;
 //  - a host names a tool with a reserved word or no letters, so the first Continue is refused for a name the team never typed;
-//  - the review sends a tool the hub left out, a tool twice, or a tool at a hash it wasn't shown at, or marks a write as a read;
-//  - the two lists move a row when its box is checked, or lose a tool;
+//  - the review's defaults name a tool the hub left out, or its groups lose a tool (what Confirm sends is levels.test.ts);
 //  - the mirrors drift: the reserved slugs, the known-server settings, the closed lists of states and outcomes;
 //  - a key goes under a header the hub refuses, or its place is shown as something other than where it goes.
 import fc from 'fast-check'
@@ -10,9 +9,10 @@ import { describe, expect, test } from 'vitest'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
 import { ConnectionStateSchema, DetectInputSchema, DetectOutcomeSchema, RESERVED_CONNECTION_SLUGS } from '../../../../shared/contract/connections'
 import type { ConnectionTool } from '../../../agent/types'
+import { reviewGroups } from '../page/levels'
 import {
-  RESERVED_SLUGS, STEP_IDS, credentialProblem, confirmTools, foundOf, groupTools, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
-  signInHost, slugOfId, slugOfName, startMarks, stepOfState, summaryOf, tally, firstConnect, startGroups, startTally, defaultTools, countModes, countsLine, connectedLine,
+  RESERVED_SLUGS, STEP_IDS, credentialProblem, foundOf, hostOf, keyPlaceLine, detailsOk, keyPlaceProblem, movedTo, nameOfHost, nameProblem, parseAddress, settingsFor, shortAddress, signInChanges,
+  signInHost, slugOfId, slugOfName, stepOfState, firstConnect, rejectedTools, startTally, defaultTools, countModes, countsLine, connectedLine,
 } from './flow'
 
 const hash = (n: number): string => n.toString(16).padStart(64, '0')
@@ -180,9 +180,10 @@ describe('the defaults on connect, as the hub gave them', () => {
     ]
     expect(firstConnect(tools)).toBe(true)
     expect(firstConnect([...tools, tool('done', { mode: 'off', confirmedHash: hash(4) })])).toBe(false)
-    const g = startGroups(tools)
-    expect([g.on, g.ask, g.off].map(l => l.map(t => t.name))).toEqual([['a_read', 'b_read'], ['send'], ['capped', 'drop']])
-    expect(g.rejected.map(t => [t.name, t.rejectedWhy])).toEqual([['bad_name', 'name'], ['wide', 'schema_too_wide']])
+    // The review's groups are the Permissions tab's (by class), each tool at the level its start means.
+    const g = reviewGroups(tools, {})
+    expect([g.read, g.write].map(l => l.map(r => [r.name, r.level]))).toEqual([[['a_read', 'allow'], ['b_read', 'allow'], ['capped', 'blocked']], [['drop', 'blocked'], ['send', 'approve']]])
+    expect(rejectedTools(tools).map(t => [t.name, t.rejectedWhy])).toEqual([['bad_name', 'name'], ['wide', 'schema_too_wide']])
     expect(defaultTools(tools).map(t => t.name)).toEqual(['b_read', 'a_read', 'capped', 'send', 'drop'])
   })
   test('the counts in words: only what is there, and nothing at all says so', () => {
@@ -196,76 +197,6 @@ describe('the defaults on connect, as the hub gave them', () => {
     expect(connectedLine('Desk', countModes(['read', 'ask']))).toBe('Your Inhouse agent can read Desk now. 1 tool needs approval before each use.')
     expect(startTally(2, 1, 0)).toBe('2 always allowed, 1 needs approval, 0 blocked')
   })
-})
-
-describe('the review', () => {
-  const tools = [
-    tool('list_tickets', { readOnlyHint: true }), tool('get_ticket', { readOnlyHint: true, mode: 'read', confirmedHash: hash(5), defHash: hash(5) }), tool('send_reply', { readOnlyHint: false }), tool('close_ticket'),
-    tool('gone_one', { hidden: 'gone' }), tool('bad_one', { hidden: 'rejected' }), tool('moved', { hidden: 'changed', readOnlyHint: true }),
-  ]
-  test('a tool starts as a read only when it was confirmed a read at this definition: a new one starts unchecked, whatever its class, and a changed one starts again', () => {
-    const marks = startMarks([
-      tool('a', { readOnlyHint: true }), tool('b', { readOnlyHint: false }), tool('c'),
-      tool('d', { readOnlyHint: false, mode: 'read', confirmedHash: hash(1), defHash: hash(1) }),
-      tool('e', { readOnlyHint: true, mode: 'write', confirmedHash: hash(2), defHash: hash(2) }),
-      tool('f', { readOnlyHint: true, mode: 'read', confirmedHash: hash(3), defHash: hash(4) }),
-      tool('g', { hidden: 'gone', readOnlyHint: true }),
-    ])
-    expect(marks).toEqual({ a: false, b: false, c: false, d: true, e: false, f: false })
-  })
-  test('the lists keep the starting grouping; a rejected tool is named apart and a gone one is in no list; the tally follows the boxes', () => {
-    const start = startMarks(tools)
-    const g = groupTools(tools, start)
-    expect(g.reads.map(t => t.name)).toEqual(['get_ticket'])
-    expect(g.writes.map(t => t.name)).toEqual(['close_ticket', 'list_tickets', 'moved', 'send_reply'])
-    expect(g.rejected.map(t => t.name)).toEqual(['bad_one'])
-    // Control: a box checked later changes the tally and not the lists (the caller passes the starting marks to the lists).
-    const later = { ...start, send_reply: true, list_tickets: true, get_ticket: false }
-    expect(groupTools(tools, start).reads.map(t => t.name)).toEqual(['get_ticket'])
-    expect(tally(tools, later)).toEqual({ reads: 2, writes: 3 })
-  })
-  test('the confirm names every tool the person saw, once, at the hash they saw, and none the hub left out', () => {
-    const marks = { ...startMarks(tools), send_reply: true }
-    const sent = confirmTools(tools, marks)
-    expect(sent.map(t => t.name).sort()).toEqual(['close_ticket', 'get_ticket', 'list_tickets', 'moved', 'send_reply'])
-    expect(sent.find(t => t.name === 'send_reply')).toEqual({ name: 'send_reply', defHash: tools[2]!.defHash, mode: 'read' })
-    // A write starts Ask each time; only one already On at this same definition stays On.
-    expect(sent.find(t => t.name === 'close_ticket')!.mode).toBe('ask')
-    expect(sent.some(t => t.name === 'gone_one' || t.name === 'bad_one')).toBe(false)
-  })
-  test('a review never turns a write On: only a tool On at the definition shown stays On, a changed one goes back to Ask each time', () => {
-    const on = tool('send_reply', { mode: 'write', confirmedHash: hash(10), defHash: hash(10) })
-    const moved = tool('close_ticket', { mode: 'write', confirmedHash: hash(1), defHash: hash(12), hidden: 'changed' })
-    const asks = tool('add_note', { mode: 'ask', confirmedHash: hash(8), defHash: hash(8) })
-    const marks = startMarks([on, moved, asks])
-    expect(marks).toEqual({ send_reply: false, close_ticket: false, add_note: false })
-    expect(confirmTools([on, moved, asks], marks).map(t => [t.name, t.mode])).toEqual([['send_reply', 'write'], ['close_ticket', 'ask'], ['add_note', 'ask']])
-  })
-  test('a rebind (the generation moved, the hash didn\'t) never carries On forward: the changed tool goes back to Ask each time', () => {
-    const rebound = tool('send_reply', { mode: 'write', confirmedHash: hash(10), defHash: hash(10), hidden: 'changed' })
-    const marks = startMarks([rebound])
-    expect(marks).toEqual({ send_reply: false })
-    expect(confirmTools([rebound], marks)).toEqual([{ name: 'send_reply', defHash: hash(10), mode: 'ask' }])
-  })
-  test('property: whatever the boxes, the confirm sends each open tool once as a read exactly when its box is checked, and the tally agrees', () => {
-    fc.assert(fc.property(fc.array(fc.tuple(fc.boolean(), fc.constantFrom(null, 'changed', 'gone', 'rejected' as const), fc.boolean()), { minLength: 1, maxLength: 25 }), rows => {
-      const ts = rows.map(([hint, hidden], i) => tool(`t${i}`, { readOnlyHint: hint, hidden }))
-      const marks: Record<string, boolean> = {}
-      rows.forEach(([, hidden, box], i) => { if (hidden === null || hidden === 'changed') marks[`t${i}`] = box })
-      const sent = confirmTools(ts, marks)
-      expect(new Set(sent.map(s => s.name)).size).toBe(sent.length)
-      for (const s of sent) expect(s.mode === 'read', s.name).toBe(marks[s.name] === true)
-      expect(sent.filter(s => s.mode === 'read').length).toBe(tally(ts, marks).reads)
-      expect(sent.length).toBe(tally(ts, marks).reads + tally(ts, marks).writes)
-    }), { numRuns: 300 })
-  })
-  test('a row\'s text is the whole description, else the title (Wasim, 2026-11-29: nothing truncates)', () => {
-    expect(summaryOf({ title: 'T', description: 'First line.\nSecond line.' })).toBe('First line.\nSecond line.')
-    expect(summaryOf({ title: 'Only title', description: '' })).toBe('Only title')
-    expect(summaryOf({ title: 'T', description: '  \n ' })).toBe('T')
-    expect(summaryOf({ title: null, description: '' })).toBe('')
-  })
-
 })
 
 describe('a credential before it is sent', () => {

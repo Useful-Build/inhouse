@@ -6,6 +6,9 @@ import type { Question } from './types'
 
 const { question, options } = (actionsRaw as { chatQuestion: { question: string; options: string[] } }).chatQuestion
 
+/** Whether the demo agent asked this question in a chat (`chatQuestion`), not one of the seeded ones. */
+export const isChatAsked = (q: Pick<Question, 'id'>): boolean => q.id.startsWith('q_demoChatAsk')
+
 /** The `n`th question asked in a chat (its id is its own: `q_` and 22 characters), open for 7 days as the server's are. */
 export function chatQuestion(n: number, chatId: string, nowMs: number): Question {
   return {

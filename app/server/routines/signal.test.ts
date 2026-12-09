@@ -1,9 +1,12 @@
 // The routines signal (p4-w2.md section 11; test 12), on literal states. Ways it can fail: a stopped heartbeat stays
-// green; a missed system routine stays green; a clean day goes red; a slot waiting on a question turns it red.
+// green; a missed system routine stays green; a clean day goes red; a slot waiting on a question turns it red; a failing
+// routine stays green, or one failure its routine already recovered from keeps it red for a day.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { SYSTEM_ROUTINE_DESCRIPTIONS, SYSTEM_ROUTINE_PROMPTS } from './prompts.ts'
 import { routinesSignal } from './signal.ts'
-import { MIN, addPerson, at, db, fresh, harness, insertRoutine, routine, setStage, setZone, slotsOf } from './test-kit.ts'
+import type { SlotRow } from './rows.ts'
+import { BACKSTOP_MS } from './limits.ts'
+import { MIN, addPerson, at, db, fresh, harness, insertRoutine, insertSlot, routine, setStage, setZone, slotsOf } from './test-kit.ts'
 
 const CREATOR = 'm_w2_signal_creator'
 const SIX = at('2026-06-01T10:00:00Z')
@@ -78,7 +81,7 @@ describe('routinesSignal (test 12)', () => {
     const late = SIX + 8 * 24 * 60 * MIN + MIN
     await h.tick(late)
     expect((await slotsOf(r.id)).map(s => [s.state, s.reason])).toEqual([['lost', 'timeout']])
-    expect(await routinesSignal(db, late)).toEqual({ ok: false, detail: '1 failed or lost' })
+    expect(await routinesSignal(db, late)).toEqual({ ok: false, detail: '1 last run failed' })
   })
 
   it('an end with not_connected (W3\'s quiet case) stays green; another failure is red', async () => {
@@ -89,6 +92,59 @@ describe('routinesSignal (test 12)', () => {
     await h.end(turn, SIX + 5 * MIN, { outcome: 'done', failure: 'not_connected' })
     expect(await routinesSignal(db, SIX + 6 * MIN)).toEqual({ ok: true })
     await db.prepare("UPDATE routine_slots SET failure = 'run_failed'").run()
-    expect(await routinesSignal(db, SIX + 6 * MIN)).toEqual({ ok: false, detail: '1 failed or lost' })
+    expect(await routinesSignal(db, SIX + 6 * MIN)).toEqual({ ok: false, detail: '1 last run failed' })
+  })
+})
+
+// A routine's finished runs, oldest claim first, each `[kind, hours before now]`: `ok` ended clean, `quiet` ended
+// not_connected, `failed` ended with a failure, `lost` closed with no end, `internal` refused after thrown submits,
+// `paused` refused while paused (not a run), `open` still started, `timeout` a backstop close happening now.
+type Run = 'ok' | 'quiet' | 'failed' | 'lost' | 'internal' | 'paused' | 'open' | 'timeout'
+const HOUR = 60 * MIN
+const NOW = SIX + 3 * 24 * HOUR
+const slotFor = (kind: Run): Partial<SlotRow> => {
+  switch (kind) {
+    case 'ok': return {}
+    case 'quiet': return { failure: 'not_connected' }
+    case 'failed': return { failure: 'run_failed' }
+    case 'lost': return { state: 'lost', reason: 'no_end', outcome: null, ended_at_ms: null }
+    case 'internal': return { state: 'refused', reason: 'internal', outcome: null, started_at_ms: null, ended_at_ms: null }
+    case 'paused': return { state: 'refused', reason: 'paused', outcome: null, started_at_ms: null, ended_at_ms: null }
+    case 'open': return { state: 'started', outcome: null, ended_at_ms: null }
+    case 'timeout': return { state: 'lost', reason: 'timeout', outcome: null, started_at_ms: NOW - BACKSTOP_MS, claimed_at_ms: NOW - BACKSTOP_MS, ended_at_ms: null }
+  }
+}
+
+describe('a routine is failing only while its last run failed, or it failed 2+ times in 24 hours', () => {
+  it.each<[string, Record<string, [Run, number][]>, string | null]>([
+    ['one failure, then a success', { a: [['failed', 5], ['ok', 2]] }, null],
+    ['a success, then the last run failed', { a: [['ok', 5], ['failed', 2]] }, '1 last run failed'],
+    ['two failures in 24 hours, then a success', { a: [['failed', 20], ['lost', 10], ['ok', 2]] }, '1 failed 2+ times in 24h'],
+    ['two failures over 24 hours old, the last run among them', { a: [['ok', 30], ['failed', 28], ['failed', 26]] }, null],
+    ['one failure over 24 hours old and one recovered inside them', { a: [['failed', 30], ['failed', 5], ['ok', 2]] }, null],
+    ['a lost last run', { a: [['ok', 5], ['lost', 2]] }, '1 last run failed'],
+    ['a refused (internal) last run', { a: [['ok', 5], ['internal', 2]] }, '1 last run failed'],
+    ['a not_connected end recovers like a success', { a: [['failed', 5], ['quiet', 2]] }, null],
+    ['a paused refusal isn\'t a run, so it recovers nothing', { a: [['failed', 5], ['paused', 2]] }, '1 last run failed'],
+    ['a run still open isn\'t finished, so it recovers nothing', { a: [['failed', 5], ['open', 2]] }, '1 last run failed'],
+    ['a routine failing both ways counts once', { a: [['failed', 5], ['failed', 2]] }, '1 last run failed'],
+    ['a backstop close after later runs succeeded', { a: [['timeout', 0], ['ok', 2]] }, null],
+    ['a backstop close with no later success', { a: [['timeout', 0]] }, '1 last run failed'],
+    ['another routine\'s success recovers nothing', { a: [['ok', 5], ['failed', 3]], b: [['ok', 1]] }, '1 last run failed'],
+    ['several routines, each counted by its own runs', {
+      a: [['failed', 6], ['ok', 3]],
+      b: [['ok', 6], ['failed', 3]],
+      c: [['failed', 8], ['internal', 6], ['ok', 3]],
+      d: [['failed', 30], ['failed', 26]],
+      e: [['ok', 4], ['lost', 2]],
+    }, '2 last run failed, 1 failed 2+ times in 24h'],
+  ])('%s', async (_, routines, detail) => {
+    for (const [name, runs] of Object.entries(routines)) {
+      const r = await insertRoutine(routine({ id: `rt_signal_${name}`, creator_id: CREATOR, checked_until_ms: NOW }))
+      for (const [kind, hoursAgo] of runs) {
+        await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - hoursAgo * HOUR, ...slotFor(kind) })
+      }
+    }
+    expect(await routinesSignal(db, NOW)).toEqual(detail === null ? { ok: true } : { ok: false, detail })
   })
 })

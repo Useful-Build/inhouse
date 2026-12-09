@@ -24,7 +24,7 @@ import { internalSubmit } from '../do/brand-agent/task-ops.ts'
 import { questionWaits, waitingQuestionOf } from './agent.ts'
 import { expiryTaskId, questionOnDeferred } from './ask.ts'
 import { p6Hooks } from '../do/brand-agent/compose.ts'
-import { WAITS_BATCH, answerQuestion, openQuestions } from './flow.ts'
+import { WAITS_BATCH, answerQuestion, openQuestions, settledQuestion } from './flow.ts'
 import type { QuestionAgent } from './flow.ts'
 import { questionStore } from './store.ts'
 import { QUESTION_TTL_MS, toQuestion } from './types.ts'
@@ -178,6 +178,25 @@ describe('the question in the chat (failure 11)', () => {
     expect(h.core.resetSession('c-upd-3', { kind: 'person', memberId: MEMBER })).toEqual({ ok: true })
     await h.tick(QUESTION_TTL_MS)
     expect(updates(h, 'c-upd-3').at(-1)).toEqual({ questionId: qid(c.turnId), state: 'closed' })
+  }))
+})
+
+describe('a settled question read by its id (the chat card after a reload)', () => {
+  it('the asker reads it with the answer and who gave it; someone else, an open one, an unknown id and the trash read nothing', () => inAgent(async h => {
+    h.core.setOnDeferred(questionOnDeferred)
+    await d1Chat('c-settled', MEMBER)
+    const a = await ask(h, 'c-settled', { question: 'Which colour?', options: ['Blue', 'Green'] })
+    const id = qid(a.turnId)
+    const me = { memberId: MEMBER, role: 'member' as const }
+    // Open: the list reads it (its wait checked), never this.
+    expect(await settledQuestion(store, me, id)).toBeNull()
+    expect('ok' in (await answerQuestion(store, agentOf(h), { id, choice: 'Blue', viewer: me, at: at(h) }))).toBe(true)
+    const got = await settledQuestion(store, me, id)
+    expect(got && toQuestion(got)).toMatchObject({ id, state: 'answered', answer: 'Blue', answeredBy: MEMBER, chatId: 'c-settled' })
+    expect(await settledQuestion(store, { memberId: OTHER, role: 'admin' }, id)).toBeNull()
+    expect(await settledQuestion(store, me, 'q_0000000000000000000000')).toBeNull()
+    await d1Chat('c-settled', MEMBER, h.clock.now)
+    expect(await settledQuestion(store, me, id)).toBeNull()
   }))
 })
 

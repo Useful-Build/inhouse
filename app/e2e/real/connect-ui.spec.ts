@@ -21,6 +21,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { CONNECT_REASON_TEXT } from '../../shared/connect-reasons.ts'
+import { toolTitle } from '../../src/screens/tools/tool-text.ts'
 import { HOSTS } from '../../test/upstreams/mcp/wire.ts'
 import { actor, call } from '../api/kit.ts'
 import { open, originFor, signInAs } from '../support/clients/real.js'
@@ -240,32 +241,55 @@ test.describe('a key', () => {
     expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain(HELPDESK_KEY)
     expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'needs_review' })
 
-    // The review: the server's own hints make what starts Always allow and what needs approval; a row opens to the stored words, word for word.
-    const stored = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; description: string; readOnlyHint: boolean | null }[] }
+    // The review: the Permissions tab's groups by the server's own hints, reads starting Always allow and writes Needs
+    // approval; a row opens to the stored words, word for word.
+    const stored = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; title: string | null; description: string; readOnlyHint: boolean | null }[] }
     const reads = stored.tools.filter(t => t.readOnlyHint === true).map(t => t.name).sort()
     const writes = stored.tools.filter(t => t.readOnlyHint !== true).map(t => t.name).sort()
     expect(reads.length + writes.length, 'the helpdesk fixture lists its four tools').toBe(4)
     expect(reads.length, 'the fixture marks some tools read-only').toBeGreaterThan(0)
-    await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: `Always allow ${reads.length}` })).toBeVisible()
-    await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: `Needs approval ${writes.length}` })).toBeVisible()
-    await expect(stepOf(page, 'review')).toContainText('This tool describes itself. Read-only tools are always allowed.')
+    await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: new RegExp(`^Read-only tools\\s·\\s${reads.length}$`) })).toBeVisible()
+    await expect(stepOf(page, 'review').getByRole('heading', { level: 3, name: new RegExp(`^Write/delete tools\\s·\\s${writes.length}$`) })).toBeVisible()
+    await expect(stepOf(page, 'review')).toContainText('This tool describes itself. Choose when your Inhouse agent can use each tool.')
+    await expect(page.getByRole('button', { name: 'Permission for every read-only tool: Always allow' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Permission for every write/delete tool: Needs approval' })).toBeVisible()
     await expect(stepOf(page, 'review').getByRole('checkbox')).toHaveCount(0)
+    // Confirm stays in view however long the list: its footer sticks to the bottom of the page.
+    await expect(page.locator('[data-review-footer]')).toHaveCSS('position', 'sticky')
     const first = stored.tools.find(t => t.name === reads[0])!
-    await page.getByRole('button', { name: `Show what the agent reads for ${first.name}` }).click()
+    await page.getByRole('button', { name: `Show what the agent reads for ${toolTitle(first)}` }).click()
     await expect(page.locator('[data-model-text]')).toHaveText(first.description)
     await checkBothThemes(page, 'connect-review')
-    await page.getByRole('button', { name: `Hide what the agent reads for ${first.name}` }).click()
+    await page.getByRole('button', { name: `Hide what the agent reads for ${toolTitle(first)}` }).click()
+    // At 1100px the description keeps the room (the title takes a quarter), so most rows fit without Show more.
+    const size = page.viewportSize()!
+    if (size.width >= 1100) {
+      await page.setViewportSize({ width: 1100, height: size.height })
+      const text = await stepOf(page, 'review').locator('[data-permission-text]').first().boundingBox()
+      expect(text!.width, 'the description column at 1100px').toBeGreaterThanOrEqual(240)
+      await checkBothThemes(page, 'connect-review-1100')
+      await page.setViewportSize(size)
+    }
 
-    // Confirming connects exactly what it showed: the hub's defaults.
+    // Every write at once from its group's menu: the tab's question first, then the rows and the tally follow.
     await expect(stepOf(page, 'review')).toContainText(`${reads.length} always allowed, ${writes.length} ${writes.length === 1 ? 'needs' : 'need'} approval, 0 blocked`)
+    await page.getByRole('button', { name: 'Permission for every write/delete tool: Needs approval' }).click()
+    await page.getByRole('menuitemradio', { name: /^Always allow/ }).click()
+    const ask = page.getByRole('dialog', { name: /^Always allow / })
+    if (writes.length > 1) await expect(ask).toContainText(`Always allow ${writes.length} tools?`)
+    await ask.getByRole('button', { name: 'Always allow', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Permission for every write/delete tool: Always allow' })).toBeVisible()
+    await expect(stepOf(page, 'review')).toContainText(`${reads.length + writes.length} always allowed, 0 need approval, 0 blocked`)
+
+    // Confirming connects exactly what the rows show: each read as a read, each write running without asking.
     await page.getByRole('button', { name: 'Confirm and connect' }).click()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')
     await expect(stepOf(page, 'connected')).toContainText(`Your Inhouse agent can read ${name} now.`)
-    await expect(stepOf(page, 'connected')).toContainText(`${writes.length} ${writes.length === 1 ? 'tool needs' : 'tools need'} approval before each use.`)
+    await expect(stepOf(page, 'connected')).toContainText(`${writes.length} ${writes.length === 1 ? 'write runs' : 'writes run'} without asking.`)
     await expect(page.locator('[data-step]')).toHaveCount(4)
     await checkBothThemes(page, 'connect-connected')
     const now = (await call(request, admin, 'GET', `/api/tools/connections/mcp:${slug}/tools`)).json as { tools: { name: string; mode: string }[] }
-    expect(Object.fromEntries(now.tools.map(t => [t.name, t.mode]))).toEqual(Object.fromEntries(stored.tools.map(t => [t.name, reads.includes(t.name) ? 'read' : 'ask'])))
+    expect(Object.fromEntries(now.tools.map(t => [t.name, t.mode]))).toEqual(Object.fromEntries(stored.tools.map(t => [t.name, reads.includes(t.name) ? 'read' : 'write'])))
     expect(await detailOf(request, `mcp:${slug}`)).toMatchObject({ state: 'live', name })
     // Nothing of the key anywhere, still.
     expect(await page.content()).not.toContain(HELPDESK_KEY)
@@ -295,7 +319,7 @@ test.describe('no sign-in needed', () => {
     }
     await expect(review).toHaveAttribute('data-state', 'now')
     await expect(stepOf(page, 'signin')).toContainText('No sign-in needed.')
-    await expect(review.locator('[data-tool]').first()).toBeVisible()
+    await expect(review.locator('[data-permission]').first()).toBeVisible()
     await checkBothThemes(page, 'connect-open-review')
     await page.getByRole('button', { name: 'Confirm and connect' }).click()
     await expect(stepOf(page, 'connected')).toHaveAttribute('data-state', 'now')

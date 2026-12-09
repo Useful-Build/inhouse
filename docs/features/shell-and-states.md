@@ -222,13 +222,19 @@ Sidebar
             desktop only while the pointer or a keyboard focus ring is on the row) above nav "Main": Today, Approvals
             (count), Activity, Library, then group "Inhouse agent" (Routines, Skills, Tools); Recent chats; rail: New
             chat, then Search; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
-            "Expand sidebar" with `⌘\`); rail tooltips
+            "Expand sidebar" with `⌘\`); rail tooltips; Recent chats `[data-side-scroll]` (the rows' scroller)
   Expected: on desktop the sidebar has no card: it sits on the page's wall behind one hairline, its mark (no tile) level
             with the top bar's title; the selected row (a page, the open chat, the account row) turns to ink with a
             filled icon and one short ink line on the sidebar's edge glides to it (it jumps with reduced motion; See all
             and pages the sidebar doesn't list show no line); the other rows and See all wait a step quieter until the
             pointer or the keyboard is in the sidebar; "Your Inhouse agent", "Pinned" and "Recent chats" are small mono
-            caps; Approvals' count is a sapphire tint (a sapphire dot on the rail, as is the bell's unread dot);
+            caps; Recent chats lists every chat the app has read (the chat list's first page, 50; pinned ones under
+            Pinned), newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
+            list on the titles' line; the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
+            `faint`, `muted-foreground` under the pointer, per theme); the account row and the collapse button sit under the scroller, always in view
+            however long the list, and with one chat the room left is between See all and them; while rows go on
+            under them a divider (`border-divider`, `[data-side-foot="under"]`) sits on top of the account row, gone
+            at the list's end; Approvals' count is a sapphire tint (a sapphire dot on the rail, as is the bell's unread dot);
             collapsing narrows the column over a quarter of a second while the icons hold their place; the phone drawer
             is the same rows on a card, never quiet; New chat is the first row above Today (U-11) and is selected
             (`aria-current="page"`, the marker on it) on a blank new chat; Search sits in the head where New chat was
@@ -243,8 +249,8 @@ Sidebar
             `src/state/avatar-name.test.ts`), never the first letter of their id; a skill's page keeps Skills selected;
             collapses to a rail with focus kept on the button, stays collapsed after a reload, expands with the
             shortcut; on desktop the full sidebar's right edge resizes it (the split's first handle,
-            `src/shell/split.tsx`: a `col-resize` cursor and a sapphire line on hover, a drag, ArrowLeft and ArrowRight
-            by a twentieth of the window, End to its widest) from 200px to 420px, 252px at first, keeping its pixel
+            `src/shell/split.tsx`: a `col-resize` cursor and a soft line on hover (`border-strong`; a little stronger,
+            `faint`, while dragging; both handles' line is one rule in `src/index.css`), a drag, ArrowLeft and ArrowRight by a twentieth of the window, End to its widest) from 200px to 420px, 252px at first, keeping its pixel
             width when the window resizes; Home or Enter on the handle, or a drag well past 200px, collapses it to the
             rail as the button does (the choice is kept the same way); the page's column, the room windows center in and
             the Skyspace cove follow it; the width is kept in this browser and comes back after a collapse and a reload;
@@ -254,7 +260,10 @@ Sidebar
             questions, read at start, on focus, on `action.updated` and after each answer, and shown even while the
             stage locks the row (`src/shell/asks-count.ts`)
   Covered:  e2e/today-redesign.spec.ts (the 20px Search glyph, the New chat keys on hover and focus only),
-            e2e/navigation.spec.ts (order, `aria-current`, rail order, ⌘⇧O from the composer),
+            e2e/navigation.spec.ts (order, `aria-current`, rail order, ⌘⇧O from the composer), e2e/sample-data.spec.ts
+            (Recent chats lists all 19 sample chats and scrolls in the sidebar, See all at its end, the account row
+            fixed; the rail), e2e/data-states.spec.ts (one chat on First day: See all under it, the account row at the
+            foot),
             e2e/navigation-phone.spec.ts (drawer New chat 44px and closes, top-bar icon on chat pages),
             e2e/models-and-scroll.spec.ts, e2e/help-account-menu.spec.ts, e2e/library.spec.ts, e2e/ui-round-3.spec.ts,
             src/shell/asks-count.test.ts and e2e/real/actions-ui.spec.ts (the M2-H count), e2e/navigation.spec.ts and
@@ -335,8 +344,10 @@ Notifications
   Path:     bell -> a line
   Selector: bell count
   Expected: reading a line drops the count, Mark all as read empties it; agent-sent bell notices say which person's chat
-            sent them (or that they came from a routine for `m_system` runs)
-  Covered:  e2e/navigation.spec.ts
+            sent them (or that they came from a routine for `m_system` runs); the pop-up is as tall as its list, up to
+            560px or the room under the bell less 16px, with the header (Notifications, Mark all as read) fixed and the
+            list scrolling under it (`[data-notices-scroll]`, `scrollbar-soft`)
+  Covered:  e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable)
 
 Crashes and error reports
   Path:     ?demo&crash=screen (a screen throws), ?demo&crash=rejection; /api/client-error, /api/unknown
