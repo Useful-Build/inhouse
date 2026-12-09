@@ -7,6 +7,7 @@
 // the exporter cuts any attribute at 1 MB anyway, so collecting more would only cost memory.
 // Streaming events: https://docs.claude.com/en/docs/build-with-claude/streaming (read 2026-12-09).
 import type { TokenUsage as PricedUsage } from '../model/pricing.ts'
+import { MAX_ATTRIBUTE_BYTES, escapedBytes } from './langfuse.ts'
 import type { TraceSpan } from './langfuse.ts'
 
 /** What the collector keeps of an answer, in UTF-16 units over every block (about 1 MB of ASCII). */
@@ -106,7 +107,30 @@ export function outputOfMessage(json: unknown): { role: 'assistant'; content: un
 export function inputOfRequest(body: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const k of ['system', 'messages', 'tools'] as const) if (body[k] !== undefined) out[k] = body[k]
-  return out
+  return fitMessages(out)
+}
+
+/** Room left under the attribute cap for the scrubber's replacements, which can be longer than what they replace. */
+const FIT_ROOM = MAX_ATTRIBUTE_BYTES - 64 * 1024
+
+/**
+ * An input over the attribute cap loses its oldest messages first, whole, behind one marker, so the reader keeps the
+ * messages this call answered and valid JSON, and no message is cut part way (a cut string could end inside a secret
+ * the scrubber then can't recognise). Sizes are counted as the exporter will (JSON-escaped), once per message. A last
+ * message too big on its own is left to the exporter's cut.
+ */
+function fitMessages(input: Record<string, unknown>): Record<string, unknown> {
+  const messages = input.messages
+  if (!Array.isArray(messages) || messages.length < 2) return input
+  const size = (v: unknown) => escapedBytes(JSON.stringify(v) ?? '')
+  const sizes = messages.map(m => size(m) + 1)
+  let total = size({ ...input, messages: [] }) + sizes.reduce((a, b) => a + b, 0)
+  if (total <= FIT_ROOM) return input
+  const marker = (n: number) => ({ cut: `${n} earlier messages left out` })
+  total += size(marker(messages.length)) + 1
+  let drop = 0
+  while (drop < messages.length - 1 && total > FIT_ROOM) total -= sizes[drop++]!
+  return { ...input, messages: [marker(drop), ...messages.slice(drop)] }
 }
 
 export interface GenerationFacts {
@@ -151,5 +175,6 @@ export function generationSpan(f: GenerationFacts): TraceSpan {
       cacheWrite: f.usage.cacheWrite5mTokens + f.usage.cacheWrite1hTokens,
     },
     costUsd: f.micro / 1_000_000,
+    ...(f.firstByteMs !== undefined ? { completionStartMs: f.startMs + f.firstByteMs } : {}),
   }
 }

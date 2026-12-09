@@ -38,7 +38,7 @@ export type TokenUsage = { input: number; output: number; cacheRead: number; cac
 
 export type TraceSpan =
   | (SpanBase & { type: Exclude<ObservationType, 'generation'> })
-  | (SpanBase & { type: 'generation'; model: string; usage: TokenUsage; costUsd: number })
+  | (SpanBase & { type: 'generation'; model: string; usage: TokenUsage; costUsd: number; /** When the answer's first byte came. */ completionStartMs?: number })
 
 type OtlpAnyValue = { stringValue: string } | { intValue: string } | { doubleValue: number } | { boolValue: boolean }
 type OtlpKeyValue = { key: string; value: OtlpAnyValue }
@@ -82,16 +82,17 @@ export async function spanIdOf(turnId: string, key: string): Promise<string> {
 // Keeps the first bytes of an oversized value, on a character boundary, and says how many bytes were cut.
 // Measured as the value will travel: JSON-escaped inside the OTLP body. Escaping can grow text many times over
 // (quotes double, control characters become six bytes), so a raw byte count could let a span outgrow a request.
-const escapedBytes = (text: string): number => encoder.encode(JSON.stringify(text)).length - 2
+export const escapedBytes = (text: string): number => encoder.encode(JSON.stringify(text)).length - 2
 
 export function cutAttribute(text: string): string {
   const total = escapedBytes(text)
   if (total <= MAX_ATTRIBUTE_BYTES) return text
   // The marker's own length depends on the count it shows; the widest count (the whole value) bounds it.
   const room = MAX_ATTRIBUTE_BYTES - encoder.encode(` [cut: ${total} bytes]`).length
-  // The longest prefix whose escaped size fits.
+  // The longest prefix whose escaped size fits. Every character escapes to at least one byte, so no prefix longer than
+  // `room` characters can fit: the search starts there, not at a whole conversation's length.
   let lo = 0
-  let hi = text.length
+  let hi = Math.min(text.length, Math.max(0, room))
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2)
     if (escapedBytes(text.slice(0, mid)) <= room) lo = mid
@@ -133,6 +134,8 @@ function spanAttributes(span: TraceSpan, known: readonly string[]): Record<strin
     own['gen_ai.usage.cache_read.input_tokens'] = span.usage.cacheRead
     own['gen_ai.usage.cache_creation.input_tokens'] = span.usage.cacheWrite
     own['gen_ai.usage.cost'] = span.costUsd
+    // Langfuse's time to first token.
+    if (span.completionStartMs !== undefined) own['langfuse.observation.completion_start_time'] = new Date(span.completionStartMs).toISOString()
   }
   for (const key of Object.keys(span.attributes)) {
     if (key.startsWith('langfuse.') || key in own) throw new Error(`trace attribute ${key} is set by the exporter`)

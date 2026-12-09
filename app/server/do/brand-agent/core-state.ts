@@ -11,7 +11,8 @@ import { agentStrings, drawEvent, fitRow } from '../../../shared/typed-links-dra
 import type { StoredAttachment } from './run-start.ts'
 import { FLUSH_RETRY_MS, FLUSH_TURN_PREFIX, fixTurnRows, storedProjection, writeProjection } from './projection.ts'
 import { ModelGate } from './gate.ts'
-import { turnTraceFacts } from './trace-export.ts'
+import { approvalResend, turnTraceFacts } from './trace-export.ts'
+import type { ApprovalRow } from './trace-export.ts'
 import { buildTurnSpans } from '../../trace/turn-spans.ts'
 import { callsMicro } from './turn-calls.ts'
 import { safeError } from '../../safe-error.ts'
@@ -188,6 +189,14 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     if (!had) this.addPart(turnId, { type: 'question', questionId })
     this.chatEvent(chatId, { type: 'question.updated', questionId, state: 'open' })
     this.changed(['approvals', 'notifications'], null)
+  }
+
+  /** An action's row changed (asks.ts `deliver`): its approval span again, when the turn's trace was already sent. */
+  approvalChanged(row: ApprovalRow): void {
+    const sink = this.d.traceSink
+    if (sink === undefined) return
+    const span = approvalResend(this.sql, row)
+    if (span !== null) sink([span])
   }
 
   /** A question of this chat was settled: answered, expired or withdrawn. */

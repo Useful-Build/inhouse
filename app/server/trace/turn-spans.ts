@@ -37,6 +37,8 @@ export interface ApprovalFact {
   state: string
   createdAtMs: number
   decidedAtMs?: number
+  /** When the row reached a final state (sent, failed, denied, expired...): the span ends there. */
+  finalAtMs?: number
   errorCode?: string
 }
 
@@ -63,7 +65,7 @@ export interface TurnFacts {
   jobId: string | null
   source: string | null
   /** The usage ledger: the start hold, what settle booked, and how the turn's money was closed. */
-  ledger: { reservedMicro: number; settledMicro: number; how: 'settled' | 'released' | 'dropped' }
+  ledger: { reservedMicro: number; settledMicro: number; how: 'settled' | 'released' }
   steps: StepFact[]
   hooks: HookFact[]
   approvals: ApprovalFact[]
@@ -148,24 +150,38 @@ export function buildTurnSpans(f: TurnFacts): TraceSpan[] {
     })
   })
   for (const a of f.approvals) {
-    if (a.verdict === 'run') continue
-    const parentKey = parentOf(a.toolUseId)
-    const decided = a.decidedAtMs ?? endMs
-    spans.push({
-      turnId: f.turnId, key: `approval:${a.actionId}`, ...(parentKey === undefined ? {} : { parentKey }), name: 'approval', type: 'span',
-      startMs: a.createdAtMs, endMs: Math.max(a.createdAtMs, decided),
-      status: NOT_DONE.has(a.state) ? 'error' : 'ok', ...(NOT_DONE.has(a.state) ? { statusMessage: a.errorCode ?? a.state } : {}),
-      attributes: attrs({
-        'inhouse.turn_id': f.turnId, 'inhouse.action_id': a.actionId, 'inhouse.tool_use_id': a.toolUseId, 'inhouse.verdict': a.verdict,
-        'inhouse.decision': a.state, 'inhouse.wait_ms': a.decidedAtMs === undefined ? undefined : Math.max(0, a.decidedAtMs - a.createdAtMs),
-        'inhouse.error_code': a.errorCode,
-      }),
-      ...who,
-    })
+    if (a.verdict !== 'run') spans.push(approvalSpan(f.turnId, a, parentOf(a.toolUseId), endMs, who))
   }
   if (f.resumed !== undefined) {
     const { parkedTurnId, step } = f.resumed
-    spans.push(toolSpan(parkedTurnId, step.toolUseId !== undefined ? toolKey(step.toolUseId) : 'step:resumed', undefined, step, undefined, who))
+    // Its parent is the parked turn's subagent call, when it was made inside one: the same parent it was first sent with.
+    const parentKey = step.parentToolUseId === undefined ? undefined : toolKey(step.parentToolUseId)
+    spans.push(toolSpan(parkedTurnId, step.toolUseId !== undefined ? toolKey(step.toolUseId) : 'step:resumed', parentKey, step, undefined, who))
   }
   return spans
+}
+
+/**
+ * A write's approval: from its card to its final state (or `openEndMs` while it still waits). Built here for the turn's
+ * own trace and again by the BrandAgent when the row changes after the turn's trace was sent (an answer or a send result
+ * that came later): same key, so Langfuse updates the one observation. `parentKey` must be the same both times.
+ */
+export function approvalSpan(turnId: string, a: ApprovalFact, parentKey: string | undefined, openEndMs: number, who: Pick<TraceSpan, 'chatId' | 'memberId' | 'memberName'>): TraceSpan {
+  const end = a.finalAtMs ?? a.decidedAtMs ?? openEndMs
+  return {
+    turnId, key: `approval:${a.actionId}`, ...(parentKey === undefined ? {} : { parentKey }), name: 'approval', type: 'span',
+    startMs: a.createdAtMs, endMs: Math.max(a.createdAtMs, end),
+    status: NOT_DONE.has(a.state) ? 'error' : 'ok', ...(NOT_DONE.has(a.state) ? { statusMessage: a.errorCode ?? a.state } : {}),
+    attributes: attrs({
+      'inhouse.turn_id': turnId, 'inhouse.action_id': a.actionId, 'inhouse.tool_use_id': a.toolUseId, 'inhouse.verdict': a.verdict,
+      'inhouse.decision': a.state, 'inhouse.wait_ms': a.decidedAtMs === undefined ? undefined : Math.max(0, a.decidedAtMs - a.createdAtMs),
+      'inhouse.error_code': a.errorCode,
+    }),
+    ...who,
+  }
+}
+
+/** A subagent's calls nest under the call that started it, when that call is among the turn's steps. */
+export function approvalParentKey(steps: readonly StepFact[], toolUseId: string | undefined): string | undefined {
+  return toolUseId !== undefined && steps.some(s => s.toolUseId === toolUseId) ? toolKey(toolUseId) : undefined
 }

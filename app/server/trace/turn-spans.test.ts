@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { ROOT_KEY, spanIdOf, toOtlpJson, traceIdOf } from './langfuse.ts'
 import type { TraceSpan } from './langfuse.ts'
 import { buildTurnSpans } from './turn-spans.ts'
+import { generationSpan } from './generation.ts'
 import type { TurnFacts } from './turn-spans.ts'
 
 const T = 1_800_000_000_000
@@ -140,6 +141,36 @@ describe('approvals and waits', () => {
     expect(spanA.traceId).toBe(await traceIdOf('t_parked'))
     expect(spanA.spanId).toBe(spanB.spanId)
     expect(spanA.spanId).toBe(await spanIdOf('t_parked', 'tool:tu_q'))
+  })
+
+  it("a resumed call made inside a subagent keeps that subagent's call as its parent", () => {
+    const inner = { atMs: T - 60_000, tool: 'mcp__inhouse__ask_approval', label: 'Asking you', toolUseId: 'tu_q', parentToolUseId: 'tu_agent' }
+    const parkedOwn = buildTurnSpans({ ...base, turnId: 't_parked', steps: [{ atMs: T - 61_000, tool: 'Agent', label: 'Agent', toolUseId: 'tu_agent' }, inner] })
+    const spans = buildTurnSpans({ ...base, turnId: 't_resume', resumed: { parkedTurnId: 't_parked', step: { ...inner, outcome: 'ok' } } })
+    const again = spans.find(s => s.turnId === 't_parked')!
+    expect(again.parentKey).toBe('tool:tu_agent')
+    expect(again.parentKey).toBe(byKey(parkedOwn, 'tool:tu_q').parentKey)
+  })
+
+  it('an approval that reached a final state ends there, after its decision', () => {
+    const spans = buildTurnSpans({
+      ...base,
+      approvals: [{ actionId: 'ac_9', verdict: 'ask', state: 'failed', createdAtMs: T + 1_000, decidedAtMs: T + 2_000, finalAtMs: T + 20_000, errorCode: 'upstream_error' }],
+    })
+    expect(byKey(spans, 'approval:ac_9')).toMatchObject({ startMs: T + 1_000, endMs: T + 20_000, status: 'error', attributes: { 'inhouse.wait_ms': 1_000 } })
+  })
+
+  it("a call's generation (built in the egress) lands in the turn's trace, a child of the turn root", async () => {
+    const [root] = buildTurnSpans(base)
+    const gen = generationSpan({
+      turnId: 't_a', callId: 'call_1', chatId: 'c_a', memberId: 'm_alice', model: 'claude-sonnet-5-5', startMs: T + 300, endMs: T + 2_000,
+      close: 'tally', status: 200, usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, webSearches: 0 },
+      micro: 10, input: {}, output: {},
+    })
+    const [r, g] = (await toOtlpJson([root!, gen], {}, [])).resourceSpans[0].scopeSpans[0].spans
+    expect(g!.traceId).toBe(r!.traceId)
+    expect(g!.parentSpanId).toBe(r!.spanId)
+    expect(r!).not.toHaveProperty('parentSpanId')
   })
 })
 

@@ -1,7 +1,7 @@
 // The delete probe, with a fake fetch (it never calls Langfuse here). Ways it can go wrong: it sends other calls than
 // the three the runbook names, sends a malformed id, needs no key, or returns more than a status.
 import { describe, expect, test } from 'vitest'
-import { probe, probeCalls } from './langfuse-delete-probe.mjs'
+import { oldIdOf, probe, probeCalls } from './langfuse-delete-probe.mjs'
 
 const OLD = 'a'.repeat(32)
 const NEVER = 'b'.repeat(32)
@@ -38,5 +38,12 @@ describe('the Langfuse delete probe', () => {
     await expect(probe({ key: '  ', oldId: OLD, fetchImpl: f })).rejects.toThrow('LANGFUSE_KEY is not set')
     expect(() => probeCalls('t_123', NEVER)).toThrow()
     expect(() => probeCalls(OLD, 'B'.repeat(32))).toThrow()
+  })
+
+  test('takes a trace id as given, or derives it from a turn id the exporter\'s way', async () => {
+    expect(await oldIdOf([OLD])).toBe(OLD)
+    // SHA-256("abc"), first 32 hex: the exporter's recipe.
+    expect(await oldIdOf(['--turn', 'abc'])).toBe('ba7816bf8f01cfea414140de5dae2223')
+    for (const bad of [[], ['t_123'], ['--turn'], ['--turn', ' '], [OLD, OLD]]) expect(await oldIdOf(bad), JSON.stringify(bad)).toBeNull()
   })
 })

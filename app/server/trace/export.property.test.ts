@@ -38,7 +38,7 @@ const scenario = env.chain(e => {
     structuredOutput: fc.jsonValue(), model: text, outcome: fc.constantFrom('done', 'failed', null), failure: fc.option(text, { nil: null }),
     cancelWhy: fc.constant(null), createdAtMs: fc.nat(), startedAtMs: fc.option(fc.nat(), { nil: null }), endedAtMs: fc.option(fc.nat(), { nil: null }),
     promptVersion: fc.constant(9), jobId: fc.option(id, { nil: null }), source: fc.constant('person'),
-    ledger: fc.record({ reservedMicro: fc.nat(), settledMicro: fc.nat(), how: fc.constantFrom('settled' as const, 'released' as const, 'dropped' as const) }),
+    ledger: fc.record({ reservedMicro: fc.nat(), settledMicro: fc.nat(), how: fc.constantFrom('settled' as const, 'released' as const) }),
     steps: fc.array(step, { maxLength: 5 }),
     hooks: fc.array(fc.record({ atMs: fc.nat(), tool: text, hook: fc.constant('PreToolUse'), decision: fc.constantFrom('allow', 'deny', 'defer'), toolUseId: id }), { maxLength: 3 }),
     approvals: fc.array(fc.record({ actionId: id, toolUseId: id, verdict: fc.constantFrom('ask', 'exact', 'run'), state: text, createdAtMs: fc.nat(), decidedAtMs: fc.nat(), errorCode: text }), { maxLength: 3 }),

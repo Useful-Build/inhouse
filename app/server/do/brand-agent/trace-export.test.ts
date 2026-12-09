@@ -13,6 +13,7 @@ import { d1Chat, ev, fullAnswer, inAgent, settle } from '../../testing/brand-age
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import type { ModelCallUsage, Refusal } from './ports.ts'
 import { internalSubmit } from './task-ops.ts'
+import type { ApprovalRow } from './trace-export.ts'
 
 const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
@@ -84,6 +85,21 @@ describe('which turns are sent, and when', () => {
       expect(fetches).not.toHaveBeenCalled()
     })
   }
+
+  it('a settle the ledger drops (no usage_turns row, as after a D1 restore) sends nothing', () => traced(async (h, sent) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const a = ok(await h.submit('c1', 'key-drop01'))
+    await settle()
+    h.usage.release = async (...args) => { h.usage.calls.push({ method: 'release', args }); throw new Error('usage: no row for the turn') }
+    h.usage.settle = async (...args) => { h.usage.calls.push({ method: 'settle', args }); throw new Error('usage: no row for the turn') }
+    h.push(a.turnId, ...fullAnswer('done', 2))
+    await settle()
+    await h.tick(60_000)
+    expect(h.turn(a.turnId).settled).toBe(1)
+    expect(errors.mock.calls.some(c => (c[0] as { event?: string }).event === 'ledger_call_dropped')).toBe(true)
+    expect(sent).toEqual([])
+    errors.mockRestore()
+  }))
 
   it('the same turn with the key and a landed hold does call Langfuse, once', async () => {
     const fetches = vi.fn(async () => new Response('{}'))
@@ -176,5 +192,48 @@ describe('what a turn carries', () => {
     const resumeSpans = sent[1]!
     expect(root(resumeSpans)).toMatchObject({ turnId: r.turnId, attributes: { 'inhouse.resumes_turn_id': a.turnId } })
     expect(resumeSpans.find(s => s.turnId === a.turnId)).toMatchObject({ key: 'tool:tu_9', status: 'ok', attributes: { 'inhouse.outcome': 'ok' } })
+  }))
+})
+
+describe('an approval that changes after the turn was sent', () => {
+  const row = (turnId: string, over: Partial<ApprovalRow> = {}): ApprovalRow => ({
+    id: 'ac_late', turn_id: turnId, tool_use_id: 'tu_ask', verdict: 'ask', state: 'failed', created_at_ms: 1_000,
+    approved_at_ms: 61_000, resolved_at_ms: null, final_at_ms: 70_000, error_code: 'upstream_error', ...over,
+  })
+
+  it('a send that failed later goes out with its error, wait and parent; nothing before the settle, for a run write, or another turn', () => traced(async (h, sent) => {
+    const a = ok(await h.submit('c1', 'key-late01'))
+    await settle()
+    h.push(a.turnId, ev.started(), toolUse('tu_ask', 'mcp__actions__shopify_order_tag_add'))
+    await settle()
+    h.core.approvalChanged(row(a.turnId))
+    await settle()
+    expect(sent).toEqual([])
+    h.push(a.turnId, toolResult('tu_ask', false, 'asked'), ev.text('Asked.'), ev.checkpoint(4, 'u4', 3), ev.success(), ev.released({ mainEntries: 4, lastUuid: 'u4', lastUuidIndex: 3 }))
+    await settle()
+    expect(sent).toHaveLength(1)
+    h.core.approvalChanged(row(a.turnId))
+    h.core.approvalChanged(row(a.turnId, { verdict: 'run' }))
+    h.core.approvalChanged(row('t_elsewhere'))
+    await settle()
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toEqual([expect.objectContaining({
+      turnId: a.turnId, key: 'approval:ac_late', parentKey: 'tool:tu_ask', status: 'error', statusMessage: 'upstream_error', startMs: 1_000, endMs: 70_000,
+      attributes: expect.objectContaining({ 'inhouse.decision': 'failed', 'inhouse.error_code': 'upstream_error', 'inhouse.wait_ms': 60_000 }),
+    })])
+  }))
+
+  it('nothing goes for a turn whose settle the ledger dropped', () => traced(async (h, sent) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const a = ok(await h.submit('c1', 'key-late02'))
+    await settle()
+    h.usage.release = async (...args) => { h.usage.calls.push({ method: 'release', args }); throw new Error('usage: no row for the turn') }
+    h.push(a.turnId, ...fullAnswer('done', 2))
+    await settle()
+    expect(h.turn(a.turnId).settled).toBe(1)
+    h.core.approvalChanged(row(a.turnId))
+    await settle()
+    expect(sent).toEqual([])
+    vi.restoreAllMocks()
   }))
 })

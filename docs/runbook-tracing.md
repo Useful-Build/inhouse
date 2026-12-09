@@ -64,14 +64,16 @@ in the trace's metadata as `member_name`). Its observations:
 
 | Observation | What it covers |
 |---|---|
-| `turn` (agent) | The root. Input is the person's message, output the final answer (or the structured output). Attributes: the turn, run, chat and request ids, `inhouse.outcome` (`done`, `failed`, `cancelled`), `inhouse.failure` or `inhouse.cancel_why`, model, prompt version, job and source, queue wait, and the ledger: `inhouse.reserved_micro`, `inhouse.settled_micro`, `inhouse.ledger` (`settled`, `released` or `dropped`) |
-| `<model>` (generation) | One model call, sent by the egress when the call closes: the request (system, messages, tools), the answer (text, thinking, tool calls), tokens with cache read and write, and the cost the ledger booked. ERROR when cut, refused or failed (`inhouse.close`); `inhouse.call_id` matches `usage.extend` |
+| `turn` (agent) | The root. Input is the person's message, output the final answer (or the structured output). Attributes: the turn, run, chat and request ids, `inhouse.outcome` (`done`, `interrupted`, `stopped` or `failed`; `cancelled` when the turn has no outcome but a cancel reason), `inhouse.failure` or `inhouse.cancel_why`, model, prompt version, job and source, queue wait, and the ledger: `inhouse.reserved_micro`, `inhouse.settled_micro`, `inhouse.ledger` (`settled` or `released`). Only `failed` is ERROR: a person's stop is not a failure |
+| `<model>` (generation) | One model call, sent by the egress when the call closes: the request (system, messages, tools), the answer (text, thinking, tool calls), tokens with cache read and write, and the cost the ledger booked. ERROR when cut, refused or failed (`inhouse.close`); `inhouse.call_id` matches `usage.extend`. Time to first token is the answer's first byte. An input over 1 MB loses its oldest messages, whole, behind a `{ "cut": "<n> earlier messages left out" }` marker, so the messages the call answered stay |
 | `<tool name>` (tool) | One tool call from `turn_trace`: `inhouse.outcome` `ok`, `error`, `denied` or `unknown` (no result yet, such as a deferred call). A failure carries the tool's error text. A subagent's calls nest under its `Agent` call. A deferred call's outcome lands in the parked turn's trace when the resume turn settles; the resume's root names it in `inhouse.resumes_turn_id` |
-| `approval` | An outbox action that waited for a person (verdict `ask` or `exact`), from proposed to decided. `inhouse.decision` is its state, `inhouse.wait_ms` the wait; ERROR when it failed or needs a check |
+| `approval` | An outbox action that waited for a person (verdict `ask` or `exact`), from proposed to its final state. `inhouse.decision` is its state, `inhouse.wait_ms` the wait, `inhouse.error_code` a failed send's code; ERROR when it failed or needs a check. An answer, lapse or send result that lands after the turn's trace went out re-sends this span (same id, so Langfuse updates it in place) |
 | `hook.deny`, `hook.defer` | A permission hook that stopped or parked a tool call (allows aren't sent) |
 
 The turn's trace is sent once its money is settled, never before. A turn whose start hold never landed (`cap_reached`,
-`job_budget`) is never sent: it has no `usage_turns` row, so the delete task could never find it. Tool spans have no
+`job_budget`) is never sent: it has no `usage_turns` row, so the delete task could never find it. Neither is a turn whose
+settle the ledger dropped (`ledger_call_dropped`: no `usage_turns` row, as after a D1 restore); its generations were
+already sent at each call's close, which is why a restore needs the cleanup under Retention. Tool spans have no
 duration (`turn_trace` records when a call started, not when its result came); the generations around them show the
 time.
 
@@ -117,8 +119,23 @@ then fix the scrubber).
   ships to a brand. `app/scripts/sandbox/langfuse-delete-probe.mjs` makes exactly these three calls ((c) sends (a)'s
   id again, twice in one body) and prints one status code per call, nothing else. Run it by hand from `app/`, with the
   sandbox project's key from a T3 secret card file, never typed:
-  `LANGFUSE_KEY="$(cat <secret card file>)" node scripts/sandbox/langfuse-delete-probe.mjs <old trace id>`. The old id
-  is `traceIdOf` of a sandbox turn older than the plan's read window.
+  `LANGFUSE_KEY="$(cat <secret card file>)" node scripts/sandbox/langfuse-delete-probe.mjs --turn <old turn id>`, with a
+  sandbox turn older than the plan's read window (the script derives its trace id with `traceIdOf`), or with the
+  32-hex trace id itself in place of `--turn <old turn id>`.
+
+**A deleted person** (`app/ops/delete/person.ts`): the run also deletes every trace of theirs, of any age. It reads
+their turn ids from `usage_turns` (kept, so the ids are always there), maps each with `traceIdOf`, and sends bulk
+deletes of up to 1,000 ids, each under its own 8 s deadline, stopping at the first refusal. The run still finishes;
+its `done` entry in the deletion log has `reason: langfuse_pending` and a `langfuse` count of what went. Re-run the
+person's deletion (another plan, then run) once the cause is gone (a `429` resets the next day): it sends their ids
+again, and a repeated delete is harmless. Each person needs one call per 1,000 turns from the org's shared daily
+deletion budget. Log line: `langfuse_person_delete_failed` with `step` and `reason`, never an id, the key or a body.
+The job's caller must pass `langfuse: { key: env.TRACE_EXPORT_KEY }`; nothing calls the job in production yet, so
+wiring that caller is a gate before any brand key (see the steps below).
+
+**After a D1 restore**: turns made after the backup point are gone from `usage_turns`, so the delete task never finds
+their traces. In the brand's Langfuse project, delete the traces between the backup point and the restore by time
+range (Traces, filter on timestamp, select all, delete).
 
 Log lines to look for (Workers Observability, filter on `event`):
 
@@ -145,9 +162,12 @@ Nothing about a brand's Langfuse project lives in this repo. Steps:
    card, never into chat.
 3. The ops repo sets the product Worker secret `TRACE_EXPORT_KEY` to `base64(public:secret)` for that brand, through
    its own workflow (or a T3 secret card running `wrangler secret put`, which deploys a version).
-4. Check the brand's agreement names Langfuse (ClickHouse, Inc.) as a subprocessor, data stored in the US. A brand that
+4. Check person deletion reaches Langfuse: the caller that runs `runPersonDeletion` for this brand passes the key
+   (`langfuse: { key: env.TRACE_EXPORT_KEY }`, above). Until it does, a deleted person's traces stay up to 90 days, so
+   no brand key goes in.
+5. Check the brand's agreement names Langfuse (ClickHouse, Inc.) as a subprocessor, data stored in the US. A brand that
    refuses runs with the secret unset (export off).
-5. Verify: send one chat message. Within a minute, the brand's Langfuse project shows one trace for that turn. The next
+6. Verify: send one chat message. Within a minute, the brand's Langfuse project shows one trace for that turn. The next
    day, the Worker logs one `langfuse_retention_done`.
 
 To turn it off: delete the secret (`wrangler secret delete TRACE_EXPORT_KEY` through the ops repo). Export and the delete
@@ -171,6 +191,9 @@ To rotate: create the new key, set the secret, check one new trace lands, then d
   name and its approvals, because the D1 read failed.
 - No `TRACE_EXPORT_KEY`: nothing is built or sent, and nothing is logged.
 - Turns that ran while Langfuse was down aren't backfilled.
+- A `BrandAgent` evicted (a deploy, a crash) between a turn's settle and its send loses that turn's root and tool
+  spans for good: the send is held only by `waitUntil`, not stored. The turn's generations (sent by the egress) stay,
+  with no root. Rare; not backfilled.
 
 ## Dashboards and alerts to set up
 

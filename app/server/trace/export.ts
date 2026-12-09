@@ -69,6 +69,8 @@ export function exportConfig(env: SecretEnv): ExportConfig | null {
 
 type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
+const NULL_BODY = new Set([101, 204, 205, 304])
+
 const deadlineError = () => new DOMException('trace export deadline', 'TimeoutError')
 
 /**
@@ -95,7 +97,8 @@ export async function exportSpans(spans: readonly TraceSpan[], config: ExportCon
     const res = await Promise.race([fetchImpl(input, { ...init, signal }), expired])
     // The body is read here, under the same deadline, so the sender's own read can't hang.
     const text = await Promise.race([res.text(), expired])
-    return new Response(text, { status: res.status, headers: res.headers })
+    // A null-body status (204, 205, 304) refuses any body, even an empty one, and would read as a network failure.
+    return new Response(NULL_BODY.has(res.status) ? null : text, { status: res.status, headers: res.headers })
   }
   try {
     return await sendSpans(spans, config, bounded)

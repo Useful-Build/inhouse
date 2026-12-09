@@ -249,7 +249,7 @@ export function createAskTables(sql: SqlStorage): void {
 }
 
 /** The core's parts the asks use (core.ts). */
-export type AsksCore = Pick<AgentCore, 'turn' | 'isPaused' | 'chatEvent' | 'askPart' | 'submitTurn' | 'changed'>
+export type AsksCore = Pick<AgentCore, 'turn' | 'isPaused' | 'chatEvent' | 'askPart' | 'submitTurn' | 'changed' | 'approvalChanged'>
 
 export interface AsksParts {
   sql: SqlStorage
@@ -382,6 +382,7 @@ export class Asks {
       this.p.core.chatEvent(row.chat_id, { type: 'action.updated', actionId: row.id, rev: row.rev, state: row.state })
       sql.exec('INSERT INTO ask_seen (action_id, rev, at_ms) VALUES (?, ?, ?) ON CONFLICT (action_id) DO UPDATE SET rev = excluded.rev, at_ms = excluded.at_ms', actionId, row.rev, now)
       this.p.core.changed(['approvals', 'problems', 'activity'], null)
+      this.p.core.approvalChanged(row)
     }
     const r = await deliverReport({
       store: d1Reports(db), nowMs: now,

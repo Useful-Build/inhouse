@@ -98,6 +98,12 @@ describe('the send never slows or breaks its caller', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  it('an empty 204 or 205 answer is a send that landed, not a network failure', async () => {
+    const warn = vi.spyOn(console, 'warn')
+    for (const status of [204, 205]) expect(await exportSpans([root], config, async () => new Response(null, { status }))).toBe('sent')
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('no spans: no request', async () => {
     const f = vi.fn()
     expect(await exportSpans([], config, f)).toBe('empty')

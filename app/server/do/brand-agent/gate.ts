@@ -82,10 +82,11 @@ export interface GateDeps {
   /** An extend refused with nothing of the turn in flight: the BrandAgent fences the turn with this failure. */
   refuseTurn(turnId: string, reason: TurnFailure): void
   /**
-   * The turn's settle was answered (`settled` or, for a turn that made no call, `released`) or dropped by the ledger: its
-   * money is closed. `micro` is what settle booked from the tally.
+   * The turn's settle was answered (`settled` or, for a turn that made no call, `released`): its money is closed. `micro`
+   * is what settle booked from the tally. A settle the ledger dropped never calls this: the ledger has no row for that
+   * turn (a D1 restore), so the delete job could never find a trace sent for it.
    */
-  settled?(turnId: string, s: { micro: number; how: 'settled' | 'released' | 'dropped' }): void
+  settled?(turnId: string, s: { micro: number; how: 'settled' | 'released' }): void
 }
 
 /** A ledger write's amounts as span attributes (micro-USD). */
@@ -417,7 +418,6 @@ export class ModelGate {
         // Sending it again would only spin, so it's dropped, loudly, and the queue goes on (#154's review).
         console.error({ event: 'ledger_call_dropped', op: q.op, turnId, callId: q.call_id, error: safeError(err) })
         this.drop(q)
-        if (q.op === 'settle') this.d.settled?.(turnId, { micro: (args as SettleArgs).micro, how: 'dropped' })
         return true
       }
       const fails = t.ledger_fails + 1
