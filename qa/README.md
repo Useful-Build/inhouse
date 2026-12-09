@@ -1,0 +1,87 @@
+# Live QA journeys
+
+Reusable flows for the global `live-qa` skill (`~/.agents/skills/live-qa`), one journey per file: `aside repl` JavaScript with the skill's `qa` helper in scope, role, label and text locators only, each under about 100 s. `VERIFY.md` §5 decides where each journey runs. Each runs at one stage only, the cheapest that can prove it:
+
+- `qa/preview/` runs on a PR's preview (the demo build: fake data, no sign-in): what the demo shows.
+- The PR sandbox has no live-qa: Aside can't sign in there and there's no live model. CI's Playwright E2E proves those product flows on seeded data.
+- `qa/house/` runs on house after each house release: what needs a real model, real vendors or real store data.
+
+live-qa needs Aside on Wasim's Mac. These never run on fleet or cloud runners (`needs-local`).
+
+## Run them
+
+```bash
+node qa/run.mjs --target "$(gh variable get HOUSE_BRAND_ORIGIN -R Useful-Build/inhouse-ops)" release chat files vendors
+node qa/run.mjs --target <the PR's preview origin> preview
+```
+
+- `--target` is the origin. It's never written into this repo: each flow says `__TARGET__` and `run.mjs` fills it into a temp copy, and scrubs it from what it prints. `flow.js@Klaviyo` also fills the flow's `__ARG__`.
+- Name batches or flow files. One call films every flow into one fresh run folder, `verify/<branch>/qa/<UTC stamp>-<names>/` in the main checkout (gitignored), and builds one `qa-reel.mp4`, `raw.mp4`, `steps/` and `report.md`. `--run <dir>` picks the folder (it must be empty), `--interval <ms>` overrides every flow's frame interval, `--title` names the report.
+- Exit: 0 PASS, 1 a flow failed or crashed, 2 nothing filmed, 3 the captioned reel didn't render (the evidence is intact), 64 usage, 75 another QA run holds the Aside lock (`~/.live-qa-aside.lock`; a lock whose process is gone is taken over), 130 stopped by Ctrl-C or SIGTERM (temp copies and the lock are removed).
+- One Aside run at a time. A run opens tabs in Wasim's main Aside window, so tell him if he's at the Mac.
+- Then follow the skill: look at every still and a contact sheet of the reel, re-run a failed flow once into a fresh folder (fails again: a finding; passes: flaky, with both reels), and report the verdict first. In PR text and comments write `house`, never its origin. Reels and reports stay local; one leaves the Mac only with Wasim's OK.
+
+## Batches
+
+| Batch | Flow | What it proves |
+|---|---|---|
+| `preview` | `preview/look-and-feel.js` | Every main screen at 1440 and 1100 px: no raw markdown or overflow; stills to judge layout (the one raw-markdown check) |
+| | `preview/tools-and-composer.js` | Tools' two sections, the composer's count and menu matching Connected, logos not initials, unfinished entries' buttons (the one count and logo check) |
+| `release` | `house/release-landed.js` | Access sign-in and main's Tools layout with the real connections. Every house run adds a step for the release's own visible change (`VERIFY.md` §5) |
+| `chat` | `house/chat-answer.js` | A real answer streams, finishes and survives a reload (the one real-answer check) |
+| | `house/chat-read.js@Notion`, `@PayPal`, `@Stripe` | Each real vendor read: no approval card (one fails at once and is answered No), and the steps carry the vendor's logo |
+| | `house/chat-approval.js` | A store write's approval card (no card fails), the 5 s hold, and Undo before it goes out |
+| | `house/chat-question-card.js` | A question card: listed on Approvals, answered in chat, still answered after a reload |
+| | `house/routine-from-chat.js` | A routine made in chat: on, shown in another open Routines tab without a reload, then off; deleted at the end (switched off first), whatever happened |
+| `files` | `house/side-panel-html.js` | A saved HTML file opens by itself, once, in the side panel, with its header and resize line |
+| | `house/side-panel-md-csv.js` | Markdown and CSV files preview in the panel; at 1100 px the panel gives way, not the sidebar |
+| `vendors` | `house/connect-deferred-xero.js` | A deferred vendor gets the calm "isn't available yet" notice from house's server (the demo has no connect flow) |
+| | `house/connect.js@Klaviyo`, `@Customer.io` | A real connect: consent, Review the tools, Confirm and connect, then one entry left |
+| | `house/routine-runs.js` | No failed, lost, missed or partly unread run in the last 24 h (up to 6 routines) |
+| (manual) | Langfuse traces, below | Real traces from the house project |
+
+## Limits to know when reading a report
+
+- A connect stops at a vendor sign-in form: ask Wasim to sign in to the vendor in Aside, then run it again. A vendor already connected is reported as a failed `SKIPPED` check: disconnect it on house first to test the connect. A vendor that signs in through a popup (not the same tab) can't be clicked through: report that connect as blocked. The consent button is found by its usual names (Allow, Authorize, Approve, Accept, Continue); a vendor that words it differently needs the flow fixed after its first run.
+- live-qa films only the flow's own tab. `routine-from-chat.js` checks the second Routines tab without filming it.
+- Logos are `<img alt="">`, so a check tells a logo from initials, not the right logo from a wrong one: judge which logo from the stills. The demo's invented vendors (Larkdesk, Ledgerline) have no logo, so their initials are expected.
+- What a flow creates in Inhouse (chats, routines, files) carries a `QA` name. A vendor connection keeps its vendor's name.
+
+## Charter
+
+Write `charter.md` in the run folder before filming:
+
+```markdown
+# House QA <YYYY-MM-DD HH:MM UTC>
+
+- Target: house (HOUSE_BRAND_ORIGIN), build <main SHA the release deployed>
+- Stage: house, after the release of <PR numbers or SHA range>
+- What changed: <one line per PR in the release>; what of it only house can show
+- The release's visible change: <the screen or text that proves this build is live>, filmed as a step in a copy of release-landed.js
+- Batches: release, chat, files, vendors
+- Writes allowed: anything a real user can do on the test stores. Never: passwords, codes or card numbers, real-money payments, plan changes.
+- Left as found: the QA routine deleted, one entry per vendor
+- Time budget: <minutes>
+```
+
+## Writing or fixing a flow
+
+- Learn the screen first, read-only: `aside repl` with `(await snapshot(pg, { interactive: true })).tree`. Then use `getByRole`, `getByLabel` and `getByText`; never snapshot refs, CSS classes or test ids.
+- Accessible names can join words with no space ("ShopifyOrders, …") and times use a narrow no-break space, so match a row by its name's start (`/^Shopify/`) or its text (`filter({ hasText })`), not by a pattern across its parts.
+- Aside's Playwright differs in places, each seen on house:
+  - `pg.url()` drops the `#route` after a reload, so read `location.hash`.
+  - `isChecked()` is always false on a `role=switch` button, so read `aria-checked`.
+  - A relative xpath locator throws `DOMException`, so walk the DOM in `evaluate`.
+  - `filter({ has })` needs a page-rooted locator.
+  - `goBack()` waits for a page load a hash route never fires, so call `history.back()`.
+  - A name pattern ending in `$` can miss when an icon's ligature word sits in the button ("5 stepschevron_right").
+- Streaming answers: wait for the finish, not the first token. The composer shows a `Stop` button while the agent works and `Send` again when it's done, so `qa.waitFor(stop, ...)` then `qa.waitFor(stop, ..., { state: "hidden" })`. A flow with a long answer sets `// qa-interval: 500` or `1000` so its frames don't flood stdout.
+- Keep each flow's timeouts under about 100 s in total and cap any loop at a fixed count: Aside stops a script at 120 s and the segment counts as crashed.
+- A check must be able to fail. A flow that can't do its journey (already connected, no card) says so with a failed check, never a pass.
+- Clean up in `try`/`finally` when a flow leaves something running (a routine, a second tab).
+- A failure caused by the flow (a renamed button, a wrong guess about the page) is a test bug: fix the flow and film again into a fresh run folder.
+- Check with `node --check <flow>.js` before filming.
+
+## Manual: Langfuse traces
+
+Not a flow (it's another site and it's read-only). After the `chat` batch, open Langfuse (`us.cloud.langfuse.com`, project `inhouse-house`) in Aside, open Traces and find the last hour's traces whose input contains "QA check". Open the one for the Notion read and note: the user message, the answer, model calls with token counts and cost, and the tool steps, and that no secret, password, API key or token is visible. Change no setting and create or reveal no keys.
