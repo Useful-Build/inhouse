@@ -37,6 +37,13 @@ round were checked against `main` and dropped.
   and `/diagram-frame.js` it sees, but it is unverified whether Access normalizes double-encoded (`%252F`) and
   repeated-slash spellings before it matches its Bypass paths. Live QA on house: probe `/oauth/client.json%252Fx` and
   `//oauth/client.json/x` unauthenticated and confirm Access asks for sign-in or the Worker returns 404.
+- **OAuth callback `code` and `state` in Workers traces**: the automatic request span records `url.full`, so
+  `/api/connect/callback`'s one-time code and state can land in the brand's own Workers traces (7 days), as in Workers
+  Logs today (tracing plan section 6.2 item 5). Revisit when Cloudflare offers URL or attribute redaction for auto
+  spans, or move the callback's parameters out of the query.
+- **Tool error text isn't scrubbed** (tracing PR 3 review): `turn_trace.error_text` keeps a failed tool's raw text (up to
+  2 KiB), shown to the turn's owner in Technical. Route it through `scrubSecrets` once `server/trace/scrub.ts` lands, at
+  write time and at read time (route 33) for rows written before it.
 - **Provenance is prompt-only**: a token-free address copied from a record passes the leak check (#921).
 - **Typed links across turns** (#919, skipped in #934): a routine whose WebFetch rule passed at start can spend a
   person's typed grant for the same URL on the same runner after an admin removes the host. Neither runner nor
@@ -107,6 +114,10 @@ round were checked against `main` and dropped.
   land. Add a live-caller guard in each statement, 403 on refusal (one-door slice 2 review).
 - Admin-versus-second-Admin refusal unit tests on the write and control routes 23, 25 to 31, 39 and 49 (one-door slice 1
   review).
+- **An outbox send doesn't carry its turn's request id**: the send is its own scheduler task (`server/outbox/dispatch.ts`
+  `outboxSend`), often after a person's approval, and mints `outbox-send-<uuid>` for `WriteRequest.requestId`. The
+  action's own rows and audit lines from the turn do carry it (`egress/actions.ts`). Joining the send needs the request
+  id stored on `outbox_actions` (a migration); until then join by action id (tracing phase 1).
 
 ## Files, Library and skills
 
@@ -187,6 +198,52 @@ round were checked against `main` and dropped.
 - `.github/workflows/targeted.yml`: the comment says the phone projects "exist only with PHONE set"; they now match no
   test unless `PHONE=1` (#927).
 - `e2e/live-scroll.spec.ts` "row above grows" hit twice in a day before #975; watch for a repeat.
+- `scripts/gate/lanes.mjs`: the new egress host check scans only `server/egress/`, `hub/connectors/` and `hub/packs/`
+  (`EGRESS_CODE`), so a literal outside host anywhere else in `app/server/` (for example `server/trace/`) passes
+  unseen. Widen it to all product server code and prove it with a `lanes.test.mjs` case: a new
+  `'https://x.example.com'` in `app/server/trace/a.ts` yields an `adds an egress host` ledger item. Referee change
+  (Lane 4), and the gate runs from `main`. From the #1127 review.
+
+## Tracing
+
+- Index `usage_turns(created_at_ms, turn_id)` (forward-only migration, no new table to register) if the table passes
+  about 1M rows: the daily Langfuse delete read scans it for the oldest 1,000 turns past 90 days, and an index adds a
+  write to every start hold (`ledger.reserve`), so it isn't worth it before then.
+- **Scrubber: credentials that still pass** (`server/trace/scrub.ts`, scrubber round 3 review). Each survives today:
+  command flags with a space (`--password x`, `--token x`, `--api-key x`, `mysql -pX`, and `["--token", "x"]` in
+  `scrubDeep`); plural and short field names (`tokens`, `secrets`, `api_keys`, `bearer`, `auth`, `pwd`, `jwt`,
+  `signature`, `accessKey`, `access_key`, `STRIPE_KEY`, `{api: {key}}`); `sig=` and `X-Amz-Signature=` in signed URLs
+  and `AccountKey=` in a connection string; vendor keys with no rule (SendGrid `SG.`, Meta `EAA`, GitLab `glpat-`,
+  npm `npm_`, Hugging Face `hf_`, Notion `ntn_`, WooCommerce `ck_`/`cs_`, Twilio `AC...:...`, Klaviyo `pk_` outside a
+  header); a token as the URL user with no password (`https://<token>` then `@host`); `cookie=a=b; c=d` (stops at the
+  first `;`); `Authorization: <letters only>` with no scheme; `Authorization: Bearer` with the token on the next line;
+  a two-part `eyJ...` JWT with no signature; a known value in base64 or with `\u002f` escapes; letters-only
+  `password: <value>` under 65 characters.
+- **Scrubber: ordinary text it eats** (`server/trace/scrub.ts`, scrubber round 3 review; decision 0034 makes this a
+  cost): code after a credential name (`const password = req.body.password;`, `apiKey: process.env.API_KEY,`,
+  `const token = tokenizer.encode(text)`, `password: z.string().min(8)`, `fetch(url, {credentials: "include"})`);
+  analytics and chat session ids (`session_id`, `ga_session_id`, `sessionId: chat_...`); `{"token":" Hello"}` in
+  logprobs; `nextSyncToken` (a cursor); `xoxo-valentines-candle-set` (the `xox[a-z]-` rule needs a digit);
+  `docker run -u 1000:1000`; `Basic Tier12345678 plan`; `we use cookies=yes`; `authorization: Basic plan needed`;
+  `Authorization: handled automatically` and `Authorization: expired 2026-12-08` (after an unlisted scheme word, a
+  12+ letter word or one with a digit reads as a credential); a truncated key with a blank line inside its body keeps
+  the part after it (by design, exporter scrubs before it cuts).
+- **Scrubber: inputs outside its types** (`server/trace/scrub.ts`, scrubber round 3 review):
+  `scrubSecrets(undefined, [])` and `scrubSecrets(text, null)` throw, and `scrubDeep` passes a `bigint` through so a
+  later `JSON.stringify` throws. The exporter (tracing PR 5) must pass strings and an array, or `scrubSecrets` should
+  guard and `scrubDeep` should write a bigint as a string.
+- **Scrubber: time tests are generated, not adversarial** (`server/trace/scrub.test.ts`, scrubber round 3 review): the
+  hostile inputs repeat one unit, and the 100 KB ceiling misses a quadratic scan with a small constant. Add units that
+  nest one pattern inside another's value (a name inside a truncated key, a BEGIN line inside a BEGIN line) and a
+  fuzzer over fragment pairs with the doubling check in the deep tier.
+
+- **Scrubber: a known value that holds `%XX`, shown JSON-escaped, passes** (`server/trace/scrub.ts` `knownNeedles`,
+  scrubber round 3 fix run): known `K#%00 \.0 ^` written as `K#%00 \\.0 ^` survives, because the text is
+  percent-decoded before the scan and no needle is the escaped form decoded after. S1 finds it at 1,000 runs
+  (`PROP_SEED=-1144046101`). Add the needle (escape, then decode) and replay that seed.
+- **Scrubber: the deep doubling check is noisy on a loaded machine** (`server/trace/scrub.test.ts`): it read 3.3 and
+  4.5 on inputs that are linear (a backslash run before `\"cookie\":`, `Bearer ` repeated) on a laptop at load 28.
+  Watch it in `deep.yml`; take the best of several timings if it flakes there.
 
 ## Ops repo
 

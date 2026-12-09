@@ -1,9 +1,11 @@
 // Builds OTLP/HTTP JSON for Langfuse by hand and sends it with fetch, so the Worker needs no OpenTelemetry SDK.
 // Trace and span ids are derived from the turn id, so code anywhere in the Worker can add a span to a turn's trace,
 // or point at its parent, without carrying context around.
+import { LANGFUSE_HOST } from '../egress/langfuse.ts'
 import { scrubDeep, scrubSecrets } from './scrub.ts'
 
-export const LANGFUSE_TRACES_URL = 'https://us.cloud.langfuse.com/api/public/otel/v1/traces'
+// From the one host the egress gate knows (egress/langfuse.ts).
+export const LANGFUSE_TRACES_URL = `${LANGFUSE_HOST}/api/public/otel/v1/traces`
 export const ROOT_KEY = 'turn'
 // Langfuse Cloud refuses requests over 5 MB; staying under 4 MB leaves room for the envelope and any re-encoding.
 export const MAX_REQUEST_BYTES = 4 * 1024 * 1024
@@ -208,8 +210,9 @@ type FailureStatus = number | 'timeout' | 'network' | 'rejected' | 'too_large' |
 
 const logFailure = (status: FailureStatus) => console.warn({ event: 'trace_export_failed', status })
 
-const abortedOrNetwork = (err: unknown): FailureStatus =>
-  err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 'timeout' : 'network'
+// Takes only the error's name, so no caught error's text can reach the log.
+const abortedOrNetwork = (domExceptionName: string | undefined): FailureStatus =>
+  domExceptionName === 'TimeoutError' || domExceptionName === 'AbortError' ? 'timeout' : 'network'
 
 async function post(body: string, authHeader: string, fetchImpl: typeof fetch): Promise<FailureStatus | undefined> {
   let response: Response
@@ -225,13 +228,13 @@ async function post(body: string, authHeader: string, fetchImpl: typeof fetch): 
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
   } catch (err) {
-    return abortedOrNetwork(err)
+    return abortedOrNetwork(err instanceof DOMException ? err.name : undefined)
   }
   let text: string
   try {
     text = await response.text()
   } catch (err) {
-    return abortedOrNetwork(err)
+    return abortedOrNetwork(err instanceof DOMException ? err.name : undefined)
   }
   if (!response.ok) return response.status
   // OTLP/HTTP answers 200 with partialSuccess when it dropped some spans.

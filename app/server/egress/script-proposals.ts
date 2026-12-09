@@ -108,7 +108,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 /** Step 3 and 4: every proposal of the stored set through the outbox, in order. */
 export async function requestProposals(
-  grant: Pick<RunGrant, 'connectionsOff'>, admitted: Admitted, proposals: StoredScriptRun['proposals'], d: ScriptRouteDeps,
+  grant: Pick<RunGrant, 'connectionsOff' | 'requestId'>, admitted: Admitted, proposals: StoredScriptRun['proposals'], d: ScriptRouteDeps,
 ): Promise<ProposalOutcome[]> {
   if (proposals.length > SCRIPT_PROPOSALS_MAX.proposals) throw new Error('hub: more proposals than a script may make')
   // The hub's word on accounts and connections, read once for this set (each request reads its facts through these).
@@ -159,7 +159,8 @@ export async function requestProposals(
   }
 
   const port = openOutbox({
-    db: d.db, requestId: d.requestId(), now: d.now,
+    // The turn's request id on the outbox rows a script proposes (a fresh one for a turn no request sent).
+    db: d.db, requestId: grant.requestId ?? d.requestId(), now: d.now,
     facts: outboxFacts({
       db: d.db, hubAccounts: () => rpc.hubAccounts(), cardFacts: cardFactsReader(rpc, d.log),
       ...(connections ? { connections: async () => connections! } : {}),

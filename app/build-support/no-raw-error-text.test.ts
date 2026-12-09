@@ -7,7 +7,7 @@
 //     `String(err)`, `console.x(err)`, `{ error: err }` (Workers Logs serialises an Error's message and stack),
 //     `const { message } = err`, `err.toString()`, `(x as PromiseRejectedResult).reason`, `z.prettifyError`;
 //  2. every catch binding (`catch (x)`, `.catch((x) =>`, `.then(ok, (x) =>`, `.on('error', (x) =>`), whatever its name:
-//     inside its body, any use other than `safeError(x)`, `errnoOf(x)`, `reasonOf(x)`, `throw x`, `x instanceof`, `x.name`, `x.code` or
+//     inside its body, any use other than `safeError(x)`, `errnoOf(x)`, `reasonOf(x)`, `markError(span, x)`, `throw x`, `x instanceof`, `x.name`, `x.code` or
 //     `(x as T).code`.
 // A site that is truly safe goes on the list with its reason. The full record:
 // verify/backend-impl/probes/err-message-audit-verified.md (outside the repo).
@@ -44,7 +44,7 @@ const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['server/db/members.ts', '/UNIQUE constraint failed/.test(err.cause.message)', 'a match on the storage error, never logged or stored'],
   ['server/db/sql.ts', 'throw err instanceof StoreUnavailableError ? err : new StoreUnavailableError(what, err)', 'kept as the cause only; the message is fixed text'],
   ['server/usage/ledger.ts', "new StoreUnavailableError('usage ledger', err)", 'as above'],
-  ['server/api.ts', "err.reason ? { reason: err.reason } : {}", "AccessRefusedError's reason, a fixed code of ours"],
+  ['server/api.ts', "refuse('object', 'forbidden', err.reason)", "AccessRefusedError's reason, a fixed code of ours"],
   ['server/auth/authenticate.ts', 'if (isKeySetFailure(err))', 'a type test, nothing kept'],
   ['server/egress/model.ts', 'c.error(e)', "errors the model stream for the session's own SDK; never logged"],
   ['server/routines/tick.ts', 'return failedOnce(db, k.slot_key, now, err)', 'failedOnce logs safeError(err)'],
@@ -121,7 +121,8 @@ function closing(src: string, open: number): number {
   return src.length
 }
 
-const ALLOWED_BEFORE = /(?:\b(?:safeError|errnoOf|reasonOf)\(\s*|\bthrow\s+)$/
+// `markError(span, x)` (server/trace/span.ts) keeps only `safeError(x)` on the span.
+const ALLOWED_BEFORE = /(?:\b(?:safeError|errnoOf|reasonOf)\(\s*|\bmarkError\(\s*\w+\s*,\s*|\bthrow\s+)$/
 const ALLOWED_AFTER = /^(?:\s+instanceof\b|\??\.(?:name|code)\b)/
 const ALLOWED_CAST = /^\s+as\s+[^)]+\)\??\.code\b/
 

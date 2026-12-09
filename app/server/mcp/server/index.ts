@@ -16,6 +16,7 @@ import { refusal } from './tool.ts'
 import type { ToolDeps, ToolResult, ToolScope } from './tool.ts'
 import type { ApprovalsWiring } from '../tools/approvals/index.ts'
 import type { NotifyDeps } from '../tools/notifications/deps.ts'
+import { markOutcome, withSpan } from '../../trace/span.ts'
 
 /** The protocol versions this server speaks, newest first; an `initialize` asking for another gets the newest. */
 export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const
@@ -28,6 +29,8 @@ export interface McpScope {
   turnId: string
   /** The connections the person switched off for the run's message (the grant's). Absent: none. */
   connectionsOff?: readonly string[]
+  /** The turn's request id (the grant's), on the tools' rows and audit lines. Absent: a fresh one per call. */
+  requestId?: string
 }
 
 export interface McpDeps {
@@ -145,16 +148,22 @@ export async function handleMcp(request: Request, scope: McpScope, deps: McpDeps
       if (!parsed.success) return rpcResult(id, refusal('invalid_arguments', `The arguments don't fit ${name}: ${issues(parsed.error)}. Fix them and call it again.`))
       const now = deps.now ?? Date.now
       const toolUseId = toolUseIdOf(params?._meta)
-      const call: ToolScope = { ...scope, nowMs: now(), requestId: `mcp-${crypto.randomUUID()}`, ...(toolUseId ? { toolUseId } : {}) }
+      const call: ToolScope = { ...scope, nowMs: now(), requestId: scope.requestId ?? `mcp-${crypto.randomUUID()}`, ...(toolUseId ? { toolUseId } : {}) }
       let result: ToolResult
       try {
-        result = await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.bucket ? { bucket: deps.bucket } : {}), ...(deps.routineCard ? { routineCard: deps.routineCard } : {}) })
+        // Each tool call in a span: the tool and whether it answered or refused (a refusal the model reads is the tool doing
+        // its job; a throw is the error).
+        result = await withSpan('inhouse.tool', { 'inhouse.turn_id': scope.turnId, 'inhouse.request_id': call.requestId, 'inhouse.tool': name as string }, async span => {
+          const r = await impl.call(parsed.data, call, { db: deps.db, ...(deps.notify ? { notify: deps.notify } : {}), ...(deps.approvals ? { approvals: deps.approvals } : {}), ...(deps.bucket ? { bucket: deps.bucket } : {}), ...(deps.routineCard ? { routineCard: deps.routineCard } : {}) })
+          markOutcome(span, r.isError === true ? 'tool_error' : 'ok', false)
+          return r
+        })
       } catch (err) {
         if (err instanceof StoreUnavailableError) {
-          console.error({ event: 'mcp_store_unavailable', tool: name, error: safeError(err) })
+          console.error({ event: 'mcp_store_unavailable', tool: name, requestId: call.requestId, error: safeError(err) })
           return rpcResult(id, refusal('unavailable', 'Saved memory and chat history are unavailable for a moment. Try once more; if it fails again, carry on without them and say so.'))
         }
-        console.error({ event: 'mcp_tool_failed', tool: name, error: safeError(err) })
+        console.error({ event: 'mcp_tool_failed', tool: name, requestId: call.requestId, error: safeError(err) })
         return rpcError(id, INTERNAL_ERROR, 'Internal error')
       }
       const changes = CHANGES.get(name as string) ?? []

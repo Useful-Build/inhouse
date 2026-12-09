@@ -105,21 +105,33 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
     const io = new Map<string, NonNullable<TraceStep['io']>>()
     const denied = new Set<string>()
     const toolSteps: [TraceStep, string][] = []
-    for (const r of sql.exec<{ at_ms: number; json: string }>('SELECT at_ms, json FROM turn_trace WHERE turn_id = ? ORDER BY n', t.turn_id).toArray()) {
+    for (const r of sql.exec<{ at_ms: number; json: string; outcome: string | null; error_text: string | null }>('SELECT at_ms, json, outcome, error_text FROM turn_trace WHERE turn_id = ? ORDER BY n', t.turn_id).toArray()) {
       const rec = JSON.parse(r.json) as Record<string, string>
       if (rec.step !== undefined) {
-        const step: TraceStep = { label: rec.step, kind: 'tool', startMs: at(r.at_ms), endMs: at(r.at_ms), depth: 1, detail: rec.tool ?? '' }
+        const outcome = r.outcome === 'ok' || r.outcome === 'error' ? r.outcome : undefined
+        const errorText = outcome === 'error' && r.error_text !== null && r.error_text !== '' ? r.error_text : undefined
+        const step: TraceStep = {
+          label: rec.step, kind: 'tool', startMs: at(r.at_ms), endMs: at(r.at_ms), depth: 1, detail: rec.tool ?? '',
+          ...(outcome !== undefined ? { outcome } : {}),
+          ...(errorText !== undefined ? { errorText } : {}),
+        }
         steps.push(step)
-        if (withIo && rec.id !== undefined) toolSteps.push([step, rec.id])
+        if (rec.id !== undefined) toolSteps.push([step, rec.id])
       } else if (rec.io !== undefined) {
         const kept = withIo ? ioFrom(rec) : null
         if (kept !== null) io.set(kept[0], kept[1])
       } else if (rec.audit !== undefined && rec.decision !== 'allow') {
-        if (withIo && rec.decision === 'deny' && rec.id !== undefined) denied.add(rec.id)
+        if (rec.decision === 'deny' && rec.id !== undefined) denied.add(rec.id)
         steps.push({ label: rec.audit, kind: rec.decision === 'deny' ? 'fail' : 'approval', startMs: at(r.at_ms), endMs: at(r.at_ms), depth: 1, detail: `${rec.hook} · ${rec.decision}` })
       }
     }
     for (const [step, toolUseId] of toolSteps) {
+      if (denied.has(toolUseId)) {
+        // The denial's own `fail` step is the one problem: the SDK's error result for the same call would count it twice.
+        delete step.outcome
+        delete step.errorText
+      }
+      if (!withIo) continue
       const kept = io.get(toolUseId)
       // A denied call with no kept input still says so: an empty input marked cut, never a listed-looking one.
       if (denied.has(toolUseId)) step.io = { ...(kept ?? { input: '', cut: true }), denied: true }

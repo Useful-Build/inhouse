@@ -212,7 +212,8 @@ export function hostSession(opts: {
     if (event.type === 'sdk') {
       const capped = capSdkMessage(event.message, SDK_MESSAGE_MAX_BYTES)
       if (capped === null) return failProtocol('an sdk message JSON cannot encode')
-      event = { ...event, ...capped }
+      // A stub the session already made fits the cap: it stays marked truncated, so the Worker never reads it as whole.
+      event = { ...event, message: capped.message, truncated: event.truncated || capped.truncated }
     }
     stream.emit(event)
     if (stream.ended) killAfterGrace()

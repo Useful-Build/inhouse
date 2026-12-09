@@ -433,6 +433,11 @@ describe('streams', () => {
     expect(JSON.stringify(sdk).length).toBeLessThan(1000)
   })
 
+  it('a stub the session already made stays marked truncated through the root', async () => {
+    const events = await postRun(root, runStart({ prompt: 'stubbed' }))
+    expect(events.find((e) => e.type === 'sdk')).toMatchObject({ truncated: true, message: { type: 'user', toolResults: [{ id: 'tu_1', isError: true }] } })
+  })
+
   it.prop([fc.array(fc.integer({ min: 0, max: 12 }), { minLength: 2, maxLength: 5 })], { numRuns: 8 })(
     'concurrent sessions: each stream holds only its own events, seq from 0 with no gaps',
     async (counts) => {

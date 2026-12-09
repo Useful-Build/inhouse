@@ -3,7 +3,8 @@
 Operations on a brand's backend include pausing, rotating keys, removing members, handling Shopify privacy requests,
 restoring, tearing down and rolling back a release. For a broken live site or a failed deploy, start with
 [runbook.md](runbook.md). For what data each store holds, see
-[data-map.md](data-map.md).
+[data-map.md](data-map.md). To find a turn's trace, or to turn Langfuse on for a brand, see
+[runbook-tracing.md](runbook-tracing.md).
 
 Ground rules for every section:
 

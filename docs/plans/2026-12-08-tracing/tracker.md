@@ -23,24 +23,29 @@ All new tracing code lives in `app/server/trace/`. One module per concern:
   context. `TraceSpan` (turn id, key, parent key, name, observation type `agent | generation | tool | span | event`,
   start and end ms, status and message, attributes, input, output, chat id, member id, member name, model and usage
   for generations). `toOtlpJson(spans, resource)` and `sendSpans(spans, config, fetch)`: scrubs every input, output
-  and string attribute with `scrubDeep`, cuts any attribute over 1 MB with a marker, keeps each request under 4 MB,
-  5 s timeout, returns `'sent' | 'failed'`, never throws. Endpoint is fixed:
-  `https://us.cloud.langfuse.com/api/public/otel/v1/traces`. Auth from the Worker secret `TRACE_EXPORT_KEY`
+  and string attribute with `scrubDeep`, and only then cuts any attribute over 1 MB with a marker (a cut first could
+  drop a private key's END line, and a key without one is scrubbed to its blank line or the end of its string), keeps
+  each request under 4 MB, 5 s timeout, returns `'sent' | 'failed'`, never throws. Endpoint is fixed:
+  `https://us.cloud.langfuse.com/api/public/otel/v1/traces`, built from `LANGFUSE_HOST` in `server/egress/langfuse.ts`
+  so the egress gate sees it. Auth from the Worker secret `TRACE_EXPORT_KEY`
   (Langfuse's `base64(public:secret)`); no secret, no export.
+- The delete job (PR 9) finds a trace by its turn's `usage_turns` row (D1): PR 7 exports a turn's spans only once its
+  start hold has landed (`ports.usage.reserve` answered), or that trace is never deleted. PR 9 carries a local copy of
+  `traceIdOf` (pinned by the same `'abc'` test vector); PR 7 makes it import the one in `langfuse.ts`.
 
 ## PRs
 
 | # | What | Lane | Builder | Branch | PR | Status | Verified |
 |---|---|---|---|---|---|---|---|
 | 0 | Plan, tracker, ROADMAP and docs index | 1 | orchestrator | `docs/tracing-plan` | | building | |
-| 1+2 | Phase 1: request id end to end, swallowed errors logged, Workers traces on, `span.ts`, spans at hook points, `cf-aig-metadata` | 4 | | | | | |
+| 1+2 | Phase 1: request id end to end, swallowed errors logged, Workers traces on, `span.ts`, spans at hook points, `cf-aig-metadata` | 4 | Opus | `feat/tracing-backbone` | #1125 | in review | light checks (typecheck, lint, touched unit tests, hub) |
 | 3 | `tool_result` pairing in `turn_trace` and the in-product trace (the #1108 class) | 3 | | | | | |
 | 4 | `scrub.ts` and its property tests | 3 | | | | | |
 | 5 | `langfuse.ts` (pure builder and sender) and its tests | 3 | | | | | |
 | 6 | Decision record: staff trace content | 4 | orchestrator | | | | |
-| 7 | Wire the exporter: generations, tools, approvals, turn root; `TRACE_EXPORT_KEY` | 4 | | | | waits for 1+2, 3, 4, 5 | |
-| 8 | Browser breadcrumbs on route 21 | 2 | | | | | |
-| 9 | Delete job (90 days), dashboards and alerts notes, runbook | 3 | | | | waits for 7 | |
+| 7 | Wire the exporter: generations, tools, approvals, turn root; `TRACE_EXPORT_KEY`. Also the hook points phase 1 left out: usage ledger reserve and settle amounts (`usage/ledger.ts`), the request id on the hub-side `mcp.call` span | 4 | | | | waits for 1+2, 3, 4, 5; required test: a `cap_reached` turn and a `job_budget` turn make no Langfuse calls (a refused turn has no `usage_turns` row, so a trace exported for it would never be deleted; export only after the start hold lands) | |
+| 8 | Browser breadcrumbs on route 21, and route 21's request id (phase 1 acceptance 4's second half; #1124 owns it, not #1125) | 2 | Sonnet 5.5 | `feat/tracing-client-breadcrumbs` | #1124 | merged | typecheck, lint, unit; Opus review and delta |
+| 9 | Delete job (90 days), dashboards and alerts notes, runbook | 3 | Opus 5.5 | `feat/tracing-retention` | #1127 | merged; PR 7 re-checks the runbook's "Find a turn's trace", "What each span means", "When export fails" (the exporter's failure event name) and the saved queries (the timeout `inhouse.outcome` value); sandbox check before the first brand key, three delete calls on the sandbox project, each expecting 2xx: (a) a known id older than the read window (and gone afterwards), (b) an id never stored, (c) the same id twice; the first run starts at a 90-day floor, so only turns after the exporter shipped are ever sent | typecheck, lint, unit (`server/trace`, `server/do/brand-agent`) |
 
 ## Human steps for Wasim
 

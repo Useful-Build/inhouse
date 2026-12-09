@@ -12,7 +12,8 @@
 // - `turns.parts_n`, `steps_n`: the per-turn part and step counters behind the ids `<turnId>.<n>` and `<turnId>.s<n>`;
 // - `chat_state.checkpoint_last_uuid_index`: R3's `lastUuidIndex`, passed back in `expect`;
 // - `turn_effects`: 4.2.6's awaited side effects (file confirms), one at a time per turn, keyed `(turn_id, seq)`;
-// - `turn_trace`: audit and step records for the trace (route 33), never parts;
+// - `turn_trace`: audit and step records for the trace (route 33), never parts; `outcome` ('ok' | 'error') and
+//   `error_text` (capped to 2 KiB) are paired onto a `tool_use` step row from its `tool_result` (`NULL` on older rows);
 // - `authority`: the object's removed-member set (4.3, 4.10);
 // - `turn_rows`: a final turn's D1 rows, fixed at its end (4.8, projection.ts), so a retry replays the same ones;
 // - `chat_deletion`: each chat route 27 deleted or route 28 restored, with a D1 rev the chat had while deleted (the
@@ -57,6 +58,9 @@
 //   as it reads it (core.ts `claimTypedLink`), and the list goes NULL when empty. NULL: none (every turn stored before it).
 // - `turns.connections_off_json`: the JSON list of the connections (`mcp:<slug>`) the person switched off for this
 //   message, sorted. The run grant carries it, so the hub neither lists nor runs them for the turn. NULL: none.
+// - `turns.request_id`: the `/api` request that sent the turn (route 29's `X-Request-Id`), a resume's parked turn's, or
+//   the turn's own id when no request sent it. The run grant carries it, so the turn's hub calls and outbox writes name
+//   the same request its logs and spans do. NULL: a turn stored before it.
 
 import { TURN_ROWS_TABLE } from './projection.ts'
 
@@ -85,7 +89,7 @@ export function createAgentTables(sql: SqlStorage): void {
     outcome TEXT, failure TEXT, cancel_why TEXT, output_format_json TEXT, on_end_json TEXT, structured_output_json TEXT,
     resume_json TEXT, abandoned TEXT, held_json TEXT, web_search TEXT, prompt_version INTEGER, prompt_apps TEXT,
     job_id TEXT, job_n INTEGER, cut_cause TEXT, person_stop INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0, source TEXT,
-    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT,
+    subagent_model TEXT, web_fetch_on TEXT, refused_more INTEGER NOT NULL DEFAULT 0, web_fetch_typed_json TEXT, cap_cut INTEGER NOT NULL DEFAULT 0, cheaper_on INTEGER NOT NULL DEFAULT 1, connections_off_json TEXT, request_id TEXT,
     pos_from INTEGER, pos_to INTEGER, d1_flushed INTEGER NOT NULL DEFAULT 0,
     created_at_ms INTEGER NOT NULL, claimed_at_ms INTEGER, started_at_ms INTEGER, ended_at_ms INTEGER,
     UNIQUE (chat_id, client_key))`)
@@ -113,6 +117,8 @@ export function createAgentTables(sql: SqlStorage): void {
   if (!have.has('cheaper_on')) sql.exec('ALTER TABLE turns ADD COLUMN cheaper_on INTEGER NOT NULL DEFAULT 1')
   // The connections switched off for the message, the same way (NULL on an older turn: none).
   if (!have.has('connections_off_json')) sql.exec('ALTER TABLE turns ADD COLUMN connections_off_json TEXT')
+  // The request id, the same way (NULL on an older turn).
+  if (!have.has('request_id')) sql.exec('ALTER TABLE turns ADD COLUMN request_id TEXT')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_run ON turns(run_id, state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_state ON turns(state)')
   sql.exec('CREATE INDEX IF NOT EXISTS turns_owner ON turns(owner_id, state)')
@@ -146,7 +152,10 @@ export function createAgentTables(sql: SqlStorage): void {
   sql.exec(`CREATE TABLE IF NOT EXISTS turn_effects (turn_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
     json TEXT NOT NULL, PRIMARY KEY (turn_id, seq))`)
   sql.exec(`CREATE TABLE IF NOT EXISTS turn_trace (turn_id TEXT NOT NULL, n INTEGER NOT NULL, at_ms INTEGER NOT NULL,
-    json TEXT NOT NULL, PRIMARY KEY (turn_id, n))`)
+    json TEXT NOT NULL, outcome TEXT, error_text TEXT, PRIMARY KEY (turn_id, n))`)
+  const traceCols = new Set(sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('turn_trace')").toArray().map(r => r.name))
+  if (!traceCols.has('outcome')) sql.exec('ALTER TABLE turn_trace ADD COLUMN outcome TEXT')
+  if (!traceCols.has('error_text')) sql.exec('ALTER TABLE turn_trace ADD COLUMN error_text TEXT')
   sql.exec(`CREATE TABLE IF NOT EXISTS authority (kind TEXT NOT NULL CHECK (kind IN ('member')), id TEXT NOT NULL,
     at_ms INTEGER NOT NULL, PRIMARY KEY (kind, id))`)
   // One door (plan 5.3): the support grant is gone. An object made before keeps its old CHECK (it allows 'grant' too) and
