@@ -13,10 +13,9 @@ const SIZE = { sm: 'size-5.5 rounded-sm text-2xs', lg: 'size-11.5 rounded-xl tex
  */
 export function ToolMark({ name, logo, size = 'lg', round = false, className }: { name: string; logo?: string | undefined; size?: keyof typeof SIZE; round?: boolean; className?: string }) {
   if (logo !== undefined) return <LogoTile k={logo} size={size} round={round} className={className} />
-  const letters = initialsOf(name)
   return (
     <span aria-hidden="true" className={cn('flex flex-none items-center justify-center border border-border bg-logo-tile font-strong text-logo-tile-foreground', SIZE[size], round && 'rounded-full', className)}>
-      {round ? letters.slice(0, 1) : letters}
+      {initialsOf(name).slice(0, round ? 1 : 2)}
     </span>
   )
 }

@@ -47,8 +47,8 @@ export function TraceCollapsible(props: ComponentProps<typeof BaseTraceCollapsib
 }
 
 /** A tool's logo tile when it has one (`logo`), or a round neutral tile with an icon when it hasn't. */
-export function StepToolTile({ logo, icon = 'link', size = 'md', iconSize = 14, className }: {
-  logo: string | null; icon?: string; size?: 'xs' | 'sm' | 'md'; iconSize?: number; className?: string
+export function StepToolTile({ logo, icon, size = 'md', iconSize = 14, className }: {
+  logo: string | null; icon: string; size?: 'xs' | 'sm' | 'md'; iconSize?: number; className?: string
 }) {
   if (logo !== null) return <LogoTile k={logo} size={size} round className={cn(size === 'md' && 'size-7', className)} />
   const box = size === 'xs' ? 'size-4.5' : size === 'sm' ? 'size-5.5' : 'size-7'

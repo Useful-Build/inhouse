@@ -6,7 +6,7 @@
 // and the reader's place hold). On a phone it holds the column only: the sidebar is a drawer there, and there is no panel.
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { useGroupRef, usePanelRef } from 'react-resizable-panels'
+import { usePanelRef } from 'react-resizable-panels'
 import type { LayoutChangedMeta } from 'react-resizable-panels'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { useUi } from '../state/store'
@@ -28,7 +28,6 @@ export function AppSplit({ column, panel, slot }: {
   const rail = useUi(s => s.sideCollapsed) && !phone
   const { full, forced } = usePanelFull()
   const group = useRef<HTMLDivElement>(null)
-  const split = useGroupRef()
   const sidebar = usePanelRef()
   const pagePane = usePanelRef()
   const sidebarEl = useRef<HTMLDivElement>(null)
@@ -81,16 +80,17 @@ export function AppSplit({ column, panel, slot }: {
   // it from the sidebar first and drops it to its rail on its own, while the store still says expanded, so the full sidebar
   // drew clipped in the rail. Instead the panel gives the room back, and takes it again as the window widens (fitWidths).
   const fitPanel = () => {
-    const g = split.current, s = sidebar.current, c = pagePane.current, p = sidePanel.current
-    if (!g || !s || !c) return
-    const at = s.getSize().inPixels, pan = panel && p ? p.getSize().inPixels : null
-    const width = at + c.getSize().inPixels + (pan ?? 0)
-    const w = fitWidths({ width, sidebar: at, panel: pan, rail: useUi.getState().sideCollapsed, forced }, { sidebar: readWidth(SIDEBAR_WIDTH), panel: readWidth(SIDE_PANEL_WIDTH) })
-    if (w) g.setLayout({ 'sidebar-pane': w.sidebar / width * 100, 'page-pane': w.chat / width * 100, 'side-panel-pane': w.panel / width * 100 })
+    const s = sidebar.current, c = pagePane.current, p = sidePanel.current
+    if (!s || !c || !p) return
+    const at = s.getSize().inPixels, pan = p.getSize().inPixels
+    const w = fitWidths({ width: at + c.getSize().inPixels + pan, sidebar: at, panel: panel ? pan : null, rail: useUi.getState().sideCollapsed, forced },
+      { sidebar: readWidth(SIDEBAR_WIDTH), panel: readWidth(SIDE_PANEL_WIDTH) })
+    // The panel first, so the room it gives back is there for the sidebar (each in px; the chat takes the rest).
+    if (w) { p.resize(w.panel); s.resize(w.sidebar) }
   }
 
   return (
-    <ResizablePanelGroup id="app-split" groupRef={split} elementRef={group} onLayoutChanged={changed} className="min-w-0 flex-1">
+    <ResizablePanelGroup id="app-split" elementRef={group} onLayoutChanged={changed} className="min-w-0 flex-1">
       {phone ? <Sidebar /> : (
         <ResizablePanel id="sidebar-pane" panelRef={sidebar} elementRef={sidebarEl} groupResizeBehavior="preserve-pixel-size"
           defaultSize={rail ? SIDEBAR_RAIL : readWidth(SIDEBAR_WIDTH)} minSize={SIDEBAR_WIDTH.min} maxSize={SIDEBAR_WIDTH.max}

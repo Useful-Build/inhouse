@@ -166,6 +166,7 @@ describe('a script step and the tools connected by address', () => {
     'mcp:mailchimp': { name: 'Mailchimp', connection: conn('mailchimp', 'mailchimp') },
     'mcp:web': { name: 'Web', connection: conn('web') },
     'mcp:memory': { name: 'Memory', connection: conn('memory') },
+    'mcp:task': { name: 'Task', connection: conn('task') },
     'mcp:1password': { name: '1Password', connection: conn('1password', 'onepassword') },
   } } } as unknown as AgentData
   test('a script step has its own icon, and every icon is a real one', () => {
@@ -239,6 +240,8 @@ describe('a script step and the tools connected by address', () => {
     const live = (label: string, tool: string) => mapLiveStepsToTraceRows(withAddress, [{ label, tool }], { outcome: 'done' })[0]
     expect(live('Searching the web', 'WebSearch')).toMatchObject({ tool: null, logo: null, icon: 'check', title: 'Searching the web' })
     expect(live('Searching memory', 'mcp__inhouse__memory_search')).toMatchObject({ tool: null, logo: null, icon: 'check' })
+    // Nor by its raw name: a connection named Task isn't the agent's helper.
+    expect(live('Asking a helper', 'Task')).toMatchObject({ tool: null, logo: null })
     // Its own calls still name it.
     expect(live('Using a tool', 'mcp__apps__web_pages_read')).toMatchObject({ tool: 'mcp:web', logo: null })
   })

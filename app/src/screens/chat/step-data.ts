@@ -227,10 +227,10 @@ export function mapLiveStepsToTraceRows(
       ? (outcome === 'running' ? 'running' : outcome === 'failed' ? 'error' : 'done')
       : 'done'
     const { tool: labelTool, text } = splitStep(s.label)
-    // The server's key first: a connector the brand has, then the tool the raw call went to, so a live row never guesses
-    // from words when the call says.
+    // The server's key first: a connector the brand has, then the tool the raw call went to (never a tool whose name is the
+    // call's: a connection named "Task" isn't the agent's helper), so a live row never guesses from words when the call says.
     const tool = (s.app !== undefined && Object.hasOwn(data.tools.details, s.app) ? s.app : null)
-      ?? (s.tool ? toolOfCall(data, s.tool) ?? toolKeyOf(data, s.tool) : null)
+      ?? (s.tool ? toolOfCall(data, s.tool) : null)
       ?? (labelTool !== null ? toolKeyOf(data, labelTool) : null)
       ?? toolInText(data, s.label, keys)
     const logo = toolLogo(data, tool)
