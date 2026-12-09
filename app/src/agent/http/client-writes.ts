@@ -392,6 +392,7 @@ export class HttpAgentWrites extends HttpAgentReads {
   permissions = (): Promise<Permission[]> => this.m2(m => m.readPermissions(this.http))
   removePermission = (id: string, ifRev: number): Promise<Permission[]> => this.m2((m, k) => m.postRemovePermission(this.http, k, id, ifRev), 'permission')
   questions = (): Promise<Question[]> => this.m2(m => m.readQuestions(this.http))
+  settledQuestion = (id: string): Promise<Question | null> => this.m2(m => m.readSettledQuestion(this.http, id))
   answerQuestion = (id: string, choice: string): Promise<Question> => this.m2((m, k) => m.postQuestionAnswer(this.http, k, id, choice), 'question')
   // ----- The Inhouse ceiling (routes 150 and 151); ./ceiling loads on first use. As short as it can
   // be: this file loads with Today, under its size budget (the module does the rest).

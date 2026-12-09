@@ -169,6 +169,17 @@ describe('questions (routes 140 and 141)', () => {
     expect(await agent.answerQuestion(Q, 'Large')).toMatchObject({ state: 'answered', answer: 'Large' })
     expect(calls.map(c => [c.method, c.path, body(c)])).toEqual([['GET', '/api/questions', undefined], ['POST', `/api/questions/${Q}/answer`, { choice: 'Large' }]])
   })
+  test('one settled question by its id (route 140 `settled`): the question, or null when the route lists none', async () => {
+    const answered = question({ state: 'answered', answer: 'Blue', answeredBy: MEMBER, answeredAt: iso(3000) })
+    const other = 'q_DDDDDDDDDDDDDDDDDDDDDD'
+    const { agent, calls } = client({
+      [`GET /api/questions?settled=${Q}`]: { body: { items: [answered] } },
+      [`GET /api/questions?settled=${other}`]: { body: { items: [] } },
+    })
+    expect(await agent.settledQuestion(Q)).toEqual(answered)
+    expect(await agent.settledQuestion(other)).toBeNull()
+    expect(calls.map(c => [c.method, c.path])).toEqual([['GET', `/api/questions?settled=${Q}`], ['GET', `/api/questions?settled=${other}`]])
+  })
   test('answered elsewhere: a conflict with the question as it is now; kept but not delivered: unavailable', async () => {
     const now = question({ state: 'answered', answer: 'Small', answeredBy: MEMBER, answeredAt: iso(3000) })
     const { agent } = client({ [`POST /api/questions/${Q}/answer`]: refusal(409, 'conflict', { current: now }) })

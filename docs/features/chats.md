@@ -28,7 +28,9 @@ Chat: status line while it works (U-01, U-13, U-18)
   Path:     any chat -> Send
   Selector: `[data-thinking]` (the line), `[data-queued]` (chips), composer `[data-composer-send]`
   Expected: from Send until the first step the line is the moving mark with "Thinking…"; a step's own words replace it
-            (a built-in connector's read says "Reading Shopify" with its logo); a step that uses any connected tool shows
+            (a built-in connector's read says "Reading Shopify" with its logo; the server's "Using a tool" for a call to a
+            tool connected by address names it, "Using Notion", in the line, the steps list, the trace window and what a
+            screen reader hears, from the call the step keeps); a step that uses any connected tool shows
             that tool's logo, resolved as the Tools page does (`toolLogo`: a built-in tool's key, a connection's earned
             `connection.logo`, its raw call `mcp__apps__<id>_…` traced to the built-in `<id>` or `mcp:<id>`, `toolOfCall`),
             else the neutral tool tile (`KIND_ICON.tool`), never initials; a step that uses no tool (thinking, writing,
@@ -47,7 +49,8 @@ Chat: status line while it works (U-01, U-13, U-18)
   Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
             src/state/chat-run.test.ts (no chip in the start-up window, Stop before `turn.started`, `isAnswering`),
             e2e/chat-writing.spec.ts, e2e/real/run-status.spec.ts (fake socket holding `turn.started` and
-            `run.finished`), server/do/brand-agent/map-events.test.ts and src/screens/chat/step-data.test.ts (U-13),
+            `run.finished`), server/do/brand-agent/map-events.test.ts and src/screens/chat/step-data.test.ts (U-13; "a call
+            to a tool connected by address names the tool", also the trace window's "Tools used", one per tool),
             build-support/no-invented-status.test.ts
 
 Chat: notes as bubbles, folded at turn end (U-02, option B)

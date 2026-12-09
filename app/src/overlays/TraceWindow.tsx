@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { retryTrace, traceFailed, traceOf, useTraces } from '../screens/chat/traces'
-import { isFailedStep, mapTraceToTraceRows, type TraceRow } from '../screens/chat/step-data'
+import { isFailedStep, mapTraceToTraceRows, toolsUsed, type TraceRow } from '../screens/chat/step-data'
 import type { Trace as TraceData, TraceStepKind } from '../agent/types'
 import { fmtDuration, fmtTraceCost, traceTicks, type Display } from '../lib/format'
 import { display } from '../state/display'
@@ -174,11 +174,10 @@ function TraceSteps({ trace }: { trace: TraceData }) {
 
   const cnt = (k: TraceStepKind) => steps.filter(s => s.kind === k && (t == null || s.startMs <= t)).length
   const errCnt = () => steps.filter(s => isFailedStep(s) && (t == null || s.startMs <= t)).length
-  const toolsUsed = new Set(steps.filter(s => s.kind === 'tool' && s.label.includes(' · ') && (t == null || s.startMs <= t)).map(s => s.label.split(' · ')[0])).size
   const shown = fmtDur(t == null ? D : t)
   const stats: [string, string | number][] = tech
     ? [['Duration', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tokens', trace.tokens], ['Model calls', cnt('model')], ['Tool calls', cnt('tool')], ['Errors', errCnt()]]
-    : [['Time taken', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tools used', toolsUsed], ['Steps', steps.length - 1], ['Waits', cnt('wait') + cnt('approval')], ['Problems', errCnt()]]
+    : [['Time taken', shown], ['Cost', fmtTraceCost(trace, d0)], ['Tools used', toolsUsed(ctx.data, steps.filter(s => t == null || s.startMs <= t))], ['Steps', steps.length - 1], ['Waits', cnt('wait') + cnt('approval')], ['Problems', errCnt()]]
 
   const renderListNode = (row: TraceRow) => {
     const kind = row.kind ?? 'tool'
