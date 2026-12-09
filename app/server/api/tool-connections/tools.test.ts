@@ -213,4 +213,13 @@ describe('a hub refusal (failure 3 and 4)', () => {
     }
     expect((await linesSince(db, since)).filter(l => l.target_id === 'mcp:helpdesk')).toEqual([])
   })
+
+  it('a snapshot never listed whole whose list failed: 168 answers its listed reason, and an unlisted one is unknown', async () => {
+    const reasonOf = async (message: string) => {
+      const r = await listConnectionTools(call(fakeHub({ tools: { ok: false, error: { code: 'connect_refused', message } } }).hub, firstAdmin, { method: 'GET' }))
+      return [r.status, await r.json()]
+    }
+    expect(await reasonOf('connect refused by the provider: list_unreadable')).toEqual([400, { error: { code: 'invalid', reason: 'list_unreadable' } }])
+    expect(await reasonOf('connect refused by the provider: sk_test_canary')).toEqual([500, { error: { code: 'unknown' } }])
+  })
 })

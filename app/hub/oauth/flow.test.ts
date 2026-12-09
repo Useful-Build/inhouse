@@ -20,7 +20,7 @@ import type { CallerScope } from '../index/contract'
 import { parseKeyRing } from '../crypto/keyring'
 import { open, seal } from '../crypto/envelope'
 import { CLIENT_DOC_URL } from '../testing/fixtures/kit'
-import { prepareConnection } from '../connections/gateway'
+import { listConnectionTools, prepareConnection } from '../connections/gateway'
 import { connectionHooks, objectOps } from '../connections/hooks'
 import { rebound, type ConnectionRecord } from '../connections/record'
 import { admin, ConnWorld, firstAdmin, RETURN, server } from '../connections/testing/kit'
@@ -412,23 +412,23 @@ describe('staged, then saved (N40)', () => {
     expect(bare).toEqual([])
   })
 
-  it('a list that fails for a reason that says nothing of the token keeps the sign-in: the review lists again', async () => {
-    const answers: [string, () => Response][] = [
-      ['503', () => new Response('busy', { status: 503 })],
-      ['429', () => new Response('slow down', { status: 429, headers: { 'Retry-After': '1' } })],
-      ['400 JSON-RPC', () => Response.json({ jsonrpc: '2.0', id: 1, error: { code: -32603, message: 'internal' } }, { status: 400 })],
-      ['not JSON', () => new Response('<html>oops</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })],
+  it('a list that fails for a reason that says nothing of the token keeps the sign-in: the review lists again, and a failure there is answered with its reason', async () => {
+    const answers: [string, () => Response, string][] = [
+      ['503', () => new Response('busy', { status: 503 }), 'unreachable'],
+      ['429', () => new Response('slow down', { status: 429, headers: { 'Retry-After': '1' } }), 'rate_limited'],
+      ['400 JSON-RPC', () => Response.json({ jsonrpc: '2.0', id: 1, error: { code: -32603, message: 'internal' } }, { status: 400 }), 'server_refused'],
+      ['not JSON', () => new Response('<html>oops</html>', { status: 200, headers: { 'Content-Type': 'text/html' } }), 'list_unreadable'],
     ]
-    for (const [label, answer] of answers) {
+    for (const [label, answer, review] of answers) {
       const { w, fx } = world()
       const id = await prep(w, `keep${answers.findIndex(a => a[0] === label)}x`, signinDestinations('std'))
       const cb = await authorize(fx, started(await start(w, id)).authorizeUrl)
       const base = fx.fetch
       w.upstream = async req => (req.headers.get('Authorization')?.startsWith('Bearer ') ? answer() : base(req))
       expect(await complete(w, id, cb), label).toMatchObject({ ok: true })
-      expect(raw(w, id).token, label).not.toBeNull()
-      expect(raw(w, id).state, label).toBe('needs_review')
+      expect([raw(w, id).token !== null, raw(w, id).state], label).toEqual([true, 'needs_review'])
       expect(fx.as.revoked, label).toEqual([])
+      expect(refusedWith(await listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id })), label).toBe(review)
     }
   })
 

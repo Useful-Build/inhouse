@@ -188,7 +188,8 @@ describe('#647: any 2026-07-28 error marks the server modern, whatever its id or
   const cases: [string, SdkDeps][] = []
   it.each([
     ['-32022 with a null id', 400, 'application/json', (_id: unknown) => err(null, -32022)],
-    ['-32022 naming only 2025 versions', 400, 'application/json', (id: unknown) => err(id, -32022, { supported: ['2025-11-25'] })],
+    ['-32022 naming a 2025 and a later modern version', 400, 'application/json', (id: unknown) => err(id, -32022, { supported: ['2027-01-01', '2025-11-25'] })],
+    ['-32022 naming a version that is not a date', 400, 'application/json', (id: unknown) => err(id, -32022, { supported: ['2025-11-25', 'draft'] })],
     ['-32020 sent as text/plain', 400, 'text/plain', (id: unknown) => err(id, -32020)],
     ['-32021 in a 400 event stream', 400, 'text/event-stream', (id: unknown) => `event: message\ndata: ${err(id, -32021)}\n\n`],
     ['-32022 with no content type', 400, '', (id: unknown) => err(id, -32022)],
@@ -198,6 +199,28 @@ describe('#647: any 2026-07-28 error marks the server modern, whatever its id or
     expect(out.kind).toBe('error')
     expect(wire(url)).toEqual(['server/discover'])
     expect(out.wire.filter(e => e.rpc === 'initialize').every(e => e.fate === 'refused')).toBe(true)
+  })
+
+  // Customer.io's shape: a 2025 server that refuses the probe's version by its code, naming only 2025 versions. The
+  // version both sides speak is a 2025 one, so the 2025 handshake follows and the list is read on it.
+  it.each([
+    ['in a 400', 400],
+    ['in a 200', 200],
+  ] as const)('a -32022 naming only 2025 versions (%s) is followed by initialize, and the list reads', async (_name, status) => {
+    const url = `${LEGACY}/mcp`
+    const legacyOnly: SdkDeps = {
+      ...deps,
+      upstream: async req => {
+        const body = (await req.clone().json()) as { id?: unknown; method?: string }
+        if (body.method !== 'server/discover') return fx.fetch(req)
+        fx.log.add({ host: new URL(req.url).host, path: new URL(req.url).pathname, method: 'POST', credential: 'none', rpc: body.method })
+        return new Response(err(body.id, -32022, { supported: ['2025-06-18', '2025-03-26'], requested: '2026-07-28' }), { status, headers: { 'Content-Type': 'application/json' } })
+      },
+    }
+    const out = await sdkListTools(legacyOnly, target(url))
+    expect(out).toMatchObject({ kind: 'ok', era: 'legacy' })
+    expect(out.kind === 'ok' && out.tools.map(t => t.name)).toEqual(['notes_search', 'notes_read', 'notes_write', 'region_lookup'])
+    expect(wire(url)).toEqual(['server/discover', 'initialize', 'notifications/initialized', 'tools/list', 'tools/list'])
   })
 
   it('control: a 2025 refusal (-32000, JSON) is followed by initialize', async () => {
@@ -228,6 +251,40 @@ describe('a probe that meets an outage is not read as a 2025 server', () => {
     expect(out).toMatchObject({ kind: 'error', reason, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) })
     expect(wire(url)).toEqual(['server/discover'])
     expect(deps.eras.get(url, 1, clock)).toBeNull()
+  })
+})
+
+describe('one tool the SDK\'s schema would refuse never fails the whole list', () => {
+  // Klaviyo-shaped: a 2025 server lists output schemas by default, and one that isn't an object (or an icon with no
+  // `src`) made the SDK refuse every page, so the review showed no tools at all.
+  const odd = [
+    { name: 'report_rows', inputSchema: { type: 'object' }, outputSchema: { type: 'array', items: { type: 'object' } } },
+    { name: 'brand_logo', inputSchema: { type: 'object' }, icons: [{ mimeType: 'image/png' }], annotations: { readOnlyHint: 'yes' } },
+    { name: 'no_input', description: 'Its input schema is missing.' },
+  ]
+  const withOdd = (url: string, page: (tools: unknown[]) => unknown[] = t => [...t, ...odd]): SdkDeps => ({
+    ...deps,
+    upstream: async req => {
+      const body = (await req.clone().json()) as { method?: string }
+      const res = await fx.fetch(req)
+      if (body.method !== 'tools/list' || !req.url.startsWith(url)) return res
+      const answer = (await res.json()) as { result: { tools: unknown[] } }
+      return Response.json({ ...answer, result: { ...answer.result, tools: page(answer.result.tools) } }, { headers: res.headers })
+    },
+  })
+
+  it('every tool is listed, the odd ones with what the server sent (the snapshot judges each)', async () => {
+    const url = `${LEGACY}/mcp`
+    const out = await sdkListTools(withOdd(url), target(url))
+    expect(out).toMatchObject({ kind: 'ok', era: 'legacy' })
+    for (const n of ['notes_search', 'report_rows', 'brand_logo', 'no_input']) expect(out.kind === 'ok' && out.tools.map(t => t.name)).toContain(n)
+    expect(out.kind === 'ok' && out.tools.find(t => t.name === 'report_rows')).toMatchObject({ outputSchema: { type: 'array' } })
+  })
+
+  it('a page whose tools carry no name is still malformed', async () => {
+    const url = `${LEGACY}/mcp`
+    const out = await sdkListTools(withOdd(url, t => [...t, { inputSchema: { type: 'object' } }]), target(url))
+    expect(out).toMatchObject({ kind: 'error', reason: 'malformed' })
   })
 })
 

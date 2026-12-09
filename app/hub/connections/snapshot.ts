@@ -35,6 +35,7 @@ import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
 import { hiddenNow, isWriteMode, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
+import { failureOf, listingOfHubError } from './check'
 import { hiddenTools, loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { classedBy, classOf, manifestOf, shownOf, startsOf } from './defaults'
@@ -640,6 +641,9 @@ export async function snapshotToolsOp(ctx: ObjectOpContext): Promise<HubResult<C
   const policies = (await ctx.policies?.()) ?? []
   const { record: r } = await refreshIfStale(ctx, { forRead: true })
   if (!r) return err('unknown_tool')
+  // Never listed whole in this generation, and its last list failed: that failure is the answer. An empty snapshot
+  // would read as "the server offers no tools", hiding why (a sign-in kept on an unsure first list, flow.ts `UNSURE`).
+  if (r.list === null && r.lastError !== null) return failureOf(listingOfHubError(hubError(r.lastError.code)))
   const manifest = manifestOf(r, manifests)
   return ok(toolsOf(shownOf(r, hiddenTools(manifest, policies)), manifest))
 }

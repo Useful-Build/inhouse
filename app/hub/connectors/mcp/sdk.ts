@@ -22,8 +22,9 @@
 //   validation stays off (the hub reads text parts only), so a definition's `outputSchema` can't fail a call after it ran.
 // - `inputRequired: { autoFulfill: false }` with `allowInputRequired: true` per call hands an `input_required` result back
 //   instead of answering it; the hub declares no capability (no elicitation, sampling or roots).
-// - Lists go through `client.request({ method: 'tools/list' })` page by page, never `listTools()`: that one serves the
-//   SDK's response cache and writes `console.debug` / `console.warn` lines, and our refresh must always reach the wire.
+// - Lists go through `client.request({ method: 'tools/list' }, TOOLS_PAGE)` page by page, never `listTools()`: that one
+//   serves the SDK's response cache and writes `console.debug` / `console.warn` lines, and our refresh must always reach
+//   the wire. The page schema is ours (`TOOLS_PAGE`): the SDK's refuses a whole list for one tool's bad field.
 //
 // Recovery is the hub's, never the SDK's, and each branch has a wire-count test (sdk.test.ts):
 // - a read whose answer was lost is sent once more, with a new id; so is a read answered `input_required` with only
@@ -43,6 +44,7 @@
 // owns that (the address check, with its DNS-to-connect limit) before an endpoint ever reaches this module.
 
 import { Client, isInputRequiredResult, type ClientOptions, type jsonSchemaValidator, type DiscoverResult, type PriorDiscovery, type StreamableHTTPClientTransportOptions, StreamableHTTPClientTransport, type Tool } from '@modelcontextprotocol/client'
+import { z } from 'zod'
 import type { McpToolResult } from '../../registry/registry'
 import { MCP_CALL_TIMEOUT_MS, MCP_MAX_BYTES, MCP_TIMEOUT_MS, mcpFetch, type McpCredential, type McpFetch, type Upstream, type WireEvent } from '../../oauth/http'
 
@@ -57,6 +59,14 @@ export const MAX_LIST_PAGES = 50
 export const LIST_BUDGET = { bytes: 8 * 1024 * 1024, ms: 60_000 } as const
 
 const LIST_METHODS: ReadonlySet<string> = new Set(['server/discover', 'initialize', 'notifications/initialized', 'tools/list'])
+
+/**
+ * A `tools/list` page as the hub reads it: a list of named tools and an optional cursor, every other field kept as the
+ * server sent it. The SDK's own result schema refuses the whole page when one tool breaks it anywhere (an `outputSchema`
+ * that isn't an object, an icon without a `src`); the snapshot judges each tool on its own instead and keeps one it
+ * can't use as `rejected`, with why (connections/snapshot.ts `toolRefusal`), so one tool never hides the rest.
+ */
+export const TOOLS_PAGE = z.looseObject({ tools: z.array(z.looseObject({ name: z.string() })), nextCursor: z.string().optional() })
 const CALL_METHODS: ReadonlySet<string> = new Set(['server/discover', 'initialize', 'notifications/initialized', 'tools/call'])
 
 export type Era = 'modern' | 'legacy'
@@ -386,7 +396,7 @@ export async function sdkListTools(deps: SdkDeps, target: McpTarget, opts: { era
       if (page >= MAX_LIST_PAGES) return fail(op, 'malformed')
       let res: { tools: Tool[]; nextCursor?: string }
       try {
-        res = await client.request({ method: 'tools/list', params: cursor === undefined ? {} : { cursor } }, requestOptions(op))
+        res = (await client.request({ method: 'tools/list', params: cursor === undefined ? {} : { cursor } }, TOOLS_PAGE, requestOptions(op))) as { tools: Tool[]; nextCursor?: string }
       } catch {
         if (!declared && page === 0 && lastSent(op.record, 'tools/list')?.rpcCode === METHOD_NOT_FOUND) {
           return { kind: 'ok', tools: [], excluded: [], ttlMs: era === 'modern' ? 0 : null, era, wire: op.record, bytes: wireBytes(op.record) }

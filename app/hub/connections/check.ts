@@ -68,7 +68,7 @@ export function listingOfSdk(out: McpListOk | McpFail): Listing {
 }
 
 /** A hub error from the credentialed list (`connectionCall`), as a listing. */
-export function listingOfHubError(fault: HubError): Listing {
+export function listingOfHubError(fault: HubError): Exclude<Listing, { ok: true }> {
   const code: HubErrorCode = fault.code
   switch (code) {
     case 'needs_key':
