@@ -61,7 +61,7 @@ async function oneTurnOfCalls(h: Awaited<ReturnType<typeof setup>>['h']) {
 }
 
 describe('a connected tool call, three in one turn', () => {
-  it('reads the hub\'s listing and the acting member once, calls the hub every time, and makes 2 BrandAgent calls per call and its entry', async () => {
+  it('reads the hub\'s listing and the acting member once, calls the hub every time, and makes 3 BrandAgent calls per call and its entry', async () => {
     const { h, asked, d1 } = await setup('own')
     await oneTurnOfCalls(h)
     expect(asked.lists, countGuard(PATH, 'hub listings in a turn of 3 calls', FILE)).toBe(1)
@@ -74,7 +74,7 @@ describe('a connected tool call, three in one turn', () => {
     expect(asked.ownTokens + asked.anyTainted, countGuard(PATH, 'leak guard lookups for an own tool', FILE)).toBe(0)
   })
 
-  it('an untrusted tool makes the leak guard\'s 2 lookups per call and nothing else more', async () => {
+  it('an untrusted tool makes the leak guard\'s 2 lookups per call and no more hub round trips or reads', async () => {
     const { h, asked, d1 } = await setup('untrusted')
     await oneTurnOfCalls(h)
     expect(asked.ownTokens, countGuard(PATH, 'leak guard own-token lookups for an untrusted tool in 3 calls', FILE)).toBe(CALLS)

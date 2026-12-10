@@ -102,7 +102,7 @@ describe('a kept process\'s turns on one adapter', () => {
         await turn(a, n)
         perTurn.push(s.loads.slice(before) as Record<string, unknown>[])
       }
-      const what = `store reads of a kept turn in a chat of ${storedTurns} turns`
+      const what = `store reads per turn in a chat of ${storedTurns} turns`
       expect(perTurn.map(l => l.length), countGuard(PATH, what, FILE)).toEqual([2, 2, 2])
       expect(perTurn.flat().filter(l => !('delta' in l)), countGuard(PATH, `full session loads in a chat of ${storedTurns} turns`, FILE)).toEqual([])
     }

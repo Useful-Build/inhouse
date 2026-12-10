@@ -80,7 +80,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             words, a lost frame, a stored event dropping them), src/screens/chat/markdown-links.test.ts (live words
             inert), src/agent/mock.live-words.test.ts (the demo's states and words before each part),
             server/do/brand-agent/live-order.test.ts and sockets.test.ts (frames kept between the same stored events, only
-            to the owner's caught-up `v=2` sockets), server/egress/routes.test.ts (the live lane; the runner touched
+            to the owner's caught-up `v=2` sockets), server/do/brand-agent/live-writes.test.ts (a delta reaches the
+            socket with no SQL or D1 write), server/egress/routes.test.ts (the live lane; the runner touched
             at most once a minute, never awaited), runner/test/run/live.test.ts, pusher.test.ts and session.test.ts
             (frames from the SDK's deltas, the lane's batching and pause, the end before the title),
             e2e/real/stream-words.spec.ts (the scripted model's `stream-words` scenario, sandbox deploy only),
@@ -88,7 +89,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             e2e/chat-writing.spec.ts, e2e/real/run-status.spec.ts (fake socket holding `turn.started` and
             `run.finished`), server/do/brand-agent/map-events.test.ts and src/screens/chat/step-data.test.ts (U-13; "a call
             to a tool connected by address names the tool", also the trace window's "Tools used", one per tool),
-            build-support/no-invented-status.test.ts
+            build-support/no-invented-status.test.ts, e2e/visual.spec.ts (`chat-status-line`: the line on a step with its
+            tool's logo in its own colours, light and dark, 1440)
   Gaps:     with the `STREAM_LIVE` switch off (server/speed-switches.ts) no live frame is sent: no line shows between
             Send and the server's answer to it, then Starting until the first step or the answer's stored words; a
             reload or a reopened chat mid-answer shows no live words for the block being written (it joins at its
