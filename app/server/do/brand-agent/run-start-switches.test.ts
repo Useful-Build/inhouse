@@ -70,6 +70,13 @@ describe('buildStart: the switches', () => {
     expect(startForPeer(s, 10).start).toHaveProperty('keepSession', true)
     for (const off of [{}, { keepSession: false }]) expect('keepSession' in buildStart(input(off))).toBe(false)
   })
+  it('live only when true; the start parses; a v9 runner gets none', () => {
+    const s = buildStart(input({ live: true }))
+    expect(parses(s).live).toBe(true)
+    expect(startForPeer(s, 9).start).not.toHaveProperty('live')
+    expect(startForPeer(s, 10).start).toHaveProperty('live', true)
+    for (const off of [{}, { live: false }]) expect('live' in buildStart(input(off))).toBe(false)
+  })
   const LABEL = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,8}[a-z0-9])?$/)
   const HOST = fc.tuple(LABEL, fc.constantFrom('com', 'org', 'test')).map(([a, b]) => `${a}.${b}`)
   prop.prop([fc.uniqueArray(HOST, { maxLength: 8 }), fc.option(fc.boolean(), { nil: undefined })])('a listed set of hosts is sent exactly, and the start parses', (hosts, webSearch) => {

@@ -71,6 +71,8 @@ export interface StartInput {
   storeDelta?: boolean
   /** The `SESSION_KEEP` switch: the runner may keep the chat's session process between turns. Dropped below `SPEED_VERSION`. */
   keepSession?: boolean
+  /** The `STREAM_LIVE` switch: the run may send live frames. Dropped below `SPEED_VERSION`. */
+  live?: boolean
 }
 
 /**
@@ -126,6 +128,7 @@ export function buildStart(i: StartInput): StartWithoutToken {
     ...(i.auditLate === true ? { auditLate: true } : {}),
     ...(i.storeDelta === true ? { storeDelta: true } : {}),
     ...(i.keepSession === true ? { keepSession: true } : {}),
+    ...(i.live === true ? { live: true } : {}),
   }
 }
 

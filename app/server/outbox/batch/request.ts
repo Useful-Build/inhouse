@@ -44,11 +44,12 @@ export interface BatchRequestDeps {
 
 /**
  * `detail` (Stage 1 M3, card details): an item's display-only detail rows from the store's answer (store.ts reads it once
- * per call), stored as `detail_json`; null when there are none.
+ * per call, or, for a call it expected past a batch's shown lines, only when asked here), stored as `detail_json`; null
+ * when there are none. Asked only for a line the card shows.
  */
 interface Call {
   ctx: OutboxRequestCtx; r: Resolved; entry: OperationEntry; rf: ResolveFacts; via: 'tool' | 'approval_request'; label: string
-  detail: (args: unknown) => ActionDetail | null
+  detail: (args: unknown) => Promise<ActionDetail | null>
 }
 
 const BATCH_COLUMNS = [
@@ -98,7 +99,7 @@ async function splitItems(c: Call): Promise<NewItem[]> {
     items.push({
       itemId: newItemId(), n: k + 1, toolUseId: null, args: a,
       payloadHash: await payloadHashOf({ operation: c.r.operation, accountId: c.r.accountId, accountGen: c.r.accountGen, scope: c.r.scope, args: a }),
-      line: c.entry.itemLine(a, c.rf), detail: detailJson(c.detail(a)), records: c.entry.records(a), units: c.entry.units(a),
+      line: c.entry.itemLine(a, c.rf), detail: detailJson(await c.detail(a)), records: c.entry.records(a), units: c.entry.units(a),
     })
   }
   // The items must add up to the call: anything else is a bug in the entry, and nothing is written.
@@ -277,7 +278,7 @@ export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' |
       ),
       insertItemsStmt(id, c.ctx.chatId, [{
         itemId, n: tip + 1, toolUseId, args: c.r.args, payloadHash: c.r.payloadHash, line: c.entry.itemLine(c.r.args, c.rf),
-        detail: tip < BATCH_FIRST_LINES ? detailJson(c.detail(c.r.args)) : null, records: c.r.records, units: c.r.units,
+        detail: tip < BATCH_FIRST_LINES ? detailJson(await c.detail(c.r.args)) : null, records: c.r.records, units: c.r.units,
       }], d.nowMs, mine),
       d.hook(actionLine({
         atMs: d.nowMs, actorId: asker.memberId, requestId: d.requestId,

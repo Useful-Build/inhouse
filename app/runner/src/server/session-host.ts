@@ -356,8 +356,10 @@ export function hostSession(opts: SessionRun & {
         return send({ type: 'audit_ack', id })
       }
       const r = run
+      // Both answers guarded, as every listener here is: a throw in either would otherwise reject this promise with no
+      // one to catch it, and an unhandled rejection ends the root.
       void r.recordAudit(entry, expiresAt).then(
-        (ok) => {
+        (ok) => guarded('audit', () => {
           // A kept process that took its next run since: this entry's run is over, and its answer is for no one.
           if (r !== run) return
           if (!ok) return nack(id, 'the Worker did not record the entry')
@@ -367,8 +369,8 @@ export function hostSession(opts: SessionRun & {
           // The trace copy; the durable one is the Worker's.
           stream.emit({ type: 'audit', entry: auditEntryForPeer(entry, run.protocol) })
           send({ type: 'audit_ack', id })
-        },
-        () => void (r === run && nack(id, 'the Worker did not record the entry')),
+        }),
+        () => guarded('audit', () => void (r === run && nack(id, 'the Worker did not record the entry'))),
       )
       return
     }

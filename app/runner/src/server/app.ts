@@ -477,9 +477,9 @@ export function createRoot(deps: RootDeps): Root {
         else if (!full) live.handle?.resume()
       },
     })
-    // The live lane, only toward a Worker that takes it (`SPEED_VERSION`) and while the switch is on. It ends with the run's
-    // terminal event: nothing live is made after it.
-    const liveLane = deps.streamLive === true && live.protocol >= SPEED_VERSION
+    // The live lane, only toward a Worker that takes it (`SPEED_VERSION`), while the runner's switch is on and the start
+    // says the Worker's is (`live`, read per start). It ends with the run's terminal event: nothing live is made after it.
+    const liveLane = deps.streamLive === true && config.live === true && live.protocol >= SPEED_VERSION
       ? createLiveLane({ runId: config.runId, token: runToken, egressUrl: deps.egressUrl, fetch: deps.fetch, timers, log: deps.log, onQueued: () => pusher.hurry(), lingerMs: deps.liveLingerMs })
       : null
     const stream = new RunStream(config.runId, (e) => {

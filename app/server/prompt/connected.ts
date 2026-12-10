@@ -226,16 +226,28 @@ export async function enabledOperations(db: D1Database): Promise<WriteOperationK
   return rows.map(r => r.operation).filter((k): k is WriteOperationKey => { const e = operationEntry(k); return e !== null && e.connector !== 'mcp' })
 }
 
+/** How long the prompt leaves a row unsynced after a sync that was meant to fill it (it may never fill: below). */
+export const UNFILLED_RETRY_MS = 5 * 60_000
+
+/**
+ * The unfilled rows the prompt synced for, by account id, and until when it won't sync for them again. A row whose owner
+ * the hub never names (or whose write the copy refuses as stale) would otherwise cost every turn a hub sync before its
+ * prompt. The row stays unnamed meanwhile; the background sync at each turn's start may still fill it.
+ */
+export type UnfilledMemo = Map<string, number>
+
 /**
  * The production deps from the product Worker's env. `run`: the turn's owner and chat, which name the acting member
- * (routines/acting.ts) whose personal connections the prompt may name; null names none.
+ * (routines/acting.ts) whose personal connections the prompt may name; null names none. `unfilled`: held by the
+ * BrandAgent for its life; a fresh one (a test's) syncs for every unfilled row.
  */
-export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string }, run: { ownerId: string; chatId: string } | null): TurnPromptDeps {
+export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string }, run: { ownerId: string; chatId: string } | null, unfilled: UnfilledMemo = new Map()): TurnPromptDeps {
   const gateway = (env.HUB_CONNECT as Pick<ConnectGateway, 'listAccounts'> | undefined) ?? null
   const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools' | 'listConnections'> | undefined) ?? null
   // A personal connection is named only to its owner's runs, by the owner the copy holds, so a turn makes no hub list call
   // for it. The one exception: rows the copy hasn't been told the owner of (right after migration 0907) get one sync before
-  // the read, so the first turn names them; if that sync fails they stay unknown and are left out. No binding: none can be
+  // the read, so the first turn names them; if that sync fails they stay unknown and are left out, and the prompt doesn't
+  // sync for them again for `UNFILLED_RETRY_MS` (logged once per try). No binding: none can be
   // checked, so none is named. No connection in the brand's copy: the hub isn't asked. The copy's state and the acting
   // member are read side by side (the member is used only when a connection exists).
   // Whether connected tools' writes can be asked for now: the hub lists at least one write tool an Admin confirmed
@@ -245,13 +257,19 @@ export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB
     if (connect === null) return { list: [], dropped: 0, unknown: 0 }
     const [state, acting] = await Promise.all([connectionState(env.DB), run === null ? null : actingMemberFor(env.DB, run)])
     if (!state.any) return { list: [], dropped: 0, unknown: 0 }
-    if (state.unfilled) {
-      const requestId = `prompt-${crypto.randomUUID()}`
+    const now = Date.now()
+    for (const [id, until] of unfilled) if (until <= now) unfilled.delete(id)
+    const due = state.unfilled.filter(id => !unfilled.has(id))
+    const requestId = `prompt-${crypto.randomUUID()}`
+    if (due.length > 0) {
+      for (const id of due) unfilled.set(id, now + UNFILLED_RETRY_MS)
       const filled = await syncConnections({ db: env.DB, hub: connect, requestId, now: () => Date.now(), log: entry => console.warn({ ...entry, requestId }) })
       if (!filled.ok) console.warn({ event: 'prompt_connections_sync_failed', requestId, code: filled.code })
     }
     const writes = (await hubWriteTools({ connect, db: env.DB, actingMemberId: acting, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })).length > 0
-    return promptConnections(env.DB, writes, acting)
+    const named = await promptConnections(env.DB, writes, acting)
+    if (due.length > 0 && named.unknown > 0) console.warn({ event: 'prompt_connections_unfilled', requestId, unknown: named.unknown, retryMs: UNFILLED_RETRY_MS })
+    return named
   }
   return {
     // In the test and eval builds only, the account read carries the test shop override the reads carry (`@test-shop`,

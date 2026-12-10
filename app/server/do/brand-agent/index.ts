@@ -4,7 +4,7 @@
 // 34's socket (`fetch`, then the hibernation handlers) runs on the socket hub (sockets.ts, 4.10).
 import { DurableObject } from 'cloudflare:workers'
 import { apiError } from '../../http.ts'
-import { turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
+import { turnPromptDeps, turnSystemPrompt, type UnfilledMemo } from '../../prompt/connected.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
@@ -77,6 +77,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   private hub!: SocketHub
   /** When this instance was constructed (the test build's observe control reports it). */
   private readonly constructedAtMs = Date.now()
+  /** The unfilled connection rows each turn's prompt already synced for, and until when (prompt/connected.ts). */
+  private readonly unfilled: UnfilledMemo = new Map()
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -116,7 +118,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         })),
       })
       this.core = new AgentCore({
-        sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web, run) => turnSystemPrompt(turnPromptDeps(env, run ?? null), turnId, web), db: env.DB,
+        sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web, run) => turnSystemPrompt(turnPromptDeps(env, run ?? null, this.unfilled), turnId, web), db: env.DB,
         modelUsable: modelUsable(openStores(env)), webSearchOn: brandWebSearch(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
         turnFacts: turnFactsOf(env.DB),
         // Each settled turn's trace to Langfuse, only while the Worker holds the key.

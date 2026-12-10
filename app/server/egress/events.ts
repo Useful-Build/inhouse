@@ -63,9 +63,12 @@ async function touch(d: EgressDeps): Promise<void> {
  * again in the same step as it sends the frames (a requeue between the two calls revokes it), so an earlier attempt's
  * frames never reach a later one. 200 `LiveAck`; 401 once the token is refused, 410 once the events route has closed
  * (the runner ends the lane).
+ * With the `STREAM_LIVE` switch off, every batch gets 410 before it is read, so a runner that was started with the lane
+ * (its container still warm from before the switch went off) ends it at its next batch, and no frame reaches a socket.
  */
 export async function liveRoute(request: Request, token: string, grant: RunGrant, d: EgressDeps): Promise<Response> {
   if (request.method !== 'POST') return jsonAnswer({ error: 'method' }, 405)
+  if (!SPEED_SWITCHES.STREAM_LIVE) return jsonAnswer({ error: 'off' }, 410)
   const bytes = await readCapped(request, LIVE_BATCH_MAX_BYTES)
   if (bytes === null) return jsonAnswer({ error: 'too_large' }, 413)
   const batch = LiveBatch.safeParse(parseJson(bytes))
