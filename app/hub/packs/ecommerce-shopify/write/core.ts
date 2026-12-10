@@ -52,16 +52,25 @@ const CURRENCY_KEY = 'shop_currency'
 export const CURRENCY_MAX_AGE_MS = 24 * 3600_000
 const CURRENCY_FAILED_KEY = 'shop_currency_failed'
 /**
- * How long a failed currency read (no token, a throttle, a timeout, an odd answer) is remembered for that store. Every
- * account list asks for the currency, so without it a failing write app costs a token request and a query, each up to
- * the write deadline, on every turn's prompt.
+ * How long a failed currency read (no token, a throttle, a timeout, an odd answer) is remembered for the credentials it
+ * was tried with. Every account list asks for the currency, so without it a failing write app costs a token request and
+ * a query, each up to the write deadline, on every turn's prompt. A new token, or other credentials, forget it at once.
  */
 export const CURRENCY_RETRY_AFTER_MS = 5 * 60_000
 
 /** The write store's currency as last read (`shop.currencyCode`), for the store it was read from. */
 type CurrencyRecord = { v: 1; shop: string; code: string; readAtMs: number }
-/** The last failed read, for the store it was tried on. */
-type CurrencyFailure = { v: 1; shop: string; atMs: number }
+/** The last failed read, for the credentials it was tried with (`credentialTag`). */
+type CurrencyFailure = { v: 2; cred: string; atMs: number }
+
+/**
+ * The write app's credentials as a tag: SHA-256 of the store, client id and secret, so the secret itself is never
+ * stored. A failed read is remembered only while the credentials are the ones it was tried with.
+ */
+async function credentialTag(c: ShopifyConfig): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${c.shop}\n${c.clientId}\n${c.clientSecret}`))
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
+}
 
 const SHOP_CURRENCY_QUERY = `query ShopCurrency {
   shop {
@@ -96,6 +105,8 @@ export class ShopifyWriteCore {
 
   #write(r: WriteTokenRecord): void {
     this.#d.store.put(WRITE_RECORD_KEY, r)
+    // A new token: a currency read that failed before it (no token, a refused grant) is tried again at once.
+    this.#d.store.delete(CURRENCY_FAILED_KEY)
   }
 
   #grant(ring: KeyRing, config: ShopifyConfig, upstream: Upstream): Promise<{ ok: true } | { ok: false; code: HubErrorCode; detail?: string }> {
@@ -228,18 +239,26 @@ export class ShopifyWriteCore {
    * Stage 1 M3-S2 (N21): the write store's currency (`shop.currencyCode`), for the connect/status answer the product copies
    * into `connector_accounts`. Read with the write token at most once a day per store and kept; null when there's no
    * config, no token or no readable answer (the product then refuses every refund). One query, no retry, and a failed read
-   * is remembered for `CURRENCY_RETRY_AFTER_MS` (for that store), so a failing store isn't asked again by every caller.
+   * is remembered for `CURRENCY_RETRY_AFTER_MS` (for those credentials, until a new token), so a failing store isn't asked
+   * again by every caller.
    */
   async currency(): Promise<string | null> {
     const config = this.#d.config()
     if (!config) return null
     const kept = this.#d.store.get<CurrencyRecord>(CURRENCY_KEY)
     if (kept?.shop === config.shop && this.#d.now() - kept.readAtMs < CURRENCY_MAX_AGE_MS) return kept.code
+    const cred = await credentialTag(config)
     const failed = this.#d.store.get<CurrencyFailure>(CURRENCY_FAILED_KEY)
     const since = failed === undefined ? -1 : this.#d.now() - failed.atMs
-    if (failed?.shop === config.shop && since >= 0 && since < CURRENCY_RETRY_AFTER_MS) return null
+    if (failed?.v === 2 && failed.cred === cred && since >= 0 && since < CURRENCY_RETRY_AFTER_MS) return null
     const unread = (): null => {
-      this.#d.store.put(CURRENCY_FAILED_KEY, { v: 1, shop: config.shop, atMs: this.#d.now() } satisfies CurrencyFailure)
+      // Only a pause for the next caller: a storage failure here is logged and never takes the place of the read's own
+      // outcome (a thrown read still raises its own error).
+      try {
+        this.#d.store.put(CURRENCY_FAILED_KEY, { v: 2, cred, atMs: this.#d.now() } satisfies CurrencyFailure)
+      } catch {
+        log('hub_internal', { code: 'shop_currency_pause_unsaved' })
+      }
       return null
     }
     try {
