@@ -91,7 +91,8 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             its 25-second ping opens a new socket and catches up. A socket that never answers is replaced once only: the
             page's first silent socket (it may have died before its first answer), or one that goes silent after
             answering; the next socket that is silent from its first ping is left alone (a server from before the
-            heartbeat, at load or after a rollback under an open tab, never answers). A question's or an action's card
+            heartbeat, at load or after a rollback under an open tab, never answers), unless the page itself slept (its ping or
+            its wait fired more than 2 minutes late, a closed lid): then even that silent socket is replaced. A question's or an action's card
             that reaches its turn after the turn ended (its hook ran late, so the live stream never carried it) shows in
             the open chat: when a question or an action changes, the open chat reads its stored thread again, or at the
             end of its run if one is being written in the tab. A read behind a list already shown that fails (a laptop
@@ -124,8 +125,8 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             makes appears on the open Routines page, a late answer's reply appears in the open chat)
   Gaps:     an invited person's first sign-in sends no `members` notice (the bind happens in the sign-in path, before
             any brand object is known to be listening): the Invited tag clears on the next focus or reload. Personal
-            settings across tabs have unit coverage only. A routine's run history and a long job's card still also
-            re-check on a timer while work is running. The two container specs in `e2e/real/live-updates.spec.ts` run
+            settings across tabs have unit coverage only. A routine's run history and a long job's card read again
+            on those notices, on a reconnect and when the tab comes back, with no timer of their own. The two container specs in `e2e/real/live-updates.spec.ts` run
             only on a sandbox deploy.
 
 Backend core: account menu, name and role (P2, test build)

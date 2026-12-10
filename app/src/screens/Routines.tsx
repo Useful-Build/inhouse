@@ -190,28 +190,13 @@ const outcomeOf = (text: string, name: string) => {
 
 /**
  * The open routine's last runs (route 86): undefined while they load, 'failed' when they couldn't be read. Asked again
- * after each Run now (`runNows`), on Try again (`attempt`) and when the stage changes.
+ * after each Run now (`runNows`), on Try again (`attempt`), when the stage changes, and when a `routines` notice says a
+ * run started or ended anywhere (the schedule, another tab's Run now). A reconnect or the window coming back sends that
+ * notice too (the catch-up), so no timer asks meanwhile.
  */
-const RUN_RECHECK_MS = 15_000
-/** At most 10 minutes of rechecks per open panel. */
-const RUN_RECHECK_MAX = 40
-
 function useRunHistory(id: string, runNows: number, attempt: number, stage: number): readonly RoutineHistoryRun[] | 'failed' | undefined {
   const [got, setGot] = useState<{ id: string; runs: readonly RoutineHistoryRun[] | 'failed' }>()
-  // While a run is still going, ask again every 15 s so the open panel sees it end: never while the tab is hidden, and for 10 minutes at most.
-  const [tick, setTick] = useState(0)
-  // A run that started or ended anywhere (the schedule, another tab's Run now) tells the open panel at once.
   const changed = useChanged(['routines'])
-  const running = got?.id === id && got.runs !== 'failed' && got.runs.some(x => x.outcome === 'running')
-  useEffect(() => {
-    if (!running || tick >= RUN_RECHECK_MAX) return
-    const fire = () => {
-      if (document.hidden) document.addEventListener('visibilitychange', fire, { once: true })
-      else setTick(n => n + 1)
-    }
-    const t = setTimeout(fire, RUN_RECHECK_MS)
-    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', fire) }
-  }, [running, tick, got])
   useEffect(() => {
     let live = true
     agent.routineRunHistory(id).then(h => { if (live) setGot({ id, runs: h.runs }) }, (e: unknown) => {
@@ -220,7 +205,7 @@ function useRunHistory(id: string, runNows: number, attempt: number, stage: numb
       if (live) setGot(prev => (prev?.id === id && prev.runs !== 'failed' ? prev : { id, runs: 'failed' }))
     })
     return () => { live = false }
-  }, [id, runNows, attempt, stage, tick, changed])
+  }, [id, runNows, attempt, stage, changed])
   return got?.id === id ? got.runs : undefined
 }
 

@@ -946,8 +946,8 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             becomes the stopped card and the focus moves to its heading; once it ends, the card says how (done, its
             budget, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
             DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
-            (route 100) is read again when the followed turn or run ends, when the tab comes back, and every 30 s while
-            a job runs that the tab follows no run of, and a chat started a moment ago is read only after its own save
+            (route 100) is read again when the followed turn or run ends, when a chat notice names it and when the tab comes
+            back (no timer), and a chat started a moment ago is read only after its own save
             answers (never a 404); the bell gets one notice per job. Turns the server wrote never
             read as the person's: a job's continuation shows "Your Inhouse agent carried on with this task by itself.",
             an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume nothing,
@@ -972,7 +972,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             Cancel between turns and on a live turn), e2e/api/job-soak.spec.ts (sandbox deploy, named runs only: the
             2-hour job)
   Gaps:     a job started from another tab while this one has the chat open and shows no job appears on the next open or
-            reload (the 30-second read and the read on return to the tab run only while a row shows); container survival
+            reload (the reads on a notice and on return to the tab run only while a row shows); container survival
             across reloads and multi-hour timing use seeded stand-ins in the demo
 
 Chat: the product's chat (real client)
@@ -994,13 +994,26 @@ Chat: the product's chat (real client)
             socket without a valid session, a wrong `Origin`, or a removed member is closed; a turn the runner ended
             carries its timing record on `turn.finished` (`timing`, numbers only: the start steps, the runner's marks
             and SDK times, each tool call's length and audit wait, each model call's checks before the send, and the
-            rest as `unaccounted_ms`; [runbook-tracing.md](../runbook-tracing.md#a-turns-timing))
+            rest as `unaccounted_ms`; [runbook-tracing.md](../runbook-tracing.md#a-turns-timing)). Opening a chat reads
+            the chat beside its runs, the runs before the history, then the files beside the question cards (route 24);
+            the newest history page of a chat is read ahead when the pointer rests on its row for 0.1 s, the row takes
+            focus or is pressed (3 reads ahead at once at most, none for a chat already held, a sample chat or one just
+            started here), so the open paints from memory; the last 10 chats opened (and up to 5 read ahead) stay in the
+            tab's memory, nothing of a chat is written to the browser's storage, and they are dropped on sign-out or when
+            another person signs in; repeat re-reads of an open chat (gaps, late-card notices) run one at a time with
+            one follow-up, never in a pile; the live socket stays the truth, so a kept page never hides newer events
   Covered:  e2e/api/chats.spec.ts, e2e/api/runs.spec.ts, e2e/api/socket.spec.ts, e2e/api/live-turns.spec.ts,
             e2e/api/pause.spec.ts, e2e/api/attachments.spec.ts, e2e/api/leak-file.spec.ts, e2e/api/memory.spec.ts,
             e2e/api/usage.spec.ts, e2e/real/socket-csp.spec.ts, e2e/real/composer-no-models.spec.ts,
             e2e/real/start-errors.spec.ts (the specs that need a run: the sandbox deploy only); the timing record:
             e2e/api/timing.spec.ts (the sandbox deploy only), server/do/brand-agent/turn-timing.test.ts,
-            runner/test/run/timing.test.ts
+            runner/test/run/timing.test.ts; the read order: server/api/chats.test.ts; the read ahead, the keep of 10 and its
+            limits, coalescing and sign-out: src/state/history-ahead.test.ts, src/state/history-keep.property.test.ts,
+            src/state/chat-open.test.ts, src/state/history-gap.test.ts; the heartbeat after sleep:
+            src/agent/http/stream/heartbeat.test.ts; e2e/real/chat-open-ahead.spec.ts (a chat opened after the pointer
+            rested on its row, or the row took focus, paints with no read of its own)
+  Gaps:     the first question of a new chat still sends two requests in a row (the chat's save, then the turn); the
+            question shows at once, only the wire is serial
 
 Chat: speed marks and the speed bench
   Path:     any send, chat open, page change or load -> the browser's performance marks; the sandbox deploy -> the bench

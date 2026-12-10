@@ -256,6 +256,35 @@ describe('route 24: one chat and its history (failures 1, 2, 7)', () => {
     expect(await get(smoke, `${id}-a`)).toMatchObject({ status: 404, objects: [] })
   })
 
+  it('reads the chat beside the runs, the history after the runs, and the files beside the question cards (the order, not the clock)', async () => {
+    const id = `c-${uniq()}`
+    await chat(id, alice)
+    await insertMessages(id, 2)
+    // Each read says when it starts and when it ends, and lets the others that were started meanwhile run before it ends.
+    const log: string[] = []
+    const watched = <A extends unknown[], R>(name: string, read: (...a: A) => Promise<R>) => async (...a: A): Promise<R> => {
+      log.push(`${name} starts`)
+      await new Promise<void>(r => setTimeout(r, 0))
+      const out = await read(...a)
+      log.push(`${name} ends`)
+      return out
+    }
+    const e = agentEnv({ chatRuns: watched('runs', ids => brandAgent(env).chatRuns(ids)) })
+    const s: Stores = {
+      ...stores,
+      chats: { ...stores.chats, get: watched('chat', stores.chats.get), messages: watched('history', stores.chats.messages), withQuestionCards: watched('cards', stores.chats.withQuestionCards) },
+      files: { ...stores.files, savedOfTurns: watched('files', stores.files.savedOfTurns) },
+    }
+    const page = await call(getChat, me(alice), { path: `/api/chats/${id}`, params: { id } }, s, e)
+    expect(page.status).toBe(200)
+    expect((page.body.messages as unknown[]).length).toBe(2)
+    const at = (x: string) => log.indexOf(x)
+    expect(at('chat starts') < at('runs ends') && at('runs starts') < at('chat ends'), 'the chat and the runs are read together').toBe(true)
+    expect(at('history starts') > Math.max(at('runs ends'), at('chat ends')), 'the history is read after the runs').toBe(true)
+    expect(at('files starts') < at('cards ends') && at('cards starts') < at('files ends'), 'the files and the cards are read together').toBe(true)
+    expect(at('files starts') > at('history ends'), 'both after the page is read').toBe(true)
+  })
+
   it("a turn whose flush lands between getChat's two reads is still in the page (runs, then history)", async () => {
     const id = `c-${uniq()}`
     await chat(id, alice)

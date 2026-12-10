@@ -142,6 +142,12 @@ export interface CoreDeps {
    */
   modelUsable: (pickerIds: readonly string[]) => Promise<boolean[]>
   /**
+   * The brand's web search switch read again when the turn starts (`ADMIT_ONE_CALL`: the egress then keeps the turn's
+   * own switches, so a switch turned off while the turn waited applies here). Absent (tests): the turn keeps what it
+   * was sent with. Throws when the settings can't be read.
+   */
+  webSearchOn?: () => Promise<boolean>
+  /**
    * The brand's own skills (P6a brand skills) the turn's owner uses, read fresh for each placement so an attempt carries
    * what the brand has then: the team's and the owner's own private ones, the team's only for a run with no
    * person (`m_system`). Never stored on the turn: at their cap they're too big for a row. Throws when D1 can't answer.

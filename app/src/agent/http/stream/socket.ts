@@ -15,7 +15,9 @@
 //    and opened again, which is a reopen, so what was missed is read again. A server from before the heartbeat (a
 //    rollback) never answers, and a new socket every 35 s would read every list again each time: so silence drops a socket only
 //    when the page's first socket never answered (it may have died before its first answer) or when a ping was
-//    answered since the last such drop; the next socket that stays silent from its first ping is left alone.
+//    answered since the last such drop; the next socket that stays silent from its first ping is left alone. Unless the
+//    page was asleep: a timer that comes much later than it was set for (a lid closed, a suspended tab) says the silence is
+//    the sleep's, not an older server's, so that socket is dropped whatever the page has heard.
 //  - a run's live frames (the words as the model writes them, its state) go straight to the run's `onLive`: never
 //    ordered by the feed, never kept, never read again after a drop. The stored events hold every word anyway.
 import { SOCKET_PING, SOCKET_PONG } from '../../../../shared/contract/keys'
@@ -54,6 +56,8 @@ export interface ChatSocketOptions {
   onReauth: () => Promise<boolean>
   after?: (fn: () => void, ms: number) => unknown
   cancel?: (timer: unknown) => void
+  /** The clock the heartbeat reads to tell a sleep from a quiet server (a test moves it on). Milliseconds since any fixed point that keeps counting while the page sleeps. */
+  now?: () => number
   /** The heartbeat's own timer (a test moves it on); `cancelBeat` stops one. */
   beatAfter?: (fn: () => void, ms: number) => unknown
   cancelBeat?: (timer: unknown) => void
@@ -79,6 +83,8 @@ const WAIT_MAX_MS = 10_000
 /** How often an open socket is asked whether it is still there, and how long any message may take to follow. */
 export const BEAT_EVERY_MS = 25_000
 export const BEAT_WAIT_MS = 10_000
+/** A heartbeat timer this much later than it was set for (beyond its own wait) means the page was suspended meanwhile. More than a hidden tab's throttled timers run late (about a minute), so a tab in the background is not taken for one that slept. */
+export const SLEPT_MS = 120_000
 
 export class ChatSocket {
   private subs = new Map<string, Sub>()
@@ -169,18 +175,24 @@ export class ChatSocket {
   /** Waits, pings, and waits for anything to arrive: silence means the socket is dead, whatever it says. */
   private beat(ws: SocketLike) {
     const later = this.o.beatAfter ?? ((fn, t) => setTimeout(fn, t))
+    const now = this.o.now ?? Date.now
     this.stopBeat()
+    const askedAt = now()
     this.beatTimer = later(() => {
       if (this.ws !== ws) return
+      // The ping's own timer came long after it was set: the page was asleep, and what follows is the sleep's silence.
+      const slept = now() - askedAt > BEAT_EVERY_MS + SLEPT_MS
       this.heard = false
       try { ws.send(SOCKET_PING) } catch (e) { console.warn('Inhouse: could not send on the chat socket.', e) }
+      const waitedFrom = now()
       this.beatTimer = later(() => {
         if (this.ws !== ws) return
         if (this.heard) { this.beat(ws); return }
+        const asleep = slept || now() - waitedFrom > BEAT_WAIT_MS + SLEPT_MS
         // Never answered on this page: an older server or a dead socket, and one socket can't tell which. The first
         // such silence is taken for a dead socket (dropped below, once); a second socket just as silent is the older
         // server: it stays and isn't asked again, and each later one asks once more.
-        if (!this.answers && this.probed) { this.beatTimer = null; return }
+        if (!asleep && !this.answers && this.probed) { this.beatTimer = null; return }
         this.probed = true
         // An answer heard so far says nothing about the next socket's server (one rolled back under an open tab never
         // answers again): the next socket earns its own, or stays.
