@@ -15,7 +15,7 @@
 // list that can't be read can't show it did neither, so it ends it too.
 import { createHash } from 'node:crypto'
 import { canonical } from '../session/keep.ts'
-import { MCP_SERVER_PATHS, type McpServerName } from '../session/mcp-servers.ts'
+import { MCP_SERVER_PATHS, mcpServerNames, type McpServerName } from '../session/mcp-servers.ts'
 import type { ToolListsNow } from '../protocol/local.ts'
 import { safeError } from '../safe-error.ts'
 import type { PushFetch } from './pusher.ts'
@@ -105,4 +105,51 @@ export function keptTurnLists(before: KeptLists, now: ListReads, servers: readon
     lists[s] = { names, gained: names.length > Object.keys(was.tools).length }
   }
   return { lists }
+}
+
+/**
+ * One run's reads of its tool servers' lists, with its token: a kept turn's (`kept`, before its message), or the
+ * baseline of a run whose process may be kept (`baseline`, once its CLI has connected them: the reads wait on the CLI,
+ * never the other way round, and come before the run's end closes the routes). `settled` is what the process keeps.
+ */
+export class RunLists {
+  #reads: Promise<ListReads> | null = null
+  readonly #cut = new AbortController()
+  readonly #servers: McpServerName[]
+  readonly #io: { fetch: PushFetch; egressUrl: string; tokenHeader: string }
+  constructor(io: { fetch: PushFetch; egressUrl: string; tokenHeader: string }, actions: boolean) {
+    this.#io = io
+    this.#servers = mcpServerNames(actions)
+  }
+
+  #read(token: string): Promise<ListReads> {
+    return readLists({ ...this.#io, token }, this.#servers, this.#cut.signal)
+  }
+
+  /** A kept turn: the lists now, against the ones the kept process's CLI was last given (`keptTurnLists`). */
+  async kept(token: string, before: KeptLists): Promise<{ fresh: string } | { lists: ToolListsNow }> {
+    const reads = await this.#read(token)
+    this.#reads = Promise.resolve(reads)
+    return keptTurnLists(before, reads, this.#servers)
+  }
+
+  /** Starts the baseline read, unless this run's lists were read (or are being read) for its process. */
+  baseline(token: string): void {
+    this.#reads ??= this.#read(token)
+  }
+
+  /** The run moved to a fresh process: its lists are that one's, read once its CLI is up. */
+  forget(): void {
+    this.#reads = null
+  }
+
+  /** The lists the run's process keeps (none read: none, and its next turn starts fresh). */
+  async settled(): Promise<KeptLists> {
+    return this.#reads === null ? {} : keptLists(await this.#reads)
+  }
+
+  /** A stop: the reads in flight end at once, unread. */
+  cut(): void {
+    this.#cut.abort()
+  }
 }

@@ -14,9 +14,7 @@ import {
   TITLES_VERSION,
   TYPED_LINKS_VERSION,
   RunStart,
-  auditEntryForPeer,
   type AuditEntry,
-  type AuditPost,
   type BootMarks,
   type ContainerMarks,
   type Health,
@@ -36,8 +34,8 @@ import { createKeptTable, type KeptProcess, type SpareProcess } from './kept.ts'
 import { createSpares } from './spare-start.ts'
 import { json, readJson, refuse } from './answer.ts'
 import { keepable, keptAfterTurn } from '../session/keep.ts'
-import { mcpServerNames } from '../session/mcp-servers.ts'
-import { keptLists, keptTurnLists, readLists, type KeptLists, type ListReads } from './kept-tools.ts'
+import { RunLists, type KeptLists } from './kept-tools.ts'
+import { postAudit } from './audit-post.ts'
 import { safeError } from '../safe-error.ts'
 
 type CheckpointState = { mainEntries: number; lastUuid: string | null; lastUuidIndex: number | null }
@@ -86,10 +84,8 @@ type LiveRun = {
   idle: boolean
   /** The `costUsd` of the run's `finished` event (the turn's own part of the SDK's count), or null without one. */
   turnCostUsd: number | null
-  /** The tool servers' lists read for a run that may be kept (src/server/kept-tools.ts): its kept process's baseline. */
-  lists: Promise<ListReads> | null
-  /** Cuts those reads on a stop. */
-  listsCut: AbortController
+  /** The run's reads of its tool servers' lists, for a kept process (src/server/kept-tools.ts). */
+  lists: RunLists
 }
 
 export type RootDeps = {
@@ -179,8 +175,6 @@ export function pickToken(runs: Iterable<{ uid: number | null; token: string | n
 export const API_MAX_CONNECTIONS = 512
 /** How many released runs `GET /runs/:id` still knows (oldest forgotten first); past that a run reads `unknown`. */
 export const RELEASED_KEPT = 1000
-/** The audit route's deadline (and never past the entry's own expiry). */
-export const AUDIT_POST_TIMEOUT_MS = 10_000
 
 /**
  * Background entries not stored yet that a run may hold (`AuditSender.take`). Past it, a call waits for its own entry's
@@ -380,8 +374,7 @@ export function createRoot(deps: RootDeps): Root {
       taken: null,
       idle: false,
       turnCostUsd: null,
-      lists: null,
-      listsCut: new AbortController(),
+      lists: new RunLists({ fetch: deps.fetch, egressUrl: deps.egressUrl, tokenHeader: RUN_TOKEN_HEADER }, config.actions === true),
     }
     runs.set(config.runId, live)
     chats.add(config.chatId)
@@ -514,35 +507,8 @@ export function createRoot(deps: RootDeps): Root {
   /** Past a stop, the end of the run, or the Worker's 410: the session is read on, whatever the push buffer holds. */
   const discarding = (live: LiveRun) => live.gone || live.stopRequested || (live.stream?.ended ?? false)
 
-  /**
-   * Posts one entry as the run's `n`th; `expiresAt` null: a background entry, whose call isn't waiting, gets the route's
-   * whole deadline.
-   */
-  async function recordAudit(live: LiveRun, entry: AuditEntry, expiresAt: number | null, n: number): Promise<boolean> {
-    const token = live.token
-    if (token === null || live.gone) return false
-    const wait = expiresAt === null ? AUDIT_POST_TIMEOUT_MS : Math.min(AUDIT_POST_TIMEOUT_MS, expiresAt - monotonicMs())
-    if (wait <= 0) return false
-    const abort = new AbortController()
-    const deadline = timers.setTimeout(() => abort.abort(), wait)
-    const post: AuditPost = { turnId: live.runId, n, entry: auditEntryForPeer(entry, live.protocol) }
-    try {
-      const res = await deps.fetch(`${deps.egressUrl.replace(/\/$/, '')}/audit/`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', [RUN_TOKEN_HEADER]: token },
-        body: JSON.stringify(post),
-        signal: abort.signal,
-      })
-      void res.body?.cancel().catch(() => undefined)
-      if (res.status !== 204) deps.log({ type: 'audit_refused', runId: live.runId, n: post.n, status: res.status })
-      return res.status === 204
-    } catch (e) {
-      deps.log({ type: 'audit_failed', runId: live.runId, n: post.n, error: safeError(e) })
-      return false
-    } finally {
-      timers.clearTimeout(deadline)
-    }
-  }
+  /** Posts one entry as the run's `n`th (src/server/audit-post.ts). */
+  const recordAudit = (live: LiveRun, entry: AuditEntry, expiresAt: number | null, n: number) => postAudit({ fetch: deps.fetch, egressUrl: deps.egressUrl, timers, log: deps.log }, live, entry, expiresAt, n)
 
   async function runLifecycle(live: LiveRun, config: RunConfig, user: SessionUser) {
     const stream = live.stream!
@@ -563,8 +529,7 @@ export function createRoot(deps: RootDeps): Root {
     /** The taken process ended (`why`, the kept table's word), its user released and the chat's allocated again: the run starts fresh. */
     const startFresh = async (why: string, detail?: string): Promise<boolean> => {
       deps.log({ type: 'kept_session_ended', runId: live.runId, why, ...(detail === undefined ? {} : { detail }) })
-      // The fresh process's lists are its own, read once its CLI is up.
-      live.lists = null
+      live.lists.forget()
       await abandon(live)
       await release(live, user)
       // Released: the uid may be another chat's by now, and this run must not hold it while it waits for a new one.
@@ -589,17 +554,14 @@ export function createRoot(deps: RootDeps): Root {
     // A kept process's tool servers' lists, read now with the run's token: one that lost or changed a tool since its last
     // turn (or can't be read) ends it, and the run starts fresh, so the model never sees a tool as it no longer is
     // (src/server/kept-tools.ts). A stop meanwhile cuts the reads and is the run's end.
-    const servers = mcpServerNames(config.actions === true)
     let toolLists: SessionRun['toolLists']
     let toolsRemoved = false
     if (live.taken !== null && 'state' in live.taken && live.token !== null) {
-      const reads = await readLists({ fetch: deps.fetch, egressUrl: deps.egressUrl, token: live.token, tokenHeader: RUN_TOKEN_HEADER }, servers, live.listsCut.signal)
+      const now = await live.lists.kept(live.token, live.taken.state.lists)
       if (live.stopRequested) {
         stream.emit({ type: 'failed', reason: 'stopped', message: 'stopped before the session started' })
         return end()
       }
-      live.lists = Promise.resolve(reads)
-      const now = keptTurnLists(live.taken.state.lists, reads, servers)
       if ('lists' in now) toolLists = now.lists
       else {
         toolsRemoved = true
@@ -633,12 +595,9 @@ export function createRoot(deps: RootDeps): Root {
       timing: { t0: live.t0, marks: live.marks, ...(toolsRemoved ? { toolsRemoved: true } : {}) },
       ...(toolLists === undefined ? {} : { toolLists }),
       live: live.liveLane === null ? null : (frame) => live.liveLane?.push(frame),
-      // A run that may be kept, on a process whose lists weren't read (its first turn, a spare's, a fresh start): its
-      // servers' lists are read once its CLI has connected them, off the way of its start (the reads wait on the CLI,
-      // never the other way round), and before its end closes the routes. The kept process's next turn's baseline.
+      // A run that may be kept: its lists, once its CLI is up, are its process's baseline (none read on a kept turn's).
       onFirstSdk: () => {
-        if (live.lists !== null || live.token === null || deps.sessionKeep !== true || !keepable(config)) return
-        live.lists = readLists({ fetch: deps.fetch, egressUrl: deps.egressUrl, token: live.token, tokenHeader: RUN_TOKEN_HEADER }, servers, live.listsCut.signal)
+        if (live.token !== null && deps.sessionKeep === true && keepable(config)) live.lists.baseline(live.token)
       },
     }
     let child: ChildProcess | undefined
@@ -686,8 +645,7 @@ export function createRoot(deps: RootDeps): Root {
       // its token goes now, before `released`, as for any run. Kept, it holds its user; otherwise it is ended first.
       await live.auditSender?.flush()
       live.token = null
-      const lists = live.lists === null ? {} : keptLists(await live.lists)
-      if (park(live, config, user, handle, spawnedAt, lists)) return
+      if (park(live, config, user, handle, spawnedAt, await live.lists.settled())) return
       handle.kill()
       await handle.exited
     }
@@ -731,7 +689,7 @@ export function createRoot(deps: RootDeps): Root {
   function stopRun(live: LiveRun) {
     if (live.stream?.released) return
     live.stopRequested = true
-    live.listsCut.abort()
+    live.lists.cut()
     live.handle?.resume()
     live.handle?.stop()
   }
