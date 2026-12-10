@@ -66,7 +66,7 @@ const LEFT_OUT_NAMED = 5
 /** The runner's last `leftOut` entry past its cap (runner files.ts `capLeftOut`): how many more there were. A path never looks like it (it starts with its folder). */
 const MORE_TAIL = /^and (\d+) more$/
 
-/** The chat's earlier files a run couldn't bring back (the `files.restored` event's `leftOut`), named without their folder. */
+/** The task's earlier files a run couldn't bring back (the `files.restored` event's `leftOut`), named without their folder. */
 export function filesLeftOutText(leftOut: readonly string[]): string {
   const tail = MORE_TAIL.exec(leftOut.at(-1) ?? '')
   const paths = tail ? leftOut.slice(0, -1) : leftOut

@@ -61,6 +61,6 @@ export const CONNECT_REFUSAL = { notBuilt: 'not_built' } as const satisfies Reco
 
 /**
  * Route 87's `no_owner` refusal in plain words: a team skill whose maker's data is deleted can't be switched back to private (it
- * would load in nobody's chats).
+ * would load in nobody's tasks).
  */
-export const BRAND_SKILL_NO_OWNER_TEXT = 'The person who made this skill has left, so with sharing off it would be used in nobody\'s chats. If the team shouldn\'t use it any more, delete it instead.'
+export const BRAND_SKILL_NO_OWNER_TEXT = 'The person who made this skill has left, so with sharing off it would be used in nobody\'s tasks. If the team shouldn\'t use it any more, delete it instead.'

@@ -34,7 +34,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   /** Saves the chat the person started (route 23, idempotent): it shows at once, and a failed save takes it back with a notice. */
   createChat = this.needs((k, chat: Parameters<AgentClient['createChat']>[0]): Promise<void> => {
     const body = k.BODIES.createChat.safeParse(chat)
-    if (!body.success) return this.refuseLocal('invalid', 'Check the name of the chat.')
+    if (!body.success) return this.refuseLocal('invalid', 'Check the name of the task.')
     const known = this.s.chats.some(c => c.id === body.data.id)
     const temp: ChatSummary = { id: body.data.id, title: body.data.title, customTitle: null, pinned: false, deleted: false, at: instantOf(this.now()), rev: 1, running: false }
     return this.write({
@@ -91,7 +91,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
   pinChat = this.needs((k, id: string, pinned: boolean): Promise<void> => this.chatWrite(id, c => ({ ...c, pinned }), (kk, rev) => putPin(this.http, kk, id, pinned, rev), k))
 
   private deleteOrRestore(k: Contract, ids: string[], deleted: boolean): Promise<void> {
-    if (ids.length < 1 || ids.length > 50) return this.refuseLocal('invalid', 'Choose 1 to 50 chats.')
+    if (ids.length < 1 || ids.length > 50) return this.refuseLocal('invalid', 'Choose 1 to 50 tasks.')
     const own = ids.filter(id => this.s.chats.some(c => c.id === id))
     if (own.length !== ids.length) return this.refuseLocal(NOT_FOUND, MESSAGE[NOT_FOUND])
     const mark = (s: Slices, flag: boolean): Slices => ({ ...s, chats: s.chats.map(c => (ids.includes(c.id) ? { ...c, deleted: flag } : c)) })

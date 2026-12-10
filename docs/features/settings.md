@@ -297,7 +297,7 @@ Settings: Actions and limits (Stage 1 M3-C, N26; one door slice 5: the page an A
 
 Settings: Memory
   Path:     Settings -> Memory
-  Selector: buttons "Forget", switch "Learn from my chats"
+  Selector: buttons "Forget", switch "Learn from my tasks"
   Expected: usable at every stage (no stage tag); Forget removes a line with an Undo toast; the switch turns off (and in
             the product the agent then refuses to save your preferences, and says why); both survive a reload and Reset
             demo clears them; Team memory is not touched; Forget works on a phone
