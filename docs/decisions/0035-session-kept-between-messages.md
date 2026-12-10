@@ -36,8 +36,10 @@ can keep the chat's process after a clean turn and hand it the chat's next messa
    Anything its query says after the next run came and before that run's message went in fails the run. Each turn has its own run token, swapped in by the root for
    the process's user, as today.
 4. **Each turn is still a turn.** The file restore (and on a later turn, first, the regular files in `inputs/` and
-   `outputs/` that the chat doesn't hold go: one the person deleted, one the save refused), the tool servers' check (every server reconnected, so its tool list
-   is the new grant's), the files save, the checkpoint, the audit flush before `released` and the per-turn limits (the
+   `outputs/` that the chat doesn't hold go: one the person deleted, one the save refused), the tool servers' check (each server's list read under the new
+   grant, side by side, and a server reconnected when its list moved, it isn't connected or its list can't be read, so
+   the tools the CLI runs are the new grant's; a tool switched off stays in the model's request as the CLI first sent it,
+   but the CLI refuses a call to it before any request, and the Worker would too), the files save, the checkpoint, the audit flush before `released` and the per-turn limits (the
    files count, the turn's tool calls, the deadline) all run per turn. The store checkpoint checks and reports only the
    turn's own entries, and with the delta check its base moves to the last part the turn before saw. The SDK resets
    `maxTurns` per message, and reports each result's `usage` and `num_turns` for that message alone, so both stay per

@@ -34,6 +34,7 @@ Unit tests with counting fakes that fail when a change adds work to a hot path. 
 | A streamed text delta | `server/do/brand-agent/live-writes.test.ts` | SQL writes in the BrandAgent and D1 writes while 500 deltas reach a socket (none) |
 | The end of a turn, as the chat grows | `server/egress/store-delta-counts.test.ts` | R2 reads and writes at 10, 50, 100 and 200 turns (flat) |
 | A kept turn | `runner/test/run/keep.test.ts`, `session-kept.test.ts`, `runner/test/store/kept-turns.test.ts` | processes spawned, session users, session starts, store reads per turn at 50 and 200 turns |
+| A kept turn's tools check | `runner/test/run/session-kept.test.ts`, `server/egress/tools-list-counts.test.ts` | tool server reconnects when no list moved (none), list reads per server (one) and in flight together (all); per `tools/list` on `actions` and `apps`: D1 reads and reads in a row, BrandAgent calls, hub listings |
 
 To change a count on purpose: change the number in the file the message names, in the same PR as the change that moved it, and say in the PR body what the path does now, why the extra work is worth it (or what the change saved) and where it runs. A count going down is a change too: lower the number so the guard keeps the saving. Never loosen a count to pass; take the work out or move it to the background. A guard for a new hot path follows the same shape: counting fakes (`server/testing/counting-d1.ts` for D1), a pinned number and `countGuard(path, what, file)` as the assertion message.
 

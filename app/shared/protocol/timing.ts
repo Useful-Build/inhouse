@@ -128,14 +128,17 @@ export type StoreCalls = z.infer<typeof StoreCalls>
  * came in the stream, `ms` until its result came (null: none by the end, a deferred or cut call), and `audit_ms` the
  * time its blocking audit entries waited for the root's ack. `spare`: the run took a spare session process (started ahead
  * with its CLI up, `SESSION_PRESTART`), so its `spawn` is when its run message went and `sdk_init` when the warm CLI took
- * it; absent on a run that started its own process or took a kept one. `exit`: only on the end the root made for a
- * session that sent none (`SessionExit`). `mcp_down`: only on a run whose tools didn't connect (`McpDown`). `sdk_end`:
- * how the SDK ended the query (`SdkEnd`), on a run that started one. `store`: its session store calls (`StoreCalls`),
- * once it made one.
+ * it; absent on a run that started its own process or took a kept one. `reconnects`: how many tool servers the session
+ * connected again before the message went in, on a kept process's later turn (only those whose list moved or that
+ * weren't connected) or a spare's first turn (all of them); absent on a run whose CLI connected them at its own start.
+ * `exit`: only on the end the root made for a session that sent none (`SessionExit`). `mcp_down`: only on a run whose
+ * tools didn't connect (`McpDown`). `sdk_end`: how the SDK ended the query (`SdkEnd`), on a run that started one.
+ * `store`: its session store calls (`StoreCalls`), once it made one.
  */
 export const RunTiming = z.strictObject({
   marks: ContainerMarks,
   spare: z.literal(true).optional(),
+  reconnects: z.int().nonnegative().max(16).optional(),
   sdk: z.strictObject({ ttft_ms: TimingMs.optional(), time_to_request_ms: TimingMs.optional(), duration_api_ms: TimingMs.optional() }),
   tools: z.array(z.strictObject({ id: z.string().min(1).max(256), at: TimingMs, ms: TimingMs.nullable(), audit_ms: TimingMs.optional() })).max(TIMING_TOOLS_MAX),
   exit: SessionExit.optional(),

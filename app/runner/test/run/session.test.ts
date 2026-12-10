@@ -1372,7 +1372,7 @@ describe('sessionEnv', () => {
       [
         'PATH', 'HOME', 'TMPDIR', 'USER', 'LOGNAME', 'LANG', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'INHOUSE_PROXY_URL',
         'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'DISABLE_AUTOUPDATER',
-        'MCP_CONNECTION_NONBLOCKING', 'MCP_CONNECT_TIMEOUT_MS',
+        'MCP_CONNECTION_NONBLOCKING', 'MCP_CONNECT_TIMEOUT_MS', 'MCP_PROTOCOL_NEGOTIATION', 'MCP_DISCOVERY_CACHE',
         // The prompt cache lifetime, for the conversation and the helpers.
         'CLAUDE_CODE_PROMPT_CACHE_TTL', 'CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL',
         // Matplotlib's config and cache, in the user's own temp folder.
@@ -1386,6 +1386,9 @@ describe('sessionEnv', () => {
     expect(new URL(env.INHOUSE_PROXY_URL!).username + new URL(env.INHOUSE_PROXY_URL!).password).toBe('')
     expect(env.MCP_CONNECTION_NONBLOCKING).toBe('0')
     expect(env.MCP_CONNECT_TIMEOUT_MS).toBe('15000')
+    // One connect is initialize, initialized, then the list (no `server/discover` probe first); lists come from the server.
+    expect(env.MCP_PROTOCOL_NEGOTIATION).toBe('legacy')
+    expect(env.MCP_DISCOVERY_CACHE).toBe('0')
     expect(env.MPLCONFIGDIR).toBe(`${env.TMPDIR}/matplotlib`)
     // Literal values (the env-vars page, read 2026-11-26): one layer of helpers, four at once, no built-in agents, no
     // forks, nothing in the background, MCP calls up to 180 s.

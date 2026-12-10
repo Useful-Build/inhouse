@@ -132,6 +132,8 @@ export const TurnTimingSchema = z.object({
     marks: z.object(ContainerMarks.shape),
     /** The run took a spare session process, started ahead of the message (`SESSION_PRESTART`). */
     spare: z.boolean().optional(),
+    /** The tool servers connected again before the message went in (a kept turn or a spare's first; absent on a fresh start). */
+    reconnects: Ms.optional(),
     sdk: z.object(RunTiming.shape.sdk.shape),
     /** Each tool call: when the model asked for it, how long until its result (null: none came), its audit's wait. */
     tools: z.array(z.object({ at: Ms, ms: Ms.nullable(), audit_ms: Ms.optional() })),

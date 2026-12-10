@@ -33,11 +33,11 @@ import { LiveWords } from './live.ts'
 import { TITLE_GRACE_MS, TITLE_TIMEOUT_MS, askTitle } from './title.ts'
 import { TurnToolUses } from './turn-tools.ts'
 import { KEEP_BUDGET_TURNS } from './keep.ts'
-import { keptInput, keptServersDown, named, serversDown, type ServerDown } from './kept-input.ts'
+import { keptInput, named, serversDown, type ServerDown } from './kept-input.ts'
+import { ToolLists } from './tool-lists.ts'
 import { sameLaunch, spareSetup, warmQuery, type StartupFn, type WarmQueryLike } from './spare.ts'
-
-export { TurnToolUses }
 import type { QueryGuards } from './seam.ts'
+export { TurnToolUses }
 
 export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options: Options }) => Pick<Query, 'interrupt'> & McpControls & AsyncIterable<SDKMessage>
 
@@ -190,7 +190,6 @@ export function leftOutNote(leftOut: string[]): string {
 export const SDK_MESSAGE_MAX_DEPTH = LOCAL_MAX_DEPTH - 4
 
 const message = (e: unknown) => String(e instanceof Error ? e.message : e).slice(0, 2000)
-
 type Result = Extract<SDKMessage, { type: 'result' }>
 
 /** Resolves with `p`'s outcome, or with null once `signal` aborts (whichever comes first). Never rejects. */
@@ -499,6 +498,7 @@ export async function runSession(deps: {
   files = filesFor(first) // the deck previews' word comes with the run
   const kept = keep ? keptInput(inputDone) : null
   const servers = Object.keys(options.mcpServers ?? {})
+  const lists = new ToolLists(deps.io, log) // the tool servers' lists across a kept process's turns
   /** The query's messages: one reader across a kept process's runs. */
   let it: AsyncIterator<SDKMessage> | null = null
   /** A read started while the process was idle, taken by the next run. */
@@ -568,6 +568,7 @@ export async function runSession(deps: {
     try {
       const later = q !== null
       if (!later) {
+        if (kept !== null && warm === null && checked.length > 0) lists.readFirst(checked, stopCut.signal)
         q = warm === null ? deps.query({ prompt, options }) : await warmQuery(warm, prompt, () => deps.query({ prompt, options }), log)
         // A spare's CLI is up already: its init is when the run took it.
         if (warm !== null) timing?.mark('sdk_init')
@@ -578,9 +579,8 @@ export async function runSession(deps: {
       if (stopping || interruptPending) void halt()
       if (checked.length === 0) timing?.mark('mcp_ready')
       else {
-        // A stop or interrupt during the check ends the input, and with it the check: the run ends as that says.
-        // A spare's servers were refused at its start-up (no token): each connects again now, as on a kept turn.
-        const check = later || warm !== null ? keptServersDown(query, checked, log) : serversDown(query, checked, log, () => timing?.mark('sdk_init'))
+        // A stop or interrupt ends the input and the check. A spare's servers (refused at its start-up) all connect again.
+        const check = later || warm !== null ? lists.check(query, checked, { signal: stopCut.signal, spare: !later, reconnected: (n) => timing?.reconnected(n) }) : serversDown(query, checked, log, () => timing?.mark('sdk_init'))
         const down = await Promise.race([check, inputDone.then(() => null)])
         if (down === null) heldBack = true
         else if (down.length > 0) {

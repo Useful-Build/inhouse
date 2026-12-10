@@ -28,6 +28,7 @@ export class SessionTiming {
   #mcpDown: McpDown | undefined
   #sdkEnd: SdkEnd | undefined
   #store: StoreCalls | undefined
+  #reconnects: number | undefined
 
   /** `t0`: the root's `monotonicMs()` when it took the run's `POST /runs`. */
   constructor(t0: number, now: () => number = monotonicMs) {
@@ -119,6 +120,11 @@ export class SessionTiming {
     this.#storeOf().checkpoint = end
   }
 
+  /** The tool servers reconnected before the message went in (a kept turn's check, or a spare's first turn). */
+  reconnected(n: number): void {
+    this.#reconnects ??= n
+  }
+
   /** A blocking audit entry for `toolUseId` waited `waitedMs` for the root's ack (or its refusal). */
   audited(toolUseId: string | undefined, waitedMs: number): void {
     if (toolUseId === undefined || (!this.#audits.has(toolUseId) && this.#audits.size >= AUDITS_MAX)) return
@@ -147,6 +153,7 @@ export class SessionTiming {
     const sdk = Object.fromEntries(Object.entries(this.#sdk).filter(([, v]) => v !== undefined)) as RunTiming['sdk']
     return {
       marks, sdk, tools,
+      ...(this.#reconnects === undefined ? {} : { reconnects: this.#reconnects }),
       ...(this.#mcpDown === undefined ? {} : { mcp_down: this.#mcpDown }),
       ...(this.#sdkEnd === undefined ? {} : { sdk_end: structuredClone(this.#sdkEnd) }),
       ...(this.#store === undefined ? {} : { store: structuredClone(this.#store) }),

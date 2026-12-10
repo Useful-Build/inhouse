@@ -149,7 +149,7 @@ describe("a spare's start-up, with the real CLI", () => {
       expect(end.checkpoint?.main?.mainEntries).toBeGreaterThan(0)
       // Each server listed its tools under the open gate (the reconnect), and the model and store were reached only then.
       const after = gate.seen.slice(before.length)
-      for (const prefix of ['/mcp/', '/hub/']) expect(after.some((s) => s.path.startsWith(prefix) && s.rpc === 'tools/list' && s.status === 200)).toBe(true)
+      for (const prefix of ['/mcp/', '/hub/']) for (const rpc of ['initialize', 'tools/list']) expect(after.some((s) => s.path.startsWith(prefix) && s.rpc === rpc && s.status === 200)).toBe(true)
       expect(after.some((s) => s.path.startsWith('/model/') && s.status === 200)).toBe(true)
       expect(after.some((s) => s.path.startsWith('/store/') && s.method === 'POST')).toBe(true)
     } finally {

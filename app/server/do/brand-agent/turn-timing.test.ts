@@ -20,6 +20,7 @@ const CONTAINER: RunTiming = {
   marks: { user: 10, skills_write: 12, spawn: 300, restore: 320, sdk_init: 700, mcp_ready: 720, first_request: 745, first_delta: 1_600, first_text: 1_650, result: 1_900, save: 1_950, end: 2_000 },
   sdk: { ttft_ms: 900, time_to_request_ms: 25, duration_api_ms: 1_200 },
   tools: [{ id: 'tu_1', at: 900, ms: 450, audit_ms: 20 }],
+  reconnects: 1,
 }
 
 /**
@@ -78,7 +79,7 @@ describe('the record on turn.finished', () => {
     expect(timing).toEqual({
       turn_ms: 7_735, start_ms: 5_235,
       start: { model_check_ms: 0, actions_ms: 0, reserve_ms: 30, skills_ms: 0, mint_ms: 5, place_ms: 200 },
-      container: { marks: CONTAINER.marks, sdk: CONTAINER.sdk, tools: [{ at: 900, ms: 450, audit_ms: 20 }] },
+      container: { marks: CONTAINER.marks, sdk: CONTAINER.sdk, tools: [{ at: 900, ms: 450, audit_ms: 20 }], reconnects: 1 },
       model_calls: [CALL],
       // 7735 less the steps (the model and prompt reads side by side, with their two seams: 2000 of wall time; reserve,
       // mint and place in a row: 235) less the container's run from user to end (1990): the trip back.

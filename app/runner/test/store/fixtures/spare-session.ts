@@ -1,5 +1,5 @@
 // A spare for the start-up proof (test/store/spare-startup.test.ts): the real SDK's `startup()` and CLI, with the
-// runner's own store adapter, tool servers (src/session/mcp-servers.ts), first-turn reconnect (src/session/kept-input.ts)
+// runner's own store adapter, tool servers (src/session/mcp-servers.ts), first-turn reconnect (src/session/tool-lists.ts)
 // and prompt (src/session/core.ts `streamingPrompt`), every call through GATE_URL, which stands in for the root's proxy.
 // Prints `{"warm":true}` once `startup()` has resolved, then waits for a line on stdin (the turn's token is set), then
 // runs PROMPT on the warm query as the spare's first turn does and prints the servers still down, the result and the
@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline'
 import { startup } from '@anthropic-ai/claude-agent-sdk'
 import { createStoreAdapter } from '../../../src/store/adapter.ts'
 import { streamingPrompt } from '../../../src/session/core.ts'
-import { keptServersDown } from '../../../src/session/kept-input.ts'
+import { ToolLists } from '../../../src/session/tool-lists.ts'
 import { mcpServers } from '../../../src/session/mcp-servers.ts'
 ;(process.report as typeof process.report & { excludeNetwork: boolean }).excludeNetwork = true
 
@@ -55,7 +55,7 @@ const ready = new Promise<boolean>((r) => (toolsChecked = r))
 let endInput!: () => void
 const done = new Promise<void>((r) => (endInput = r))
 const q = warm.query(streamingPrompt(env.PROMPT!, done, ready))
-const down = await keptServersDown(q, Object.keys(servers), (e) => out({ log: e }))
+const down = await new ToolLists({ fetch, proxyUrl: gate }, (e) => out({ log: e })).check(q, Object.keys(servers), { signal: new AbortController().signal, spare: true })
 out({ down })
 toolsChecked(down.length === 0)
 for await (const m of q) {

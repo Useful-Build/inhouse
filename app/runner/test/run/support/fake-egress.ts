@@ -34,7 +34,12 @@ export type FakeEgress = {
   lose: Set<string>
   /** All entries stored for a key, in part order. */
   entries(key: { projectKey: string; sessionId: string; subpath?: string }): unknown[]
+  /** The tool servers' lists by route (`/mcp/`, `/hub/`, `/actions/`), as `tools/list` answers them now. */
+  mcpTools: Record<string, { name: string; description: string; inputSchema: Record<string, unknown> }[]>
 }
+
+/** A tool as a server lists it. */
+export const listedTool = (name: string, description = 'A tool.') => ({ name, description, inputSchema: { type: 'object', properties: {} } })
 
 const keyOf = (k: { projectKey: string; sessionId: string; subpath?: string }) => JSON.stringify([k.projectKey, k.sessionId, k.subpath ?? null])
 
@@ -49,6 +54,7 @@ export function fakeEgress(): FakeEgress {
     fail: () => null,
     onAppend: () => {},
     lose: new Set(),
+    mcpTools: { '/mcp/': [listedTool('memory_search')], '/hub/': [listedTool('shopify_orders')], '/actions/': [listedTool('shopify_update')] },
     entries(key) {
       const parts = egress.parts.get(keyOf(key))
       if (!parts) return []
@@ -65,6 +71,10 @@ export function fakeEgress(): FakeEgress {
       const failed = egress.fail(method, path, json)
       if (failed !== null) return new Response('{"error":"failed"}', { status: failed })
 
+      if (method === 'POST' && path in egress.mcpTools) {
+        if (json?.method !== 'tools/list') return Response.json({ jsonrpc: '2.0', id: json?.id ?? null, error: { code: -32601, message: 'not here' } })
+        return Response.json({ jsonrpc: '2.0', id: json.id, result: { tools: egress.mcpTools[path] } })
+      }
       if (method === 'POST' && path === '/store/append') {
         const b = StoreAppend.parse(json)
         await egress.onAppend(b.part)
