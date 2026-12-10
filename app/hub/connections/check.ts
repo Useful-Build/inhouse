@@ -22,7 +22,11 @@ import { failureOf, listingOfHubError, type Listing } from './listing'
 import { refuse } from './refusal'
 import type { GuardedSend } from './send'
 import { endpointWithSettings } from './settings'
-import { loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
+import { hiddenTools, loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
+import type { McpManifest } from '../connectors/mcp/manifests/types'
+import { manifestOf } from './defaults'
+import type { ConnectionRecord } from './record'
+import { readList, withList, type ListedTool, type ListRead } from './snapshot'
 
 /** The SDK's answer to a list, as a listing. Nothing from the answer but its count. */
 export function listingOfSdk(out: McpListOk | McpFail): Listing {
@@ -55,6 +59,30 @@ export function listingOfSdk(out: McpListOk | McpFail): Listing {
       return { ok: false, reason: 'list_unreadable' }
   }
 }
+
+/**
+ * The list a credential's check read with the credential it then saves (oauth/flow.ts `completeSignIn`, key.ts
+ * `setKey`), hashed and judged for that save. A new credential keeps every confirm, so the connection is `live` at once:
+ * the list it is live on must be this credential's own, never the snapshot the old one left (a tool the new login's
+ * scopes add would be listed to no one until some call read the list again, and one it lost would still be listed).
+ * As every list, less the tools the manifest hides under the policies on now (call.ts). `atMs`: when the list answered.
+ * Null: a list that can't be hashed (defence only, as drift.ts), so nothing is stored and the next list says why.
+ */
+export type CheckedList = { listed: ListedTool[]; era: ListRead['era']; ttlMs: number | null; atMs: number; manifest: McpManifest | null }
+
+export async function checkedList(r: Pick<ConnectionRecord, 'binding'>, list: ListRead, policies: readonly string[], atMs: number): Promise<CheckedList | null> {
+  const manifest = manifestOf(r, await loadManifests())
+  const hidden = hiddenTools(manifest, policies)
+  const shown = (tools: ListRead['tools']) => tools.filter(t => !hidden.has(t.name))
+  try {
+    return { listed: await readList({ ...list, tools: shown(list.tools), excluded: shown(list.excluded) }), era: list.era, ttlMs: list.ttlMs, atMs, manifest }
+  } catch {
+    return null
+  }
+}
+
+/** The record a new credential made (its list dropped), with the list that credential's check read stored (snapshot.ts `withList`); with none, as it is. */
+export const withCheckedList = (r: ConnectionRecord, c: CheckedList | null): ConnectionRecord => (c === null ? r : withList(r, c.listed, c, c.atMs, c.manifest))
 
 /** The rule: one list, with the credential when the connection has one. It never calls a tool. */
 export async function runCheck(list: () => Promise<Listing>): Promise<HubResult<{ listed: number }>> {

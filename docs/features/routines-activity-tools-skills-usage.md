@@ -606,8 +606,9 @@ only)
             key" or "Waiting for a sign-in", not Off); an Admin gets "Add a new key" or "Sign in again", which opens the
             ladder, and a Member reads "Ask an admin." and gets no button. A new key or sign-in keeps every tool's
             level: the connection is Connected again at once, with no review, the prompt names it from the next turn (the
-            sign-in's return and the key route copy it, as a confirm does), and the agent's first call reads the list
-            again first. "Tools changed" (`connection.changed` > 0):
+            sign-in's return and the key route copy it, as a confirm does), and the tool list the new login's own check
+            read is stored with it, so a tool the new login adds (Slack's private search after a sign-in under its
+            policy) is listed to the agent at once, with no Tools-page load or call first. "Tools changed" (`connection.changed` > 0):
             the tool stays Connected, only the changed ones are Hidden, one notice names how many and says an admin
             checks them; a Member can do nothing, an Admin's "Review the change" opens the ladder at the review with the
             changed tools in the lists. A Member sees a tool being connected as "Waiting on an admin" on the list (its page says "Being connected") with no step and reads
