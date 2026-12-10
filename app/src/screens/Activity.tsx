@@ -39,7 +39,7 @@ export function Activity() {
   const [query, setQuery] = useState('')
   // Both sides with plain spaces: a time typed as "6:04 AM" finds one written with a no-break space.
   const needle = plainSpaces(query.trim().toLowerCase())
-  // Stage 1 M2-H: the agent's actions (the demo's are its sample cards), listed under All and Changes alike.
+  // The agent's actions (the demo's are its sample cards), listed under All and Changes alike.
   const actions = useActivityActions(needle)
 
   // The list is short (under 20 lines, even with every problem set aside), so it shows whole, with no paging.
@@ -55,7 +55,7 @@ export function Activity() {
   ])
   // The open row is looked up in every row, not just the shown ones, so a search typed behind the sheet doesn't close it.
   const openRow = open ? all.find(r => r.key === open) : undefined
-  // "Nothing here" only when neither the lines nor the actions show anything, and not while the actions are read (U-05).
+  // "Nothing here" only when neither the lines nor the actions show anything, and not while the actions are read.
   const empty = filter === 'all' ? 'Nothing yet. Lines show here once your Inhouse agent starts working.' : 'Nothing has been changed yet.'
 
   return (
