@@ -9,10 +9,14 @@
 //  - a server rolled back while a tab is open (it answered once, then never again) has that tab's sockets dropped
 //    every 35 seconds for as long as the tab stays open;
 //  - a socket that dies before its first ping is answered (a lid closed soon after the page loaded) is taken for that
-//    old server, and stays "open" with no notices.
+//    old server, and stays "open" with no notices;
+//  - the same after the page had heard answers on an earlier socket: the lid closes again before the new socket's first
+//    answer, and the page, taking that for a rolled-back server, keeps a dead socket for good;
+//  - a tab in the background, whose timers run a minute late, is taken for one that slept, and an older server's socket
+//    is dropped every time.
 import { describe, expect, test } from 'vitest'
 import { SOCKET_PING, SOCKET_PONG } from '../../../../shared/contract/keys'
-import { BEAT_EVERY_MS, BEAT_WAIT_MS, ChatSocket } from './socket'
+import { BEAT_EVERY_MS, BEAT_WAIT_MS, ChatSocket, SLEPT_MS } from './socket'
 import type { SocketLike, SocketParts } from './socket'
 
 class FakeSocket implements SocketLike {
@@ -33,7 +37,9 @@ function rig() {
   const beats = new Map<number, { fn: () => void; ms: number }>()
   let handle = 0
   let reopens = 0
+  let clock = 0
   const socket = new ChatSocket({
+    now: () => clock,
     open: () => { const s = new FakeSocket(); sockets.push(s); return s },
     parts: () => Promise.resolve(parts),
     onReauth: () => Promise.resolve(true),
@@ -51,7 +57,9 @@ function rig() {
     b.fn()
   }
   const settle = () => new Promise<void>(r => setTimeout(r, 0))
-  return { socket, sockets, reconnects, beats, beat, settle, reopens: () => reopens }
+  /** The page sleeps (a lid closed, a suspended tab): its timers come `ms` later than they were set for. */
+  const sleep = (ms: number) => { clock += ms }
+  return { socket, sockets, reconnects, beats, beat, settle, sleep, reopens: () => reopens }
 }
 
 describe('the heartbeat', () => {
@@ -197,5 +205,56 @@ describe('the heartbeat', () => {
     expect(t.beats.size).toBe(1)
     t.socket.keep(false)
     expect(t.beats.size).toBe(0)
+  })
+
+  test('a socket that dies right after a drop, once the page has heard answers, is dropped too when the page slept: the lid closes twice', async () => {
+    const t = rig()
+    t.socket.keep(true)
+    await t.settle()
+    t.sockets[0].onopen?.()
+    t.beat(BEAT_EVERY_MS)
+    t.sockets[0].onmessage?.({ data: SOCKET_PONG })
+    t.beat(BEAT_WAIT_MS)
+    // The laptop wakes: the first socket is silent and dropped. A new one opens and the lid closes before its first ping.
+    t.beat(BEAT_EVERY_MS)
+    t.beat(BEAT_WAIT_MS)
+    expect(t.sockets[0].closed).toBe(true)
+    t.reconnects[0]()
+    t.sockets[1].onopen?.()
+    // Hours later the page wakes: the new socket's ping timer comes late, and nothing answers it.
+    t.sleep(3 * 60 * 60 * 1000)
+    t.beat(BEAT_EVERY_MS)
+    t.beat(BEAT_WAIT_MS)
+    expect(t.sockets[1].closed, 'a dead socket, not an older server').toBe(true)
+    expect(t.reconnects).toHaveLength(2)
+    t.reconnects[1]()
+    t.sockets[2].onopen?.()
+    expect(t.reopens()).toBe(2)
+  })
+
+  test('a page that slept between a ping and its wait drops the silent socket too, and a tab only a minute late does not', async () => {
+    const t = rig()
+    t.socket.keep(true)
+    await t.settle()
+    t.sockets[0].onopen?.()
+    t.beat(BEAT_EVERY_MS)
+    t.beat(BEAT_WAIT_MS)
+    expect(t.sockets[0].closed, 'the first silence: dropped once').toBe(true)
+    t.reconnects[0]()
+    t.sockets[1].onopen?.()
+    // A background tab's timers run about a minute late: that is not a sleep, so an older server's socket stays.
+    t.sleep(SLEPT_MS - 1)
+    t.beat(BEAT_EVERY_MS)
+    t.beat(BEAT_WAIT_MS)
+    expect(t.sockets[1].closed).toBe(false)
+    expect(t.beats.size).toBe(0)
+    t.sockets[1].onclose?.({ code: 1006 })
+    t.reconnects[1]()
+    t.sockets[2].onopen?.()
+    t.beat(BEAT_EVERY_MS)
+    // The lid closes right after the ping goes out.
+    t.sleep(SLEPT_MS + BEAT_WAIT_MS + 1)
+    t.beat(BEAT_WAIT_MS)
+    expect(t.sockets[2].closed).toBe(true)
   })
 })

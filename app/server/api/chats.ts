@@ -104,20 +104,24 @@ export const getChat: Handler = async c => {
     before = Number(m[1])
   }
   const stores = storesOf(c)
-  const chat = await stores.chats.get(chatId.data)
+  // The chat beside the runs: the runs are read before the history either way (a turn whose flush lands between the two
+  // reads is then in one or both; the client keys messages by id, so both is fine; read the other way round, it could be
+  // in neither). A chat that isn't the caller's throws the runs away: they are never read out.
+  const [chat, runs] = await Promise.all([stores.chats.get(chatId.data), brandAgent(c.env).chatRuns([chatId.data])])
   if (!chat || chat.ownerId !== who.ownerId) return apiError('not_found')
   c.access.requireObject({ ownerId: chat.ownerId })
-  // The runs before the history: a turn whose flush lands between the two reads is then in one or both
-  // (the client keys messages by id, so both is fine); read the other way round, it could be in neither.
-  const runs = await brandAgent(c.env).chatRuns([chatId.data])
   const rows: StoredMessage[] = await stores.chats.messages(chatId.data, before, HISTORY_PAGE + 1)
   const page = rows.slice(0, HISTORY_PAGE)
   const last = page.at(-1)
-  // The files the page's turns saved: the chips (and inline pictures) their live `file` events showed.
-  const files = await stores.files.savedOfTurns(chatId.data, [...new Set(page.map(m => m.turnId))])
+  // The files the page's turns saved (the chips and inline pictures their live `file` events showed) and the question
+  // cards owed to its turns are two reads of the same page: together.
+  const [files, messages] = await Promise.all([
+    stores.files.savedOfTurns(chatId.data, [...new Set(page.map(m => m.turnId))]),
+    stores.chats.withQuestionCards(chatId.data, page),
+  ])
   return apiJson({
     chat: summary(chat, new Set(runs.filter(r => r.live).map(r => r.chatId))),
-    messages: await stores.chats.withQuestionCards(chatId.data, page),
+    messages,
     files,
     nextCursor: rows.length > HISTORY_PAGE && last ? encodeCursor(`p${last.pos}`) : null,
     runs,
