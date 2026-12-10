@@ -23,7 +23,7 @@ import { constants } from 'node:os'
 import type { Duplex, Readable } from 'node:stream'
 import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type LiveWireFrame, type SessionExit } from '../../../shared/protocol/index.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
-import { capSdkMessage, monotonicMs, parseSessionMessage, type Launch, type RootMessage, type RunConfig, type SessionEvent } from '../protocol/local.ts'
+import { capSdkMessage, monotonicMs, parseSessionMessage, type Launch, type RootMessage, type RunConfig, type SessionEvent, type ToolListsNow } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
 import { proposesWrite } from '../../../shared/protocol/writes.ts'
 import type { RunStream } from './run-stream.ts'
@@ -108,7 +108,14 @@ export type SessionRun = {
    * message went); the session's terminal event carries the rest, and goes to the Worker with these merged in, or without
    * its timing below `SPEED_VERSION`.
    */
-  timing: { t0: number; marks: Pick<ContainerMarks, 'spare_wait' | 'user' | 'skills_write'> }
+  timing: { t0: number; marks: Pick<ContainerMarks, 'spare_wait' | 'user' | 'skills_write'>; toolsRemoved?: boolean }
+  /**
+   * A kept process's later run (src/server/kept-tools.ts): each tool server's names as the root read them, and whether it
+   * gained a tool. Sent with the run; absent on a run on a process of its own.
+   */
+  toolLists?: ToolListsNow
+  /** Hears the run's first `sdk` event: its CLI is up and has connected its tool servers (a spare's: connected again). */
+  onFirstSdk?: () => void
   /**
    * The run streams (the root decided: `SPEED_VERSION` and the `STREAM_LIVE` switch): the session is told so, each live
    * frame it sends goes here with `after` (the last seq stamped when the root read it), and its late title is stamped
@@ -181,6 +188,8 @@ export function hostSession(opts: SessionRun & {
   /** The run on this process took it as a spare: its timing says so. */
   let spareTaken = false
   let spawnMark: number | undefined
+  /** This run's first `sdk` event was seen (`onFirstSdk`). */
+  let sawSdk = false
   let stopping = false
   let interruptPending = false
   let exited = false
@@ -359,6 +368,10 @@ export function hostSession(opts: SessionRun & {
     if (event.type === 'title' && run.protocol < TITLES_VERSION) return
     storeResult(event)
     if (event.type === 'sdk') {
+      if (!sawSdk) {
+        sawSdk = true
+        run.onFirstSdk?.()
+      }
       const capped = capSdkMessage(event.message, SDK_MESSAGE_MAX_BYTES)
       if (capped === null) return failProtocol('an sdk message JSON cannot encode')
       // A stub the session already made fits the cap: it stays marked truncated, so the Worker never reads it as whole.
@@ -369,7 +382,9 @@ export function hostSession(opts: SessionRun & {
       const marks = { ...event.timing.marks, ...run.timing.marks, ...(spawnMark === undefined ? {} : { spawn: spawnMark }) }
       // Whether a spare served the run is the root's word too.
       const { spare: _said, ...said } = event.timing
-      event = terminalForPeer({ ...event, timing: { ...said, marks, ...(spareTaken ? { spare: true as const } : {}) } }, run.protocol)
+      // So is whether the chat's kept process was ended for a tool removed from a list, and this run started fresh.
+      const { tools_removed: _removed, ...rest } = said
+      event = terminalForPeer({ ...event, timing: { ...rest, marks, ...(spareTaken ? { spare: true as const } : {}), ...(run.timing.toolsRemoved === true ? { tools_removed: true as const } : {}) } }, run.protocol)
     }
     if ((event.type === 'finished' || event.type === 'failed') && background !== null) {
       const terminal = event
@@ -543,6 +558,7 @@ export function hostSession(opts: SessionRun & {
       runId = stream.runId
       holding = null
       held = false
+      sawSdk = false
       afterEnd.length = 0
       // How the process ends is told against this run: its lines from here on (the times are this run's already).
       lines = 0
@@ -556,7 +572,7 @@ export function hostSession(opts: SessionRun & {
       backlogAllowed = ROOT_TO_SESSION_BACKLOG_BYTES
       done = new Promise<'ended' | 'idle'>((r) => (resolveDone = r))
       spawnMark = Math.max(0, Math.round(monotonicMs() - run.timing.t0))
-      send({ type: 'run', config, previews: run.protocol >= PREVIEWS_VERSION, t0: run.timing.t0, ...(live !== null ? { live: true } : {}) })
+      send({ type: 'run', config, previews: run.protocol >= PREVIEWS_VERSION, t0: run.timing.t0, ...(live !== null ? { live: true } : {}), ...(run.toolLists === undefined ? {} : { toolLists: run.toolLists }) })
       fromSession?.resume()
     },
     kill() {

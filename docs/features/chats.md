@@ -1066,7 +1066,9 @@ Chat: a follow-up reuses the chat's session process
             launch (every start field but the turn's own) and its checkpoint match; anything else starts fresh, as
             before. Between turns it has no token and anything it does ends it. Each turn keeps its own token, file
             restore, tool check, files save, checkpoint, audit flush and per-turn limits; the Worker's ledger holds each
-            turn to its own ceiling. A later turn sees only the chat's files in `inputs/` and `outputs/` (one deleted
+            turn to its own ceiling. A tool switched off or changed since the last message (or a tool list that can't
+            be read) starts the turn on a fresh process, so the agent never sees a tool as it no longer is; a tool
+            connected since is offered on the kept one. A later turn sees only the chat's files in `inputs/` and `outputs/` (one deleted
             from the chat, or never saved, is gone). One difference from a fresh process: the shell's folder carries
             over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. At most
             8 per container, oldest ended first; 20 turns or 30 minutes per process. Off (the Worker's switch, read on
@@ -1075,10 +1077,14 @@ Chat: a follow-up reuses the chat's session process
             between turns, a call or a word while idle, failed and deferred turns, both switches off, the idle limit, the
             stop, a stop, interrupt or timeout on a kept turn, a process that died while idle or once taken, two starts at once, a start
             during the audit flush, the cap under parallel chats, a full pool, the audit flush before `released`, a late
-            audit answer), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old),
+            audit answer, the tool lists read per turn, a tool gained, lost or changed, a list unread or paged, a stop
+            during the read), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, the session's
+            check against it), runner/test/run/kept-tools.test.ts (the real CLI: no reconnect when nothing gained, a
+            tool gained offered, a changed entry not reaching the model on a reconnect, a fresh process without the tool
+            switched off), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old),
             runner/test/session/keep.test.ts (the launch and checkpoint rules, the caps after a turn, properties), runner/test/run/session-kept.test.ts
             (one query, the budget, `maxTurns`, per-turn cost, limits, files (and runner/test/files/sweep.test.ts), tool calls, live words and timing, the tool
-            servers' reconnect, what ends it), runner/test/store/kept-turns.test.ts (each checkpoint its own turn's, the
+            servers' reconnect against the root's lists, what ends it), runner/test/store/kept-turns.test.ts (each checkpoint its own turn's, the
             delta base moving on), runner/test/store/kept-differential.test.ts (the real CLI: kept against fresh, the
             same stored conversation, per-turn usage, a fresh resume of a kept store, the shell's folder),
             server/egress/kept-turn-ceiling.test.ts (the ledger holds a kept turn),

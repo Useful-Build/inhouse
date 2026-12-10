@@ -22,10 +22,10 @@ describe('runSession: a kept process (the root said `keep`)', () => {
   // - a turn that failed, was interrupted, stopped or paused for a question still says `idle`;
   // - anything from the query or the root while idle but the next run is let by, or what the query says after the next
   //   run came and before its message went in is read as that run's;
-  // - a later turn keeps the last one's tool lists when they moved (a tool switched off or connected, a description
-  //   changed), reconnects a server whose list didn't, or reconnects them one after another rather than read the lists
-  //   side by side; or it keeps the last one's files (one deleted from the chat, one never saved), tool calls, live words
-  //   or timing.
+  // - a later turn keeps the last one's tool list when it gained a tool (or the CLI lacks one), reconnects a server whose
+  //   list gained none, reads the lists itself (the root does), lets a message go in while the CLI holds a tool the root
+  //   no longer read, or after a reconnect that threw; or it keeps the last one's files (one deleted from the chat, one
+  //   never saved), tool calls, live words or timing.
   const said = (m: SDKUserMessage) => {
     const c = m.message.content
     return typeof c === 'string' ? c : (c as { type: string; text?: string }[]).map((b) => b.text ?? '').join('')
@@ -183,16 +183,11 @@ describe('runSession: a kept process (the root said `keep`)', () => {
         return { ...cli, ...over(cli, params) }
       },
     )
-    // Each list read held for a tick, so reads side by side are seen in flight together.
-    let inFlight = 0
-    const reads = { n: 0, most: 0 }
+    // The session reads no list itself: the root does (src/server/kept-tools.ts).
+    const reads = { n: 0 }
     const real = egress.fetch
     egress.fetch = async (url, init) => {
-      if (!(new URL(url).pathname in egress.mcpTools)) return real(url, init)
-      reads.n++
-      reads.most = Math.max(reads.most, ++inFlight)
-      await new Promise((r) => setImmediate(r))
-      inFlight--
+      if (new URL(url).pathname in egress.mcpTools) reads.n++
       return real(url, init)
     }
     const h = harness(q.query, testQueryGuards, { ...proxied, egress })
@@ -200,77 +195,124 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     return { q, h, trace, reads, servers, cli: () => cli }
   }
   const timings = (h: ReturnType<typeof harness>) => h.sent.filter((m) => m.type === 'event' && (m.event.type === 'finished' || m.event.type === 'failed')).map((m) => m.event.timing)
+  const route = { inhouse: '/mcp/', apps: '/hub/', actions: '/actions/' } as const
+  /** The root's word on a kept turn's lists, as it reads them from the egress now (`gained`: the servers that did). */
+  const listsNow = (egress: FakeEgress, servers: readonly (keyof typeof route)[], gained: readonly string[] = []) =>
+    Object.fromEntries(servers.map((n) => [n, { names: egress.mcpTools[route[n]]!.map((t) => t.name), gained: gained.includes(n) }]))
+  const ALL = ['inhouse', 'apps', 'actions'] as const
 
-  it('a kept turn whose tool lists did not move reconnects none: one list read per server, side by side, then the message', async () => {
+  it('a kept turn whose lists gained nothing reconnects none and reads none: the message goes straight in', async () => {
     const egress = fakeEgress()
     const k = keptOverServers(egress)
     k.h.deliver(run({ actions: true }))
     await waitForTicks(() => idles(k.h) === 1)
-    const servers = k.servers()
-    expect(servers).toEqual(['inhouse', 'apps', 'actions'])
-    // The first turn read each list once, beside the CLI's own start (what the next turn compares with).
-    expect(k.reads.n).toBe(servers.length)
-    k.h.deliver(run({ prompt: 'two', runId: 'r2', actions: true }, { keep: undefined }))
+    expect(k.servers()).toEqual([...ALL])
+    k.h.deliver(run({ prompt: 'two', runId: 'r2', actions: true }, { keep: undefined, toolLists: listsNow(egress, ALL) }))
     await waitForTicks(() => idles(k.h) === 2)
     const file = 'runner/test/run/session-kept.test.ts'
     expect(k.cli().reconnects, countGuard('before a kept turn\'s message goes in', 'tool server reconnects (each is 3 requests in a row to the Worker, one server after another)', file)).toEqual([])
-    expect(k.reads.n - servers.length, countGuard('before a kept turn\'s message goes in', 'tool list reads (one per server)', file)).toBe(servers.length)
-    expect(k.reads.most, countGuard('before a kept turn\'s message goes in', 'tool list reads in flight together (all side by side)', file)).toBe(servers.length)
+    expect(k.reads.n, countGuard('before a kept turn\'s message goes in', 'tool list reads by the session (the root reads them)', file)).toBe(0)
     expect(k.trace).toEqual(['message one', 'message two'])
     expect(timings(k.h).map((t) => t.reconnects)).toEqual([undefined, 0])
     k.h.close()
     await k.h.done
   })
 
-  const route = { inhouse: '/mcp/', apps: '/hub/', actions: '/actions/' }
   it.each([
-    ['a tool switched off', 'apps', (e: FakeEgress): void => void (e.mcpTools['/hub/'] = []), 'changed'],
-    ['a tool connected', 'apps', (e: FakeEgress): void => void e.mcpTools['/hub/']!.push(listedTool('desk_search')), 'changed'],
-    ["a tool's description changed", 'actions', (e: FakeEgress): void => void (e.mcpTools['/actions/'] = [listedTool('shopify_update', 'Now held for an OK.')]), 'changed'],
-    ['a list that could not be read', 'apps', (e: FakeEgress): void => void (e.fail = (_m, path) => (path === '/hub/' ? 503 : null)), 'unread'],
-  ] as const)('between two kept turns, %s: only that server reconnects, and the CLI holds the list it gives now before the message', async (_what, changed, change, why) => {
+    ['its list gained a tool (the root says so)', (e: FakeEgress): void => void e.mcpTools['/hub/']!.push(listedTool('desk_search')), ['apps'], () => ({}), 'gained'],
+    ['the CLI lacks a tool the root read (connected between the CLI\'s list and the root\'s first read)', (e: FakeEgress): void => void e.mcpTools['/hub/']!.push(listedTool('desk_search')), [], () => ({}), 'names'],
+    ['the CLI says nothing of its tools', () => {}, [], (cli: ReturnType<typeof connectedMcp>) => ({ mcpServerStatus: async () => (await cli.mcpServerStatus()).map((s) => (s.name === 'apps' ? { name: s.name, status: s.status } : s)) }), 'names'],
+  ] as const)('a kept turn where %s: only that server reconnects, and the CLI holds the list read now before the message', async (_what, change, gained, over, why) => {
     const egress = fakeEgress()
-    const k = keptOverServers(egress)
+    const k = keptOverServers(egress, over)
     k.h.deliver(run({ actions: true }))
     await waitForTicks(() => idles(k.h) === 1)
     change(egress)
-    k.h.deliver(run({ prompt: 'two', runId: 'r2', actions: true }, { keep: undefined }))
+    k.h.deliver(run({ prompt: 'two', runId: 'r2', actions: true }, { keep: undefined, toolLists: listsNow(egress, ALL, gained) }))
     await waitForTicks(() => idles(k.h) === 2)
-    expect(k.trace).toEqual(['message one', `reconnect ${changed}`, 'message two'])
-    const held = (await k.cli().mcpServerStatus()).find((s) => s.name === changed)!.tools!.map((t) => t.name)
-    egress.fail = () => null
-    expect(held).toEqual(egress.mcpTools[route[changed]].map((t) => t.name))
-    expect(k.h.logs).toContainEqual({ type: 'mcp_reconnected', servers: `${changed} (${why})` })
+    expect(k.trace).toEqual(['message one', 'reconnect apps', 'message two'])
+    expect(k.h.logs).toContainEqual({ type: 'mcp_reconnected', servers: `apps (${why})` })
     expect(timings(k.h).at(-1).reconnects).toBe(1)
     k.h.close()
     await k.h.done
+    expect(k.cli().reconnects).toEqual(['apps'])
   })
 
-  it('a server the CLI no longer holds connected reconnects; one still down after it fails the turn, and the process is not kept', async () => {
+  it('a kept turn where the CLI holds a tool the root no longer read: no reconnect (the model would keep it), the turn fails before its message, not kept', async () => {
     const egress = fakeEgress()
-    let down: 'once' | 'stays' | null = null
+    const k = keptOverServers(egress)
+    k.h.deliver(run())
+    await waitForTicks(() => idles(k.h) === 1)
+    egress.mcpTools['/hub/'] = []
+    k.h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined, toolLists: listsNow(egress, ['inhouse', 'apps']) }))
+    await k.h.done
+    expect(terminals(k.h).at(-1)).toMatchObject({ type: 'failed', reason: 'session_crashed', message: "the run's tools didn't connect: apps (a tool removed)" })
+    expect(k.trace).toEqual(['message one'])
+    expect(idles(k.h)).toBe(1)
+  })
+
+  it('a kept run without the root\'s lists fails loud before its message', async () => {
+    const egress = fakeEgress()
+    const k = keptOverServers(egress)
+    k.h.deliver(run())
+    await waitForTicks(() => idles(k.h) === 1)
+    k.h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined }))
+    await k.h.done
+    expect(terminals(k.h).at(-1)).toMatchObject({ type: 'failed', reason: 'sdk_error', message: 'a kept run came without its tool lists' })
+    expect(k.trace).toEqual(['message one'])
+  })
+
+  it('a server the CLI no longer holds connected reconnects; one whose reconnect throws fails the turn, though the CLI still says connected', async () => {
+    const egress = fakeEgress()
+    let down: 'once' | 'throws' | null = null
     const k = keptOverServers(egress, (cli) => ({
-      mcpServerStatus: async () => (await cli.mcpServerStatus()).map((s) => (s.name === 'apps' && down !== null ? { ...s, status: 'failed' as const } : s)),
+      mcpServerStatus: async () => (await cli.mcpServerStatus()).map((s) => (s.name === 'apps' && down === 'once' ? { ...s, status: 'failed' as const } : s)),
       reconnectMcpServer: async (name: string) => {
         await cli.reconnectMcpServer(name)
         if (name === 'apps' && down === 'once') down = null
-        if (name === 'apps' && down === 'stays') throw new Error(`MCP server "${name}" did not reconnect`)
+        // The CLI keeps saying `connected` with its old list: only the throw says the list is unknown.
+        if (name === 'apps' && down === 'throws') throw new Error(`MCP server "${name}" did not reconnect`)
       },
     }))
     k.h.deliver(run())
     await waitForTicks(() => idles(k.h) === 1)
     down = 'once'
-    k.h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined }))
+    k.h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined, toolLists: listsNow(egress, ['inhouse', 'apps']) }))
     await waitForTicks(() => idles(k.h) === 2)
     expect(k.trace).toEqual(['message one', 'reconnect apps', 'message two'])
     expect(k.h.logs).toContainEqual({ type: 'mcp_reconnected', servers: 'apps (failed)' })
-    down = 'stays'
-    k.h.deliver(run({ prompt: 'three', runId: 'r3' }, { keep: undefined }))
+    down = 'throws'
+    egress.mcpTools['/hub/']!.push(listedTool('desk_search'))
+    k.h.deliver(run({ prompt: 'three', runId: 'r3' }, { keep: undefined, toolLists: listsNow(egress, ['inhouse', 'apps'], ['apps']) }))
     await k.h.done
-    expect(terminals(k.h).at(-1)).toMatchObject({ type: 'failed', reason: 'session_crashed', message: "the run's tools didn't connect: apps (failed)" })
+    expect(terminals(k.h).at(-1)).toMatchObject({ type: 'failed', reason: 'session_crashed', message: "the run's tools didn't connect: apps (reconnect failed)" })
     expect(k.q.texts).toEqual(['one', 'two'])
     expect(idles(k.h)).toBe(2)
-    expect(k.h.logs).toContainEqual(expect.objectContaining({ type: 'mcp_reconnect_failed', server: 'apps', status: 'failed' }))
+    expect(k.h.logs).toContainEqual(expect.objectContaining({ type: 'mcp_reconnect_failed', server: 'apps', status: 'gained' }))
+    expect(timings(k.h).at(-1).reconnects).toBe(0)
+  })
+
+  it('a stop while a kept turn reconnects a server: that run ends stopped, its message never goes in', async () => {
+    const egress = fakeEgress()
+    const { promise: held, open } = gate()
+    let reconnecting = false
+    const k = keptOverServers(egress, (cli) => ({
+      reconnectMcpServer: async (name: string) => {
+        reconnecting = true
+        await held
+        await cli.reconnectMcpServer(name)
+      },
+    }))
+    k.h.deliver(run())
+    await waitForTicks(() => idles(k.h) === 1)
+    egress.mcpTools['/hub/']!.push(listedTool('desk_search'))
+    k.h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined, toolLists: listsNow(egress, ['inhouse', 'apps'], ['apps']) }))
+    await waitForTicks(() => reconnecting)
+    k.h.deliver({ type: 'stop', endWithinMs: 2000 })
+    open()
+    await k.h.done
+    expect(terminals(k.h).at(-1)).toMatchObject({ type: 'failed', reason: 'stopped' })
+    expect(k.q.texts).toEqual(['one'])
   })
 
   it('what the query says after the next run came and before its message went in fails that run and ends the process', async () => {
@@ -289,7 +331,7 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     h.deliver(run())
     await waitForTicks(() => idles(h) === 1)
     const before = h.events().length
-    h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined }))
+    h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined, toolLists: { inhouse: { names: [], gained: true }, apps: { names: [], gained: false } } }))
     await waitForTicks(() => reconnects > 0)
     speak()
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r))

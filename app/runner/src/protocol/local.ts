@@ -20,6 +20,13 @@ export type RunConfig = z.infer<typeof RunConfig>
 export const Launch = SpareStart.omit({ keepSession: true })
 export type Launch = z.infer<typeof Launch>
 
+/** A kept run's tool servers' lists (`toolLists` on its run message): each server's tool names now, and whether it gained a tool since the kept process's last turn. */
+export const ToolListsNow = z.partialRecord(
+  z.enum(['inhouse', 'apps', 'actions']),
+  z.strictObject({ names: z.array(z.string().min(1).max(200)).max(10_000), gained: z.boolean() }),
+)
+export type ToolListsNow = z.infer<typeof ToolListsNow>
+
 /** Root -> session. */
 export const RootMessage = z.discriminatedUnion('type', [
   /**
@@ -40,7 +47,13 @@ export const RootMessage = z.discriminatedUnion('type', [
    * as a kept one, and after a clean turn says `idle` and waits for the next `run` instead of ending. Absent is false.
    * Only the first `run` of a process sets it; a later `run` comes only after `idle`.
    */
-  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional(), t0: z.number().nonnegative().optional(), live: z.boolean().optional(), keep: z.boolean().optional() }),
+  /**
+   * `toolLists`: on a kept process's later run only (src/server/kept-tools.ts), each tool server's names as the root
+   * read them with this run's token, and whether it gained a tool since the CLI was last given its list: the session
+   * connects that one again before the message goes in (a list that lost or changed a tool never comes here: the run
+   * went fresh).
+   */
+  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional(), t0: z.number().nonnegative().optional(), live: z.boolean().optional(), keep: z.boolean().optional(), toolLists: ToolListsNow.optional() }),
   /**
    * A spare (`SESSION_PRESTART`): the session starts its CLI ahead (the SDK's `startup()`, never a resume) on this launch
    * and waits for its first `run`, which comes only on the same launch; it sends nothing until then. `keep` is what the

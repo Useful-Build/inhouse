@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline'
 import { startup } from '@anthropic-ai/claude-agent-sdk'
 import { createStoreAdapter } from '../../../src/store/adapter.ts'
 import { streamingPrompt } from '../../../src/session/core.ts'
-import { ToolLists } from '../../../src/session/tool-lists.ts'
+import { checkTools } from '../../../src/session/tool-lists.ts'
 import { mcpServers } from '../../../src/session/mcp-servers.ts'
 ;(process.report as typeof process.report & { excludeNetwork: boolean }).excludeNetwork = true
 
@@ -55,7 +55,7 @@ const ready = new Promise<boolean>((r) => (toolsChecked = r))
 let endInput!: () => void
 const done = new Promise<void>((r) => (endInput = r))
 const q = warm.query(streamingPrompt(env.PROMPT!, done, ready))
-const down = await new ToolLists({ fetch, proxyUrl: gate }, (e) => out({ log: e })).check(q, Object.keys(servers), { signal: new AbortController().signal, spare: true })
+const down = await checkTools(q, Object.keys(servers), 'spare', (e) => out({ log: e }))
 out({ down })
 toolsChecked(down.length === 0)
 for await (const m of q) {

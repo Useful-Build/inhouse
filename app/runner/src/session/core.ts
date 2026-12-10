@@ -22,7 +22,7 @@ import { z } from 'zod'
 import { AuditEntry, DEFERRED_INPUT_MAX_BYTES, SDK_MESSAGE_MAX_BYTES, STRUCTURED_MAX_DEPTH, STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes, jsonDepth } from '../../../shared/protocol/index.ts'
 import { createFiles, errnoOf, snapshotOutputs } from '../files/files.ts'
 import type { Preview } from '../files/convert.ts'
-import { RootMessage, capSdkMessage, monotonicMs, type Launch, type RunConfig, type SessionEvent } from '../protocol/local.ts'
+import { RootMessage, capSdkMessage, monotonicMs, type Launch, type RunConfig, type SessionEvent, type ToolListsNow } from '../protocol/local.ts'
 import { LOCAL_MAX_DEPTH, deeperThan, type LineResult } from '../protocol/ndjson.ts'
 import { createStoreAdapter, type Fetch } from '../store/adapter.ts'
 import { safeError } from '../safe-error.ts'
@@ -34,7 +34,7 @@ import { TITLE_GRACE_MS, TITLE_TIMEOUT_MS, askTitle } from './title.ts'
 import { TurnToolUses } from './turn-tools.ts'
 import { KEEP_BUDGET_TURNS } from './keep.ts'
 import { keptInput, named, serversDown, type ServerDown } from './kept-input.ts'
-import { ToolLists } from './tool-lists.ts'
+import { checkTools } from './tool-lists.ts'
 import { sameLaunch, spareSetup, warmQuery, type StartupFn, type WarmQueryLike } from './spare.ts'
 import type { QueryGuards } from './seam.ts'
 export { TurnToolUses }
@@ -227,6 +227,8 @@ export async function runSession(deps: {
   let timing = null as SessionTiming | null
   /** The run streams (the root's `live`): its live frames, and a title that may follow the terminal event. */
   let live = null as LiveWords | null
+  /** A kept run's tool servers' lists, as the root read them (src/session/tool-lists.ts). */
+  let toolLists = null as ToolListsNow | null
   /** The channel was full when a live frame went: frames are dropped (the browser drops the block) until it drains. */
   let liveHeld = false
   const sendLive = (m: SDKMessage) => {
@@ -395,6 +397,7 @@ export async function runSession(deps: {
       previews = m.previews === true
       timing = new SessionTiming(m.t0 ?? monotonicMs())
       live = m.live === true ? new LiveWords() : null
+      toolLists = m.toolLists ?? null
       resolveRun(m.config)
     } else if (m.type === 'spare') {
       if (gotRun || spared !== null) {
@@ -498,7 +501,6 @@ export async function runSession(deps: {
   files = filesFor(first) // the deck previews' word comes with the run
   const kept = keep ? keptInput(inputDone) : null
   const servers = Object.keys(options.mcpServers ?? {})
-  const lists = new ToolLists(deps.io, log) // the tool servers' lists across a kept process's turns
   /** The query's messages: one reader across a kept process's runs. */
   let it: AsyncIterator<SDKMessage> | null = null
   /** A read started while the process was idle, taken by the next run. */
@@ -568,7 +570,6 @@ export async function runSession(deps: {
     try {
       const later = q !== null
       if (!later) {
-        if (kept !== null && warm === null && checked.length > 0) lists.readFirst(checked, stopCut.signal)
         q = warm === null ? deps.query({ prompt, options }) : await warmQuery(warm, prompt, () => deps.query({ prompt, options }), log)
         // A spare's CLI is up already: its init is when the run took it.
         if (warm !== null) timing?.mark('sdk_init')
@@ -580,7 +581,7 @@ export async function runSession(deps: {
       if (checked.length === 0) timing?.mark('mcp_ready')
       else {
         // A stop or interrupt ends the input and the check. A spare's servers (refused at its start-up) all connect again.
-        const check = later || warm !== null ? lists.check(query, checked, { signal: stopCut.signal, spare: !later, reconnected: (n) => timing?.reconnected(n) }) : serversDown(query, checked, log, () => timing?.mark('sdk_init'))
+        const check = later || warm !== null ? checkTools(query, checked, later ? toolLists : 'spare', log, (n) => timing?.reconnected(n)) : serversDown(query, checked, log, () => timing?.mark('sdk_init'))
         const down = await Promise.race([check, inputDone.then(() => null)])
         if (down === null) heldBack = true
         else if (down.length > 0) {

@@ -2,8 +2,8 @@
 // on the chat's launch, and the chat's first run takes its query. Ways it could fail, written first:
 // - the spare's start-up resumes, loads the store or starts a query of its own (`query()`), or its run starts a second CLI;
 // - a run on another launch than the spare's is served by it;
-// - the first turn keeps the tool lists the spare's start-up got (no reconnect under the turn's token), or reads none for
-//   the next turn to compare with;
+// - the first turn keeps the tool lists the spare's start-up got (no reconnect under the turn's token), or reads the
+//   lists itself (the root reads them for the next turn, src/server/kept-tools.ts);
 // - anything but the run while the spare waits is let by, or a start-up that failed leaves the process waiting;
 // - a start-up that fails once the run came fails the run rather than start it as any first run starts;
 // - the spare's `keep` is lost when its run comes without one;
@@ -119,7 +119,7 @@ describe('runSession: a spare (the root said `spare`)', () => {
     expect(fresh.calls).toHaveLength(0)
   })
 
-  it('the first turn connects each tool server again under its token before its message goes in, and reads each list once beside it', async () => {
+  it('the first turn connects each tool server again under its token before its message goes in, and reads no list itself', async () => {
     const trace: string[] = []
     const egress = fakeEgress()
     const lists: string[] = []
@@ -147,7 +147,8 @@ describe('runSession: a spare (the root said `spare`)', () => {
     expect(trace).toEqual(servers.map((n) => `reconnect ${n}`))
     // The run's tools are the ones its servers give under its token, not the refused start-up's (none).
     for (const st of await cli.mcpServerStatus()) expect(st.tools!.map((t) => t.name)).toEqual(egress.mcpTools[{ inhouse: '/mcp/', apps: '/hub/', actions: '/actions/' }[st.name]!]!.map((t) => t.name))
-    expect(lists.sort()).toEqual(['/actions/', '/hub/', '/mcp/'])
+    // The fake CLI lists without the egress: a list read here would be the session's own, and there is none.
+    expect(lists.length).toBe(0)
     expect(types(terminals(h))).toEqual(['finished'])
     expect(h.logs).toContainEqual({ type: 'mcp_reconnected', servers: 'inhouse (spare), apps (spare), actions (spare)' })
     expect(h.timing().reconnects).toBe(3)

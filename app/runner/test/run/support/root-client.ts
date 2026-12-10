@@ -28,7 +28,17 @@ export type TestEgress = {
   stopRuns: Set<string>
   /** Resolves with a run's events once its `released` is held. */
   released(runId: string): Promise<RunEvent[]>
+  /** Each tool server route's list, as its `tools/list` answers it (the root's reads for a kept process). */
+  toolLists: Record<ToolRoute, { name: string; description: string; inputSchema: object }[]>
+  /** Every list read: its route and token. */
+  listReads: { route: ToolRoute; token: string | undefined }[]
+  /** null: answer with `toolLists`. */
+  onList: (route: ToolRoute) => Response | null | Promise<Response | null>
 }
+
+export type ToolRoute = '/mcp/' | '/hub/' | '/actions/'
+const TOOL_ROUTES: readonly string[] = ['/mcp/', '/hub/', '/actions/']
+const tool = (name: string) => ({ name, description: `${name}, a test tool`, inputSchema: { type: 'object' } })
 
 export function testEgress(): TestEgress {
   const waiters = new Map<string, (() => void)[]>()
@@ -42,8 +52,21 @@ export function testEgress(): TestEgress {
     onPush: () => null,
     onAudit: () => null,
     stopRuns: new Set(),
+    toolLists: { '/mcp/': [tool('memory_search')], '/hub/': [tool('desk_search')], '/actions/': [tool('desk_write')] },
+    listReads: [],
+    onList: () => null,
     async fetch(url, init) {
       const path = new URL(url).pathname
+      if (TOOL_ROUTES.includes(path)) {
+        const route = path as ToolRoute
+        const rpc = JSON.parse(init.body) as { id: number; method: string }
+        if (rpc.method !== 'tools/list') return new Response('not a list', { status: 400 })
+        eg.listReads.push({ route, token: init.headers['x-inhouse-run-token'] })
+        // As a fetch does, an abort ends the wait at once.
+        const custom = await Promise.race([eg.onList(route), new Promise<never>((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason as Error), { once: true }))])
+        if (custom) return custom
+        return Response.json({ jsonrpc: '2.0', id: rpc.id, result: { tools: eg.toolLists[route] } })
+      }
       if (path === '/audit/' || path === '/events/') eg.tokens.push({ route: path === '/audit/' ? 'audit' : 'events', token: init.headers['x-inhouse-run-token'] })
       if (path === '/audit/') {
         const post = AuditPost.parse(JSON.parse(init.body))

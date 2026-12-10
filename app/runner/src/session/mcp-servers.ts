@@ -14,11 +14,17 @@ export const ACTIONS_SERVER = 'actions'
 
 export type McpServerName = typeof INHOUSE_SERVER | typeof APPS_SERVER | typeof ACTIONS_SERVER
 
+/** Each server's path, under the proxy and the egress alike. */
+export const MCP_SERVER_PATHS: Record<McpServerName, string> = { [INHOUSE_SERVER]: '/mcp/', [APPS_SERVER]: '/hub/', [ACTIONS_SERVER]: '/actions/' }
+
 /** Each server's URL under the proxy (the egress routes `/mcp/`, `/hub/` and `/actions/`). */
 export function mcpServerUrls(proxyUrl: string): Record<McpServerName, string> {
   const proxy = proxyUrl.replace(/\/$/, '')
-  return { [INHOUSE_SERVER]: `${proxy}/mcp/`, [APPS_SERVER]: `${proxy}/hub/`, [ACTIONS_SERVER]: `${proxy}/actions/` }
+  return { [INHOUSE_SERVER]: `${proxy}${MCP_SERVER_PATHS[INHOUSE_SERVER]}`, [APPS_SERVER]: `${proxy}${MCP_SERVER_PATHS[APPS_SERVER]}`, [ACTIONS_SERVER]: `${proxy}${MCP_SERVER_PATHS[ACTIONS_SERVER]}` }
 }
+
+/** The servers a run's session has, in order (as `mcpServers` gives them, with a proxy). */
+export const mcpServerNames = (actions: boolean): McpServerName[] => (actions ? [INHOUSE_SERVER, APPS_SERVER, ACTIONS_SERVER] : [INHOUSE_SERVER, APPS_SERVER])
 
 /** The servers for a session; none without a proxy (a bare test env, as before). `actions` only when asked for. */
 export function mcpServers(proxyUrl: string | undefined, actions = false): Options['mcpServers'] | undefined {

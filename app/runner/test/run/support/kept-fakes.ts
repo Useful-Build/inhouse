@@ -46,7 +46,7 @@ export function fakeProcess(chatId: string, uid: number): KeptProcess & { killed
     runId: `run-${chatId}`,
     user: { uid, gid: 1, user: 'tester', home: '/w', workDir: '/w' },
     handle,
-    state: { sessionId: config.sessionId, launch: launchKey(config as RunConfig, 11), checkpoint: { mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }, spentUsd: 0.1, capUsd: 5, turns: 1, bornAt: 0 },
+    state: { sessionId: config.sessionId, launch: launchKey(config as RunConfig, 11), checkpoint: { mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }, spentUsd: 0.1, capUsd: 5, turns: 1, bornAt: 0, lists: {} },
     killed: () => killed,
     exit,
   }

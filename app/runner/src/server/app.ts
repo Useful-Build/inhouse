@@ -36,6 +36,8 @@ import { createKeptTable, type KeptProcess, type SpareProcess } from './kept.ts'
 import { createSpares } from './spare-start.ts'
 import { json, readJson, refuse } from './answer.ts'
 import { keepable, keptAfterTurn } from '../session/keep.ts'
+import { mcpServerNames } from '../session/mcp-servers.ts'
+import { keptLists, keptTurnLists, readLists, type KeptLists, type ListReads } from './kept-tools.ts'
 import { safeError } from '../safe-error.ts'
 
 type CheckpointState = { mainEntries: number; lastUuid: string | null; lastUuidIndex: number | null }
@@ -84,6 +86,10 @@ type LiveRun = {
   idle: boolean
   /** The `costUsd` of the run's `finished` event (the turn's own part of the SDK's count), or null without one. */
   turnCostUsd: number | null
+  /** The tool servers' lists read for a run that may be kept (src/server/kept-tools.ts): its kept process's baseline. */
+  lists: Promise<ListReads> | null
+  /** Cuts those reads on a stop. */
+  listsCut: AbortController
 }
 
 export type RootDeps = {
@@ -374,6 +380,8 @@ export function createRoot(deps: RootDeps): Root {
       taken: null,
       idle: false,
       turnCostUsd: null,
+      lists: null,
+      listsCut: new AbortController(),
     }
     runs.set(config.runId, live)
     chats.add(config.chatId)
@@ -552,10 +560,11 @@ export function createRoot(deps: RootDeps): Root {
       return end()
     }
 
-    // A taken process that is dying since the take (it spoke, was killed or exited): ended, its user released, and the
-    // run starts fresh. Checked with nothing awaited before `next()` below, which so never meets a dead process.
-    if (live.taken !== null && !live.taken.handle.alive) {
-      deps.log({ type: 'kept_session_ended', runId: live.runId, why: 'dead' })
+    /** The taken process ended (`why`, the kept table's word), its user released and the chat's allocated again: the run starts fresh. */
+    const startFresh = async (why: string, detail?: string): Promise<boolean> => {
+      deps.log({ type: 'kept_session_ended', runId: live.runId, why, ...(detail === undefined ? {} : { detail }) })
+      // The fresh process's lists are its own, read once its CLI is up.
+      live.lists = null
       await abandon(live)
       await release(live, user)
       // Released: the uid may be another chat's by now, and this run must not hold it while it waits for a new one.
@@ -572,10 +581,34 @@ export function createRoot(deps: RootDeps): Root {
         stream.emit({ type: 'failed', reason: 'session_crashed', message: 'the session user could not be set up' })
         await live.auditSender?.flush()
         live.token = null
-        return
+        return false
       }
       live.uid = user.uid
+      return true
     }
+    // A kept process's tool servers' lists, read now with the run's token: one that lost or changed a tool since its last
+    // turn (or can't be read) ends it, and the run starts fresh, so the model never sees a tool as it no longer is
+    // (src/server/kept-tools.ts). A stop meanwhile cuts the reads and is the run's end.
+    const servers = mcpServerNames(config.actions === true)
+    let toolLists: SessionRun['toolLists']
+    let toolsRemoved = false
+    if (live.taken !== null && 'state' in live.taken && live.token !== null) {
+      const reads = await readLists({ fetch: deps.fetch, egressUrl: deps.egressUrl, token: live.token, tokenHeader: RUN_TOKEN_HEADER }, servers, live.listsCut.signal)
+      if (live.stopRequested) {
+        stream.emit({ type: 'failed', reason: 'stopped', message: 'stopped before the session started' })
+        return end()
+      }
+      live.lists = Promise.resolve(reads)
+      const now = keptTurnLists(live.taken.state.lists, reads, servers)
+      if ('lists' in now) toolLists = now.lists
+      else {
+        toolsRemoved = true
+        if (!(await startFresh('tools_removed', now.fresh))) return
+      }
+    }
+    // A taken process that is dying since the take (it spoke, was killed or exited): ended, its user released, and the
+    // run starts fresh. Checked with nothing awaited before `next()` below, which so never meets a dead process.
+    if (live.taken !== null && !live.taken.handle.alive && !(await startFresh('dead'))) return
     // A kept process has the brand's skills already: they are part of its launch, which matched.
     if (live.taken === null) {
       // The brand's skills, as a root-owned plugin the session can read and never change (none: an empty one).
@@ -597,8 +630,16 @@ export function createRoot(deps: RootDeps): Root {
       audit: live.auditSender,
       onQueryStarted: () => void (live.queryRan = true),
       onStoreResult: (cp) => void (live.checkpoint = cp),
-      timing: { t0: live.t0, marks: live.marks },
+      timing: { t0: live.t0, marks: live.marks, ...(toolsRemoved ? { toolsRemoved: true } : {}) },
+      ...(toolLists === undefined ? {} : { toolLists }),
       live: live.liveLane === null ? null : (frame) => live.liveLane?.push(frame),
+      // A run that may be kept, on a process whose lists weren't read (its first turn, a spare's, a fresh start): its
+      // servers' lists are read once its CLI has connected them, off the way of its start (the reads wait on the CLI,
+      // never the other way round), and before its end closes the routes. The kept process's next turn's baseline.
+      onFirstSdk: () => {
+        if (live.lists !== null || live.token === null || deps.sessionKeep !== true || !keepable(config)) return
+        live.lists = readLists({ fetch: deps.fetch, egressUrl: deps.egressUrl, token: live.token, tokenHeader: RUN_TOKEN_HEADER }, servers, live.listsCut.signal)
+      },
     }
     let child: ChildProcess | undefined
     let handle: SessionHandle
@@ -645,7 +686,8 @@ export function createRoot(deps: RootDeps): Root {
       // its token goes now, before `released`, as for any run. Kept, it holds its user; otherwise it is ended first.
       await live.auditSender?.flush()
       live.token = null
-      if (park(live, config, user, handle, spawnedAt)) return
+      const lists = live.lists === null ? {} : keptLists(await live.lists)
+      if (park(live, config, user, handle, spawnedAt, lists)) return
       handle.kill()
       await handle.exited
     }
@@ -654,9 +696,9 @@ export function createRoot(deps: RootDeps): Root {
   }
 
   /** Keeps the run's idle process for the chat's next start; false when it can't be kept (stopping, no checkpoint, its cap). */
-  function park(live: LiveRun, config: RunConfig, user: SessionUser, handle: SessionHandle, spawnedAt: number): boolean {
+  function park(live: LiveRun, config: RunConfig, user: SessionUser, handle: SessionHandle, spawnedAt: number, lists: KeptLists): boolean {
     if (stopping || live.stopRequested || live.gone || live.checkpoint === null || live.turnCostUsd === null || !handle.alive) return false
-    const state = keptAfterTurn(live.taken !== null && 'state' in live.taken ? live.taken.state : undefined, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now() })
+    const state = keptAfterTurn(live.taken !== null && 'state' in live.taken ? live.taken.state : undefined, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now(), lists })
     if (state === null) return false
     kept.park({ chatId: config.chatId, runId: live.runId, user, handle, state })
     // The process is the kept table's now: nothing of this run reaches it any more.
@@ -689,6 +731,7 @@ export function createRoot(deps: RootDeps): Root {
   function stopRun(live: LiveRun) {
     if (live.stream?.released) return
     live.stopRequested = true
+    live.listsCut.abort()
     live.handle?.resume()
     live.handle?.stop()
   }

@@ -36,10 +36,7 @@ can keep the chat's process after a clean turn and hand it the chat's next messa
    Anything its query says after the next run came and before that run's message went in fails the run. Each turn has its own run token, swapped in by the root for
    the process's user, as today.
 4. **Each turn is still a turn.** The file restore (and on a later turn, first, the regular files in `inputs/` and
-   `outputs/` that the chat doesn't hold go: one the person deleted, one the save refused), the tool servers' check (each server's list read under the new
-   grant, side by side, and a server reconnected when its list moved, it isn't connected or its list can't be read, so
-   the tools the CLI runs are the new grant's; a tool switched off stays in the model's request as the CLI first sent it,
-   but the CLI refuses a call to it before any request, and the Worker would too), the files save, the checkpoint, the audit flush before `released` and the per-turn limits (the
+   `outputs/` that the chat doesn't hold go: one the person deleted, one the save refused), the tool servers' check (below), the files save, the checkpoint, the audit flush before `released` and the per-turn limits (the
    files count, the turn's tool calls, the deadline) all run per turn. The store checkpoint checks and reports only the
    turn's own entries, and with the delta check its base moves to the last part the turn before saw. The SDK resets
    `maxTurns` per message, and reports each result's `usage` and `num_turns` for that message alone, so both stay per
@@ -59,7 +56,20 @@ can keep the chat's process after a clean turn and hand it the chat's next messa
      like any other. `server/egress/kept-turn-ceiling.test.ts` proves a chat's second turn is refused at its own
      ceiling, with the same allowance a fresh turn gets, while the kept query's SDK budget had over 3 ceilings left.
    - The terminal event's `costUsd` stays the turn's own: a kept turn reports the query's total less the turns before.
-6. **Two switches, read per start.** All of it sits behind `SESSION_KEEP` (`server/speed-switches.ts`). The Worker
+6. **The tool servers' check on a later turn (amended 2026-12-10, on the standing yes of that day).** Before the run
+   goes to the kept process, the root reads each server's `tools/list` under the new grant, side by side, and compares
+   each tool's entry (name, description, schema) with the lists its CLI was last given (read once its first turn's CLI
+   was up, then at each kept turn). The pinned CLI keeps every tool entry the earlier turns sent in the model's request,
+   even after a reconnect (a tool gone stays listed; a changed description stays the old one), so:
+   - a list that lost a tool or changed one, or that can't be read whole, ends the kept process; the run starts fresh on
+     the same start (user released, then checked again), so the model sees the list as it is. The record says
+     `container.tools_removed: true` and the runner logs `kept_session_ended` with `why: tools_removed`;
+   - a list that only gained tools keeps the process: the session connects that server again, and the CLI announces
+     the new tools to the model;
+   - otherwise no server is connected again. One the CLI doesn't hold connected, or that lacks a tool the root read, is
+     connected again; one whose CLI holds a tool the root no longer read, or whose reconnect throws, fails the turn
+     before its message (as a server that is down), and the process is not kept.
+7. **Two switches, read per start.** All of it sits behind `SESSION_KEEP` (`server/speed-switches.ts`). The Worker
    says `keepSession: true` on each turn's start while it is on (dropped below `SPEED_VERSION`), and the runner keeps or
    takes a process only when that start says so and its own `INHOUSE_SESSION_KEEP` is on. A start without it ends the
    chat's kept process and runs fresh. Off, every run is as before.

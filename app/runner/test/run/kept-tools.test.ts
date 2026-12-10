@@ -1,13 +1,16 @@
-// A kept process's tools check (src/session/tool-lists.ts) with the real SDK and CLI: stub `inhouse`, `apps` and
-// `actions` servers and the scripted model on loopback, two turns on one kept query. What it rests on, pinned here so a
-// CLI bump that changes it shows: a server the CLI connected keeps its list and serves the next turn's calls without a
-// reconnect (its HTTP transport is stateless), and `reconnectMcpServer` lists it again. Ways it could fail, written first:
-// - a later turn whose lists didn't move connects every server again anyway (3 requests in a row each, one server after
-//   another, all through the Worker);
-// - it skips the reconnect when a list moved, so the model is asked with a tool switched off since, or without one
-//   connected since;
-// - a tool call on a server not reconnected doesn't reach it on the later turn;
-// - the CLI sends `server/discover` first on each connect (`MCP_PROTOCOL_NEGOTIATION`, src/session/env.ts).
+// A chat's tool servers across two turns with the real SDK and CLI: stub `inhouse`, `apps` and `actions` servers and
+// the scripted model on loopback, the second turn on the first's kept query (src/session/tool-lists.ts, with the root's
+// word on the lists) or on a fresh process (the root's way for a list that lost or changed a tool, src/server/kept-tools.ts).
+// What it rests on, pinned here so a CLI bump that changes it shows: a server the CLI connected keeps its list and serves
+// the next turn's calls without a reconnect (its HTTP transport is stateless); `reconnectMcpServer` lists it again and
+// announces a tool connected since, but the model's request keeps turn one's tool entries as they were. Ways it could
+// fail, written first:
+// - a kept turn whose lists gained nothing connects every server again anyway (3 requests in a row each, one server
+//   after another, all through the Worker), or the session reads lists itself;
+// - a tool connected since isn't offered on the kept turn, or a tool there before stops reaching its server;
+// - the fresh process for a list that lost a tool still offers it;
+// - the CLI sends `server/discover` first on each connect (`MCP_PROTOCOL_NEGOTIATION`, src/session/env.ts), or the
+//   setting stops mattering (then it can go).
 import http from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
@@ -48,6 +51,8 @@ const scenario = (call: boolean): Scenario => ({
 /** The three tool servers (mutable lists, every request recorded) and the model route, on one loopback server. */
 async function stub(call: boolean) {
   const lists: Record<Route, string[]> = { '/mcp/': ['memory_search'], '/hub/': ['shopify_orders'], '/actions/': ['shopify_update'] }
+  /** Each tool's description (`stub` unless set). */
+  const words: Record<string, string> = {}
   const mcp: { route: Route; http: string; rpc: string | null }[] = []
   const modelTools: string[][] = []
   const modelBodies: string[] = []
@@ -74,31 +79,31 @@ async function stub(call: boolean) {
       const answer = (b: Record<string, unknown>) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: m.id, ...b }))
       if (m.method === 'initialize') return answer({ result: { protocolVersion: m.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: `${ROUTES[path]}-stub`, version: '0' } } })
       // Loaded up front (as the `inhouse` server marks its core tools), so the model's request names each one.
-      if (m.method === 'tools/list') return answer({ result: { tools: lists[path].map((name) => ({ name, description: 'stub', inputSchema: { type: 'object', properties: {} }, _meta: { [ALWAYS_LOAD_META_KEY]: true } })) } })
+      if (m.method === 'tools/list') return answer({ result: { tools: lists[path].map((name) => ({ name, description: words[name] ?? 'stub', inputSchema: { type: 'object', properties: {} }, _meta: { [ALWAYS_LOAD_META_KEY]: true } })) } })
       if (m.method === 'tools/call') return answer({ result: { content: [{ type: 'text', text: '2 orders' }] } })
       answer({ error: { code: -32601, message: 'no such method' } })
     })()
   })
   servers.push(server)
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
-  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, lists, mcp, modelTools, modelBodies, model }
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, lists, words, mcp, modelTools, modelBodies, model }
 }
 
-/** Two runs on one kept query; `between` runs after the first ends, before the second is sent. */
-async function twoKeptTurns(o: { call: boolean; between?: (s: Awaited<ReturnType<typeof stub>>) => void }) {
-  const s = await stub(o.call)
-  const sent: { type: string; event?: { type: string; reason?: string; message?: string } }[] = []
+type Stub = Awaited<ReturnType<typeof stub>>
+type Sent = { type: string; event?: { type: string; reason?: string; message?: string } }
+
+/** One session process over the stub (the rest of the egress faked), as the root runs it. */
+function session(s: Stub, egress: ReturnType<typeof fakeEgress>, legacy: boolean) {
+  const sent: Sent[] = []
   const logs: Record<string, unknown>[] = []
   let deliver: (m: unknown) => void = () => {}
   let close: () => void = () => {}
-  // The session's own list reads go through the proxy as the turn does: the stub's routes; the rest to the fake egress.
-  const egress = fakeEgress()
   const fetch: typeof egress.fetch = async (url, init) => {
     const path = new URL(url).pathname
     return isRoute(path) ? globalThis.fetch(`${s.url}${path}`, init) : egress.fetch(url, init)
   }
   const done = runSession({
-    channel: { send: (m) => void sent.push(m as (typeof sent)[number]), onMessage: (h) => (deliver = (v) => h({ ok: true, value: v })), onClose: (h) => (close = h) },
+    channel: { send: (m) => void sent.push(m as Sent), onMessage: (h) => (deliver = (v) => h({ ok: true, value: v })), onClose: (h) => (close = h) },
     query: query as unknown as QueryFn,
     // The servers' tools may be called without asking (a test's own permission, as a run's guards set it).
     guards: { ...testQueryGuards, apply: (base, config, run) => ({ ...testQueryGuards.apply(base, config, run), permissionMode: 'dontAsk', allowedTools: ['mcp__inhouse', 'mcp__apps', 'mcp__actions'] }) },
@@ -106,7 +111,8 @@ async function twoKeptTurns(o: { call: boolean; between?: (s: Awaited<ReturnType
     // As sessionEnv() sets them for the CLI: the servers and the model through the proxy, the blocking MCP startup.
     env: {
       PATH: process.env.PATH!, HOME: temp(), INHOUSE_PROXY_URL: s.url, ANTHROPIC_BASE_URL: `${s.url}/model`, ANTHROPIC_API_KEY: 'stub',
-      MCP_CONNECTION_NONBLOCKING: '0', MCP_CONNECT_TIMEOUT_MS: '15000', MCP_PROTOCOL_NEGOTIATION: 'legacy', MCP_DISCOVERY_CACHE: '0',
+      MCP_CONNECTION_NONBLOCKING: '0', MCP_CONNECT_TIMEOUT_MS: '15000', MCP_DISCOVERY_CACHE: '0',
+      ...(legacy ? { MCP_PROTOCOL_NEGOTIATION: 'legacy' } : {}),
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1',
     },
     io: { fetch, proxyUrl: PROXY_URL },
@@ -114,31 +120,57 @@ async function twoKeptTurns(o: { call: boolean; between?: (s: Awaited<ReturnType
   })
   const idles = () => sent.filter((m) => m.type === 'idle').length
   const ends = () => sent.filter((m) => m.type === 'event' && (m.event!.type === 'finished' || m.event!.type === 'failed')).map((m) => m.event!)
-  deliver({ type: 'run', config: config({ prompt: 'one', actions: true, maxTurns: 8 }), keep: true })
-  await waitForTicks(() => idles() === 1 || ends().some((e) => e.type === 'failed'))
-  const first = { initialize: count(s.mcp, 'initialize'), list: count(s.mcp, 'tools/list'), models: s.modelTools.length }
-  o.between?.(s)
-  deliver({ type: 'run', config: config({ prompt: 'two', runId: 'run-two', actions: true, maxTurns: 8 }) })
-  await waitForTicks(() => idles() === 2 || ends().length === 2)
-  close()
-  await done
-  return { s, logs, ends: ends(), first, turnTwoTools: s.modelTools.slice(first.models), turnTwo: s.modelBodies.slice(first.models) }
+  return { deliver: (m: unknown) => deliver(m), close: () => close(), done, sent, logs, idles, ends }
 }
+
+/**
+ * Two runs of one chat. `second`: `kept`, on the first's kept query, with the root's word on the lists (`gained`: the
+ * servers it says gained a tool); `fresh`, on a new process, as the root runs a turn whose list lost or changed a tool. `between` runs after the first ends, before the second is sent.
+ */
+async function twoTurns(o: { call: boolean; between?: (s: Stub) => void; second?: 'kept' | 'fresh'; gained?: Route[]; legacy?: boolean }) {
+  const s = await stub(o.call)
+  const egress = fakeEgress()
+  const legacy = o.legacy ?? true
+  const a = session(s, egress, legacy)
+  const one = config({ prompt: 'one', actions: true, maxTurns: 8 })
+  a.deliver({ type: 'run', config: one, keep: true })
+  await waitForTicks(() => a.idles() === 1 || a.ends().some((e) => e.type === 'failed'))
+  const first = { initialize: count(s.mcp, 'initialize'), list: count(s.mcp, 'tools/list'), discover: count(s.mcp, 'server/discover'), models: s.modelTools.length }
+  o.between?.(s)
+  let b = a
+  if (o.second === 'fresh') {
+    a.close()
+    await a.done
+    // Its resume of the chat is the store's, the same for any fresh process (test/store/kept-differential.test.ts):
+    // what this pins is the tools its CLI gives the model, so it starts the chat anew.
+    b = session(s, egress, legacy)
+    b.deliver({ type: 'run', config: config({ ...one, prompt: 'two', runId: 'run-two', sessionId: '0d5c3b9e-6f41-4a2e-8b7d-1c9e2f3a4b5c' }) })
+    await waitForTicks(() => b.ends().length === 1)
+  } else {
+    const toolLists = Object.fromEntries((Object.keys(ROUTES) as Route[]).map((r) => [ROUTES[r], { names: s.lists[r], gained: o.gained?.includes(r) ?? false }]))
+    a.deliver({ type: 'run', config: config({ ...one, prompt: 'two', runId: 'run-two' }), toolLists })
+    await waitForTicks(() => a.idles() === 2 || a.ends().length === 2)
+  }
+  b.close()
+  await b.done
+  return { s, logs: [...a.logs, ...(b === a ? [] : b.logs)], ends: [...a.ends(), ...(b === a ? [] : b.ends())], first, turnTwoTools: s.modelTools.slice(first.models), turnTwo: s.modelBodies.slice(first.models) }
+}
+
+/** The tool entries in a model request's `tools` named `name`. */
+const entries = (body: string, name: string) => (JSON.parse(body) as { tools: { name: string; description?: string }[] }).tools.filter((t) => t.name === name)
 
 const count = (mcp: { route: Route; rpc: string | null }[], rpc: string) =>
   Object.fromEntries((Object.keys(ROUTES) as Route[]).map((r) => [ROUTES[r], mcp.filter((x) => x.route === r && x.rpc === rpc).length]))
 
-describe('a kept process, two turns, with the real CLI', () => {
-  it("lists that didn't move: no server connects again, the model has every tool, and a call on the store's server reaches it", async () => {
-    const r = await twoKeptTurns({ call: true })
+describe('a chat, two turns, with the real CLI', () => {
+  it("lists that gained nothing: the kept process connects no server again, the model has every tool, and a call on the store's server reaches it", async () => {
+    const r = await twoTurns({ call: true })
     expect(r.ends.map((e) => e.type)).toEqual(['finished', 'finished'])
     expect(r.s.model.misses).toEqual([])
-    // Turn one: the CLI's own connect, once each. Turn two: none.
+    // Turn one: the CLI's own connect, once each. Turn two: none, and the session reads no list (the root does).
     expect(r.first.initialize).toEqual({ inhouse: 1, apps: 1, actions: 1 })
     expect(count(r.s.mcp, 'initialize')).toEqual(r.first.initialize)
-    // The lists: the CLI's connect and the session's read beside it on turn one, the session's one read on turn two.
-    expect(r.first.list).toEqual({ inhouse: 2, apps: 2, actions: 2 })
-    expect(count(r.s.mcp, 'tools/list')).toEqual({ inhouse: 3, apps: 3, actions: 3 })
+    expect(count(r.s.mcp, 'tools/list')).toEqual({ inhouse: 1, apps: 1, actions: 1 })
     for (const tools of r.turnTwoTools) expect(tools).toEqual(expect.arrayContaining(['mcp__inhouse__memory_search', 'mcp__apps__shopify_orders', 'mcp__actions__shopify_update']))
     expect(r.turnTwoTools.length).toBeGreaterThan(0)
     expect(count(r.s.mcp, 'tools/call')).toEqual({ inhouse: 0, apps: 1, actions: 0 })
@@ -146,25 +178,48 @@ describe('a kept process, two turns, with the real CLI', () => {
     expect(count(r.s.mcp, 'server/discover')).toEqual({ inhouse: 0, apps: 0, actions: 0 })
   }, 90_000)
 
-  // What the pinned CLI does with a list that moved, once its server is connected again: the tool connected since is
-  // announced to the model (a `tool_addition` reference, loaded on use), and the one switched off is refused by the CLI
-  // itself ("No such tool available") before any request, as the Worker would refuse it. The CLI still sends turn one's
-  // tool entries as they were (the earlier turns' tool list stays put for the prompt cache), so the model can still see
-  // the one switched off: that part is the CLI's, and a fresh process for such a turn is the only way past it.
-  it("between the turns on the store's server a tool is switched off and another connected: only it connects again; the new one is offered, and a call to the old one never leaves the CLI", async () => {
-    const r = await twoKeptTurns({ call: true, between: (s) => void (s.lists['/hub/'] = ['desk_search']) })
+  it('without `MCP_PROTOCOL_NEGOTIATION=legacy` each connect probes `server/discover` first (what the setting saves)', async () => {
+    const r = await twoTurns({ call: false, legacy: false })
+    expect(r.ends.map((e) => e.type)).toEqual(['finished', 'finished'])
+    for (const n of Object.values(r.first.discover)) expect(n).toBeGreaterThan(0)
+  }, 90_000)
+
+  // A list that gained a tool, once its server is connected again: the tool is announced to the model (a
+  // `tool_addition` reference, loaded on use), and the tools it had go on as they were.
+  it("a tool connected on the store's server: only it connects again on the kept process; the new one is offered, the old one still reaches it", async () => {
+    const r = await twoTurns({ call: true, between: (s) => void s.lists['/hub/'].push('desk_search'), gained: ['/hub/'] })
     expect(r.ends.map((e) => e.type)).toEqual(['finished', 'finished'])
     expect(r.s.model.misses).toEqual([])
     expect(count(r.s.mcp, 'initialize')).toEqual({ inhouse: 1, apps: 2, actions: 1 })
-    expect(r.logs).toContainEqual({ type: 'mcp_reconnected', servers: 'apps (changed)' })
+    expect(r.logs).toContainEqual({ type: 'mcp_reconnected', servers: 'apps (gained)' })
     expect(r.turnTwo.length).toBeGreaterThan(0)
     for (const body of r.turnTwo) expect(body).toContain('"type":"tool_addition","tool":{"type":"tool_reference","name":"mcp__apps__desk_search"}')
-    for (const tools of r.turnTwoTools) expect(tools).toEqual(expect.arrayContaining(['mcp__inhouse__memory_search', 'mcp__actions__shopify_update', 'mcp__apps__desk_search']))
-    // The model's call to the tool switched off: refused in the CLI, no request to any server.
-    expect(count(r.s.mcp, 'tools/call')).toEqual({ inhouse: 0, apps: 0, actions: 0 })
-    expect(r.turnTwo.at(-1)).toContain('No such tool available: mcp__apps__shopify_orders')
-    // Pinned so a CLI bump that drops the old entry shows here (and this test's comment can say so).
-    expect(r.turnTwoTools.at(-1)).toContain('mcp__apps__shopify_orders')
+    for (const tools of r.turnTwoTools) expect(tools).toEqual(expect.arrayContaining(['mcp__inhouse__memory_search', 'mcp__apps__shopify_orders', 'mcp__actions__shopify_update', 'mcp__apps__desk_search']))
+    expect(count(r.s.mcp, 'tools/call')).toEqual({ inhouse: 0, apps: 1, actions: 0 })
     expect(count(r.s.mcp, 'server/discover')).toEqual({ inhouse: 0, apps: 0, actions: 0 })
+  }, 90_000)
+
+  // Why a list that changed or lost a tool ends the kept process (src/server/kept-tools.ts): connected again, the CLI
+  // runs the server's new list, but the model's request keeps turn one's tool entries as they were (for the prompt
+  // cache), with no word of the change. Pinned so a CLI bump that sends the new entry shows here.
+  it("a reconnect doesn't reach the model: a description changed since turn one, connected again on the kept process, is still the old one", async () => {
+    const r = await twoTurns({ call: false, between: (s) => void (s.words.shopify_orders = 'New words.'), gained: ['/hub/'] })
+    expect(r.ends.map((e) => e.type)).toEqual(['finished', 'finished'])
+    expect(count(r.s.mcp, 'initialize')).toEqual({ inhouse: 1, apps: 2, actions: 1 })
+    expect(r.turnTwo.length).toBeGreaterThan(0)
+    for (const body of r.turnTwo) expect(entries(body, 'mcp__apps__shopify_orders')).toEqual([expect.objectContaining({ description: 'stub' })])
+    for (const body of r.turnTwo) expect(body).not.toContain('New words.')
+  }, 90_000)
+
+  it("a tool switched off and another connected: on a fresh process (the root's way), the model's request lists the new one and not the old", async () => {
+    const r = await twoTurns({ call: false, between: (s) => void (s.lists['/hub/'] = ['desk_search']), second: 'fresh' })
+    expect(r.ends.map((e) => e.type)).toEqual(['finished', 'finished'])
+    expect(r.s.model.misses).toEqual([])
+    expect(r.turnTwo.length).toBeGreaterThan(0)
+    for (const tools of r.turnTwoTools) {
+      expect(tools).toEqual(expect.arrayContaining(['mcp__inhouse__memory_search', 'mcp__apps__desk_search', 'mcp__actions__shopify_update']))
+      expect(tools).not.toContain('mcp__apps__shopify_orders')
+    }
+    expect(count(r.s.mcp, 'initialize')).toEqual({ inhouse: 2, apps: 2, actions: 2 })
   }, 90_000)
 })

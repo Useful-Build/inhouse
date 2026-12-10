@@ -2,7 +2,7 @@
 // (`SESSION_KEEP`) and the spares' (`SESSION_PRESTART`): a fake query that takes every message the run gives it, a streaming input's included, and a store
 // kept in a file in the chat's folder, so a fresh process of the same chat resumes what an earlier one stored, as the
 // Worker's store would serve it. Each message is one turn: the user's entry and the answer's go to the store, then an
-// answer naming this process's pid and the turn, then a result whose cost adds `COST_PER_TURN` to the query's total.
+// answer naming this process's pid, the turn and the run's `toolLists`, then a result whose cost adds `COST_PER_TURN` to the query's total.
 // The message picks the case:
 //   fail        the turn ends with an error result
 //   audit:<n>   the turn makes n tool calls' audit entries first (each waits for the root's ack)
@@ -77,7 +77,7 @@ const query: QueryFn = (params) => {
         await run!.audit({ hook: 'PreToolUse', toolName: 'Read', toolUseId: `toolu_${turn}_${i}`, decision: 'allow', input: { i } })
       }
       const user = { type: 'user', uuid: `u${entries + 1}`, parentUuid: entries === 0 ? null : `u${entries}`, message: { role: 'user', content: [{ type: 'text', text }] } }
-      const answer = { type: 'assistant', uuid: `u${entries + 2}`, parentUuid: `u${entries + 1}`, message: { role: 'assistant', content: [{ type: 'text', text: `pid ${process.pid} turn ${turn}` }] } }
+      const answer = { type: 'assistant', uuid: `u${entries + 2}`, parentUuid: `u${entries + 1}`, message: { role: 'assistant', content: [{ type: 'text', text: `pid ${process.pid} turn ${turn} lists ${toolLists}` }] } }
       await o.sessionStore!.append(key, [user, answer])
       entries += 2
       total += COST_PER_TURN
@@ -99,12 +99,16 @@ const query: QueryFn = (params) => {
 
 // The first run's message, read on its way in: a `""` resume's prompt stream never yields one.
 let runPrompt: string | null = null
+// The last run message's `toolLists` (the root's word on a kept turn's tool servers), told back in the answer.
+let toolLists = 'none'
 const raw = openRootChannel()
 const channel: typeof raw = {
   ...raw,
   onMessage: (h) =>
     raw.onMessage((line) => {
-      if (line.ok && runPrompt === null && (line.value as { type?: string }).type === 'run') runPrompt = String((line.value as { config: { prompt: string } }).config.prompt)
+      const m = line.ok ? (line.value as { type?: string; config?: { prompt: string }; toolLists?: unknown }) : null
+      if (m?.type === 'run') toolLists = m.toolLists === undefined ? 'none' : JSON.stringify(m.toolLists)
+      if (m?.type === 'run' && runPrompt === null) runPrompt = String(m.config!.prompt)
       h(line)
     }),
 }
