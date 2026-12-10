@@ -12,6 +12,7 @@ import { fc } from '@fast-check/vitest'
 import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { runs } from '../../shared/testing/prop-runs.ts'
 import { sessionKey } from '../db/r2-keys.ts'
 import { createRunTokens } from '../do/brand-agent/tokens.ts'
 import { handleEgress } from './index.ts'
@@ -139,7 +140,7 @@ describe('scope with the delta option (failure 3)', () => {
           if (o.sessionId !== sessionA) expect(res.status).toBe(403)
           else expect(JSON.parse(text)).toEqual(o.after === null ? { entries: null, last: null } : { entries: [], last: o.after })
         },
-      ), { numRuns: 40 })
+      ), { numRuns: runs('default') })
     })
   })
 })
@@ -218,7 +219,7 @@ describe('the delta check is the full check (failures 4, 5)', () => {
       expect(delta.store).toEqual(full.store)
       // An accepted checkpoint is the store's own state.
       if (delta.cp.ok && delta.cp.main !== null) expect(delta.cp.main).toEqual(delta.main)
-    }), { numRuns: 60 })
+    }), { numRuns: runs('default') })
   })
 
   it('a fresh process resumes from the store alone after many delta-checked turns, at the checkpoints the turns reported', async () => {
