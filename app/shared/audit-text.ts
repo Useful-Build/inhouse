@@ -82,10 +82,13 @@ const NOTIFY_DETAIL: Record<string, string> = {
 const CONNECTION_PATH = { none: 'no sign-in', signin: 'a sign-in', key: 'a key' } as const
 const CONNECTION_CHANGED = { name: 'name', about: 'about line', admin_may_sign_in: 'who may give the login', settings: 'settings' } as const
 const CONNECTION_CHANGED_ORDER = ['name', 'about', 'admin_may_sign_in', 'settings'] as const
+/** A tool's change in words: one change reads "offered a new tool", a refresh's several "offered 2 new tools and changed 1 tool". */
 const TOOL_CHANGE = {
-  new: 'a connected tool offered a new tool', updated: 'a connected tool updated a tool', changed: 'a connected tool changed a tool', gone: 'a connected tool dropped a tool',
-  rejected: 'a connected tool offered a tool Inhouse can’t take',
+  new: { verb: 'offered', noun: 'new tool', after: '' }, updated: { verb: 'updated', noun: 'tool', after: '' },
+  changed: { verb: 'changed', noun: 'tool', after: '' }, gone: { verb: 'dropped', noun: 'tool', after: '' },
+  rejected: { verb: 'offered', noun: 'tool', after: ' Inhouse can’t take' },
 } as const
+const TOOL_CHANGE_ORDER = ['new', 'updated', 'changed', 'gone', 'rejected'] as const
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /**
@@ -158,9 +161,13 @@ function ceilingWords(op: WriteOperationKey, v: CeilingValues): string {
 const QUESTION_ASKED = { owner: 'Asked the person in the chat', creator: 'Asked the routine’s creator', admins: 'Asked the admins' } as const
 const ANSWERED = { once: 'allowed an action once', always: 'allowed an action and said always allow', approve: 'approved an action', deny: 'declined an action' } as const
 
-/** `name(id)`: the member's current name, or null when the id names no member. */
-export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: string) => string | null): AuditText {
+/**
+ * `name(id)`: the member's current name, or null when the id names no member. `routine(id)`: the routine's current name,
+ * or null when it is gone; a line that only says what someone did to a routine names it, so two of them read apart.
+ */
+export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: string) => string | null, routine: (routineId: string) => string | null = () => null): AuditText {
   const who = (id: string) => name(id) ?? 'Former member'
+  const named = (routineId: string) => routine(routineId) ?? ''
   switch (args.action) {
     // A stored line this version can't read (server/db/audit-read.ts): shown with its kind, never dropped.
     case 'unreadable': return { what: args.known ? 'made a change this version can’t show' : 'made a change this version no longer describes', detail: args.storedAction }
@@ -186,13 +193,13 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
     case 'memory.forgotten': return { what: 'forgot a team memory', detail: '' }
     case 'memory.restored': return { what: 'brought back a team memory', detail: 'It waits for an admin’s OK' }
     case 'ops_task_revive': return { what: 'restarted a stuck background task', detail: `${args.kind}: ${REVIVE[args.result]} (release job)` }
-    // Never a routine name, an instruction, a file name or an item title: the line holds none.
+    // The stored line holds no routine name, instruction, file name or item title: a routine is named as it is called now.
     case 'routine.created': return { what: 'set up a routine', detail: args.need === undefined ? '' : `Needs the ${NEED[args.need]} stage` }
     case 'routine.updated': return { what: 'changed a routine', detail: CHANGED_ORDER.filter(c => args.changed.includes(c)).map(c => CHANGED[c]).join(', ').replace(/^./, c => c.toUpperCase()) }
-    case 'routine.enabled': return { what: args.on ? 'turned a routine on' : 'turned a routine off', detail: '' }
-    case 'routine.deleted': return { what: 'deleted a routine', detail: '' }
-    case 'routine.restored': return { what: 'brought back a routine', detail: '' }
-    case 'routine.run_now': return { what: 'ran a routine now', detail: '' }
+    case 'routine.enabled': return { what: args.on ? 'turned a routine on' : 'turned a routine off', detail: named(args.routineId) }
+    case 'routine.deleted': return { what: 'deleted a routine', detail: named(args.routineId) }
+    case 'routine.restored': return { what: 'brought back a routine', detail: named(args.routineId) }
+    case 'routine.run_now': return { what: 'ran a routine now', detail: named(args.routineId) }
     case 'library.uploaded': return { what: 'added a file to the Library', detail: `${FILE_TYPE[args.contentType] ?? args.contentType}, ${size(args.bytes)}` }
     case 'library.deleted': return { what: 'deleted Library files', detail: files(args.fileIds.length) }
     case 'library.restored': return { what: 'brought back Library files', detail: files(args.fileIds.length) }
@@ -271,8 +278,22 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
         : { what: args.kind === 'key' ? 'couldn’t give a connected tool its key' : 'couldn’t give a connected tool its app', detail: `${connectorName(args.accountId)}: ${CONNECT_FAILED[args.outcome] ?? args.outcome}` }
     case 'connection.tools_confirmed':
       return { what: 'reviewed a connected tool’s tools', detail: `${connectorName(args.accountId)}: ${args.read} to read, ${args.write} to write, ${args.off} off` }
-    case 'connection.tool_changed': return { what: TOOL_CHANGE[args.change], detail: `${connectorName(args.accountId)}: ${args.tool}` }
+    case 'connection.tool_changed': {
+      const w = TOOL_CHANGE[args.change]
+      return { what: `a connected tool ${w.verb} a ${w.noun}${w.after}`, detail: `${connectorName(args.accountId)}: ${args.tool}` }
+    }
     case 'connection.removed':
       return { what: 'removed a connected tool', detail: args.revoked ? connectorName(args.accountId) : `${connectorName(args.accountId)}: its login wasn’t removed on the tool’s side, so remove the app there too` }
   }
+}
+
+/**
+ * One refresh's tool changes on one connection as the page shows them: one line, "a connected tool added 4 tools and
+ * changed 1", naming the tools in the detail. Only the page joins them; the CSV keeps a line per change.
+ */
+export function toolChangesText(accountId: string, changes: readonly { change: keyof typeof TOOL_CHANGE; tool: string }[]): AuditText {
+  const parts = TOOL_CHANGE_ORDER.map(c => [TOOL_CHANGE[c], changes.filter(x => x.change === c).length] as const).filter(([, n]) => n > 0)
+    .map(([w, n]) => `${w.verb} ${plural(n, w.noun)}${w.after}`)
+  const said = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
+  return { what: `a connected tool ${said}`, detail: `${connectorName(accountId)}: ${changes.map(x => x.tool).join(', ')}` }
 }

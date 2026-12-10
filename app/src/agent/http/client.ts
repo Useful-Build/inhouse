@@ -9,13 +9,13 @@ import { AgentError, CHAT_TITLE_MAX } from '../types'
 import type { AgentClient, AgentNotification, LinkState, Instant, LibraryFile, PauseState, RefreshList, RoutineRun, BrandSkillVisibility, SkillDef, Trace } from '../types'
 import type { ChatSummary } from '../../../shared/contract/chats'
 import type { SetAsideReason } from '../../../shared/contract/state'
-import type { RoutineRunHistory, RoutineState } from '../../../shared/contract/routines'
+import type { RoutineRunChat, RoutineRunHistory, RoutineState } from '../../../shared/contract/routines'
 import { postDeleted, postSessionReset, putPin, putTitle, readChat, readChats, saveChat } from './chats'
 import { postNoticesRead } from './bell'
 import { postLibraryWrite } from './library'
 import { putAside } from './today'
 import { postSkillDelete, postSkillSharing, readSkillPage } from './skills'
-import { newRunKey, postRoutineRev, postRoutineRun, readRoutineRuns } from './routines'
+import { newRunKey, postRoutineRev, postRoutineRun, readRoutineRunChat, readRoutineRuns } from './routines'
 import { setPause } from './pause'
 import { postTurn, postTurnAction, readActiveRuns, readTrace } from './runs'
 import { postToolDisconnect, putToolPaused } from './tools'
@@ -460,6 +460,8 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
 
   /** Route 86: a routine's own recent runs. A read: it changes nothing on screen, so a failure is the caller's to show. */
   routineRunHistory = (id: string): Promise<RoutineRunHistory> => guard(readRoutineRuns(this.http, id))
+  /** Route 175: one run's chat, read-only. A read, like route 86. */
+  routineRunChat = (id: string, chatId: string, cursor?: string): Promise<RoutineRunChat> => guard(readRoutineRunChat(this.http, id, chatId, cursor))
 
   /** Route 54: one Run now; the run heads `routineRuns`. A retry of this call is a new run (a new key). */
   runRoutine = (id: string): Promise<RoutineRun> => guard((async () => {

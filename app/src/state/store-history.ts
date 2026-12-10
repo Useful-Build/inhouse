@@ -53,10 +53,10 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
       // `runs`: the live run and any ended run whose turns aren't all stored yet (route 24). Each is replayed from its first event;
       // what the history already holds shows once (stable ids).
       void followRuns(page.runs).catch(logFailure('could not follow the answers being written'))
-      // The page is newest first; the thread reads oldest first, by stored position. A turn's stored end row is put in
-      // the words the live stream used.
+      // The page is newest first; the thread reads oldest first, by stored position. A turn's stored end row and its file
+      // notes are put in the words the live stream used.
       const sorted = [...page.messages].sort((a, b) => a.pos - b.pos)
-      const older: ChatMessage[] = sorted.some(m => m.role === 'event' && m.end !== undefined) ? code.historyMessages(sorted) : sorted
+      const older: ChatMessage[] = code.historyMessages(sorted)
       set(s => {
         const cur = own(s.history, chatId)
         if (again && cur) return { history: { ...s.history, [chatId]: { ...cur, ...newestPageInto(cur, older, page.nextCursor), files: eachFileOnce([...page.files, ...cur.files]) } } }

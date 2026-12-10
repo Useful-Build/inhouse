@@ -174,6 +174,8 @@ export const CASES: Record<string, RouteCase> = {
   'POST /api/skills/brand/:id/sharing': { design: d('baseline', PEOPLE), path: `/api/skills/brand/${NO_BRAND_SKILL}/sharing`, json: { visibility: 'team', ifRev: 1 }, passes: 404 },
   // Row 86: routine runs.
   'GET /api/routines/:id/runs': { design: d('baseline', PEOPLE), path: `/api/routines/${NO_ROUTINE}/runs`, passes: 404 },
+  // Row 175: a run's chat, read-only. A run that names nothing is 404 for a person.
+  'GET /api/routines/:id/runs/:chatId': { design: d('baseline', PEOPLE), path: `/api/routines/${NO_ROUTINE}/runs/rc_e2eNobodyAAAAAAAAAAAAA`, passes: 404 },
   // Rows 91 to 93 (P8a F2): Shopify's privacy webhooks, outside sign-in. A JWT counts for nothing there: without Shopify's
   // signature every caller gets 401 (webhooks.spec.ts sends signed deliveries).
   'POST /api/webhooks/shopify/customers-data-request': { design: d('webhook', []), path: '/api/webhooks/shopify/customers-data-request', json: {}, passes: 401 },
