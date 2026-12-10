@@ -34,9 +34,22 @@ describe('leaveToSignIn', () => {
     ['no address at all', 'not a url', 'login.larkdesk.example'],
   ])('never leaves for %s, and remembers nothing', async (_, url, host) => {
     start(url, host)
-    expect(await leaveToSignIn(conn())).toBe('refused')
+    const onLeave = vi.fn()
+    expect(await leaveToSignIn(conn(), onLeave)).toBe('refused')
     expect(fake.leave).not.toHaveBeenCalled()
+    expect(onLeave).not.toHaveBeenCalled()
     expect(takePending()).toBeNull()
+  })
+
+  test('says it is leaving just before it leaves, and not when the start fails', async () => {
+    start('https://login.larkdesk.example/authorize', 'login.larkdesk.example')
+    const onLeave = vi.fn(() => expect(fake.leave).not.toHaveBeenCalled())
+    expect(await leaveToSignIn(conn(), onLeave)).toBe('left')
+    expect(onLeave).toHaveBeenCalledOnce()
+    fake.startSignIn.mockRejectedValue(new Error('refused'))
+    const never = vi.fn()
+    await expect(leaveToSignIn(conn(), never)).rejects.toThrow('refused')
+    expect(never).not.toHaveBeenCalled()
   })
 
   test('a connection with no sign-in destinations is never left for', async () => {

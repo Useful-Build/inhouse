@@ -8,14 +8,15 @@ import { rememberPending } from './pending'
 /**
  * Where the browser goes to sign in. It goes only to the host the connection named (its own authorize address) and only over https;
  * the connection's id is left in the session just before it leaves, so the return finds its page, and never otherwise.
- * 'left': on its way. 'refused': the address failed a guard, nothing was stored and nothing left. A failed start throws.
+ * `onLeave` runs just before it leaves, never on a refusal or a failed start. 'left': on its way. 'refused': the address failed a guard, nothing was stored and nothing left. A failed start throws.
  */
-export async function leaveToSignIn(c: ConnectionDetail): Promise<'left' | 'refused'> {
+export async function leaveToSignIn(c: ConnectionDetail, onLeave?: () => void): Promise<'left' | 'refused'> {
   const s = await agent.connections.startSignIn(c.id)
   const named = c.destinations !== null ? signInHost(c.destinations) : null
   let ok = false
   try { const u = new URL(s.authorizeUrl); ok = u.protocol === 'https:' && named !== null && u.host === s.host && s.host === named } catch { /* not an address */ }
   if (!ok) return 'refused'
+  onLeave?.()
   rememberPending(c.id)
   leaveFor(s.authorizeUrl)
   return 'left'

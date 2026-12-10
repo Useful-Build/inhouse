@@ -35,14 +35,14 @@ test('Tools has two sections: Connected holds the Slack channel beside the tools
   // The count is the tools only (the composer's), not the channel row.
   await expect(headings(page).first()).toHaveText('Connected · 7')
   await expect(slack).toContainText('Connected Nov 2')
-  // Unfinished first (by name), then what's offered: the tool being set up, the connect left unfinished, then the catalog.
+  // Unfinished first (by name), then what's offered: the tool that didn't connect, the connect left unfinished, then the catalog.
   const keys = await page.locator('[data-not-connected]').evaluateAll(els => els.map(e => e.getAttribute('data-not-connected')))
   expect(keys).toEqual(['klaviyo', 'mcp:ledgerline', 'google-analytics', 'quickbooks', 'shipstation', 'zendesk'])
-  await expect(row(page, 'mcp:ledgerline').locator('[data-row-status]')).toHaveText('Finish connecting')
+  await expect(row(page, 'mcp:ledgerline').locator('[data-row-status]')).toHaveText("Didn't connect")
   await expect(main(page)).not.toContainText('Being connected')
 
   // Continue opens the ladder at the connection (the demo's says it isn't part of the demo).
-  await row(page, 'mcp:ledgerline').getByRole('button', { name: 'Continue, Ledgerline' }).click()
+  await row(page, 'mcp:ledgerline').getByRole('button', { name: 'Try again, Ledgerline' }).click()
   await expect(page).toHaveURL(/#\/tools\/connect\/ledgerline$/)
   await page.goBack()
   // Remove asks first; Cancel keeps it.

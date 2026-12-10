@@ -269,11 +269,9 @@ export function ConnectTool() {
   async function beginSignIn(c: ConnectionDetail): Promise<boolean> {
     setBusy('signin')
     try {
-      leaving.current = true
-      if ((await leaveToSignIn(c)) === 'refused') { leaving.current = false; if (alive.current) setNotice({ at: 'signin', n: FAILED_PLAIN }); return false }
+      if ((await leaveToSignIn(c, () => { leaving.current = true })) === 'refused') { if (alive.current) setNotice({ at: 'signin', n: FAILED_PLAIN }); return false }
       return true // on its way: stay still
     } catch (e) {
-      leaving.current = false
       forgetPending()
       if (alive.current) { if (needsClient(e)) setNeedsApp(true); say('signin', e, 'signin') }
       return false
