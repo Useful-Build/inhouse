@@ -43,12 +43,10 @@ export const TOUCH_EVERY_MS = 60_000
 const touchedAt = new Map<string, number>()
 
 async function touch(d: EgressDeps): Promise<void> {
-  const failed = (e: unknown) => {
-    // The batch is stored; the next push touches again. Logged without ids.
-    d.log({ event: 'egress_touch_failed', route: 'events', error: e instanceof Error ? e.name : 'unknown' })
-  }
+  // The batch is stored; the next push touches again. Logged without ids, and only the error's name.
+  const failed = (error: string) => d.log({ event: 'egress_touch_failed', route: 'events', error })
   if (!SPEED_SWITCHES.STREAM_LIVE) {
-    try { await d.touchRunner(d.runner) } catch (e) { failed(e) }
+    try { await d.touchRunner(d.runner) } catch (e) { failed(e instanceof Error ? e.name : 'unknown') }
     return
   }
   const now = d.now()
@@ -56,7 +54,7 @@ async function touch(d: EgressDeps): Promise<void> {
   touchedAt.set(d.runner, now)
   d.waitUntil(d.touchRunner(d.runner).catch((e: unknown) => {
     touchedAt.delete(d.runner)
-    failed(e)
+    failed(e instanceof Error ? e.name : 'unknown')
   }))
 }
 
