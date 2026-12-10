@@ -1,7 +1,7 @@
 // Helpers the UI store's actions share: message ids, started chats, a chat's additions and the initial UI.
 import { agent, now } from '../agent'
 import type { ChatMessage } from '../agent/types'
-import { titleOf } from './chat-title'
+import { shortTitleOf } from './chat-title'
 import { RELOAD_NOTE, STOPPED_NOTE } from '../screens/chat/notes'
 import { instantOf } from '../lib/format'
 import { reportError } from '../report-error'
@@ -32,12 +32,18 @@ let pendingChat: string | null = null
 export const pendingChatId = (): string =>
   // Its time and 48 random bits: said to the server ahead, so another person must not be able to guess it.
   (pendingChat ??= `${STARTED_CHAT_PREFIX}${Date.now().toString(36)}-${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`)
-/** A chat started now, titled from its first words, under the id made ahead (or a new one). */
+/**
+ * A chat started now, under the id made ahead (or a new one). Its title is the short cut of its first message, never the whole
+ * message: the agent keeps that cut when the side model's title doesn't come, and `naming` hides it until the run ends.
+ */
 export const startedChat = (text: string): ChatEntry => {
   const id = pendingChatId()
   pendingChat = null
-  return { id, title: titleOf(text), at: instantOf(demoTime().getTime()) }
+  return { id, title: shortTitleOf(text), at: instantOf(demoTime().getTime()), naming: true }
 }
+/** The started chats with `cid` no longer naming (the same array when it wasn't): its title is final. */
+export const unnamed = (started: ChatEntry[], cid: string): ChatEntry[] =>
+  started.some(c => c.id === cid && c.naming) ? started.map(c => (c.id === cid ? { ...c, naming: undefined } : c)) : started
 /** The notes a stopped answer leaves: Retry asks its question again. */
 export const isStoppedNote = (m: ChatMessage): boolean => m.role === 'event' && (m.text === STOPPED_NOTE || m.text === RELOAD_NOTE)
 

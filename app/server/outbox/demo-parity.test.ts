@@ -157,7 +157,7 @@ describe("the demo's actions say what the server says", () => {
     const op = OPERATIONS['mcp.tool.call']
     const card = op.card({ connection: c.connection.accountId, tool: c.tool, arguments: c.arguments as never }, facts)
     expect({ title: c.title, lines: c.lines }).toEqual(card)
-    expect(c.title).toBe(MCP_CARD.title(c.hubName, c.connection.label))
+    expect(c.title).toBe(MCP_CARD.title({ name: c.tool, hubName: c.hubName }, c.connection.label, c.arguments))
     expect(c.lines).toEqual(argumentLines(c.arguments))
     // S-39: the demo's arguments pass the product's own rules (a 9-line note, a Persian tag with a zero width non-joiner).
     expect(mcpArgsRefusal(c.arguments)).toBeNull()

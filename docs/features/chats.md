@@ -15,12 +15,13 @@ Chat: ask a question
 Chat: its title in the top bar
   Path:     Today or New chat -> ask a question -> the chat's top bar
   Selector: `[data-topbar-title]`, the chat's row in Recent chats
-  Expected: a new chat's title is its first question whole, on one line (spaces and line breaks folded), so the top bar
-            shows all of it and cuts it with an ellipsis only where its room ends; only a question longer than 200
-            characters (the most a title may be, `ChatTitleSchema`) is cut, at a word break and never on a little word,
-            with "…"; the sidebar's row and the lists show the same title, each cut by its own width. That first question
-            is a placeholder: once the first answer is in, the chat takes a short topic title (2 to 6 words, no quotes or
-            trailing stop) in the top bar and the sidebar with no reload. In the demo it's the question itself when it's
+  Expected: a new chat is made with the short cut of its first question (the demo's rule below, `shortTitleOf`), never the
+            whole question; a first question of at most 8 words in one sentence is its own title. While the first answer
+            is being written the top bar and the sidebar's row draw a quiet bar where the title goes (`data-naming`; the
+            words stay in it for a screen reader), so a long question is never a wall of text that snaps to a title. Once
+            the run ends the chat shows its title with no reload: the side model's short topic (2 to 6 words, no quotes or
+            trailing stop), or, when that answer didn't come, the cut it was made with. A rename of the person's own shows
+            at once. In the demo the title is the question itself when it's
             one sentence of at most 8 words, else its first real sentence cut to 6 words without the greeting or "Can
             you" (`shortTitleOf`, no model). In the product the runner asks the run's side model (Haiku 5.5) once, beside
             the first answer, through the same egress gate, ledger and trace as the turn (`runner/src/session/title.ts`);
@@ -35,8 +36,9 @@ Chat: its title in the top bar
             chat-title.test.ts (only a chat's first turn asks; a rename is never replaced; an unusable answer or an
             unasked title changes nothing; the owner is told), runner/test/session/title.test.ts and
             runner/test/run/session.test.ts (the call's shape, its failures, the event before the run's end),
-            runner/test/run/audit.test.ts (v9 on the wire), e2e/file-download.spec.ts (an 82-character question shows
-            whole on one line, then its short title), e2e/real/live-updates.spec.ts (the product's title replaces the
+            runner/test/run/audit.test.ts (v9 on the wire), e2e/file-download.spec.ts (an 82-character question shows a bar,
+            never the question, then its short title), src/state/started-chat.test.ts (a long question's chat is made with its cut and
+            shows the bar until its run ends), e2e/real/live-updates.spec.ts (the product's title replaces the
             placeholder in the open top bar and sidebar, no reload; `@remote`)
   Gaps:     chats started before this change keep the 40-character titles they were saved with, and chats started
             before the short titles keep their first question; a chat whose first turn was stopped before it started
@@ -295,9 +297,9 @@ Chat: side panel (desktop)
             file saved after this tab joined: telling live frames from the attach's replay needs the attach's last seq
             in the client, not done; a long job's continuation turns are the server's, so a page one of them saves never
             opens by itself (its card does); the outside-load note is read from the saved text in the browser, not
-            marked at save; a plain link with no `target` sends the frame itself to the address, which the app's
-            `frame-src` refuses (the frame shows the browser's refusal until the page is opened again), and no browser
-            test opens a new tab from a page yet (the demo page has no link); with `allow-popups` a page can open an
+            marked at save; the preview route adds a rule after the page's stamp (`HTML_PREVIEW_LINKS`, never stored) so a link
+            with no `target` opens in a new tab and an in-page `#` link stays (e2e/file-download.spec.ts); the demo's
+            page is a static file and has no link; with `allow-popups` a page can open an
             outside address in a new tab after a click, carrying what the page itself shows in the address (no cookie,
             storage or app data: the frame's origin stays opaque)
 
@@ -472,7 +474,8 @@ Chat: answer actions
             figure as `svg[role=img]` named `Diagram N` (numbered on down the whole chat, across turns and across a
             turn's notes and card: the second answer's first figure after one figure is Diagram 2) inside a
             keyboard-scrollable region (a figure wider than the card is scaled down to fit it, down to 70% of its size,
-            and only a wider one scrolls sideways), Show source and Copy, a quiet "Drawing diagram…" line while its
+            and only a wider one scrolls sideways) under a header row that holds the figure's name and its actions (by design above the
+            figure, so they stay in reach on a tall one), Show source and Copy, a quiet "Drawing diagram…" line while its
             fence is open or the frame draws, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
             labels, a `style` or `classDef` line over 1,000 characters, or a frame that didn't answer; each a typed
             `DiagramError` with its reason), a line saying so over its source as a code block, with the reason in plain
