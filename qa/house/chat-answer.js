@@ -30,7 +30,7 @@ await qa.step("Reload keeps the chat", async () => {
   await pg.reload();
   await qa.waitFor(log, "The conversation after reload", { timeout: 10000 });
   // The answer renders after the log does; its steps line means it's there.
-  await qa.waitFor(log.getByRole("button", { name: /\d+ steps?/ }).last(), "The answer after reload", { timeout: 10000 });
+  await qa.waitFor(log.getByRole("button", { name: /^Worked\b/ }).last(), "The answer after reload", { timeout: 10000 });
   await qa.check("Same chat address", async () => (await hash()) === before);
   await qa.check("The question and answer are still there", answered);
 });

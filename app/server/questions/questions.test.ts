@@ -142,11 +142,14 @@ describe('the question in the chat (failure 11)', () => {
     expect(storedParts(h, a.turnId)).toEqual([{ id: `${a.turnId}.0`, part: { type: 'question', questionId: id } }])
   }))
 
-  it('a turn that ended first shows no part (D1 holds the question for the history), and the chat is still told', () => inAgent(async h => {
+  it("a turn that ended first keeps no part (D1 holds the question for the history); the run's stream still gets the card before it ends", () => inAgent(async h => {
     h.core.setOnDeferred(questionOnDeferred)
     await d1Chat('c-part-2', MEMBER)
     const a = await ask(h, 'c-part-2', { question: 'Which?', options: OPTIONS })
-    expect(partsOf(h, a.runId)).toEqual([])
+    // The id the history gives a card for a turn that ended before its question (db/chats.ts `withQuestionCards`).
+    expect(partsOf(h, a.runId).map(e => [e.messageId, e.part])).toEqual([[`${a.turnId}.q`, { type: 'question', questionId: qid(a.turnId) }]])
+    const types = h.events(a.runId).map(e => e.type)
+    expect(types.indexOf('part')).toBeLessThan(types.indexOf('run.finished'))
     expect(storedParts(h, a.turnId)).toEqual([])
     expect(updates(h, 'c-part-2')).toEqual([{ questionId: qid(a.turnId), state: 'open' }])
   }))

@@ -17,7 +17,7 @@ const CHANNEL = 'Slack'
 const main = (page: Page) => page.locator('main')
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
 const msg = (page: Page, text: string) => log(page).locator('[data-chat-msg]').filter({ hasText: text })
-const stepsButtons = (page: Page) => log(page).getByRole('button', { name: /\d+ steps/ })
+const stepsButtons = (page: Page) => log(page).getByRole('button', { name: /^Worked\b/ })
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Message Inhouse' })
 /** The thread's scroll position: top, and distance from the bottom. */
 const scrollState = (page: Page) => page.evaluate(() => {
@@ -61,16 +61,15 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   await expect(log(page).getByRole('region', { name: 'Code block 1, sql' })).toHaveAttribute('tabindex', '0')
   await expect(log(page).getByRole('region', { name: /^Table 1: SKU, Product, Units$/ })).toHaveAttribute('tabindex', '0')
 
-  // The answer's steps line names the tools it read and the step count; opened, the list ends with the mode that answered
-  // and how long it took.
-  await expect(stepsButtons(page).last()).toContainText(/Checked Shopify · \d+ steps/)
+  // The answer's steps line says how long the turn worked; opened, the list ends with the mode that answered.
+  await expect(stepsButtons(page).last()).toContainText(/^Worked for \d+s/)
   await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
   // The demo's web list doesn't hold orders.example.test, so its address shows as text after the label.
   await expect(log(page).locator('blockquote')).toContainText("Amazon orders (https://orders.example.test/) aren't in this query")
   await expect(log(page).getByRole('link', { name: 'Amazon orders' })).toHaveCount(0)
   await stepsButtons(page).last().click()
   await expect(stepsButtons(page).last()).toHaveAttribute('aria-expanded', 'true')
-  await expect(log(page).locator('[data-steps-meta]').last()).toHaveText(/^Smart · [\d.]+m?s$/)
+  await expect(log(page).locator('[data-steps-meta]').last()).toHaveText('Smart')
 
   // A time marker heads the thread, a line across it with the time centred, in the first question's row; no model marker yet.
   const timeMarkers = log(page).locator('[data-thread-marker="time"]')
@@ -190,7 +189,7 @@ test('Conversation: markdown, scroll-up while streaming, Jump to latest, the tim
   expect(await old!.evaluate(el => el.isConnected)).toBe(false)
   await expect(log(page).locator('[data-chat-msg]').getByText(REFUNDS_Q, { exact: true })).toHaveCount(1)
   await expect(stepsButtons(page)).toHaveCount(before + 1)
-  await expect(stepsButtons(page).last()).toContainText(/Checked Gorgias and Shopify · \d+ steps/)
+  await expect(stepsButtons(page).last()).toContainText('Worked for 12s')
   await expect(composer(page)).toHaveValue('Draft I keep')
 
   // The newest answer behaves like the earlier ones: at rest its actions are hidden; hover or keyboard focus shows them.
@@ -261,12 +260,11 @@ test('Conversation: an error turn has a steps line that opens the trace, and the
   await page.keyboard.press('Enter')
   const err = log(page).locator('[data-chat-msg]').filter({ has: page.getByRole('button', { name: 'Try again' }) })
   await expect(err).toBeVisible({ timeout: 15_000 })
-  const steps = err.getByRole('button', { name: /\d+ steps/ })
+  const steps = err.getByRole('button', { name: /^Worked\b/ })
   await expect(steps).toBeVisible()
-  // No tool was read, so the line is only the step count; opened, the list ends with how long it took.
-  await expect(steps).toContainText(/^\d+ stepschevron_right$/)
+  // A failed turn's line still says how long it worked; opened, its list ends with Details.
+  await expect(steps).toContainText(/^Worked for \d+schevron_right$/)
   await steps.click()
-  await expect(err.locator('[data-steps-meta]')).toHaveText(/^(?:[\w ]+ · )?[\d.]+m?s$/)
   await shot(page, 'error-turn-steps')
   await err.getByRole('button', { name: 'Details', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'What your Inhouse agent did' })).toBeVisible()
@@ -285,7 +283,7 @@ test('Conversation: the steps line expands and collapses and opens the trace, so
   await expect(first).toBeVisible()
 
   // The steps line: collapsed, it opens its list in place (aria-expanded), closes again, and Details opens the trace window.
-  const steps = first.getByRole('button', { name: /\d+ steps/ })
+  const steps = first.getByRole('button', { name: /^Worked\b/ })
   await expect(steps).toHaveAttribute('aria-expanded', 'false')
   await expect(first.getByRole('button', { name: 'Details', exact: true })).toHaveCount(0)
   await steps.click()
@@ -351,7 +349,7 @@ test('Conversation: the steps line and the sources pill open only once their lis
   await page.setViewportSize({ width: 1440, height: 900 })
   await start(page, 'Normal', '#/chats/stuck')
   const first = log(page).locator('[data-answer]').first()
-  const steps = first.getByRole('button', { name: /\d+ steps/ })
+  const steps = first.getByRole('button', { name: /^Worked\b/ })
   const pill = first.locator('[data-sources]').getByRole('button')
   await expect(steps).toBeVisible()
   await expect(pill).toBeVisible()

@@ -563,13 +563,18 @@ export class AgentCore extends AgentCoreIngest {
    */
   async deferredHook(task: DueTask, ctx: TaskContext): Promise<TaskResult> {
     const q = task.payload as DeferredQuestion
-    // Only while the chat still waits on this question (a revived or retried task after a resume, reset or expiry: r1).
-    const cs = this.chatState(q.chatId)
-    if (!cs || cs.session !== 'waiting' || this.waitingOf(cs)?.questionId !== q.questionId) return { done: true }
-    if (this.onDeferred === null) return { retryAtMs: ctx.nowMs + backoffMs(task.attempts), error: 'no onDeferred hook' }
-    const answer = await this.onDeferred(q, ctx)
-    if ('ok' in answer) return { done: true }
-    return { retryAtMs: ctx.nowMs + backoffMs(task.attempts), error: answer.retry }
+    try {
+      // Only while the chat still waits on this question (a revived or retried task after a resume, reset or expiry: r1).
+      const cs = this.chatState(q.chatId)
+      if (!cs || cs.session !== 'waiting' || this.waitingOf(cs)?.questionId !== q.questionId) return { done: true }
+      if (this.onDeferred === null) return { retryAtMs: ctx.nowMs + backoffMs(task.attempts), error: 'no onDeferred hook' }
+      const answer = await this.onDeferred(q, ctx)
+      if ('ok' in answer) return { done: true }
+      return { retryAtMs: ctx.nowMs + backoffMs(task.attempts), error: answer.retry }
+    } finally {
+      // The asking run waited for this first try to end (`askingHookDue`): its advance runs once this task is committed.
+      if (task.attempts === 0) this.d.scheduler.schedule({ id: `run-advance:${q.runId}`, kind: 'run-advance', dueAtMs: this.d.now() })
+    }
   }
 
   /**

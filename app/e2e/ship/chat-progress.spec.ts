@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test'
 
 const phone = () => test.info().project.name === 'ship-phone'
 const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
-const stepsButtons = (page: Page) => log(page).getByRole('button', { name: /\d+ steps/ })
+const stepsButtons = (page: Page) => log(page).getByRole('button', { name: /^Worked\b/ })
 
 // As the sample agent answers it (src/agent/sample-data/chat-script.json): copied, since a spec reads sample data only
 // through `fx`.
@@ -30,9 +30,9 @@ test('S1: Ask from Today: one working line, the answer fades in, and "Checked â€
   // The answer arrives in one card.
   await expect(log(page)).toContainText(REFUNDS_A, { timeout: 20_000 })
   await expect(page.locator('[data-thinking]')).toHaveCount(0)
-  // The steps line names the tools it read; it opens the step list, and Details opens the full trace.
+  // The steps line says how long the turn worked; it opens the step list, and Details opens the full trace.
   const steps = stepsButtons(page).last()
-  await expect(steps).toContainText(/Checked Gorgias and Shopify Â· \d+ steps/)
+  await expect(steps).toContainText('Worked for 12s')
   await expect(steps).toHaveAttribute('aria-expanded', 'false')
   await steps.click()
   await expect(steps).toHaveAttribute('aria-expanded', 'true')

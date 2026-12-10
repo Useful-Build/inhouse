@@ -195,7 +195,7 @@ Chat: the agent's question and the routine it made (product build)
             after the answer), e2e/api/routines.spec.ts (the created card)
   Gaps:     a digit typed first into the empty field picks that option, so own words can't start with one of the
             option numbers (a space typed first makes it the field's); Approvals takes options only (own words are the composer's);
-            a Skip lasts for the tab, not across a reload; the demo's routine
-            card gets the live switch, so the `act-chat-stuck` baseline shows it; a hook that finishes after its turn ended shows the
-            card on the next history read, not live; an answer made on Approvals resumes the open chat once its
-            `run.started` arrives; no real-browser spec of either card yet
+            a Skip lasts for the tab, not across a reload; the demo's routine card gets the live switch, so the
+            `act-chat-stuck` baseline shows it; a question whose hook finishes after its turn ended joins the run's stream as
+            `<turnId>.q` (the history's id for it) before `run.finished`, the run waiting for the hook's first try; an answer
+            made on Approvals resumes the open chat once its `run.started` arrives; no real-browser spec of either card yet
