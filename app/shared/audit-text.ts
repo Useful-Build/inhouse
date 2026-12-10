@@ -117,7 +117,7 @@ const REVOKED: Readonly<Record<Exclude<RevokeReason, 'removed'>, string>> = {
 }
 const GUARDRAIL: Record<string, string> = {
   money: 'it moves money', customer: 'it reaches a customer', destructive: 'it can’t be undone', access: 'it changes who has access',
-  bulk: 'it changes more than 5 records', count: 'today’s allowance is used up', unreviewed: 'it isn’t reviewed yet', browser: 'it uses the browser',
+  bulk: 'it changes many records at once', count: 'it’s past the permission’s limit for one call or for today', unreviewed: 'it isn’t reviewed yet', browser: 'it uses the browser',
 }
 const LAPSED: Record<string, string> = {
   paused: 'the agent was paused', restore_hold: 'the brand’s data was being restored', expired: 'no one answered in 7 days',

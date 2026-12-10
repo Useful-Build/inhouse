@@ -58,8 +58,8 @@ export const GUARDRAIL_TEXT: Readonly<Record<Guardrail, string>> = {
   destructive: "Can't be taken back",
   access: 'Changes who has access',
   bulk: 'Changes many records',
-  // #492: a count card is either past the day's allowance or larger than one call the permission lets through.
-  count: "Past this permission's limit",
+  // A count card is either past the day's allowance or larger than one call the permission lets through.
+  count: "Past this permission's limit for one call or for today",
   unreviewed: 'Needs a closer look',
   browser: 'Needs a closer look',
 }
@@ -165,19 +165,42 @@ export function coversText(b: Batch): string {
   return b.totals.amount ? `${units}, ${b.totals.amount}` : units
 }
 
+/** True while each item is one record, so the items count what the title counts and the bare number says it. */
+const countsAgree = (b: Batch): boolean => b.totals.records === b.itemCount
+
 /**
- * The batch's Approve (Stage 1 M3-U design, N33): "Approve all 450", the count its card shows. The answer covers exactly
- * those items and the totals on the card (`coversOf`); one item is plain "Approve".
+ * The count of the card's items. It says "changes" whenever the records differ (a call can name several orders),
+ * so "150 changes" can't be read as 150 of the 450 orders the title counts; where they agree the bare number says it all.
  */
-export function batchApproveLabel(b: Batch): string {
-  return b.itemCount === 1 ? 'Approve' : `Approve all ${fmtCount(b.itemCount, display())}`
+export function itemsText(b: Batch, n: number = b.itemCount): string {
+  const count = fmtCount(n, display())
+  return countsAgree(b) ? count : `${count} ${n === 1 ? 'change' : 'changes'}`
 }
 
-/** What one approval covers, as the card's subtitle says it: "One approval covers all 450", or the totals when they differ. */
+/** What the card's preview leaves out: "and 447 more", or "and 147 more changes" where the count needs its noun. */
+export function moreItemsText(b: Batch, n: number): string {
+  const count = fmtCount(n, display())
+  return countsAgree(b) ? `and ${count} more` : `and ${count} more ${n === 1 ? 'change' : 'changes'}`
+}
+
+/**
+ * The batch's Approve: "Approve all 450", the count its card shows ("Approve all 150 changes"
+ * when a change holds several orders). The answer covers exactly those items and the totals on the card (`coversOf`); one
+ * item is plain "Approve".
+ */
+export function batchApproveLabel(b: Batch): string {
+  return b.itemCount === 1 ? 'Approve' : `Approve all ${itemsText(b)}`
+}
+
+/**
+ * What one approval covers, as the card's subtitle says it: "One approval covers all 450", or the totals and the changes
+ * they sit in when they differ ("450 orders in 150 changes").
+ */
 export function coversLine(b: Batch): string {
-  return b.itemCount > 1 && b.totals.records === b.itemCount && b.totals.units === b.itemCount && !b.totals.amount
-    ? `One approval covers all ${fmtCount(b.itemCount, display())}`
-    : `One approval covers ${coversText(b)}`
+  if (b.itemCount > 1 && countsAgree(b) && b.totals.units === b.itemCount && !b.totals.amount) return `One approval covers all ${fmtCount(b.itemCount, display())}`
+  const units = unitsText(b.totals.units, b.totals.unitsLabel)
+  const inChanges = b.itemCount > 1 && !countsAgree(b) ? ` in ${itemsText(b)}` : ''
+  return `One approval covers ${units}${inChanges}${b.totals.amount ? `, ${b.totals.amount}` : ''}`
 }
 
 /**
@@ -241,8 +264,8 @@ export function showsFullList(card: ActionCard): boolean {
 }
 
 /** A finished batch's toast after an approval: how many, and that they start going out (in passes, N22). */
-export function batchApprovedToast(upTo: number): string {
-  return `Approved ${fmtCount(upTo, display())}. They start going out in a few seconds.`
+export function batchApprovedToast(b: Batch, upTo: number): string {
+  return `Approved ${itemsText(b, upTo)}. They start going out in a few seconds.`
 }
 
 /** What one item of the full list says beside its line, once it has an outcome. Null while it waits. */

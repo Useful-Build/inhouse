@@ -190,7 +190,9 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             searchbox "Search orders", the focusable list region "All 450 changes" with one `[data-item="n"]` row per
             item (`data-item-state`; no row numbers; its outcome under the change once it has one), a footer always in
             view with `[data-sheet-totals]`, `[data-more-arrived]` and `[data-sheet-actions]` (a full-width "Approve all
-            450" and "No"); after an answer `[data-left-over]`
+            450" and "No"; when one call holds several orders, so the items and the orders differ, every item count says
+            "changes": "One approval covers 450 orders in 150 changes", "and 147 more changes", "See all 150 changes",
+            "Approve all 150 changes"); after an answer `[data-left-over]`
   Expected: a batch is always exact (Approve all and No, never Allow once or Always allow), with no badges, kicker or
             totals line; the answer sends `upTo` and totals from the card that was on screen when the press began
             (pointer down), even if the card grew before the click; a waiting batch reads itself every 5 s while the tab
