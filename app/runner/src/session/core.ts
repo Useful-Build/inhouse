@@ -33,7 +33,7 @@ import { LiveWords } from './live.ts'
 import { TITLE_GRACE_MS, TITLE_TIMEOUT_MS, askTitle } from './title.ts'
 import { TurnToolUses } from './turn-tools.ts'
 import { KEEP_BUDGET_TURNS } from './keep.ts'
-import { keptInput, keptServersDown } from './kept-input.ts'
+import { keptInput, keptServersDown, named, serversDown, type ServerDown } from './kept-input.ts'
 import { sameLaunch, spareSetup, warmQuery, type StartupFn, type WarmQueryLike } from './spare.ts'
 
 export { TurnToolUses }
@@ -161,26 +161,6 @@ export function streamingPrompt(text: string, done: Promise<void>, ready: Promis
     yield { type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null }
     await done
   })()
-}
-
-/**
- * The run's MCP servers that aren't connected once the CLI's MCP startup wait is over, each given one reconnect first;
- * each as `name (status)`. The pinned CLI (2.1.328, `MCP_CONNECTION_NONBLOCKING=0`) ends that wait on a server's failed
- * connect, starts the turn without the server's tools and retries it unawaited, so the model answers without them.
- * `initializationResult()` settles only after the wait. Seen with the real CLI against a stub server: one down at
- * startup and up again connects on its reconnect; one still down makes the reconnect throw at once; one still
- * connecting at the wait's cap (`pending`) has its reconnect wait up to the CLI's `MCP_TIMEOUT` (30 s), then throw.
- */
-export async function serversDown(q: McpControls, names: readonly string[], log: (entry: Record<string, unknown>) => void, onInit?: () => void): Promise<string[]> {
-  await q.initializationResult()
-  onInit?.()
-  const statusOf = async () => new Map((await q.mcpServerStatus()).map((s) => [s.name, s.status]))
-  const atStart = await statusOf()
-  const down = names.filter((n) => atStart.get(n) !== 'connected')
-  if (down.length === 0) return []
-  await Promise.all(down.map((name) => q.reconnectMcpServer(name).catch((e: unknown) => log({ type: 'mcp_reconnect_failed', server: name, status: atStart.get(name) ?? 'missing', error: safeError(e) }))))
-  const after = await statusOf()
-  return down.filter((n) => after.get(n) !== 'connected').map((n) => `${n} (${after.get(n) ?? 'missing'})`)
 }
 
 /** The most characters of file names in the note on what was left out; past it the note says how many more. */
@@ -475,6 +455,7 @@ export async function runSession(deps: {
     expect: setupFrom.resume ? setupFrom.expect : null,
     delta: setupFrom.storeDelta === true,
     log,
+    onCall: (op, status, ms) => timing?.storeCall(op, status, ms),
     onResumeRefused: (why) => {
       resumeRefused = why
       log({ type: 'resume_refused', why })
@@ -576,7 +557,7 @@ export async function runSession(deps: {
         }
       })
     }
-    let toolsDown: string[] = []
+    let toolsDown: ServerDown[] = []
     /** A stop or interrupt came while the check waited: no prompt went in. */
     let heldBack = false
     let result: Result | null = null
@@ -604,7 +585,8 @@ export async function runSession(deps: {
         if (down === null) heldBack = true
         else if (down.length > 0) {
           toolsDown = down
-          log({ type: 'mcp_servers_down', servers: down.join(', ') })
+          timing?.toolsDown(down)
+          log({ type: 'mcp_servers_down', servers: named(down) })
           endInput()
         }
         if (down !== null && down.length === 0) timing?.mark('mcp_ready')
@@ -676,7 +658,7 @@ export async function runSession(deps: {
       // query and places the turn once more, in a fresh session, before it fails it. A resume has loaded its transcript by
       // now (the SDK loads it at startup), so the root says the query ran and the turn fails as a try-again, its chat
       // resumable as it was. A stop that came meanwhile is the end it reports.
-      terminal = { type: 'failed', reason: 'session_crashed', message: `the run's tools didn't connect: ${toolsDown.join(', ')}` }
+      terminal = { type: 'failed', reason: 'session_crashed', message: `the run's tools didn't connect: ${named(toolsDown)}` }
     } else if (check.state === 'pending' && !stopping && !abort.signal.aborted && (result !== null || !untouchedResume)) {
       // An unstopped query that ended (with a result, or after writing to the store) without the SDK ever loading the main
       // transcript: nothing proved the resume ran on the expected transcript. A stop keeps its own end (and so does an
@@ -712,6 +694,7 @@ export async function runSession(deps: {
     let filesDone = stopping ? false : await files.save(before, emit, stopCut.signal)
     let checkpointed = false
     const cp = untouchedResume ? null : await settleOrCut(store.checkpoint(), deadlineCut.signal)
+    timing?.checkpoint(untouchedResume ? 'skipped' : cp === null ? 'cut' : cp.value.ok ? 'ok' : 'failed')
     if (untouchedResume) log({ type: 'checkpoint_skipped', why: 'the resume ended before the SDK touched the store' })
     else if (cp === null) await emit({ type: 'mirror_error', message: "the store's checkpoint did not finish before the stop's deadline" })
     else {

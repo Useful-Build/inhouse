@@ -4,6 +4,7 @@
 import { z } from 'zod'
 
 const TimingMs = z.int().nonnegative()
+const Count = z.int().nonnegative()
 /**
  * The container's marks (`SPEED_VERSION`), each the milliseconds from the moment the root runner took the run's
  * `POST /runs` to the moment the run reached it; a mark the run never reached is absent. The root's own: `spare_wait`
@@ -35,18 +36,112 @@ export type ContainerMarks = z.infer<typeof ContainerMarks>
 /** The most tool calls one run's timing names; past it the rest go untimed. */
 export const TIMING_TOOLS_MAX = 100
 /**
+ * What the session's last line to the root was (`SessionExit.last_kind`): 0 none, 1 `ready`, 2 `query_started`, 3 a live
+ * frame, 4 an event, 5 an audit entry, 6 `idle` (a kept process waiting for its next run), 7 a line the root could not read.
+ */
+export const SESSION_LINE_KINDS = ['none', 'ready', 'query_started', 'live', 'event', 'audit', 'idle', 'unreadable'] as const
+/**
+ * How a session process ended when it sent no terminal event (`SPEED_VERSION`), from the root's side: numbers only, never
+ * what it wrote. `code` and `signal` (its number) as Node reported the exit; `exit_ms` and `channel_closed_ms` when the
+ * process exited and when its channel to the root (fd 3) closed, `killed_ms` when the root first killed its group before
+ * it exited (a channel that closes first is killed at once, so a session exiting on its own can read as signal 9 then),
+ * `last_line_ms` when its last line came, each in ms since this run's `POST /runs` (null: it never happened); `lines` how
+ * many lines it sent in this run (a kept process: since its run message) and `last_kind` what the last one was
+ * (`SESSION_LINE_KINDS`); the byte counts of its stderr and stdout; and the container's memory (`/proc/meminfo`) at its end,
+ * null where it can't be read.
+ */
+export const SessionExit = z.strictObject({
+  code: z.int().nullable(),
+  signal: Count.nullable(),
+  exit_ms: TimingMs.nullable(),
+  channel_closed_ms: TimingMs.nullable(),
+  killed_ms: TimingMs.nullable(),
+  last_line_ms: TimingMs.nullable(),
+  lines: Count,
+  last_kind: z.int().min(0).max(SESSION_LINE_KINDS.length - 1),
+  stderr_bytes: Count,
+  stdout_bytes: Count,
+  mem_available_bytes: Count.nullable(),
+  mem_total_bytes: Count.nullable(),
+})
+export type SessionExit = z.infer<typeof SessionExit>
+/** The run's MCP servers (runner/src/session/mcp-servers.ts) and the statuses one can be left in when it isn't connected. */
+export const MCP_SERVER_NAMES = ['inhouse', 'apps', 'actions'] as const
+export const MCP_DOWN_STATUSES = ['failed', 'needs-auth', 'pending', 'disabled', 'missing'] as const
+/**
+ * The run's tools check gave up (`SPEED_VERSION`): `at` (ms since `POST /runs`) when it did, and each server still not
+ * connected after its reconnect, with its status then. Fixed names and codes only; a status outside them reads `missing`.
+ */
+export const McpDown = z.strictObject({
+  at: TimingMs,
+  servers: z.array(z.strictObject({ server: z.enum(MCP_SERVER_NAMES), status: z.enum(MCP_DOWN_STATUSES) })).min(1).max(MCP_SERVER_NAMES.length),
+})
+export type McpDown = z.infer<typeof McpDown>
+/** The SDK's result subtypes (`SDKResultMessage`); one outside them reads `other`. */
+export const SDK_RESULT_KINDS = ['success', 'error_during_execution', 'error_max_turns', 'error_max_budget_usd', 'error_max_structured_output_retries', 'other'] as const
+/** The SDK's API error kinds (`SDKAssistantMessageError`); one outside them reads `other`. */
+export const SDK_ERROR_KINDS = [
+  'authentication_failed', 'oauth_org_not_allowed', 'account_on_hold', 'verification_required', 'billing_error', 'rate_limit', 'overloaded',
+  'invalid_request', 'model_not_found', 'server_error', 'unknown', 'max_output_tokens', 'cloud_credential_error', 'other',
+] as const
+/** Retries and API errors kept per run: far more than a turn that ends well has; past it they are counted only. */
+export const SDK_END_MAX = 16
+const SdkError = z.strictObject({ at: TimingMs, status: Count.nullable(), error: z.enum(SDK_ERROR_KINDS) })
+/**
+ * How the SDK ended the run's query (`SPEED_VERSION`), fixed codes and numbers only: its result's kind, `is_error`, the
+ * API status it ended on and its turn count (absent when no result came); each API retry it made (`api_retry`) and each
+ * assistant message that carried an API error, with when (ms since `POST /runs`) and the HTTP status (null: none came).
+ * `retries_n` and `errors_n` count every one, past the kept `SDK_END_MAX`.
+ */
+export const SdkEnd = z.strictObject({
+  result: z.enum(SDK_RESULT_KINDS).optional(),
+  is_error: z.boolean().optional(),
+  api_status: Count.nullable().optional(),
+  num_turns: Count.optional(),
+  retries: z.array(SdkError).max(SDK_END_MAX),
+  retries_n: Count,
+  errors: z.array(SdkError).max(SDK_END_MAX),
+  errors_n: Count,
+})
+export type SdkEnd = z.infer<typeof SdkEnd>
+/** The session store's calls (runner/src/store/adapter.ts), and how a run's checkpoint ended. */
+export const STORE_OPS = ['append', 'load', 'list'] as const
+export const CHECKPOINT_ENDS = ['ok', 'failed', 'cut', 'skipped'] as const
+const PerOp = z.strictObject({ append: Count, load: Count, list: Count })
+/**
+ * The run's session store calls (`SPEED_VERSION`), numbers and codes only: how many of each, the slowest of each (ms),
+ * each one that failed with when, how long it took and its HTTP status (null: no answer came), the SDK's own
+ * `mirror_error` messages (a batch it gave up on), and how the checkpoint ended (absent: the run never reached it).
+ */
+export const StoreCalls = z.strictObject({
+  n: PerOp,
+  slowest_ms: PerOp,
+  failed: z.array(z.strictObject({ op: z.enum(STORE_OPS), at: TimingMs, ms: TimingMs, status: Count.nullable() })).max(SDK_END_MAX),
+  failed_n: Count,
+  mirror_errors: Count,
+  checkpoint: z.enum(CHECKPOINT_ENDS).optional(),
+})
+export type StoreCalls = z.infer<typeof StoreCalls>
+/**
  * One run's timing (`SPEED_VERSION`), on its terminal event: numbers and tool_use ids only, never content. `sdk` is the
  * SDK result's own timings. Each tool call: its tool_use id, `at` (ms since `POST /runs`, as the marks) when its call
  * came in the stream, `ms` until its result came (null: none by the end, a deferred or cut call), and `audit_ms` the
  * time its blocking audit entries waited for the root's ack. `spare`: the run took a spare session process (started ahead
  * with its CLI up, `SESSION_PRESTART`), so its `spawn` is when its run message went and `sdk_init` when the warm CLI took
- * it; absent on a run that started its own process or took a kept one.
+ * it; absent on a run that started its own process or took a kept one. `exit`: only on the end the root made for a
+ * session that sent none (`SessionExit`). `mcp_down`: only on a run whose tools didn't connect (`McpDown`). `sdk_end`:
+ * how the SDK ended the query (`SdkEnd`), on a run that started one. `store`: its session store calls (`StoreCalls`),
+ * once it made one.
  */
 export const RunTiming = z.strictObject({
   marks: ContainerMarks,
   spare: z.literal(true).optional(),
   sdk: z.strictObject({ ttft_ms: TimingMs.optional(), time_to_request_ms: TimingMs.optional(), duration_api_ms: TimingMs.optional() }),
   tools: z.array(z.strictObject({ id: z.string().min(1).max(256), at: TimingMs, ms: TimingMs.nullable(), audit_ms: TimingMs.optional() })).max(TIMING_TOOLS_MAX),
+  exit: SessionExit.optional(),
+  mcp_down: McpDown.optional(),
+  sdk_end: SdkEnd.optional(),
+  store: StoreCalls.optional(),
 })
 export type RunTiming = z.infer<typeof RunTiming>
 

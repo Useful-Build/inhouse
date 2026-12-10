@@ -1,7 +1,7 @@
 // The contract for chat runs, turns and socket frames. Names are prefixed (`Chat…`,
 // `Turn…`, `Send…`) so `export *` from contract/index.ts can't clash; the trace stays `TraceSchema` in trace.ts.
 import { z } from 'zod'
-import { ContainerMarks, PROMPT_MAX_CHARS, RunTiming } from '../protocol/index.ts'
+import { ContainerMarks, McpDown, PROMPT_MAX_CHARS, RunTiming, SdkEnd, SessionExit, StoreCalls } from '../protocol/index.ts'
 import { AgentErrorCodeSchema, InstantSchema, MoneySchema } from './common.ts'
 import { MessagePartSchema } from './chat.ts'
 import { ChatIdSchema, FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema } from './chat-ids.ts'
@@ -104,8 +104,17 @@ export type ModelCallTiming = z.infer<typeof ModelCallTimingSchema>
 export const TIMING_CALLS_MAX = 100
 
 /**
- * A turn's timing record, on its `turn.finished` (the speed bench reads it from the page). Numbers only: no text, no
- * names, no ids. `turn_ms` runs from the turn's claim to its end event on the Worker's clock; `start` is the start
+ * Why the server ended a turn as `session_crashed` without the runner's end: its container exited (`container_exited`), the
+ * runner said twice, 30 s apart, that it doesn't hold the turn (`runner_lost`), the runner was unreachable with its
+ * container gone (`runner_unreachable`), a start never settled within the turn's life (`start_deadline`), or the turn
+ * was placed again too often (`requeues`).
+ */
+export const WorkerEndSchema = z.enum(['container_exited', 'runner_lost', 'runner_unreachable', 'start_deadline', 'requeues'])
+export type WorkerEnd = z.infer<typeof WorkerEndSchema>
+
+/**
+ * A turn's timing record, on its `turn.finished` (the speed bench reads it from the page). Numbers and fixed codes only:
+ * no text, no names, no ids. `turn_ms` runs from the turn's claim to its end event on the Worker's clock; `start` is the start
  * chain's steps (a step the turn didn't take is absent; the steps may overlap when the start's reads run side by side, so
  * each is its own time and `start_ms` is the wall time), `container` the runner's marks (ms since the runner took the
  * run, `ContainerMarks`) when the runner sent them, and `model_calls` each call's checks before it was sent.
@@ -126,9 +135,19 @@ export const TurnTimingSchema = z.object({
     sdk: z.object(RunTiming.shape.sdk.shape),
     /** Each tool call: when the model asked for it, how long until its result (null: none came), its audit's wait. */
     tools: z.array(z.object({ at: Ms, ms: Ms.nullable(), audit_ms: Ms.optional() })),
+    /** How the session process ended, when it ended without a terminal event and the runner's root ended the run. */
+    exit: z.object(SessionExit.shape).optional(),
+    /** The run's tools check gave up: when, and which servers were down with what status. */
+    mcp_down: z.object(McpDown.shape).optional(),
+    /** How the SDK ended the query: its result's kind and API status, and each API retry and error, by code. */
+    sdk_end: z.object(SdkEnd.shape).optional(),
+    /** The run's session store calls: counts, the slowest, each failure's status, and how the checkpoint ended. */
+    store: z.object(StoreCalls.shape).optional(),
   }).optional(),
   model_calls: z.array(ModelCallTimingSchema).max(TIMING_CALLS_MAX),
   unaccounted_ms: z.number().int(),
+  /** The server ended the turn itself as `session_crashed`, and on what (`WorkerEndSchema`); absent when the runner did. */
+  ended_by: WorkerEndSchema.optional(),
 })
 export type TurnTiming = z.infer<typeof TurnTimingSchema>
 

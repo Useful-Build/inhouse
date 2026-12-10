@@ -237,3 +237,20 @@ describe('partId', () => {
     },
   )
 })
+
+describe('each store call is reported', () => {
+  it('with its op, its status (a refusal included) and how long it took', async () => {
+    const egress = fakeEgress()
+    let fail = true
+    egress.fail = (_m, p) => (p === '/store/append' && fail ? 503 : null)
+    let clock = 0
+    const calls: [string, number | null, number][] = []
+    const a = createStoreAdapter({ fetch: egress.fetch, proxyUrl: PROXY_URL, now: () => (clock += 5), onCall: (op, status, ms) => calls.push([op, status, ms]) })
+    await expect(a.store.append(key, [{ type: 'user', uuid: 'u-0' }])).rejects.toThrow('store append: 503')
+    fail = false
+    await a.store.append(key, [{ type: 'user', uuid: 'u-1' }])
+    await a.store.load(key)
+    expect(calls.map(([op, status]) => [op, status])).toEqual([['append', 503], ['append', 200], ['load', 200]])
+    expect(calls.every(([, , ms]) => ms > 0)).toBe(true)
+  })
+})

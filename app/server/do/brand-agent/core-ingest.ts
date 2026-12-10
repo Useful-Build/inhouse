@@ -67,7 +67,10 @@ export class AgentCoreIngest extends AgentCoreStart {
       // A held platform stop not placed again ends with its own outcome, a try-again. Otherwise the runner released
       // without a terminal event: a protocol break, never a silent success.
       const reason: TurnFailure = t.held_json !== null ? 'session_crashed' : 'protocol'
-      this.emit(t.run_id, t.turn_id, { type: 'turn.finished', turnId: t.turn_id, outcome: 'failed', reason })
+      // The held end's own record (its runner half, an exit's details among it): the end shown now is that end.
+      const held = t.held_json === null ? undefined : (JSON.parse(t.held_json) as { timing?: RunTiming }).timing
+      const timing = held === undefined ? undefined : this.timings.take(t.turn_id, t.claimed_at_ms, t.started_at_ms, now, held)
+      this.emit(t.run_id, t.turn_id, { type: 'turn.finished', turnId: t.turn_id, outcome: 'failed', reason, ...(timing === undefined ? {} : { timing }) })
       this.sql.exec("UPDATE turns SET outcome = 'failed', failure = ? WHERE turn_id = ?", reason, t.turn_id)
     }
     this.storeFinal(t.turn_id, 'ended', { outcome: null, failure: null, why: null }, now)

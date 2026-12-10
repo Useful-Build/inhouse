@@ -34,13 +34,16 @@
 // its action should (the app lost one); a fixture chat can't be built; or a page waits for its first reads for over a
 // minute.
 import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { TurnTimingSchema } from '../../shared/contract/runs.ts'
+import { McpDown, SdkEnd, StoreCalls } from '../../shared/protocol/index.ts'
 import { Tab, createChat, send } from '../api/chat-kit.ts'
 import type { Sent } from '../api/chat-kit.ts'
 import { CONNECTED_LOCATION, connectSlack, hubCall, readTools, slackShown } from '../api/fakes-kit.ts'
 import { actor, call, putSetting } from '../api/kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
+import { calibrationLine, keepFacts, readCalibration, startCalibration } from '../support/speed-calibration.ts'
 import { expect, test } from '../support/test-build/index.js'
 
 const SELF = 'real/speed-bench.spec.ts'
@@ -126,8 +129,11 @@ const coloOf = (page: Page): Promise<string | null> => page.evaluate(async () =>
   return r.ok ? (/^colo=([A-Z]{3})$/m.exec(await r.text())?.[1] ?? null) : null
 })
 
-/** What the first calibration test took (before S1) and S2's runs, for the `CAL` line after S10. */
-const calibration: { edge: number[]; colo: string | null | undefined; s2: Record<string, number>[] } = { edge: [], colo: undefined, s2: [] }
+/**
+ * Where the first calibration test and S2 keep what they measured for the `CAL` line after S10: the run's output folder,
+ * shared by every worker of the run (a failed test starts a new one) and emptied when a run starts.
+ */
+const calibrationFile = () => join(test.info().project.outputDir, 'speed-bench-calibration.json')
 
 // ---------- reading what a page measured ----------
 
@@ -193,13 +199,37 @@ async function pickFast(page: Page): Promise<void> {
 }
 
 /**
- * Why a turn ended as it did, for a failure message: its outcome, its reason and its timing record's numbers. Never text,
- * names or ids (the event's other fields are left out).
+ * Why a turn ended as it did, for a failure message: its outcome, its reason, its timing record's numbers (a session that
+ * ended without its end event among them, as `record.container.exit.*`), each server down when the run's tools didn't
+ * connect with its status (`record.mcp_down.<server>`), how the SDK ended the query (`record.sdk_end.*`: its result's
+ * kind, and each API retry and error as `at:status:kind`), the session store's checkpoint end and failed calls
+ * (`record.store.*`, each failure as `op:at:ms:status`) and, for a turn the server ended itself, the record's `ended_by` code. `record: none` when the event carried no record. Never text, names or ids (the event's other
+ * fields are left out).
  */
 function diagnosis(e: { outcome?: unknown; reason?: unknown; timing?: unknown }): string {
   const found: Record<string, number> = {}
   numbers(e.timing, 'record', found)
-  return JSON.stringify({ outcome: e.outcome, reason: e.reason ?? null, ...found })
+  const endedBy = (e.timing as { ended_by?: unknown } | undefined)?.ended_by
+  const down = (e.timing as { container?: { mcp_down?: unknown } } | undefined)?.container?.mcp_down
+  const servers = down === undefined ? [] : McpDown.parse(down).servers.map(s => [`record.mcp_down.${s.server}`, s.status])
+  const rawEnd = (e.timing as { container?: { sdk_end?: unknown } } | undefined)?.container?.sdk_end
+  const end = rawEnd === undefined ? undefined : SdkEnd.parse(rawEnd)
+  const codes = (l: SdkEnd['retries']) => l.map(x => `${x.at}:${x.status ?? 'none'}:${x.error}`)
+  const rawStore = (e.timing as { container?: { store?: unknown } } | undefined)?.container?.store
+  const store = rawStore === undefined ? undefined : StoreCalls.parse(rawStore)
+  const storeCodes = store === undefined ? {} : {
+    'record.store.checkpoint': store.checkpoint ?? 'none',
+    'record.store.failed': store.failed.map(f => `${f.op}:${f.at}:${f.ms}:${f.status ?? 'none'}`),
+  }
+  const sdkEnd = end === undefined ? {} : {
+    'record.sdk_end.result': end.result ?? 'none', 'record.sdk_end.is_error': end.is_error ?? null,
+    'record.sdk_end.retries': codes(end.retries), 'record.sdk_end.errors': codes(end.errors),
+  }
+  return JSON.stringify({
+    outcome: e.outcome, reason: e.reason ?? null, ...(e.timing === undefined ? { record: 'none' } : {}),
+    ...(typeof endedBy === 'string' ? { 'record.ended_by': TurnTimingSchema.shape.ended_by.parse(endedBy) } : {}),
+    ...Object.fromEntries(servers), ...sdkEnd, ...storeCodes, ...found,
+  })
 }
 
 /** Types `text` into the open chat's composer on the Fast model, sends it and waits for the turn to end and its last word to be on screen. */
@@ -401,8 +431,8 @@ test('CAL before S1: edge reads and the data centre', async ({ context }) => {
   test.skip(!asked, NOT_ASKED)
   await withPage(context, '#/today', async page => {
     await hasMark(page, 'app-ready', MINUTE)
-    calibration.colo = await coloOf(page)
-    calibration.edge = await edgeReads(page)
+    const colo = await coloOf(page)
+    startCalibration(calibrationFile(), { colo, edge: await edgeReads(page) })
   })
 })
 
@@ -443,7 +473,7 @@ test('S2 warm send in a new chat, short answer', async ({ context, request }) =>
         runs.push(sendMetrics(turn))
       })
     }
-    calibration.s2 = runs
+    keepFacts(calibrationFile(), runs)
     report('S2', 'warm send in a new chat, short answer', runs, [SEND_NOTE, SPARE_NOTE], true)
     // The same runs split by whether the turn found a spare ready, waited on one being set up, or took none, so they can be
     // compared (a split with no run prints nothing).
@@ -649,28 +679,11 @@ test('S10 page navigation: chat to Routines to Settings and back to the chat', a
 
 // ---------- calibration line ----------
 
-/** The median by nearest rank, rounded, or null for no values. */
-const median = (values: number[]): number | null => (values.length === 0 ? null : round(percentile([...values].sort((a, b) => a - b), 50)))
-
 test('CAL after S10: the calibration line', async ({ context }) => {
   test.skip(!asked, NOT_ASKED)
   const after = await withPage(context, '#/today', async page => {
     await hasMark(page, 'app-ready', MINUTE)
     return { colo: await coloOf(page), edge: await edgeReads(page) }
   })
-  const facts = calibration.s2.flatMap(r => (r['record.start.facts_ms'] === undefined ? [] : [r['record.start.facts_ms']]))
-  const notes = [
-    'do_d1_ms is the p50 of record.start.facts_ms over S2 (one object-to-database read); edge_ms is the p50 of 10 reads of /api/me from the page, before S1 and after S10, and of all 20',
-    'two runs compare in wall-clock only when both do_d1_ms and edge_ms.all are within the larger of 5 ms or 25% of each other; otherwise they are not comparable',
-  ]
-  if (facts.length === 0) notes.push('S2 gave no record.start.facts_ms, so do_d1_ms is null')
-  if (calibration.edge.length === 0) notes.push('the pre-S1 edge reads did not run, so edge_ms covers the after reads only')
-  if (calibration.colo === null || after.colo === null) notes.push('/cdn-cgi/trace gave no colo code')
-  if (calibration.colo !== undefined && after.colo !== null && calibration.colo !== null && calibration.colo !== after.colo) notes.push(`the data centre changed during the run: ${calibration.colo} then ${after.colo}`)
-  console.log(JSON.stringify({
-    speedBench: 1, scenario: 'CAL', what: 'calibration: object-to-database read, edge read and data centre',
-    do_d1_ms: median(facts), do_d1_runs: facts.length,
-    edge_ms: { before: median(calibration.edge), after: median(after.edge), all: median([...calibration.edge, ...after.edge]) },
-    colo: calibration.colo ?? after.colo, notes,
-  }))
+  console.log(JSON.stringify(calibrationLine(readCalibration(calibrationFile()), after)))
 })

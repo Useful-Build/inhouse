@@ -108,6 +108,41 @@ describe('the record on turn.finished', () => {
   }))
 })
 
+describe('a turn that ends session_crashed says how', () => {
+  const EXIT: RunTiming = {
+    marks: { user: 10, skills_write: 12, spawn: 300, end: 2_000 },
+    sdk: {},
+    tools: [],
+    exit: { code: 1, signal: null, exit_ms: 1_990, channel_closed_ms: 1_990, killed_ms: null, last_line_ms: 1_400, lines: 2, last_kind: 2, stderr_bytes: 812, stdout_bytes: 0, mem_available_bytes: 1_000_000, mem_total_bytes: 4_000_000 },
+  }
+
+  it("a held end (nothing shown yet, then released with the query run): its turn.finished carries the runner's record and the exit", () => inAgent(async h => {
+    const a = await liveTurn(h)
+    h.push(a.turnId, ev.started(), { ...ev.failed('session_crashed'), timing: EXIT } as RunEventBody)
+    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toBeUndefined()
+    h.push(a.turnId, ev.released(null, true))
+    await settle()
+    const timing = recordOf(h, a.runId)
+    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toMatchObject({ outcome: 'failed', reason: 'session_crashed' })
+    expect(timing.container).toEqual({ marks: EXIT.marks, sdk: {}, tools: [], exit: EXIT.exit })
+    expect(timing).not.toHaveProperty('ended_by')
+    expect(TurnTimingSchema.safeParse(timing).success).toBe(true)
+    expect(JSON.stringify(timing)).not.toMatch(/"[^"]*":\s*"/)
+  }))
+
+  it('the server ending it itself: a record naming why, with no runner half', () => inAgent(async h => {
+    const a = await liveTurn(h)
+    h.pool.runnerTurns.set('runner-0', [a.turnId])
+    h.core.containerExited('runner-0', 1, true)
+    await settle()
+    const timing = recordOf(h, a.runId)
+    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toMatchObject({ outcome: 'failed', reason: 'session_crashed' })
+    expect(timing).toMatchObject({ ended_by: 'container_exited', model_calls: [] })
+    expect(timing).not.toHaveProperty('container')
+    expect(TurnTimingSchema.safeParse(timing).success).toBe(true)
+  }))
+})
+
 describe('start steps that ran side by side', () => {
   const SIX = ['files', 'model_check', 'prompt', 'facts', 'actions', 'skills'] as const
 

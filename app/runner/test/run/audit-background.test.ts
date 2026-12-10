@@ -210,7 +210,9 @@ describe('audit entries in the background', () => {
     }
     const start = bg({ prompt: 'tools:Bash,mcp__inhouse__approval_request:wait' })
     const run = openRun(root, start)
-    await waitFor(() => posted, 'the read posted')
+    // The fixture sends the write call's entry in the same tick as the read's `acked` event, so once that event is out
+    // the root has both; an end sent before it would find no second call open.
+    await waitFor(() => posted && sdk(run.events, 'acked').length === 1, 'the read posted and acked')
     expect(await post(root, `/runs/${start.runId}/${how === 'interrupted' ? 'interrupt' : 'stop'}`)).toBe(202)
     // The session has sent its end; the root holds it, with the write call's entry still to post.
     await turns(50)
