@@ -222,11 +222,16 @@ export async function anyToolConnection(db: D1Database): Promise<boolean> {
 }
 
 /**
- * Whether the copy holds a live row it hasn't been told the owner of (`owner_known = 0`: every stored row right after
- * migration 0907, until a sync fills it). The prompt syncs once while this is true, so it can name the row.
+ * What the prompt's connections step needs of the copy, in one read. `any`: `anyToolConnection`'s answer. `unfilled`: the
+ * copy holds a live row it hasn't been told the owner of (`owner_known = 0`: every stored row right after migration 0907,
+ * until a sync fills it); the prompt syncs once while this is true, so it can name the row.
  */
-export async function anyUnfilledConnection(db: D1Database): Promise<boolean> {
-  return (await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM tool_connections WHERE removed IS NULL AND owner_known = 0 LIMIT 1'))) !== null
+export async function connectionState(db: D1Database): Promise<{ any: boolean; unfilled: boolean }> {
+  const row = await first<{ any_row: number; unfilled: number }>(db, stmt(
+    `SELECT EXISTS (SELECT 1 FROM tool_connections WHERE ${NOT_REMOVED}) AS any_row,
+            EXISTS (SELECT 1 FROM tool_connections WHERE removed IS NULL AND owner_known = 0) AS unfilled`))
+  if (row === null) throw new Error('connectionState: the existence read returned no row')
+  return { any: row.any_row === 1, unfilled: row.unfilled === 1 }
 }
 
 /** What the copy's write would refuse, read in JS (FRESH and NOT_REMOVED_OR_NEWER, as the statement checks them). */

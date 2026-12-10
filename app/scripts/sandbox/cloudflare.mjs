@@ -7,6 +7,8 @@
 // .../r2/subresources/buckets/subresources/objects/methods/list/ (cursor, is_truncated), and the bucket and object
 // delete calls on .../r2/subresources/buckets/, and .../containers/ (list and delete applications).
 const BASE = 'https://api.cloudflare.com/client/v4'
+/** Eastern North America: one fixed place for every sandbox database, whichever runner created it. */
+const D1_LOCATION = 'enam'
 // The container registry, as wrangler 4.162's `containers images list` and `images delete` reach it (read in its source,
 // src/cloudchamber/images/images.ts): a 5-minute credential from POST .../containers/registries/<registry>/credentials
 // (Basic `v1:<password>`), then the registry's own API: /v2/_catalog?tags=true, HEAD and DELETE
@@ -135,7 +137,10 @@ export function cloudflare({ token, accountId, fetchImpl = fetch, now = Date.now
       return call('DELETE', `/r2/buckets/${seg(bucket)}/objects/${key.split('/').map(seg).join('/')}`)
     },
     deleteR2: bucket => call('DELETE', `/r2/buckets/${seg(bucket)}`),
-    createD1: name => call('POST', '/d1/database', { body: { name } }),
+    // `primary_location_hint` (the create call's optional field; values wnam, enam, weur, eeur, apac, oc; read 2026-12-10) fixes the
+    // database's place. Unpinned it lands near the deploy runner while the objects start near the test runner, so two
+    // deployments of the same code can differ by about 100 ms on every object-to-database read.
+    createD1: name => call('POST', '/d1/database', { body: { name, primary_location_hint: D1_LOCATION } }),
     /**
      * Creates a bucket. A 409 with code 10073 (the name was deleted a moment ago) waits until the "blocked until" time in
      * the message (plus a 2 s margin), at most 120 s from now, then retries once with a `::warning::` line. A stated time

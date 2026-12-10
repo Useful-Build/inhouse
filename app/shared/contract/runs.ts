@@ -104,9 +104,11 @@ export const TIMING_CALLS_MAX = 100
 /**
  * A turn's timing record, on its `turn.finished` (the speed bench reads it from the page). Numbers only: no text, no
  * names, no ids. `turn_ms` runs from the turn's claim to its end event on the Worker's clock; `start` is the start
- * chain's steps (a step the turn didn't take is absent), `container` the runner's marks (ms since the runner took the
+ * chain's steps (a step the turn didn't take is absent; the steps may overlap when the start's reads run side by side, so
+ * each is its own time and `start_ms` is the wall time), `container` the runner's marks (ms since the runner took the
  * run, `ContainerMarks`) when the runner sent them, and `model_calls` each call's checks before it was sent.
- * `unaccounted_ms` is `turn_ms` less the start steps and the container's run from `user` (it took the run) to `end`:
+ * `unaccounted_ms` is `turn_ms` less the start steps (steps that ran side by side count once, as the wall time they took
+ * together) and the container's run from `user` (it took the run) to `end`:
  * the gaps between steps and the end event's trip back. Never spread over the parts; it can be below 0 by the moments
  * the place step and the container's run overlap.
  */

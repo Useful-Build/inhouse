@@ -60,6 +60,17 @@ session process is spawned at about 0.3 s, the SDK is ready at 1.4 s, the model 
 comes at 1.8 s, the result at 2.8 s and the save ends at 4.1 s. The start chain before that is 0.29 s, and only
 0.05 s is unaccounted. The model itself answers in about 0.35 s (`sdk.ttft_ms`), so nearly all of it is ours.
 
+## How to compare
+
+Wall-clock numbers from two runs are compared only when both runs' `do_d1_ms` and `edge_ms` (the p50 of all 20 reads) are
+each within the larger of 5 ms or 25% of each other. Both come from the bench's `CAL` line: `do_d1_ms` is the p50 of
+`record.start.facts_ms` over S2 (one object-to-database read), `edge_ms` the p50 of 10 reads of `/api/me` from the page,
+taken before S1 and again after S10. Each dispatch makes a new database near the deploy runner and new Durable Objects near
+the test runner, so two deployments of the same code can sit on different coasts: one read of `start.facts_ms` went
+from 8 ms to 108 ms with unchanged code. When either gap is wider, the write-up says "not comparable" and compares counts
+and container marks only. This baseline was measured before the `CAL` line existed; its `record.start.facts_ms` p50 was
+8 ms (S2), and it has no `edge_ms` or `colo`.
+
 ## Vetting (the seven questions)
 
 1. **The limiter.** For a warm turn, the session's own start (spawn to SDK ready, about 1.1 s) and the end (result
