@@ -81,13 +81,13 @@ import { classifyCodeExchange, classifyRenewal, isClientFaultError, isDpopTokenT
 import { loadManifests, manifestFor, scopesOf } from '../connectors/mcp/manifests/index'
 import { sanitiseResponse, type SanitiseKind, type TokenErrorTracker } from './normalise'
 import { omitsResource, PROVIDER_PROFILES, templateIssuerFor, templateIssuerOf } from './providers'
-import { listingOfSdk } from '../connections/check'
+import { checkedList, listingOfSdk, withCheckedList } from '../connections/check'
 import { failureOf, type Listing } from '../connections/listing'
 import { destinationRefusal, hrefOf, resourceCovers, type CredentialClass, type DestinationPurpose } from '../connections/destinations'
 import { boundResourceMetadata } from '../connections/detect'
 import type { AfterCallContext, CredentialForContext, ObjectOpContext, RevokeContext } from '../connections/hooks'
 import { bindingGenOf, connectTimeOf, ENVELOPE_CT_MAX, withBindingGen, type ConnectionRecord } from '../connections/record'
-import { stateAfter } from '../connections/snapshot'
+import { stateAfter, type ListRead } from '../connections/snapshot'
 import { refuse } from '../connections/refusal'
 import type { ConnectReason } from '../connections/reasons'
 import type { GuardedSend } from '../connections/send'
@@ -719,6 +719,8 @@ export type ReturnHost = {
    */
   revokeSend(destinations: ConnectionDestinations): GuardedSend
   timeoutMs?: number
+  /** The policies this deployment turns on (manifests/index.ts `enabledPolicies`): the tools the sign-in's list hides. Absent: none. */
+  policies?(): Promise<readonly string[]>
 }
 
 /** The record still holds the generation the sign-in started under (a disconnect, rebind or remove moves it). */
@@ -727,8 +729,10 @@ const stillPending = (r: ConnectionRecord | null, item: ConnectionSignInItem): r
 
 /**
  * A sign-in saved: a new generation (a new login; the binding is the same, so every tool keeps its confirm and mode,
- * record.ts `confirmHolds`), no inherited error. `live` again at once when a confirm holds (`stateAfter`: the agent
- * lists its tools, and the first call reads the list again first, snapshot.ts `callFresh`), else `needs_review`.
+ * record.ts `confirmHolds`), no inherited error. `live` again at once when a confirm holds (`stateAfter`), else
+ * `needs_review`. The old login's list goes; the caller stores the one this login's check read (connections/check.ts
+ * `withCheckedList`), so the agent is listed this login's tools at once. With none (an unsure check), the first call
+ * reads the list first (snapshot.ts `callFresh`).
  * On a record holding no login, a new connect time (`signedInAtMs`), later than the last; over a live login, the same.
  */
 export function signedIn(r: ConnectionRecord, token: Envelope, refresh: Envelope | null, nowMs: number): ConnectionRecord {
@@ -830,10 +834,17 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
 
   // The connection check with the staged token, while the record still holds the sign-in's generation.
   if (endpointWithSettings(r0.binding.destinations!.mcp, r0.binding.settings) === null) return drop(refuse('settings_invalid'))
+  // The list this check reads is the new login's first list: stored with the sign-in below (`withCheckedList`).
+  const first: { list: ListRead | null; atMs: number } = { list: null, atMs: 0 }
   const staged = async (): Promise<Listing> => {
     // A server the review pins to the 2025 protocol is never probed here, with or without the token (connections/call.ts).
     const out = await sdkListTools({ upstream: mcpUpstream(host.send, 'access_token', still), now: host.now, eras: new EraCache(), ...(host.timeoutMs !== undefined ? { timeoutMs: host.timeoutMs } : {}) }, { endpoint: r0.binding.destinations!.mcp, generation: item.generation, credential: bearer(tokens.access_token) }, manifest?.era === 'legacy' ? { era: 'legacy' } : {})
-    return still() ? listingOfSdk(out) : { ok: false, passthrough: { code: 'connect_stale', message: 'connect stale' } }
+    if (!still()) return { ok: false, passthrough: { code: 'connect_stale', message: 'connect stale' } }
+    if (out.kind === 'ok') {
+      first.list = out
+      first.atMs = host.now()
+    }
+    return listingOfSdk(out)
   }
   const listing = await staged()
   if (!listing.ok && ('passthrough' in listing || !UNSURE.has(listing.reason))) return drop(failureOf(listing))
@@ -855,12 +866,14 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   const sealedRefresh = tokens.refresh_token ? await seal(ring, item.accountId, 'refresh', tokens.refresh_token) : null
   // A record holds an envelope of at most ENVELOPE_CT_MAX: a bigger token is refused here, dropped, never a thrown write.
   if (sealedToken.ct.length > ENVELOPE_CT_MAX || (sealedRefresh?.ct.length ?? 0) > ENVELOPE_CT_MAX) return drop(refuse('answer_too_large'))
+  // Hashed before the save (the save is synchronous): the check's list, as a list call would store it.
+  const checked = first.list === null ? null : await checkedList(r0, first.list, (await host.policies?.()) ?? [], first.atMs)
   // Saved in one synchronous step, only while nothing moved.
   const saved = host.update(r => {
     if (!stillPending(r, item)) return null
-    if (workspace === null) return signedIn(r, sealedToken, sealedRefresh, host.now())
+    if (workspace === null) return withCheckedList(signedIn(r, sealedToken, sealedRefresh, host.now()), checked)
     // Read again at the save: a pin another sign-in set meanwhile holds this one too.
-    return r.workspace === undefined || r.workspace === workspace ? { ...signedIn(r, sealedToken, sealedRefresh, host.now()), workspace } : null
+    return r.workspace === undefined || r.workspace === workspace ? withCheckedList({ ...signedIn(r, sealedToken, sealedRefresh, host.now()), workspace }, checked) : null
   })
   if (!saved) return drop(err('connect_stale'))
   log('signin_grant', { accountId: item.accountId, code: 'ok', generation: saved.generation, kid: sealedToken.kid, state: saved.state })

@@ -226,9 +226,14 @@ describe('a replacement is saved only after its own check', () => {
     const after = raw(x)
     expect(after.generation).toBe(before.generation + 1)
     expect(after.key).not.toEqual(before.key)
-    // The binding is the same: it began where it did, so every confirm and mode holds. The list was the old key's.
-    expect(after).toMatchObject({ state: 'live', list: null, bindingGen: before.bindingGen })
-    expect(after.tools.map(t => [t.name, t.mode])).toEqual(before.tools.map(t => [t.name, t.mode]))
+    // The binding is the same: it began where it did, so every confirm and mode holds. The list is the new key's own,
+    // the one its check read (never the old key's), so the connection is live on what this key lists.
+    expect(after).toMatchObject({ state: 'live', list: { complete: true, fetchedAtMs: x.w.clock.ms }, bindingGen: before.bindingGen })
+    expect(x.seen.at(-1)!.headers['x-api-key']).toBe(HELPDESK_KEY)
+    const set = (r: typeof before) => r.tools.filter(t => before.tools.find(b => b.name === t.name)!.confirmedHash !== null).map(t => [t.name, t.mode])
+    expect(set(after)).toEqual(set(before))
+    // The two no Admin set take Needs approval, as at any list of a connected connection (snapshot.ts `nextTools`).
+    expect(after.tools.filter(t => t.added === true).map(t => [t.name, t.mode])).toEqual([['ticket_reply', 'ask'], ['macro_apply', 'ask']])
     // The agent's listing has the confirmed reads straight away, from the stored snapshot (nothing is asked for it).
     const asked = x.seen.length
     const listed = await x.w.deps().object(ID).connectionOp(ID, READ_TOOLS, {}) as { ok: true; value: { tools: { hubName: string }[] } }
@@ -236,7 +241,7 @@ describe('a replacement is saved only after its own check', () => {
     expect(names).toEqual(before.tools.filter(t => t.mode === 'read').map(t => t.hubName).sort())
     expect(names.length).toBe(2)
     expect(x.seen.length).toBe(asked)
-    // Its first read lists again under the new key first, then reads: no route 168, no confirm.
+    // Its first read runs on that list: no route 168, no confirm.
     const hubName = after.tools.find(t => t.name === 'tickets_search')!.hubName
     expect(await x.w.deps().object(ID).connectionOp(ID, READ_CALL, { hubName, args: { query: 'order' } })).toMatchObject({ ok: true })
     expect(raw(x).list).toMatchObject({ complete: true })
@@ -359,8 +364,9 @@ describe('a revoked key turns the tool `needs_key`', () => {
     // A key the server takes again is a new login, live again at once with the confirms it kept.
     x.fx.reset()
     expect(await setKey(x, HELPDESK_KEY)).toEqual({ ok: true, value: { state: 'live' } })
-    expect(raw(x)).toMatchObject({ generation: generation + 1, lastError: null })
-    expect(await read(x)).toMatchObject({ ok: false, sent: 'no' })
+    expect(raw(x)).toMatchObject({ generation: generation + 1, lastError: null, list: { complete: true } })
+    // It reads at once, on the list the new key's own check read.
+    expect(await read(x)).toMatchObject({ ok: true })
   })
 
   it('a 403 is the tool\'s own refusal, not the key: the key stays and the state is unchanged', async () => {

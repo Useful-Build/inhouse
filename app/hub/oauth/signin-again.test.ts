@@ -1,7 +1,8 @@
 // A sign-in again over a connection whose tools an Admin confirmed (oauth/flow.ts `signedIn`, through the real flow and
 // the fixture login server, in plain Node). Ways it could go wrong, written first: the new login sends every tool back to
 // review; the connection waits for the Tools page (route 168) to list again before the agent sees any tool; a read runs
-// on the list fetched under the old login.
+// on the list fetched under the old login; the agent is listed the old login's snapshot (the new login's own list, which
+// its check read, isn't stored with it).
 import { describe, expect, it } from 'vitest'
 import { confirmConnectionTools, listConnectionTools } from '../connections/gateway'
 import { READ_CALL, READ_TOOLS } from '../connections/read'
@@ -27,9 +28,10 @@ describe('a sign-in again', () => {
     await signIn(w, fx, id)
     const again = raw(w, id)
     expect(again.generation).toBeGreaterThan(ended.generation)
-    expect(again).toMatchObject({ state: 'live', bindingGen: r.bindingGen ?? r.generation })
+    // Live on the new login's own list (the one its check read), never the one the old login left.
+    expect(again).toMatchObject({ state: 'live', bindingGen: r.bindingGen ?? r.generation, list: { complete: true, fetchedAtMs: w.clock.ms } })
     expect(again.tools.find(t => t.name === 'notes_search')).toMatchObject({ mode: 'read', hidden: null })
-    // No route 168 from here: the agent lists the read and runs it, the call reading the list again first.
+    // No route 168 from here: the agent lists the read and runs it, on that list.
     const listed = await w.deps().object(id).connectionOp(id, READ_TOOLS, {}) as { ok: true; value: { tools: { hubName: string }[] } }
     expect(listed.value.tools.map(t => t.hubName)).toEqual([search.hubName])
     expect(await w.deps().object(id).connectionOp(id, READ_CALL, { hubName: search.hubName, args: { query: 'fern' } })).toMatchObject({ ok: true })
