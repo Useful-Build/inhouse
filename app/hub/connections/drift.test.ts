@@ -11,11 +11,12 @@ import { createMcpFixtures, type McpFixtures } from '../../test/upstreams/mcp/in
 import { LIST_TTL_MS, MODERN_KEY } from '../../test/upstreams/mcp/modern'
 import { HOSTS } from '../../test/upstreams/mcp/wire'
 import { CONNECTION_CAPS } from '../index/contract'
+import { ConnectionViewSchema } from '../index/schemas'
 import type { Upstream } from '../oauth/http'
 import type { ConnectionCallRequest } from './call'
 import * as G from './gateway'
 import { objectOps, type ConnectionHooks } from './hooks'
-import { checkRecord, withCredential, type ConnectionRecord } from './record'
+import { LAST_READ_STEP_MS, checkRecord, viewOf, withCredential, type ConnectionRecord } from './record'
 import { callFresh, LIST_TTL } from './snapshot'
 import { binding, ConnWorld, deferred, fixtureResolver, firstAdmin, server } from './testing/kit'
 
@@ -101,6 +102,33 @@ describe('a new tool is never callable; a confirmed one is', () => {
     expect(again).toEqual(first)
     expect(count(url, 'tools/list')).toBe(lists)
     expect(first.ok && first.value.tools.find(x => x.name === 'notes_search')).toMatchObject({ title: 'Search notes', description: 'Search the team notes by text.', readOnlyHint: true })
+  })
+})
+
+describe('the last read a connection answered (`lastReadAtMs`)', () => {
+  it('is stamped by a read the server answered, at most once a minute, and never by a refused read, a write or a list', async () => {
+    const url = `${MODERN}/open/mcp`
+    await prepare(url)
+    await tools()
+    expect(record().lastReadAtMs).toBeUndefined()
+    await confirm({ notes_read: 'read', notes_write: 'off' })
+    // Refused before it reaches the server (a write tool confirmed off): no stamp.
+    expect(await read('notes_write')).toMatchObject({ ok: false })
+    expect(record().lastReadAtMs).toBeUndefined()
+    expect(await read('notes_read')).toMatchObject({ ok: true })
+    const first = w.clock.ms
+    expect(record().lastReadAtMs).toBe(first)
+    // Inside the step the record is not written again; past it the stamp moves.
+    later(LAST_READ_STEP_MS - 1)
+    expect(await read('notes_read')).toMatchObject({ ok: true })
+    expect(record().lastReadAtMs).toBe(first)
+    later(1)
+    // The list has gone stale by now, so this read refreshes it first (a list stamps nothing itself).
+    expect(await freshRead('notes_read')).toMatchObject({ ok: true })
+    expect(record().lastReadAtMs).toBe(first + LAST_READ_STEP_MS)
+    expect(checkRecord(record())).toEqual({ ok: true })
+    expect(viewOf(record())).toMatchObject({ lastReadAtMs: first + LAST_READ_STEP_MS, lastError: null, stepUp: [] })
+    expect(ConnectionViewSchema.safeParse(viewOf(record())).success).toBe(true)
   })
 })
 

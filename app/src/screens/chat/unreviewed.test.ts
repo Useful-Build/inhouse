@@ -10,7 +10,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import { argumentLines, MCP_CARD } from '../../../server/outbox/operations/mcp-tool-call'
-import { argRows, FOLD, folds, hasJoiners, humanize, isUnreviewed, visible } from './unreviewed'
+import { argRows, FOLD, folds, hasJoiners, humanize, isUnreviewed, shortLabels, visible } from './unreviewed'
 
 describe('the rows of a card', () => {
   test('the mockup\'s ticket: a name in words, the value as sent', () => {
@@ -161,5 +161,18 @@ describe('whatever the arguments are', () => {
   test.prop([fc.array(fc.string(), { maxLength: 6 })], { numRuns: 300 })('lines that are not the server\'s never throw, and never give a row for a line that is not whole', lines => {
     const rows = argRows(lines)
     if (rows !== null) expect(rows).toHaveLength(lines.length)
+  })
+})
+
+describe('shortLabels', () => {
+  const rowsOf = (o: Record<string, unknown>) => argRows(argumentLines(o))!
+  test('items of one list read as "Sku 1", "Sku 2"', () => {
+    expect(shortLabels(rowsOf({ variants: [{ sku: 'a' }, { sku: 'b' }] }))).toEqual(['Sku 1', 'Sku 2'])
+  })
+  test('different fields that would read alike keep their full paths', () => {
+    const rows = rowsOf({ from: { email: 'a@x.co' }, to: [{ email: 'b@x.co' }] })
+    expect(shortLabels(rows)).toEqual(rows.map(r => r.label))
+    const amounts = rowsOf({ transfer: { amount: 1 }, fees: [{ amount: 2 }] })
+    expect(shortLabels(amounts)).toEqual(amounts.map(r => r.label))
   })
 })

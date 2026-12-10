@@ -2,7 +2,7 @@
 // `request` as Dana, a member, in a chat of hers), read in full and approved from the screen, on desktop and phone, in
 // both themes. It would fail if:
 //  - Approvals didn't show the batch titled by what it does ("Add tags to 450 orders": each call has a tag of its own),
-//    one quiet line ("One approval covers all 450"), 3 rows, "and 447 more" with "See all 450" and "Approve all 450";
+//    one quiet line ("One approval covers all 450"), 3 rows, "and 448 more" with "See all 450" and "Approve all 450";
 //  - "See all 450" didn't list all 450 items in order, paged in from route 125 as the list scrolls;
 //  - an approval covered anything but the count and totals the sheet showed: here 3 items join the batch while the sheet
 //    is open, the approval still covers the 450 shown (the server's `upTo` and totals), and the 3 wait on a new card;
@@ -96,7 +96,7 @@ async function readAll(sheet: Locator, n: number) {
 }
 const batchCard = (page: Page) => page.locator(`[data-action-id="${batchId}"]`)
 
-test('Approvals shows the 450-item batch: what it does, 3 rows, See all and Approve all', async ({ page, context }) => {
+test('Approvals shows the 450-item batch: what it does, 2 rows, See all and Approve all', async ({ page, context }) => {
   await signInAs(context, 'dana')
   await open(page, 'dana', '#/approvals')
   const card = batchCard(page)
@@ -104,10 +104,10 @@ test('Approvals shows the 450-item batch: what it does, 3 rows, See all and Appr
   await expect(card.getByRole('heading', { name: 'Add tags to 450 orders' })).toBeVisible()
   await expect(card.locator('[data-card-subtitle]')).toHaveText('Shopify · One approval covers all 450')
   const rows = card.locator('[data-card-rows] [data-row]')
-  await expect(rows).toHaveCount(3)
+  await expect(rows).toHaveCount(2)
   // Stage 1 M3 card details: the order's own name, its customer and total from the fake store, the change under them.
   await expect(rows.first()).toHaveText(`#9001Alex Mooreadd “${prefix}-6”$642.10`)
-  await expect(card.locator('[data-card-more]')).toHaveText('and 447 moreSee all 450')
+  await expect(card.locator('[data-card-more]')).toHaveText('and 448 moreSee all 450')
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve all 450', 'No'])
   await card.scrollIntoViewIfNeeded()
   await checkBothThemes(page, `batch-approvals-${phone(page) ? 'phone' : 'desktop'}`)

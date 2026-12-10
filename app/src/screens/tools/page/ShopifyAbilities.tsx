@@ -8,12 +8,14 @@ import { AgentError } from '../../../agent/types'
 import { CONFLICT } from '../../../../shared/contract/error-codes'
 import { useUi } from '../../../state/store'
 import { useLiveRead } from '../../../state/store-hooks'
+import { Badge } from '@/components/ui/badge'
 import { Button, Icon, Switch } from '../../../ui'
 import { Confirm } from '../../../ui/fields'
 import { LoadError } from '../../../ui/retry'
 import { changeRefusal, limitParts, turnOffWords, valuesOf } from '../../settings/ceiling-words'
 import { AbilityList } from './AbilityList'
 import type { AbilityItem } from './AbilityList'
+import { heldOf } from './levels'
 
 type ListState = { status: 'loading' } | { status: 'error'; error: AgentErrorCode } | { status: 'ready'; list: ToolList }
 
@@ -60,21 +62,25 @@ export function ShopifyAbilities({ readTag }: { readTag: string }) {
   if (state.status === 'error') return <LoadError what="Shopify's tools" error={state.error} onRetry={() => { setState({ status: 'loading' }); read() }} />
   const { list } = state
   const on = readTag === 'On'
+  // Shopify paused or not connected: no change runs, whatever its own switch says, so a change shows that instead of its ceiling.
+  const held = heldOf(readTag)
   const items: AbilityItem[] = [
     ...list.reads.map((r): AbilityItem => ({ key: r.key, icon: 'visibility', title: r.title, text: r.text, tone: on ? 'on' : 'muted', badge: { label: readTag, check: on } })),
     ...list.writes.map((w): AbilityItem => ({
-      key: w.operation, icon: 'edit', title: w.title, text: limitParts(w).join(' · '), tone: w.enabled ? 'on' : 'muted',
+      key: w.operation, icon: 'edit', title: w.title, text: limitParts(w).join(' · '), tone: w.enabled && held === null ? 'on' : 'muted',
       ...(list.can.edit
         ? {
             badge: null,
             trailing: (
               <div className="flex flex-none items-center gap-2">
                 <Button variant="ghost" size="sm" aria-label={`Edit limits: ${w.title}`} onClick={() => openSettings('team-ceiling')}><Icon name="edit" size={16} />Edit limits</Button>
-                <Switch on={w.enabled} label={w.title} onChange={busy ? undefined : () => { if (w.enabled) setTurningOff(w); else void save(w, true) }} />
+                {held !== null
+                  ? <Badge variant="outline" size="lg" data-ability-held>{held}</Badge>
+                  : <Switch on={w.enabled} label={w.title} onChange={busy ? undefined : () => { if (w.enabled) setTurningOff(w); else void save(w, true) }} />}
               </div>
             ),
           }
-        : { badge: { label: w.enabled ? 'On' : 'Off', check: w.enabled } }),
+        : { badge: { label: held ?? (w.enabled ? 'On' : 'Off'), check: w.enabled && held === null } }),
     })),
   ]
   return (
