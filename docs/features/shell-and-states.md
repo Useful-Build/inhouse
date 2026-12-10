@@ -13,6 +13,22 @@ Product build: startup and initial loading screen
   Covered:  e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
             then the app; no failure or retry screen shows it)
 
+Product build: first load reads everything at once
+  Path:     `npm run build:product`, any URL while signed in; the speed marks `ih:app-shell` and `ih:app-ready` (`src/lib/marks.ts`)
+  Selector: the 18 first reads (`/api/me`, the three `/api/settings/<scope>` and fourteen lists) in the network log; the
+            sidebar's chat list
+  Expected: every first read leaves at once, `me` first, so the first screen waits for one round trip instead of three.
+            The app shows when `me` and the settings are in, and each list shows when its own read is in, not when the
+            last one is (the chat list does not wait for the bell or the tools). A failed `me` is the only state shown
+            (signed out, not on the team, or the load error): the other reads go out with it, and their own failures
+            are dropped. A list that fails while `me` succeeds shows its own error with Retry once `me` is in. Retry on
+            the load error reads everything at once again. Nothing is saved in the browser for the next load: a repeat
+            load reads the same 18 and keeps the font files from the browser's own copy (the Fonts entry).
+  Covered:  src/agent/http/client.test.ts (all reads start before any answer; the app and the chat list show before the
+            slowest list; a list failure that comes before `me` shows after it, and a refused `me` shows only its state),
+            src/agent/http/chat-client.test.ts (a refused first read asks no run replay), e2e/real/start-errors.spec.ts
+            (the held first read, the 401 and the 503 with Retry)
+
 Test build: the product Worker's API and app (P2)
   Path:     `npm run build:product-test`, then `/api/*` with no Access JWT, and `/` in a browser
   Selector: the `api` project (status and body), the `real-desktop` project, and `real-phone` with `PHONE=1` (heading
