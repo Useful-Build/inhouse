@@ -55,7 +55,7 @@ export class HttpAgentReads extends HttpAgentBase {
   private dataCache = new WeakMap<Slices, AgentData>()
   private lastBuilt: { s: Slices; data: AgentData } | null = null
   private loading: Promise<void> | null = null
-  /** Lists a notice named while their first read was out: read again once it lands, dropped if it fails (Retry reads anew). */
+  /** Lists a notice named while their first read (or Retry) was out, which may have left before the change: read again once it lands (`commit`). */
   private afterFirst = new Set<RefreshList>()
   /** The retries under way, by resource. */
   private readonly retrying = new Map<ResourceKey, Promise<void>>()
@@ -143,12 +143,7 @@ export class HttpAgentReads extends HttpAgentBase {
     }
     this.s = next
     this.listeners.forEach(l => l())
-    for (const list of this.afterFirst) {
-      const { status } = next.res[list]
-      if (status === 'loading') continue
-      this.afterFirst.delete(list)
-      if (status === 'ready') void this.refreshList(list, true)
-    }
+    for (const list of this.afterFirst) if (next.res[list].status !== 'loading') { this.afterFirst.delete(list); if (next.res[list].status === 'ready') void this.refreshList(list, true) }
   }
   protected patch(p: Partial<Slices>) { this.commit({ ...this.s, ...p }) }
 
@@ -341,8 +336,6 @@ export class HttpAgentReads extends HttpAgentBase {
   /** `again`: something changed after a running read left (a run ended), so one more read follows it. */
   protected refreshList(list: RefreshList, again: boolean): Promise<void> {
     const { status } = this.s.res[list]
-    // A notice while the list's first read (or its Retry) is out: that read may have left before the change, so the list
-    // is read again once it is in (`commit`).
     if (status === 'loading' && again) this.afterFirst.add(list)
     if (status !== 'ready') return Promise.resolve()
     const running = this.refreshingList.get(list)
@@ -410,10 +403,8 @@ export class HttpAgentReads extends HttpAgentBase {
     this.changes.tell(lists)
   }
   /**
-   * After a run (U-15): the bell always; any other list only when the run's events touched it (`touchedBy`). A plain
-   * answer reads one thing, not seven; a list the run didn't touch is read again when its page opens (App.tsx). The
-   * spending isn't read here: every run's end sends the `usage` notice on the socket its events came by, so it's read
-   * once (a socket that drops before the notice reads every list again when it reopens).
+   * After a run: the bell always, any other list only when the run's events touched it (`touchedBy`; the rest are read
+   * when their page opens). The spending comes with the `usage` notice every run's end sends, so it's read once.
    */
   protected afterRun(touched: ReadonlySet<RefreshList>) {
     for (const list of REFRESH_LISTS) if (list === 'notifications' || touched.has(list)) void this.refreshList(list, true)
