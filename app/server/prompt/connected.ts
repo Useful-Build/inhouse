@@ -44,7 +44,7 @@ import type { WriteOperationKey } from '../permissions/types.ts'
 import { withTestShopConnect } from '@test-shop'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { ConnectionAboutSchema, ConnectionNameSchema, ConnectionSlugSchema } from '../../shared/contract/connections.ts'
-import { anyToolConnection } from '../db/tool-connections.ts'
+import { anyToolConnection, anyUnfilledConnection, syncConnections } from '../db/tool-connections.ts'
 import { hubWriteTools } from '../do/brand-agent/write-tools.ts'
 import { actingMemberFor } from '../routines/acting.ts'
 
@@ -236,14 +236,21 @@ export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB
   // `write`, on a live, unpaused connection (BrandAgent's own read, do/brand-agent/write-tools.ts), the same read the
   // `actions` server lists them from, so the prompt never names a write it won't list. No binding, or an answer that
   // can't be read: none. No connection in the brand's copy: the hub isn't asked (one cheap read on every turn).
-  const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools'> | undefined) ?? null
+  const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools' | 'listConnections'> | undefined) ?? null
   const hubWrites = async (actingMemberId: string | null) => connect !== null
     && (await anyToolConnection(env.DB))
     && (await hubWriteTools({ connect, db: env.DB, actingMemberId, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })).length > 0
-  // A personal connection is named only to its owner's runs, by the owner the copy holds (no hub call). No binding: none
-  // can be checked, so none is named.
+  // A personal connection is named only to its owner's runs, by the owner the copy holds, so a turn makes no hub list call
+  // for it. The one exception: rows the copy hasn't been told the owner of (right after migration 0907) get one sync before
+  // the read, so the first turn names them; if that sync fails they stay unknown and are left out. No binding: none can be
+  // checked, so none is named.
   const connections = async () => {
     if (connect === null || !(await anyToolConnection(env.DB))) return { list: [], dropped: 0, unknown: 0 }
+    if (await anyUnfilledConnection(env.DB)) {
+      const requestId = `prompt-${crypto.randomUUID()}`
+      const filled = await syncConnections({ db: env.DB, hub: connect, requestId, now: () => Date.now(), log: entry => console.warn({ ...entry, requestId }) })
+      if (!filled.ok) console.warn({ event: 'prompt_connections_sync_failed', requestId, code: filled.code })
+    }
     const acting = run === null ? null : await actingMemberFor(env.DB, run)
     return promptConnections(env.DB, await hubWrites(acting), acting)
   }

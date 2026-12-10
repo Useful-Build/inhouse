@@ -221,6 +221,14 @@ export async function anyToolConnection(db: D1Database): Promise<boolean> {
   return (await first<{ one: number }>(db, stmt(`SELECT 1 AS one FROM tool_connections WHERE ${NOT_REMOVED} LIMIT 1`))) !== null
 }
 
+/**
+ * Whether the copy holds a live row it hasn't been told the owner of (`owner_known = 0`: every stored row right after
+ * migration 0907, until a sync fills it). The prompt syncs once while this is true, so it can name the row.
+ */
+export async function anyUnfilledConnection(db: D1Database): Promise<boolean> {
+  return (await first<{ one: number }>(db, stmt('SELECT 1 AS one FROM tool_connections WHERE removed IS NULL AND owner_known = 0 LIMIT 1'))) !== null
+}
+
 /** What the copy's write would refuse, read in JS (FRESH and NOT_REMOVED_OR_NEWER, as the statement checks them). */
 export function copyRefused(row: ToolConnectionRow, c: ConnectionFacts, nowMs: number): boolean {
   if (row.removed === 'removed' && c.generation <= row.generation) return true

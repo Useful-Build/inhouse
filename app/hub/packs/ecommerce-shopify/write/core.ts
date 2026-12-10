@@ -242,27 +242,33 @@ export class ShopifyWriteCore {
       this.#d.store.put(CURRENCY_FAILED_KEY, { v: 1, shop: config.shop, atMs: this.#d.now() } satisfies CurrencyFailure)
       return null
     }
-    const ring = await this.#d.keyring()
-    if (!ring.ok) return unread()
-    const upstream = await this.#d.upstream()
-    const acquired = await this.#acquire(ring.ring, config, upstream, null)
-    if (!acquired.ok) return unread()
-    const answer = await postMutation(upstream, config, acquired.token, { query: SHOP_CURRENCY_QUERY, variables: {} }, this.#d.writeTimeoutMs)
-    if (!answer.ok) {
-      if (answer.result.ok === false && answer.result.error.code === 'credentials_rejected') this.#dropRejected(acquired.envelope)
-      log('hub_internal', { code: 'shop_currency_unread' })
-      return unread()
+    try {
+      const ring = await this.#d.keyring()
+      if (!ring.ok) return unread()
+      const upstream = await this.#d.upstream()
+      const acquired = await this.#acquire(ring.ring, config, upstream, null)
+      if (!acquired.ok) return unread()
+      const answer = await postMutation(upstream, config, acquired.token, { query: SHOP_CURRENCY_QUERY, variables: {} }, this.#d.writeTimeoutMs)
+      if (!answer.ok) {
+        if (answer.result.ok === false && answer.result.error.code === 'credentials_rejected') this.#dropRejected(acquired.envelope)
+        log('hub_internal', { code: 'shop_currency_unread' })
+        return unread()
+      }
+      const shop = answer.data.shop
+      const code = typeof shop === 'object' && shop !== null ? (shop as { currencyCode?: unknown }).currencyCode : undefined
+      if (typeof code !== 'string' || !CURRENCY_CODE.test(code)) {
+        log('hub_internal', { code: 'shop_currency_unread' })
+        return unread()
+      }
+      // The store may have changed while the query was out: keep only an answer for the store configured now.
+      if (this.#d.config()?.shop !== config.shop) return null
+      this.#d.store.put(CURRENCY_KEY, { v: 1, shop: config.shop, code, readAtMs: this.#d.now() } satisfies CurrencyRecord)
+      return code
+    } catch (err) {
+      // A throw is a failed read too: remembered, then raised to the caller as before.
+      unread()
+      throw err
     }
-    const shop = answer.data.shop
-    const code = typeof shop === 'object' && shop !== null ? (shop as { currencyCode?: unknown }).currencyCode : undefined
-    if (typeof code !== 'string' || !CURRENCY_CODE.test(code)) {
-      log('hub_internal', { code: 'shop_currency_unread' })
-      return unread()
-    }
-    // The store may have changed while the query was out: keep only an answer for the store configured now.
-    if (this.#d.config()?.shop !== config.shop) return null
-    this.#d.store.put(CURRENCY_KEY, { v: 1, shop: config.shop, code, readAtMs: this.#d.now() } satisfies CurrencyRecord)
-    return code
   }
 
   /**

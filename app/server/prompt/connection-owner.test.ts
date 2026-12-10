@@ -6,15 +6,19 @@
 //  3. once the sync has filled every row, it differs from the old path for some member, or loses a row the old path named;
 //  4. the sync stores an owner without marking it known, or marks a row known without the hub's word, or a row the sync
 //     already filled is written again;
-//  5. the prompt asks the hub for its connection list at all.
+//  5. the prompt asks the hub for its connection list while every row is filled, or doesn't fill unfilled rows once so the
+//     first turn names them, or names them when that fill fails;
+//  6. a row already filled stops being named to its owner when the hub later reports its entry unreadable (the hub still
+//     refuses the call, so the copy keeps what it was told), or a connection prepared again as another person stays A's.
 // Expected values are literals here or the reference's own answer over the hub's list this file holds; never the helpers
 // under test.
 import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
-import { beforeEach, describe, expect, it } from 'vitest'
-import type { HubResult } from '../../hub/index/contract.ts'
-import { syncConnections } from '../db/tool-connections.ts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ConnectionView, HubResult } from '../../hub/index/contract.ts'
+import { syncConnections, toolConnectionStore } from '../db/tool-connections.ts'
 import { promptConnections, turnPromptDeps, turnSystemPrompt } from './connected.ts'
+import { addPerson } from '../routines/test-kit.ts'
 
 const A = 'm_owner_a'
 const B = 'm_owner_b'
@@ -52,6 +56,7 @@ const oldPath = (truth: readonly Truth[], acting: string | null): string[] =>
   truth.filter(t => t.owner === null || t.owner === acting).map(t => t.slug).sort()
 const newPath = async (acting: string | null): Promise<string[]> => (await promptConnections(env.DB, true, acting)).list.map(c => c.slug).sort()
 
+afterEach(() => vi.restoreAllMocks())
 beforeEach(async () => {
   await env.DB.prepare('DELETE FROM tool_connection_tools').run()
   await env.DB.prepare('DELETE FROM tool_connections').run()
@@ -135,5 +140,78 @@ describe('over random brands and partly filled copies', () => {
       const t = truth.find(x => x.slug === slug)!
       expect(t.owner === null || t.owner === acting).toBe(true)
     }
+  })
+})
+
+describe('the prompt, a row already filled, and a connection prepared again', () => {
+  const runOf = (id: string) => ({ ownerId: id, chatId: `c_${id}` })
+  const nameds = (text: string) => ({ mine: text.includes('mine (tools named `mine_*`'), team: text.includes('team (tools named `team_*`') })
+  const promptFor = (hub: { listConnections: () => Promise<unknown> }, id: string) => {
+    const deps = { ...turnPromptDeps({ DB: env.DB, HUB_CONNECT: { ...hub, listWriteTools: async () => ({ ok: true, value: [] }) } }, runOf(id)), gateway: { listAccounts: async (): Promise<HubResult<never[]>> => ({ ok: true, value: [] }) } }
+    return turnSystemPrompt(deps, `t_owner_${id}`)
+  }
+
+  it('an entry the hub later reports unreadable leaves a filled row named to its owner and to no one else', async () => {
+    await addPerson(A, 'admin')
+    await addPerson(B, 'admin')
+    for (const t of BRAND) await storedBeforeSync(t)
+    expect(await sync(BRAND)).toMatchObject({ ok: true })
+    const unreadable = { listConnections: async () => ({ ok: true, value: [{ accountId: 'mcp:mine', unreadable: 'internal' }, ...BRAND.filter(t => t.slug !== 'mine').map(hubEntry)] }) }
+    await syncConnections({ db: env.DB, hub: unreadable as never, requestId: 'req_owner_unreadable', now: () => Date.now(), log: () => {} })
+    expect(nameds((await promptFor(unreadable, A)).text)).toEqual({ mine: true, team: true })
+    expect(nameds((await promptFor(unreadable, B)).text)).toEqual({ mine: false, team: true })
+  })
+
+  it('a connection prepared again as another person is theirs and no longer its first owner\'s', async () => {
+    const store = toolConnectionStore({ db: env.DB })
+    const at = (n: number) => ({ actorId: A, requestId: `req_owner_gen_${n}`, nowMs: Date.now() + n })
+    const view = (generation: number, owner: string): ConnectionView => ({
+      accountId: 'mcp:mine', slug: 'mine', generation, policyRev: 1, transport: 'https', path: 'none', connector: null,
+      destinations: { mcp: 'https://mine.example.com/mcp', metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null },
+      era: null, settings: {}, trusted: false, paused: false, state: 'live', list: { fetchedAtMs: T, ttlMs: 60_000, complete: true }, owner,
+    })
+    const tool = (generation: number) => env.DB.prepare(
+      "INSERT INTO tool_connection_tools (account_id, name, hub_name, def_hash, mode, hidden, generation, synced_at_ms) VALUES ('mcp:mine', 'search', 'mine_search', ?, 'read', NULL, ?, 1)",
+    ).bind(H, generation).run()
+    await store.prepared(view(1, A), { name: 'Mine', about: '' }, at(1))
+    await tool(1)
+    expect(await newPath(A)).toEqual(['mine'])
+    expect(await newPath(B)).toEqual([])
+    // The hub removed it (its tombstone is generation 2) and B prepares the name again: generation 3.
+    await store.removed('mcp:mine', true, 2, at(2))
+    expect(await newPath(A)).toEqual([])
+    await store.prepared(view(3, B), { name: 'Mine', about: '' }, at(3))
+    await tool(3)
+    expect(await newPath(A)).toEqual([])
+    expect(await newPath(B)).toEqual(['mine'])
+    expect(await env.DB.prepare("SELECT owner, owner_known, generation FROM tool_connections WHERE slug = 'mine'").first()).toEqual({ owner: B, owner_known: 1, generation: 3 })
+  })
+
+  it('unfilled rows get one sync before the first turn names them, and none after', async () => {
+    await addPerson(A, 'admin')
+    await addPerson(B, 'admin')
+    for (const t of BRAND) await storedBeforeSync(t)
+    let listed = 0
+    const hub = { listConnections: async () => { listed++; return hubOf(BRAND).listConnections() } }
+    expect(nameds((await promptFor(hub, A)).text)).toEqual({ mine: true, team: true })
+    expect(listed).toBe(1)
+    expect(nameds((await promptFor(hub, B)).text)).toEqual({ mine: false, team: true })
+    expect(listed).toBe(1)
+  })
+
+  it('when that sync fails, the unfilled rows are left out of every prompt and the turn still builds', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await addPerson(A, 'admin')
+    for (const t of BRAND) await storedBeforeSync(t)
+    for (const hub of [
+      { listConnections: async () => { throw new Error('hub unreachable') } },
+      { listConnections: async () => ({ ok: false, error: { code: 'upstream_unavailable', message: 'down' } }) },
+    ]) {
+      const text = (await promptFor(hub, A)).text
+      expect(nameds(text)).toEqual({ mine: false, team: false })
+      expect(text.length).toBeGreaterThan(0)
+    }
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'prompt_connections_sync_failed', code: 'upstream_unavailable' }))
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM tool_connections WHERE owner_known = 0').first<{ n: number }>())!.n).toBe(4)
   })
 })
