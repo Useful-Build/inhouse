@@ -17,6 +17,7 @@ import { demoNow } from './demo-clock'
 import { instantOf, moneyOf } from '../lib/format'
 import { dollarsIn } from '../state/derive'
 import { buildScript } from './mock-script'
+import { longThreadMessages } from './mock-long-thread'
 import type { ScriptHost } from './mock-script'
 import type { MockJobs } from './mock-jobs'
 import type { MockActions } from './mock-actions'
@@ -130,10 +131,10 @@ export class ChatEngine {
     return Promise.resolve({ items, nextCursor: all.length > limit && last ? this.h.cursorOf(`${last.at.ms}:${last.id}`) : null })
   }
 
-  /** The sample chat's turns as stored messages: ids from the chat's place in the list, so they never change. */
+  /** The sample chat's turns as stored messages: ids from the chat's place in the list, so they never change. A chat the agent keeps has none (but the demo's long-chat hook). */
   seedMessages(id: string): StoredMessage[] {
     const ci = this.h.k.chats.findIndex(c => c.id === id)
-    if (ci < 0) return []
+    if (ci < 0 || this.h.k.chats[ci].turns.length === 0) return longThreadMessages(id, this.h.k)
     const c = this.h.k.chats[ci]
     const id22 = (kind: string, a: number, b: number) => `${kind}_${`s${a.toString(36).padStart(3, '0')}${b.toString(36).padStart(3, '0')}`.padEnd(22, '0')}`
     const runId = id22('r', ci, 0)

@@ -104,7 +104,7 @@ export function mockClient(page: Page, baseURL?: string): Fx & { demoStartedAt()
     st.seeded = true
     const stored: Record<string, string> = switches(s)
     if (s.theme) stored[KEYS.theme] = s.theme
-    if (s.demo?.brand) stored[KEYS.brand] = JSON.stringify(s.demo.brand)
+    if (s.demo?.brand || s.demo?.longChat) stored[KEYS.brand] = JSON.stringify({ ...s.demo.brand, longChat: s.demo.longChat })
     if (saved) stored[KEYS.demo] = JSON.stringify(saved)
     await install(stored, s.once ?? true, true, !!saved)
   }

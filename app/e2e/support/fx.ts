@@ -22,6 +22,8 @@ export type DemoSwitches = {
   animateMark?: boolean
   /** A brand other than the sample one: its name, and whether the sample's Slack channel shows. */
   brand?: { brandName: string; channels: boolean }
+  /** An extra, oldest chat of this many question-and-answer turns, at `#/chats/long-thread` (1 to 1000). */
+  longChat?: number
 }
 
 /** What a spec starts the page with. The demo has no stages since decision A13 (option B), as the product. */
