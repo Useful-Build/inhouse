@@ -602,7 +602,8 @@ only)
             login ended) show one notice that says what stopped and what it means (the rows below say "Waiting for a new
             key" or "Waiting for a sign-in", not Off); an Admin gets "Add a new key" or "Sign in again", which opens the
             ladder, and a Member reads "Ask an admin." and gets no button. A new key or sign-in keeps every tool's
-            level: the connection is Connected again at once, with no review, and the agent's first call reads the list
+            level: the connection is Connected again at once, with no review, the prompt names it from the next turn (the
+            sign-in's return and the key route copy it, as a confirm does), and the agent's first call reads the list
             again first. "Tools changed" (`connection.changed` > 0):
             the tool stays Connected, only the changed ones are Hidden, one notice names how many and says an admin
             checks them; a Member can do nothing, an Admin's "Review the change" opens the ladder at the review with the

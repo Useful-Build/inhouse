@@ -1,4 +1,4 @@
-// Routes 169, 164 and 171 leave the copy the prompt reads current (a confirmed
+// Routes 169, 164, 171, 166 and 69 leave the copy the prompt reads current (a confirmed
 // write tool "No such tool available" in the first turn after the confirm, because the prompt builder read the D1 copy
 // (`promptConnections`) before anything had copied the hub's confirmed tools into it). On the real migrations, a
 // stateful fake hub, the real handlers and the real prompt builder; no route 70 call and no sync of the turn's in between.
@@ -11,7 +11,9 @@
 //  4. a refresh that fails (the hub's list refused, unreadable or throwing) fails the route that already changed the hub,
 //     or goes unlogged, or the next sync can't catch the copy up;
 //  5. the refresh writes what the later sync writes again (a second `connection.tool_changed` line or notice), or touches
-//     a connection the route didn't change.
+//     a connection the route didn't change;
+//  6. after a sign-in again (69) or a new key (166) over tools an Admin confirmed, the hub has the connection live with
+//     no review, but the copy still says it waits, so the prompt doesn't name it.
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CallerScope, ConnectionView, HubResult } from '../../../hub/index/contract.ts'
@@ -24,6 +26,8 @@ import { promptConnections, turnPromptDeps, turnSystemPrompt } from '../../promp
 import type { TurnPromptDeps } from '../../prompt/connected.ts'
 import { removeConnection } from './registry.ts'
 import { confirmConnectionTools } from './tools.ts'
+import { setConnectionCredential } from './credential.ts'
+import { connectCallback } from '../connect.ts'
 import { setConnectionTrusted } from './trusted.ts'
 
 const db = env.DB
@@ -78,6 +82,19 @@ function fakeHub() {
       if (h.view.policyRev !== req.ifRev) return { ok: false, error: { code: 'connect_stale', message: 'stale' } }
       if (h.view.trusted !== req.trusted) h.view = { ...h.view, trusted: req.trusted, policyRev: h.view.policyRev + 1 }
       return { ok: true, value: { trusted: h.view.trusted, policyRev: h.view.policyRev } }
+    },
+    // A credential the hub took over tools whose confirms it kept: a new generation, live at once (hub record.ts).
+    async setConnectionCredential(_scope: CallerScope, req: { accountId: string }): Promise<HubResult<{ state: string }>> {
+      const h = held.get(req.accountId)
+      if (!h) return { ok: false, error: { code: 'unknown_tool', message: 'unknown' } }
+      h.view = { ...h.view, generation: h.view.generation + 1, state: 'live', list: null }
+      return { ok: true, value: { state: 'live' } }
+    },
+    async completeConnect(_scope: CallerScope, req: { state: string }): Promise<HubResult<{ accountId: string }>> {
+      const h = held.get(req.state)
+      if (!h) return { ok: false, error: { code: 'state_invalid', message: 'state' } }
+      h.view = { ...h.view, generation: h.view.generation + 1, state: 'live', list: null }
+      return { ok: true, value: { accountId: h.view.accountId } }
     },
     async removeConnection(_scope: CallerScope, req: { accountId: string }): Promise<HubResult<{ revoked: boolean; generation: number }>> {
       // The hub's tombstone is one generation past the record it removes.
@@ -289,5 +306,42 @@ describe('a refresh that fails never fails the route; the next sync catches up (
     expect(await r.json()).toEqual({ trusted: true, rev: 2 })
     const events = logged.mock.calls.map(x => x[0] as Record<string, unknown>).filter(e => e.event === 'tool_connection_refresh_failed')
     expect(events).toMatchObject([{ job: 'tool_connections.trusted', accountId: id }])
+  })
+})
+
+describe('routes 69 and 166: a sign-in again or a new key over confirmed tools is in the prompt at once (failure 6)', () => {
+  /** Confirmed tools whose login or key ended: the copy last saw it waiting, so the prompt names nothing. */
+  async function waiting(f: ReturnType<typeof fakeHub>, path: 'signin' | 'key'): Promise<{ id: string; s: string }> {
+    const s = slug()
+    const id = await seed(f, s, { path, state: path === 'signin' ? 'waiting_signin' : 'needs_key', list: null })
+    for (const t of f.held.get(id)!.tools) t.mode = t.name === 'notes_read' ? 'read' : 'ask'
+    await stores.toolConnections.sync({ hub: f.hub, requestId: reqId(), now: () => T, log: () => {} })
+    expect(await promptConnections(db, true)).toEqual({ list: [], dropped: 0 })
+    return { id, s }
+  }
+  const named = (s: string) => ({ list: [{ slug: s, name: 'Help desk', about: 'Tickets', trusted: false, reads: 1, writes: 1 }], dropped: 0 })
+
+  it('route 69: the sign-in comes back, and with no route 169 and no turn-start sync the prompt names the connection', async () => {
+    const f = fakeHub()
+    const { id, s } = await waiting(f, 'signin')
+    const { c } = ctx(stores, firstAdmin, { path: `/api/connect/callback?state=${encodeURIComponent(id)}&code=c0de`, nowMs: T })
+    const r = await connectCallback({ ...c, env: { HUB_CONNECT: f.hub } } as unknown as Parameters<typeof connectCallback>[0])
+    expect(r.status).toBe(303)
+    expect(r.headers.get('location')).toContain('connected=1')
+    expect(await db.prepare('SELECT state, generation FROM tool_connections WHERE account_id = ?').bind(id).first()).toEqual({ state: 'live', generation: 2 })
+    expect(await promptConnections(db, true)).toEqual(named(s))
+    expect((await turnPrompt()).text).toContain(`Help desk (tools named \`${s}_*\``)
+  })
+
+  it('route 166: a new key is taken, and the prompt names the connection at once; a refused key copies nothing', async () => {
+    const f = fakeHub()
+    const { id, s } = await waiting(f, 'key')
+    const before = await db.prepare('SELECT * FROM tool_connections WHERE account_id = ?').bind(id).first()
+    const refused = await setConnectionCredential(route({ ...f, hub: { ...f.hub, setConnectionCredential: async () => ({ ok: false, error: { code: 'connect_refused', message: 'connect refused by the provider: credential_rejected' } }) } }, 'PUT', id, { kind: 'key', key: 'k3y-value' }))
+    expect(refused.status).toBe(400)
+    expect(await db.prepare('SELECT * FROM tool_connections WHERE account_id = ?').bind(id).first()).toEqual(before)
+    expect((await setConnectionCredential(route(f, 'PUT', id, { kind: 'key', key: 'k3y-value' }))).status).toBe(204)
+    expect(await db.prepare('SELECT state, generation FROM tool_connections WHERE account_id = ?').bind(id).first()).toEqual({ state: 'live', generation: 2 })
+    expect(await promptConnections(db, true)).toEqual(named(s))
   })
 })
