@@ -88,7 +88,7 @@ Chat: status line while it works (U-01, U-13, U-18)
             inert), src/agent/mock.live-words.test.ts (the demo's states and words before each part),
             server/do/brand-agent/live-order.test.ts and sockets.test.ts (frames kept between the same stored events, only
             to the owner's caught-up `v=2` sockets), server/do/brand-agent/live-writes.test.ts (a delta reaches the
-            socket with no SQL or D1 write), server/egress/routes.test.ts (the live lane; the runner touched
+            socket with no SQL or D1 write), server/egress/routes.test.ts (the live lane, 410 with the switch off; the runner touched
             at most once a minute, never awaited), runner/test/run/live.test.ts, pusher.test.ts and session.test.ts
             (frames from the SDK's deltas, the lane's batching and pause, the end before the title),
             e2e/real/stream-words.spec.ts (the scripted model's `stream-words` scenario, sandbox deploy only),
@@ -98,7 +98,9 @@ Chat: status line while it works (U-01, U-13, U-18)
             to a tool connected by address names the tool", also the trace window's "Tools used", one per tool),
             build-support/no-invented-status.test.ts, e2e/visual.spec.ts (`chat-status-line`: the line on a step with its
             tool's logo in its own colours, light and dark, 1440)
-  Gaps:     with the `STREAM_LIVE` switch off (server/speed-switches.ts) no live frame is sent: no line shows between
+  Gaps:     with the `STREAM_LIVE` switch off (server/speed-switches.ts; a Worker release, warm containers included:
+            the live route answers 410 from the next batch, and the next message's start has no `live`) no live frame
+            is sent: no line shows between
             Send and the server's answer to it, then Starting until the first step or the answer's stored words; a
             reload or a reopened chat mid-answer shows no live words for the block being written (it joins at its
             first offset, which it never saw) until that block's stored part; words are streamed only for the main agent's

@@ -13,7 +13,7 @@ import { MCP_MAX_BYTES, type Upstream } from '../oauth/http'
 import type { ConnectionCallRequest } from './call'
 import * as G from './gateway'
 import { objectOps, type ConnectionHooks } from './hooks'
-import { checkRecord, withCredential, type ConnectionRecord, type ConnectionToolRecord } from './record'
+import { checkRecord, isWriteMode, withCredential, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { binding, ConnWorld, firstAdmin, run, server } from './testing/kit'
 import { cutUtf8, writeResultOf, writeTool, writeToolsOf } from './write'
 
@@ -882,7 +882,7 @@ describe('exhaustive matrix and properties (fast-check)', () => {
         inputSchema: fc.constant({ type: 'object', properties: {} }),
         readOnlyHint: fc.constant(null),
         defHash: fc.constantFrom(hashA, hashB),
-        mode: fc.constantFrom('new', 'read', 'write', 'off'),
+        mode: fc.constantFrom('new', 'read', 'write', 'ask', 'off'),
         confirmedHash: fc.constantFrom(hashA, hashB, null),
         confirmedGen: fc.constantFrom(1, 2, null),
         hidden: fc.constantFrom('changed', 'gone', 'rejected', null),
@@ -902,48 +902,94 @@ describe('exhaustive matrix and properties (fast-check)', () => {
             tools: fc.array(toolForGen(generation), { minLength: 1, maxLength: 5 }),
           }),
         ),
-        ({ generation, listed, paused, trusted, state, policyRev, tools }) => {
-          const rec: ConnectionRecord = {
-            v: 4,
-            kind: 'mcp_runtime',
-            accountId: 'mcp:slug',
-            slug: 'slug',
-            removed: false,
-            generation,
-            policyRev,
-            binding: { transport: 'https', path: 'none', connector: null, destinations: { mcp: MODERN_OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, key: null, era: 'modern', settings: {} },
-            key: null,
-            client: null,
-            token: null,
-            refresh: null,
-            tools,
-            list: null,
-            trusted,
-            paused,
-            state,
-            preparedBy: 'mem_test',
-            preparedAtMs: 1,
-            lastError: null,
-            listed,
-          }
-          const out = writeToolsOf(rec)
-          if (!listed || paused || state !== 'live') {
-            expect(out).toEqual([])
-            return
-          }
-          const expectedCount = tools.filter(
-            t => t.mode === 'write' && t.hidden === null && t.confirmedHash !== null && t.confirmedHash === t.defHash && t.confirmedGen === generation,
-          ).length
-          expect(out).toHaveLength(expectedCount)
-          for (const item of out) {
-            expect(WriteToolInfoSchema.safeParse(item).success).toBe(true)
-            expect(item.generation).toBe(generation)
-            expect(item.policyRev).toBe(policyRev)
-            expect(item.trusted).toBe(trusted)
-          }
-        },
+        checkWriteToolsOf,
       ),
       { numRuns: 100 },
     )
   })
+
+  it('a write tool confirmed in an earlier generation, for the hash it has now, is still a write tool', () => {
+    // The property's shrunk counterexample from seed -770369067: a new sign-in or key moved the connection to
+    // generation 2, and the tool confirmed in generation 1 keeps its confirm, as decision 0033 says.
+    const tool = (hash: string, confirmedGen: number): ConnectionToolRecord => ({
+      name: 't_one',
+      hubName: 'slug_t_one',
+      title: null,
+      description: 'desc',
+      inputSchema: { type: 'object', properties: {} },
+      readOnlyHint: null,
+      defHash: hash,
+      mode: 'write',
+      confirmedHash: hash,
+      confirmedGen,
+      hidden: null,
+    })
+    checkWriteToolsOf({
+      generation: 2,
+      listed: true,
+      paused: false,
+      trusted: false,
+      state: 'live',
+      policyRev: 1,
+      tools: [tool('b'.repeat(64), 1), tool('a'.repeat(64), 2)],
+    })
+    expect(writeToolsOf(writeToolsRecord({ generation: 2, listed: true, paused: false, trusted: false, state: 'live', policyRev: 1, tools: [tool('b'.repeat(64), 1)] }))).toHaveLength(1)
+  })
 })
+
+type WriteToolsCase = {
+  generation: number
+  listed: boolean
+  paused: boolean
+  trusted: boolean
+  state: ConnectionRecord['state']
+  policyRev: number
+  tools: ConnectionToolRecord[]
+}
+
+function writeToolsRecord({ generation, listed, paused, trusted, state, policyRev, tools }: WriteToolsCase): ConnectionRecord {
+  return {
+    v: 4,
+    kind: 'mcp_runtime',
+    accountId: 'mcp:slug',
+    slug: 'slug',
+    removed: false,
+    generation,
+    policyRev,
+    binding: { transport: 'https', path: 'none', connector: null, destinations: { mcp: MODERN_OPEN, metadata: [], issuer: null, authorize: null, token: null, registration: null, revoke: null }, key: null, era: 'modern', settings: {} },
+    key: null,
+    client: null,
+    token: null,
+    refresh: null,
+    tools,
+    list: null,
+    trusted,
+    paused,
+    state,
+    preparedBy: 'mem_test',
+    preparedAtMs: 1,
+    lastError: null,
+    listed,
+  }
+}
+
+/**
+ * The model of `writeToolsOf`: only a live, listed, unpaused connection offers write tools, and a tool counts when it
+ * is a write tool (On or Ask), unhidden, and confirmed for the definition hash it has now. The generation it was
+ * confirmed in plays no part: a confirm lasts the connection's life, through a new sign-in or key.
+ */
+function checkWriteToolsOf(c: WriteToolsCase): void {
+  const out = writeToolsOf(writeToolsRecord(c))
+  if (!c.listed || c.paused || c.state !== 'live') {
+    expect(out).toEqual([])
+    return
+  }
+  const counts = (t: ConnectionToolRecord) => isWriteMode(t.mode) && t.hidden === null && t.confirmedHash !== null && t.confirmedHash === t.defHash
+  expect(out).toHaveLength(c.tools.filter(counts).length)
+  for (const item of out) {
+    expect(WriteToolInfoSchema.safeParse(item).success).toBe(true)
+    expect(item.generation).toBe(c.generation)
+    expect(item.policyRev).toBe(c.policyRev)
+    expect(item.trusted).toBe(c.trusted)
+  }
+}

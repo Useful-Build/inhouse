@@ -119,6 +119,17 @@ then sends nothing, holds nothing and reads nothing for a `prepare`. Containers 
 `POST /spares` (`INHOUSE_SESSION_PRESTART=0`) and take no spare; one already started takes nothing new, since none is
 asked for. Spares already up end on their 60 s.
 
+## Live words (`STREAM_LIVE`)
+
+**What.** A run's main agent words and its real status line go to the browser as live frames (`POST /events/live`),
+ahead of the stored parts, which still bring every word. Nothing live is stored.
+
+**Roll back.** Set `STREAM_LIVE` to `false` in `app/server/speed-switches.ts` and release the Worker. It works on the
+next live batch, warm containers included: the live route answers every batch 410 before reading it, so a run already
+streaming ends its live lane there and no frame reaches a browser. From the next message on, the start stops saying
+`live`, so the run makes no live frames at all. Answers then show at each stored part, and the status line shows
+Starting until the first step.
+
 ## Rotate the model key and tool tokens
 
 **When.** On a schedule, when someone with access leaves, or when a key may have leaked.

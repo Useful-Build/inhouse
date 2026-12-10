@@ -1,9 +1,9 @@
 // `POST /spares` (the `SESSION_PRESTART` switch, `SPEED_VERSION` only): the Worker asks for a new chat's session process
 // ahead of its first message. The root answers at once, then sets the spare up in the background: a session user of its
 // own (the pool is asked once, and never ends a kept process for it), the brand's skills, the process, and on its `ready`
-// the launch instead of a run (src/server/session-host.ts `spare`). Once the session has said it took the launch the
-// process waits in the kept table (src/server/kept.ts) for the chat's first start, which takes it only on the identical
-// launch. Every way a setup fails ends the process and releases its user; nothing a failed setup leaves is retried.
+// the launch instead of a run (src/server/session-host.ts `spare`). As soon as the launch is sent (no answer is waited
+// for), the process waits in the kept table (src/server/kept.ts) for the chat's first start, which takes it only on the
+// identical launch; a session that says anything before that start is ended. Every way a setup fails ends the process and releases its user; nothing a failed setup leaves is retried.
 import { randomBytes } from 'node:crypto'
 import type { ChildProcess } from 'node:child_process'
 import type { IncomingMessage, ServerResponse } from 'node:http'

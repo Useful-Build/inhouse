@@ -77,7 +77,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: () => string | null; writeTimeoutMs?: number; keyring?: () => Promise<KeyRingResult>; refuseGrant?: boolean } = {}) {
+function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: () => string | null; writeTimeoutMs?: number; keyring?: () => Promise<KeyRingResult>; refuseGrant?: boolean | (() => boolean) } = {}) {
   const fake = createShopifyWriteUpstream()
   const store = new MemStore()
   let now = START_MS
@@ -90,7 +90,7 @@ function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: 
     keyring: opts.keyring ?? (async () => ring),
     config: () => {
       const shop = opts.shop ? opts.shop() : SHOPIFY_WRITE_SHOP
-      return shop === null ? null : { shop, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: opts.refuseGrant ? 'not-the-registered-value' : SHOPIFY_WRITE_TEST_CLIENT_SECRET }
+      return shop === null ? null : { shop, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: (typeof opts.refuseGrant === 'function' ? opts.refuseGrant() : opts.refuseGrant) ? 'not-the-registered-value' : SHOPIFY_WRITE_TEST_CLIENT_SECRET }
     },
     accountStatus: opts.status ?? (async () => ok(status())),
     writeTimeoutMs: opts.writeTimeoutMs,
@@ -546,6 +546,31 @@ describe('the store\'s currency', () => {
       expect(await w.core.currency()).toBe('USD')
       expect(w.fake.reads).toHaveLength(2)
     })
+  })
+
+  it('replaced credentials are tried at once after a failed read, and a new token forgets it too', async () => {
+    let refuse = true
+    const replaced = world({ refuseGrant: () => refuse })
+    expect(await replaced.core.currency()).toBeNull()
+    refuse = false
+    expect(await replaced.core.currency()).toBe('USD')
+
+    const ring = parseKeyRing(ringJson(['k1'], 'k1'))
+    let keys = false
+    const granted = world({ keyring: async () => (keys ? ring : { ok: false }) })
+    expect(await granted.core.currency()).toBeNull()
+    keys = true
+    expect(await granted.core.currency()).toBeNull()
+    expect((await granted.run(req('shopify.inventory.restock', restock()))).ok).toBe(true)
+    expect(await granted.core.currency()).toBe('USD')
+    expect(granted.fake.reads.map(r => r.operation)).toEqual(['shopify.shop.currency'])
+  })
+
+  it('a pause that can\'t be saved is logged and never hides the read\'s own error', async () => {
+    const w = world({ keyring: async () => { throw new Error('keys unreadable') } })
+    vi.spyOn(w.store, 'put').mockImplementation(() => { throw new Error('storage down') })
+    await expect(w.core.currency()).rejects.toThrow('keys unreadable')
+    expect(logs.some(l => l.includes('shop_currency_pause_unsaved'))).toBe(true)
   })
 
   it('a failed read is remembered for its own store only', async () => {

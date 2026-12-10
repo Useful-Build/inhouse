@@ -379,6 +379,39 @@ describe('a loop of collected calls (card facts are read for the lines the card 
     expect(w.rpc.cardFactsAsked).toHaveLength(2 + BATCH_FIRST_LINES)
   })
 
+  it('a call that expected a batch past its first lines, which closed before the insert, opens the next one with its rows', async () => {
+    const { w, next } = await loop(1)
+    const asked = w.rpc.cardFactsAsked.length
+    // The batch closes (its key cleared, as at its cap) right after the call has read how many items it holds.
+    let closed = false
+    const racing = new Proxy(db, {
+      get(t, k) {
+        if (k === 'prepare') {
+          return (sql: string) => {
+            const p = t.prepare(sql)
+            if (closed || !sql.startsWith('SELECT items_n FROM outbox_actions')) return p
+            return { bind: (...v: unknown[]) => ({ first: async () => {
+              const r = await p.bind(...v).first()
+              closed = true
+              await t.prepare("UPDATE outbox_actions SET coalesce_key = NULL WHERE kind = 'batch'").run()
+              return r
+            } }) } as unknown as D1PreparedStatement
+          }
+        }
+        const v = Reflect.get(t, k) as unknown
+        return typeof v === 'function' ? (v as (...x: unknown[]) => unknown).bind(t) : v
+      },
+    })
+    const r = await callAction(grantOf(w.turnId), 'shopify_order_tag_add', { orderIds: [next], tags: ['vip'] }, { ...w.deps, db: racing })
+    expect(r.isError, JSON.stringify(r)).toBeUndefined()
+    expect(closed).toBe(true)
+    const opened = (await db.prepare("SELECT id FROM outbox_actions WHERE kind = 'batch' AND items_n = 1").first<{ id: string }>())!
+    const item = (await db.prepare('SELECT n, detail_json FROM outbox_items WHERE action_id = ?').bind(opened.id).first<{ n: number; detail_json: string | null }>())!
+    expect(item.n).toBe(1)
+    expect(JSON.parse(item.detail_json!)).toMatchObject({ rows: [expect.objectContaining({ order: `#${4000 + 2 + BATCH_FIRST_LINES + 1}` })] })
+    expect(w.rpc.cardFactsAsked).toHaveLength(asked + 1)
+  })
+
   it('an approval request for the same kind, made while that batch is past its first lines, is a card of its own with its rows', async () => {
     const { w, next } = await loop(2)
     const asked = w.rpc.cardFactsAsked.length

@@ -458,6 +458,31 @@ describe('a Worker that reads slowly', () => {
   }, 30_000)
 })
 
+describe('an audit answer the root fails to handle', () => {
+  it('ends that session as protocol, and the root stays up', async () => {
+    const users = testSessionUsers()
+    try {
+      const user = await users.allocate('audit-answer-throws')
+      const child = spawnFixture('fake-session.ts')(user, sessionEnv(user, 9))
+      const { runToken: _token, ...config } = runStart({ prompt: 'audit:1' })
+      const events: RunEvent[] = []
+      const logs: Record<string, unknown>[] = []
+      // The trace copy's emit throws, inside the answer to the Worker's record.
+      const stream = new RunStream(config.runId, (e) => {
+        if (e.type === 'audit') throw new Error('the sink broke')
+        events.push(e)
+      })
+      stream.emit({ type: 'started', sessionId: config.sessionId, resume: config.resume })
+      const handle = hostSession({ child, stream, config, protocol: PROTOCOL_VERSION, stopGraceMs: 200, log: (l) => logs.push(l), recordAudit: async () => true, onQueryStarted: () => {}, onStoreResult: () => {}, timing: { t0: 0, marks: {} } })
+      await handle.done
+      expect(events.at(-1)).toMatchObject({ type: 'failed', reason: 'protocol' })
+      expect(logs).toContainEqual(expect.objectContaining({ type: 'session_protocol_error', error: 'audit: Error' }))
+    } finally {
+      cleanup(users)
+    }
+  }, 30_000)
+})
+
 describe('streams', () => {
   it("once a run's stream has ended (its timeout), the proxy takes no more files for it; the store stays open", async () => {
     // A session that ignores the timeout's stop, so it's still live (and could still upload) when we look.
@@ -783,6 +808,25 @@ describe('streams', () => {
     expect(res.status).toBe(409)
     await fetch(`${root.url}/runs/${first.runId}/stop`, { method: 'POST', headers: protocolHeaders })
     await pending
+  })
+})
+
+describe('the live lane and the start', () => {
+  const runMessage = async (r: TestRoot, over: Partial<Parameters<typeof runStart>[0]>) => {
+    const dump = (await postRun(r, runStart({ prompt: 'dump', ...over }))).find((e) => e.type === 'sdk')
+    if (dump?.type !== 'sdk') throw new Error('no dump')
+    return dump.message.run as Record<string, unknown>
+  }
+
+  it("the session streams only when the start says the Worker's switch is on (`live`) and the root's own switch is on", async () => {
+    const streaming = await startTestRoot(spawnFixture('fake-session.ts'), { streamLive: true })
+    try {
+      expect(await runMessage(streaming, { live: true })).toHaveProperty('live', true)
+      expect(await runMessage(streaming, {})).not.toHaveProperty('live')
+      expect(await runMessage(root, { live: true })).not.toHaveProperty('live')
+    } finally {
+      await streaming.close()
+    }
   })
 })
 

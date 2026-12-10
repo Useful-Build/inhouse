@@ -140,7 +140,7 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
     if (maxAnswerBytes !== undefined) dropped.push('fileCaps.maxAnswerBytes')
   }
   if (version < TYPED_LINKS_VERSION) drop('webFetchTyped')
-  if (version < SPEED_VERSION) for (const k of ['auditLate', 'storeDelta', 'keepSession']) drop(k)
+  if (version < SPEED_VERSION) for (const k of ['auditLate', 'storeDelta', 'keepSession', 'live']) drop(k)
   return { start: out as T, dropped }
 }
 
@@ -380,6 +380,11 @@ export const RunStartFields = z.strictObject({
    * and a kept one meets the start ended. Read per start, so the Worker's switch turns keeping off on the next message.
    */
   keepSession: z.literal(true).optional(),
+  /**
+   * Optional (`SPEED_VERSION`): this Worker's `STREAM_LIVE` switch is on, so the run may open its live lane (with the
+   * runner's own switch on too). Absent: no live frames are made. Read per start, like `keepSession`.
+   */
+  live: z.literal(true).optional(),
 })
 
 /**
