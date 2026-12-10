@@ -87,6 +87,8 @@ export const BEAT_EVERY_MS = 25_000
 export const BEAT_WAIT_MS = 10_000
 /** A heartbeat timer this much later than it was set for (beyond its own wait) means the page was suspended meanwhile. More than a hidden tab's throttled timers run late (about a minute), so a tab in the background is not taken for one that slept. */
 export const SLEPT_MS = 120_000
+/** A `prepare` asked before the socket opened is sent when it opens only within this long (the server counts one signal per 30 s). */
+export const PREPARE_HOLD_MS = 30_000
 
 export class ChatSocket {
   private subs = new Map<string, Sub>()
@@ -110,6 +112,8 @@ export class ChatSocket {
   private kept = false
   /** The socket has opened since our last close, so the next open is a reopen. */
   private openedOnce = false
+  /** A `prepare` asked while the socket wasn't open: the newest one, sent when it opens if it is still fresh. */
+  private heldPrepare: { chatId: string; model: string; at: number } | null = null
   /** The heartbeat's pending timer, and whether anything arrived since the last ping. */
   private beatTimer: unknown = null
   private heard = false
@@ -164,16 +168,32 @@ export class ChatSocket {
     if (!this.wanted()) this.shut()
   }
 
-  /** A new chat's page is open: says so on a socket already open whose version reads it. Never opens one or waits. */
+  /**
+   * A new chat's page is open: says so on a socket whose version reads it. On a socket that isn't open yet (a page just
+   * loaded: the socket opens after the app's first reads) the newest one is held and goes when the socket opens, if it
+   * is still within `PREPARE_HOLD_MS`; never opens a socket itself. True: sent, or held for the open.
+   */
   prepare(chatId: string, model: string): boolean {
-    if (this.o.prepares !== true || !this.ws || !this.opened) return false
+    if (this.o.prepares !== true) return false
+    if (!this.ws || !this.opened) {
+      this.heldPrepare = { chatId, model, at: (this.o.now ?? Date.now)() }
+      return true
+    }
     return this.sendMsg({ type: 'prepare', chatId, model })
+  }
+
+  /** The socket opened: a held `prepare` goes now, unless it waited too long (the page may have moved on). */
+  private sendHeldPrepare() {
+    const held = this.heldPrepare
+    this.heldPrepare = null
+    if (held !== null && (this.o.now ?? Date.now)() - held.at <= PREPARE_HOLD_MS) this.sendMsg({ type: 'prepare', chatId: held.chatId, model: held.model })
   }
 
   /** Sign out: the socket closes first, and nothing reconnects. */
   close(): void {
     this.subs.clear()
     this.kept = false
+    this.heldPrepare = null
     this.shut()
   }
 
@@ -260,6 +280,7 @@ export class ChatSocket {
       this.setLink('live')
       // Every run still followed is attached again from where its feed is contiguous.
       for (const [runId, sub] of this.subs) this.attachFrom(runId, sub, sub.feed.reattachFrom())
+      this.sendHeldPrepare()
       if (this.openedOnce) this.o.onReopen?.()
       this.openedOnce = true
       this.beat(ws)
