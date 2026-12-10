@@ -52,9 +52,13 @@ Chat: status line while it works (U-01, U-13, U-18)
             timer) the line says Starting (three dots waiting in a row); then the run's own states: Thinking (the moving
             mark) while a model call has no words yet, a step's words (below), Writing (a short stroke) as the answer's
             first words come. Those words then take the line's place, growing as the model writes them, set as an answer
-            but inert (no link of any kind, `#/` included, no picture loaded, no diagram drawn) until their stored part,
+            but inert (no link of any kind, `#/` included, no picture loaded, no diagram drawn, and the block is `inert`:
+            a code fence's scroll box and Copy take no focus and are no tab stop) until their stored part,
             checked by the server, takes their place without a second reveal; any later stored event of the turn, its
-            end (done or cancelled) or the person's Stop drops them at once. They're never stored or replayed: a reload, a second tab joining late or an old
+            end (done or cancelled) or the person's Stop drops them at once (in the demo too: Stop while the words come
+            ends the turn there, with "You stopped" and none of the rest of the answer). Each batch of words redraws only
+            the live notes (`LiveText` reads the chat's live words itself; the thread follows the line's kind alone, words,
+            Writing or Thinking), so a batch costs the same in a chat of 5 rows and of 500. They're never stored or replayed: a reload, a second tab joining late or an old
             server shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
             words replace the state
             (a built-in connector's read says "Reading Shopify" with its logo; the server's "Using a tool" for a call to a
@@ -76,7 +80,10 @@ Chat: status line while it works (U-01, U-13, U-18)
             says Send and the sidebar dot goes, even while the run is still released; never "Reading your question…";
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
   Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
-            src/screens/chat/status.test.ts (the line's precedence), src/state/live-words.test.ts (any split of the
+            src/screens/chat/status.test.ts (the line's precedence), src/screens/chat/live-render-counts.test.ts (count
+            guard: a batch of words redraws neither the thread nor its rows, in a chat of 200 rows),
+            e2e/chat-writing.spec.ts (the demo's Stop while the words come; no focus in the words' code block),
+            src/state/live-words.test.ts (any split of the
             words, a lost frame, a stored event dropping them), src/screens/chat/markdown-links.test.ts (live words
             inert), src/agent/mock.live-words.test.ts (the demo's states and words before each part),
             server/do/brand-agent/live-order.test.ts and sockets.test.ts (frames kept between the same stored events, only
@@ -830,23 +837,27 @@ Chat: a long thread (more than 100 rows)
             demo: { longChat: 250 } })`, 250 questions and answers)
   Expected: the thread is paged 50 messages at a time and opens at its newest; once it holds more than 100 rows
             (`WINDOW_FROM`), a row more than about six views from the view is a stub: an empty row of exactly the height
-            it had (same element, same place in the log), and it is drawn again when it comes within about three views
-            (`src/ui/agent/row-window.ts`). The newest 8 rows and a row holding the focus are never stubs. So the page
+            it had (a row of its own id, same place in the log), and it is drawn again when it comes within about three views
+            (`src/ui/agent/row-window.ts`). The newest 8 rows, a row holding the focus and a row the text selection
+            touches are never stubs. So the page
             stays small (about 1,500 elements for 500 messages, not 10,000), a page of earlier messages, a scroll and a
             streamed word cost the same as in a short chat, and no main-thread task passes 200 ms. The reader's place
             never moves: a stub is as tall as its row, and when a returning row is another height (the thread was made
             narrower, or the time marker left the old first row) the view is put back on the row the reader was on. A
             wheel turn moves the row they are on by exactly the turn, also while words stream into the newest turn and
             while the side panel opens. A short thread draws every row, as before. Limits: browser find (and print) see
-            only the rows that are drawn; a stub is hidden from the log's announcements (`aria-live="off"`, so a row
-            that comes back isn't read out) and out of the keyboard order; a row that comes back starts as it first
+            only the rows that are drawn; a stub and every other row of a long thread but the newest 8 are drawn
+            `aria-live="off"` (a stub and the row that replaces it are different elements, so the attribute is on both,
+            and a row that comes back isn't read out as news), and a stub is out of the keyboard order; a row that comes back starts as it first
             drew (an opened Show more or steps list closes). Show earlier messages stays the way to ask for the next
             page
   Covered:  e2e/long-chat.spec.ts (500 messages in the demo: no task of 200 ms or more while every earlier page loads,
             while the full thread is scrolled end to end and while an answer streams into it, most rows are stubs and
             the page stays under 4,000 elements; every row keeps its place in the thread through a walk of wheel
             turns up and down, each moving the row the reader is on by exactly the turn; the same after the thread
-            was made narrower, while an answer streams, and with the side panel opening mid-answer)
+            was made narrower, while an answer streams, and with the side panel opening mid-answer; rows that come back
+            at the top are `aria-live="off"` and the newest 8 are not; a row holding the selection stays drawn when the
+            view goes far from it)
   Gaps:     earlier pages are asked for with the button only (no load on scroll up); the same run on the product build
             (the sandbox bench's S7) isn't measured yet; screen reader and keyboard reading of a long thread aren't
             browser-tested

@@ -22,14 +22,19 @@
 //    meets the same missing container;
 //  - the timing record's numbers are printed as `record.<path>` by the names of `TurnTimingSchema`, so a build without the
 //    record prints none of them.
-//  - S2 is two scenarios on purpose: S2-spare is a person who opens a new chat, waits for the page's signal to have gone and
-//    types, one run every 30 s so each run's signal counts (the server takes one per person per 30 s), and S2-fresh is
-//    back-to-back runs that send at once, where most signals are dropped and the rest race the send. Each run's line says
-//    what became of its signal (`prestart`) and why no spare was taken (`spare_why`), by the codes of `PRESTART_NOTES` and
-//    `SPARE_WHYS`, counted under `spare`;
+//  - S2 is two scenarios: S2-spare (a person who waits for the page's signal and types, one run per 30 s so each signal
+//    counts) and S2-fresh (back to back, sent at once). Their lines count `prestart` and `spare_why` under `spare`;
 //  - `kept` counts how a scenario's turns went with the chat's kept process (`SESSION_KEEP`): taken with no reconnect,
 //    taken with a tool server connected again, or ended for its tool lists and run fresh (`went_fresh`, by
 //    `fresh_why`, the record's `container.tools_removed`), so a kept scenario whose turns quietly start fresh shows.
+//  - S7 times each earlier page in the page itself, from the button's click to the new rows painted (`earlier_pages_ms`,
+//    since 2026-12-10). Before that, `load_earlier_ms` was Playwright's wall clock around the clicks with an
+//    `expect.poll` in between, whose backoff (checks at 0, 100, 350 and 850 ms) rounded every page up to its next check:
+//    a page of 120 ms read as about 260 and one of 400 ms as about 950. The two names never compare.
+//  - S5 to S10 print where each run's page landed (`colos`, a count per data centre code): a page's every read crosses
+//    from that data centre to the database, so runs on two data centres measure two distances. S8 and S9 also print a
+//    line per data centre when their runs reached more than one, and the page reads' own times (`open_read_ms`,
+//    `earlier_reads_ms`: network and Worker, without the drawing) say how much of an open or a page was the read.
 // Every run also prints one `CAL` line (calibration), so two runs on different deployments can be told apart from a change
 // in the code: `do_d1_ms` is the p50 of `record.start.facts_ms` over S2's runs (one object-to-database read), `edge_ms` the
 // p50 of 10 timed reads of `/api/me` from the page taken before S1 and again after S10 (both, and the p50 of all 20), and
@@ -43,13 +48,14 @@
 // minute.
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
-import { PRESTART_NOTES, TurnTimingSchema } from '../../shared/contract/runs.ts'
-import { KEPT_FRESH_WHYS, McpDown, SPARE_WHYS, SdkEnd, StoreCalls } from '../../shared/protocol/index.ts'
+import type { APIRequestContext, BrowserContext, Locator, Page } from '@playwright/test'
+import { TurnTimingSchema } from '../../shared/contract/runs.ts'
+import { KEPT_FRESH_WHYS, McpDown, SdkEnd, StoreCalls } from '../../shared/protocol/index.ts'
 import { Tab, createChat, send } from '../api/chat-kit.ts'
 import type { Sent } from '../api/chat-kit.ts'
 import { CONNECTED_LOCATION, connectSlack, hubCall, readTools, slackShown } from '../api/fakes-kit.ts'
 import { actor, call, putSetting } from '../api/kit.ts'
+import { KEY_EVERY_MS, SPARE_RUNS, countedDiffs, launchDiffers, pageOpened, signalSent, spareCodes, spareTally, untilSignalCounts } from '../api/spare-kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
 import { calibrationLine, keepFacts, readCalibration, startCalibration } from '../support/speed-calibration.ts'
 import { expect, test } from '../support/test-build/index.js'
@@ -63,25 +69,17 @@ const MINUTE = 60_000
 /** Runs per scenario: the plan's counts for the sandbox. S1 is 5 because each run starts a container from nothing. */
 const RUNS = 20
 const COLD_RUNS = 5
-/** S2-spare's runs: each waits out the server's one-signal-per-30-s limit, so they are few. */
-const SPARE_RUNS = 8
-/** The server counts one `prepare` per person per this long (server/do/brand-agent/prestart-hold.ts), and the margin kept past it for the clocks. */
-const SIGNAL_EVERY_MS = 30_000
-const SIGNAL_MARGIN_MS = 2_000
-/** A person typing: a key every this many ms (S2-spare), so the message isn't there all at once. */
-const KEY_EVERY_MS = 60
 /** Turns sent at once into a fixture chat: a chat queues at most 10, so 8 leaves room. */
 const BATCH = 8
 
-interface Win { __speed: { finished: { type: string; turnId: string; outcome: string; [k: string]: unknown }[]; tasks: { at: number; ms: number }[]; seen: PerformanceObserver; prepares: number[] } }
+interface Win { __speed: { finished: { type: string; turnId: string; outcome: string; [k: string]: unknown }[]; tasks: { at: number; ms: number }[]; seen: PerformanceObserver; prepares: number[]; earlier?: { clicked: number; painted: number } } }
 type Finished = Win['__speed']['finished'][number]
 type Marks = Record<string, number>
 
 /**
  * Taps each page of the context for what the bench reads from it: every `turn.finished` event the chat socket brings
- * (the timing record rides on it), the wall-clock time of each `prepare` the page sends on the socket (a new chat's page
- * saying its session ahead: only that it went, never what it carried) and the main thread's long tasks (50 ms or more, the
- * browser's own threshold).
+ * (the timing record rides on it), the time of each `prepare` the page sends (that it went, never what it carried) and the
+ * main thread's long tasks (50 ms or more, the browser's own threshold).
  */
 const instrument = (context: BrowserContext) => context.addInitScript(() => {
   const finished: Finished[] = []
@@ -89,14 +87,10 @@ const instrument = (context: BrowserContext) => context.addInitScript(() => {
   const seen = new PerformanceObserver(list => { for (const e of list.getEntries()) tasks.push({ at: e.startTime, ms: e.duration }) })
   seen.observe({ type: 'longtask', buffered: true })
   const prepares: number[] = []
-  const w = window as unknown as Win
-  w.__speed = { finished, tasks, seen, prepares }
+  ;(window as unknown as Win).__speed = { finished, tasks, seen, prepares }
   const Native = window.WebSocket
   window.WebSocket = class extends Native {
-    override send(data: Parameters<WebSocket['send']>[0]): void {
-      if (typeof data === 'string' && data.startsWith('{"type":"prepare"')) prepares.push(Date.now())
-      super.send(data)
-    }
+    override send(data: Parameters<WebSocket['send']>[0]): void { if (typeof data === 'string' && data.startsWith('{"type":"prepare"')) prepares.push(Date.now()); super.send(data) }
     constructor(url: string | URL, protocols?: string | string[]) {
       super(url, protocols)
       this.addEventListener('message', (e: MessageEvent) => {
@@ -189,8 +183,10 @@ const percentile = (sorted: number[], p: number) => sorted[Math.max(0, Math.ceil
 /**
  * One JSON line: each metric's count, p50, p95, worst run and every run's value. Numbers, names and fixed notes only.
  * `sends`: the scenario sends turns, so a line without `record.` numbers says the build sent no timing record.
+ * `colos`: the data centre each run's page reached (`coloOf`), printed as a count per code, so a scenario whose runs
+ * moved between data centres (a different distance to the database on every read) shows it.
  */
-function report(scenario: string, what: string, runs: Record<string, number>[], notes: string[], sends = false, extra: Record<string, unknown> = {}): void {
+function report(scenario: string, what: string, runs: Record<string, number>[], notes: string[], sends = false, colos?: readonly (string | null)[], extra: Record<string, unknown> = {}): void {
   const names = [...new Set(runs.flatMap(r => Object.keys(r)))].sort()
   const metrics = Object.fromEntries(names.map(name => {
     const values = runs.flatMap(r => (r[name] === undefined ? [] : [r[name]!]))
@@ -208,12 +204,8 @@ function report(scenario: string, what: string, runs: Record<string, number>[], 
         fresh_why: Object.fromEntries(KEPT_FRESH_WHYS.map((w, i) => [w, n(r => r.fresh_why === i)])),
       }
     : undefined
-  // What became of each run's `prepare` and why it took no spare, counted by code (a code no run had isn't listed).
-  const tally = (key: 'prestart' | 'spare_why', names: readonly string[]) => Object.fromEntries(names.flatMap((w, i) => (n(r => r[key] === i) > 0 ? [[w, n(r => r[key] === i)]] : [])))
-  const spare = runs.some(r => r.prestart !== undefined || r.spare_why !== undefined)
-    ? { prestart: tally('prestart', PRESTART_NOTES), spare_why: tally('spare_why', SPARE_WHYS), spare_taken: n(r => r.spare_taken === 1) }
-    : undefined
-  console.log(JSON.stringify({ speedBench: 1, scenario, what, runs: runs.length, metrics, ...(kept === undefined ? {} : { kept }), ...(spare === undefined ? {} : { spare }), ...extra, notes: hasRecord || !sends ? notes : [...notes, 'the turn.finished event carried no timing record in this build'] }))
+  const where = colos === undefined ? {} : { colos: Object.fromEntries([...new Set(colos)].sort().map(c => [c ?? 'unknown', colos.filter(x => x === c).length])) }
+  console.log(JSON.stringify({ speedBench: 1, scenario, what, runs: runs.length, metrics, ...where, ...(kept === undefined ? {} : { kept }), ...spareTally(runs), ...extra, notes: hasRecord || !sends ? notes : [...notes, 'the turn.finished event carried no timing record in this build'] }))
 }
 
 // ---------- sending a message in a page ----------
@@ -269,16 +261,13 @@ function diagnosis(e: { outcome?: unknown; reason?: unknown; timing?: unknown })
   })
 }
 
-/**
- * Puts `text` into the open chat's composer on the Fast model (`typed`: key by key, `KEY_EVERY_MS` apart, as a person
- * writes it; else all at once), sends it and waits for the turn to end and its last word to be on screen.
- */
+/** Puts `text` into the open chat's composer on the Fast model (`typed`: key by key, as a person writes it), sends it and waits for the turn to end and its last word to be on screen. */
 async function sendAndWait(page: Page, text: string, timeout: number, typed = false): Promise<Turn> {
   const composer = page.locator('[data-composer]')
   const before = await page.evaluate(() => (window as unknown as Win).__speed.finished.length)
   await pickFast(page)
-  if (typed) await composer.getByRole('textbox').pressSequentially(text, { delay: KEY_EVERY_MS })
-  else await composer.getByRole('textbox').fill(text)
+  const box = composer.getByRole('textbox')
+  await (typed ? box.pressSequentially(text, { delay: KEY_EVERY_MS }) : box.fill(text))
   const sendButton = composer.locator('[data-composer-send][aria-label="Send"]')
   await expect(sendButton).toBeEnabled()
   await sendButton.click()
@@ -294,16 +283,14 @@ async function sendAndWait(page: Page, text: string, timeout: number, typed = fa
  * What a send's marks say, from the click, plus the timing record. `spare_taken` is 1 when the turn took a session process
  * started ahead (the record's `container.spare`, `SESSION_PRESTART`), else 0; `spare_wait_ms` is how long its start waited
  * for that process still being set up (the container's `spare_wait` mark, 0 when it didn't wait); a build whose record has
- * no container says neither. `prestart` and `spare_why` are the record's two words on a chat's first turn (what became of
- * the page's signal at the Worker, and why the runner took no spare), as their places in `PRESTART_NOTES` and `SPARE_WHYS`.
+ * no container says neither. `prestart` and `spare_why`: what became of the page's signal, and why no spare was taken (`spareCodes`).
  */
 function sendMetrics(t: Turn): Record<string, number> {
   const from = (name: string) => (t.marks.send === undefined || t.marks[name] === undefined ? undefined : t.marks[name]! - t.marks.send)
   const timing = TurnTimingSchema.optional().parse(t.finished.timing)
   const container = timing?.container
   return {
-    ...(timing?.prestart === undefined ? {} : { prestart: PRESTART_NOTES.indexOf(timing.prestart) }),
-    ...(container?.spare_why === undefined ? {} : { spare_why: SPARE_WHYS.indexOf(container.spare_why) }),
+    ...spareCodes(timing),
     ...defined({ send_ack_ms: from('send-ack'), first_frame_ms: from('first-frame'), badge_live_ms: from('badge-live'), first_words_ms: from('first-words'), last_word_ms: from('last-word') }),
     ...(container === undefined ? {} : {
       spare_taken: container.spare === true ? 1 : 0,
@@ -325,16 +312,13 @@ async function deleteChats(request: APIRequestContext, ids: string[]): Promise<v
   for (let i = 0; i < ids.length; i += 50) expect((await call(request, dana, 'POST', '/api/chats/delete', { json: { ids: ids.slice(i, i + 50) } })).status).toBe(200)
 }
 
-/** When a page of the bench last opened (wall clock): a new chat's page signals on open, which starts the server's 30 s. */
-let lastPageAt = 0
-
 /** A page of its own in the (signed-in) context, closed when `run` ends: every run starts from a fresh load of the app. */
 async function withPage<T>(context: BrowserContext, hash: string, run: (page: Page) => Promise<T>): Promise<T> {
   await signInAs(context, 'dana')
   const page = await context.newPage()
   try {
     await open(page, 'dana', hash)
-    lastPageAt = Date.now()
+    pageOpened()
     return await run(page)
   } finally { await page.close() }
 }
@@ -444,6 +428,17 @@ async function openFromSidebar(page: Page, title: string): Promise<void> {
   await expect(page.locator('[data-chat-msg]').last()).toBeVisible()
 }
 
+/**
+ * How long the newest read of the chat's page took in the browser, request to last byte (Resource Timing): the network and
+ * the Worker, without the page's own drawing. `earlier`: an earlier page (`?cursor=`), else the newest page (the open).
+ */
+const readMs = (page: Page, chatId: string, earlier: boolean): Promise<number | undefined> => page.evaluate(([id, older]) => {
+  const path = `/api/chats/${id}`
+  const e = (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+    .filter(r => { const u = new URL(r.name); return u.pathname === path && u.searchParams.has('cursor') === older }).at(-1)
+  return e === undefined ? undefined : e.responseEnd - e.startTime
+}, [chatId, earlier] as const)
+
 /** What the chat-open marks say: the click to the history painted, and the longest task in between. */
 async function openMetrics(page: Page): Promise<Record<string, number>> {
   const m = await marksOf(page)
@@ -484,19 +479,6 @@ async function ensureFastDefault(request: APIRequestContext): Promise<void> {
   expect(await read(), 'the default model reads back as Fast').toBe('Fast')
 }
 
-/**
- * Waits until the server's one-signal-per-person-per-30-s window, counted from the last page the bench opened (whose signal
- * may have counted), is over: the limit is the server's clock, so this is a wait on that window and there is no state to
- * poll instead. A run that starts inside it would have its signal dropped, which is S2-fresh's case, not S2-spare's.
- */
-const untilSignalCounts = () => expect.poll(() => Date.now() - lastPageAt, { timeout: 2 * SIGNAL_EVERY_MS, intervals: [1000], message: "the server's one-signal-per-30-s window is over" }).toBeGreaterThan(SIGNAL_EVERY_MS + SIGNAL_MARGIN_MS)
-
-/** The page has sent its `prepare` on the socket (it opens after the app's first reads): its wall-clock time. */
-const signalSent = async (page: Page): Promise<number> => {
-  await page.waitForFunction(() => (window as unknown as Win).__speed.prepares.length > 0, undefined, { timeout: MINUTE })
-  return page.evaluate(() => (window as unknown as Win).__speed.prepares[0]!)
-}
-
 test('CAL before S1: edge reads and the data centre', async ({ context }) => {
   test.skip(!asked, NOT_ASKED)
   await withPage(context, '#/today', async page => {
@@ -532,40 +514,31 @@ test('S2 warm send in a new chat, short answer', async ({ context, request }) =>
   await instrument(context)
   const ids: string[] = []
   const diffs: string[] = []
-  const send = async (page: Page, text: string, typed: boolean) => {
-    const turn = await sendAndWait(page, text, 3 * MINUTE, typed)
-    ids.push(await chatIdOf(page))
-    const container = TurnTimingSchema.optional().parse(turn.finished.timing)?.container
-    if (container?.launch_differs !== undefined) diffs.push(container.launch_differs)
-    return sendMetrics(turn)
+  // `spaced`: each run waits out the server's 30 s and for its page's own signal, then types; else back to back, sent at once.
+  const runs = async (count: number, spaced: boolean) => {
+    const out: Record<string, number>[] = []
+    for (let i = 0; i < count; i++) {
+      if (spaced) await untilSignalCounts()
+      await withPage(context, '#/chats/new', async page => {
+        await usable(page)
+        if (spaced) await signalSent(page)
+        const turn = await sendAndWait(page, `scenario:hello ${spaced ? 'spaced' : 'warm'} ${i}`, 3 * MINUTE, spaced)
+        ids.push(await chatIdOf(page))
+        diffs.push(...launchDiffers(turn.finished.timing))
+        out.push(sendMetrics(turn))
+      })
+    }
+    return out
   }
-  const counted = (list: string[]) => ({ launch_differs: Object.fromEntries([...new Set(list)].map(d => [d, list.filter(x => x === d).length])) })
   try {
     await ensureFastDefault(request)
     await warmUp(request)
-    // S2-spare: a person opens a new chat, the page says its session ahead, they type and send. One run per 30 s, so each
-    // run's signal counts; each waits for its page's signal to have gone out before the first key.
-    const spaced: Record<string, number>[] = []
-    for (let i = 0; i < SPARE_RUNS; i++) {
-      await untilSignalCounts()
-      await withPage(context, '#/chats/new', async page => {
-        await usable(page)
-        await signalSent(page)
-        spaced.push(await send(page, `scenario:hello spaced ${i}`, true))
-      })
-    }
-    report('S2-spare', 'warm send in a new chat, short answer, a person who opens the page, waits for its signal and types (one run per 30 s)', spaced, [SEND_NOTE, SPARE_NOTE, `typed a key every ${KEY_EVERY_MS} ms after the page's own signal went out`], true, counted(diffs))
-    // S2-fresh: back to back, each sent at once: the signals after the first mostly fall inside the 30 s, the rest race the send.
+    const spaced = await runs(SPARE_RUNS, true)
+    report('S2-spare', 'warm send in a new chat, short answer, a person who opens the page, waits for its signal and types (one run per 30 s)', spaced, [SEND_NOTE, SPARE_NOTE, `typed a key every ${KEY_EVERY_MS} ms after the page's own signal went out`], true, undefined, countedDiffs(diffs))
     diffs.length = 0
-    const fresh: Record<string, number>[] = []
-    for (let i = 0; i < RUNS; i++) {
-      await withPage(context, '#/chats/new', async page => {
-        await usable(page)
-        fresh.push(await send(page, `scenario:hello warm ${i}`, false))
-      })
-    }
+    const fresh = await runs(RUNS, false)
     keepFacts(calibrationFile(), [...spaced, ...fresh])
-    report('S2-fresh', 'warm send in a new chat, short answer, runs back to back and sent at once', fresh, [SEND_NOTE, SPARE_NOTE], true, counted(diffs))
+    report('S2-fresh', 'warm send in a new chat, short answer, runs back to back and sent at once', fresh, [SEND_NOTE, SPARE_NOTE], true, undefined, countedDiffs(diffs))
   } finally { await deleteChats(request, ids) }
 })
 
@@ -612,20 +585,53 @@ test('S4 tool-heavy turn: three connected reads and one file made', async ({ con
 
 // ---------- S5 to S7: opening chats ----------
 
+const READ_NOTE = 'open_read_ms and earlier_reads_ms are the page reads in the browser\'s resource timing, request to last byte (the network and the Worker, not the drawing)'
+const EARLIER_NOTE = 'earlier_pages_ms sums each page\'s click to its rows painted, timed in the page; it replaced load_earlier_ms (wall clock around the clicks with a backoff poll that rounded each page up to its next check, 0, 100, 350 or 850 ms) on 2026-12-10, so it does not compare with lines that carry load_earlier_ms'
+
+/**
+ * One earlier page, timed in the page: from the button's click to the first frame painted after the thread holds more
+ * rows than `had` (a frame, then a task, as the app's `painted` marks are). Both ends on the page's own clock, so neither
+ * Playwright's round trips nor a poll's interval is in it.
+ */
+async function earlierPage(page: Page, more: Locator, had: number): Promise<number> {
+  await more.evaluate((button, h) => {
+    const t = { clicked: -1, painted: -1 }
+    ;(window as unknown as Win).__speed.earlier = t
+    button.addEventListener('click', () => { t.clicked = performance.now() }, { capture: true, once: true })
+    const grew = new MutationObserver(() => {
+      if (document.querySelectorAll('[data-chat-msg]').length <= h) return
+      grew.disconnect()
+      // A task after the next frame, as the app's `painted` marks wait (a message, not a timer).
+      const after = new MessageChannel()
+      after.port1.onmessage = () => { t.painted = performance.now() }
+      requestAnimationFrame(() => after.port2.postMessage(null))
+    })
+    grew.observe(document.body, { childList: true, subtree: true })
+  }, had)
+  await more.click()
+  const took = await page.waitForFunction(() => {
+    const t = (window as unknown as Win).__speed.earlier
+    return t !== undefined && t.clicked >= 0 && t.painted >= 0 ? t.painted - t.clicked : null
+  }, undefined, { timeout: MINUTE })
+  return (await took.jsonValue()) as number
+}
+
 test('S5 open a chat of 20 messages from the sidebar', async ({ context, request }) => {
   test.skip(!asked, NOT_ASKED)
   test.setTimeout(30 * MINUTE)
   await instrument(context)
   const chat = await fixture(request, '20 messages', 10)
   const runs: Record<string, number>[] = []
+  const colos: (string | null)[] = []
   for (let i = 0; i < RUNS; i++) {
     await withPage(context, '#/today', async page => {
       await hasMark(page, 'app-ready', MINUTE)
       await openFromSidebar(page, chat.title)
-      runs.push(await openMetrics(page))
+      runs.push({ ...await openMetrics(page), ...defined({ open_read_ms: await readMs(page, chat.id, false) }) })
+      colos.push(await coloOf(page))
     })
   }
-  report('S5', 'open a chat of 20 messages from the sidebar', runs, [])
+  report('S5', 'open a chat of 20 messages from the sidebar', runs, [READ_NOTE], false, colos)
 })
 
 test('S6 switch back to a chat already seen in this tab', async ({ context, request }) => {
@@ -635,6 +641,7 @@ test('S6 switch back to a chat already seen in this tab', async ({ context, requ
   const chat = await fixture(request, '20 messages', 10)
   const other = await fixture(request, '2 messages', 1)
   const runs: Record<string, number>[] = []
+  const colos: (string | null)[] = []
   for (let i = 0; i < RUNS; i++) {
     await withPage(context, '#/today', async page => {
       await hasMark(page, 'app-ready', MINUTE)
@@ -642,9 +649,10 @@ test('S6 switch back to a chat already seen in this tab', async ({ context, requ
       await openFromSidebar(page, other.title)
       await openFromSidebar(page, chat.title)
       runs.push(await openMetrics(page))
+      colos.push(await coloOf(page))
     })
   }
-  report('S6', 'switch back to a chat already seen in this tab', runs, [])
+  report('S6', 'switch back to a chat already seen in this tab', runs, [], false, colos)
 })
 
 test('S7 open a chat of 500 messages, then load every earlier page', async ({ context, request }) => {
@@ -655,52 +663,73 @@ test('S7 open a chat of 500 messages, then load every earlier page', async ({ co
   // one stored part at a time), so 250 one-line turns don't fit a run. See the scenario's note in the report.
   const chat = await fixture(request, '500 messages', 25, 'speed-long-answer')
   const runs: Record<string, number>[] = []
+  const colos: (string | null)[] = []
   for (let i = 0; i < RUNS; i++) {
     await withPage(context, '#/today', async page => {
       await hasMark(page, 'app-ready', MINUTE)
       await openFromSidebar(page, chat.title)
-      const opened = await openMetrics(page)
-      // Every earlier page: the button that asks for the next one, until there is none. Each click waits for rows to arrive.
+      const opened = { ...await openMetrics(page), ...defined({ open_read_ms: await readMs(page, chat.id, false) }) }
+      // Every earlier page: the button that asks for the next one, until there is none.
       const more = page.getByRole('button', { name: 'Show earlier messages' })
       const rows = page.locator('[data-chat-msg]')
-      const startedAt = await page.evaluate(() => performance.now())
-      let pages = 0
+      const each: number[] = []
+      let readsMs = 0
       while (await more.isVisible()) {
-        const had = await rows.count()
-        await more.click()
-        await expect.poll(() => rows.count(), { timeout: MINUTE, message: 'earlier messages arrived' }).toBeGreaterThan(had)
-        pages++
+        each.push(await earlierPage(page, more, await rows.count()))
+        const read = await readMs(page, chat.id, true)
+        if (read === undefined) throw new Error('an earlier page painted with no read of it in the page\'s resource timing')
+        readsMs += read
       }
-      const loadedMs = (await page.evaluate(() => performance.now())) - startedAt
       const m = await marksOf(page)
-      runs.push({ ...opened, load_earlier_ms: loadedMs, earlier_pages: pages, longest_task_open_and_load_ms: m['chat-open'] === undefined ? 0 : await longestTask(page, m['chat-open']) })
+      runs.push({
+        ...opened, earlier_pages: each.length, earlier_pages_ms: each.reduce((a, b) => a + b, 0), earlier_page_worst_ms: Math.max(0, ...each),
+        earlier_reads_ms: readsMs, longest_task_open_and_load_ms: m['chat-open'] === undefined ? 0 : await longestTask(page, m['chat-open']),
+      })
+      colos.push(await coloOf(page))
     })
   }
   report('S7', 'open a chat of 500 messages, then load every earlier page', runs, [
     'earlier pages are asked for with the "Show earlier messages" button, one click per page',
+    EARLIER_NOTE,
+    READ_NOTE,
     'the chat is 25 questions each answered in 19 text blocks (500 stored messages), not 250 one-line pairs: a 250-turn chat could not be built on this code',
-  ])
+  ], false, colos)
 })
 
 // ---------- S8 to S10: loading and moving about ----------
 
-/** A first read of the app in `context`, from `#/today` to the `app-ready` mark: the marks and the longest task. */
-async function loadOnce(context: BrowserContext): Promise<Record<string, number>> {
+/**
+ * A first read of the app in `context`, from `#/today` to the `app-ready` mark: the marks, the longest task, the requests
+ * to `/api/` the page started before `app-ready` (`api_requests`), and the data centre it reached.
+ */
+async function loadOnce(context: BrowserContext): Promise<{ metrics: Record<string, number>; colo: string | null }> {
   const page = await context.newPage()
   try {
     await open(page, 'dana', '#/today')
     await hasMark(page, 'app-ready', MINUTE)
     const m = await marksOf(page)
-    return defined({ app_shell_ms: m['app-shell'], app_ready_ms: m['app-ready'], longest_task_ms: await longestTask(page, 0) })
+    const api = await page.evaluate(ready => (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+      .filter(r => new URL(r.name).pathname.startsWith('/api/') && r.startTime <= ready).length, m['app-ready']!)
+    const metrics = defined({ app_shell_ms: m['app-shell'], app_ready_ms: m['app-ready'], api_requests: api, longest_task_ms: await longestTask(page, 0) })
+    return { metrics, colo: await coloOf(page) }
   } finally { await page.close() }
 }
+
+/** A load scenario's line, and when its runs reached more than one data centre, a line for each (`S8-EWR`, ...). */
+function reportLoads(scenario: string, what: string, loads: { metrics: Record<string, number>; colo: string | null }[], notes: string[]): void {
+  const colos = loads.map(l => l.colo)
+  report(scenario, what, loads.map(l => l.metrics), notes, false, colos)
+  const seen = [...new Set(colos)]
+  if (seen.length > 1) for (const c of seen) report(`${scenario}-${c ?? 'unknown'}`, `${what}, runs that reached ${c ?? 'an unknown data centre'}`, loads.filter(l => l.colo === c).map(l => l.metrics), notes)
+}
+const LOAD_NOTE = 'app_ready_ms is the shell on screen with every first read settled, from navigation start; api_requests counts the /api requests started by then'
 
 test('S8 first load with an empty cache', async ({ browser }) => {
   test.skip(!asked, NOT_ASKED)
   test.setTimeout(30 * MINUTE)
-  const runs: Record<string, number>[] = []
+  const runs: { metrics: Record<string, number>; colo: string | null }[] = []
   for (let i = 0; i < RUNS; i++) {
-    // A context of its own each run: no HTTP cache, no storage.
+    // A context of its own each run: no HTTP cache, no storage, and a new connection (which can reach another data centre).
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     try {
       await instrument(context)
@@ -708,7 +737,7 @@ test('S8 first load with an empty cache', async ({ browser }) => {
       runs.push(await loadOnce(context))
     } finally { await context.close() }
   }
-  report('S8', 'first load with an empty cache', runs, ['app_ready_ms is the shell on screen with every first read settled, from navigation start'])
+  reportLoads('S8', 'first load with an empty cache', runs, [LOAD_NOTE])
 })
 
 test('S9 repeat load with a warm cache', async ({ context }) => {
@@ -718,12 +747,12 @@ test('S9 repeat load with a warm cache', async ({ context }) => {
   await signInAs(context, 'dana')
   // The first load fills the context's cache and isn't counted.
   await loadOnce(context)
-  const runs: Record<string, number>[] = []
+  const runs: { metrics: Record<string, number>; colo: string | null }[] = []
   for (let i = 0; i < RUNS; i++) {
     await signInAs(context, 'dana')
     runs.push(await loadOnce(context))
   }
-  report('S9', 'repeat load with a warm cache', runs, ['app_ready_ms is the shell on screen with every first read settled, from navigation start'])
+  reportLoads('S9', 'repeat load with a warm cache', runs, [LOAD_NOTE])
 })
 
 test('S10 page navigation: chat to Routines to Settings and back to the chat', async ({ context, request }) => {
@@ -732,6 +761,7 @@ test('S10 page navigation: chat to Routines to Settings and back to the chat', a
   await instrument(context)
   const chat = await fixture(request, '2 messages', 1)
   const runs: Record<string, number>[] = []
+  const colos: (string | null)[] = []
   try {
     for (let i = 0; i < RUNS; i++) {
       await withPage(context, '#/today', async page => {
@@ -748,9 +778,10 @@ test('S10 page navigation: chat to Routines to Settings and back to the chat', a
         const settings = await step('to_settings', 'nav-start', 'nav-painted', () => page.evaluate(() => { location.hash = '#/settings/you-general' }))
         const back = await step('back_to_chat', 'chat-open', 'chat-painted', () => page.getByRole('group', { name: 'Recent chats' }).getByText(chat.title, { exact: true }).click())
         runs.push({ ...routines, ...settings, ...back })
+        colos.push(await coloOf(page))
       })
     }
-    report('S10', 'page navigation: chat to Routines to Settings and back to the chat', runs, ['Settings is entered by its address, not through the account menu'])
+    report('S10', 'page navigation: chat to Routines to Settings and back to the chat', runs, ['Settings is entered by its address, not through the account menu'], false, colos)
   } finally {
     await deleteChats(request, [...fixtures.values()].map(f => f.id))
     fixtures.clear()

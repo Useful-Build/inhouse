@@ -8,7 +8,10 @@
 //    scroll position, and one wheel turn moves the row the reader is on by exactly that turn (also while live words
 //    stream into the newest turn, and after the thread was made narrower, when a returning row is another height).
 //  - the thread keeps most of its rows drawn after every page is loaded, or the page holds 4000 nodes or more
-//    (counts, which don't depend on how fast the machine is).
+//    (counts, which don't depend on how fast the machine is);
+//  - a row that comes back into the window is read out by a screen reader (every row of the long thread but the newest 8
+//    must be drawn `aria-live="off"`, as the stubs are: a row that returns is a new element in the log);
+//  - a row the text selection touches becomes a stub, so a long selection loses its start and Copy takes less.
 // A time limit that holds on a fast machine only is a flaky check, so the stall ceiling scales with how slow this machine is
 // (`slownessOf`): a slower runner gets a longer ceiling, a regression that draws every row is caught by the counts.
 // The first test prints what it measured on a `LONG-CHAT` line, the numbers a change is compared by.
@@ -323,4 +326,35 @@ test('the side panel opening mid-answer in the full thread keeps the reader on t
   // On from there through the stubs the panel's width made stale.
   const off = await scrollThrough(page, 10, 10, null)
   expect(off, 'a wheel turn moved the row the reader is on by more or less than the turn').toEqual([])
+})
+
+test('rows that come back into the window are quiet to a screen reader, the newest rows are not', async ({ page, fx }) => {
+  await openLong(page, fx)
+  await loadEveryPage(page)
+  await toMiddle(page)
+  // Up to the top: the rows there come back (they were stubs), as new elements in the log.
+  await dragTo(page, 0)
+  const drawn = rows(page).and(page.locator(':not([data-stub])'))
+  expect(await drawn.count(), 'rows came back at the top').toBeGreaterThan(0)
+  const quiet = await page.evaluate(() => [...document.querySelectorAll('[role="log"] > [data-chat-msg]')].map(el => el.getAttribute('aria-live')))
+  expect(quiet.length, 'every row is in the thread').toBe(TURNS * 2)
+  expect(quiet.slice(0, -8).filter(v => v !== 'off').length, 'rows other than the newest 8 that are not quiet').toBe(0)
+  expect(quiet.slice(-8).filter(v => v !== null).length, 'newest rows that are quiet').toBe(0)
+})
+
+test('a row the text selection touches stays drawn when the view goes far from it', async ({ page, fx }) => {
+  await openLong(page, fx)
+  await loadEveryPage(page)
+  await toMiddle(page)
+  const [selected, other] = await page.evaluate(() => {
+    const v = document.querySelector('[role="log"]')!.closest('.overflow-auto') as HTMLElement
+    const mid = v.getBoundingClientRect().top + v.clientHeight / 2
+    const row = [...document.querySelectorAll<HTMLElement>('[role="log"] > [data-chat-msg]:not([data-stub])')].find(el => el.getBoundingClientRect().bottom > mid && el.nextElementSibling instanceof HTMLElement)!
+    getSelection()!.selectAllChildren(row)
+    return [row.dataset.messageId!, (row.nextElementSibling as HTMLElement).dataset.messageId!]
+  })
+  await dragTo(page, 0.02)
+  const row = (id: string) => page.locator(`[role="log"] > [data-message-id="${id}"]`)
+  await expect(row(other), 'a row of the same place, not selected, is a stub').toHaveAttribute('data-stub')
+  await expect(row(selected), 'the selected row stays drawn').not.toHaveAttribute('data-stub')
 })

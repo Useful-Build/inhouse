@@ -4,7 +4,8 @@
 //  - a chat whose row the pointer rested on reads its page again when it opens, or the open waits for a read of its own,
 //    instead of painting from the page already read;
 //  - the page read ahead is kept for the next person on the same tab;
-//  - a chat opens with a read more than its one page (a count guard: the number is pinned in the two tests that name it).
+//  - a chat opens with a read more than its one page, or "Show earlier messages" asks for more than the one earlier page
+//    (count guards: the numbers are pinned in the tests that name them).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { SocketLike } from '../agent/http/stream/socket'
 import { chatRow, reads, server } from '../agent/http/testing/fake-server'
@@ -12,6 +13,7 @@ import { countGuard } from '../../shared/testing/count-guard'
 
 const FILE = 'src/state/chat-open.test.ts'
 const OPEN = 'when a chat opens in the browser'
+const EARLIER = 'for each earlier page of a chat in the browser'
 const RANDOM = 'AAAAAAAAAAAAAAAAAAAAAA'
 const RUN = `r_${RANDOM}`
 const TURN = `t_${RANDOM}`
@@ -53,10 +55,11 @@ function backend(o: { chats?: string[] } = {}) {
       return answer(chatRow(c.id, { title: c.title }))
     }
     if (/^POST \/api\/chats\/[^/]+\/turns$/.test(at)) return answer({ runId: RUN, turnId: TURN, messageId: `${TURN}.u`, position: 'starting' })
-    const read = /^GET \/api\/chats\/([^/?]+)$/.exec(at)
+    // The newest page says an earlier one is there; an earlier page is the first.
+    const read = /^GET \/api\/chats\/([^/?]+)(\?cursor=.+)?$/.exec(at)
     if (read) {
       return answer({
-        chat: chatRow(read[1]!), runs: [], files: [], nextCursor: null,
+        chat: chatRow(read[1]!), runs: [], files: [], nextCursor: read[2] === undefined ? 'cDE' : null,
         messages: [{ id: `${TURN}.u`, role: 'user', text: `stored words of ${read[1]}`, turnId: TURN, runId: RUN, pos: 0, at: AT }],
       })
     }
@@ -134,4 +137,18 @@ test('a page read ahead is gone when the person signs out', async () => {
   expect(Object.keys(page.ui().history)).toEqual([id])
   page.ui().dropKeptChats()
   expect(page.ui().history).toEqual({})
+})
+
+test('an earlier page of an open chat makes one request, that page, and nothing else', async () => {
+  const id = 'c-earlier'
+  const be = backend({ chats: [id] })
+  const page = await load(be)
+  page.ui().openChat(id)
+  page.ui().loadHistory(id)
+  await settle()
+  const before = be.asked.length
+  page.ui().loadHistory(id, true)
+  await settle()
+  expect(be.asked.slice(before), countGuard(EARLIER, 'requests', FILE)).toEqual([`GET /api/chats/${id}?cursor=cDE`])
+  expect(page.ui().history[id]).toMatchObject({ state: 'ready', next: null })
 })

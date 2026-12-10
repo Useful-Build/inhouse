@@ -6,7 +6,7 @@ import type { ChatEvent } from '../../../shared/contract/runs'
 import { withFrames, withStored } from '../../state/live-words'
 import type { LiveTurn } from '../../state/live-words'
 import type { LiveFrame } from '../../agent/types'
-import { STARTING, THINKING, WRITING, statusLine } from './status'
+import { STARTING, THINKING, WRITING, liveKind, statusLine as lineOf } from './status'
 import { emptyView, reduce } from './view'
 import type { ChatView } from './view'
 
@@ -17,6 +17,8 @@ const started: ChatEvent = { type: 'turn.started', turnId: T, model: 'sonnet' }
 const step: ChatEvent = { type: 'step', turnId: T, stepId: `${T}.s0`, label: 'Reading Shopify', tool: 'mcp__shopify__orders' }
 const view = (...events: ChatEvent[]): ChatView => events.reduce((v, e) => reduce(v, e, AT, 'r_Rrrrrrrrrrrrrrrrrrrrrr'), emptyView())
 const frames = (t: LiveTurn | undefined, ...f: LiveFrame[]) => withFrames(t, f)
+/** The line from the chat's live turn, by way of the kind the screen follows. */
+const statusLine = (answering: boolean, v: ChatView, live: LiveTurn | undefined, acked: boolean) => lineOf(answering, v, liveKind(v, live), acked)
 const state = (s: 'thinking' | 'writing'): LiveFrame => ({ kind: 'state', turnId: T, state: s })
 
 describe('statusLine', () => {
