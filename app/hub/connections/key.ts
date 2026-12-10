@@ -8,8 +8,9 @@
 // - Checked before it is saved (connections/check.ts `runCheck`): a list with the candidate key. A key the server turns
 //   away is `connect_refused: credential_rejected` and nothing is written. A replacement is the same: the key in use stays until the new one's own check has passed, and it
 //   is saved only while the record is still the one the check read (generation, policy revision, state). Saved: a new
-//   generation, `needs_review` until its list is read; the binding is the same, so every tool keeps its confirm and mode,
-//   as after a new sign-in (record.ts `confirmHolds`).
+//   generation; the binding is the same, so every tool keeps its confirm and mode, as after a new sign-in (record.ts
+//   `confirmHolds`): `live` again at once when a confirm holds (its first call reads the list again first), else
+//   `needs_review`.
 // - A key goes only to `mcp`, the binding's one exact endpoint (class `key`, destinations.ts), through the connection's
 //   guarded sender on every hop: never to metadata, an issuer, a login address or a registration address, never
 //   redirected, never to a caller's address. The place (header and prefix) is checked again here against the prepare's
@@ -52,6 +53,7 @@ import type { Listing } from './listing'
 import { validKey } from './connector-gate'
 import type { AfterCallContext, CredentialForContext, MethodHookContext, ObjectOpContext } from './hooks'
 import { ENVELOPE_CT_MAX, withCredential, type ConnectionRecord } from './record'
+import { stateAfter } from './snapshot'
 import { refuse } from './refusal'
 import type { GuardedSend } from './send'
 import { endpointWithSettings } from './settings'
@@ -211,8 +213,12 @@ async function setKey(ctx: ObjectOpContext, r0: ConnectionRecord, key: string): 
 
   const sealed = await seal(ring.value, r0.accountId, 'key', key)
   if (sealed.ct.length > ENVELOPE_CT_MAX) return err('invalid_args', 'key')
-  // Saved in one synchronous step, only while nothing moved (the fence): a new generation, `needs_review`.
-  const saved = ctx.commit(fence, r => withCredential(r, 'key', sealed, 'needs_review'))
+  // Saved in one synchronous step, only while nothing moved (the fence): a new generation, `live` again at once when a
+  // confirm holds (the same binding), else `needs_review`.
+  const saved = ctx.commit(fence, r => {
+    const next = withCredential(r, 'key', sealed, 'needs_review')
+    return { ...next, state: stateAfter(next) }
+  })
   if (!saved) return err('connect_stale')
   log('signin_grant', { accountId: r0.accountId, code: 'key', generation: saved.generation, kid: sealed.kid, state: saved.state })
   return ok({ state: saved.state })

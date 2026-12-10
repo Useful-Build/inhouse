@@ -184,13 +184,12 @@ test('a replacement is saved only after its own check: a wrong one changes nothi
     expect(await detail(request, id)).toEqual(live)
     const stillLists = await check(request, id)
     expect(stillLists.status, stillLists.text).toBe(200)
-    // The right one: a new generation, waiting only for its list under the new key. The binding is the same, so once it
-    // is read the tool keeps its confirm and mode, and the connection is live again with no review.
+    // The right one: a new generation under the same binding, so the tool keeps its confirm and mode and the connection
+    // is live again at once, with no review and before any Tools-page read.
     expect((await giveKey(request, id, HELPDESK_KEY)).status).toBe(204)
-    expect(await detail(request, id)).toMatchObject({ state: 'needs_review', generation: live.generation + 1 })
+    expect(await detail(request, id)).toMatchObject({ state: 'live', generation: live.generation + 1 })
     const kept = await snapshot(request, id)
     expect(kept.tools.find(t => t.name === 'tickets_search')).toMatchObject({ mode: 'read', hidden: null })
-    expect(await detail(request, id)).toMatchObject({ state: 'live', generation: live.generation + 1 })
   } finally {
     await remove(request, id)
   }

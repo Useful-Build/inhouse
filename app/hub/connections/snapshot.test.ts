@@ -9,7 +9,7 @@ import type { Tool } from '@modelcontextprotocol/client'
 import { describe, expect, it } from 'vitest'
 import { CONNECTION_CAPS } from '../index/contract'
 import { ConnectionToolSchema, HUB_TOOL_NAME, WriteToolInfoSchema } from '../index/schemas'
-import { checkRecord, checkTransition, preparedRecord, summaryOf, type ConnectionRecord, type ConnectionToolRecord } from './record'
+import { bindingGenOf, checkRecord, checkTransition, preparedRecord, summaryOf, withBindingGen, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import {
   baseHubName, callable, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, readList, schemaWithinBounds, TOOL_BOUNDS, toolRefusal, toolWithinBounds, withList,
 } from './snapshot'
@@ -23,9 +23,9 @@ const props = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i)
 /** A schema `levels` levels deep (the root is level 1). */
 const deep = (levels: number): Record<string, unknown> => (levels === 1 ? { type: 'object' } : { type: 'object', properties: { next: deep(levels - 1) } })
 /** A new sign-in or key for the same binding: a new generation, the list to read again, the binding's start kept. */
-const signedInAgain = (r: ConnectionRecord): ConnectionRecord => ({ ...r, generation: r.generation + 1, list: null })
+const signedInAgain = (r: ConnectionRecord): ConnectionRecord => withBindingGen({ ...r, generation: r.generation + 1, list: null }, bindingGenOf(r))
 /** A changed binding (record.ts `rebound`), as far as the confirms go: a new generation the binding begins in. */
-const rebind = (r: ConnectionRecord): ConnectionRecord => ({ ...r, generation: r.generation + 1, bindingGen: r.generation + 1, list: null })
+const rebind = (r: ConnectionRecord): ConnectionRecord => withBindingGen({ ...r, generation: r.generation + 1, list: null }, r.generation + 1)
 const stored = async (r: ConnectionRecord, tools: Tool[], excluded: Tool[] = [], nowMs = T) => withList(r, await readList({ tools, excluded, ttlMs: 60_000, era: 'modern' }), { era: 'modern', ttlMs: 60_000 }, nowMs)
 
 const confirm = (r: ConnectionRecord, name: string, mode: 'read' | 'write' | 'off' = 'read'): ConnectionRecord => {

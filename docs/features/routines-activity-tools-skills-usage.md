@@ -601,7 +601,9 @@ only)
             given there, never on this page). "Needs a new key" (the key was refused on use) and "Sign in again" (the
             login ended) show one notice that says what stopped and what it means (the rows below say "Waiting for a new
             key" or "Waiting for a sign-in", not Off); an Admin gets "Add a new key" or "Sign in again", which opens the
-            ladder, and a Member reads "Ask an admin." and gets no button. "Tools changed" (`connection.changed` > 0):
+            ladder, and a Member reads "Ask an admin." and gets no button. A new key or sign-in keeps every tool's
+            level: the connection is Connected again at once, with no review, and the agent's first call reads the list
+            again first. "Tools changed" (`connection.changed` > 0):
             the tool stays Connected, only the changed ones are Hidden, one notice names how many and says an admin
             checks them; a Member can do nothing, an Admin's "Review the change" opens the ladder at the review with the
             changed tools in the lists. A Member sees a tool being connected as "Waiting on an admin" on the list (its page says "Being connected") with no step and reads

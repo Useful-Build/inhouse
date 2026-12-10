@@ -11,12 +11,13 @@
 //   leaves a tombstone past the last generation, and a prepare of that slug again starts after it (contract.ts), so no
 //   confirm, approval or pinned write of the removed connection holds for the new one. It is the credential and in-flight
 //   fence: a call, a sign-in or a write pinned to an older one never goes.
-// - `bindingGen` is the generation the current binding began in: set at prepare and by a binding change (`rebound`), and
-//   kept by a new sign-in, a new key and a disconnect. A tool's confirm holds while it was made in that generation or a
-//   later one (`confirmHolds`), so a sign-in again keeps every tool's mode and a binding change starts the reviews afresh.
-//   A record stored before it has none: read as its generation now (`upgraded`), so its older confirms stay as they were,
-//   and written back with it. A hub rolled back to before it refuses such a record (the strict schema), so the connection
-//   is unavailable there until the hub rolls forward (fails closed).
+// - `bindingGen` is the generation the current binding began in (`bindingGenOf`): it begins at prepare and at a binding
+//   change (`rebound`), and a new sign-in, a new key and a disconnect keep it. A tool's confirm holds while it was made in
+//   that generation or a later one (`confirmHolds`), so a sign-in again keeps every tool's mode and a binding change
+//   starts the reviews afresh. It is stored only when it differs from `generation` (`withBindingGen`); absent, it is the
+//   generation now, which is also how a record stored before it reads (its older confirms stay as they were). So only a
+//   connection signed in again, given a new key or disconnected since carries it, and only such a record is refused by
+//   a hub rolled back to before it (the strict schema: unavailable there until the hub rolls forward, fails closed).
 // - `policyRev` only rises: a confirm, a trust flip, pause or a settings change.
 // - A changed binding drops every credential (a key, a sign-in's tokens, a client) and never widens what was confirmed:
 //   it moves `bindingGen` past every confirm (`confirmedGen`), so each tool needs a new one.
@@ -131,10 +132,7 @@ export type ConnectionRecord = {
   owner?: string
   /** How many tools the last stored list named past the snapshot cap (none of their text is kept). Absent: none. */
   notStored?: number
-  /**
-   * The generation the current binding began in (module header). Absent only on a record stored before it, which
-   * `upgraded` reads as its generation; `bindingGenOf` reads either.
-   */
+  /** The generation the current binding began in, when it is an earlier one than `generation` (module header). */
   bindingGen?: number
   /**
    * The scopes a call was refused for (a 403 `insufficient_scope`'s `scope`), scope tokens only, at most 40: the next
@@ -264,14 +262,12 @@ export const isStoredConnection = (raw: unknown): raw is StoredConnection | Lega
 
 /**
  * A stored connection as version 4. A version 3 `write` was confirmed under "every call asks", so it reads as `ask`
- * (its hash and generation kept, so the confirm still stands). A record with no `bindingGen` reads as one whose binding
- * began in its generation now (module header). Nothing else changes.
+ * (its hash and generation kept, so the confirm still stands); nothing else changes.
  */
 export function upgraded(raw: StoredConnection | LegacyStoredConnection): StoredConnection {
-  if (raw.removed) return raw.v === 4 ? raw : { ...raw, v: 4 }
-  const bindingGen = raw.bindingGen ?? raw.generation
-  if (raw.v === 4) return raw.bindingGen === undefined ? { ...raw, bindingGen } : raw
-  return { ...raw, v: 4, bindingGen, tools: raw.tools.map(t => (t.mode === 'write' ? { ...t, mode: 'ask' as const } : t)) }
+  if (raw.v === 4) return raw
+  if (raw.removed) return { ...raw, v: 4 }
+  return { ...raw, v: 4, tools: raw.tools.map(t => (t.mode === 'write' ? { ...t, mode: 'ask' as const } : t)) }
 }
 
 export type RecordCheck = { ok: true } | { ok: false; reason: string }
@@ -333,7 +329,7 @@ function transition(prev: StoredConnection, next: StoredConnection): RecordCheck
     if (!sameBinding(prev.binding, next.binding) && (next.generation <= prev.generation || holdsCredential(next))) return { ok: false, reason: 'binding changed in place' }
     // A binding change starts the reviews afresh; the same binding keeps them where they began.
     if (!sameBinding(prev.binding, next.binding) && bindingGenOf(next) <= prev.generation) return { ok: false, reason: 'reviews carried to another binding' }
-    if (sameBinding(prev.binding, next.binding) && next.bindingGen !== undefined && next.bindingGen !== bindingGenOf(prev)) return { ok: false, reason: 'reviews moved in place' }
+    if (sameBinding(prev.binding, next.binding) && bindingGenOf(next) !== bindingGenOf(prev)) return { ok: false, reason: 'reviews moved in place' }
     if (!samePolicy(prev, next) && next.policyRev <= prev.policyRev) return { ok: false, reason: 'policy changed in place' }
     if (prev.workspace !== undefined && next.workspace !== prev.workspace) return { ok: false, reason: 'another workspace' }
     if (prev.signedInAtMs !== undefined && (next.signedInAtMs === undefined || next.signedInAtMs < prev.signedInAtMs)) return { ok: false, reason: 'connect time went back' }
@@ -419,24 +415,22 @@ export function preparedRecord(p: { slug: string; input: ConnectionBindingInput;
     preparedAtMs: p.nowMs,
     lastError: null,
     listed: false,
-    bindingGen: (p.after?.generation ?? 0) + 1,
     ...(p.owner !== undefined ? { owner: p.owner } : {}),
   }
 }
 
 /**
- * A changed binding: a new generation that the binding begins in (`bindingGen`), every credential dropped, the list no
+ * A changed binding: a new generation that the binding begins in (no `bindingGen`), every credential dropped, the list no
  * longer fresh, back to waiting for its credential. The confirms stay in the snapshot but were made before it, so none
  * holds until confirmed again. The same binding changes nothing.
  */
 export function rebound(r: ConnectionRecord, next: ConnectionBinding): ConnectionRecord {
   if (sameBinding(r.binding, next)) return r
-  const { stepUp: _, ...rest } = r
+  const { stepUp: _, bindingGen: _begun, ...rest } = r
   return {
     ...rest,
     binding: { ...next, era: null, settings: { ...r.binding.settings } },
     generation: r.generation + 1,
-    bindingGen: r.generation + 1,
     policyRev: r.policyRev + 1,
     key: null,
     client: null,
@@ -449,12 +443,18 @@ export function rebound(r: ConnectionRecord, next: ConnectionBinding): Connectio
 
 /**
  * A credential set or replaced: a new generation, and the stored list no longer fresh (it was fetched under the
- * old credential). The binding is the same, so the tools' confirms still hold (`bindingGen` kept). `state` is the
- * caller's (the check decides it). The last error goes too: a new generation doesn't inherit the old one's list backoff.
+ * old credential). The binding is the same, so the tools' confirms still hold (where it began is kept). `state` is the
+ * caller's (the check decides it; with confirms that hold, snapshot.ts `stateAfter` makes it `live` again). The last error goes too: a new generation doesn't inherit the old one's list backoff.
  * A sign-in's renewal is not this (oauth/flow.ts `renewed`: the same login, so the same generation).
  */
 export function withCredential(r: ConnectionRecord, field: 'key' | 'client' | 'token' | 'refresh', sealed: Envelope | null, state: ConnectionState): ConnectionRecord {
-  return { ...r, [field]: sealed, generation: r.generation + 1, list: null, state, lastError: null }
+  return withBindingGen({ ...r, [field]: sealed, generation: r.generation + 1, list: null, state, lastError: null }, bindingGenOf(r))
+}
+
+/** The record with its binding begun in `begun`: `bindingGen` stored only when it is earlier than the generation. */
+export function withBindingGen(r: ConnectionRecord, begun: number): ConnectionRecord {
+  const { bindingGen: _, ...rest } = r
+  return begun === r.generation ? rest : { ...rest, bindingGen: begun }
 }
 
 /** The scopes a refused call named added to those remembered (`stepUp`), at most 40; the same record when none is new. */
@@ -465,7 +465,7 @@ export function withStepUp(r: ConnectionRecord, scopes: readonly string[]): Conn
 
 /** Every credential dropped (a disconnect): a new generation, back to waiting for one, no inherited list backoff. */
 export function withoutCredential(r: ConnectionRecord): ConnectionRecord {
-  return { ...r, key: null, client: null, token: null, refresh: null, generation: r.generation + 1, list: null, state: waitingState(r.binding), lastError: null }
+  return withBindingGen({ ...r, key: null, client: null, token: null, refresh: null, generation: r.generation + 1, list: null, state: waitingState(r.binding), lastError: null }, bindingGenOf(r))
 }
 
 /** A policy change: pause, trust or the settings. Bumps `policyRev` only when something changed. */
