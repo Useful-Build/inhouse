@@ -380,10 +380,15 @@ export class SocketHub implements LiveNotices {
     const names = LIVE_LISTS.filter(l => lists.includes(l))
     const shared = names.filter(l => !PERSON_LISTS.includes(l))
     const own: LiveList[] = names.filter(l => PERSON_LISTS.includes(l))
-    this.remember(shared, '')
-    if (ownerId !== null) this.remember(own, ownerId)
     if (shared.length > 0) this.notice(this.d.sockets(), { type: 'changed', lists: shared })
     if (own.length > 0 && ownerId !== null) this.notice(this.d.sockets(`m:${ownerId}`), { type: 'changed', lists: own })
+    // Kept for the first-open notice; a failed write must not throw into the caller, as a notice never does.
+    try {
+      this.remember(shared, '')
+      if (ownerId !== null) this.remember(own, ownerId)
+    } catch (err) {
+      console.warn({ event: 'live_recent_failed', error: err instanceof Error ? err.name : 'unknown' })
+    }
   }
 
   private remember(lists: readonly LiveList[], ownerId: string) {

@@ -12,7 +12,7 @@ Product build: startup and initial loading screen
             the absence of the demo clock).
   Covered:  e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
             then the app; no failure or retry screen shows it; a link followed during loading opens its page, after a link
-            that named a chat that doesn't exist too), src/shell/route-sync.test.ts (a hash waiting to be read is pending)
+            that named a settings tab that doesn't exist too), src/shell/route-sync.test.ts (a hash waiting to be read is pending)
 
 Product build: first load reads everything at once
   Path:     `npm run build:product`, any URL while signed in; the speed marks `ih:app-shell` and `ih:app-ready` (`src/lib/marks.ts`)

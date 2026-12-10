@@ -427,7 +427,8 @@ function Shell() {
 
   // On load: a link to a page that doesn't exist says so.
   useEffect(() => {
-    if (bootUnknownPage) notFound(PAGE_LABEL[useUi.getState().page])
+    // A newer link followed while loading is judged by the hash sync itself.
+    if (bootUnknownPage && !hashBar.pending()) notFound(PAGE_LABEL[useUi.getState().page])
   }, [])
 
   // Esc closes any panel, window or menu.

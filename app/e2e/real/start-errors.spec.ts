@@ -92,14 +92,14 @@ test('a 503 on the first read shows the load error, and Retry lands in the app',
   expect(loads).toEqual([])
 })
 
-test('a valid link followed while the loading screen shows, after a stale start link, opens that page, not the fallback', async ({ page, context }) => {
-  // The first link names a chat that doesn't exist: the app's tidying of an unknown link must judge only that link, never
-  // the newer one the person followed while the app was still loading.
+test('a valid link followed while the loading screen shows, after a start link to a settings tab that doesn\'t exist, opens that page, not the fallback', async ({ page, context }) => {
+  // The first link names a settings tab that doesn't exist, which the app tidies the moment it mounts: that tidying must
+  // judge only that link, never the newer one the person followed while the app was still loading.
   await signInAs(context, 'admin')
   let release!: () => void
   const held = new Promise<void>(r => { release = r })
   await page.route('**/api/me', async route => { await held; await route.continue() })
-  await open(page, 'admin', '#/chats/00000000-0000-4000-8000-000000000000')
+  await open(page, 'admin', '#/settings/no-such-tab')
   try {
     await expect(loadingHeading(page)).toBeAttached()
     await open(page, 'admin', '#/approvals')
@@ -109,5 +109,5 @@ test('a valid link followed while the loading screen shows, after a stale start 
   }
   await expect(page.getByRole('heading', { level: 1, name: 'Approvals', exact: true })).toBeVisible()
   expect(new URL(page.url()).hash).toBe('#/approvals')
-  await expect(page.getByText("That chat isn't available.")).toHaveCount(0)
+  await expect(page.getByText("That page doesn't exist.")).toHaveCount(0)
 })
