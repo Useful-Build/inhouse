@@ -450,6 +450,8 @@ export class AgentCoreIngest extends AgentCoreStart {
     if (!asked) return void console.error({ event: 'chat_title_unasked', turnId: t.turn_id })
     const title = cleanTitle(text)
     if (title === null) return void console.warn({ event: 'chat_title_unusable', turnId: t.turn_id })
+    // It came: the chat's next turn doesn't ask again (core-start.ts `untitledFrom`).
+    this.sql.exec('UPDATE turns SET titled = 1 WHERE turn_id = ?', t.turn_id)
     const ownerId = t.owner_id
     void setShortTitle(this.d.db, { chatId: t.chat_id, ownerId, title }).then(
       changed => { if (changed) this.d.live?.changed(['chat'], ownerId) },

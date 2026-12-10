@@ -20,6 +20,8 @@ import { getConnection, prepareConnection, removeConnection, updateConnection } 
 import { MEMBERS_APPROVE_SETTING } from '../../../shared/contract/settings-table.ts'
 import { membersApproveMark } from '../../permissions/members-approve.ts'
 import { argGuard } from '../../egress/arg-guard.ts'
+import { removeMember } from '../members.ts'
+import { recordingAgent } from '../../testing/brand-agent/recording-agent.ts'
 import { taintStore } from '../../egress/taint.ts'
 
 const db = env.DB
@@ -540,5 +542,60 @@ describe('routes 161 and 163 copy the hub\'s owner and mark it known (the prompt
     const put = await updateConnection(call(f.hub, firstAdmin, { method: 'PUT', path: '', params: { id }, body: { ifRev: 1, name: 'Desk' } }))
     expect(put.status).toBe(200)
     expect(await row(id)).toMatchObject({ name: 'Desk', owner: mid(firstAdmin), owner_known: 1 })
+  })
+})
+
+describe('removing a member removes their personal connections, as route 171 does', () => {
+  const POST = { method: 'POST', path: '/api/tools/connections' }
+  /** A new Admin who prepares one personal connection; another Admin's personal one and an everyone's one stand by. */
+  async function setUp(hub = fakeHub()) {
+    const k = Math.random().toString(36).slice(2, 8)
+    const leaverId = await person(stores, { email: `l-${k}@example.test`, subject: `l-${k}`, role: 'admin' })
+    const leaver = personPrincipal(leaverId, 'admin')
+    const [theirs, others, team] = [slug(), slug(), slug()]
+    expect((await prepareConnection(call(hub.hub, leaver, { ...POST, body: prepareBody(theirs, { personal: true }) }))).status).toBe(201)
+    expect((await prepareConnection(call(hub.hub, firstAdmin, { ...POST, body: prepareBody(others, { personal: true }) }))).status).toBe(201)
+    expect((await prepareConnection(call(hub.hub, firstAdmin, { ...POST, body: prepareBody(team) }))).status).toBe(201)
+    return { ...hub, leaverId, theirs: `mcp:${theirs}`, others: `mcp:${others}`, team: `mcp:${team}` }
+  }
+  const removeAs = async (hub: ConnectionsGateway, id: string) => {
+    const rev = (await stores.members.get(id))!.rev
+    const { c } = ctx(stores, firstAdmin, { method: 'DELETE', path: `/api/members/${id}?ifRev=${rev}`, params: { id }, nowMs: T })
+    return removeMember({ ...c, env: { ...recordingAgent().env, HUB_CONNECT: hub } } as unknown as Parameters<typeof removeMember>[0])
+  }
+
+  it('their own go (revoked at the hub, a tombstone and a line by the removing Admin); no one else\'s is touched', async () => {
+    const f = await setUp()
+    const since = await lastLineId(db)
+    expect((await removeAs(f.hub, f.leaverId)).status).toBe(200)
+    expect(f.calls.filter(c => c.method === 'removeConnection').map(c => (c.req as { accountId: string }).accountId)).toEqual([f.theirs])
+    expect(f.held.has(f.theirs)).toBe(false)
+    expect(await row(f.theirs)).toMatchObject({ removed: 'removed' })
+    expect(await linesFor(since, f.theirs)).toEqual([['connection.removed', mid(firstAdmin), { accountId: f.theirs, revoked: true }]])
+    for (const id of [f.others, f.team]) {
+      expect(f.held.has(id)).toBe(true)
+      expect(await row(id)).toMatchObject({ removed: null })
+    }
+  })
+
+  it('one the hub lists but can\'t read now goes when the copy names them its owner', async () => {
+    const f = await setUp()
+    const unreadable: ConnectionsGateway = {
+      ...f.hub,
+      listConnections: async () => ({ ok: true, value: [...f.held.keys()].map(accountId => ({ accountId, unreadable: 'upstream_unavailable' as const })) }),
+    }
+    expect((await removeAs(unreadable, f.leaverId)).status).toBe(200)
+    expect(f.held.has(f.theirs)).toBe(false)
+    expect(f.held.has(f.others) && f.held.has(f.team)).toBe(true)
+  })
+
+  it('a hub that can\'t list still answers the removal, and says so at error level', async () => {
+    const f = await setUp()
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const down: ConnectionsGateway = { ...f.hub, listConnections: async () => ({ ok: false, error: { code: 'upstream_unavailable', message: 'down' } }) }
+    expect((await removeAs(down, f.leaverId)).status).toBe(200)
+    expect(err).toHaveBeenCalledWith(expect.objectContaining({ event: 'owned_connections_left', memberId: f.leaverId, code: 'upstream_unavailable' }))
+    expect(f.held.has(f.theirs)).toBe(true)
+    err.mockRestore()
   })
 })
