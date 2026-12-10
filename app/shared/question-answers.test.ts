@@ -2,6 +2,7 @@
 //  1. a typed answer carries a character the person can't see (a bidi control, a zero-width space, a tag character, a
 //     control character), so the agent reads other words than the person saw;
 //  2. cleaning drops what the person did type: a line break, a tab, an emoji's joiner or style selector, a script's joiner;
+//     or keeps a run of joiners, words that read the same as fewer;
 //  3. the composer's cleaned text is refused by the server (cleaning isn't stable), or the server takes text the
 //     composer would have changed;
 //  4. an answer is both a choice and own words, empty, or over its cap.
@@ -20,6 +21,24 @@ describe('ownWords', () => {
     // The joiners and emoji style selectors: a family emoji, a heart in emoji style, a Persian half-space.
     for (const kept of ['\u{1F469}\u200D\u{1F469}\u200D\u{1F467}', '\u2764\uFE0F', '\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645']) expect(ownWords(kept)).toBe(kept)
   })
+
+  it('keeps one joiner of a run, also of a run a hidden character split', () => {
+    expect(ownWords('a\u200D\u200D\u200Db')).toBe('a\u200Db')
+    expect(ownWords('a\u200C\u200D\u200Cb')).toBe('a\u200Cb')
+    expect(ownWords('a\u200D\u200B\u200Db')).toBe('a\u200Db')
+    expect(AnswerQuestionInputSchema.safeParse({ text: 'a\u200D\u200Db' }).success).toBe(false)
+  })
+
+  test.prop([fc.string({ maxLength: 60, unit: fc.constantFrom('a', ' ', '\n', '\u200C', '\u200D', '\u200B', '\uFE0F', '\u202E') })], { numRuns: runs('default') })(
+    'joiner-heavy text: cleaning is stable, leaves no run of joiners, and the schema agrees with it',
+    raw => {
+      const clean = ownWords(raw)
+      expect(ownWords(clean)).toBe(clean)
+      expect(/[\u200C\u200D]{2}/.test(clean)).toBe(false)
+      expect(AnswerQuestionInputSchema.safeParse({ text: clean }).success).toBe(clean.length > 0)
+      if (raw !== clean) expect(AnswerQuestionInputSchema.safeParse({ text: raw }).success).toBe(false)
+    },
+  )
 
   test.prop([fc.string({ maxLength: 400, unit: 'binary' })], { numRuns: runs('default') })(
     'cleaning is stable, and the schema takes exactly the clean, non-empty text within its cap',

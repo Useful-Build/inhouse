@@ -2,7 +2,7 @@
 // In a chat it also queues a message while the answer streams, shows "Editing" while a sent question is changed, and
 // becomes the agent's waiting question (ComposerQuestion.tsx): its options above the field, the field its "Something else…".
 // On a phone both boxes keep attach and send: the tools and the model move into "+", the logo stack and dictate leave (M27).
-import { Suspense, lazy, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ChangeEvent, ClipboardEvent, DragEvent, ReactElement } from 'react'
 import { agent, demo } from '../agent'
 import type { Attachment } from '../agent/types'
@@ -25,6 +25,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } fro
 import { ToolTile } from './ToolTile'
 import { chunk } from '../lib/lazy-route'
 import type { QuestionControl } from '../screens/chat/ComposerQuestion'
+import { QUESTION_ANSWER_MAX_CHARS } from '../../shared/question-answers'
 
 // A question waiting in the chat turns the composer into it (ComposerQuestion.tsx). It loads when a chat's composer
 // first shows, outside Today's first load.
@@ -138,8 +139,13 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   // The chat's waiting question, while the composer asks it: its keys and Send go to the question (not while editing).
   const openKey = useUi(s => (variant === 'chat' ? openChatKey(s, ctx.data) : null))
   const question = useRef<QuestionControl | null>(null)
-  const [asking, setAsking] = useState(false)
-  const answering = asking && !editing
+  // What a screen reader hears of the question while it's asked (ComposerQuestion's `onAsking`), null while it isn't.
+  const [asking, setAsking] = useState<string | null>(null)
+  const answering = asking !== null && !editing
+  const toField = useCallback((typed?: string) => {
+    if (typed !== undefined) patch({ chatDraft: useUi.getState().chatDraft + typed })
+    if (inputRef.current) focusAtEnd(inputRef.current)
+  }, [patch])
 
   // A new chat's session starts ahead (state/prestart.ts): said when a new chat's page opens and on the first key typed
   // into a composer whose question starts a chat (Today's, or a new chat's). A model picked later isn't said again.
@@ -309,9 +315,11 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
       onDrop={e => { if (!hasFiles(e)) return; e.preventDefault(); endDrag(); takeFiles(Array.from(e.dataTransfer.files)) }}>
       {openKey !== null && !editing && (
         <Suspense fallback={null}>
-          <LazyQuestion chatId={openKey} draft={draft} touch={touch} control={question} onAsking={setAsking} />
+          <LazyQuestion chatId={openKey} draft={draft} control={question} onAsking={setAsking} toField={toField} />
         </Suspense>
       )}
+      {/* Always mounted, so a screen reader hears a question as it arrives. */}
+      <div role="status" className="sr-only">{answering ? asking : ''}</div>
       {editing && (
         <InputGroupAddon align="block-start" className={NOTE_BAR} {...ADDON}>
           <Icon name="edit" size={15} />
@@ -367,7 +375,9 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
         </InputGroupAddon>
       )}
       <InputGroupTextarea ref={inputRef} rows={1} value={draft} onChange={e => setDraft(e.target.value)} onPaste={onPaste} enterKeyHint={touch ? 'enter' : 'send'}
-        aria-describedby={editing ? editNote : undefined}
+        aria-describedby={editing ? editNote : undefined} aria-keyshortcuts={answering ? 'ArrowUp' : undefined}
+        // The server takes at most this many characters of own words (ComposerQuestion.tsx says so past it).
+        maxLength={answering ? QUESTION_ANSWER_MAX_CHARS : undefined}
         data-scrolled={scrolled || undefined} onScroll={e => setScrolled(e.currentTarget.scrollTop > 0)}
         onKeyDown={e => {
           // Escape leaves editing, the old question untouched.

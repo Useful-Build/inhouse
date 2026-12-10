@@ -147,10 +147,14 @@ Chat: the agent's question and the routine it made (product build)
             `aria-keyshortcuts`, its field the placeholder "Something else…"); `[data-question]` for the thread's part;
             `[data-routine-card]`, its switch and Open
   Expected: while a question waits in the open chat, the composer is the question (#1185): "Your Inhouse agent asks"
-            and Skip, the question, its options as numbered rows (1 to 9 pick, the arrows move the highlight and Enter
-            picks it, all while the field is empty; a click picks), a divider, then the field, whose words are the
-            "Something else…" answer, the person's own words (Send or Enter; cleaned of hidden characters, at most 1000
-            characters, the server takes only clean words and stores them as typed; words that are exactly an option are
+            and Skip, the question, its options as numbered rows (a click picks; from an empty field ArrowUp moves into
+            the rows, where 1 to 9 pick, the arrows move, Enter picks, and Escape or a typed character goes back to the
+            field; every key in the field is text, so own words can start with a digit), a divider, then the field
+            (focused again once the question leaves; a screen reader hears "Your Inhouse agent asks: …" and how many
+            options), whose words are the "Something else…" answer, the person's own words (Send or Enter; cleaned of
+            hidden characters and runs of joiners, at most 1000 characters, the field capped there and longer words
+            refused with "Your answer is too long: 1000 characters at most.", the server takes only clean words and
+            stores them as typed; words that are exactly an option are
             that option); the agent reads own words marked as the person's own, quoted exactly. Skip leaves the
             question waiting on Approvals and the composer back to normal for this tab; answered here, on Approvals, in
             another tab or by someone else, the composer goes back to normal live (a refused answer says how it ended

@@ -12,12 +12,13 @@ export const QUESTION_ANSWER_MAX_CHARS = 1000
 const NOT_KEPT = /[\0-\x08\x0B-\x1F\x7F-\x9F\u2028\u2029]|\p{Cs}|(?![\u200C\u200D\uFE0E\uFE0F])[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu
 
 /**
- * A typed answer as it is sent and kept: line breaks as `\n`, none of `NOT_KEPT`, trimmed. The composer cleans what the
+ * A typed answer as it is sent and kept: line breaks as `\n`, none of `NOT_KEPT`, one joiner where several ran, trimmed. The composer cleans what the
  * person typed with it, and the server takes only words that are already clean, so the words the agent reads are the
  * words the person saw.
  */
 export function ownWords(text: string): string {
-  return text.replace(/\r\n?/g, '\n').replace(NOT_KEPT, '').trim()
+  // A run of joiners joins no more than one does, and could hide in words that read the same: one is kept.
+  return text.replace(/\r\n?/g, '\n').replace(NOT_KEPT, '').replace(/([\u200C\u200D])[\u200C\u200D]+/g, '$1').trim()
 }
 
 /** Own words the server takes: clean, not empty, within the cap. */
