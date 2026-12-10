@@ -1,7 +1,7 @@
 // The contract for chat runs, turns and socket frames. Names are prefixed (`Chat…`,
 // `Turn…`, `Send…`) so `export *` from contract/index.ts can't clash; the trace stays `TraceSchema` in trace.ts.
 import { z } from 'zod'
-import { ContainerMarks, McpDown, PROMPT_MAX_CHARS, RunTiming, SessionExit } from '../protocol/index.ts'
+import { ContainerMarks, McpDown, PROMPT_MAX_CHARS, RunTiming, SdkEnd, SessionExit } from '../protocol/index.ts'
 import { AgentErrorCodeSchema, InstantSchema, MoneySchema } from './common.ts'
 import { MessagePartSchema } from './chat.ts'
 import { ChatIdSchema, FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema } from './chat-ids.ts'
@@ -135,6 +135,8 @@ export const TurnTimingSchema = z.object({
     exit: z.object(SessionExit.shape).optional(),
     /** The run's tools check gave up: when, and which servers were down with what status. */
     mcp_down: z.object(McpDown.shape).optional(),
+    /** How the SDK ended the query: its result's kind and API status, and each API retry and error, by code. */
+    sdk_end: z.object(SdkEnd.shape).optional(),
   }).optional(),
   model_calls: z.array(ModelCallTimingSchema).max(TIMING_CALLS_MAX),
   unaccounted_ms: z.number().int(),

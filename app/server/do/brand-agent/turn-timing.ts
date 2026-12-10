@@ -88,6 +88,7 @@ export class TurnTimings {
           tools: container.tools.map(t => ({ at: t.at, ms: t.ms, ...(t.audit_ms === undefined ? {} : { audit_ms: t.audit_ms }) })),
           ...(container.exit === undefined ? {} : { exit: container.exit }),
           ...(container.mcp_down === undefined ? {} : { mcp_down: container.mcp_down }),
+          ...(container.sdk_end === undefined ? {} : { sdk_end: container.sdk_end }),
         },
       }),
       model_calls: e.calls,

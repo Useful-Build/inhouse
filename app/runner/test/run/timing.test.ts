@@ -3,7 +3,7 @@
 // terminal event with one (its whole stream refused) or a `/boot` answer; the root's marks are missing, out of order or
 // taken from the session; a tool call loses its id or its duration; a mark is spread to make the phases add up.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { BootMarks, PROTOCOL_HEADER, RunTiming, type RunEvent } from '../../../shared/protocol/index.ts'
+import { BootMarks, PROTOCOL_HEADER, RunTiming, SDK_END_MAX, type RunEvent } from '../../../shared/protocol/index.ts'
 import { TEST_BOOT_MARKS, postRun, protocolHeaders, runStart, startTestRoot, type TestRoot } from './support/root-client.ts'
 import { spawnFixture } from './support/test-seams.ts'
 import { SessionTiming } from '../../src/session/timing.ts'
@@ -80,5 +80,36 @@ describe('a run whose tools did not connect', () => {
     expect(record.mcp_down).toEqual({ at: 3000, servers: [{ server: 'apps', status: 'needs-auth' }, { server: 'inhouse', status: 'missing' }] })
     expect(JSON.stringify(record)).not.toContain('something new')
     expect(JSON.stringify(record)).not.toContain('a-server-we-never-run')
+  })
+})
+
+describe('how the SDK ended the query', () => {
+  it('keeps each API retry and error and the result by code and number, never their text', () => {
+    let now = 100
+    const t = new SessionTiming(100, () => now)
+    expect(t.record().sdk_end).toBeUndefined()
+    now = 400
+    t.see({ type: 'system', subtype: 'api_retry', attempt: 1, max_retries: 10, retry_delay_ms: 500, error_status: 529, error: 'overloaded', uuid: 'u', session_id: 's' } as never)
+    now = 900
+    t.see({ type: 'system', subtype: 'api_retry', attempt: 2, max_retries: 10, retry_delay_ms: 900, error_status: null, error: 'a kind the SDK added later' } as never)
+    t.see({ type: 'assistant', parent_tool_use_id: null, error: 'invalid_request', message: { content: [{ type: 'text', text: 'API Error: 400 secret detail' }] } } as never)
+    now = 1100
+    t.see({ type: 'result', subtype: 'success', is_error: true, api_error_status: 400, num_turns: 3, result: 'secret detail', duration_api_ms: 50 } as never)
+    const record = RunTiming.parse(t.record())
+    expect(record.sdk_end).toEqual({
+      result: 'success', is_error: true, api_status: 400, num_turns: 3,
+      retries: [{ at: 300, status: 529, error: 'overloaded' }, { at: 800, status: null, error: 'other' }], retries_n: 2,
+      errors: [{ at: 800, status: null, error: 'invalid_request' }], errors_n: 1,
+    })
+    expect(JSON.stringify(record)).not.toContain('secret')
+  })
+
+  it('keeps the first retries up to its cap and counts the rest', () => {
+    const t = new SessionTiming(0, () => 5)
+    for (let i = 0; i < SDK_END_MAX + 3; i++) t.see({ type: 'system', subtype: 'api_retry', error_status: 503, error: 'server_error' } as never)
+    const end = RunTiming.parse(t.record()).sdk_end!
+    expect(end.retries).toHaveLength(SDK_END_MAX)
+    expect(end.retries_n).toBe(SDK_END_MAX + 3)
+    expect(end.result).toBeUndefined()
   })
 })

@@ -87,7 +87,9 @@ export interface TurnFacts {
  * The timing record as the root span's attributes, numbers and fixed codes only: `inhouse.t.<name>` for the turn, its
  * start steps and the SDK's numbers, `inhouse.t.mark.<mark>` for the runner's marks, counts for the tool and model calls,
  * `inhouse.t.exit.<field>` for how a session process ended without its end event, `inhouse.t.mcp_down.<server>` (its status)
- * and `inhouse.t.mcp_down_ms` for a run whose tools didn't connect, and `inhouse.ended_by` for a turn the server ended itself.
+ * and `inhouse.t.mcp_down_ms` for a run whose tools didn't connect, `inhouse.t.sdk_end.*` for how the SDK ended the query
+ * (its result's kind, API status and turn count, its API retries and errors as counts and the last one's code), and
+ * `inhouse.ended_by` for a turn the server ended itself.
  */
 export function timingAttrs(timing: TurnTiming | undefined): Record<string, number | string | undefined> {
   if (timing === undefined) return {}
@@ -105,6 +107,16 @@ export function timingAttrs(timing: TurnTiming | undefined): Record<string, numb
     if (down !== undefined) {
       out['inhouse.t.mcp_down_ms'] = down.at
       for (const s of down.servers) out[`inhouse.t.mcp_down.${s.server}`] = s.status
+    }
+    const end = timing.container.sdk_end
+    if (end !== undefined) {
+      out['inhouse.t.sdk_end.result'] = end.result
+      out['inhouse.t.sdk_end.api_status'] = end.api_status ?? undefined
+      out['inhouse.t.sdk_end.num_turns'] = end.num_turns
+      out['inhouse.t.sdk_end.retries'] = end.retries_n
+      out['inhouse.t.sdk_end.errors'] = end.errors_n
+      const last = end.errors.at(-1) ?? end.retries.at(-1)
+      if (last !== undefined) out['inhouse.t.sdk_end.last_error'] = last.error
     }
   }
   out['inhouse.ended_by'] = timing.ended_by

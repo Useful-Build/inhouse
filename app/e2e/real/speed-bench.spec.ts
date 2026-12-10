@@ -37,7 +37,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { TurnTimingSchema } from '../../shared/contract/runs.ts'
-import { McpDown } from '../../shared/protocol/index.ts'
+import { McpDown, SdkEnd } from '../../shared/protocol/index.ts'
 import { Tab, createChat, send } from '../api/chat-kit.ts'
 import type { Sent } from '../api/chat-kit.ts'
 import { CONNECTED_LOCATION, connectSlack, hubCall, readTools, slackShown } from '../api/fakes-kit.ts'
@@ -201,7 +201,8 @@ async function pickFast(page: Page): Promise<void> {
 /**
  * Why a turn ended as it did, for a failure message: its outcome, its reason, its timing record's numbers (a session that
  * ended without its end event among them, as `record.container.exit.*`), each server down when the run's tools didn't
- * connect with its status (`record.mcp_down.<server>`) and, for a turn the server ended itself, the record's `ended_by` code. `record: none` when the event carried no record. Never text, names or ids (the event's other
+ * connect with its status (`record.mcp_down.<server>`), how the SDK ended the query (`record.sdk_end.*`: its result's
+ * kind, and each API retry and error as `at:status:kind`) and, for a turn the server ended itself, the record's `ended_by` code. `record: none` when the event carried no record. Never text, names or ids (the event's other
  * fields are left out).
  */
 function diagnosis(e: { outcome?: unknown; reason?: unknown; timing?: unknown }): string {
@@ -210,10 +211,17 @@ function diagnosis(e: { outcome?: unknown; reason?: unknown; timing?: unknown })
   const endedBy = (e.timing as { ended_by?: unknown } | undefined)?.ended_by
   const down = (e.timing as { container?: { mcp_down?: unknown } } | undefined)?.container?.mcp_down
   const servers = down === undefined ? [] : McpDown.parse(down).servers.map(s => [`record.mcp_down.${s.server}`, s.status])
+  const rawEnd = (e.timing as { container?: { sdk_end?: unknown } } | undefined)?.container?.sdk_end
+  const end = rawEnd === undefined ? undefined : SdkEnd.parse(rawEnd)
+  const codes = (l: SdkEnd['retries']) => l.map(x => `${x.at}:${x.status ?? 'none'}:${x.error}`)
+  const sdkEnd = end === undefined ? {} : {
+    'record.sdk_end.result': end.result ?? 'none', 'record.sdk_end.is_error': end.is_error ?? null,
+    'record.sdk_end.retries': codes(end.retries), 'record.sdk_end.errors': codes(end.errors),
+  }
   return JSON.stringify({
     outcome: e.outcome, reason: e.reason ?? null, ...(e.timing === undefined ? { record: 'none' } : {}),
     ...(typeof endedBy === 'string' ? { 'record.ended_by': TurnTimingSchema.shape.ended_by.parse(endedBy) } : {}),
-    ...Object.fromEntries(servers), ...found,
+    ...Object.fromEntries(servers), ...sdkEnd, ...found,
   })
 }
 

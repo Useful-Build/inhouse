@@ -74,12 +74,40 @@ export const McpDown = z.strictObject({
   servers: z.array(z.strictObject({ server: z.enum(MCP_SERVER_NAMES), status: z.enum(MCP_DOWN_STATUSES) })).min(1).max(MCP_SERVER_NAMES.length),
 })
 export type McpDown = z.infer<typeof McpDown>
+/** The SDK's result subtypes (`SDKResultMessage`); one outside them reads `other`. */
+export const SDK_RESULT_KINDS = ['success', 'error_during_execution', 'error_max_turns', 'error_max_budget_usd', 'error_max_structured_output_retries', 'other'] as const
+/** The SDK's API error kinds (`SDKAssistantMessageError`); one outside them reads `other`. */
+export const SDK_ERROR_KINDS = [
+  'authentication_failed', 'oauth_org_not_allowed', 'account_on_hold', 'verification_required', 'billing_error', 'rate_limit', 'overloaded',
+  'invalid_request', 'model_not_found', 'server_error', 'unknown', 'max_output_tokens', 'cloud_credential_error', 'other',
+] as const
+/** Retries and API errors kept per run: far more than a turn that ends well has; past it they are counted only. */
+export const SDK_END_MAX = 16
+const SdkError = z.strictObject({ at: TimingMs, status: Count.nullable(), error: z.enum(SDK_ERROR_KINDS) })
+/**
+ * How the SDK ended the run's query (`SPEED_VERSION`), fixed codes and numbers only: its result's kind, `is_error`, the
+ * API status it ended on and its turn count (absent when no result came); each API retry it made (`api_retry`) and each
+ * assistant message that carried an API error, with when (ms since `POST /runs`) and the HTTP status (null: none came).
+ * `retries_n` and `errors_n` count every one, past the kept `SDK_END_MAX`.
+ */
+export const SdkEnd = z.strictObject({
+  result: z.enum(SDK_RESULT_KINDS).optional(),
+  is_error: z.boolean().optional(),
+  api_status: Count.nullable().optional(),
+  num_turns: Count.optional(),
+  retries: z.array(SdkError).max(SDK_END_MAX),
+  retries_n: Count,
+  errors: z.array(SdkError).max(SDK_END_MAX),
+  errors_n: Count,
+})
+export type SdkEnd = z.infer<typeof SdkEnd>
 /**
  * One run's timing (`SPEED_VERSION`), on its terminal event: numbers and tool_use ids only, never content. `sdk` is the
  * SDK result's own timings. Each tool call: its tool_use id, `at` (ms since `POST /runs`, as the marks) when its call
  * came in the stream, `ms` until its result came (null: none by the end, a deferred or cut call), and `audit_ms` the
  * time its blocking audit entries waited for the root's ack. `exit`: only on the end the root made for a session that
- * sent none (`SessionExit`). `mcp_down`: only on a run whose tools didn't connect (`McpDown`).
+ * sent none (`SessionExit`). `mcp_down`: only on a run whose tools didn't connect (`McpDown`). `sdk_end`: how the SDK ended
+ * the query (`SdkEnd`), on a run that started one.
  */
 export const RunTiming = z.strictObject({
   marks: ContainerMarks,
@@ -87,6 +115,7 @@ export const RunTiming = z.strictObject({
   tools: z.array(z.strictObject({ id: z.string().min(1).max(256), at: TimingMs, ms: TimingMs.nullable(), audit_ms: TimingMs.optional() })).max(TIMING_TOOLS_MAX),
   exit: SessionExit.optional(),
   mcp_down: McpDown.optional(),
+  sdk_end: SdkEnd.optional(),
 })
 export type RunTiming = z.infer<typeof RunTiming>
 
