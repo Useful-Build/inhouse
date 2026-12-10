@@ -1,7 +1,6 @@
 # Tracker: the Speed milestone
 
-Plan: [plan.md](plan.md). Status: **approved by Wasim on 2026-12-10 ("you have my approval for the plan").** Integration branch: `fleet/speed` (not cut yet; the
-orchestrator records the `main` SHA here when it is). Every package PR targets `fleet/speed` and merges with a merge commit.
+Plan: [plan.md](plan.md). Status: **approved by Wasim on 2026-12-10 ("you have my approval for the plan").** Integration branch: `fleet/speed`. Every package PR targets `fleet/speed` and merges with a merge commit.
 Rules: `REVIEW.md` §4 "Fleet reviews" and §7, read from `main`.
 
 ## Owner's answers (plan section 2)
@@ -54,26 +53,43 @@ P0 fixes the exact names in code. Later packages use them and don't rename them.
 
 ## PRs
 
-| # | What | Closes | Lane | Builder | Branch | PR | Status | Number before and after |
-|---|---|---|---|---|---|---|---|---|
-| plan | Plan, tracker, docs index, baseline from house traces, the milestone review's fixes | | 1 | plan author | `docs/speed-plan` | #1331 | open | |
-| P0 | Timing record | #1318 (half), #1154 (durations) | 3 | Opus 5.5 | | | not started | |
-| P1 | Browser marks, bench spec, baseline | #1318 | 3 | Sonnet 5.5 | | | not started | |
-| P2 | Stream words, real status line (badge A) | #1322, #1023 | 3 | Opus 5.5 | | | not started | |
-| P3 | Warm container | #1319 | 4 | Sonnet 5.5 | | | not started | |
-| P4 | Prompt cache for 1 hour | #1321 | 2 | Neon medium | | | not started | |
-| P5a | Parallel start chain | #1320 | 3 | Opus 5.5 | | | not started | |
-| P5b | Cheaper prompt reads | #1270, #519 | 3, ledger M1 | Sonnet 5.5 | | | not started | |
-| P6 | One check before each model call | #1323, #1291 | 3 | Opus 5.5 | | | not started | |
-| P7 | Faster tool calls | #1324 | 4 | Opus 5.5 | | | not started | |
-| P8 | First load | #1326 | 2 and 4 | Sonnet 5.5 | | | not started | |
-| P9 | Open and switch chats | #1327, #1134 | 2 | Sonnet 5.5 | | | not started | |
-| P10 | Long chats | #1328, #1003 | 2 | Sonnet 5.5 | | | not started | |
-| P11 | Session kept alive (gated on P0's number) | #1325 (half) | 4 | Opus 5.5 | | | not started | |
-| P12 | Start ahead (gated) | #1325 | 4, ledger R1 | Opus 5.5 | | | not started | |
-| P13 | Background passes | #1112, #746 | 3 | Sonnet 5.5 | | | not started | |
-| P14 | Benchmark and CI guard | #1329 | 4 | Sonnet 5.5 | | | not started | |
-| final | `fleet/speed` into `main` | | 4 | orchestrator | | | not started | |
+Status on 2026-12-10: every package is merged into `fleet/speed`. Numbers: [the sandbox after-run](../../../app/evals/results/2026-12-10-speed-after-sandbox.md).
+The production before and after is measured on the house after the release.
+
+| # | What | PR | Status | Result |
+|---|---|---|---|---|
+| plan | Plan, tracker, baseline | #1331 | merged to `main` | |
+| P0 | Timing record | #1334 | merged | every phase of a turn is in the record |
+| P1 | Browser marks, bench spec, baseline | #1332, #1346 | merged | 10 scenarios, baseline recorded |
+| P2 | Stream words, real status line (badge A) | #1342 | merged | words arrive live; before, the whole answer at once |
+| P3 | Warm container | #1337 | merged | first runner's container kept warm |
+| P4 | Prompt cache for 1 hour | #1338 | merged | |
+| P5a | Parallel start chain | #1341 | merged | 9 database reads in 4 rounds |
+| P5b | Cheaper prompt reads | #1336 | merged | one connection-state query |
+| P6 | One check before each model call | #1350 | merged | |
+| P7 | Faster tool calls | #1351 | merged | audit wait per read call 99 ms to 1 ms |
+| P8 | First load | #1339, #1340 | merged | all first reads start together |
+| P9 | Open and switch chats | #1355 | merged | |
+| P10 | Long chats | #1358 | merged | only rows near the view are drawn |
+| P11 | Session kept alive | #1365, #1382 | merged | follow-up: first model request 2,345 ms to about 500 ms in the container |
+| P12 | Start ahead | #1376, #1387 | merged | built as spares for new chats (decision 0036); no spare taken on the bench yet |
+| P13 | Background passes | #1343 | merged | |
+| P14 | Benchmark and CI guard | #1362, #1375, #1388 | count guards merged; clock budgets (#1379) follow the release | |
+| P15 | Session store delta check (added) | #1363 | merged | |
+| fixes | Diagnostics, test races, review fixes, merges of `main`, sandbox region log | #1370, #1371, #1380, #1383, #1385, #1386, #1390 | merged | |
+| final | `fleet/speed` into `main` | #1335 | reviewed: two fleet reviews, two delta checks, the milestone review | |
+
+### Changed from the plan
+
+- **P12** is a spare process for a new chat, not a start-ahead for an existing chat (the SDK loads the transcript at
+  start, which needs the turn's token). Ledger item R1 is rewritten as built (decision 0036).
+- **Kept sessions idle for 15 minutes**, not 5, so a chat reopened inside 15 minutes needs no start-ahead (decision 0035).
+- **A removed or changed tool ends the kept process**; the turn starts fresh.
+- **The SDK's own budget on a kept turn is 5 times the per-turn ceiling**; the Worker's spend ledger still admits
+  every call against the turn's ceiling (decision 0035).
+- **`STORE_DELTA_CHECK`** and P15 were added during the build.
+- **The sandbox database's region is pinned and logged** (`app/scripts/sandbox/cloudflare.mjs`).
+- **P14's clock budgets** land after the release, from numbers measured in one place.
 
 ## Human steps for Wasim
 

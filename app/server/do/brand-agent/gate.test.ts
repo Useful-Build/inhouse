@@ -1008,7 +1008,7 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     expect(h.turn(a.turnId)).toMatchObject({ cap_cut: 1 })
     h.push(a.turnId, ev.started(), ev.finished('success', true))
     await settle()
-    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toEqual({ type: 'turn.finished', turnId: a.turnId, outcome: 'failed', reason: 'cap_reached', cheaper: 'Instant', seq: expect.any(Number) })
+    expect(h.events(a.runId).find(e => e.type === 'turn.finished')).toEqual({ type: 'turn.finished', turnId: a.turnId, outcome: 'failed', reason: 'cap_reached', cheaper: 'Instant', seq: expect.any(Number), timing: expect.any(Object) })
   }))
 
   it('without a cap cut the same error end stays sdk_error, and a cut answer the CLI finished stays done', () => inAgent(async h => {
@@ -1023,7 +1023,7 @@ describe('the room a lone call may hold at a tight cap (S-45)', () => {
     await h.core.releaseModelCall(b.turnId, 'c1', { usage: U(90_000), cut: false, capCut: true })
     h.push(b.turnId, ev.started(), ev.success())
     await settle()
-    expect(h.events(b.runId).find(e => e.type === 'turn.finished')).toEqual({ type: 'turn.finished', turnId: b.turnId, outcome: 'done', seq: expect.any(Number) })
+    expect(h.events(b.runId).find(e => e.type === 'turn.finished')).toEqual({ type: 'turn.finished', turnId: b.turnId, outcome: 'done', seq: expect.any(Number), timing: expect.any(Object) })
   }))
 
   it('no room (no clamp) for a call that fits: under the hold without a ledger read, or under the room', () => inAgent(async h => {

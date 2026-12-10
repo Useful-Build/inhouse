@@ -13,6 +13,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { createRunTokens } from '../do/brand-agent/tokens.ts'
+import { SPEED_SWITCHES, type SpeedSwitch } from '../speed-switches.ts'
 import { handleEgress } from './index.ts'
 import { STORE_LOAD_MAX_BYTES } from './store.ts'
 import { egressRequest, FakeEgressRpc, GRANT, harness, TOKEN, NO_CAPTURE } from './testing/harness.ts'
@@ -236,14 +237,15 @@ describe('a scope refusal is logged once (failure 6, acceptance 6)', () => {
 describe('events and audit (failures 4, 5)', () => {
   const ev = (seq: number, turnId = GRANT.turnId) => ({ runId: turnId, seq, type: 'heartbeat' })
   it('ingests the grant turn then touches the runner, answering the ack', async () => {
-    const h = await harness()
+    // A runner of its own: a runner is touched at most once a minute per isolate, and other tests here touch runner-0.
+    const h = await harness({ runner: 'runner-touch-0' })
     const order: string[] = []
     h.rpc.ingestAnswer = async () => (order.push('ingest'), { ackSeq: 4, stop: false })
     h.deps.touchRunner = async r => void order.push(`touch:${r}`)
     const res = await post(h, '/events/', { turnId: GRANT.turnId, events: [ev(3), ev(4)] })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ackSeq: 4, stop: false })
-    expect(order).toEqual(['ingest', 'touch:runner-0'])
+    expect(order).toEqual(['ingest', 'touch:runner-touch-0'])
   })
   it("another turn's batch is 403 and never ingested; a stop ack passes through", async () => {
     const h = await harness()
@@ -293,6 +295,98 @@ describe('events and audit (failures 4, 5)', () => {
     expect((await handleEgress(new Request('http://other.internal/model/v1/messages', { method: 'POST', headers: { 'x-inhouse-run-token': TOKEN } }), h.deps, NO_CAPTURE)).status).toBe(404)
     expect((await post(h, '/api/chats', {})).status).toBe(404)
     expect(h.rpc.callsOf('checkRunToken')).toEqual([])
+  })
+})
+
+describe('the live lane and the runner touch', () => {
+  const live = (frames: unknown[] = [{ kind: 'text', block: 0, offset: 0, text: 'Hi', after: 2 }], turnId = GRANT.turnId) => ({ turnId, frames })
+
+  it('checks the token, then hands the batch on with it (checked again where the frames go), answering the ack; no ingest, no touch', async () => {
+    const h = await harness({ runner: 'runner-live-1' })
+    h.rpc.liveAnswer = { followed: false }
+    const res = await post(h, '/events/live', live())
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ followed: false })
+    expect(h.rpc.callsOf('liveFrames').map(c => c.args[1])).toEqual([live()])
+    expect(h.rpc.callsOf('checkRunToken').map(c => c.args[1])).toEqual(['events'])
+    expect(h.rpc.callsOf('ingest')).toEqual([])
+    expect(h.touched).toEqual([])
+  })
+
+  it("another turn's batch is 403, an unknown or missing token 401, a closed run 410, a bad or big body 400 or 413", async () => {
+    const h = await harness({ runner: 'runner-live-2' })
+    expect((await post(h, '/events/live', live(undefined, 't_other'))).status).toBe(403)
+    expect((await post(h, '/events/live', live(), 'tok_unknown_0000000000000')).status).toBe(401)
+    expect((await handleEgress(egressRequest('/events/live', { body: live(), token: null }), h.deps, NO_CAPTURE)).status).toBe(401)
+    expect((await post(h, '/events/live', { turnId: GRANT.turnId, frames: [{ kind: 'text', block: 0, offset: 0, text: '', after: 0 }] })).status).toBe(400)
+    expect((await post(h, '/events/live', live([{ kind: 'text', block: 0, offset: 0, text: 'x'.repeat(2000), after: 0 }].concat(Array(8).fill({ kind: 'text', block: 0, offset: 0, text: 'x'.repeat(2000), after: 0 }))))).status).toBe(413)
+    // Closed at the token check, or between it and the frames' own check.
+    const closed = await harness({ runner: 'runner-live-3' })
+    closed.rpc.checkRunToken = async () => ({ refused: 'closed' })
+    expect((await post(closed, '/events/live', live())).status).toBe(410)
+    const late = await harness({ runner: 'runner-live-4' })
+    late.rpc.liveFrames = async () => ({ refused: 'closed' })
+    expect((await post(late, '/events/live', live())).status).toBe(410)
+    expect(h.touched).toEqual([])
+  })
+
+  it('with the STREAM_LIVE switch off, a batch is 410 (the runner ends its lane) and nothing is handed on; on, it goes as before', async () => {
+    const switches = SPEED_SWITCHES as Record<SpeedSwitch, boolean>
+    const h = await harness({ runner: 'runner-live-6' })
+    switches.STREAM_LIVE = false
+    try {
+      const res = await post(h, '/events/live', live())
+      expect(res.status).toBe(410)
+      expect(h.rpc.callsOf('liveFrames')).toEqual([])
+      expect(h.logs).toEqual([])
+    } finally {
+      switches.STREAM_LIVE = true
+    }
+    expect((await post(h, '/events/live', live())).status).toBe(200)
+    expect(h.rpc.callsOf('liveFrames').map(c => c.args[1])).toEqual([live()])
+  })
+
+  it('reads no body before the token checks out: a refused token is 401 whatever the body, and nothing is handed on', async () => {
+    const h = await harness({ runner: 'runner-live-5' })
+    const big = live(Array(9).fill({ kind: 'text', block: 0, offset: 0, text: 'x'.repeat(2000), after: 0 }))
+    for (const body of [big, { not: 'a batch' }, live()]) {
+      expect((await post(h, '/events/live', body, 'tok_unknown_0000000000000')).status).toBe(401)
+      expect((await handleEgress(egressRequest('/events/live', { body, token: null }), h.deps, NO_CAPTURE)).status).toBe(401)
+    }
+    expect(h.rpc.callsOf('liveFrames')).toEqual([])
+  })
+
+  it('touches a runner at most once a minute from the events route, and never holds the ack for it', async () => {
+    let now = 1_900_000_000_000
+    let touch!: () => void
+    const h = await harness({ runner: 'runner-touch-1', now: () => now })
+    h.deps.touchRunner = r => new Promise<void>(resolve => { h.touched.push(r); touch = resolve })
+    h.rpc.ingestAnswer = { ackSeq: 0, stop: false }
+    const ev = { runId: GRANT.turnId, seq: 0, type: 'heartbeat' }
+    // The touch never answers here, and the ack comes anyway.
+    expect((await post(h, '/events/', { turnId: GRANT.turnId, events: [ev] })).status).toBe(200)
+    expect(h.touched).toEqual(['runner-touch-1'])
+    expect(h.waits).toHaveLength(1)
+    now += 59_999
+    await post(h, '/events/', { turnId: GRANT.turnId, events: [ev] })
+    expect(h.touched).toHaveLength(1)
+    now += 1
+    await post(h, '/events/', { turnId: GRANT.turnId, events: [ev] })
+    expect(h.touched).toHaveLength(2)
+    touch()
+  })
+
+  it('a touch that fails is logged, and the next push touches again', async () => {
+    const now = 1_950_000_000_000
+    const h = await harness({ runner: 'runner-touch-2', now: () => now })
+    h.deps.touchRunner = async r => { h.touched.push(r); throw new TypeError('down') }
+    h.rpc.ingestAnswer = { ackSeq: 0, stop: false }
+    const ev = { runId: GRANT.turnId, seq: 0, type: 'heartbeat' }
+    expect((await post(h, '/events/', { turnId: GRANT.turnId, events: [ev] })).status).toBe(200)
+    await Promise.all(h.waits)
+    expect(h.logs).toContainEqual({ event: 'egress_touch_failed', route: 'events', error: 'TypeError' })
+    await post(h, '/events/', { turnId: GRANT.turnId, events: [ev] })
+    expect(h.touched).toHaveLength(2)
   })
 })
 

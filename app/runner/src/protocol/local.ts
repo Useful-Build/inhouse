@@ -3,7 +3,8 @@
 // (src/session/channel.ts; src/protocol/ndjson.ts frames them); both ends parse every message through these schemas. A line that is unreadable, oversized or fails to parse ends that session
 // with a `failed` event (reason `protocol`); it never crashes the root.
 import { z } from 'zod'
-import { AuditEntry, RunEventBody, RunStartFields, SdkEventUncapped, checkRunStart } from '../../../shared/protocol/index.ts'
+import { AuditEntry, LIVE_TEXT_MAX_CHARS, LiveState, RunEventBody, RunStartFields, SdkEventUncapped, checkRunStart } from '../../../shared/protocol/index.ts'
+import { SpareStart } from '../../../shared/protocol/spare.ts'
 
 /**
  * What a session process gets for its run: the run start without the run token. Strict, so a `runToken` field is a
@@ -12,13 +13,57 @@ import { AuditEntry, RunEventBody, RunStartFields, SdkEventUncapped, checkRunSta
 export const RunConfig = RunStartFields.omit({ runToken: true }).superRefine(checkRunStart)
 export type RunConfig = z.infer<typeof RunConfig>
 
+/**
+ * A session's launch: its run config less the turn's own fields (src/session/keep.ts `TURN_FIELDS`). What a spare process
+ * is started with (`SESSION_PRESTART`), before any turn: no message, no token. Every run config is one.
+ */
+export const Launch = SpareStart.omit({ keepSession: true })
+export type Launch = z.infer<typeof Launch>
+
+/** The tool names a kept process's CLI holds per server (`tools` on its `idle`), as its `mcpServerStatus()` says. */
+export const CliTools = z.partialRecord(z.enum(['inhouse', 'apps', 'actions']), z.array(z.string().min(1).max(200)).max(10_000))
+export type CliTools = z.infer<typeof CliTools>
+
+/** A kept run's tool servers' lists (`toolLists` on its run message): each server's tool names now, and whether it gained a tool since the kept process's last turn. */
+export const ToolListsNow = z.partialRecord(
+  z.enum(['inhouse', 'apps', 'actions']),
+  z.strictObject({ names: z.array(z.string().min(1).max(200)).max(10_000), gained: z.boolean() }),
+)
+export type ToolListsNow = z.infer<typeof ToolListsNow>
+
 /** Root -> session. */
 export const RootMessage = z.discriminatedUnion('type', [
   /**
    * `previews`: the run's Worker takes a deck's PDF preview (`PREVIEWS_VERSION`), so the session makes one for each deck
    * it saves. Absent is false.
    */
-  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional() }),
+  /**
+   * `t0`: when the root took the run's `POST /runs` (`monotonicMs()`); the session's timing marks count from it. Absent
+   * (a test's run message): from when the session got this message.
+   */
+  /**
+   * `live`: the run streams (`SPEED_VERSION` and the `STREAM_LIVE` switch): the session sends its main agent's words and
+   * state as `live` messages, and a new chat's title may follow the run's terminal event instead of holding it. Absent
+   * is false.
+   */
+  /**
+   * `keep`: the root may keep the process for the chat's next message (src/session/keep.ts): the session runs its query
+   * as a kept one, and after a clean turn says `idle` and waits for the next `run` instead of ending. Absent is false.
+   * Only the first `run` of a process sets it; a later `run` comes only after `idle`.
+   */
+  /**
+   * `toolLists`: on a kept process's later run only (src/server/kept-tools.ts), each tool server's names as the root
+   * read them with this run's token, and whether it gained a tool since the CLI was last given its list: the session
+   * connects that one again before the message goes in (a list that lost or changed a tool never comes here: the run
+   * went fresh).
+   */
+  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional(), t0: z.number().nonnegative().optional(), live: z.boolean().optional(), keep: z.boolean().optional(), toolLists: ToolListsNow.optional() }),
+  /**
+   * A spare (`SESSION_PRESTART`): the session starts its CLI ahead (the SDK's `startup()`, never a resume) on this launch
+   * and waits for its first `run`, which comes only on the same launch; it sends nothing until then. `keep` is what the
+   * first run's `keep` would say, decided here because the query's options depend on it. Only ever the first message.
+   */
+  z.strictObject({ type: z.literal('spare'), launch: Launch, keep: z.boolean().optional() }),
   z.strictObject({ type: z.literal('interrupt') }),
   /**
    * The SIGTERM path: `interrupt()`, flush, then end the run with a `failed` event (reason `stopped`). `endWithinMs`
@@ -44,12 +89,27 @@ export const SessionEventBody = z.union([
   RunEventBody.refine((e) => !ROOT_ONLY.has(e.type), { message: 'a session never sends started, audit, heartbeat or released as an event' }),
 ])
 
+/** A live frame as the session makes it; the root adds `after` (its last stamped seq) as it reads it. */
+export const SessionLiveFrame = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('text'), block: z.int().nonnegative(), offset: z.int().nonnegative(), text: z.string().min(1).max(LIVE_TEXT_MAX_CHARS) }),
+  z.strictObject({ kind: z.literal('state'), state: LiveState }),
+])
+export type SessionLiveFrame = z.infer<typeof SessionLiveFrame>
+
 /** Session -> root. */
 export const SessionMessage = z.discriminatedUnion('type', [
+  /** A live frame (only for a run whose `run` message said `live`): never an event, never stamped, never stored. */
+  z.strictObject({ type: z.literal('live'), frame: SessionLiveFrame }),
   /** The session listens on the channel; the root sends `run` only after this. */
   z.strictObject({ type: z.literal('ready') }),
   /** The session is about to call `query()`: from here the run may change the transcript (`released.queryRan`). */
   z.strictObject({ type: z.literal('query_started') }),
+  /**
+   * After a kept run's terminal event (and its late title): the turn ended cleanly and the process waits for the next
+   * `run`, sending nothing until then. Only from a process whose first `run` said `keep`. `tools`: its CLI's tool names
+   * per server now (a server whose status lists none is left out), what the root checks the next turn's lists against.
+   */
+  z.strictObject({ type: z.literal('idle'), tools: CliTools.optional() }),
   z.strictObject({ type: z.literal('event'), event: z.unknown() }),
   /**
    * A blocking audit entry: the root writes it to the stream, then answers `audit_ack` or `audit_nack` with this id.
@@ -70,7 +130,7 @@ export type SessionMessage = z.infer<typeof SessionMessage>
 export const monotonicMs = (): number => Number(process.hrtime.bigint() / 1_000_000n)
 
 export type SessionEvent = Exclude<RunEventBody, { type: 'started' | 'audit' | 'heartbeat' | 'released' }>
-export type ParsedSessionMessage = { type: 'ready' } | { type: 'query_started' } | { type: 'event'; event: SessionEvent } | { type: 'audit'; id: number; expiresAt: number; entry: AuditEntry }
+export type ParsedSessionMessage = { type: 'ready' } | { type: 'query_started' } | { type: 'idle'; tools?: CliTools } | { type: 'live'; frame: SessionLiveFrame } | { type: 'event'; event: SessionEvent } | { type: 'audit'; id: number; expiresAt: number; entry: AuditEntry }
 
 /** Parses a message from a session, event body included. Returns the zod error's text on failure, never throws. */
 export function parseSessionMessage(raw: unknown): { ok: true; message: ParsedSessionMessage } | { ok: false; error: string } {
@@ -78,6 +138,8 @@ export function parseSessionMessage(raw: unknown): { ok: true; message: ParsedSe
   if (!outer.success) return { ok: false, error: z.prettifyError(outer.error) }
   if (outer.data.type === 'ready') return { ok: true, message: { type: 'ready' } }
   if (outer.data.type === 'query_started') return { ok: true, message: { type: 'query_started' } }
+  if (outer.data.type === 'idle') return { ok: true, message: { type: 'idle', ...(outer.data.tools === undefined ? {} : { tools: outer.data.tools }) } }
+  if (outer.data.type === 'live') return { ok: true, message: { type: 'live', frame: outer.data.frame } }
   if (outer.data.type === 'audit') return { ok: true, message: { type: 'audit', id: outer.data.id, expiresAt: outer.data.expiresAt, entry: outer.data.entry } }
   const body = SessionEventBody.safeParse(outer.data.event)
   if (!body.success) return { ok: false, error: z.prettifyError(body.error) }

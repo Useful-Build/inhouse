@@ -8,6 +8,20 @@ import type { SessionUser } from './seam.ts'
 /** The CLI wants an API key to be set; the proxy drops it and the Worker's egress adds the real one. Not a secret. */
 export const PLACEHOLDER_API_KEY = 'inhouse-proxy-adds-credentials'
 
+/**
+ * The prompt cache lifetime the CLI asks the API for: one hour, for the main conversation and for the helpers it runs.
+ * With an API key the CLI's default is five minutes, so a follow-up after a short pause would read the whole prompt again
+ * at full price. A write costs 2 times the input price (5 minutes: 1.25), a read stays cheap. The model route prices the
+ * request at the 1 hour write rate and lets the `extended-cache-ttl` beta through (server/model/request.ts,
+ * server/egress/http.ts). Both variables take `5m` or `1h` and need CLI 2.1.242 or later (the pinned CLI is 2.1.328); the
+ * CLI ignores any other value, so an edit here is checked by runner/test/run/prompt-cache.test.ts against the real CLI.
+ * Docs: code.claude.com/docs/en/prompt-caching ("Choose the TTL yourself"), read 2026-12-10. To turn it off, remove both.
+ */
+export const PROMPT_CACHE_ENV = {
+  CLAUDE_CODE_PROMPT_CACHE_TTL: '1h',
+  CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL: '1h',
+} as const
+
 export function proxyBaseUrl(proxyPort: number): string {
   return `http://127.0.0.1:${proxyPort}`
 }
@@ -42,6 +56,7 @@ export function sessionEnv(user: SessionUser, proxyPort: number, extraCaCerts?: 
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     DISABLE_AUTOUPDATER: '1',
+    ...PROMPT_CACHE_ENV,
     // Wait for `inhouse` and `apps` MCP servers to finish connecting before turn 0. The runner passes prompts as a
     // stream (`--input-format stream-json`), where the CLI defaults to non-blocking MCP startup and `inhouse` marks
     // only six tools to load up front using per-tool metadata (leaving the other 14 deferred); without this, a slow connect
@@ -51,6 +66,12 @@ export function sessionEnv(user: SessionUser, proxyPort: number, extraCaCerts?: 
     // with `MCP_CONNECTION_NONBLOCKING=0`. Recheck both on an SDK bump (pinned: CLI 2.1.328, agent SDK 0.3.328).
     MCP_CONNECTION_NONBLOCKING: '0',
     MCP_CONNECT_TIMEOUT_MS: '15000',
+    // Every server here speaks the 2025 handshake (`initialize`), so the CLI's probe for the 2026-07-28 revision
+    // (`server/discover`, answered "method not found") is one more request in a row on every connect: `legacy` skips it.
+    // And no discovery cache: a server's tools are always the ones its own connect listed, never a cached list
+    // (src/session/tool-lists.ts relies on it). Both on the env-vars page (read 2026-12-10; CLI 2.1.221 or later).
+    MCP_PROTOCOL_NEGOTIATION: 'legacy',
+    MCP_DISCOVERY_CACHE: '0',
     // The helpers' caps, the foreground switches and the MCP tool timeout (src/guards/agents.ts).
     ...HELPER_ENV,
   }

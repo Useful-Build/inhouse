@@ -1,4 +1,4 @@
-// The run's tools check (src/session/core.ts `serversDown`) with the real SDK and CLI: a stub `inhouse` and `apps` server
+// The run's tools check (src/session/kept-input.ts `serversDown`) with the real SDK and CLI: a stub `inhouse` and `apps` server
 // and a stub model on loopback, no real model call. Ways it could fail, written first:
 // - the pinned CLI starts the turn while `apps` is down (its startup wait ends on the failed connect), so the model is
 //   asked without the store's tools and the run ends as if it had answered;
@@ -79,7 +79,7 @@ async function stubProxy(hubIs: Hub): Promise<{ url: string; modelTools: string[
 async function run(hubIs: Hub) {
   const proxy = await stubProxy(hubIs)
   const home = temp()
-  const sent: { type: string; event?: { type: string; reason?: string; message?: string } }[] = []
+  const sent: { type: string; event?: { type: string; reason?: string; message?: string; timing?: unknown } }[] = []
   let deliver: (m: unknown) => void = () => {}
   const done = runSession({
     channel: { send: (m) => void sent.push(m as (typeof sent)[number]), onMessage: (h) => (deliver = (v) => h({ ok: true, value: v })) },
@@ -99,7 +99,9 @@ async function run(hubIs: Hub) {
   await done
   const events = sent.filter((m) => m.type === 'event').map((m) => m.event!)
   const modelTools = proxy.modelTools
-  return { events, terminal: events.at(-1)!, modelRequests: modelTools.length, appsToolsSent: modelTools.some((ts) => ts.some((t) => t.startsWith('mcp__apps__'))), queryStarted: sent.some((m) => m.type === 'query_started') }
+  // The terminal's timing (clock readings) is left out: its own tests check it.
+  const { timing: _timing, ...terminal } = events.at(-1)!
+  return { events, terminal, modelRequests: modelTools.length, appsToolsSent: modelTools.some((ts) => ts.some((t) => t.startsWith('mcp__apps__'))), queryStarted: sent.some((m) => m.type === 'query_started') }
 }
 
 describe('the tools check, with the real CLI', () => {

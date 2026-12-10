@@ -1,0 +1,227 @@
+// The session core on a spare (the root's `spare` message; src/session/spare.ts): the CLI starts ahead with `startup()`
+// on the chat's launch, and the chat's first run takes its query. Ways it could fail, written first:
+// - the spare's start-up resumes, loads the store or starts a query of its own (`query()`), or its run starts a second CLI;
+// - a run on another launch than the spare's is served by it;
+// - the first turn keeps the tool lists the spare's start-up got (no reconnect under the turn's token), or reads the
+//   lists itself (the root reads them for the next turn, src/server/kept-tools.ts);
+// - anything but the run while the spare waits is let by, or a start-up that failed leaves the process waiting;
+// - a start-up that fails once the run came fails the run rather than start it as any first run starts;
+// - the spare's `keep` is lost when its run comes without one;
+// - an interrupt on the run that took the spare ends it with no terminal event, or with two.
+import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import { describe, expect, it } from 'vitest'
+import type { QueryFn } from '../../src/session/core.ts'
+import { KEEP_BUDGET_TURNS } from '../../src/session/keep.ts'
+import type { StartupFn } from '../../src/session/spare.ts'
+import { assistant, config, connectedMcp, harness, result, types, waitForTicks } from './support/session-harness.ts'
+import { fakeEgress } from './support/fake-egress.ts'
+import { testQueryGuards } from './support/test-seams.ts'
+
+const said = (m: SDKUserMessage) => {
+  const c = m.message.content
+  return typeof c === 'string' ? c : (c as { text?: string }[]).map((b) => b.text ?? '').join('')
+}
+
+/** A first run's config and the spare launch it is on (the run config less the turn's own fields). */
+function firstRun(over: Record<string, unknown> = {}) {
+  const run = config({ prompt: 'hello', maxBudgetUsd: 2, ...over })
+  const { runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, titleFrom: _t, keepSession: _k, ...launch } = run
+  return { run, launch }
+}
+
+/** A fake `startup()`: records its options; the warm query answers each message with one turn. */
+function fakeStartup(opts: { fail?: 'at once' | 'later'; mcp?: (p: Parameters<QueryFn>[0]) => Partial<ReturnType<typeof connectedMcp>> } = {}) {
+  const calls: Parameters<QueryFn>[0]['options'][] = []
+  const texts: string[] = []
+  const trace: string[] = []
+  let interrupted: () => void = () => {}
+  let failLater: (e: Error) => void = () => {}
+  const startup: StartupFn = async ({ options }) => {
+    calls.push(options)
+    trace.push('startup')
+    if (opts.fail === 'at once') throw new Error('the CLI did not start')
+    if (opts.fail === 'later') await new Promise<never>((_, reject) => (failLater = reject))
+    return {
+      close: () => void trace.push('close'),
+      query: (prompt) => {
+        trace.push('warm query')
+        const params = { prompt, options }
+        async function* gen(): AsyncGenerator<SDKMessage> {
+          for await (const m of prompt as AsyncIterable<SDKUserMessage>) {
+            const text = said(m)
+            texts.push(text)
+            yield assistant
+            if (text === 'hold') await new Promise<void>((r) => (interrupted = r))
+            yield (text === 'hold' ? { ...(result as object), subtype: 'error_during_execution', is_error: true } : result) as SDKMessage
+            if (typeof prompt === 'string') return
+          }
+        }
+        return Object.assign(gen(), { interrupt: async () => void interrupted() }, connectedMcp(params), opts.mcp?.(params) ?? {}) as ReturnType<QueryFn>
+      },
+    }
+  }
+  return { startup, calls, texts, trace, failLater: (e: Error) => failLater(e) }
+}
+
+/** `query()` itself: a fresh CLI for the run. Counted; it answers as the warm one does. */
+function freshQuery() {
+  const calls: Parameters<QueryFn>[0][] = []
+  const query: QueryFn = (params) => {
+    calls.push(params)
+    async function* gen(): AsyncGenerator<SDKMessage> {
+      for await (const _ of params.prompt as AsyncIterable<SDKUserMessage>) {
+        yield assistant
+        yield result
+      }
+    }
+    return Object.assign(gen(), { interrupt: async () => undefined }, connectedMcp(params)) as ReturnType<QueryFn>
+  }
+  return { query, calls }
+}
+
+const terminals = (h: ReturnType<typeof harness>) => h.events().filter((e: { type: string }) => e.type === 'finished' || e.type === 'failed')
+
+describe('runSession: a spare (the root said `spare`)', () => {
+  it('starts the CLI on its launch with no resume, and the first run takes that query: no second CLI', async () => {
+    const s = fakeStartup()
+    const fresh = freshQuery()
+    const { run, launch } = firstRun()
+    const h = harness(fresh.query, testQueryGuards, { startup: s.startup })
+    h.deliver({ type: 'spare', launch })
+    await waitForTicks(() => s.calls.length === 1)
+    expect(s.calls[0]!.resume).toBeUndefined()
+    expect(s.calls[0]!.sessionId).toBe(launch.sessionId)
+    expect(s.calls[0]!.maxBudgetUsd).toBe(2)
+    // Waiting: nothing sent but `ready`, no query yet.
+    expect(h.sent.map((m) => m.type)).toEqual(['ready'])
+    expect(s.trace).toEqual(['startup'])
+    h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
+    await h.done
+    expect(fresh.calls).toHaveLength(0)
+    expect(s.trace).toEqual(['startup', 'warm query'])
+    expect(s.texts).toEqual(['hello'])
+    expect(types(terminals(h))).toEqual(['finished'])
+    // The warm CLI's init is when the run took it.
+    expect(h.timing()?.marks.sdk_init).toEqual(expect.any(Number))
+  })
+
+  it('a first run on another launch is refused: the spare never serves it', async () => {
+    const s = fakeStartup()
+    const fresh = freshQuery()
+    const { launch } = firstRun()
+    const h = harness(fresh.query, testQueryGuards, { startup: s.startup })
+    h.deliver({ type: 'spare', launch })
+    await waitForTicks(() => s.calls.length === 1)
+    h.deliver({ type: 'run', config: firstRun({ model: 'claude-other' }).run, previews: false, t0: 0 })
+    await h.done
+    expect(terminals(h)).toEqual([expect.objectContaining({ type: 'failed', reason: 'protocol' })])
+    expect(s.trace).toEqual(['startup'])
+    expect(fresh.calls).toHaveLength(0)
+  })
+
+  it('the first turn connects each tool server again under its token before its message goes in, and reads no list itself', async () => {
+    const trace: string[] = []
+    const egress = fakeEgress()
+    const lists: string[] = []
+    const real = egress.fetch
+    egress.fetch = async (url, init) => {
+      const path = new URL(url).pathname
+      if (path in egress.mcpTools) lists.push(path)
+      return real(url, init)
+    }
+    let cli!: ReturnType<typeof connectedMcp>
+    const sdkBefore: boolean[] = []
+    const s = fakeStartup({
+      mcp: (params) => {
+        cli = connectedMcp(params, egress)
+        // Whether the run had said anything from the SDK by each reconnect: nothing may come before the last.
+        return { ...cli, reconnectMcpServer: async (name: string) => (trace.push(`reconnect ${name}`), sdkBefore.push(h.events().some((e: { type: string }) => e.type === 'sdk')), cli.reconnectMcpServer(name)) }
+      },
+    })
+    const { run, launch } = firstRun({ actions: true })
+    const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup, env: { INHOUSE_PROXY_URL: 'http://127.0.0.1:8081' }, egress })
+    h.deliver({ type: 'spare', launch })
+    await waitForTicks(() => s.calls.length === 1)
+    h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
+    await h.done
+    const servers = Object.keys(s.calls[0]!.mcpServers ?? {})
+    expect(servers).toEqual(['inhouse', 'apps', 'actions'])
+    expect(trace).toEqual(servers.map((n) => `reconnect ${n}`))
+    expect(sdkBefore).toEqual(servers.map(() => false))
+    expect(h.events().some((e: { type: string }) => e.type === 'sdk')).toBe(true)
+    // The run's tools are the ones its servers give under its token, not the refused start-up's (none).
+    for (const st of await cli.mcpServerStatus()) expect(st.tools!.map((t) => t.name)).toEqual(egress.mcpTools[{ inhouse: '/mcp/', apps: '/hub/', actions: '/actions/' }[st.name]!]!.map((t) => t.name))
+    // The fake CLI lists without the egress: a list read here would be the session's own, and there is none.
+    expect(lists.length).toBe(0)
+    expect(types(terminals(h))).toEqual(['finished'])
+    expect(h.logs).toContainEqual({ type: 'mcp_reconnected', servers: 'inhouse (spare), apps (spare), actions (spare)' })
+    expect(h.timing().reconnects).toBe(3)
+  })
+
+  it.each([
+    ['an interrupt', { type: 'interrupt' }],
+    ['a second spare', { type: 'spare', launch: firstRun().launch }],
+  ])('%s while the spare waits ends the process, with no run and no event', async (_what, m) => {
+    const s = fakeStartup()
+    const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup })
+    h.deliver({ type: 'spare', launch: firstRun().launch })
+    await waitForTicks(() => s.calls.length === 1)
+    h.deliver(m)
+    await h.done
+    expect(h.events()).toEqual([])
+    expect(h.logs).toContainEqual({ type: 'kept_session_ended', why: 'a message from the root while idle' })
+  })
+
+  it('a start-up that fails while the spare waits ends the process', async () => {
+    const s = fakeStartup({ fail: 'at once' })
+    const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup })
+    h.deliver({ type: 'spare', launch: firstRun().launch })
+    await h.done
+    expect(h.events()).toEqual([])
+    expect(h.logs).toContainEqual(expect.objectContaining({ type: 'spare_startup_failed', when: 'idle' }))
+  })
+
+  it('a start-up that fails once the run came: the run starts its own CLI, as any first run does', async () => {
+    const s = fakeStartup({ fail: 'later' })
+    const fresh = freshQuery()
+    const { run, launch } = firstRun()
+    const h = harness(fresh.query, testQueryGuards, { startup: s.startup })
+    h.deliver({ type: 'spare', launch })
+    await waitForTicks(() => s.calls.length === 1)
+    // The run is read at once (the session is no longer waiting): the failure is the run's to handle.
+    h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
+    s.failLater(new Error('the CLI did not start'))
+    await h.done
+    expect(fresh.calls).toHaveLength(1)
+    expect(types(terminals(h))).toEqual(['finished'])
+    expect(h.logs).toContainEqual(expect.objectContaining({ type: 'spare_startup_failed', when: 'run' }))
+  })
+
+  it("the spare's `keep` holds for its first run: the kept budget, and `idle` after a clean turn", async () => {
+    const s = fakeStartup()
+    const { run, launch } = firstRun({ keepSession: true })
+    const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup })
+    h.deliver({ type: 'spare', launch, keep: true })
+    await waitForTicks(() => s.calls.length === 1)
+    expect(s.calls[0]!.maxBudgetUsd).toBe(2 * KEEP_BUDGET_TURNS)
+    h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
+    await waitForTicks(() => h.sent.some((m) => m.type === 'idle'))
+    expect(types(terminals(h))).toEqual(['finished'])
+    h.close()
+    await h.done
+  })
+
+  it('an interrupt on the run that took the spare ends it with exactly one terminal event', async () => {
+    const s = fakeStartup()
+    const { run, launch } = firstRun({ prompt: 'hold' })
+    const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup })
+    h.deliver({ type: 'spare', launch })
+    await waitForTicks(() => s.calls.length === 1)
+    h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
+    await waitForTicks(() => s.texts.length === 1)
+    h.deliver({ type: 'interrupt' })
+    await h.done
+    expect(terminals(h)).toHaveLength(1)
+    expect(terminals(h)[0]).toEqual(expect.objectContaining({ type: 'finished', isError: true }))
+  })
+})

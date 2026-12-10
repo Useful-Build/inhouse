@@ -1,5 +1,5 @@
 // The turn engine's numbers, row types and small helpers, and AgentCore's static members (core.ts is the entry).
-import type { ChatEvent } from '../../../shared/contract/runs.ts'
+import type { ChatEvent, TurnTiming } from '../../../shared/contract/runs.ts'
 import type { Actor, BrandAgentPorts, DeferDecision, OnEnd, Refusal, TurnEndPayload } from './ports.ts'
 import type { OutputFormat } from '../../../shared/protocol/index.ts'
 import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
@@ -14,6 +14,7 @@ import type { LiveNotices } from './sockets.ts'
 import type { TurnFacts } from '../../prompt/turn-context.ts'
 import type { TurnWeb } from '../../prompt/web.ts'
 import type { JobSubmit } from './jobs/engine.ts'
+import { SPEED_SWITCHES } from '../../speed-switches.ts'
 
 // ---------- numbers (p3-design 1.3, 4.3, 4.4, 4.6, 4.11) ----------
 /** A turn's ids as its spans carry them. */
@@ -55,8 +56,15 @@ export const resumeKeyOf = (questionId: string): string => `resume_${questionId}
 
 export const PRIORITY_ORDER = "CASE priority WHEN 'now' THEN 0 WHEN 'next' THEN 1 ELSE 2 END"
 export const ACTIVE = "('starting', 'live', 'ending')"
-export const FIRST_ROUTES: EgressRoute[] = ['model', 'mcp', 'files', 'audit']
-export const LAST_ROUTES: EgressRoute[] = ['store', 'events']
+/**
+ * The routes a turn closes at its terminal event or a fence (`first`) and at `released` (`last`). With `AUDIT_BACKGROUND`
+ * the runner sends a turn's last audit records after its end (a stop, a fence, a timeout) and before `released`, so the
+ * audit route closes last. A write is never admitted after the end either way: admission needs a live, unfenced turn.
+ */
+export const turnRoutes = (auditBackground: boolean): { first: EgressRoute[]; last: EgressRoute[] } =>
+  auditBackground ? { first: ['model', 'mcp', 'files'], last: ['store', 'events', 'audit'] } : { first: ['model', 'mcp', 'files', 'audit'], last: ['store', 'events'] }
+export const FIRST_ROUTES: EgressRoute[] = turnRoutes(SPEED_SWITCHES.AUDIT_BACKGROUND).first
+export const LAST_ROUTES: EgressRoute[] = turnRoutes(SPEED_SWITCHES.AUDIT_BACKGROUND).last
 
 export type CancelWhy = Extract<ChatEvent, { type: 'turn.cancelled' }>['why']
 export type TurnState = 'queued' | 'starting' | 'live' | 'ending' | 'ended' | 'cancelled'
@@ -142,6 +150,12 @@ export interface CoreDeps {
    */
   modelUsable: (pickerIds: readonly string[]) => Promise<boolean[]>
   /**
+   * The brand's web search switch read again when the turn starts (`ADMIT_ONE_CALL`: the egress then keeps the turn's
+   * own switches, so a switch turned off while the turn waited applies here). Absent (tests): the turn keeps what it
+   * was sent with. Throws when the settings can't be read.
+   */
+  webSearchOn?: () => Promise<boolean>
+  /**
    * The brand's own skills (P6a brand skills) the turn's owner uses, read fresh for each placement so an attempt carries
    * what the brand has then: the team's and the owner's own private ones, the team's only for a run with no
    * person (`m_system`). Never stored on the turn: at their cap they're too big for a row. Throws when D1 can't answer.
@@ -221,10 +235,13 @@ export const waitRefusal = (r: Refusal) =>
   (r.refused.code === 'forbidden' && r.refused.reason === 'paused') || (r.refused.code === 'unavailable' && r.refused.reason === 'draining')
   || (r.refused.code === 'rate_limited' && r.refused.reason === 'queue_full')
 
-/** A turn's `turn.finished`; a `cap_reached` one names the cheaper mode when there is one (S-45, cheaper-mode.ts). */
-export function finishedEvent(t: TurnRow, o: TurnOutcome): ChatEvent {
+/**
+ * A turn's `turn.finished`; a `cap_reached` one names the cheaper mode when there is one (cheaper-mode.ts), and
+ * one ended by the runner's own end event carries the turn's timing record (turn-timing.ts).
+ */
+export function finishedEvent(t: TurnRow, o: TurnOutcome, timing?: TurnTiming): ChatEvent {
   const cheaper = o.outcome === 'failed' && o.reason === 'cap_reached' ? cheaperMode(t) : null
-  return { type: 'turn.finished', turnId: t.turn_id, ...o, ...(cheaper === null ? {} : { cheaper }) }
+  return { type: 'turn.finished', turnId: t.turn_id, ...o, ...(cheaper === null ? {} : { cheaper }), ...(timing === undefined ? {} : { timing }) }
 }
 
 export class AgentCoreStatics {

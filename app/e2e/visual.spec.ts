@@ -69,7 +69,7 @@ for (const theme of THEMES) {
     await page.locator('[data-composer] [data-composer-send]').click()
     const log = page.getByRole('log', { name: 'Conversation' })
     const live = async () => (await log.locator('[data-note]').count()) === 3 && (await page.locator('[data-thinking]').count()) === 1
-      && (await page.locator('[data-thinking]').innerText()) !== 'Thinking…'
+      && !['Starting', 'Thinking'].includes(await page.locator('[data-thinking]').innerText())
       // The third note's words all shown (they come a few at a time, on the same paused clock).
       && (await log.locator('[data-note]').nth(2).innerText()).includes('how much room it has.')
     await expect.poll(async () => {
@@ -113,7 +113,7 @@ for (const theme of THEMES) {
     const log = page.getByRole('log', { name: 'Conversation' })
     const table = log.getByRole('region', { name: 'Table: Open purchase orders' })
     const live = async () => (await log.locator('[data-note]').count()) === 2 && (await table.count()) === 1
-      && (await page.locator('[data-thinking]').count()) === 1 && (await page.locator('[data-thinking]').innerText()) !== 'Thinking…'
+      && (await page.locator('[data-thinking]').count()) === 1 && !['Starting', 'Thinking'].includes(await page.locator('[data-thinking]').innerText())
       && (await log.locator('[data-note]').nth(1).innerText()).includes("Summit Fleece's stock lasts.")
     await expect.poll(async () => {
       if (await live()) return true
@@ -162,5 +162,44 @@ for (const theme of THEMES) {
     await pointerAway(page)
     await atRest(page)
     await expect(page).toHaveScreenshot(`${theme}-chat-side-panel-sheet.png`)
+  })
+}
+
+// The chat's status line while a turn runs (the "Quiet line"): the mark and the words stay neutral and shimmer, and the
+// step's tool logo keeps its brand colour. Taken on the third step of the demo's "run out before Black Friday" answer, on
+// the paused page clock so the turn holds. `animations: 'disabled'` puts the shimmer and the mark at their first frame. The
+// line's own shot (not the page), so a change elsewhere in the chat never moves it. Desktop only (decision 0031).
+for (const theme of THEMES) {
+  test(`${theme} · chat-status-line`, async ({ page }, info) => {
+    test.skip(info.project.name === 'visual-phone', 'The phone is frozen (decision 0031).')
+    await page.clock.install()
+    await page.emulateMedia({ colorScheme: theme })
+    const client = mockClient(page)
+    await client.seed({ scenario: 'Normal', theme, once: false })
+    await client.open('#/today')
+    const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
+    await expect(field).toBeVisible()
+    await fontsReady(page)
+    await pointerAway(page)
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+    try {
+      await field.fill('Which products will run out before Black Friday?')
+      await page.locator('[data-composer] [data-composer-send]').click()
+      const log = page.getByRole('log', { name: 'Conversation' })
+      const line = page.locator('[data-thinking][data-status="step"]')
+      // The third note's words all shown (they come a few at a time, on the same paused clock), and the step's line under it.
+      const live = async () => (await log.locator('[data-note]').count()) === 3 && (await line.count()) === 1
+        && (await log.locator('[data-note]').nth(2).innerText()).includes('how much room it has.')
+      await expect.poll(async () => {
+        if (await live()) return true
+        await page.clock.runFor(50)
+        return live()
+      }, { intervals: [25], timeout: 15_000, message: 'the third step shows as the status line' }).toBe(true)
+      await expect(line.locator('svg, img').first()).toBeVisible()
+      await expect(line).toHaveScreenshot(`${theme}-chat-status-line.png`)
+    } finally {
+      // A paused page clock holds the context's teardown (the CSP guard closes it), so it runs again before the test ends.
+      await page.clock.resume()
+    }
   })
 }

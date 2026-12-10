@@ -337,7 +337,7 @@ describe('send, interrupt and stop', () => {
     const agent = new HttpAgent({ fetch: s.fetch })
     // The app asks at start, before the first read answers (store.ts).
     expect(await agent.activeRuns()).toEqual([])
-    expect(s.calls.map(c => c.path)).toEqual(['/api/me'])
+    expect(s.calls.map(c => c.path)).not.toContain('/api/runs/active')
   })
 
   test('the trace route answers a trace or null for a 404', async () => {

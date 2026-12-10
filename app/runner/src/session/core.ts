@@ -12,20 +12,32 @@
 //      exactly one terminal event (`finished` or `failed`). After a stop the checkpoint goes first and the files after
 //      it, if time allows: the stop's `endWithinMs` is the end phase's deadline, so the run keeps its checkpoint, cost
 //      and a deferred call's waiting state before the root's grace runs out.
-// It also carries the guards' blocking audit hook: `audit(entry)` resolves once the root has the entry on the Worker's stream.
+// A kept process (the root's `keep`, src/session/keep.ts) runs its query as one long stream instead: after a clean
+// turn it says `idle`, and the root's next `run` goes in as the next message of the same query, through steps 1 and 3
+// again (the restore, the tool servers' check, the files, the checkpoint and one terminal event per run).
+// A spare (src/session/spare.ts) gets its launch before its first run, starts the CLI on it and waits idle for that run.
+// It also carries the guards' blocking audit hook: `audit(entry)` resolves once the root acks the entry (src/guards/audit.ts says when).
 import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import { AuditEntry, DEFERRED_INPUT_MAX_BYTES, SDK_MESSAGE_MAX_BYTES, STRUCTURED_MAX_DEPTH, STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes, jsonDepth } from '../../../shared/protocol/index.ts'
 import { createFiles, errnoOf, snapshotOutputs } from '../files/files.ts'
 import type { Preview } from '../files/convert.ts'
-import { RootMessage, capSdkMessage, monotonicMs, type RunConfig, type SessionEvent } from '../protocol/local.ts'
+import { RootMessage, capSdkMessage, monotonicMs, type CliTools, type Launch, type RunConfig, type SessionEvent, type ToolListsNow } from '../protocol/local.ts'
 import { LOCAL_MAX_DEPTH, deeperThan, type LineResult } from '../protocol/ndjson.ts'
 import { createStoreAdapter, type Fetch } from '../store/adapter.ts'
 import { safeError } from '../safe-error.ts'
 import { libraryGetHook } from './library-get.ts'
 import { mcpServers } from './mcp-servers.ts'
+import { SessionTiming } from './timing.ts'
+import { LiveWords } from './live.ts'
 import { TITLE_GRACE_MS, TITLE_TIMEOUT_MS, askTitle } from './title.ts'
+import { TurnToolUses } from './turn-tools.ts'
+import { KEEP_BUDGET_TURNS } from './keep.ts'
+import { keptInput, named, serversDown, type ServerDown } from './kept-input.ts'
+import { checkTools, cliTools } from './tool-lists.ts'
+import { sameLaunch, spareSetup, warmQuery, type StartupFn, type WarmQueryLike } from './spare.ts'
 import type { QueryGuards } from './seam.ts'
+export { TurnToolUses }
 
 export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options: Options }) => Pick<Query, 'interrupt'> & McpControls & AsyncIterable<SDKMessage>
 
@@ -94,7 +106,7 @@ export function modelEnv(config: Pick<RunConfig, 'model' | 'sideModel'>): Record
   }
 }
 
-export function baseOptions(config: RunConfig, cwd: string, env: Record<string, string>, abortController: AbortController, sessionStore?: Options['sessionStore'], hooks?: Options['hooks']): Options {
+export function baseOptions(config: Launch & Pick<RunConfig, 'resume'>, cwd: string, env: Record<string, string>, abortController: AbortController, sessionStore?: Options['sessionStore'], hooks?: Options['hooks']): Options {
   // The `inhouse` and `apps` servers (and `actions`, only when the run asks for it) go through the root's proxy
   // (sessionEnv() always sets INHOUSE_PROXY_URL; a bare test env without it gets no server).
   const proxy = env.INHOUSE_PROXY_URL
@@ -112,7 +124,8 @@ export function baseOptions(config: RunConfig, cwd: string, env: Record<string, 
     maxBudgetUsd: config.maxBudgetUsd,
     settingSources: [],
     // Stream events: the defer hook's `loneToolCall` needs a model message's `message_stop` to know no more
-    // tool calls are coming in it (TurnToolUses.lone). The run loop reads them and never sends one to the Worker.
+    // tool calls are coming in it (TurnToolUses.lone), and a streaming run's live frames come from them (live.ts). The run
+    // loop never sends one to the Worker as an event.
     includePartialMessages: true,
     // The SDK's own CLI spawn and MCP delivery: the CLI gets fresh stdio pipes, so it never holds the local channel
     // (src/session/channel.ts), and the SDK reads its stderr as usual.
@@ -150,25 +163,6 @@ export function streamingPrompt(text: string, done: Promise<void>, ready: Promis
   })()
 }
 
-/**
- * The run's MCP servers that aren't connected once the CLI's MCP startup wait is over, each given one reconnect first;
- * each as `name (status)`. The pinned CLI (2.1.328, `MCP_CONNECTION_NONBLOCKING=0`) ends that wait on a server's failed
- * connect, starts the turn without the server's tools and retries it unawaited, so the model answers without them.
- * `initializationResult()` settles only after the wait. Seen with the real CLI against a stub server: one down at
- * startup and up again connects on its reconnect; one still down makes the reconnect throw at once; one still
- * connecting at the wait's cap (`pending`) has its reconnect wait up to the CLI's `MCP_TIMEOUT` (30 s), then throw.
- */
-export async function serversDown(q: McpControls, names: readonly string[], log: (entry: Record<string, unknown>) => void): Promise<string[]> {
-  await q.initializationResult()
-  const statusOf = async () => new Map((await q.mcpServerStatus()).map((s) => [s.name, s.status]))
-  const atStart = await statusOf()
-  const down = names.filter((n) => atStart.get(n) !== 'connected')
-  if (down.length === 0) return []
-  await Promise.all(down.map((name) => q.reconnectMcpServer(name).catch((e: unknown) => log({ type: 'mcp_reconnect_failed', server: name, status: atStart.get(name) ?? 'missing', error: safeError(e) }))))
-  const after = await statusOf()
-  return down.filter((n) => after.get(n) !== 'connected').map((n) => `${n} (${after.get(n) ?? 'missing'})`)
-}
-
 /** The most characters of file names in the note on what was left out; past it the note says how many more. */
 export const LEFT_OUT_NOTE_MAX_CHARS = 2000
 
@@ -196,107 +190,7 @@ export function leftOutNote(leftOut: string[]): string {
 export const SDK_MESSAGE_MAX_DEPTH = LOCAL_MAX_DEPTH - 4
 
 const message = (e: unknown) => String(e instanceof Error ? e.message : e).slice(0, 2000)
-
 type Result = Extract<SDKMessage, { type: 'result' }>
-
-/**
- * Tool calls the model made in its current turn (since the last tool results came back), by id: the main thread's
- * only (`parent_tool_use_id === null`), not a subagent's. A deferral the CLI honoured with more than one call in the
- * turn (seen, though the docs say it can't happen) leaves the others' results unknown, so the runner defers only
- * when the turn's calls are exactly the deferred one.
- */
-/** The API message id an SDK message carries (an `assistant` message's, shared by every block of one model reply). */
-const apiMessageId = (sdk: { message?: { id?: unknown } }): unknown => sdk.message?.id
-
-export class TurnToolUses {
-  #ids = new Set<string>()
-  /** The API message each of the turn's calls came in (the SDK sends one `assistant` message per content block). */
-  #messageOf = new Map<string, string>()
-  /**
-   * Every call of each API message, kept across tool results: the CLI runs a call while its message still streams, so
-   * an earlier call's result can arrive (and start the turn over in `#ids`) before a later call of the same message.
-   * A message with no id counts on its own (a key per SDK message).
-   */
-  #calls = new Map<string, Set<string>>()
-  #keyOf = new Map<string, string>()
-  #unnamed = 0
-  /** Another call came in the same API message as `id` (whatever results came back in between). */
-  #sibling(id: string): boolean {
-    const key = this.#keyOf.get(id)
-    return key !== undefined && (this.#calls.get(key)?.size ?? 0) > 1
-  }
-  /** API messages known to be complete: their `message_stop` stream event was seen. */
-  #closed = new Set<string>()
-  /** The API message being streamed (its `message_start`), for the `message_stop` that names no id. */
-  #streaming: string | null = null
-  /** Waiters for a call id (`lone`), woken whenever the turn's calls or a message's completeness change. */
-  #waiters = new Set<() => void>()
-  see(m: SDKMessage) {
-    if ((m as { parent_tool_use_id?: unknown }).parent_tool_use_id !== null) return
-    if (m.type === 'stream_event') {
-      const event = (m as { event?: { type?: unknown; message?: { id?: unknown } } }).event
-      if (event?.type === 'message_start' && typeof event.message?.id === 'string') this.#streaming = event.message.id
-      if (event?.type === 'message_stop' && this.#streaming !== null) this.#closed.add(this.#streaming)
-    } else {
-      const content = (m as { message?: { content?: unknown } }).message?.content
-      const messageId = apiMessageId(m as { message?: { id?: unknown } })
-      if (!Array.isArray(content)) return
-      if (m.type === 'user' && content.some((b) => (b as { type?: unknown })?.type === 'tool_result')) this.#ids.clear()
-      if (m.type === 'assistant') {
-        const key = typeof messageId === 'string' ? messageId : `#${++this.#unnamed}`
-        for (const b of content) {
-          if ((b as { type?: unknown })?.type !== 'tool_use') continue
-          const id = String((b as { id?: unknown }).id)
-          this.#ids.add(id)
-          if (typeof messageId === 'string') this.#messageOf.set(id, messageId)
-          const calls = this.#calls.get(key) ?? new Set<string>()
-          calls.add(id)
-          this.#calls.set(key, calls)
-          this.#keyOf.set(id, key)
-        }
-      }
-    }
-    for (const wake of [...this.#waiters]) wake()
-  }
-  /**
-   * Resolves true once the turn holds `id` as its only call AND the API message that carried it is complete and carried
-   * no other call; false once it holds `id` beside another call (in the turn, or in its message even after that call's
-   * result came back); false when neither is known within `withinMs`. Never rejects.
-   *
-   * Completeness matters: the SDK sends a turn's tool calls as separate `assistant` messages, one per block, with no
-   * stop reason on them, and the CLI runs a call's PreToolUse hook as soon as its block is streamed, before the blocks
-   * after it arrive (seen on CLI 2.1.328). So "only one call so far" proves nothing until the message is
-   * complete, which only its `message_stop` stream event says. Stream events come only with `includePartialMessages`,
-   * which `baseOptions` turns on; the run loop keeps them off the wire.
-   */
-  lone(id: string, withinMs: number): Promise<boolean> {
-    return new Promise((resolve) => {
-      const check = () => {
-        if (!this.#ids.has(id)) return false
-        if (this.#ids.size > 1 || this.#sibling(id)) return done(false), true
-        const message = this.#messageOf.get(id)
-        if (message === undefined || !this.#closed.has(message)) return false
-        return done(true), true
-      }
-      const done = (v: boolean) => {
-        clearTimeout(timer)
-        this.#waiters.delete(wake)
-        resolve(v)
-      }
-      const wake = () => void check()
-      const timer = setTimeout(() => done(false), withinMs)
-      timer.unref?.()
-      if (!check()) this.#waiters.add(wake)
-    })
-  }
-  get count() {
-    return this.#ids.size
-  }
-  /** The turn's calls are this one call and nothing else, and its model message carried no other call. */
-  only(id: string) {
-    return this.#ids.size === 1 && this.#ids.has(id) && !this.#sibling(id)
-  }
-}
 
 /** Resolves with `p`'s outcome, or with null once `signal` aborts (whichever comes first). Never rejects. */
 function settleOrCut<T>(p: Promise<T>, signal: AbortSignal): Promise<{ value: T } | null> {
@@ -314,6 +208,8 @@ function settleOrCut<T>(p: Promise<T>, signal: AbortSignal): Promise<{ value: T 
 export async function runSession(deps: {
   channel: SessionChannel
   query: QueryFn
+  /** The SDK's `startup()`, for a spare; absent, a spare's launch ends the process. */
+  startup?: StartupFn
   guards: QueryGuards
   cwd: string
   env: NodeJS.ProcessEnv
@@ -325,9 +221,30 @@ export async function runSession(deps: {
 }): Promise<void> {
   const { channel } = deps
   const log = deps.log ?? ((e) => process.stderr.write(`${JSON.stringify(e)}\n`))
+  // ---- The run's own state. A kept process (src/session/keep.ts) starts each later run with it afresh (`nextRun`).
   let ended = false
+  /** The run's timing, from the root's `t0` once the run message came. */
+  let timing = null as SessionTiming | null
+  /** The run streams (the root's `live`): its live frames, and a title that may follow the terminal event. */
+  let live = null as LiveWords | null
+  /** A kept run's tool servers' lists, as the root read them (src/session/tool-lists.ts). */
+  let toolLists = null as ToolListsNow | null
+  /** The channel was full when a live frame went: frames are dropped (the browser drops the block) until it drains. */
+  let liveHeld = false
+  const sendLive = (m: SDKMessage) => {
+    if (live === null) return
+    for (const frame of live.see(m)) {
+      if (liveHeld) continue
+      const full = channel.send({ type: 'live', frame })
+      if (full) {
+        liveHeld = true
+        void full.then(() => (liveHeld = false), () => undefined)
+      }
+    }
+  }
   const emit = (event: SessionEvent): void | Promise<void> => {
-    if (ended) return
+    // A streaming run's title may come after its terminal event: the Worker names the chat until the run is released.
+    if (ended && !(event.type === 'title' && live !== null)) return
     if (event.type === 'finished' || event.type === 'failed') {
       ended = true
       failAudits('the run has ended')
@@ -358,27 +275,31 @@ export async function runSession(deps: {
   const audit = (entry: AuditEntry): Promise<void> => {
     const parsed = AuditEntry.safeParse(entry)
     if (!parsed.success) return Promise.reject(new Error(`audit refused: ${z.prettifyError(parsed.error)}`))
-    if (ended || channelClosed) return Promise.reject(new Error('audit refused: the run has ended'))
+    if (ended || idle || channelClosed) return Promise.reject(new Error('audit refused: the run has ended'))
     const id = nextAudit++
     const timeout = deps.auditTimeoutMs ?? AUDIT_TIMEOUT_MS
-    const expiresAt = monotonicMs() + timeout - Math.min(AUDIT_ACK_MARGIN_MS, Math.floor(timeout / 2))
+    const sentAt = monotonicMs()
+    const expiresAt = sentAt + timeout - Math.min(AUDIT_ACK_MARGIN_MS, Math.floor(timeout / 2))
+    const waited = () => timing?.audited(parsed.data.toolUseId, monotonicMs() - sentAt)
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => settleAudit(id, 'no answer from the root in time'), timeout)
-      audits.set(id, { resolve, reject, timer })
+      audits.set(id, { resolve: () => (waited(), resolve()), reject: (e) => (waited(), reject(e)), timer })
       void channel.send({ type: 'audit', id, expiresAt, entry: parsed.data })
     })
   }
   channel.onClose?.(() => {
     channelClosed = true
     failAudits('the channel to the root closed')
+    wakeIdle?.()
+    endIdle('the channel to the root closed')
   })
 
   let q: ReturnType<QueryFn> | null = null
   let stopping = false
   /** Aborts when a stop arrives: a files save in the normal order gives way to the checkpoint. */
-  const stopCut = new AbortController()
+  let stopCut = new AbortController()
   /** Aborts `endWithinMs` after the stop arrived: the end phase's deadline. */
-  const deadlineCut = new AbortController()
+  let deadlineCut = new AbortController()
   let deadlineTimer: NodeJS.Timeout | undefined
   /** An interrupt that came before the query existed: applied as soon as it does. */
   let interruptPending = false
@@ -389,12 +310,26 @@ export async function runSession(deps: {
    */
   let interrupted = false
   const abort = new AbortController()
-  let resolveRun!: (config: RunConfig) => void
   /** The run's Worker takes deck previews (the root says so with the run). */
   let previews = false
-  const runConfig = new Promise<RunConfig>((r) => (resolveRun = r))
+  /** The first run said `keep`: the query is a kept one, and a clean run ends `idle` rather than ending the process. */
+  let keep = false
+  /** A kept process between runs: it sends nothing, and anything but the next `run` ends it. */
+  let idle = false
+  /** The SDK's cost count is the whole query's: a kept process's later turn reports its own part (the earlier turns' total). */
+  let costBefore = 0
+  /** A later turn: its message went in; what the query said before that (`strayed`) is no answer to it. */
+  let pushed = true
+  let strayed: string | null = null
+  let wakeIdle: (() => void) | null = null
+  let resolveRun!: (config: RunConfig) => void
+  let runConfig = new Promise<RunConfig>((r) => (resolveRun = r))
   let gotRun = false
-  /** Ends the streaming prompt, so the SDK ends the run once its turn is over. */
+  /** The launch a spare got before its first run (its query is started on it, and waits for that run). */
+  let spared: Launch | null = null
+  let resolveSpare!: (launch: Launch) => void
+  const spareLaunch = new Promise<Launch>((r) => (resolveSpare = r))
+  /** Ends the query's input, so the SDK ends the query once its turn is over. */
   let endInput!: () => void
   const inputDone = new Promise<void>((r) => (endInput = r))
 
@@ -412,8 +347,18 @@ export async function runSession(deps: {
       abort.abort()
     }
   }
+  /** A kept process that gets anything but its next run ends: it never runs on a message it can't account for. */
+  const endIdle = (why: string) => {
+    if (!idle) return
+    idle = false
+    log({ type: 'kept_session_ended', why })
+    endInput()
+    abort.abort()
+    wakeIdle?.()
+  }
 
   channel.onMessage((line) => {
+    if (idle && !(line.ok && (line.value as { type?: unknown } | null)?.type === 'run')) return endIdle('a message from the root while idle')
     if (!line.ok) {
       emit({ type: 'failed', reason: 'protocol', message: `unreadable line from the root: ${line.error}` })
       abort.abort()
@@ -421,20 +366,49 @@ export async function runSession(deps: {
     }
     const parsed = RootMessage.safeParse(line.value)
     if (!parsed.success) {
+      if (idle) return endIdle('a message from the root while idle')
       emit({ type: 'failed', reason: 'protocol', message: `bad message from the root: ${z.prettifyError(parsed.error)}`.slice(0, 2000) })
       abort.abort()
       return
     }
     const m = parsed.data
     if (m.type === 'run') {
-      if (gotRun) {
+      if (gotRun && !idle) {
         emit({ type: 'failed', reason: 'protocol', message: 'a second run message' })
         abort.abort()
         return
       }
+      // A spare's keep came with its launch.
+      if (!gotRun && spared === null) keep = m.keep === true
+      else if (gotRun) {
+        // A kept process's next run starts with the run's own state afresh, here, before any later line of the same
+        // read (a stop right behind the run, say) can touch it.
+        ended = false
+        stopping = false
+        interrupted = false
+        interruptPending = false
+        liveHeld = false
+        stopCut = new AbortController()
+        deadlineCut = new AbortController()
+        deadlineTimer = undefined
+      }
       gotRun = true
+      idle = false
       previews = m.previews === true
+      timing = new SessionTiming(m.t0 ?? monotonicMs())
+      live = m.live === true ? new LiveWords() : null
+      toolLists = m.toolLists ?? null
       resolveRun(m.config)
+    } else if (m.type === 'spare') {
+      if (gotRun || spared !== null) {
+        emit({ type: 'failed', reason: 'protocol', message: 'a spare launch after the first message' })
+        abort.abort()
+        return
+      }
+      spared = m.launch
+      keep = m.keep === true
+      idle = true
+      resolveSpare(m.launch)
     } else if (m.type === 'interrupt') {
       interrupted = true
       void halt()
@@ -466,23 +440,24 @@ export async function runSession(deps: {
     return emit({ type: 'failed', reason: 'sdk_error', message: 'the session could not be set up' })
   }
 
-  const config = await Promise.race([
-    runConfig,
-    new Promise<null>((r) => abort.signal.addEventListener('abort', () => r(null), { once: true })),
-  ])
-  if (config === null || ended) return
-  // A stop that came with the run (or while it was being read): end it without calling query().
-  if (stopping) return emit({ type: 'failed', reason: 'stopped', message: 'stopped before the query started' })
+  const aborted = new Promise<null>((r) => abort.signal.addEventListener('abort', () => r(null), { once: true }))
+  const opening = await Promise.race([runConfig.then((config) => ({ config })), spareLaunch.then((launch) => ({ launch })), aborted])
+  if (opening === null || ended) return
+  const setupFrom = 'config' in opening ? opening.config : spareSetup(opening.launch)
 
   // 1. The guarded options, before anything touches the work folder: a guard that refuses this run ends it here, typed,
   // with the folder as the host left it.
   // A resume is checked against the Worker's `expect` on the SDK's first load of the main transcript, which comes
-  // before any model call; a mismatch aborts the query and the run fails `store`.
+  // before any model call; a mismatch aborts the query and the run fails `store`. A kept process's later runs load
+  // nothing: the root gives one only to a start whose `expect` is the checkpoint this process reported last.
   let resumeRefused: string | null = null
   const store = createStoreAdapter({
     fetch: deps.io.fetch,
     proxyUrl: deps.io.proxyUrl,
-    expect: config.resume ? config.expect : null,
+    expect: setupFrom.resume ? setupFrom.expect : null,
+    delta: setupFrom.storeDelta === true,
+    log,
+    onCall: (op, status, ms) => timing?.storeCall(op, status, ms),
     onResumeRefused: (why) => {
       resumeRefused = why
       log({ type: 'resume_refused', why })
@@ -494,181 +469,306 @@ export async function runSession(deps: {
     onFirstCall: () => void channel.send({ type: 'query_started' }),
   })
   // The main agent's tool calls in its current turn: the deferral check at the end, and the defer hook's `loneToolCall`.
-  const turn = new TurnToolUses()
-  const files = createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log, preview: previews ? deps.preview ?? null : null })
+  let turn = new TurnToolUses()
+  const filesFor = (config: Pick<RunConfig, 'fileCaps'>) => createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log, preview: previews ? deps.preview ?? null : null })
+  let files = filesFor(setupFrom)
   // A `library_get` mid-run brings its copy's path in through the run's own restore step.
   const hooks: Options['hooks'] = { PostToolUse: [libraryGetHook((path) => files.bringIn(path, stopCut.signal), log)] }
   let options: Options
   try {
-    options = deps.guards.apply(baseOptions(config, deps.cwd, cliEnv(deps.env), abort, store.store, hooks), config, { audit, loneToolCall: (id, withinMs) => turn.lone(id, withinMs) })
+    const base = baseOptions(setupFrom, deps.cwd, cliEnv(deps.env), abort, store.store, hooks)
+    // A kept query's budget covers its turns (src/session/keep.ts `KEEP_BUDGET_TURNS`): the SDK counts it per query.
+    options = deps.guards.apply(keep ? { ...base, maxBudgetUsd: setupFrom.maxBudgetUsd * KEEP_BUDGET_TURNS } : base, setupFrom, { audit, loneToolCall: (id, withinMs) => turn.lone(id, withinMs) })
   } catch (e) {
+    // A spare has no run to fail: it ends, and the chat's first run starts its own process.
+    if ('launch' in opening) return log({ type: 'spare_setup_failed', error: safeError(e) })
     return setupFailed('guards', e)
   }
-
-  // 2. The chat's files.
-  let leftOut: string[]
-  try {
-    // A stop cuts the restore at once: no query will run, and the run must end within the stop's deadline.
-    const restored = await files.restore(stopCut.signal)
-    leftOut = restored.leftOut
-    if (restored.event.restored > 0 || restored.event.leftOut.length > 0) await emit(restored.event)
-  } catch (e) {
-    if (stopping) return emit({ type: 'failed', reason: 'stopped', message: 'stopped before the query started' })
-    // The code only: an fs error's message names a stored file's folder (chat content).
-    log({ type: 'files_restore_failed', ...errnoOf(e) })
-    return emit({ type: 'failed', reason: 'files', message: "the chat's files could not be brought into the work folder" })
-  }
-  if (ended) return
+  let warm: Promise<WarmQueryLike> | null = null
+  let first: RunConfig
+  if ('launch' in opening) {
+    if (deps.startup === undefined) return log({ type: 'spare_setup_failed', error: 'no startup()' })
+    warm = deps.startup({ options })
+    // Failed while idle: the process ends, and the chat's first start finds it dead.
+    warm.catch((e: unknown) => (idle ? (log({ type: 'spare_startup_failed', when: 'idle', error: safeError(e) }), endIdle('its start-up failed')) : undefined))
+    const run = await Promise.race([runConfig, aborted])
+    if (run === null || ended) return
+    if (!sameLaunch(opening.launch, run)) return emit({ type: 'failed', reason: 'protocol', message: "a first run on another launch than the spare's" })
+    first = run
+  } else first = opening.config
+  // A stop that came with the run (or while it was being read): end it without calling query().
   if (stopping) return emit({ type: 'failed', reason: 'stopped', message: 'stopped before the query started' })
-  let before: Awaited<ReturnType<typeof snapshotOutputs>>
-  try {
-    before = await snapshotOutputs(deps.cwd, log)
-  } catch (e) {
-    return setupFailed('outputs_snapshot', e)
+  files = filesFor(first) // the deck previews' word comes with the run
+  const kept = keep ? keptInput(inputDone) : null
+  const servers = Object.keys(options.mcpServers ?? {})
+  /** The query's messages: one reader across a kept process's runs. */
+  let it: AsyncIterator<SDKMessage> | null = null
+  /** A read started while the process was idle, taken by the next run. */
+  let pending: Promise<IteratorResult<SDKMessage>> | null = null
+  const read = () => {
+    const p = pending ?? it!.next()
+    pending = null
+    return p
   }
 
-  // 3. The query.
-  const text = config.prompt !== '' && leftOut.length > 0 ? `${config.prompt}\n\n${leftOutNote(leftOut)}` : config.prompt
-  // The prompt goes in only once the run's MCP servers are connected (`serversDown`). A `""` resume has no message to
-  // hold back, so it isn't checked; nor is a run with no servers (a bare test env).
-  const servers = text === '' ? [] : Object.keys(options.mcpServers ?? {})
-  let toolsChecked!: (ok: boolean) => void
-  const promptReady = servers.length === 0 ? Promise.resolve(true) : new Promise<boolean>((r) => (toolsChecked = r))
-  const prompt = text === '' ? resumePrompt(inputDone) : streamingPrompt(text, inputDone, promptReady)
-  // A new chat's title (`titleFrom`): asked beside the turn, once its message goes in, so a run that never asks the
-  // model makes no call. It ends with the run at the latest; a failure is logged and the chat keeps its first message.
-  const titleCut = new AbortController()
-  let titling: Promise<void> | null = null
-  const titleFrom = config.titleFrom
-  if (titleFrom !== undefined && text !== '') {
-    titling = promptReady.then(async (ok) => {
-      if (!ok || stopping) return
-      try {
-        const title = await askTitle(deps.io, config.sideModel, titleFrom, AbortSignal.any([titleCut.signal, AbortSignal.timeout(TITLE_TIMEOUT_MS)]))
-        await emit({ type: 'title', text: title })
-      } catch (e) {
-        log({ type: 'chat_title_failed', error: safeError(e) })
-      }
-    })
-  }
-  let toolsDown: string[] = []
-  /** A stop or interrupt came while the check waited: no prompt went in. */
-  let heldBack = false
-  let result: Result | null = null
-  let thrown: unknown = null
-  let threw = false
-  try {
-    q = deps.query({ prompt, options })
-    // A stop or interrupt that came while the query was being set up.
-    if (stopping || interruptPending) void halt()
-    if (servers.length > 0) {
-      // A stop or interrupt during the check ends the input, and with it the check: the run ends as that says.
-      const down = await Promise.race([serversDown(q, servers, log), inputDone.then(() => null)])
-      if (down === null) heldBack = true
-      else if (down.length > 0) {
-        toolsDown = down
-        log({ type: 'mcp_servers_down', servers: down.join(', ') })
-        endInput()
-      }
-      toolsChecked(down !== null && down.length === 0)
+  for (let config = first; ; ) {
+    // 2. The chat's files.
+    let leftOut: string[]
+    try {
+      // A stop cuts the restore at once: no query will run, and the run must end within the stop's deadline.
+      const restored = await files.restore(stopCut.signal, config !== first)
+      leftOut = restored.leftOut
+      timing?.mark('restore')
+      if (restored.event.restored > 0 || restored.event.leftOut.length > 0) await emit(restored.event)
+    } catch (e) {
+      if (stopping) return emit({ type: 'failed', reason: 'stopped', message: 'stopped before the query started' })
+      // The code only: an fs error's message names a stored file's folder (chat content).
+      log({ type: 'files_restore_failed', ...errnoOf(e) })
+      return emit({ type: 'failed', reason: 'files', message: "the chat's files could not be brought into the work folder" })
     }
-    for await (const m of q) {
-      if (ended) break
-      turn.see(m)
-      // A stream event is for the turn tracker only: never on the wire, so the Worker's events, the chat and the
-      // transcript mirror see exactly what they saw with stream events off.
-      if (m.type === 'stream_event') continue
-      // Capped here as well as in the root, so an honest session never sends a line over the channel's cap.
-      const raw = m as unknown as Record<string, unknown>
-      const stub = (why: 'tooDeep' | 'unencodable') => ({ message: { type: String(raw.type).slice(0, 64), [why]: true }, truncated: true })
-      const capped = deeperThan(raw, SDK_MESSAGE_MAX_DEPTH) ? stub('tooDeep') : (capSdkMessage(raw, SDK_MESSAGE_MAX_BYTES) ?? stub('unencodable'))
-      if (m.type === 'result') {
-        result = m
-        // The turn is over: the input ends, so the SDK ends the run rather than wait for another message.
-        endInput()
-      }
-      // Backpressure: while the root isn't reading, the next SDK message waits rather than piling up in this heap.
-      await emit({ type: 'sdk', ...capped })
+    if (ended) return
+    if (stopping) return emit({ type: 'failed', reason: 'stopped', message: 'stopped before the query started' })
+    let before: Awaited<ReturnType<typeof snapshotOutputs>>
+    try {
+      before = await snapshotOutputs(deps.cwd, log)
+    } catch (e) {
+      return setupFailed('outputs_snapshot', e)
     }
-  } catch (e) {
-    threw = true
-    thrown = e
-  }
-  endInput()
-  // A query that threw before the tools check answered: no prompt went in, so the title waits on nothing.
-  if (servers.length > 0) toolsChecked(false)
-  if (ended) return
 
-  // 4. The end: the deferred call, files, the store, then the one terminal event.
-  // The turn has its result: the title gets a short grace, beside the end's saves, and is cut after it.
-  const titleGrace = titling === null ? undefined : setTimeout(() => titleCut.abort(), TITLE_GRACE_MS)
-  let terminal: Extract<SessionEvent, { type: 'finished' | 'failed' }>
-  const check = store.resumeCheck()
-  // A resume that ended before the SDK touched the store (stopped, interrupted or an SDK error before its first load):
-  // the transcript is untouched, so the run ends as it ended, with no checkpoint and no mirror error, and the chat keeps
-  // its last good state.
-  const untouchedResume = check.state === 'pending' && !store.touched()
-  if (resumeRefused !== null || check.state === 'failed') {
-    terminal = { type: 'failed', reason: 'store', message: `the store doesn't hold the transcript to resume: ${resumeRefused ?? (check.state === 'failed' ? check.error : '')}`.slice(0, 2000) }
-  } else if (toolsDown.length > 0 && !stopping) {
-    // The session couldn't start the turn: no prompt went in, so no model call and nothing the turn did (each server had
-    // its reconnect in `serversDown`). On a first run the Worker holds an unasked `session_crashed` that came before any
-    // query and places the turn once more, in a fresh session, before it fails it. A resume has loaded its transcript by
-    // now (the SDK loads it at startup), so the root says the query ran and the turn fails as a try-again, its chat
-    // resumable as it was. A stop that came meanwhile is the end it reports.
-    terminal = { type: 'failed', reason: 'session_crashed', message: `the run's tools didn't connect: ${toolsDown.join(', ')}` }
-  } else if (check.state === 'pending' && !stopping && !abort.signal.aborted && (result !== null || !untouchedResume)) {
-    // An unstopped query that ended (with a result, or after writing to the store) without the SDK ever loading the main
-    // transcript: nothing proved the resume ran on the expected transcript. A stop keeps its own end (and so does an
-    // interrupt whose interrupt() refused and fell back to the abort signal); an interrupt the SDK honoured, on a resume that ended before the
-    // transcript loaded, still ends `failed store` here, as intended.
-    terminal = { type: 'failed', reason: 'store', message: 'the resume never loaded its transcript from the store' }
-  } else if (result !== null && result.subtype === 'error_max_structured_output_retries') {
-    // The SDK ran out of attempts at output matching the schema (it throws after this result; that's this, not a crash).
-    terminal = { type: 'failed', reason: 'structured_output', message: 'the agent could not produce output matching the schema' }
-  } else if (result !== null && (!threw || stopping || interrupted || abort.signal.aborted)) {
-    // A result was seen: the run finished, even when a stop or interrupt raced its end (cost and usage are kept). After
-    // an interrupt the SDK throws once it has sent the turn's `error_during_execution` result: still this run's end.
-    terminal = finishedEvent(result)
-    const deferred = result.subtype === 'success' ? result.deferred_tool_use : undefined
-    // Asked for structured output: any end that would be a clean `finished` (is_error false, whatever the subtype) carries
-    // it, within the caps, or the run fails `structured_output`. A deferred call has no answer yet (it comes on the
-    // resume), and an error result (is_error) keeps its own end. A result seen before a racing stop still wins here.
-    if (config.outputFormat && !deferred && terminal.type === 'finished' && !terminal.isError) terminal = withStructuredOutput(terminal, result)
-    if (deferred) {
-      if (jsonBytes(deferred.input) > DEFERRED_INPUT_MAX_BYTES) terminal = { type: 'failed', reason: 'sdk_error', message: 'a deferred call whose input is over the cap' }
-      else if (turn.only(deferred.id)) await emit({ type: 'deferred', toolUseId: deferred.id, toolName: deferred.name, input: deferred.input })
-      else terminal = { type: 'failed', reason: 'sdk_error', message: `a deferred call in a turn with ${turn.count} tool calls; the runner defers only a lone call, and only that one` }
+    // 3. The query (a kept process's later runs: the next message of the same one).
+    const text = config.prompt !== '' && leftOut.length > 0 ? `${config.prompt}\n\n${leftOutNote(leftOut)}` : config.prompt
+    // The prompt goes in only once the run's MCP servers are connected (`serversDown`). A `""` resume has no message to
+    // hold back, so it isn't checked; nor is a run with no servers (a bare test env).
+    const checked = text === '' ? [] : servers
+    let toolsChecked!: (ok: boolean) => void
+    const promptReady = checked.length === 0 ? Promise.resolve(true) : new Promise<boolean>((r) => (toolsChecked = r))
+    const prompt = kept !== null ? kept.stream : text === '' ? resumePrompt(inputDone) : streamingPrompt(text, inputDone, promptReady)
+    // A new chat's title (`titleFrom`): asked beside the turn, once its message goes in, so a run that never asks the
+    // model makes no call. It ends with the run at the latest; a failure is logged and the chat keeps its first message.
+    const titleCut = new AbortController()
+    let titling: Promise<void> | null = null
+    const titleFrom = config.titleFrom
+    if (titleFrom !== undefined && text !== '') {
+      titling = promptReady.then(async (ok) => {
+        if (!ok || stopping) return
+        try {
+          const title = await askTitle(deps.io, config.sideModel, titleFrom, AbortSignal.any([titleCut.signal, AbortSignal.timeout(TITLE_TIMEOUT_MS)]))
+          await emit({ type: 'title', text: title })
+        } catch (e) {
+          log({ type: 'chat_title_failed', error: safeError(e) })
+        }
+      })
     }
-  } else if (stopping) terminal = { type: 'failed', reason: 'stopped', message: 'stopped' }
-  else if (heldBack) terminal = { type: 'failed', reason: 'interrupted', message: 'interrupted before the prompt went in' }
-  // An interrupt whose interrupt() refused falls back to the abort signal, and the SDK throws an AbortError: that's an
-  // interrupt, not an SDK fault.
-  else if (abort.signal.aborted) terminal = { type: 'failed', reason: 'interrupted', message: 'interrupted' }
-  else terminal = { type: 'failed', reason: 'sdk_error', message: threw ? message(thrown) : 'the query ended without a result' }
+    let toolsDown: ServerDown[] = []
+    /** A stop or interrupt came while the check waited: no prompt went in. */
+    let heldBack = false
+    let result: Result | null = null
+    let thrown: unknown = null
+    let threw = false
+    /** A kept run's clean result: the query's input stays open for the next run. */
+    let keptResult = false
+    try {
+      const later = q !== null
+      if (!later) {
+        q = warm === null ? deps.query({ prompt, options }) : await warmQuery(warm, prompt, () => deps.query({ prompt, options }), log)
+        // A spare's CLI is up already: its init is when the run took it.
+        if (warm !== null) timing?.mark('sdk_init')
+        it = q[Symbol.asyncIterator]()
+      }
+      const query = q!
+      // A stop or interrupt that came while the query was being set up.
+      if (stopping || interruptPending) void halt()
+      if (checked.length === 0) timing?.mark('mcp_ready')
+      else {
+        // A stop or interrupt ends the input and the check. A spare's servers (refused at its start-up) all connect again.
+        const check = later || warm !== null ? checkTools(query, checked, later ? toolLists : 'spare', log, (n) => timing?.reconnected(n)) : serversDown(query, checked, log, () => timing?.mark('sdk_init'))
+        const down = await Promise.race([check, inputDone.then(() => null)])
+        if (down === null) heldBack = true
+        else if (down.length > 0) {
+          toolsDown = down
+          timing?.toolsDown(down)
+          log({ type: 'mcp_servers_down', servers: named(down) })
+          endInput()
+        }
+        if (down !== null && down.length === 0) timing?.mark('mcp_ready')
+        toolsChecked(down !== null && down.length === 0)
+      }
+      if (kept !== null && (await promptReady) && !stopping && !heldBack) {
+        // Anything the query said since the run came would be read as this turn's: the turn fails and isn't kept.
+        if (strayed !== null) throw new Error(strayed)
+        // A later run's message changes the transcript from here, as a first run's first store call does.
+        if (later) channel.send({ type: 'query_started' })
+        pushed = true
+        kept.push(text)
+      }
+      for (;;) {
+        const next = await read()
+        if (next.done) break
+        const m = next.value
+        if (ended) {
+          await it!.return?.()
+          break
+        }
+        turn.see(m)
+        timing?.see(m)
+        sendLive(m)
+        // A stream event is never an event on the wire (only its live frames go, on their own lane, above), so the Worker's
+        // stored events, the chat and the transcript mirror see exactly what they saw with stream events off.
+        if (m.type === 'stream_event') continue
+        // Capped here as well as in the root, so an honest session never sends a line over the channel's cap.
+        const raw = m as unknown as Record<string, unknown>
+        const stub = (why: 'tooDeep' | 'unencodable') => ({ message: { type: String(raw.type).slice(0, 64), [why]: true }, truncated: true })
+        const capped = deeperThan(raw, SDK_MESSAGE_MAX_DEPTH) ? stub('tooDeep') : (capSdkMessage(raw, SDK_MESSAGE_MAX_BYTES) ?? stub('unencodable'))
+        if (m.type === 'result') {
+          result = m
+          // A kept run's clean answer leaves the input open (the SDK flushed the turn's transcript before this result);
+          // any other turn is over: the input ends, so the SDK ends the run rather than wait for another message.
+          keptResult = kept !== null && m.subtype === 'success' && !m.is_error && m.deferred_tool_use === undefined && !stopping && !interrupted && !abort.signal.aborted
+          if (!keptResult) endInput()
+        }
+        // Backpressure: while the root isn't reading, the next SDK message waits rather than piling up in this heap.
+        await emit({ type: 'sdk', ...capped })
+        if (keptResult) break
+      }
+    } catch (e) {
+      threw = true
+      thrown = e
+      // As a `for await` would: the query's own iterator is closed (its input first, so a read it still has waiting ends).
+      endInput()
+      await it?.return?.().catch((r: unknown) => log({ type: 'query_return_failed', error: safeError(r) }))
+    }
+    if (!keptResult) endInput()
+    // A query that threw before the tools check answered: no prompt went in, so the title waits on nothing.
+    if (checked.length > 0) toolsChecked(false)
+    if (ended) return
 
-  // Without a stop: files, then the checkpoint. A stop (before or during the save) cuts the save; the checkpoint goes
-  // first, then the rest of the files, both within the stop's deadline.
-  let filesDone = stopping ? false : await files.save(before, emit, stopCut.signal)
-  const cp = untouchedResume ? null : await settleOrCut(store.checkpoint(), deadlineCut.signal)
-  if (untouchedResume) log({ type: 'checkpoint_skipped', why: 'the resume ended before the SDK touched the store' })
-  else if (cp === null) await emit({ type: 'mirror_error', message: "the store's checkpoint did not finish before the stop's deadline" })
-  else {
-    if (cp.value.repaired > 0) log({ type: 'store_repaired', batches: cp.value.repaired })
-    // Protocol v2's checkpoint reports the store's whole main transcript (the adapter loads the SDK's main key when this
-    // run wrote none). A first run that neither wrote nor loaded one leaves it empty (`mainEntries: 0`: no transcript
-    // to resume); a resume that never loaded one can't say, so that's a mirror error rather than a guess.
-    const main = cp.value.ok ? (cp.value.main ?? (config.resume ? null : { mainEntries: 0, lastUuid: null, lastUuidIndex: null })) : null
-    if (cp.value.ok && main !== null) await emit({ type: 'checkpoint', ...main, runEntries: cp.value.entries })
-    else await emit({ type: 'mirror_error', message: cp.value.ok ? 'a resume that never loaded its transcript' : cp.value.error })
+    // 4. The end: the deferred call, files, the store, then the one terminal event.
+    // The turn has its result: the title gets a short grace, beside the end's saves, and is cut after it.
+    const titleGrace = titling === null ? undefined : setTimeout(() => titleCut.abort(), TITLE_GRACE_MS)
+    let terminal: Extract<SessionEvent, { type: 'finished' | 'failed' }>
+    const check = store.resumeCheck()
+    // A resume that ended before the SDK touched the store (stopped, interrupted or an SDK error before its first load):
+    // the transcript is untouched, so the run ends as it ended, with no checkpoint and no mirror error, and the chat keeps
+    // its last good state.
+    const untouchedResume = check.state === 'pending' && !store.touched()
+    if (resumeRefused !== null || check.state === 'failed') {
+      terminal = { type: 'failed', reason: 'store', message: `the store doesn't hold the transcript to resume: ${resumeRefused ?? (check.state === 'failed' ? check.error : '')}`.slice(0, 2000) }
+    } else if (toolsDown.length > 0 && !stopping) {
+      // The session couldn't start the turn: no prompt went in, so no model call and nothing the turn did (each server had
+      // its reconnect in `serversDown`). On a first run the Worker holds an unasked `session_crashed` that came before any
+      // query and places the turn once more, in a fresh session, before it fails it. A resume has loaded its transcript by
+      // now (the SDK loads it at startup), so the root says the query ran and the turn fails as a try-again, its chat
+      // resumable as it was. A stop that came meanwhile is the end it reports.
+      terminal = { type: 'failed', reason: 'session_crashed', message: `the run's tools didn't connect: ${named(toolsDown)}` }
+    } else if (check.state === 'pending' && !stopping && !abort.signal.aborted && (result !== null || !untouchedResume)) {
+      // An unstopped query that ended (with a result, or after writing to the store) without the SDK ever loading the main
+      // transcript: nothing proved the resume ran on the expected transcript. A stop keeps its own end (and so does an
+      // interrupt whose interrupt() refused and fell back to the abort signal); an interrupt the SDK honoured, on a resume that ended before the
+      // transcript loaded, still ends `failed store` here, as intended.
+      terminal = { type: 'failed', reason: 'store', message: 'the resume never loaded its transcript from the store' }
+    } else if (result !== null && result.subtype === 'error_max_structured_output_retries') {
+      // The SDK ran out of attempts at output matching the schema (it throws after this result; that's this, not a crash).
+      terminal = { type: 'failed', reason: 'structured_output', message: 'the agent could not produce output matching the schema' }
+    } else if (result !== null && (!threw || stopping || interrupted || abort.signal.aborted)) {
+      // A result was seen: the run finished, even when a stop or interrupt raced its end (cost and usage are kept). After
+      // an interrupt the SDK throws once it has sent the turn's `error_during_execution` result: still this run's end.
+      terminal = finishedEvent(result, costBefore)
+      const deferred = result.subtype === 'success' ? result.deferred_tool_use : undefined
+      // Asked for structured output: any end that would be a clean `finished` (is_error false, whatever the subtype) carries
+      // it, within the caps, or the run fails `structured_output`. A deferred call has no answer yet (it comes on the
+      // resume), and an error result (is_error) keeps its own end. A result seen before a racing stop still wins here.
+      if (config.outputFormat && !deferred && terminal.type === 'finished' && !terminal.isError) terminal = withStructuredOutput(terminal, result)
+      if (deferred) {
+        if (jsonBytes(deferred.input) > DEFERRED_INPUT_MAX_BYTES) terminal = { type: 'failed', reason: 'sdk_error', message: 'a deferred call whose input is over the cap' }
+        else if (turn.only(deferred.id)) await emit({ type: 'deferred', toolUseId: deferred.id, toolName: deferred.name, input: deferred.input })
+        else terminal = { type: 'failed', reason: 'sdk_error', message: `a deferred call in a turn with ${turn.count} tool calls; the runner defers only a lone call, and only that one` }
+      }
+    } else if (stopping) terminal = { type: 'failed', reason: 'stopped', message: 'stopped' }
+    else if (heldBack) terminal = { type: 'failed', reason: 'interrupted', message: 'interrupted before the prompt went in' }
+    // An interrupt whose interrupt() refused falls back to the abort signal, and the SDK throws an AbortError: that's an
+    // interrupt, not an SDK fault.
+    else if (abort.signal.aborted) terminal = { type: 'failed', reason: 'interrupted', message: 'interrupted' }
+    else terminal = { type: 'failed', reason: 'sdk_error', message: threw ? message(thrown) : 'the query ended without a result' }
+
+    // Without a stop: files, then the checkpoint. A stop (before or during the save) cuts the save; the checkpoint goes
+    // first, then the rest of the files, both within the stop's deadline.
+    let filesDone = stopping ? false : await files.save(before, emit, stopCut.signal)
+    let checkpointed = false
+    const cp = untouchedResume ? null : await settleOrCut(store.checkpoint(), deadlineCut.signal)
+    timing?.checkpoint(untouchedResume ? 'skipped' : cp === null ? 'cut' : cp.value.ok ? 'ok' : 'failed')
+    if (untouchedResume) log({ type: 'checkpoint_skipped', why: 'the resume ended before the SDK touched the store' })
+    else if (cp === null) await emit({ type: 'mirror_error', message: "the store's checkpoint did not finish before the stop's deadline" })
+    else {
+      if (cp.value.repaired > 0) log({ type: 'store_repaired', batches: cp.value.repaired })
+      // Protocol v2's checkpoint reports the store's whole main transcript (the adapter loads the SDK's main key when this
+      // run wrote none). A first run that neither wrote nor loaded one leaves it empty (`mainEntries: 0`: no transcript
+      // to resume); a resume that never loaded one can't say, so that's a mirror error rather than a guess.
+      const main = cp.value.ok ? (cp.value.main ?? (config.resume ? null : { mainEntries: 0, lastUuid: null, lastUuidIndex: null })) : null
+      checkpointed = cp.value.ok && main !== null
+      if (cp.value.ok && main !== null) await emit({ type: 'checkpoint', ...main, runEntries: cp.value.entries })
+      else await emit({ type: 'mirror_error', message: cp.value.ok ? 'a resume that never loaded its transcript' : cp.value.error })
+    }
+    if (!filesDone && !deadlineCut.signal.aborted) filesDone = await files.save(before, emit, deadlineCut.signal)
+    if (!filesDone) log({ type: 'files_save_cut', why: "the stop's deadline" })
+    timing?.mark('save')
+    // The title's wait: its grace or a stop's deadline cuts it. A streaming run ends first and its title follows (the
+    // Worker takes it until the run is released), so a slow title never holds the end; any other run's title goes before
+    // its terminal event, since nothing else is sent after one.
+    const titleWait = async () => {
+      if (titling !== null && (await settleOrCut(titling, deadlineCut.signal)) === null) titleCut.abort()
+      clearTimeout(titleGrace)
+    }
+    if (live === null) await titleWait()
+    await emit(timing === null ? terminal : { ...terminal, timing: timing.record() })
+    if (live !== null) await titleWait()
+    clearTimeout(deadlineTimer)
+
+    // 5. A kept run that ended cleanly waits for the chat's next message; any other end ends the process (the root kills
+    // the CLI with it, so nothing more reaches the store).
+    if (!keptResult || terminal.type !== 'finished' || terminal.isError || !checkpointed || !filesDone || stopping || interrupted || channelClosed) return
+    costBefore = result!.total_cost_usd
+    const next = await waitIdle()
+    if (next === null) return
+    config = next
+    turn = new TurnToolUses()
+    files = filesFor(config)
+    store.beginTurn()
   }
-  if (!filesDone && !deadlineCut.signal.aborted) filesDone = await files.save(before, emit, deadlineCut.signal)
-  if (!filesDone) log({ type: 'files_save_cut', why: "the stop's deadline" })
-  // The title goes before the terminal event (nothing is sent after it); its grace or a stop's deadline cuts the wait.
-  if (titling !== null && (await settleOrCut(titling, deadlineCut.signal)) === null) titleCut.abort()
-  clearTimeout(titleGrace)
-  clearTimeout(deadlineTimer)
-  await emit(terminal)
+
+  /**
+   * Says `idle` and waits for the next run. Null when the process should end instead: the root's channel closed, the
+   * root sent anything else, or the query said anything while idle (a kept CLI has nothing to say between turns).
+   */
+  async function waitIdle(): Promise<RunConfig | null> {
+    runConfig = new Promise<RunConfig>((r) => (resolveRun = r))
+    idle = true
+    // Read on first: the SDK answers a control request (the status below) only while its stream is read.
+    pending = it!.next()
+    // The CLI's tool names now: the root checks the next turn's lists against them (src/server/kept-tools.ts).
+    let tools: CliTools | undefined
+    try {
+      tools = servers.length === 0 ? undefined : cliTools(await q!.mcpServerStatus(), servers)
+    } catch (e) {
+      log({ type: 'kept_session_ended', why: 'its tools could not be read', error: safeError(e) })
+      return null
+    }
+    channel.send({ type: 'idle', ...(tools === undefined ? {} : { tools }) })
+    pushed = false
+    strayed = null
+    const woke = new Promise<null>((r) => (wakeIdle = () => r(null)))
+    // While idle, anything the query says ends the process. Once the next run has come, the same read is that run's first
+    // (`read`), but only after its message went in: what comes before (`strayed`) fails the run.
+    const stray = (why: string) => (idle ? endIdle(`${why} while idle`) : pushed ? undefined : void (strayed = `${why} between turns`))
+    const spoke = pending.then(
+      (r) => (stray(r.done ? 'the query ended' : `the query sent ${String((r.value as { type?: unknown }).type).slice(0, 64)}`), null),
+      () => (stray('the query failed'), null),
+    )
+    const next = await Promise.race([runConfig, woke, spoke])
+    wakeIdle = null
+    if (next !== null && !channelClosed && !abort.signal.aborted) return next
+    endIdle('the channel to the root closed')
+    return null
+  }
 }
 
 /** A clean end asked for structured output: a success's value on the terminal event, or `failed structured_output`. */
@@ -681,13 +781,13 @@ function withStructuredOutput(terminal: Extract<SessionEvent, { type: 'finished'
   return { ...terminal, structuredOutput: value }
 }
 
-function finishedEvent(result: Result): Extract<SessionEvent, { type: 'finished' }> {
+function finishedEvent(result: Result, costBefore: number): Extract<SessionEvent, { type: 'finished' }> {
   return {
     type: 'finished',
     subtype: result.subtype,
     isError: result.is_error,
     numTurns: result.num_turns,
-    costUsd: result.total_cost_usd,
+    costUsd: Math.max(0, result.total_cost_usd - costBefore),
     usage: result.usage as unknown as Record<string, unknown>,
   }
 }

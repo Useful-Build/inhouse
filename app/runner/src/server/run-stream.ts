@@ -1,9 +1,10 @@
 // One run's event stream. The root stamps every event with the run's id and the next `seq` (0, 1, 2, ... with no gaps).
-// The first terminal event ends the run's body: after it only `released` (once, the run's last event) is stamped, so a
-// run has exactly one end and one release.
+// The first terminal event ends the run's body: after it only a streaming run's late `title` and `released` (once, the
+// run's last event) are stamped, so a run has exactly one end and one release.
 import { TERMINAL_EVENTS, type RunEvent, type RunEventBody } from '../../../shared/protocol/index.ts'
 
 type Released = Extract<RunEventBody, { type: 'released' }>
+type Title = Extract<RunEventBody, { type: 'title' }>
 
 export class RunStream {
   #seq = 0
@@ -15,6 +16,16 @@ export class RunStream {
   constructor(runId: string, sink: (event: RunEvent) => void) {
     this.runId = runId
     this.#sink = sink
+  }
+
+  /**
+   * A stream that has ended before any event: a spare's placeholder (src/server/spare-start.ts), whose process runs no
+   * turn until a run takes it with its own stream.
+   */
+  static closed(runId: string): RunStream {
+    const s = new RunStream(runId, () => undefined)
+    s.#ended = true
+    return s
   }
 
   /** A terminal event went out. */
@@ -36,6 +47,17 @@ export class RunStream {
     if (this.#ended) return null
     const event: RunEvent = { runId: this.runId, seq: this.#seq++, ...body }
     if (TERMINAL_EVENTS.has(body.type)) this.#ended = true
+    this.#sink(event)
+    return event
+  }
+
+  /**
+   * A streaming run's title after its terminal event (`SPEED_VERSION`): the Worker names the chat until the run is
+   * released. Null (nothing written) before the end, where `emit` takes it, or once released.
+   */
+  emitLate(body: Title): RunEvent | null {
+    if (!this.#ended || this.#released) return null
+    const event: RunEvent = { runId: this.runId, seq: this.#seq++, ...body }
     this.#sink(event)
     return event
   }

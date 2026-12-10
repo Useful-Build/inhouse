@@ -9,14 +9,17 @@ import type { ConnectionWriteTools } from './write-tools.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
 import type { CardFactsRequest } from '../../../hub/index/contract.ts'
 import type { AuditEntry, OutputFormat, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
+import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
+import type { SpareAnswer, SpareStart } from '../../../shared/protocol/spare.ts'
 import type { AgentErrorCode, ErrorReason } from '../../../shared/contract/common.ts'
 import type { RoutineCard } from '../../../shared/contract/chat.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
-import type { ActiveRun, PauseState, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
+import type { ActiveRun, ModelCallTiming, PauseState, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { Effort } from '../../../shared/contract/common.ts'
 import type { SignalResult } from '../../ops/signals/types.ts'
 import type { EgressRoute, RunGrant, TokenRefusal } from './tokens.ts'
 import type { Scheduler, TaskContext } from './scheduler.ts'
+import type { InputRate, PriceModifiers } from '../../model/pricing.ts'
 
 /** A refusal the API answers with its code and reason (P2's error body). */
 export type Refusal = { refused: { code: AgentErrorCode; reason?: ErrorReason } }
@@ -52,6 +55,9 @@ export interface PoolHealth {
   shortfall: SignalResult
 }
 
+/** A spare's answer: the root's own (`SpareAnswer`), or why it wasn't made (no runner up, its container not running, below `SPEED_VERSION`, or a container from before the route). */
+export type PrestartAnswer = SpareAnswer | { skipped: 'no_runner' | 'not_running' | 'protocol' | 'no_route' }
+
 export interface RunnerPoolPort {
   /**
    * Place a turn (`rs.runId` is the turn id) on a runner. `admitted`: the runner's name; `queued`: in the placement
@@ -64,6 +70,11 @@ export interface RunnerPoolPort {
     | { admitted: string } | { queued: true } | { refused: 'pool_full' | 'files' | 'draining' } | { refused: 'rejected'; status: number }
     | { ambiguous: string }
   >
+  /**
+   * A new chat's spare session (`SESSION_PRESTART`, prestart.ts) on a runner already up: never wakes one, never queues.
+   * Absent where no pool runs one.
+   */
+  prestart?(spare: SpareStart): Promise<PrestartAnswer>
   interrupt(runner: string, turnId: string): Promise<void>
   stop(runner: string, turnId: string): Promise<void>
   /** `containerGone`: the runner's container generation is gone or not running (design 1.3's second condition). */
@@ -367,7 +378,18 @@ export interface RunsHealth {
  * was sent with `max_tokens` clamped to the room left under the cap and the model stopped at it, so the cap cut the
  * answer; the turn keeps that for its end's words.
  */
-export interface ModelCallEnd { usage: ModelCallUsage; cut: boolean; capCut?: true }
+export interface ModelCallEnd {
+  usage: ModelCallUsage
+  cut: boolean
+  capCut?: true
+  /** The call's checks before it was sent (numbers only), for the turn's timing record. */
+  timing?: ModelCallTiming
+  /**
+   * A cut on the loose byte bound (`ADMIT_ONE_CALL`) after the stream told its real input: the worst case on that input.
+   * The call is booked at the larger of it and its usage instead of its loose worst case.
+   */
+  cutWorst?: number
+}
 
 export interface BrandAgentRpc {
   /** The egress's events route (8.6): store a pushed batch; `gone` once the turn ended (410). */
@@ -478,6 +500,11 @@ export interface BrandAgentRpc {
    * store didn't answer. Display only.
    */
   cardFacts(req: CardFactsRequest): Promise<CleanCardFacts | null>
+  /**
+   * The live lane: a run's live frames, its token checked on the `events` route and the frames sent
+   * to the sockets that follow the run live, in one call. Never stored. `scope`: a batch of another turn than the token's.
+   */
+  liveFrames(tokenHash: string, batch: LiveBatch): Promise<LiveAck | { refused: TokenRefusal | 'scope' }>
 }
 
 /** `admitAction`'s answer (invocations.ts). */
@@ -485,3 +512,46 @@ export type AdmitActionAnswer = Admitted | { refused: AdmitRefusal }
 /** `beginAskWait`'s answer (asks.ts). */
 /** `already_waiting`: another waiter holds this action's wait; it owns the report, so this one changes nothing. */
 export type AskWaitAnswer = { wait: true; untilMs: number } | { wait: false; why: 'turn_not_live' | 'busy' | 'already_waiting' }
+
+// ---------- the one check before a model call (`ADMIT_ONE_CALL`, admit-model.ts) ----------
+
+/**
+ * What the call asks: `check` (the token and the turn's switches only: the egress counts the call next), `bytes` (its
+ * worst case on the loose byte bound: granted, or answered `count`, never a wait, a refusal or a fence on it) or
+ * `counted` (its counted worst case: clamped to the room when `clamp` is set, then admitted as every call always was).
+ */
+export type ModelAdmitCall =
+  | { kind: 'check' }
+  | { kind: 'bytes'; worst: ModelCallWorst }
+  | { kind: 'counted'; worst: ModelCallWorst; clamp: { rate: InputRate; modifiers: PriceModifiers } | null }
+
+export interface ModelAdmitAsk {
+  /** The run token's SHA-256, never the token. */
+  tokenHash: string
+  callId: string
+  /** The API id the request names. */
+  model: string
+  /** Whether the request can search the web. */
+  searches: boolean
+  call: ModelAdmitCall
+}
+
+/**
+ * `token`: the run token refused (401). `wrongModel`: not one of the turn's models (403). `searchOff`: the turn can't search
+ * the web (400). `count`: count the call and ask again with its counted worst case. `granted`: admitted and confirmed (its
+ * 60 s lease runs), with the worst case it holds (`maxTokens` clamped to the room, or as asked). `gone`: closed before
+ * it started. A refusal or `busy` as `AdmitAnswer`.
+ */
+export type ModelAdmitAnswer =
+  | { token: TokenRefusal }
+  | { wrongModel: true }
+  | { searchOff: true }
+  | { count: true; grant: RunGrant }
+  | { granted: true; grant: RunGrant; worst: ModelCallWorst }
+  | { gone: true }
+  | Exclude<AdmitAnswer, { granted: true }>
+
+export interface ModelAdmitRpc {
+  /** The one check before a model call: the token, the turn's switches as it started, the room and the admission, confirmed. */
+  admitModel(ask: ModelAdmitAsk): Promise<ModelAdmitAnswer>
+}

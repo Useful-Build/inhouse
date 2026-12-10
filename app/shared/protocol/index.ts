@@ -12,8 +12,14 @@ import { badFileName } from '../files/names.ts'
 import { BrandSkillFiles, brandSkillBytes } from './brand-skills.ts'
 import { SKILLS_V5_BODY_MAX, SKILLS_V5_BYTES_MAX, SKILLS_V5_SKILLS_MAX } from './skill-caps.ts'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
+import { RunTiming } from './timing.ts'
+import { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 
-export const PROTOCOL_VERSION = 9
+export { BootMarks, ContainerMarks, KEPT_FRESH_WHYS, type KeptFreshWhy, RunBoot, SPARE_WHYS, type SpareWhy, MCP_DOWN_STATUSES, MCP_SERVER_NAMES, McpDown, RunTiming, SDK_END_MAX, SDK_ERROR_KINDS, SDK_RESULT_KINDS, SdkEnd, SESSION_LINE_KINDS, SessionExit, CHECKPOINT_ENDS, STORE_OPS, StoreCalls, TIMING_TOOLS_MAX } from './timing.ts'
+export { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
+export * from './store.ts'
+
+export const PROTOCOL_VERSION = 10
 /**
  * The versions this side speaks. The rule: the current one and the one before, so a Worker one version ahead still runs
  * chats. v1 was never deployed, so the rule started at v2. v3 (brand skills) adds `RunStart.brandSkills`, optional:
@@ -24,9 +30,11 @@ export const PROTOCOL_VERSION = 9
  * `RunStart.webFetchTyped`, optional, so one schema reads v6 and v7, and v5 is no longer spoken. v8 adds the
  * `file_preview` run event (a deck's PDF preview), which a runner sends only to a Worker at v8 or above, so one schema
  * reads v7 and v8, and v6 is no longer spoken. v9 adds `RunStart.titleFrom`, optional, and the `title` run event a runner
- * sends only for a start that carried it, so one schema reads v8 and v9, and v7 is no longer spoken.
+ * sends only for a start that carried it, so one schema reads v8 and v9, and v7 is no longer spoken. v10 (the speed
+ * milestone) adds `timing` on the terminal events and the `/boot` route, both only toward a Worker at v10, so one schema
+ * reads v9 and v10, and v8 is no longer spoken.
  */
-export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 8]
+export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 9]
 /** The first version whose `RunStart` may carry `brandSkills`. */
 export const BRAND_SKILLS_VERSION = 3
 /**
@@ -65,6 +73,24 @@ export const PREVIEWS_VERSION = 8
  * an older side never sees either.
  */
 export const TITLES_VERSION = 9
+/**
+ * The first version (the speed milestone's one bump) whose terminal events may carry `timing` and whose runner answers
+ * `GET /boot`. Every field, event and route the milestone adds is gated on it: a runner strips `timing` for a Worker
+ * below it (`timingForPeer`), and a Worker asks `/boot` only of a runner it negotiated it with.
+ */
+export const SPEED_VERSION = 10
+/**
+ * The env names the Worker sets on a container start for the speed switches the runner reads (one value each, `1` on,
+ * `0` off). Here, not in `server/speed-switches.ts`, because the runner's image carries `shared/protocol/` and nothing
+ * of `server/`; that module re-exports them beside the Worker's own switches.
+ */
+export const RUNNER_SWITCH_ENV = {
+  STREAM_LIVE: 'INHOUSE_STREAM_LIVE',
+  AUDIT_BACKGROUND: 'INHOUSE_AUDIT_BACKGROUND',
+  SESSION_KEEP: 'INHOUSE_SESSION_KEEP',
+  SESSION_PRESTART: 'INHOUSE_SESSION_PRESTART',
+  STORE_DELTA_CHECK: 'INHOUSE_STORE_DELTA_CHECK',
+} as const
 /** The most characters of a chat's first message a start carries for its title (the topic is in its opening). */
 export const TITLE_FROM_MAX_CHARS = 1000
 /** The most characters of a `title` event's text: the model's words as they came, cut; the Worker cleans them. */
@@ -114,6 +140,7 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
     if (maxAnswerBytes !== undefined) dropped.push('fileCaps.maxAnswerBytes')
   }
   if (version < TYPED_LINKS_VERSION) drop('webFetchTyped')
+  if (version < SPEED_VERSION) for (const k of ['auditLate', 'storeDelta', 'keepSession', 'live']) drop(k)
   return { start: out as T, dropped }
 }
 
@@ -180,31 +207,6 @@ export const SYSTEM_PROMPT_MAX_BYTES = 64 * 1024
 export const OUTPUT_SCHEMA_MAX_BYTES = 16 * 1024
 /** The cap on a run's structured output (`finished.structuredOutput`), as JSON bytes; over it the run fails `structured_output`. */
 export const STRUCTURED_OUTPUT_MAX_BYTES = 64 * 1024
-/**
- * The deepest nesting (arrays and objects) a structured-output schema or value may have. The local channel refuses a
- * line nested past 256 levels (the runner's LOCAL_MAX_DEPTH), so a deeper value would fail the run `protocol` and lose
- * finished work: capped well below it.
- */
-export const STRUCTURED_MAX_DEPTH = 64
-
-/**
- * How deep a JSON value nests: 0 for a scalar, 1 for `{}` or `[]`, one more per level. Iterative, so it never throws
- * (however deep the value), and stops counting past `limit` (returns `limit + 1`).
- */
-export function jsonDepth(value: unknown, limit = STRUCTURED_MAX_DEPTH): number {
-  let max = 0
-  const stack: [unknown, number][] = [[value, 0]]
-  while (stack.length > 0) {
-    const [v, d] = stack.pop()!
-    if (v === null || typeof v !== 'object') continue
-    const depth = d + 1
-    if (depth > limit) return limit + 1
-    if (depth > max) max = depth
-    for (const child of Array.isArray(v) ? v : Object.values(v)) stack.push([child, depth])
-  }
-  return max
-}
-
 /** Within the caps for structured output: at most `maxBytes` as JSON and `STRUCTURED_MAX_DEPTH` deep. Never throws. */
 export function structuredWithinCaps(value: unknown, maxBytes: number): boolean {
   try {
@@ -361,6 +363,28 @@ export const RunStartFields = z.strictObject({
    * `sideModel` (a `title` event). The Worker sends it only on the first turn of a person's chat.
    */
   titleFrom: z.string().min(1).max(TITLE_FROM_MAX_CHARS).optional(),
+  /**
+   * Optional (`SPEED_VERSION`): this Worker keeps the turn's audit route open until `released` (its `AUDIT_BACKGROUND`
+   * switch), so the runner may send the entries of calls that can't propose a write in the background and flush them
+   * after the session's end. Absent: each entry is stored before its call goes, whatever the runner's own switch says.
+   */
+  auditLate: z.literal(true).optional(),
+  /**
+   * Optional (`SPEED_VERSION`): this Worker's store answers a delta load (`StoreLoad.delta`; its `STORE_DELTA_CHECK`
+   * switch), so the run's checkpoint may read only the parts written since its start's load. Absent: the full check.
+   */
+  storeDelta: z.literal(true).optional(),
+  /**
+   * Optional (`SPEED_VERSION`): this Worker's `SESSION_KEEP` switch is on, so the runner may keep the chat's session
+   * process after this turn and take it for the next (with its own switch on too). Absent: no process is kept or taken,
+   * and a kept one meets the start ended. Read per start, so the Worker's switch turns keeping off on the next message.
+   */
+  keepSession: z.literal(true).optional(),
+  /**
+   * Optional (`SPEED_VERSION`): this Worker's `STREAM_LIVE` switch is on, so the run may open its live lane (with the
+   * runner's own switch on too). Absent: no live frames are made. Read per start, like `keepSession`.
+   */
+  live: z.literal(true).optional(),
 })
 
 /**
@@ -510,6 +534,13 @@ const CheckpointState = z.strictObject({ mainEntries: z.int().nonnegative(), las
  */
 export const SdkEventUncapped = z.strictObject({ type: z.literal('sdk'), message: z.record(z.string(), z.unknown()), truncated: z.boolean() })
 
+/** A terminal event as a Worker speaking `version` may get it: without `timing` below `SPEED_VERSION`. */
+export function terminalForPeer<T extends { timing?: unknown }>(event: T, version: number): T {
+  if (version >= SPEED_VERSION || event.timing === undefined) return event
+  const { timing: _, ...rest } = event
+  return rest as T
+}
+
 /** A run event without its envelope. The root runner stamps `runId` and `seq`. */
 export const RunEventBody = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('started'), sessionId: SessionId, resume: z.boolean() }),
@@ -592,8 +623,10 @@ export const RunEventBody = z.discriminatedUnion('type', [
       .unknown()
       .refine((v) => structuredWithinCaps(v, STRUCTURED_OUTPUT_MAX_BYTES), { message: `structured output over ${STRUCTURED_OUTPUT_MAX_BYTES} bytes or ${STRUCTURED_MAX_DEPTH} levels deep` })
       .optional(),
+    /** Optional (`SPEED_VERSION`): the run's timing, sent once, on its terminal event. */
+    timing: RunTiming.optional(),
   }),
-  z.strictObject({ type: z.literal('failed'), reason: FailureReason, message: z.string().max(2000) }),
+  z.strictObject({ type: z.literal('failed'), reason: FailureReason, message: z.string().max(2000), timing: RunTiming.optional() }),
 ])
 export type RunEventBody = z.infer<typeof RunEventBody>
 
@@ -669,6 +702,29 @@ export const PushAck = z.strictObject({ ackSeq: z.int().nonnegative(), stop: z.b
 export type PushAck = z.infer<typeof PushAck>
 
 /**
+ * Live frames (`SPEED_VERSION`, the `STREAM_LIVE` switch): the main agent's words as the model writes them and the run's
+ * state, on a lane of their own (`POST /events/live`, the run's token), never stored or given a seq, never thinking text.
+ * `after`: the last stored event's seq when the frame was made (the BrandAgent keeps that order on every socket). `block`:
+ * the turn's text blocks, numbered from 0 at their first words; `offset`: UTF-16 units into it. None below `SPEED_VERSION`.
+ */
+export const LiveState = z.enum(['starting', 'thinking', 'writing'])
+/** The most characters in one text frame: a longer delta goes as several (JSON writes a unit as at most 6 bytes). */
+export const LIVE_TEXT_MAX_CHARS = 2000
+export const LiveWireFrame = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('text'), block: z.int().nonnegative(), offset: z.int().nonnegative(), text: z.string().min(1).max(LIVE_TEXT_MAX_CHARS), after: z.int().nonnegative() }),
+  z.strictObject({ kind: z.literal('state'), state: LiveState, after: z.int().nonnegative() }),
+])
+export type LiveWireFrame = z.infer<typeof LiveWireFrame>
+/** A live batch's cap, its whole JSON body in UTF-8 bytes (the egress refuses a bigger one before it parses). */
+export const LIVE_BATCH_MAX_BYTES = 16 * 1024
+export const LIVE_PATH = '/events/live'
+/** `POST /events/live` body: one run's frames, in the order they were made. */
+export const LiveBatch = z.strictObject({ turnId: Id, frames: z.array(LiveWireFrame).min(1).max(LIVE_BATCH_MAX_BYTES / 32) })
+export type LiveBatch = z.infer<typeof LiveBatch>
+/** The 200 answer. `followed`: some socket follows the run live; false, the root pauses its live sends. */
+export const LiveAck = z.strictObject({ followed: z.boolean() }); export type LiveAck = z.infer<typeof LiveAck>
+
+/**
  * `POST /audit/` body (the root runner, with the run's token): one blocking audit entry, `n` counting from 0 per run.
  * The session's hook is acked only on the Worker's 204; anything else (or 10 s without an answer) denies the call.
  */
@@ -692,30 +748,8 @@ export const RunStatus = z
   })
 export type RunStatus = z.infer<typeof RunStatus>
 
-// ---- The loopback proxy's store and files routes (the session calls them; the Worker's egress serves them, scoped to
-// the run's chat by its token). Paths are relative to the proxy's `/store/` and `/files/`.
-
-/** The SDK's session key. `subpath` is set for subagent transcripts and is opaque to the store. */
-export const StoreKey = z.strictObject({
-  projectKey: z.string().min(1).max(512),
-  sessionId: SessionId,
-  subpath: z.string().min(1).max(512).optional(),
-})
-export type StoreKey = z.infer<typeof StoreKey>
-/** A transcript line, passed through as data. */
-export const StoreEntry = z.looseObject({ type: z.string(), uuid: z.string().optional() })
-
-/**
- * `POST /store/append`. One stored part per batch: `part` sorts in append order, and a batch sent again (the SDK's
- * retry, or the runner's repair) carries the same `part`, so the store overwrites it rather than adding a copy.
- */
-export const StoreAppend = z.strictObject({ key: StoreKey, entries: z.array(StoreEntry), part: z.string().regex(/^[0-9]{15}-[0-9]{6}$/) })
-/** `POST /store/load` -> `StoreLoadResult` (`entries: null` for a key never written). */
-export const StoreLoad = z.strictObject({ key: StoreKey })
-export const StoreLoadResult = z.strictObject({ entries: z.array(StoreEntry).nullable() })
-/** `POST /store/list-subkeys` -> `StoreSubkeys`. */
-export const StoreListSubkeys = z.strictObject({ key: StoreKey.omit({ subpath: true }) })
-export const StoreSubkeys = z.strictObject({ subkeys: z.array(z.string().min(1).max(512)) })
+// ---- The loopback proxy's files routes (the session calls them; the Worker's egress serves them, scoped to the run's
+// chat by its token). Paths are relative to the proxy's `/files/`. The store routes are in store.ts.
 
 /**
  * `GET /files/` -> the chat's files (attachments under `inputs/`, saved outputs under `outputs/`), restore order first.

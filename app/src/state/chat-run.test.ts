@@ -1,6 +1,6 @@
 // The store's chat runs on the demo's agent: what a person sees while a run goes. Ways this can fail, written first:
 //  1. the question shows twice (the optimistic one and the run's own), or under an id the history won't know;
-//  2. Stop ends the run's queue with it (the old demo's behaviour), or leaves the thinking line up;
+//  2. Stop ends the run's queue with it (the old demo's behaviour), or leaves the thinking line or the live words up;
 //  3. a turn waiting on the budget shows as failed, or its notice is lost;
 //  4. a spending-cap or step-cap ending shows the generic failure instead of its own words;
 //  5. a refused send (a paused agent) vanishes: the person sees nothing;
@@ -74,6 +74,23 @@ describe('Stop', () => {
     expect(l.ui().extras.filter(m => m.role === 'user').map(m => m.text), 'both questions, once each').toEqual([Q, 'And which are over $500?'])
     expect(l.ui().extras.filter(m => m.role === 'agent').length, 'the second one was answered').toBeGreaterThan(0)
     expect(Object.keys(l.ui().runs)).toEqual([])
+  })
+
+  test("mid-answer: the answer's live words go the moment Stop is pressed, and none of that turn's show again", async () => {
+    const l = await load()
+    const { liveWords } = await import('./live-words')
+    const shown = (cid: string) => liveWords.of(cid)?.blocks.some(b => b.text.length > 0) ?? false
+    void l.ui().ask(Q)
+    await settle()
+    const cid = open(l)
+    for (let i = 0; i < 1200 && !shown(cid); i++) await run(50)
+    expect(shown(cid), 'the demo wrote the answer live').toBe(true)
+    l.ui().stopRun()
+    expect(shown(cid), 'gone at once, before the turn ends').toBe(false)
+    for (let i = 0; i < 200; i++) { await run(50); expect(shown(cid)).toBe(false) }
+    await run(60_000)
+    expect(Object.keys(l.ui().runs), 'the stopped run ended').toEqual([])
+    expect(shown(cid)).toBe(false)
   })
 })
 
@@ -362,16 +379,17 @@ describe('the start-up window and the turn end (U-01)', () => {
 
   test('the status line never holds an invented word: no "Reading your question…" at any time', async () => {
     const l = await load()
-    const { statusText } = await import('../screens/chat/status')
+    const { statusLine, statusWords } = await import('../screens/chat/status')
     void l.ui().ask(Q)
     const seen = new Set<string>()
     for (let i = 0; i < 80; i++) {
       await run(100)
       const cid = open(l)
-      seen.add(statusText(l.store.openAnswering(l.ui()), l.ui().views[cid]))
+      const r = l.ui().runs[cid]
+      seen.add(statusWords(statusLine(l.store.openAnswering(l.ui()), l.ui().views[cid], null, r !== undefined && r.runId !== null)))
     }
     expect([...seen].filter(w => /Reading your question/.test(w))).toEqual([])
-    expect(seen.has('Thinking…'), 'before the first step').toBe(true)
+    expect(seen.has('Starting'), 'before the first step').toBe(true)
   })
 })
 

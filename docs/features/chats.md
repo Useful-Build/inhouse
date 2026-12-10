@@ -44,8 +44,23 @@ Chat: its title in the top bar
 
 Chat: status line while it works (U-01, U-13, U-18)
   Path:     any chat -> Send
-  Selector: `[data-thinking]` (the line), `[data-queued]` (chips), composer `[data-composer-send]`
-  Expected: from Send until the first step the line is the moving mark with "Thinking…"; a step's own words replace it
+  Selector: `[data-thinking]` (the line, its state in `data-status`: `starting`, `thinking`, `step`, `writing`,
+            `held`), `[data-waited]` (its "· 20s"), `[data-live-words]` (the answer's words as they're written),
+            `[data-queued]` (chips), composer `[data-composer-send]`
+  Expected: the "Quiet line" look: one muted mark in every state, light and dark, a tool's logo in its own colours, and
+            a quiet "· 20s" once a state has lasted 15 seconds. Once the server has taken the send (its answer, never a
+            timer) the line says Starting (three dots waiting in a row); then the run's own states: Thinking (the moving
+            mark) while a model call has no words yet, a step's words (below), Writing (a short stroke) as the answer's
+            first words come. Those words then take the line's place, growing as the model writes them, set as an answer
+            but inert (no link of any kind, `#/` included, no picture loaded, no diagram drawn, and the block is `inert`:
+            a code fence's scroll box and Copy take no focus and are no tab stop) until their stored part,
+            checked by the server, takes their place without a second reveal; any later stored event of the turn, its
+            end (done or cancelled) or the person's Stop drops them at once (in the demo too: Stop while the words come
+            ends the turn there, with "You stopped" and none of the rest of the answer). Each batch of words redraws only
+            the live notes (`LiveText` reads the chat's live words itself; the thread follows the line's kind alone, words,
+            Writing or Thinking), so a batch costs the same in a chat of 5 rows and of 500. They're never stored or replayed: a reload, a second tab joining late or an old
+            server shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
+            words replace the state
             (a built-in connector's read says "Reading Shopify" with its logo; the server's "Using a tool" for a call to a
             tool connected by address names it, "Using Notion", in the line, the steps list, the trace window and what a
             screen reader hears, from the call the step keeps); a step that uses any connected tool shows
@@ -65,11 +80,32 @@ Chat: status line while it works (U-01, U-13, U-18)
             says Send and the sidebar dot goes, even while the run is still released; never "Reading your question…";
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
   Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
+            src/screens/chat/status.test.ts (the line's precedence), src/screens/chat/live-render-counts.test.ts (count
+            guard: a batch of words redraws neither the thread nor its rows, in a chat of 200 rows),
+            e2e/chat-writing.spec.ts (the demo's Stop while the words come; no focus in the words' code block),
+            src/state/live-words.test.ts (any split of the
+            words, a lost frame, a stored event dropping them), src/screens/chat/markdown-links.test.ts (live words
+            inert), src/agent/mock.live-words.test.ts (the demo's states and words before each part),
+            server/do/brand-agent/live-order.test.ts and sockets.test.ts (frames kept between the same stored events, only
+            to the owner's caught-up `v=2` sockets), server/do/brand-agent/live-writes.test.ts (a delta reaches the
+            socket with no SQL or D1 write), server/egress/routes.test.ts (the live lane, 410 with the switch off; the runner touched
+            at most once a minute, never awaited), runner/test/run/live.test.ts, pusher.test.ts and session.test.ts
+            (frames from the SDK's deltas, the lane's batching and pause, the end before the title),
+            e2e/real/stream-words.spec.ts (the scripted model's `stream-words` scenario, sandbox deploy only),
             src/state/chat-run.test.ts (no chip in the start-up window, Stop before `turn.started`, `isAnswering`),
             e2e/chat-writing.spec.ts, e2e/real/run-status.spec.ts (fake socket holding `turn.started` and
             `run.finished`), server/do/brand-agent/map-events.test.ts and src/screens/chat/step-data.test.ts (U-13; "a call
             to a tool connected by address names the tool", also the trace window's "Tools used", one per tool),
-            build-support/no-invented-status.test.ts
+            build-support/no-invented-status.test.ts, e2e/visual.spec.ts (`chat-status-line`: the line on a step with its
+            tool's logo in its own colours, light and dark, 1440)
+  Gaps:     with the `STREAM_LIVE` switch off (server/speed-switches.ts; a Worker release, warm containers included:
+            the live route answers 410 from the next batch, and the next message's start has no `live`) no live frame
+            is sent: no line shows between
+            Send and the server's answer to it, then Starting until the first step or the answer's stored words; a
+            reload or a reopened chat mid-answer shows no live words for the block being written (it joins at its
+            first offset, which it never saw) until that block's stored part; words are streamed only for the main agent's
+            text, never its thinking or a helper's; the demo streams words only to a tab that follows the run, and
+            not for a scripted refusal
 
 Chat: notes as bubbles, folded at turn end (U-02, option B)
   Path:     any chat -> a question the agent answers in several steps (the demo: "Which products will run out before
@@ -763,7 +799,7 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             end); a chat opened again while its answer is live is the reader's once it has opened at its question; the
             room the fold holds under a turn's answer goes the same way, from the fold on; opening Show more, an
             answer's steps or its sources holds the view (following stops until the reader is back at the end); Show
-            earlier messages loads above and the view keeps its place
+            earlier messages loads above and the view keeps its place (a long thread: below)
   Covered:  e2e/conversation.spec.ts (scroll up holds, Jump to latest, Regenerate pins the question with no room below),
             e2e/conversation-polish.spec.ts (Show more holds the view), e2e/live-scroll.spec.ts (desktop; the phone runs
             need `PHONE=1`: a wheel while the question is pinned, then the answer runs past the view: no room left under
@@ -792,9 +828,41 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             back after the frame, a wheel up doesn't bring it back), e2e/motion.spec.ts (MOTION=1 only: the question
             settles in the top 40%, the pinned question and the view never jump more than 4px, Jump to latest goes to
             the end)
-  Gaps:     Show earlier messages keeping the place isn't browser-tested; a Retry that hides more rows than it adds
-            (question, answer and note) doesn't pin the new question (Message Scroller only anchors a row added past the
-            old count)
+  Gaps:     a Retry that hides more rows than it adds (question, answer and note) doesn't pin the new question (Message
+            Scroller only anchors a row added past the old count)
+
+Chat: a long thread (more than 100 rows)
+  Path:     a chat of 500 messages -> Show earlier messages until none is left -> scroll through it, with an answer
+            streaming and with the side panel opening
+  Selector: `[data-chat-msg]` (every row, drawn or not), `[data-chat-msg][data-stub]` (a row far from the view), button
+            "Show earlier messages"; the demo's long chat: `#/chats/long-thread` (the `longChat` data override, `fx.seed({
+            demo: { longChat: 250 } })`, 250 questions and answers)
+  Expected: the thread is paged 50 messages at a time and opens at its newest; once it holds more than 100 rows
+            (`WINDOW_FROM`), a row more than about six views from the view is a stub: an empty row of exactly the height
+            it had (a row of its own id, same place in the log), and it is drawn again when it comes within about three views
+            (`src/ui/agent/row-window.ts`). The newest 8 rows, a row holding the focus and a row the text selection
+            touches are never stubs. So the page
+            stays small (about 1,500 elements for 500 messages, not 10,000), a page of earlier messages, a scroll and a
+            streamed word cost the same as in a short chat, and no main-thread task passes 200 ms. The reader's place
+            never moves: a stub is as tall as its row, and when a returning row is another height (the thread was made
+            narrower, or the time marker left the old first row) the view is put back on the row the reader was on. A
+            wheel turn moves the row they are on by exactly the turn, also while words stream into the newest turn and
+            while the side panel opens. A short thread draws every row, as before. Limits: browser find (and print) see
+            only the rows that are drawn; a stub and every other row of a long thread but the newest 8 are drawn
+            `aria-live="off"` (a stub and the row that replaces it are different elements, so the attribute is on both,
+            and a row that comes back isn't read out as news), and a stub is out of the keyboard order; a row that comes back starts as it first
+            drew (an opened Show more or steps list closes). Show earlier messages stays the way to ask for the next
+            page
+  Covered:  e2e/long-chat.spec.ts (500 messages in the demo: no task of 200 ms or more while every earlier page loads,
+            while the full thread is scrolled end to end and while an answer streams into it, most rows are stubs and
+            the page stays under 4,000 elements; every row keeps its place in the thread through a walk of wheel
+            turns up and down, each moving the row the reader is on by exactly the turn; the same after the thread
+            was made narrower, while an answer streams, and with the side panel opening mid-answer; rows that come back
+            at the top are `aria-live="off"` and the newest 8 are not; a row holding the selection stays drawn when the
+            view goes far from it)
+  Gaps:     earlier pages are asked for with the button only (no load on scroll up); the same run on the product build
+            (the sandbox bench's S7) isn't measured yet; screen reader and keyboard reading of a long thread aren't
+            browser-tested
 
 Chat: your message
   Path:     a chat -> ask a question (a long one, a reply, with files)
@@ -893,8 +961,8 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             becomes the stopped card and the focus moves to its heading; once it ends, the card says how (done, its
             budget, the 8-hour limit, no progress, a failure, stopped, taken over) and how long it ran (never its cost,
             DESIGN.md section 1), until the person writes again; a polite status line says each change; the stored job
-            (route 100) is read again when the followed turn or run ends, when the tab comes back, and every 30 s while
-            a job runs that the tab follows no run of, and a chat started a moment ago is read only after its own save
+            (route 100) is read again when the followed turn or run ends, when a chat notice names it and when the tab comes
+            back (no timer), and a chat started a moment ago is read only after its own save
             answers (never a 404); the bell gets one notice per job. Turns the server wrote never
             read as the person's: a job's continuation shows "Your Inhouse agent carried on with this task by itself.",
             an action's resume "Your Inhouse agent went on once the action was settled.", a question's resume nothing,
@@ -919,7 +987,7 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             Cancel between turns and on a live turn), e2e/api/job-soak.spec.ts (sandbox deploy, named runs only: the
             2-hour job)
   Gaps:     a job started from another tab while this one has the chat open and shows no job appears on the next open or
-            reload (the 30-second read and the read on return to the tab run only while a row shows); container survival
+            reload (the reads on a notice and on return to the tab run only while a row shows); container survival
             across reloads and multi-hour timing use seeded stand-ins in the demo
 
 Chat: the product's chat (real client)
@@ -938,8 +1006,178 @@ Chat: the product's chat (real client)
             prompt (prompt v10, S-04), and every turn the person starts ends with the time now, the brand's time zone
             and the person's role (S-05); the agent makes PNG charts, data work and slide decks offline (matplotlib,
             pandas, python-pptx; S-09, S-10); the Usage page matches the ledger and a reached cap refuses the turn; a
-            socket without a valid session, a wrong `Origin`, or a removed member is closed
+            socket without a valid session, a wrong `Origin`, or a removed member is closed; a turn the runner ended
+            carries its timing record on `turn.finished` (`timing`, numbers only: the start steps, the runner's marks
+            and SDK times, each tool call's length and audit wait, each model call's checks before the send, and the
+            rest as `unaccounted_ms`; [runbook-tracing.md](../runbook-tracing.md#a-turns-timing)). Opening a chat reads
+            the chat beside its runs, the runs before the history, then the files beside the question cards (route 24);
+            the newest history page of a chat is read ahead when the pointer rests on its row for 0.1 s, the row takes
+            focus or is pressed (3 reads ahead at once at most, none for a chat already held, a sample chat or one just
+            started here), so the open paints from memory; the last 10 chats opened (and up to 5 read ahead) stay in the
+            tab's memory, nothing of a chat is written to the browser's storage, and they are dropped on sign-out or when
+            another person signs in; repeat re-reads of an open chat (gaps, late-card notices) run one at a time with
+            one follow-up, never in a pile; the live socket stays the truth, so a kept page never hides newer events
   Covered:  e2e/api/chats.spec.ts, e2e/api/runs.spec.ts, e2e/api/socket.spec.ts, e2e/api/live-turns.spec.ts,
             e2e/api/pause.spec.ts, e2e/api/attachments.spec.ts, e2e/api/leak-file.spec.ts, e2e/api/memory.spec.ts,
             e2e/api/usage.spec.ts, e2e/real/socket-csp.spec.ts, e2e/real/composer-no-models.spec.ts,
-            e2e/real/start-errors.spec.ts (the specs that need a run: the sandbox deploy only)
+            e2e/real/start-errors.spec.ts (the specs that need a run: the sandbox deploy only); the timing record:
+            e2e/api/timing.spec.ts (the sandbox deploy only), server/do/brand-agent/turn-timing.test.ts,
+            runner/test/run/timing.test.ts; the read order: server/api/chats.test.ts; the read ahead, the keep of 10 and its
+            limits, coalescing and sign-out: src/state/history-ahead.test.ts, src/state/history-keep.property.test.ts,
+            src/state/chat-open.test.ts, src/state/history-gap.test.ts; the heartbeat after sleep:
+            src/agent/http/stream/heartbeat.test.ts; e2e/real/chat-open-ahead.spec.ts (a chat opened after the pointer
+            rested on its row, or the row took focus, paints with no read of its own)
+  Gaps:     the first question of a new chat still sends two requests in a row (the chat's save, then the turn); the
+            question shows at once, only the wire is serial
+
+Chat: speed marks and the speed bench
+  Path:     any send, chat open, page change or load -> the browser's performance marks; the sandbox deploy -> the bench
+  Selector: `performance.getEntriesByName("ih:send")` and the other `ih:` marks (`src/lib/marks.ts`); no screen
+  Expected: nothing a person sees changes. Each action sets its marks in the browser's own memory, in milliseconds from navigation
+            start: `send`, `send-ack`, `first-frame`, `badge-live`, `first-words`, `last-word` (a send), `chat-open`,
+            `chat-painted` (a chat asked for), `nav-start`, `nav-painted` (a page asked for), `app-shell`, `app-ready` (a
+            load). A mark is set once per action by the first thing that qualifies, one entry per name, and sends nothing.
+            The bench prints one JSON line per scenario (S1 to S10) of numbers and scenario names only
+  Covered:  src/lib/marks.test.ts, e2e/real/speed-bench.spec.ts (sandbox deploy, named runs only: `-f full=true -f
+            only="real/speed-bench.spec.ts"`; it measures and checks only that its turns end done, their timing records
+            parse and its marks are set)
+  Gaps:     the marks' places in
+            the app (the store, the thread, the shell) are proved only by the bench's own run, not by a test of their own
+
+Chat: tool calls wait less (audit record and the hub's per-turn read)
+  Path:     any turn that calls tools: built-in ones, connected reads (`apps`), and ones that can propose a write
+  Selector: no screen; a tool span's `inhouse.t.audit_ms` and `egress.hub`'s `member_ms` and `list_ms` in a turn's trace
+  Expected: nothing a person sees changes except speed. With `AUDIT_BACKGROUND` (server/speed-switches.ts) on in both the
+            Worker (whose start then says `auditLate`) and the container, a call that can't propose a write runs once the
+            container's root holds its audit record, with at most 8 records not stored yet (past that a call waits for its
+            own). The root sends the records in order, one at a time, tries a failed one twice more, and flushes them all
+            before the turn ends and before it drops the run's token, however the turn ends (done, failed, interrupted,
+            stopped, fenced, timed out, the session crashed). A record still not stored ends the turn at once, failed, never
+            done; the turn's later calls that can't propose a write are refused. A call that can propose a write
+            (`mcp__actions__*`, `approval_request`, `notification_send`, `code_run`: shared/protocol/writes.ts) still waits
+            for the Worker to store its record, so its write proposal is admitted at once, and is refused once the
+            session has ended. The audit route closes at the turn's `released`, not at its end. With `HUB_TURN_CACHE`, the
+            acting member and a connected tool's listing are read once per turn (5 minutes at most): a tool turned off
+            mid-turn can still be called until then, and the argument check runs on every call, against the trust read at
+            most 5 minutes earlier in the same turn; a tool not listed is asked again on every call, and a write's approval
+            runs on every call. Either switch off: as before
+  Covered:  runner/test/run/audit-background.test.ts (write admission on every interleaving, order, the cap, a retry,
+            a lost record ending the turn, a write nacked after the session's end, every end path and a crash, a start
+            without `auditLate`, a v9 Worker), server/do/brand-agent/core.test.ts (the audit route through the end and a
+            fence; `auditLate` in the start), server/egress/hub.test.ts ("the turn cache": per turn, run, person, acting
+            member and switched-off set, expiry, the argument check), server/egress/script-proposals.test.ts (each
+            `code_run` admitted and asking)
+  Gaps:     our overhead per tool call on S4 is measured on the sandbox bench, not by a test; a container killed with
+            records not stored yet loses them (8 at most) and nothing marks the gap (the Worker doesn't compare its trace's
+            `audit` events with `tool_calls`)
+
+Chat: a follow-up reuses the chat's session process
+  Path:     a follow-up in a chat within 15 minutes of its last answer, on the same settings -> the turn
+  Selector: no screen; the turn's container timing (no `skills_write` mark, a `spawn` a few ms after `user`)
+  Expected: nothing a person sees changes except speed. With `SESSION_KEEP` (server/speed-switches.ts) on, a clean turn's
+            session process waits up to 15 minutes and takes the chat's next message on the same query, when that start's
+            launch (every start field but the turn's own) and its checkpoint match; anything else starts fresh, as
+            before. Between turns it has no token and anything it does ends it. Each turn keeps its own token, file
+            restore, tool check, files save, checkpoint, audit flush and per-turn limits; the Worker's ledger holds each
+            turn to its own ceiling. A tool switched off or changed since the last message (or a tool list that can't
+            be read) starts the turn on a fresh process, so the agent never sees a tool as it no longer is; a tool
+            connected since is offered on the kept one. A later turn sees only the chat's files in `inputs/` and `outputs/` (one deleted
+            from the chat, or never saved, is gone). One difference from a fresh process: the shell's folder carries
+            over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. At most
+            8 per container, oldest ended first; 20 turns or 30 minutes per process. Off (the Worker's switch, read on
+            every start): as before from the chat's next message
+  Covered:  runner/test/run/keep.test.ts (take, fresh on a changed setting or ceiling, a requeue, another chat, no token
+            between turns, a call or a word while idle, failed and deferred turns, both switches off, the idle limit, the
+            stop, a stop, interrupt or timeout on a kept turn, a process that died while idle or once taken, two starts at once, a start
+            during the audit flush, the cap under parallel chats, a full pool, the audit flush before `released`, a late
+            audit answer, the tool lists read per turn, a tool gained, lost or changed, one the CLI holds that the list
+            lost, a list unread, paged or refused twice, one failing once read again, a baseline read that throws, a stop
+            during the read), runner/test/run/spare.test.ts (a spare's first turn reads its baseline and the next is kept), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, the session's
+            check against it), runner/test/run/kept-tools.test.ts (the real CLI: no reconnect when nothing gained, a
+            tool gained offered, a changed entry not reaching the model on a reconnect, a fresh process without the tool
+            switched off), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old),
+            runner/test/session/keep.test.ts (the launch and checkpoint rules, the caps after a turn, properties), runner/test/run/session-kept.test.ts
+            (one query, the budget, `maxTurns`, per-turn cost, limits, files (and runner/test/files/sweep.test.ts), tool calls, live words and timing, the tool
+            servers' reconnect against the root's lists, what ends it), runner/test/store/kept-turns.test.ts (each checkpoint its own turn's, the
+            delta base moving on), runner/test/store/kept-differential.test.ts (the real CLI: kept against fresh, the
+            same stored conversation, per-turn usage, a fresh resume of a kept store, the shell's folder),
+            server/egress/kept-turn-ceiling.test.ts (the ledger holds a kept turn),
+            server/do/brand-agent/keep-session-start.test.ts (the start says `keepSession` with the switch)
+  Gaps:     the time saved is measured on the sandbox bench, not by a test; the save after each answer is unchanged
+
+Chat: a new chat's session starts before its first message
+  Path:     New chat (or typing in Today's composer) -> the page says the chat's id ahead -> the first question
+  Selector: no screen; the turn's timing record (`container.spare: true`, no `skills_write` mark)
+  Expected: nothing a person sees changes except speed. With `SESSION_PRESTART` (server/speed-switches.ts) on, the
+            browser makes the new chat's id when its page opens and says `prepare` (the id and the composer's model,
+            nothing typed) on the open socket when the page opens and on the first key, at most once per 30 s from a
+            tab. A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s per person, only for an id with no chat or the caller's own chat with no
+            turn, asks a runner already up to start a spare (the chat's first launch with no token, refused anything it
+            calls) and, once one started, holds the id for that person for 60 s (another person's first send naming it
+            is not found). A repeat on the same launch gives the unused spare a fresh 60 s. The chat id carries 48
+            random bits. The
+            first question takes it when its launch is the same (a model picked after the page opened is another launch:
+            it starts fresh, as before). At most 2 spares per container, 60 s each; one never ends a kept process. Off:
+            as before
+  Covered:  runner/test/run/spare.test.ts (taken with real processes, no token before the turn, another launch, the
+            cap, a busy chat, kept after its turn, a stop or interrupt, switch off, below `SPEED_VERSION`, the root's
+            stop, a refresh, a first message while the spare is set up, its setup failing), runner/test/run/spare-table.test.ts (60 s life, a refresh, cap 2, never displacing a kept process, one process a
+            chat, the launch, keep and resume rules, switch off), runner/test/run/session-spare.test.ts (the session core's
+            spare start), runner/test/store/spare-startup.test.ts (the real CLI asks no model and touches no store before
+            its token, and its tools reconnect after), server/do/brand-agent/prestart.test.ts (the launch equals the first
+            start's, v1 and smoke sockets, a bad id, once per 30 s, nothing held for a skip, refusal or failure, a chat with a turn, another person's, deleted, held,
+            the hold refusing another's send, no chat row left, the switch off), server/do/runner/pool.test.ts and
+            runner.test.ts (`prestart`: no container started, below `SPEED_VERSION` or without the route skipped), src/state/prestart.test.ts
+            (the id the first question takes, once per 30 s, a send that didn't go, ids made in one millisecond differ), src/agent/http/stream/socket.test.ts
+            (only on a v2 socket; one said before the socket opens is held and sent when it opens, the newest only, dropped
+            after 30 s), and the timing record saying what became of the signal (`prestart`, `container.spare_why`,
+            `container.launch_differs`) in prestart.test.ts and runner/test/run/spare.test.ts
+  Gaps:     the time saved is measured on the sandbox bench (S2-spare, one run per 30 s, and S2-fresh, back to back), not by
+            a test; back-to-back new chats within 30 s start fresh (one signal per 30 s per person); a first send that is
+            admitted before the Worker has finished its checks of the signal starts fresh (`prestart: refused`); a chat
+            opened from the list (not new) gets no spare
+
+Chat: the prompt cache lasts an hour
+  Path:     a follow-up in a chat after a pause of more than 5 minutes and under an hour -> the model call
+  Selector: no screen; the Usage page's cost and a turn's cache read and write tokens in its trace
+  Expected: nothing a person sees changes except the cost. The container asks the CLI for the 1 hour prompt cache
+            (`CLAUDE_CODE_PROMPT_CACHE_TTL` and `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`, both `1h`), so a follow-up within
+            the hour reads the chat's prompt from the cache instead of at full price. A 1 hour write costs 2 times the
+            input price (the 5 minute write was 1.25 times), a read stays cheap; the spend gate prices the request at the
+            1 hour write rate and the Usage page counts what the call really wrote. A turn nobody follows up costs a little
+            more than before. Removing both variables from `sessionEnv()` brings the 5 minute default back
+  Covered:  runner/test/run/prompt-cache.test.ts (the real CLI against the scripted model: with the pair its requests
+            carry the 1 hour marker and the `extended-cache-ttl` beta, without it they don't),
+            server/model/prompt-cache.test.ts (that request is priced at the 1 hour rate and its betas pass the egress;
+            every catalogue card's 1 hour write is 2 times its input), runner/test/run/session.test.ts (`sessionEnv`'s names)
+  Gaps:     the cache read share on follow-ups (over 80%) needs real model calls: taken on house after the release, not by a test
+
+Chat: a turn's store check reads only what the turn wrote
+  Path:     any turn of a chat that already has stored turns -> the session's start (the SDK loads the transcript) and
+            its end (the checkpoint before `released`)
+  Selector: no screen; a turn's `sdk_init` and `save` container marks in its trace
+  Expected: nothing a person sees changes except speed on long chats. With `STORE_DELTA_CHECK` (server/speed-switches.ts)
+            on in the Worker (whose start then says `storeDelta`) and in the container, the SDK's load of a transcript
+            also brings its last stored part's id and a fingerprint of the parts up to it (their ids and R2 etags), and
+            the checkpoint reads only the parts after it (`StoreLoad.delta`): one request, one listing and the turn's own
+            parts, whatever the chat's length. It is the full check's answer exactly: every uuid the run sent is found,
+            and `mainEntries` and `lastUuid` count the whole transcript. When a part at or before that one was added,
+            removed or rewritten since the load (the fingerprints differ: a late append from an earlier attempt of the
+            turn, say), when a run's part sorts at or before it (its clock behind the last writer's; logged
+            `store_clock_behind`), or for a key the SDK didn't load, that key gets the full check. A delta load counts
+            the whole key against the 64 MB cap, so the turn that crosses it is refused. Every load reads its parts up
+            to 16 (2 MiB) ahead instead of one at a time. A part with no entries no longer stalls a load. Either switch
+            off, or a v9 Worker: the full check, one part at a time
+  Covered:  server/egress/store-delta.test.ts (the delta load, its paging and order, reading ahead, an empty part, a
+            refused `after`, the fingerprint, the cap on the whole key, chat A's token against chat B's parts, the property
+            that the delta check accepts exactly when the full check does with the same checkpoint under lost, doubled,
+            reordered and silently dropped appends, another writer's part before or after the last one, a history part
+            deleted or rewritten mid-run, part ids less than, equal to and greater than the last one, and a loaded
+            subagent transcript, and a fresh process resuming after 12 delta-checked turns),
+            server/egress/store-delta-counts.test.ts (R2 reads and bytes at a turn's start and end for 10 to 200 stored
+            turns, both ways), runner/test/store/delta.test.ts (the root's switch, a v9 start refused, the loads sent, the
+            two fallbacks and their logs), runner/test/store/adapter-shape.test.ts (the route tests' view of the adapter),
+            runner/test/protocol/wire.test.ts and server/do/brand-agent/run-start-switches.test.ts (`storeDelta` in the
+            start, dropped for a v9 runner)
+  Gaps:     the start still loads the whole transcript (a fresh SDK process needs it; a kept session skips it); its
+            seconds and the save's on the sandbox are measured by the bench's run, not by a test

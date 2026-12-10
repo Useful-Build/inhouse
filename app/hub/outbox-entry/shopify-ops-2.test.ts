@@ -15,9 +15,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, HubResult, WriteRequest } from '../index/contract'
 import { WriteResultSchema } from '../index/schemas'
 import { ok } from '../index/errors'
-import { parseKeyRing } from '../crypto/keyring'
+import { parseKeyRing, type KeyRingResult } from '../crypto/keyring'
 import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
-import { CURRENCY_MAX_AGE_MS, ShopifyWriteCore, type WriteTokenRecord } from '../packs/ecommerce-shopify/write/core'
+import { CURRENCY_MAX_AGE_MS, CURRENCY_RETRY_AFTER_MS, ShopifyWriteCore, type WriteTokenRecord } from '../packs/ecommerce-shopify/write/core'
 import { SHOPIFY_WRITE_ACCOUNT } from '../packs/ecommerce-shopify/write/provider'
 import { SHOPIFY_WRITE_OPS, type ShopifyWriteKey } from '../packs/ecommerce-shopify/write/ops/index'
 import { fromMinor, minorDigits, toMinor } from '../packs/ecommerce-shopify/write/ops/money'
@@ -77,7 +77,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: () => string | null; writeTimeoutMs?: number } = {}) {
+function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: () => string | null; writeTimeoutMs?: number; keyring?: () => Promise<KeyRingResult>; refuseGrant?: boolean | (() => boolean) } = {}) {
   const fake = createShopifyWriteUpstream()
   const store = new MemStore()
   let now = START_MS
@@ -87,10 +87,10 @@ function world(opts: { status?: () => Promise<HubResult<AccountStatus>>; shop?: 
     store,
     now: () => now,
     upstream: async () => fake.fetch,
-    keyring: async () => ring,
+    keyring: opts.keyring ?? (async () => ring),
     config: () => {
       const shop = opts.shop ? opts.shop() : SHOPIFY_WRITE_SHOP
-      return shop === null ? null : { shop, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: SHOPIFY_WRITE_TEST_CLIENT_SECRET }
+      return shop === null ? null : { shop, clientId: SHOPIFY_WRITE_TEST_CLIENT_ID, clientSecret: (typeof opts.refuseGrant === 'function' ? opts.refuseGrant() : opts.refuseGrant) ? 'not-the-registered-value' : SHOPIFY_WRITE_TEST_CLIENT_SECRET }
     },
     accountStatus: opts.status ?? (async () => ok(status())),
     writeTimeoutMs: opts.writeTimeoutMs,
@@ -501,8 +501,87 @@ describe('the store\'s currency', () => {
     const w = world()
     w.fake.faults['shopify.shop.currency'] = 'throttle'
     expect(await w.core.currency()).toBeNull()
+    expect(w.fake.reads).toHaveLength(1)
+    w.fake.faults['shopify.shop.currency'] = 'succeed'
+    w.tick(CURRENCY_RETRY_AFTER_MS - 1)
+    expect(await w.core.currency()).toBeNull()
+    expect(w.fake.reads).toHaveLength(1)
+    w.tick(1)
+    expect(await w.core.currency()).toBe('USD')
+    expect(w.fake.reads).toHaveLength(2)
+  })
+
+  describe('every way a read can fail is remembered, and asked again after the retry time', () => {
+    // `attempts`: how many times the failing step was tried (the key ring, or the requests the store's fake saw).
+    type Case = { w: ReturnType<typeof world>; attempts: () => number; throws: boolean }
+    const cases: { name: string; make: () => Case }[] = [
+      { name: 'no key ring', make: () => { let n = 0; const w = world({ keyring: async () => { n++; return { ok: false } } }); return { w, attempts: () => n, throws: false } } },
+      { name: 'no token (the grant is refused)', make: () => { const w = world({ refuseGrant: true }); return { w, attempts: () => w.fake.requests.length, throws: false } } },
+      { name: 'an odd answer', make: () => { const w = world(); w.fake.currency = 'usd'; return { w, attempts: () => w.fake.requests.length, throws: false } } },
+      { name: 'a thrown error', make: () => { let n = 0; const w = world({ keyring: async () => { n++; throw new Error('keys unreadable') } }); return { w, attempts: () => n, throws: true } } },
+    ]
+    const read = (c: Case): Promise<string | null> => (c.throws ? c.w.core.currency().then(() => 'read', () => 'threw') : c.w.core.currency())
+    for (const k of cases) {
+      it(k.name, async () => {
+        const c = k.make()
+        expect(await read(c)).toBe(c.throws ? 'threw' : null)
+        const first = c.attempts()
+        expect(first).toBeGreaterThan(0)
+        c.w.tick(CURRENCY_RETRY_AFTER_MS - 1)
+        expect(await read(c)).toBe(c.throws ? 'read' : null)
+        expect(c.attempts()).toBe(first)
+        c.w.tick(1)
+        await read(c)
+        expect(c.attempts()).toBeGreaterThan(first)
+      })
+    }
+
+    it('a clock that moved back doesn\'t extend the pause: the store is asked again at once', async () => {
+      const w = world()
+      w.fake.faults['shopify.shop.currency'] = 'throttle'
+      expect(await w.core.currency()).toBeNull()
+      expect(w.fake.reads).toHaveLength(1)
+      w.fake.faults['shopify.shop.currency'] = 'succeed'
+      w.tick(-60_000)
+      expect(await w.core.currency()).toBe('USD')
+      expect(w.fake.reads).toHaveLength(2)
+    })
+  })
+
+  it('replaced credentials are tried at once after a failed read, and a new token forgets it too', async () => {
+    let refuse = true
+    const replaced = world({ refuseGrant: () => refuse })
+    expect(await replaced.core.currency()).toBeNull()
+    refuse = false
+    expect(await replaced.core.currency()).toBe('USD')
+
+    const ring = parseKeyRing(ringJson(['k1'], 'k1'))
+    let keys = false
+    const granted = world({ keyring: async () => (keys ? ring : { ok: false }) })
+    expect(await granted.core.currency()).toBeNull()
+    keys = true
+    expect(await granted.core.currency()).toBeNull()
+    expect((await granted.run(req('shopify.inventory.restock', restock()))).ok).toBe(true)
+    expect(await granted.core.currency()).toBe('USD')
+    expect(granted.fake.reads.map(r => r.operation)).toEqual(['shopify.shop.currency'])
+  })
+
+  it('a pause that can\'t be saved is logged and never hides the read\'s own error', async () => {
+    const w = world({ keyring: async () => { throw new Error('keys unreadable') } })
+    vi.spyOn(w.store, 'put').mockImplementation(() => { throw new Error('storage down') })
+    await expect(w.core.currency()).rejects.toThrow('keys unreadable')
+    expect(logs.some(l => l.includes('shop_currency_pause_unsaved'))).toBe(true)
+  })
+
+  it('a failed read is remembered for its own store only', async () => {
+    let shop: string | null = SHOPIFY_WRITE_SHOP
+    const w = world({ shop: () => shop })
+    w.fake.faults['shopify.shop.currency'] = 'throttle'
+    expect(await w.core.currency()).toBeNull()
+    shop = 'other-store'
     w.fake.faults['shopify.shop.currency'] = 'succeed'
     expect(await w.core.currency()).toBe('USD')
+    expect(w.fake.reads).toHaveLength(2)
   })
 })
 

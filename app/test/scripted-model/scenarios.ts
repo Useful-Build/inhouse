@@ -21,6 +21,9 @@ import { limitsScenarios } from './scenarios/limits.ts'
 /** The model every harness run asks for (the harness's `RunStart`). */
 export const HARNESS_MODEL = 'claude-sonnet-5-5'
 
+/** The text blocks of `speed-long-answer`'s one answer: with the question, a turn stores this many plus one messages. */
+export const SPEED_LONG_ANSWER_BLOCKS = 19
+
 /** A turn's check: `true`, or why the request isn't the one the turn answers (the miss names it). */
 type Check = (r: MessagesRequest) => true | string
 
@@ -333,6 +336,8 @@ export const SLOW_BASH_SECONDS = 20
 export const MEMORY_SAVE_TEXT = 'Likes the weekly stock report as a table.'
 
 /** What the `routine-create` scenario sends and says. */
+/** The `stream-words` answer: plain words, then a web link, an in-app link and an image, each inert while it streams. */
+export const STREAM_WORDS_TEXT = 'Streaming words arrive a few at a time while the model writes them. Here is a [web link](https://example.com/report), an [in-app link](#/chats) and a picture ![chart](https://example.com/chart.png) that stay plain text until the answer is stored. The end.'
 export const ROUTINE_CREATE_INPUT = { name: 'Stock check', instruction: 'scenario:hello Check stock and say what is low.', days: 'daily', time: '06:00' }
 export const ROUTINE_CREATED_ANSWER = 'The routine was created.'
 /** The `hub-write-refused` scenario's document and answers. */
@@ -566,6 +571,17 @@ export const SCENARIOS: Record<string, Scenario> = {
     'Kestrel Mills says the November restock of the Fern mug ships 2 weeks late. Sources: Slack #suppliers, Shopify orders.',
   ),
 
+  /** The speed bench's tool-heavy turn (S4): a Slack search and two Shopify reads, a file made in outputs/, then an answer. */
+  'speed-tools': toolsThenAnswer(
+    [
+      { id: 'toolu_speed_slack', name: `${APPS}teamslack_slack_search_public`, input: { keywords: ['supplier'] } },
+      { id: 'toolu_speed_orders', name: `${APPS}orders_search`, input: { first: 5 } },
+      { id: 'toolu_speed_orders_again', name: `${APPS}orders_search`, input: { first: 1 } },
+      { id: 'toolu_speed_write', name: 'Bash', input: { command: "printf 'sku,qty\\nA1,3\\n' > outputs/table.csv", description: 'Write the table' } },
+    ],
+    'Read Slack and the orders and saved outputs/table.csv.',
+  ),
+
   /** A question over the whole store, answered by one code mode script. */
   'connectors-codemode': toolsThenAnswer(
     [{ id: 'toolu_scripted_code', name: `${APPS}code_run`, input: { code: CODE_MODE_SCRIPT } }],
@@ -649,8 +665,22 @@ export const SCENARIOS: Record<string, Scenario> = {
   /** Four subagents in flight at once, each answer held until `openParallelHold()`. */
   'parallel-4': parallelSubagents(() => parallelGate.promise),
 
+  /**
+   * The speed bench's long-chat fixture (S7): one answer in 19 text blocks, so a turn stores 20 messages (its question and
+   * a part per block) and a chat of 500 messages takes 25 turns instead of 250 (a chat's turns get slower as its stored
+   * session grows, so 250 one-line turns don't fit a run).
+   */
+  'speed-long-answer': {
+    turns: [{ content: Array.from({ length: SPEED_LONG_ANSWER_BLOCKS }, (_, i) => ({ type: 'text' as const, text: `Paragraph ${i + 1} of a long answer for the speed bench.` })), expect: mainLoop() }],
+  },
+
   /** One answer, no tools. */
   hello: { turns: [{ content: [{ type: 'text', text: 'Hello from the scripted model.' }], expect: mainLoop() }] },
+  /**
+   * One answer written as a model writes it: its words in 24 deltas, 150 ms apart, so a test sees them grow while the
+   * turn is open. Its text holds a link, an in-app link and an image, which stay inert until the stored answer.
+   */
+  'stream-words': { turns: [{ content: [{ type: 'text', text: STREAM_WORDS_TEXT }], stream: { pieces: 24, everyMs: 150 }, expect: mainLoop() }] },
   /** A new chat's first answer, and the short title the side model gives the chat (`Scenario.title`). */
   'chat-title': { turns: [{ content: [{ type: 'text', text: CHAT_TITLE_ANSWER }], expect: mainLoop() }], title: CHAT_TITLE },
 

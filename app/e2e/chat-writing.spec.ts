@@ -1,11 +1,13 @@
 // A chat while it writes (FEATURE_MAP gap "Chat while it writes"): the status line is one row under the newest item (the agent
-// mark and the newest step's words, shimmering; U-02 option B), the answer's words show a few at a time with no fade,
+// mark and the newest step's words, shimmering), the answer's words show a few at a time as the demo's
+// model writes them (its live frames), with no fade, and their stored part takes their place whole,
 // the answer's text runs to about 620px and your message to about 520px, and an answer that cites nothing has no Sources pill.
 // Driven on the page clock, paused, so each step is exact: the demo agent starts the turn 400 ms after it is queued
 // (mock-chat.ts START_MS), emits a step every 800 ms (mock.ts THINKING_STEP_MS) and the off-script answer's text arrives
-// at 2.6 s (chat-script.json fallback.delayMs), then the reveal shows a few more words every 50 ms (screens/chat/reveal.ts).
-// U-01: before the first step the line is the mark and "Thinking…" (never "Reading your question…"); the step's own
-// words replace it; the line goes the moment the answer's words show.
+// at 2.6 s (chat-script.json fallback.delayMs), its words a few more every 50 ms before it (mock-chat.ts WORDS_EVERY_MS).
+// The line: once the server took the send the line says Starting, then the mark and Thinking as the turn starts (never
+// "Reading your question…"); the step's own words replace it; the line goes the moment the answer's words show. Stop while
+// the words come ends the turn there: the stopped note, and none of the rest of the answer. The words' block takes no focus.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 
@@ -47,10 +49,14 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   await field.fill(QUESTION)
   await page.keyboard.press('Enter')
 
-  // Before any step: one row, running (the agent mark in place of its icon, the title shimmering), "Thinking…".
+  // Placed: one row, the waiting dots and Starting (the server took the send).
+  await expect(lines(page)).toHaveCount(1)
+  await expect(lines(page).first()).toHaveText('Starting')
+  await expect(thinking(page).locator('[data-mark=wait]')).toHaveCount(1)
+  // Started, before any step: one row, running (the agent mark in place of its icon, the title shimmering), Thinking.
+  await advanceUntil(page, async () => (await lines(page).first().innerText()) === 'Thinking', 50, 'Thinking shows')
   await expect(lines(page)).toHaveCount(1)
   await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
-  await expect(lines(page).first()).toHaveText('Thinking…')
   const shimmering = (line: Locator) => line.locator('[data-slot=trace-title]').evaluate(el => getComputedStyle(el).animationName !== 'none')
   expect(await shimmering(lines(page).first())).toBe(true)
   /** The mark before a row's line: the agent mark (its three dots) while it runs, the step's icon once done. */
@@ -60,7 +66,7 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   await expect(page.locator('[data-queued]')).toHaveCount(0)
 
   // The first step's own words take its place: still one row.
-  await advanceUntil(page, async () => (await lines(page).first().innerText()) !== 'Thinking…', STEP_MS / 8, 'the first step shows')
+  await advanceUntil(page, async () => (await lines(page).first().innerText()) !== 'Thinking', STEP_MS / 8, 'the first step shows')
   await expect(lines(page)).toHaveCount(1)
   await expect(lines(page).first()).toHaveText('Searching memory')
   await expect(lines(page).first()).toHaveAttribute('data-status', 'running')
@@ -73,32 +79,33 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   await expect(agentMark(lines(page).first())).toHaveCount(1)
   expect(await shimmering(lines(page).first())).toBe(true)
 
-  // The text arrives, then shows a few words at a time: it grows on each 50 ms step, never all at once, and the words
-  // don't fade in (nothing animates in the text box).
-  const answer = log(page).locator('[data-answer]').last()
-  const box = answerText(answer)
-  const words = async () => ((await box.count()) === 0 ? 0 : ((await box.innerText()).match(/\S+/g) ?? []).length)
-  await advanceUntil(page, async () => (await words()) > 0, 50, 'the first words show')
+  // The words come as the model writes them, in the line's place: they grow on each 50 ms step, never all at once, and
+  // don't fade in (nothing animates in them).
+  const live = log(page).locator('[data-live-words]')
+  const liveWords = async () => ((await live.count()) === 0 ? 0 : ((await live.first().innerText()).match(/\S+/g) ?? []).length)
+  await advanceUntil(page, async () => (await liveWords()) > 0, 10, 'the first words show')
   await expect(log(page)).toHaveAttribute('aria-busy', 'true')
   // The line goes the moment the answer's words show, not when the run ends.
   await expect(thinking(page)).toHaveCount(0)
   await expect(page.getByText('Reading your question')).toHaveCount(0)
-  const seen = [await words()]
+  const seen = [await liveWords()]
   for (let i = 0; i < 4; i++) {
     const before = seen.at(-1)!
-    await advanceUntil(page, async () => (await words()) > before, 10, `reveal step ${i + 2} shows`)
-    seen.push(await words())
-    expect(await box.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
+    await advanceUntil(page, async () => (await liveWords()) > before, 10, `words ${i + 2} show`)
+    seen.push(await liveWords())
+    expect(await live.first().evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
   }
-  // A few words per step (at least three, screens/chat/reveal.ts MIN_WORDS), and the answer isn't all there yet.
-  for (let i = 1; i < seen.length; i++) expect(seen[i] - seen[i - 1]).toBeGreaterThanOrEqual(3)
   await expect(log(page)).toHaveAttribute('aria-busy', 'true')
 
-  // Then all of it. Each reveal step schedules the next after React draws it, so a long runFor fires only one: step the
-  // clock until the log is no longer busy (at most MAX_STEPS steps, screens/chat/reveal.ts).
-  await advanceUntil(page, async () => (await log(page).getAttribute('aria-busy')) === null, 50, 'the reveal finishes')
+  // Then the stored answer takes their place, whole (the words are already there: no second reveal), and the turn ends.
+  const answer = log(page).locator('[data-answer]').last()
+  const box = answerText(answer)
+  const words = async () => ((await box.count()) === 0 ? 0 : ((await box.innerText()).match(/\S+/g) ?? []).length)
+  await advanceUntil(page, async () => (await words()) > 0, 10, 'the stored answer shows')
+  await expect(live).toHaveCount(0)
+  expect(await words()).toBeGreaterThanOrEqual(seen.at(-1)!)
+  await advanceUntil(page, async () => (await log(page).getAttribute('aria-busy')) === null, 50, 'the turn ends')
   await expect(answer).toContainText("can't answer that from your tools yet")
-  expect(await words()).toBeGreaterThan(seen.at(-1)!)
   await expect(thinking(page)).toHaveCount(0)
 
   // The measures at 1440: the answer's text about 620px wide (it wraps), your message's bubble about 520px.
@@ -114,4 +121,44 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   await expect(answer.getByRole('button', { name: /\d+ steps/ })).toBeVisible()
   await expect(answer.locator('[data-sources]')).toHaveCount(0)
   await expect(answer.getByRole('button', { name: /\d+ sources?/ })).toHaveCount(0)
+})
+
+/** The page up to the words of an answer coming: the clock paused, the question sent from Today. */
+async function askAndAdvanceToWords(page: Page, question: string) {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.clock.install()
+  await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
+  await page.goto('/?demo#/today')
+  const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
+  await expect(field).toBeVisible()
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+  await field.fill(question)
+  await page.keyboard.press('Enter')
+  return log(page).locator('[data-live-words]')
+}
+
+test('Stop while the words come ends the answer there: the stopped note, no words and none of the stored answer', async ({ page }) => {
+  const live = await askAndAdvanceToWords(page, QUESTION)
+  await advanceUntil(page, async () => (await live.count()) > 0, 10, 'the first words show')
+  await page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true }).click()
+  await advanceUntil(page, async () => (await page.getByText('You stopped your Inhouse agent. Nothing was changed.').count()) > 0, 50, 'the stopped note shows')
+  await expect(live).toHaveCount(0)
+  // Well past the time the whole answer would have come on (the demo's words, then its stored part).
+  await page.clock.runFor(10_000)
+  await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
+  await expect(log(page).locator('[data-answer]')).toHaveCount(0)
+  await expect(page.getByText("can't answer that from your tools yet")).toHaveCount(0)
+})
+
+test('the words as they are written take no focus: a code block in them has no tab stop and no Copy to reach', async ({ page }) => {
+  const live = await askAndAdvanceToWords(page, "Give me the query for last week's orders by SKU")
+  await advanceUntil(page, async () => (await live.locator('pre').count()) > 0, 10, 'the code block shows in the words')
+  await expect(live.first()).toHaveAttribute('inert', '')
+  const reached = await live.first().evaluate(block => {
+    const candidates = [...block.querySelectorAll<HTMLElement>('pre, button, a[href], [tabindex]')]
+    const taken = candidates.filter(el => { el.focus(); return document.activeElement === el })
+    return { candidates: candidates.length, taken: taken.map(el => el.tagName) }
+  })
+  expect(reached.candidates, 'the block has a code box to try').toBeGreaterThan(0)
+  expect(reached.taken, 'nothing in the words takes the focus').toEqual([])
 })

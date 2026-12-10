@@ -10,8 +10,9 @@ import { MEMBERS_APPROVE_SETTING } from '../../shared/contract/settings-table'
 import { PRODUCT_STAGE } from '../state/derive'
 
 /**
- * Test hook: a brand other than the sample one. `localStorage['inhouse.demo.data.v1']` is `{ "brandName"?: string, "channels"?: false }`:
- * the brand's name, and no connected channel. Only the mock reads it, so the e2e specs can show a customer whose data isn't the sample's.
+ * Test hook: a brand other than the sample one. `localStorage['inhouse.demo.data.v1']` is `{ "brandName"?: string, "channels"?: false,
+ * "longChat"?: number }`: the brand's name, no connected channel, and a chat of that many question-and-answer turns (`#/chats/long-thread`,
+ * the oldest chat). Only the mock reads it, so the e2e specs can show a customer whose data isn't the sample's, or a very long thread.
  */
 export const DATA_OVERRIDE_KEY = 'inhouse.demo.data.v1'
 const override = (() => {
@@ -21,11 +22,15 @@ const override = (() => {
     return {
       brandName: typeof raw.brandName === 'string' && raw.brandName ? raw.brandName : undefined,
       channels: raw.channels === false ? false as const : undefined,
+      longChat: typeof raw.longChat === 'number' && Number.isInteger(raw.longChat) && raw.longChat >= 1 && raw.longChat <= 1000 ? raw.longChat : undefined,
     }
-  } catch { return { brandName: undefined, channels: undefined } }
+  } catch { return { brandName: undefined, channels: undefined, longChat: undefined } }
 })()
+/** The hook's long chat: its id, and how many question-and-answer turns it has (undefined: no such chat). Its messages are built by mock-long-thread.ts. */
+export const LONG_THREAD_ID = 'long-thread'
+export const longChatTurns = override.longChat
 /** True when the brand or channels came from the override: they were built at load, so only a reload drops them. */
-export const dataOverrideActive = !!override.brandName || override.channels === false
+export const dataOverrideActive = !!override.brandName || override.channels === false || !!override.longChat
 // ---------- People by member id. The sample data names people by name and by ids like "sam"; the mock converts at load. ----------
 export const memberIdOf = (sampleId: string) => `m_${sampleId}`
 /** The signed-in person's member id: the sample Admin. */
@@ -166,7 +171,8 @@ function loadChats(): ChatThread[] {
   out.forEach((c, i) => {
     if (i > 0 && c.at.ms > out[i - 1].at.ms) throw new Error(`Sample data: chat "${c.id}" is newer than "${out[i - 1].id}", so the chats aren't newest first.`)
   })
-  return out
+  // The hook's long chat: one the agent keeps (no sample turns), so it reads its history in pages like a stored chat. The oldest, so the lists above it don't move.
+  return override.longChat ? [...out, { id: LONG_THREAD_ID, title: 'Catalog review, a long one', at: sampleAt('the long chat hook', '-30d 09:00'), turns: [] }] : out
 }
 export const chats = loadChats()
 

@@ -233,7 +233,7 @@ describe('me', () => {
   })
   it('answers GET /api/me through the path, for a person and for smoke', async () => {
     const s = fakeStores({ people: { member: { role: 'member' } } })
-    const handler = meHandler({ rows: DESIGN_ROWS, canRows: DESIGN_CAN_ROWS })
+    const handler = meHandler({ rows: DESIGN_ROWS, canRows: DESIGN_CAN_ROWS, warm: () => {} })
     const { call } = setup({ stores: s, handlers: { 'GET /api/me': handler } })
     const res = await call(BRAND.origin, '/api/me', { headers: { 'Cf-Access-Jwt-Assertion': await as('member') } })
     expect(res.status).toBe(200)

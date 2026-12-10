@@ -221,7 +221,7 @@ test('Chat URLs: See all and each chat have their own address, Back and Forward 
   await side(page).getByRole('button', { name: 'New chat' }).click()
   expect(await hash(page)).toBe('#/chats/new')
   await askInChat(page, 'Is the warehouse backed up?')
-  await expect.poll(() => hash(page)).toMatch(/^#\/chats\/chat-new-[a-z0-9]+-\d+$/)
+  await expect.poll(() => hash(page)).toMatch(/^#\/chats\/chat-new-[a-z0-9]+-[0-9a-f]{12}$/)
   await page.goBack()
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today' })).toHaveAttribute('aria-current', 'page')
 })

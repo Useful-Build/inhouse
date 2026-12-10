@@ -53,9 +53,11 @@ Span names are dotted lower case. Attributes use the `inhouse.` prefix, plus OTe
 | `egress.hub` | One read tool call to the connector hub. Outcome, connector, tool name and duration. A failed tool shows as ERROR with the tool's own error text in Langfuse |
 | `egress.action` | One write request from the agent that becomes an outbox action (an approval may follow) |
 | `outbox.send` | The approved write actually sent to the vendor. A failed write here followed by a `finished` turn is the #1108 pattern |
+| `outbox.send.detached` | The rest of a send whose hub call was still out after 5 s (`outbox.send` ends there with `in_flight`): the answer, its stored result and the log. Carries the action id and the same outcome as `outbox.send`, so a `needs_check` after a hung write shows as ERROR here |
 | `task.<name>` | One scheduled `BrandAgent` task (for example `task.langfuse-retention`, `task.outbox-sweep`) |
 | `connect.<step>` | One step of connecting a tool (sign-in start, callback, token exchange). Carries our refusal code and the vendor's error code |
 | `usage.reserve` | The turn's start hold on the usage ledger. `inhouse.reserved_micro` is the amount; a refused hold is outcome `refused` (`cap_reached`, `job_budget`) |
+| `model.gate` | The gate's admission of one model call in the BrandAgent: `inhouse.wait_ms`, `inhouse.worst_micro`, and the answer as outcome (`granted`, `busy`, a refusal, or `count`: held on its byte bound it didn't fit, so the egress counts it and asks again). With `ADMIT_ONE_CALL`, `inhouse.bound` is `bytes` or `counted`. A logged `egress_model_over_bound` (`held_input`, `real_input`) is a call that read more input than its worst case held; it is still priced from its usage |
 | `usage.extend`, `usage.close`, `usage.settle` | The ledger's later steps for a turn: a model call's extra hold, its close, and the turn's settle. `inhouse.ledger_hold_micro` is the amount, `inhouse.call_id` the model call |
 | `mcp.call` | In the hub's own Worker: one call to a connected tool's server. Carries `inhouse.request_id`, `inhouse.mode` (read or write) and the hub's failure class as `inhouse.outcome` |
 
@@ -66,20 +68,89 @@ in the trace's metadata as `member_name`). Its observations:
 |---|---|
 | `turn` (agent) | The root. Input is the person's message, output the final answer (or the structured output). Attributes: the turn, run, chat and request ids, `inhouse.outcome` (`done`, `interrupted`, `stopped` or `failed`; `cancelled` when the turn has no outcome but a cancel reason), `inhouse.failure` or `inhouse.cancel_why`, model, prompt version, job and source, queue wait, and the ledger: `inhouse.reserved_micro`, `inhouse.settled_micro`, `inhouse.ledger` (`settled` or `released`). Only `failed` is ERROR: a person's stop is not a failure |
 | `<model>` (generation) | One model call, sent by the egress when the call closes: the request (system, messages, tools), the answer (text, thinking, tool calls), tokens with cache read and write, and the cost the ledger booked. ERROR when cut, refused or failed (`inhouse.close`); `inhouse.call_id` matches `usage.extend`. Time to first token is the answer's first byte. An input over 1 MB loses its oldest messages, whole, behind a `{ "cut": "<n> earlier messages left out" }` marker, so the messages the call answered stay |
-| `<tool name>` (tool) | One tool call from `turn_trace`: `inhouse.outcome` `ok`, `error`, `denied` or `unknown` (no result yet, such as a deferred call). A failure carries the tool's error text. A subagent's calls nest under its `Agent` call. A deferred call's outcome lands in the parked turn's trace when the resume turn settles; the resume's root names it in `inhouse.resumes_turn_id` |
+| `<tool name>` (tool) | One tool call from `turn_trace`: `inhouse.outcome` `ok`, `error`, `denied` or `unknown` (no result yet, such as a deferred call). It starts when the Worker got the call and ends that plus its real length (`inhouse.t.ms`, from the call to its result in the SDK's stream), with `inhouse.t.audit_ms` its audit's wait (with `AUDIT_BACKGROUND`, a call that can't propose a write waits only for the root to take its record, which goes to the Worker in the background, unless 8 records already wait unstored; the container log's `audit_lost` marks a record still refused after two more tries, which ends the turn); a call the runner didn't time (a v9 runner, no result) stays a moment. A failure carries the tool's error text. A subagent's calls nest under its `Agent` call. A deferred call's outcome lands in the parked turn's trace when the resume turn settles; the resume's root names it in `inhouse.resumes_turn_id` |
 | `approval` | An outbox action that waited for a person (verdict `ask` or `exact`), from proposed to its final state. `inhouse.decision` is its state, `inhouse.wait_ms` the wait, `inhouse.error_code` a failed send's code; ERROR when it failed or needs a check. An answer, lapse or send result that lands after the turn's trace went out re-sends this span (same id, so Langfuse updates it in place) |
 | `hook.deny`, `hook.defer` | A permission hook that stopped or parked a tool call (allows aren't sent) |
 
 The turn's trace is sent once its money is settled, never before. A turn whose start hold never landed (`cap_reached`,
 `job_budget`) is never sent: it has no `usage_turns` row, so the delete task could never find it. Neither is a turn whose
 settle the ledger dropped (`ledger_call_dropped`: no `usage_turns` row, as after a D1 restore); its generations were
-already sent at each call's close, which is why a restore needs the cleanup under Retention. Tool spans have no
-duration (`turn_trace` records when a call started, not when its result came); the generations around them show the
-time.
+already sent at each call's close, which is why a restore needs the cleanup under Retention. The root also carries the
+turn's timing record as `inhouse.t.*` (below).
 
 Common attributes: `inhouse.request_id`, `inhouse.turn_id`, `inhouse.chat_id`, `inhouse.route`, `inhouse.outcome`.
 Never a credential: if you see one, treat it as a leak (rotate the key per [runbook-backend.md](runbook-backend.md),
 then fix the scrubber).
+
+## A turn's timing
+
+Where a turn's time went, as numbers only (no text, names or ids), under `inhouse.t.` keys. Nothing new is stored: the
+times ride on the spans above and on the turn's `turn.finished` chat event.
+
+| Where | Attributes |
+|---|---|
+| `turn.live` | Each start step's ms: `inhouse.t.files_ms`, `model_check_ms`, `prompt_ms`, `facts_ms`, `actions_ms`, `reserve_ms`, `skills_ms`, `mint_ms`, `place_ms`. A step the start skipped (no attachments, a fixed prompt) has none. The six reads (`files` to `actions`, and `skills`) run side by side (`START_PARALLEL`), so their sum can pass `inhouse.start_ms`; the slowest of them is what the start waited for. `inhouse.start_ms` is the whole claim-to-live time, gaps included |
+| `runner.boot` | A cold start's split: `inhouse.t.start_ms` (until the container was started) and `inhouse.t.protocol_ms` (until its server answered `/protocol`). Absent when the container was already up |
+| `runner.keep_warm` | The kept-warm runner's alarm and app open (`RUNNER_KEEP_WARM`, [runbook-backend.md](runbook-backend.md)): `inhouse.outcome` is `running` (its limit re-armed), `starting` (it started the container, so a `runner.boot` span is its child) or `draining` (a drain is on: nothing done) |
+| `runner.boot_marks` | A v10 container's own start, from `GET /boot` (asked once per new container, never waited on): `inhouse.t.ca_wait_ms` (the entrypoint's certificate wait), `node_start_ms`, `listen_ms`. A miss logs `boot_marks_failed` |
+| `egress.model` | The call's checks before the send: `inhouse.t.token_ms`, `settings_ms`, `count_ms`, `room_ms`, `admit_ms`, `confirm_ms`, and `inhouse.t.asked_max_tokens` (what the CLI asked for, before any clamp). With `ADMIT_ONE_CALL` every check is one BrandAgent call (`admitModel`): its time is `admit_ms` (two calls' when the request was counted), `count_ms` is the upstream count when one ran, and the rest are 0. `inhouse.bound` says what the worst case was held on: `bytes` (the loose byte bound, no count) or `counted` |
+| `egress.hub` | `inhouse.t.member_ms` (the acting member read), `list_ms` (the hub's list), `call_ms` (the hub's call); a step that didn't run has none, and neither does a read the turn cache answered (`HUB_TURN_CACHE`: the acting member and a tool's listing, read once per turn for 5 minutes at most) |
+| Langfuse `turn` | The record's totals: `inhouse.t.turn_ms`, `start_ms`, each start step, `inhouse.t.mark.<mark>` for the runner's marks, the SDK's `ttft_ms`, `time_to_request_ms`, `duration_api_ms`, the tool and model call counts, and `unaccounted_ms`. A turn that ended `session_crashed` says how: `inhouse.t.exit.<field>` when its session process ended without an end event (exit `code` or `signal` number, `exit_ms`, `channel_closed_ms`, `killed_ms` when the root killed it, `last_line_ms`, `lines`, `last_kind` (0 none, 1 ready, 2 query_started, 3 live, 4 event, 5 audit, 6 idle, 7 unreadable), stderr and stdout bytes, the container's free and total memory; the container log's `session_exit` line carries the same), `inhouse.t.mcp_down.<server>` (its status) and `inhouse.t.mcp_down_ms` when the run's tools didn't connect, `inhouse.t.sdk_end.*` for how the SDK ended the query (`result` kind, `api_status`, `num_turns`, the `retries` and `errors` counts and `last_error`, the SDK's error kind), `inhouse.t.store.*` for the run's session store calls (each op's count and `<op>_slowest_ms`, `failed`, `last_failed_status` (0: no answer), the SDK's `mirror_errors` and the `checkpoint` end: `ok`, `failed`, `cut` or `skipped`), and `inhouse.ended_by` when the server ended it itself (`container_exited`, `runner_lost`, `runner_unreachable`, `start_deadline` or `requeues`). A turn with none of these and no container marks was ended before the runner said anything |
+
+**The record on `turn.finished`** (`timing`, `TurnTimingSchema` in `shared/contract/runs.ts`) is what the browser and the
+speed bench read. `turn_ms` runs from the turn's claim to its end event on the Worker's clock. `start` holds the start
+steps. `container` holds the runner's marks, each in ms since the runner took the run's `POST /runs`: `user`,
+`skills_write`, `spawn`, `restore`, `sdk_init`, `mcp_ready`, `first_request`, `first_delta`, `first_text`, `result`,
+`save`, `end`. It also holds the SDK's own numbers and each tool call (`at`, `ms`, `audit_ms`). `model_calls` lists each
+call's checks. `unaccounted_ms` is `turn_ms` less the start steps and the runner's run from `user` to `end`: the gaps
+between steps and the end event's trip back. It is never spread over the parts. It can go a few ms below 0, by how long
+the place step and the runner's run overlap.
+
+On a kept turn (`SESSION_KEEP`, the chat's process taken for its next message) there is no `skills_write`, `spawn` is
+when the root sent the run message to the waiting process (a few ms after `user`), and `sdk_init` comes after
+`mcp_ready`: the tools check runs before the message goes in, and the SDK's init for the turn follows it. Before the
+run goes to the process, the root reads each tool server's `tools/list` with the turn's token, side by side (one request
+and one token check each; the kept process's first turn read them once its CLI was up, off the way of its start), and
+compares each tool's entry with the lists the CLI was last given, and with the tool names the CLI said it held when it
+went idle (`runner/src/server/kept-tools.ts`). A list that fails is read once more at once. A list that lost or changed
+a tool (or lacks one the CLI holds), or couldn't be read whole twice, ends the kept process and the run starts fresh:
+the record's `container.tools_removed` says why (`tool_removed`, `tool_changed`, `list_unread`, `no_baseline`), and the
+runner logs `kept_session_ended` with `why: tools_removed` and a `detail` naming the server (`apps: tool_removed`). The
+speed bench prints a scenario's `kept` counts (kept, reconnected, went fresh by reason). Otherwise `restore` to `mcp_ready` is the
+session's check (`runner/src/session/tool-lists.ts`): it connects again only a server whose list gained a tool, that
+the CLI doesn't hold connected, or whose CLI lacks a tool the root read. The CLI connects servers one after another,
+each 3 requests in a row through the Worker. `container.reconnects` counts the reconnects that held (0 when nothing
+gained); the runner's log line `mcp_reconnected` names each with why (`gained`, `names`, or the CLI's status such as
+`failed`), and `mcp_reconnect_failed` one whose reconnect threw. A reconnect that threw fails the turn before its
+message (`session_crashed`, "the run's tools didn't connect"); so would a CLI holding a tool the root no longer read,
+which the root's check catches first. A turn
+whose CLI connected its servers itself (a fresh start) has no `reconnects`.
+
+On a turn that took a spare (`SESSION_PRESTART`, a new chat's process started ahead of its first message) the record's
+`container` says `spare: true`, and a turn that didn't has no `spare` at all. There is no `skills_write` (the spare wrote
+them), `spawn` is when the root sent the run message to the spare (a few ms after `user`; the spare's own start came
+before the run and isn't timed), `sdk_init` is when the spare's warm CLI took the run (its `startup()` was done before),
+and `mcp_ready` comes after it: the tool servers that were refused at the spare's start-up are reconnected under the
+turn's token first, every one (`container.reconnects` is the server count), and the root reads their lists for the next
+turn once the run's CLI is up. `sdk_init` less `restore` is the run's wait for the spare's own CLI start when the run came before it was done
+(the spare says it's ready when its process starts, not when its CLI is up). The speed bench prints it per run as
+`spare_taken` (1 or 0). A run that came while its chat's spare
+was still being set up waited for that setup first: its `spare_wait` mark is when the wait ended (its `user` comes after),
+whether it then took the spare or started fresh (the setup failed). The bench prints it as `spare_wait_ms` (0 when the
+run didn't wait).
+
+Why a first message got no spare is in the record. The turn's top-level `prestart` says what became of the chat's
+signal at the Worker: `none` (no signal reached it), `in_flight` (its checks hadn't finished), or the outcome
+(`started`, `rate_limited`, `refused`, `busy`, `model_off`, `unbuildable`, `no_runner`, `not_running`, `protocol`,
+`no_route`, `full`, `chat_busy`, `stopping`, `failed`, `off`). On the container side, `container.spare_why` is why a first
+run took no spare (`none`: none was there, `setup_failed`, `dead`, `off`, `another_launch`, `another_keep`,
+`not_first_run`) and `container.launch_differs` names the start fields that differed on `another_launch` (the runner
+also logs `spare_launch_differs` with the same fields). The container's first run has `container.boot`: the boot marks
+and `up_ms`, the process's uptime. The bench's `S2-spare` (one run per 30 s) and `S2-fresh` (back to back) tally
+`prestart` and `spare_why` in a `spare` line.
+
+The runner sends its half only to a Worker at protocol v10 (`SPEED_VERSION`), so a turn on a v9 runner has a record
+without `container`. A turn that ended without the runner's own end event (a fence, a held stop) has no record.
 
 ## Retention
 

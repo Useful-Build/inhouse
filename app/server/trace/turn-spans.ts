@@ -1,6 +1,6 @@
 // One turn as Langfuse spans, from what the BrandAgent keeps of it (do/brand-agent/trace-export.ts reads the facts):
 // the turn root (`agent`: the person's message in, the final answer out, the outcome and the ledger's amounts), a `tool`
-// span per tool call with its outcome and error text, nested under the subagent call that made it, an `approval` span
+// span per tool call with its outcome, error text and real length, nested under the subagent call that made it, an `approval` span
 // per write that waited for a person, and an `event` per hook that deferred a call to a person. Model calls are not
 // here: the egress sends each one as a generation at its close (generation.ts), into the same trace.
 //
@@ -9,6 +9,7 @@
 // observation instead of adding one.
 import { ROOT_KEY } from './langfuse.ts'
 import type { AttributeValue, TraceSpan } from './langfuse.ts'
+import type { TurnTiming } from '../../shared/contract/runs.ts'
 
 export interface StepFact {
   atMs: number
@@ -19,6 +20,10 @@ export interface StepFact {
   parentToolUseId?: string
   outcome?: 'ok' | 'error'
   errorText?: string
+  /** The call's real length, from its tool_use to its result in the SDK's stream (the runner's timing, v10 on). */
+  ms?: number
+  /** How long the call's audit entries waited for the runner's root. */
+  auditMs?: number
 }
 
 export interface HookFact {
@@ -74,6 +79,60 @@ export interface TurnFacts {
    * step is sent again, now with its outcome, into the parked turn's trace (same span id, so Langfuse updates it).
    */
   resumed?: { parkedTurnId: string; step: StepFact }
+  /** The turn's timing record (its `turn.finished`), when the runner sent its half. */
+  timing?: TurnTiming
+}
+
+/**
+ * The timing record as the root span's attributes, numbers and fixed codes only: `inhouse.t.<name>` for the turn, its
+ * start steps and the SDK's numbers, `inhouse.t.mark.<mark>` for the runner's marks, counts for the tool and model calls,
+ * `inhouse.t.exit.<field>` for how a session process ended without its end event, `inhouse.t.mcp_down.<server>` (its status)
+ * and `inhouse.t.mcp_down_ms` for a run whose tools didn't connect, `inhouse.t.sdk_end.*` for how the SDK ended the query
+ * (its result's kind, API status and turn count, its API retries and errors as counts and the last one's code),
+ * `inhouse.t.store.*` for its session store calls (each op's count and slowest, failures, the SDK's mirror errors and
+ * the checkpoint's end), and
+ * `inhouse.ended_by` for a turn the server ended itself.
+ */
+export function timingAttrs(timing: TurnTiming | undefined): Record<string, number | string | undefined> {
+  if (timing === undefined) return {}
+  const out: Record<string, number | string | undefined> = {
+    'inhouse.t.turn_ms': timing.turn_ms, 'inhouse.t.start_ms': timing.start_ms, 'inhouse.t.unaccounted_ms': timing.unaccounted_ms,
+    'inhouse.t.model_calls': timing.model_calls.length,
+  }
+  for (const [k, v] of Object.entries(timing.start)) out[`inhouse.t.${k}`] = v
+  if (timing.container !== undefined) {
+    for (const [k, v] of Object.entries(timing.container.marks)) out[`inhouse.t.mark.${k}`] = v
+    for (const [k, v] of Object.entries(timing.container.sdk)) out[`inhouse.t.${k}`] = v
+    out['inhouse.t.tools'] = timing.container.tools.length
+    for (const [k, v] of Object.entries(timing.container.exit ?? {})) out[`inhouse.t.exit.${k}`] = v ?? undefined
+    const down = timing.container.mcp_down
+    if (down !== undefined) {
+      out['inhouse.t.mcp_down_ms'] = down.at
+      for (const s of down.servers) out[`inhouse.t.mcp_down.${s.server}`] = s.status
+    }
+    const end = timing.container.sdk_end
+    if (end !== undefined) {
+      out['inhouse.t.sdk_end.result'] = end.result
+      out['inhouse.t.sdk_end.api_status'] = end.api_status ?? undefined
+      out['inhouse.t.sdk_end.num_turns'] = end.num_turns
+      out['inhouse.t.sdk_end.retries'] = end.retries_n
+      out['inhouse.t.sdk_end.errors'] = end.errors_n
+      const last = end.errors.at(-1) ?? end.retries.at(-1)
+      if (last !== undefined) out['inhouse.t.sdk_end.last_error'] = last.error
+    }
+    const store = timing.container.store
+    if (store !== undefined) {
+      for (const [op, n] of Object.entries(store.n)) out[`inhouse.t.store.${op}`] = n
+      for (const [op, ms] of Object.entries(store.slowest_ms)) out[`inhouse.t.store.${op}_slowest_ms`] = ms
+      out['inhouse.t.store.failed'] = store.failed_n
+      out['inhouse.t.store.mirror_errors'] = store.mirror_errors
+      out['inhouse.t.store.checkpoint'] = store.checkpoint
+      const lastFail = store.failed.at(-1)
+      if (lastFail !== undefined) out['inhouse.t.store.last_failed_status'] = lastFail.status ?? 0
+    }
+  }
+  out['inhouse.ended_by'] = timing.ended_by
+  return out
 }
 
 const NOT_DONE = new Set(['failed', 'needs_check'])
@@ -93,8 +152,12 @@ function toolSpan(turnId: string, key: string, parentKey: string | undefined, st
   const message = denied ? `denied by ${denied.hook}` : outcome === 'error' ? step.errorText ?? 'error' : undefined
   return {
     turnId, key, ...(parentKey === undefined ? {} : { parentKey }), name: step.tool, type: 'tool',
-    startMs: step.atMs, endMs: step.atMs, status: failed ? 'error' : 'ok', ...(message === undefined ? {} : { statusMessage: message }),
-    attributes: attrs({ 'inhouse.turn_id': turnId, 'inhouse.tool_use_id': step.toolUseId, 'inhouse.step': step.label, 'inhouse.outcome': outcome }),
+    // Its start is when the Worker got the tool_use; its end that plus the call's real length, when the runner timed it.
+    startMs: step.atMs, endMs: step.atMs + (step.ms ?? 0), status: failed ? 'error' : 'ok', ...(message === undefined ? {} : { statusMessage: message }),
+    attributes: attrs({
+      'inhouse.turn_id': turnId, 'inhouse.tool_use_id': step.toolUseId, 'inhouse.step': step.label, 'inhouse.outcome': outcome,
+      'inhouse.t.ms': step.ms, 'inhouse.t.audit_ms': step.auditMs,
+    }),
     ...(step.errorText !== undefined && outcome === 'error' ? { output: { error: step.errorText } } : {}),
     ...who,
   }
@@ -115,6 +178,7 @@ export function buildTurnSpans(f: TurnFacts): TraceSpan[] {
       'inhouse.queue_wait_ms': f.startedAtMs === null ? undefined : Math.max(0, f.startedAtMs - f.createdAtMs),
       'inhouse.reserved_micro': f.ledger.reservedMicro, 'inhouse.settled_micro': f.ledger.settledMicro, 'inhouse.ledger': f.ledger.how,
       'inhouse.resumes_turn_id': f.resumed?.parkedTurnId,
+      ...timingAttrs(f.timing),
     }),
     input: f.text, ...(output === undefined ? {} : { output }),
     ...who,

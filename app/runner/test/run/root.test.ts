@@ -20,14 +20,17 @@
 // - a channel that breaks (an error, no clean end) leaves the session running until the run's timeout; a pipe error is
 //   logged twice;
 // - a session that never reads what the root sends makes the root buffer without bound;
-// - the crash log carries what the session printed on stdout (chat text), or a stdout flood blocks the session.
+// - the crash log carries what the session printed on stdout (chat text), or a stdout flood blocks the session;
+// - a session that ends without its end event leaves no trace of how (its exit code or signal, when its channel closed,
+//   what it said last), or that record carries anything but numbers, or reaches a Worker below SPEED_VERSION.
 import type { ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import type { Readable, Writable } from 'node:stream'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
-import { ACCEPTED_VERSIONS, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, type RunEvent } from '../../../shared/protocol/index.ts'
+import { ACCEPTED_VERSIONS, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, RunTiming, SESSION_LINE_KINDS, SPEED_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
+import { SessionMessage } from '../../src/protocol/local.ts'
 import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
 import { LOCAL_LINE_MAX_BYTES } from '../../src/protocol/ndjson.ts'
@@ -234,6 +237,52 @@ describe('a session that misbehaves', () => {
     expect(JSON.stringify(root.logs)).not.toContain('STDOUT-TEXT')
   })
 
+  it("a crash's end says how the session ended (numbers only), and a Worker below SPEED_VERSION gets none of it", async () => {
+    const events = await postRun(root, runStart({ prompt: 'crash-after:2' }), SPEED_VERSION)
+    const end = events.at(-1)
+    expect(end).toMatchObject({ type: 'failed', reason: 'session_crashed' })
+    const timing = RunTiming.parse((end as { timing?: unknown }).timing)
+    // `ready` and two events, the last line an event; the test root reads no memory.
+    expect(timing.exit).toMatchObject({ lines: 3, last_kind: SESSION_LINE_KINDS.indexOf('event'), mem_available_bytes: null, mem_total_bytes: null })
+    const exit = timing.exit!
+    // Its own exit code, or the root's kill when its channel closed first: then the record says the root killed it.
+    if (exit.code === 3) expect(exit.signal).toBeNull()
+    else expect(exit).toMatchObject({ code: null, signal: 9, killed_ms: expect.any(Number) })
+    for (const at of [exit.exit_ms, exit.channel_closed_ms, exit.last_line_ms]) expect(at).toBeTypeOf('number')
+    expect(exit.last_line_ms!).toBeLessThanOrEqual(timing.marks.end!)
+    expect(timing.marks).toMatchObject({ user: expect.any(Number), skills_write: expect.any(Number), spawn: expect.any(Number) })
+    expect(root.logs.find((l) => l.type === 'session_exit')).toMatchObject({ code: exit.code, signal: exit.code === 3 ? null : 'SIGKILL', lines: 3, lastKind: 'event' })
+    const older = await postRun(root, runStart({ prompt: 'crash-after:2' }), SPEED_VERSION - 1)
+    expect(older.at(-1)).toMatchObject({ type: 'failed', reason: 'session_crashed' })
+    expect(older.at(-1)).not.toHaveProperty('timing')
+  })
+
+  it('every line kind a session can send has its own code in the end record, so none reads as unreadable', () => {
+    const types = SessionMessage.options.map((o) => o.shape.type.value)
+    for (const t of types) expect(SESSION_LINE_KINDS, t).toContain(t)
+    expect(SESSION_LINE_KINDS.filter((k) => k !== 'none' && k !== 'unreadable').toSorted()).toEqual([...types].toSorted())
+  })
+
+  it('a session killed from outside: its end names the signal by number', async () => {
+    let child: ChildProcess | undefined
+    const own = await startTestRoot(spawnFixture('fake-session.ts', { onSpawn: (c) => (child = c) }))
+    try {
+      const start = runStart({ prompt: 'hang' })
+      const run = openRun(own, start, SPEED_VERSION)
+      await waitFor(() => child !== undefined, 'the session spawned')
+      child!.kill('SIGKILL')
+      const end = (await run.done).at(-1) as { timing?: unknown }
+      expect(end).toMatchObject({ type: 'failed', reason: 'session_crashed', message: 'the session process ended (SIGKILL)' })
+      const exit = RunTiming.parse(end.timing).exit
+      expect(exit).toMatchObject({ code: null, signal: 9 })
+      // The root never killed it before its channel closed. Whether its channel's close or its exit reaches the root
+      // first is the OS's order: a close first is killed at once (`SessionExit`), so `killed_ms` is null or that close.
+      if (exit?.killed_ms !== null) expect(exit?.killed_ms).toBeGreaterThanOrEqual(exit?.channel_closed_ms ?? Infinity)
+    } finally {
+      await own.close()
+    }
+  })
+
   it('a session flooding stdout (past 64 KB) is never blocked by it: the run finishes', async () => {
     const events = await postRun(root, runStart({ prompt: `stdout-flood:${1024 * 1024}` }))
     expectOneEnd(events)
@@ -391,7 +440,7 @@ describe('a Worker that reads slowly', () => {
         if (slow) handle?.pause()
       })
       stream.emit({ type: 'started', sessionId: config.sessionId, resume: config.resume })
-      handle = hostSession({ child, stream, config, protocol: PROTOCOL_VERSION, stopGraceMs: 200, log: (l) => logs.push(l), recordAudit: async () => true, onQueryStarted: () => {}, onStoreResult: () => {} })
+      handle = hostSession({ child, stream, config, protocol: PROTOCOL_VERSION, stopGraceMs: 200, log: (l) => logs.push(l), recordAudit: async () => true, onQueryStarted: () => {}, onStoreResult: () => {}, timing: { t0: 0, marks: {} } })
       await waitFor(() => existsSync(join(user.workDir, 'got-run')), 'the session has its run')
       slow = true
       handle.pause()
@@ -403,6 +452,31 @@ describe('a Worker that reads slowly', () => {
       expect(events.filter((e) => e.type === 'sdk').map((e) => (e.type === 'sdk' ? e.message.i : null))).toEqual(Array.from({ length: n }, (_, i) => i))
       expect(events.at(-1)?.type).toBe('finished')
       expect([spawned[0]!.exitCode, spawned[0]!.signalCode]).toEqual([0, null])
+    } finally {
+      cleanup(users)
+    }
+  }, 30_000)
+})
+
+describe('an audit answer the root fails to handle', () => {
+  it('ends that session as protocol, and the root stays up', async () => {
+    const users = testSessionUsers()
+    try {
+      const user = await users.allocate('audit-answer-throws')
+      const child = spawnFixture('fake-session.ts')(user, sessionEnv(user, 9))
+      const { runToken: _token, ...config } = runStart({ prompt: 'audit:1' })
+      const events: RunEvent[] = []
+      const logs: Record<string, unknown>[] = []
+      // The trace copy's emit throws, inside the answer to the Worker's record.
+      const stream = new RunStream(config.runId, (e) => {
+        if (e.type === 'audit') throw new Error('the sink broke')
+        events.push(e)
+      })
+      stream.emit({ type: 'started', sessionId: config.sessionId, resume: config.resume })
+      const handle = hostSession({ child, stream, config, protocol: PROTOCOL_VERSION, stopGraceMs: 200, log: (l) => logs.push(l), recordAudit: async () => true, onQueryStarted: () => {}, onStoreResult: () => {}, timing: { t0: 0, marks: {} } })
+      await handle.done
+      expect(events.at(-1)).toMatchObject({ type: 'failed', reason: 'protocol' })
+      expect(logs).toContainEqual(expect.objectContaining({ type: 'session_protocol_error', error: 'audit: Error' }))
     } finally {
       cleanup(users)
     }
@@ -734,6 +808,25 @@ describe('streams', () => {
     expect(res.status).toBe(409)
     await fetch(`${root.url}/runs/${first.runId}/stop`, { method: 'POST', headers: protocolHeaders })
     await pending
+  })
+})
+
+describe('the live lane and the start', () => {
+  const runMessage = async (r: TestRoot, over: Partial<Parameters<typeof runStart>[0]>) => {
+    const dump = (await postRun(r, runStart({ prompt: 'dump', ...over }))).find((e) => e.type === 'sdk')
+    if (dump?.type !== 'sdk') throw new Error('no dump')
+    return dump.message.run as Record<string, unknown>
+  }
+
+  it("the session streams only when the start says the Worker's switch is on (`live`) and the root's own switch is on", async () => {
+    const streaming = await startTestRoot(spawnFixture('fake-session.ts'), { streamLive: true })
+    try {
+      expect(await runMessage(streaming, { live: true })).toHaveProperty('live', true)
+      expect(await runMessage(streaming, {})).not.toHaveProperty('live')
+      expect(await runMessage(root, { live: true })).not.toHaveProperty('live')
+    } finally {
+      await streaming.close()
+    }
   })
 })
 

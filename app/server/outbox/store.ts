@@ -2,6 +2,7 @@
 // (answer, Undo, withdraw, resolve) or the dispatcher's (dispatch.ts, sweep.ts). Each write is one D1 batch: one
 // conditional update (or insert) that decides, then statements and audit lines that act only where its stamp is. The
 // rules on who may act sit in that update's WHERE, never only in a read before it.
+import { BATCH_FIRST_LINES } from '../../shared/contract/actions.ts'
 import type { ActionCard, ActionDetail, ActionFilter, ActionItemsPage } from '../../shared/contract/actions.ts'
 import type { AuditHook } from '../db/audit.ts'
 import { writeStamp } from '../db/ids.ts'
@@ -20,7 +21,7 @@ import type { StoredCard, Viewer } from './card.ts'
 import { brandTimeZone, cardFactsFor } from './facts.ts'
 import type { OutboxFacts } from './facts.ts'
 import { batchAnswerStmts, ITEMS_WITHIN_UNITS_MAX, resolveItemStmts } from './batch/answer.ts'
-import { collect, oneCallBatch, overBatchMax, replayItem, WAITING_SINGLES_MAX } from './batch/request.ts'
+import { collect, collectingItems, oneCallBatch, overBatchMax, replayItem, WAITING_SINGLES_MAX } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import {
   actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
@@ -419,12 +420,21 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const card = (nudge: boolean): StoredCard => ({ title: words.title, lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}), ...(askMode ? { askMode: true } : {}) })
       // Stage 1 M3 (card details, #488): the store's facts for this call, read once, for the card's and each item's
       // display-only rows. Never in `card` or an item's line (the words the agent reads back).
-      const view = await cardFactsFor(facts, entry, r, account.shop)
-      // #572: the read can take up to 5 s; every row below is written at the clock after it, so an "Always allow" write's
-      // hold (`send_at_ms`) is its full length from the insert, never what's left of it.
+      // A call that goes on to join the chat's collecting batch for its kind (a script's proposal, an exact card past the
+      // grant's count, or a single-record run the grant has no room left for: a loop's calls, whose reserve then fails) while that batch
+      // is already past the lines its card shows reads nothing now: a loop of collected calls costs the store one read per
+      // shown line, not one per call. Should that batch close before the insert, the call opens the next one as a shown line
+      // and `collect` asks for its rows then (`call.detail` reads, once). A card of its own (`ask`, any other exact) reads now.
+      const unshown = entry.coalesces === true && !(v.verdict === 'exact' && v.approver === 'admins')
+        && (collectAll === true || (v.verdict === 'run' && !('authority' in v) && !(entry.items !== undefined && r.records > 1)) || (v.verdict === 'exact' && v.guardrail === 'count'))
+        && (await collectingItems(db, ctx, r, nowMs)) >= BATCH_FIRST_LINES
+      const view = unshown ? null : await cardFactsFor(facts, entry, r, account.shop)
+      // The read can take up to 5 s: every row below takes the clock after it, so an "Always allow" hold runs its full length.
       nowMs = d.now()
-      const detail = (a: unknown): ActionDetail | null => {
-        const rows = view !== null && entry.detail ? entry.detail(a, view) : null
+      let late: Promise<typeof view> | undefined
+      const detail = (a: unknown, read = unshown ? null : { view }): ActionDetail | null => {
+        if (read === null) return null
+        const rows = read.view !== null && entry.detail ? entry.detail(a, read.view) : null
         // #575: an operation whose card names what the store holds says so when the store couldn't be read for it.
         if (rows !== null || entry.unreadNote === undefined || !entry.facts) return rows
         const wanted = entry.facts(a)
@@ -435,7 +445,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const via = mode === 'ask_only' ? 'approval_request' : 'tool'
       // Stage 1 M3-B (N22): a multi-record call of an operation that splits is a batch of its own when it runs under a
       // grant or is over the bulk threshold; a call that collects joins the chat's collecting batch.
-      const call = { ctx, r, entry, rf, via, label: account.label, detail } as const
+      const call = { ctx, r, entry, rf, via, label: account.label, detail: async (a: unknown) => (unshown ? detail(a, { view: await (late ??= cardFactsFor(facts, entry, r, account.shop)) }) : detail(a)) } as const
       const bd = { db, requestId: d.requestId, nowMs, hook }
       const splits = entry.items !== undefined && r.records > 1
       const collectAs = async (guardrail: 'count' | 'bulk'): Promise<OutboxRequestResult> => {

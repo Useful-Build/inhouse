@@ -14,6 +14,7 @@ import type { TraceSpan } from '../../trace/langfuse.ts'
 import { safeError } from '../../safe-error.ts'
 import { parkedTurnIdOf } from './core-shared.ts'
 import type { Resume } from './core-shared.ts'
+import type { TurnTiming } from '../../../shared/contract/runs.ts'
 
 interface TurnRead {
   [k: string]: SqlStorageValue
@@ -56,6 +57,9 @@ function stepOf(r: TraceRow): StepFact | null {
     atMs: r.at_ms, label: rec.step, tool: typeof rec.tool === 'string' ? rec.tool : '',
     ...(typeof rec.id === 'string' ? { toolUseId: rec.id } : {}),
     ...(typeof rec.parent === 'string' ? { parentToolUseId: rec.parent } : {}),
+    // The call's real length and its audit's wait, from the runner's timing (core-ingest.ts `toolTimes`).
+    ...(typeof rec.ms === 'number' ? { ms: rec.ms } : {}),
+    ...(typeof rec.audit_ms === 'number' ? { auditMs: rec.audit_ms } : {}),
     ...(r.outcome === 'ok' || r.outcome === 'error' ? { outcome: r.outcome } : {}),
     ...(r.outcome === 'error' && r.error_text !== null && r.error_text !== '' ? { errorText: r.error_text } : {}),
   }
@@ -73,15 +77,20 @@ function hookOf(r: TraceRow): HookFact | null {
 const traceRows = (sql: SqlStorage, turnId: string) =>
   sql.exec<TraceRow>('SELECT at_ms, json, outcome, error_text FROM turn_trace WHERE turn_id = ? ORDER BY n', turnId).toArray()
 
-/** The answer's text, as the chat shows it: the turn's own `part` events (a subagent's text is never one). */
-function answerOf(sql: SqlStorage, runId: string, turnId: string): string {
+/**
+ * The answer's text, as the chat shows it: the turn's own `part` events (a subagent's text is never one); and the
+ * timing record its `turn.finished` carries, when it has one.
+ */
+function answerOf(sql: SqlStorage, runId: string, turnId: string): { answer: string; timing?: TurnTiming } {
   const texts: string[] = []
+  let timing: TurnTiming | undefined
   // By the primary key's `run_id` first, as the projection reads it: `turn_id` alone has no index.
   for (const r of sql.exec<{ json: string }>('SELECT json FROM events WHERE run_id = ? AND turn_id = ? ORDER BY seq', runId, turnId).toArray()) {
-    const e = JSON.parse(r.json) as { type?: unknown; part?: { type?: unknown; text?: unknown } }
+    const e = JSON.parse(r.json) as { type?: unknown; part?: { type?: unknown; text?: unknown }; timing?: TurnTiming }
     if (e.type === 'part' && e.part?.type === 'text' && typeof e.part.text === 'string') texts.push(e.part.text)
+    if (e.type === 'turn.finished' && e.timing !== undefined) timing = e.timing
   }
-  return texts.join('\n\n')
+  return { answer: texts.join('\n\n'), ...(timing === undefined ? {} : { timing }) }
 }
 
 /**
@@ -101,7 +110,7 @@ export async function turnTraceFacts(sql: SqlStorage, db: D1Database, turnId: st
     const step = traceRows(sql, parkedTurnId).map(stepOf).find(s => s?.toolUseId === resume.toolUseId)
     if (step) resumed = { parkedTurnId, step }
   }
-  const answer = answerOf(sql, t.run_id, turnId)
+  const { answer, timing } = answerOf(sql, t.run_id, turnId)
 
   let memberName: string | undefined
   let approvals: ApprovalFact[] = []
@@ -134,7 +143,7 @@ export async function turnTraceFacts(sql: SqlStorage, db: D1Database, turnId: st
     createdAtMs: t.created_at_ms, startedAtMs: t.started_at_ms, endedAtMs: t.ended_at_ms,
     promptVersion: t.prompt_version, jobId: t.job_id, source: t.source,
     ledger: { ...ledger, reservedMicro: t.start_hold_micro },
-    steps, hooks, approvals, ...(resumed !== undefined ? { resumed } : {}),
+    steps, hooks, approvals, ...(resumed !== undefined ? { resumed } : {}), ...(timing !== undefined ? { timing } : {}),
   }
 }
 

@@ -16,16 +16,19 @@
 //   (W5's `RunFeed.reattachFrom()`), which pages a long replay without a buffer on the server.
 // - A live event goes straight to a socket only when its cursor is `seq - 1`; a socket behind catches up from `events`
 //   by its cursor (up to 500), so every socket sees seqs strictly in order and never the same one twice per attach.
+// - Live frames (chat v2, the speed milestone): a run's words and state as they are made, never stored, sent only to a
+//   v2 socket that follows the run and is caught up with it (its cursor is the run's last seq), after the same authority
+//   check as a stored frame. A stored frame is stamped with the socket's own version (the same frame in v1 and v2).
 // - Live notices (`changed`, `run.started`) carry names and ids only, never rows. `run.started` and a person list
 //   (`PERSON_LISTS`) go to the owner's `m:<id>` tag only; every other list name goes to every socket, since the route each
 //   list is read through decides what that person sees. No timer coalesces them (a pending timer would keep the object
 //   from hibernating): one call sends each name once, and the browser joins the reads it starts. A notice never throws.
 // https://developers.cloudflare.com/durable-objects/best-practices/websockets/ and /api/state/ (read 2026-11-20).
 import { z } from 'zod'
-import { CHAT_PROTOCOL_VERSION, SocketClientMsgSchema, acceptsChatVersion } from '../../../shared/contract/runs.ts'
+import { LIVE_FRAMES_VERSION, PREPARE_VERSION, SocketClientMsgSchema, acceptsChatVersion } from '../../../shared/contract/runs.ts'
 import { LIVE_LISTS, PERSON_LISTS } from '../../../shared/contract/keys.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
-import type { ChatEvent, ChatFrameEnvelope, SocketServerMsg } from '../../../shared/contract/runs.ts'
+import type { ChatEvent, ChatFrameEnvelope, LiveFrame, SocketServerMsg } from '../../../shared/contract/runs.ts'
 import type { AgentErrorCode } from '../../../shared/contract/common.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 
@@ -68,6 +71,8 @@ export interface SocketAttachment {
   closed?: true
   /** The upgrade's `/api` request id, for the socket's log lines. Absent on a socket opened before it was kept. */
   requestId?: string
+  /** The chat version the socket was opened with (`?v=`). Absent on a socket opened before it was kept: version 1. */
+  v?: number
 }
 
 /** The part of a WebSocket the hub uses (the runtime's hibernatable WebSocket has all of it). */
@@ -87,6 +92,8 @@ export interface HubParts {
   wakeBy: (atMs: number) => void
   /** Events per replay burst (tests pass a small one). */
   burst?: number
+  /** A person's v2 socket says a new chat's page is open (prestart.ts); absent: the signal is dropped. Never awaited. */
+  prepare?: (memberId: string, chatId: string, pickerId: string) => void
 }
 
 /** The upgrade's answer: refused before any socket, closed at once with a code, or accepted. */
@@ -99,6 +106,8 @@ export type OpenAnswer =
 export interface LiveNotices {
   changed(lists: readonly LiveList[], ownerId: string | null): void
   runStarted(runId: string, chatId: string, ownerId: string): void
+  /** A run's live frames to its owner's sockets that follow it live; true when one does (`SocketHub.live`). */
+  live(runId: string, ownerId: string, frames: readonly LiveFrame[]): boolean
 }
 
 /** A stored chat event as `onEvent` gets it (core.ts's `emit`). */
@@ -178,7 +187,7 @@ export class SocketHub implements LiveNotices {
     const version = v !== null && /^\d{1,6}$/.test(v) ? Number(v) : null
     if (version === null || !acceptsChatVersion(version)) return { close: CLOSE_VERSION, reason: 'version' }
     const leaseEndsMs = Math.min(p.data.expMs ?? now + SMOKE_LEASE_MS, now + LEASE_MAX_MS)
-    const att: SocketAttachment = { p: p.data, leaseEndsMs, runs: {}, ...(requestId !== null && REQUEST_ID.test(requestId) ? { requestId } : {}) }
+    const att: SocketAttachment = { p: p.data, leaseEndsMs, runs: {}, v: version, ...(requestId !== null && REQUEST_ID.test(requestId) ? { requestId } : {}) }
     const code = this.verdict(att, now)
     if (code !== null) {
       // A member the removed set refuses may have been re-invited since (P2 keeps the id): the sweep checks D1 now.
@@ -205,8 +214,8 @@ export class SocketHub implements LiveNotices {
     ws.send(JSON.stringify(msg))
   }
 
-  private frame(runId: string, chatId: string, seq: number, atMs: number, event: unknown): SocketServerMsg {
-    const frame: ChatFrameEnvelope = { v: CHAT_PROTOCOL_VERSION, chatId, runId, seq, at: instant(atMs), event }
+  private frame(att: SocketAttachment, runId: string, chatId: string, seq: number, atMs: number, event: unknown): SocketServerMsg {
+    const frame: ChatFrameEnvelope = { v: att.v ?? 1, chatId, runId, seq, at: instant(atMs), event }
     return { type: 'frame', frame }
   }
 
@@ -216,12 +225,12 @@ export class SocketHub implements LiveNotices {
     const rows = this.d.sql.exec<{ seq: number; at_ms: number; json: string }>(
       'SELECT seq, at_ms, json FROM events WHERE run_id = ? AND seq > ? ORDER BY seq LIMIT ?', runId, from, this.burst).toArray()
     for (const r of rows) {
-      this.send(ws, this.frame(runId, chatId, r.seq, r.at_ms, JSON.parse(r.json)))
+      this.send(ws, this.frame(att, runId, chatId, r.seq, r.at_ms, JSON.parse(r.json)))
       att.runs[runId] = r.seq
     }
   }
 
-  /** A message from the browser: `attach { runId, fromSeq }` or `detach { runId }`. */
+  /** A message from the browser: `attach { runId, fromSeq }`, `detach { runId }` or (v2) `prepare { chatId, model }`. */
   async message(ws: HubSocket, raw: string | ArrayBuffer): Promise<void> {
     const att = this.read(ws)
     if (!att || att.closed) return
@@ -235,6 +244,11 @@ export class SocketHub implements LiveNotices {
     const msg = SocketClientMsgSchema.safeParse(parsed)
     if (!msg.success) {
       console.warn({ event: 'socket_bad_message' })
+      return
+    }
+    if (msg.data.type === 'prepare') {
+      // Only a person's socket opened at the version that sends it; the smoke member and an older socket are ignored.
+      if ((att.v ?? 1) >= PREPARE_VERSION && att.p.kind === 'person') this.d.prepare?.(att.p.memberId, msg.data.chatId, msg.data.model)
       return
     }
     const { runId } = msg.data
@@ -298,7 +312,7 @@ export class SocketHub implements LiveNotices {
         if (cursor === undefined) continue
         if (!this.stands(ws, att)) continue
         if (cursor === e.seq - 1) {
-          this.send(ws, this.frame(e.runId, e.chatId, e.seq, e.atMs, e.event))
+          this.send(ws, this.frame(att, e.runId, e.chatId, e.seq, e.atMs, e.event))
           att.runs[e.runId] = e.seq
         } else if (cursor < e.seq - 1) {
           // Behind (a replay still paging): catch up from `events` by the cursor, never from a buffer.
@@ -311,6 +325,29 @@ export class SocketHub implements LiveNotices {
         console.warn({ event: 'socket_send_failed', error: err instanceof Error ? err.name : 'unknown' })
       }
     }
+  }
+
+  /**
+   * A run's live frames (none: only the question) to its owner's v2 sockets that follow it and are caught up with it.
+   * True when at least one socket follows the run that way. Never throws: one bad socket stops nothing.
+   */
+  live(runId: string, ownerId: string, frames: readonly LiveFrame[]): boolean {
+    const run = this.runOf(runId)
+    if (!run) return false
+    const text = frames.length === 0 ? null : JSON.stringify({ type: 'live', runId, frames: [...frames] } satisfies SocketServerMsg)
+    let followed = false
+    for (const ws of this.d.sockets(`m:${ownerId}`)) {
+      try {
+        const att = this.read(ws)
+        if (!att || att.closed || (att.v ?? 1) < LIVE_FRAMES_VERSION || att.runs[runId] !== run.last_seq) continue
+        if (!this.stands(ws, att)) continue
+        followed = true
+        if (text !== null) ws.send(text)
+      } catch (err) {
+        console.warn({ event: 'socket_live_failed', error: err instanceof Error ? err.name : 'unknown' })
+      }
+    }
+    return followed
   }
 
   // ---------- live notices ----------

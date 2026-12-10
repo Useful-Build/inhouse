@@ -213,6 +213,8 @@ const STALE_TICK = timing().staleSendingMs + 1_000
 /** The hub's own write deadline in the stand-in (the real one is 90 s); the dispatcher's own limit is longer. */
 const HUB_DEADLINE_MS = 40
 const DISPATCH_TIMEOUT_MS = 120
+/** A detached send hands its task back this long into its call, well before the call's own limit. */
+const DETACH_AFTER_MS = 30
 /** The notices' run (the audit line of an unlisted channel names it, so it has a real run id's shape). */
 const NOTICE_RUN = 'r_wsNoticeRun00000000000'
 
@@ -574,7 +576,7 @@ type Size = 'one' | 'few' | 'many' | 'large' | 'huge' | 'bad' | 'dozen' | 'four'
 /** A rule that changes inside a call (M3-W): a revoke, a lowered ceiling, an admin demoted, a fast Pause and Resume. */
 type Disturb = 'none' | 'revoke' | 'lower' | 'demote' | 'flip' | 'restore'
 /** How one send goes: a crash, a fast Pause and Resume, a permit reached late, a binding that throws or hangs. */
-interface SendOpts { crash: { at: number; when: 'before' | 'after' } | null; flipAt: number; latePermit: boolean; binding: BindingFault; inCall?: Disturb; inCallAt?: number; crashOnResult?: boolean }
+interface SendOpts { crash: { at: number; when: 'before' | 'after' } | null; flipAt: number; latePermit: boolean; binding: BindingFault; inCall?: Disturb; inCallAt?: number; crashOnResult?: boolean; detach?: boolean }
 interface CeilingStep { k: 'ceiling'; op: Op; enabled: boolean; perDayMax: number; unitsMax?: number; bulkThreshold?: number; batchMax?: number }
 type Step =
   | { k: 'request'; who: Who | 'system'; origin: 'chat' | 'job' | 'routine'; op: Op; mode: 'tool' | 'ask_only'; replay: 'none' | 'same' | 'other'; size?: Size }
@@ -620,6 +622,9 @@ const sendOpts: fc.Arbitrary<SendOpts> = fc.record({
   flipAt: fc.oneof(W(8, fc.constant(0)), W(1, fc.integer({ min: 1, max: 12 }))),
   latePermit: fc.constantFrom(false, false, false, false, false, false, true),
   binding: fc.constantFrom<BindingFault>('ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'throw', 'hang'),
+  // A single action's send that hands its task back while the call is out (dispatch.ts `handBack`): the later steps run
+  // beside the rest of the send, and the run's end waits for it with the late results.
+  detach: fc.constantFrom(false, false, false, true),
 })
 
 const stepArb: fc.Arbitrary<Step> = fc.oneof(
@@ -1305,6 +1310,7 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
       await sendAction(id, {
         db: watched, nowMs: now, hub: hub.gateway, notify: note.notify, requestId: fresh('send'), again: atMs => { againAt.set(id, atMs) }, timeoutMs: o.dispatchTimeoutMs ?? DISPATCH_TIMEOUT_MS,
         clock: () => permitClock(), onLate: p => late.push(p),
+        ...(o2.detach ? { detach: { afterMs: DETACH_AFTER_MS, tail: (p: Promise<void>) => { late.push(p) } } } : {}),
         gate: { get paused() { read(); return object.paused }, get pauseGen() { read(); return object.pauseGen } },
       })
     } catch (err) {

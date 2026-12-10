@@ -24,6 +24,11 @@
 //   503 (`busy`); waiters also get 503 at the turn's fence, `ending`, interrupt or stop (`stopWaiters`).
 // - Settle (from the tally; `release` for a turn that made no call, design 9) is queued once the turn is `ended` or
 //   `cancelled`, no row is `deciding`, `granted` or `inflight` and every queued close was answered.
+// - A call asked on its byte bound (`admitBytes`, `ADMIT_ONE_CALL`) is `loose`: that bound is 1 token per JSON byte, far
+//   above the real count, so nothing bad may happen on it. It joins the same queue and order, but a refused extend never
+//   sends it to wait, refuses it or fences the turn: it is freed and answered `count` (the egress counts it and asks
+//   again with the counted worst case, which may do all of these). The same answer when its worst case is over a quarter
+//   of the turn's room, so loose holds can't starve other turns near the cap. It is never clamped.
 // Nothing that must happen after a reset lives only in memory: the rows and the queue are SQLite; the waiters' promises
 // die with the instance (their RPCs fail with it), so `seeds()` frees what still waits and re-arms `call-lease`.
 import type { TurnFailure } from '../../../shared/contract/runs.ts'
@@ -50,12 +55,17 @@ const CLOSED = "('done', 'cut', 'freed')"
 
 export type GateRefusal = 'cap_reached' | 'turn_budget' | 'budget_busy' | JobBudgetRefusal
 
+/** A loose call whose worst case is over `1 / LOOSE_ROOM_SHARE` of the turn's room is counted first. */
+export const LOOSE_ROOM_SHARE = 4
+/** What a loose call is answered: `count` sends it back to be counted (never a wait, a refusal or a fence). */
+export type LooseAdmitAnswer = AdmitAnswer | { count: true }
+
 interface CallRow {
   [k: string]: SqlStorageValue
   turn_id: string; call_id: string; n: number; worst_micro: number
   state: 'waiting' | 'deciding' | 'granted' | 'inflight' | 'done' | 'cut' | 'freed'
   money_wait: number; arrived_at_ms: number; granted_at_ms: number | null; lease_until_ms: number | null
-  usage_json: string | null; micro: number | null
+  usage_json: string | null; micro: number | null; loose: number
 }
 interface QueueRow {
   [k: string]: SqlStorageValue
@@ -102,7 +112,7 @@ export class ModelGate {
   private readonly d: GateDeps
   private readonly sql: SqlStorage
   /** The answers the egress awaits, by `${turnId} ${callId}` (only this instance's: a reset fails those RPCs). */
-  private readonly waiters = new Map<string, (a: AdmitAnswer) => void>()
+  private readonly waiters = new Map<string, (a: LooseAdmitAnswer) => void>()
   /** Turns whose ledger queue this instance is working through (one at a time per turn). */
   private readonly pumping = new Set<string>()
 
@@ -133,7 +143,7 @@ export class ModelGate {
     return this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM model_calls WHERE ${where}`, ...args).one().n
   }
 
-  private answer(turnId: string, callId: string, a: AdmitAnswer) {
+  private answer(turnId: string, callId: string, a: LooseAdmitAnswer) {
     const key = `${turnId} ${callId}`
     const resolve = this.waiters.get(key)
     this.waiters.delete(key)
@@ -144,18 +154,54 @@ export class ModelGate {
 
   /** A call's admission: answered once it's granted, refused, or bounded (`busy`). */
   admit(turnId: string, callId: string, worst: ModelCallWorst): Promise<AdmitAnswer> {
+    return this.enter(turnId, callId, worst, false) as Promise<AdmitAnswer>
+  }
+
+  /**
+   * A call's admission on its loose byte bound: `count` when its worst case is over a quarter of the turn's room (or the
+   * room can't be read), else queued as a loose call (granted, `busy`, or `count` when its extend is refused).
+   */
+  async admitBytes(turnId: string, callId: string, worst: ModelCallWorst): Promise<LooseAdmitAnswer> {
+    if (!this.d.admits(turnId)) return { busy: true }
+    let headroom: number
+    try {
+      headroom = await this.d.usage.headroom(turnId)
+    } catch (err) {
+      // The room unread: the call is counted, and its counted worst case decides as it always has.
+      console.error({ event: 'model_loose_room_failed', turnId, error: safeError(err) })
+      return { count: true }
+    }
+    // From the headroom's answer to the call's row, in one step: a call arriving beside it sees this one waiting.
+    if (worst.micro * LOOSE_ROOM_SHARE > this.freeRoom(turnId, headroom)) return { count: true }
+    return this.enter(turnId, callId, worst, true)
+  }
+
+  private enter(turnId: string, callId: string, worst: ModelCallWorst, loose: boolean): Promise<LooseAdmitAnswer> {
     if (!this.d.admits(turnId)) return Promise.resolve({ busy: true })
     if (this.call(turnId, callId)) return Promise.resolve({ busy: true })
     const now = this.d.now()
     const n = this.sql.exec<{ n: number | null }>('SELECT MAX(n) AS n FROM model_calls WHERE turn_id = ?', turnId).one().n ?? 0
     this.sql.exec(
-      `INSERT INTO model_calls (turn_id, call_id, n, model, input_tokens, max_tokens, modifiers_json, worst_micro, state, arrived_at_ms)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?)`,
-      turnId, callId, n + 1, worst.model, worst.inputTokens, worst.maxTokens, JSON.stringify(worst.modifiers), worst.micro, now)
-    const answer = new Promise<AdmitAnswer>(resolve => this.waiters.set(`${turnId} ${callId}`, resolve))
+      `INSERT INTO model_calls (turn_id, call_id, n, model, input_tokens, max_tokens, modifiers_json, worst_micro, state, arrived_at_ms, loose)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?)`,
+      turnId, callId, n + 1, worst.model, worst.inputTokens, worst.maxTokens, JSON.stringify(worst.modifiers), worst.micro, now, loose ? 1 : 0)
+    const answer = new Promise<LooseAdmitAnswer>(resolve => this.waiters.set(`${turnId} ${callId}`, resolve))
     this.arm(turnId)
     void this.pump(turnId)
     return answer
+  }
+
+  /**
+   * What the turn could still hold now beyond what it holds: the ledger's `headroom` (one read) plus its own hold less
+   * its tally, the worst cases of its calls holding money and those of its calls still waiting (so a burst that arrives
+   * while a ledger write is out can't each take a quarter of the same room). Advisory, as `room` is: only the quarter
+   * rule reads it. A turn with no row has none.
+   */
+  private freeRoom(turnId: string, headroom: number): number {
+    const t = this.money(turnId)
+    if (!t) return 0
+    const waiting = this.sql.exec<{ s: number }>("SELECT COALESCE(SUM(worst_micro), 0) AS s FROM model_calls WHERE turn_id = ? AND state = 'waiting'", turnId).one().s
+    return headroom + t.ledger_hold_micro - this.tally(turnId) - this.openWorst(turnId) - waiting
   }
 
   /**
@@ -209,7 +255,9 @@ export class ModelGate {
   release(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
     const c = this.call(turnId, callId)
     if (!c || (c.state !== 'granted' && c.state !== 'inflight')) return { gone: true }
-    const price = end.cut ? Math.max(c.worst_micro, end.usage.micro) : end.usage.micro
+    // A loose call cut after its real input was known: its worst case on that input (`cutWorst`), never under its usage.
+    const cutAt = c.loose === 1 && end.cutWorst !== undefined ? end.cutWorst : c.worst_micro
+    const price = end.cut ? Math.max(cutAt, end.usage.micro) : end.usage.micro
     this.close(c, end.cut ? 'cut' : 'done', price, end.usage)
     // The cap cut this call's answer (its clamped max_tokens reached); the turn's end reads it (core.ts `terminal`).
     // A call that closed without a cut (whole, unsent or refused by the service) clears the mark: the answer carried on past
@@ -515,6 +563,13 @@ export class ModelGate {
         if (!c || c.state !== 'deciding') return
         const a = answer as ExtendAnswer
         if ('ok' in a) return this.grant(c)
+        if (c.loose === 1) {
+          // Refused on the loose byte bound: nothing waits, is refused or fenced on it. Freed (the refused extend added
+          // nothing) and sent back to be counted.
+          this.sql.exec("UPDATE model_calls SET state = 'freed', micro = 0, closed_at_ms = ? WHERE turn_id = ? AND call_id = ?", this.d.now(), turnId, c.call_id)
+          this.answer(turnId, c.call_id, { count: true })
+          return
+        }
         // Something of the turn still holds money: a sibling running, or one closed whose close isn't answered yet (its
         // money comes back with that answer, #159 round 1). Wait: after a sibling's close (`money_wait`), or right after
         // the pending close lands (it's ahead in the queue, so the call is decided again from its answer).

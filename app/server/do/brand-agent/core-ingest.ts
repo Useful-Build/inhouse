@@ -1,6 +1,9 @@
 // AgentCore, part 3 of 4: endings, the runs reads, the model gate and ingest.
 import type { TurnFailure } from '../../../shared/contract/runs.ts'
-import type { PushAck, RunEvent, RunEventBody } from '../../../shared/protocol/index.ts'
+import type { LiveAck, LiveBatch, LiveWireFrame, PushAck, RunEvent, RunEventBody, RunTiming } from '../../../shared/protocol/index.ts'
+import type { LiveFrame } from '../../../shared/contract/runs.ts'
+import type { TokenRefusal } from './tokens.ts'
+import { LiveOrder } from './live-order.ts'
 import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
 import { mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
@@ -22,7 +25,29 @@ import { setShortTitle } from '../../db/chats.ts'
 declare const __INHOUSE_EVAL_BUILD__: boolean
 
 export class AgentCoreIngest extends AgentCoreStart {
+  /** The live frames waiting on the stored lane (live-order.ts). */
+  private readonly liveOrder = new LiveOrder()
+
   addFinalHook(h: (t: TurnRow) => void): void { this.finalHooks.push(h) }
+
+  // Held live frames belong to their attempt: they go on every final path (ended, cancelled or failed before it
+  // started) and when a new attempt starts (a requeue, a placement retry), so a later attempt's stored seqs never
+  // release an earlier attempt's words.
+  protected override storeFinal(turnId: string, state: 'ended' | 'cancelled', o: { outcome: string | null; failure: string | null; why: string | null }, now: number): void {
+    super.storeFinal(turnId, state, o, now)
+    this.liveOrder.end(turnId)
+  }
+
+  protected override requeue(t: TurnRow, counts: boolean, advanceNow = true): void {
+    this.liveOrder.end(t.turn_id)
+    super.requeue(t, counts, advanceNow)
+  }
+
+  override async retryPlacement(turnId: string): Promise<void> {
+    const t = this.turn(turnId)
+    if (t?.state === 'starting' && t.pool_queued === 1) this.liveOrder.end(turnId)
+    return super.retryPlacement(turnId)
+  }
 
   /**
    * `ended` (4.6), one synchronous step: the session rule for a turn that ended without a checkpoint, every route
@@ -42,10 +67,14 @@ export class AgentCoreIngest extends AgentCoreStart {
       // A held platform stop not placed again ends with its own outcome, a try-again. Otherwise the runner released
       // without a terminal event: a protocol break, never a silent success.
       const reason: TurnFailure = t.held_json !== null ? 'session_crashed' : 'protocol'
-      this.emit(t.run_id, t.turn_id, { type: 'turn.finished', turnId: t.turn_id, outcome: 'failed', reason })
+      // The held end's own record (its runner half, an exit's details among it): the end shown now is that end.
+      const held = t.held_json === null ? undefined : (JSON.parse(t.held_json) as { timing?: RunTiming }).timing
+      const timing = held === undefined ? undefined : this.timings.take(t.turn_id, t.claimed_at_ms, t.started_at_ms, now, held)
+      this.emit(t.run_id, t.turn_id, { type: 'turn.finished', turnId: t.turn_id, outcome: 'failed', reason, ...(timing === undefined ? {} : { timing }) })
       this.sql.exec("UPDATE turns SET outcome = 'failed', failure = ? WHERE turn_id = ?", reason, t.turn_id)
     }
     this.storeFinal(t.turn_id, 'ended', { outcome: null, failure: null, why: null }, now)
+    this.timings.drop(t.turn_id)
     this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
     this.d.tokens.prune(now)
     if (t.runner !== null) this.d.ports.pool.turnEnded(t.runner, t.turn_id)
@@ -106,6 +135,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     return this.gate.renew(turnId, callId, usage)
   }
   releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
+    if (end.timing !== undefined) this.timings.call(turnId, end.timing)
     return this.gate.release(turnId, callId, end)
   }
 
@@ -134,10 +164,43 @@ export class AgentCoreIngest extends AgentCoreStart {
       t = this.turn(turnId)!
       const ended = this.ingestOne(t, ev, now)
       if (ev.type === 'file_saved' || ev.type === 'file_preview') void this.drainEffects(turnId)
-      if (ended) return { ackSeq: ev.seq, stop: false }
+      if (ended) {
+        this.liveOrder.end(turnId)
+        return { ackSeq: ev.seq, stop: false }
+      }
+      const released = this.liveOrder.stored(turnId, ev.seq)
+      if (released.length > 0) this.sendLive(t, released)
       t = this.turn(turnId)!
     }
     return { ackSeq: Math.max(0, t.runner_last_seq), stop: t.fenced === 1 }
+  }
+
+  // ---------- the live lane (`SPEED_VERSION`, live-order.ts) ----------
+
+  /**
+   * `POST /events/live`: the run token checked as every egress call is (route `events`), then the batch sent to the
+   * owner's sockets in the stored events' order. Never stored. `followed` false: no socket follows the run live and no
+   * frame waits, so the runner pauses its live sends.
+   */
+  liveFrames(tokenHash: string, batch: LiveBatch): LiveAck | { refused: TokenRefusal | 'scope' } {
+    const grant = this.d.tokens.check(tokenHash, 'events', this.d.now())
+    if ('refused' in grant) return grant
+    if (grant.turnId !== batch.turnId) return { refused: 'scope' }
+    const t = this.turn(batch.turnId)
+    // A placed turn not yet live (its first stored events are still on their way, the lanes race): its frames wait on them.
+    if (t === null || t.fenced === 1 || !(t.state === 'live' || (t.state === 'starting' && t.placed === 1))) return { followed: false }
+    const now = this.liveOrder.offer(t.turn_id, t.runner_last_seq, batch.frames)
+    const followed = this.sendLive(t, now)
+    return { followed: followed || this.liveOrder.holds(t.turn_id) }
+  }
+
+  /** Frames (none: only the question) to the turn's owner's sockets that follow its run; true when one does. */
+  private sendLive(t: TurnRow, frames: readonly LiveWireFrame[]): boolean {
+    const hub = this.d.live
+    if (hub === undefined) return false
+    const out: LiveFrame[] = frames.map(f =>
+      f.kind === 'text' ? { kind: 'text', turnId: t.turn_id, block: f.block, offset: f.offset, text: f.text } : { kind: 'state', turnId: t.turn_id, state: f.state })
+    return hub.live(t.run_id, t.owner_id, out)
   }
 
   /** One new event; true when it ended the turn. */
@@ -350,8 +413,25 @@ export class AgentCoreIngest extends AgentCoreStart {
     }
     this.d.tokens.closeRoutes(t.turn_id, FIRST_ROUTES, 'terminal')
     this.gate.stopWaiters(t.turn_id)
-    if (!hold) this.emit(t.run_id, t.turn_id, finishedEvent(t, o))
+    if (!hold) {
+      this.toolTimes(t.turn_id, ev.timing)
+      this.emit(t.run_id, t.turn_id, finishedEvent(t, o, this.timings.take(t.turn_id, t.claimed_at_ms, t.started_at_ms, now, ev.timing)))
+    }
     this.watchTask(t.turn_id, now + RELEASE_WAIT_MS)
+  }
+
+  /**
+   * Each tool call's real length (`ms`) and its audit's wait (`audit_ms`) on its step's trace row, by its tool_use id,
+   * for the trace's tool spans (trace-export.ts). Numbers only; a call the runner didn't time keeps its row as it is.
+   */
+  private toolTimes(turnId: string, timing: RunTiming | undefined): void {
+    for (const c of timing?.tools ?? []) {
+      if (c.ms === null && c.audit_ms === undefined) continue
+      this.sql.exec(
+        "UPDATE turn_trace SET json = json_set(json, '$.ms', ?, '$.audit_ms', ?) WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?",
+        c.ms, c.audit_ms ?? null, turnId, c.id,
+      )
+    }
   }
 
   /** A held platform stop (A9, `terminal`): `ending` with no outcome yet and no `turn.finished` shown. */

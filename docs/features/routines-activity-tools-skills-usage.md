@@ -539,19 +539,26 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             (`routines.instruction_by`, migration 0904), and the run is the schedule's or the creator's own Run now
             (another Member's or Admin's Run now gets none); after another Admin rewrites it the routine runs with no
             personal connections, theirs or the creator's, until the creator writes it again. The prompt names a
-            personal connection only to its owner's runs (the hub's `listConnections` owner; an unreadable list names
-            none), the actions route lists its writes the same way, and an outbox write carries its asker as the acting
-            member. Taint stays brand-wide and the Library is the team's (decision 0033)
+            personal connection only to its owner's runs, by the owner the copy holds (`tool_connections.owner`, with
+            `owner_known`, migration 0907; the prompt makes no hub list call for it): the sync writes both from the hub's
+            list, and a row it hasn't filled yet is left out for everyone and logged (`prompt_connections_owner_unknown`),
+            never named as everyone's (a turn that finds unfilled rows syncs once first, so it names them). The actions route lists its writes the same way, and an outbox write carries its
+            asker as the acting member. Taint stays brand-wide and the Library is the team's (decision 0033)
   Covered:  hub/connections/personal.test.ts, hub/connectors/slack/delivery.test.ts (a personal Slack is never the
             brand's), server/routines/acting.test.ts, server/migrations/0904.test.ts, server/prompt/connections.test.ts
-            (failure 8), server/egress/hub.test.ts (the acting member from the grant only),
+            (failure 8), server/prompt/connection-owner.test.ts (the copy's owner against the old hub-list path, an
+            unfilled row, random partly filled copies), server/migrations/0907.test.ts,
+            server/egress/hub.test.ts (the acting member from the grant only),
             server/egress/acting-writes.test.ts, server/outbox/hub-call.test.ts, server/api/tools.test.ts (route C to
             its owner only), server/db/tool-connections.test.ts (the owner's notice),
             server/api/tool-connections/registry.test.ts (route 161's flag), src/screens/tools/connect/who-uses.test.ts,
             src/screens/tools/page/mcp-row.test.ts
-  Gaps:     no e2e drives Only me end to end; a personal connection whose owner is removed stays until an Admin removes
-            it by id, and no screen lists it to anyone (#1070); it counts toward the brand's 20 connections where no
-            one else can see it; Members connecting their own tools comes with the Gmail build
+  Gaps:     right after the release that adds `owner_known`, a turn that finds unfilled rows syncs once before the
+            prompt (one hub round trip, until every row is filled); if that sync fails the rows are left out; no e2e
+            drives Only me end to end; a personal
+            connection whose owner is removed stays until an Admin removes it by id, and no screen lists it to anyone
+            (#1070); it counts toward the brand's 20 connections where no one else can see it; Members connecting
+            their own tools comes with the Gmail build
 
 Tools: a tool connected by address (Stage 1 M4-U2a; mockup set 2, Wasim's picks 1A, 2 in 1A's layout and 3A; product
 only)

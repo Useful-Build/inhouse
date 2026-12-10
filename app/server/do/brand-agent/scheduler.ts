@@ -122,6 +122,12 @@ export interface TaskContext {
   resumeDeferred(chatId: string, decision: DeferDecision, questionId: string): Promise<SendTurnResult | Refusal>
   /** Read-only chat state (P4, B2): `{ waiting: false, liveRunId: null }` for a chat the object doesn't know. */
   chats: { status(chatId: string): ChatStatus }
+  /**
+   * Work a handler leaves running after it returned (the outbox's slow send). The object isn't evicted until it settles
+   * (`DurableObjectState.waitUntil`); it must never reject. The pass doesn't wait for it, and a handler that uses this has
+   * made its own task safe to finish without it.
+   */
+  waitUntil(work: Promise<unknown>): void
 }
 
 /** The object's alarm. Only the scheduler holds one (a test scans the folder for any other `setAlarm`). */

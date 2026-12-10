@@ -5,6 +5,7 @@ import { Fragment, Suspense, lazy, useCallback, useContext, useEffect, useLayout
 import { createPortal } from 'react-dom'
 import { agent, demo } from '../agent'
 import { showLocalAnswerControls, showSendToChannel } from '../lib/product-flow'
+import { painted } from '../lib/marks'
 import { traceOf, useTraces } from './chat/traces'
 import { CONNECTION_TEXT, NOTICE_TEXT, historyWanted } from './chat/notes'
 import type { ChatMessage } from '../agent/types'
@@ -30,7 +31,8 @@ import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
 import { FileCard, FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
 import { filesOfTurns } from './chat/view'
-import { statusText } from './chat/status'
+import { liveKind, statusLine, statusWords } from './chat/status'
+import { useLiveSelect } from '../state/live-words'
 import { NOTICE } from '../../shared/contract/chat-codes'
 import { ChatList } from './chat/ChatList'
 import { copyText } from './chat/copy'
@@ -38,7 +40,8 @@ import { pendingModelMarker, threadMarkers, type ThreadMarker as ThreadMarkerDat
 import { DiagramsBeforeContext, diagramsBefore } from './chat/diagram-numbers'
 import { fmtMarkerTime } from '@/lib/format'
 import { display, nowOf } from '../state/display'
-import { JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadViewport, UserTurn } from '../ui/agent/thread'
+import { JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadStub, ThreadViewport, UserTurn } from '../ui/agent/thread'
+import { useRowWindow } from '../ui/agent/row-window'
 import { holdView } from '../ui/agent/hold-view'
 import { DiagramScopeContext } from './chat/markdown/diagram-scope'
 
@@ -150,7 +153,10 @@ function Thread() {
   const thinking = useUi(openAnswering)
   const view = useUi(s => { const k = openChatKey(s, agent.read()); return k !== null && Object.hasOwn(s.views, k) ? s.views[k] : undefined })
   const link = useSyncExternalStore(agent.onLink, agent.link)
-  const thinkingText = statusText(thinking, view)
+  // Only the kind of the live words, not the words: each batch of them redraws the live notes (LiveSteps.tsx), not the thread.
+  const liveOf = useLiveSelect(openChatKey({ fresh, chatId }, ctx.data), t => liveKind(view, t))
+  const line = statusLine(thinking, view, liveOf, run !== undefined && run.runId !== null)
+  const thinkingText = statusWords(line)
   const editingId = useUi(s => s.editMsg?.id)
   const { ask, patch, showToast, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf, newChat, openSidePanel } = useUi.getState()
   // The file the side panel shows, so its card under the answer shows it open.
@@ -212,6 +218,10 @@ function Thread() {
   const firstRead = noSeed && !startedHere && msgs.length === 0
   const historyLoading = firstRead && history?.state === 'loading'
   const historyFailed = firstRead && history?.state === 'error'
+  // The speed marks (lib/marks.ts): this chat's history is on screen, and the status line shows its state.
+  const badgeShown = thinkingText !== ''
+  useEffect(() => { if (openId !== null && historyIn) painted('chat-painted') }, [openId, historyIn])
+  useEffect(() => { if (openId !== null && badgeShown) painted('badge-live', openId) }, [openId, badgeShown])
   const [seen, setSeen] = useState<{ key: string | null; ids: ReadonlySet<string>; skip: ReadonlySet<string> }>({ key: openId, ids: new Set(), skip: new Set() })
   let seenNow = seen.key === openId ? seen : { key: openId, ids: new Set<string>(), skip: new Set<string>() }
   // This tab's own run (a send from here) always counts; a turn only the stream reports (`view.live`, a replay) counts once
@@ -221,7 +231,8 @@ function Thread() {
     seenNow = counts ? { ...seenNow, ids: new Set([...seenNow.ids, t]) } : { ...seenNow, skip: new Set([...seenNow.skip, t]) }
   }
   if (seenNow !== seen) setSeen(seenNow)
-  // Answers with words still to come: the log is busy while there are any, so a screen reader doesn't read half an answer.
+  // Answers with words still to come (revealed, or written live): the log is busy while there are any, so a screen reader
+  // doesn't read half an answer.
   const [revealing, setRevealing] = useState<ReadonlySet<string>>(() => new Set())
   const onBusy = useCallback((id: string, busy: boolean) => setRevealing(cur => {
     if (cur.has(id) === busy) return cur
@@ -297,6 +308,8 @@ function Thread() {
     if (thinking && blocks.at(-1)?.kind !== 'turn') rowKeys.push(turnKey(q, n))
   }
   const pendingKey = thinking && blocks.at(-1)?.kind !== 'turn' ? rowKeys[rowKeys.length - 1] : null
+  // A long thread keeps the rows far from the view as stubs of their height (ui/agent/row-window.ts).
+  const { far, heightOf, quiet } = useRowWindow(viewport, rowKeys.length, threadKey)
   // The newest turn's answer card, held still when the turn ends: the element of its first part.
   const lastBlock = blocks.at(-1)
   const foldCard = lastBlock?.kind === 'turn' ? turnLayout(lastBlock.ms).answer[0] : undefined
@@ -458,13 +471,14 @@ function Thread() {
               )}
               {/* The conversation as a log, so screen readers hear each new answer once (not every thinking step). */}
               <DiagramsBeforeContext value={diagrams}>
-              <ThreadLog aria-busy={revealing.size > 0 || undefined} className="pb-14">
+              <ThreadLog aria-busy={revealing.size > 0 || line?.kind === 'words' || undefined} className="pb-14">
               {blocks.map((b, k) => {
                 const mt = k === 0 ? 'mt-2' : b.kind === 'event' ? 'mt-3.5' : 'mt-5.5'
+                if (far.has(rowKeys[k])) return <ThreadStub key={rowKeys[k]} id={rowKeys[k]} height={heightOf(rowKeys[k])} mt={mt} />
                 if (b.kind === 'user') {
                   const m = b.m
                   return (
-                    <ThreadRow key={rowKeys[k]} id={rowKeys[k]} anchor={m.id === newestQuestion} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
+                    <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} anchor={m.id === newestQuestion} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
                       {marks(m.id)}
                       {/* Desktop: the actions sit beside the bubble, out of the flow, so they cost no space at rest.
                           Phone and touch: in the flow under the bubble, always visible. */}
@@ -500,7 +514,7 @@ function Thread() {
                   // A stopped answer can be asked again (M11).
                   const stopped = isStoppedNote(m) ? questionBefore(b.at) : null
                   return (
-                    <ThreadRow key={rowKeys[k]} id={rowKeys[k]} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
+                    <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
                       {marks(m.id)}
                       <NoteMarker>
                         <span>{m.text}</span>
@@ -532,7 +546,7 @@ function Thread() {
                   return was === 'answer' || (was === 'note' && is === 'note') ? 'mt-1.5' : 'mt-2.5'
                 }
                 return (
-                  <ThreadRow key={rowKeys[k]} id={rowKeys[k]} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
+                  <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
                     {endsTurn && <StepsLine trace={tr} traceId={traceId} live={live} notes={layout?.folded} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} onToggle={onToggleLong} />}
@@ -566,7 +580,7 @@ function Thread() {
                         )
                     })}
                     {/* The status line, under the turn's newest item, never inside a bubble. */}
-                    {streaming && thinkingText !== '' && <StatusLine text={thinkingText} steps={view?.liveSteps} className={slots.length > 0 ? 'mt-3' : undefined} />}
+                    {streaming && line !== null && <StatusLine line={line} chat={openId} steps={view?.liveSteps} noteClassName={cn(NOTE, px)} className={slots.length > 0 ? (line.kind !== 'words' ? 'mt-3' : slots.at(-1)?.kind === 'note' ? 'mt-1.5' : 'mt-2.5') : undefined} />}
                     {/* The files this answer saved, each with Download. */}
                     {(() => {
                       const files = filesOfTurns(view, history?.files, new Set(b.ms.map(m => m.trace)))
@@ -595,7 +609,7 @@ function Thread() {
                 // log's box, so it sits under the new question and not under Message Scroller's spacer.
                 <ThreadRow key={pendingKey} id={pendingKey} data-pending-turn className={`group/msg relative flex flex-col ${blocks.length === 0 ? 'mt-2' : 'mt-5.5'}`}>
                   {pendingMark && marker(pendingMark)}
-                  {thinkingText !== '' && <StatusLine text={thinkingText} steps={view?.liveSteps} />}
+                  {line !== null && <StatusLine line={line} chat={openId} steps={view?.liveSteps} noteClassName={cn(NOTE, phone ? 'px-4' : 'px-5')} />}
                 </ThreadRow>,
               ])}
               </ThreadLog>

@@ -9,13 +9,16 @@ import { NO_MODEL_TEXT, RELOAD_NOTE, RUN_FAILED, STOPPED_NOTE, emptyView, upsert
 import { heldFile, dropFile } from './pending-files'
 import type { AbortSet } from '../screens/chat/upload'
 import { instantOf } from '../lib/format'
+import { begin, reached } from '../lib/marks'
+import { watchNavigation } from './store-marks'
 import { clearRevealed } from '../screens/chat/reveal'
+import { liveWords } from './live-words'
 import { rememberTrigger } from '../ui/dialogs'
 import { activeMode, connectionsOff } from './derive'
 import { ctxNow } from './store-hooks'
 import { setSetupHidden } from './setup-hidden'
 import { closePanel, fileSaved, fileTracker, keepsFull, openPanel } from './side-panel'
-import { historyLoader } from './store-history'
+import { historyActions } from './store-history'
 import { attachSeen, lateCards, startLive } from './store-live'
 import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
@@ -110,7 +113,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const addTo = (chatId: string, m: ChatMessage) => updateChat(chatId, c => ({ ...c, extras: upsert(c.extras, m) }))
   /** The agent's socket for each chat's run: one attach per chat at a time. */
   const attached = new Map<string, () => void>()
-  const detachRun = (chatId: string) => { attached.get(chatId)?.(); attached.delete(chatId) }
+  const detachRun = (chatId: string) => { attached.get(chatId)?.(); attached.delete(chatId); liveWords.drop(chatId) }
   /** Tokens of runs that finished, and of runs dropped here while their send was still on its way: what a late send answer needs to know. */
   const ended = new Set<number>()
   /** Which saved files open the side panel by themselves: only a turn a send from this tab asked for (side-panel.ts). */
@@ -140,9 +143,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     updateChat(cid, c => ({ ...c, extras: c.extras.some(x => x.id === local) ? c.extras.filter(x => x.id !== m.id).map(x => (x.id === local ? { ...x, id: m.id } : x)) : upsert(c.extras, m) }))
     return true
   }
-  /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked. */
   const staleThreads = (which: (chatId: string) => boolean) => set(s => ({ history: staleHistories(s.history, which) }))
   const cards = lateCards(id => own(get().runs, id) !== undefined, staleThreads)
+  /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked. */
   const forgetRun = (chatId: string): ChatRun | undefined => {
     const r = own(get().runs, chatId)
     detachRun(chatId)
@@ -164,7 +167,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const v = own(get().views, chatId)
     const asked = r.asked !== null && v && Object.hasOwn(v.turns, r.asked) && v.turns[r.asked].state !== 'queued' && v.turns[r.asked].state !== 'live' ? null : r.asked
     const target = r.turnId ?? v?.starting ?? (v?.budgetWait ? v.queued[0]?.turnId : undefined) ?? asked
-    if (target && r.runId !== null && r.sends === 0) agent.stop(target).catch(logFailure('could not stop the answer'))
+    if (target && r.runId !== null && r.sends === 0) { liveWords.stopped(chatId); agent.stop(target).catch(logFailure('could not stop the answer')) }
     else if (r.runId === null || r.sends > 0) { uploadAborts.get(r.token)?.abortAll(); set(s => { const cur = own(s.runs, chatId); return cur ? { runs: { ...s.runs, [chatId]: { ...cur, stopAsked: true } } } : {} }) }
     return true
   }
@@ -216,6 +219,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const takeFrame = (cid: string, token: number, f: RunFrame) => {
     const cur = own(get().runs, cid)
     if (cur?.token !== token) return
+    reached('first-frame', cid)
+    liveWords.stored(cid, f.event) // before the view draws it: a stored part takes its live words' place
     const prev = own(get().views, cid) ?? emptyView()
     const next = lib().reduce(prev, f.event, f.at, f.runId)
     if (next === prev) return
@@ -265,7 +270,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       // Refused (not found, not the person's): nothing will come, so the run is dropped here.
       console.warn(`Inhouse: the agent refused the run (${code}).`)
       if (own(get().runs, cid)?.token === token) forgetRun(cid)
-    })
+    }, frames => { if (own(get().runs, cid)?.token === token) liveWords.take(cid, frames) })
     if (over) off()
   }
 
@@ -293,6 +298,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   /** Sends `q` into chat `cid`, open or not: a new run, or a turn queued in the chat's live run. Synchronous up to and including
    *  adding the person's message (when it starts a run): regenerate() reads it right after calling ask(). */
   const runAsk = async (cid: string, q: string, o: SendOpts & { key?: string; failedLine?: string }) => {
+    begin('send', ['send-ack', 'first-frame', 'badge-live', 'first-words', 'last-word'], cid)
     dropEdit(cid)
     const existing = own(get().runs, cid)
     // A run that is only ending (its turns are over, the runner is releasing it) isn't answering: this send is a new
@@ -367,6 +373,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
           ...(o.replacesRun !== undefined ? { replacesRun: o.replacesRun } : {}), ...(refs ? (refs.length ? { attachments: refs } : {}) : o.atts.length ? { attachments: o.atts.map(refOf) } : {}),
           ...(off.length ? { connectionsOff: off } : {}),
         })
+        reached('send-ack', cid)
         sending.answered(result.turnId)
       } finally {
         sending.done()
@@ -579,7 +586,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       // Every answer stops: the runs go with the state, so their late events find no token.
       for (const id of Object.keys(get().runs)) forgetRun(id)
       // Answers already revealed are forgotten with the chats, so an id reused after the reset reveals again.
-      clearRevealed()
+      clearRevealed(); liveWords.clear()
       demoControls?.reset()
       clearSession()
       // The scenario goes back to its default with everything else; the dot sweep and mark animation stay.
@@ -637,7 +644,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     },
     openModelMenu: () => set(s => ({ modelMenuAsk: s.modelMenuAsk + 1 })),
     followActiveRuns: readActive,
-    loadHistory: historyLoader(set, get, { followRuns, loadChat }),
+    ...historyActions(set, get, { followRuns, loadChat }),
     resetSession: chatId => {
       agent.resetSession(chatId).then(() => {
         set(s => { const v = own(s.views, chatId); return v ? { views: { ...s.views, [chatId]: { ...v, damaged: false, notice: null } } } : {} })
@@ -768,6 +775,8 @@ useUi.subscribe((s, prev) => {
 
 // Leaving Settings forgets that its phone menu was showing, so a link back opens the page.
 useUi.subscribe((s, prev) => { if (s.page !== prev.page && s.page !== 'settings' && s.setMenu) useUi.setState({ setMenu: false }) })
+
+watchNavigation(useUi.subscribe)
 
 /** History state of a phone Settings page whose previous entry is the Settings menu. */
 export const FROM_SETTINGS_MENU = { fromSettingsMenu: true }

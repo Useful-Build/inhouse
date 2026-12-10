@@ -12,7 +12,7 @@ import { fileStore } from '../files-io/store.ts'
 import type { SettingsView } from '../model/catalog.ts'
 import { auditRoute } from './audit.ts'
 import type { EgressDeps, EgressRpc } from './deps.ts'
-import { eventsRoute } from './events.ts'
+import { eventsRoute, liveRoute } from './events.ts'
 import { filesRoute } from './files.ts'
 import { gatewayUpstream, scriptedUpstream } from './gateway.ts'
 import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubRouteDeps, type ReadGatewayLike } from './hub.ts'
@@ -21,13 +21,16 @@ import { actingMemberFor } from '../routines/acting.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
 import { jsonAnswer, messagesError, readCapped, RUN_TOKEN_HEADER } from './http.ts'
+import { LIVE_PATH } from '../../shared/protocol/index.ts'
 import { mcpHandler } from '../mcp/server/index.ts'
 import { notifyDeps, notifyWiring } from '../mcp/tools/notifications/deps.ts'
 import { modelRoute } from './model.ts'
+import { modelRouteOneCall } from './model.ts'
 import { storeRoute } from './store.ts'
 import { TaintOverflowError, taintStore, type CaptureTaint, type TaintSource } from './taint.ts'
 import { safeError } from '../safe-error.ts'
 import { spanSink } from '../trace/export.ts'
+import { SPEED_SWITCHES } from '../speed-switches.ts'
 
 /** The test issuer's compile-time switch (vite.config.ts); true in the test and eval builds only. */
 declare const __INHOUSE_TEST_BUILD__: boolean
@@ -136,7 +139,16 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
   const route = (hub !== undefined || actions !== undefined ? 'mcp' : name) as EgressRoute
 
   const token = request.headers.get(RUN_TOKEN_HEADER)
+  // One check before a model call (`ADMIT_ONE_CALL`): the model route checks the token inside it.
+  if (route === 'model' && d.admitOneCall === true && token) {
+    return modelRouteOneCall(request, url.pathname, await hashRunToken(token), d, why => {
+      d.log({ event: 'egress_refused', route, why, runner: d.runner })
+      return refusal(route, 401)
+    })
+  }
+  const tokenSince = d.now()
   const checked = token ? await d.rpc.checkRunToken(await hashRunToken(token), route) : { refused: 'unknown' as const }
+  const tokenMs = Math.max(0, d.now() - tokenSince)
   if ('refused' in checked) {
     // `path: 'hub'` tells a refused `/hub/` call from a refused `/mcp/` one (both check the `mcp` route).
     d.log({ event: 'egress_refused', route, ...(hub !== undefined ? { path: 'hub' } : actions !== undefined ? { path: 'actions' } : {}), why: checked.refused, runner: d.runner })
@@ -160,11 +172,11 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
   const path = url.pathname
   switch (route) {
     case 'model':
-      return modelRoute(request, path, grant, d)
+      return modelRoute(request, path, grant, d, tokenMs)
     case 'store':
       return storeRoute(request, path, grant, d)
     case 'events':
-      return eventsRoute(request, path, grant, d)
+      return path === LIVE_PATH ? liveRoute(request, token!, grant, d) : eventsRoute(request, path, grant, d)
     case 'audit':
       return auditRoute(request, path, grant, d)
     case 'mcp': {
@@ -252,6 +264,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     newCallId: () => `c_${crypto.randomUUID()}`,
     now: () => Date.now(),
     log: entry => console.log(entry),
+    admitOneCall: SPEED_SWITCHES.ADMIT_ONE_CALL,
   }
 }
 

@@ -7,9 +7,11 @@
 //  - a refused run that keeps being followed.
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { resetBreadcrumbs, traceOf } from '../../../breadcrumbs'
-import { ChatSocket } from './socket'
+import { ChatSocket, PREPARE_HOLD_MS } from './socket'
+import { PREPARE_SOCKET_VERSION, SOCKET_VERSION } from '../client-shared'
+import { CHAT_PROTOCOL_VERSION, PREPARE_VERSION } from '../../../../shared/contract/runs'
 import type { SocketLike, SocketParts } from './socket'
-import type { LinkState, RunFrame } from '../../types'
+import type { LinkState, LiveFrame, RunFrame } from '../../types'
 
 class FakeSocket implements SocketLike {
   sent: { type: string; runId: string; fromSeq?: number }[] = []
@@ -46,9 +48,13 @@ const parts: SocketParts = {
     if (m.type === 'run.started') return { type: 'run.started', runId: m.runId!, chatId: m.chatId! }
     return null
   },
+  parseLive: raw => {
+    const m = raw as { type?: string; runId?: string; frames?: LiveFrame[] }
+    return m.type === 'live' && typeof m.runId === 'string' && Array.isArray(m.frames) ? { runId: m.runId, frames: m.frames } : null
+  },
 }
 
-function rig(o: { reauth?: () => Promise<boolean> } = {}) {
+function rig(o: { reauth?: () => Promise<boolean>; prepares?: boolean; clock?: { now: number } } = {}) {
   const sockets: FakeSocket[] = []
   const timers: { fn: () => void; ms: number }[] = []
   const reauths: number[] = []
@@ -59,6 +65,8 @@ function rig(o: { reauth?: () => Promise<boolean> } = {}) {
   const socket = new ChatSocket({
     open: () => { const s = new FakeSocket(); sockets.push(s); return s },
     parts: () => Promise.resolve(parts),
+    ...(o.prepares === undefined ? {} : { prepares: o.prepares }),
+    ...(o.clock === undefined ? {} : { now: () => o.clock!.now }),
     onReauth: () => { reauths.push(1); return o.reauth ? o.reauth() : Promise.resolve(true) },
     after: (fn, ms) => { timers.push({ fn, ms }); return timers.length },
     cancel: () => undefined,
@@ -265,6 +273,26 @@ describe('following a run', () => {
     expect(ws.closedWith).not.toBeNull()
     expect(t.timers).toEqual([])
   })
+
+  test("live frames go to their run's onLive as they come, never through the feed: no seq, no re-attach, none after the detach", async () => {
+    const t = rig()
+    const live: LiveFrame[][] = []
+    const words = (text: string, offset: number): LiveFrame => ({ kind: 'text', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', block: 0, offset, text })
+    const off = t.socket.attach(RUN, (f: RunFrame) => t.got.push(f.seq), 0, undefined, frames => live.push(frames))
+    await t.settle()
+    const ws = t.sockets[0]
+    ws.open()
+    ws.say({ type: 'live', runId: RUN, frames: [words('Hel', 0)] })
+    ws.say(frame(1))
+    ws.say({ type: 'live', runId: 'r_BBBBBBBBBBBBBBBBBBBBBB', frames: [words('other', 0)] })
+    ws.say({ type: 'live', runId: RUN, frames: [words('lo', 3)] })
+    expect(live).toEqual([[words('Hel', 0)], [words('lo', 3)]])
+    expect(t.got).toEqual([1])
+    expect(ws.sent).toEqual([{ type: 'attach', runId: RUN, fromSeq: 0 }])
+    off()
+    ws.say({ type: 'live', runId: RUN, frames: [words('!', 5)] })
+    expect(live).toHaveLength(2)
+  })
 })
 
 describe('what each close code does (design 4.10)', () => {
@@ -433,5 +461,75 @@ describe('what a client error report learns from the socket', () => {
     t.sockets[0].say({ type: 'refused', runId: RUN, code: 'not_found' })
     expect(t.troubles).toEqual([{ what: 'the server refused to follow the run', code: 'not_found' }])
     vi.unstubAllGlobals()
+  })
+})
+
+// A new chat's page says its id ahead (`prepare`, the server's `SESSION_PRESTART`): on an open socket at once, on one not
+// open yet when it opens (the newest only, within PREPARE_HOLD_MS); never opens a socket, never sent by an older version's socket.
+describe("a new chat's prepare", () => {
+  test('the plain file keeps the contract: the socket opens at the chat version, which reads prepare', () => {
+    expect(SOCKET_VERSION).toBe(CHAT_PROTOCOL_VERSION)
+    expect(PREPARE_SOCKET_VERSION).toBe(PREPARE_VERSION)
+  })
+
+  test('goes on an open socket, with the id and model only', async () => {
+    const t = rig({ prepares: true })
+    t.socket.keep(true)
+    await t.settle()
+    t.sockets[0].open()
+    expect(t.socket.prepare('chat-new-a-1', 'sonnet')).toBe(true)
+    expect(t.sockets[0].sent).toEqual([{ type: 'prepare', chatId: 'chat-new-a-1', model: 'sonnet' }])
+  })
+
+  test('with no open socket it is held and sent when the socket opens; none is opened for it', async () => {
+    const t = rig({ prepares: true })
+    expect(t.socket.prepare('chat-new-a-1', 'sonnet')).toBe(true)
+    await t.settle()
+    expect(t.sockets).toEqual([])
+    t.socket.keep(true)
+    await t.settle()
+    expect(t.sockets[0].sent).toEqual([])
+    t.sockets[0].open()
+    expect(t.sockets[0].sent).toEqual([{ type: 'prepare', chatId: 'chat-new-a-1', model: 'sonnet' }])
+  })
+
+  test('the newest held one is the one sent, and one held too long is dropped', async () => {
+    const clock = { now: 1_000 }
+    const t = rig({ prepares: true, clock })
+    t.socket.prepare('chat-new-a-1', 'sonnet')
+    t.socket.prepare('chat-new-b-2', 'opus')
+    t.socket.keep(true)
+    await t.settle()
+    t.sockets[0].open()
+    expect(t.sockets[0].sent).toEqual([{ type: 'prepare', chatId: 'chat-new-b-2', model: 'opus' }])
+
+    const late = rig({ prepares: true, clock })
+    late.socket.prepare('chat-new-a-1', 'sonnet')
+    clock.now += PREPARE_HOLD_MS + 1
+    late.socket.keep(true)
+    await late.settle()
+    late.sockets[0].open()
+    expect(late.sockets[0].sent).toEqual([])
+  })
+
+  test('a held one goes nowhere after sign-out', async () => {
+    const t = rig({ prepares: true })
+    t.socket.prepare('chat-new-a-1', 'sonnet')
+    t.socket.close()
+    t.socket.keep(true)
+    await t.settle()
+    t.sockets[0].open()
+    expect(t.sockets[0].sent).toEqual([])
+  })
+
+  test("a socket of a version the server doesn't read it at (v1) never sends it", async () => {
+    for (const prepares of [false, undefined]) {
+      const t = rig({ prepares })
+      t.socket.keep(true)
+      await t.settle()
+      t.sockets[0].open()
+      expect(t.socket.prepare('chat-new-a-1', 'sonnet')).toBe(false)
+      expect(t.sockets[0].sent).toEqual([])
+    }
   })
 })

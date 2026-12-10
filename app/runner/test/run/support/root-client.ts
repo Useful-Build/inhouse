@@ -1,6 +1,6 @@
 // Starts a root runner with the test seams on an ephemeral port and talks to it like the Worker does.
 import type { AddressInfo } from 'node:net'
-import { AuditPost, PROTOCOL_HEADER, PROTOCOL_VERSION, PushBatch, RunAdmission, type RunEvent, type RunStart } from '../../../../shared/protocol/index.ts'
+import { AuditPost, PROTOCOL_HEADER, PROTOCOL_VERSION, PushBatch, RunAdmission, type BootMarks, type RunEvent, type RunStart } from '../../../../shared/protocol/index.ts'
 import { createRoot, type Root } from '../../../src/server/app.ts'
 import type { PushFetch, Timers } from '../../../src/server/pusher.ts'
 import type { SpawnSession } from '../../../src/server/session-host.ts'
@@ -28,7 +28,17 @@ export type TestEgress = {
   stopRuns: Set<string>
   /** Resolves with a run's events once its `released` is held. */
   released(runId: string): Promise<RunEvent[]>
+  /** Each tool server route's list, as its `tools/list` answers it (the root's reads for a kept process). */
+  toolLists: Record<ToolRoute, { name: string; description: string; inputSchema: object }[]>
+  /** Every list read: its route and token. */
+  listReads: { route: ToolRoute; token: string | undefined }[]
+  /** null: answer with `toolLists`. */
+  onList: (route: ToolRoute) => Response | null | Promise<Response | null>
 }
+
+export type ToolRoute = '/mcp/' | '/hub/' | '/actions/'
+const TOOL_ROUTES: readonly string[] = ['/mcp/', '/hub/', '/actions/']
+const tool = (name: string) => ({ name, description: `${name}, a test tool`, inputSchema: { type: 'object' } })
 
 export function testEgress(): TestEgress {
   const waiters = new Map<string, (() => void)[]>()
@@ -42,8 +52,21 @@ export function testEgress(): TestEgress {
     onPush: () => null,
     onAudit: () => null,
     stopRuns: new Set(),
+    toolLists: { '/mcp/': [tool('memory_search')], '/hub/': [tool('desk_search')], '/actions/': [tool('desk_write')] },
+    listReads: [],
+    onList: () => null,
     async fetch(url, init) {
       const path = new URL(url).pathname
+      if (TOOL_ROUTES.includes(path)) {
+        const route = path as ToolRoute
+        const rpc = JSON.parse(init.body) as { id: number; method: string }
+        if (rpc.method !== 'tools/list') return new Response('not a list', { status: 400 })
+        eg.listReads.push({ route, token: init.headers['x-inhouse-run-token'] })
+        // As a fetch does, an abort ends the wait at once.
+        const custom = await Promise.race([eg.onList(route), new Promise<never>((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason as Error), { once: true }))])
+        if (custom) return custom
+        return Response.json({ jsonrpc: '2.0', id: rpc.id, result: { tools: eg.toolLists[route] } })
+      }
       if (path === '/audit/' || path === '/events/') eg.tokens.push({ route: path === '/audit/' ? 'audit' : 'events', token: init.headers['x-inhouse-run-token'] })
       if (path === '/audit/') {
         const post = AuditPost.parse(JSON.parse(init.body))
@@ -93,11 +116,14 @@ export function testEgress(): TestEgress {
   return eg
 }
 
+/** What a test root answers `GET /boot` with. */
+export const TEST_BOOT_MARKS: BootMarks = { ca_wait_ms: 40, node_start_ms: 300, listen_ms: 12 }
+
 export type TestRoot = Root & { url: string; logs: Record<string, unknown>[]; users: TestUsers; egress: TestEgress; close(): Promise<void> }
 
 export async function startTestRoot(
   spawnSession: SpawnSession,
-  opts: { stopGraceMs?: number; runTimeoutMs?: number; users?: TestUsers; egress?: TestEgress; pushLingerMs?: number; pushHeartbeatMs?: number; pushMaxBytes?: number; timers?: Timers } = {},
+  opts: { stopGraceMs?: number; runTimeoutMs?: number; users?: TestUsers; egress?: TestEgress; pushLingerMs?: number; pushHeartbeatMs?: number; pushMaxBytes?: number; timers?: Timers; auditBackground?: boolean; streamLive?: boolean; sessionKeep?: boolean; sessionPrestart?: boolean; keepMax?: number; keepIdleMs?: number; storeDelta?: boolean } = {},
 ): Promise<TestRoot> {
   const logs: Record<string, unknown>[] = []
   const users = opts.users ?? testSessionUsers()
@@ -108,6 +134,13 @@ export async function startTestRoot(
     proxyPort: 9,
     egressUrl: 'http://egress.internal',
     fetch: egress.fetch,
+    auditBackground: opts.auditBackground,
+    streamLive: opts.streamLive,
+    sessionKeep: opts.sessionKeep,
+    sessionPrestart: opts.sessionPrestart,
+    keepMax: opts.keepMax,
+    keepIdleMs: opts.keepIdleMs,
+    storeDelta: opts.storeDelta,
     pushLingerMs: opts.pushLingerMs,
     timers: opts.timers,
     pushHeartbeatMs: opts.pushHeartbeatMs,
@@ -116,6 +149,7 @@ export async function startTestRoot(
     runTimeoutMs: opts.runTimeoutMs ?? 60_000,
     memory: () => ({ totalBytes: null, availableBytes: null, rssBytes: 1, heapUsedBytes: 1 }),
     apiPeerAllowed: async () => true,
+    boot: () => TEST_BOOT_MARKS,
     log: (e) => logs.push(e),
   })
   await new Promise<void>((r) => root.server.listen(0, '127.0.0.1', r))

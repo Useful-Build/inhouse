@@ -10,6 +10,12 @@ import { readMemory } from './server/memory.ts'
 import { productionSessionUsers } from './server/production.ts'
 import { spawnSessionProcess } from './server/session-host.ts'
 import { logCrashes } from './server/crash-log.ts'
+import { bootMarks } from './server/boot-marks.ts'
+import { runnerSwitch } from './switches.ts'
+
+// When the root's code ran (its imports loaded), and when its API listened: `GET /boot`'s last two steps.
+const codeRanAt = Date.now()
+let listenedAt: number | null = null
 
 const log = (entry: Record<string, unknown>) => console.log(JSON.stringify({ t: new Date().toISOString(), ...entry }))
 
@@ -37,16 +43,25 @@ const root = createRoot({
   extraCaCerts: process.env.NODE_EXTRA_CA_CERTS || undefined,
   fetch: globalThis.fetch as PushFetch,
   stopGraceMs: 10_000,
+  auditBackground: runnerSwitch(process.env, 'AUDIT_BACKGROUND'),
   runTimeoutMs: 30 * 60_000,
   memory: readMemory,
   apiPeerAllowed,
+  boot: () => bootMarks(process.env, codeRanAt, listenedAt),
+  streamLive: runnerSwitch(process.env, 'STREAM_LIVE'),
+  sessionKeep: runnerSwitch(process.env, 'SESSION_KEEP'),
+  sessionPrestart: runnerSwitch(process.env, 'SESSION_PRESTART'),
+  storeDelta: runnerSwitch(process.env, 'STORE_DELTA_CHECK'),
   log,
 })
 
 const proxy = createProxy({ upstream, lookupUid: (s) => readPeerUid(s), tokenForUid: root.tokenForUid, log })
 
 proxy.listen(proxyPort, '127.0.0.1', () => log({ type: 'proxy_listening', port: proxyPort }))
-root.server.listen(port, () => log({ type: 'runner_listening', port }))
+root.server.listen(port, () => {
+  listenedAt = Date.now()
+  log({ type: 'runner_listening', port })
+})
 // Installed once started: a start-up refusal above (a missing pool user, an unset variable) is our own text and keeps
 // Node's default report; from here on a crash logs the error's name and code only.
 logCrashes(process, log)

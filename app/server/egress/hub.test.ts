@@ -18,6 +18,11 @@ import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
 import type { CallerScope, HubErrorCode, HubResult, ToolInfo } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { handleHub, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
+import { HUB_TURN_CACHE_MAX, HUB_TURN_CACHE_MS, HubTurnCache, hubRouteDeps } from './hub.ts'
+import { runs } from '../../shared/testing/prop-runs.ts'
+import { SPEED_SWITCHES } from '../speed-switches.ts'
+import { countGuard } from '../../shared/testing/count-guard.ts'
 
 // Which tool names a log line may carry is module state (names a list in this isolate gave): no test inherits another's.
 beforeEach(() => resetKnownToolsForTests())
@@ -497,5 +502,182 @@ describe('the read-list check: only listed read tools run, on every call (N14, f
     const r = await call(f, callTool('orders_search', 10))
     expect(r.body).toMatchObject({ jsonrpc: '2.0', id: 10, result: { isError: true } })
     expect(f.calls.map(c => c.name)).toEqual(['orders_search'])
+  })
+})
+
+describe("a hub call's timing (numbers only)", () => {
+  afterEach(stopRecordingSpans)
+
+  it('times the acting member read, the list and the call on egress.hub; a step that did not run has no number', async () => {
+    // A clock each step moves by its own amount, so every number names the one step it measured.
+    let clock = 1_000
+    const f = fake()
+    f.deps = { ...f.deps, now: () => clock, actingMember: async () => ((clock += 3), null) }
+    const list = f.list
+    f.list = async () => ((clock += 5), list())
+    f.call = async () => ((clock += 7), { ok: true, value: { data: { count: 2 } } })
+    const rec = recordSpans()
+    expect((await call(f, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'orders_search', arguments: { q: 'x' } } })).status).toBe(200)
+    expect(rec.one('egress.hub').attrs).toMatchObject({ 'inhouse.t.member_ms': 3, 'inhouse.t.list_ms': 5, 'inhouse.t.call_ms': 7, 'inhouse.ms': 15 })
+
+    const listOnly = recordSpans()
+    await call(f, { jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    const attrs = listOnly.one('egress.hub').attrs
+    expect(attrs).toMatchObject({ 'inhouse.t.member_ms': 3, 'inhouse.t.list_ms': 5 })
+    expect(attrs).not.toHaveProperty('inhouse.t.call_ms')
+  })
+})
+
+describe('the turn cache', () => {
+  // Ways it can fail, written first: one turn's listing entry or acting member is served to another turn, another run,
+  // another person or another set of switched-off connections; an entry outlives 5 minutes (or a clock that went back);
+  // a tool the hub didn't list is remembered as missing; the argument check or a code_run's admission is skipped on a
+  // call served from the cache.
+  const callBody = (name: string, args: Record<string, unknown> = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
+
+  function cached(clock: { now: number }) {
+    const f = fake()
+    const lists: string[] = []
+    const acting: RunGrant[] = []
+    const listed = new Set(['orders_search', 'products_get'])
+    f.list = async () => ({ ok: true, value: TOOLS.filter(t => listed.has(t.name)) })
+    f.deps = {
+      ...f.deps,
+      now: () => clock.now,
+      turnCache: new HubTurnCache(),
+      actingMember: async g => (acting.push(g), `acting-of-${g.memberId}-${g.turnId}`),
+      hub: {
+        listTools: async (scope, options) => (lists.push(options?.name ?? '*'), f.scopes.push(scope), (await f.list()) as HubResult<ToolInfo[]>),
+        callTool: async (scope, name, args) => (f.scopes.push(scope), f.calls.push({ name, args }), (await f.call()) as HubResult<{ data: unknown }>),
+      },
+    }
+    return { f, lists, acting, listed }
+  }
+
+  it('one turn reads the acting member and a tool\'s listing once; the call itself goes to the hub every time', async () => {
+    const clock = { now: 1_800_000_000_000 }
+    const { f, lists, acting } = cached(clock)
+    for (let i = 0; i < 3; i++) expect((await call(f, callBody('orders_search'))).body).toMatchObject({ result: { content: [{ text: '{"count":2}' }] } })
+    expect(lists, countGuard('per connected tool call', 'hub listings in a turn of 3 calls', 'server/egress/hub.test.ts')).toEqual(['orders_search'])
+    expect(acting, countGuard('per connected tool call', 'acting member reads in a turn of 3 calls', 'server/egress/hub.test.ts')).toHaveLength(1)
+    expect(f.calls).toHaveLength(3)
+    expect(f.scopes.filter(s => s.actingMemberId === 'acting-of-m_alice-t_turn1')).toHaveLength(4)
+  })
+
+  it('a tool the hub did not list is asked again on the next call, and runs once it is listed', async () => {
+    const clock = { now: 1_800_000_000_000 }
+    const { f, lists, listed } = cached(clock)
+    listed.delete('products_get')
+    expect((await call(f, callBody('products_get'))).text).toContain('not_listed')
+    listed.add('products_get')
+    expect((await call(f, callBody('products_get'))).text).not.toContain('not_listed')
+    expect(lists).toEqual(['products_get', 'products_get'])
+  })
+
+  it('a fresh acting read that differs asks for the listing again, though the old entry is still young', async () => {
+    const clock = { now: 1_800_000_000_000 }
+    const { f, lists } = cached(clock)
+    let who = 'acting-1'
+    f.deps = { ...f.deps, actingMember: async () => who }
+    expect((await call(f, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status).toBe(200)
+    clock.now += HUB_TURN_CACHE_MS - 1
+    await call(f, callBody('orders_search'))
+    expect(lists).toEqual(['*', 'orders_search'])
+    // The acting read (at the start) has expired; the entry (read a moment ago) has not.
+    who = 'acting-2'
+    clock.now += 1
+    await call(f, callBody('orders_search'))
+    expect(lists).toEqual(['*', 'orders_search', 'orders_search'])
+    expect(f.scopes.at(-1)).toMatchObject({ actingMemberId: 'acting-2' })
+  })
+
+  it('the argument check runs on a call served from the cache', async () => {
+    const clock = { now: 1_800_000_000_000 }
+    const { f, lists } = cached(clock)
+    const outside: ToolInfo = { name: 'desk_search', connector: 'mcp', description: 'Search the desk.', inputSchema: { type: 'object' }, source: 'mcp:desk', trust: 'untrusted' }
+    f.list = async () => ({ ok: true, value: [outside] })
+    f.call = async () => ({ ok: true, value: { data: { texts: ['{"id":"n1"}'], dropped: 0 } } })
+    let tainted = false
+    f.deps = { ...f.deps, guard: { ownTokens: async () => new Set(), anyTainted: async () => tainted } }
+    expect((await call(f, callBody('desk_search', { q: 'anna.order@example.com' }))).body).not.toMatchObject({ result: { isError: true } })
+    tainted = true
+    const second = await call(f, callBody('desk_search', { q: 'anna.order@example.com' }))
+    expect(second.body).toMatchObject({ result: { isError: true } })
+    expect(f.logs.at(-1)).toMatchObject({ code: 'leak' })
+    expect(lists).toEqual(['desk_search'])
+    expect(f.calls).toHaveLength(1)
+  })
+
+  // A random walk of calls over a few turns, runs, people and switched-off sets, with the clock moving (backwards too)
+  // and the hub's listing changing. Against a model of what may be served: the hub is asked exactly when the same grant
+  // read that value less than 5 minutes ago (by this clock) is not on record, and the acting member every call carries
+  // is its own grant's.
+  const grantArb = fc.record({ turn: fc.constantFrom('t_a', 't_b'), run: fc.constantFrom('r_a', 'r_b'), member: fc.constantFrom('m_alice', 'm_bea'), off: fc.constantFrom<string[]>([], ['mcp:desk'], ['mcp:notes', 'mcp:desk'], ['mcp:desk', 'mcp:notes']) })
+  const stepArb = fc.record({ grant: grantArb, tool: fc.constantFrom('orders_search', 'products_get'), listed: fc.boolean(), advance: fc.integer({ min: -60_000, max: 4 * 60_000 }) })
+  it.prop([fc.array(stepArb, { minLength: 1, maxLength: 30 })], { numRuns: runs('default') })(
+    'never serves one turn\'s listing or acting member to another turn, run, person or switched-off set, and nothing past 5 minutes',
+    async steps => {
+      const clock = { now: 1_800_000_000_000 }
+      const { f, lists, acting, listed } = cached(clock)
+      const read = new Map<string, number>()
+      const key = (g: RunGrant, what: string) => JSON.stringify([g.turnId, g.runId, g.memberId, [...(g.connectionsOff ?? [])].sort(), what])
+      // A lookup that finds a value too old (or from the clock's future) forgets it, as the cache does.
+      const fresh = (k: string) => {
+        const at = read.get(k)
+        if (at === undefined) return false
+        if (clock.now >= at && clock.now - at < HUB_TURN_CACHE_MS) return true
+        read.delete(k)
+        return false
+      }
+      for (const s of steps) {
+        clock.now += s.advance
+        if (s.listed) listed.add(s.tool)
+        else listed.delete(s.tool)
+        const g: RunGrant = { ...GRANT, turnId: s.grant.turn, runId: s.grant.run, memberId: s.grant.member, ...(s.grant.off.length > 0 ? { connectionsOff: s.grant.off } : {}) }
+        const [actingBefore, listsBefore, callsBefore] = [acting.length, lists.length, f.calls.length]
+        const actingFresh = fresh(key(g, 'acting'))
+        const entryFresh = fresh(key(g, `tool:${s.tool}`))
+        const r = await call(f, callBody(s.tool), undefined, g)
+        expect(acting.length - actingBefore).toBe(actingFresh ? 0 : 1)
+        if (!actingFresh) read.set(key(g, 'acting'), clock.now)
+        expect(lists.length - listsBefore).toBe(entryFresh ? 0 : 1)
+        const ran = f.calls.length - callsBefore === 1
+        // Served from the cache, the call runs whatever the hub lists now; asked, it runs only when listed.
+        expect(ran).toBe(entryFresh || s.listed)
+        if (!entryFresh && s.listed) read.set(key(g, `tool:${s.tool}`), clock.now)
+        if (ran) expect(f.scopes.at(-1)).toMatchObject({ runId: g.runId, principalId: g.memberId, actingMemberId: `acting-of-${g.memberId}-${g.turnId}` })
+        else expect(r.text).toContain('not_listed')
+      }
+    },
+  )
+
+  it('a value read at the 5-minute mark is read again, and so is one the clock went back past', () => {
+    const c = new HubTurnCache()
+    c.set('k', 'v', 1000)
+    expect(c.get('k', 1000 + HUB_TURN_CACHE_MS - 1)).toEqual({ value: 'v' })
+    expect(c.get('k', 1000 + HUB_TURN_CACHE_MS)).toBeUndefined()
+    c.set('k', 'v', 1000)
+    expect(c.get('k', 999)).toBeUndefined()
+  })
+
+  it(`keeps at most ${HUB_TURN_CACHE_MAX} values, dropping the expired first and then the oldest`, () => {
+    const c = new HubTurnCache()
+    c.set('old', 1, 0)
+    for (let i = 0; i < HUB_TURN_CACHE_MAX; i++) c.set(`k${i}`, i, HUB_TURN_CACHE_MS)
+    expect(c.size).toBe(HUB_TURN_CACHE_MAX)
+    expect(c.get('old', HUB_TURN_CACHE_MS)).toBeUndefined()
+    c.set('new', 'n', HUB_TURN_CACHE_MS)
+    expect(c.size).toBe(HUB_TURN_CACHE_MAX)
+    expect(c.get('k0', HUB_TURN_CACHE_MS)).toBeUndefined()
+    expect(c.get('new', HUB_TURN_CACHE_MS)).toEqual({ value: 'n' })
+  })
+
+  it('the real route\'s deps share one cache in the isolate while HUB_TURN_CACHE is on, and have none while it is off', () => {
+    const hub: ReadGatewayLike = { listTools: async () => ({ ok: true, value: [] }), callTool: async () => ({ ok: true, value: { data: null } }) }
+    const a = hubRouteDeps(hub, () => {})
+    if (SPEED_SWITCHES.HUB_TURN_CACHE) {
+      expect(a.turnCache).toBeInstanceOf(HubTurnCache)
+      expect(hubRouteDeps(hub, () => {}).turnCache).toBe(a.turnCache)
+    } else expect('turnCache' in a).toBe(false)
   })
 })

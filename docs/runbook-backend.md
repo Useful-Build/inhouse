@@ -35,6 +35,101 @@ by hand. A cancelled queued turn doesn't come back.
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Result: ___
 
+## Keep the first runner warm
+
+**When.** A brand's first send after a quiet spell waits for a container start (56 s to over 60 s measured on the sandbox
+on 2026-11-21, before the speed milestone's changes). The Worker var `RUNNER_KEEP_WARM` decides:
+
+| Value | What it does | Cost per brand (from Cloudflare's prices, one `standard-4`) |
+|---|---|---|
+| `always` (the default) | `runner-0` keeps a 5-minute alarm. Each run: a drain on, nothing; the container running, its 10-minute inactivity limit is re-armed (as a push's `touch()` does); not running, it is started. App open (`GET /api/me`, a person) makes the same call without waiting | about $81 a month |
+| `on-open` | App open starts `runner-0` or re-arms its limit. No alarm: it sleeps after 10 idle minutes | about $25 a month (the owner's figure) |
+| `off` | Nothing warms it | $0 |
+
+Only `runner-0` is kept: the pool fills the lowest index first, so it takes every session before `runner-1` starts, and
+`runner-1` keeps the plain 10-minute limit. Admission is the pool's, unchanged. A value that isn't one of the three is
+logged as `keep_warm_on_open_failed` (app open) and fails the alarm's call: fix the var.
+
+**Verify.** The alarm re-arming itself shows as a `runner.keep_warm` span every 5 minutes (`inhouse.outcome`: `running`,
+`starting` or `draining`). After 30 idle minutes there is no `container_started` or `container_exited` log line for
+`runner-0`, and the next send's `runner.boot` span is under 100 ms. A failed keep-warm start logs `keep_warm_failed`.
+
+**Where a cold start goes.** On a `runner.boot` span that did start a container: `inhouse.t.start_ms` (the intercepts and
+`start()`), `inhouse.t.protocol_ms` (until the server answers `/protocol`: the platform's image pull and unpack, then
+the entrypoint), and the `runner.boot_marks` span of the same container: `ca_wait_ms`, `node_start_ms` and `listen_ms`
+(the entrypoint). The platform's share is `protocol_ms` less those three. [runbook-tracing.md](runbook-tracing.md) lists the spans.
+
+**Roll back.** Set `RUNNER_KEEP_WARM` to `off` (or `on-open`) and redeploy the Worker. The pending alarm fires once more,
+sees the new value and doesn't re-arm. The container then sleeps after its 10 idle minutes.
+
+**Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Result: ___
+
+## Kept session processes (`SESSION_KEEP`)
+
+**What.** After a clean turn the chat's session process stays alive for 15 minutes and takes the chat's next message, if
+its launch (model, effort, prompt, tools, skills, limits, the per-turn ceiling) and its checkpoint are unchanged
+(decision [0035](decisions/0035-session-kept-between-messages.md)). At most 8 per container. They don't count in
+`/health` `live`, and between turns they have no token. One process runs at most 20 turns and lives at most 30
+minutes.
+
+**Verify.** A kept turn's container timing has no `skills_write` mark, and its `spawn` mark is when its run message
+went (a few ms after `user`). The root logs `kept_session_ended` with `why` each time one ends: `idle` (15 minutes passed),
+`full` (the 9th), `pool` (a new run needed its user), `another launch`, `another checkpoint`, `another session`, `not a
+resume`, `not keepable` (also: the start had no `keepSession`, the Worker's switch is off), `budget` (its SDK budget had
+less than a ceiling left), `old` (20 turns or 30 minutes), `dead` (it was dying when a start came), `replaced`,
+`called while idle`, `exited` and `stop` (a deploy drain). A run of `called while idle` or `exited` lines means a CLI is acting between turns: turn the switch
+off and look.
+
+**Roll back.** Set `SESSION_KEEP` to `false` in `app/server/speed-switches.ts` and release the Worker. It works on each
+chat's next message, warm containers included: the start stops saying `keepSession`, so the runner ends that chat's
+kept process and keeps nothing more. Processes kept in chats nobody writes to end on their 15-minute idle limit.
+
+## Sessions started ahead (`SESSION_PRESTART`)
+
+**What.** While a new chat's page is open the browser says so on its socket (`prepare`: the chat id it made and the
+composer's model, nothing typed), on page open and on the first key. When a runner is already up, the Worker asks its
+container to start a spare session process for the chat, and holds the id for that person for 60 s once the container
+says it started one (a skip, a refusal or a failed ask holds nothing): the CLI started
+with the chat's first launch and no token, so the proxy refuses whatever it calls (decision
+[0036](decisions/0036-session-started-ahead.md)). The chat's first message takes it when its launch is identical (the
+same session id, model, prompt and every other start field but the turn's own); anything else ends it and runs fresh.
+At most 2 per container, 60 s each, never in place of a kept process. One signal per 30 s per person counts; a repeat
+for a chat whose unused spare has the same launch gives that spare a fresh 60 s.
+
+**Verify.** A turn that took one has `container.spare: true` in its timing record and no `skills_write` mark; its
+`spawn` is when its run message went and `sdk_init` when the warm CLI took it; a run that came while its chat's spare
+was still being set up waited for it, and has a `spare_wait` mark ([runbook-tracing.md](runbook-tracing.md)).
+The Worker logs `session_prestart` with `outcome` per signal: `started`, `rate_limited` (a second one within
+30 s), `refused` (a chat with a turn, another person's, a deleted one, or an id another person holds), `no_runner`
+(none up, a drain, or a turn queued), `not_running`, `protocol` (a container below `SPEED_VERSION` or one not
+negotiated with yet), `no_route` (a container at `SPEED_VERSION` from before `POST /spares`, see the rollout note),
+`full`, `chat_busy`, `stopping`, `busy` (paused or draining), `model_off`, `off`, `unbuildable`
+and `failed` (with `session_prestart_failed`). The root logs `spare_started`, `spare_refreshed`, `spare_failed`, `spare_session_spoke`
+(it said something before its turn: ended) and `spare_session_ended` with `why`: `unused` (60 s passed), `another
+launch`, `another keep`, `not a first run`, `off`, `dead`, `full`, `pool`, `replaced` (the chat's process was kept instead),
+`exited` and `stop`. Many `exited` or `spoke` lines mean a CLI is acting before its turn: turn the switch off and look.
+
+**Rollout.** Containers already running at the release were started from the image before it: they are at
+`SPEED_VERSION` but have no `POST /spares`, and answer the route's 404. The Runner object reads that as a skip
+(`no_route`): no error, no hold, nothing started. Such containers serve as before until they are replaced (an image
+release, or their idle stop); only then do spares start.
+
+**Roll back.** Set `SESSION_PRESTART` to `false` in `app/server/speed-switches.ts` and release the Worker: the object
+then sends nothing, holds nothing and reads nothing for a `prepare`. Containers started after the release also refuse
+`POST /spares` (`INHOUSE_SESSION_PRESTART=0`) and take no spare; one already started takes nothing new, since none is
+asked for. Spares already up end on their 60 s.
+
+## Live words (`STREAM_LIVE`)
+
+**What.** A run's main agent words and its real status line go to the browser as live frames (`POST /events/live`),
+ahead of the stored parts, which still bring every word. Nothing live is stored.
+
+**Roll back.** Set `STREAM_LIVE` to `false` in `app/server/speed-switches.ts` and release the Worker. It works on the
+next live batch, warm containers included: the live route answers every batch 410 before reading it, so a run already
+streaming ends its live lane there and no frame reaches a browser. From the next message on, the start stops saying
+`live`, so the run makes no live frames at all. Answers then show at each stored part, and the status line shows
+Starting until the first step.
+
 ## Rotate the model key and tool tokens
 
 **When.** On a schedule, when someone with access leaves, or when a key may have leaked.
@@ -309,6 +404,20 @@ on the hub only when the bad release changed it). A rollback doesn't undo a migr
 release notes before you roll back: an older Worker on a newer schema is only safe when the migration was additive.
 If it wasn't, restore instead. The connector hub can't roll back across its `v2` migration (see "Release the connector
 hub" above).
+
+**The one check before each model call (`ADMIT_ONE_CALL`).** To back it out, release with the switch off
+(`app/server/speed-switches.ts`), never a rollback to a Worker from before it. A call held on its loose byte bound is
+marked `loose` in the BrandAgent's `model_calls`, so a refused extend on it is counted instead of fencing the turn. Older
+code doesn't read the mark: with loose calls still open, a rollback could fence a turn on the byte bound. With the
+switch off, the newer code still settles the loose calls already open as loose, and new calls are checked as before.
+
+**The store's delta check (`STORE_DELTA_CHECK`).** To back it out, release with the switch off
+(`app/server/speed-switches.ts`): new starts stop saying `storeDelta`, so every turn's checkpoint loads the whole stored
+transcript again and loads read one part at a time. Nothing stored changes (the same parts, keys and checkpoints).
+Prefer the switch to a rollback to a Worker from before it: that Worker refuses a delta load (400), so a turn running
+at that moment whose start said `storeDelta` ends its checkpoint with a mirror error; later turns get no `storeDelta`
+and run the full check. A container's own switch (`INHOUSE_STORE_DELTA_CHECK=0`) turns it off for that container
+alone.
 
 **Verify.** `wrangler deployments list` shows the old version at 100%. The ops repo's `house-health.yml` passes when
 dispatched. A chat message works.

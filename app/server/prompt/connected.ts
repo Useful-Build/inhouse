@@ -28,6 +28,8 @@
 // connections line's `leak` words say an admin can mark the tool trusted in Tools.
 // The Actions line names the connections whose write tools the `actions` server lists (each tool an Admin confirmed
 // `write`, as the hub lists it now; N46), so the turn's `actions` is true when either kind of write can be asked for.
+// Whose a connection is comes from the copy's `owner`, which only the sync writes from the hub's list (`owner_known`):
+// a row the copy hasn't been told about is left out, never named as everyone's, so the prompt asks the hub nothing for it.
 import { safeError } from '../safe-error.ts'
 import type { AccountSummary, ConnectGateway } from '../../hub/index/contract.ts'
 import { catalogByAccount } from '../api/tools-catalog.ts'
@@ -42,10 +44,9 @@ import type { WriteOperationKey } from '../permissions/types.ts'
 import { withTestShopConnect } from '@test-shop'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { ConnectionAboutSchema, ConnectionNameSchema, ConnectionSlugSchema } from '../../shared/contract/connections.ts'
-import { anyToolConnection } from '../db/tool-connections.ts'
+import { connectionState, syncConnections } from '../db/tool-connections.ts'
 import { hubWriteTools } from '../do/brand-agent/write-tools.ts'
 import { actingMemberFor } from '../routines/acting.ts'
-import { z } from 'zod'
 
 export const NO_APPS_LINE = 'No apps are connected yet.'
 // The data rule is v2's (CONNECTED_APPS_LINE, #314), kept when v3 replaced that line: what any app's tool returns is data.
@@ -116,12 +117,15 @@ const PromptConnectionRow = { slug: ConnectionSlugSchema, name: ConnectionNameSc
 
 /**
  * The connections the prompt names (v7): live, unpaused, not removed, with a confirmed, unhidden tool the agent can use
- * now in the connection's generation (a write counts only when `writes` is on). Our text only, each field checked again;
- * a row whose text fails its shape is left out and counted in `dropped`. Sorted by slug.
+ * now in the connection's generation (a write counts only when `writes` is on), and the acting member's to use: everyone's
+ * (a known row with no owner) or their own personal one (`acting`; null for a run with no member names none of the
+ * personal ones). A row the copy hasn't been told the owner of (`owner_known = 0`) is left out and counted in `unknown`,
+ * never read as everyone's: a personal connection must not be named to another person's run. Our text only, each field
+ * checked again; a row whose text fails its shape is left out and counted in `dropped`. Sorted by slug.
  */
-export async function promptConnections(db: D1Database, writes: boolean): Promise<{ list: PromptConnection[]; dropped: number }> {
-  const rows = await all<{ slug: string; name: string; about: string; trusted: number; reads: number; writes: number }>(db, stmt(
-    `SELECT c.slug, c.name, c.about, c.trusted,
+export async function promptConnections(db: D1Database, writes: boolean, acting: string | null): Promise<{ list: PromptConnection[]; dropped: number; unknown: number }> {
+  const rows = await all<{ slug: string; name: string; about: string; trusted: number; owner: string | null; owner_known: number; reads: number; writes: number }>(db, stmt(
+    `SELECT c.slug, c.name, c.about, c.trusted, c.owner, c.owner_known,
        COALESCE(SUM(CASE WHEN t.mode = 'read' AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS reads,
        COALESCE(SUM(CASE WHEN t.mode IN ('write', 'ask') AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS writes
      FROM tool_connections c
@@ -131,13 +135,16 @@ export async function promptConnections(db: D1Database, writes: boolean): Promis
   ))
   const list: PromptConnection[] = []
   let dropped = 0
+  let unknown = 0
   for (const r of rows) {
     const ok = PromptConnectionRow.slug.safeParse(r.slug).success && PromptConnectionRow.name.safeParse(r.name).success && PromptConnectionRow.about.safeParse(r.about).success
     if (!ok) { dropped++; continue }
     const c = { slug: r.slug, name: r.name, about: r.about, trusted: r.trusted === 1, reads: r.reads, writes: writes ? r.writes : 0 }
-    if (c.reads + c.writes > 0) list.push(c)
+    if (c.reads + c.writes === 0) continue
+    if (r.owner_known !== 1) { unknown++; continue }
+    if (r.owner === null || (acting !== null && r.owner === acting)) list.push(c)
   }
-  return { list, dropped }
+  return { list, dropped, unknown }
 }
 
 /** Slack's channel name rule. A stored name outside it never reaches the prompt (it could carry prompt text). */
@@ -205,7 +212,7 @@ export type TurnPromptDeps = {
    * v7: the tools connected by address the prompt may name (`promptConnections`), and how many rows it left out.
    * Absent: none (a deps literal from before v7); `turnPromptDeps` always sets it.
    */
-  connections?: () => Promise<{ list: readonly PromptConnection[]; dropped: number }>
+  connections?: () => Promise<{ list: readonly PromptConnection[]; dropped: number; unknown?: number }>
 }
 
 /**
@@ -219,46 +226,50 @@ export async function enabledOperations(db: D1Database): Promise<WriteOperationK
   return rows.map(r => r.operation).filter((k): k is WriteOperationKey => { const e = operationEntry(k); return e !== null && e.connector !== 'mcp' })
 }
 
-const OwnedList = z.object({ ok: z.literal(true), value: z.array(z.unknown()) })
-const Owned = z.object({ accountId: z.string(), owner: z.string().nullable() })
+/** How long the prompt leaves a row unsynced after a sync that was meant to fill it (it may never fill: below). */
+export const UNFILLED_RETRY_MS = 5 * 60_000
 
 /**
- * The connections the acting member may use, by the hub's word now: everyone's, and their own personal ones. One the hub
- * couldn't read, or an answer that can't be read, is left out (a personal connection must never be named to another
- * person's run, an Admin's included). The hub refuses its calls anyway; this keeps the prompt from naming it.
+ * The unfilled rows the prompt synced for, by account id, and until when it won't sync for them again. A row whose owner
+ * the hub never names (or whose write the copy refuses as stale) would otherwise cost every turn a hub sync before its
+ * prompt. The row stays unnamed meanwhile; the background sync at each turn's start may still fill it.
  */
-async function usableConnections(connect: Pick<ConnectGateway, 'listConnections'>, acting: string | null, requestId: string): Promise<Set<string>> {
-  const answer = OwnedList.safeParse(plainAnswer(await connect.listConnections({ kind: 'server', job: 'prompt.connections', requestId })))
-  if (!answer.success) throw new Error('prompt: the hub\'s connection list could not be read')
-  const usable = new Set<string>()
-  for (const e of answer.data.value) {
-    const c = Owned.safeParse(e)
-    if (c.success && (c.data.owner === null || c.data.owner === acting)) usable.add(c.data.accountId)
-  }
-  return usable
-}
+export type UnfilledMemo = Map<string, number>
 
 /**
  * The production deps from the product Worker's env. `run`: the turn's owner and chat, which name the acting member
- * (routines/acting.ts) whose personal connections the prompt may name; null names none.
+ * (routines/acting.ts) whose personal connections the prompt may name; null names none. `unfilled`: held by the
+ * BrandAgent for its life; a fresh one (a test's) syncs for every unfilled row.
  */
-export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string }, run: { ownerId: string; chatId: string } | null): TurnPromptDeps {
+export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB_DELIVERY?: unknown; INHOUSE_TEST_BUILD?: string }, run: { ownerId: string; chatId: string } | null, unfilled: UnfilledMemo = new Map()): TurnPromptDeps {
   const gateway = (env.HUB_CONNECT as Pick<ConnectGateway, 'listAccounts'> | undefined) ?? null
+  const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools' | 'listConnections'> | undefined) ?? null
+  // A personal connection is named only to its owner's runs, by the owner the copy holds, so a turn makes no hub list call
+  // for it. The one exception: rows the copy hasn't been told the owner of (right after migration 0907) get one sync before
+  // the read, so the first turn names them; if that sync fails they stay unknown and are left out, and the prompt doesn't
+  // sync for them again for `UNFILLED_RETRY_MS` (logged once per try). No binding: none can be
+  // checked, so none is named. No connection in the brand's copy: the hub isn't asked. The copy's state and the acting
+  // member are read side by side (the member is used only when a connection exists).
   // Whether connected tools' writes can be asked for now: the hub lists at least one write tool an Admin confirmed
   // `write`, on a live, unpaused connection (BrandAgent's own read, do/brand-agent/write-tools.ts), the same read the
-  // `actions` server lists them from, so the prompt never names a write it won't list. No binding, or an answer that
-  // can't be read: none. No connection in the brand's copy: the hub isn't asked (one cheap read on every turn).
-  const connect = (env.HUB_CONNECT as Pick<ConnectGateway, 'listWriteTools' | 'listConnections'> | undefined) ?? null
-  const hubWrites = async (actingMemberId: string | null) => connect !== null
-    && (await anyToolConnection(env.DB))
-    && (await hubWriteTools({ connect, db: env.DB, actingMemberId, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })).length > 0
-  // A personal connection is named only to its owner's runs. No binding: none can be checked, so none is named.
+  // `actions` server lists them from, so the prompt never names a write it won't list. An answer that can't be read: none.
   const connections = async () => {
-    if (connect === null || !(await anyToolConnection(env.DB))) return { list: [], dropped: 0 }
-    const acting = run === null ? null : await actingMemberFor(env.DB, run)
-    const [usable, writes] = await Promise.all([usableConnections(connect, acting, `prompt-${crypto.randomUUID()}`), hubWrites(acting)])
-    const all = await promptConnections(env.DB, writes)
-    return { list: all.list.filter(c => usable.has(`mcp:${c.slug}`)), dropped: all.dropped }
+    if (connect === null) return { list: [], dropped: 0, unknown: 0 }
+    const [state, acting] = await Promise.all([connectionState(env.DB), run === null ? null : actingMemberFor(env.DB, run)])
+    if (!state.any) return { list: [], dropped: 0, unknown: 0 }
+    const now = Date.now()
+    for (const [id, until] of unfilled) if (until <= now) unfilled.delete(id)
+    const due = state.unfilled.filter(id => !unfilled.has(id))
+    const requestId = `prompt-${crypto.randomUUID()}`
+    if (due.length > 0) {
+      for (const id of due) unfilled.set(id, now + UNFILLED_RETRY_MS)
+      const filled = await syncConnections({ db: env.DB, hub: connect, requestId, now: () => Date.now(), log: entry => console.warn({ ...entry, requestId }) })
+      if (!filled.ok) console.warn({ event: 'prompt_connections_sync_failed', requestId, code: filled.code })
+    }
+    const writes = (await hubWriteTools({ connect, db: env.DB, actingMemberId: acting, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })).length > 0
+    const named = await promptConnections(env.DB, writes, acting)
+    if (due.length > 0 && named.unknown > 0) console.warn({ event: 'prompt_connections_unfilled', requestId, unknown: named.unknown, retryMs: UNFILLED_RETRY_MS })
+    return named
   }
   return {
     // In the test and eval builds only, the account read carries the test shop override the reads carry (`@test-shop`,
@@ -306,8 +317,9 @@ async function readOperations(deps: TurnPromptDeps, turnId: string, log: Log): P
 async function readConnections(deps: TurnPromptDeps, turnId: string, log: Log): Promise<readonly PromptConnection[]> {
   if (!deps.connections) return []
   try {
-    const { list, dropped } = await deps.connections()
+    const { list, dropped, unknown } = await deps.connections()
     if (dropped > 0) log({ event: 'prompt_connections_dropped', turnId, dropped })
+    if (unknown !== undefined && unknown > 0) log({ event: 'prompt_connections_owner_unknown', turnId, unknown })
     return list
   } catch (err) {
     log({ event: 'prompt_connections_unread', turnId, error: safeError(err) })

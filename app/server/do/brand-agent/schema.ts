@@ -63,6 +63,7 @@
 //   the same request its logs and spans do. NULL: a turn stored before it.
 
 import { TURN_ROWS_TABLE } from './projection.ts'
+import { createPrestartTables } from './prestart-hold.ts'
 
 export function createAgentTables(sql: SqlStorage): void {
   sql.exec(`CREATE TABLE IF NOT EXISTS runs (run_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, owner_id TEXT NOT NULL,
@@ -172,8 +173,12 @@ export function createAgentTables(sql: SqlStorage): void {
     state TEXT NOT NULL CHECK (state IN ('waiting', 'deciding', 'granted', 'inflight', 'done', 'cut', 'freed')),
     money_wait INTEGER NOT NULL DEFAULT 0, arrived_at_ms INTEGER NOT NULL, admitted_at_ms INTEGER, granted_at_ms INTEGER,
     lease_until_ms INTEGER, closed_at_ms INTEGER, close_sent INTEGER NOT NULL DEFAULT 0,
-    close_answered INTEGER NOT NULL DEFAULT 0, usage_json TEXT, micro INTEGER,
+    close_answered INTEGER NOT NULL DEFAULT 0, usage_json TEXT, micro INTEGER, loose INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (turn_id, call_id), UNIQUE (turn_id, n))`)
+  // A call admitted on its loose byte bound (`ADMIT_ONE_CALL`), added the same way (0 on an older row: a counted call).
+  if (!sql.exec("SELECT name FROM pragma_table_info('model_calls')").toArray().some(r => r.name === 'loose')) {
+    sql.exec('ALTER TABLE model_calls ADD COLUMN loose INTEGER NOT NULL DEFAULT 0')
+  }
   sql.exec('CREATE INDEX IF NOT EXISTS model_calls_state ON model_calls(state)')
   sql.exec(`CREATE TABLE IF NOT EXISTS ledger_queue (turn_id TEXT NOT NULL, n INTEGER NOT NULL,
     op TEXT NOT NULL CHECK (op IN ('extend', 'close', 'settle')), call_id TEXT, args_json TEXT,
@@ -182,4 +187,5 @@ export function createAgentTables(sql: SqlStorage): void {
   sql.exec(TURN_ROWS_TABLE)
   sql.exec(`CREATE TABLE IF NOT EXISTS chat_deletion (chat_id TEXT PRIMARY KEY, deleted INTEGER NOT NULL CHECK (deleted IN (0, 1)),
     rev INTEGER NOT NULL, at_ms INTEGER NOT NULL)`)
+  createPrestartTables(sql)
 }

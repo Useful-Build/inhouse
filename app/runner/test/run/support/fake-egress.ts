@@ -34,7 +34,12 @@ export type FakeEgress = {
   lose: Set<string>
   /** All entries stored for a key, in part order. */
   entries(key: { projectKey: string; sessionId: string; subpath?: string }): unknown[]
+  /** The tool servers' lists by route (`/mcp/`, `/hub/`, `/actions/`), as `tools/list` answers them now. */
+  mcpTools: Record<string, { name: string; description: string; inputSchema: Record<string, unknown> }[]>
 }
+
+/** A tool as a server lists it. */
+export const listedTool = (name: string, description = 'A tool.') => ({ name, description, inputSchema: { type: 'object', properties: {} } })
 
 const keyOf = (k: { projectKey: string; sessionId: string; subpath?: string }) => JSON.stringify([k.projectKey, k.sessionId, k.subpath ?? null])
 
@@ -49,6 +54,7 @@ export function fakeEgress(): FakeEgress {
     fail: () => null,
     onAppend: () => {},
     lose: new Set(),
+    mcpTools: { '/mcp/': [listedTool('memory_search')], '/hub/': [listedTool('shopify_orders')], '/actions/': [listedTool('shopify_update')] },
     entries(key) {
       const parts = egress.parts.get(keyOf(key))
       if (!parts) return []
@@ -65,6 +71,10 @@ export function fakeEgress(): FakeEgress {
       const failed = egress.fail(method, path, json)
       if (failed !== null) return new Response('{"error":"failed"}', { status: failed })
 
+      if (method === 'POST' && path in egress.mcpTools) {
+        if (json?.method !== 'tools/list') return Response.json({ jsonrpc: '2.0', id: json?.id ?? null, error: { code: -32601, message: 'not here' } })
+        return Response.json({ jsonrpc: '2.0', id: json.id, result: { tools: egress.mcpTools[path] } })
+      }
       if (method === 'POST' && path === '/store/append') {
         const b = StoreAppend.parse(json)
         await egress.onAppend(b.part)
@@ -75,8 +85,16 @@ export function fakeEgress(): FakeEgress {
         return Response.json({ ok: true })
       }
       if (method === 'POST' && path === '/store/load') {
-        const { key } = StoreLoad.parse(json)
-        return Response.json({ entries: egress.parts.has(keyOf(key)) ? egress.entries(key) : null })
+        const { key, delta } = StoreLoad.parse(json)
+        if (delta === undefined) return Response.json({ entries: egress.parts.has(keyOf(key)) ? egress.entries(key) : null })
+        // The Worker's delta load: the parts after `delta.after`, the last one's id, and a fingerprint of the parts at or
+        // before `after` (all of them when it is null): their ids and contents, as the Worker's ids and etags.
+        const all = [...(egress.parts.get(keyOf(key)) ?? new Map<string, unknown[]>())].sort(([a], [b]) => (a < b ? -1 : 1))
+        const held = delta.after === null ? all : all.filter(([p]) => p <= delta.after!)
+        const parts = delta.after === null ? all : all.filter(([p]) => p > delta.after!)
+        const fingerprint = { count: held.length, digest: createHash('sha256').update(held.map(([p, e]) => `${p} ${JSON.stringify(e)}\n`).join('')).digest('hex') }
+        if (parts.length === 0) return Response.json(delta.after === null ? { entries: null, last: null, fingerprint } : { entries: [], last: delta.after, fingerprint })
+        return Response.json({ entries: parts.flatMap(([, e]) => e), last: parts.at(-1)![0], fingerprint })
       }
       if (method === 'POST' && path === '/store/list-subkeys') {
         const { key } = StoreListSubkeys.parse(json)

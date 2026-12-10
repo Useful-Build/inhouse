@@ -18,21 +18,10 @@
 // only for an admitted (used) code_run invocation of its turn, and goes with the invocations after INVOCATION_KEEP_MS
 // (`pruneInvocations`): it may hold data a script read, so it follows exactly what tool_invocations does.
 import type { AuditEntry } from '../../../shared/protocol/index.ts'
+import { CODE_RUN_TOOL, proposesWrite } from '../../../shared/protocol/writes.ts'
 
-/** The `actions` MCP server's tools as the SDK names them (`mcp__actions__<tool>`; runner/src/session/mcp-servers.ts). */
-export const ACTIONS_TOOL_PREFIX = 'mcp__actions__'
-/** `approval_request` on the `inhouse` server, as the SDK names it. */
-export const APPROVAL_REQUEST_TOOL = 'mcp__inhouse__approval_request'
-
-/** `notification_send` on the `inhouse` server: since M2-N its post to a listed Slack channel goes through the outbox. */
-export const NOTIFICATION_SEND_TOOL = 'mcp__inhouse__notification_send'
-
-/** `code_run` on the `apps` server, as the SDK names it: an admitted script may propose writes. */
-export const CODE_RUN_TOOL = 'mcp__apps__code_run'
-
-/** Whether a tool call can propose a write, so its invocation is kept for admission. */
-export const proposesWrite = (toolName: string): boolean =>
-  toolName.startsWith(ACTIONS_TOOL_PREFIX) || toolName === APPROVAL_REQUEST_TOOL || toolName === NOTIFICATION_SEND_TOOL || toolName === CODE_RUN_TOOL
+// The predicate and the tool names live in shared/, so the runner holds exactly these calls until their record is stored.
+export { ACTIONS_TOOL_PREFIX, APPROVAL_REQUEST_TOOL, CODE_RUN_TOOL, NOTIFICATION_SEND_TOOL, proposesWrite } from '../../../shared/protocol/writes.ts'
 
 /** Invocations are kept a day: no turn lives that long (a job's turns are each shorter than its 8-hour cap). */
 export const INVOCATION_KEEP_MS = 24 * 60 * 60_000

@@ -1166,3 +1166,60 @@ describe('signals', () => {
     })
   })
 })
+
+// A new chat's spare (`SESSION_PRESTART`): only to a runner already up, never one asleep or starting, never with a
+// drain on or a turn waiting in the queue; nothing is queued for it.
+describe('prestart', () => {
+  const SPARE = (() => {
+    const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, ...launch } = rs('t_spare')
+    return launch
+  })()
+  function sparePool(sql: SqlStorage, clock = { now: T0 }) {
+    const asked: string[] = []
+    const pool = new RunnerPool({
+      sql, scheduler: new FakeScheduler(), now: () => clock.now, size: 2, hooks: { retryPlacement: async () => {}, placementExpired: async () => {} },
+      runner: name => ({
+        admit: async () => ({ accepted: true, gen: 1, protocol: 10 }),
+        status: async () => ({ state: 'live', containerGone: false }),
+        interrupt: async () => {}, stop: async () => {}, warm: async () => ({ ok: true, gen: 1, protocol: 10 }),
+        prestart: async () => { asked.push(name); return { started: true } },
+      }),
+    })
+    return { pool, asked }
+  }
+
+  it('with every runner asleep or starting asks none (no container is woken for it)', async () => {
+    await inObject(async sql => {
+      w1Tables(sql)
+      const { pool, asked } = sparePool(sql)
+      expect(await pool.prestart(SPARE)).toEqual({ skipped: 'no_runner' })
+      sql.exec("UPDATE pool_runners SET state = 'starting' WHERE runner = 'runner-0'")
+      expect(await pool.prestart(SPARE)).toEqual({ skipped: 'no_runner' })
+      expect(asked).toEqual([])
+    })
+  })
+
+  it('asks the runner a placement would pick, when it is up', async () => {
+    await inObject(async sql => {
+      w1Tables(sql)
+      const { pool, asked } = sparePool(sql)
+      sql.exec("UPDATE pool_runners SET state = 'up' WHERE runner = 'runner-1'")
+      expect(await pool.prestart(SPARE)).toEqual({ started: true })
+      expect(asked).toEqual(['runner-1'])
+    })
+  })
+
+  it('a drain, or a turn waiting in the queue, asks none', async () => {
+    await inObject(async sql => {
+      w1Tables(sql)
+      const { pool, asked } = sparePool(sql)
+      sql.exec("UPDATE pool_runners SET state = 'up'")
+      sql.exec("INSERT INTO pool_queue (turn_id, queued_at_ms) VALUES ('t_waiting', ?)", T0)
+      expect(await pool.prestart(SPARE)).toEqual({ skipped: 'no_runner' })
+      sql.exec('DELETE FROM pool_queue')
+      pool.drain(T0)
+      expect(await pool.prestart(SPARE)).toEqual({ skipped: 'no_runner' })
+      expect(asked).toEqual([])
+    })
+  })
+})

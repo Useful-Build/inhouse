@@ -24,6 +24,11 @@ const call = (h: Harness, body: unknown = small, init: { signal?: AbortSignal; h
   handleEgress(egressRequest(MSG, { body, ...init }), h.deps, NO_CAPTURE)
 const json = async (r: Response) => (await r.json()) as { type?: string; error?: { type: string; message: string } }
 const settle = (h: Harness) => Promise.all(h.waits)
+/** Each close's third argument without its timing (the call's checks before the send, tested on its own below). */
+const ends = (h: Harness) => h.rpc.callsOf('releaseModelCall').map(c => {
+  const { timing: _timing, ...end } = c.args[2] as { timing?: unknown }
+  return end
+})
 
 describe('the gateway request (failure 1)', () => {
   it('is exactly this: the binding URL + /v1/messages, the cf-aig headers, no x-api-key, no token', async () => {
@@ -216,7 +221,7 @@ describe('a noisy upstream (failure 2)', () => {
     h.answer = async () => Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'scripted model miss' } }, { status: 400 })
     expect((await call(h)).status).toBe(400)
     await settle(h)
-    expect(h.rpc.callsOf('releaseModelCall').map(c => c.args[2])).toEqual([{ usage: { inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro: 0, refused: true }, cut: false }])
+    expect(ends(h)).toEqual([{ usage: { inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro: 0, refused: true }, cut: false }])
     const g = await harness()
     g.answer = async () => Response.json([{ code: 2044, message: 'no key' }], { status: 400 })
     expect((await call(g)).status).toBe(400)
@@ -231,7 +236,7 @@ describe('a noisy upstream (failure 2)', () => {
     expect(res.status).toBe(502)
     expect(res.headers.get('location')).toBeNull()
     await settle(h)
-    expect(h.rpc.callsOf('releaseModelCall').map(c => c.args[2])).toEqual([{ usage: { inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro: 0 }, cut: false }])
+    expect(ends(h)).toEqual([{ usage: { inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro: 0 }, cut: false }])
   })
 })
 
@@ -300,7 +305,8 @@ describe('admission and the lease (failures 4, 5)', () => {
     await settle(h)
     expect(order).toEqual(['renew', 'upstream'])
     expect(h.rpc.callsOf('renewModelCall')[0]!.args).toEqual(['t_turn1', 'c_1', { inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro: 0 }])
-    expect(h.rpc.callsOf('releaseModelCall').map(c => c.args)).toEqual([['t_turn1', 'c_1', { usage: { inputTokens: 1000, outputTokens: 500, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro: 7_000 }, cut: false }]])
+    expect(h.rpc.callsOf('releaseModelCall').map(c => c.args.slice(0, 2))).toEqual([['t_turn1', 'c_1']])
+    expect(ends(h)).toEqual([{ usage: { inputTokens: 1000, outputTokens: 500, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0, micro: 7_000 }, cut: false }])
   })
 
   it('a stream with three cumulative deltas closes at its last values; renews carry the running usage', async () => {
@@ -323,8 +329,7 @@ describe('admission and the lease (failures 4, 5)', () => {
     feed.end()
     while (!(await reader.read()).done) { /* drain */ }
     await settle(h)
-    const end = h.rpc.callsOf('releaseModelCall').map(c => c.args[2])
-    expect(end).toEqual([{ usage: { inputTokens: 2000, outputTokens: 300, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 10000, webSearches: 0, micro: 8_000 }, cut: false }])
+    expect(ends(h)).toEqual([{ usage: { inputTokens: 2000, outputTokens: 300, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 10000, webSearches: 0, micro: 8_000 }, cut: false }])
   })
 
   it('the client aborts mid-stream: the upstream is aborted and the call closes cut, at its admitted worst case', async () => {
@@ -756,5 +761,36 @@ describe('the clamp to the room left under the cap (S-45)', () => {
     // 20,900 tokens × $2 + 32,000 × $10 per MTok + $0.01: the full worst case, for admission to decide.
     expect((h.rpc.callsOf('admitModelCall')[0]!.args[2] as ModelCallWorst)).toMatchObject({ maxTokens: 32_000, micro: 371_800 })
     expect(sentMax(h)).toBe(32_000)
+  })
+})
+
+describe("the call's timing (numbers only)", () => {
+  it('times each check before the send, on egress.model and in the close, with the max_tokens asked before any clamp', async () => {
+    // A clock each check moves by its own amount, so every number names the one step it measured.
+    let clock = 1_000
+    const h = await harness({
+      now: () => clock,
+      settings: async () => ((clock += 5), {}),
+    })
+    const check = h.rpc.checkRunToken.bind(h.rpc)
+    h.rpc.checkRunToken = async (...a) => ((clock += 3), check(...a))
+    h.rpc.modelRoomAnswer = async () => ((clock += 7), null)
+    const admit = h.rpc.admitModelCall.bind(h.rpc)
+    h.rpc.admitModelCall = async (...a) => ((clock += 11), admit(...a))
+    const renew = h.rpc.renewModelCall.bind(h.rpc)
+    let renews = 0
+    h.rpc.renewModelCall = async (...a) => ((clock += ++renews === 1 ? 13 : 0), renew(...a))
+    h.answer = async c => {
+      if (c.path === '/v1/messages/count_tokens') return (clock += 17), Response.json({ input_tokens: 10 })
+      return Response.json({ type: 'message', usage: { input_tokens: 10, output_tokens: 5 } })
+    }
+    const rec = recordSpans()
+    // Over the model's ceiling: the body sent carries the ceiling, the record what the CLI asked for.
+    expect((await call(h, { ...small, max_tokens: 40_000 })).status).toBe(200)
+    await settle(h)
+    const timing = { token_ms: 3, settings_ms: 5, count_ms: 17, room_ms: 7, admit_ms: 11, confirm_ms: 13, asked_max_tokens: 40_000 }
+    expect(h.rpc.callsOf('releaseModelCall').map(c => (c.args[2] as { timing?: unknown }).timing)).toEqual([timing])
+    expect(rec.one('egress.model').attrs).toMatchObject(Object.fromEntries(Object.entries(timing).map(([k, v]) => [`inhouse.t.${k}`, v])))
+    expect(JSON.parse(h.upstreamCalls.find(c => c.path === '/v1/messages')!.body as string).max_tokens).toBe(32_000)
   })
 })

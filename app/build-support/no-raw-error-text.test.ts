@@ -71,6 +71,7 @@ const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['runner/src/protocol/local.ts', 'z.prettifyError(outer.error)', 'returned to session-host.ts, which logs a fixed reason'],
   ['runner/src/protocol/local.ts', 'z.prettifyError(body.error)', 'as above'],
   ['runner/src/server/app.ts', 'z.prettifyError(parsed.error).slice(0, 2000)', "a 400 body to the Worker's RunnerContainer, which logs the status only"],
+  ['runner/src/server/spare-start.ts', 'z.prettifyError(parsed.error).slice(0, 2000)', "a 400 body to the Runner object's prestart, which throws with the status only"],
   ['server/files-io/bytes.ts', '(e: unknown) => ({ ok: false, e }),', "returned as `failed`, which files-io/store.ts rethrows; every log above it is safeError (both puts: the streamed one and markupFile's)"],
   ['runner/src/files/files.ts', "(e) => (signal.removeEventListener('abort', onAbort), rej(e)),", 'passed through to the caller unchanged'],
   ['server/notify-slack/send.ts', 'const suffix = e.message.includes', 'HubResult data, matched only against fixed delivery detail codes before use'],
@@ -91,7 +92,8 @@ const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['worker/client-error.ts', 'const stack = (input as { stack?: unknown }).stack', 'read only for frames that pass the same-origin code-location filter (loggedReport)'],
   ['runner/src/guards/webfetch.ts', 'permissionDecisionReason: reason', "a deny reason we wrote, to the session's own SDK"],
   ['runner/src/server/session-host.ts', 'the session process ended (${how})', 'an exit code or signal, in a failed event whose message the BrandAgent drops'],
-  ['runner/src/session/core.ts', '(m as { message?: { content?: unknown } }).message?.content', "an SDK message's content, not an error"],
+  ['runner/src/session/turn-tools.ts', '(m as { message?: { content?: unknown } }).message?.content', "an SDK message's content, not an error"],
+  ['runner/src/session/timing.ts', '(m as { message?: { content?: unknown } }).message?.content', "an SDK message's content blocks, read for their types and ids only"],
   ['runner/src/session/core.ts', 'new Error(`audit refused: ${error}`)', "the root's audit nack text, inside the session (stderr dropped)"],
 ]
 

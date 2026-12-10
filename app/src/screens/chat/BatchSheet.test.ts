@@ -260,3 +260,37 @@ describe('card details in the full list (Stage 1 M3 card details, PR 555, issue 
     expect(rows().map(r => r.getAttribute('data-item'))).toEqual(['5'])
   })
 })
+
+describe('the note on items past the first lines', () => {
+  const detailOf = (i: number) => ({ rows: [{ ref: `Order ${9001 + i}`, order: `#${3901 + i}`, amount: '$642.10', currency: 'USD' }] })
+  const serveWith = (total: number, lit: number) => fake.actionItems.mockImplementation(async () => ({
+    items: Array.from({ length: total }, (_, i) => ({ n: i + 1, line: lineOf(i + 1), row: rowOf(i + 1), state: 'pending' as const, ...(i < lit ? { detail: detailOf(i) } : {}) })),
+  }))
+  const withDetails = (n: number): ActionCard => {
+    const c = batch(n)
+    return { ...c, batch: { ...c.batch!, firstDetails: Array.from({ length: Math.min(10, n) }, (_, i) => detailOf(i)) } }
+  }
+  const note = () => document.querySelector('[data-sheet-detail-note]')?.textContent
+
+  test('a list whose items past the first 10 have no store details says so, once', async () => {
+    serveWith(12, 10)
+    await show({ card: withDetails(12) })
+    expect(note()).toBe('Store details are shown for the first 10 items.')
+    expect(document.querySelectorAll('[data-sheet-detail-note]')).toHaveLength(1)
+  })
+  test('no note when every item has its details', async () => {
+    serveWith(12, 12)
+    await show({ card: withDetails(12) })
+    expect(note()).toBeUndefined()
+  })
+  test('no note when the batch has no more than 10 items', async () => {
+    serveWith(10, 10)
+    await show({ card: withDetails(10) })
+    expect(note()).toBeUndefined()
+  })
+  test('no note when none of the first lines has details', async () => {
+    serveWith(12, 0)
+    await show({ card: batch(12) })
+    expect(note()).toBeUndefined()
+  })
+})

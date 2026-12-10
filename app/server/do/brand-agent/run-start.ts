@@ -59,6 +59,20 @@ export interface StartInput {
    * chat (`titleFromOf`). The runner link drops it below `TITLES_VERSION` (`startForPeer`).
    */
   titleFrom?: string
+  /**
+   * The audit route stays open until the run's `released` (`LAST_ROUTES` holds `audit`: the `AUDIT_BACKGROUND` switch),
+   * so the start says `auditLate: true`. The runner link drops it below `SPEED_VERSION` (`startForPeer`).
+   */
+  auditLate?: boolean
+  /**
+   * The store answers a delta load (the `STORE_DELTA_CHECK` switch), so the start says `storeDelta: true` and the run's
+   * checkpoint reads only the parts it wrote. The runner link drops it below `SPEED_VERSION` (`startForPeer`).
+   */
+  storeDelta?: boolean
+  /** The `SESSION_KEEP` switch: the runner may keep the chat's session process between turns. Dropped below `SPEED_VERSION`. */
+  keepSession?: boolean
+  /** The `STREAM_LIVE` switch: the run may send live frames. Dropped below `SPEED_VERSION`. */
+  live?: boolean
 }
 
 /**
@@ -111,6 +125,10 @@ export function buildStart(i: StartInput): StartWithoutToken {
     ...(i.subagentModel == null ? {} : { agents: HELPER_AGENTS, subagentModel: i.subagentModel }),
     ...(i.actions === true ? { actions: true } : {}),
     ...(i.titleFrom === undefined ? {} : { titleFrom: i.titleFrom }),
+    ...(i.auditLate === true ? { auditLate: true } : {}),
+    ...(i.storeDelta === true ? { storeDelta: true } : {}),
+    ...(i.keepSession === true ? { keepSession: true } : {}),
+    ...(i.live === true ? { live: true } : {}),
   }
 }
 

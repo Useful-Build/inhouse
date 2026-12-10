@@ -1,10 +1,13 @@
 // The Runner Durable Object with its container: `runner-0` .. `runner-<N-1>`.
-// The BrandAgent's pool (pool.ts) calls `admit`, `status`, `interrupt`, `stop` and `warm`; the egress calls `touch` on
+// The BrandAgent's pool (pool.ts) calls `admit`, `prestart`, `status`, `interrupt`, `stop` and `warm`; the egress calls `touch` on
 // every push. The logic is in runner.ts, behind a container port; this class hands it `ctx.container`.
 // `ctx.container` only: no deprecated `Container` class, no beta scheduling or snapshots.
 import { DurableObject } from 'cloudflare:workers'
 import { killRunner } from '@test-controls'
 import type { RunStart } from '../../../shared/protocol/index.ts'
+import type { SpareStart } from '../../../shared/protocol/spare.ts'
+import type { PrestartAnswer } from '../brand-agent/ports.ts'
+import { runnerKeepWarm } from '../../speed-switches.ts'
 import { brandAgent } from '../brand-agent/client.ts'
 import { RunnerCore, sqlRunnerState, type AdmitResult, type StatusResult, type WarmResult } from './runner.ts'
 
@@ -24,6 +27,8 @@ export class Runner extends DurableObject<Env> {
       name,
       container,
       state: sqlRunnerState(this.ctx.storage.sql),
+      alarm: { get: () => this.ctx.storage.getAlarm(), set: at => this.ctx.storage.setAlarm(at) },
+      draining: async () => (await brandAgent(env).drainState()).drainingUntilMs !== null,
       bindings: {
         egress: props => exports.Egress({ props }),
         web: props => exports.WebEgress({ props }),
@@ -49,8 +54,20 @@ export class Runner extends DurableObject<Env> {
   stop(turnId: string): Promise<void> {
     return this.#runner.stop(turnId)
   }
+  prestart(spare: SpareStart): Promise<PrestartAnswer> {
+    return this.#runner.prestart(spare)
+  }
   warm(newerThan: number | null): Promise<WarmResult> {
     return this.#runner.warm(newerThan)
+  }
+  /** App open (`/api/me`): keep this runner up per `RUNNER_KEEP_WARM`. A Runner with no container (the test build) has nothing to keep. */
+  async keepWarm(): Promise<void> {
+    if (!this.ctx.container) return
+    await this.#runner.keepWarm(runnerKeepWarm(this.env.RUNNER_KEEP_WARM))
+  }
+  /** The 5-minute alarm of the kept-warm runner. */
+  async alarm(): Promise<void> {
+    await this.#runner.alarm(runnerKeepWarm(this.env.RUNNER_KEEP_WARM))
   }
 
   async testKillRunner(): Promise<{ killed: boolean }> { return killRunner(this.ctx.container) }

@@ -1,7 +1,7 @@
 // The contract for chat runs, turns and socket frames. Names are prefixed (`Chat…`,
 // `Turn…`, `Send…`) so `export *` from contract/index.ts can't clash; the trace stays `TraceSchema` in trace.ts.
 import { z } from 'zod'
-import { PROMPT_MAX_CHARS } from '../protocol/index.ts'
+import { ContainerMarks, KEPT_FRESH_WHYS, McpDown, PROMPT_MAX_CHARS, RunBoot, RunTiming, SPARE_WHYS, SdkEnd, SessionExit, StoreCalls } from '../protocol/index.ts'
 import { AgentErrorCodeSchema, InstantSchema, MoneySchema } from './common.ts'
 import { MessagePartSchema } from './chat.ts'
 import { ChatIdSchema, FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema } from './chat-ids.ts'
@@ -18,9 +18,17 @@ export type { RunId, TurnId } from './chat-ids.ts'
 
 // ---------- the socket's frames ----------
 
-/** The chat socket's protocol version (the browser's `?v=`), separate from the Worker-runner protocol's. */
-export const CHAT_PROTOCOL_VERSION = 1
-export const CHAT_PROTOCOL_ACCEPTED: readonly number[] = [1]
+/**
+ * The chat socket's protocol version (the browser's `?v=`), separate from the Worker-runner protocol's. v2 (the speed
+ * milestone) adds the `live` message: a v2 socket gets the answer's words as they are written and the run's real state,
+ * a v1 socket never does. A stored frame is the same in both, stamped with the socket's own version.
+ */
+export const CHAT_PROTOCOL_VERSION = 2
+export const CHAT_PROTOCOL_ACCEPTED: readonly number[] = [2, 1]
+/** The first chat version whose socket gets `live` messages. */
+export const LIVE_FRAMES_VERSION = 2
+/** The first chat version whose browser sends `prepare` (a new chat's session started ahead, `SESSION_PRESTART`). */
+export const PREPARE_VERSION = 2
 /** Whether this build reads frames of version `v`. */
 export const acceptsChatVersion = (v: number): boolean => CHAT_PROTOCOL_ACCEPTED.includes(v)
 
@@ -79,6 +87,95 @@ export const TurnFileSchema = z.object({
 export type TurnFile = z.infer<typeof TurnFileSchema>
 
 /** One event of a run, in order by the envelope's `seq`. */
+// ---------- the turn's timing record ----------
+
+const Ms = z.number().int().min(0)
+
+/** The start chain's steps, in order (`turn.live` carries each as `inhouse.t.<step>_ms`). */
+export const START_STEPS = ['files', 'model_check', 'prompt', 'facts', 'actions', 'reserve', 'skills', 'mint', 'place'] as const
+export type StartStep = (typeof START_STEPS)[number]
+
+/** One model call's checks before it was sent, in ms, and the `max_tokens` it asked for before any clamp. */
+export const ModelCallTimingSchema = z.object({
+  token_ms: Ms, settings_ms: Ms, count_ms: Ms, room_ms: Ms, admit_ms: Ms, confirm_ms: Ms, asked_max_tokens: Ms,
+})
+export type ModelCallTiming = z.infer<typeof ModelCallTimingSchema>
+/** The most model calls one record lists (a turn that makes more is a runaway; its first ones tell the story). */
+export const TIMING_CALLS_MAX = 100
+
+/**
+ * Why the server ended a turn as `session_crashed` without the runner's end: its container exited (`container_exited`), the
+ * runner said twice, 30 s apart, that it doesn't hold the turn (`runner_lost`), the runner was unreachable with its
+ * container gone (`runner_unreachable`), a start never settled within the turn's life (`start_deadline`), or the turn
+ * was placed again too often (`requeues`).
+ */
+export const WorkerEndSchema = z.enum(['container_exited', 'runner_lost', 'runner_unreachable', 'start_deadline', 'requeues'])
+export type WorkerEnd = z.infer<typeof WorkerEndSchema>
+
+/**
+ * What became of a new chat's `prepare` (the page's signal, `SESSION_PRESTART`) as the Worker handled it, one code each:
+ * `off` the switch was off, `rate_limited` the person's one signal per 30 s was spent, `refused` the chat had a turn
+ * admitted already (the first send beat the signal), was deleted, or another person's, `busy` the object was paused or
+ * draining, `model_off` the composer's model can't be used, `unbuildable` the launch couldn't be built, `no_runner` no
+ * running container was free (or a drain or a queue), `not_running` / `protocol` / `no_route` the container wasn't
+ * running, at the version, or had no spare route, `full` / `chat_busy` / `stopping` the runner refused, `started` the
+ * runner took the spare to set up, `failed` the ask threw.
+ */
+export const PRESTART_OUTCOMES = ['off', 'rate_limited', 'refused', 'busy', 'model_off', 'unbuildable', 'no_runner', 'not_running', 'protocol', 'no_route', 'full', 'chat_busy', 'stopping', 'started', 'failed'] as const
+/** On a chat's first start (`TurnTiming.prestart`): that, or `in_flight` (the signal was still being handled), or `none` (no signal for the chat reached the object). */
+export const PRESTART_NOTES = ['none', 'in_flight', ...PRESTART_OUTCOMES] as const
+export type PrestartNote = (typeof PRESTART_NOTES)[number]
+
+/**
+ * A turn's timing record, on its `turn.finished` (the speed bench reads it from the page). Numbers and fixed codes only:
+ * no text, no names, no ids. `turn_ms` runs from the turn's claim to its end event on the Worker's clock; `start` is the start
+ * chain's steps (a step the turn didn't take is absent; the steps may overlap when the start's reads run side by side, so
+ * each is its own time and `start_ms` is the wall time), `container` the runner's marks (ms since the runner took the
+ * run, `ContainerMarks`) when the runner sent them, and `model_calls` each call's checks before it was sent.
+ * `unaccounted_ms` is `turn_ms` less the start steps (steps that ran side by side count once, as the wall time they took
+ * together) and the container's run from `user` (it took the run) to `end`:
+ * the gaps between steps and the end event's trip back. Never spread over the parts; it can be below 0 by the moments
+ * the place step and the container's run overlap.
+ */
+export const TurnTimingSchema = z.object({
+  turn_ms: Ms,
+  /** From the claim until the turn went live (the start chain and the gaps between its steps). */
+  start_ms: Ms.optional(),
+  start: z.object(Object.fromEntries(START_STEPS.map(s => [`${s}_ms`, Ms.optional()])) as Record<`${StartStep}_ms`, z.ZodOptional<typeof Ms>>),
+  container: z.object({
+    marks: z.object(ContainerMarks.shape),
+    /** The run took a spare session process, started ahead of the message (`SESSION_PRESTART`). */
+    spare: z.boolean().optional(),
+    /** A run that took no spare: what the chat's spare was (`SPARE_WHYS`); `launch_differs` names the fields on `another_launch`. */
+    spare_why: z.enum(SPARE_WHYS).optional(),
+    launch_differs: z.string().optional(),
+    /** The container's first run only: how the container came up (`RunBoot`). */
+    boot: z.object(RunBoot.shape).optional(),
+    /** The tool servers connected again (the reconnects that held) before the message went in (a kept turn or a spare's first; absent on a fresh start). */
+    reconnects: Ms.optional(),
+    /** Why the chat's kept process was ended before the turn for its tool lists, so the run started a fresh one. */
+    tools_removed: z.enum(KEPT_FRESH_WHYS).optional(),
+    sdk: z.object(RunTiming.shape.sdk.shape),
+    /** Each tool call: when the model asked for it, how long until its result (null: none came), its audit's wait. */
+    tools: z.array(z.object({ at: Ms, ms: Ms.nullable(), audit_ms: Ms.optional() })),
+    /** How the session process ended, when it ended without a terminal event and the runner's root ended the run. */
+    exit: z.object(SessionExit.shape).optional(),
+    /** The run's tools check gave up: when, and which servers were down with what status. */
+    mcp_down: z.object(McpDown.shape).optional(),
+    /** How the SDK ended the query: its result's kind and API status, and each API retry and error, by code. */
+    sdk_end: z.object(SdkEnd.shape).optional(),
+    /** The run's session store calls: counts, the slowest, each failure's status, and how the checkpoint ended. */
+    store: z.object(StoreCalls.shape).optional(),
+  }).optional(),
+  model_calls: z.array(ModelCallTimingSchema).max(TIMING_CALLS_MAX),
+  unaccounted_ms: z.number().int(),
+  /** A chat's first start only: what became of its `prepare` (`PRESTART_NOTES`). Absent on every other turn and with the switch off. */
+  prestart: z.enum(PRESTART_NOTES).optional(),
+  /** The server ended the turn itself as `session_crashed`, and on what (`WorkerEndSchema`); absent when the runner did. */
+  ended_by: WorkerEndSchema.optional(),
+})
+export type TurnTiming = z.infer<typeof TurnTimingSchema>
+
 export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
   z.object({
@@ -99,6 +196,8 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
     reason: TurnFailureSchema.optional(),
     /** `cap_reached` only: the picker label of a cheaper mode the person can switch to; absent when there's none. */
     cheaper: z.string().optional(),
+    /** Where the turn's time went (numbers only); on a turn that ended with the runner's own end event. */
+    timing: TurnTimingSchema.optional(),
   }),
   z.object({
     type: z.literal('turn.cancelled'), turnId: TurnIdSchema, why: CancelWhySchema,
@@ -116,10 +215,41 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
 ])
 export type ChatEvent = z.infer<typeof ChatEventSchema>
 
-/** What the browser sends on the socket: follow a run from after `fromSeq`, or stop following it. */
+// ---------- live frames (chat v2) ----------
+
+/**
+ * Where the run is while no words show: `starting` (the server took the send; the browser's own state until a frame
+ * says more), `thinking` (the model is working on a call and has written no words yet) and `writing` (words are coming).
+ * A tool in use is the stored `step`, never a live state.
+ */
+export const LiveStateSchema = z.enum(['starting', 'thinking', 'writing'])
+export type LiveState = z.infer<typeof LiveStateSchema>
+
+/**
+ * One live frame: never stored, never given a seq, never thinking text. `text`: the next words of the turn's `block`
+ * (its main agent's text blocks, numbered from 0 per turn as they start: an id, not the stored text parts' count) from
+ * `offset` (UTF-16 units into the block). Unchecked words: the browser shows them inert (no link, no image, no embed)
+ * and drops them at the block's stored part, at any later stored event of the turn, or at the turn's end. An offset
+ * that isn't the end of what the browser holds for the block drops the block's live text.
+ */
+export const LiveFrameSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('text'), turnId: TurnIdSchema, block: z.number().int().min(0), offset: z.number().int().min(0), text: z.string().min(1) }),
+  z.object({ kind: z.literal('state'), turnId: TurnIdSchema, state: LiveStateSchema }),
+])
+export type LiveFrame = z.infer<typeof LiveFrameSchema>
+
+/** A model as the picker names it (`fable`, `opus`, `sonnet`, `haiku`): the id in the `tm:<id>:…` settings keys. */
+export const ModelIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/)
+
+/**
+ * What the browser sends on the socket: follow a run from after `fromSeq`, or stop following it; or (v2, `prepare`) a
+ * new chat's page is open with this id and the composer's model (its picker id, as a send names it): the Worker may
+ * start the chat's session ahead. No words of the person's, and nothing is answered.
+ */
 export const SocketClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('attach'), runId: RunIdSchema, fromSeq: z.number().int().min(0) }),
   z.object({ type: z.literal('detach'), runId: RunIdSchema }),
+  z.object({ type: z.literal('prepare'), chatId: ChatIdSchema, model: ModelIdSchema }),
 ])
 
 /**
@@ -133,13 +263,12 @@ export const SocketServerMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('refused'), runId: RunIdSchema, code: AgentErrorCodeSchema }),
   z.object({ type: z.literal('changed'), lists: z.array(z.string().regex(/^[a-z]{1,32}$/)).min(1).max(32) }),
   z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
+  // Chat v2 only: a followed run's live frames, in the order they were made.
+  z.object({ type: z.literal('live'), runId: RunIdSchema, frames: z.array(LiveFrameSchema).min(1) }),
 ])
 export type SocketServerMsg = z.infer<typeof SocketServerMsgSchema>
 
 // ---------- sending a turn (route 29) ----------
-
-/** A model as the picker names it (`fable`, `opus`, `sonnet`, `haiku`): the id in the `tm:<id>:…` settings keys. */
-export const ModelIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/)
 
 /** The longest prompt a send may compose: the runner's cap, less a margin for what the server adds. */
 export const SEND_PROMPT_MAX_CHARS = PROMPT_MAX_CHARS - 2000

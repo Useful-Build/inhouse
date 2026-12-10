@@ -39,7 +39,9 @@ Settings: Inhouse agent web tools
             (S-42) and in the demo, while existing brands with no `t:websearch` row stay off (the toggle shows the
             stored value); Read web pages is on unless stored false; off means no web request at all (the web egress
             reads `t:webfetch_on` before every hop, so a session already running and a redirect under way stop too, with
-            zero DNS or page calls, and the model route refuses a web search tool), and a chat or routine turn resolves
+            zero DNS or page calls, and the model route refuses a web search tool, from the next turn for a turn already
+            running (`ADMIT_ONE_CALL`, Y2: read again when a turn starts, so a turn queued or waiting on a question
+            when it was turned off starts without it)), and a chat or routine turn resolves
             `webSearch: false` and no fetch host; the list of websites it may open (`t:webfetch`) is a brand setting too
             since Stage 2 A2 (migration-free: rows are keyed by owner and key): an Admin edits it, a Member reads it as
             text; how far reading reaches (Stage 1 M3-F, N29) is `t:webfetch_mode`, a technical setting an Admin edits
@@ -145,9 +147,13 @@ Settings: Models
   Expected: Max, Smart (default), Fast, Instant; switching one off hides it; effort persists; one "Thinking effort"
             caption sits over the pickers; in the product an Admin gets every switch and effort picker (route 12: an
             Admin writes every technical setting, `me.can.editTechnical`), a Member reads them and the server refuses a
-            Member's write (403)
+            Member's write (403); a model switched off applies from the next turn: a turn already running keeps the
+            models it started with (`ADMIT_ONE_CALL`, the owner's Y2; a turn that waited in the queue or on a question
+            checks its side and helpers' models again when it starts, and one now off falls to the turn's own model;
+            with the switch off, from the next model call)
   Covered:  e2e/models-and-scroll.spec.ts, e2e/pages-polish.spec.ts, src/screens/settings/allowance.test.ts,
-            server/api/settings.test.ts, server/api/routes-wired.test.ts, e2e/api/matrix.spec.ts
+            server/api/settings.test.ts, server/api/routes-wired.test.ts, e2e/api/matrix.spec.ts,
+            server/do/brand-agent/admit-model.test.ts, server/do/brand-agent/admit-model-start.test.ts
 
 Settings: Members and approvers
   Path:     Settings -> Members

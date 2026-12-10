@@ -1,10 +1,13 @@
-// The blocking audit hook: every tool call is recorded before it runs, or it doesn't run.
+// The blocking audit hook: every tool call is handed to the root before it runs, or it doesn't run.
 //
 // The transport is R1's (src/session/core.ts): `RunContext.audit(entry)` sends the entry to the root over the local
-// channel, the root writes it as an `audit` run event on the Worker's open stream and acks. It resolves only on that
-// ack; a nack (a gone Worker, an ended run, an expired entry), a closed channel or R1's own timeout rejects it. The hook
-// lets the call go only once it resolved: any rejection, or no answer within our backstop timeout, throws, and
-// `onFailure: 'block'` turns the throw into a blocked call.
+// channel, and the root acks. It resolves only on that ack; a nack (a gone Worker, an ended run, an expired entry), a
+// closed channel or R1's own timeout rejects it. The hook lets the call go only once it resolved: any rejection, or no
+// answer within our backstop timeout, throws, and `onFailure: 'block'` turns the throw into a blocked call.
+// When the root acks is the root's call (src/server/session-host.ts), never the session's: a call that can propose a
+// write (shared/protocol/writes.ts) is acked only once the Worker has stored its entry, so a write is admitted against
+// it at once. With `AUDIT_BACKGROUND` on, any other call is acked as soon as the root holds its entry; the root sends it
+// in order and flushes every entry before the run ends, and a run whose entries weren't all stored fails.
 import { createHash } from 'node:crypto'
 import type { HookCallbackMatcher, HookInput } from '@anthropic-ai/claude-agent-sdk'
 import { AUDIT_INPUT_MAX_BYTES, auditInputSha256, type AuditEntry } from '../../../shared/protocol/index.ts'

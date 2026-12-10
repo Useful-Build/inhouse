@@ -24,6 +24,7 @@ import { SocketHub } from '../../do/brand-agent/sockets.ts'
 import type { OpenAnswer, SocketPrincipal } from '../../do/brand-agent/sockets.ts'
 import { SWEEP_EVERY_MS, sweepBy } from '../../do/brand-agent/authority.ts'
 import { chatStore } from '../../db/chats.ts'
+import type { PrestartOutcome, PrestartSettings } from '../../do/brand-agent/prestart.ts'
 
 /** Far past the wall clock, so the runtime never fires an alarm itself. */
 export const T0 = 4_102_444_800_000
@@ -81,6 +82,14 @@ export interface Harness {
   connect(p: SocketPrincipal, v?: string | null): { ws: FakeSocket | null; answer: OpenAnswer }
   /** The browser sends a message on the socket (an attach is answered before this resolves). */
   say(ws: FakeSocket, msg: unknown): Promise<void>
+  /** Each `prepare` the hub passed on (prestart.ts), with its outcome once settled. */
+  prepared: Promise<PrestartOutcome>[]
+}
+
+/** Route 29's settings for every picker id in these tests: what `submit` sends. */
+const TEST_SETTINGS: PrestartSettings = {
+  model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
+  webFetchOn: true, webFetchTyped: false, webSearch: false,
 }
 
 let objects = 0
@@ -93,8 +102,10 @@ export const OTHER = 'm_other'
  * `systemPrompt`: the engine's prompt (default a fixed test line; the turn-prompt test passes a per-turn builder).
  * `turnFacts`: the time line's time zone and role (prompt v9); absent, a turn's prompt has no time line.
  * `traceSink`: the Langfuse export (absent: no key, as in every other test).
+ * `modelUsable`, `brandSkills`: the start's model check and skills read (default: `modelsOff` and `modelCheck`, and D1's).
+ * `webSearchOn`: the brand's web search switch read again at start (absent: a turn keeps what it was sent with).
  */
-export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; turnFacts?: CoreDeps['turnFacts']; traceSink?: CoreDeps['traceSink'] } = {}): Promise<void> {
+export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; turnFacts?: CoreDeps['turnFacts']; traceSink?: CoreDeps['traceSink']; modelUsable?: CoreDeps['modelUsable']; brandSkills?: CoreDeps['brandSkills']; webSearchOn?: CoreDeps['webSearchOn'] } = {}): Promise<void> {
   const registry: Readonly<Record<string, TaskHandler>> = { ...taskHandlers, ...o.handlers }
   const stub = env.BRAND_AGENT.getByName(`core-${++objects}-${Math.random()}`)
   await runInDurableObject(stub, async (_i, state) => {
@@ -124,6 +135,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
     const modelCheck = { throws: false }
     const chatCheck: Harness['chatCheck'] = { gate: null }
     const sockets: FakeSocket[] = []
+    const prepared: Promise<PrestartOutcome>[] = []
     const build = (): Harness => {
       createAgentTables(sql)
       const now = () => clock.now
@@ -133,12 +145,17 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
       const sched: SqlScheduler = createScheduler<TaskContext>({
         sql, alarm, now, handlers: registry,
         // The shipped context (task-ops.ts `taskContext`, as index.ts builds it).
-        context: (nowMs): TaskContext => taskContext({ nowMs, env, sql, scheduler: sched, tokens, ports: { pool, usage, files }, core, registry }),
+        context: (nowMs): TaskContext => taskContext({ nowMs, env, sql, scheduler: sched, tokens, ports: { pool, usage, files }, core, registry, waitUntil: () => {} }),
       })
       hub = new SocketHub({
         sql, now, burst: o.burst,
         sockets: tag => sockets.filter(ws => !ws.gone && (tag === undefined || ws.tags.includes(tag))),
         wakeBy: atMs => sweepBy(sql, sched, Math.min(atMs, now() + SWEEP_EVERY_MS)),
+        // As index.ts wires it, with D1's chat read and fixed settings.
+        prepare: (memberId, chatId, pickerId) => void prepared.push(core.prepareChat(memberId, chatId, pickerId, {
+          ownerOf: id => chatStore({ db: env.DB }).ownerOf(id),
+          settings: async () => TEST_SETTINGS,
+        })),
       })
       core = new AgentCore({
         onEvent: e => hub.onEvent(e), sockets: hub, live: hub,
@@ -158,15 +175,16 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
           return c === null || c.deleted
         },
         newSessionId: () => `00000000-0000-4000-8000-${String(++sessions).padStart(12, '0')}`,
-        modelUsable: async ids => {
+        modelUsable: o.modelUsable ?? (async ids => {
           if (modelCheck.throws) throw new Error('settings read failed')
           return ids.map(id => !modelsOff.has(id))
-        },
+        }),
         // The brand's skills as the real object reads them (index.ts): D1's `brand_skills`.
-        brandSkills: ownerId => skillFiles(env.DB, ownerId),
+        brandSkills: o.brandSkills ?? (ownerId => skillFiles(env.DB, ownerId)),
+        ...(o.webSearchOn ? { webSearchOn: o.webSearchOn } : {}),
       })
       const h: Harness = {
-        core, sql, clock, pool, nextRunner, usage, files, tokens, sched, modelsOff, modelCheck, chatCheck, registry, hub, sockets,
+        core, sql, clock, pool, nextRunner, usage, files, tokens, sched, modelsOff, modelCheck, chatCheck, registry, hub, sockets, prepared,
         connect(p, v = '1') {
           const answer = hub.open(JSON.stringify(p), v)
           if (!('accept' in answer)) return { ws: null, answer }

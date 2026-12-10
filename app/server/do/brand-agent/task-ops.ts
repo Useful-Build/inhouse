@@ -47,11 +47,12 @@ export async function internalSubmit(core: AgentCore, sql: SqlStorage, registry:
 
 /**
  * What a task handler gets (index.ts and the test harness build it here, so tests run the shipped context): the
- * object's parts, `runs.submit`, `paused` and `pauseGen` (getters: the stored flags at each access, never a value from
+ * object's parts, `runs.submit`, `waitUntil`, `paused` and `pauseGen` (getters: the stored flags at each access, never a value from
  * when the context was built), `resumeDeferred` and `chats.status`.
  */
 export function taskContext(p: {
   nowMs: number; env: Env; sql: SqlStorage; scheduler: Scheduler; tokens: RunTokens; ports: BrandAgentPorts; core: AgentCore; registry: Registry
+  waitUntil: (work: Promise<unknown>) => void
 }): TaskContext {
   const { core, sql, registry } = p
   return {
@@ -61,5 +62,6 @@ export function taskContext(p: {
     get pauseGen() { return core.pauseGen() },
     resumeDeferred: (chatId, decision, questionId) => core.resumeDeferred(chatId, decision, questionId),
     chats: { status: chatId => core.chatStatus(chatId) },
+    waitUntil: p.waitUntil,
   }
 }

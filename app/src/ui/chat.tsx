@@ -1,7 +1,7 @@
 // Managing chats: the "···" menu on a chat (sidebar rows, See all rows, the top bar), the inline rename field and
 // the chat row itself, with its running marker and a tooltip for a title that is cut off.
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { PointerEvent, ReactElement } from 'react'
 import { cva } from 'class-variance-authority'
 import { CHAT_TITLE_MAX } from '../agent/types'
 import type { ChatEntry } from '../state/store'
@@ -16,6 +16,9 @@ import { Icon, IconButton, MenuItem } from './index'
 import { NO_CLOSE_MOTION } from './motion'
 import { PromptBento } from './PromptBento'
 import type { SampleQuestion } from '../state/sample-questions'
+
+/** How long the pointer rests on a chat's row before its page is read ahead. */
+const REST_MS = 100
 
 /** Set by Pin and Delete for the menu's close, which may come after the row (and its menu) was replaced. One menu is open at a time. */
 let restoreFocusAfterMenu: (() => void) | null = null
@@ -170,6 +173,7 @@ export function ChatRow({ chat, place = 'sidebar', open = false, running = false
   const phone = useUi(s => s.phone)
   useAgentState() // re-renders the row when the agent state changes (its time label reads the clock)
   const renameChat = useUi(s => s.renameChat)
+  const prefetchChat = useUi(s => s.prefetchChat)
   const [editing, setEditing] = useState(false)
   const [tip, setTip] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -180,6 +184,20 @@ export function ChatRow({ chat, place = 'sidebar', open = false, running = false
   const selecting = picked !== undefined
 
   useEffect(() => { if (!editing && refocus.current) { refocus.current = false; row.current?.focus() } }, [editing])
+
+  // The chat's newest page is read ahead when the pointer rests on the row, when the keyboard reaches it, and on the press
+  // that is about to open it, so the click paints from memory. Select mode only picks rows, so it reads nothing.
+  const resting = useRef<number>(0)
+  useEffect(() => () => window.clearTimeout(resting.current), [])
+  const ahead = selecting ? {} : {
+    onPointerEnter: (e: PointerEvent<HTMLButtonElement>) => {
+      window.clearTimeout(resting.current)
+      if (e.pointerType !== 'touch') resting.current = window.setTimeout(() => prefetchChat(chat.id), REST_MS)
+    },
+    onPointerLeave: () => window.clearTimeout(resting.current),
+    onPointerDown: () => prefetchChat(chat.id),
+    onFocus: () => prefetchChat(chat.id),
+  }
 
   // The full title shows on hover or focus only when the row cuts it off, counting the end the "···" trigger covers
   // then (laid over the title in the sidebar).
@@ -232,7 +250,7 @@ export function ChatRow({ chat, place = 'sidebar', open = false, running = false
       ) : (
         <Tooltip open={tip} onOpenChange={o => setTip(o && cut())}>
           <TooltipTrigger asChild>
-            <button ref={row} data-chat-open type="button" onClick={onClick} aria-current={open ? 'page' : undefined} aria-pressed={selecting ? picked : undefined}
+            <button ref={row} data-chat-open type="button" onClick={onClick} {...ahead} aria-current={open ? 'page' : undefined} aria-pressed={selecting ? picked : undefined}
               aria-describedby={running ? runningId : undefined} className={cn(chatButtonVariants({ place, reserve: phone, open, hush: !phone }), place === 'list' && phone && selecting && 'pr-3')}>
               {selecting && (
                 <span aria-hidden="true" className={cn('box-border flex size-5 flex-none items-center justify-center rounded-full text-primary-foreground', picked ? 'bg-primary' : 'border-hairline border-border-strong bg-card')}>

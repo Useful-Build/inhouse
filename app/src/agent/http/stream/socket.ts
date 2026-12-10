@@ -15,10 +15,14 @@
 //    and opened again, which is a reopen, so what was missed is read again. A server from before the heartbeat (a
 //    rollback) never answers, and a new socket every 35 s would read every list again each time: so silence drops a socket only
 //    when the page's first socket never answered (it may have died before its first answer) or when a ping was
-//    answered since the last such drop; the next socket that stays silent from its first ping is left alone.
+//    answered since the last such drop; the next socket that stays silent from its first ping is left alone. Unless the
+//    page was asleep: a timer that comes much later than it was set for (a lid closed, a suspended tab) says the silence is
+//    the sleep's, not an older server's, so that socket is dropped whatever the page has heard.
+//  - a run's live frames (the words as the model writes them, its state) go straight to the run's `onLive`: never
+//    ordered by the feed, never kept, never read again after a drop. The stored events hold every word anyway.
 import { SOCKET_PING, SOCKET_PONG } from '../../../../shared/contract/keys'
 import { crumb } from '../../../breadcrumbs'
-import type { AgentErrorCode, LinkState, RunFrame } from '../../types'
+import type { AgentErrorCode, LinkState, LiveFrame, RunFrame } from '../../types'
 import { closeOutcome } from './close'
 import { RunFeed } from './feed'
 import type { FeedParts } from './feed'
@@ -41,15 +45,21 @@ export interface SocketParts extends FeedParts {
   parseControl(raw: unknown): { type: 'attached'; runId: string; lastSeq: number } | { type: 'refused'; runId: string; code: AgentErrorCode } | null
   /** A live notice, or null for anything else. */
   parseNotice(raw: unknown): SocketNotice | null
+  /** A run's live frames, or null for anything else. */
+  parseLive(raw: unknown): { runId: string; frames: LiveFrame[] } | null
 }
 
 export interface ChatSocketOptions {
   open: () => SocketLike
   parts: () => Promise<SocketParts>
+  /** The socket's version reads `prepare` (a new chat's session started ahead); false: `prepare` sends nothing. */
+  prepares?: boolean
   /** 4401: the session or the lease ended. Resolves true when the person is still signed in (reconnect), false when not. */
   onReauth: () => Promise<boolean>
   after?: (fn: () => void, ms: number) => unknown
   cancel?: (timer: unknown) => void
+  /** The clock the heartbeat reads to tell a sleep from a quiet server (a test moves it on). Milliseconds since any fixed point that keeps counting while the page sleeps. */
+  now?: () => number
   /** The heartbeat's own timer (a test moves it on); `cancelBeat` stops one. */
   beatAfter?: (fn: () => void, ms: number) => unknown
   cancelBeat?: (timer: unknown) => void
@@ -65,6 +75,7 @@ interface Sub {
   feed: RunFeed
   onFrame: (f: RunFrame) => void
   onRefused?: (code: AgentErrorCode) => void
+  onLive?: (frames: LiveFrame[]) => void
   /** The `fromSeq` of the last attach sent, so a re-attach that would repeat it is refused. */
   askedFrom: number | null
 }
@@ -74,6 +85,10 @@ const WAIT_MAX_MS = 10_000
 /** How often an open socket is asked whether it is still there, and how long any message may take to follow. */
 export const BEAT_EVERY_MS = 25_000
 export const BEAT_WAIT_MS = 10_000
+/** A heartbeat timer this much later than it was set for (beyond its own wait) means the page was suspended meanwhile. More than a hidden tab's throttled timers run late (about a minute), so a tab in the background is not taken for one that slept. */
+export const SLEPT_MS = 120_000
+/** A `prepare` asked before the socket opened is sent when it opens only within this long (the server counts one signal per 30 s). */
+export const PREPARE_HOLD_MS = 30_000
 
 export class ChatSocket {
   private subs = new Map<string, Sub>()
@@ -97,6 +112,8 @@ export class ChatSocket {
   private kept = false
   /** The socket has opened since our last close, so the next open is a reopen. */
   private openedOnce = false
+  /** A `prepare` asked while the socket wasn't open: the newest one, sent when it opens if it is still fresh. */
+  private heldPrepare: { chatId: string; model: string; at: number } | null = null
   /** The heartbeat's pending timer, and whether anything arrived since the last ping. */
   private beatTimer: unknown = null
   private heard = false
@@ -128,12 +145,13 @@ export class ChatSocket {
   }
 
   /** Follows a run from after `fromSeq`. A second attach of the same run replaces the first. Returns the detach. */
-  attach(runId: string, onFrame: (f: RunFrame) => void, fromSeq = 0, onRefused?: (code: AgentErrorCode) => void): () => void {
+  attach(runId: string, onFrame: (f: RunFrame) => void, fromSeq = 0, onRefused?: (code: AgentErrorCode) => void, onLive?: (frames: LiveFrame[]) => void): () => void {
     // The page can't read this server: nothing is followed until a reload.
     if (this.state === 'reload') return () => undefined
     const first = !this.parts
     const sub: Sub = { feed: new RunFeed(runId, { accepts: v => this.parts?.accepts(v) ?? false, parseEvent: r => this.parts?.parseEvent(r) ?? null, logSkip: s => this.parts?.logSkip?.(s) }, fromSeq), onFrame, askedFrom: null }
     if (onRefused) sub.onRefused = onRefused
+    if (onLive) sub.onLive = onLive
     this.subs.set(runId, sub)
     crumb('run.attach', { id: runId })
     // A socket that is open follows the new run at once; one that isn't attaches every run when it opens.
@@ -150,10 +168,32 @@ export class ChatSocket {
     if (!this.wanted()) this.shut()
   }
 
+  /**
+   * A new chat's page is open: says so on a socket whose version reads it. On a socket that isn't open yet (a page just
+   * loaded: the socket opens after the app's first reads) the newest one is held and goes when the socket opens, if it
+   * is still within `PREPARE_HOLD_MS`; never opens a socket itself. True: sent, or held for the open.
+   */
+  prepare(chatId: string, model: string): boolean {
+    if (this.o.prepares !== true) return false
+    if (!this.ws || !this.opened) {
+      this.heldPrepare = { chatId, model, at: (this.o.now ?? Date.now)() }
+      return true
+    }
+    return this.sendMsg({ type: 'prepare', chatId, model })
+  }
+
+  /** The socket opened: a held `prepare` goes now, unless it waited too long (the page may have moved on). */
+  private sendHeldPrepare() {
+    const held = this.heldPrepare
+    this.heldPrepare = null
+    if (held !== null && (this.o.now ?? Date.now)() - held.at <= PREPARE_HOLD_MS) this.sendMsg({ type: 'prepare', chatId: held.chatId, model: held.model })
+  }
+
   /** Sign out: the socket closes first, and nothing reconnects. */
   close(): void {
     this.subs.clear()
     this.kept = false
+    this.heldPrepare = null
     this.shut()
   }
 
@@ -163,18 +203,24 @@ export class ChatSocket {
   /** Waits, pings, and waits for anything to arrive: silence means the socket is dead, whatever it says. */
   private beat(ws: SocketLike) {
     const later = this.o.beatAfter ?? ((fn, t) => setTimeout(fn, t))
+    const now = this.o.now ?? Date.now
     this.stopBeat()
+    const askedAt = now()
     this.beatTimer = later(() => {
       if (this.ws !== ws) return
+      // The ping's own timer came long after it was set: the page was asleep, and what follows is the sleep's silence.
+      const slept = now() - askedAt > BEAT_EVERY_MS + SLEPT_MS
       this.heard = false
       try { ws.send(SOCKET_PING) } catch (e) { console.warn('Inhouse: could not send on the chat socket.', e) }
+      const waitedFrom = now()
       this.beatTimer = later(() => {
         if (this.ws !== ws) return
         if (this.heard) { this.beat(ws); return }
+        const asleep = slept || now() - waitedFrom > BEAT_WAIT_MS + SLEPT_MS
         // Never answered on this page: an older server or a dead socket, and one socket can't tell which. The first
         // such silence is taken for a dead socket (dropped below, once); a second socket just as silent is the older
         // server: it stays and isn't asked again, and each later one asks once more.
-        if (!this.answers && this.probed) { this.beatTimer = null; return }
+        if (!asleep && !this.answers && this.probed) { this.beatTimer = null; return }
         this.probed = true
         // An answer heard so far says nothing about the next socket's server (one rolled back under an open tab never
         // answers again): the next socket earns its own, or stays.
@@ -234,6 +280,7 @@ export class ChatSocket {
       this.setLink('live')
       // Every run still followed is attached again from where its feed is contiguous.
       for (const [runId, sub] of this.subs) this.attachFrom(runId, sub, sub.feed.reattachFrom())
+      this.sendHeldPrepare()
       if (this.openedOnce) this.o.onReopen?.()
       this.openedOnce = true
       this.beat(ws)
@@ -242,12 +289,14 @@ export class ChatSocket {
     ws.onclose = e => { if (epoch === this.epoch) this.closed(e.code) }
   }
 
-  private sendMsg(m: { type: 'attach'; runId: string; fromSeq: number } | { type: 'detach'; runId: string }) {
+  private sendMsg(m: { type: 'attach'; runId: string; fromSeq: number } | { type: 'detach'; runId: string } | { type: 'prepare'; chatId: string; model: string }): boolean {
     try { this.ws?.send(JSON.stringify(m)) } catch (e) {
       console.warn('Inhouse: could not send on the chat socket.', e)
       crumb('socket.error')
       this.o.onTrouble?.('could not send on the chat socket', e)
+      return false
     }
+    return true
   }
   private attachFrom(runId: string, sub: Sub, fromSeq: number) {
     sub.askedFrom = fromSeq
@@ -263,6 +312,11 @@ export class ChatSocket {
     const m = raw as Record<string, unknown>
     if (!this.settled && (m.type === 'frame' || m.type === 'attached' || m.type === 'changed' || m.type === 'run.started')) { this.settled = true; this.wait = WAIT_MIN_MS; this.reauthStreak = 0 }
     if (m.type === 'frame') return this.frame(m.frame)
+    if (m.type === 'live') {
+      const l = this.parts?.parseLive(raw)
+      if (l) this.subs.get(l.runId)?.onLive?.(l.frames)
+      return
+    }
     const n = this.parts?.parseNotice(raw)
     if (n) { this.o.onNotice?.(n); return }
     const c = this.parts?.parseControl(raw)

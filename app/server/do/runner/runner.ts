@@ -13,18 +13,27 @@
 // https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/ (an operation keeps the object
 // in memory for at most 15 minutes, so nothing here waits on a long read: the runner pushes, and every push touches).
 import {
-  ACCEPTED_VERSIONS, ErrorBody, Health, PROTOCOL_HEADER, ProtocolInfo, RunRefusal, RunStatus, negotiateVersion, startForPeer,
-  type RunRefusalCode, type RunStart,
+  ACCEPTED_VERSIONS, BootMarks, ErrorBody, Health, PROTOCOL_HEADER, ProtocolInfo, RunRefusal, RunStatus, SPEED_VERSION,
+  negotiateVersion, startForPeer, type RunRefusalCode, type RunStart,
 } from '../../../shared/protocol/index.ts'
-import type { RunnerTurnStatus } from '../brand-agent/ports.ts'
+import type { PrestartAnswer, RunnerTurnStatus } from '../brand-agent/ports.ts'
+import { SpareAnswer, type SpareStart } from '../../../shared/protocol/spare.ts'
 import { safeError } from '../../safe-error.ts'
-import { markOutcome, withSpan } from '../../trace/span.ts'
+import { runnerSwitchEnv, type RunnerKeepWarm } from '../../speed-switches.ts'
+import { markOutcome, setAttrs, withSpan } from '../../trace/span.ts'
 
 export const RUNNER_PORT = 8080
 export const PROXY_PORT = 8081
 export const EGRESS_HOST = 'egress.internal'
 /** How long the container outlives an inactive object; every push's `touch()` re-arms it. */
 export const INACTIVITY_MS = 10 * 60_000
+/**
+ * The kept-warm runner's alarm: half the inactivity limit, so one missed or late run still lands before the container's
+ * limit ends it.
+ */
+export const KEEP_WARM_MS = 5 * 60_000
+/** The runner kept warm: the pool fills the lowest index first, so this one takes every session before another starts. */
+export const KEEP_WARM_RUNNER = 'runner-0'
 /** `admit`'s own bound: the fetch is aborted, so no admission can land after it (a timeout is `ambiguous`). */
 export const ADMIT_TIMEOUT_MS = 15_000
 /** `status`, `interrupt`, `stop` and the warm-up's calls. */
@@ -67,10 +76,19 @@ export interface RunnerState {
   setExitReported(gen: number): void
 }
 
+/** The object's one alarm (`ctx.storage`'s `getAlarm` and `setAlarm`). */
+export interface AlarmPort {
+  get(): Promise<number | null>
+  set(atMs: number): Promise<void>
+}
+
 export interface RunnerDeps<B> {
   name: string
   container: ContainerPort<B>
   state: RunnerState
+  alarm: AlarmPort
+  /** A drain is on (the BrandAgent's pool says so): a deploy is rolling the containers, so nothing here starts one. */
+  draining(): Promise<boolean>
   bindings: { egress(props: EgressProps): B; web(props: EgressProps): B; deny(props: EgressProps): B }
   /**
    * Tells the BrandAgent the container of generation `gen` exited (`containerExited`); `cameUp`: it had answered
@@ -81,6 +99,7 @@ export interface RunnerDeps<B> {
   accepted?: readonly number[]
   timeout?(ms: number): AbortSignal
   wait?(ms: number): Promise<void>
+  now?(): number
   log?(entry: Record<string, unknown>): void
 }
 
@@ -160,6 +179,7 @@ export class RunnerCore<B> {
   readonly #accepted: readonly number[]
   readonly #timeout: (ms: number) => AbortSignal
   readonly #wait: (ms: number) => Promise<void>
+  readonly #now: () => number
   readonly #log: (entry: Record<string, unknown>) => void
   /** This object instance has a pending `monitor()` (it doesn't survive a restart). */
   #monitoring = false
@@ -170,6 +190,7 @@ export class RunnerCore<B> {
     this.#accepted = deps.accepted ?? ACCEPTED_VERSIONS
     this.#timeout = deps.timeout ?? (ms => AbortSignal.timeout(ms))
     this.#wait = deps.wait ?? (ms => scheduler.wait(ms))
+    this.#now = deps.now ?? Date.now
     this.#log = deps.log ?? (entry => console.log(JSON.stringify({ runner: deps.name, ...entry })))
   }
 
@@ -179,6 +200,50 @@ export class RunnerCore<B> {
     if (!c.running) return
     await c.setInactivityTimeout(INACTIVITY_MS)
     if (!this.#monitoring) this.#watch(this.#d.state.gen())
+  }
+
+  /**
+   * App open (and, on `always`, the alarm below): the kept-warm runner up and its inactivity limit re-armed, without
+   * waiting for the container. `off`, and every runner but the first, do nothing. On `always` it also makes sure the
+   * 5-minute alarm is pending. Never `warm()` (it asks `/protocol` again and doesn't re-arm the limit) and never the
+   * pool's `warmup()` (it clears a drain). Admission is the pool's, unchanged.
+   */
+  async keepWarm(mode: RunnerKeepWarm): Promise<void> {
+    if (mode === 'off' || this.#d.name !== KEEP_WARM_RUNNER) return
+    if (mode === 'always') await this.#armAlarm()
+    await this.#keepUp()
+  }
+
+  /**
+   * The object's alarm. On `always` it arms the next one first (a failure below never ends the loop), then keeps the
+   * container up; on any other setting the loop ends here. A failure is logged, never thrown: the platform retries a
+   * throwing alarm, and a retry of a failed start would only start again.
+   */
+  async alarm(mode: RunnerKeepWarm): Promise<void> {
+    if (mode !== 'always' || this.#d.name !== KEEP_WARM_RUNNER) return
+    await this.#armAlarm()
+    try {
+      await this.#keepUp()
+    } catch (e) {
+      this.#log({ event: 'keep_warm_failed', error: safeError(e) })
+    }
+  }
+
+  async #armAlarm(): Promise<void> {
+    if ((await this.#d.alarm.get()) === null) await this.#d.alarm.set(this.#now() + KEEP_WARM_MS)
+  }
+
+  /** A drain on: nothing. The container running: re-arm its limit as a push's `touch()` does. Otherwise start it. */
+  #keepUp(): Promise<void> {
+    return withSpan('runner.keep_warm', { 'inhouse.runner': this.#d.name }, async span => {
+      if (await this.#d.draining()) return markOutcome(span, 'draining', false)
+      if (this.#d.container.running) {
+        markOutcome(span, 'running', false)
+        return this.touch()
+      }
+      markOutcome(span, 'starting', false)
+      await this.#up()
+    })
   }
 
   /** The run's admission in a span: the runner, the turn, and which answer it got (never the start's content). */
@@ -340,16 +405,42 @@ export class RunnerCore<B> {
     if (res.status !== 202 && res.status !== 404) throw new RunnerStepError(`${action}: the runner answered ${res.status}`)
   }
 
+  /**
+   * A new chat's spare session (`SESSION_PRESTART`): only on a container already running whose version is known and at
+   * `SPEED_VERSION` or later. Never starts a container and never negotiates: a cold or unknown one is skipped. A root
+   * answer that doesn't read throws (the caller logs it).
+   */
+  async prestart(spare: SpareStart): Promise<PrestartAnswer> {
+    if (!this.#d.container.running) return { skipped: 'not_running' }
+    const protocol = this.#d.state.protocol(this.#d.state.gen())
+    if (protocol === undefined || protocol === null || protocol < SPEED_VERSION) return { skipped: 'protocol' }
+    const res = await this.#port().fetch('http://runner/spares', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(protocol) },
+      body: JSON.stringify(startForPeer(spare, protocol).start),
+      signal: this.#timeout(CALL_TIMEOUT_MS),
+    })
+    // A container from before `POST /spares` (at `SPEED_VERSION` all the same) has no such route: skipped, like an old one.
+    if (res.status === 404) {
+      await res.body?.cancel()
+      return { skipped: 'no_route' }
+    }
+    const answer = SpareAnswer.safeParse(await res.json())
+    if (!answer.success || (res.status === 202) !== 'started' in answer.data) throw new RunnerStepError(`prestart: the runner answered ${res.status}`)
+    return answer.data
+  }
+
   #port() {
     return this.#d.container.getTcpPort(RUNNER_PORT)
   }
 
   /** The container running with a negotiated version; one start at a time. */
   #up(): Promise<{ gen: number; protocol: number | null }> {
-    return (this.#booting ??= withSpan('runner.boot', { 'inhouse.runner': this.#d.name }, () => this.#boot()).finally(() => (this.#booting = undefined)))
+    return (this.#booting ??= withSpan('runner.boot', { 'inhouse.runner': this.#d.name }, span => this.#boot(span)).finally(() => (this.#booting = undefined)))
   }
 
-  async #boot(): Promise<{ gen: number; protocol: number | null }> {
+  async #boot(span: Span): Promise<{ gen: number; protocol: number | null }> {
+    const began = Date.now()
     const c = this.#d.container
     const s = this.#d.state
     if (c.running) {
@@ -372,12 +463,40 @@ export class RunnerCore<B> {
     await c.interceptAllOutboundHttp(this.#d.bindings.deny(props))
     c.start({
       enableInternet: false,
-      env: { EGRESS_URL: `http://${EGRESS_HOST}`, PORT: String(RUNNER_PORT), PROXY_PORT: String(PROXY_PORT) },
+      env: { EGRESS_URL: `http://${EGRESS_HOST}`, PORT: String(RUNNER_PORT), PROXY_PORT: String(PROXY_PORT), ...runnerSwitchEnv() },
     })
     await c.setInactivityTimeout(INACTIVITY_MS)
+    const started = Date.now()
     this.#watch(gen)
     this.#log({ event: 'container_started', gen })
-    return { gen, protocol: await this.#negotiate(gen) }
+    const protocol = await this.#negotiate(gen)
+    // A cold start's split: until the container was started, then until its server answered `/protocol`.
+    setAttrs(span, { 'inhouse.t.start_ms': started - began, 'inhouse.t.protocol_ms': Date.now() - started })
+    if (protocol !== null && protocol >= SPEED_VERSION) this.#bootMarks(protocol)
+    return { gen, protocol }
+  }
+
+  /**
+   * The entrypoint's own marks (`GET /boot`, v10 on) in a span of their own: the start never waits for them, and a
+   * runner that can't answer costs the turn nothing (the miss is logged and marked on that span).
+   */
+  #bootMarks(protocol: number): void {
+    void withSpan('runner.boot_marks', { 'inhouse.runner': this.#d.name }, async span => {
+      const res = await this.#port().fetch('http://runner/boot', {
+        headers: { [PROTOCOL_HEADER]: String(protocol) },
+        signal: this.#timeout(CALL_TIMEOUT_MS),
+      })
+      if (res.status !== 200) {
+        await res.body?.cancel()
+        throw new RunnerStepError(`boot marks: the runner answered ${res.status}`)
+      }
+      const m = BootMarks.parse(await res.json())
+      setAttrs(span, {
+        'inhouse.t.ca_wait_ms': m.ca_wait_ms ?? undefined,
+        'inhouse.t.node_start_ms': m.node_start_ms ?? undefined,
+        'inhouse.t.listen_ms': m.listen_ms ?? undefined,
+      })
+    }).catch((e: unknown) => this.#log({ event: 'boot_marks_failed', error: safeError(e) }))
   }
 
   /**

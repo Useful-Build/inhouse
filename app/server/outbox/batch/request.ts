@@ -16,6 +16,7 @@ import type { SqlValue, Stmt } from '../../db/sql.ts'
 import { payloadHashOf } from '../../permissions/resolve.ts'
 import type { Resolved, ResolveFacts } from '../../permissions/types.ts'
 import { reserveUseSql, useDay as dayOfUse } from '../../permissions/uses.ts'
+import { BATCH_FIRST_LINES } from '../../../shared/contract/actions.ts'
 import type { ActionDetail } from '../../../shared/contract/actions.ts'
 import type { StoredCard } from '../card.ts'
 import { detailJson } from '../detail.ts'
@@ -43,11 +44,12 @@ export interface BatchRequestDeps {
 
 /**
  * `detail` (Stage 1 M3, card details): an item's display-only detail rows from the store's answer (store.ts reads it once
- * per call), stored as `detail_json`; null when there are none.
+ * per call, or, for a call it expected past a batch's shown lines, only when asked here), stored as `detail_json`; null
+ * when there are none. Asked only for a line the card shows.
  */
 interface Call {
   ctx: OutboxRequestCtx; r: Resolved; entry: OperationEntry; rf: ResolveFacts; via: 'tool' | 'approval_request'; label: string
-  detail: (args: unknown) => ActionDetail | null
+  detail: (args: unknown) => Promise<ActionDetail | null>
 }
 
 const BATCH_COLUMNS = [
@@ -97,7 +99,7 @@ async function splitItems(c: Call): Promise<NewItem[]> {
     items.push({
       itemId: newItemId(), n: k + 1, toolUseId: null, args: a,
       payloadHash: await payloadHashOf({ operation: c.r.operation, accountId: c.r.accountId, accountGen: c.r.accountGen, scope: c.r.scope, args: a }),
-      line: c.entry.itemLine(a, c.rf), detail: detailJson(c.detail(a)), records: c.entry.records(a), units: c.entry.units(a),
+      line: c.entry.itemLine(a, c.rf), detail: detailJson(await c.detail(a)), records: c.entry.records(a), units: c.entry.units(a),
     })
   }
   // The items must add up to the call: anything else is a bug in the entry, and nothing is written.
@@ -197,6 +199,17 @@ const fullBatch = (c: Call, nowMs: number): Exists => ({
   params: [c.ctx.chatId, nowMs, c.r.operation, c.r.accountId, c.r.accountGen, collectScope(c.r.operation, c.r.scope).scopeKey, c.r.operation],
 })
 
+/**
+ * How many items the chat's open collecting batch for this call's kind holds, 0 when there is none. A call that joins one
+ * already past `BATCH_FIRST_LINES` gets no detail rows (the card shows only the first lines' rows), so its caller needn't
+ * read the store's facts for it.
+ */
+export async function collectingItems(db: D1Database, ctx: Pick<OutboxRequestCtx, 'chatId'>, r: Resolved, nowMs: number): Promise<number> {
+  const key = coalesceKeyOf({ ...r, scopeKey: collectScope(r.operation, r.scope).scopeKey })
+  const open = await first<{ items_n: number }>(db, stmt('SELECT items_n FROM outbox_actions WHERE chat_id = ? AND coalesce_key = ? AND expires_at_ms > ?', ctx.chatId, key, nowMs))
+  return open?.items_n ?? 0
+}
+
 export type CollectResult = OutboxRequestResult | { outcome: 'busy' } | { outcome: 'full' } | { outcome: 'conflict' } | { outcome: 'gone' }
 
 /** Way 2: the call joins (or opens) the chat's collecting batch for its key, as one item holding the whole call. */
@@ -265,7 +278,7 @@ export async function collect(d: BatchRequestDeps, c: Call, guardrail: 'count' |
       ),
       insertItemsStmt(id, c.ctx.chatId, [{
         itemId, n: tip + 1, toolUseId, args: c.r.args, payloadHash: c.r.payloadHash, line: c.entry.itemLine(c.r.args, c.rf),
-        detail: detailJson(c.detail(c.r.args)), records: c.r.records, units: c.r.units,
+        detail: tip < BATCH_FIRST_LINES ? detailJson(await c.detail(c.r.args)) : null, records: c.r.records, units: c.r.units,
       }], d.nowMs, mine),
       d.hook(actionLine({
         atMs: d.nowMs, actorId: asker.memberId, requestId: d.requestId,
