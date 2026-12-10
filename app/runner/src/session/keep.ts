@@ -51,6 +51,17 @@ export function launchKey(config: Launch | SpareStart, protocol: number): string
 }
 
 /**
+ * The names of the launch fields that differ between a spare's launch (its `launchKey`) and a run's, sorted and joined by
+ * commas: for the timing record and the log, names only, never a value.
+ */
+export function launchDiff(spareLaunch: string, config: Launch | RunConfig, protocol: number): string {
+  const a = JSON.parse(spareLaunch) as Record<string, unknown>
+  const b = JSON.parse(launchKey(config, protocol)) as Record<string, unknown>
+  const names = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => canonical(a[k]) !== canonical(b[k])).sort()
+  return names.length === 0 ? 'unknown' : names.join(',')
+}
+
+/**
  * A start a kept process may serve, now or as its first turn: the Worker's switch is on (`keepSession`, read per start,
  * so turning it off stops keeping on the next message), a message (a deferred call's `""` resume never), and no typed
  * links (the guards let each one through once in the process that was started with them).

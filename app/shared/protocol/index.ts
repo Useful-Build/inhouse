@@ -15,7 +15,7 @@ import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-lin
 import { RunTiming } from './timing.ts'
 import { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 
-export { BootMarks, ContainerMarks, KEPT_FRESH_WHYS, type KeptFreshWhy, MCP_DOWN_STATUSES, MCP_SERVER_NAMES, McpDown, RunTiming, SDK_END_MAX, SDK_ERROR_KINDS, SDK_RESULT_KINDS, SdkEnd, SESSION_LINE_KINDS, SessionExit, CHECKPOINT_ENDS, STORE_OPS, StoreCalls, TIMING_TOOLS_MAX } from './timing.ts'
+export { BootMarks, ContainerMarks, KEPT_FRESH_WHYS, type KeptFreshWhy, RunBoot, SPARE_WHYS, type SpareWhy, MCP_DOWN_STATUSES, MCP_SERVER_NAMES, McpDown, RunTiming, SDK_END_MAX, SDK_ERROR_KINDS, SDK_RESULT_KINDS, SdkEnd, SESSION_LINE_KINDS, SessionExit, CHECKPOINT_ENDS, STORE_OPS, StoreCalls, TIMING_TOOLS_MAX } from './timing.ts'
 export { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 export * from './store.ts'
 

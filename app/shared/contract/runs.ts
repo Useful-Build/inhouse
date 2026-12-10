@@ -1,7 +1,7 @@
 // The contract for chat runs, turns and socket frames. Names are prefixed (`Chat…`,
 // `Turn…`, `Send…`) so `export *` from contract/index.ts can't clash; the trace stays `TraceSchema` in trace.ts.
 import { z } from 'zod'
-import { ContainerMarks, KEPT_FRESH_WHYS, McpDown, PROMPT_MAX_CHARS, RunTiming, SdkEnd, SessionExit, StoreCalls } from '../protocol/index.ts'
+import { ContainerMarks, KEPT_FRESH_WHYS, McpDown, PROMPT_MAX_CHARS, RunBoot, RunTiming, SPARE_WHYS, SdkEnd, SessionExit, StoreCalls } from '../protocol/index.ts'
 import { AgentErrorCodeSchema, InstantSchema, MoneySchema } from './common.ts'
 import { MessagePartSchema } from './chat.ts'
 import { ChatIdSchema, FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema } from './chat-ids.ts'
@@ -113,6 +113,20 @@ export const WorkerEndSchema = z.enum(['container_exited', 'runner_lost', 'runne
 export type WorkerEnd = z.infer<typeof WorkerEndSchema>
 
 /**
+ * What became of a new chat's `prepare` (the page's signal, `SESSION_PRESTART`) as the Worker handled it, one code each:
+ * `off` the switch was off, `rate_limited` the person's one signal per 30 s was spent, `refused` the chat had a turn
+ * admitted already (the first send beat the signal), was deleted, or another person's, `busy` the object was paused or
+ * draining, `model_off` the composer's model can't be used, `unbuildable` the launch couldn't be built, `no_runner` no
+ * running container was free (or a drain or a queue), `not_running` / `protocol` / `no_route` the container wasn't
+ * running, at the version, or had no spare route, `full` / `chat_busy` / `stopping` the runner refused, `started` the
+ * runner took the spare to set up, `failed` the ask threw.
+ */
+export const PRESTART_OUTCOMES = ['off', 'rate_limited', 'refused', 'busy', 'model_off', 'unbuildable', 'no_runner', 'not_running', 'protocol', 'no_route', 'full', 'chat_busy', 'stopping', 'started', 'failed'] as const
+/** On a chat's first start (`TurnTiming.prestart`): that, or `in_flight` (the signal was still being handled), or `none` (no signal for the chat reached the object). */
+export const PRESTART_NOTES = ['none', 'in_flight', ...PRESTART_OUTCOMES] as const
+export type PrestartNote = (typeof PRESTART_NOTES)[number]
+
+/**
  * A turn's timing record, on its `turn.finished` (the speed bench reads it from the page). Numbers and fixed codes only:
  * no text, no names, no ids. `turn_ms` runs from the turn's claim to its end event on the Worker's clock; `start` is the start
  * chain's steps (a step the turn didn't take is absent; the steps may overlap when the start's reads run side by side, so
@@ -132,6 +146,11 @@ export const TurnTimingSchema = z.object({
     marks: z.object(ContainerMarks.shape),
     /** The run took a spare session process, started ahead of the message (`SESSION_PRESTART`). */
     spare: z.boolean().optional(),
+    /** A run that took no spare: what the chat's spare was (`SPARE_WHYS`); `launch_differs` names the fields on `another_launch`. */
+    spare_why: z.enum(SPARE_WHYS).optional(),
+    launch_differs: z.string().optional(),
+    /** The container's first run only: how the container came up (`RunBoot`). */
+    boot: z.object(RunBoot.shape).optional(),
     /** The tool servers connected again (the reconnects that held) before the message went in (a kept turn or a spare's first; absent on a fresh start). */
     reconnects: Ms.optional(),
     /** Why the chat's kept process was ended before the turn for its tool lists, so the run started a fresh one. */
@@ -150,6 +169,8 @@ export const TurnTimingSchema = z.object({
   }).optional(),
   model_calls: z.array(ModelCallTimingSchema).max(TIMING_CALLS_MAX),
   unaccounted_ms: z.number().int(),
+  /** A chat's first start only: what became of its `prepare` (`PRESTART_NOTES`). Absent on every other turn and with the switch off. */
+  prestart: z.enum(PRESTART_NOTES).optional(),
   /** The server ended the turn itself as `session_crashed`, and on what (`WorkerEndSchema`); absent when the runner did. */
   ended_by: WorkerEndSchema.optional(),
 })

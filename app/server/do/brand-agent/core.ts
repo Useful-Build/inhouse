@@ -782,7 +782,7 @@ export class AgentCore extends AgentCoreIngest {
     return prepareChat({
       ...read, sql: this.sql, now: this.d.now, on: this.prestartOn, systemPrompt: this.d.systemPrompt, actionsOn: this.d.actionsOn,
       brandSkills: this.d.brandSkills, newSessionId: this.d.newSessionId, keepSession: SPEED_SWITCHES.SESSION_KEEP, storeDelta: SPEED_SWITCHES.STORE_DELTA_CHECK,
-      pool: this.d.ports.pool,
+      pool: this.d.ports.pool, notes: this.prestartNotes,
       shut: member => this.paused() || this.draining_() || this.sql.exec("SELECT 1 FROM authority WHERE kind = 'member' AND id = ?", member).toArray().length > 0,
     }, memberId, chatId, pickerId)
   }

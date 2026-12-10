@@ -23,6 +23,8 @@ import { finishedEvent, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, tu
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { CoreDeps, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Waiting } from './core-shared.ts'
 import { TurnTimings } from './turn-timing.ts'
+import { PrestartNotes } from './prestart.ts'
+import { takeReserved } from './prestart-hold.ts'
 
 export abstract class AgentCoreState extends AgentCoreStatics {
   abstract submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: 'action' }): Promise<SendTurnResult | Refusal>
@@ -33,6 +35,8 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   protected readonly draining = new Set<string>()
   /** Each turn's timing while it runs (turn-timing.ts): the start steps, then its model calls. */
   protected readonly timings = new TurnTimings()
+  /** What became of each new chat's `prepare`, read by the chat's first start for its timing record (prestart.ts). */
+  protected readonly prestartNotes = new PrestartNotes()
   /** Runs whose `advance` waits while one synchronous step ends several of their turns (`endChats`): none is claimed half-way. */
   protected readonly holding = new Set<string>()
   /** The model gate and the per-turn ledger queue (8.2, gate.ts). */
@@ -361,6 +365,12 @@ export abstract class AgentCoreState extends AgentCoreStatics {
       console.error({ event: 'flush_turn_failed', turnId, error: safeError(err) })
       return false
     }
+  }
+
+  /** The chat's first start takes the session id its `prepare` held, if any, and notes what became of that `prepare` for the turn's record. */
+  protected takeHeldSession(t: TurnRow): string | null {
+    this.timings.prestart(t.turn_id, this.prestartNotes.take(t.chat_id, this.d.now()))
+    return takeReserved(this.sql, t.chat_id, t.owner_id)
   }
 
   /** The record of a turn the server ended itself (`by`), without the runner's half; none otherwise. */
