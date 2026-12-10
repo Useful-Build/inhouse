@@ -9,6 +9,8 @@ import { NO_MODEL_TEXT, RELOAD_NOTE, RUN_FAILED, STOPPED_NOTE, emptyView, upsert
 import { heldFile, dropFile } from './pending-files'
 import type { AbortSet } from '../screens/chat/upload'
 import { instantOf } from '../lib/format'
+import { begin, reached } from '../lib/marks'
+import { watchNavigation } from './store-marks'
 import { clearRevealed } from '../screens/chat/reveal'
 import { rememberTrigger } from '../ui/dialogs'
 import { activeMode, connectionsOff } from './derive'
@@ -216,6 +218,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   const takeFrame = (cid: string, token: number, f: RunFrame) => {
     const cur = own(get().runs, cid)
     if (cur?.token !== token) return
+    reached('first-frame', cid)
     const prev = own(get().views, cid) ?? emptyView()
     const next = lib().reduce(prev, f.event, f.at, f.runId)
     if (next === prev) return
@@ -293,6 +296,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   /** Sends `q` into chat `cid`, open or not: a new run, or a turn queued in the chat's live run. Synchronous up to and including
    *  adding the person's message (when it starts a run): regenerate() reads it right after calling ask(). */
   const runAsk = async (cid: string, q: string, o: SendOpts & { key?: string; failedLine?: string }) => {
+    begin('send', ['send-ack', 'first-frame', 'badge-live', 'first-words', 'last-word'], cid)
     dropEdit(cid)
     const existing = own(get().runs, cid)
     // A run that is only ending (its turns are over, the runner is releasing it) isn't answering: this send is a new
@@ -367,6 +371,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
           ...(o.replacesRun !== undefined ? { replacesRun: o.replacesRun } : {}), ...(refs ? (refs.length ? { attachments: refs } : {}) : o.atts.length ? { attachments: o.atts.map(refOf) } : {}),
           ...(off.length ? { connectionsOff: off } : {}),
         })
+        reached('send-ack', cid)
         sending.answered(result.turnId)
       } finally {
         sending.done()
@@ -768,6 +773,8 @@ useUi.subscribe((s, prev) => {
 
 // Leaving Settings forgets that its phone menu was showing, so a link back opens the page.
 useUi.subscribe((s, prev) => { if (s.page !== prev.page && s.page !== 'settings' && s.setMenu) useUi.setState({ setMenu: false }) })
+
+watchNavigation(useUi.subscribe)
 
 /** History state of a phone Settings page whose previous entry is the Settings menu. */
 export const FROM_SETTINGS_MENU = { fromSettingsMenu: true }

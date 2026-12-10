@@ -36,6 +36,7 @@ import { useChatIsBlank } from './screens/chat/open-messages'
 import { listsChunk } from './screens/chat/lists-chunk'
 import { SETTINGS_PAGES, settingsTabs } from './screens/settings/menu'
 import { useShortcuts } from './shell/shortcuts'
+import { painted } from './lib/marks'
 
 // The heavy routes load on first visit: Settings, Usage, the Library (its viewer and previews come with it) and
 // the Trace window are the biggest source files after Chats, which Today's first send needs anyway. Approvals, Routines,
@@ -157,6 +158,7 @@ function RouteFocus({ slug }: { slug: string }) {
   // `slug` names the page plus what a click inside the page changes into another page (a tool, the phone's settings menu);
   // a chat id, a settings tab or a Library file is not part of it.
   useEffect(() => {
+    painted('nav-painted')
     const prev = shownSlug
     shownSlug = slug
     if (prev === null || prev === slug) return
@@ -388,6 +390,9 @@ function Shell() {
   const appKey = useUi(s => s.appKey)
   const connectKey = useUi(s => s.connectKey)
   const shellData = useAgentData()
+  // The speed marks (lib/marks.ts): the shell shows and every first read has settled (loaded or failed).
+  const settled = Object.values(shellData.resources).every(r => r.status !== 'loading')
+  useEffect(() => { if (settled) painted('app-ready') }, [settled])
   const route = toolRoute(shellData.tools, appKey, shellData.resources.tools.status)
   const toolKnown = route === 'known'
   const skillKey = useUi(s => s.skillKey)
@@ -517,6 +522,7 @@ function Shell() {
  */
 export default function App() {
   const data = useAgentData()
+  useEffect(() => { painted('app-shell') }, [])
   const screen = demo === null ? startScreen(data) : 'app'
   // Retry sets `meta` loading again: the load error stays up while it reads, with the last error's words and Retry
   // disabled, rather than flashing back to the initial loading screen.
