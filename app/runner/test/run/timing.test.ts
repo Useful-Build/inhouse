@@ -68,3 +68,17 @@ describe('timing adds no wait', () => {
     expect(JSON.stringify(record)).not.toContain('secret')
   })
 })
+
+describe('a run whose tools did not connect', () => {
+  it('records when the check gave up and each server down with its status, fixed names and codes only', () => {
+    let now = 100
+    const t = new SessionTiming(100, () => now)
+    expect(t.record().mcp_down).toBeUndefined()
+    now = 3100
+    t.toolsDown([{ name: 'apps', status: 'needs-auth' }, { name: 'inhouse', status: 'something new' }, { name: 'a-server-we-never-run', status: 'failed' }])
+    const record = RunTiming.parse(t.record())
+    expect(record.mcp_down).toEqual({ at: 3000, servers: [{ server: 'apps', status: 'needs-auth' }, { server: 'inhouse', status: 'missing' }] })
+    expect(JSON.stringify(record)).not.toContain('something new')
+    expect(JSON.stringify(record)).not.toContain('a-server-we-never-run')
+  })
+})

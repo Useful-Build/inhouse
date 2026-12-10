@@ -2,7 +2,7 @@
 // `turn.live` as `inhouse.t.<step>_ms`) and each model call's checks (from the egress's release). At the turn's end
 // event they become its timing record (`TurnTiming`, on `turn.finished`). Every method is synchronous and only stores
 // numbers, so timing never adds a wait to a turn. A record lost to an object restart only misses what it held.
-import { START_STEPS, TIMING_CALLS_MAX, type ModelCallTiming, type StartStep, type TurnTiming } from '../../../shared/contract/runs.ts'
+import { START_STEPS, TIMING_CALLS_MAX, type ModelCallTiming, type StartStep, type TurnTiming, type WorkerEnd } from '../../../shared/contract/runs.ts'
 import type { RunTiming } from '../../../shared/protocol/index.ts'
 import type { SpanAttrs } from '../../trace/span.ts'
 
@@ -65,9 +65,10 @@ export class TurnTimings {
 
   /**
    * The turn's record at its end event (`now`), and its entry dropped. `container`: the runner's half, when it sent one.
-   * `claimedAtMs` and `liveAtMs` are the turn's row (`claimed_at_ms`, `started_at_ms`).
+   * `claimedAtMs` and `liveAtMs` are the turn's row (`claimed_at_ms`, `started_at_ms`). `endedBy`: the server ended the
+   * turn itself (`WorkerEnd`).
    */
-  take(turnId: string, claimedAtMs: number | null, liveAtMs: number | null, now: number, container: RunTiming | undefined): TurnTiming {
+  take(turnId: string, claimedAtMs: number | null, liveAtMs: number | null, now: number, container: RunTiming | undefined, endedBy?: WorkerEnd): TurnTiming {
     const e = this.#turns.get(turnId) ?? { start: {}, calls: [] }
     this.#turns.delete(turnId)
     const turnMs = claimedAtMs === null ? 0 : whole(now - claimedAtMs)
@@ -85,10 +86,13 @@ export class TurnTimings {
           sdk: container.sdk,
           // The tool_use ids stay on the Worker (the trace's tool spans): the record is numbers only.
           tools: container.tools.map(t => ({ at: t.at, ms: t.ms, ...(t.audit_ms === undefined ? {} : { audit_ms: t.audit_ms }) })),
+          ...(container.exit === undefined ? {} : { exit: container.exit }),
+          ...(container.mcp_down === undefined ? {} : { mcp_down: container.mcp_down }),
         },
       }),
       model_calls: e.calls,
       unaccounted_ms: turnMs - steps - run,
+      ...(endedBy === undefined ? {} : { ended_by: endedBy }),
     }
   }
 

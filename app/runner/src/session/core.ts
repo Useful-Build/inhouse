@@ -161,7 +161,7 @@ export function streamingPrompt(text: string, done: Promise<void>, ready: Promis
  * startup and up again connects on its reconnect; one still down makes the reconnect throw at once; one still
  * connecting at the wait's cap (`pending`) has its reconnect wait up to the CLI's `MCP_TIMEOUT` (30 s), then throw.
  */
-export async function serversDown(q: McpControls, names: readonly string[], log: (entry: Record<string, unknown>) => void, onInit?: () => void): Promise<string[]> {
+export async function serversDown(q: McpControls, names: readonly string[], log: (entry: Record<string, unknown>) => void, onInit?: () => void): Promise<ServerDown[]> {
   await q.initializationResult()
   onInit?.()
   const statusOf = async () => new Map((await q.mcpServerStatus()).map((s) => [s.name, s.status]))
@@ -170,8 +170,11 @@ export async function serversDown(q: McpControls, names: readonly string[], log:
   if (down.length === 0) return []
   await Promise.all(down.map((name) => q.reconnectMcpServer(name).catch((e: unknown) => log({ type: 'mcp_reconnect_failed', server: name, status: atStart.get(name) ?? 'missing', error: safeError(e) }))))
   const after = await statusOf()
-  return down.filter((n) => after.get(n) !== 'connected').map((n) => `${n} (${after.get(n) ?? 'missing'})`)
+  return down.filter((n) => after.get(n) !== 'connected').map((n) => ({ name: n, status: after.get(n) ?? 'missing' }))
 }
+
+/** A run's MCP server that isn't connected after its reconnect, and its status then (`missing`: the SDK doesn't list it). */
+export type ServerDown = { name: string; status: string }
 
 /** The most characters of file names in the note on what was left out; past it the note says how many more. */
 export const LEFT_OUT_NOTE_MAX_CHARS = 2000
@@ -580,7 +583,7 @@ export async function runSession(deps: {
       }
     })
   }
-  let toolsDown: string[] = []
+  let toolsDown: ServerDown[] = []
   /** A stop or interrupt came while the check waited: no prompt went in. */
   let heldBack = false
   let result: Result | null = null
@@ -597,7 +600,8 @@ export async function runSession(deps: {
       if (down === null) heldBack = true
       else if (down.length > 0) {
         toolsDown = down
-        log({ type: 'mcp_servers_down', servers: down.join(', ') })
+        timing?.toolsDown(down)
+        log({ type: 'mcp_servers_down', servers: down.map((d) => `${d.name} (${d.status})`).join(', ') })
         endInput()
       }
       if (down !== null && down.length === 0) timing?.mark('mcp_ready')
@@ -649,7 +653,7 @@ export async function runSession(deps: {
     // query and places the turn once more, in a fresh session, before it fails it. A resume has loaded its transcript by
     // now (the SDK loads it at startup), so the root says the query ran and the turn fails as a try-again, its chat
     // resumable as it was. A stop that came meanwhile is the end it reports.
-    terminal = { type: 'failed', reason: 'session_crashed', message: `the run's tools didn't connect: ${toolsDown.join(', ')}` }
+    terminal = { type: 'failed', reason: 'session_crashed', message: `the run's tools didn't connect: ${toolsDown.map((d) => `${d.name} (${d.status})`).join(', ')}` }
   } else if (check.state === 'pending' && !stopping && !abort.signal.aborted && (result !== null || !untouchedResume)) {
     // An unstopped query that ended (with a result, or after writing to the store) without the SDK ever loading the main
     // transcript: nothing proved the resume ran on the expected transcript. A stop keeps its own end (and so does an

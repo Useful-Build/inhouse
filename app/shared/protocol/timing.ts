@@ -4,6 +4,7 @@
 import { z } from 'zod'
 
 const TimingMs = z.int().nonnegative()
+const Count = z.int().nonnegative()
 /**
  * The container's marks (`SPEED_VERSION`), each the milliseconds from the moment the root runner took the run's
  * `POST /runs` to the moment the run reached it; a mark the run never reached is absent. The root's own: `user` (the
@@ -33,15 +34,59 @@ export type ContainerMarks = z.infer<typeof ContainerMarks>
 /** The most tool calls one run's timing names; past it the rest go untimed. */
 export const TIMING_TOOLS_MAX = 100
 /**
+ * What the session's last line to the root was (`SessionExit.last_kind`): 0 none, 1 `ready`, 2 `query_started`, 3 a live
+ * frame, 4 an event, 5 an audit entry, 6 a line the root could not read.
+ */
+export const SESSION_LINE_KINDS = ['none', 'ready', 'query_started', 'live', 'event', 'audit', 'unreadable'] as const
+/**
+ * How a session process ended when it sent no terminal event (`SPEED_VERSION`), from the root's side: numbers only, never
+ * what it wrote. `code` and `signal` (its number) as Node reported the exit; `exit_ms` and `channel_closed_ms` when the
+ * process exited and when its channel to the root (fd 3) closed, `killed_ms` when the root first killed its group before
+ * it exited (a channel that closes first is killed at once, so a session exiting on its own can read as signal 9 then),
+ * `last_line_ms` when its last line came, each in ms since `POST /runs` (null: it never happened); `lines` how many lines it sent and `last_kind` what the last one was
+ * (`SESSION_LINE_KINDS`); the byte counts of its stderr and stdout; and the container's memory (`/proc/meminfo`) at its end,
+ * null where it can't be read.
+ */
+export const SessionExit = z.strictObject({
+  code: z.int().nullable(),
+  signal: Count.nullable(),
+  exit_ms: TimingMs.nullable(),
+  channel_closed_ms: TimingMs.nullable(),
+  killed_ms: TimingMs.nullable(),
+  last_line_ms: TimingMs.nullable(),
+  lines: Count,
+  last_kind: z.int().min(0).max(SESSION_LINE_KINDS.length - 1),
+  stderr_bytes: Count,
+  stdout_bytes: Count,
+  mem_available_bytes: Count.nullable(),
+  mem_total_bytes: Count.nullable(),
+})
+export type SessionExit = z.infer<typeof SessionExit>
+/** The run's MCP servers (runner/src/session/mcp-servers.ts) and the statuses one can be left in when it isn't connected. */
+export const MCP_SERVER_NAMES = ['inhouse', 'apps', 'actions'] as const
+export const MCP_DOWN_STATUSES = ['failed', 'needs-auth', 'pending', 'disabled', 'missing'] as const
+/**
+ * The run's tools check gave up (`SPEED_VERSION`): `at` (ms since `POST /runs`) when it did, and each server still not
+ * connected after its reconnect, with its status then. Fixed names and codes only; a status outside them reads `missing`.
+ */
+export const McpDown = z.strictObject({
+  at: TimingMs,
+  servers: z.array(z.strictObject({ server: z.enum(MCP_SERVER_NAMES), status: z.enum(MCP_DOWN_STATUSES) })).min(1).max(MCP_SERVER_NAMES.length),
+})
+export type McpDown = z.infer<typeof McpDown>
+/**
  * One run's timing (`SPEED_VERSION`), on its terminal event: numbers and tool_use ids only, never content. `sdk` is the
  * SDK result's own timings. Each tool call: its tool_use id, `at` (ms since `POST /runs`, as the marks) when its call
  * came in the stream, `ms` until its result came (null: none by the end, a deferred or cut call), and `audit_ms` the
- * time its blocking audit entries waited for the root's ack.
+ * time its blocking audit entries waited for the root's ack. `exit`: only on the end the root made for a session that
+ * sent none (`SessionExit`). `mcp_down`: only on a run whose tools didn't connect (`McpDown`).
  */
 export const RunTiming = z.strictObject({
   marks: ContainerMarks,
   sdk: z.strictObject({ ttft_ms: TimingMs.optional(), time_to_request_ms: TimingMs.optional(), duration_api_ms: TimingMs.optional() }),
   tools: z.array(z.strictObject({ id: z.string().min(1).max(256), at: TimingMs, ms: TimingMs.nullable(), audit_ms: TimingMs.optional() })).max(TIMING_TOOLS_MAX),
+  exit: SessionExit.optional(),
+  mcp_down: McpDown.optional(),
 })
 export type RunTiming = z.infer<typeof RunTiming>
 

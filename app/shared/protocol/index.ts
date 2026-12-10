@@ -15,7 +15,7 @@ import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-lin
 import { RunTiming } from './timing.ts'
 import { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 
-export { BootMarks, ContainerMarks, RunTiming, TIMING_TOOLS_MAX } from './timing.ts'
+export { BootMarks, ContainerMarks, MCP_DOWN_STATUSES, MCP_SERVER_NAMES, McpDown, RunTiming, SESSION_LINE_KINDS, SessionExit, TIMING_TOOLS_MAX } from './timing.ts'
 export { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 export * from './store.ts'
 

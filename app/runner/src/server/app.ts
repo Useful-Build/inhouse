@@ -509,6 +509,10 @@ export function createRoot(deps: RootDeps): Root {
         onStoreResult: (cp) => void (live.checkpoint = cp),
         timing: { t0: live.t0, marks: live.marks },
         live: live.liveLane === null ? null : (frame) => live.liveLane?.push(frame),
+        memory: () => {
+          const m = deps.memory()
+          return { availableBytes: m.availableBytes, totalBytes: m.totalBytes }
+        },
       })
     } catch (e) {
       // A synchronous spawn failure (EPERM from the uid switch, E2BIG, ...): one terminal event, and nothing left over.

@@ -84,12 +84,14 @@ export interface TurnFacts {
 }
 
 /**
- * The timing record as the root span's attributes, numbers only: `inhouse.t.<name>` for the turn, its start steps and
- * the SDK's numbers, `inhouse.t.mark.<mark>` for the runner's marks, and counts for the tool and model calls.
+ * The timing record as the root span's attributes, numbers and fixed codes only: `inhouse.t.<name>` for the turn, its
+ * start steps and the SDK's numbers, `inhouse.t.mark.<mark>` for the runner's marks, counts for the tool and model calls,
+ * `inhouse.t.exit.<field>` for how a session process ended without its end event, `inhouse.t.mcp_down.<server>` (its status)
+ * and `inhouse.t.mcp_down_ms` for a run whose tools didn't connect, and `inhouse.ended_by` for a turn the server ended itself.
  */
-export function timingAttrs(timing: TurnTiming | undefined): Record<string, number | undefined> {
+export function timingAttrs(timing: TurnTiming | undefined): Record<string, number | string | undefined> {
   if (timing === undefined) return {}
-  const out: Record<string, number | undefined> = {
+  const out: Record<string, number | string | undefined> = {
     'inhouse.t.turn_ms': timing.turn_ms, 'inhouse.t.start_ms': timing.start_ms, 'inhouse.t.unaccounted_ms': timing.unaccounted_ms,
     'inhouse.t.model_calls': timing.model_calls.length,
   }
@@ -98,7 +100,14 @@ export function timingAttrs(timing: TurnTiming | undefined): Record<string, numb
     for (const [k, v] of Object.entries(timing.container.marks)) out[`inhouse.t.mark.${k}`] = v
     for (const [k, v] of Object.entries(timing.container.sdk)) out[`inhouse.t.${k}`] = v
     out['inhouse.t.tools'] = timing.container.tools.length
+    for (const [k, v] of Object.entries(timing.container.exit ?? {})) out[`inhouse.t.exit.${k}`] = v ?? undefined
+    const down = timing.container.mcp_down
+    if (down !== undefined) {
+      out['inhouse.t.mcp_down_ms'] = down.at
+      for (const s of down.servers) out[`inhouse.t.mcp_down.${s.server}`] = s.status
+    }
   }
+  out['inhouse.ended_by'] = timing.ended_by
   return out
 }
 

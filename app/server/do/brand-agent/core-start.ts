@@ -652,7 +652,7 @@ export class AgentCoreStart extends AgentCoreState {
   protected requeue(t: TurnRow, counts: boolean, advanceNow = true) {
     this.d.tokens.revokeTurn(t.turn_id, 'requeued')
     this.gate.stopWaiters(t.turn_id)
-    if (counts && t.requeues >= MAX_REQUEUES) return this.failUnstarted(t, { outcome: 'failed', reason: 'session_crashed' })
+    if (counts && t.requeues >= MAX_REQUEUES) return this.failUnstarted(t, { outcome: 'failed', reason: 'session_crashed' }, 'requeues')
     if (t.pool_queued === 1) this.d.ports.pool.dequeue(t.turn_id)
     this.sql.exec(
       `UPDATE turns SET state = 'queued', gen = gen + 1, placed = 0, pool_queued = 0, runner = NULL, runner_last_seq = -1,

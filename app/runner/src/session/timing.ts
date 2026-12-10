@@ -2,7 +2,7 @@
 // read from what the run loop already sees. Every method is synchronous and only stores numbers, so timing never adds
 // a wait to the run. The root adds its own marks and decides whether the Worker gets the record at all (session-host.ts).
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { TIMING_TOOLS_MAX, type ContainerMarks, type RunTiming } from '../../../shared/protocol/index.ts'
+import { MCP_DOWN_STATUSES, MCP_SERVER_NAMES, TIMING_TOOLS_MAX, type ContainerMarks, type McpDown, type RunTiming } from '../../../shared/protocol/index.ts'
 import { monotonicMs } from '../protocol/local.ts'
 
 /** The marks the session sets itself; `user`, `skills_write` and `spawn` are the root's. */
@@ -22,6 +22,7 @@ export class SessionTiming {
   #tools = new Map<string, { at: number; end: number | null }>()
   #audits = new Map<string, number>()
   #sdk: RunTiming['sdk'] = {}
+  #mcpDown: McpDown | undefined
 
   /** `t0`: the root's `monotonicMs()` when it took the run's `POST /runs`. */
   constructor(t0: number, now: () => number = monotonicMs) {
@@ -74,6 +75,16 @@ export class SessionTiming {
     this.#audits.set(toolUseId, (this.#audits.get(toolUseId) ?? 0) + Math.max(0, Math.round(waitedMs)))
   }
 
+  /** The run's tools check gave up with these servers down (names and statuses outside the fixed lists are left out or read `missing`). */
+  toolsDown(down: readonly { name: string; status: string }[]): void {
+    const servers = down.flatMap((d) => {
+      const server = MCP_SERVER_NAMES.find((n) => n === d.name)
+      const status = MCP_DOWN_STATUSES.find((s) => s === d.status) ?? 'missing'
+      return server === undefined ? [] : [{ server, status }]
+    })
+    if (servers.length > 0) this.#mcpDown = { at: this.#since(), servers }
+  }
+
   /** The record as it stands, with `end` now. `first_request` is `mcp_ready` plus the SDK's `time_to_request_ms`. */
   record(): RunTiming {
     const marks: ContainerMarks = { ...this.#marks }
@@ -84,6 +95,6 @@ export class SessionTiming {
       return { id, at: t.at, ms: t.end === null ? null : Math.max(0, t.end - t.at), ...(audit === undefined ? {} : { audit_ms: audit }) }
     })
     const sdk = Object.fromEntries(Object.entries(this.#sdk).filter(([, v]) => v !== undefined)) as RunTiming['sdk']
-    return { marks, sdk, tools }
+    return { marks, sdk, tools, ...(this.#mcpDown === undefined ? {} : { mcp_down: this.#mcpDown }) }
   }
 }

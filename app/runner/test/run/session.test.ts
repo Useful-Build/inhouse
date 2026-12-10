@@ -42,6 +42,7 @@ const DEFERRED_TOOL = DEFERRED_TOOLS[0]!
 import { sessionPaths, userPaths } from '../../src/guards/paths.ts'
 import { poolUserName } from '../../src/guards/users.ts'
 import { RunConfig } from '../../src/protocol/local.ts'
+import { RunTiming } from '../../../shared/protocol/index.ts'
 import { baseOptions, cliEnv } from '../../src/session/core.ts'
 import { GuardsMissingError, productionHostDeps, productionQueryGuards, productionSessionUsers, requireProduction } from '../../src/server/production.ts'
 import { runStart } from './support/root-client.ts'
@@ -573,6 +574,9 @@ describe("the run's MCP servers are connected before its prompt goes in", () => 
       { type: 'failed', reason: 'session_crashed', message: `the run's tools didn't connect: ${named}` },
     ])
     expect(h.logs).toContainEqual(expect.objectContaining({ type: 'mcp_servers_down', servers: named }))
+    // The end's timing names the same servers by fixed code, so a turn that ends this way says so without its text.
+    const down = RunTiming.parse(h.timing()).mcp_down!
+    expect(down.servers.map((d) => `${d.server} (${d.status})`).join(', ')).toBe(named)
   })
 
   it('a check that throws (the CLI gone before its startup wait ended): no prompt goes in and the run ends sdk_error', async () => {

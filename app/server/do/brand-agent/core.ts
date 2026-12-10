@@ -82,7 +82,7 @@ export class AgentCore extends AgentCoreIngest {
     const runner = t.runner!
     // Bounded like any turn (H3 of #153's review): a runner that never answers can't hold the chat past the token's life.
     if (now - (t.claimed_at_ms ?? t.created_at_ms) >= TURN_MAX_MS) {
-      this.failUnstarted(t, { outcome: 'failed', reason: 'session_crashed' })
+      this.failUnstarted(t, { outcome: 'failed', reason: 'session_crashed' }, 'start_deadline')
       return { done: true }
     }
     if (!w.stopped) {
@@ -114,7 +114,7 @@ export class AgentCore extends AgentCoreIngest {
     if (st.state === 'unreachable') {
       const n = (w.unreachable ?? 0) + 1
       if (n >= 2 && st.containerGone) {
-        this.failUnstarted(fresh, { outcome: 'failed', reason: 'session_crashed' })
+        this.failUnstarted(fresh, { outcome: 'failed', reason: 'session_crashed' }, 'runner_unreachable')
         return { done: true }
       }
       this.setWatch(t.turn_id, t.gen, { ...w, ambiguous: true, stopped: true, unreachable: n })
@@ -160,14 +160,14 @@ export class AgentCore extends AgentCoreIngest {
     if (st.state === 'unreachable') {
       const n = (w.unreachable ?? 0) + 1
       if (n >= 2 && st.containerGone) {
-        this.fence(fresh, { outcome: 'failed', reason: 'session_crashed' })
+        this.fence(fresh, { outcome: 'failed', reason: 'session_crashed' }, 'runner_unreachable')
         return { done: true }
       }
       this.setWatch(t.turn_id, t.gen, { unreachable: n })
       return this.again(t.turn_id, at + CONFIRM_GAP_MS)
     }
     if (w.unknownAt !== undefined && at - w.unknownAt >= CONFIRM_GAP_MS) {
-      this.fence(fresh, { outcome: 'failed', reason: 'session_crashed' })
+      this.fence(fresh, { outcome: 'failed', reason: 'session_crashed' }, 'runner_lost')
       return { done: true }
     }
     this.setWatch(t.turn_id, t.gen, { unknownAt: w.unknownAt ?? at })
@@ -507,7 +507,7 @@ export class AgentCore extends AgentCoreIngest {
       const t = this.turn(id)
       if (!t) continue
       if (t.state === 'starting' && t.placed === 1 && t.pool_queued === 0) this.requeue(t, true)
-      else if (t.state === 'live' || t.state === 'ending') this.fence(t, { outcome: 'failed', reason: 'session_crashed' })
+      else if (t.state === 'live' || t.state === 'ending') this.fence(t, { outcome: 'failed', reason: 'session_crashed' }, 'container_exited')
     }
   }
 
