@@ -717,8 +717,8 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             review it."), on Permissions the changed tool is Hidden and the read tools and the close tool are Always
             allow (the demo refuses a change and shows the levels as they were); Larkdesk is marked "members can
             approve" (sample data), so its Approvals row is on for an Admin, who can turn it off and on (saved like the
-            demo's other settings, so it holds after a reload), and a Member reads their own words; Ledgerline waits for
-            a sign-in: its page shows an Admin "Finish connecting Ledgerline" with Continue connecting (the demo's
+            demo's other settings, so it holds after a reload), and a Member reads their own words; Ledgerline's connect
+            failed (it couldn't be reached): its page shows an Admin "Ledgerline didn't connect" with Continue connecting (the demo's
             connect page says "Connecting a tool isn't part of this demo."), and a Member sees "An admin is setting this
             up" with no step and reads neither connection nor tools (a Member's read of a connection is refused;
             Larkdesk's tools read as route 168 answers them, so a Member sees its Permissions tab). The demo has no
@@ -727,7 +727,8 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             them; Tool disconnected says "We couldn't read your custom tools, so they aren't listed here. Reload to try
             again." (the hub's `connectionsUnreadable`), and a link to one of them says it couldn't be read
   Covered:  src/agent/mock-actions.test.ts and e2e/any-tool-cards-ui-phone.spec.ts (the five things D3 names, each on
-            sample data, in light and dark; no request leaves the app), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
+            sample data, in light and dark; no request leaves the app), e2e/tool-page-review.spec.ts (Larkdesk's new
+            tool: an Admin's Review button opens its review, a Member gets none), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
             (its Overview tab; Approvals is on Permissions), act-tool-ledgerline, act-tool-disconnected-unreadable),
             src/agent/mock.connections.test.ts (the summary and the page's read say the same; the refusals; which
             scenarios have them)
