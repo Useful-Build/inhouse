@@ -11,8 +11,8 @@
 // - the pusher never finishes after `released` is acked, or finishes before.
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
-import { PUSH_BATCH_MAX_BYTES, PushBatch, type RunEvent } from '../../../shared/protocol/index.ts'
-import { HEARTBEAT_MS, LINGER_MS, createPusher, type PushFetch, type Timers } from '../../src/server/pusher.ts'
+import { LIVE_BATCH_MAX_BYTES, LIVE_PATH, LiveBatch, PUSH_BATCH_MAX_BYTES, PushBatch, type LiveWireFrame, type RunEvent } from '../../../shared/protocol/index.ts'
+import { HEARTBEAT_MS, LINGER_MS, LIVE_LINGER_MS, LIVE_PAUSE_MS, createLiveLane, createPusher, type PushFetch, type Timers } from '../../src/server/pusher.ts'
 
 /** A fake clock: timers fire only when the test advances it. */
 function fakeClock(): Timers & { advance(ms: number): Promise<void>; pending(): number } {
@@ -377,5 +377,117 @@ describe('the pusher, round 1', () => {
     for (let i = 0; i < 40; i++) await clock.advance(15_000)
     expect(done).toBe(false)
     expect(egress.bodies.length).toBeGreaterThan(5)
+  })
+})
+
+describe('the live lane', () => {
+  const text = (offset: number, t: string, after = 3, block = 0): LiveWireFrame => ({ kind: 'text', block, offset, text: t, after })
+  /** An egress for live batches: each body kept, answered by `answer` (followed by default), one call held while `hold` is set. */
+  function liveEgress(answer: (n: number) => Response | Promise<Response> = () => Response.json({ followed: true })) {
+    const batches: LiveBatch[] = []
+    const urls: string[] = []
+    let inFlight = 0
+    let overlapped = false
+    const fetch: PushFetch = async (url, init) => {
+      const n = batches.length
+      urls.push(url)
+      batches.push(LiveBatch.parse(JSON.parse(init.body)))
+      expect(Buffer.byteLength(init.body)).toBeLessThanOrEqual(LIVE_BATCH_MAX_BYTES)
+      if (inFlight > 0) overlapped = true
+      inFlight++
+      try {
+        await settle()
+        return await answer(n)
+      } finally {
+        inFlight--
+      }
+    }
+    return { fetch, batches, urls, overlapped: () => overlapped }
+  }
+  function laneOn(clock: ReturnType<typeof fakeClock>, egress: { fetch: PushFetch }) {
+    const logs: Record<string, unknown>[] = []
+    let hurried = 0
+    const lane = createLiveLane({ runId: RUN, token: 'tok_0123456789abcdef0123', egressUrl: 'http://egress.internal/', fetch: egress.fetch, timers: clock, log: (l) => logs.push(l), onQueued: () => void hurried++ })
+    return { lane, logs, hurried: () => hurried }
+  }
+
+  it('waits 50 ms for more, joins a block\'s pieces between the same stored events, and asks the stored lane to hurry', async () => {
+    const clock = fakeClock()
+    const egress = liveEgress()
+    const { lane, hurried } = laneOn(clock, egress)
+    lane.push({ kind: 'state', state: 'thinking', after: 3 })
+    lane.push({ kind: 'state', state: 'writing', after: 3 })
+    lane.push(text(0, 'Hel'))
+    lane.push(text(3, 'lo'))
+    lane.push(text(5, '!', 4))
+    expect(hurried()).toBe(5)
+    await clock.advance(LIVE_LINGER_MS - 1)
+    expect(egress.batches).toEqual([])
+    await clock.advance(1)
+    expect(egress.urls).toEqual([`http://egress.internal${LIVE_PATH}`])
+    expect(egress.batches).toEqual([{ turnId: RUN, frames: [{ kind: 'state', state: 'writing', after: 3 }, text(0, 'Hello'), text(5, '!', 4)] }])
+  })
+
+  it('one batch in flight: what comes meanwhile goes at once after its answer, in order', async () => {
+    const clock = fakeClock()
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    const egress = liveEgress(async (n) => {
+      if (n === 0) await held
+      return Response.json({ followed: true })
+    })
+    const { lane } = laneOn(clock, egress)
+    lane.push(text(0, 'a'))
+    await clock.advance(LIVE_LINGER_MS)
+    lane.push(text(1, 'b'))
+    lane.push(text(2, 'c', 3, 1))
+    await clock.advance(LIVE_LINGER_MS * 4)
+    expect(egress.batches).toHaveLength(1)
+    release()
+    await settle()
+    expect(egress.batches.map((b) => b.frames)).toEqual([[text(0, 'a')], [text(1, 'b'), text(2, 'c', 3, 1)]])
+    expect(egress.overlapped()).toBe(false)
+  })
+
+  it('no socket follows the run: frames are dropped for 2 s, then sent again', async () => {
+    const clock = fakeClock()
+    const egress = liveEgress((n) => Response.json({ followed: n > 0 }))
+    const { lane } = laneOn(clock, egress)
+    lane.push(text(0, 'a'))
+    await clock.advance(LIVE_LINGER_MS)
+    lane.push(text(1, 'b'))
+    await clock.advance(LIVE_PAUSE_MS - 1)
+    expect(egress.batches).toHaveLength(1)
+    await clock.advance(1)
+    lane.push(text(2, 'c'))
+    await clock.advance(LIVE_LINGER_MS)
+    expect(egress.batches.map((b) => b.frames)).toEqual([[text(0, 'a')], [text(2, 'c')]])
+  })
+
+  it('a batch at the cap splits, every body within 16 KiB, nothing lost or reordered', async () => {
+    const clock = fakeClock()
+    const egress = liveEgress()
+    const { lane } = laneOn(clock, egress)
+    const big = 'x'.repeat(2000)
+    const sent = Array.from({ length: 20 }, (_, i) => text(i * 2000, big, 3 + i))
+    for (const f of sent) lane.push(f)
+    await clock.advance(LIVE_LINGER_MS * 10)
+    expect(egress.batches.length).toBeGreaterThan(1)
+    expect(egress.batches.flatMap((b) => b.frames)).toEqual(sent)
+  })
+
+  it('a failed batch is dropped and logged, a 410 ends the lane, and a closed lane sends nothing', async () => {
+    const clock = fakeClock()
+    const egress = liveEgress((n) => (n === 0 ? new Response('down', { status: 500 }) : new Response('gone', { status: 410 })))
+    const { lane, logs } = laneOn(clock, egress)
+    lane.push(text(0, 'a'))
+    await clock.advance(LIVE_LINGER_MS)
+    expect(logs).toEqual([{ type: 'live_push_failed', runId: RUN, why: 'status 500' }])
+    lane.push(text(1, 'b'))
+    await clock.advance(LIVE_LINGER_MS)
+    lane.push(text(2, 'c'))
+    await clock.advance(LIVE_LINGER_MS * 4)
+    expect(egress.batches).toHaveLength(2)
+    expect(clock.pending()).toBe(0)
   })
 })

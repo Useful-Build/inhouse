@@ -25,6 +25,7 @@ import { safeError } from '../safe-error.ts'
 import { libraryGetHook } from './library-get.ts'
 import { mcpServers } from './mcp-servers.ts'
 import { SessionTiming } from './timing.ts'
+import { LiveWords } from './live.ts'
 import { TITLE_GRACE_MS, TITLE_TIMEOUT_MS, askTitle } from './title.ts'
 import type { QueryGuards } from './seam.ts'
 
@@ -113,7 +114,8 @@ export function baseOptions(config: RunConfig, cwd: string, env: Record<string, 
     maxBudgetUsd: config.maxBudgetUsd,
     settingSources: [],
     // Stream events: the defer hook's `loneToolCall` needs a model message's `message_stop` to know no more
-    // tool calls are coming in it (TurnToolUses.lone). The run loop reads them and never sends one to the Worker.
+    // tool calls are coming in it (TurnToolUses.lone), and a streaming run's live frames come from them (live.ts). The run
+    // loop never sends one to the Worker as an event.
     includePartialMessages: true,
     // The SDK's own CLI spawn and MCP delivery: the CLI gets fresh stdio pipes, so it never holds the local channel
     // (src/session/channel.ts), and the SDK reads its stderr as usual.
@@ -330,8 +332,24 @@ export async function runSession(deps: {
   let ended = false
   /** The run's timing, from the root's `t0` once the run message came. */
   let timing = null as SessionTiming | null
+  /** The run streams (the root's `live`): its live frames, and a title that may follow the terminal event. */
+  let live = null as LiveWords | null
+  /** The channel was full when a live frame went: frames are dropped (the browser drops the block) until it drains. */
+  let liveHeld = false
+  const sendLive = (m: SDKMessage) => {
+    if (live === null) return
+    for (const frame of live.see(m)) {
+      if (liveHeld) continue
+      const full = channel.send({ type: 'live', frame })
+      if (full) {
+        liveHeld = true
+        void full.then(() => (liveHeld = false), () => undefined)
+      }
+    }
+  }
   const emit = (event: SessionEvent): void | Promise<void> => {
-    if (ended) return
+    // A streaming run's title may come after its terminal event: the Worker names the chat until the run is released.
+    if (ended && !(event.type === 'title' && live !== null)) return
     if (event.type === 'finished' || event.type === 'failed') {
       ended = true
       failAudits('the run has ended')
@@ -441,6 +459,7 @@ export async function runSession(deps: {
       gotRun = true
       previews = m.previews === true
       timing = new SessionTiming(m.t0 ?? monotonicMs())
+      if (m.live === true) live = new LiveWords()
       resolveRun(m.config)
     } else if (m.type === 'interrupt') {
       interrupted = true
@@ -586,8 +605,9 @@ export async function runSession(deps: {
       if (ended) break
       turn.see(m)
       timing?.see(m)
-      // A stream event is for the turn tracker only: never on the wire, so the Worker's events, the chat and the
-      // transcript mirror see exactly what they saw with stream events off.
+      sendLive(m)
+      // A stream event is never an event on the wire (only its live frames go, on their own lane, above), so the Worker's
+      // stored events, the chat and the transcript mirror see exactly what they saw with stream events off.
       if (m.type === 'stream_event') continue
       // Capped here as well as in the root, so an honest session never sends a line over the channel's cap.
       const raw = m as unknown as Record<string, unknown>
@@ -676,11 +696,17 @@ export async function runSession(deps: {
   if (!filesDone && !deadlineCut.signal.aborted) filesDone = await files.save(before, emit, deadlineCut.signal)
   if (!filesDone) log({ type: 'files_save_cut', why: "the stop's deadline" })
   timing?.mark('save')
-  // The title goes before the terminal event (nothing is sent after it); its grace or a stop's deadline cuts the wait.
-  if (titling !== null && (await settleOrCut(titling, deadlineCut.signal)) === null) titleCut.abort()
-  clearTimeout(titleGrace)
-  clearTimeout(deadlineTimer)
+  // The title's wait: its grace or a stop's deadline cuts it. A streaming run ends first and its title follows (the
+  // Worker takes it until the run is released), so a slow title never holds the end; any other run's title goes before
+  // its terminal event, since nothing else is sent after one.
+  const titleWait = async () => {
+    if (titling !== null && (await settleOrCut(titling, deadlineCut.signal)) === null) titleCut.abort()
+    clearTimeout(titleGrace)
+  }
+  if (live === null) await titleWait()
   await emit(timing === null ? terminal : { ...terminal, timing: timing.record() })
+  if (live !== null) await titleWait()
+  clearTimeout(deadlineTimer)
 }
 
 /** A clean end asked for structured output: a success's value on the terminal event, or `failed structured_output`. */

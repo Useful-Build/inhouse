@@ -27,7 +27,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { fc, it } from '@fast-check/vitest'
-import { afterAll, describe, expect } from 'vitest'
+import { afterAll, describe, expect, vi } from 'vitest'
 import { LOCAL_MAX_DEPTH, LineReader, encodeLine, type LineResult } from '../../src/protocol/ndjson.ts'
 import { LEFT_OUT_MAX } from '../../src/files/files.ts'
 import { AUDIT_ACK_MARGIN_MS, LEFT_OUT_NOTE_MAX_CHARS, SDK_MESSAGE_MAX_DEPTH, leftOutNote, runSession, type QueryFn } from '../../src/session/core.ts'
@@ -1804,5 +1804,60 @@ describe("runSession: a new chat's title", () => {
     const ends = h.events().filter((e) => e.type === 'failed' || e.type === 'finished')
     expect(ends).toHaveLength(1)
     expect(h.events().at(-1)).toMatchObject({ type: 'failed', reason: 'sdk_error' })
+  })
+})
+
+describe('runSession: a streaming run (the root asked `live`)', () => {
+  const stream = (event: Record<string, unknown>, parent: string | null = null) => ({ type: 'stream_event', parent_tool_use_id: parent, uuid: 'x', session_id: 's', event }) as unknown as SDKMessage
+  const delta = (index: number, text: string, parent: string | null = null) => stream({ type: 'content_block_delta', index, delta: { type: 'text_delta', text } }, parent)
+  const said = { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Hello there.' }] } } as unknown as SDKMessage
+  const lives = (h: ReturnType<typeof harness>) => h.sent.filter((m) => m.type === 'live').map((m) => m.frame)
+
+  it("sends the main agent's words and state as live frames, never a helper's, and stores none of it", async () => {
+    const messages = [
+      stream({ type: 'message_start' }),
+      delta(0, 'Hello'),
+      delta(0, ' there.'),
+      delta(0, 'a helper', 'toolu_1'),
+      stream({ type: 'message_start' }, 'toolu_1'),
+      said,
+      result,
+    ]
+    const h = harness(fakeQuery(messages).query)
+    h.deliver({ type: 'run', live: true, config: config() })
+    await h.done
+    expect(lives(h)).toEqual([
+      { kind: 'state', state: 'thinking' },
+      { kind: 'state', state: 'writing' },
+      { kind: 'text', block: 0, offset: 0, text: 'Hello' },
+      { kind: 'text', block: 0, offset: 5, text: ' there.' },
+    ])
+    // The stored events are the ones a run without stream events sends.
+    expect(h.events().map((e) => e.type)).toEqual(['sdk', 'sdk', 'checkpoint', 'finished'])
+  })
+
+  it('a run the root did not ask to stream sends no live frame', async () => {
+    const h = harness(fakeQuery([stream({ type: 'message_start' }), delta(0, 'Hello'), said, result]).query)
+    h.deliver({ type: 'run', config: config() })
+    await h.done
+    expect(lives(h)).toEqual([])
+  })
+
+  it("ends before its title: the title follows the terminal event, and a slow one never holds the end", async () => {
+    const egress = fakeEgress()
+    const store = egress.fetch
+    let answer!: () => void
+    const answered = new Promise<void>((r) => (answer = r))
+    egress.fetch = async (url, init) => {
+      if (new URL(url).pathname !== '/model/v1/messages') return store(url, init)
+      await answered
+      return Response.json({ type: 'message', role: 'assistant', content: [{ type: 'text', text: 'Best sellers' }] })
+    }
+    const h = harness(fakeQuery([assistant, result]).query, testQueryGuards, { egress })
+    h.deliver({ type: 'run', live: true, config: config({ resume: false, prompt: 'hello', titleFrom: 'hello' }) })
+    await vi.waitFor(() => expect(h.events().at(-1)).toMatchObject({ type: 'finished' }))
+    answer()
+    await h.done
+    expect(h.events().map((e) => e.type)).toEqual(['sdk', 'sdk', 'checkpoint', 'finished', 'title'])
   })
 })
