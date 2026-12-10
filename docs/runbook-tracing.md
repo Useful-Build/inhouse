@@ -53,6 +53,7 @@ Span names are dotted lower case. Attributes use the `inhouse.` prefix, plus OTe
 | `egress.hub` | One read tool call to the connector hub. Outcome, connector, tool name and duration. A failed tool shows as ERROR with the tool's own error text in Langfuse |
 | `egress.action` | One write request from the agent that becomes an outbox action (an approval may follow) |
 | `outbox.send` | The approved write actually sent to the vendor. A failed write here followed by a `finished` turn is the #1108 pattern |
+| `outbox.send.detached` | The rest of a send whose hub call was still out after 5 s (`outbox.send` ends there with `in_flight`): the answer, its stored result and the log. Carries the action id and the same outcome as `outbox.send`, so a `needs_check` after a hung write shows as ERROR here |
 | `task.<name>` | One scheduled `BrandAgent` task (for example `task.langfuse-retention`, `task.outbox-sweep`) |
 | `connect.<step>` | One step of connecting a tool (sign-in start, callback, token exchange). Carries our refusal code and the vendor's error code |
 | `usage.reserve` | The turn's start hold on the usage ledger. `inhouse.reserved_micro` is the amount; a refused hold is outcome `refused` (`cap_reached`, `job_budget`) |

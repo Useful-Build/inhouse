@@ -554,9 +554,10 @@ export const asksSweep: TaskHandler = withSeed(async (task: DueTask, ctx: TaskCo
 }, { id: ASKS_SWEEP_KIND })
 
 /** The outbox's send task, then its action's delivery (the result reaches the chat and the agent without the sweep's wait). */
-export const withDelivery = (send: TaskHandler): TaskHandler => async (task, ctx) => {
-  const r = await send(task, ctx)
+export const withDelivery = (send: (task: DueTask, ctx: TaskContext, delivered: () => void) => Promise<TaskResult>): TaskHandler => async (task, ctx) => {
   const actionId = task.id.slice(task.id.indexOf(':') + 1)
-  ctx.scheduler.schedule({ id: deliverTaskId(actionId), kind: DELIVER_KIND, dueAtMs: ctx.nowMs })
+  const deliver = () => ctx.scheduler.schedule({ id: deliverTaskId(actionId), kind: DELIVER_KIND, dueAtMs: ctx.nowMs })
+  const r = await send(task, ctx, deliver)
+  deliver()
   return r
 }

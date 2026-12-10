@@ -20,6 +20,12 @@ const TIMING = Object.freeze({
    */
   hubTimeoutMs: 90_000,
   /**
+   * How long a send holds BrandAgent's task pass: a hub call still out after this hands the pass back and finishes in the
+   * background (dispatch.ts), so one slow connected write can't keep every other due task of the brand waiting for up to
+   * `hubTimeoutMs`. Below the pass's own 10 s limit, above what an ordinary write takes.
+   */
+  detachSendMs: 5_000,
+  /**
    * A row still `sending` this long after its claim is unclear: the sweep moves it to "Needs a check". The hub's wait
    * and a minute for the claim, the permit and the result's write (the permit window is this less `hubTimeoutMs`).
    */
