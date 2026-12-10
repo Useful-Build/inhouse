@@ -90,8 +90,76 @@ const isQueued = (v: unknown): v is QueuedMsg => isRec(v) && isStr(v.id) && isSt
 const isAdds = (v: unknown): v is ChatAdds => isRec(v) && Array.isArray(v.extras) && isRec(v.hidden)
 const LIBRARY_VIEWS: LibraryView[] = ['masonry', 'grid', 'list']
 
+// ---------- two tabs ----------
+// Each tab saves the session as it has it, and another tab's save is under it in storage. So a save keeps what this tab
+// changed since it last read or wrote the session (`base`) and the stored values of everything else: a draft typed in
+// one tab survives a save from the other. A key this tab removed (a sent draft) stays removed.
+
+/** The session as this tab last read or wrote it, the merge's base: none saved reads as `NOTHING`. Null after Reset
+ *  demo, when the next save writes this tab's whole. */
+let base: SavedSession | null = null
+const NOTHING: SavedSession = { started: [], chats: {}, todayDraft: '', drafts: {}, modelSel: null, feedback: {}, libraryView: 'masonry', answering: [], queued: {} }
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+/** A record key by key: this tab's value where it changed it since `was`, else the stored one. Keys are own keys only. */
+function mergeRecord(was: Rec, mine: Rec, theirs: unknown): Rec {
+  const out = new Map(Object.entries(isRec(theirs) ? theirs : {}))
+  for (const k of new Set([...Object.keys(was), ...Object.keys(mine)])) {
+    if (same(was[k], mine[k])) continue
+    if (Object.hasOwn(mine, k)) out.set(k, mine[k])
+    else out.delete(k)
+  }
+  return Object.fromEntries(out)
+}
+/** A list as a record by `key`, merged as one, in this tab's order then the stored list's others. */
+function mergeList<T>(was: T[], mine: T[], theirs: unknown, key: (x: T) => string): unknown[] {
+  const byKey = (list: unknown[]) => Object.fromEntries(list.map(x => [key(x as T), x]))
+  const stored = Array.isArray(theirs) ? theirs.filter(x => (typeof x === 'string' || isRec(x)) && isStr(key(x as T))) : []
+  const merged = mergeRecord(byKey(was), byKey(mine), byKey(stored))
+  const order = [...mine.map(key), ...stored.map(x => key(x as T))]
+  return [...new Set(order)].filter(k => Object.hasOwn(merged, k)).map(k => merged[k])
+}
+
+/** What a save writes: `mine` over the stored session (`theirs`, unread JSON) for what this tab changed since `was`. */
+export function mergeSession(was: SavedSession, mine: SavedSession, theirs: unknown): unknown {
+  if (!isRec(theirs)) return mine
+  const value = <K extends keyof SavedSession>(k: K) => (same(was[k], mine[k]) ? theirs[k] : mine[k])
+  return {
+    ...mine,
+    started: mergeList(was.started, mine.started, theirs.started, c => c.id),
+    chats: mergeRecord(was.chats, mine.chats, theirs.chats),
+    todayDraft: value('todayDraft'),
+    drafts: mergeRecord(was.drafts, mine.drafts, theirs.drafts),
+    modelSel: value('modelSel'),
+    feedback: mergeRecord(was.feedback, mine.feedback, theirs.feedback),
+    libraryView: value('libraryView'),
+    answering: mergeList(was.answering, mine.answering, theirs.answering, id => id),
+    queued: mergeRecord(was.queued, mine.queued, theirs.queued),
+  }
+}
+
+/** Saves `mine` merged over what another tab saved meanwhile (`mergeSession`). Throws when storage refuses. */
+export function writeSession(mine: SavedSession): void {
+  let stored: unknown = null
+  try { stored = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') } catch { stored = null }
+  localStorage.setItem(SESSION_KEY, JSON.stringify(base === null ? mine : mergeSession(base, mine, stored)))
+  base = mine
+}
+
+/** Reset demo: the saved session goes, and the next save writes this tab's whole. */
+export function forgetSession(): void {
+  base = null
+  localStorage.removeItem(SESSION_KEY)
+}
+
 /** The saved session, keeping only known shapes and chats that exist. Null when nothing was saved. */
 export function loadSession(): SavedSession | null {
+  const loaded = readSession()
+  base = loaded ?? NOTHING
+  return loaded
+}
+
+function readSession(): SavedSession | null {
   let raw: unknown
   try { raw = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') }
   catch (e) { console.warn('Inhouse: could not read the saved session, starting fresh.', e); return null }

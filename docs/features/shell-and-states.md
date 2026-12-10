@@ -471,8 +471,8 @@ Memory across reloads
   Path:     change something -> reload -> Reset demo
   Selector: Reset demo
   Expected: drafts, started chats, model pick and Library view survive a reload; Reset demo puts Normal back; old saved
-            values load cleanly
-  Covered:  e2e/memory.spec.ts, e2e/state.spec.ts
+            values load cleanly; two tabs keep each other's changes (a save writes only what its tab changed)
+  Covered:  e2e/memory.spec.ts, e2e/state.spec.ts, src/state/session.property.test.ts (two tabs)
 
 Phone layout (390) - FROZEN 2026-12-05 (docs/decisions/0031-desktop-first-phone-frozen.md): kept working only to
 e2e/phone-smoke.spec.ts (opens on Today with no sideways scroll, the drawer, New chat); the specs below run only with

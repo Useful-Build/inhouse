@@ -25,7 +25,7 @@ import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-t
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
 import type { DemoSwitches } from './store-demo'
 import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, hideIds, unhideIds, staleHistories, TURN_ID } from './store-helpers'
-import { SESSION_KEY, sessionOf, restoreSession, loadSession } from './store-session'
+import { forgetSession, sessionOf, restoreSession, loadSession, writeSession } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvals } from './store-approvals'
@@ -64,7 +64,7 @@ function saveSession() {
   clearTimeout(saveTimer)
   saveTimer = undefined
   try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(sessionOf(useUi.getState())))
+    writeSession(sessionOf(useUi.getState()))
     saveFailed = false
   } catch (e) {
     console.warn('Inhouse: could not save the session.', e)
@@ -77,7 +77,7 @@ function saveSession() {
 function clearSession() {
   clearTimeout(saveTimer)
   saveTimer = undefined
-  try { localStorage.removeItem(SESSION_KEY) } catch (e) { console.warn('Inhouse: could not clear the saved session.', e) }
+  try { forgetSession() } catch (e) { console.warn('Inhouse: could not clear the saved session.', e) }
 }
 
 export const useUi = create<UiState & UiActions>()((set, get) => {
