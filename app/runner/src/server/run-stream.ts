@@ -18,6 +18,16 @@ export class RunStream {
     this.#sink = sink
   }
 
+  /**
+   * A stream that has ended before any event: a spare's placeholder (src/server/spare-start.ts), whose process runs no
+   * turn until a run takes it with its own stream.
+   */
+  static closed(runId: string): RunStream {
+    const s = new RunStream(runId, () => undefined)
+    s.#ended = true
+    return s
+  }
+
   /** A terminal event went out. */
   get ended(): boolean {
     return this.#ended

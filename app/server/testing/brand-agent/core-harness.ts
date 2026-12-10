@@ -24,6 +24,7 @@ import { SocketHub } from '../../do/brand-agent/sockets.ts'
 import type { OpenAnswer, SocketPrincipal } from '../../do/brand-agent/sockets.ts'
 import { SWEEP_EVERY_MS, sweepBy } from '../../do/brand-agent/authority.ts'
 import { chatStore } from '../../db/chats.ts'
+import type { PrestartOutcome, PrestartSettings } from '../../do/brand-agent/prestart.ts'
 
 /** Far past the wall clock, so the runtime never fires an alarm itself. */
 export const T0 = 4_102_444_800_000
@@ -81,6 +82,14 @@ export interface Harness {
   connect(p: SocketPrincipal, v?: string | null): { ws: FakeSocket | null; answer: OpenAnswer }
   /** The browser sends a message on the socket (an attach is answered before this resolves). */
   say(ws: FakeSocket, msg: unknown): Promise<void>
+  /** Each `prepare` the hub passed on (prestart.ts), with its outcome once settled. */
+  prepared: Promise<PrestartOutcome>[]
+}
+
+/** Route 29's settings for every picker id in these tests: what `submit` sends. */
+const TEST_SETTINGS: PrestartSettings = {
+  model: 'claude-sonnet-5-5', pickerId: 'sonnet', effort: 'medium', sideModel: 'claude-haiku-5-5', maxTurns: 25, webFetchDomains: null,
+  webFetchOn: true, webFetchTyped: false, webSearch: false,
 }
 
 let objects = 0
@@ -126,6 +135,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
     const modelCheck = { throws: false }
     const chatCheck: Harness['chatCheck'] = { gate: null }
     const sockets: FakeSocket[] = []
+    const prepared: Promise<PrestartOutcome>[] = []
     const build = (): Harness => {
       createAgentTables(sql)
       const now = () => clock.now
@@ -141,6 +151,11 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
         sql, now, burst: o.burst,
         sockets: tag => sockets.filter(ws => !ws.gone && (tag === undefined || ws.tags.includes(tag))),
         wakeBy: atMs => sweepBy(sql, sched, Math.min(atMs, now() + SWEEP_EVERY_MS)),
+        // As index.ts wires it, with D1's chat read and fixed settings.
+        prepare: (memberId, chatId, pickerId) => void prepared.push(core.prepareChat(memberId, chatId, pickerId, {
+          ownerOf: id => chatStore({ db: env.DB }).ownerOf(id),
+          settings: async () => TEST_SETTINGS,
+        })),
       })
       core = new AgentCore({
         onEvent: e => hub.onEvent(e), sockets: hub, live: hub,
@@ -169,7 +184,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
         ...(o.webSearchOn ? { webSearchOn: o.webSearchOn } : {}),
       })
       const h: Harness = {
-        core, sql, clock, pool, nextRunner, usage, files, tokens, sched, modelsOff, modelCheck, chatCheck, registry, hub, sockets,
+        core, sql, clock, pool, nextRunner, usage, files, tokens, sched, modelsOff, modelCheck, chatCheck, registry, hub, sockets, prepared,
         connect(p, v = '1') {
           const answer = hub.open(JSON.stringify(p), v)
           if (!('accept' in answer)) return { ws: null, answer }

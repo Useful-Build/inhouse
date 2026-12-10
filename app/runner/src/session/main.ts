@@ -6,6 +6,7 @@ import { openRootChannel } from './channel.ts'
 import { existsSync } from 'node:fs'
 import { createPreview, SOFFICE } from '../files/convert.ts'
 import { runSession, type QueryFn } from './core.ts'
+import type { StartupFn } from './spare.ts'
 
 process.umask(0o077) // first: what this process, the CLI and Bash write (in /tmp too) is the session's alone
 // The SDK calls process.report.getReport(), which reverse-resolves every open socket and, with internet off, waits on
@@ -16,7 +17,7 @@ process.umask(0o077) // first: what this process, the CLI and Bash write (in /tm
 // The guards first: without them nothing else happens.
 const guards = productionQueryGuards()
 const channel = openRootChannel()
-const { query } = await import('@anthropic-ai/claude-agent-sdk')
+const { query, startup } = await import('@anthropic-ai/claude-agent-sdk')
 
 // The loopback proxy (sessionEnv() sets it): the store and files routes, with no token here.
 const proxyUrl = process.env.INHOUSE_PROXY_URL
@@ -28,7 +29,7 @@ const home = process.env.HOME
 if (!home) throw new Error('HOME is not set')
 const preview = existsSync(SOFFICE) ? createPreview({ log: (e) => process.stderr.write(`${JSON.stringify(e)}\n`), tmp: home }) : null
 
-await runSession({ channel, query: query as QueryFn, guards, cwd: process.cwd(), env: process.env, io: { fetch, proxyUrl }, preview })
+await runSession({ channel, query: query as QueryFn, startup: startup as StartupFn, guards, cwd: process.cwd(), env: process.env, io: { fetch, proxyUrl }, preview })
 // Flush the terminal event, then go: the root decides the run's end once this process and its pipes have closed.
 await channel.close()
 process.exit(0)

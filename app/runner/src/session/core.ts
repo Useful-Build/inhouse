@@ -15,13 +15,14 @@
 // A kept process (the root's `keep`, src/session/keep.ts) runs its query as one long stream instead: after a clean
 // turn it says `idle`, and the root's next `run` goes in as the next message of the same query, through steps 1 and 3
 // again (the restore, the tool servers' check, the files, the checkpoint and one terminal event per run).
+// A spare (src/session/spare.ts) gets its launch before its first run, starts the CLI on it and waits idle for that run.
 // It also carries the guards' blocking audit hook: `audit(entry)` resolves once the root acks the entry (src/guards/audit.ts says when).
 import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import { AuditEntry, DEFERRED_INPUT_MAX_BYTES, SDK_MESSAGE_MAX_BYTES, STRUCTURED_MAX_DEPTH, STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes, jsonDepth } from '../../../shared/protocol/index.ts'
 import { createFiles, errnoOf, snapshotOutputs } from '../files/files.ts'
 import type { Preview } from '../files/convert.ts'
-import { RootMessage, capSdkMessage, monotonicMs, type RunConfig, type SessionEvent } from '../protocol/local.ts'
+import { RootMessage, capSdkMessage, monotonicMs, type Launch, type RunConfig, type SessionEvent } from '../protocol/local.ts'
 import { LOCAL_MAX_DEPTH, deeperThan, type LineResult } from '../protocol/ndjson.ts'
 import { createStoreAdapter, type Fetch } from '../store/adapter.ts'
 import { safeError } from '../safe-error.ts'
@@ -33,6 +34,7 @@ import { TITLE_GRACE_MS, TITLE_TIMEOUT_MS, askTitle } from './title.ts'
 import { TurnToolUses } from './turn-tools.ts'
 import { KEEP_BUDGET_TURNS } from './keep.ts'
 import { keptInput, keptServersDown } from './kept-input.ts'
+import { sameLaunch, spareSetup, warmQuery, type StartupFn, type WarmQueryLike } from './spare.ts'
 
 export { TurnToolUses }
 import type { QueryGuards } from './seam.ts'
@@ -104,7 +106,7 @@ export function modelEnv(config: Pick<RunConfig, 'model' | 'sideModel'>): Record
   }
 }
 
-export function baseOptions(config: RunConfig, cwd: string, env: Record<string, string>, abortController: AbortController, sessionStore?: Options['sessionStore'], hooks?: Options['hooks']): Options {
+export function baseOptions(config: Launch & Pick<RunConfig, 'resume'>, cwd: string, env: Record<string, string>, abortController: AbortController, sessionStore?: Options['sessionStore'], hooks?: Options['hooks']): Options {
   // The `inhouse` and `apps` servers (and `actions`, only when the run asks for it) go through the root's proxy
   // (sessionEnv() always sets INHOUSE_PROXY_URL; a bare test env without it gets no server).
   const proxy = env.INHOUSE_PROXY_URL
@@ -227,6 +229,8 @@ function settleOrCut<T>(p: Promise<T>, signal: AbortSignal): Promise<{ value: T 
 export async function runSession(deps: {
   channel: SessionChannel
   query: QueryFn
+  /** The SDK's `startup()`, for a spare; absent, a spare's launch ends the process. */
+  startup?: StartupFn
   guards: QueryGuards
   cwd: string
   env: NodeJS.ProcessEnv
@@ -306,6 +310,7 @@ export async function runSession(deps: {
     channelClosed = true
     failAudits('the channel to the root closed')
     wakeIdle?.()
+    endIdle('the channel to the root closed')
   })
 
   let q: ReturnType<QueryFn> | null = null
@@ -339,6 +344,10 @@ export async function runSession(deps: {
   let resolveRun!: (config: RunConfig) => void
   let runConfig = new Promise<RunConfig>((r) => (resolveRun = r))
   let gotRun = false
+  /** The launch a spare got before its first run (its query is started on it, and waits for that run). */
+  let spared: Launch | null = null
+  let resolveSpare!: (launch: Launch) => void
+  const spareLaunch = new Promise<Launch>((r) => (resolveSpare = r))
   /** Ends the query's input, so the SDK ends the query once its turn is over. */
   let endInput!: () => void
   const inputDone = new Promise<void>((r) => (endInput = r))
@@ -388,8 +397,9 @@ export async function runSession(deps: {
         abort.abort()
         return
       }
-      if (!gotRun) keep = m.keep === true
-      else {
+      // A spare's keep came with its launch.
+      if (!gotRun && spared === null) keep = m.keep === true
+      else if (gotRun) {
         // A kept process's next run starts with the run's own state afresh, here, before any later line of the same
         // read (a stop right behind the run, say) can touch it.
         ended = false
@@ -407,6 +417,16 @@ export async function runSession(deps: {
       timing = new SessionTiming(m.t0 ?? monotonicMs())
       live = m.live === true ? new LiveWords() : null
       resolveRun(m.config)
+    } else if (m.type === 'spare') {
+      if (gotRun || spared !== null) {
+        emit({ type: 'failed', reason: 'protocol', message: 'a spare launch after the first message' })
+        abort.abort()
+        return
+      }
+      spared = m.launch
+      keep = m.keep === true
+      idle = true
+      resolveSpare(m.launch)
     } else if (m.type === 'interrupt') {
       interrupted = true
       void halt()
@@ -438,13 +458,10 @@ export async function runSession(deps: {
     return emit({ type: 'failed', reason: 'sdk_error', message: 'the session could not be set up' })
   }
 
-  const first = await Promise.race([
-    runConfig,
-    new Promise<null>((r) => abort.signal.addEventListener('abort', () => r(null), { once: true })),
-  ])
-  if (first === null || ended) return
-  // A stop that came with the run (or while it was being read): end it without calling query().
-  if (stopping) return emit({ type: 'failed', reason: 'stopped', message: 'stopped before the query started' })
+  const aborted = new Promise<null>((r) => abort.signal.addEventListener('abort', () => r(null), { once: true }))
+  const opening = await Promise.race([runConfig.then((config) => ({ config })), spareLaunch.then((launch) => ({ launch })), aborted])
+  if (opening === null || ended) return
+  const setupFrom = 'config' in opening ? opening.config : spareSetup(opening.launch)
 
   // 1. The guarded options, before anything touches the work folder: a guard that refuses this run ends it here, typed,
   // with the folder as the host left it.
@@ -455,8 +472,8 @@ export async function runSession(deps: {
   const store = createStoreAdapter({
     fetch: deps.io.fetch,
     proxyUrl: deps.io.proxyUrl,
-    expect: first.resume ? first.expect : null,
-    delta: first.storeDelta === true,
+    expect: setupFrom.resume ? setupFrom.expect : null,
+    delta: setupFrom.storeDelta === true,
     log,
     onResumeRefused: (why) => {
       resumeRefused = why
@@ -470,18 +487,35 @@ export async function runSession(deps: {
   })
   // The main agent's tool calls in its current turn: the deferral check at the end, and the defer hook's `loneToolCall`.
   let turn = new TurnToolUses()
-  const filesFor = (config: RunConfig) => createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log, preview: previews ? deps.preview ?? null : null })
-  let files = filesFor(first)
+  const filesFor = (config: Pick<RunConfig, 'fileCaps'>) => createFiles({ fetch: deps.io.fetch, proxyUrl: deps.io.proxyUrl, cwd: deps.cwd, caps: config.fileCaps, log, preview: previews ? deps.preview ?? null : null })
+  let files = filesFor(setupFrom)
   // A `library_get` mid-run brings its copy's path in through the run's own restore step.
   const hooks: Options['hooks'] = { PostToolUse: [libraryGetHook((path) => files.bringIn(path, stopCut.signal), log)] }
   let options: Options
   try {
-    const base = baseOptions(first, deps.cwd, cliEnv(deps.env), abort, store.store, hooks)
+    const base = baseOptions(setupFrom, deps.cwd, cliEnv(deps.env), abort, store.store, hooks)
     // A kept query's budget covers its turns (src/session/keep.ts `KEEP_BUDGET_TURNS`): the SDK counts it per query.
-    options = deps.guards.apply(keep ? { ...base, maxBudgetUsd: first.maxBudgetUsd * KEEP_BUDGET_TURNS } : base, first, { audit, loneToolCall: (id, withinMs) => turn.lone(id, withinMs) })
+    options = deps.guards.apply(keep ? { ...base, maxBudgetUsd: setupFrom.maxBudgetUsd * KEEP_BUDGET_TURNS } : base, setupFrom, { audit, loneToolCall: (id, withinMs) => turn.lone(id, withinMs) })
   } catch (e) {
+    // A spare has no run to fail: it ends, and the chat's first run starts its own process.
+    if ('launch' in opening) return log({ type: 'spare_setup_failed', error: safeError(e) })
     return setupFailed('guards', e)
   }
+  let warm: Promise<WarmQueryLike> | null = null
+  let first: RunConfig
+  if ('launch' in opening) {
+    if (deps.startup === undefined) return log({ type: 'spare_setup_failed', error: 'no startup()' })
+    warm = deps.startup({ options })
+    // Failed while idle: the process ends, and the chat's first start finds it dead.
+    warm.catch((e: unknown) => (idle ? (log({ type: 'spare_startup_failed', when: 'idle', error: safeError(e) }), endIdle('its start-up failed')) : undefined))
+    const run = await Promise.race([runConfig, aborted])
+    if (run === null || ended) return
+    if (!sameLaunch(opening.launch, run)) return emit({ type: 'failed', reason: 'protocol', message: "a first run on another launch than the spare's" })
+    first = run
+  } else first = opening.config
+  // A stop that came with the run (or while it was being read): end it without calling query().
+  if (stopping) return emit({ type: 'failed', reason: 'stopped', message: 'stopped before the query started' })
+  files = filesFor(first) // the deck previews' word comes with the run
   const kept = keep ? keptInput(inputDone) : null
   const servers = Object.keys(options.mcpServers ?? {})
   /** The query's messages: one reader across a kept process's runs. */
@@ -553,7 +587,9 @@ export async function runSession(deps: {
     try {
       const later = q !== null
       if (!later) {
-        q = deps.query({ prompt, options })
+        q = warm === null ? deps.query({ prompt, options }) : await warmQuery(warm, prompt, () => deps.query({ prompt, options }), log)
+        // A spare's CLI is up already: its init is when the run took it.
+        if (warm !== null) timing?.mark('sdk_init')
         it = q[Symbol.asyncIterator]()
       }
       const query = q!
@@ -562,7 +598,8 @@ export async function runSession(deps: {
       if (checked.length === 0) timing?.mark('mcp_ready')
       else {
         // A stop or interrupt during the check ends the input, and with it the check: the run ends as that says.
-        const check = later ? keptServersDown(query, checked, log) : serversDown(query, checked, log, () => timing?.mark('sdk_init'))
+        // A spare's servers were refused at its start-up (no token): each connects again now, as on a kept turn.
+        const check = later || warm !== null ? keptServersDown(query, checked, log) : serversDown(query, checked, log, () => timing?.mark('sdk_init'))
         const down = await Promise.race([check, inputDone.then(() => null)])
         if (down === null) heldBack = true
         else if (down.length > 0) {

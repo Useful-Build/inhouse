@@ -5,57 +5,15 @@
 // still being ended; a second park for a chat leaves the first running; a taken process is ended by later parks.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
-import { createKeptTable, type KeptProcess } from '../../src/server/kept.ts'
+import { createKeptTable } from '../../src/server/kept.ts'
 import type { SessionHandle } from '../../src/server/session-host.ts'
-import { KEEP_IDLE_MS, KEEP_MAX, KEEP_MAX_AGE_MS, launchKey } from '../../src/session/keep.ts'
+import { KEEP_IDLE_MS, KEEP_MAX, KEEP_MAX_AGE_MS } from '../../src/session/keep.ts'
 import type { RunConfig } from '../../src/protocol/local.ts'
 import { runStart } from './support/root-client.ts'
+import { fakeClock, fakeProcess } from './support/kept-fakes.ts'
 
-function fakeClock() {
-  let now = 0
-  const timers = new Map<number, { at: number; fn: () => void }>()
-  let id = 0
-  return {
-    timers: {
-      setTimeout: (fn: () => void, ms: number) => (timers.set(++id, { at: now + ms, fn }), id),
-      clearTimeout: (h: unknown) => void timers.delete(h as number),
-      now: () => now,
-    },
-    advance(ms: number) {
-      now += ms
-      for (const [k, t] of [...timers].sort(([, a], [, b]) => a.at - b.at)) {
-        if (t.at > now) continue
-        timers.delete(k)
-        t.fn()
-      }
-    },
-  }
-}
-
-function fakeProcess(chatId: string, uid: number): KeptProcess & { killed: () => boolean; exit: () => void } {
-  let exit!: () => void
-  const exited = new Promise<void>((r) => (exit = r))
-  let killed = false
-  let gone = false
-  void exited.then(() => (gone = true))
-  const handle = {
-    kill: () => ((killed = true), exit()),
-    exited,
-    get alive() {
-      return !killed && !gone
-    },
-  } as unknown as SessionHandle
-  const config = runStart({ chatId, resume: true, expect: { mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }, keepSession: true })
-  return {
-    chatId,
-    runId: `run-${chatId}`,
-    user: { uid, gid: 1, user: 'tester', home: '/w', workDir: '/w' },
-    handle,
-    state: { sessionId: config.sessionId, launch: launchKey(config as RunConfig, 11), checkpoint: { mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }, spentUsd: 0.1, capUsd: 5, turns: 1, bornAt: 0 },
-    killed: () => killed,
-    exit,
-  }
-}
+/** Both switches on: a kept process and a spare may each be taken. */
+const BOTH = { kept: true, spare: true }
 
 /** The chat's next start, on the kept process's launch and checkpoint. */
 const nextStart = (chatId: string) => ({ ...runStart({ chatId, resume: true, expect: { mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 }, keepSession: true }), runId: `next-${chatId}` }) as RunConfig
@@ -70,8 +28,8 @@ function table(opts: { max?: number; idleMs?: number } = {}) {
 }
 
 describe('the kept table', () => {
-  it('ends a kept process exactly KEEP_IDLE_MS (5 minutes) after it went idle, then releases its user', async () => {
-    expect(KEEP_IDLE_MS).toBe(5 * 60_000)
+  it('ends a kept process exactly KEEP_IDLE_MS (15 minutes) after it went idle, then releases its user', async () => {
+    expect(KEEP_IDLE_MS).toBe(15 * 60_000)
     const { t, clock, released, settle } = table()
     const p = fakeProcess('a', 20001)
     t.park(p)
@@ -102,13 +60,13 @@ describe('the kept table', () => {
     const p = fakeProcess('a', 20001)
     t.park(p)
     // The run id and token differ per start; the launch doesn't.
-    expect(t.take(nextStart('a'), 11)?.handle).toBe(p.handle)
+    expect(t.take(nextStart('a'), 11, true, BOTH)?.handle).toBe(p.handle)
     clock.advance(KEEP_IDLE_MS)
     expect(p.killed()).toBe(false)
 
     const q = fakeProcess('b', 20002)
     t.park(q)
-    expect(t.take({ ...runStart({ chatId: 'b', resume: true, expect: { mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2 }, keepSession: true }) } as RunConfig, 11)).toBeNull()
+    expect(t.take({ ...runStart({ chatId: 'b', resume: true, expect: { mainEntries: 3, lastUuid: 'u3', lastUuidIndex: 2 }, keepSession: true }) } as RunConfig, 11, true, BOTH)).toBeNull()
     expect(q.killed()).toBe(true)
     await t.settled('b')
     expect(released).toEqual(['b'])
@@ -171,7 +129,7 @@ describe('the kept table', () => {
     t.park(spoke)
     // The host kills a kept process that speaks; it is still in the table until its exit is seen.
     ;(spoke.handle as unknown as { kill: () => void }).kill()
-    expect(t.take(nextStart('a'), 11)).toBeNull()
+    expect(t.take(nextStart('a'), 11, true, BOTH)).toBeNull()
     await t.settled('a')
     expect(log.map((l) => l.why)).toEqual(['dead'])
   })
@@ -189,7 +147,7 @@ describe('the kept table', () => {
     expect(released).toEqual([])
     expect(t.size()).toBe(1)
     // Chat a's process is taken (its next turn runs); 9 more parks fill and overflow the table.
-    expect(t.take(nextStart('a'), 11)?.handle).toBe(second.handle)
+    expect(t.take(nextStart('a'), 11, true, BOTH)?.handle).toBe(second.handle)
     const others = Array.from({ length: KEEP_MAX + 1 }, (_, i) => fakeProcess(`o${i}`, 23000 + i))
     for (const p of others) t.park(p)
     await settle()
@@ -220,7 +178,7 @@ describe('the kept table', () => {
     const p = fakeProcess('a', 20001)
     t.park(p)
     clock.advance(KEEP_MAX_AGE_MS)
-    expect(t.take(nextStart('a'), 11)).toBeNull()
+    expect(t.take(nextStart('a'), 11, true, BOTH)).toBeNull()
     await t.settled('a')
     expect(log.map((l) => l.why)).toEqual(['old'])
   })

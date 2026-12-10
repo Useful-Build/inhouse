@@ -63,6 +63,7 @@
 //   the same request its logs and spans do. NULL: a turn stored before it.
 
 import { TURN_ROWS_TABLE } from './projection.ts'
+import { createPrestartTables } from './prestart-hold.ts'
 
 export function createAgentTables(sql: SqlStorage): void {
   sql.exec(`CREATE TABLE IF NOT EXISTS runs (run_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, owner_id TEXT NOT NULL,
@@ -186,4 +187,5 @@ export function createAgentTables(sql: SqlStorage): void {
   sql.exec(TURN_ROWS_TABLE)
   sql.exec(`CREATE TABLE IF NOT EXISTS chat_deletion (chat_id TEXT PRIMARY KEY, deleted INTEGER NOT NULL CHECK (deleted IN (0, 1)),
     rev INTEGER NOT NULL, at_ms INTEGER NOT NULL)`)
+  createPrestartTables(sql)
 }

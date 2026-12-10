@@ -52,6 +52,8 @@ export interface SocketParts extends FeedParts {
 export interface ChatSocketOptions {
   open: () => SocketLike
   parts: () => Promise<SocketParts>
+  /** The socket's version reads `prepare` (a new chat's session started ahead); false: `prepare` sends nothing. */
+  prepares?: boolean
   /** 4401: the session or the lease ended. Resolves true when the person is still signed in (reconnect), false when not. */
   onReauth: () => Promise<boolean>
   after?: (fn: () => void, ms: number) => unknown
@@ -162,6 +164,12 @@ export class ChatSocket {
     if (!this.wanted()) this.shut()
   }
 
+  /** A new chat's page is open: says so on a socket already open whose version reads it. Never opens one or waits. */
+  prepare(chatId: string, model: string): boolean {
+    if (this.o.prepares !== true || !this.ws || !this.opened) return false
+    return this.sendMsg({ type: 'prepare', chatId, model })
+  }
+
   /** Sign out: the socket closes first, and nothing reconnects. */
   close(): void {
     this.subs.clear()
@@ -260,12 +268,14 @@ export class ChatSocket {
     ws.onclose = e => { if (epoch === this.epoch) this.closed(e.code) }
   }
 
-  private sendMsg(m: { type: 'attach'; runId: string; fromSeq: number } | { type: 'detach'; runId: string }) {
+  private sendMsg(m: { type: 'attach'; runId: string; fromSeq: number } | { type: 'detach'; runId: string } | { type: 'prepare'; chatId: string; model: string }): boolean {
     try { this.ws?.send(JSON.stringify(m)) } catch (e) {
       console.warn('Inhouse: could not send on the chat socket.', e)
       crumb('socket.error')
       this.o.onTrouble?.('could not send on the chat socket', e)
+      return false
     }
+    return true
   }
   private attachFrom(runId: string, sub: Sub, fromSeq: number) {
     sub.askedFrom = fromSeq

@@ -27,6 +27,8 @@ export const CHAT_PROTOCOL_VERSION = 2
 export const CHAT_PROTOCOL_ACCEPTED: readonly number[] = [2, 1]
 /** The first chat version whose socket gets `live` messages. */
 export const LIVE_FRAMES_VERSION = 2
+/** The first chat version whose browser sends `prepare` (a new chat's session started ahead, `SESSION_PRESTART`). */
+export const PREPARE_VERSION = 2
 /** Whether this build reads frames of version `v`. */
 export const acceptsChatVersion = (v: number): boolean => CHAT_PROTOCOL_ACCEPTED.includes(v)
 
@@ -119,6 +121,8 @@ export const TurnTimingSchema = z.object({
   start: z.object(Object.fromEntries(START_STEPS.map(s => [`${s}_ms`, Ms.optional()])) as Record<`${StartStep}_ms`, z.ZodOptional<typeof Ms>>),
   container: z.object({
     marks: z.object(ContainerMarks.shape),
+    /** The run took a spare session process, started ahead of the message (`SESSION_PRESTART`). */
+    spare: z.boolean().optional(),
     sdk: z.object(RunTiming.shape.sdk.shape),
     /** Each tool call: when the model asked for it, how long until its result (null: none came), its audit's wait. */
     tools: z.array(z.object({ at: Ms, ms: Ms.nullable(), audit_ms: Ms.optional() })),
@@ -190,10 +194,18 @@ export const LiveFrameSchema = z.discriminatedUnion('kind', [
 ])
 export type LiveFrame = z.infer<typeof LiveFrameSchema>
 
-/** What the browser sends on the socket: follow a run from after `fromSeq`, or stop following it. */
+/** A model as the picker names it (`fable`, `opus`, `sonnet`, `haiku`): the id in the `tm:<id>:…` settings keys. */
+export const ModelIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/)
+
+/**
+ * What the browser sends on the socket: follow a run from after `fromSeq`, or stop following it; or (v2, `prepare`) a
+ * new chat's page is open with this id and the composer's model (its picker id, as a send names it): the Worker may
+ * start the chat's session ahead. No words of the person's, and nothing is answered.
+ */
 export const SocketClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('attach'), runId: RunIdSchema, fromSeq: z.number().int().min(0) }),
   z.object({ type: z.literal('detach'), runId: RunIdSchema }),
+  z.object({ type: z.literal('prepare'), chatId: ChatIdSchema, model: ModelIdSchema }),
 ])
 
 /**
@@ -213,9 +225,6 @@ export const SocketServerMsgSchema = z.discriminatedUnion('type', [
 export type SocketServerMsg = z.infer<typeof SocketServerMsgSchema>
 
 // ---------- sending a turn (route 29) ----------
-
-/** A model as the picker names it (`fable`, `opus`, `sonnet`, `haiku`): the id in the `tm:<id>:…` settings keys. */
-export const ModelIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/)
 
 /** The longest prompt a send may compose: the runner's cap, less a margin for what the server adds. */
 export const SEND_PROMPT_MAX_CHARS = PROMPT_MAX_CHARS - 2000

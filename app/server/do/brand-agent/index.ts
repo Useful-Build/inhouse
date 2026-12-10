@@ -57,6 +57,7 @@ import type { Lag } from '../../ops/signals/needs-check.ts'
 import { admitModel } from './admit-model.ts'
 import type { ModelAdmitAnswer, ModelAdmitAsk } from './ports.ts'
 import { brandWebSearch } from './model-check.ts'
+import { resolveTurnSettings } from '../../api/runs.ts'
 
 /** What the test build's observe control answers (route 67, `{ action: 'observe' }`). */
 export interface TestObservation {
@@ -108,6 +109,11 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
         sql, now,
         sockets: tag => (tag === undefined ? ctx.getWebSockets() : ctx.getWebSockets(tag)) as HubSocket[],
         wakeBy: atMs => sweepBy(sql, sched, Math.min(atMs, now() + SWEEP_EVERY_MS)),
+        // A new chat's page is open: its session may start ahead (prestart.ts), after the socket's message is answered.
+        prepare: (memberId, chatId, pickerId) => ctx.waitUntil(this.core.prepareChat(memberId, chatId, pickerId, {
+          ownerOf: id => chatStore({ db: env.DB }).ownerOf(id),
+          settings: id => resolveTurnSettings(openStores(env).settings, id),
+        })),
       })
       this.core = new AgentCore({
         sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web, run) => turnSystemPrompt(turnPromptDeps(env, run ?? null), turnId, web), db: env.DB,

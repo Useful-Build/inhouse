@@ -195,6 +195,11 @@ export interface AgentClient {
   // chat
   /** The client makes the chat's id, so the chat shows at once, and tells the agent here. A failed save takes the chat back (a notice tells the person). Saying it twice is fine (idempotent for its owner). */
   createChat(chat: CreateChatInput): Promise<void>
+  /**
+   * A new chat's page is open with this id (not yet made) and the composer's model: the agent may start its session
+   * ahead. Words of the person's never travel. True when it went; false when it couldn't (no open socket). Absent in the demo.
+   */
+  prepareChat?(chatId: string, model: string): boolean
   /** One page of the person's chats, newest first (`deleted` lists the deleted ones). Each answer carries the `rev` the writes below send as `ifRev`. */
   listChats(opts?: { cursor?: string; limit?: number; deleted?: boolean }): Promise<ChatList>
   /** A chat's history, newest first from `cursor`, and `runs`: the live run and any ended run whose turns aren't all stored yet (attach to each, from 0). Rejects with not found for a chat the person doesn't have. */

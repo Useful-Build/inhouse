@@ -110,6 +110,16 @@ On a kept turn (`SESSION_KEEP`, the chat's process taken for its next message) t
 when the root sent the run message to the waiting process (a few ms after `user`), and `sdk_init` comes after
 `mcp_ready`: the tool servers are reconnected before the message goes in, and the SDK's init for the turn follows it.
 
+On a turn that took a spare (`SESSION_PRESTART`, a new chat's process started ahead of its first message) the record's
+`container` says `spare: true`, and a turn that didn't has no `spare` at all. There is no `skills_write` (the spare wrote
+them), `spawn` is when the root sent the run message to the spare (a few ms after `user`; the spare's own start came
+before the run and isn't timed), `sdk_init` is when the spare's warm CLI took the run (its `startup()` was done before),
+and `mcp_ready` comes after it: the tool servers that were refused at the spare's start-up are reconnected under the
+turn's token first. The speed bench prints it per run as `spare_taken` (1 or 0). A run that came while its chat's spare
+was still being set up waited for that setup first: its `spare_wait` mark is when the wait ended (its `user` comes after),
+whether it then took the spare or started fresh (the setup failed). The bench prints it as `spare_wait_ms` (0 when the
+run didn't wait) and reports those runs apart from the ones that found their spare ready.
+
 The runner sends its half only to a Worker at protocol v10 (`SPEED_VERSION`), so a turn on a v9 runner has a record
 without `container`. A turn that ended without the runner's own end event (a fence, a held stop) has no record.
 

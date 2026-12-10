@@ -10,6 +10,7 @@ import type { CleanCardFacts } from '../../outbox/detail.ts'
 import type { CardFactsRequest } from '../../../hub/index/contract.ts'
 import type { AuditEntry, OutputFormat, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
 import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
+import type { SpareAnswer, SpareStart } from '../../../shared/protocol/spare.ts'
 import type { AgentErrorCode, ErrorReason } from '../../../shared/contract/common.ts'
 import type { RoutineCard } from '../../../shared/contract/chat.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
@@ -54,6 +55,9 @@ export interface PoolHealth {
   shortfall: SignalResult
 }
 
+/** A spare's answer: the root's own (`SpareAnswer`), or why it wasn't made (no runner up, its container not running, below `SPEED_VERSION`, or a container from before the route). */
+export type PrestartAnswer = SpareAnswer | { skipped: 'no_runner' | 'not_running' | 'protocol' | 'no_route' }
+
 export interface RunnerPoolPort {
   /**
    * Place a turn (`rs.runId` is the turn id) on a runner. `admitted`: the runner's name; `queued`: in the placement
@@ -66,6 +70,11 @@ export interface RunnerPoolPort {
     | { admitted: string } | { queued: true } | { refused: 'pool_full' | 'files' | 'draining' } | { refused: 'rejected'; status: number }
     | { ambiguous: string }
   >
+  /**
+   * A new chat's spare session (`SESSION_PRESTART`, prestart.ts) on a runner already up: never wakes one, never queues.
+   * Absent where no pool runs one.
+   */
+  prestart?(spare: SpareStart): Promise<PrestartAnswer>
   interrupt(runner: string, turnId: string): Promise<void>
   stop(runner: string, turnId: string): Promise<void>
   /** `containerGone`: the runner's container generation is gone or not running (design 1.3's second condition). */
