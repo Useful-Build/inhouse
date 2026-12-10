@@ -32,11 +32,12 @@ import { rememberTrigger } from '../../ui/dialogs'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
 import type { BatchSheetProps } from './BatchSheet'
+import type { CardSheetProps } from './CardSheet'
 import { ItemRowView, RowLine } from './ItemRow'
 import { detailRows } from './item-detail'
-import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, unreviewedText } from './unreviewed'
+import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
-import { ACTION_CARD, ACTION_CARD_LOADING } from './ask-look'
+import { ACTION_CARD, ACTION_CARD_LOADING, CARD_MORE, CARD_ROWS } from './ask-look'
 import { noteAction } from './card-fold'
 import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
 import type { LevelTool } from './allow-tool'
@@ -49,6 +50,11 @@ export const BATCH_REFRESH_MS = 5000
 const BatchSheet = lazy(async () => {
   const m = await import('./BatchSheet')
   return m === undefined ? new Promise<never>(() => {}) : { default: m.BatchSheet }
+})
+
+const CardSheet = lazy(async () => {
+  const m = await import('./CardSheet')
+  return m === undefined ? new Promise<never>(() => {}) : { default: m.CardSheet }
 })
 
 /**
@@ -73,20 +79,24 @@ function ArgValue({ row }: { row: ArgRow }) {
 }
 
 /**
- * Every argument as a row, the first `ARGS_SHOWN` at first when there are more, with "Show all <n> details" under
- * them. The button stays (as "Show fewer details") so focus never drops to the page.
+ * Every argument as a row. On the card (`limit` set) only the first `limit` show, each by its plain field name, and the rest
+ * wait behind the card's "Show N more". In the side panel (no `limit`) every row shows by its full name, the first
+ * `ARGS_SHOWN` at first when there are more, with "Show all <n> details" under them. The button stays (as "Show fewer
+ * details") so focus never drops to the page.
  */
-function ArgList({ rows }: { rows: ArgRow[] }) {
+function ArgList({ rows, limit }: { rows: ArgRow[]; limit?: number }) {
   const id = useId()
   const [all, setAll] = useState(false)
-  const long = rows.length > ARGS_SHOWN
-  const shown = all || !long ? rows : rows.slice(0, ARGS_SHOWN)
+  const compact = limit !== undefined
+  const long = !compact && rows.length > ARGS_SHOWN
+  const shown = compact ? rows.slice(0, limit) : all || !long ? rows : rows.slice(0, ARGS_SHOWN)
+  const labels = compact ? shortLabels(rows) : rows.map(r => r.label)
   return (
     <>
       <ul id={id} className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm" data-card-rows data-card-args>
         {shown.map((r, i) => (
           <li key={`${i}|${r.label}`} className="flex flex-wrap gap-x-4 gap-y-0.5 border-b border-divider py-2.5" data-arg>
-            <span className={cn('shrink-0 basis-36 text-muted-foreground wrap-anywhere', r.rawLabel && 'font-mono text-xs leading-5')} data-arg-label>{r.label}</span>
+            <span className={cn('shrink-0 basis-36 text-muted-foreground wrap-anywhere', r.rawLabel && labels[i] === r.label && 'font-mono text-xs leading-5')} data-arg-label>{labels[i]}</span>
             <ArgValue row={r} />
           </li>
         ))}
@@ -97,6 +107,40 @@ function ArgList({ rows }: { rows: ArgRow[] }) {
           {allArgsLabel(fmtCount(rows.length, display()), all)}
         </Button>
       )}
+    </>
+  )
+}
+
+/** What a single card asks, as rows: its arguments (or lines), then the store's facts. `limit` caps the rows (the card); none shows all (the panel). */
+function singleRows(card: ActionCard, args: ArgRow[] | null): { main: ArgRow[] | string[]; facts: ReturnType<typeof detailRows> } {
+  return { main: args ?? card.lines, facts: !card.batch && card.detail ? detailRows(card.detail) : [] }
+}
+const singleCount = (card: ActionCard, args: ArgRow[] | null): number => { const r = singleRows(card, args); return r.main.length + r.facts.length }
+
+/** How many facts and rows show under `limit`: the store's facts first (they say which order, who and what), then the rest. */
+function singleTake(card: ActionCard, args: ArgRow[] | null, limit?: number): { takeFacts: number; takeMain: number } {
+  const { main, facts } = singleRows(card, args)
+  const takeFacts = limit === undefined ? facts.length : Math.min(facts.length, limit)
+  const takeMain = limit === undefined ? main.length : Math.min(main.length, limit - takeFacts)
+  return { takeFacts, takeMain }
+}
+
+function SingleRows({ card, args, limit }: { card: ActionCard; args: ArgRow[] | null; limit?: number }) {
+  const { facts } = singleRows(card, args)
+  const { takeFacts, takeMain } = singleTake(card, args, limit)
+  return (
+    <>
+      {takeFacts > 0 && (
+        <ul className="m-0 mx-4.5 list-none border-t border-divider p-0" data-card-detail>
+          {facts.slice(0, takeFacts).map((v, i) => <RowLine key={i} view={v} />)}
+        </ul>
+      )}
+      {args !== null ? (takeMain > 0 && <ArgList rows={args} limit={limit === undefined ? undefined : takeMain} />)
+        : takeMain > 0 && (
+          <ul className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm text-foreground-2" data-card-rows>
+            {card.lines.slice(0, takeMain).map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2.25 leading-prose wrap-anywhere">{l}</li>)}
+          </ul>
+        )}
     </>
   )
 }
@@ -332,13 +376,16 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
   const waitingLapse = card.state === 'waiting' && card.lapsed
   const batch = card.batch
   const fullList = !gone && showsFullList(card)
-  const sheetProps: BatchSheetProps | null = sheet && {
+  const sheetProps: BatchSheetProps | null = sheet && sheet.batch ? {
     card, opened: sheet, whose, busy, refusal,
     onClose: () => setSheet(null),
     onSawTip: n => { tipSeen.current = Math.max(tipSeen.current, n) },
     onAnswer: b => send(b, sheet),
     onResolve: (outcome, n) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'item' }, card, n),
-  }
+  } : null
+  const cardSheetProps: Omit<CardSheetProps, 'children'> | null = sheet && !sheet.batch ? {
+    card, whose, busy, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always, pressStart,
+  } : null
   const sub = gone ? { text: GONE_KICKER, warn: false } : subtitleOf(card, whose)
   // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
   const unreviewed = !gone && isUnreviewed(card)
@@ -347,6 +394,11 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
   const table = !!batch && isTable(batch)
   const rows = batch ? batch.firstRows.slice(0, previewRows(batch)) : []
   const more = batch ? batch.itemCount - rows.length : 0
+  const singleHidden = batch ? 0 : Math.max(0, singleCount(card, args) - CARD_ROWS)
+  // The joiner note is on the card only when a row it shows holds a joiner (the rest is in the panel, which notes it for all).
+  const cardTake = singleTake(card, args, CARD_ROWS).takeMain
+  const cardJoiners = unreviewed && hasJoiners(args !== null ? args.slice(0, cardTake).flatMap(r => [r.label, r.value]) : card.lines.slice(0, cardTake))
+  const openSingle = (e: MouseEvent<HTMLButtonElement>) => { rememberTrigger(e.currentTarget); setSheet(card) }
   const count = batch ? fmtCount(batch.itemCount, display()) : ''
   // The list loads with its first opening: its trigger is remembered now, so focus comes back to it on close (#581).
   const openSheet = (e: MouseEvent<HTMLButtonElement>) => { rememberTrigger(e.currentTarget); setSheet(shownFor('see-all')) }
@@ -394,21 +446,20 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
         </ul>
       ))}
       {unreviewed && <p className="m-0 mx-4.5 mb-2.5 text-sm text-pretty text-muted-foreground" data-card-unreviewed>{unreviewedText(card)}</p>}
-      {args !== null && <ArgList rows={args} />}
-      {unreviewed && hasJoiners(card.lines) && <p className="m-0 mx-4.5 mt-2.5 text-sm text-pretty text-muted-foreground" data-card-joiners>{JOINER_NOTE}</p>}
-      {!batch && args === null && card.lines.length > 0 && (
-        <ul className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm text-foreground-2" data-card-rows>
-          {card.lines.map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2.25 leading-prose wrap-anywhere">{l}</li>)}
-        </ul>
-      )}
-      {!batch && card.detail && card.detail.rows.length > 0 && (
-        <ul className="m-0 mx-4.5 list-none border-t border-divider p-0" data-card-detail>
-          {detailRows(card.detail).map((v, i) => <RowLine key={i} view={v} />)}
-        </ul>
+      {!batch && <SingleRows card={card} args={args} limit={CARD_ROWS} />}
+      {cardJoiners && <p className="m-0 mx-4.5 mt-2.5 text-sm text-pretty text-muted-foreground" data-card-joiners>{JOINER_NOTE}</p>}
+      {!batch && !gone && singleHidden > 0 && (
+        <div className={CARD_MORE} data-card-more>
+          <span className="text-muted-foreground">{`and ${fmtCount(singleHidden, display())} more`}</span>
+          <Button variant="link" size="sm" className="px-0 text-brand-text" onClick={openSingle} aria-haspopup="dialog"
+            aria-label={`Show ${fmtCount(singleHidden, display())} more: ${card.title}`}>
+            {`Show ${fmtCount(singleHidden, display())} more`}
+          </Button>
+        </div>
       )}
       {!batch && card.detail?.note && <p className="m-0 mx-4.5 mt-2 text-sm text-muted-foreground" data-card-detail-note>{card.detail.note}</p>}
       {batch && (more > 0 || fullList) && (
-        <div className="flex min-h-8 items-center justify-between gap-3 px-4.5 pt-1.5 text-sm" data-card-more>
+        <div className={CARD_MORE} data-card-more>
           <span className="text-muted-foreground">{more > 0 ? `and ${fmtCount(more, display())} more` : ''}</span>
           {fullList && (
             <Button variant="link" size="sm" className="px-0 text-brand-text" {...pressStart('see-all')} onClick={openSheet}
@@ -452,6 +503,16 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
       )}
       {refusal && !sheet && <p role="alert" className="m-0 mx-4.5 mt-3 text-sm text-destructive-text">{refusal}</p>}
       {sheetProps && <Suspense fallback={null}><BatchSheet {...sheetProps} /></Suspense>}
+      {cardSheetProps && (
+        <Suspense fallback={null}>
+          <CardSheet {...cardSheetProps}>
+            {unreviewed && <p className="m-0 mx-5 mt-3 mb-2.5 text-sm text-pretty text-muted-foreground">{unreviewedText(card)}</p>}
+            <SingleRows card={card} args={args} />
+            {unreviewed && hasJoiners(card.lines) && <p className="m-0 mx-5 mt-2.5 text-sm text-pretty text-muted-foreground">{JOINER_NOTE}</p>}
+            {card.detail?.note && <p className="m-0 mx-5 mt-2 text-sm text-muted-foreground">{card.detail.note}</p>}
+          </CardSheet>
+        </Suspense>
+      )}
     </div>
   )
 }
