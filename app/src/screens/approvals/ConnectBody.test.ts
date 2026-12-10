@@ -32,7 +32,7 @@ vi.mock('../../state/store', () => {
   return { useUi: (pick: (s: typeof ui) => unknown) => pick(ui) }
 })
 const { QuestionCard } = await import('./QuestionCard')
-const { readChatConnect, rememberChatConnect } = await import('../tools/connect/pending')
+const { readChatConnect, rememberChatConnect, rememberConnected } = await import('../tools/connect/pending')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -209,5 +209,17 @@ describe('an address card', () => {
     expect(readChatConnect()).toEqual({ chatId: CHAT, questionId: Q, slug: '', kind: 'address', address: 'https://mcp.acmeops.io/mcp' })
     expect(fetches()).toBe(0)
     expect(fake.answerQuestion).not.toHaveBeenCalled()
+  })
+  test("a settled address card, drawn after the connect page went back to the chat, says what was connected: its name and counts", async () => {
+    rememberConnected({ questionId: Q, id: 'mcp:acmeops', name: 'Acme Ops', counts: { read: 8, write: 0, ask: 1, off: 3 } })
+    await show({ ...addressCard(), state: 'answered', answer: 'Connect', answeredBy: 'm_Admin', answeredAt: instant(2000) } as Question)
+    expect(buttons()).toEqual(['Open Acme Ops'])
+    expect(host.querySelector('[data-connected]')?.textContent).toContain('Connected Acme Ops. 12 tools, 8 reads on.')
+    await press('Open Acme Ops')
+    expect(fake.openTool).toHaveBeenCalledWith('mcp:acmeops')
+  })
+  test('a settled address card the connect page never wrote a note for says nothing more than it did', async () => {
+    await show({ ...addressCard(), state: 'answered', answer: 'Connect', answeredBy: 'm_Admin', answeredAt: instant(2000) } as Question)
+    expect(host.querySelector('[data-connected]')).toBeNull()
   })
 })

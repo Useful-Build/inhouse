@@ -6,7 +6,9 @@ import type { ToolsData } from '../../agent/types'
 import type { ToolState } from '../../state/derive'
 import { STATE } from './page/states'
 import type { State } from './page/states'
+import { failedWhy } from './page/view'
 import type { Who } from './page/view'
+import type { ToolConnectionDetail } from '../../../shared/contract/tools'
 
 /** What a Not connected row's button does: open the connect ladder at it, sign in at a built-in tool, or start a catalog entry. */
 export type Does = 'resume' | 'signin' | 'catalog'
@@ -33,13 +35,16 @@ export interface NotConnectedRow {
 }
 
 /** The words on a connection by address still being set up, by who is looking. Null once it has worked (it's Connected). */
-export function unfinishedOf(who: Who, state: State): Pick<NotConnectedRow, 'status' | 'action' | 'remove'> | null {
+export function unfinishedOf(who: Who, state: State, lastError?: ToolConnectionDetail['lastError']): Pick<NotConnectedRow, 'status' | 'reason' | 'action' | 'remove'> | null {
   const s = STATE[state]
   if (s.worked) return null
-  if (who === 'member') return { status: 'Waiting on an admin', action: null, remove: false }
+  // A try the hub recorded as failed says so, with its reason; a review that waits stays a review (its reason shows beside it).
+  const reason = failedWhy({ lastError })
+  const failed = reason !== null && !s.review
+  if (who === 'member') return { status: failed ? "Didn't connect" : 'Waiting on an admin', reason, action: null, remove: false }
   return s.review
-    ? { status: 'Needs review', action: { label: 'Review tools', does: 'resume' }, remove: true }
-    : { status: 'Finish connecting', action: { label: 'Continue', does: 'resume' }, remove: true }
+    ? { status: 'Needs review', reason, action: { label: 'Review tools', does: 'resume' }, remove: true }
+    : { status: failed ? "Didn't connect" : 'Finish connecting', reason, action: { label: failed ? 'Try again' : 'Continue', does: 'resume' }, remove: true }
 }
 
 export interface ListInput {
@@ -111,9 +116,9 @@ export function toolsList(input: ListInput): { connected: ConnectedRow[]; notCon
     if (conn === undefined) continue
     if (conn.logo !== undefined) logos.add(conn.logo)
     if (!input.hit(d.name, d.desc)) continue
-    const unfinished = unfinishedOf(who, conn.state)
+    const unfinished = unfinishedOf(who, conn.state, conn.lastError)
     if (unfinished === null) connected.push({ kind: 'mcp', key: k, name: d.name, working: conn.state === 'live' && d.paused !== true })
-    else notConnected.push({ kind: 'mcp', key: k, name: d.name, reason: null, offered: false, ...unfinished })
+    else notConnected.push({ kind: 'mcp', key: k, name: d.name, offered: false, ...unfinished })
   }
   // A catalog entry with a connection of its own (any state), or a built-in tool by the same key, is that row; the rest are offered.
   for (const e of input.listed) {

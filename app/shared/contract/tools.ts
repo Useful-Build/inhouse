@@ -4,6 +4,7 @@ import { InstantSchema, StageIndexSchema } from './common.ts'
 import { AttachmentSchema } from './chat.ts'
 import { CeilingRowSchema } from './ceiling.ts'
 import { LOGO_KEYS } from '../known-logo.ts'
+import { CONNECT_REASON_CODES } from '../connect-reasons.ts'
 import { ConnectionIdSchema, ConnectionPathSchema, ConnectionStateSchema } from './connections.ts'
 
 /**
@@ -25,6 +26,15 @@ export const ToolConnectionDetailSchema = z.object({
    * because the logo is cosmetic and an older client must keep listing the connection.
    */
   logo: z.enum(LOGO_KEYS).optional().catch(undefined),
+  /**
+   * Why its last try failed, from the hub's recorded failure: a reason from the fixed list where one fits, `other` where none
+   * does. Absent: no failure recorded. Cosmetic like the logo: a code a newer server adds reads as absent here.
+   */
+  lastError: z.enum([...CONNECT_REASON_CODES, 'other']).optional().catch(undefined),
+  /** A server refused a call for want of a scope: the next sign-in asks it ("Sign in again to allow this"). Absent: none. */
+  stepUp: z.literal(true).optional().catch(undefined),
+  /** When a read last succeeded. Absent: never read, or not recorded. */
+  lastRead: InstantSchema.optional().catch(undefined),
 })
 export type ToolConnectionDetail = z.infer<typeof ToolConnectionDetailSchema>
 

@@ -28,6 +28,23 @@ function list(tools: Partial<Tools>, opts: Partial<Omit<ListInput, 'tools'>> & {
 }
 const keys = (rows: readonly { key: string }[]) => rows.map(r => r.key)
 
+describe('a connect by address that failed', () => {
+  test('an unfinished one says "Didn\'t connect" with the hub\'s reason and offers Try again; a Member reads it too', () => {
+    const details = { 'mcp:canva': mcp('Canva', 'waiting_signin', { lastError: 'unreachable' }) }
+    expect(list({ details }).notConnected).toEqual([
+      { kind: 'mcp', key: 'mcp:canva', name: 'Canva', status: "Didn't connect", reason: "We couldn't reach the tool.", action: { label: 'Try again', does: 'resume' }, remove: true, offered: false },
+    ])
+    expect(list({ details }, { who: 'member' }).notConnected[0]).toMatchObject({ status: "Didn't connect", reason: "We couldn't reach the tool.", action: null, remove: false })
+  })
+  test('a review that waits keeps its status and shows why beside it; one with no failure has no reason', () => {
+    expect(list({ details: { 'mcp:canva': mcp('Canva', 'needs_review', { lastError: 'list_unreadable' }) } }).notConnected[0]).toMatchObject({ status: 'Needs review', reason: "The tool answered, but we couldn't read its list of actions." })
+    expect(list({ details: { 'mcp:canva': mcp('Canva', 'waiting_signin') } }).notConnected[0]).toMatchObject({ status: 'Finish connecting', reason: null })
+  })
+  test('a connection that has worked stays Connected, whatever it recorded', () => {
+    expect(list({ details: { 'mcp:canva': mcp('Canva', 'live', { lastError: 'unreachable' }) } }).connected).toHaveLength(1)
+  })
+})
+
 describe('a connection by address', () => {
   // Every stored state, written out (a state added to the contract fails the type check here): its one section, and under
   // Not connected an Admin's status and button. A Member reads "Waiting on an admin" with no button and no Remove.

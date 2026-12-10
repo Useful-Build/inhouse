@@ -132,9 +132,10 @@ describe("a built connector's key", () => {
     expect(refusedWith(await setKey(WRONG))).toBe('credential_rejected')
     expect(raw()).toEqual(before)
     expect(await core.connectionCall(ID, { kind: 'read', tool: 'orders_search', args: {} })).toMatchObject({ ok: true })
+    const afterRead = structuredClone(raw()) // the read stamps when the tool was last read
     // A revoked key is no replacement either (the service refuses its check).
     api.revokeKey()
     expect(refusedWith(await setKey(REST_KEY))).toBe('credential_rejected')
-    expect(raw()).toEqual(before)
+    expect(raw()).toEqual(afterRead)
   })
 })
