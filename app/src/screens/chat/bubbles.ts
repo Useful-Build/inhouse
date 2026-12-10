@@ -2,13 +2,24 @@
 // turn is live every part draws in its own place, in order: each text part as a quiet note bubble, each card where it came.
 // When the turn ends the last text part (with a table just before it) steps up into the answer card (the same element as
 // the first of them, so it never moves), and the notes
-// before it fold into the steps row ("4 updates · 9 steps", also "1 update · 3 steps": the answer card stands alone, and the
+// before it fold into the steps row ("Worked for 1m 28s": the answer card stands alone, and the
 // row keeps the steps the note led to reachable). Cards stay where they came: a draft or an action card is never pulled into the answer
-// card, and keeps its element from live to the end (`turnSlots`).
+// card, and keeps its element from live to the end (`turnSlots`). Once its question is answered or its approval settled, a
+// card leaves the thread, live or ended, and its question and how it ended show as steps in the row (`cards`).
 import type { ChatMessage } from '../../agent/types'
 import type { TurnStep } from './view'
 
 export type AgentMsg = Extract<ChatMessage, { role: 'agent' }>
+
+/**
+ * Whether a part folds into the steps row: true for a question or an approval that has settled, false for every part that
+ * stays, undefined for a card whose state isn't read yet (shown while live, left out of an ended turn until it is known,
+ * so a reload never shows a card that then leaves).
+ */
+export type Folds = (m: AgentMsg) => boolean | undefined
+
+/** A settled card in the steps row, after `after` of the row's notes (the notes folded before it). */
+export interface FoldedCard { m: AgentMsg; after: number }
 
 /** How a finished turn draws: `lead` in order above the answer (its notes left out when `folded`), the answer card's parts, then the drafts. */
 export interface TurnLayout {
@@ -18,15 +29,24 @@ export interface TurnLayout {
   answer: AgentMsg[]
   /** The cards after the answer that stand on their own (`ownCard`): drafts and actions. */
   drafts: AgentMsg[]
+  /** The settled cards the steps row holds, in order. */
+  cards: FoldedCard[]
 }
 
 /** A draft or an action card: a card of its own, never inside the answer card. */
 export const ownCard = (m: AgentMsg): boolean => m.part.type === 'approval' || m.part.type === 'ask'
 
-export function turnLayout(ms: readonly AgentMsg[]): TurnLayout {
+/** Nothing folds: every card stays where it came. */
+const NONE: Folds = () => false
+
+export function turnLayout(all: readonly AgentMsg[], folds: Folds = NONE): TurnLayout {
+  const ms = all.filter(m => folds(m) === false)
+  const at = (m: AgentMsg) => all.indexOf(m)
+  const cardsAfter = (notes: readonly AgentMsg[]): FoldedCard[] =>
+    all.filter(m => folds(m) === true).map(m => ({ m, after: notes.filter(n => at(n) < at(m)).length }))
   const last = ms.findLastIndex(m => m.part.type === 'text')
   // No text (an error, a card alone): everything in the card as before, drafts after it.
-  if (last < 0) return { lead: [], folded: [], answer: ms.filter(m => !ownCard(m)), drafts: ms.filter(ownCard) }
+  if (last < 0) return { lead: [], folded: [], answer: ms.filter(m => !ownCard(m)), drafts: ms.filter(ownCard), cards: cardsAfter([]) }
   // A table just before the answer's words is the answer's own (its numbers, then what they mean): it opens the card.
   let first = last
   while (first > 0 && ms[first - 1].part.type === 'table') first--
@@ -38,6 +58,7 @@ export function turnLayout(ms: readonly AgentMsg[]): TurnLayout {
     folded: notes,
     answer: [...ms.slice(first, last + 1), ...tail.filter(m => !ownCard(m))],
     drafts: tail.filter(ownCard),
+    cards: cardsAfter(notes),
   }
 }
 
@@ -48,9 +69,10 @@ export function turnLayout(ms: readonly AgentMsg[]): TurnLayout {
  */
 export type TurnSlot = { kind: 'note' | 'part'; key: string; m: AgentMsg } | { kind: 'answer'; key: string; ms: AgentMsg[] }
 
-export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null): TurnSlot[] {
+export function turnSlots(ms: readonly AgentMsg[], layout: TurnLayout | null, folds: Folds = NONE): TurnSlot[] {
   const one = (m: AgentMsg): TurnSlot => ({ kind: m.part.type === 'text' ? 'note' : 'part', key: m.id, m })
-  if (!layout) return ms.map(one)
+  // Live, a settled card leaves at once; one not read yet shows (its own loading look) until it is.
+  if (!layout) return ms.filter(m => folds(m) !== true).map(one)
   const folded = new Set(layout.folded.map(m => m.id))
   return [
     ...layout.lead.filter(m => !folded.has(m.id)).map(one),
@@ -65,20 +87,29 @@ export function answerText(ms: readonly AgentMsg[]): string {
   return words(turnLayout(ms).answer) || words(ms)
 }
 
-/** The row's words for folded notes: "4 updates · 9 steps" (the step count left out until it is known, or when there were none). */
-export function foldLabel(notes: number, steps: number | undefined): string {
-  const u = `${notes} ${notes === 1 ? 'update' : 'updates'}`
-  return steps ? `${u} · ${steps} ${steps === 1 ? 'step' : 'steps'}` : u
+/** The row's words for a finished turn: how long it worked ("Worked for 1m 28s"), or "Worked" until that is known. */
+export function workedLabel(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined) return 'Worked'
+  const s = Math.max(1, Math.round(ms / 1000))
+  if (s < 60) return `Worked for ${s}s`
+  if (s < 3600) return `Worked for ${Math.floor(s / 60)}m ${s % 60}s`
+  return `Worked for ${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
 }
 
+/** One part of the opened row: a note (none before the first), the steps that followed it, and the cards settled after it. */
+export interface NoteGroup { note: AgentMsg | null; steps: TurnStep[]; cards: AgentMsg[] }
+
 /**
- * The opened row: each note with the steps that followed it, in order. Steps before the first note come first with no note;
- * steps after the last folded note (the answer was being written) stay with that note.
+ * The opened row: each note with the steps that followed it, then the cards that came after it, in order. Steps and cards
+ * before the first note come first with no note; steps after the last folded note (the answer was being written) stay with
+ * that note.
  */
-export function noteGroups(notes: readonly AgentMsg[], steps: readonly TurnStep[]): { note: AgentMsg | null; steps: TurnStep[] }[] {
-  const groups: { note: AgentMsg | null; steps: TurnStep[] }[] = [{ note: null, steps: [] }, ...notes.map(note => ({ note, steps: [] as TurnStep[] }))]
-  for (const s of steps) groups[Math.min(Math.max(0, s.after), notes.length)].steps.push(s)
-  return groups.filter(g => g.note !== null || g.steps.length > 0)
+export function noteGroups(notes: readonly AgentMsg[], steps: readonly TurnStep[], cards: readonly FoldedCard[] = []): NoteGroup[] {
+  const groups: NoteGroup[] = [{ note: null, steps: [], cards: [] }, ...notes.map(note => ({ note, steps: [] as TurnStep[], cards: [] as AgentMsg[] }))]
+  const at = (n: number) => groups[Math.min(Math.max(0, n), notes.length)]
+  for (const s of steps) at(s.after).steps.push(s)
+  for (const c of cards) at(c.after).cards.push(c.m)
+  return groups.filter(g => g.note !== null || g.steps.length > 0 || g.cards.length > 0)
 }
 
 /**
