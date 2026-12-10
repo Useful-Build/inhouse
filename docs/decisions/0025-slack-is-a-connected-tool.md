@@ -6,7 +6,7 @@
 
 - Status: accepted, 2026-11-22
 - Supersedes: [0006](0006-slack-is-a-connected-channel.md)
-- Plan: [P5, connectors](../plans/2026-11-19-p5-connectors.md) (Scope, Inputs and gates)
+- Plan: [P5, connectors](../history/2026-11-19-p5-connectors.md) (Scope, Inputs and gates)
 
 ## Context
 

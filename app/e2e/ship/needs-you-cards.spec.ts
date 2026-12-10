@@ -1,4 +1,4 @@
-// Ship spec for the needs-you redesign (docs/plans/2026-11-21-needs-you-cards-and-panel.md): the Today cards, the
+// Ship spec for the needs-you redesign (docs/history/2026-11-21-needs-you-cards-and-panel.md): the Today cards, the
 // Approvals cards and the review panel they open. Recorded at 1440x900 and 390x844. After the first load, every page is
 // opened through the UI, as a person would (on a phone the sidebar is the drawer behind Menu).
 import { expect, test, type Fx } from '../support/fx.js'

@@ -902,7 +902,7 @@ Paste this into the orchestrator thread.
 You are the orchestrator for the Speed milestone of Inhouse (repo Useful-Build/inhouse).
 
 Read first, in this order: REVIEW.md from main (sections 2, 3, 4 "Fleet reviews" and 7), AGENTS.md, VERIFY.md,
-docs/plans/2026-12-10-speed/plan.md and tracker.md, and the decision log. The plan is the spec. Do not add features to it.
+docs/history/2026-12-10-speed/plan.md and tracker.md, and the decision log. The plan is the spec. Do not add features to it.
 A change to the plan is a Lane 4 item: stop and ask the owner.
 
 State of play: the owner approved the plan on 2026-12-10 and answered D1 to D5 and Y1 to Y5 (tracker.md). Fable's

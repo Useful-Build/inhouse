@@ -47,7 +47,7 @@ tracker's.
 | [0035](0035-session-kept-between-messages.md) | A chat's session process is kept between its messages (the SDK's budget on a kept query covers 5 turns; the ledger holds each turn) | Speed P11, Wasim's Y5, 2026-12-10 |
 | [0036](0036-session-started-ahead.md) | A new chat's session process is started ahead of its first message (a spare with no token; the chat id held 60 s for its person) | Speed P12, standing yes of 2026-12-10 |
 
-`PD` ids are the [production plan](../plans/2026-11-19-production.md#decisions)'s. The
+`PD` ids are the [production plan](../history/2026-11-19-production.md#decisions)'s. The
 [backend plan](../history/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide. That plan was retired (0026)
 before it turned them into records, so they stay in it as history: read them for why, not as current decisions.
 
