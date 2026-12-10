@@ -688,10 +688,16 @@ const mayBeRead = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest |
 /**
  * Whether an update steps a read down to Ask each time: the tool is a read, and its new definition may no longer be
  * confirmed one (`mayBeRead`), or its own read mark turned write (the read-only hint was `true` and no longer is). So a
- * tool that now says it writes never keeps running as a read, and still works, on Ask each time.
+ * tool that now says it writes never keeps running as a read, and still works, on Ask each time. A reviewed manifest
+ * that classes the tool a read is the authority over its hint (as at connect, defaults.ts `manifestStart`): the hint
+ * counts only on a server whose manifest doesn't class it.
  */
 export const readStepsDown = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, prev: Pick<ConnectionToolRecord, 'mode' | 'readOnlyHint' | 'hidden'>, next: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
-  prev.mode === 'read' && (!mayBeRead(r, manifest, next) || (next.readOnlyHint !== true && (prev.readOnlyHint === true || hintUnknown(prev))))
+  prev.mode === 'read' && (!mayBeRead(r, manifest, next) || (!classedRead(manifest, next) && next.readOnlyHint !== true && (prev.readOnlyHint === true || hintUnknown(prev))))
+
+/** Whether a reviewed manifest classes the tool a read (`classOf` falls back to the hint only with no classes). */
+const classedRead = (manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
+  classedBy(manifest) !== null && classOf(manifest, t) === 'read'
 
 /**
  * Whether a held tool's stored hint may not be the one its read was confirmed with: a `changed` one already holds the

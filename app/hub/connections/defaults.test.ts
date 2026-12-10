@@ -199,6 +199,21 @@ describe('after connect: an updated tool keeps its mode and its new text is what
     expect(Object.fromEntries(plain.tools.map(t => [t.name, [t.mode, t.added === true]]))).toEqual({ list: ['read', false], search_private: ['ask', true] })
   })
 
+  it('a read the reviewed manifest classes a read stays a read when its hint goes (a mark flip, or an old `changed` one coming back unmarked); with no class, it asks', async () => {
+    const m = manifest({ list: 'read' })
+    const connected = applied(await stored(fresh(), [tool('list', true)], T, m), m).record
+    expect(modes(connected)).toEqual({ list: 'read' })
+    const oldChanged: ConnectionRecord = { ...connected, state: 'needs_review', tools: connected.tools.map(t => ({ ...t, hidden: 'changed' as const, readOnlyHint: null })) }
+    for (const [how, before, hint] of [['a mark flip', connected, false], ['an old `changed` one, no hint', oldChanged, undefined]] as const) {
+      const r = await stored(before, [tool('list', hint, 'list does a new thing')], T + 1, m)
+      expect(r.tools[0], how).toMatchObject({ mode: 'read', hidden: null })
+      expect(readToolsOf(r).tools.map(t => t.hubName), how).toEqual(['helpdesk_list'])
+      // Unclassed (a plain server), the same list steps it down: every use asks.
+      const plain = await stored({ ...before }, [tool('list', hint, 'list does a new thing')], T + 1, null)
+      expect(plain.tools[0], how).toMatchObject({ mode: 'ask', hidden: null })
+    }
+  })
+
   it('a tool that isn\'t a read is never in the read list, whatever it claims to be; Blocked, it is in no list', async () => {
     const set = applied(await stored(fresh(), [tool('a', true), tool('asks', false, EVIL), tool('no_hint', undefined, EVIL)]), null).record
     expect(modes(set)).toEqual({ a: 'read', asks: 'ask', no_hint: 'ask' })

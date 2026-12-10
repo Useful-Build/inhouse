@@ -14,7 +14,7 @@ import type {
   ApplyDefaultsRequest, CallerScope, ConfirmToolsRequest, ConnectionActor, ConnectionCredential, ConnectionListEntry, ConnectionState, ConnectionSummary, ConnectionTools,
   ConnectionView, DefaultsApplied, DetectResult, HubResult, Instant, PrepareConnectionRequest, UpdateConnectionRequest, WriteToolInfo,
 } from '../index/contract'
-import { CONNECTION_CAPS } from '../index/contract'
+import { CONNECTION_CAPS, SYNC_JOB } from '../index/contract'
 import { err, ok } from '../index/errors'
 import { log } from '../index/log'
 import {
@@ -238,19 +238,22 @@ async function removeOne(deps: ConnectionGatewayDeps, accountId: string): Promis
  * The sync's read: every listed connection's summary, the objects asked at once. A connection whose object holds no
  * record (`unknown_tool`: a remove that tombstoned it before taking its index entry out) is left out, as it is gone. One
  * whose object answered anything else, or threw, is named as `unreadable` with the code, never dropped: the product
- * can't tell a silent gap from "gone" and would tombstone it. One waiting for review or holding a `changed` tool is
- * first asked to list again, which its object does only when a list would bring a confirmed tool back (recover.ts), and
- * read after; that list failing changes nothing here (the summary is read either way).
+ * can't tell a silent gap from "gone" and would tombstone it. On the sync's read only (`tool_connections.sync`: beside a
+ * turn's start and on the sweep, never in a turn's way), one waiting for review or holding a `changed` tool is first
+ * asked to list again, which its object does only when a list would bring a confirmed tool back (recover.ts), and read
+ * after; that list failing changes nothing here (the summary is read either way). Every other reader, the prompt's
+ * included, takes the summary as it is, so a slow server never holds a turn up.
  */
 export async function listConnections(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<HubResult<ConnectionListEntry[]>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
   const listed = await settledAnswer(deps.index().indexList())
   if (!listed.ok) return listed
+  const recovers = scope.kind === 'server' && scope.job === SYNC_JOB
   const read = async (accountId: string): Promise<ConnectionListEntry | null> => {
     try {
       const object = deps.object(accountId)
       const s = await settledAnswer(object.connectionSummary(accountId))
-      if (s.ok && (s.value.state === 'needs_review' || s.value.tools.some(t => t.hidden === 'changed'))) {
+      if (recovers && s.ok && (s.value.state === 'needs_review' || s.value.tools.some(t => t.hidden === 'changed'))) {
         const again = await recoveredSummary(object, accountId, s.value.owner)
         if (again !== null) return again
       }
