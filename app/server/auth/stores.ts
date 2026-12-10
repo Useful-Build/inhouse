@@ -20,9 +20,10 @@ export interface MemberDirectory {
   /**
    * A person (p2-design section 7, "Sign-in binding"): the person row bound to `subject`, else binds an open invite for
    * `email` once (writing `member.bound` in the same batch). Reads `kind = 'person'` rows only, so it never yields a
-   * `service` principal. `expMs` comes from the token, so `authenticate` adds it.
+   * `service` principal. `expMs` comes from the token, so `authenticate` adds it. `bound`: this sign-in bound an invite
+   * (or restored a re-invited member), so the Members list changed.
    */
-  resolvePerson(signIn: SignIn): Promise<{ ok: Omit<Extract<Principal, { kind: 'person' }>, 'expMs'> } | { refused: SignInRefusal }>
+  resolvePerson(signIn: SignIn): Promise<{ ok: Omit<Extract<Principal, { kind: 'person' }>, 'expMs'>; bound?: true } | { refused: SignInRefusal }>
   /** The member id of a service's own row (only `smoke` has one; `monitor` has none). */
   serviceMember(name: 'smoke'): Promise<string>
   /** What `GET /api/me` shows of a member, or null when there's no such row. */

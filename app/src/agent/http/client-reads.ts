@@ -398,11 +398,12 @@ export class HttpAgentReads extends HttpAgentBase {
     this.changes.tell(lists)
   }
   /**
-   * After a run (U-15): usage and the bell always; any other list only when the run's events touched it (`touchedBy`). A
-   * plain answer reads two things, not seven; a list the run didn't touch is read again when its page opens (App.tsx).
+   * After a run (U-15): the bell always; any other list only when the run's events touched it (`touchedBy`). A plain
+   * answer reads one thing, not seven; a list the run didn't touch is read again when its page opens (App.tsx). The
+   * spending isn't read here: every run's end sends the `usage` notice on the socket its events came by, so it's read
+   * once (a socket that drops before the notice reads every list again when it reopens).
    */
   protected afterRun(touched: ReadonlySet<RefreshList>) {
-    void this.refreshUsage()
     for (const list of REFRESH_LISTS) if (list === 'notifications' || touched.has(list)) void this.refreshList(list, true)
   }
 
@@ -597,7 +598,7 @@ export class HttpAgentReads extends HttpAgentBase {
       this.patch({ usage, usageMonths, res: { ...this.s.res, usage: { status: 'ready' } } })
     } catch (e) { this.failStatus('usage', e) }
   }
-  /** This month's usage again (after a turn ends, or a cap or alert save): a failure leaves what is shown. */
+  /** This month's usage again (a `usage` notice, or a cap or alert save): a failure leaves what is shown. */
   protected async refreshUsage() {
     try {
       const usage = await readUsage(this.http)

@@ -47,10 +47,15 @@ describe('frames through the real schemas', () => {
     t.sockets[0].say(frame(1, { type: 'run.started', runId: RUN, chatId: 'c1' }))
     t.sockets[0].say(frame(2, { type: 'something.new', x: 1 }))
     total = 4000
+    const usageReads = () => t.calls.filter(c => c.path === '/api/usage').length
+    const before = usageReads()
     t.sockets[0].say(frame(3, { type: 'run.finished', runId: RUN, turns: 1, durationMs: 10, cost: { minor: 3, currency: 'USD' } }))
+    // The server's `usage` notice that every run's end sends: the one read of the spending.
+    t.sockets[0].say({ type: 'changed', lists: ['usage'] })
     await settle(); await settle()
     expect(t.got.map(f => [f.seq, f.event.type])).toEqual([[1, 'run.started'], [3, 'run.finished']])
     expect(t.agent.read().usage.total.minor).toBe(4000)
+    expect(usageReads() - before, 'read once, not by the run\'s end and its notice both').toBe(1)
   })
 
   test('a frame of a version this build can\'t read puts the link in reload, and nothing after it is delivered', async () => {

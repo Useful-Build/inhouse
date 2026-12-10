@@ -363,7 +363,7 @@ describe('a run\'s end reads the lists its work fills', () => {
     expect(agent.listNotifications().map(n => n.id)).toEqual(['n1'])
   })
 
-  test('a plain answer reads usage and the bell only (U-15): no list it didn\'t touch', async () => {
+  test('a plain answer reads the bell only (U-15): no list it didn\'t touch, and not the spending, which its notice reads', async () => {
     const { routes } = world()
     const { calls, sockets } = await attached(routes)
     const before = calls.length
@@ -373,5 +373,6 @@ describe('a run\'s end reads the lists its work fills', () => {
     const after = calls.slice(before).map(c => c.path)
     expect(after.filter(p => ['/api/library?limit=100', '/api/today', '/api/activity?limit=100', '/api/skills'].includes(p))).toEqual([])
     expect(after.filter(p => p === '/api/notifications')).toHaveLength(1)
+    expect(after.filter(p => p === '/api/usage')).toEqual([])
   })
 })
