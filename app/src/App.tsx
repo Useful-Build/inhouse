@@ -304,11 +304,15 @@ function useHashRoute() {
   const chatIsNew = started.some(c => c.id === chatKey)
   const skillKnown = !!skillBySlug(data, agentState, skillKey)
   const skillsStatus = data.resources.skills.status
+  // The cleanups below judge the route the app is on; one that read a hash the person has since replaced must not rewrite it.
+  // They stand aside while a newer hash waits, and run again (this tick) once the listener has read it.
+  const [readTick, setReadTick] = useState(0)
   useEffect(() => {
     const apply = () => {
       const r = fromHash(location.hash)
       const ui = useUi.getState()
       hashBar.adopt()
+      setReadTick(t => t + 1)
       if (r) { applyRoute(r, false); return }
       const named = hasSlug(location.hash)
       hashBar.replace(toHash(ui.page, ui.appKey, ui.setTab, ui.chatList ? 'all' : openChatKey(ui, agent.read()) ?? 'new', ui.phone && ui.setMenu, ui.skillKey, ui.connectKey))
@@ -324,7 +328,7 @@ function useHashRoute() {
   // A chat id that doesn't exist (a stale or typed link, a deleted chat, or a chat from before a reload) opens the newest
   // chat left, or a new chat when every chat was deleted, replacing the entry.
   useEffect(() => {
-    if (chatUnknown) {
+    if (chatUnknown && !hashBar.pending()) {
       // Said only for a link that named the chat, not for `#/chats` once the newest chat was deleted, nor for a chat
       // that exists but isn't in this scenario (First day or Loading picked from the demo switches).
       const named = fromHash(location.hash)?.chat
@@ -333,8 +337,9 @@ function useHashRoute() {
       if (fallbackChat) useUi.getState().openChat(fallbackChat) // restores what was added to it, if anything
       else useUi.getState().newChat()
     }
-  }, [chatUnknown, appKey, setTab, fallbackChat])
+  }, [chatUnknown, appKey, setTab, fallbackChat, readTick])
   useEffect(() => {
+    if (hashBar.pending()) return
     // An unknown tool or settings tab (a stale or typed link) is replaced in place, so it adds no history entry.
     // Not before the tools read has answered: a link to a tool (the sign-in's return among them) is judged on what the
     // server says, not on the empty list the app starts with.
@@ -361,7 +366,7 @@ function useHashRoute() {
     if (chatUnknown) return // replaced above
     // The hash follows the app unless someone else just set one (see shell/route-sync.ts).
     hashSync.sync({ page, appKey, connectKey, skillKey, setTab, chatKey, menu, phone, chatIsNew, defaultChat: defaultChatId(data) })
-  }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone])
+  }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone, readTick])
 }
 
 function Shell() {

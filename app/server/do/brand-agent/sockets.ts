@@ -47,6 +47,17 @@ export const REPLAY_BURST = 500
 /** Runs one socket may follow at once: each costs its cursor in the 16 KB attachment. */
 export const MAX_RUNS_PER_SOCKET = 100
 
+/**
+ * How long the object remembers which lists it told (`live_recent`). A page reads its lists, then opens its socket a moment
+ * later; a change in between was told to nobody this tab could hear. The socket that opens is told the lists named in this
+ * window once, so it reads exactly those again (a quiet team has none: the first open costs nothing). Kept in SQLite, not
+ * memory, because the object may sleep between the change and the open.
+ */
+export const LIVE_RECENT_MS = 30_000
+/** `owner_id` is '' for a list every socket hears, the person's id for a person list. */
+export const LIVE_RECENT_TABLE = `CREATE TABLE IF NOT EXISTS live_recent (list TEXT NOT NULL, owner_id TEXT NOT NULL, at_ms INTEGER NOT NULL,
+  PRIMARY KEY (list, owner_id))`
+
 /** The close codes (4.10; the client's table is `app/src/agent/http/stream/close.ts`). */
 export const CLOSE_REAUTH = 4401
 export const CLOSE_VERSION = 4409
@@ -206,6 +217,15 @@ export class SocketHub implements LiveNotices {
   accepted(ws: HubSocket, att: SocketAttachment) {
     this.write(ws, att)
     this.d.wakeBy(att.leaseEndsMs)
+    this.tellRecent(ws, att)
+  }
+
+  /** A socket that just opened hears of the lists told in the last `LIVE_RECENT_MS`: it may have read them before this. */
+  private tellRecent(ws: HubSocket, att: SocketAttachment) {
+    const since = this.d.now() - LIVE_RECENT_MS
+    const heard = new Set(this.d.sql.exec<{ list: string }>('SELECT list FROM live_recent WHERE at_ms >= ? AND owner_id IN (\'\', ?)', since, att.p.memberId).toArray().map(r => r.list))
+    const lists = LIVE_LISTS.filter(l => heard.has(l))
+    if (lists.length > 0) this.notice([ws], { type: 'changed', lists })
   }
 
   // ---------- messages ----------
@@ -360,8 +380,16 @@ export class SocketHub implements LiveNotices {
     const names = LIVE_LISTS.filter(l => lists.includes(l))
     const shared = names.filter(l => !PERSON_LISTS.includes(l))
     const own: LiveList[] = names.filter(l => PERSON_LISTS.includes(l))
+    this.remember(shared, '')
+    if (ownerId !== null) this.remember(own, ownerId)
     if (shared.length > 0) this.notice(this.d.sockets(), { type: 'changed', lists: shared })
     if (own.length > 0 && ownerId !== null) this.notice(this.d.sockets(`m:${ownerId}`), { type: 'changed', lists: own })
+  }
+
+  private remember(lists: readonly LiveList[], ownerId: string) {
+    const now = this.d.now()
+    this.d.sql.exec('DELETE FROM live_recent WHERE at_ms < ?', now - LIVE_RECENT_MS)
+    for (const list of lists) this.d.sql.exec('INSERT INTO live_recent (list, owner_id, at_ms) VALUES (?, ?, ?) ON CONFLICT (list, owner_id) DO UPDATE SET at_ms = excluded.at_ms', list, ownerId, now)
   }
 
   /** A run started: its owner's sockets follow it (another tab, or a chat a question's answer resumed). */

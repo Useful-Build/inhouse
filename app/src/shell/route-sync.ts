@@ -27,6 +27,8 @@ export function createHashBar(host: HashHost) {
     state: () => host.state(),
     /** The last hash the app wrote or read. */
     written: () => written,
+    /** A hash someone else set, still waiting for the listener to read it: the app must not judge or rewrite the address meanwhile. */
+    pending: () => host.hash() !== written,
     /** The listener read the hash into the app: it is the app's own now. */
     adopt() { written = host.hash() },
     /** Replaces the current entry's hash. */
