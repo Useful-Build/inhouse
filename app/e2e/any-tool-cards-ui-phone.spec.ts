@@ -73,15 +73,18 @@ for (const theme of ['light', 'dark'] as const) {
     const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Close ticket in Larkdesk', exact: true }) })
     await expect(card).toBeVisible()
     await expect(card.locator('[data-card-unreviewed]')).toBeVisible()
-    await expect(card.locator('[data-arg]')).toHaveCount(7)
+    await expect(card.locator('[data-arg]')).toHaveCount(2)
     await card.scrollIntoViewIfNeeded()
     // Each name sits over its value, not beside it, and the whole note is on screen.
     for (const row of await card.locator('[data-arg]').all()) {
       const [l, v] = await Promise.all([row.locator('[data-arg-label]').boundingBox(), row.locator('[data-arg-value]').boundingBox()])
       expect(l!.y + l!.height).toBeLessThanOrEqual(v!.y + 1)
     }
-    await expect(card.locator('[data-arg-value]').nth(2)).toHaveText(NOTE)
     await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])
+    // The whole note is in the panel behind "Show 5 more".
+    await card.getByRole('button', { name: /^Show 5 more/ }).click()
+    await expect(page.locator('[data-card-sheet] [data-arg-value]').nth(2)).toHaveText(NOTE)
+    await page.keyboard.press('Escape')
     await inside(page, '[data-action-card], [data-action-card] button')
     await checked(page, `demo-unreviewed-card-phone-${theme}`)
   })
