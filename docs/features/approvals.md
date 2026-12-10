@@ -96,7 +96,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             the card was read at (once, however often it's clicked), shows the card after it and a toast, and keeps
             focus on the card's title; a conflict shows the card as it is now with "This changed before your answer
             arrived. Here it is now." (with no card in the refusal, or any other refusal, the card reads itself again; a
-            card gone offers no button); Undo after Always allow says Always allow stays on and where to remove it; at
+            card gone offers no button), an approval refused because the agent is paused says "Your Inhouse agent is
+            paused. Answer again once it's resumed." and one past the permission's ceiling "This is over the limit one
+            approval can cover."; Undo after Always allow says Always allow stays on and where to remove it; at
             the hold's end the card reads itself every 2 s, then more slowly up to every 30 s, until it settles, on
             through failed reads, and an `action.updated` for it reads it again; a card that can't be read first offers
             Try again; a question's answer is the option's own text, then "You answered: X" (or "Someone answered first:

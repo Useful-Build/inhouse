@@ -4,7 +4,7 @@
 import type { ActionCard, ActionChoice, ActionItem, ActionResolution, ActionState, BatchCovers, Guardrail } from '../../agent/types'
 import { AgentError } from '../../agent/types'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
-import { NOT_FOUND } from '../../../shared/contract/error-codes'
+import { NOT_FOUND, OVER_LIMIT, REASON } from '../../../shared/contract/error-codes'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
 
@@ -305,6 +305,9 @@ export const settling = (card: ActionCard): boolean => card.state === 'approved'
 export function refusalOf(e: unknown): { text: string; current: ActionCard | null } {
   if (!(e instanceof AgentError)) return { text: 'Something went wrong. Try again.', current: null }
   const current = e.code === 'conflict' && e.current ? (e.current as unknown as ActionCard) : null
+  // A pause or the permission's ceiling refuses an approval while the card itself is unchanged and still waits.
+  if (e.code === 'conflict' && e.reason === REASON.paused) return { text: "Your Inhouse agent is paused. Answer again once it's resumed.", current }
+  if (e.code === 'conflict' && e.reason === OVER_LIMIT) return { text: 'This is over the limit one approval can cover.', current }
   if (e.code === 'conflict') return { text: current ? 'This changed before your answer arrived. Here it is now.' : 'This changed before your answer arrived.', current }
   if (e.code === 'forbidden') return { text: "You can't answer this one.", current: null }
   if (e.code === NOT_FOUND) return { text: "This isn't there any more.", current: null }
