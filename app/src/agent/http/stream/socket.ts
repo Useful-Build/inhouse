@@ -16,9 +16,11 @@
 //    rollback) never answers, and a new socket every 35 s would read every list again each time: so silence drops a socket only
 //    when the page's first socket never answered (it may have died before its first answer) or when a ping was
 //    answered since the last such drop; the next socket that stays silent from its first ping is left alone.
+//  - a run's live frames (the words as the model writes them, its state) go straight to the run's `onLive`: never
+//    ordered by the feed, never kept, never read again after a drop. The stored events hold every word anyway.
 import { SOCKET_PING, SOCKET_PONG } from '../../../../shared/contract/keys'
 import { crumb } from '../../../breadcrumbs'
-import type { AgentErrorCode, LinkState, RunFrame } from '../../types'
+import type { AgentErrorCode, LinkState, LiveFrame, RunFrame } from '../../types'
 import { closeOutcome } from './close'
 import { RunFeed } from './feed'
 import type { FeedParts } from './feed'
@@ -41,6 +43,8 @@ export interface SocketParts extends FeedParts {
   parseControl(raw: unknown): { type: 'attached'; runId: string; lastSeq: number } | { type: 'refused'; runId: string; code: AgentErrorCode } | null
   /** A live notice, or null for anything else. */
   parseNotice(raw: unknown): SocketNotice | null
+  /** A run's live frames, or null for anything else. */
+  parseLive(raw: unknown): { runId: string; frames: LiveFrame[] } | null
 }
 
 export interface ChatSocketOptions {
@@ -65,6 +69,7 @@ interface Sub {
   feed: RunFeed
   onFrame: (f: RunFrame) => void
   onRefused?: (code: AgentErrorCode) => void
+  onLive?: (frames: LiveFrame[]) => void
   /** The `fromSeq` of the last attach sent, so a re-attach that would repeat it is refused. */
   askedFrom: number | null
 }
@@ -128,12 +133,13 @@ export class ChatSocket {
   }
 
   /** Follows a run from after `fromSeq`. A second attach of the same run replaces the first. Returns the detach. */
-  attach(runId: string, onFrame: (f: RunFrame) => void, fromSeq = 0, onRefused?: (code: AgentErrorCode) => void): () => void {
+  attach(runId: string, onFrame: (f: RunFrame) => void, fromSeq = 0, onRefused?: (code: AgentErrorCode) => void, onLive?: (frames: LiveFrame[]) => void): () => void {
     // The page can't read this server: nothing is followed until a reload.
     if (this.state === 'reload') return () => undefined
     const first = !this.parts
     const sub: Sub = { feed: new RunFeed(runId, { accepts: v => this.parts?.accepts(v) ?? false, parseEvent: r => this.parts?.parseEvent(r) ?? null, logSkip: s => this.parts?.logSkip?.(s) }, fromSeq), onFrame, askedFrom: null }
     if (onRefused) sub.onRefused = onRefused
+    if (onLive) sub.onLive = onLive
     this.subs.set(runId, sub)
     crumb('run.attach', { id: runId })
     // A socket that is open follows the new run at once; one that isn't attaches every run when it opens.
@@ -263,6 +269,11 @@ export class ChatSocket {
     const m = raw as Record<string, unknown>
     if (!this.settled && (m.type === 'frame' || m.type === 'attached' || m.type === 'changed' || m.type === 'run.started')) { this.settled = true; this.wait = WAIT_MIN_MS; this.reauthStreak = 0 }
     if (m.type === 'frame') return this.frame(m.frame)
+    if (m.type === 'live') {
+      const l = this.parts?.parseLive(raw)
+      if (l) this.subs.get(l.runId)?.onLive?.(l.frames)
+      return
+    }
     const n = this.parts?.parseNotice(raw)
     if (n) { this.o.onNotice?.(n); return }
     const c = this.parts?.parseControl(raw)

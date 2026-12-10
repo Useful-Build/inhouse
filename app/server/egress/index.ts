@@ -12,7 +12,7 @@ import { fileStore } from '../files-io/store.ts'
 import type { SettingsView } from '../model/catalog.ts'
 import { auditRoute } from './audit.ts'
 import type { EgressDeps, EgressRpc } from './deps.ts'
-import { eventsRoute } from './events.ts'
+import { eventsRoute, liveRoute } from './events.ts'
 import { filesRoute } from './files.ts'
 import { gatewayUpstream, scriptedUpstream } from './gateway.ts'
 import { handleHub, HUB_MAX_BODY_BYTES, hubCaptureSource, hubRouteDeps, type ReadGatewayLike } from './hub.ts'
@@ -21,6 +21,7 @@ import { actingMemberFor } from '../routines/acting.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import { withTestShop } from '@test-shop'
 import { jsonAnswer, messagesError, readCapped, RUN_TOKEN_HEADER } from './http.ts'
+import { LIVE_PATH } from '../../shared/protocol/index.ts'
 import { mcpHandler } from '../mcp/server/index.ts'
 import { notifyDeps, notifyWiring } from '../mcp/tools/notifications/deps.ts'
 import { modelRoute } from './model.ts'
@@ -175,7 +176,7 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     case 'store':
       return storeRoute(request, path, grant, d)
     case 'events':
-      return eventsRoute(request, path, grant, d)
+      return path === LIVE_PATH ? liveRoute(request, token!, grant, d) : eventsRoute(request, path, grant, d)
     case 'audit':
       return auditRoute(request, path, grant, d)
     case 'mcp': {

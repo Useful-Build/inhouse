@@ -9,7 +9,7 @@
 //   send          the person's message leaves (the store's runAsk)
 //   send-ack      the server took it (route 29 answered)
 //   first-frame   the first frame of the answer's run reached the browser
-//   badge-live    the status line under the question showed its state, painted (today the fixed "Thinking" words)
+//   badge-live    the status line under the question showed its state, painted (Starting, once the server took the send)
 //   first-words   the first words of the answer are on screen, painted
 //   last-word     the last text part is fully on screen, painted (set again by each later part; the last one stays)
 //   chat-open     a chat was asked for: a sidebar row, a link, Back

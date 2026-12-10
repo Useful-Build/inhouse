@@ -9,6 +9,7 @@ import type { ConnectionWriteTools } from './write-tools.ts'
 import type { CleanCardFacts } from '../../outbox/detail.ts'
 import type { CardFactsRequest } from '../../../hub/index/contract.ts'
 import type { AuditEntry, OutputFormat, PushAck, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
+import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { AgentErrorCode, ErrorReason } from '../../../shared/contract/common.ts'
 import type { RoutineCard } from '../../../shared/contract/chat.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
@@ -485,6 +486,11 @@ export interface BrandAgentRpc {
    * store didn't answer. Display only.
    */
   cardFacts(req: CardFactsRequest): Promise<CleanCardFacts | null>
+  /**
+   * The live lane: a run's live frames, its token checked on the `events` route and the frames sent
+   * to the sockets that follow the run live, in one call. Never stored. `scope`: a batch of another turn than the token's.
+   */
+  liveFrames(tokenHash: string, batch: LiveBatch): Promise<LiveAck | { refused: TokenRefusal | 'scope' }>
 }
 
 /** `admitAction`'s answer (invocations.ts). */

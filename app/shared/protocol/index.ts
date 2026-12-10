@@ -700,6 +700,29 @@ export const PushAck = z.strictObject({ ackSeq: z.int().nonnegative(), stop: z.b
 export type PushAck = z.infer<typeof PushAck>
 
 /**
+ * Live frames (`SPEED_VERSION`, the `STREAM_LIVE` switch): the main agent's words as the model writes them and the run's
+ * state, on a lane of their own (`POST /events/live`, the run's token), never stored or given a seq, never thinking text.
+ * `after`: the last stored event's seq when the frame was made (the BrandAgent keeps that order on every socket). `block`:
+ * the turn's text blocks, numbered from 0 at their first words; `offset`: UTF-16 units into it. None below `SPEED_VERSION`.
+ */
+export const LiveState = z.enum(['starting', 'thinking', 'writing'])
+/** The most characters in one text frame: a longer delta goes as several (JSON writes a unit as at most 6 bytes). */
+export const LIVE_TEXT_MAX_CHARS = 2000
+export const LiveWireFrame = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('text'), block: z.int().nonnegative(), offset: z.int().nonnegative(), text: z.string().min(1).max(LIVE_TEXT_MAX_CHARS), after: z.int().nonnegative() }),
+  z.strictObject({ kind: z.literal('state'), state: LiveState, after: z.int().nonnegative() }),
+])
+export type LiveWireFrame = z.infer<typeof LiveWireFrame>
+/** A live batch's cap, its whole JSON body in UTF-8 bytes (the egress refuses a bigger one before it parses). */
+export const LIVE_BATCH_MAX_BYTES = 16 * 1024
+export const LIVE_PATH = '/events/live'
+/** `POST /events/live` body: one run's frames, in the order they were made. */
+export const LiveBatch = z.strictObject({ turnId: Id, frames: z.array(LiveWireFrame).min(1).max(LIVE_BATCH_MAX_BYTES / 32) })
+export type LiveBatch = z.infer<typeof LiveBatch>
+/** The 200 answer. `followed`: some socket follows the run live; false, the root pauses its live sends. */
+export const LiveAck = z.strictObject({ followed: z.boolean() }); export type LiveAck = z.infer<typeof LiveAck>
+
+/**
  * `POST /audit/` body (the root runner, with the run's token): one blocking audit entry, `n` counting from 0 per run.
  * The session's hook is acked only on the Worker's 204; anything else (or 10 s without an answer) denies the call.
  */

@@ -12,4 +12,4 @@ export interface Stream { name: string; runId: string; frames: Frame[]; rows: Ro
 export const STREAMS: Stream[] = streams as Stream[]
 
 /** Stream 1 with its fifth frame sent under a protocol version this build doesn't accept. */
-export const UNSUPPORTED: Stream = { ...STREAMS[0], name: 'a frame of a version nobody here reads', frames: STREAMS[0].frames.map((f, i) => (i === 4 ? { ...f, v: 2 } : f)), rows: [] }
+export const UNSUPPORTED: Stream = { ...STREAMS[0], name: 'a frame of a version nobody here reads', frames: STREAMS[0].frames.map((f, i) => (i === 4 ? { ...f, v: 3 } : f)), rows: [] }

@@ -518,6 +518,8 @@
   --animate-mark-2: m2 4.62s var(--ease-in-out) infinite;
   --animate-mark-3: m3 4.62s var(--ease-in-out) infinite;
   --animate-step-in: ih-step-in 300ms var(--ease-out) both;   /* the working line's new text fades up */
+  --animate-mark-breathe: ih-breathe 1.4s var(--ease-in-out) infinite;  /* Starting: the dots wait in a row */
+  --animate-mark-pen: ih-pen 1.3s var(--ease-in-out) infinite;  /* Writing: a short stroke draws itself */
 }
 
 /* App font sizes. After the block above, whose --text-*: initial would clear them. */
@@ -655,6 +657,12 @@
 @utility agent-dot-2 { top: 10.5px; left: 10.5px; width: 3px; height: 3px; }
 @utility agent-dot-3 { top: 9.5px; left: 17.5px; width: 5px; height: 5px; }
 @utility goo { filter: url(#goo); }
+/* The status line's other marks: Starting's three dots in a row, Writing's stroke (the middle dot drawn long). */
+@utility agent-wait-dot { top: 10px; width: 4px; height: 4px; }
+@utility agent-wait-dot-1 { left: 3px; }
+@utility agent-wait-dot-2 { left: 10px; }
+@utility agent-wait-dot-3 { left: 17px; }
+@utility agent-pen { top: 11px; left: 3px; width: 18px; height: 2px; transform-origin: left; }
 /* The working line's text: a light highlight sweeps across muted text. Plain muted text for reduced motion. */
 @utility shimmer-text {
   background-image: linear-gradient(100deg, var(--muted-foreground) 35%, var(--foreground) 50%, var(--muted-foreground) 65%);
@@ -666,6 +674,8 @@
   @media (prefers-reduced-motion: reduce) { background-image: none; animation: none; color: var(--muted-foreground); }
 }
 @keyframes ih-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes ih-breathe { 0%, 100% { opacity: .3; transform: scale(.85); } 40% { opacity: 1; transform: scale(1.1); } }
+@keyframes ih-pen { 0% { transform: scaleX(.15); } 60% { transform: scaleX(1); } 100% { transform: scaleX(.15); } }
 @keyframes ih-step-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes m1{0%{transform:translate(8px,0) scale(1.067)}6.49%{transform:translate(0,0) scale(1)}9.09%{transform:translate(0,0) scale(1)}13.64%{transform:translate(2.2px,0) scale(1)}16.88%{transform:translate(4.6px,.5px) scale(1.022)}17.53%{transform:translate(2.4px,-.2px) scale(.733)}21%{transform:translate(.1px,.1px) scale(.822)}23.16%{transform:translate(-.2px,1.2px) scale(.956)}29.22%{transform:translate(6.9px,5.6px) scale(1.111)}35.06%{transform:translate(16px,1.1px) scale(1.022)}37.45%{transform:translate(16.4px,.2px) scale(.867)}42.64%{transform:translate(13px,.1px) scale(.756)}46.1%{transform:translate(13px,.1px) scale(.756)}49.78%{transform:translate(8.7px,.1px) scale(.644)}52.16%{transform:translate(8.7px,.1px) scale(.644)}56.06%{transform:translate(7.1px,-.6px) scale(.978)}56.71%{transform:translate(8.2px,-.1px) scale(1.489)}60.17%{transform:translate(8px,0) scale(0)}61.26%{transform:translate(8px,0) scale(0)}62.77%{transform:translate(8px,0) scale(.578)}66.23%{transform:translate(8px,0) scale(1.178)}71.86%{transform:translate(0,0) scale(1)}73.38%{transform:translate(0,0) scale(1)}77.92%{transform:translate(4.1px,0) scale(1.022)}80.09%{transform:translate(8.1px,0) scale(1.422)}85.28%{transform:translate(0,0) scale(1)}87.66%{transform:translate(0,0) scale(1)}92.86%{transform:translate(3.6px,0) scale(.889)}94.59%{transform:translate(8.1px,0) scale(1.044)}98.27%{transform:translate(8px,0) scale(.267)}100%{transform:translate(8px,0) scale(1.067)}}
 @keyframes m2{0%{transform:translate(0,0) scale(1.6)}6.49%{transform:translate(0,0) scale(1)}9.09%{transform:translate(0,0) scale(1)}13.64%{transform:translate(-4.8px,0) scale(1.5)}16.88%{transform:translate(-2.4px,.6px) scale(1.533)}17.53%{transform:translate(-1.1px,1px) scale(1.733)}21%{transform:translate(4.5px,1.3px) scale(1.733)}23.16%{transform:translate(7.6px,2.4px) scale(1.567)}29.22%{transform:translate(7.2px,-1.6px) scale(1.133)}35.06%{transform:translate(.4px,-1.1px) scale(.967)}37.45%{transform:translate(-2.2px,-.6px) scale(.967)}42.64%{transform:translate(-7.4px,.1px) scale(1.167)}46.1%{transform:translate(-7.4px,.1px) scale(1.167)}49.78%{transform:translate(-8.2px,0) scale(1.467)}52.16%{transform:translate(-8.2px,0) scale(1.467)}56.06%{transform:translate(-1.3px,-.6px) scale(1.467)}56.71%{transform:translate(.2px,-.1px) scale(2.233)}60.17%{transform:translate(0,0) scale(0)}61.26%{transform:translate(0,0) scale(0)}62.77%{transform:translate(0,0) scale(.867)}66.23%{transform:translate(0,0) scale(1.767)}71.86%{transform:translate(0,0) scale(1)}73.38%{transform:translate(0,0) scale(1)}77.92%{transform:translate(-3.2px,0) scale(1.533)}80.09%{transform:translate(.1px,0) scale(2.133)}85.28%{transform:translate(0,0) scale(1)}87.66%{transform:translate(0,0) scale(1)}92.86%{transform:translate(.1px,0) scale(1)}94.59%{transform:translate(.1px,0) scale(1.567)}98.27%{transform:translate(0,0) scale(.4)}100%{transform:translate(0,0) scale(1.6)}}

@@ -139,3 +139,16 @@ test('a saved file (look "file") links only to listed hosts and in-app routes, s
   expect(out).toContain('Full report (https://unlisted.example.test/c?d=9120)')
   expect(out).not.toContain('<img')
 })
+
+test('live words, before the server checked them, are inert: no link of any kind, no picture, no diagram', () => {
+  const host = 'docs.example.test'
+  const text = `[Tools](#/tools/shopify) ${markup(`https://${host}/`)} <img src="https://${host}/a.png">\n\n\`\`\`mermaid\ngraph TD; A-->B\n\`\`\`\n`
+  for (const live of [true, false]) {
+    const out = renderToStaticMarkup(createElement(Markdown, { text, look: 'live', linkHosts: [host], live }))
+    expect(out).not.toMatch(/<(?:a|img|svg|iframe)\b/)
+    expect(out).not.toContain('href=')
+    expect(out).toContain('Tools')
+  }
+  // The same text as a stored answer does link: the live look is what holds it back.
+  expect(renderToStaticMarkup(createElement(Markdown, { text, linkHosts: [host] }))).toMatch(/<a\b/)
+})

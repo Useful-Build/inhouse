@@ -105,6 +105,21 @@ describe("the runner's title event", () => {
     error.mockRestore()
   }))
 
+  it('a title that comes after the turn finished, before its runner released it, still names the chat', () => inAgent(async h => {
+    // A streaming turn ends first and its title follows (the runner no longer holds the end for it).
+    await d1Chat('c_t7', MEMBER)
+    const id = turnId(await h.submit('c_t7', 'k1', { text: 'What sold best last week, by channel?' }))
+    await settle()
+    const [started, text, checkpoint, success, released] = fullAnswer('Linen shirts.', 2)
+    await h.push(id, started!, text!, checkpoint!, success!)
+    await settle()
+    expect(h.events(h.turn(id).run_id).map(e => e.type)).toContain('turn.finished')
+    await h.push(id, { type: 'title', text: 'Best sellers by channel' }, released!)
+    await settle()
+    expect((await chatRow('c_t7'))!.title).toBe('Best sellers by channel')
+    expect(h.turn(id).state).toBe('ended')
+  }))
+
   it("never lands on another person's chat of the same id", () => inAgent(async h => {
     await d1Chat('c_t6', OTHER)
     const id = turnId(await h.submit('c_t6', 'k1'))
