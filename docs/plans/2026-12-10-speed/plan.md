@@ -722,6 +722,11 @@ a small change. P4 is a few lines. P11 is the hardest and comes last.
   tools or files. Its tool servers connect when the turn's token is set. Unused spares end after 60 s. At most 2 spares
   per container. The `prepare` signal carries no content, is allowed only for the chat's owner, is sent only by a v2
   client, never starts a container, and is taken once a minute per chat.
+- **As built (decision 0036, the orchestrator's A plus D on the standing yes of 2026-12-10).** New chats only: the
+  browser makes the chat id when the new-chat page opens and says `prepare` on page open and on the first key typed. The
+  Worker accepts an id with no chat yet or the caller's own chat with no turns, holds it for that person for 60 s, and
+  takes one signal a minute per person. A spare never displaces a kept process, and one chat never has both. P11's idle
+  limit went from 5 to 15 minutes in the same PR (decision 0035 updated).
 - **Lane:** 4, with a ledger item (R1). **Switch:** `SESSION_PRESTART`.
 - **Proof:** S2 first words meet section 3. Tests: a spare with a different launch is never used, a spare's call
   before its turn is refused, a non-owner's signal is refused, a signal with no running container starts none.
@@ -775,7 +780,7 @@ not on this list. P14 writes it up as a follow-up ask.
 | # | Kind | Item | Package |
 |---|---|---|---|
 | M1 | Migration | Two columns on `tool_connections`: `owner` (nullable) and `owner_known INTEGER NOT NULL DEFAULT 0`. Additive. No SQL backfill: the sync fills both. Number: the next free one at build time. | P5b |
-| R1 | Route | A `prepare` signal for a chat. Preferred: a frame on the existing signed-in socket (v2 clients only), no new route. Fallback: `POST /api/chats/:id/prepare` with the same access row as sending a turn (the chat's owner only). No body content. Never starts a container. Taken once a minute per chat. | P12 |
+| R1 | Route | A `prepare` signal for a new chat: a message on the existing signed-in socket (v2 clients only), no new route. It names the chat id the browser made for the new-chat page and the composer's model, nothing the person wrote. Accepted only for an id with no chat yet, or the caller's own chat with no turns yet (never another person's, a deleted one, or an id another person holds); the Worker then holds the id for that person for 60 s, and another person's first send naming it is refused as a chat that isn't theirs. The hold makes no chat row. Never starts a container. Taken once a minute per person. Decision 0036. | P12 |
 
 No new write operations. No new egress hosts.
 

@@ -1057,10 +1057,10 @@ Chat: tool calls wait less (audit record and the hub's per-turn read)
             `audit` events with `tool_calls`)
 
 Chat: a follow-up reuses the chat's session process
-  Path:     a follow-up in a chat within 5 minutes of its last answer, on the same settings -> the turn
+  Path:     a follow-up in a chat within 15 minutes of its last answer, on the same settings -> the turn
   Selector: no screen; the turn's container timing (no `skills_write` mark, a `spawn` a few ms after `user`)
   Expected: nothing a person sees changes except speed. With `SESSION_KEEP` (server/speed-switches.ts) on, a clean turn's
-            session process waits up to 5 minutes and takes the chat's next message on the same query, when that start's
+            session process waits up to 15 minutes and takes the chat's next message on the same query, when that start's
             launch (every start field but the turn's own) and its checkpoint match; anything else starts fresh, as
             before. Between turns it has no token and anything it does ends it. Each turn keeps its own token, file
             restore, tool check, files save, checkpoint, audit flush and per-turn limits; the Worker's ledger holds each
@@ -1082,6 +1082,33 @@ Chat: a follow-up reuses the chat's session process
             server/egress/kept-turn-ceiling.test.ts (the ledger holds a kept turn),
             server/do/brand-agent/keep-session-start.test.ts (the start says `keepSession` with the switch)
   Gaps:     the time saved is measured on the sandbox bench, not by a test; the save after each answer is unchanged
+
+Chat: a new chat's session starts before its first message
+  Path:     New chat (or typing in Today's composer) -> the page says the chat's id ahead -> the first question
+  Selector: no screen; the turn's timing record (`container.spare: true`, no `skills_write` mark)
+  Expected: nothing a person sees changes except speed. With `SESSION_PRESTART` (server/speed-switches.ts) on, the
+            browser makes the new chat's id when its page opens and says `prepare` (the id and the composer's model,
+            nothing typed) on the open socket when the page opens and on the first key, at most once a minute from a
+            tab. The Worker takes one a minute per person, only for an id with no chat or the caller's own chat with no
+            turn, holds the id for that person for 60 s (another person's first send naming it is not found), and asks a
+            runner already up to start a spare: the chat's first launch with no token, refused anything it calls. The
+            first question takes it when its launch is the same (a model picked after the page opened is another launch:
+            it starts fresh, as before). At most 2 spares per container, 60 s each; one never ends a kept process. Off:
+            as before
+  Covered:  runner/test/run/spare.test.ts (taken with real processes, no token before the turn, another launch, the
+            cap, a busy chat, kept after its turn, a stop or interrupt, switch off, below `SPEED_VERSION`, the root's
+            stop), runner/test/run/spare-table.test.ts (60 s life, cap 2, never displacing a kept process, one process a
+            chat, the launch, keep and resume rules, switch off), runner/test/run/session-spare.test.ts (the session core's
+            spare start), runner/test/store/spare-startup.test.ts (the real CLI asks no model and touches no store before
+            its token, and its tools reconnect after), server/do/brand-agent/prestart.test.ts (the launch equals the first
+            start's, v1 and smoke sockets, a bad id, once a minute, a chat with a turn, another person's, deleted, held,
+            the hold refusing another's send, no chat row left, the switch off), server/do/runner/pool.test.ts and
+            runner.test.ts (`prestart`: no container started, below `SPEED_VERSION` skipped), src/state/prestart.test.ts
+            (the id the first question takes, once a minute, a send that didn't go), src/agent/http/stream/socket.test.ts
+            (only on an open v2 socket)
+  Gaps:     the time saved is measured on the sandbox bench (S2, split by `spare_taken`), not by a test; back-to-back new
+            chats within a minute start fresh (one signal a minute per person); a chat opened from the list (not new)
+            gets no spare
 
 Chat: the prompt cache lasts an hour
   Path:     a follow-up in a chat after a pause of more than 5 minutes and under an hour -> the model call

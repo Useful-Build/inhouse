@@ -39,7 +39,7 @@ import { TurnTimingSchema } from '../../shared/contract/runs.ts'
 import { Tab, createChat, send } from '../api/chat-kit.ts'
 import type { Sent } from '../api/chat-kit.ts'
 import { CONNECTED_LOCATION, connectSlack, hubCall, readTools, slackShown } from '../api/fakes-kit.ts'
-import { actor, call } from '../api/kit.ts'
+import { actor, call, putSetting } from '../api/kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
 
@@ -219,11 +219,16 @@ async function sendAndWait(page: Page, text: string, timeout: number): Promise<T
   return { marks: await marksOf(page), finished }
 }
 
-/** What a send's marks say, from the click, plus the timing record. */
+/**
+ * What a send's marks say, from the click, plus the timing record. `spare_taken` is 1 when the turn took a session process
+ * started ahead (the record's `container.spare`, `SESSION_PRESTART`), else 0; a build whose record has no container says nothing.
+ */
 function sendMetrics(t: Turn): Record<string, number> {
   const from = (name: string) => (t.marks.send === undefined || t.marks[name] === undefined ? undefined : t.marks[name]! - t.marks.send)
+  const container = TurnTimingSchema.optional().parse(t.finished.timing)?.container
   return {
     ...defined({ send_ack_ms: from('send-ack'), first_frame_ms: from('first-frame'), badge_live_ms: from('badge-live'), first_words_ms: from('first-words'), last_word_ms: from('last-word') }),
+    ...(container === undefined ? {} : { spare_taken: container.spare === true ? 1 : 0 }),
     ...recordOf(t.finished),
   }
 }
@@ -370,6 +375,25 @@ async function connectorsReady(request: APIRequestContext): Promise<void> {
 }
 
 const SEND_NOTE = 'badge_live_ms is the status line\'s first state painted (Starting, once the server took the send); first_words_ms is the first word written live, painted'
+const SPARE_NOTE = 'the page says the new chat ahead as a real one does (on open and on the first key); the server takes one such signal a minute per person, so back-to-back runs mostly start fresh: S2-spare and S2-fresh split the runs by spare_taken'
+
+/**
+ * The brand's default model is Fast, as e2e/api/questions.spec.ts makes it (an Admin writes it; left Fast): the scripted
+ * model answers only Fast, and a new chat's page says its session ahead with the default, so a spare it starts can be
+ * taken only when the default is the model the bench sends with.
+ */
+async function ensureFastDefault(request: APIRequestContext): Promise<void> {
+  const read = async () => {
+    const r = await call(request, dana, 'GET', '/api/settings/technical')
+    expect(r.status, r.text).toBe(200)
+    return (r.json.items as { key: string; value?: unknown }[]).find(i => i.key === 'g:mode')?.value
+  }
+  if ((await read()) !== 'Fast') {
+    const put = await putSetting(request, actor('admin'), 'technical', 'g:mode', 'Fast')
+    expect(put.status, `setting the default model to Fast: ${put.text}`).toBe(200)
+  }
+  expect(await read(), 'the default model reads back as Fast').toBe('Fast')
+}
 
 test('CAL before S1: edge reads and the data centre', async ({ context }) => {
   test.skip(!asked, NOT_ASKED)
@@ -406,6 +430,7 @@ test('S2 warm send in a new chat, short answer', async ({ context, request }) =>
   await instrument(context)
   const ids: string[] = []
   try {
+    await ensureFastDefault(request)
     await warmUp(request)
     const runs: Record<string, number>[] = []
     for (let i = 0; i < RUNS; i++) {
@@ -417,7 +442,12 @@ test('S2 warm send in a new chat, short answer', async ({ context, request }) =>
       })
     }
     calibration.s2 = runs
-    report('S2', 'warm send in a new chat, short answer', runs, [SEND_NOTE], true)
+    report('S2', 'warm send in a new chat, short answer', runs, [SEND_NOTE, SPARE_NOTE], true)
+    // The same runs split by whether the turn took a spare, so the two can be compared (a split with no run prints nothing).
+    for (const [name, taken] of [['S2-spare', 1], ['S2-fresh', 0]] as const) {
+      const part = runs.filter(r => (r.spare_taken ?? 0) === taken)
+      if (part.length > 0) report(name, `warm send in a new chat, short answer, ${taken === 1 ? 'a spare taken' : 'no spare taken'}`, part, [SEND_NOTE, SPARE_NOTE], true)
+    }
   } finally { await deleteChats(request, ids) }
 })
 
