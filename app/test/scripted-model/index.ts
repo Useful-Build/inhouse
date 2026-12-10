@@ -37,6 +37,11 @@ export type ScriptedTurn = {
   expect?: (request: MessagesRequest) => boolean | string
   /** The answer waits for this before it is sent (a test holds a turn open to act mid-run). */
   hold?: () => Promise<void>
+  /**
+   * A streamed answer's text blocks each in `pieces` deltas, `everyMs` apart, as a real model writes (a test watches the
+   * words grow). Default: each block in one delta, the whole answer at once.
+   */
+  stream?: { pieces: number; everyMs: number }
 }
 
 /**
@@ -143,7 +148,7 @@ export function createScriptedModel(scenarios: Record<string, Scenario>): Script
         log.push({ scenario, turn: null, path, missed: false, branch: 'title' })
         const titled = { content: script.title === undefined ? [] : [{ type: 'text' as const, text: script.title }] }
         const message = messageFor(titled, titled.content, body.model, `${scenario}-title`)
-        return body.stream ? new Response(sse(message), { headers: { 'content-type': 'text/event-stream' } }) : Response.json(message)
+        return body.stream ? new Response(sse(message, undefined), { headers: { 'content-type': 'text/event-stream' } }) : Response.json(message)
       }
       // The conversation first (a branch, or the main thread), then the turn within it.
       let branch: string | undefined
@@ -182,7 +187,7 @@ export function createScriptedModel(scenarios: Record<string, Scenario>): Script
         return miss(scenario, turn, path, `the turn's contentFor threw: ${errorText(e)}`, entry)
       }
       const message = messageFor(t, content, body.model, `${scenario}-${branch ?? 'main'}-${turn}`)
-      return body.stream ? new Response(sse(message), { headers: { 'content-type': 'text/event-stream' } }) : Response.json(message)
+      return body.stream ? new Response(sse(message, t.stream), { headers: { 'content-type': 'text/event-stream' } }) : Response.json(message)
     },
   }
 }
@@ -233,28 +238,49 @@ function messageFor(t: ScriptedTurn, content: ScriptedBlock[], model: string, id
   }
 }
 
-/** The Messages API's streaming events for one whole message. */
-function sse(m: Message): ReadableStream<Uint8Array> {
-  const events: [string, unknown][] = [
-    ['message_start', { type: 'message_start', message: { ...m, content: [], stop_reason: null, usage: { input_tokens: m.usage.input_tokens, output_tokens: 0 } } }],
+/** `text` in at most `n` pieces of whole code points (an emoji is never cut in two); an empty text is one empty piece. */
+export function textPieces(text: string, n: number): string[] {
+  const points = Array.from(text)
+  const per = Math.max(1, Math.ceil(points.length / Math.max(1, n)))
+  const out: string[] = []
+  for (let i = 0; i < points.length; i += per) out.push(points.slice(i, i + per).join(''))
+  return out.length === 0 ? [text] : out
+}
+
+/** The Messages API's streaming events for one whole message: each text block in `stream.pieces` deltas, `everyMs` apart. */
+function sse(m: Message, stream: ScriptedTurn['stream']): ReadableStream<Uint8Array> {
+  // Each event, and how long to wait before it.
+  const events: [string, unknown, number][] = [
+    ['message_start', { type: 'message_start', message: { ...m, content: [], stop_reason: null, usage: { input_tokens: m.usage.input_tokens, output_tokens: 0 } } }, 0],
   ]
   m.content.forEach((b, index) => {
     if (b.type === 'text') {
-      events.push(['content_block_start', { type: 'content_block_start', index, content_block: { type: 'text', text: '' } }])
-      events.push(['content_block_delta', { type: 'content_block_delta', index, delta: { type: 'text_delta', text: b.text } }])
+      events.push(['content_block_start', { type: 'content_block_start', index, content_block: { type: 'text', text: '' } }, 0])
+      for (const [i, text] of textPieces(b.text, stream?.pieces ?? 1).entries()) {
+        events.push(['content_block_delta', { type: 'content_block_delta', index, delta: { type: 'text_delta', text } }, i === 0 ? 0 : (stream?.everyMs ?? 0)])
+      }
     } else {
-      events.push(['content_block_start', { type: 'content_block_start', index, content_block: { type: 'tool_use', id: b.id, name: b.name, input: {} } }])
-      events.push(['content_block_delta', { type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input) } }])
+      events.push(['content_block_start', { type: 'content_block_start', index, content_block: { type: 'tool_use', id: b.id, name: b.name, input: {} } }, 0])
+      events.push(['content_block_delta', { type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input) } }, 0])
     }
-    events.push(['content_block_stop', { type: 'content_block_stop', index }])
+    events.push(['content_block_stop', { type: 'content_block_stop', index }, 0])
   })
-  events.push(['message_delta', { type: 'message_delta', delta: { stop_reason: m.stop_reason, stop_sequence: null }, usage: { output_tokens: m.usage.output_tokens } }])
-  events.push(['message_stop', { type: 'message_stop' }])
-  const text = events.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join('')
+  events.push(['message_delta', { type: 'message_delta', delta: { stop_reason: m.stop_reason, stop_sequence: null }, usage: { output_tokens: m.usage.output_tokens } }, 0])
+  events.push(['message_stop', { type: 'message_stop' }, 0])
+  const line = ([e, d]: [string, unknown, number]) => new TextEncoder().encode(`event: ${e}\ndata: ${JSON.stringify(d)}\n\n`)
+  // Everything up to the first wait goes in one chunk, as before; each wait then sends what follows it.
+  const chunks: { waitMs: number; bytes: Uint8Array[] }[] = []
+  for (const e of events) {
+    if (chunks.length === 0 || e[2] > 0) chunks.push({ waitMs: e[2], bytes: [] })
+    chunks.at(-1)!.bytes.push(line(e))
+  }
+  let next = 0
   return new ReadableStream({
-    start(c) {
-      c.enqueue(new TextEncoder().encode(text))
-      c.close()
+    async pull(c) {
+      const chunk = chunks[next++]
+      if (chunk === undefined) return c.close()
+      if (chunk.waitMs > 0) await new Promise((r) => setTimeout(r, chunk.waitMs))
+      for (const b of chunk.bytes) c.enqueue(b)
     },
   })
 }

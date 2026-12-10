@@ -2,7 +2,7 @@
 import { problems } from './data'
 import { madeSkillBody } from './made-skill'
 import type { TraceKey } from './data'
-import type { MemberRecord, MemberRole, AgentState, ChatSendInput, RunFrame, ClockTime, Instant, MessagePart, RoutineCard, RoutineRun, SetAsideReason, SetAsideRecord, BrandSkillVisibility, SkillDef, StampRecord, MemoryLine } from './types'
+import type { MemberRecord, MemberRole, AgentState, ChatSendInput, LiveFrame, RunFrame, ClockTime, Instant, MessagePart, RoutineCard, RoutineRun, SetAsideReason, SetAsideRecord, BrandSkillVisibility, SkillDef, StampRecord, MemoryLine } from './types'
 import { CHAT_TITLE_MAX } from './types'
 import { shownClock, shownDateTimeIn, shownTimeOn } from './upgrade-times'
 import { DEMO_START, demoDayAt } from './demo-clock'
@@ -287,7 +287,11 @@ export interface MockTurn {
   interrupt: AbortController; hard: AbortController; cutByMessage?: boolean
 }
 /** A run in the mock: its events by seq (kept, so any attach replays them), who follows it, and its turns. */
-export interface MockRun { runId: string; chatId: string; frames: RunFrame[]; live: boolean; turns: MockTurn[]; subs: Set<(f: RunFrame) => void>; info?: RunInfo }
+export interface MockRun {
+  runId: string; chatId: string; frames: RunFrame[]; live: boolean; turns: MockTurn[]; subs: Set<(f: RunFrame) => void>; info?: RunInfo
+  /** Who takes the run's live frames (`attach`'s `onLive`): never kept, never replayed. */
+  liveSubs?: Set<(frames: LiveFrame[]) => void>
+}
 /** What `scriptNextTurn` can make the next turn do (a test hook: the real target scripts the same through its scripted model). */
 export type ScriptedTurn = 'turnBudget' | 'maxTurns' | 'capReached' | 'budgetBusyThenStart' | 'budgetBusyThenFail' | 'sessionDamaged' | 'crash'
 

@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { resetBreadcrumbs, traceOf } from '../../../breadcrumbs'
 import { ChatSocket } from './socket'
 import type { SocketLike, SocketParts } from './socket'
-import type { LinkState, RunFrame } from '../../types'
+import type { LinkState, LiveFrame, RunFrame } from '../../types'
 
 class FakeSocket implements SocketLike {
   sent: { type: string; runId: string; fromSeq?: number }[] = []
@@ -45,6 +45,10 @@ const parts: SocketParts = {
     if (m.type === 'changed') return { type: 'changed', lists: m.lists! }
     if (m.type === 'run.started') return { type: 'run.started', runId: m.runId!, chatId: m.chatId! }
     return null
+  },
+  parseLive: raw => {
+    const m = raw as { type?: string; runId?: string; frames?: LiveFrame[] }
+    return m.type === 'live' && typeof m.runId === 'string' && Array.isArray(m.frames) ? { runId: m.runId, frames: m.frames } : null
   },
 }
 
@@ -264,6 +268,26 @@ describe('following a run', () => {
     off2()
     expect(ws.closedWith).not.toBeNull()
     expect(t.timers).toEqual([])
+  })
+
+  test("live frames go to their run's onLive as they come, never through the feed: no seq, no re-attach, none after the detach", async () => {
+    const t = rig()
+    const live: LiveFrame[][] = []
+    const words = (text: string, offset: number): LiveFrame => ({ kind: 'text', turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', block: 0, offset, text })
+    const off = t.socket.attach(RUN, (f: RunFrame) => t.got.push(f.seq), 0, undefined, frames => live.push(frames))
+    await t.settle()
+    const ws = t.sockets[0]
+    ws.open()
+    ws.say({ type: 'live', runId: RUN, frames: [words('Hel', 0)] })
+    ws.say(frame(1))
+    ws.say({ type: 'live', runId: 'r_BBBBBBBBBBBBBBBBBBBBBB', frames: [words('other', 0)] })
+    ws.say({ type: 'live', runId: RUN, frames: [words('lo', 3)] })
+    expect(live).toEqual([[words('Hel', 0)], [words('lo', 3)]])
+    expect(t.got).toEqual([1])
+    expect(ws.sent).toEqual([{ type: 'attach', runId: RUN, fromSeq: 0 }])
+    off()
+    ws.say({ type: 'live', runId: RUN, frames: [words('!', 5)] })
+    expect(live).toHaveLength(2)
   })
 })
 

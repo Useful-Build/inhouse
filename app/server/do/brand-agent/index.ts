@@ -6,6 +6,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { apiError } from '../../http.ts'
 import { turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../shared/protocol/index.ts'
+import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { RoutineCard } from '../../../shared/contract/chat.ts'
 import { RoutineCardSchema } from '../../../shared/contract/chat.ts'
@@ -461,5 +462,9 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** A route's or a tool's declared lists (`Route.changes`, `InhouseTool.changes`): the sockets' notice. An RPC's names are checked here. */
   async listsChanged(lists: readonly string[], ownerId: string | null): Promise<void> {
     this.hub.changed(lists.filter(isLiveList), ownerId)
+  }
+  /** `POST /events/live`: a run's live frames, checked and sent to its owner's sockets in one call (core-ingest.ts). */
+  async liveFrames(tokenHash: string, batch: LiveBatch): Promise<LiveAck | { refused: TokenRefusal | 'scope' }> {
+    return this.core.liveFrames(tokenHash, batch)
   }
 }

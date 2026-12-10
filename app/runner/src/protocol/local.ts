@@ -3,7 +3,7 @@
 // (src/session/channel.ts; src/protocol/ndjson.ts frames them); both ends parse every message through these schemas. A line that is unreadable, oversized or fails to parse ends that session
 // with a `failed` event (reason `protocol`); it never crashes the root.
 import { z } from 'zod'
-import { AuditEntry, RunEventBody, RunStartFields, SdkEventUncapped, checkRunStart } from '../../../shared/protocol/index.ts'
+import { AuditEntry, LIVE_TEXT_MAX_CHARS, LiveState, RunEventBody, RunStartFields, SdkEventUncapped, checkRunStart } from '../../../shared/protocol/index.ts'
 
 /**
  * What a session process gets for its run: the run start without the run token. Strict, so a `runToken` field is a
@@ -22,7 +22,12 @@ export const RootMessage = z.discriminatedUnion('type', [
    * `t0`: when the root took the run's `POST /runs` (`monotonicMs()`); the session's timing marks count from it. Absent
    * (a test's run message): from when the session got this message.
    */
-  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional(), t0: z.number().nonnegative().optional() }),
+  /**
+   * `live`: the run streams (`SPEED_VERSION` and the `STREAM_LIVE` switch): the session sends its main agent's words and
+   * state as `live` messages, and a new chat's title may follow the run's terminal event instead of holding it. Absent
+   * is false.
+   */
+  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional(), t0: z.number().nonnegative().optional(), live: z.boolean().optional() }),
   z.strictObject({ type: z.literal('interrupt') }),
   /**
    * The SIGTERM path: `interrupt()`, flush, then end the run with a `failed` event (reason `stopped`). `endWithinMs`
@@ -48,8 +53,17 @@ export const SessionEventBody = z.union([
   RunEventBody.refine((e) => !ROOT_ONLY.has(e.type), { message: 'a session never sends started, audit, heartbeat or released as an event' }),
 ])
 
+/** A live frame as the session makes it; the root adds `after` (its last stamped seq) as it reads it. */
+export const SessionLiveFrame = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('text'), block: z.int().nonnegative(), offset: z.int().nonnegative(), text: z.string().min(1).max(LIVE_TEXT_MAX_CHARS) }),
+  z.strictObject({ kind: z.literal('state'), state: LiveState }),
+])
+export type SessionLiveFrame = z.infer<typeof SessionLiveFrame>
+
 /** Session -> root. */
 export const SessionMessage = z.discriminatedUnion('type', [
+  /** A live frame (only for a run whose `run` message said `live`): never an event, never stamped, never stored. */
+  z.strictObject({ type: z.literal('live'), frame: SessionLiveFrame }),
   /** The session listens on the channel; the root sends `run` only after this. */
   z.strictObject({ type: z.literal('ready') }),
   /** The session is about to call `query()`: from here the run may change the transcript (`released.queryRan`). */
@@ -74,7 +88,7 @@ export type SessionMessage = z.infer<typeof SessionMessage>
 export const monotonicMs = (): number => Number(process.hrtime.bigint() / 1_000_000n)
 
 export type SessionEvent = Exclude<RunEventBody, { type: 'started' | 'audit' | 'heartbeat' | 'released' }>
-export type ParsedSessionMessage = { type: 'ready' } | { type: 'query_started' } | { type: 'event'; event: SessionEvent } | { type: 'audit'; id: number; expiresAt: number; entry: AuditEntry }
+export type ParsedSessionMessage = { type: 'ready' } | { type: 'query_started' } | { type: 'live'; frame: SessionLiveFrame } | { type: 'event'; event: SessionEvent } | { type: 'audit'; id: number; expiresAt: number; entry: AuditEntry }
 
 /** Parses a message from a session, event body included. Returns the zod error's text on failure, never throws. */
 export function parseSessionMessage(raw: unknown): { ok: true; message: ParsedSessionMessage } | { ok: false; error: string } {
@@ -82,6 +96,7 @@ export function parseSessionMessage(raw: unknown): { ok: true; message: ParsedSe
   if (!outer.success) return { ok: false, error: z.prettifyError(outer.error) }
   if (outer.data.type === 'ready') return { ok: true, message: { type: 'ready' } }
   if (outer.data.type === 'query_started') return { ok: true, message: { type: 'query_started' } }
+  if (outer.data.type === 'live') return { ok: true, message: { type: 'live', frame: outer.data.frame } }
   if (outer.data.type === 'audit') return { ok: true, message: { type: 'audit', id: outer.data.id, expiresAt: outer.data.expiresAt, entry: outer.data.entry } }
   const body = SessionEventBody.safeParse(outer.data.event)
   if (!body.success) return { ok: false, error: z.prettifyError(body.error) }

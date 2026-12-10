@@ -56,7 +56,7 @@ describe('frames through the real schemas', () => {
   test('a frame of a version this build can\'t read puts the link in reload, and nothing after it is delivered', async () => {
     const t = await rig()
     await t.open()
-    t.sockets[0].say(frame(1, { type: 'run.started', runId: RUN, chatId: 'c1' }, 2))
+    t.sockets[0].say(frame(1, { type: 'run.started', runId: RUN, chatId: 'c1' }, 3))
     t.sockets[0].say(frame(2, { type: 'run.started', runId: RUN, chatId: 'c1' }))
     expect(t.agent.link()).toBe('reload')
     expect(t.got).toEqual([])
@@ -136,7 +136,7 @@ describe('close codes', () => {
 })
 
 describe('the socket\'s address', () => {
-  test('opens /api/socket?v=1 on the page\'s origin with ws for http and wss for https', async () => {
+  test('opens /api/socket?v=2 on the page\'s origin with ws for http and wss for https', async () => {
     const urls: string[] = []
     class W extends FakeSocket { constructor(u: string) { super(); urls.push(u) } }
     const g = globalThis as unknown as { WebSocket?: unknown }
@@ -151,7 +151,7 @@ describe('the socket\'s address', () => {
         await settle()
       }
     } finally { g.WebSocket = had }
-    expect(urls).toEqual(['ws://app.test/api/socket?v=1', 'wss://app.test/api/socket?v=1'])
+    expect(urls).toEqual(['ws://app.test/api/socket?v=2', 'wss://app.test/api/socket?v=2'])
   })
 })
 

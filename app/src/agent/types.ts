@@ -22,6 +22,7 @@ import type { ActiveRun, SendTurnResult } from '../../shared/contract/runs'
 import type { ChatList, ChatPage } from '../../shared/contract/chats'
 import type { AttachmentRef } from '../../shared/contract/attachments'
 import type { RunFrame } from '../../shared/contract/run-event'
+import type { LiveFrame } from '../../shared/contract/runs'
 import type { ActionAnswerTotals, ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution, AnswerFrom } from '../../shared/contract/actions'
 import type { Permission } from '../../shared/contract/permissions'
 import type { CeilingList, CeilingRow, UpdateCeilingInput } from '../../shared/contract/ceiling'
@@ -71,6 +72,7 @@ export type { ActivityLine } from '../../shared/contract/activity'
 export type { AuditEntry, AuditLine } from '../../shared/contract/audit'
 export type { Attachment, TablePart, RoutineCard, SkillCard, MessagePart, ChatMessage, SeedTurn, ChatThread, ChatData } from '../../shared/contract/chat'
 export type { RunEvent, RunFrame } from '../../shared/contract/run-event'
+export type { LiveFrame } from '../../shared/contract/runs'
 export type { LibraryKind, LibraryPlace, DocPreview, LibraryLink, LibraryFile } from '../../shared/contract/library'
 export type { ApprovalRecord, ApproveResult, StampRecord, SetAsideReason, SetAsideRecord, AgentState } from '../../shared/contract/state'
 export type { AgentNotice, NoticePage, AgentNotification } from '../../shared/contract/notice'
@@ -209,9 +211,10 @@ export interface AgentClient {
   /**
    * Follows a run: `onFrame` gets every event after `fromSeq` (default 0) in order, each exactly once, whatever the
    * connection does underneath (dropped frames, a replay after a reconnect, a stale tab). Returns the detach. A run the agent
-   * refuses (not the person's, or unknown) calls `onRefused` with the code, and no frame comes.
+   * refuses (not the person's, or unknown) calls `onRefused` with the code, and no frame comes. `onLive` gets the run's
+   * live frames as they come (the words as the model writes them, its state): unordered against nothing, never replayed.
    */
-  attach(runId: string, onFrame: (f: RunFrame) => void, fromSeq?: number, onRefused?: (code: AgentErrorCode) => void): () => void
+  attach(runId: string, onFrame: (f: RunFrame) => void, fromSeq?: number, onRefused?: (code: AgentErrorCode) => void, onLive?: (frames: LiveFrame[]) => void): () => void
   /** The chat socket's state: `live`, `held` (the server restarts: reconnecting), or `reload` (this build can't read the server's frames). */
   link(): LinkState
   onLink(listener: (state: LinkState) => void): () => void

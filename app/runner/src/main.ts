@@ -48,6 +48,7 @@ const root = createRoot({
   memory: readMemory,
   apiPeerAllowed,
   boot: () => bootMarks(process.env, codeRanAt, listenedAt),
+  streamLive: runnerSwitch(process.env, 'STREAM_LIVE'),
   log,
 })
 

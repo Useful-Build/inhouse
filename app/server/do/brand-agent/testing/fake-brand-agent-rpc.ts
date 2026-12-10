@@ -12,6 +12,7 @@ import type { CleanCardFacts } from '../../../outbox/detail.ts'
 import type { CardFactsRequest } from '../../../../hub/index/contract.ts'
 import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from '../tokens.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../../shared/protocol/index.ts'
+import type { LiveAck, LiveBatch } from '../../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../../shared/contract/runs.ts'
 import type { RoutineCard } from '../../../../shared/contract/chat.ts'
 import type { Trace } from '../../../../shared/contract/trace.ts'
@@ -172,5 +173,14 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   async writeTools(actingMemberId: string | null): Promise<ConnectionWriteTools[]> {
     this.log('writeTools', actingMemberId)
     return structuredClone(this.writeToolsAnswer)
+  }
+  /** The live lane: the token checked as `checkRunToken` checks it (route `events`), then `liveAnswer`. */
+  liveAnswer: LiveAck = { followed: true }
+  async liveFrames(tokenHash: string, batch: LiveBatch): Promise<LiveAck | { refused: TokenRefusal | 'scope' }> {
+    this.log('liveFrames', tokenHash, batch)
+    const grant = this.tokens ? this.tokens.check(tokenHash, 'events', this.now()) : (this.grants.get(tokenHash) ?? { refused: 'unknown' as const })
+    if ('refused' in grant) return grant
+    if (grant.turnId !== batch.turnId) return { refused: 'scope' }
+    return this.liveAnswer
   }
 }
