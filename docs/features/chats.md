@@ -943,3 +943,16 @@ Chat: the product's chat (real client)
             e2e/api/pause.spec.ts, e2e/api/attachments.spec.ts, e2e/api/leak-file.spec.ts, e2e/api/memory.spec.ts,
             e2e/api/usage.spec.ts, e2e/real/socket-csp.spec.ts, e2e/real/composer-no-models.spec.ts,
             e2e/real/start-errors.spec.ts (the specs that need a run: the sandbox deploy only)
+
+Chat: speed marks and the speed bench
+  Path:     any send, chat open, page change or load -> the browser's performance marks; the sandbox deploy -> the bench
+  Selector: `performance.getEntriesByName("ih:send")` and the other `ih:` marks (`src/lib/marks.ts`); no screen
+  Expected: nothing a person sees changes. Each action sets its marks in the browser's own memory, in milliseconds from navigation
+            start: `send`, `send-ack`, `first-frame`, `badge-live`, `first-words`, `last-word` (a send), `chat-open`,
+            `chat-painted` (a chat asked for), `nav-start`, `nav-painted` (a page asked for), `app-shell`, `app-ready` (a
+            load). A mark is set once per action by the first thing that qualifies, one entry per name, and sends nothing.
+            The bench prints one JSON line per scenario (S1 to S10) of numbers and scenario names only
+  Covered:  src/lib/marks.test.ts, e2e/real/speed-bench.spec.ts (sandbox deploy, named runs only: `-f full=true -f
+            only="real/speed-bench.spec.ts"`; it measures and checks only that its turns end done and its marks are set)
+  Gaps:     `badge-live` is the status line's fixed "Thinking" words until the real status line ships; the marks' places in
+            the app (the store, the thread, the shell) are proved only by the bench's own run, not by a test of their own

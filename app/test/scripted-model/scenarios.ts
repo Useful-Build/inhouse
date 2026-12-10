@@ -566,6 +566,17 @@ export const SCENARIOS: Record<string, Scenario> = {
     'Kestrel Mills says the November restock of the Fern mug ships 2 weeks late. Sources: Slack #suppliers, Shopify orders.',
   ),
 
+  /** The speed bench's tool-heavy turn (S4): a Slack search and two Shopify reads, a file made in outputs/, then an answer. */
+  'speed-tools': toolsThenAnswer(
+    [
+      { id: 'toolu_speed_slack', name: `${APPS}teamslack_slack_search_public`, input: { keywords: ['supplier'] } },
+      { id: 'toolu_speed_orders', name: `${APPS}orders_search`, input: { first: 5 } },
+      { id: 'toolu_speed_orders_again', name: `${APPS}orders_search`, input: { first: 1 } },
+      { id: 'toolu_speed_write', name: 'Bash', input: { command: "printf 'sku,qty\\nA1,3\\n' > outputs/table.csv", description: 'Write the table' } },
+    ],
+    'Read Slack and the orders and saved outputs/table.csv.',
+  ),
+
   /** A question over the whole store, answered by one code mode script. */
   'connectors-codemode': toolsThenAnswer(
     [{ id: 'toolu_scripted_code', name: `${APPS}code_run`, input: { code: CODE_MODE_SCRIPT } }],

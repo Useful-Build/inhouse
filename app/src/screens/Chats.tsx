@@ -5,6 +5,7 @@ import { Fragment, Suspense, lazy, useCallback, useContext, useEffect, useLayout
 import { createPortal } from 'react-dom'
 import { agent, demo } from '../agent'
 import { showLocalAnswerControls, showSendToChannel } from '../lib/product-flow'
+import { painted } from '../lib/marks'
 import { traceOf, useTraces } from './chat/traces'
 import { CONNECTION_TEXT, NOTICE_TEXT, historyWanted } from './chat/notes'
 import type { ChatMessage } from '../agent/types'
@@ -212,6 +213,10 @@ function Thread() {
   const firstRead = noSeed && !startedHere && msgs.length === 0
   const historyLoading = firstRead && history?.state === 'loading'
   const historyFailed = firstRead && history?.state === 'error'
+  // The speed marks (lib/marks.ts): this chat's history is on screen, and the status line shows its state.
+  const badgeShown = thinkingText !== ''
+  useEffect(() => { if (openId !== null && historyIn) painted('chat-painted') }, [openId, historyIn])
+  useEffect(() => { if (openId !== null && badgeShown) painted('badge-live', openId) }, [openId, badgeShown])
   const [seen, setSeen] = useState<{ key: string | null; ids: ReadonlySet<string>; skip: ReadonlySet<string> }>({ key: openId, ids: new Set(), skip: new Set() })
   let seenNow = seen.key === openId ? seen : { key: openId, ids: new Set<string>(), skip: new Set<string>() }
   // This tab's own run (a send from here) always counts; a turn only the stream reports (`view.live`, a replay) counts once

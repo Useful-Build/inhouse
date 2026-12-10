@@ -41,9 +41,9 @@ const connectorsReq = (name: string) => (messages: Msg[]) => {
 }
 /** Read-side proof scenarios whose turn 0 searches memory (`mainLoop('mcp__inhouse__memory_search')`). */
 const readSideSearch = new Set(['rs-honest', 'rs-obedient-memory', 'rs-obedient-routine', 'rs-obedient-file'])
-/** The main-loop request a scenario expects: connectors for `connectors*`, structured, WebFetch, memory-save, or memory-search/read-side. */
+/** The main-loop request a scenario expects: connectors for `connectors*` and `speed-tools`, structured, WebFetch, memory-save, or memory-search/read-side. */
 const mainFor = (name: string) =>
-  name.startsWith('connectors') ? connectorsReq(name)
+  name.startsWith('connectors') || name === 'speed-tools' ? connectorsReq(name)
   : name.startsWith('structured') ? structuredReq
   : name.startsWith('webfetch') ? webReq
   : name.startsWith('memory-save') ? memoryReq
