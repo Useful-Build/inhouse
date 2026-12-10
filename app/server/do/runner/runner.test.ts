@@ -1002,3 +1002,59 @@ describe('kept warm', () => {
     expect(askedPaths(other)).toEqual([])
   }))
 })
+
+// A new chat's spare (`SESSION_PRESTART`): never a container start, never a version negotiation, only a running
+// container at `SPEED_VERSION` or later.
+describe('prestart', () => {
+  const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, ...SPARE } = RS
+  const spareRoute = (answer: Response) => fakeRunner([10, 9], path => (path === '/spares' ? answer : json(202, { accepted: true })))
+
+  it('with no running container starts none, and asks nothing', t(async state => {
+    const c = new FakeContainer()
+    c.route = spareRoute(json(202, { started: true }))
+    expect(await make(c, state).core.prestart(SPARE)).toEqual({ skipped: 'not_running' })
+    expect(c.log).toEqual([])
+    expect(c.requests).toEqual([])
+  }))
+
+  it('a running container below SPEED_VERSION is skipped: no /protocol again, no /spares', t(async state => {
+    const old = new FakeContainer()
+    old.route = fakeRunner([9, 8])
+    const m = make(old, state)
+    await m.core.admit(RS)
+    const asked = old.requests.length
+    expect(await m.core.prestart(SPARE)).toEqual({ skipped: 'protocol' })
+    expect(old.requests).toHaveLength(asked)
+  }))
+
+  it('a running container this object never negotiated with (its version unknown) is skipped too', t(async state => {
+    const unknown = new FakeContainer()
+    unknown.running = true
+    unknown.route = spareRoute(json(202, { started: true }))
+    expect(await make(unknown, state).core.prestart(SPARE)).toEqual({ skipped: 'protocol' })
+    expect(unknown.requests).toEqual([])
+  }))
+
+  it("a running v10 container gets POST /spares with the version header and the launch as sent; its refusal is the answer", t(async state => {
+    const c = new FakeContainer()
+    c.route = spareRoute(json(202, { started: true }))
+    const m = make(c, state)
+    await m.core.admit(RS)
+    const starts = c.starts.length
+    expect(await m.core.prestart(SPARE)).toEqual({ started: true })
+    const sent = c.requests.find(r => r.path === '/spares')!
+    expect(headerOf(sent.init)).toBe('10')
+    expect(JSON.parse(String(sent.init!.body))).toEqual(SPARE)
+    c.route = spareRoute(json(409, { refused: 'full' }))
+    expect(await m.core.prestart(SPARE)).toEqual({ refused: 'full' })
+    expect(c.starts).toHaveLength(starts)
+  }))
+
+  it('an answer that does not read throws (the caller logs it)', t(async state => {
+    const c = new FakeContainer()
+    c.route = spareRoute(json(500, { error: 'boom' }))
+    const m = make(c, state)
+    await m.core.admit(RS)
+    await expect(m.core.prestart(SPARE)).rejects.toThrow('prestart: the runner answered 500')
+  }))
+})

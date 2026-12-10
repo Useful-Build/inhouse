@@ -25,9 +25,18 @@ export const logFailure = (what: string) => (e: unknown) => {
   console.warn(`Inhouse: ${what}.`, e)
   reportError('failure', e, what)
 }
-/** A chat started now, titled from its first words. */
-export const startedChat = (text: string): ChatEntry =>
-  ({ id: `${STARTED_CHAT_PREFIX}${chatSession}-${++chatSeq}`, title: titleOf(text), at: instantOf(demoTime().getTime()) })
+let pendingChat: string | null = null
+/**
+ * The id the next chat started gets, made ahead while a new chat's page is open, so the agent can start its session
+ * before the first question (prestart.ts). Kept until a chat takes it.
+ */
+export const pendingChatId = (): string => (pendingChat ??= `${STARTED_CHAT_PREFIX}${chatSession}-${++chatSeq}`)
+/** A chat started now, titled from its first words, under the id made ahead (or a new one). */
+export const startedChat = (text: string): ChatEntry => {
+  const id = pendingChatId()
+  pendingChat = null
+  return { id, title: titleOf(text), at: instantOf(demoTime().getTime()) }
+}
 /** The notes a stopped answer leaves: Retry asks its question again. */
 export const isStoppedNote = (m: ChatMessage): boolean => m.role === 'event' && (m.text === STOPPED_NOTE || m.text === RELOAD_NOTE)
 

@@ -16,7 +16,8 @@ import {
   ACCEPTED_VERSIONS, BootMarks, ErrorBody, Health, PROTOCOL_HEADER, ProtocolInfo, RunRefusal, RunStatus, SPEED_VERSION,
   negotiateVersion, startForPeer, type RunRefusalCode, type RunStart,
 } from '../../../shared/protocol/index.ts'
-import type { RunnerTurnStatus } from '../brand-agent/ports.ts'
+import type { PrestartAnswer, RunnerTurnStatus } from '../brand-agent/ports.ts'
+import { SpareAnswer, type SpareStart } from '../../../shared/protocol/spare.ts'
 import { safeError } from '../../safe-error.ts'
 import { runnerSwitchEnv, type RunnerKeepWarm } from '../../speed-switches.ts'
 import { markOutcome, setAttrs, withSpan } from '../../trace/span.ts'
@@ -402,6 +403,26 @@ export class RunnerCore<B> {
     await res.body?.cancel()
     // 404: the runner doesn't know the run (it ended): nothing left to do.
     if (res.status !== 202 && res.status !== 404) throw new RunnerStepError(`${action}: the runner answered ${res.status}`)
+  }
+
+  /**
+   * A new chat's spare session (`SESSION_PRESTART`): only on a container already running whose version is known and at
+   * `SPEED_VERSION` or later. Never starts a container and never negotiates: a cold or unknown one is skipped. A root
+   * answer that doesn't read throws (the caller logs it).
+   */
+  async prestart(spare: SpareStart): Promise<PrestartAnswer> {
+    if (!this.#d.container.running) return { skipped: 'not_running' }
+    const protocol = this.#d.state.protocol(this.#d.state.gen())
+    if (protocol === undefined || protocol === null || protocol < SPEED_VERSION) return { skipped: 'protocol' }
+    const res = await this.#port().fetch('http://runner/spares', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [PROTOCOL_HEADER]: String(protocol) },
+      body: JSON.stringify(startForPeer(spare, protocol).start),
+      signal: this.#timeout(CALL_TIMEOUT_MS),
+    })
+    const answer = SpareAnswer.safeParse(await res.json())
+    if (!answer.success || (res.status === 202) !== 'started' in answer.data) throw new RunnerStepError(`prestart: the runner answered ${res.status}`)
+    return answer.data
   }
 
   #port() {

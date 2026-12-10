@@ -1,0 +1,130 @@
+// A new chat's session started ahead (`SESSION_PRESTART`, prestart.ts) from the socket's `prepare`, on the turn
+// engine's harness (real SQLite, the test D1, the fake pool). Ways it could fail, written first:
+// - a v1 socket, the smoke member's, or a message with a bad id starts something;
+// - a chat with a turn, another person's chat, a deleted one, or an id another person holds gets a spare;
+// - more than one signal a minute per person counts;
+// - the spare's launch isn't what the chat's first turn then sends (another session id, model, prompt or flag), so
+//   the runner would never take it; or the launch carries anything of a turn (a token, a message, an attachment);
+// - an id held by one person can be taken by another's first send, or the hold makes a chat row anywhere;
+// - with the switch off anything is read, held or sent.
+import { describe, expect, it } from 'vitest'
+import { env } from 'cloudflare:workers'
+import { RunStart } from '../../../shared/protocol/index.ts'
+import { SpareStart } from '../../../shared/protocol/spare.ts'
+import type { SendTurnResult } from '../../../shared/contract/runs.ts'
+import { MEMBER, MIN, OTHER, T0, d1Chat, inAgent, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
+import type { SocketPrincipal } from './sockets.ts'
+import type { Refusal } from './ports.ts'
+import { PREPARE_EVERY_MS, PRESTART_HOLD_MS } from './prestart-hold.ts'
+
+const HOUR = 60 * MIN
+const person = (memberId: string): SocketPrincipal => ({ kind: 'person', memberId, role: 'member', expMs: T0 + 2 * HOUR })
+const smoke: SocketPrincipal = { kind: 'smoke', memberId: 'm_smoke', role: null, expMs: null }
+
+const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
+  if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
+  return r
+}
+
+/** The browser's `prepare` on a socket at this version; the outcome, or null when the hub passed nothing on. */
+async function prepare(h: Harness, chatId: unknown, o: { p?: SocketPrincipal; v?: string } = {}) {
+  const { ws } = h.connect(o.p ?? person(MEMBER), o.v ?? '2')
+  const before = h.prepared.length
+  await h.say(ws!, { type: 'prepare', chatId, model: 'sonnet' })
+  if (h.prepared.length === before) return null
+  return h.prepared.at(-1)!
+}
+const spares = (h: Harness) => h.pool.calls.filter(c => c.method === 'prestart').map(c => c.args[0] as SpareStart)
+const held = (h: Harness) => h.sql.exec<{ chat_id: string; owner_id: string }>('SELECT chat_id, owner_id FROM prestart_chats').toArray().map(r => ({ ...r }))
+
+describe("a new chat's page asks for its session ahead", () => {
+  it("sends the chat's first launch to a running runner, and the first turn's start is that launch, under the same session id", () => inAgent(async h => {
+    expect(await prepare(h, 'c-new')).toBe('started')
+    const [spare] = spares(h)
+    expect(SpareStart.strict().safeParse(spare).success).toBe(true)
+    for (const k of ['runToken', 'runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom']) expect(spare).not.toHaveProperty(k)
+    const a = ok(await h.submit('c-new', 'key-first1'))
+    await settle()
+    const start = h.pool.calls.filter(c => c.method === 'place').map(c => c.args[0] as RunStart).find(s => s.runId === a.turnId)!
+    const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, titleFrom: _ti, ...launch } = start
+    expect(launch).toEqual(spare)
+    // The hold is used up by the start.
+    expect(held(h)).toEqual([])
+  }))
+
+  it('a v1 socket and the smoke member pass nothing on; a bad id is dropped as a bad message', () => inAgent(async h => {
+    expect(await prepare(h, 'c-v1', { v: '1' })).toBeNull()
+    expect(await prepare(h, 'c-smoke', { p: smoke, v: '2' })).toBeNull()
+    expect(await prepare(h, 'bad id!')).toBeNull()
+    expect(spares(h)).toEqual([])
+    expect(held(h)).toEqual([])
+  }))
+
+  it('counts one signal a minute per person: the rest are dropped unread', () => inAgent(async h => {
+    expect(await prepare(h, 'c-a')).toBe('started')
+    expect(await prepare(h, 'c-b')).toBe('rate_limited')
+    // Another person has their own minute.
+    expect(await prepare(h, 'c-c', { p: person(OTHER) })).toBe('started')
+    h.clock.now += PREPARE_EVERY_MS - 1
+    expect(await prepare(h, 'c-d')).toBe('rate_limited')
+    h.clock.now += 1
+    expect(await prepare(h, 'c-e')).toBe('started')
+    expect(spares(h).map(s => s.chatId)).toEqual(['c-a', 'c-c', 'c-e'])
+  }))
+
+  it.each([
+    ['a chat with a turn', 'c-turned', async (h: Harness, id: string) => { ok(await h.submit(id, 'key-before')) }],
+    ["another person's chat", 'c-theirs', async (_h: Harness, id: string) => { await d1Chat(id, OTHER) }],
+    ['a deleted chat of its own', 'c-binned', async (_h: Harness, id: string) => { await d1Chat(id, MEMBER, 1) }],
+    ['an id another person holds', 'c-held-by', async (h: Harness, id: string) => { expect(await prepare(h, id, { p: person(OTHER) })).toBe('started') }],
+  ])('refuses %s: nothing sent, nothing held for this person', (_what, id, given) => inAgent(async h => {
+    await given(h, id)
+    const before = spares(h).length
+    expect(await prepare(h, id)).toBe('refused')
+    expect(spares(h)).toHaveLength(before)
+    expect(held(h).filter(r => r.owner_id === MEMBER)).toEqual([])
+  }))
+
+  it("takes its own chat with no turn yet (route 23's row made, no message sent)", () => inAgent(async h => {
+    await d1Chat('c-mine', MEMBER)
+    expect(await prepare(h, 'c-mine')).toBe('started')
+  }))
+
+  it("an id held by one person is not found to another's first send, until the hold ends; the hold makes no chat row", () => inAgent(async h => {
+    expect(await prepare(h, 'c-held')).toBe('started')
+    expect(h.sql.exec("SELECT 1 FROM chat_state WHERE chat_id = 'c-held'").toArray()).toEqual([])
+    expect(await d1Row('c-held')).toBeNull()
+    expect(await h.submit('c-held', 'key-other1', { member: OTHER })).toEqual({ refused: { code: 'not_found' } })
+    h.clock.now += PRESTART_HOLD_MS
+    // Its hold over, the id is the first sender's (route 29 has D1's word on whose chat it is).
+    const b = ok(await h.submit('c-held', 'key-other2', { member: OTHER }))
+    await settle()
+    // Never under the other person's held session id.
+    expect(h.turn(b.turnId).session_id).not.toBe(spares(h)[0]!.sessionId)
+  }))
+
+  it('an unused hold leaves nothing behind: gone with the next signal after it ends', () => inAgent(async h => {
+    expect(await prepare(h, 'c-unused')).toBe('started')
+    h.clock.now += 2 * PRESTART_HOLD_MS
+    expect(await prepare(h, 'c-next')).toBe('started')
+    expect(held(h).map(r => r.chat_id)).toEqual(['c-next'])
+    expect(h.sql.exec("SELECT 1 FROM chat_state WHERE chat_id = 'c-unused'").toArray()).toEqual([])
+    expect(await d1Row('c-unused')).toBeNull()
+  }))
+
+  it("a runner not up, or a container not running, starts nothing: the pool's answer is only logged", () => inAgent(async h => {
+    h.pool.prestartAnswer = { skipped: 'not_running' }
+    expect(await prepare(h, 'c-cold')).toBe('not_running')
+  }))
+
+  it('with the switch off nothing is read, held or sent', () => inAgent(async h => {
+    h.core.prestartOn = false
+    expect(await prepare(h, 'c-off')).toBe('off')
+    expect(spares(h)).toEqual([])
+    expect(held(h)).toEqual([])
+    expect(h.sql.exec('SELECT 1 FROM prestart_people').toArray()).toEqual([])
+  }))
+})
+
+/** The chat's row in D1, if any. */
+const d1Row = (chatId: string) => env.DB.prepare('SELECT id FROM chats WHERE id = ?').bind(chatId).first()

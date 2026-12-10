@@ -1,0 +1,120 @@
+// A new chat's session started ahead of its first message (the `SESSION_PRESTART` switch). The browser opens a new
+// chat's page with the chat's id already made and says so on its socket (`prepare`, chat v2 only); the object may then
+// ask a container that is already running to start a spare session process for that chat (`POST /spares`), so the CLI
+// is up when the message comes. Nothing the person wrote travels: the spare's launch is the start the chat's first turn
+// would carry, less its token, its message and its turn's own fields.
+//
+// The rules:
+// - Only for a chat with no turns yet: none in D1, or the caller's own; never one with a `chat_state` row (a turn was
+//   admitted), never a deleted one, never one another person holds.
+// - The id is held for the caller for `PRESTART_HOLD_MS` (`prestart_chats`), with the session id the spare was started
+//   under: the chat's first start uses that session id (`takeReserved`), so the runner sees the same launch. While the
+//   hold stands, another person's first send naming the id is refused as a chat that isn't theirs (`reservedByOther`).
+//   The hold is the object's row only: no chat row is made, in D1 or here.
+// - At most one signal a minute per person counts (`prestart_people`); the rest are dropped unread.
+// - Never wakes a container: the pool asks only a runner already up (pool.ts `prestart`), and the runner only a container
+//   already running at `SPEED_VERSION` or later (runner.ts). A start on another launch never takes the spare (the
+//   runner's own check): a guess wrong here costs the spare, never the turn.
+// - With the switch off nothing is read, held or sent.
+import { SpareStart } from '../../../shared/protocol/spare.ts'
+import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
+import type { ResolvedTurn } from '../../api/runs.ts'
+import type { ModelRefusal } from '../../model/catalog.ts'
+import type { CoreDeps } from './core-shared.ts'
+import type { RunnerPoolPort, SubmitTurn } from './ports.ts'
+import { buildStart } from './run-start.ts'
+import { LAST_ROUTES } from './core-shared.ts'
+import { safeError } from '../../safe-error.ts'
+import { PREPARE_EVERY_MS, PRESTART_HOLD_MS, reservedByOther } from './prestart-hold.ts'
+
+export type PrestartOutcome =
+  | 'off' | 'rate_limited' | 'refused' | 'busy' | 'model_off' | 'unbuildable'
+  | 'no_runner' | 'not_running' | 'protocol' | 'full' | 'chat_busy' | 'stopping' | 'started' | 'failed'
+
+/** Route 29's resolved settings (a person's send carries them as `SubmitTurn`, where the helpers' model is optional). */
+export type PrestartSettings = Omit<ResolvedTurn, 'subagentModel'> & Pick<SubmitTurn, 'subagentModel'>
+
+export interface PrestartDeps {
+  sql: SqlStorage
+  now: () => number
+  /** `SPEED_SWITCHES.SESSION_PRESTART`. */
+  on: boolean
+  /** The object can't start anything now (paused, draining, or the person removed). */
+  shut: (memberId: string) => boolean
+  /** D1's word on the chat (route 23's row), as route 29 reads it. */
+  ownerOf: (chatId: string) => Promise<{ ownerId: string; deleted: boolean } | null>
+  /** Route 29's settings for the composer's model (`resolveTurnSettings`). */
+  settings: (pickerId: string) => Promise<PrestartSettings | { refused: ModelRefusal }>
+  systemPrompt: CoreDeps['systemPrompt']
+  actionsOn?: () => Promise<boolean>
+  brandSkills: (ownerId: string) => Promise<BrandSkillFile[]>
+  newSessionId?: () => string
+  keepSession: boolean
+  storeDelta: boolean
+  pool: Pick<RunnerPoolPort, 'prestart'>
+}
+
+/** One `prepare` signal. Never throws: every outcome is logged (`session_prestart`) and returned. */
+export async function prepareChat(d: PrestartDeps, memberId: string, chatId: string, pickerId: string): Promise<PrestartOutcome> {
+  const outcome = await prepare(d, memberId, chatId, pickerId).catch((err: unknown) => {
+    console.error({ event: 'session_prestart_failed', error: safeError(err) })
+    return 'failed' as const
+  })
+  console.log({ event: 'session_prestart', outcome })
+  return outcome
+}
+
+/** Whether the chat may be held for this person now: no turn admitted, not deleted, not another person's hold. */
+function open(sql: SqlStorage, chatId: string, memberId: string, nowMs: number): boolean {
+  if (sql.exec('SELECT 1 FROM chat_state WHERE chat_id = ?', chatId).toArray().length > 0) return false
+  if (sql.exec('SELECT 1 FROM chat_deletion WHERE chat_id = ? AND deleted = 1', chatId).toArray().length > 0) return false
+  return !reservedByOther(sql, chatId, memberId, nowMs)
+}
+
+async function prepare(d: PrestartDeps, memberId: string, chatId: string, pickerId: string): Promise<PrestartOutcome> {
+  const send = d.pool.prestart?.bind(d.pool)
+  if (!d.on || send === undefined) return 'off'
+  const now = d.now()
+  // The rate first, so a flood costs one row read each and nothing else.
+  const last = d.sql.exec<{ at_ms: number }>('SELECT at_ms FROM prestart_people WHERE member_id = ?', memberId).toArray()[0]
+  if (last !== undefined && now - last.at_ms < PREPARE_EVERY_MS) return 'rate_limited'
+  d.sql.exec('INSERT OR REPLACE INTO prestart_people (member_id, at_ms) VALUES (?, ?)', memberId, now)
+  // Old holds and counts go here (a hold is kept a while past its end for `takeReserved`, see above).
+  d.sql.exec('DELETE FROM prestart_chats WHERE until_ms <= ?', now - PRESTART_HOLD_MS)
+  d.sql.exec('DELETE FROM prestart_people WHERE at_ms < ?', now - PREPARE_EVERY_MS)
+  if (d.shut(memberId)) return 'busy'
+  if (!open(d.sql, chatId, memberId, now)) return 'refused'
+  const [owner, settings] = await Promise.all([d.ownerOf(chatId), d.settings(pickerId)])
+  if (owner !== null && (owner.ownerId !== memberId || owner.deleted)) return 'refused'
+  if ('refused' in settings) return 'model_off'
+  const web = { fetch: settings.webFetchDomains, fetchOn: settings.webFetchOn, search: settings.webSearch }
+  const builder = d.systemPrompt
+  // The turn id is the builder's log key only; this is no turn.
+  const [prompt, skills] = await Promise.all([
+    typeof builder === 'string' ? { text: builder, actions: undefined } : builder('prestart', web, { ownerId: memberId, chatId }),
+    d.brandSkills(memberId),
+  ])
+  const actions = prompt.actions ?? (await d.actionsOn?.()) === true
+  // The fence after the reads: a turn admitted, a delete, a pause or another hold meanwhile ends it here.
+  const at = d.now()
+  if (d.shut(memberId) || !open(d.sql, chatId, memberId, at)) return 'refused'
+  const held = d.sql.exec<{ session_id: string }>('SELECT session_id FROM prestart_chats WHERE chat_id = ? AND owner_id = ?', chatId, memberId).toArray()[0]
+  const sessionId = held?.session_id ?? d.newSessionId?.() ?? crypto.randomUUID()
+  d.sql.exec('INSERT OR REPLACE INTO prestart_chats (chat_id, owner_id, session_id, until_ms) VALUES (?, ?, ?, ?)', chatId, memberId, sessionId, at + PRESTART_HOLD_MS)
+  let spare: SpareStart
+  try {
+    // The first turn's start (core-start.ts `start`, then `mintAndPlace`) with what a first message adds left out.
+    const { runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, titleFrom: _t, ...launch } = buildStart({
+      turnId: 'prestart', chatId, sessionId, expect: null, text: '', quote: null, attachments: [], model: settings.model, sideModel: settings.sideModel,
+      effort: settings.effort as Parameters<typeof buildStart>[0]['effort'], maxTurns: settings.maxTurns, webFetchDomains: settings.webFetchDomains, webSearch: settings.webSearch,
+      systemPrompt: prompt.text, subagentModel: settings.subagentModel, actions, context: '',
+      auditLate: LAST_ROUTES.includes('audit'), storeDelta: d.storeDelta, keepSession: d.keepSession,
+    })
+    spare = SpareStart.parse({ ...launch, ...(skills.length > 0 ? { brandSkills: skills } : {}) })
+  } catch (err) {
+    console.error({ event: 'session_prestart_unbuildable', error: safeError(err) })
+    return 'unbuildable'
+  }
+  const answer = await send(spare)
+  return 'started' in answer ? 'started' : 'skipped' in answer ? answer.skipped : answer.refused
+}

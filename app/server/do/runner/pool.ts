@@ -26,7 +26,8 @@
 // - Drain (route 46) and warm-up (route 48) write the BrandAgent's `flags` keys `draining_since_ms` and `draining_until_ms`
 //   synchronously, so the BrandAgent's admission check, in the same object, sees them in the same step.
 import type { RunStart } from '../../../shared/protocol/index.ts'
-import type { BrandAgentParts, DrainState, PoolHealth, Refusal, RunnerPoolPort } from '../brand-agent/ports.ts'
+import type { BrandAgentParts, DrainState, PoolHealth, PrestartAnswer, Refusal, RunnerPoolPort } from '../brand-agent/ports.ts'
+import type { SpareStart } from '../../../shared/protocol/spare.ts'
 import type { AdmitResult, StatusResult, WarmResult } from './runner.ts'
 import { safeError } from '../../safe-error.ts'
 
@@ -79,6 +80,8 @@ export interface RunnerRpc {
   stop(turnId: string): Promise<void>
   /** `newerThan`: the container generation at the drain; an older or equal one is replaced when idle. */
   warm(newerThan: number | null): Promise<WarmResult>
+  /** A new chat's spare session on a container already running (runner.ts); absent on a fake that has none. */
+  prestart?(spare: SpareStart): Promise<PrestartAnswer>
 }
 
 /** The BrandAgent's parts (its SQLite, scheduler, clock and placement hooks), the pool size and the Runners. */
@@ -229,6 +232,18 @@ export class RunnerPool implements RunnerPoolPort {
    * The best candidate not yet tried: fill-first over `up` runners, then the lowest-index sleeping one. `upOnly`: only a
    * runner already up (or refused, an up container cooling), never one starting or asleep.
    */
+  /**
+   * A new chat's spare session (`SESSION_PRESTART`): on the runner a placement would pick now, only when it is up (never
+   * one asleep, starting or cooling), with no drain and no turn waiting in the queue. Nothing is queued or retried.
+   */
+  async prestart(spare: SpareStart): Promise<PrestartAnswer> {
+    if (this.#draining(this.#d.now()) || this.#queueHead() !== null) return { skipped: 'no_runner' }
+    const r = this.#pick(new Set(), true)
+    const rpc = r === null || r.state !== 'up' ? undefined : this.#d.runner(r.runner)
+    if (r === null || rpc?.prestart === undefined) return { skipped: 'no_runner' }
+    return rpc.prestart(spare)
+  }
+
   #pick(tried: ReadonlySet<string>, upOnly = false): RunnerRow | null {
     const now = this.#d.now()
     const live = this.#liveCounts()

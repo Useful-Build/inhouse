@@ -25,7 +25,7 @@
 //   from hibernating): one call sends each name once, and the browser joins the reads it starts. A notice never throws.
 // https://developers.cloudflare.com/durable-objects/best-practices/websockets/ and /api/state/ (read 2026-11-20).
 import { z } from 'zod'
-import { LIVE_FRAMES_VERSION, SocketClientMsgSchema, acceptsChatVersion } from '../../../shared/contract/runs.ts'
+import { LIVE_FRAMES_VERSION, PREPARE_VERSION, SocketClientMsgSchema, acceptsChatVersion } from '../../../shared/contract/runs.ts'
 import { LIVE_LISTS, PERSON_LISTS } from '../../../shared/contract/keys.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
 import type { ChatEvent, ChatFrameEnvelope, LiveFrame, SocketServerMsg } from '../../../shared/contract/runs.ts'
@@ -92,6 +92,8 @@ export interface HubParts {
   wakeBy: (atMs: number) => void
   /** Events per replay burst (tests pass a small one). */
   burst?: number
+  /** A person's v2 socket says a new chat's page is open (prestart.ts); absent: the signal is dropped. Never awaited. */
+  prepare?: (memberId: string, chatId: string, pickerId: string) => void
 }
 
 /** The upgrade's answer: refused before any socket, closed at once with a code, or accepted. */
@@ -228,7 +230,7 @@ export class SocketHub implements LiveNotices {
     }
   }
 
-  /** A message from the browser: `attach { runId, fromSeq }` or `detach { runId }`. */
+  /** A message from the browser: `attach { runId, fromSeq }`, `detach { runId }` or (v2) `prepare { chatId, model }`. */
   async message(ws: HubSocket, raw: string | ArrayBuffer): Promise<void> {
     const att = this.read(ws)
     if (!att || att.closed) return
@@ -242,6 +244,11 @@ export class SocketHub implements LiveNotices {
     const msg = SocketClientMsgSchema.safeParse(parsed)
     if (!msg.success) {
       console.warn({ event: 'socket_bad_message' })
+      return
+    }
+    if (msg.data.type === 'prepare') {
+      // Only a person's socket opened at the version that sends it; the smoke member and an older socket are ignored.
+      if ((att.v ?? 1) >= PREPARE_VERSION && att.p.kind === 'person') this.d.prepare?.(att.p.memberId, msg.data.chatId, msg.data.model)
       return
     }
     const { runId } = msg.data
