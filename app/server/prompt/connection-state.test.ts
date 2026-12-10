@@ -17,7 +17,7 @@ import { actingMemberFor } from '../routines/acting.ts'
 import { first, stmt } from '../db/sql.ts'
 import { countGuard } from '../../shared/testing/count-guard.ts'
 import { countingD1 } from '../testing/counting-d1.ts'
-import { promptConnections, turnPromptDeps } from './connected.ts'
+import { promptConnections, turnPromptDeps, UNFILLED_RETRY_MS, type UnfilledMemo } from './connected.ts'
 
 const A = 'm_state_a'
 const B = 'm_state_b'
@@ -150,6 +150,28 @@ describe('the connections step', () => {
     for (const run of [{ ownerId: A, chatId: 'c_a' }, null]) {
       expect(await newConnections(env.DB, h.connect, run)).toMatchObject({ list: [{ slug: 'team' }], unknown: 1 })
     }
+    expect(h.asked.list).toBe(2)
+  })
+})
+
+describe('a row the sync leaves unfilled', () => {
+  it('is synced for once per retry time, never on every turn, and named to no one meanwhile', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let now = T
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    await seedRow({ slug: 'team' })
+    await seedRow({ slug: 'late', unfilled: true })
+    const h = hub({ writes: false, list: 'fails' })
+    const unfilled: UnfilledMemo = new Map()
+    const turn = () => turnPromptDeps({ DB: env.DB, HUB_CONNECT: h.connect }, { ownerId: A, chatId: 'c_a' }, unfilled).connections!()
+    for (let i = 0; i < 3; i++) expect(await turn()).toMatchObject({ list: [{ slug: 'team' }], unknown: 1 })
+    expect(h.asked.list).toBe(1)
+    expect(warn.mock.calls.filter(([line]) => (line as { event?: string }).event === 'prompt_connections_unfilled')).toHaveLength(1)
+    now += UNFILLED_RETRY_MS - 1
+    await turn()
+    expect(h.asked.list).toBe(1)
+    now += 1
+    expect(await turn()).toMatchObject({ list: [{ slug: 'team' }], unknown: 1 })
     expect(h.asked.list).toBe(2)
   })
 })
