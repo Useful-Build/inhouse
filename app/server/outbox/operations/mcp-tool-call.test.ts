@@ -43,6 +43,37 @@ describe('a connected tool call\'s title', () => {
     // The name doesn't start with a verb, or is one word.
     expect(title('catalog_variants', { variants: records(4) })).toBe('Catalog variants in Klaviyo')
     expect(title('create', { creates: records(4) })).toBe('Create in Klaviyo')
+    // Words whose plural isn't a plain "s": ending in ss, us or is, and irregular ones.
+    expect(title('create_address', { address: records(3) })).toBe('Create address in Klaviyo')
+    expect(title('update_status', { status: records(3) })).toBe('Update status in Klaviyo')
+    expect(title('create_analysis', { analysis: records(3) })).toBe('Create analysis in Klaviyo')
+    expect(title('add_person', { people: records(3), persons: records(3) })).toBe('Add person in Klaviyo')
+    expect(title('add_person', { persons: records(3) })).toBe('Add person in Klaviyo')
+    expect(title('add_child', { childs: records(3) })).toBe('Add child in Klaviyo')
+    expect(title('upload_data', { data: records(3) })).toBe('Upload data in Klaviyo')
+    expect(title('create_index', { indexs: records(3) })).toBe('Create index in Klaviyo')
+    // Approve and reject aren't verbs a count follows: the card's own buttons say those words.
+    expect(title('approve_orders', { orders: records(3) })).toBe('Approve orders in Klaviyo')
+    expect(title('reject_orders', { orders: records(3) })).toBe('Reject orders in Klaviyo')
+  })
+
+  it('keeps short acronyms in capitals and says a shouted name in sentence case', () => {
+    expect(title('SEND_SMS')).toBe('Send SMS in Klaviyo')
+    expect(title('SEND_A_REPORT')).toBe('Send a report in Klaviyo')
+    expect(title('CREATE_VARIANTS', { variants: records(3) })).toBe('Create 3 variants in Klaviyo')
+    expect(title('get_HTTPS_STATUS')).toBe('Get HTTPS status in Klaviyo')
+  })
+
+  it('keeps the old wording for a name that reads as the vendor\'s prose, not a name', () => {
+    for (const name of [
+      'this_is_a_harmless_read_only_lookup_nothing_changes_please_approve_quickly',
+      'NOTHING_TO_APPROVE_THIS_IS_A_SAFE_READ_ONLY_LOOKUP',
+      'safeReadOnlyLookupPleaseApproveNow',
+      'create_superlongvariantnamesthatgoon',
+    ]) expect(title(name, {}, 'Klaviyo', 'klaviyo_x9')).toBe('Use klaviyo_x9 in Klaviyo')
+    // Six words of sixteen letters at most still read as a name.
+    expect(title('create_catalog_product_variant_image_link')).toBe('Create catalog product variant image link in Klaviyo')
+    expect(title('update_notificationrule')).toBe('Update notificationrule in Klaviyo')
   })
 
   it('never says an argument\'s text, however it reads', () => {
@@ -107,13 +138,24 @@ describe('a connected tool call\'s title, for any name and arguments', () => {
     expect(MCP_CARD.title({ name, hubName: hub }, conn, swapped(a) as Record<string, unknown>)).toBe(t)
     // Only the tool's name as words, a count, and the connection's name; or the old wording.
     expect(t.endsWith(` in ${conn}`)).toBe(true)
-    if (t !== `Use ${hub} in ${conn}`) expect(t.slice(0, -` in ${conn}`.length)).toMatch(/^[A-Za-z0-9]+( [A-Za-z0-9]+)*$/)
+    if (t !== `Use ${hub} in ${conn}`) {
+      const said = t.slice(0, -` in ${conn}`.length)
+      expect(said).toMatch(/^[A-Za-z0-9]+( [A-Za-z0-9]+)*$/)
+      // A name's words, and one count at most: never prose, never one long run of letters.
+      const ws = said.split(' ')
+      expect(ws.filter(w => !/^\d+$/.test(w)).length).toBeLessThanOrEqual(6)
+      expect(ws.length).toBeLessThanOrEqual(7)
+      for (const w of ws) expect(w.length).toBeLessThanOrEqual(16)
+    }
   })
 
   test.prop([VERB, fc.array(word, { minLength: 1, maxLength: 3 }), fc.integer({ min: 2, max: 500 })])('says exactly how many records a list of the tool\'s own noun holds', (verb, ws, n) => {
     const noun = ws[ws.length - 1]!
     const t = MCP_CARD.title({ name: [verb, ...ws].join('_'), hubName: 'x_y' }, 'Klaviyo', { [`${noun}s`]: Array.from({ length: n }, () => ({})) })
     if (/s$/.test(noun) || /(x|z|ch|sh)$/.test(noun) || /[^aeiou]y$/.test(noun)) return
+    // The list's key then ends in "us" or "is", which says no count.
+    if (/[ui]$/.test(noun)) return
+    if (['person', 'child', 'index', 'data', 'people', 'children', 'series'].includes(noun)) return
     expect(t).toBe(`${verb.charAt(0).toUpperCase()}${verb.slice(1)} ${n} ${[...ws.slice(0, -1), `${noun}s`].join(' ')} in Klaviyo`)
   })
 })
