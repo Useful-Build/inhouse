@@ -17,8 +17,8 @@
 //  - badge_live_ms is the status line's fixed "Thinking" words until the real status line ships, not a real state;
 //  - S1 stops the containers and polls until none runs, in place of waiting 10 idle minutes (INACTIVITY_MS): the next send
 //    meets the same missing container;
-//  - the timing record's phases are printed as `record.<path>` by whatever names the event carries, so a build without the
-//    record prints none of them.
+//  - the timing record's numbers are printed as `record.<path>` by whatever names the event's `timing` carries, so a build
+//    without the record prints none of them.
 // It would fail if: a turn doesn't end `done`; a page never sets a mark its action should (the app lost one); a fixture
 // chat can't be built; or a page waits for its first reads for over a minute.
 import { randomUUID } from 'node:crypto'
@@ -98,13 +98,15 @@ function numbers(value: unknown, path: string, out: Record<string, number>): voi
   else if (Array.isArray(value)) value.forEach((v, i) => numbers(v, `${path}.${i}`, out))
   else if (typeof value === 'object' && value !== null) for (const [k, v] of Object.entries(value)) numbers(v, path === '' ? k : `${path}.${k}`, out)
 }
-/** The event's own fields (the turn, its outcome, why it failed); everything else on it is the timing record. */
-const EVENT_FIELDS = new Set(['type', 'turnId', 'outcome', 'reason', 'cheaper'])
-/** The timing record of a `turn.finished` event as `record.<path>` numbers (none when the build carries no record). */
+/**
+ * The timing record a `turn.finished` event carries (`timing`: `turn_ms`, `start_ms`, `start.<step>_ms`, `container.marks`,
+ * `container.sdk`, `container.tools[]`, `model_calls[]`, `unaccounted_ms`) as `record.<path>` numbers. A list is read by
+ * position. None when the build carries no record.
+ */
 function recordOf(event: Finished): Record<string, number> {
   const found: Record<string, number> = {}
-  for (const [k, v] of Object.entries(event)) if (!EVENT_FIELDS.has(k)) numbers(v, k, found)
-  return Object.fromEntries(Object.entries(found).map(([k, v]) => [`record.${k}`, v]))
+  numbers((event as { timing?: unknown }).timing, 'record', found)
+  return found
 }
 
 /** `to - from` between two marks, or nothing when either is missing. */
