@@ -6,9 +6,10 @@ import { describe, expect, it } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CONNECTION_CAPS } from '../index/contract'
 import {
-  checkRecord, checkTransition, connectTimeOf, ConnectionRecordSchema, isStoredConnection, upgraded, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot, withStepUp,
+  checkRecord, checkTransition, confirmHolds, connectTimeOf, ConnectionRecordSchema, isStoredConnection, upgraded, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot, withStepUp,
   type ConnectionRecord, type ConnectionToolRecord,
 } from './record'
+import { signedIn } from '../oauth/flow'
 import { binding, START_MS } from './testing/kit'
 
 const ENVELOPE = { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }
@@ -71,7 +72,10 @@ describe('a changed binding makes a new generation and drops the credential', ()
     // The settings are policy and stay the record's own; the era is learned again.
     expect(next.binding.settings).toEqual(r.binding.settings)
     expect(next.binding.era).toBeNull()
+    // The confirms are kept, which is sound only at the same server: a move to another is refused (a new connection).
+    expect(next.tools).toEqual(r.tools)
     expect(checkRecord(next)).toEqual({ ok: true })
+    expect(checkTransition(r, next)).toEqual(bindingOf(a).destinations!.mcp === bindingOf(b).destinations!.mcp ? { ok: true } : { ok: false, reason: 'another server' })
   })
 
   it('a learned era or a settings change is not a binding change', () => {
@@ -135,9 +139,10 @@ describe('a pinned workspace (Slack\'s team, manifests/types.ts `pinTeam`) never
   it('set once, it stays: another, or none, is refused; a record with none may take one', () => {
     const prev: ConnectionRecord = { ...fresh(), workspace: 'T0TEST0001' }
     expect(checkRecord(prev)).toEqual({ ok: true })
-    expect(checkTransition(prev, { ...prev, workspace: 'T0TEST0002', generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'another workspace' })
-    const { workspace: _, ...none } = prev
-    expect(checkTransition(prev, { ...none, generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'another workspace' })
+    const signedInAgain = withCredential(prev, 'token', ENVELOPE, 'live')
+    expect(checkTransition(prev, { ...signedInAgain, workspace: 'T0TEST0002' })).toEqual({ ok: false, reason: 'another workspace' })
+    const { workspace: _, ...none } = signedInAgain
+    expect(checkTransition(prev, none)).toEqual({ ok: false, reason: 'another workspace' })
     expect(checkTransition(prev, withoutCredential(prev))).toEqual({ ok: true })
     expect(checkTransition(fresh(), { ...fresh(), workspace: 'T0TEST0001' })).toEqual({ ok: true })
     expect(checkRecord({ ...fresh(), workspace: 'not a team' }).ok).toBe(false)
@@ -150,10 +155,11 @@ describe('the connect time (`signedInAtMs`) never goes back', () => {
     expect(checkRecord(prev)).toEqual({ ok: true })
     expect(connectTimeOf(prev)).toBe(START_MS + 10)
     expect(connectTimeOf(fresh())).toBe(fresh().preparedAtMs)
-    expect(checkTransition(prev, { ...prev, signedInAtMs: START_MS + 11, generation: prev.generation + 1 })).toEqual({ ok: true })
-    expect(checkTransition(prev, { ...prev, signedInAtMs: START_MS + 9, generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'connect time went back' })
-    const { signedInAtMs: _, ...none } = prev
-    expect(checkTransition(prev, { ...none, generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'connect time went back' })
+    const signedInAgain = withCredential(prev, 'token', ENVELOPE, 'live')
+    expect(checkTransition(prev, { ...signedInAgain, signedInAtMs: START_MS + 11 })).toEqual({ ok: true })
+    expect(checkTransition(prev, { ...signedInAgain, signedInAtMs: START_MS + 9 })).toEqual({ ok: false, reason: 'connect time went back' })
+    const { signedInAtMs: _, ...none } = signedInAgain
+    expect(checkTransition(prev, none)).toEqual({ ok: false, reason: 'connect time went back' })
     expect(withoutCredential(prev).signedInAtMs).toBe(START_MS + 10)
     expect(checkRecord({ ...fresh(), signedInAtMs: -1 }).ok).toBe(false)
   })
@@ -194,7 +200,8 @@ describe('caps: a snapshot holds 500 tools, and every one of them may be confirm
 
 describe('#734 item 2: a write is checked against what it replaces, not only its shape', () => {
   const r = (): ConnectionRecord => ({ ...fresh(binding(undefined, { path: 'key' })), listed: true })
-  const other = binding('https://other.example.com/mcp', { path: 'key' })
+  // New details for the same server (the only binding change a rebind makes).
+  const other = binding(undefined, { path: 'key', extra: { revoke: 'https://other.example.com/revoke' } })
 
   it('a changed binding needs a newer generation and no credential at all', () => {
     const prev = { ...r(), key: ENVELOPE }
@@ -203,9 +210,11 @@ describe('#734 item 2: a write is checked against what it replaces, not only its
     expect(checkTransition(prev, { ...moved, generation: prev.generation + 1 })).toEqual({ ok: false, reason: 'binding changed in place' })
     // Control: the helper drops every credential and bumps the generation.
     expect(checkTransition(prev, rebound(prev, bindingOf(other)))).toEqual({ ok: true })
+    // Another server is never a changed binding, however it is written.
+    expect(checkTransition(prev, rebound(prev, bindingOf(binding('https://other.example.com/mcp', { path: 'key' }))))).toEqual({ ok: false, reason: 'another server' })
   })
 
-  it('a changed policy (trust, pause, the settings, a tool\'s mode or confirm) needs a newer policyRev', () => {
+  it('a changed policy (trust, pause, the settings, a tool\'s mode or whether it is confirmed) needs a newer policyRev; an update\'s new hash doesn\'t', () => {
     const prev = { ...r(), tools: [tool(1, 'read')] }
     const changes: [string, ConnectionRecord][] = [
       ['trusted', { ...prev, trusted: true }],
@@ -213,7 +222,7 @@ describe('#734 item 2: a write is checked against what it replaces, not only its
       ['settings', { ...prev, binding: { ...prev.binding, settings: { plain_tools: 'on' } } }],
       ['mode', { ...prev, tools: [{ ...tool(1, 'read'), mode: 'off' }] }],
       ['mode to Ask each time', { ...prev, tools: [{ ...tool(1, 'read'), mode: 'ask' }] }],
-      ['confirmedHash', { ...prev, tools: [{ ...tool(1, 'read'), confirmedHash: 'f'.repeat(64) }] }],
+      ['a confirm dropped to none', { ...prev, tools: [{ ...tool(1, 'read'), confirmedHash: null }] }],
       ['a confirm dropped', { ...prev, tools: [] }],
     ]
     for (const [name, next] of changes) {
@@ -225,6 +234,9 @@ describe('#734 item 2: a write is checked against what it replaces, not only its
     expect(checkTransition(prev, { ...prev, tools: [tool(1, 'read'), tool(2)] })).toEqual({ ok: true })
     expect(checkTransition(prev, { ...prev, binding: { ...prev.binding, era: 'modern' } })).toEqual({ ok: true })
     expect(checkTransition(prev, withCredential(prev, 'key', ENVELOPE, 'needs_review'))).toEqual({ ok: true })
+    // A confirm that only moved to the tool's new hash (a server's update) is the same policy: no revision is spent, so no
+    // approved write pinned to it is stopped.
+    expect(checkTransition(prev, { ...prev, tools: [{ ...tool(1, 'read'), defHash: 'f'.repeat(64), confirmedHash: 'f'.repeat(64) }] })).toEqual({ ok: true })
   })
 
   it('a binding the gateway\'s prepare would refuse fails checkRecord (a private address, a credential address shared)', () => {
@@ -260,5 +272,52 @@ describe('version 4: Ask each time is a confirmed write mode, and a version 3 re
   it('a record written now is version 4, so a hub that knows only version 3 refuses it rather than misreading Ask', () => {
     expect(fresh().v).toBe(4)
     expect(tombstoneOf(fresh(), 'removed', START_MS, false).v).toBe(4)
+  })
+})
+
+describe('a confirm lasts the connection\'s life: a new sign-in, key, disconnect or new sign-in details keep it; a remove ends it', () => {
+  const confirmed = (r: ConnectionRecord): ConnectionRecord => ({ ...r, tools: [tool(1, 'read'), tool(2, 'ask')].map(t => ({ ...t, confirmedGen: r.generation })) })
+  const holds = (r: ConnectionRecord) => r.tools.map(t => [confirmHolds(t), t.hidden])
+  /** New sign-in details for the same server (a rebind's only change): another token endpoint. */
+  const details = (r: ConnectionRecord, i: number): ConnectionRecord => rebound(r, { ...r.binding, destinations: { ...r.binding.destinations!, token: `https://login.example.com/token${i}` } })
+  type Step = 'key' | 'signin' | 'disconnect' | 'details'
+  const step = (r: ConnectionRecord, s: Step, i: number): ConnectionRecord =>
+    s === 'key' ? withCredential(r, 'key', ENVELOPE, 'needs_review') : s === 'signin' ? signedIn(r, ENVELOPE, null, START_MS + i) : s === 'details' ? details(r, i) : withoutCredential(r)
+
+  test.prop([fc.array(fc.constantFrom<Step>('key', 'signin', 'disconnect', 'details'), { minLength: 1, maxLength: 8 })])(
+    'any run of new sign-ins, new keys, disconnects and new sign-in details keeps every confirm and mode, and each step checks',
+    steps => {
+      let r = confirmed({ ...held(), binding: bindingOf(binding(undefined, { path: 'signin', extra: { token: 'https://login.example.com/token' } })), key: null, token: null, refresh: null })
+      const modes = r.tools.map(t => t.mode)
+      for (const [i, s] of steps.entries()) {
+        const next = step(r, s, i + 1)
+        expect(checkTransition(r, next), s).toEqual({ ok: true })
+        expect(next.generation).toBe(r.generation + 1)
+        r = next
+        expect(holds(r), s).toEqual([[true, null], [true, null]])
+        expect(r.tools.map(t => t.mode)).toEqual(modes)
+      }
+    },
+  )
+
+  it('a remove and a new prepare start with no confirm: the new connection begins after every generation the old one used', () => {
+    const r = withCredential(confirmed(held()), 'key', ENVELOPE, 'live')
+    const tomb = tombstoneOf(r, 'removed', START_MS + 1, false)
+    const again = preparedRecord({ slug: 'helpdesk', input: binding(), memberId: 'mem_1', nowMs: START_MS + 2, after: tomb })
+    expect(again.tools).toEqual([])
+    expect(again.generation).toBeGreaterThan(r.generation)
+    expect(checkTransition(tomb, again)).toEqual({ ok: true })
+  })
+
+  it('a record stored under the rule before (confirms from older generations, a tool stored `changed`) holds every confirm, and still checks', () => {
+    const r = confirmed(withCredential(held(), 'key', ENVELOPE, 'live'))
+    const legacy: ConnectionRecord = { ...r, tools: [...r.tools, { ...tool(3, 'read'), confirmedGen: r.generation - 1, hidden: 'changed' }] }
+    expect(checkRecord(legacy)).toEqual({ ok: true })
+    expect(upgraded(legacy)).toBe(legacy)
+    // Its stored `changed` reads as stored until a list clears it (recover.ts); the confirm itself holds.
+    expect(holds(legacy)).toEqual([[true, null], [true, null], [true, 'changed']])
+    const rekeyed = withCredential(legacy, 'key', ENVELOPE, 'needs_review')
+    expect(checkTransition(legacy, rekeyed)).toEqual({ ok: true })
+    expect(holds(rekeyed)).toEqual(holds(legacy))
   })
 })

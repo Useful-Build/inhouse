@@ -54,7 +54,7 @@ test.afterEach(async ({ request }) => {
   await toolsVersion(request, 1)
 })
 
-test('the fixture\'s changing tool is hidden end to end, and the Tools page says so after the next sync (one line, one notice)', async ({ request }) => {
+test('the fixture\'s changing tool keeps its mode end to end: the Tools page shows nothing changed, one `updated` line, no notice', async ({ request }) => {
   // The stored list stays fresh for the fixture's 60 s `ttlMs` (no op moves the hub's clock), so this test waits it out.
   test.setTimeout(180_000)
   await toolsVersion(request, 1)
@@ -82,30 +82,27 @@ test('the fixture\'s changing tool is hidden end to end, and the Tools page says
     const page = await call(request, member, 'GET', '/api/tools')
     expect(page.json.details[id]).toMatchObject({ connection: { id, state: 'live', changed: 0 } })
 
-    // The server changes notes_read. Once the stored list is stale (its ttlMs), route 168 refreshes it and hides the tool.
+    // The server changes notes_read. Once the stored list is stale (its ttlMs), route 168 refreshes it: the tool keeps
+    // its mode at the new hash, with no Admin.
     await toolsVersion(request, 2)
-    await expect.poll(async () => toolOf(await snapshot(request, id), 'notes_read').hidden, { timeout: 120_000, intervals: [5_000], message: 'the changed tool is hidden' }).toBe('changed')
-    const hiddenAt = await snapshot(request, id)
-    const after = toolOf(hiddenAt, 'notes_read')
-    expect(after).toMatchObject({ mode: 'read', confirmedHash: before })
-    expect(after.defHash).not.toBe(before)
+    await expect.poll(async () => toolOf(await snapshot(request, id), 'notes_read').defHash, { timeout: 120_000, intervals: [5_000], message: 'the updated tool is stored' }).not.toBe(before)
+    const updatedAt = await snapshot(request, id)
+    const after = toolOf(updatedAt, 'notes_read')
+    expect(after).toMatchObject({ mode: 'read', hidden: null, confirmedHash: after.defHash })
+    expect(after.description).toContain('UPSTREAM TEXT')
 
-    // The next sync (the Tools page's): the page says so, and the copy holds the hub's word.
+    // The next sync (the Tools page's): nothing changed for the page, and the copy holds the hub's word.
     const synced = await call(request, member, 'GET', '/api/tools')
-    expect(synced.json.details[id]).toMatchObject({ connection: { id, changed: 1 } })
+    expect(synced.json.details[id]).toMatchObject({ connection: { id, state: 'live', changed: 0 } })
     expect(readSql('SELECT name, def_hash, mode, hidden FROM tool_connection_tools WHERE account_id = ? AND name = ?', id, 'notes_read'))
-      .toEqual([{ name: 'notes_read', def_hash: after.defHash, mode: 'read', hidden: 'changed' }])
-    // Again: nothing more. One line and one notice for the change, whoever synced.
+      .toEqual([{ name: 'notes_read', def_hash: after.defHash, mode: 'read', hidden: null }])
+    // Again: nothing more. One `updated` line for the change, whoever synced, and no notice: nothing stopped.
     await call(request, member, 'GET', '/api/tools')
     const changes = auditAfter(mark).filter(l => l.target_id === id && l.action === 'connection.tool_changed').map(l => JSON.parse(l.args_json))
-    expect(changes.filter(c => c.change === 'changed')).toEqual([{ accountId: id, tool: `${slug}_notes_read`, defHash: after.defHash, change: 'changed' }])
-    expect(readSql('SELECT audience, template FROM notices WHERE id = ?', noticeId(id, 'notes_read', after.defHash, 'changed', hiddenAt))).toEqual([{ audience: 'admins', template: 'connection_one_tool_changed' }])
-
-    // Confirmed again for the new hash: visible, and the page says nothing changed.
-    const now = await snapshot(request, id)
-    const again = await call(request, admin, 'PUT', `/api/tools/connections/${id}/tools`, { json: { generation: now.generation, ifRev: now.rev, tools: [{ name: 'notes_read', defHash: after.defHash, mode: 'read' }] } })
-    expect(again.status, again.text).toBe(200)
-    expect((await call(request, member, 'GET', '/api/tools')).json.details[id]).toMatchObject({ connection: { changed: 0, state: 'live' } })
+    expect(changes.filter(c => c.change !== 'new')).toEqual([{ accountId: id, tool: `${slug}_notes_read`, defHash: after.defHash, change: 'updated' }])
+    for (const change of ['updated', 'changed']) {
+      expect(readSql('SELECT audience, template FROM notices WHERE id = ?', noticeId(id, 'notes_read', after.defHash, change, updatedAt))).toEqual([])
+    }
   } finally {
     await remove(request, id)
   }

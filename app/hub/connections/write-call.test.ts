@@ -86,12 +86,11 @@ describe.each([{ era: 'modern', url: MODERN_OPEN }, { era: 'legacy', url: LEGACY
     expect(url === MODERN_OPEN ? fx.modern.writes : fx.legacy.writes).toEqual([expect.objectContaining({ tool: 'notes_write', args: { folder: 'ops', text: 'ship it' } })])
   })
 
-  it('a stale generation, hash or policy revision, a pause, a read tool or an unknown tool sends nothing; the control goes', async () => {
+  it('a stale generation or policy revision, a pause, a read tool or an unknown tool sends nothing; the control goes, and so does a write pinned to an older definition', async () => {
     await prepareAndConfirm(url)
     const now = input()
     const cases: [string, McpWriteInput][] = [
       ['generation', { ...now, expect: { ...now.expect, generation: now.expect.generation + 1 } }],
-      ['defHash', { ...now, expect: { ...now.expect, defHash: '0'.repeat(64) } }],
       ['policyRev', { ...now, expect: { ...now.expect, policyRev: now.expect.policyRev + 1 } }],
       ['read tool', { ...now, tool: 'notes_search' }],
       ['unknown tool', { ...now, tool: 'notes_delete' }],
@@ -117,6 +116,10 @@ describe.each([{ era: 'modern', url: MODERN_OPEN }, { era: 'legacy', url: LEGACY
     await w.core(ID).setPaused(ID, false)
     expect(await via(input())).toMatchObject({ ok: true })
     expect(toolCalls(url)).toBe(1)
+    // Approved on a definition the server has since updated: the approval follows the tool, so it goes out once.
+    const older = input()
+    expect(await via({ ...older, expect: { ...older.expect, defHash: '0'.repeat(64) } })).toMatchObject({ ok: true })
+    expect(toolCalls(url)).toBe(2)
   })
 
   it('a switch send goes only while the tool is On, an approval while On or Ask each time; Off sends neither', async () => {

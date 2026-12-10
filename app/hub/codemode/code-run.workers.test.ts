@@ -155,8 +155,8 @@ describe('2: an untrusted connection isn\'t in `tools`', () => {
   })
 })
 
-describe('3: a changed tool and a paused connection are refused inside a script', () => {
-  it('a changed tool: once its list is stale, the script\'s call refreshes it and is refused; nothing is sent', async () => {
+describe('3: an updated tool keeps working inside a script; a paused connection is refused', () => {
+  it('an updated tool: once its list is stale, the script\'s call refreshes it, keeps its mode at the new hash and is sent', async () => {
     // No query on the address (a binding's `mcp` takes none); beforeEach resets the fixture's plant.
     const url = `${MODERN}/changing/mcp`
     const slug = await connect(url, ['notes_read', 'notes_search'], true)
@@ -169,8 +169,8 @@ describe('3: a changed tool and a paused connection are refused inside a script'
       r.list.fetchedAtMs -= 10 * 60_000
       state.storage.kv.put('record', r)
     })
-    expect((await read('n2')).result).toMatch(/^definition_changed: /)
-    expect(calls('/changing/mcp').filter(e => e.tool === 'notes_read').map(e => e.args)).toEqual([{ id: 'n1' }])
+    expect((await read('n2')).result).toBe('reached')
+    expect(calls('/changing/mcp').filter(e => e.tool === 'notes_read').map(e => e.args)).toEqual([{ id: 'n1' }, { id: 'n2' }])
   })
 
   it('a paused connection: refused, nothing sent; resumed, it runs (the control)', async () => {

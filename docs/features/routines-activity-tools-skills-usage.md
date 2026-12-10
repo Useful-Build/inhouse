@@ -238,7 +238,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             what was confirmed (`[data-signin-change]`, Was and Now, alone in the step; an address spelled another way,
             a trailing `/` or the details in another order, is no change); "Confirm the new details" moves the same name
             to them at a new generation with every credential dropped (and revoked at the old details where it can be,
-            as a disconnect does) (route 161 with `rebind`, refused for another generation, another address or a
+            as a disconnect does), every tool keeping its level (a confirm lasts the connection's life; only a remove
+            starts the reviews afresh) (route 161 with `rebind`, refused for another generation, another address or a
             connection that isn't a sign-in), then signs in again (or asks for a registered app first, when the new
             login server takes none by itself); an address that no longer asks for a sign-in says to remove the tool and
             connect it again. A key goes through a write-only field (dots, no reveal, emptied as it is sent), is shown
@@ -276,19 +277,23 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             "can use <name> now." when no tool is read-only, then "<n> writes run without asking." and "<n> tools need
             approval before each use."). Confirm
             sends `defaults` (every shown tool at the hash it was shown at, no mode) and the hub sets exactly what was
-            shown, once: after connect the defaults never apply again: a tool that changes later is `changed` and is
-            never listed to the model until an Admin confirms it again, and a tool the server adds later is set to Needs
-            approval and listed for that alone (never as a read), marked `added` until an Admin confirms it. A review
-            after connect (a changed tool, one the server added, or a sign-in again that started a new generation) is
+            shown, once: after connect the defaults never apply again: a tool the server updates later (a new
+            description or schema) keeps its level and is listed to the model with its new text, with no review
+            (decision 0033 as amended 2026-12-10, #1349; a read whose read-only mark turns write becomes Needs approval),
+            and a tool the server adds later takes the start its reviewed manifest gives it, as on connect (a read
+            Always allow, every other class Needs approval; so a sign-in again that asks more scopes, such as Slack's
+            private search, brings its tools as connect would), while one the manifest doesn't name, or any on a server
+            with no manifest, is set to Needs approval and listed for that alone (never as a read), marked `added` until
+            an Admin confirms it. A review after connect (one the server added, or a tool an older rule left `changed`) is
             the same review with the same groups and menus (QA 2026-12-09: Airtable got an older checkbox screen because
             an earlier half-finished entry had confirmed its tools in another generation): each tool starts where Confirm
-            would leave it untouched (levels.ts `reviewStart`: a read confirmed at the definition shown stays Always
-            allow; a write On or Blocked stays so only at this definition and generation, so a sign-in again never
-            carries On forward; anything else, an added or changed tool, Needs approval), and Confirm sends every shown
+            would leave it untouched (levels.ts `reviewStart`: a tool confirmed at the definition shown keeps its level,
+            one stored `changed` with the same text too; anything else, an added tool or a changed text, Needs approval,
+            so a review never turns a write On by itself), and Confirm sends every shown
             tool once at its hash and the level its row shows, never the defaults. A row says why it is back
             (`[data-note]`): "The server added this tool since you last confirmed. It needs approval before each use."
             or, only when its description or inputs changed (another hash than the one confirmed), "This tool's
-            description or inputs changed since you last confirmed it. Read it again."; a sign-in again alone says
+            description or inputs changed since you last confirmed it. Read it again."; a `changed` tool with the same text says
             nothing. A row with such a note comes first in its group and is never folded behind "Show all N", so no
             changed or added tool is confirmed unseen. Each row opens to the stored description word for word,
             as plain text, and the stored input schema as JSON (`[data-model-schema]`: every argument description,
@@ -606,9 +611,17 @@ only)
             given there, never on this page). "Needs a new key" (the key was refused on use) and "Sign in again" (the
             login ended) show one notice that says what stopped and what it means (the rows below say "Waiting for a new
             key" or "Waiting for a sign-in", not Off); an Admin gets "Add a new key" or "Sign in again", which opens the
-            ladder, and a Member reads "Ask an admin." and gets no button. "Tools changed" (`connection.changed` > 0):
-            the tool stays Connected, only the changed ones are Hidden, one notice names how many and says an admin
-            checks them; a Member can do nothing, an Admin's "Review the change" opens the ladder at the review with the
+            ladder, and a Member reads "Ask an admin." and gets no button. A new key or sign-in keeps every tool's
+            level: the connection is Connected again at once, with no review, the prompt names it from the next turn (the
+            sign-in's return and the key route copy it, as a confirm does), and the tool list the new login's own check
+            read is stored with it, so a tool the new login adds (Slack's private search after a sign-in under its
+            policy) is listed to the agent at once, with no Tools-page load or call first. A known server with its own code
+            mode (`plain_tools` set) keeps that list only when its check read the address calls read; else its first call
+            lists, so the review and a sign-in again show its plain tools and none goes `gone`. "Tools changed"
+            (`connection.changed` > 0: only a tool an older rule stored `changed`, which the next sync read clears on its
+            own): the tool stays Connected, only those tools are Hidden, one notice ("One tool is waiting for a check" / "N
+            tools are waiting for a check") says the agent uses them again once Inhouse reads the tools, on its own, or
+            once an admin reviews them; a Member can do nothing, an Admin's "Review the change" opens the ladder at the review with the
             changed tools in the lists. A Member sees a tool being connected as "Waiting on an admin" on the list (its page says "Being connected") with no step and reads
             neither the connection (route 162) nor its tools (route 168); once it has worked, a Member reads its tools
             (route 168, for Permissions) and never the connection. An Admin sees "Finish connecting" or "Review the
@@ -638,7 +651,7 @@ only)
             the 10 per reply, 100 per day limits); then the tab reads the tools again and toasts what holds ("<title>
             needs approval. Your Inhouse agent asks before each use.", "N tools are blocked. ..."), or names each tool
             that didn't change ("These didn't change: A, B and C. The page shows how they're set now."). A tool waiting
-            for review or hidden since it changed shows its tag and can't be set here (the ladder reviews it); while the
+            for review or hidden since the connection changed shows its tag and can't be set here (the ladder reviews it); while the
             sign-in or key is lost every row says what it waits for and nothing can be set; a tool that left the list or
             that we can't use is under Not used with its reason. A Member reads the same tab (route 168, opened to
             Members for it) with the levels as words and no menu; route 169 stays an Admin's. Approvals' words follow
@@ -695,8 +708,8 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             (a day old, read) opens Larkdesk's page (`#/tools/mcp:larkdesk`)
   Selector: as "Tools: a tool connected by address" above: `[data-mcp-row]`, the page's `[data-tool-setup]`,
             `[data-tool-notice]`, `[data-permission=<tool>]` (the Permissions tab)
-  Expected: Larkdesk is live with one tool that changed since an admin confirmed it: its page shows one notice ("One
-            tool changed, so it's hidden"; the Admin reviews it: "Review the change"; a Member reads "Ask an admin to
+  Expected: Larkdesk is live with one tool held `changed` (as an older rule stored it): its page shows one notice
+            ("One tool is waiting for a check"; the Admin reviews it: "Review the change"; a Member reads "Ask an admin to
             review it."), on Permissions the changed tool is Hidden and the read tools and the close tool are Always
             allow (the demo refuses a change and shows the levels as they were); Larkdesk is marked "members can
             approve" (sample data), so its Approvals row is on for an Admin, who can turn it off and on (saved like the
@@ -740,8 +753,18 @@ Tools: connected by address (Stage 1 M4; the server side)
             (route 169, `ifRev`); a tool the server adds after connect takes Needs approval at once (`ask`, marked
             `added` on route 168 and in the sync's read): it is listed to the agent, every use waits for an approval
             whatever its read-only hint says, one Activity line says the tool offered it, and no policy revision is
-            spent (a call or an approved write under way isn't stopped); a tool whose definition changes is hidden
-            (`changed`) until an Admin confirms it again, an added one too, one that leaves is `gone`, one past the
+            spent (a call or an approved write under way isn't stopped); a tool whose definition changes keeps its mode
+            and stays callable with the new definition (its confirm moves to the new hash in the same generation and
+            policy revision, so a call or an approved write under way isn't stopped; decision 0033 as amended 2026-12-10,
+            #1349), an added one too, and the sync writes one `connection.tool_changed` line with `change: 'updated'` and
+            no bell notice; a read whose read-only mark turns write steps down to Ask each time (a new revision), as does
+            a read that comes back from `changed` or `rejected` without a read-only mark (its old mark can't be told); a
+            confirm lasts the connection's life: a new sign-in, a new key, a disconnect and new sign-in details at the same
+            address keep every tool's level (another address is a new connection, which starts empty; only a remove starts
+            the reviews afresh); a connection an older rule left out of use (an updated tool stored `changed`, or a sign-in
+            that left it `needs_review` with its confirms) lists once on the server's next sync read, turn start or the
+            sweep (not while its list is fresh, paused or backing off), and is live again with no Admin; one that
+            leaves is `gone`, one past the
             bounds `rejected` with a stored reason code (`rejectedWhy`: schema too large, too deep, too wide, a bad
             `$ref`, a bad shape, text too long, a header rule, or a name outside the MCP name rule, kept under a cleaned
             name; S-24: a tool's `outputSchema` is never judged, so a rich one doesn't reject it; a parameter's own
@@ -773,8 +796,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             up; the page's `connection.changed` counts the hidden changed tools; each change gives one Activity line
             ("connection.tool_changed") and, for the confirmed tools a sync finds newly hidden, one bell notice per
             connection to the admins (a personal connection's owner) naming the connection by its current name and the
-            count ("Larkdesk changed 12 tools. Your Inhouse agent won't use them until an admin reviews them", or "...
-            changed a tool..." for one; "A connected tool" once the connection is gone). M4-T: the agent's read
+            count ("Larkdesk has 12 tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the
+            tools again", or "... a tool..." for one; "A connected tool" once the connection is gone; a
+            notice stored under the rule before renders in the same words). M4-T: the agent's read
             list (`/hub/`) holds each confirmed, unhidden `read` tool of a live (or `unavailable`) unpaused connection,
             as `<slug>_<tool>`, with our line naming the connection before its quoted description; a write, new, off or
             hidden tool never runs there; its answers come framed as outside data (an embedded text resource is read as
@@ -791,7 +815,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             `mcp.tool.call`; no switch and no ceiling row since one-door slice 4) is an exact card any admin answers,
             its guardrail `unreviewed`, never covered by "Always allow"; its card names the tool and the connection and
             lists every argument; a sixth waiting one in a chat is refused; it goes out once after the hold, and a trust
-            flip, a confirm, a changed tool or a pause during the hold stops it (it fails, nothing sent). M4-K1:
+            flip, a confirm, a new sign-in or key, or a pause during the hold stops it (it fails, nothing sent); a server's
+            update to the tool alone doesn't. M4-K1:
             `code_run` runs a script over `shop.graphql` and `tools.<server>.<tool>` (Shopify's read tools and trusted
             connections only, the brand's Slack connection among them once trusted; an untrusted one isn't there and
             isn't described), with 200 calls, 32 MiB read, 120 s, 24 KB returned and one call in flight across all of
@@ -811,7 +836,14 @@ Tools: connected by address (Stage 1 M4; the server side)
             more past the bulk threshold joins one collecting card; the same write proposed twice is asked once; no
             wait); the agent reads each one's outcome after the script's answer; the same call again answers from what
             was kept and never runs the script twice; a helper's script, or one not admitted, throws on a write
-  Covered:  hub/connections/snapshot.test.ts ("a tool the server adds after connect"; each rejection reason, a bad name
+  Covered:  hub/connections/snapshot.test.ts ("a tool the server adds after connect"; "any update to a tool an Admin set
+            keeps its mode", a property over modes, hints and transports; a stored `changed` tool recovering at its next
+            list; a read whose mark turns write asking), hub/connections/recover.test.ts (the sync read lists a connection
+            an older rule left out of use once, live with no Tools-page load; never a fresh list or a connection with
+            nothing confirmed),
+            hub/oauth/signin-again.test.ts (a code-mode server's review and sign-in again keep its plain tools),
+            hub/connections/connector-mark.test.ts,
+            server/db/tool-connection-tools.test.ts (one `updated` line, no notice); each rejection reason, a bad name
             kept under a cleaned one, a name twice, a list past the tool or byte cap stored up to it),
             hub/connectors/mcp/sdk.test.ts (a server with no `tools` capability is still asked; a tool's own error with
             text is its answer, each part kind kept as text or counted), hub/connections/read.test.ts (a tool's own
@@ -892,7 +924,7 @@ Tools: Slack connected on the runtime model (open-tools T3a and T3b; the brand's
             and the sign-in, the workspace pin, the live-token rule, the bearer revoke),
             hub/connectors/mcp/manifests/manifests.test.ts, hub/connectors/slack/delivery.test.ts (the brand's pick, the
             connect time moved by a disconnect and a sign-in), hub/oauth/list-accounts.test.ts (a Slack read that fails
-            drops only its row), hub/connections/record.test.ts (the connect time never goes back),
+            drops only its row), hub/connections/record.test.ts (the connect time never goes back; "a confirm lasts the connection's life: a new sign-in, key, disconnect or new sign-in details keep it; a remove ends it"; another address is never a changed binding),
             server/outbox/write-safety.property.test.ts, server/notify-slack/routes.test.ts, server/api/tools.test.ts,
             server/api/tools-accounts.test.ts, server/prompt/connected.test.ts, e2e/api/connect.spec.ts,
             e2e/api/tools.spec.ts, e2e/api/notify-slack.spec.ts

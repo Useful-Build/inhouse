@@ -11,7 +11,7 @@
 //  6. a refused or unreadable answer writes anything.
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { CallerScope, ConnectionView, HubResult } from '../../hub/index/contract.ts'
+import { SYNC_JOB, type CallerScope, type ConnectionView, type HubResult } from '../../hub/index/contract.ts'
 import { backup } from '../../ops/backup/backup.ts'
 import { planExport, runExport } from '../../ops/export/export.ts'
 import { auditInsert } from './audit.ts'
@@ -91,7 +91,8 @@ describe('the sync copies the hub (failure 1)', () => {
     await store.prepared(view(a), { name: 'Help desk', about: 'Tickets and replies' }, at())
     const h = hubOf({ ok: true, value: [conn(a, { state: 'live' })] })
     const r = await syncConnections({ db, hub: h.hub, requestId: 'req-scope', now: () => T, log: () => {} })
-    expect(h.scopes).toEqual([{ kind: 'server', job: 'tool_connections.sync', requestId: 'req-scope' }])
+    // The hub recovers only on this job's read (hub connections/recover.ts), so the name is the contract's.
+    expect(h.scopes).toEqual([{ kind: 'server', job: SYNC_JOB, requestId: 'req-scope' }])
     expect(r).toMatchObject({ ok: true, listed: [{ text: { name: 'Help desk', about: 'Tickets and replies' } }] })
     expect(await rowsOf([`mcp:${a}`])).toMatchObject([{ name: 'Help desk', about: 'Tickets and replies', state: 'live' }])
   })

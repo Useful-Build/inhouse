@@ -144,7 +144,7 @@ describe('a Member', () => {
     expect(noticeBox()).toBeNull()
     await show({ state: 'live', changed: 1 })
     expect(status()).toBe('Connected')
-    expect(noticeBox()!.textContent).toContain("One tool changed, so it's hidden")
+    expect(noticeBox()!.textContent).toContain('One tool is waiting for a check')
     expect(noticeBox()!.textContent).toContain('Ask an admin to review it.')
   })
 })
@@ -252,7 +252,7 @@ describe('the Permissions tab', () => {
     expect([...group('write')!.querySelectorAll('[data-permission]')].map(r => [r.getAttribute('data-permission'), r.getAttribute('data-level')])).toEqual([['close_ticket', 'blocked'], ['merge_ticket', null], ['send_reply', 'approve']])
     expect(group('read')!.querySelector('h2')!.textContent).toBe('Read-only tools ·\u00a02')
     expect(group('write')!.querySelector('h2')!.textContent).toBe('Write/delete tools ·\u00a03')
-    expect(permRow('merge_ticket')!.textContent).toContain('Hidden since it changed')
+    expect(permRow('merge_ticket')!.textContent).toContain('Hidden until Inhouse reads the tools again')
     expect(trigger('Permission for Merge ticket')).toBeUndefined()
     // The group headers: one level, or Mixed.
     expect(trigger('Permission for every read-only tool')!.getAttribute('data-level')).toBe('allow')

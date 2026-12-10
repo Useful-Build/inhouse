@@ -18,7 +18,7 @@ import { settledAnswer } from '../../../shared/rpc-answer.ts'
 import { apiError } from '../../http.ts'
 import { readBody, storesOf, writer } from '../../db/handler-kit.ts'
 import { checkFailure } from './detect.ts'
-import { actorOf, scopeOf } from './kit.ts'
+import { actorOf, refreshCopy, scopeOf } from './kit.ts'
 import type { ConnectionsCtx } from './kit.ts'
 
 type CredentialGateway = Pick<ConnectGateway, 'setConnectionCredential'>
@@ -44,5 +44,8 @@ export async function setConnectionCredential(c: ConnectionsCtx): Promise<Respon
   if (!r.ok && r.error.code === 'unknown_tool') return apiError('not_found')
   await storesOf(c).toolConnections.credentialGiven(id.data, given.kind, r.ok ? 'ok' : outcomeOf(r.error.code), writer(c))
   if (!r.ok) return checkFailure(r.error)
+  // A new key keeps every tool's confirm, so the hub has the connection live at once, with no review (route 169) to copy
+  // it: copy it now, so the prompt names it from the next turn.
+  await refreshCopy(c, id.data, 'tool_connections.credential')
   return new Response(null, { status: 204 })
 }

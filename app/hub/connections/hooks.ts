@@ -20,6 +20,7 @@ import { ConnectionToolsSchema, DefaultsAppliedSchema } from '../index/schemas'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { driftAfterCall, driftBeforeCall } from './drift'
 import { applyDefaultsOp, confirmToolsOp, snapshotToolsOp } from './snapshot'
+import { RECOVER_CHANGED, recoverChangedOp } from './recover'
 import type { Envelope } from '../crypto/envelope'
 import type { KeyRingResult } from '../crypto/keyring'
 import type { McpCredential } from '../oauth/http'
@@ -225,6 +226,7 @@ export const objectOps: ObjectOps = {
   checkGate: checkGateOp, // a check of a connection with no credential, refused while paused
   checkConnector: ctx => checkConnectorOp(ctx), // route 167 for a built connector, its own check() with the key held
   [SNAPSHOT_TOOLS]: ctx => snapshotToolsOp(ctx), // route 168, refreshed first when stale
+  [RECOVER_CHANGED]: ctx => recoverChangedOp(ctx), // the sync's read: a list again for a connection an old rule left out of use
   [CONFIRM_TOOLS]: (ctx, req) => confirmToolsOp(ctx, req), // route 169
   [APPLY_DEFAULTS]: (ctx, req) => applyDefaultsOp(ctx, req), // route 169's defaults on connect (defaults.ts)
   [READ_TOOLS]: ctx => readToolsOp(ctx), // read.ts: the ReadGateway's list, from the stored snapshot

@@ -411,10 +411,13 @@ const otherLines = [
     // Tools set to Ask each time (decision 0033; `write` counts the ones switched On). Absent on lines from before it.
     ask: CONNECTION_TOOLS.optional(),
   }),
-  /** The sync: one line per (connection, tool, definition hash) change, written once. The actor is `m_system`. */
+  /**
+   * The sync: one line per (connection, tool, definition hash) change, written once. The actor is `m_system`. `updated`: the
+   * server changed a tool's definition and it kept its mode (decision 0033 as amended on 2026-12-10).
+   */
   line('connection.tool_changed', {
     accountId: ConnectionAccountArgSchema, tool: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/), defHash: z.string().regex(/^[0-9a-f]{64}$/),
-    change: z.enum(['new', 'changed', 'gone', 'rejected']),
+    change: z.enum(['new', 'updated', 'changed', 'gone', 'rejected']),
   }),
   /** Route 171: removed, and whether its login was revoked at its source. */
   line('connection.removed', { accountId: ConnectionAccountArgSchema, revoked: z.boolean() }),

@@ -478,19 +478,13 @@ describe.each([
   { era: 'modern' as const, url: MODERN_OPEN },
   { era: 'legacy' as const, url: LEGACY_OPEN },
 ])('pre-send refusals: sent: no with zero POSTs ($era)', ({ url }) => {
-  it('stale generation, defHash, policyRev, pause, missing credential, refused destination, stale list; control passes', async () => {
+  it('stale generation, policyRev, pause, missing credential, refused destination, stale list; control passes', async () => {
     await prepareAndConfirm(url)
     const valid = writeReq()
 
     // Stale generation
     expect(
       await w.core(ID).connectionCall(ID, { ...valid, expect: { ...valid.expect, generation: valid.expect.generation + 1 } }),
-    ).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
-    expect(reached(url)).toEqual([])
-
-    // Stale defHash
-    expect(
-      await w.core(ID).connectionCall(ID, { ...valid, expect: { ...valid.expect, defHash: '0'.repeat(64) } }),
     ).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
     expect(reached(url)).toEqual([])
 
@@ -688,9 +682,10 @@ describe('listWriteTools (N46)', () => {
     const afterHide = await G.listWriteTools(w.deps(), server)
     expect(afterHide).toEqual({ ok: true, value: [] })
 
-    // Restoring hidden and bumping generation invalidates older confirmedGen
-    put(withCredential(r2, 'key', { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }, 'live'), id2)
-    expect(await G.listWriteTools(w.deps(), server)).toEqual({ ok: true, value: [] })
+    // Restored and with a new key: the confirm holds, so the tool is listed again
+    const rekeyed = withCredential(r2, 'key', { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }, 'live')
+    put(rekeyed, id2)
+    expect(await G.listWriteTools(w.deps(), server)).toMatchObject({ ok: true, value: [{ accountId: id2 }] })
 
     // Zero upstream calls across all listWriteTools reads
     expect(fx.log.entries).toEqual([])
@@ -781,7 +776,9 @@ describe('exhaustive matrix and properties (fast-check)', () => {
 
   it('write invariant across all 140 era x gate x outcome combinations: refused => 0 POSTs & sent: no; sent => 1 POST & (ok iff clean, else sent: unknown)', async () => {
     const eras = ['modern', 'legacy'] as const
-    const gates = ['pass', 'stale_gen', 'stale_hash', 'stale_rev', 'paused', 'not_write', 'hidden_changed'] as const
+    // `older_hash`: pinned to a definition the server has since updated. The approval follows the tool, so it is sent.
+    const gates = ['pass', 'stale_gen', 'older_hash', 'stale_rev', 'paused', 'not_write', 'hidden_changed'] as const
+    const sends = (gate: (typeof gates)[number]) => gate === 'pass' || gate === 'older_hash'
     const outcomes = ['ok', 'isError', 'rpc_error', '401', '403', 'header_mismatch', 'input_required_state', 'lost', 'oversize', 'malformed'] as const
 
     for (const era of eras) {
@@ -796,7 +793,7 @@ describe('exhaustive matrix and properties (fast-check)', () => {
 
           let req = writeReq()
           if (gate === 'stale_gen') req = { ...req, expect: { ...req.expect, generation: req.expect.generation + 1 } }
-          else if (gate === 'stale_hash') req = { ...req, expect: { ...req.expect, defHash: '0'.repeat(64) } }
+          else if (gate === 'older_hash') req = { ...req, expect: { ...req.expect, defHash: '0'.repeat(64) } }
           else if (gate === 'stale_rev') req = { ...req, expect: { ...req.expect, policyRev: req.expect.policyRev + 1 } }
           else if (gate === 'paused') await w.core(ID).setPaused(ID, true)
           else if (gate === 'not_write') {
@@ -840,7 +837,7 @@ describe('exhaustive matrix and properties (fast-check)', () => {
           const res = await w.core(ID).connectionCall(ID, req)
           const posts = toolCalls(url)
           const label = `${era}/${gate}/${outcome}`
-          if (gate !== 'pass') {
+          if (!sends(gate)) {
             expect(posts, label).toBe(0)
             expect(res.ok, label).toBe(false)
             if (!res.ok) expect(res.sent, label).toBe('no')
