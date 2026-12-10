@@ -364,7 +364,7 @@ describe('freshness (N43)', () => {
     expect(await read('notes_read')).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
   })
 
-  it('a credential change flips the list: stale at once, refreshed under the new generation, and the old confirms don\'t hold', async () => {
+  it('a credential change flips the list: stale at once, refreshed under the new generation, and every confirm still holds (the same binding)', async () => {
     const url = `${MODERN}/key/mcp`
     await prepare(url, 'key')
     w.store(ID).put('record', { ...record(), state: 'needs_review' })
@@ -376,20 +376,17 @@ describe('freshness (N43)', () => {
     w.store(ID).put('record', changed)
     expect(record().list).toBeNull()
     const calls = count(url, 'tools/call')
+    // The list was fetched under the old key: nothing goes until it is read again under the new one.
     expect(await read('notes_read')).toMatchObject({ ok: false, sent: 'no' })
+    expect(count(url, 'tools/call')).toBe(calls)
     await tools()
     expect(record().list).toMatchObject({ complete: true })
-    // The confirm is pinned to the old generation: nothing is callable, so the connection needs review again.
-    // ... and says so: hidden as changed until confirmed again, so no screen or copy calls it live.
-    expect(record().tools.find(t => t.name === 'notes_read')).toMatchObject({ mode: 'read', hidden: 'changed', confirmedGen: changed.generation - 1 })
-    expect(record().state).toBe('needs_review')
-    expect(await read('notes_read')).toMatchObject({ ok: false, sent: 'no' })
-    // Live again through another tool, the old confirm still doesn't hold (beforeCall), and nothing reached the server.
-    await confirm({ notes_search: 'read' })
-    expect(await read('notes_read')).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
-    expect(count(url, 'tools/call')).toBe(calls)
-    await confirm({ notes_read: 'read' })
+    // The binding is the same, so the confirm made under the old key holds: the tool keeps its mode, shows as it was,
+    // and the connection is live again with no Admin step.
+    expect(record().tools.find(t => t.name === 'notes_read')).toMatchObject({ mode: 'read', hidden: null, confirmedGen: changed.generation - 1 })
+    expect(record().state).toBe('live')
     expect(await read('notes_read')).toMatchObject({ ok: true })
+    expect(count(url, 'tools/call')).toBe(calls + 1)
   })
 })
 

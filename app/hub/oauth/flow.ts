@@ -725,7 +725,8 @@ const stillPending = (r: ConnectionRecord | null, item: ConnectionSignInItem): r
   r !== null && r.generation === item.generation && r.binding.path === 'signin' && r.binding.destinations !== null && sameAddress(r.binding.destinations.token, item.token)
 
 /**
- * A sign-in saved: a new generation (a new login; the tools are confirmed again), `needs_review`, no inherited error.
+ * A sign-in saved: a new generation (a new login; the binding is the same, so every tool keeps its confirm and mode,
+ * record.ts `confirmHolds`), `needs_review` until its list is read, no inherited error.
  * On a record holding no login, a new connect time (`signedInAtMs`), later than the last; over a live login, the same.
  */
 export function signedIn(r: ConnectionRecord, token: Envelope, refresh: Envelope | null, nowMs: number): ConnectionRecord {

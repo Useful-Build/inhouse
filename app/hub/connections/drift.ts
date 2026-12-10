@@ -4,8 +4,8 @@
 // before the send, with no await between it and the send. A read or a write passes only when, in the record read now:
 // - the tool is in the snapshot and confirmed for exactly this kind (`read`, or for a write `write` or `ask`, and a
 //   `switch` write only `write`: `writeModeRefusal`; `new` and `off` never run);
-// - it isn't hidden (`changed`, `gone`, `rejected`), its hash is the confirmed one and the confirm is this generation's
-//   (call.ts's fence already holds the generation, `policyRev`, state and pause it started from). A list that updates a
+// - it isn't hidden (`changed`, `gone`, `rejected`), its hash is the confirmed one and the confirm holds under this binding
+//   (record.ts `confirmHolds`; call.ts's fence already holds the generation, `policyRev`, state and pause it started from). A list that updates a
 //   confirmed tool moves its confirm to the new hash (snapshot.ts `nextTools`), so an update never stops it here;
 // - a write's pinned hash (`expect.defHash`) is not compared: a write a person approved, or a tool On sent, is of the
 //   tool, not of its text (decision 0033 as amended on 2026-12-10), so an update meanwhile doesn't refuse it. Its

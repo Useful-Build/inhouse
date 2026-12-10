@@ -682,8 +682,12 @@ describe('listWriteTools (N46)', () => {
     const afterHide = await G.listWriteTools(w.deps(), server)
     expect(afterHide).toEqual({ ok: true, value: [] })
 
-    // Restoring hidden and bumping generation invalidates older confirmedGen
-    put(withCredential(r2, 'key', { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }, 'live'), id2)
+    // Restored and with a new key: the binding is the same, so the confirm holds and the tool is listed again
+    const rekeyed = withCredential(r2, 'key', { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }, 'live')
+    put(rekeyed, id2)
+    expect(await G.listWriteTools(w.deps(), server)).toMatchObject({ ok: true, value: [{ accountId: id2 }] })
+    // A binding that began after the confirm (a changed binding) invalidates it
+    put({ ...rekeyed, bindingGen: rekeyed.generation }, id2)
     expect(await G.listWriteTools(w.deps(), server)).toEqual({ ok: true, value: [] })
 
     // Zero upstream calls across all listWriteTools reads

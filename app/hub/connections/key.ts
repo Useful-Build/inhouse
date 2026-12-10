@@ -8,7 +8,8 @@
 // - Checked before it is saved (connections/check.ts `runCheck`): a list with the candidate key. A key the server turns
 //   away is `connect_refused: credential_rejected` and nothing is written. A replacement is the same: the key in use stays until the new one's own check has passed, and it
 //   is saved only while the record is still the one the check read (generation, policy revision, state). Saved: a new
-//   generation, `needs_review`, so the tools are confirmed again, as after a new sign-in.
+//   generation, `needs_review` until its list is read; the binding is the same, so every tool keeps its confirm and mode,
+//   as after a new sign-in (record.ts `confirmHolds`).
 // - A key goes only to `mcp`, the binding's one exact endpoint (class `key`, destinations.ts), through the connection's
 //   guarded sender on every hop: never to metadata, an issuer, a login address or a registration address, never
 //   redirected, never to a caller's address. The place (header and prefix) is checked again here against the prepare's

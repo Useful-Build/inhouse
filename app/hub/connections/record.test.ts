@@ -6,9 +6,10 @@ import { describe, expect, it } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CONNECTION_CAPS } from '../index/contract'
 import {
-  checkRecord, checkTransition, connectTimeOf, ConnectionRecordSchema, isStoredConnection, upgraded, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot, withStepUp,
+  bindingGenOf, checkRecord, checkTransition, confirmHolds, connectTimeOf, ConnectionRecordSchema, hiddenNow, isStoredConnection, upgraded, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot, withStepUp,
   type ConnectionRecord, type ConnectionToolRecord,
 } from './record'
+import { signedIn } from '../oauth/flow'
 import { binding, START_MS } from './testing/kit'
 
 const ENVELOPE = { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }
@@ -32,12 +33,16 @@ describe('a record is whole and checked', () => {
     expect(r).toMatchObject({ generation: 1, policyRev: 1, trusted: false, key: null, client: null, token: null, refresh: null, tools: [], state: 'waiting_signin' })
   })
 
-  it('a record missing any field fails the check', () => {
+  it('a record missing any field fails the check, but `bindingGen`, which a record stored before it lacks', () => {
     const r = fresh() as Record<string, unknown>
-    for (const k of Object.keys(r)) {
+    for (const k of Object.keys(r).filter(k => k !== 'bindingGen')) {
       const { [k]: _, ...partial } = r
       expect(checkRecord(partial as unknown as ConnectionRecord).ok, k).toBe(false)
     }
+    // Without it the record reads as one whose binding began in its generation now (`upgraded`).
+    const { bindingGen: _, ...legacy } = fresh()
+    expect(checkRecord(legacy)).toEqual({ ok: true })
+    expect(upgraded(legacy)).toEqual(fresh())
   })
 
   it('addresses are kept in one spelling, so the destination rule compares exact strings', () => {
@@ -71,6 +76,8 @@ describe('a changed binding makes a new generation and drops the credential', ()
     // The settings are policy and stay the record's own; the era is learned again.
     expect(next.binding.settings).toEqual(r.binding.settings)
     expect(next.binding.era).toBeNull()
+    // The binding begins in the new generation, so no confirm made before it holds.
+    expect(next.bindingGen).toBe(next.generation)
     expect(checkRecord(next)).toEqual({ ok: true })
   })
 
@@ -263,5 +270,77 @@ describe('version 4: Ask each time is a confirmed write mode, and a version 3 re
   it('a record written now is version 4, so a hub that knows only version 3 refuses it rather than misreading Ask', () => {
     expect(fresh().v).toBe(4)
     expect(tombstoneOf(fresh(), 'removed', START_MS, false).v).toBe(4)
+  })
+})
+
+describe('a new sign-in or key keeps every confirm; a binding change or a remove ends them', () => {
+  const confirmed = (r: ConnectionRecord): ConnectionRecord => ({ ...r, tools: [tool(1, 'read'), tool(2, 'ask')].map(t => ({ ...t, confirmedGen: r.generation })) })
+  const holds = (r: ConnectionRecord) => r.tools.map(t => [confirmHolds(r, t), hiddenNow(r, t)])
+  type Step = 'key' | 'signin' | 'disconnect'
+  const step = (r: ConnectionRecord, s: Step, i: number): ConnectionRecord =>
+    s === 'key' ? withCredential(r, 'key', ENVELOPE, 'needs_review') : s === 'signin' ? signedIn(r, ENVELOPE, null, START_MS + i) : withoutCredential(r)
+
+  test.prop([fc.array(fc.constantFrom<Step>('key', 'signin', 'disconnect'), { minLength: 1, maxLength: 8 })])(
+    'any run of new sign-ins, new keys and disconnects keeps every confirm and mode; each step checks, and a binding change then ends them all',
+    steps => {
+      let r = confirmed({ ...held(), token: null, refresh: null })
+      const modes = r.tools.map(t => t.mode)
+      for (const [i, s] of steps.entries()) {
+        const next = step(r, s, i + 1)
+        expect(checkTransition(r, next), s).toEqual({ ok: true })
+        expect(next.generation).toBe(r.generation + 1)
+        r = next
+        expect(holds(r), s).toEqual([[true, null], [true, null]])
+        expect(r.tools.map(t => t.mode)).toEqual(modes)
+      }
+      const moved = rebound(r, bindingOf(binding('https://elsewhere.example.com/mcp')))
+      expect(checkTransition(r, moved)).toEqual({ ok: true })
+      expect(holds(moved)).toEqual([[false, 'changed'], [false, 'changed']])
+      // A sign-in under the new binding doesn't bring them back.
+      expect(holds(withCredential(moved, 'key', ENVELOPE, 'needs_review'))).toEqual([[false, 'changed'], [false, 'changed']])
+    },
+  )
+
+  it('a remove and a new prepare start with no confirm: the new binding begins after every generation the old one used', () => {
+    const r = withCredential(confirmed(held()), 'key', ENVELOPE, 'live')
+    const tomb = tombstoneOf(r, 'removed', START_MS + 1, false)
+    const again = preparedRecord({ slug: 'helpdesk', input: binding(), memberId: 'mem_1', nowMs: START_MS + 2, after: tomb })
+    expect(again.tools).toEqual([])
+    expect(bindingGenOf(again)).toBe(again.generation)
+    expect(again.generation).toBeGreaterThan(r.generation)
+    expect(checkTransition(tomb, again)).toEqual({ ok: true })
+    // A confirm carried across would not hold either.
+    expect(r.tools.map(t => confirmHolds(again, t))).toEqual([false, false])
+  })
+
+  it('a record stored before `bindingGen` reads conservatively (only its own generation\'s confirms hold), then keeps them through a new sign-in', () => {
+    const { bindingGen: _, ...stored } = confirmed(withCredential(held(), 'key', ENVELOPE, 'live'))
+    const legacy: ConnectionRecord = { ...stored, tools: [...stored.tools, { ...tool(3, 'read'), confirmedGen: stored.generation - 1 }] }
+    expect(checkRecord(legacy)).toEqual({ ok: true })
+    // As before: a confirm from an older generation is `changed`, this generation's holds.
+    expect(holds(legacy)).toEqual([[true, null], [true, null], [false, 'changed']])
+    const read = upgraded(legacy) as ConnectionRecord
+    expect(read.bindingGen).toBe(legacy.generation)
+    expect(holds(read)).toEqual(holds(legacy))
+    // Written back on its next change (a new key) with the binding's start, and the confirms that held still do.
+    const rekeyed = withCredential(read, 'key', ENVELOPE, 'needs_review')
+    expect(checkTransition(legacy, rekeyed)).toEqual({ ok: true })
+    expect(holds(rekeyed)).toEqual([[true, null], [true, null], [false, 'changed']])
+    // A hub that writes no `bindingGen` (a change from before it) is safe too: its new generation keeps nothing.
+    const older = withCredential(legacy, 'key', ENVELOPE, 'needs_review')
+    expect(checkTransition(legacy, older)).toEqual({ ok: true })
+    expect(holds(older)).toEqual([[false, 'changed'], [false, 'changed'], [false, 'changed']])
+  })
+
+  it('where the binding begins is checked: never past the generation, never moved under the same binding, never kept across a binding change', () => {
+    const r = confirmed(held())
+    expect(checkRecord({ ...r, bindingGen: r.generation + 1 })).toEqual({ ok: false, reason: expect.stringContaining('binding generation') })
+    // The same binding: a new sign-in may not move it (that would end every review), nor carry it back.
+    const next = withCredential(r, 'key', ENVELOPE, 'needs_review')
+    expect(checkTransition(r, { ...next, bindingGen: next.generation })).toEqual({ ok: false, reason: 'reviews moved in place' })
+    // A changed binding must begin after every generation the old one used.
+    const moved = rebound(r, bindingOf(binding('https://elsewhere.example.com/mcp')))
+    expect(checkTransition(r, { ...moved, bindingGen: r.bindingGen })).toEqual({ ok: false, reason: 'reviews carried to another binding' })
+    expect(checkTransition(r, { ...moved, bindingGen: undefined })).toEqual({ ok: true })
   })
 })

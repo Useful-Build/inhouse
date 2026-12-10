@@ -233,7 +233,7 @@ describe('the review after connect (a tool added or changed, or a sign-in again)
     write('send_reply', { mode: 'write', confirmedHash: hash(10), defHash: hash(10) }), // On at this definition
     write('drop_all', { mode: 'off', class: 'destructive' }), // Blocked
     write('close_ticket', { mode: 'write', confirmedHash: hash(1), defHash: hash(12), hidden: 'changed', start: null }), // its text changed
-    write('add_note', { mode: 'write', hidden: 'changed', start: null }), // a sign-in again: same text, new generation
+    write('add_note', { mode: 'write', hidden: 'changed', start: null }), // a binding change: same text, its confirm made before it
     tool('list_tags', { mode: 'read', hidden: 'changed', start: null }), // the same for a read, which stays a read
     write('tag_ticket', { added: true }), // the server added it
     tool('gone_one', { hidden: 'gone', start: null }), tool('bad_one', { hidden: 'rejected', start: null }),
@@ -250,7 +250,7 @@ describe('the review after connect (a tool added or changed, or a sign-in again)
       { name: 'tag_ticket', defHash: hash(10), mode: 'ask' },
     ] })
   })
-  test('a row says why it is back: an added tool, or a changed text; a sign-in again alone (same text) says nothing', () => {
+  test('a row says why it is back: an added tool, or a changed text; a binding change alone (same text) says nothing', () => {
     expect(rows().filter(r => r.note !== null).map(r => [r.name, r.note])).toEqual([['close_ticket', CHANGED], ['tag_ticket', ADDED]])
   })
   test('the write group set to Always allow sends every listed write as `write`, the changed and the added ones too, and leaves the reads alone', () => {
