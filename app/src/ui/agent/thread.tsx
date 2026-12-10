@@ -61,6 +61,14 @@ export function ThreadRow({ id, anchor = false, ...props }: Omit<ComponentProps<
 }
 
 /**
+ * A row far from the view, as an empty box of the height it had (row-window.ts): the same element as the row, so it keeps
+ * its place in the log and in Message Scroller's rows; `mt` is the row's own margin class.
+ */
+export function ThreadStub({ id, height, mt }: { id: string; height: number | undefined; mt: string }) {
+  return <ThreadRow id={id} data-chat-msg data-stub style={{ height }} className={`relative ${mt}`} />
+}
+
+/**
  * Centred above the composer while there is more below: to the end. At rest the view then follows the end (FollowGate);
  * while an answer is live it goes there once, and the answer grows on below.
  * The button goes once the view is at the end, so when a keyboard pressed it, focus moves to `focusAfter` (the composer)

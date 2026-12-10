@@ -40,7 +40,8 @@ import { pendingModelMarker, threadMarkers, type ThreadMarker as ThreadMarkerDat
 import { DiagramsBeforeContext, diagramsBefore } from './chat/diagram-numbers'
 import { fmtMarkerTime } from '@/lib/format'
 import { display, nowOf } from '../state/display'
-import { JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadViewport, UserTurn } from '../ui/agent/thread'
+import { JumpToLatest, LongText, NoteMarker, ThreadLog, ThreadMarker, ThreadRow, ThreadScroller, ThreadStub, ThreadViewport, UserTurn } from '../ui/agent/thread'
+import { useRowWindow } from '../ui/agent/row-window'
 import { holdView } from '../ui/agent/hold-view'
 import { DiagramScopeContext } from './chat/markdown/diagram-scope'
 
@@ -306,6 +307,8 @@ function Thread() {
     if (thinking && blocks.at(-1)?.kind !== 'turn') rowKeys.push(turnKey(q, n))
   }
   const pendingKey = thinking && blocks.at(-1)?.kind !== 'turn' ? rowKeys[rowKeys.length - 1] : null
+  // A long thread keeps the rows far from the view as stubs of their height (ui/agent/row-window.ts).
+  const { far, heightOf } = useRowWindow(viewport, rowKeys.length, threadKey)
   // The newest turn's answer card, held still when the turn ends: the element of its first part.
   const lastBlock = blocks.at(-1)
   const foldCard = lastBlock?.kind === 'turn' ? turnLayout(lastBlock.ms).answer[0] : undefined
@@ -470,6 +473,7 @@ function Thread() {
               <ThreadLog aria-busy={revealing.size > 0 || line?.kind === 'words' || undefined} className="pb-14">
               {blocks.map((b, k) => {
                 const mt = k === 0 ? 'mt-2' : b.kind === 'event' ? 'mt-3.5' : 'mt-5.5'
+                if (far.has(rowKeys[k])) return <ThreadStub key={rowKeys[k]} id={rowKeys[k]} height={heightOf(rowKeys[k])} mt={mt} />
                 if (b.kind === 'user') {
                   const m = b.m
                   return (
