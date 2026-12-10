@@ -788,7 +788,7 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             end); a chat opened again while its answer is live is the reader's once it has opened at its question; the
             room the fold holds under a turn's answer goes the same way, from the fold on; opening Show more, an
             answer's steps or its sources holds the view (following stops until the reader is back at the end); Show
-            earlier messages loads above and the view keeps its place
+            earlier messages loads above and the view keeps its place (a long thread: below)
   Covered:  e2e/conversation.spec.ts (scroll up holds, Jump to latest, Regenerate pins the question with no room below),
             e2e/conversation-polish.spec.ts (Show more holds the view), e2e/live-scroll.spec.ts (desktop; the phone runs
             need `PHONE=1`: a wheel while the question is pinned, then the answer runs past the view: no room left under
@@ -817,9 +817,37 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             back after the frame, a wheel up doesn't bring it back), e2e/motion.spec.ts (MOTION=1 only: the question
             settles in the top 40%, the pinned question and the view never jump more than 4px, Jump to latest goes to
             the end)
-  Gaps:     Show earlier messages keeping the place isn't browser-tested; a Retry that hides more rows than it adds
-            (question, answer and note) doesn't pin the new question (Message Scroller only anchors a row added past the
-            old count)
+  Gaps:     a Retry that hides more rows than it adds (question, answer and note) doesn't pin the new question (Message
+            Scroller only anchors a row added past the old count)
+
+Chat: a long thread (more than 100 rows)
+  Path:     a chat of 500 messages -> Show earlier messages until none is left -> scroll through it, with an answer
+            streaming and with the side panel opening
+  Selector: `[data-chat-msg]` (every row, drawn or not), `[data-chat-msg][data-stub]` (a row far from the view), button
+            "Show earlier messages"; the demo's long chat: `#/chats/long-thread` (the `longChat` data override, `fx.seed({
+            demo: { longChat: 250 } })`, 250 questions and answers)
+  Expected: the thread is paged 50 messages at a time and opens at its newest; once it holds more than 100 rows
+            (`WINDOW_FROM`), a row more than about six views from the view is a stub: an empty row of exactly the height
+            it had (same element, same place in the log), and it is drawn again when it comes within about three views
+            (`src/ui/agent/row-window.ts`). The newest 8 rows and a row holding the focus are never stubs. So the page
+            stays small (about 1,500 elements for 500 messages, not 10,000), a page of earlier messages, a scroll and a
+            streamed word cost the same as in a short chat, and no main-thread task passes 200 ms. The reader's place
+            never moves: a stub is as tall as its row, and when a returning row is another height (the thread was made
+            narrower, or the time marker left the old first row) the view is put back on the row the reader was on. A
+            wheel turn moves the row they are on by exactly the turn, also while words stream into the newest turn and
+            while the side panel opens. A short thread draws every row, as before. Limits: browser find (and print) see
+            only the rows that are drawn; a stub is hidden from the log's announcements (`aria-live="off"`, so a row
+            that comes back isn't read out) and out of the keyboard order; a row that comes back starts as it first
+            drew (an opened Show more or steps list closes). Show earlier messages stays the way to ask for the next
+            page
+  Covered:  e2e/long-chat.spec.ts (500 messages in the demo: no task of 200 ms or more while every earlier page loads,
+            while the full thread is scrolled end to end and while an answer streams into it, most rows are stubs and
+            the page stays under 4,000 elements; every row keeps its place in the thread through a walk of wheel
+            turns up and down, each moving the row the reader is on by exactly the turn; the same after the thread
+            was made narrower, while an answer streams, and with the side panel opening mid-answer)
+  Gaps:     earlier pages are asked for with the button only (no load on scroll up); the same run on the product build
+            (the sandbox bench's S7) isn't measured yet; screen reader and keyboard reading of a long thread aren't
+            browser-tested
 
 Chat: your message
   Path:     a chat -> ask a question (a long one, a reply, with files)
