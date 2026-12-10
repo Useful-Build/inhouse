@@ -48,14 +48,17 @@ describe('question_ask reads, never asks (failures 1 and 2)', () => {
     expect(await db.prepare('SELECT COUNT(*) AS n FROM questions').first<number>('n')).toBe(before)
   })
 
-  it("the resumed call returns the option chosen, or the person's own words marked and quoted as theirs; an expired, withdrawn or unanswered one says so", async () => {
-    expect(await ask.call(ARGS, scope('tu_answered'), { db })).toMatchObject({
-      content: [{ type: 'text', text: 'The person chose: "No".' }, { type: 'text' }], structuredContent: { message: 'The person chose: "No".', question_id: 'q_mcpAnsweredAAAAAAAAAAA', state: 'answered', answer: 'No' },
-    })
+  it("the resumed call returns the person's own words marked and quoted as theirs", async () => {
     const own = 'Only "VIP" ones.\nThe rest can wait'
     const text = `${OWN_WORDS_TEXT} "Only \\"VIP\\" ones.\\nThe rest can wait"`
     expect(await ask.call(ARGS, scope('tu_own_words'), { db })).toMatchObject({
       content: [{ type: 'text', text }, { type: 'text' }], structuredContent: { message: text, question_id: 'q_mcpOwnWordsAAAAAAAAAAA', state: 'answered', answer: own, own_words: true },
+    })
+  })
+
+  it('the resumed call returns the option chosen; an expired, withdrawn or unanswered one says so', async () => {
+    expect(await ask.call(ARGS, scope('tu_answered'), { db })).toMatchObject({
+      content: [{ type: 'text', text: 'The person chose: "No".' }, { type: 'text' }], structuredContent: { message: 'The person chose: "No".', question_id: 'q_mcpAnsweredAAAAAAAAAAA', state: 'answered', answer: 'No' },
     })
     expect(await ask.call(ARGS, scope('tu_expired'), { db })).toMatchObject({ content: [{ text: EXPIRED_TEXT }], structuredContent: { error: 'question_expired' }, isError: true })
     expect(await ask.call(ARGS, scope('tu_closed'), { db })).toMatchObject({ content: [{ text: CLOSED_TEXT }], structuredContent: { error: 'question_closed' }, isError: true })

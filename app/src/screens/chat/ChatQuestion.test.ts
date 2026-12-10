@@ -132,6 +132,15 @@ describe('ChatQuestion', () => {
     await flush()
     expect(host.querySelector('[data-question]')).toBeNull()
   })
+  test('a question asked again while the card shows it settled is read again', async () => {
+    fake.questions.mockResolvedValueOnce([]).mockResolvedValue([question()])
+    await show(Q)
+    expect(host.querySelectorAll('[data-question="settled"]')).toHaveLength(1)
+    await act(async () => { fake.listeners.forEach(l => l({ questionId: Q, state: 'open' })) })
+    await flush()
+    // Open again: the composer asks it, so the thread draws nothing.
+    expect(host.querySelector('[data-question]')).toBeNull()
+  })
   test('a failed read says so and can be tried again', async () => {
     fake.questions.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([])
     fake.settledQuestion.mockResolvedValue(question({ state: 'answered', answer: 'Large', answeredBy: 'm_Admin' }))

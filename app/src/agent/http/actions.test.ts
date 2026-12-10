@@ -160,17 +160,21 @@ describe('permissions (routes 110 and 111)', () => {
 })
 
 describe('questions (routes 140 and 141)', () => {
-  test("the open questions, and an answer with the option itself or the person's own words", async () => {
+  test('the open questions, and an answer with the option itself', async () => {
     const { agent, calls } = client({
       'GET /api/questions': { body: { items: [question()] } },
-      [`POST /api/questions/${Q}/answer`]: r => ({ body: question({ state: 'answered', answer: body(r).choice ?? body(r).text, answeredBy: MEMBER, answeredAt: iso(3000) }) }),
+      [`POST /api/questions/${Q}/answer`]: r => ({ body: question({ state: 'answered', answer: body(r).choice, answeredBy: MEMBER, answeredAt: iso(3000) }) }),
     })
     expect(await agent.questions()).toEqual([question()])
     expect(await agent.answerQuestion(Q, 'Large')).toMatchObject({ state: 'answered', answer: 'Large' })
+    expect(calls.map(c => [c.method, c.path, body(c)])).toEqual([['GET', '/api/questions', undefined], ['POST', `/api/questions/${Q}/answer`, { choice: 'Large' }]])
+  })
+  test("an answer in the person's own words goes as `text`", async () => {
+    const { agent, calls } = client({
+      [`POST /api/questions/${Q}/answer`]: r => ({ body: question({ state: 'answered', answer: body(r).text, answeredBy: MEMBER, answeredAt: iso(3000) }) }),
+    })
     expect(await agent.answerQuestion(Q, { text: 'A medium one' })).toMatchObject({ state: 'answered', answer: 'A medium one' })
-    expect(calls.map(c => [c.method, c.path, body(c)])).toEqual([
-      ['GET', '/api/questions', undefined], ['POST', `/api/questions/${Q}/answer`, { choice: 'Large' }], ['POST', `/api/questions/${Q}/answer`, { text: 'A medium one' }],
-    ])
+    expect(calls.map(c => body(c))).toEqual([{ text: 'A medium one' }])
   })
   test('one settled question by its id (route 140 `settled`): the question, or null when the route lists none', async () => {
     const answered = question({ state: 'answered', answer: 'Blue', answeredBy: MEMBER, answeredAt: iso(3000) })
