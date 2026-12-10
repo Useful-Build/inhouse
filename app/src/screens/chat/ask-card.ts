@@ -183,7 +183,7 @@ export function moreItemsText(b: Batch, n: number): string {
 }
 
 /**
- * The batch's Approve (Stage 1 M3-U design, N33): "Approve all 450", the count its card shows ("Approve all 150 changes"
+ * The batch's Approve: "Approve all 450", the count its card shows ("Approve all 150 changes"
  * when a change holds several orders). The answer covers exactly those items and the totals on the card (`coversOf`); one
  * item is plain "Approve".
  */
