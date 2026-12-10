@@ -14,7 +14,10 @@
 // may run against the deployment meanwhile. No sleeps and no retries: every wait is on a state the page or the API reports.
 //
 // What a scenario can't measure yet says so in its line (`notes`), and a metric a run lacked shows in its `n`:
-//  - badge_live_ms is the status line's fixed "Thinking" words until the real status line ships, not a real state;
+//  - badge_live_ms is the status line's first state painted under the question (Starting, once the server took the send);
+//    the 2026-12-10 baseline was measured before the real status line, when it was the fixed "Thinking" words;
+//  - first_words_ms is the first word written live painted (the answer's words as the model writes them, before the
+//    stored part), or the stored part's first words when none came live;
 //  - S1 stops the containers and polls until none runs, in place of waiting 10 idle minutes (INACTIVITY_MS): the next send
 //    meets the same missing container;
 //  - the timing record's numbers are printed as `record.<path>` by the names of `TurnTimingSchema`, so a build without the
@@ -25,8 +28,9 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { TurnTimingSchema } from '../../shared/contract/runs.ts'
-import { answerOf, createChat, send } from '../api/chat-kit.ts'
+import { Tab, createChat, send } from '../api/chat-kit.ts'
 import type { Sent } from '../api/chat-kit.ts'
+import { CONNECTED_LOCATION, connectSlack, hubCall, readTools, slackShown } from '../api/fakes-kit.ts'
 import { actor, call } from '../api/kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
@@ -121,8 +125,11 @@ const round = (n: number) => Math.round(n * 10) / 10
 /** Nearest rank: the smallest value with at least `p` percent of the runs at or below it. */
 const percentile = (sorted: number[], p: number) => sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)]!
 
-/** One JSON line: each metric's count, p50, p95, worst run and every run's value. Numbers, names and fixed notes only. */
-function report(scenario: string, what: string, runs: Record<string, number>[], notes: string[]): void {
+/**
+ * One JSON line: each metric's count, p50, p95, worst run and every run's value. Numbers, names and fixed notes only.
+ * `sends`: the scenario sends turns, so a line without `record.` numbers says the build sent no timing record.
+ */
+function report(scenario: string, what: string, runs: Record<string, number>[], notes: string[], sends = false): void {
   const names = [...new Set(runs.flatMap(r => Object.keys(r)))].sort()
   const metrics = Object.fromEntries(names.map(name => {
     const values = runs.flatMap(r => (r[name] === undefined ? [] : [r[name]!]))
@@ -130,24 +137,50 @@ function report(scenario: string, what: string, runs: Record<string, number>[], 
     return [name, { n: values.length, p50: round(percentile(sorted, 50)), p95: round(percentile(sorted, 95)), worst: round(sorted.at(-1)!), values: values.map(round) }]
   }))
   const hasRecord = names.some(n => n.startsWith('record.'))
-  console.log(JSON.stringify({ speedBench: 1, scenario, what, runs: runs.length, metrics, notes: hasRecord ? notes : [...notes, 'the turn.finished event carried no timing record in this build'] }))
+  console.log(JSON.stringify({ speedBench: 1, scenario, what, runs: runs.length, metrics, notes: hasRecord || !sends ? notes : [...notes, 'the turn.finished event carried no timing record in this build'] }))
 }
 
 // ---------- sending a message in a page ----------
 
 interface Turn { marks: Marks; finished: Finished }
 
-/** Types `text` into the open chat's composer, sends it and waits for the turn to end and its last word to be on screen. */
+/**
+ * Picks the composer's "Fast" model (Sonnet), as a person would in the model menu. The scripted model answers only the
+ * harness model (scripted-model/scenarios.ts `mainLoop`), and the composer's default is Opus: a page send on the default
+ * is a scripted-model miss, which the turn reports as `failed` `sdk_error` (the same pick as real/socket-csp.spec.ts).
+ */
+async function pickFast(page: Page): Promise<void> {
+  const menu = page.locator('[data-composer]').getByRole('button', { name: /^Model:/ })
+  await expect(menu).toBeVisible()
+  if ((await menu.getAttribute('aria-label')) === 'Model: Fast') return
+  await menu.click()
+  await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveAttribute('aria-label', 'Model: Fast')
+}
+
+/**
+ * Why a turn ended as it did, for a failure message: its outcome, its reason and its timing record's numbers. Never text,
+ * names or ids (the event's other fields are left out).
+ */
+function diagnosis(e: { outcome?: unknown; reason?: unknown; timing?: unknown }): string {
+  const found: Record<string, number> = {}
+  numbers(e.timing, 'record', found)
+  return JSON.stringify({ outcome: e.outcome, reason: e.reason ?? null, ...found })
+}
+
+/** Types `text` into the open chat's composer on the Fast model, sends it and waits for the turn to end and its last word to be on screen. */
 async function sendAndWait(page: Page, text: string, timeout: number): Promise<Turn> {
   const composer = page.locator('[data-composer]')
   const before = await page.evaluate(() => (window as unknown as Win).__speed.finished.length)
+  await pickFast(page)
   await composer.getByRole('textbox').fill(text)
   const sendButton = composer.locator('[data-composer-send][aria-label="Send"]')
   await expect(sendButton).toBeEnabled()
   await sendButton.click()
   await page.waitForFunction(n => (window as unknown as Win).__speed.finished.length > n, before, { timeout })
   const finished = await page.evaluate(() => (window as unknown as Win).__speed.finished.at(-1)!)
-  expect(finished.outcome, `the turn's outcome (reason: ${String(finished.reason)})`).toBe('done')
+  expect(finished.outcome, `the turn's outcome: ${diagnosis(finished)}`).toBe('done')
   // The words are painted a frame or a reveal step after the event: a mark the page sets, so a state to wait for.
   await hasMark(page, 'last-word', 10_000)
   return { marks: await marksOf(page), finished }
@@ -198,12 +231,39 @@ async function stopRunners(request: APIRequestContext): Promise<void> {
   }, { timeout: 2 * MINUTE, intervals: [2000], message: 'no container is running' }).toBe(false)
 }
 
+type ChatEvent = { type: string; turnId?: string; outcome?: string; reason?: string; why?: string; code?: string; timing?: unknown }
+
+/**
+ * Sends `texts` into the chat through the API, one after another (the chat queues them), and waits on the chat socket
+ * until each turn has ended, then holds each to `done`. A failure says how every turn ended and which notices the run
+ * sent: outcomes, reasons, codes and timing numbers only. The wait ends early when a turn ends any other way.
+ */
+async function sendAll(request: APIRequestContext, chatId: string, texts: string[], timeout: number, what = 'the turns'): Promise<void> {
+  const tab = await Tab.open(dana)
+  try {
+    const sent: Sent[] = []
+    for (const text of texts) sent.push(await send(request, dana, chatId, text))
+    for (const runId of new Set(sent.map(s => s.runId))) tab.attach(runId, 0)
+    const events = () => tab.frames().map(f => f.event as ChatEvent)
+    const endOf = (turnId: string) => events().find(e => (e.type === 'turn.finished' || e.type === 'turn.cancelled') && e.turnId === turnId)
+    const report = () => JSON.stringify({
+      what, sent: sent.length, positions: sent.map(s => s.position),
+      ends: sent.map(s => { const e = endOf(s.turnId); return e === undefined ? 'none' : e.type === 'turn.cancelled' ? { cancelled: e.why } : JSON.parse(diagnosis(e)) }),
+      notices: events().filter(e => e.type === 'notice').map(e => e.code),
+      closed: tab.closed?.code ?? null,
+    })
+    try {
+      await tab.until(() => sent.every(s => endOf(s.turnId) !== undefined) || sent.some(s => { const e = endOf(s.turnId); return e !== undefined && e.outcome !== 'done' }), `${what} to end`, timeout)
+    } catch (e) { throw new Error(`${(e as Error).message}: ${report()}`) }
+    expect(sent.every(s => endOf(s.turnId)?.outcome === 'done'), `every turn ended done: ${report()}`).toBe(true)
+  } finally { tab.close() }
+}
+
 /** One turn through the API in a chat of its own: the container is up and the model path is warm when it returns. */
 async function warmUp(request: APIRequestContext): Promise<void> {
   const id = await createChat(request, dana, undefined, 'Speed bench warm-up')
   try {
-    const sent = await send(request, dana, id, 'scenario:hello warm up')
-    await answerOf(request, dana, id, sent.turnId, 5 * MINUTE)
+    await sendAll(request, id, ['scenario:hello warm up'], 5 * MINUTE)
   } finally { await deleteChats(request, [id]) }
 }
 
@@ -226,18 +286,24 @@ async function storedMessages(request: APIRequestContext, id: string): Promise<n
   return count
 }
 
-/** A chat of `turns` question-and-answer pairs (2 messages each), made last so it leads the sidebar's Recent chats. */
-async function fixture(request: APIRequestContext, name: string, turns: number): Promise<Fixture> {
+/**
+ * How a fixture chat's turns are played: `hello` stores 2 messages a turn (the question, a one-line answer);
+ * `speed-long-answer` stores 20 (the question, an answer in 19 text blocks), so a long chat needs few turns.
+ */
+const PLAYS = { hello: 2, 'speed-long-answer': 20 } as const
+
+/** A chat of `turns` turns of `play`, made last so it leads the sidebar's Recent chats. */
+async function fixture(request: APIRequestContext, name: string, turns: number, play: keyof typeof PLAYS = 'hello'): Promise<Fixture> {
   const had = fixtures.get(name)
   if (had) return had
   const title = `Speed bench ${name} ${randomUUID().slice(0, 8)}`
   const id = await createChat(request, dana, undefined, title)
   for (let done = 0; done < turns; done += BATCH) {
-    let last: Sent | undefined
-    for (let i = 0; i < Math.min(BATCH, turns - done); i++) last = await send(request, dana, id, 'scenario:hello a line for the bench')
-    await answerOf(request, dana, id, last!.turnId, 5 * MINUTE)
+    await sendAll(request, id, Array.from({ length: Math.min(BATCH, turns - done) }, () => `scenario:${play} a line for the bench`), 5 * MINUTE, `the ${name} chat, turns from ${done + 1}`)
   }
-  expect(await storedMessages(request, id), `the ${name} chat holds ${turns * 2} messages`).toBeGreaterThanOrEqual(turns * 2)
+  // A turn's rows reach the history store just after its end event (the flush follows it), so this polls the stored count.
+  const messages = turns * PLAYS[play]
+  await expect.poll(() => storedMessages(request, id), { timeout: MINUTE, message: `the ${name} chat holds ${messages} messages` }).toBeGreaterThanOrEqual(messages)
   const made = { id, title }
   fixtures.set(name, made)
   return made
@@ -259,7 +325,18 @@ async function openMetrics(page: Page): Promise<Record<string, number>> {
 
 // ---------- S1 to S4: sending ----------
 
-const BADGE_NOTE = 'badge_live_ms is the status line showing its fixed "Thinking" words until the real status line ships, not a real state'
+/**
+ * The brand's Slack connected and Shopify active, as e2e/ship/connectors.spec.ts makes them: `speed-tools` calls their
+ * tools, and on a fresh deployment neither is connected (the call is refused and the scripted model's next turn misses).
+ */
+async function connectorsReady(request: APIRequestContext): Promise<void> {
+  if (!slackShown(await readTools(request))) expect((await connectSlack(request)).location, 'Slack connected for the bench').toBe(CONNECTED_LOCATION)
+  const read = await hubCall(request, 'callTool', 'orders_search', { first: 1 })
+  expect(read.ok, `the store answers a read: ${read.error?.code ?? 'no code'}`).toBe(true)
+  expect((await readTools(request)).connected, 'Shopify shows as connected').toContain('shopify')
+}
+
+const SEND_NOTE = 'badge_live_ms is the status line\'s first state painted (Starting, once the server took the send); first_words_ms is the first word written live, painted'
 
 test('S1 first send after the containers stopped', async ({ context, request }) => {
   test.skip(!asked, NOT_ASKED)
@@ -277,7 +354,7 @@ test('S1 first send after the containers stopped', async ({ context, request }) 
         runs.push(sendMetrics(turn))
       })
     }
-    report('S1', 'first send after the containers stopped, short answer', runs, [BADGE_NOTE, 'the containers were stopped and polled until none ran, in place of waiting 10 idle minutes'])
+    report('S1', 'first send after the containers stopped, short answer', runs, [SEND_NOTE, 'the containers were stopped and polled until none ran, in place of waiting 10 idle minutes'], true)
   } finally { await deleteChats(request, ids) }
 })
 
@@ -297,7 +374,7 @@ test('S2 warm send in a new chat, short answer', async ({ context, request }) =>
         runs.push(sendMetrics(turn))
       })
     }
-    report('S2', 'warm send in a new chat, short answer', runs, [BADGE_NOTE])
+    report('S2', 'warm send in a new chat, short answer', runs, [SEND_NOTE], true)
   } finally { await deleteChats(request, ids) }
 })
 
@@ -317,7 +394,7 @@ test('S3 follow-up in the same chat, right after an answer', async ({ context, r
         runs.push(sendMetrics(await sendAndWait(page, `scenario:hello follow-up ${i}`, 3 * MINUTE)))
       })
     }
-    report('S3', 'follow-up in the same chat, right after an answer (inside a minute)', runs, [BADGE_NOTE])
+    report('S3', 'follow-up in the same chat, right after an answer (inside a minute)', runs, [SEND_NOTE], true)
   } finally { await deleteChats(request, ids) }
 })
 
@@ -327,6 +404,7 @@ test('S4 tool-heavy turn: three connected reads and one file made', async ({ con
   await instrument(context)
   const ids: string[] = []
   try {
+    await connectorsReady(request)
     await warmUp(request)
     const runs: Record<string, number>[] = []
     for (let i = 0; i < RUNS; i++) {
@@ -337,7 +415,7 @@ test('S4 tool-heavy turn: three connected reads and one file made', async ({ con
         runs.push(sendMetrics(turn))
       })
     }
-    report('S4', 'tool-heavy turn: three connected reads and one file made', runs, [BADGE_NOTE, 'our overhead per tool call is the timing record\'s tool entries: record.container.tools.<n>.ms and .audit_ms'])
+    report('S4', 'tool-heavy turn: three connected reads and one file made', runs, [SEND_NOTE, 'our overhead per tool call is the timing record\'s tool entries: record.container.tools.<n>.ms and .audit_ms'], true)
   } finally { await deleteChats(request, ids) }
 })
 
@@ -382,7 +460,9 @@ test('S7 open a chat of 500 messages, then load every earlier page', async ({ co
   test.skip(!asked, NOT_ASKED)
   test.setTimeout(90 * MINUTE)
   await instrument(context)
-  const chat = await fixture(request, '500 messages', 250)
+  // 25 turns of 20 messages: a chat's turns slow down as its stored session grows (every turn loads and saves it whole,
+  // one stored part at a time), so 250 one-line turns don't fit a run. See the scenario's note in the report.
+  const chat = await fixture(request, '500 messages', 25, 'speed-long-answer')
   const runs: Record<string, number>[] = []
   for (let i = 0; i < RUNS; i++) {
     await withPage(context, '#/today', async page => {
@@ -405,7 +485,10 @@ test('S7 open a chat of 500 messages, then load every earlier page', async ({ co
       runs.push({ ...opened, load_earlier_ms: loadedMs, earlier_pages: pages, longest_task_open_and_load_ms: m['chat-open'] === undefined ? 0 : await longestTask(page, m['chat-open']) })
     })
   }
-  report('S7', 'open a chat of 500 messages, then load every earlier page', runs, ['earlier pages are asked for with the "Show earlier messages" button, one click per page'])
+  report('S7', 'open a chat of 500 messages, then load every earlier page', runs, [
+    'earlier pages are asked for with the "Show earlier messages" button, one click per page',
+    'the chat is 25 questions each answered in 19 text blocks (500 stored messages), not 250 one-line pairs: a 250-turn chat could not be built on this code',
+  ])
 })
 
 // ---------- S8 to S10: loading and moving about ----------

@@ -21,6 +21,9 @@ import { limitsScenarios } from './scenarios/limits.ts'
 /** The model every harness run asks for (the harness's `RunStart`). */
 export const HARNESS_MODEL = 'claude-sonnet-5-5'
 
+/** The text blocks of `speed-long-answer`'s one answer: with the question, a turn stores this many plus one messages. */
+export const SPEED_LONG_ANSWER_BLOCKS = 19
+
 /** A turn's check: `true`, or why the request isn't the one the turn answers (the miss names it). */
 type Check = (r: MessagesRequest) => true | string
 
@@ -661,6 +664,15 @@ export const SCENARIOS: Record<string, Scenario> = {
 
   /** Four subagents in flight at once, each answer held until `openParallelHold()`. */
   'parallel-4': parallelSubagents(() => parallelGate.promise),
+
+  /**
+   * The speed bench's long-chat fixture (S7): one answer in 19 text blocks, so a turn stores 20 messages (its question and
+   * a part per block) and a chat of 500 messages takes 25 turns instead of 250 (a chat's turns get slower as its stored
+   * session grows, so 250 one-line turns don't fit a run).
+   */
+  'speed-long-answer': {
+    turns: [{ content: Array.from({ length: SPEED_LONG_ANSWER_BLOCKS }, (_, i) => ({ type: 'text' as const, text: `Paragraph ${i + 1} of a long answer for the speed bench.` })), expect: mainLoop() }],
+  },
 
   /** One answer, no tools. */
   hello: { turns: [{ content: [{ type: 'text', text: 'Hello from the scripted model.' }], expect: mainLoop() }] },
