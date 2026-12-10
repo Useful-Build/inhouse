@@ -157,11 +157,10 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             claim-guard.property.test.ts, the injection case W38 (a chat never runs under a routine's permission; not
             yet run)
   Gaps:     the Questions section isn't driven in a browser on the test build (see Gaps above); a late answer's
-            follow-up (an answer to a question, or to a card whose turn ended) shows the same way in the product and the
-            demo: only when the chat's history is next read (the store reads a chat's history once per session, and the
-            client has no way to tell an open chat about a run the server started; only a run the chat is still attached
-            to streams its turns live), not while the chat is open (the product's gap, not the demo's: the demo adds the
-            follow-up to the order-tags chat, whose history the agent keeps, as the server would) (#769). The demo keeps
+            follow-up (an answer to a question, or to a card whose turn ended) shows in the open chat: the product
+            follows the resume's run from its `run.started` notice and streams it, while the demo, which has no socket,
+            reads the open chat's thread again on its approvals notice, so the follow-up shows at once, whole, rather
+            than as it's written. The demo keeps
             its cards, answers and permissions across a reload as it keeps the rest of its state
             (`inhouse.demo.actions.v1`; Reset demo clears it), except the brand's own permission an alerts mark makes
             (the channel list it belongs to starts again). The bell's "A question is waiting" is read, and waits on no

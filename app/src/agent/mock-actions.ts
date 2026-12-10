@@ -139,6 +139,11 @@ export interface MockActionsHost {
   changed(u: { actionId: string; rev: number }): void
   /** A card in its hold was sent back by a Pause: the approver's bell notice ("Approval sent back"). */
   sentBack(u: { actionId: string; rev: number; atMs: number }): void
+  /**
+   * A card was settled or a question answered, so the agent's follow-up joined its chat (`followUps`): the approvals
+   * notice the product sends, which reads an open chat's thread again.
+   */
+  followedUp(): void
   /** A waiting card the mark stopped covering went to the admins: their bell notice, "Approval waiting". */
   handedOver(u: { actionId: string; rev: number; atMs: number }): void
 }
@@ -449,6 +454,7 @@ export class MockActions {
       row.card = { ...row.card, state: 'sent', rev: row.card.rev + 1, can: NONE, result }
       row.finalAtMs = row.sendAtMs
       row.sendAtMs = null
+      this.h.followedUp()
     }
     return row
   }
@@ -498,6 +504,7 @@ export class MockActions {
       row.card = { ...rest, state: 'denied', rev: c.rev + 1, can: NONE, ...(batch ? { batch } : {}) }
       row.items = row.items.map(i => ({ ...i, state: 'withdrawn' as const }))
       row.finalAtMs = this.h.now()
+      this.h.followedUp()
     } else {
       // Always allow grants the operation's permission to the asker, with its default limits, and the card goes
       // out under it.
@@ -705,6 +712,7 @@ export class MockActions {
     if (row.q.state !== 'open') throw new AgentError('conflict', 'This changed before your answer arrived.', { current: row.q as unknown as Record<string, unknown> })
     if (!row.q.options.includes(choice)) throw new AgentError('invalid', 'Choose one of the options.')
     row.q = { ...row.q, state: 'answered', answer: choice, answeredBy: this.h.meId, answeredAt: instant(this.h.now()) }
+    this.h.followedUp()
     return row.q
   }
 

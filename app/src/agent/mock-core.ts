@@ -489,6 +489,8 @@ export class MockAgentCore {
   // (their module and sample data), outside Today's first load (check-bundle).
   private demoActionsLoad: Promise<MockActions> | null = null
   protected actionListeners = new Set<(u: { actionId: string; rev: number }) => void>()
+  /** What reads again on the approvals notice (`onChanged`), the demo's one live list: an open chat gets the agent's follow-up. */
+  protected approvalsListeners = new Set<() => void>()
   /** The Slack channels listed (mock-notify.ts), by name: a fresh demo lists #ops-alerts. */
   protected slackListed: readonly string[] = ['ops-alerts']
   /** Counts Reset demo, so a Pause queued before one never lapses the fresh demo's cards. */
@@ -516,6 +518,7 @@ export class MockAgentCore {
       changed: u => { this.actionListeners.forEach(l => l(u)) },
       handedOver: u => { this.handedOver = [{ id: `n-handed-over-${u.actionId}-${u.rev}`, atMs: u.atMs }, ...this.handedOver]; this.listeners.forEach(l => l()) },
       sentBack: u => { this.sentBack = [{ ...u, id: `n-sent-back-${u.actionId}-${u.rev}` }, ...this.sentBack]; this.listeners.forEach(l => l()) },
+      followedUp: () => { this.approvalsListeners.forEach(l => l()) },
     })
     // What an earlier visit left (an answered card, a permission made or removed, an answered question) is taken back.
     try { a.restore(JSON.parse(localStorage.getItem(ACTIONS_KEY) ?? 'null')) } catch (e) { console.warn('Inhouse demo: could not read the saved cards.', e) }
