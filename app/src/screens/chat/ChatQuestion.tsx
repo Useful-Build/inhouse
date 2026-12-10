@@ -1,7 +1,9 @@
-// The chat's `question` part: the question the agent asked, as the card the person answers (the same card Approvals
-// lists). Only an open question has anything to answer. One that isn't open is read by its id (route 140's `settled`), so
-// after a reload the card still says how it ended ("You answered: Blue"); one that can't be read says only that it isn't
-// waiting. The list of open questions is read once for every card the thread mounts at the same time.
+// The chat's `question` part: the question the agent asked. While it waits, the composer asks it (ComposerQuestion.tsx),
+// so the thread shows nothing; once it leaves the open list (answered here or anywhere else, expired, withdrawn) it is
+// read again and shows how it ended. A connect card is the card the person answers here, as on Approvals. One that isn't
+// open is read by its id (route 140's `settled`), so after a reload the card still says how it ended ("You answered:
+// Blue"); one that can't be read says only that it isn't waiting. The list of open questions is read once for every card
+// the thread mounts at the same time.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
@@ -11,6 +13,7 @@ import { cn } from '@/lib/utils'
 import { useUi } from '../../state/store'
 import { QuestionCard } from '../approvals/QuestionCard'
 import { openQuestions } from '../approvals/open-questions'
+import { useWaitingQuestions } from './waiting-questions'
 
 type Read = { state: 'loading' } | { state: 'card'; question: Question } | { state: 'settled' } | { state: 'error' }
 
@@ -32,6 +35,14 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
   useEffect(() => { load() }, [load])
   // Asked (or asked again after a retry) while this card shows something else: read it again.
   useEffect(() => agent.onQuestionUpdated(u => { if (u.questionId === questionId && u.state === 'open') load() }), [questionId, load])
+
+  // Open and not a connect card: the composer asks it. Once the live list no longer holds it, it is read again (settled).
+  const waiting = useWaitingQuestions()
+  const inComposer = read.state === 'card' && read.question.state === 'open' && read.question.connect === undefined
+  useEffect(() => {
+    if (inComposer && waiting !== null && !waiting.some(q => q.id === questionId)) load()
+  }, [inComposer, waiting, questionId, load])
+  if (inComposer) return null
 
   // The answer resumes the chat on the server; the open thread follows the run that starts, as it does for a message it sent.
   if (read.state === 'card') return <QuestionCard key={`${read.question.id}:${read.question.state}`} question={read.question} onAnswered={followActiveRuns} />
