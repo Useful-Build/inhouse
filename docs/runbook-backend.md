@@ -339,6 +339,12 @@ release notes before you roll back: an older Worker on a newer schema is only sa
 If it wasn't, restore instead. The connector hub can't roll back across its `v2` migration (see "Release the connector
 hub" above).
 
+**The one check before each model call (`ADMIT_ONE_CALL`).** To back it out, release with the switch off
+(`app/server/speed-switches.ts`), never a rollback to a Worker from before it. A call held on its loose byte bound is
+marked `loose` in the BrandAgent's `model_calls`, so a refused extend on it is counted instead of fencing the turn. Older
+code doesn't read the mark: with loose calls still open, a rollback could fence a turn on the byte bound. With the
+switch off, the newer code still settles the loose calls already open as loose, and new calls are checked as before.
+
 **Verify.** `wrangler deployments list` shows the old version at 100%. The ops repo's `house-health.yml` passes when
 dispatched. A chat message works.
 
