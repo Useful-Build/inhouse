@@ -44,7 +44,7 @@
 //   Both are matched from the connection's confirmed issuer, never from an answer.
 // - Staged, then saved: the tokens are a candidate until the connection check lists with them while the record still
 //   holds the generation the sign-in started under; only then are they written, in one synchronous step (a new
-//   generation, `needs_review`). A check that shows the token doesn't work (a 401 or 403), a refused hop or a protocol
+//   generation, `live` again at once when a confirm holds, else `needs_review`). A check that shows the token doesn't work (a 401 or 403), a refused hop or a protocol
 //   we can't speak drops and revokes them where the server can. A check that says nothing of the token (a timeout, a
 //   5xx, a 429, a list we can't read) keeps the sign-in: the review lists again (route 168) and says what it finds,
 //   rather than send the person through consent again for a server's bad moment.
@@ -86,7 +86,8 @@ import { failureOf, type Listing } from '../connections/listing'
 import { destinationRefusal, hrefOf, resourceCovers, type CredentialClass, type DestinationPurpose } from '../connections/destinations'
 import { boundResourceMetadata } from '../connections/detect'
 import type { AfterCallContext, CredentialForContext, ObjectOpContext, RevokeContext } from '../connections/hooks'
-import { connectTimeOf, ENVELOPE_CT_MAX, type ConnectionRecord } from '../connections/record'
+import { bindingGenOf, connectTimeOf, ENVELOPE_CT_MAX, withBindingGen, type ConnectionRecord } from '../connections/record'
+import { stateAfter } from '../connections/snapshot'
 import { refuse } from '../connections/refusal'
 import type { ConnectReason } from '../connections/reasons'
 import type { GuardedSend } from '../connections/send'
@@ -725,12 +726,15 @@ const stillPending = (r: ConnectionRecord | null, item: ConnectionSignInItem): r
   r !== null && r.generation === item.generation && r.binding.path === 'signin' && r.binding.destinations !== null && sameAddress(r.binding.destinations.token, item.token)
 
 /**
- * A sign-in saved: a new generation (a new login; the tools are confirmed again), `needs_review`, no inherited error.
+ * A sign-in saved: a new generation (a new login; the binding is the same, so every tool keeps its confirm and mode,
+ * record.ts `confirmHolds`), no inherited error. `live` again at once when a confirm holds (`stateAfter`: the agent
+ * lists its tools, and the first call reads the list again first, snapshot.ts `callFresh`), else `needs_review`.
  * On a record holding no login, a new connect time (`signedInAtMs`), later than the last; over a live login, the same.
  */
 export function signedIn(r: ConnectionRecord, token: Envelope, refresh: Envelope | null, nowMs: number): ConnectionRecord {
   const signedInAtMs = r.token === null ? Math.max(nowMs, connectTimeOf(r) + 1) : connectTimeOf(r)
-  return { ...r, token, refresh, generation: r.generation + 1, list: null, state: 'needs_review', lastError: null, signedInAtMs }
+  const next = withBindingGen({ ...r, token, refresh, generation: r.generation + 1, list: null, state: 'needs_review', lastError: null, signedInAtMs }, bindingGenOf(r))
+  return { ...next, state: stateAfter(next) }
 }
 
 /**

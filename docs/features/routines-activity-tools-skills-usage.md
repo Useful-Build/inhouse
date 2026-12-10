@@ -280,17 +280,17 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             description or schema) keeps its level and is listed to the model with its new text, with no review
             (decision 0033 as amended 2026-12-10, #1349; a read whose read-only mark turns write becomes Needs approval),
             and a tool the server adds later is set to Needs approval and listed for that alone (never as a read), marked
-            `added` until an Admin confirms it. A review after connect (one the server added, or a sign-in again that
-            started a new generation) is
+            `added` until an Admin confirms it. A review after connect (one the server added, or a binding change: an
+            Admin moved the connection to new details) is
             the same review with the same groups and menus (QA 2026-12-09: Airtable got an older checkbox screen because
             an earlier half-finished entry had confirmed its tools in another generation): each tool starts where Confirm
             would leave it untouched (levels.ts `reviewStart`: a read confirmed at the definition shown stays Always
-            allow; a write On or Blocked stays so only at this definition and generation, so a sign-in again never
-            carries On forward; anything else, an added or changed tool, Needs approval), and Confirm sends every shown
+            allow; a write On or Blocked stays so only at this definition under this binding, so a binding change
+            never carries On forward; anything else, an added or changed tool, Needs approval), and Confirm sends every shown
             tool once at its hash and the level its row shows, never the defaults. A row says why it is back
             (`[data-note]`): "The server added this tool since you last confirmed. It needs approval before each use."
             or, only when its description or inputs changed (another hash than the one confirmed), "This tool's
-            description or inputs changed since you last confirmed it. Read it again."; a sign-in again alone says
+            description or inputs changed since you last confirmed it. Read it again."; a binding change alone (the same text) says
             nothing. A row with such a note comes first in its group and is never folded behind "Show all N", so no
             changed or added tool is confirmed unseen. Each row opens to the stored description word for word,
             as plain text, and the stored input schema as JSON (`[data-model-schema]`: every argument description,
@@ -601,7 +601,9 @@ only)
             given there, never on this page). "Needs a new key" (the key was refused on use) and "Sign in again" (the
             login ended) show one notice that says what stopped and what it means (the rows below say "Waiting for a new
             key" or "Waiting for a sign-in", not Off); an Admin gets "Add a new key" or "Sign in again", which opens the
-            ladder, and a Member reads "Ask an admin." and gets no button. "Tools changed" (`connection.changed` > 0):
+            ladder, and a Member reads "Ask an admin." and gets no button. A new key or sign-in keeps every tool's
+            level: the connection is Connected again at once, with no review, and the agent's first call reads the list
+            again first. "Tools changed" (`connection.changed` > 0):
             the tool stays Connected, only the changed ones are Hidden, one notice names how many and says an admin
             checks them; a Member can do nothing, an Admin's "Review the change" opens the ladder at the review with the
             changed tools in the lists. A Member sees a tool being connected as "Waiting on an admin" on the list (its page says "Being connected") with no step and reads
@@ -896,7 +898,7 @@ Tools: Slack connected on the runtime model (open-tools T3a and T3b; the brand's
             and the sign-in, the workspace pin, the live-token rule, the bearer revoke),
             hub/connectors/mcp/manifests/manifests.test.ts, hub/connectors/slack/delivery.test.ts (the brand's pick, the
             connect time moved by a disconnect and a sign-in), hub/oauth/list-accounts.test.ts (a Slack read that fails
-            drops only its row), hub/connections/record.test.ts (the connect time never goes back),
+            drops only its row), hub/connections/record.test.ts (the connect time never goes back; "a new sign-in or key keeps every confirm; a binding change or a remove ends them"),
             server/outbox/write-safety.property.test.ts, server/notify-slack/routes.test.ts, server/api/tools.test.ts,
             server/api/tools-accounts.test.ts, server/prompt/connected.test.ts, e2e/api/connect.spec.ts,
             e2e/api/tools.spec.ts, e2e/api/notify-slack.spec.ts

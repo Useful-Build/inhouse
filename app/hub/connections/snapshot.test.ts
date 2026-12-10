@@ -9,7 +9,7 @@ import type { Tool } from '@modelcontextprotocol/client'
 import { describe, expect, it } from 'vitest'
 import { CONNECTION_CAPS } from '../index/contract'
 import { ConnectionToolSchema, HUB_TOOL_NAME, WriteToolInfoSchema } from '../index/schemas'
-import { checkRecord, checkTransition, preparedRecord, summaryOf, type ConnectionRecord, type ConnectionToolRecord } from './record'
+import { bindingGenOf, checkRecord, checkTransition, preparedRecord, summaryOf, withBindingGen, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import {
   baseHubName, callable, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, readList, schemaWithinBounds, TOOL_BOUNDS, toolRefusal, toolWithinBounds, withList,
 } from './snapshot'
@@ -22,6 +22,10 @@ const tool = (name: string, over: Partial<Tool> = {}): Tool => ({ name, descript
 const props = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, { type: 'string' }]))
 /** A schema `levels` levels deep (the root is level 1). */
 const deep = (levels: number): Record<string, unknown> => (levels === 1 ? { type: 'object' } : { type: 'object', properties: { next: deep(levels - 1) } })
+/** A new sign-in or key for the same binding: a new generation, the list to read again, the binding's start kept. */
+const signedInAgain = (r: ConnectionRecord): ConnectionRecord => withBindingGen({ ...r, generation: r.generation + 1, list: null }, bindingGenOf(r))
+/** A changed binding (record.ts `rebound`), as far as the confirms go: a new generation the binding begins in. */
+const rebind = (r: ConnectionRecord): ConnectionRecord => withBindingGen({ ...r, generation: r.generation + 1, list: null }, r.generation + 1)
 const stored = async (r: ConnectionRecord, tools: Tool[], excluded: Tool[] = [], nowMs = T) => withList(r, await readList({ tools, excluded, ttlMs: 60_000, era: 'modern' }), { era: 'modern', ttlMs: 60_000 }, nowMs)
 
 const confirm = (r: ConnectionRecord, name: string, mode: 'read' | 'write' | 'off' = 'read'): ConnectionRecord => {
@@ -222,11 +226,15 @@ describe('merging a list into the snapshot', () => {
     expect((await stored(plain, [tool('p', { description: 'new words' })], [], T + 1)).tools[0]).toMatchObject({ mode: 'read', hidden: null })
   })
 
-  it('an update to a confirm from another generation keeps it `changed`; the update rule covers only confirms that hold', async () => {
+  it('an update to a confirm made before a binding change keeps it `changed`; the update rule covers only confirms that hold', async () => {
     const r = confirm(await stored(fresh(), [tool('a')]), 'a')
-    const next = await stored({ ...r, generation: r.generation + 1, list: null }, [tool('a', { description: 'updated' })], [], T + 1)
+    const next = await stored(rebind(r), [tool('a', { description: 'updated' })], [], T + 1)
     expect(next.tools[0]).toMatchObject({ mode: 'read', hidden: 'changed', confirmedHash: r.tools[0]!.defHash })
     expect(next.state).toBe('needs_review')
+    // After a new sign-in the same update is the tool's: the confirm holds, so it moves to the new hash.
+    const again = await stored(signedInAgain(r), [tool('a', { description: 'updated' })], [], T + 1)
+    expect(again.tools[0]).toMatchObject({ mode: 'read', hidden: null, confirmedHash: again.tools[0]!.defHash, confirmedGen: r.generation })
+    expect(again.state).toBe('live')
   })
 
   // Any update to a tool an Admin set (description, title, schema, hint), on an address or a built connector: it keeps
@@ -353,7 +361,7 @@ describe('a tool the server adds after connect', () => {
     expect(r.state).toBe('needs_review')
   })
 
-  it('a tool that waited as `new` is added at the next list; one outside the bounds is not, and neither is anything once the confirms are another generation\'s', async () => {
+  it('a tool that waited as `new` is added at the next list; one outside the bounds is not, and neither is anything once a binding change ends the confirms', async () => {
     // `b` waited as `new` under the old rule (only `a` was confirmed).
     const before = confirm(await stored(fresh(), [tool('a'), tool('b')]), 'a')
     expect(byName(before, 'b')).toMatchObject({ mode: 'new', confirmedHash: null })
@@ -362,9 +370,12 @@ describe('a tool the server adds after connect', () => {
     expect(byName(r, 'b')).toMatchObject({ mode: 'ask', added: true, hidden: null })
     expect(byName(r, 'big')).toMatchObject({ mode: 'new', hidden: 'rejected', confirmedHash: null })
     expect(byName(r, 'big')).not.toHaveProperty('added')
-    // A new generation (a new sign-in): no confirm holds in it, so the connection isn't connected and a list adds nothing.
-    const next = await stored({ ...before, generation: before.generation + 1, list: null }, [tool('a'), tool('b'), tool('c')], [], T + 2)
+    // A changed binding: no confirm holds under it, so the connection isn't connected and a list adds nothing.
+    const next = await stored(rebind(before), [tool('a'), tool('b'), tool('c')], [], T + 2)
     expect(next.tools.map(t => [t.name, t.mode, t.hidden])).toEqual([['a', 'read', 'changed'], ['b', 'new', null], ['c', 'new', null]])
+    // A new sign-in keeps the binding: still connected, so the list adds as before.
+    const again = await stored(signedInAgain(before), [tool('a'), tool('b'), tool('c')], [], T + 2)
+    expect(again.tools.map(t => [t.name, t.mode, t.hidden, t.added])).toEqual([['a', 'read', null, undefined], ['b', 'ask', null, true], ['c', 'ask', null, true]])
   })
 
   it('an added tool the server updates keeps Needs approval and its mark at the new hash; the Admin\'s confirm drops the mark and spends a revision', async () => {
@@ -491,9 +502,9 @@ describe('#788: what the bounds must read', () => {
     expect(schemaWithinBounds({ type: 'object', properties: { p: wrap(deep(TOOL_BOUNDS.schemaDepth - 1)) } })).toBe(false)
   })
 
-  it('a confirm made in an older generation is hidden as changed at the next list, and confirmed again it shows', async () => {
+  it('a confirm made before a binding change is hidden as changed at the next list, and confirmed again it shows', async () => {
     let r = confirm(await stored(fresh(), [tool('a')]), 'a')
-    r = { ...r, generation: r.generation + 1, list: null }
+    r = rebind(r)
     r = await stored(r, [tool('a')])
     expect(r.tools[0]).toMatchObject({ hidden: 'changed', mode: 'read' })
     expect(r.state).toBe('needs_review')
@@ -512,13 +523,16 @@ describe('#788: what the bounds must read', () => {
   })
 })
 
-describe('#788: an older generation\'s confirm reads as changed everywhere, before any new list', () => {
-  it('route 168\'s answer and the sync\'s summary say `changed` at once after a new generation', async () => {
-    let r = confirm(await stored(fresh(), [tool('a'), tool('b')]), 'a')
+describe('#788: a confirm made before a binding change reads as changed everywhere, before any new list', () => {
+  it('route 168\'s answer and the sync\'s summary say `changed` at once after a binding change, and nothing after a new sign-in', async () => {
+    const r = confirm(await stored(fresh(), [tool('a'), tool('b')]), 'a')
     expect(toolsOf(r, null).tools.map(t => t.hidden)).toEqual([null, null])
-    r = { ...r, generation: r.generation + 1, list: null }
-    expect(toolsOf(r, null).tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed'], ['b', null]])
-    expect(summaryOf(r).tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed'], ['b', null]])
+    const again = signedInAgain(r)
+    expect(toolsOf(again, null).tools.map(t => [t.name, t.hidden])).toEqual([['a', null], ['b', null]])
+    expect(summaryOf(again).tools.map(t => [t.name, t.hidden])).toEqual([['a', null], ['b', null]])
+    const rebound = rebind(r)
+    expect(toolsOf(rebound, null).tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed'], ['b', null]])
+    expect(summaryOf(rebound).tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed'], ['b', null]])
   })
 })
 
