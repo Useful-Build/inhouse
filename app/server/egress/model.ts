@@ -11,6 +11,8 @@ import { INPUT_BOUND, inspectRequest, MIN_CLAMPED_OUTPUT_TOKENS, SEARCH_INPUT_AL
 import type { Inspected } from '../model/request.ts'
 import { createSseTally, stopReasonOfMessage, usageOfMessage } from '../model/tally.ts'
 import type { ModelCallUsage, ModelCallWorst } from '../do/brand-agent/ports.ts'
+import type { ModelAdmitAnswer, ModelAdmitCall } from '../do/brand-agent/ports.ts'
+import type { TokenRefusal } from '../do/brand-agent/tokens.ts'
 import type { ModelCallTiming } from '../../shared/contract/runs.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { EgressDeps } from './deps.ts'
@@ -120,20 +122,28 @@ async function countProjection(projection: object, headers: Headers, meta: CallM
   }
 }
 
-/** The worst case of a call (8.2 steps 1-4), or the answer that refuses it before admission. */
-export async function worstCase(insp: Inspected, model: string, price: Price, headers: Headers, meta: CallMeta, d: EgressDeps): Promise<ModelCallWorst | Response> {
+/** A call's worst case with `input` tokens of input (the byte bound or the counted one), the search allowance added. */
+function worstAt(insp: Inspected, model: string, price: Price, input: number): ModelCallWorst {
   const search = insp.searchUses * SEARCH_INPUT_ALLOWANCE
-  const at = (input: number) => priceWorst(price, insp.modifiers, { inputTokens: input + search, rate: insp.rate, maxTokens: insp.maxTokens, searchUses: insp.searchUses })
-  let input = insp.byteBound
-  if (insp.mustCount || at(input) > START_HOLD_MICRO) {
-    const counted = await countProjection(insp.projection, headers, meta, d)
-    if (counted === 'unavailable') return messagesError(503, 'api_error', 'The model service did not answer the token count.')
-    if (counted !== 'fallback') input = countedInput(counted)
-  }
-  if (input > INPUT_BOUND) return messagesError(400, 'invalid_request_error', `The input is over the gate's ${INPUT_BOUND}-token bound.`)
+  const micro = priceWorst(price, insp.modifiers, { inputTokens: input + search, rate: insp.rate, maxTokens: insp.maxTokens, searchUses: insp.searchUses })
   const modifiers: Record<string, string | number | boolean> = { rate: insp.rate, searchUses: insp.searchUses, fast: insp.modifiers.fast }
   if (insp.modifiers.geo !== null) modifiers.geo = insp.modifiers.geo
-  return { model, inputTokens: input + search, maxTokens: insp.maxTokens, modifiers, micro: at(input) }
+  return { model, inputTokens: input + search, maxTokens: insp.maxTokens, modifiers, micro }
+}
+
+const overInputBound = () => messagesError(400, 'invalid_request_error', `The input is over the gate's ${INPUT_BOUND}-token bound.`)
+const countUnanswered = () => messagesError(503, 'api_error', 'The model service did not answer the token count.')
+
+/** The worst case of a call (8.2 steps 1-4), or the answer that refuses it before admission. */
+export async function worstCase(insp: Inspected, model: string, price: Price, headers: Headers, meta: CallMeta, d: EgressDeps): Promise<ModelCallWorst | Response> {
+  let input = insp.byteBound
+  if (insp.mustCount || worstAt(insp, model, price, input).micro > START_HOLD_MICRO) {
+    const counted = await countProjection(insp.projection, headers, meta, d)
+    if (counted === 'unavailable') return countUnanswered()
+    if (counted !== 'fallback') input = countedInput(counted)
+  }
+  if (input > INPUT_BOUND) return overInputBound()
+  return worstAt(insp, model, price, input)
 }
 
 async function messages(request: Request, body: object, model: string, headers: Headers, grant: RunGrant, price: Price, webSearch: boolean, d: EgressDeps, checked: Pick<ModelCallTiming, 'token_ms' | 'settings_ms'>): Promise<Response> {
@@ -176,20 +186,127 @@ async function messages(request: Request, body: object, model: string, headers: 
   // Only with an export sink: the request and the answer are kept for the call's generation span (trace/generation.ts).
   const trace = d.traceSink === undefined ? undefined : { grant, model, body: sent }
   const lease = new CallLease(request, turnId, callId, worst, price, insp.modifiers, clamped, timing, d, trace)
-  // The call's span runs from the send to the close, which for a stream comes after this answer is returned: the span
-  // waits on the close (kept alive by `waitUntil`), and the send runs inside it so the upstream fetch is its child.
+  return sendLeased(lease, { model, grant, callId, worst, clamped, timing, sent, headers }, d)
+}
+
+/**
+ * The call's span runs from the send to the close, which for a stream comes after this answer is returned: the span
+ * waits on the close (kept alive by `waitUntil`), and the send runs inside it so the upstream fetch is its child.
+ */
+function sendLeased(lease: CallLease, c: { model: string; grant: RunGrant; callId: string; worst: ModelCallWorst; clamped: boolean; timing: ModelCallTiming; sent: Record<string, unknown>; headers: Headers; bound?: Bound }, d: EgressDeps): Promise<Response> {
   let answer!: Promise<Response>
   d.waitUntil(withSpan('egress.model', {
-    'gen_ai.request.model': model, 'inhouse.turn_id': turnId, 'inhouse.request_id': grant.requestId, 'inhouse.call_id': callId,
-    'inhouse.stream': sent.stream === true, 'inhouse.clamped': clamped, 'inhouse.worst_micro': worst.micro,
-    ...Object.fromEntries(Object.entries(timing).map(([k, v]) => [`inhouse.t.${k}`, v])),
+    'gen_ai.request.model': c.model, 'inhouse.turn_id': c.grant.turnId, 'inhouse.request_id': c.grant.requestId, 'inhouse.call_id': c.callId,
+    'inhouse.stream': c.sent.stream === true, 'inhouse.clamped': c.clamped, 'inhouse.worst_micro': c.worst.micro,
+    ...(c.bound === undefined ? {} : { 'inhouse.bound': c.bound }),
+    ...Object.fromEntries(Object.entries(c.timing).map(([k, v]) => [`inhouse.t.${k}`, v])),
   }, span => {
     lease.span = span
-    answer = lease.run(sent, headers, sent.stream === true, metaOf(grant))
+    answer = lease.run(c.sent, c.headers, c.sent.stream === true, metaOf(c.grant))
     return lease.done
   }))
   return answer
 }
+
+/** The bound a call's worst case was held on (`ADMIT_ONE_CALL`): the loose byte bound, or the count. */
+type Bound = 'bytes' | 'counted'
+
+/**
+ * The model route with `ADMIT_ONE_CALL`: one BrandAgent call (`admitModel`) before a model call is sent, instead of the
+ * token check, the settings read, the room, the admission and the confirm. The upstream count runs only when the byte
+ * bound can't be held: first when the request must be counted (`mustCount`) or its byte bound is over `INPUT_BOUND`
+ * (the token and the turn's switches are checked before the count goes upstream), or when the gate answers `count`
+ * (refused on the byte bound, or over a quarter of the room). Nothing waits, clamps, refuses or fences on the byte bound:
+ * only the counted worst case may. A request refused before the one call has its token checked first, so a caller
+ * without a good token is always told 401, and the turn's model 403, before anything else. The CLI's own count isn't a
+ * model call: it's checked as before.
+ */
+export async function modelRouteOneCall(request: Request, path: string, tokenHash: string, d: EgressDeps, refused: (why: TokenRefusal) => Response): Promise<Response> {
+  if (path === '/model/v1/messages/count_tokens') {
+    const since = d.now()
+    const checked = await d.rpc.checkRunToken(tokenHash, 'model')
+    if ('refused' in checked) return refused(checked.refused)
+    return modelRoute(request, path, checked, d, Math.max(0, d.now() - since))
+  }
+  let model: unknown
+  const early = async (answer: Response): Promise<Response> => {
+    const checked = await d.rpc.checkRunToken(tokenHash, 'model')
+    if ('refused' in checked) return refused(checked.refused)
+    if (typeof model === 'string' && model !== checked.model && model !== checked.sideModel && model !== checked.subagentModel) return notThisModel()
+    return answer
+  }
+  if (request.method !== 'POST') return early(messagesError(405, 'invalid_request_error', 'Only POST is allowed here.'))
+  if (path !== '/model/v1/messages') return early(messagesError(404, 'not_found_error', 'No such model endpoint.'))
+  const bytes = await readCapped(request, MODEL_BODY_MAX_BYTES)
+  if (bytes === null) return early(messagesError(413, 'request_too_large', 'The request is over 32 MB.'))
+  const body = parseJson(bytes)
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return early(messagesError(400, 'invalid_request_error', 'The body is not a JSON object.'))
+  model = (body as { model?: unknown }).model
+  const entry = CATALOG.find(m => m.apiId === model)
+  if (typeof model !== 'string' || !entry) return early(notThisModel())
+  const headers = modelRequestHeaders(request.headers)
+  if (!(headers instanceof Headers)) return early(messagesError(400, 'invalid_request_error', `anthropic-beta ${headers.refusedBeta.slice(0, 80)} is not allowed`))
+  const price = entry.price as Price
+  const insp = inspectRequest(body, price)
+  if ('refused' in insp) return early(messagesError(400, 'invalid_request_error', insp.refused))
+
+  let since = d.now()
+  let admitMs = 0
+  let countMs = 0
+  const ask = async (call: ModelAdmitCall): Promise<{ callId: string; a: ModelAdmitAnswer }> => {
+    const callId = d.newCallId()
+    const a = await d.rpc.admitModel({ tokenHash, callId, model, searches: insp.searchUses > 0, call })
+    admitMs += Math.max(0, d.now() - since)
+    since = d.now()
+    return { callId, a }
+  }
+  const countFirst = insp.mustCount || insp.byteBound > INPUT_BOUND
+  let bound: Bound = 'bytes'
+  let { callId, a } = await ask(countFirst ? { kind: 'check' } : { kind: 'bytes', worst: worstAt(insp, model, price, insp.byteBound) })
+  if ('count' in a) {
+    const counted = await countProjection(insp.projection, headers, metaOf(a.grant), d)
+    countMs = Math.max(0, d.now() - since)
+    since = d.now()
+    if (counted === 'unavailable') return countUnanswered()
+    if (request.signal.aborted) return messagesError(499, 'api_error', 'The caller went away.')
+    if (counted === 'fallback') {
+      // The count refused the request (a 4xx): the byte bound is all there is, held loose, so a refusal on it is this
+      // call's 503 (the turn goes on), never a refused or fenced turn.
+      if (insp.byteBound > INPUT_BOUND) return overInputBound()
+      ;({ callId, a } = await ask({ kind: 'bytes', worst: worstAt(insp, model, price, insp.byteBound) }))
+      if ('count' in a) return messagesError(503, 'api_error', 'budget_wait')
+    } else {
+      const input = countedInput(counted)
+      if (input > INPUT_BOUND) return overInputBound()
+      bound = 'counted'
+      const clamp = insp.maxTokens <= MIN_CLAMPED_OUTPUT_TOKENS || insp.searchUses > 0 ? null : { rate: insp.rate, modifiers: insp.modifiers }
+      ;({ callId, a } = await ask({ kind: 'counted', worst: worstAt(insp, model, price, input), clamp }))
+      if ('count' in a) throw new Error('the gate answered count for a counted call')
+    }
+  }
+  if ('token' in a) return refused(a.token)
+  if ('wrongModel' in a) return notThisModel()
+  if ('searchOff' in a) return messagesError(400, 'invalid_request_error', 'web search is off for this brand')
+  if ('refused' in a) return messagesError(400, 'invalid_request_error', a.refused)
+  if ('busy' in a) return messagesError(503, 'api_error', 'budget_wait')
+  if ('gone' in a) return messagesError(503, 'api_error', 'The call was closed before it started.')
+  if (!('granted' in a)) throw new Error('the one check answered count after the count')
+
+  const { grant, worst } = a
+  // Every check is inside the one call: its time is `admit_ms` (both calls when the request was counted).
+  const timing: ModelCallTiming = {
+    token_ms: 0, settings_ms: 0, count_ms: countMs, room_ms: 0, admit_ms: admitMs, confirm_ms: 0,
+    asked_max_tokens: (body as { max_tokens: number }).max_tokens,
+  }
+  const clamped = worst.maxTokens !== insp.maxTokens
+  const sent = clamped ? { ...insp.body, max_tokens: worst.maxTokens } : insp.body
+  const trace = d.traceSink === undefined ? undefined : { grant, model, body: sent }
+  // Confirmed in the one call: a caller gone by now is released `unsent` by the lease's run, at zero.
+  const lease = new CallLease(request, grant.turnId, callId, worst, price, insp.modifiers, clamped, timing, d, trace, bound)
+  return sendLeased(lease, { model, grant, callId, worst, clamped, timing, sent, headers, bound }, d)
+}
+
+const notThisModel = () => messagesError(403, 'permission_error', 'This turn may not use that model.')
 
 /**
  * A lone call whose worst case doesn't fit what's left under the cap is sent with `max_tokens` clamped to fit, down
@@ -266,8 +383,10 @@ class CallLease {
   private readonly d: EgressDeps
   /** What the call's generation span needs beyond the lease's own facts; absent when nothing is exported. */
   private readonly trace: { grant: RunGrant; model: string; body: Record<string, unknown> } | undefined
+  /** The bound its worst case was held on (`ADMIT_ONE_CALL` only): real input past the held input is logged. */
+  private readonly bound: Bound | undefined
 
-  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, timing: ModelCallTiming, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown> }) {
+  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, timing: ModelCallTiming, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown> }, bound?: Bound) {
     this.request = request
     this.turnId = turnId
     this.callId = callId
@@ -278,6 +397,7 @@ class CallLease {
     this.timing = timing
     this.d = d
     this.trace = trace
+    this.bound = bound
     this.done = new Promise(r => (this.resolveDone = r))
     // The close outlives the response (`waitUntil`), and runs when the caller drops its request.
     d.waitUntil(this.done)
@@ -314,6 +434,12 @@ class CallLease {
       : tally
     // A whole answer the model stopped at a `max_tokens` the cap clamped: the cap cut it (the turn keeps that, S-45).
     const capCut = this.clamped && kind === 'tally' && this.stopReason() === 'max_tokens'
+    // The bound held less input than the call read (search results past their allowance, a bound that didn't hold): the
+    // price is still from the usage (a cut at the larger of its hold and its tally), so the cap holds; the bound is logged.
+    const realInput = tally.inputTokens + tally.cacheWrite5mTokens + tally.cacheWrite1hTokens + tally.cacheReadTokens
+    if (this.bound !== undefined && realInput > this.worst.inputTokens) {
+      this.d.log({ event: 'egress_model_over_bound', route: 'model', bound: this.bound, held_input: this.worst.inputTokens, real_input: realInput })
+    }
     if (this.span) {
       setAttrs(this.span, {
         'http.response.status_code': this.upstreamStatus, 'inhouse.first_byte_ms': this.firstByteMs,

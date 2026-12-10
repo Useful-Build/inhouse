@@ -1,0 +1,253 @@
+// The model route with `ADMIT_ONE_CALL` (model.ts `modelRouteOneCall`). Ways it can go wrong, written down first:
+//  1. more than one BrandAgent call before a model call is sent (or the settings read, or a count, when none is needed);
+//  2. a request with a loose byte bound that fits is counted anyway, or one over `INPUT_BOUND` or marked `mustCount` is
+//     sent on its byte bound; a 700 KB request with ample room isn't sent;
+//  3. the count goes upstream before the token is checked; a refused token or another model is told anything but 401
+//     or 403 first;
+//  4. a caller gone after the grant leaves its hold running (it must be released `unsent`, at zero);
+//  5. a call whose real input passes its held input isn't logged;
+//  6. with the switch off, anything differs from the checks as before.
+import { describe, expect, it } from 'vitest'
+import { handleEgress } from './index.ts'
+import { egressRequest, harness, NO_CAPTURE } from './testing/harness.ts'
+import type { Harness } from './testing/harness.ts'
+import type { ModelAdmitAsk } from '../do/brand-agent/ports.ts'
+import { admitModel } from '../do/brand-agent/admit-model.ts'
+import { hashOf, partsOf } from '../testing/brand-agent/admit-parts.ts'
+import { inAgent, settle } from '../testing/brand-agent/core-harness.ts'
+import type { Harness as AgentHarness } from '../testing/brand-agent/core-harness.ts'
+import type { SendTurnResult } from '../../shared/contract/runs.ts'
+import type { Refusal } from '../do/brand-agent/ports.ts'
+
+const MSG = '/model/v1/messages'
+const SONNET = 'claude-sonnet-5-5'
+/** Claude Code's usual ask: 32,000 output tokens, which today always pays for an upstream count on Sonnet. */
+const usual = { model: SONNET, max_tokens: 32_000, messages: [{ role: 'user', content: 'hi' }] }
+const call = (h: Harness, body: unknown = usual, init: { signal?: AbortSignal; token?: string | null } = {}) =>
+  handleEgress(egressRequest(MSG, { body, ...init }), h.deps, NO_CAPTURE)
+const methods = (h: Harness) => h.rpc.calls.map(c => c.method)
+const paths = (h: Harness) => h.upstreamCalls.map(c => c.path)
+const asks = (h: Harness) => h.rpc.callsOf('admitModel').map(c => (c.args[0] as ModelAdmitAsk).call.kind)
+const timingOf = (h: Harness) => (h.rpc.callsOf('releaseModelCall')[0]!.args[2] as { timing: Record<string, number> }).timing
+/** A text request of about `kb` KB of JSON (its byte bound is about that many tokens). */
+const sized = (kb: number) => ({ ...usual, messages: [{ role: 'user', content: 'x'.repeat(kb * 1000) }] })
+/** A PDF whose pages can't be read from its bytes: always counted (request.ts). */
+const packedPdf = () => ({
+  ...usual,
+  messages: [{ role: 'user', content: [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: btoa(`%PDF-1.5\n${'x'.repeat(9001)}`) } }] }],
+})
+
+/** A stepping clock: every read is 5 ms after the last, so each check's time is the number of reads it spans. */
+async function oneCall(over: Parameters<typeof harness>[0] = {}): Promise<Harness> {
+  let t = 1_800_000_000_000
+  return harness({ admitOneCall: true, now: () => (t += 5), ...over })
+}
+
+describe('one hop before a model call (failure 1)', () => {
+  it("the usual ask: one admitModel, no token check, no settings read, no count; the timing record shows the one hop", async () => {
+    const h = await oneCall()
+    let settingsRead = 0
+    h.deps.settings = async () => { settingsRead++; return {} }
+    const res = await call(h)
+    expect(res.status).toBe(200)
+    await Promise.all(h.waits)
+    expect(methods(h)).toEqual(['admitModel', 'releaseModelCall'])
+    expect(asks(h)).toEqual(['bytes'])
+    expect(paths(h)).toEqual(['/v1/messages'])
+    expect(settingsRead).toBe(0)
+    // Every check is inside the one call: its time is admit_ms, and the other checks are 0.
+    expect(timingOf(h)).toEqual({ token_ms: 0, settings_ms: 0, count_ms: 0, room_ms: 0, admit_ms: 5, confirm_ms: 0, asked_max_tokens: 32_000 })
+  })
+
+  it('the same ask with the switch off: four BrandAgent calls, a settings read and an upstream count (before)', async () => {
+    const h = await harness()
+    let settingsRead = 0
+    h.deps.settings = async () => { settingsRead++; return {} }
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 10 }) : Response.json({ type: 'message', usage: { input_tokens: 10, output_tokens: 5 } }))
+    expect((await call(h)).status).toBe(200)
+    await Promise.all(h.waits)
+    expect(methods(h)).toEqual(['checkRunToken', 'modelRoom', 'admitModelCall', 'renewModelCall', 'releaseModelCall'])
+    expect(paths(h)).toEqual(['/v1/messages/count_tokens', '/v1/messages'])
+    expect(settingsRead).toBe(1)
+  })
+})
+
+describe('the checks before the one call (failure 3)', () => {
+  it('mustCount: the token is checked before the count goes upstream; a refused token sends nothing', async () => {
+    const bad = await oneCall()
+    const refused = await call(bad, packedPdf(), { token: 'not-the-run-token-0123456789abcdef' })
+    expect(refused.status).toBe(401)
+    expect(paths(bad)).toEqual([])
+    expect(bad.logs).toContainEqual(expect.objectContaining({ event: 'egress_refused', route: 'model', why: 'unknown' }))
+    const h = await oneCall()
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 4_000 }) : Response.json({ type: 'message', usage: { input_tokens: 4_000, output_tokens: 5 } }))
+    expect((await call(h, packedPdf())).status).toBe(200)
+    expect(asks(h)).toEqual(['check', 'counted'])
+    expect(paths(h)).toEqual(['/v1/messages/count_tokens', '/v1/messages'])
+    // The counted worst case: ceil(4,000 × 1.1) + 1,000 input tokens.
+    expect((h.rpc.callsOf('admitModel')[1]!.args[0] as ModelAdmitAsk).call).toMatchObject({ kind: 'counted', worst: { inputTokens: 5_400 } })
+  })
+
+  it('a request refused before the one call: 401 for a bad token first, 403 for another model, then its own answer', async () => {
+    const h = await oneCall()
+    expect((await call(h, '{not json', { token: 'not-the-run-token-0123456789abcdef' })).status).toBe(401)
+    expect((await call(h, '{not json')).status).toBe(400)
+    // Another model with a refused beta: the model's 403 comes first, as it did.
+    const other = { ...usual, model: 'claude-opus-5-5', thinking: { type: 'nope' }, mcp_servers: [] }
+    const res = await call(h, other)
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ error: { type: 'permission_error', message: 'This turn may not use that model.' } })
+    expect((await call(h, { ...usual, mcp_servers: [] })).status).toBe(400)
+    expect(paths(h)).toEqual([])
+  })
+
+  it('the one call\'s refusals: token 401, model 403, web search 400, a cap 400, busy and gone 503', async () => {
+    const cases = [
+      [{ token: 'expired' }, 401], [{ wrongModel: true }, 403], [{ searchOff: true }, 400], [{ refused: 'cap_reached' }, 400],
+      [{ busy: true }, 503], [{ gone: true }, 503],
+    ] as const
+    for (const [answer, status] of cases) {
+      const h = await oneCall()
+      h.rpc.admitModelAnswer = answer
+      expect((await call(h)).status, JSON.stringify(answer)).toBe(status)
+      expect(paths(h)).toEqual([])
+    }
+  })
+})
+
+describe('when the count runs (failure 2)', () => {
+  it('the gate answers `count` (refused on the byte bound, or over a quarter of the room): counted, then admitted on the count', async () => {
+    const h = await oneCall()
+    const grant = h.rpc.grants.values().next().value!
+    h.rpc.admitModelAnswer = async ask => (ask.call.kind === 'counted' ? { granted: true, grant, worst: ask.call.worst } : { count: true, grant })
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 10 }) : Response.json({ type: 'message', usage: { input_tokens: 10, output_tokens: 5 } }))
+    expect((await call(h)).status).toBe(200)
+    expect(asks(h)).toEqual(['bytes', 'counted'])
+    expect(paths(h)).toEqual(['/v1/messages/count_tokens', '/v1/messages'])
+    await Promise.all(h.waits)
+    // Two hops and the count, each timed: 5 ms per clock read.
+    expect(timingOf(h)).toMatchObject({ token_ms: 0, settings_ms: 0, room_ms: 0, confirm_ms: 0, count_ms: 5, admit_ms: 10 })
+  })
+
+  it('a count the model service refuses (4xx): held on the byte bound again, and a second `count` is this call\'s 503, never a fence', async () => {
+    const h = await oneCall()
+    const grant = h.rpc.grants.values().next().value!
+    h.rpc.admitModelAnswer = async () => ({ count: true, grant })
+    h.answer = async () => Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'no' } }, { status: 400 })
+    const res = await call(h)
+    expect(res.status).toBe(503)
+    expect(asks(h)).toEqual(['bytes', 'bytes'])
+    expect(paths(h)).toEqual(['/v1/messages/count_tokens'])
+  })
+
+  it('the count unanswered: 503, nothing held', async () => {
+    const h = await oneCall()
+    h.rpc.admitModelAnswer = async () => ({ count: true, grant: h.rpc.grants.values().next().value! })
+    h.answer = async () => new Response('down', { status: 502 })
+    expect((await call(h)).status).toBe(503)
+    expect(asks(h)).toEqual(['bytes'])
+  })
+
+  it('a counted call clamped to the room is sent with its clamped max_tokens', async () => {
+    const h = await oneCall()
+    const grant = h.rpc.grants.values().next().value!
+    h.rpc.admitModelAnswer = async ask => (ask.call.kind !== 'counted' ? { count: true, grant } : { granted: true, grant, worst: { ...ask.call.worst, maxTokens: 20_000, micro: 1 } })
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 10 }) : Response.json({ type: 'message', usage: { input_tokens: 10, output_tokens: 5 } }))
+    expect((await call(h)).status).toBe(200)
+    expect((h.rpc.callsOf('admitModel')[1]!.args[0] as ModelAdmitAsk).call).toMatchObject({ kind: 'counted', clamp: { rate: 'input', modifiers: { fast: false, geo: null } } })
+    expect(JSON.parse(h.upstreamCalls[1]!.body)).toMatchObject({ max_tokens: 20_000 })
+  })
+})
+
+describe('the confirm merged in (failure 4)', () => {
+  it('the caller gone while the one call was out: released unsent at zero, nothing sent upstream, 499', async () => {
+    const h = await oneCall()
+    const ac = new AbortController()
+    const grant = h.rpc.grants.values().next().value!
+    h.rpc.admitModelAnswer = async ask => {
+      ac.abort()
+      if (ask.call.kind === 'check') throw new Error('not counted here')
+      return { granted: true, grant, worst: ask.call.worst }
+    }
+    const res = await call(h, usual, { signal: ac.signal })
+    expect(res.status).toBe(499)
+    await Promise.all(h.waits)
+    expect(paths(h)).toEqual([])
+    expect(h.rpc.callsOf('releaseModelCall').map(c => c.args[2])).toEqual([expect.objectContaining({ cut: false, usage: expect.objectContaining({ micro: 0 }) })])
+  })
+})
+
+describe('the bound logged when it didn\'t hold (failure 5)', () => {
+  it('real input past the held input: egress_model_over_bound, the call still priced from its usage', async () => {
+    const h = await oneCall()
+    h.answer = async () => Response.json({ type: 'message', usage: { input_tokens: 9_000, cache_read_input_tokens: 1_000, output_tokens: 5 } })
+    expect((await call(h)).status).toBe(200)
+    await Promise.all(h.waits)
+    const held = (h.rpc.callsOf('admitModel')[0]!.args[0] as ModelAdmitAsk & { call: { worst: { inputTokens: number } } }).call.worst.inputTokens
+    expect(h.logs).toContainEqual({ event: 'egress_model_over_bound', route: 'model', bound: 'bytes', held_input: held, real_input: 10_000 })
+    // Under the bound: nothing logged.
+    const under = await oneCall()
+    expect((await call(under)).status).toBe(200)
+    await Promise.all(under.waits)
+    expect(under.logs.filter(l => l.event === 'egress_model_over_bound')).toEqual([])
+  })
+})
+
+describe('on the real gate and the ledger fake (failure 2)', () => {
+  const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
+    if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
+    return r
+  }
+  /** The egress over the harness's BrandAgent: its token, gate, lease and close, the money in cap mode. */
+  async function wired(a: AgentHarness, cap: number, spent = 0): Promise<{ h: Harness; turnId: string }> {
+    a.usage.capMicro = cap
+    a.usage.spent = spent
+    a.usage.ceilings = { [SONNET]: 14_680_000 }
+    a.usage.unitMicro = 50_000
+    const turnId = ok(await a.submit('c1', 'key-egress1')).turnId
+    await settle()
+    const h = await oneCall()
+    h.rpc.admitModelAnswer = ask => admitModel(partsOf(a), { ...ask, tokenHash: hashOf(a, turnId) })
+    h.rpc.renewModelCall = async (t, c, u) => a.core.renewModelCall(t, c, u)
+    h.rpc.releaseModelCall = async (t, c, end) => a.core.releaseModelCall(t, c, end)
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 180_000 }) : Response.json({ type: 'message', usage: { input_tokens: 180_000, output_tokens: 5 } }))
+    return { h, turnId }
+  }
+
+  it('a 700 KB request with ample room is sent: over INPUT_BOUND, so counted first, then held on the count', () => inAgent(async a => {
+    const { h, turnId } = await wired(a, 100_000_000)
+    const res = await call(h, sized(700))
+    expect(res.status).toBe(200)
+    await Promise.all(h.waits)
+    expect(asks(h)).toEqual(['check', 'counted'])
+    expect(paths(h)).toEqual(['/v1/messages/count_tokens', '/v1/messages'])
+    expect(a.turn(turnId)).toMatchObject({ state: 'live', fenced: 0 })
+  }))
+
+  it('a 600 KB request (under INPUT_BOUND) and a 700 KB one that is mostly an image, with ample room: sent with no count', () => inAgent(async a => {
+    const { h, turnId } = await wired(a, 100_000_000)
+    expect((await call(h, sized(600))).status).toBe(200)
+    const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: btoa('x'.repeat(520_000)) } }
+    const pictured = { ...usual, messages: [{ role: 'user', content: [image, { type: 'text', text: 'what is this?' }] }] }
+    expect(JSON.stringify(pictured).length).toBeGreaterThan(690_000)
+    expect((await call(h, pictured)).status).toBe(200)
+    await Promise.all(h.waits)
+    expect(asks(h)).toEqual(['bytes', 'bytes'])
+    expect(paths(h)).toEqual(['/v1/messages', '/v1/messages'])
+    // Both held on the loose bound, closed from their usage.
+    expect(a.sql.exec<{ state: string; loose: number }>('SELECT state, loose FROM model_calls WHERE turn_id = ? ORDER BY n', turnId).toArray())
+      .toEqual([{ state: 'done', loose: 1 }, { state: 'done', loose: 1 }])
+  }))
+
+  it('near the cap: the loose bound is counted, then held on the count and sent, the turn lives', () => inAgent(async a => {
+    // $10 cap, $8.50 spent: the room is $1.50, a quarter $0.375; the 600 KB byte bound is about $1.52 on Sonnet.
+    const { h, turnId } = await wired(a, 10_000_000, 8_500_000)
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 100_000 }) : Response.json({ type: 'message', usage: { input_tokens: 100_000, output_tokens: 5 } }))
+    expect((await call(h, sized(600))).status).toBe(200)
+    await Promise.all(h.waits)
+    expect(asks(h)).toEqual(['bytes', 'counted'])
+    expect(paths(h)).toEqual(['/v1/messages/count_tokens', '/v1/messages'])
+    expect(a.turn(turnId)).toMatchObject({ state: 'live', fenced: 0 })
+    expect(a.usage.spent + a.usage.monthReserved).toBeLessThanOrEqual(10_000_000)
+  }))
+})

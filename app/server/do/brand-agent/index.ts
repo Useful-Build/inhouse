@@ -53,6 +53,8 @@ import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
 import type { EgressRoute, RunGrant, TokenRefusal } from './tokens.ts'
 import { doPauseState, lagSince } from '../../outbox/gate.ts'
 import type { Lag } from '../../ops/signals/needs-check.ts'
+import { admitModel } from './admit-model.ts'
+import type { ModelAdmitAnswer, ModelAdmitAsk } from './ports.ts'
 
 /** What the test build's observe control answers (route 67, `{ action: 'observe' }`). */
 export interface TestObservation {
@@ -461,5 +463,10 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** A route's or a tool's declared lists (`Route.changes`, `InhouseTool.changes`): the sockets' notice. An RPC's names are checked here. */
   async listsChanged(lists: readonly string[], ownerId: string | null): Promise<void> {
     this.hub.changed(lists.filter(isLiveList), ownerId)
+  }
+
+  // ---------- the one check before a model call (`ADMIT_ONE_CALL`) ----------
+  async admitModel(ask: ModelAdmitAsk): Promise<ModelAdmitAnswer> {
+    return admitModel({ checkRunToken: (hash, route) => this.core.checkRunToken(hash, route), gate: this.core.gate, sql: this.ctx.storage.sql, now: () => Date.now() }, ask)
   }
 }

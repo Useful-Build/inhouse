@@ -17,6 +17,7 @@ import type { Effort } from '../../../shared/contract/common.ts'
 import type { SignalResult } from '../../ops/signals/types.ts'
 import type { EgressRoute, RunGrant, TokenRefusal } from './tokens.ts'
 import type { Scheduler, TaskContext } from './scheduler.ts'
+import type { InputRate, PriceModifiers } from '../../model/pricing.ts'
 
 /** A refusal the API answers with its code and reason (P2's error body). */
 export type Refusal = { refused: { code: AgentErrorCode; reason?: ErrorReason } }
@@ -491,3 +492,46 @@ export type AdmitActionAnswer = Admitted | { refused: AdmitRefusal }
 /** `beginAskWait`'s answer (asks.ts). */
 /** `already_waiting`: another waiter holds this action's wait; it owns the report, so this one changes nothing. */
 export type AskWaitAnswer = { wait: true; untilMs: number } | { wait: false; why: 'turn_not_live' | 'busy' | 'already_waiting' }
+
+// ---------- the one check before a model call (`ADMIT_ONE_CALL`, admit-model.ts) ----------
+
+/**
+ * What the call asks: `check` (the token and the turn's switches only: the egress counts the call next), `bytes` (its
+ * worst case on the loose byte bound: granted, or answered `count`, never a wait, a refusal or a fence on it) or
+ * `counted` (its counted worst case: clamped to the room when `clamp` is set, then admitted as every call always was).
+ */
+export type ModelAdmitCall =
+  | { kind: 'check' }
+  | { kind: 'bytes'; worst: ModelCallWorst }
+  | { kind: 'counted'; worst: ModelCallWorst; clamp: { rate: InputRate; modifiers: PriceModifiers } | null }
+
+export interface ModelAdmitAsk {
+  /** The run token's SHA-256, never the token. */
+  tokenHash: string
+  callId: string
+  /** The API id the request names. */
+  model: string
+  /** Whether the request can search the web. */
+  searches: boolean
+  call: ModelAdmitCall
+}
+
+/**
+ * `token`: the run token refused (401). `wrongModel`: not one of the turn's models (403). `searchOff`: the turn can't search
+ * the web (400). `count`: count the call and ask again with its counted worst case. `granted`: admitted and confirmed (its
+ * 60 s lease runs), with the worst case it holds (`maxTokens` clamped to the room, or as asked). `gone`: closed before
+ * it started. A refusal or `busy` as `AdmitAnswer`.
+ */
+export type ModelAdmitAnswer =
+  | { token: TokenRefusal }
+  | { wrongModel: true }
+  | { searchOff: true }
+  | { count: true; grant: RunGrant }
+  | { granted: true; grant: RunGrant; worst: ModelCallWorst }
+  | { gone: true }
+  | Exclude<AdmitAnswer, { granted: true }>
+
+export interface ModelAdmitRpc {
+  /** The one check before a model call: the token, the turn's switches as it started, the room and the admission, confirmed. */
+  admitModel(ask: ModelAdmitAsk): Promise<ModelAdmitAnswer>
+}
