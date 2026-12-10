@@ -80,6 +80,21 @@ describe('route 29: send a turn', () => {
     expect(r.objects).toEqual([])
   })
 
+  it("the settings are read beside the chat's owner but judged after it: another person's chat is 404 even when they can't be read, and one's own then fails loud", async () => {
+    const down = { ...stores, settings: { ...stores.settings, list: async () => { throw new Error('settings read failed') } } }
+    const sendDown = async (who: string, chatId: string) => {
+      const { c, objects } = ctx(down, personPrincipal(who, 'member'), { method: 'POST', path: `/api/chats/${chatId}/turns`, params: { id: chatId }, body: { clientTurnKey: key(), text: 'hi', model: 'sonnet' } })
+      return { res: sendPriced({ ...c, env, ctx: {} as ExecutionContext } as HandlerContext), objects }
+    }
+    const id = `c-${uniq()}`
+    await chat(id, bob)
+    const other = await sendDown(alice, id)
+    expect((await other.res).status).toBe(404)
+    expect(other.objects).toEqual([])
+    const own = await sendDown(bob, id)
+    await expect(own.res).rejects.toThrow('settings read failed')
+  })
+
   it('a deleted chat, a bad body and an unknown model are refused (failure 2)', async () => {
     const id = `c-${uniq()}`
     await chat(id, alice, true)
