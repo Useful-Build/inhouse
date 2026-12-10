@@ -26,13 +26,13 @@ async function openAccount(page: Page) {
   await expect(account(page)).toBeVisible()
 }
 
-test('S1: The sidebar has two sections: the day (Today, Approvals, Activity, Library) and "Your agent" (Routines, Skills, Tools)', async ({ fx, page }) => {
+test('S1: The sidebar has two sections: the day (Today, Approvals, Library) and "Your agent" (Routines, Tools, Skills, Activity)', async ({ fx, page }) => {
   await start(page, fx)
   await openSidebar(page)
   const nav = side(page).getByRole('navigation', { name: 'Main' })
-  for (const name of ['Today', 'Approvals', 'Activity', 'Library']) await expect(nav.getByRole('button', { name: new RegExp(`^${name}`) }).first()).toBeVisible()
+  for (const name of ['Today', 'Approvals', 'Library']) await expect(nav.getByRole('button', { name: new RegExp(`^${name}`) }).first()).toBeVisible()
   const agent = nav.getByRole('group', { name: 'Inhouse agent' })
-  for (const name of ['Routines', 'Skills', 'Tools']) await expect(agent.getByRole('button', { name })).toBeVisible()
+  for (const name of ['Routines', 'Tools', 'Skills', 'Activity']) await expect(agent.getByRole('button', { name })).toBeVisible()
   await expect(agent.getByRole('button', { name: 'Library' })).toHaveCount(0)
   await expect(side(page).getByRole('button', { name: 'Usage' })).toHaveCount(0)
   await expect(side(page).getByRole('button', { name: /Message the team/ })).toHaveCount(0)

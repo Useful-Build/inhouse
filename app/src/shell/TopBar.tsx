@@ -6,7 +6,7 @@ import { fmtTime } from '../lib/format'
 import { display } from '../state/display'
 import { chatEntries, openChatKey, useAgentState, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
-import { Button, Icon, IconButton, InhouseMark } from '../ui'
+import { Button, CountBadge, Icon, IconButton, InhouseMark } from '../ui'
 import { Notifications, useNotices } from '../overlays/Menus'
 import { DemoButton } from './DevSwitcher'
 import { ChatMenu, ChatTitleInput } from '../ui/chat'
@@ -95,7 +95,7 @@ export function TopBar() {
         <Notifications>
           <IconButton icon="notifications" label={unread ? `Notifications, ${unread} unread` : 'Notifications'} variant="chrome" size={19} box={phone ? 'icon-sm' : undefined} aria-expanded={pop === 'notif'} className={cn('aria-expanded:bg-accent', phone && TAP)} />
         </Notifications>
-        {unread > 0 && <i aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.75 size-2 rounded-full border-hairline border-background bg-brand" />}
+        <CountBadge count={unread} max={9} className="pointer-events-none absolute -top-0.5 -right-0.5 h-4.5 min-w-4.5 border-hairline border-background px-1" />
       </div>
       <DemoButton />
     </header>
