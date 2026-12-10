@@ -11,6 +11,8 @@ import { NOTICE_TEMPLATES } from './templates.ts'
 import type { NoticeTemplate } from './templates.ts'
 
 const LinkSchema = AgentNotificationSchema.shape.link
+/** Rows written before the fix stored 'agent', which is no Material Symbols name. */
+const LEGACY_AGENT_ICON = 'agent'
 const UNKNOWN_CONNECTION = 'A connected tool'
 
 export function renderNotice(row: NoticeRow, names: ReadonlyMap<string, string>, table: Readonly<Record<string, NoticeTemplate>> = NOTICE_TEMPLATES): NotificationItem {
@@ -23,7 +25,7 @@ export function renderNotice(row: NoticeRow, names: ReadonlyMap<string, string>,
   for (const [k, v] of Object.entries(fields)) slots[k] = k === 'connection' ? names.get(String(v)) ?? UNKNOWN_CONNECTION : String(v)
   const link = LinkSchema.parse(JSON.parse(row.link_json))
   return {
-    id: row.id, icon: row.icon, text: fill(t.text, slots), who: fill(t.who, slots), ...(person === null ? {} : { person }),
+    id: row.id, icon: row.icon === LEGACY_AGENT_ICON ? 'notifications' : row.icon, text: fill(t.text, slots), who: fill(t.who, slots), ...(person === null ? {} : { person }),
     at: instantOf(row.at_ms), unread: row.unread === 1, ...(row.waiting === 1 ? { waiting: true } : {}), link,
     ...(row.body === null ? {} : { body: row.body }),
   }
