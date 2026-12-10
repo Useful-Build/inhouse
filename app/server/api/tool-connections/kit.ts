@@ -100,7 +100,8 @@ export function detailOf(v: ConnectionView, text: ConnectionText): ConnectionDet
 }
 
 /**
- * After the hub took a change to one connection's tools or trust (routes 169 and 164): copy that connection from the hub
+ * After the hub took a change to one connection's tools, trust or credential (routes 169, 164, 166 and 69's sign-in,
+ * which can make it live with the confirms it kept): copy that connection from the hub
  * into D1 now, so the prompt (which reads the copy, `promptConnections`) is current when the route answers and the next
  * turn builds on it. The full sync's rules apply (`only` narrows it to this connection). The hub's change is already made,
  * so a failure here can't fail the route (the caller would see an error for a change that happened, and retry into a

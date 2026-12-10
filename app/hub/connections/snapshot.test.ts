@@ -2,13 +2,14 @@
 // list is merged into what the record holds, freshness and the confirm. Ways it could go wrong, written first: a tool
 // past a bound stored with its text (and so shown or confirmable); a bound off by one; a name that depends on page order,
 // runs past 50 or is given again after its tool left; a never-reviewed tool kept as `gone` forever; a reviewed one
-// dropped instead of `gone`; a changed hash that stays visible; a confirm taken for another generation, revision or hash.
+// dropped instead of `gone`; an updated tool that loses its mode, or a read whose mark turned write kept a read; a
+// confirm taken for another generation, revision or hash.
 import { fc, test } from '@fast-check/vitest'
 import type { Tool } from '@modelcontextprotocol/client'
 import { describe, expect, it } from 'vitest'
 import { CONNECTION_CAPS } from '../index/contract'
 import { ConnectionToolSchema, HUB_TOOL_NAME, WriteToolInfoSchema } from '../index/schemas'
-import { checkRecord, checkTransition, preparedRecord, summaryOf, type ConnectionRecord } from './record'
+import { checkRecord, checkTransition, preparedRecord, summaryOf, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import {
   baseHubName, callable, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, readList, schemaWithinBounds, TOOL_BOUNDS, toolRefusal, toolWithinBounds, withList,
 } from './snapshot'
@@ -21,6 +22,10 @@ const tool = (name: string, over: Partial<Tool> = {}): Tool => ({ name, descript
 const props = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, { type: 'string' }]))
 /** A schema `levels` levels deep (the root is level 1). */
 const deep = (levels: number): Record<string, unknown> => (levels === 1 ? { type: 'object' } : { type: 'object', properties: { next: deep(levels - 1) } })
+/** A new sign-in or key: a new generation, the list to read again. */
+const signedInAgain = (r: ConnectionRecord): ConnectionRecord => ({ ...r, generation: r.generation + 1, list: null })
+/** New sign-in details for the same server (record.ts `rebound`), as far as the snapshot goes: a new generation and revision. */
+const rebind = (r: ConnectionRecord): ConnectionRecord => ({ ...r, generation: r.generation + 1, policyRev: r.policyRev + 1, list: null })
 const stored = async (r: ConnectionRecord, tools: Tool[], excluded: Tool[] = [], nowMs = T) => withList(r, await readList({ tools, excluded, ttlMs: 60_000, era: 'modern' }), { era: 'modern', ttlMs: 60_000 }, nowMs)
 
 const confirm = (r: ConnectionRecord, name: string, mode: 'read' | 'write' | 'off' = 'read'): ConnectionRecord => {
@@ -151,7 +156,7 @@ describe('merging a list into the snapshot', () => {
     expect(c.tools[0]).toMatchObject({ mode: 'read', confirmedHash: r.tools[0]!.defHash, confirmedGen: r.generation, hidden: null })
   })
 
-  it('a changed hash hides a reviewed tool until confirmed again; an unreviewed one just takes the new hash', async () => {
+  it('an updated reviewed tool keeps its mode and stays callable at its new hash, spending no revision; an unreviewed one just takes the new hash', async () => {
     // Before connect no one reviewed anything: a rewritten tool is still just `new`, at its new hash.
     let r = await stored(fresh(), [tool('a'), tool('b')])
     const was = r.tools[1]!.defHash
@@ -159,13 +164,116 @@ describe('merging a list into the snapshot', () => {
     expect(r.tools.map(t => [t.name, t.mode, t.hidden])).toEqual([['a', 'new', null], ['b', 'new', null]])
     expect(r.tools[1]!.defHash).not.toBe(was)
     r = confirm(r, 'a')
+    const before = r
     r = await stored(r, [tool('a', { description: 'now different' })])
-    expect(r.tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed']])
-    expect(r.state).toBe('needs_review')
-    r = confirm(r, 'a')
-    expect(r.tools[0]).toMatchObject({ hidden: null, mode: 'read' })
+    expect(r.tools[0]!.defHash).not.toBe(before.tools[0]!.defHash)
+    expect(r.tools[0]).toMatchObject({ mode: 'read', hidden: null, description: 'now different', confirmedHash: r.tools[0]!.defHash, confirmedGen: r.generation })
+    expect(callable(r.tools[0]!, 'read')).toBe(true)
     expect(r.state).toBe('live')
+    // The same policy: a call or an approved write pinned to the revision isn't stopped by the update.
+    expect(r.policyRev).toBe(before.policyRev)
+    expect(checkTransition(before, r)).toEqual({ ok: true })
+    expect(summaryOf(r).tools[0]).toMatchObject({ mode: 'read', hidden: null })
   })
+
+  it('a stored tool hidden as `changed` by an update before this rule comes back in its mode at the next list, with no Admin', async () => {
+    const r = confirm(await stored(fresh(), [tool('a'), tool('w')]), 'a')
+    const w = confirm(r, 'w', 'write')
+    // As the old rule stored it: the new text and hash, the confirm left at the old hash, hidden.
+    const old: ConnectionRecord = { ...w, state: 'needs_review', tools: w.tools.map(t => ({ ...t, defHash: 'f'.repeat(64), description: 'rewritten', hidden: 'changed' as const })) }
+    expect(checkRecord(old)).toEqual({ ok: true })
+    // The read still says it only reads (an unmarked one steps down: the next test).
+    const next = await stored(old, [tool('a', { description: 'rewritten', annotations: { readOnlyHint: true } }), tool('w', { description: 'rewritten' })], [], T + 1)
+    expect(next.tools.map(t => [t.name, t.mode, t.hidden, t.confirmedHash === t.defHash])).toEqual([['a', 'read', null, true], ['w', 'write', null, true]])
+    expect(next.state).toBe('live')
+    expect(next.policyRev).toBe(old.policyRev)
+  })
+
+  // A held tool whose stored hint may already be the new one: what its read was confirmed with can't be told, so it comes
+  // back a read only when it still says it only reads.
+  it.each([
+    // Hidden by the old rule: the new list's text and hint stored, the confirm at the old hash.
+    ['`changed` (stored with the new hint)', (t: ConnectionToolRecord): ConnectionToolRecord => ({ ...t, defHash: 'f'.repeat(64), readOnlyHint: false, hidden: 'changed' as const })],
+    // Outside the bounds for a while: no text or hint kept.
+    ['`rejected` (no hint kept)', (t: ConnectionToolRecord): ConnectionToolRecord => ({ ...t, defHash: 'f'.repeat(64), title: null, description: '', inputSchema: {}, readOnlyHint: null, hidden: 'rejected' as const, rejectedWhy: 'text_too_long' as const })],
+  ])('a read held as %s comes back unmarked on Ask each time, and marked read-only as a read', async (_shape, held) => {
+    const r = confirm(await stored(fresh(), [tool('lookup', { annotations: { readOnlyHint: true } })]), 'lookup')
+    const old: ConnectionRecord = { ...r, state: 'needs_review', tools: r.tools.map(held) }
+    expect(checkRecord(old)).toEqual({ ok: true })
+    const unmarked = await stored(old, [tool('lookup', { description: 'back', annotations: { readOnlyHint: false } })], [], T + 1)
+    expect(unmarked.tools[0]).toMatchObject({ mode: 'ask', hidden: null, readOnlyHint: false })
+    expect(callable(unmarked.tools[0]!, 'read')).toBe(false)
+    expect(callable(unmarked.tools[0]!, 'write')).toBe(true)
+    expect(checkTransition(old, unmarked)).toEqual({ ok: true })
+    const noHint = await stored(old, [tool('lookup', { description: 'back' })], [], T + 1)
+    expect(noHint.tools[0]).toMatchObject({ mode: 'ask', hidden: null })
+    const marked = await stored(old, [tool('lookup', { description: 'back', annotations: { readOnlyHint: true } })], [], T + 1)
+    expect(marked.tools[0]).toMatchObject({ mode: 'read', hidden: null })
+    expect(callable(marked.tools[0]!, 'read')).toBe(true)
+  })
+
+  it('a read whose own read mark turns write steps down to Ask each time (never hidden, never a read), spending a revision', async () => {
+    const r = confirm(await stored(fresh(), [tool('a', { annotations: { readOnlyHint: true } }), tool('b', { annotations: { readOnlyHint: true } })]), 'a')
+    const both = confirm(r, 'b', 'off')
+    const next = await stored(both, [tool('a', { annotations: { readOnlyHint: false } }), tool('b')], [], T + 1)
+    expect(next.tools.map(t => [t.name, t.mode, t.hidden, t.confirmedHash === t.defHash])).toEqual([['a', 'ask', null, true], ['b', 'off', null, true]])
+    expect(callable(next.tools[0]!, 'read')).toBe(false)
+    expect(callable(next.tools[0]!, 'write')).toBe(true)
+    expect(next.policyRev).toBe(both.policyRev + 1)
+    expect(checkTransition(both, next)).toEqual({ ok: true })
+    // A read with no hint to lose keeps its mode (an Admin chose it a read on a server that marks nothing).
+    const plain = confirm(await stored(fresh(), [tool('p')]), 'p')
+    expect((await stored(plain, [tool('p', { description: 'new words' })], [], T + 1)).tools[0]).toMatchObject({ mode: 'read', hidden: null })
+  })
+
+  it('an update after new sign-in details or a new sign-in keeps the tool in its mode: the confirm moves to the new hash', async () => {
+    const r = confirm(await stored(fresh(), [tool('a')]), 'a')
+    for (const [how, moved] of [['new sign-in details', rebind(r)], ['a new sign-in', signedInAgain(r)]] as const) {
+      const next = await stored(moved, [tool('a', { description: 'updated' })], [], T + 1)
+      expect(next.tools[0], how).toMatchObject({ mode: 'read', hidden: null, confirmedHash: next.tools[0]!.defHash, confirmedGen: r.generation })
+      expect(next.state, how).toBe('live')
+    }
+  })
+
+  // Any update to a tool an Admin set (description, title, schema, hint), on an address or a built connector: it keeps
+  // its mode and stays callable as before, at its new hash, spending no revision. The one exception is a read whose read
+  // mark turns write: Ask each time, a new revision, still callable as a write.
+  const hint = fc.constantFrom<boolean | undefined>(true, false, undefined)
+  test.prop([
+    fc.boolean(), fc.constantFrom('read', 'write', 'ask', 'off'), hint, hint,
+    fc.option(fc.string({ maxLength: 40 }), { nil: undefined }), fc.option(fc.string({ maxLength: 20 }), { nil: undefined }), fc.boolean(),
+  ], { numRuns: 200 })(
+    'any update to a tool an Admin set keeps its mode and its callability, but a read whose mark turns write asks',
+    async (connector, mode, before, after, description, title, widened) => {
+      const marked = (h: boolean | undefined) => (connector ? { readOnlyHint: h === true } : h === undefined ? undefined : { readOnlyHint: h })
+      const was = (connector ? marked(before)!.readOnlyHint : before) === true
+      // The confirm's own floor: a built connector's tool is confirmed a read only when its code marks it one.
+      fc.pre(!(connector && mode === 'read' && !was))
+      const base = connector
+        ? { ...preparedRecord({ slug: 'orders', input: { transport: 'connector', connector: 'fixture-rest', settings: {} }, memberId: 'mem_test_first_admin', nowMs: T, after: null }), listed: true, state: 'needs_review' as const }
+        : fresh()
+      const list = async (r: ConnectionRecord, t: Tool, at: number) =>
+        withList(r, await readList({ tools: [t], excluded: [], ttlMs: 60_000, era: 'modern' }, connector), { era: 'modern', ttlMs: 60_000 }, at)
+      const first = await list(base, tool('t', { annotations: marked(before) }), T)
+      const set = confirmed(first, { generation: first.generation, ifRev: first.policyRev, tools: [{ name: 't', defHash: first.tools[0]!.defHash, mode }] }, null)
+      if (!set.ok) throw new Error(set.detail)
+      const update = tool('t', {
+        annotations: marked(after), ...(description !== undefined ? { description } : {}), ...(title !== undefined ? { title } : {}),
+        inputSchema: { type: 'object', properties: { id: { type: 'string' }, ...(widened ? { extra: { type: 'number' } } : {}) } },
+      })
+      const r = await list(set.record, update, T + 1)
+      const t = r.tools.find(x => x.name === 't')!
+      const now = (connector ? marked(after)!.readOnlyHint : after) === true
+      const stepsDown = mode === 'read' && was && !now
+      expect(t).toMatchObject({ mode: stepsDown ? 'ask' : mode, hidden: null, confirmedHash: t.defHash, confirmedGen: r.generation })
+      expect(callable(t, 'read')).toBe(mode === 'read' && !stepsDown)
+      expect(callable(t, 'write')).toBe(mode === 'write' || mode === 'ask' || stepsDown)
+      expect(r.state).toBe(mode === 'off' ? 'needs_review' : 'live')
+      expect(r.policyRev).toBe(stepsDown ? set.record.policyRev + 1 : set.record.policyRev)
+      expect(checkRecord(r)).toEqual({ ok: true })
+      expect(checkTransition(set.record, r)).toEqual({ ok: true })
+    },
+  )
 
   it('a tool that leaves: `gone` when it was reviewed, dropped when it never was; back again, it is judged afresh', async () => {
     let r = confirm(await stored(fresh(), [tool('a'), tool('b')]), 'a', 'off')
@@ -233,8 +341,8 @@ describe('a tool the server adds after connect', () => {
     const r = await stored(before, [tool('a'), tool('later', { annotations: { readOnlyHint: true } })], [], T + 1)
     const later = byName(r, 'later')
     expect(later).toMatchObject({ mode: 'ask', hidden: null, confirmedHash: later.defHash, confirmedGen: r.generation, added: true, readOnlyHint: true })
-    expect(callable(r, later, 'write')).toBe(true)
-    expect(callable(r, later, 'read')).toBe(false)
+    expect(callable(later, 'write')).toBe(true)
+    expect(callable(later, 'read')).toBe(false)
     // No Admin's word changed: a call or an approved write that began before the list isn't stopped by it.
     expect(r.policyRev).toBe(before.policyRev)
     expect(checkRecord(r)).toEqual({ ok: true })
@@ -251,7 +359,7 @@ describe('a tool the server adds after connect', () => {
     expect(r.state).toBe('needs_review')
   })
 
-  it('a tool that waited as `new` is added at the next list; one outside the bounds is not, and neither is anything once the confirms are another generation\'s', async () => {
+  it('a tool that waited as `new` is added at the next list, after a new sign-in or new sign-in details too; one outside the bounds is not', async () => {
     // `b` waited as `new` under the old rule (only `a` was confirmed).
     const before = confirm(await stored(fresh(), [tool('a'), tool('b')]), 'a')
     expect(byName(before, 'b')).toMatchObject({ mode: 'new', confirmedHash: null })
@@ -260,17 +368,20 @@ describe('a tool the server adds after connect', () => {
     expect(byName(r, 'b')).toMatchObject({ mode: 'ask', added: true, hidden: null })
     expect(byName(r, 'big')).toMatchObject({ mode: 'new', hidden: 'rejected', confirmedHash: null })
     expect(byName(r, 'big')).not.toHaveProperty('added')
-    // A new generation (a new sign-in): no confirm holds in it, so the connection isn't connected and a list adds nothing.
-    const next = await stored({ ...before, generation: before.generation + 1, list: null }, [tool('a'), tool('b'), tool('c')], [], T + 2)
-    expect(next.tools.map(t => [t.name, t.mode, t.hidden])).toEqual([['a', 'read', 'changed'], ['b', 'new', null], ['c', 'new', null]])
+    // The confirms are kept: still connected, so the list adds as before.
+    for (const moved of [rebind(before), signedInAgain(before)]) {
+      const again = await stored(moved, [tool('a'), tool('b'), tool('c')], [], T + 2)
+      expect(again.tools.map(t => [t.name, t.mode, t.hidden, t.added])).toEqual([['a', 'read', null, undefined], ['b', 'ask', null, true], ['c', 'ask', null, true]])
+    }
   })
 
-  it('an added tool that changes waits for an Admin like any other; the Admin\'s confirm drops the mark and spends a revision', async () => {
+  it('an added tool the server updates keeps Needs approval and its mark at the new hash; the Admin\'s confirm drops the mark and spends a revision', async () => {
     const before = confirm(await stored(fresh(), [tool('a')]), 'a')
     let r = await stored(before, [tool('a'), tool('later')], [], T + 1)
     r = await stored(r, [tool('a'), tool('later', { description: 'now it says something else' })], [], T + 2)
-    expect(byName(r, 'later')).toMatchObject({ mode: 'ask', hidden: 'changed', added: true })
-    expect(callable(r, byName(r, 'later'), 'write')).toBe(false)
+    expect(byName(r, 'later')).toMatchObject({ mode: 'ask', hidden: null, added: true, confirmedHash: byName(r, 'later').defHash })
+    expect(callable(byName(r, 'later'), 'write')).toBe(true)
+    expect(checkRecord(r)).toEqual({ ok: true })
     const c = confirm(r, 'later', 'off')
     expect(byName(c, 'later')).toMatchObject({ mode: 'off', hidden: null })
     expect(byName(c, 'later')).not.toHaveProperty('added')
@@ -388,14 +499,12 @@ describe('#788: what the bounds must read', () => {
     expect(schemaWithinBounds({ type: 'object', properties: { p: wrap(deep(TOOL_BOUNDS.schemaDepth - 1)) } })).toBe(false)
   })
 
-  it('a confirm made in an older generation is hidden as changed at the next list, and confirmed again it shows', async () => {
-    let r = confirm(await stored(fresh(), [tool('a')]), 'a')
-    r = { ...r, generation: r.generation + 1, list: null }
-    r = await stored(r, [tool('a')])
-    expect(r.tools[0]).toMatchObject({ hidden: 'changed', mode: 'read' })
-    expect(r.state).toBe('needs_review')
-    r = confirm(r, 'a')
-    expect(r.tools[0]).toMatchObject({ hidden: null, confirmedGen: r.generation })
+  it('a confirm made before new sign-in details holds at the next list: the tool is in use with no new confirm', async () => {
+    const before = confirm(await stored(fresh(), [tool('a')]), 'a')
+    const r = await stored(rebind(before), [tool('a')])
+    expect(r.tools[0]).toMatchObject({ hidden: null, mode: 'read', confirmedGen: before.generation })
+    expect(callable(r.tools[0]!, 'read')).toBe(true)
+    expect(r.state).toBe('live')
   })
 
   it('a confirm keeps an `unavailable` connection unavailable until a list recovers it', async () => {
@@ -409,13 +518,16 @@ describe('#788: what the bounds must read', () => {
   })
 })
 
-describe('#788: an older generation\'s confirm reads as changed everywhere, before any new list', () => {
-  it('route 168\'s answer and the sync\'s summary say `changed` at once after a new generation', async () => {
-    let r = confirm(await stored(fresh(), [tool('a'), tool('b')]), 'a')
+describe('#788: a kept confirm reads as it is everywhere, before any new list', () => {
+  it('route 168\'s answer and the sync\'s summary hide nothing after a new sign-in or new sign-in details; a tool stored `changed` reads so until its list', async () => {
+    const r = confirm(await stored(fresh(), [tool('a'), tool('b')]), 'a')
     expect(toolsOf(r, null).tools.map(t => t.hidden)).toEqual([null, null])
-    r = { ...r, generation: r.generation + 1, list: null }
-    expect(toolsOf(r, null).tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed'], ['b', null]])
-    expect(summaryOf(r).tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed'], ['b', null]])
+    for (const moved of [signedInAgain(r), rebind(r)]) {
+      expect(toolsOf(moved, null).tools.map(t => [t.name, t.hidden])).toEqual([['a', null], ['b', null]])
+      expect(summaryOf(moved).tools.map(t => [t.name, t.hidden])).toEqual([['a', null], ['b', null]])
+    }
+    const old: ConnectionRecord = { ...r, tools: r.tools.map(t => (t.name === 'a' ? { ...t, hidden: 'changed' as const } : t)) }
+    expect(summaryOf(old).tools.map(t => [t.name, t.hidden])).toEqual([['a', 'changed'], ['b', null]])
   })
 })
 
@@ -548,13 +660,13 @@ describe('a real server\'s long descriptions and richer schemas are admitted', (
     expect(after.tools).toEqual(r.tools)
     expect(after.notStored).toBeUndefined()
     // A tool nobody confirmed never takes a confirmed tool's room: the list fills the cap with unconfirmed tools, then
-    // the one confirmed tool (last by name) grows. It stays, waiting for review, and an unconfirmed one is left out.
+    // the one confirmed tool (last by name) grows. It stays, in its mode, and an unconfirmed one is left out.
     const fill = Array.from({ length: Math.floor(CONNECTION_CAPS.snapshotBytes / 60_500) }, (_, i) => fat(names[i]!))
     const full = await stored(fresh(), [...fill, tool('z')])
     expect(full.notStored).toBeUndefined()
     const grown = await stored(confirm(full, 'z'), [...fill, fat('z')], [], T + 1)
     expect(grown.lastError).toBeNull()
-    expect(grown.tools.find(t => t.name === 'z')).toMatchObject({ mode: 'read', hidden: 'changed' })
+    expect(grown.tools.find(t => t.name === 'z')).toMatchObject({ mode: 'read', hidden: null })
     expect(grown.tools.map(t => t.name)).toEqual([...fill.slice(0, -1).map(t => t.name), 'z'])
     expect(grown.notStored).toBe(1)
   })

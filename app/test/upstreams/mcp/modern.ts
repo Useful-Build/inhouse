@@ -27,7 +27,7 @@
 // changes once a test switches the connection: `setToolsVersion`, the hook's `set.fixtures.toolsVersion`), `/input/mcp`
 // (`input_required`, state only and with a question), `/stream-open/mcp` (the answer arrives, the stream stays open),
 // `/list-fails/mcp` (page 2 fails once switched), `/codemode/mcp` and `/codemode-other/mcp` (its own code mode,
-// plain tools only with `?mode=tools`), `/untrusted/mcp` (an untrusted server; the request log holds what it received),
+// plain tools only with `?mode=tools`; `/codemode-signin/mcp` the same behind a sign-in), `/untrusted/mcp` (an untrusted server; the request log holds what it received),
 // `/lossy/mcp`, `/lossy-known/mcp` and `/lossy-catalog/mcp` (the first answer to each tool is lost after the call ran;
 // the second has a manifest that classes its tools, the third one that classes none, fixtures.ts), `/header-drift/mcp` (checks a different
 // `Mcp-Param-*` name than it lists, so every call with one gets -32020), `/hostile/mcp` (its notes hold
@@ -70,6 +70,8 @@ const MODERN_LIST: Endpoint[] = [
   { path: '/key-none/mcp', auth: { kind: 'key', key: MODERN_KEY, challenge: 'none' } },
   ...(['changing', 'input', 'stream-open', 'list-fails', 'codemode', 'untrusted', 'lossy', 'header-drift', 'hostile'] as const).map((plant): Endpoint => ({ path: `/${plant}/mcp`, auth: { kind: 'none' }, plant })),
   { path: '/codemode-other/mcp', auth: { kind: 'none' }, plant: 'codemode' },
+  // The code-mode plant behind a sign-in: a sign-in's check and a call must list the same address.
+  { path: '/codemode-signin/mcp', auth: { kind: 'signin', profile: 'std' }, plant: 'codemode' },
   { path: '/lossy-known/mcp', auth: { kind: 'none' }, plant: 'lossy' },
   { path: '/lossy-catalog/mcp', auth: { kind: 'none' }, plant: 'lossy' },
   // Detect's addresses (detect.ts): a same-origin redirect, and a protected resource whose metadata names a private address.

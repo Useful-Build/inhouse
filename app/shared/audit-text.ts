@@ -83,7 +83,7 @@ const CONNECTION_PATH = { none: 'no sign-in', signin: 'a sign-in', key: 'a key' 
 const CONNECTION_CHANGED = { name: 'name', about: 'about line', admin_may_sign_in: 'who may give the login', settings: 'settings' } as const
 const CONNECTION_CHANGED_ORDER = ['name', 'about', 'admin_may_sign_in', 'settings'] as const
 const TOOL_CHANGE = {
-  new: 'a connected tool offered a new tool', changed: 'a connected tool changed a tool', gone: 'a connected tool dropped a tool',
+  new: 'a connected tool offered a new tool', updated: 'a connected tool updated a tool', changed: 'a connected tool changed a tool', gone: 'a connected tool dropped a tool',
   rejected: 'a connected tool offered a tool Inhouse can’t take',
 } as const
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`

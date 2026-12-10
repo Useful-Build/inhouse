@@ -9,10 +9,15 @@
 //   for them too; a person still signs in again for them. A changed binding drops it (another server's scopes).
 // - `generation` is new on prepare and on any binding or credential change, and never reused after a remove: a remove
 //   leaves a tombstone past the last generation, and a prepare of that slug again starts after it (contract.ts), so no
-//   confirm, approval or pinned write of the removed connection holds for the new one.
+//   confirm, approval or pinned write of the removed connection holds for the new one. It is the credential and in-flight
+//   fence: a call, a sign-in or a write pinned to an older one never goes.
+// - A tool's confirm holds for the connection's life (`confirmHolds`): a record's tools are only ever its own (a remove
+//   leaves a tombstone, a prepare starts empty), so a new sign-in, a new key, a disconnect and new sign-in details keep
+//   every tool's mode. Only a remove, then a new connect, starts the reviews afresh.
 // - `policyRev` only rises: a confirm, a trust flip, pause or a settings change.
-// - A changed binding drops every credential (a key, a sign-in's tokens, a client) and never widens what was confirmed:
-//   confirms are pinned to the generation they were made in (`confirmedGen`), so a new generation needs a new confirm.
+// - A changed binding is new sign-in details for the same server (signin/core-connections.ts `#rebind`): it drops every
+//   credential (a key, a sign-in's tokens, a client) and keeps the confirms. Another server is never a changed binding
+//   (`transition` refuses it): it is a new connection, which starts empty.
 // - A pinned `workspace` (Slack's team, manifests/types.ts `pinTeam`) is set by the first sign-in and never changes.
 // - The caps (CONNECTION_CAPS): 500 tools in a snapshot and 2 MiB of their JSON; every stored tool may be confirmed. The
 //   index holds the 20 a brand.
@@ -281,8 +286,15 @@ export function checkRecord(r: StoredConnection): RecordCheck {
 const policyKey = (r: ConnectionRecord) =>
   JSON.stringify([
     r.trusted, r.paused, sortedEntries(r.binding.settings),
-    r.tools.filter(t => (t.mode !== 'new' || t.confirmedHash !== null) && t.added !== true).map(t => [t.name, t.mode, t.confirmedHash, t.confirmedGen]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+    r.tools.filter(t => (t.mode !== 'new' || t.confirmedHash !== null) && t.added !== true).map(t => [t.name, t.mode, t.confirmedHash !== null, t.confirmedGen]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
   ])
+
+/**
+ * Whether two records hold the same policy (`policyKey`). A confirm that only moved to a tool's new hash (a list's update
+ * of a confirmed tool, snapshot.ts `nextTools`) is the same policy: the approval follows the tool, not its text, so no
+ * call or approved write pinned to the revision is stopped by an update. A changed mode is a new policy.
+ */
+export const samePolicy = (a: ConnectionRecord, b: ConnectionRecord): boolean => policyKey(a) === policyKey(b)
 
 const holdsCredential = (r: ConnectionRecord) => r.key !== null || r.client !== null || r.token !== null || r.refresh !== null
 
@@ -308,7 +320,9 @@ function transition(prev: StoredConnection, next: StoredConnection): RecordCheck
   if (!prev.removed && !next.removed) {
     if (prev.listed && !next.listed) return { ok: false, reason: 'unlisted' }
     if (!sameBinding(prev.binding, next.binding) && (next.generation <= prev.generation || holdsCredential(next))) return { ok: false, reason: 'binding changed in place' }
-    if (policyKey(prev) !== policyKey(next) && next.policyRev <= prev.policyRev) return { ok: false, reason: 'policy changed in place' }
+    // The confirms are kept through a binding change, which is sound only at the same server: another is a new connection.
+    if (!sameBinding(prev.binding, next.binding) && !sameServer(prev.binding, next.binding)) return { ok: false, reason: 'another server' }
+    if (!samePolicy(prev, next) && next.policyRev <= prev.policyRev) return { ok: false, reason: 'policy changed in place' }
     if (prev.workspace !== undefined && next.workspace !== prev.workspace) return { ok: false, reason: 'another workspace' }
     if (prev.signedInAtMs !== undefined && (next.signedInAtMs === undefined || next.signedInAtMs < prev.signedInAtMs)) return { ok: false, reason: 'connect time went back' }
     if (prev.owner !== next.owner) return { ok: false, reason: 'another owner' }
@@ -355,6 +369,10 @@ const bindingKey = (b: ConnectionBinding) =>
 
 export const sameBinding = (a: ConnectionBinding, b: ConnectionBinding): boolean => bindingKey(a) === bindingKey(b)
 
+/** Whether two bindings reach the same server: the same transport, built connector and MCP endpoint. */
+const sameServer = (a: ConnectionBinding, b: ConnectionBinding): boolean =>
+  a.transport === b.transport && a.connector === b.connector && (a.destinations?.mcp ?? null) === (b.destinations?.mcp ?? null)
+
 /**
  * Whether `as` (the member a run or a change acts for) may use the connection: anyone for everyone's, only its owner for
  * a personal one. No one (`null`, a system routine's run) never uses a personal one. Every list, call and change of a
@@ -398,9 +416,8 @@ export function preparedRecord(p: { slug: string; input: ConnectionBindingInput;
 }
 
 /**
- * A changed binding: a new generation, every credential dropped, the list no longer fresh, back to waiting for its
- * credential. The confirms stay in the snapshot but are pinned to the old generation, so none holds until confirmed again.
- * The same binding changes nothing.
+ * A changed binding (new sign-in details for the same server): a new generation, every credential dropped, the list no
+ * longer fresh, back to waiting for its credential. The confirms are kept (`confirmHolds`). The same binding changes nothing.
  */
 export function rebound(r: ConnectionRecord, next: ConnectionBinding): ConnectionRecord {
   if (sameBinding(r.binding, next)) return r
@@ -421,9 +438,9 @@ export function rebound(r: ConnectionRecord, next: ConnectionBinding): Connectio
 
 /**
  * A credential set or replaced: a new generation, and the stored list no longer fresh (it was fetched under the
- * old credential). `state` is the caller's (the check decides it). The last error goes too: a new
- * generation doesn't inherit the old one's list backoff. A sign-in's renewal is not this (oauth/flow.ts `renewed`: the
- * same login, so the same generation and the tools' confirms still hold).
+ * old credential). The tools' confirms still hold. `state` is the caller's (the check decides it; with a confirm,
+ * snapshot.ts `stateAfter` makes it `live` again). The last error goes too: a new generation doesn't inherit the old
+ * one's list backoff. A sign-in's renewal is not this (oauth/flow.ts `renewed`: the same login, so the same generation).
  */
 export function withCredential(r: ConnectionRecord, field: 'key' | 'client' | 'token' | 'refresh', sealed: Envelope | null, state: ConnectionState): ConnectionRecord {
   return { ...r, [field]: sealed, generation: r.generation + 1, list: null, state, lastError: null }
@@ -489,16 +506,12 @@ export function viewOf(r: ConnectionRecord): ConnectionView {
 }
 
 /**
- * Why a tool is hidden as anyone reads it: its stored reason, or `changed` for a confirm from an older
- * generation (a confirm holds only in its own), which the next list stores as such. So no screen or copy calls a tool
- * live that a call would refuse.
+ * Whether a tool's confirm holds: there is one. A record's tools are only ever its own (a remove leaves a tombstone and a
+ * new prepare starts empty), so a confirm lasts the connection's life: a new sign-in, key or sign-in details keep it.
  */
-export function hiddenNow(r: Pick<ConnectionRecord, 'generation'>, t: Pick<ConnectionToolRecord, 'hidden' | 'confirmedHash' | 'confirmedGen'>): ConnectionToolHidden | null {
-  if (t.hidden !== null) return t.hidden
-  return t.confirmedHash !== null && t.confirmedGen !== r.generation ? 'changed' : null
-}
+export const confirmHolds = (t: Pick<ConnectionToolRecord, 'confirmedHash'>): boolean => t.confirmedHash !== null
 
 /** The sync's read: the view, and each tool by name and hash only. */
 export function summaryOf(r: ConnectionRecord): ConnectionSummary {
-  return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, mode: t.mode, hidden: hiddenNow(r, t), ...(t.added ? { added: true as const } : {}) })) }
+  return { ...viewOf(r), tools: r.tools.map(t => ({ name: t.name, hubName: t.hubName, defHash: t.defHash, mode: t.mode, hidden: t.hidden, ...(t.added ? { added: true as const } : {}) })) }
 }

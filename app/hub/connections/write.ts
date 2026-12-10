@@ -50,7 +50,7 @@ export async function writeTool(ctx: WriteContext): Promise<CallResult> {
   if (!tool) return { ok: false, error: hubError('unknown_tool'), sent: 'no' }
   const mode = writeModeRefusal(tool.mode, req.expect.authority)
   if (mode !== null) return { ok: false, error: hubError(mode), sent: 'no' }
-  if (!callable(r, tool, 'write') || tool.defHash !== req.expect.defHash) {
+  if (!callable(tool, 'write')) {
     return { ok: false, error: hubError('definition_changed'), sent: 'no' }
   }
   try {
@@ -105,7 +105,7 @@ export function writeToolsOf(r: ConnectionRecord): WriteToolInfo[] {
   if (!r.listed || r.paused || r.state !== 'live') return []
   const out: WriteToolInfo[] = []
   for (const t of r.tools) {
-    if (!callable(r, t, 'write')) continue
+    if (!callable(t, 'write')) continue
     out.push({
       accountId: r.accountId,
       name: t.name,

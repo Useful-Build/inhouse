@@ -399,6 +399,45 @@ describe('Slack connected on the runtime model', () => {
     expect(res).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 
+  // A sign-in again keeps every confirm, so the connection is live at once and no review reads its list. The
+  // sign-in's own check did, with the new login: that list is stored with it, so what the new login adds is listed.
+  it('a sign-in again under the policy lists private search to the agent at once, a read as its review classes it, with no Tools-page load or call first', async () => {
+    const { w, slack, web } = await connect([])
+    const reads = async () => (must(await w.deps().object(ID).connectionOp(ID, READ_TOOLS, {})) as { tools: { hubName: string }[] }).tools.map(t => t.hubName)
+    const PRIVATE = 'teamslack_slack_search_public_and_private'
+    w.policies = ['privateSearch']
+    // The policy alone shows nothing: this login never asked the private scopes, so Slack doesn't list the tool.
+    expect(await reads()).not.toContain(PRIVATE)
+    const before = record(w)
+    must((await signInSlack({ w, mcp: slack, web })).done)
+    const asked = slack.requests.length
+    const after = record(w)
+    expect(after.generation).toBeGreaterThan(before.generation)
+    // The list is the new login's own, read by its check: nothing more is asked of Slack to list its tools.
+    expect(after).toMatchObject({ state: 'live', list: { complete: true } })
+    expect(after.list!.fetchedAtMs).toBeGreaterThanOrEqual(before.list!.fetchedAtMs)
+    expect(after.tools.find(t => t.name === 'slack_search_public_and_private')).toMatchObject({ mode: 'read', hidden: null, confirmedGen: after.generation })
+    expect(after.tools.find(t => t.name === 'slack_search_public_and_private')!.added).toBeUndefined()
+    expect(await reads()).toEqual(expect.arrayContaining(['teamslack_slack_search_public', PRIVATE]))
+    // Every mode an Admin set before is kept.
+    expect(Object.fromEntries(Object.entries(modes(w)).filter(([name]) => name !== 'slack_search_public_and_private'))).toEqual(Object.fromEntries(before.tools.map(t => [t.name, t.mode])))
+    expect(slack.requests.length).toBe(asked)
+    expect(codeOf(await read(w, 'slack_search_public_and_private', { keywords: ['kestrel'] }))).toBe('ok')
+    // The policy off: hidden again at once, the public tools stay.
+    w.policies = []
+    expect(await reads()).not.toContain(PRIVATE)
+    expect(await reads()).toContain('teamslack_slack_search_public')
+  })
+
+  it('a sign-in again without the policy never stores a tool the manifest hides, though Slack lists it', async () => {
+    const { w, slack, web } = await connect([])
+    // A grant wider than asked is refused, so Slack is made to list every tool whatever the grant.
+    slack.missingScope = 'fail'
+    must((await signInSlack({ w, mcp: slack, web })).done)
+    expect(record(w)).toMatchObject({ state: 'live', list: { complete: true } })
+    for (const hidden of ['slack_search_public_and_private', 'slack_read_file']) expect(record(w).tools.map(t => t.name), hidden).not.toContain(hidden)
+  })
+
 })
 
 describe('a channel is public before a call names it (manifests/types.ts `publicChannel`)', () => {

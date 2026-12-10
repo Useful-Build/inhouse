@@ -34,13 +34,18 @@ describe('the mark is hashed on a built connector, and only there', () => {
     expect(x!.defHash).not.toBe(asRead!.defHash)
   })
 
-  it('a tool whose mark changes is `changed` and needs its confirm again', async () => {
-    const r1 = await stored(connectorRecord(), [tool('a', true)], true)
-    const c = confirmAs(r1, 'a', 'read')
+  it('a read whose mark turns write steps down to Ask each time: never run as a read, never hidden; other modes keep theirs', async () => {
+    const r1 = await stored(connectorRecord(), [tool('a', true), tool('b', false)], true)
+    const c = confirmed(r1, { generation: r1.generation, ifRev: r1.policyRev, tools: [{ name: 'a', defHash: r1.tools[0]!.defHash, mode: 'read' }, { name: 'b', defHash: r1.tools[1]!.defHash, mode: 'write' }] }, null)
     expect(c.ok).toBe(true)
     if (!c.ok) return
-    const flipped = await stored(c.record, [tool('a', false)], true)
-    expect(flipped.tools[0]).toMatchObject({ hidden: 'changed', mode: 'read', readOnlyHint: false })
+    const flipped = await stored(c.record, [tool('a', false), tool('b', true)], true)
+    expect(flipped.tools[0]).toMatchObject({ hidden: null, mode: 'ask', readOnlyHint: false, confirmedHash: flipped.tools[0]!.defHash })
+    // A write marked read now keeps On: the mark is a floor for reads, and an Admin's write stays their word.
+    expect(flipped.tools[1]).toMatchObject({ hidden: null, mode: 'write', readOnlyHint: true, confirmedHash: flipped.tools[1]!.defHash })
+    expect(flipped.policyRev).toBe(c.record.policyRev + 1)
+    expect(driftBeforeCall({ record: flipped, request: { kind: 'read', tool: 'a', args: {} }, fence: { generation: flipped.generation, policyRev: flipped.policyRev, state: flipped.state }, nowMs: T })).toBe('unknown_tool')
+    expect(readToolsOf(flipped).tools).toEqual([])
   })
 })
 

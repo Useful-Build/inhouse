@@ -1,7 +1,7 @@
 // Reads from a connection, live. What the ReadGateway lists and runs for a tool connected
 // by address, alongside the compiled connectors (registry.ts `listReadyTools`, `callReadyTool`).
 //
-// - Listed: only a `read` tool an Admin confirmed for its hash in this generation, not hidden, of a connection
+// - Listed: only a `read` tool an Admin confirmed for its hash under this binding, not hidden, of a connection
 //   that is listed in the index, not paused, on an address or a built connector, and `live` or `unavailable` (see "Decided" below). A `new`,
 //   `write`, `off`, changed, gone or rejected tool is never listed. The text listed is the stored, confirmed text (the
 //   snapshot), never a live answer's; listing never calls the server.
@@ -63,7 +63,7 @@ export function readToolsOf(r: ConnectionRecord): ReadSet {
   const reachable = (b.transport === 'https' && b.destinations !== null) || (b.transport === 'connector' && b.connector !== null)
   const listable = !r.paused && r.listed && reachable && LISTED_STATES.has(r.state)
   const tools = listable
-    ? r.tools.filter(t => callable(r, t, 'read')).map(t => ({ hubName: t.hubName, description: t.description, inputSchema: structuredClone(t.inputSchema) }))
+    ? r.tools.filter(t => callable(t, 'read')).map(t => ({ hubName: t.hubName, description: t.description, inputSchema: structuredClone(t.inputSchema) }))
     : []
   return { accountId: r.accountId, trusted: r.trusted, tools }
 }

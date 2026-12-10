@@ -128,7 +128,7 @@ export function argRefusal(m: McpManifest | null, tool: string, args: Record<str
 /**
  * The input schema the model reads: the tool's fixed arguments taken out of its top-level `properties` and `required`,
  * so nothing invites a value the hub replaces. The definition's hash is of the server's own schema, so a change to a
- * fixed argument upstream is still a changed tool.
+ * fixed argument upstream is still an update of the tool.
  */
 export function withoutFixed(m: McpManifest | null, tool: string, schema: Record<string, unknown>): Record<string, unknown> {
   const fixed = fixedOf(m, tool)

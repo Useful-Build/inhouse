@@ -23,7 +23,7 @@ const TEXT: Record<HubErrorCode, string> = {
   connect_refused: 'connect refused by the provider',
   paused: 'connector paused',
   needs_key: 'the connection needs a new key',
-  definition_changed: 'the tool changed since it was confirmed',
+  definition_changed: "the tool's approval or its connection changed since the call began",
   needs_input: 'the tool asked for input the hub cannot give',
   leak: "another tool's data can't go to this connection",
   client_fault: 'the login server refused the client',

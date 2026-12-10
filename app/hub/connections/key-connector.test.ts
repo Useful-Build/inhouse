@@ -98,7 +98,7 @@ describe('a built connector through connectionCall', () => {
     const { core, goLive, w, record } = await setup(transport(calls))
     await goLive()
     expect(await core.connectionCall(ID, { kind: 'read', tool: 'nothing_here', args: {} })).toMatchObject({ ok: false, error: { code: 'unknown_tool' }, sent: 'no' })
-    w.store(ID).put('record', { ...record(), tools: record().tools.map(t => ({ ...t, confirmedGen: 1 })) })
+    w.store(ID).put('record', { ...record(), tools: record().tools.map(t => ({ ...t, confirmedHash: 'c'.repeat(64) })) })
     expect(await core.connectionCall(ID, { kind: 'read', tool: 'orders_search', args: {} })).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
     expect(calls).toEqual([])
   })

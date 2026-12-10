@@ -68,11 +68,10 @@ export async function startBrandSlackSignIn(api: LadderApi, fail: Fail = plain):
 const START = { read: 'read', send: 'ask', write: 'off', destructive: 'off' } as const
 
 /**
- * A sign-in that landed leaves the connection in `needs_review` until its tools are confirmed (routes 168 and 169), the
- * first time and after every disconnect alike. The first time, the hub's defaults decide. After a disconnect the tools
- * still hold the earlier confirm, which the hub refuses defaults over, and the new generation lists each of them as
- * `changed` (with no `start`), so each one is confirmed by name and hash at its class's start (the same modes the
- * defaults give). A connection that isn't `needs_review` (a sign-in again over a live login) is left as it is.
+ * A first sign-in leaves the connection in `needs_review` until its tools are confirmed (routes 168 and 169), and the
+ * hub's defaults decide. A sign-in again under the same binding keeps every confirm, so the connection is `live` at once
+ * and is left as it is. A connection still `needs_review` whose tools hold an earlier confirm (one made before a binding
+ * change, so each is `changed`, with no `start`) has each one confirmed by name and hash at its class's start.
  */
 export async function reviewBrandSlack(api: LadderApi, fail: Fail = plain): Promise<void> {
   const connection = await step(api, fail, 'connection', 200, 'GET', CONNECTION)
