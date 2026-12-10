@@ -3,7 +3,7 @@
 > **Status (2026-12-07):** Done: folded into the master plan and built as Stage 1 M4 ([evidence](../m4-acceptance-evidence.md)). What's current: [docs/README.md](../README.md).
 
 Status: **approved by Wasim on 2026-11-26, with every recommendation in section 12 (W1 to W4).** Folded into the
-[master plan](../plans/2026-11-24-master-plan.md) the same day: D6, sections 1, 4.4, 4.5, 4.9, 6, 12 and 13, M4 and M7.
+[master plan](../history/2026-11-24-master-plan.md) the same day: D6, sections 1, 4.4, 4.5, 4.9, 6, 12 and 13, M4 and M7.
 Section 10 lists those edits.
 
 Research base: Executor's public source at commit `d30f09c` (branch `v2`, release `2.0.0-beta.79`, 2026-11-26) and its

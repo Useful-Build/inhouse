@@ -1,7 +1,7 @@
 # Speed baseline on the sandbox, 2026-12-10: first words in 2.4 s and the whole short answer in 4.5 s at p50, with a model that answers at once
 
 Status: **done. Free (the scripted model calls no real model).** This is the browser half of the Speed baseline (package
-P1 of the [Speed plan](../../../docs/plans/2026-12-10-speed/plan.md)). The server half from house traces is
+P1 of the [Speed plan](../../../docs/history/2026-12-10-speed/plan.md)). The server half from house traces is
 [2026-12-10-speed-baseline-house-traces.md](2026-12-10-speed-baseline-house-traces.md).
 
 Measured with the spec at `7dc1cb6318c483dbbbf155fedda1365003323079`; the numbers and lines here are as that run printed

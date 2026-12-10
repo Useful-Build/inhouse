@@ -315,7 +315,7 @@ Merge PR 11. Take a fresh backup and note the D1 Time Travel bookmark. Dispatch 
 Run after PR 11, in the app repo (`app/`, `.github/`, root guides, `docs/` current files, `FEATURE_MAP.md`), the ops repo and the docs repo's current docs. Each pattern must return nothing outside the allow list.
 
 **Allow list**
-- History: migrations `0001` to `0901`, `0902_*.sql` and `0902.test.ts` (they name what they drop), `app/evals/results/`, `app/test-removals.txt`, `docs/history/`, `docs/plans/`, decision records `0001` to `0031`, the docs repo's `plans/` and `research/`, and fixtures that hold old stored demo state on purpose (`e2e/support/fixtures/demo-storage-pre-seam.json`).
+- History: migrations `0001` to `0901`, `0902_*.sql` and `0902.test.ts` (they name what they drop), `app/evals/results/`, `app/test-removals.txt`, `docs/history/`, decision records `0001` to `0031`, the docs repo's `plans/` and `research/`, and fixtures that hold old stored demo state on purpose (`e2e/support/fixtures/demo-storage-pre-seam.json`).
 - The product's own name: the `inhouse` MCP server and `mcp__inhouse__*`, `RESERVED_CONNECTION_SLUGS`, `INHOUSE_ACCESS`, `INHOUSE_TEST_BUILD`, `INHOUSE_EVAL_*` without a team origin, `inhouse-hub`, `inhouse-sbx-*` without `-team`, `x-inhouse-principal`, "Inhouse agent", "Inhouse support", turn lines that begin "Inhouse:".
 
 **Patterns** (regular expressions, case-sensitive unless noted)

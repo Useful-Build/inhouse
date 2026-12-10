@@ -1,7 +1,7 @@
 # Tracing runbook
 
 How to go from a user report to the trace, what the spans mean, how long traces live, how to turn Langfuse on for a
-brand, and what to do when export fails. Plan: [tracing and observability](plans/2026-12-08-tracing/plan.md).
+brand, and what to do when export fails. Plan: [tracing and observability](history/2026-12-08-tracing/plan.md).
 Decision: [0034](decisions/0034-staff-traces-carry-content.md). Other brand operations are in
 [runbook-backend.md](runbook-backend.md).
 
