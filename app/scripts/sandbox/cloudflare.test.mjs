@@ -24,6 +24,19 @@ function fakeFetch(answer) {
 }
 const base = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}`
 
+describe('D1 create', () => {
+  test('sends the name and the location hint that keeps the database beside the Durable Objects', async () => {
+    const bodies = []
+    const fetchImpl = async (url, init) => {
+      bodies.push([init.method, String(url), JSON.parse(init.body)])
+      return { ok: true, status: 200, json: async () => ({ success: true, result: { uuid: 'u' } }) }
+    }
+    const cf = cloudflare({ token: TOKEN, accountId: ACCOUNT, fetchImpl })
+    await cf.createD1('inhouse-sbx-pr12-db')
+    assert.deepEqual(bodies, [['POST', `${base}/d1/database`, { name: 'inhouse-sbx-pr12-db', primary_location_hint: 'enam' }]])
+  })
+})
+
 describe('R2 object keys (failure 1)', () => {
   test('a path-like key keeps its slashes; each segment is percent-encoded', async () => {
     const f = fakeFetch(() => ({ success: true, result: null }))
