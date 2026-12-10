@@ -1057,4 +1057,12 @@ describe('prestart', () => {
     await m.core.admit(RS)
     await expect(m.core.prestart(SPARE)).rejects.toThrow('prestart: the runner answered 500')
   }))
+
+  it("a container at SPEED_VERSION from before the route (its 404) is skipped, not thrown", t(async state => {
+    const c = new FakeContainer()
+    c.route = spareRoute(json(404, { error: 'not found' }))
+    const m = make(c, state)
+    await m.core.admit(RS)
+    expect(await m.core.prestart(SPARE)).toEqual({ skipped: 'no_route' })
+  }))
 })

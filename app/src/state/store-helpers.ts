@@ -17,7 +17,6 @@ let msgSeq = 0
 export const msgId = () => `m-${chatSession}-${++msgSeq}`
 /** A turn id the agent made (its answers carry it as their trace), as opposed to a recorded trace key on a seeded answer. */
 export const TURN_ID = /^t_/
-let chatSeq = 0
 /** Now on the client entry's clock: the demo clock in the demo, the real clock in the product (agent/index.ts). */
 export const demoTime = () => new Date(now())
 /** A write the agent took back: it already told the person with a notice, so the console gets the detail and a report goes to the Worker (`reportError` keeps it to a few). */
@@ -30,7 +29,9 @@ let pendingChat: string | null = null
  * The id the next chat started gets, made ahead while a new chat's page is open, so the agent can start its session
  * before the first question (prestart.ts). Kept until a chat takes it.
  */
-export const pendingChatId = (): string => (pendingChat ??= `${STARTED_CHAT_PREFIX}${chatSession}-${++chatSeq}`)
+export const pendingChatId = (): string =>
+  // Its time and 48 random bits: said to the server ahead, so another person must not be able to guess it.
+  (pendingChat ??= `${STARTED_CHAT_PREFIX}${Date.now().toString(36)}-${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`)
 /** A chat started now, titled from its first words, under the id made ahead (or a new one). */
 export const startedChat = (text: string): ChatEntry => {
   const id = pendingChatId()

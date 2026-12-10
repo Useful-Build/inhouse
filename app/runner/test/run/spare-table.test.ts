@@ -93,6 +93,25 @@ describe('spares in the kept table', () => {
     expect(s.killed()).toBe(false)
   })
 
+  it('asked for again on the same launch and keep, an unused spare gets a fresh SPARE_LIFE_MS; anything else changes nothing', async () => {
+    const { t, clock, settle } = table()
+    const s = fakeSpare('a', 30450)
+    t.addSpare(s)
+    clock.advance(SPARE_LIFE_MS - 1)
+    for (const other of [{ ...s.spare, keep: true }, { ...fakeSpare('a', 0, { model: 'claude-other' }).spare }]) expect(t.refreshSpare('a', other)).toBeNull()
+    expect(t.refreshSpare('b', s.spare)).toBeNull()
+    expect(t.refreshSpare('a', s.spare)).toBe('s_a')
+    clock.advance(SPARE_LIFE_MS - 1)
+    await settle()
+    expect(s.killed()).toBe(false)
+    clock.advance(1)
+    await t.settled('a')
+    expect(s.killed()).toBe(true)
+    // A kept process is never a spare to refresh.
+    t.park(fakeProcess('k', 30451))
+    expect(t.refreshSpare('k', s.spare)).toBeNull()
+  })
+
   it.each([
     ['another model', firstStart('a', { model: 'claude-other' }), 11, false, 'another launch'],
     ['another system prompt', firstStart('a', { systemPrompt: 'other' }), 11, false, 'another launch'],

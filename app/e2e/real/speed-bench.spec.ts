@@ -221,14 +221,16 @@ async function sendAndWait(page: Page, text: string, timeout: number): Promise<T
 
 /**
  * What a send's marks say, from the click, plus the timing record. `spare_taken` is 1 when the turn took a session process
- * started ahead (the record's `container.spare`, `SESSION_PRESTART`), else 0; a build whose record has no container says nothing.
+ * started ahead (the record's `container.spare`, `SESSION_PRESTART`), else 0; `spare_wait_ms` is how long its start waited
+ * for that process still being set up (the container's `spare_wait` mark, 0 when it didn't wait); a build whose record has
+ * no container says neither.
  */
 function sendMetrics(t: Turn): Record<string, number> {
   const from = (name: string) => (t.marks.send === undefined || t.marks[name] === undefined ? undefined : t.marks[name]! - t.marks.send)
   const container = TurnTimingSchema.optional().parse(t.finished.timing)?.container
   return {
     ...defined({ send_ack_ms: from('send-ack'), first_frame_ms: from('first-frame'), badge_live_ms: from('badge-live'), first_words_ms: from('first-words'), last_word_ms: from('last-word') }),
-    ...(container === undefined ? {} : { spare_taken: container.spare === true ? 1 : 0 }),
+    ...(container === undefined ? {} : { spare_taken: container.spare === true ? 1 : 0, spare_wait_ms: container.marks.spare_wait ?? 0 }),
     ...recordOf(t.finished),
   }
 }
@@ -375,7 +377,7 @@ async function connectorsReady(request: APIRequestContext): Promise<void> {
 }
 
 const SEND_NOTE = 'badge_live_ms is the status line\'s first state painted (Starting, once the server took the send); first_words_ms is the first word written live, painted'
-const SPARE_NOTE = 'the page says the new chat ahead as a real one does (on open and on the first key); the server takes one such signal a minute per person, so back-to-back runs mostly start fresh: S2-spare and S2-fresh split the runs by spare_taken'
+const SPARE_NOTE = 'the page says the new chat ahead as a real one does (on open and on the first key); the server takes one such signal per 30 s per person, so back-to-back runs mostly start fresh: S2-spare (a spare ready), S2-waited (its start waited on the spare being set up, spare_wait_ms) and S2-fresh (none taken) split the runs'
 
 /**
  * The brand's default model is Fast, as e2e/api/questions.spec.ts makes it (an Admin writes it; left Fast): the scripted
@@ -443,10 +445,16 @@ test('S2 warm send in a new chat, short answer', async ({ context, request }) =>
     }
     calibration.s2 = runs
     report('S2', 'warm send in a new chat, short answer', runs, [SEND_NOTE, SPARE_NOTE], true)
-    // The same runs split by whether the turn took a spare, so the two can be compared (a split with no run prints nothing).
-    for (const [name, taken] of [['S2-spare', 1], ['S2-fresh', 0]] as const) {
-      const part = runs.filter(r => (r.spare_taken ?? 0) === taken)
-      if (part.length > 0) report(name, `warm send in a new chat, short answer, ${taken === 1 ? 'a spare taken' : 'no spare taken'}`, part, [SEND_NOTE, SPARE_NOTE], true)
+    // The same runs split by whether the turn found a spare ready, waited on one being set up, or took none, so they can be
+    // compared (a split with no run prints nothing).
+    const splits = [
+      ['S2-spare', 'a spare taken, ready', (r: Record<string, number>) => r.spare_taken === 1 && (r.spare_wait_ms ?? 0) === 0],
+      ['S2-waited', 'a spare taken after waiting on its setup', (r: Record<string, number>) => r.spare_taken === 1 && (r.spare_wait_ms ?? 0) > 0],
+      ['S2-fresh', 'no spare taken', (r: Record<string, number>) => r.spare_taken !== 1],
+    ] as const
+    for (const [name, what, is] of splits) {
+      const part = runs.filter(is)
+      if (part.length > 0) report(name, `warm send in a new chat, short answer, ${what}`, part, [SEND_NOTE, SPARE_NOTE], true)
     }
   } finally { await deleteChats(request, ids) }
 })

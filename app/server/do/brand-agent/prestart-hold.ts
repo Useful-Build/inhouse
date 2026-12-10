@@ -5,7 +5,7 @@ import { SPARE_LIFE_MS } from '../../../shared/protocol/spare.ts'
 /** How long a prepared chat id is held for its person: a spare's own life. */
 export const PRESTART_HOLD_MS = SPARE_LIFE_MS
 /** One counted signal per person per this long. */
-export const PREPARE_EVERY_MS = 60_000
+export const PREPARE_EVERY_MS = 30_000
 
 export function createPrestartTables(sql: SqlStorage) {
   sql.exec(`CREATE TABLE IF NOT EXISTS prestart_chats (chat_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL,

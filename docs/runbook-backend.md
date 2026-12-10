@@ -87,23 +87,32 @@ kept process and keeps nothing more. Processes kept in chats nobody writes to en
 ## Sessions started ahead (`SESSION_PRESTART`)
 
 **What.** While a new chat's page is open the browser says so on its socket (`prepare`: the chat id it made and the
-composer's model, nothing typed), on page open and on the first key. The Worker holds the id for that person for 60 s
-and, when a runner is already up, asks its container to start a spare session process for the chat: the CLI started
+composer's model, nothing typed), on page open and on the first key. When a runner is already up, the Worker asks its
+container to start a spare session process for the chat, and holds the id for that person for 60 s once the container
+says it started one (a skip, a refusal or a failed ask holds nothing): the CLI started
 with the chat's first launch and no token, so the proxy refuses whatever it calls (decision
 [0036](decisions/0036-session-started-ahead.md)). The chat's first message takes it when its launch is identical (the
 same session id, model, prompt and every other start field but the turn's own); anything else ends it and runs fresh.
-At most 2 per container, 60 s each, never in place of a kept process. One signal a minute per person counts.
+At most 2 per container, 60 s each, never in place of a kept process. One signal per 30 s per person counts; a repeat
+for a chat whose unused spare has the same launch gives that spare a fresh 60 s.
 
 **Verify.** A turn that took one has `container.spare: true` in its timing record and no `skills_write` mark; its
-`spawn` is when its run message went and `sdk_init` when the warm CLI took it ([runbook-tracing.md](runbook-tracing.md)).
-The Worker logs `session_prestart` with `outcome` per signal: `started`, `rate_limited` (a second one within the
-minute), `refused` (a chat with a turn, another person's, a deleted one, or an id another person holds), `no_runner`
+`spawn` is when its run message went and `sdk_init` when the warm CLI took it; a run that came while its chat's spare
+was still being set up waited for it, and has a `spare_wait` mark ([runbook-tracing.md](runbook-tracing.md)).
+The Worker logs `session_prestart` with `outcome` per signal: `started`, `rate_limited` (a second one within
+30 s), `refused` (a chat with a turn, another person's, a deleted one, or an id another person holds), `no_runner`
 (none up, a drain, or a turn queued), `not_running`, `protocol` (a container below `SPEED_VERSION` or one not
-negotiated with yet), `full`, `chat_busy`, `stopping`, `busy` (paused or draining), `model_off`, `off`, `unbuildable`
-and `failed` (with `session_prestart_failed`). The root logs `spare_started`, `spare_failed`, `spare_session_spoke`
+negotiated with yet), `no_route` (a container at `SPEED_VERSION` from before `POST /spares`, see the rollout note),
+`full`, `chat_busy`, `stopping`, `busy` (paused or draining), `model_off`, `off`, `unbuildable`
+and `failed` (with `session_prestart_failed`). The root logs `spare_started`, `spare_refreshed`, `spare_failed`, `spare_session_spoke`
 (it said something before its turn: ended) and `spare_session_ended` with `why`: `unused` (60 s passed), `another
 launch`, `another keep`, `not a first run`, `off`, `dead`, `full`, `pool`, `replaced` (the chat's process was kept instead),
 `exited` and `stop`. Many `exited` or `spoke` lines mean a CLI is acting before its turn: turn the switch off and look.
+
+**Rollout.** Containers already running at the release were started from the image before it: they are at
+`SPEED_VERSION` but have no `POST /spares`, and answer the route's 404. The Runner object reads that as a skip
+(`no_route`): no error, no hold, nothing started. Such containers serve as before until they are replaced (an image
+release, or their idle stop); only then do spares start.
 
 **Roll back.** Set `SESSION_PRESTART` to `false` in `app/server/speed-switches.ts` and release the Worker: the object
 then sends nothing, holds nothing and reads nothing for a `prepare`. Containers started after the release also refuse

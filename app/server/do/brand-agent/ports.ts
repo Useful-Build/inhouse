@@ -55,8 +55,8 @@ export interface PoolHealth {
   shortfall: SignalResult
 }
 
-/** A spare's answer: the root's own (`SpareAnswer`), or why it was never asked (no runner up, its container not running, or below `SPEED_VERSION`). */
-export type PrestartAnswer = SpareAnswer | { skipped: 'no_runner' | 'not_running' | 'protocol' }
+/** A spare's answer: the root's own (`SpareAnswer`), or why it wasn't made (no runner up, its container not running, below `SPEED_VERSION`, or a container from before the route). */
+export type PrestartAnswer = SpareAnswer | { skipped: 'no_runner' | 'not_running' | 'protocol' | 'no_route' }
 
 export interface RunnerPoolPort {
   /**

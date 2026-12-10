@@ -420,6 +420,11 @@ export class RunnerCore<B> {
       body: JSON.stringify(startForPeer(spare, protocol).start),
       signal: this.#timeout(CALL_TIMEOUT_MS),
     })
+    // A container from before `POST /spares` (at `SPEED_VERSION` all the same) has no such route: skipped, like an old one.
+    if (res.status === 404) {
+      await res.body?.cancel()
+      return { skipped: 'no_route' }
+    }
     const answer = SpareAnswer.safeParse(await res.json())
     if (!answer.success || (res.status === 202) !== 'started' in answer.data) throw new RunnerStepError(`prestart: the runner answered ${res.status}`)
     return answer.data

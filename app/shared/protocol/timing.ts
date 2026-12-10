@@ -6,7 +6,8 @@ import { z } from 'zod'
 const TimingMs = z.int().nonnegative()
 /**
  * The container's marks (`SPEED_VERSION`), each the milliseconds from the moment the root runner took the run's
- * `POST /runs` to the moment the run reached it; a mark the run never reached is absent. The root's own: `user` (the
+ * `POST /runs` to the moment the run reached it; a mark the run never reached is absent. The root's own: `spare_wait`
+ * (the run waited for the chat's spare still being set up, `SESSION_PRESTART`, until here; absent when it didn't), `user` (the
  * session user allocated, the run admitted), `skills_write` (the brand's skills written), `spawn` (the session process
  * up and listening). The session's: `restore` (the chat's files brought in), `sdk_init` (the CLI's handshake answered,
  * or its init message when the run has no tool servers),
@@ -16,6 +17,7 @@ const TimingMs = z.int().nonnegative()
  * event sent).
  */
 export const ContainerMarks = z.strictObject({
+  spare_wait: TimingMs.optional(),
   user: TimingMs.optional(),
   skills_write: TimingMs.optional(),
   spawn: TimingMs.optional(),

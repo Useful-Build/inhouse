@@ -20,7 +20,7 @@ import { RunStream } from './run-stream.ts'
 import { hostSession } from './session-host.ts'
 
 /** How long a spare's process has to say `ready`. */
-export const SPARE_READY_MS = 10_000
+export const SPARE_READY_MS = 3_000
 
 export type Spares = {
   /** `POST /spares` with an accepted protocol at `SPEED_VERSION` or above. */
@@ -52,6 +52,7 @@ export function createSpares(deps: {
   log: (entry: Record<string, unknown>) => void
 }): Spares {
   const pending = new Map<string, Promise<void>>()
+  const keepOf = (launch: SpareStart) => deps.sessionKeep && launch.keepSession === true && launch.webFetchTyped === undefined
 
   async function setUp(id: string, launch: SpareStart, protocol: number): Promise<void> {
     const { chatId } = launch
@@ -74,7 +75,7 @@ export function createSpares(deps: {
       return deps.release(chatId, user, id)
     }
     if (deps.stopping()) return deps.release(chatId, user, id)
-    const keep = deps.sessionKeep && launch.keepSession === true && launch.webFetchTyped === undefined
+    const keep = keepOf(launch)
     const bornAt = deps.timers.now()
     let child: ChildProcess
     try {
@@ -129,6 +130,12 @@ export function createSpares(deps: {
       if (deps.stopping()) return json(res, 409, { refused: 'stopping' })
       const { chatId } = launch
       if (deps.chatBusy(chatId) || pending.has(chatId)) return json(res, 409, { refused: 'chat_busy' })
+      // The page said its id again: the chat's unused spare on this very launch lives on, as if just started.
+      const refreshed = deps.kept.refreshSpare(chatId, { launch: launchKey(launch, protocol), keep: keepOf(launch) })
+      if (refreshed !== null) {
+        deps.log({ type: 'spare_refreshed', runId: refreshed })
+        return json(res, 202, { started: true })
+      }
       const room = deps.kept.spareRoom(chatId, pending.size)
       if (room !== null) return json(res, 409, { refused: room })
       const id = `s_${randomBytes(9).toString('base64url')}`

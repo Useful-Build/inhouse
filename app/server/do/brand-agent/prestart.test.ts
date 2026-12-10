@@ -2,10 +2,11 @@
 // engine's harness (real SQLite, the test D1, the fake pool). Ways it could fail, written first:
 // - a v1 socket, the smoke member's, or a message with a bad id starts something;
 // - a chat with a turn, another person's chat, a deleted one, or an id another person holds gets a spare;
-// - more than one signal a minute per person counts;
+// - more than one signal per 30 s per person counts;
 // - the spare's launch isn't what the chat's first turn then sends (another session id, model, prompt or flag), so
 //   the runner would never take it; or the launch carries anything of a turn (a token, a message, an attachment);
 // - an id held by one person can be taken by another's first send, or the hold makes a chat row anywhere;
+// - a signal the runner skipped, refused or failed holds the id (or moves an earlier hold's end), or a repeat ends one;
 // - with the switch off anything is read, held or sent.
 import { describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
@@ -60,10 +61,11 @@ describe("a new chat's page asks for its session ahead", () => {
     expect(held(h)).toEqual([])
   }))
 
-  it('counts one signal a minute per person: the rest are dropped unread', () => inAgent(async h => {
+  it('counts one signal per 30 s per person: the rest are dropped unread', () => inAgent(async h => {
+    expect(PREPARE_EVERY_MS).toBe(30_000)
     expect(await prepare(h, 'c-a')).toBe('started')
     expect(await prepare(h, 'c-b')).toBe('rate_limited')
-    // Another person has their own minute.
+    // Another person has their own count.
     expect(await prepare(h, 'c-c', { p: person(OTHER) })).toBe('started')
     h.clock.now += PREPARE_EVERY_MS - 1
     expect(await prepare(h, 'c-d')).toBe('rate_limited')
@@ -115,6 +117,38 @@ describe("a new chat's page asks for its session ahead", () => {
   it("a runner not up, or a container not running, starts nothing: the pool's answer is only logged", () => inAgent(async h => {
     h.pool.prestartAnswer = { skipped: 'not_running' }
     expect(await prepare(h, 'c-cold')).toBe('not_running')
+  }))
+
+  it.each<[string, Harness['pool']['prestartAnswer'], string]>([
+    ['skipped', { skipped: 'no_route' }, 'no_route'],
+    ['refused', { refused: 'full' }, 'full'],
+    ['failed', new Error('down'), 'failed'],
+  ])('a signal the runner %s holds nothing, and leaves an earlier hold as it was', (_what, answer, outcome) => inAgent(async h => {
+    h.pool.prestartAnswer = answer
+    expect(await prepare(h, 'c-none')).toBe(outcome)
+    expect(held(h)).toEqual([])
+    // Another person may still start the chat.
+    ok(await h.submit('c-none', 'key-other3', { member: OTHER }))
+    // An earlier hold keeps its end: the signal after it, answered so, moves nothing.
+    h.pool.prestartAnswer = { started: true }
+    h.clock.now += PREPARE_EVERY_MS
+    expect(await prepare(h, 'c-kept')).toBe('started')
+    const until = () => h.sql.exec<{ until_ms: number }>("SELECT until_ms FROM prestart_chats WHERE chat_id = 'c-kept'").one().until_ms
+    const first = until()
+    h.clock.now += PREPARE_EVERY_MS
+    h.pool.prestartAnswer = answer
+    expect(await prepare(h, 'c-kept')).toBe(outcome)
+    expect(until()).toBe(first)
+  }))
+
+  it("a repeat signal the runner started again (its spare refreshed) keeps the session id and moves the hold's end", () => inAgent(async h => {
+    expect(await prepare(h, 'c-again')).toBe('started')
+    h.clock.now += PREPARE_EVERY_MS
+    expect(await prepare(h, 'c-again')).toBe('started')
+    const [a, b] = spares(h)
+    expect(b).toEqual(a)
+    const row = h.sql.exec<{ until_ms: number }>("SELECT until_ms FROM prestart_chats WHERE chat_id = 'c-again'").one()
+    expect(row.until_ms).toBe(h.clock.now + PRESTART_HOLD_MS)
   }))
 
   it('with the switch off nothing is read, held or sent', () => inAgent(async h => {

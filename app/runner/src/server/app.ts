@@ -77,7 +77,7 @@ type LiveRun = {
   actions: boolean
   /** `monotonicMs()` when the root took the run's `POST /runs`, and the root's timing marks since (`RunTiming`). */
   t0: number
-  marks: Pick<ContainerMarks, 'user' | 'skills_write'>
+  marks: Pick<ContainerMarks, 'spare_wait' | 'user' | 'skills_write'>
   /** The chat's kept process or spare this run took (`SESSION_KEEP`, `SESSION_PRESTART`), or null for a run on a process of its own. */
   taken: KeptProcess | SpareProcess | null
   /** Its process said `idle` (a clean turn it may keep): between turns already, so nothing it calls gets the token. */
@@ -404,7 +404,10 @@ export function createRoot(deps: RootDeps): Root {
     let user: SessionUser
     // A spare still being set up for the chat goes into the table first (or is gone, its user released).
     const setup = spares.setup(config.chatId)
-    if (setup !== undefined) await setup
+    if (setup !== undefined) {
+      await setup
+      live.marks.spare_wait = sinceT0(live)
+    }
     // The chat's kept process or spare, when it can serve this start; one that can't is ended (and its user released) first.
     const keepNow = deps.sessionKeep === true && keepable(config)
     live.taken = kept.take(config, live.protocol, keepNow, { kept: deps.sessionKeep === true, spare: deps.sessionPrestart === true })

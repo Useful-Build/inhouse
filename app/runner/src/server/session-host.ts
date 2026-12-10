@@ -107,7 +107,7 @@ export type SessionRun = {
    * message went); the session's terminal event carries the rest, and goes to the Worker with these merged in, or without
    * its timing below `SPEED_VERSION`.
    */
-  timing: { t0: number; marks: Pick<ContainerMarks, 'user' | 'skills_write'> }
+  timing: { t0: number; marks: Pick<ContainerMarks, 'spare_wait' | 'user' | 'skills_write'> }
   /**
    * The run streams (the root decided: `SPEED_VERSION` and the `STREAM_LIVE` switch): the session is told so, each live
    * frame it sends goes here with `after` (the last seq stamped when the root read it), and its late title is stamped

@@ -1090,26 +1090,28 @@ Chat: a new chat's session starts before its first message
   Selector: no screen; the turn's timing record (`container.spare: true`, no `skills_write` mark)
   Expected: nothing a person sees changes except speed. With `SESSION_PRESTART` (server/speed-switches.ts) on, the
             browser makes the new chat's id when its page opens and says `prepare` (the id and the composer's model,
-            nothing typed) on the open socket when the page opens and on the first key, at most once a minute from a
-            tab. The Worker takes one a minute per person, only for an id with no chat or the caller's own chat with no
-            turn, holds the id for that person for 60 s (another person's first send naming it is not found), and asks a
-            runner already up to start a spare: the chat's first launch with no token, refused anything it calls. The
+            nothing typed) on the open socket when the page opens and on the first key, at most once per 30 s from a
+            tab. The Worker takes one per 30 s per person, only for an id with no chat or the caller's own chat with no
+            turn, asks a runner already up to start a spare (the chat's first launch with no token, refused anything it
+            calls) and, once one started, holds the id for that person for 60 s (another person's first send naming it
+            is not found). A repeat on the same launch gives the unused spare a fresh 60 s. The chat id carries 48
+            random bits. The
             first question takes it when its launch is the same (a model picked after the page opened is another launch:
             it starts fresh, as before). At most 2 spares per container, 60 s each; one never ends a kept process. Off:
             as before
   Covered:  runner/test/run/spare.test.ts (taken with real processes, no token before the turn, another launch, the
             cap, a busy chat, kept after its turn, a stop or interrupt, switch off, below `SPEED_VERSION`, the root's
-            stop), runner/test/run/spare-table.test.ts (60 s life, cap 2, never displacing a kept process, one process a
+            stop, a refresh, a first message while the spare is set up, its setup failing), runner/test/run/spare-table.test.ts (60 s life, a refresh, cap 2, never displacing a kept process, one process a
             chat, the launch, keep and resume rules, switch off), runner/test/run/session-spare.test.ts (the session core's
             spare start), runner/test/store/spare-startup.test.ts (the real CLI asks no model and touches no store before
             its token, and its tools reconnect after), server/do/brand-agent/prestart.test.ts (the launch equals the first
-            start's, v1 and smoke sockets, a bad id, once a minute, a chat with a turn, another person's, deleted, held,
+            start's, v1 and smoke sockets, a bad id, once per 30 s, nothing held for a skip, refusal or failure, a chat with a turn, another person's, deleted, held,
             the hold refusing another's send, no chat row left, the switch off), server/do/runner/pool.test.ts and
-            runner.test.ts (`prestart`: no container started, below `SPEED_VERSION` skipped), src/state/prestart.test.ts
-            (the id the first question takes, once a minute, a send that didn't go), src/agent/http/stream/socket.test.ts
+            runner.test.ts (`prestart`: no container started, below `SPEED_VERSION` or without the route skipped), src/state/prestart.test.ts
+            (the id the first question takes, once per 30 s, a send that didn't go, ids made in one millisecond differ), src/agent/http/stream/socket.test.ts
             (only on an open v2 socket)
   Gaps:     the time saved is measured on the sandbox bench (S2, split by `spare_taken`), not by a test; back-to-back new
-            chats within a minute start fresh (one signal a minute per person); a chat opened from the list (not new)
+            chats within 30 s start fresh (one signal per 30 s per person); a chat opened from the list (not new)
             gets no spare
 
 Chat: the prompt cache lasts an hour

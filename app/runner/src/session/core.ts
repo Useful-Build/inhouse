@@ -498,7 +498,7 @@ export async function runSession(deps: {
     options = deps.guards.apply(keep ? { ...base, maxBudgetUsd: setupFrom.maxBudgetUsd * KEEP_BUDGET_TURNS } : base, setupFrom, { audit, loneToolCall: (id, withinMs) => turn.lone(id, withinMs) })
   } catch (e) {
     // A spare has no run to fail: it ends, and the chat's first run starts its own process.
-    if ('launch' in opening) return log({ type: 'spare_setup_failed', error: message(e).slice(0, 300) })
+    if ('launch' in opening) return log({ type: 'spare_setup_failed', error: safeError(e) })
     return setupFailed('guards', e)
   }
   let warm: Promise<WarmQueryLike> | null = null

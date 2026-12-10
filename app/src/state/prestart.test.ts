@@ -1,12 +1,14 @@
 // A new chat's page says its id ahead (prestart.ts, the server's `SESSION_PRESTART`). Ways it fails, written first:
 // the id said isn't the one the chat's first question then uses (so the server's spare is never taken); it is said more
-// than once a minute from a tab, or not again a minute later; a send that didn't go still counts its minute; another
-// model picked within the minute is said again; the demo (no `prepareChat`) throws.
+// than once per `PREPARE_EVERY_MS` (30 s) from a tab, or not again after it; a send that didn't go still counts its
+// time; another model picked within it is said again; the demo (no `prepareChat`) throws; the id can be guessed (two
+// made in one millisecond are the same) or isn't one the server takes.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ChatIdSchema } from '../../shared/contract/chat-ids'
 
 type Sent = { chatId: string; model: string }
 
-/** Fresh modules (the pending id and the minute are module state) over the demo agent, with `prepareChat` added. */
+/** Fresh modules (the pending id and the last send are module state) over the demo agent, with `prepareChat` added. */
 async function load(answer: () => boolean = () => true) {
   vi.resetModules()
   const { agent } = await import('../agent')
@@ -33,8 +35,9 @@ describe("a new chat's prepare", () => {
     expect(t.startedChat('again').id).not.toBe(chat.id)
   })
 
-  it('at most once a minute from the tab; a model picked within the minute is not said again', async () => {
+  it('at most once every 30 s from the tab; a model picked within them is not said again', async () => {
     const t = await load()
+    expect(t.PREPARE_EVERY_MS).toBe(30_000)
     t.prepareNewChat(null, 1_000)
     t.prepareNewChat('opus', 1_000 + t.PREPARE_EVERY_MS - 1)
     expect(t.sent).toHaveLength(1)
@@ -43,7 +46,7 @@ describe("a new chat's prepare", () => {
     expect(t.sent.map(s => s.chatId)).toEqual([t.sent[0]!.chatId, t.sent[0]!.chatId])
   })
 
-  it("a prepare that didn't go (no open socket) doesn't count its minute", async () => {
+  it("a prepare that didn't go (no open socket) doesn't count its time", async () => {
     let open = false
     const t = await load(() => open)
     t.prepareNewChat(null, 1_000)
@@ -52,6 +55,19 @@ describe("a new chat's prepare", () => {
     expect(t.sent).toHaveLength(2)
     t.prepareNewChat(null, 1_002)
     expect(t.sent).toHaveLength(2)
+  })
+
+  it('ids made in the same millisecond differ, and each is one the server takes', async () => {
+    const t = await load()
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+    const ids = Array.from({ length: 50 }, () => t.startedChat('x').id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const id of ids) {
+      expect(ChatIdSchema.safeParse(id).success).toBe(true)
+      const [time, random] = id.slice('chat-new-'.length).split('-')
+      expect(Number.parseInt(time!, 36)).toBe(1_700_000_000_000)
+      expect(random).toMatch(/^\p{Hex_Digit}{12}$/u)
+    }
   })
 
   it('the demo, with no prepareChat, says nothing', async () => {

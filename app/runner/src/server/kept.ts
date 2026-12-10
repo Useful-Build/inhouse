@@ -42,6 +42,11 @@ export type KeptTable = {
    */
   spareRoom(chatId: string, pending?: number): null | 'chat_busy' | 'full'
   /**
+   * The chat's unused spare, when it is alive and started on this launch and keep, given a fresh `SPARE_LIFE_MS` (the
+   * page said its id again): its id for the logs, or null when there's no such spare, and nothing changes.
+   */
+  refreshSpare(chatId: string, spare: Pick<SpareState, 'launch' | 'keep'>): string | null
+  /**
    * The chat's kept process or spare for this start, taken out of the table; null when there's none or it can't serve the
    * start (then it is ended). `keep`: the root's word on keeping this start's process (a spare must have been started so).
    * `accept`: the switches as they are now; a kept process or spare whose switch is off is ended, never taken.
@@ -129,6 +134,13 @@ export function createKeptTable(deps: {
       return true
     },
     spareRoom,
+    refreshSpare(chatId, spare) {
+      const k = table.get(chatId)
+      if (k?.kind !== 'spare' || !k.handle.alive || k.spare.launch !== spare.launch || k.spare.keep !== spare.keep) return null
+      deps.timers.clearTimeout(k.timer)
+      k.timer = deps.timers.setTimeout(() => void drop(chatId, 'unused'), SPARE_LIFE_MS)
+      return k.runId
+    },
     take(config, protocol, keep, accept) {
       const k = table.get(config.chatId)
       if (k === undefined) return null

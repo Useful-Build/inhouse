@@ -8,10 +8,11 @@
 // - Only for a chat with no turns yet: none in D1, or the caller's own; never one with a `chat_state` row (a turn was
 //   admitted), never a deleted one, never one another person holds.
 // - The id is held for the caller for `PRESTART_HOLD_MS` (`prestart_chats`), with the session id the spare was started
-//   under: the chat's first start uses that session id (`takeReserved`), so the runner sees the same launch. While the
-//   hold stands, another person's first send naming the id is refused as a chat that isn't theirs (`reservedByOther`).
-//   The hold is the object's row only: no chat row is made, in D1 or here.
-// - At most one signal a minute per person counts (`prestart_people`); the rest are dropped unread.
+//   under, once the runner says it started one (a skip, a refusal or a failed ask leaves the hold as it was): the chat's
+//   first start uses that session id (`takeReserved`), so the runner sees the same launch. While the hold stands, another
+//   person's first send naming the id is refused as a chat that isn't theirs (`reservedByOther`). The hold is the
+//   object's row only: no chat row is made, in D1 or here.
+// - At most one signal per `PREPARE_EVERY_MS` (30 s) per person counts (`prestart_people`); the rest are dropped unread.
 // - Never wakes a container: the pool asks only a runner already up (pool.ts `prestart`), and the runner only a container
 //   already running at `SPEED_VERSION` or later (runner.ts). A start on another launch never takes the spare (the
 //   runner's own check): a guess wrong here costs the spare, never the turn.
@@ -29,7 +30,7 @@ import { PREPARE_EVERY_MS, PRESTART_HOLD_MS, reservedByOther } from './prestart-
 
 export type PrestartOutcome =
   | 'off' | 'rate_limited' | 'refused' | 'busy' | 'model_off' | 'unbuildable'
-  | 'no_runner' | 'not_running' | 'protocol' | 'full' | 'chat_busy' | 'stopping' | 'started' | 'failed'
+  | 'no_runner' | 'not_running' | 'protocol' | 'no_route' | 'full' | 'chat_busy' | 'stopping' | 'started' | 'failed'
 
 /** Route 29's resolved settings (a person's send carries them as `SubmitTurn`, where the helpers' model is optional). */
 export type PrestartSettings = Omit<ResolvedTurn, 'subagentModel'> & Pick<SubmitTurn, 'subagentModel'>
@@ -98,9 +99,8 @@ async function prepare(d: PrestartDeps, memberId: string, chatId: string, picker
   // The fence after the reads: a turn admitted, a delete, a pause or another hold meanwhile ends it here.
   const at = d.now()
   if (d.shut(memberId) || !open(d.sql, chatId, memberId, at)) return 'refused'
-  const held = d.sql.exec<{ session_id: string }>('SELECT session_id FROM prestart_chats WHERE chat_id = ? AND owner_id = ?', chatId, memberId).toArray()[0]
+  const held = d.sql.exec<{ session_id: string; until_ms: number }>('SELECT session_id, until_ms FROM prestart_chats WHERE chat_id = ? AND owner_id = ?', chatId, memberId).toArray()[0]
   const sessionId = held?.session_id ?? d.newSessionId?.() ?? crypto.randomUUID()
-  d.sql.exec('INSERT OR REPLACE INTO prestart_chats (chat_id, owner_id, session_id, until_ms) VALUES (?, ?, ?, ?)', chatId, memberId, sessionId, at + PRESTART_HOLD_MS)
   let spare: SpareStart
   try {
     // The first turn's start (core-start.ts `start`, then `mintAndPlace`) with what a first message adds left out.
@@ -115,6 +115,16 @@ async function prepare(d: PrestartDeps, memberId: string, chatId: string, picker
     console.error({ event: 'session_prestart_unbuildable', error: safeError(err) })
     return 'unbuildable'
   }
-  const answer = await send(spare)
+  // Held before the send (a first send of another person's meanwhile is refused), and only kept for a spare the runner
+  // started: anything else puts the hold back as it was (a first send that took it meanwhile leaves nothing to undo).
+  d.sql.exec('INSERT OR REPLACE INTO prestart_chats (chat_id, owner_id, session_id, until_ms) VALUES (?, ?, ?, ?)', chatId, memberId, sessionId, at + PRESTART_HOLD_MS)
+  const undo = () => held === undefined
+    ? d.sql.exec('DELETE FROM prestart_chats WHERE chat_id = ? AND owner_id = ? AND session_id = ?', chatId, memberId, sessionId)
+    : d.sql.exec('UPDATE prestart_chats SET until_ms = ? WHERE chat_id = ? AND owner_id = ? AND session_id = ?', held.until_ms, chatId, memberId, sessionId)
+  const answer = await send(spare).catch((err: unknown) => {
+    undo()
+    throw err
+  })
+  if (!('started' in answer)) undo()
   return 'started' in answer ? 'started' : 'skipped' in answer ? answer.skipped : answer.refused
 }

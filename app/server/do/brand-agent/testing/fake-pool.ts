@@ -26,9 +26,11 @@ export class FakeRunnerPool implements RunnerPoolPort {
     if ('admitted' in answer) this.queue = this.queue.filter(t => t !== rs.runId)
     return answer
   }
-  prestartAnswer: PrestartAnswer = { started: true }
+  /** An Error is thrown, as a failed ask. */
+  prestartAnswer: PrestartAnswer | Error = { started: true }
   async prestart(spare: SpareStart): Promise<PrestartAnswer> {
     this.calls.push({ method: 'prestart', args: [spare] })
+    if (this.prestartAnswer instanceof Error) throw this.prestartAnswer
     return this.prestartAnswer
   }
   async interrupt(runner: string, turnId: string) { this.calls.push({ method: 'interrupt', args: [runner, turnId] }) }
