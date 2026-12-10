@@ -85,6 +85,14 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
       statements.push(addNotice(db, { ...base, id: await hashId('rf_', `${slotKey}|${slot.creator_id}`), audience: 'member', audienceMemberId: slot.creator_id }))
     }
   }
+  // A team routine's run that finished with its report: the bell tells the routine's maker. The store check and
+  // the other system routines send their own notices.
+  if (failure === null && end.outcome === 'done' && slot.routine_kind === 'agent' && slot.creator_id !== SYSTEM_MEMBER_ID) {
+    statements.push(addNotice(db, {
+      id: await hashId('rr_', `${slotKey}|${slot.creator_id}`), audience: 'member', audienceMemberId: slot.creator_id, template: 'routine_ready',
+      fields: { routine: slot.routine_id }, icon: 'event_repeat', link: { to: 'page', page: 'routines' }, atMs: now,
+    }))
+  }
   await db.batch(statements)
   // The routine's last run, its Activity line, a failure's bell and a check's Today cards, for every open page.
   ctx.agent.changed(['routines', 'activity', 'notifications', 'problems'], null)
