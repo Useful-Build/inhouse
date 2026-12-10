@@ -146,7 +146,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             `[data-question]`
   Expected: a question or an approval card that still waits (or is in its hold, with Undo, going out or needing a
             check) stays where it came, and so does an approval that failed or expired (the person sees "Didn't go out"
-            where it was asked) and a batch that went out in part (it says "3 of 450 didn’t go out."; a batch that went
+            where it was asked) and a batch that went out in part (it says "Sent. 447 of 450 went out. 3 didn’t go out." under "Partly done"; a batch that went
             out whole folds); once its question is answered (or expired, withdrawn) or its approval settled (sent,
             said no to, taken back, withdrawn) it leaves the thread at once, live or ended, and
             its turn's steps row opens to two steps of its own after the steps before it: "Asked you: <question>" and
@@ -160,6 +160,7 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
             card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a failed read
             keeps the card, an open card read again per thread mount),
+            src/screens/chat/ask-card.test.ts (a partly failed batch's words),
             src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
             hold, a question answered: each leaves live and the row holds it, the same after a reload; 1440, 1100)
   Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet); a batch
