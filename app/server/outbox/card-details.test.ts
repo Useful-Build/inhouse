@@ -10,7 +10,7 @@
 //  6. an audit line names the customer.
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ActionCardSchema, ActionItemsPageSchema } from '../../shared/contract/actions.ts'
+import { ActionCardSchema, ActionItemsPageSchema, BATCH_FIRST_LINES } from '../../shared/contract/actions.ts'
 import type { CardFactsRequest } from '../../hub/index/contract.ts'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
 import type { Admitted } from '../do/brand-agent/invocations.ts'
@@ -348,5 +348,28 @@ describe('"Always allow" says what it covers (Stage 2 A4)', () => {
     const card = await cardOf((await latest())!.id)
     expect(card.kind).toBe('exact')
     expect(card.alwaysCovers).toBeUndefined()
+  })
+})
+
+describe('a loop of collected calls (card facts are read for the lines the card shows only)', () => {
+  it('a call joining a collecting batch past the card\'s first lines reads no store facts and stores no rows', async () => {
+    await insertGrant(db, {
+      id: 'pg_cdloopAAAAAAAAAAAAAAAA', holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add',
+      scopeKey: await tagKey(), perDay: 2, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
+    })
+    const w = setup()
+    const calls = 2 + BATCH_FIRST_LINES + 4
+    const ids = Array.from({ length: calls }, (_, k) => ORDER(4000 + k))
+    w.rpc.cardFactsAnswer = clean({ ok: true, value: { orders: ids.map((id, k) => ({ ...order(4000 + k, `Customer ${k}`), id })), variants: null } }, { orderIds: ids, variantIds: [] })
+    for (const id of ids) {
+      const r = await w.call('shopify_order_tag_add', { orderIds: [id], tags: ['vip'] })
+      expect(r.isError, JSON.stringify(r)).toBeUndefined()
+    }
+    const batch = (await db.prepare("SELECT id, items_n FROM outbox_actions WHERE kind = 'batch'").first<{ id: string; items_n: number }>())!
+    expect(batch.items_n).toBe(BATCH_FIRST_LINES + 4)
+    const items = (await db.prepare('SELECT n, detail_json FROM outbox_items WHERE action_id = ? ORDER BY n').bind(batch.id).all<{ n: number; detail_json: string | null }>()).results
+    expect(items.filter(i => i.detail_json !== null).map(i => i.n)).toEqual(Array.from({ length: BATCH_FIRST_LINES }, (_, k) => k + 1))
+    // The two calls the grant took, then one read for each of the first lines; the rest read nothing.
+    expect(w.rpc.cardFactsAsked).toHaveLength(2 + BATCH_FIRST_LINES)
   })
 })

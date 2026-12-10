@@ -8,7 +8,8 @@
 //     claim's deadline (so the sweep can't call the row stale mid-send). If not, the row goes back to waiting with no
 //     call made, and its approver is told. No `await` sits between this check and the start of the hub call. A Pause after the
 //     permit can't recall the call; its result is recorded as usual.
-//  4. The hub call, 90 s limit (timing.ts `hubTimeoutMs`).
+//  4. The hub call, 90 s limit (timing.ts `hubTimeoutMs`). A single action's call still out after `detachSendMs` hands the
+//     task back (`handBack`): steps 5 and 6 then run in the background, and the pass goes on with its other tasks.
 //  5. The result, stored with a compare on the claim's attempt: the hub's `ok` is `sent`; an error with `sent: 'no'` is
 //     `failed` (the use released); anything else (a throw, a timeout, `sent: 'unknown'`, an answer that doesn't parse)
 //     is `needs_check`. No retry, ever: an unclear send is never sent again by the system.
@@ -21,7 +22,7 @@ import type { ActionFailCodeSchema } from '../../shared/contract/audit.ts'
 import { writeStamp } from '../db/ids.ts'
 import { first, runBatch, stmt } from '../db/sql.ts'
 import type { Stmt } from '../db/sql.ts'
-import type { DueTask, TaskContext, TaskHandler, TaskResult } from '../do/brand-agent/scheduler.ts'
+import type { DueTask, TaskContext, TaskResult } from '../do/brand-agent/scheduler.ts'
 import { safeError } from '../safe-error.ts'
 import { sendBatch } from './batch/send.ts'
 import { claimStmt, lapseStmts, whyRefused } from './claim.ts'
@@ -42,6 +43,9 @@ export const PERMIT_RESULT_MARGIN_MS = 5_000
 
 export type { SendOutcome }
 
+/** What a send answers its task: the outcome, or `in_flight` when `detach` handed the task back with the call still out. */
+export type SendResult = SendOutcome | { kind: 'in_flight' }
+
 export interface DispatchDeps {
   db: D1Database
   nowMs: number
@@ -58,7 +62,15 @@ export interface DispatchDeps {
   clock?: () => number
   /** Tests only: the hub call's limit (default `timing().hubTimeoutMs`). */
   timeoutMs?: number
+  /**
+   * A single action's send hands the task back once its hub call has been out `afterMs` (`handBack`). `tail` gets the
+   * rest of the send as a promise that never rejects and settles when the result is stored (or the send failed). Left
+   * out, the send waits for its whole result. A batch always waits: its pass is a loop over items.
+   */
+  detach?: Detach
 }
+
+export interface Detach { afterMs: number; tail: (finished: Promise<void>) => void }
 
 const SYSTEM = 'm_system'
 
@@ -134,7 +146,7 @@ async function storeResult(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>,
 }
 
 /** One send of one approved action (steps 1 to 6 above), in a span with what came of it. */
-export function sendAction(actionId: string, d: DispatchDeps): Promise<SendOutcome> {
+export function sendAction(actionId: string, d: DispatchDeps): Promise<SendResult> {
   return withSpan('outbox.send', { 'inhouse.action_id': actionId, 'inhouse.request_id': d.requestId }, async span => {
     const outcome = await sendOne(actionId, d)
     setAttrs(span, { 'inhouse.code': outcome.kind === 'failed' ? outcome.code : undefined, 'inhouse.why': outcome.kind === 'needs_check' ? outcome.why : undefined })
@@ -147,7 +159,7 @@ export function sendAction(actionId: string, d: DispatchDeps): Promise<SendOutco
   })
 }
 
-async function sendOne(actionId: string, d: DispatchDeps): Promise<SendOutcome> {
+async function sendOne(actionId: string, d: DispatchDeps): Promise<SendResult> {
   const { db, nowMs } = d
   if (d.gate.paused) {
     // Stage 1 M3-B (N22): a batch already sending stops at once (its pending items move to a new card); nothing else
@@ -229,36 +241,67 @@ async function sendOne(actionId: string, d: DispatchDeps): Promise<SendOutcome> 
     return { kind: 'not_claimed' }
   }
   const { answer: answering, settled } = startCall(hub, req, d.timeoutMs ?? timing().hubTimeoutMs, { actionId, attempt: claimed.attempt })
-  const answer = await answering
-  const outcome = outcomeOf(answer)
-  if (!(await storeResult(d, claimed, outcome, nowMs, false))) {
-    // Nothing else moves a `sending` row within the permit's deadline; if this fires, something did. Loud, not silent.
-    console.error({ event: 'outbox_result_not_stored', actionId, attempt: claimed.attempt, outcome: outcome.kind })
+  const finish = async (): Promise<SendOutcome> => {
+    const answer = await answering
+    const outcome = outcomeOf(answer)
+    if (!(await storeResult(d, claimed, outcome, nowMs, false))) {
+      // Nothing else moves a `sending` row within the permit's deadline; if this fires, something did. Loud, not silent.
+      console.error({ event: 'outbox_result_not_stored', actionId, attempt: claimed.attempt, outcome: outcome.kind })
+    }
+    if ('timeout' in answer) {
+      // The hub may still answer. A sure answer may then settle the row, while no person has resolved it.
+      const lateResult = settled.then(async a => {
+        const o = outcomeOf(a)
+        if (o.kind === 'sent' || o.kind === 'failed') {
+          const stored = await storeResult(d, claimed, o, Date.now(), true)
+          console.log({ event: 'outbox_late_result', actionId, attempt: claimed.attempt, outcome: o.kind, stored })
+        }
+      }).catch((err: unknown) => console.error({ event: 'outbox_late_result_failed', actionId, error: safeError(err) }))
+      d.onLate?.(lateResult)
+    }
+    console.log({ event: 'outbox_send', actionId, attempt: claimed.attempt, outcome: outcome.kind, ...(outcome.kind === 'needs_check' ? { why: outcome.why } : {}) })
+    return outcome
   }
-  if ('timeout' in answer) {
-    // The hub may still answer. A sure answer may then settle the row, while no person has resolved it.
-    const lateResult = settled.then(async a => {
-      const o = outcomeOf(a)
-      if (o.kind === 'sent' || o.kind === 'failed') {
-        const stored = await storeResult(d, claimed, o, Date.now(), true)
-        console.log({ event: 'outbox_late_result', actionId, attempt: claimed.attempt, outcome: o.kind, stored })
-      }
-    }).catch((err: unknown) => console.error({ event: 'outbox_late_result_failed', actionId, error: safeError(err) }))
-    d.onLate?.(lateResult)
-  }
-  console.log({ event: 'outbox_send', actionId, attempt: claimed.attempt, outcome: outcome.kind, ...(outcome.kind === 'needs_check' ? { why: outcome.why } : {}) })
-  return outcome
+  const finished = finish()
+  return d.detach ? handBack(finished, d.detach, actionId) : finished
 }
 
-/** The task's handler (tasks/index.ts): the binding read here and nowhere else. */
-export const outboxSend: TaskHandler = async (task: DueTask, ctx: TaskContext): Promise<TaskResult> => {
+/**
+ * Waits for a send's whole result for at most `detach.afterMs`. A send still out then returns `in_flight`, and the rest
+ * (the answer, its stored result, the log) runs on in the background: the row is `sending` and holds its claim, so
+ * nothing else can send it (a second run of its task finds it not `approved`), and a stop before the result lands is
+ * the sweep's `needs_check`, as for a crash mid-call. A failure after the hand-back can't retry the task (it already
+ * returned): it is logged, and the row stays `sending` for the sweep. A failure before it rejects as it always did.
+ */
+async function handBack(finished: Promise<SendOutcome>, detach: Detach, actionId: string): Promise<SendResult> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const handedBack = new Promise<'out'>(r => { timer = setTimeout(() => r('out'), detach.afterMs) })
+  try {
+    const first = await Promise.race([finished, handedBack])
+    if (first !== 'out') return first
+  } finally {
+    clearTimeout(timer)
+  }
+  detach.tail(finished.then(() => undefined, (err: unknown) => console.error({ event: 'outbox_send_detached_failed', actionId, error: safeError(err) })))
+  return { kind: 'in_flight' }
+}
+
+/**
+ * The task's handler (tasks/index.ts): the binding read here and nowhere else. A send whose hub call is still out after
+ * `detachAfterMs` hands the task back (`handBack`); `settled` runs when that send has stored its result: the delivery of
+ * the result, which the task's own return came too early for.
+ */
+export const outboxSendWith = (detachAfterMs: number) => async (task: DueTask, ctx: TaskContext, settled: () => void = () => {}): Promise<TaskResult> => {
   const actionId = task.id.slice(SEND_KIND.length + 1)
   const hub = (ctx.env as unknown as { HUB_WRITE?: WriteGateway }).HUB_WRITE ?? null
   await sendAction(actionId, {
     db: ctx.env.DB, nowMs: ctx.nowMs, gate: ctx, hub, clock: () => Date.now(), notify: outboxNotifier(ctx.env), requestId: `outbox-send-${crypto.randomUUID()}`,
     again: atMs => ctx.scheduler.schedule({ id: task.id, kind: SEND_KIND, dueAtMs: atMs }),
+    detach: { afterMs: detachAfterMs, tail: finished => { ctx.waitUntil(finished.then(settled)) } },
   })
   return { done: true }
 }
+
+export const outboxSend = outboxSendWith(timing().detachSendMs)
 
 export type { OutboxNotice }

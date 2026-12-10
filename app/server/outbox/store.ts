@@ -2,6 +2,7 @@
 // (answer, Undo, withdraw, resolve) or the dispatcher's (dispatch.ts, sweep.ts). Each write is one D1 batch: one
 // conditional update (or insert) that decides, then statements and audit lines that act only where its stamp is. The
 // rules on who may act sit in that update's WHERE, never only in a read before it.
+import { BATCH_FIRST_LINES } from '../../shared/contract/actions.ts'
 import type { ActionCard, ActionDetail, ActionFilter, ActionItemsPage } from '../../shared/contract/actions.ts'
 import type { AuditHook } from '../db/audit.ts'
 import { writeStamp } from '../db/ids.ts'
@@ -20,7 +21,7 @@ import type { StoredCard, Viewer } from './card.ts'
 import { brandTimeZone, cardFactsFor } from './facts.ts'
 import type { OutboxFacts } from './facts.ts'
 import { batchAnswerStmts, ITEMS_WITHIN_UNITS_MAX, resolveItemStmts } from './batch/answer.ts'
-import { collect, oneCallBatch, overBatchMax, replayItem, WAITING_SINGLES_MAX } from './batch/request.ts'
+import { collect, collectingItems, oneCallBatch, overBatchMax, replayItem, WAITING_SINGLES_MAX } from './batch/request.ts'
 import { grantDefaults, operationEntry } from './operations/index.ts'
 import {
   actionLine, both, butNot, CHAT_NOT_DELETED, GATE_OPEN, mayDo, newActionId, permissionUseKey, releaseUseWhere, reserveUseByKeyWhere, stamped,
@@ -419,11 +420,18 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const card = (nudge: boolean): StoredCard => ({ title: words.title, lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}), ...(askMode ? { askMode: true } : {}) })
       // Stage 1 M3 (card details, #488): the store's facts for this call, read once, for the card's and each item's
       // display-only rows. Never in `card` or an item's line (the words the agent reads back).
-      const view = await cardFactsFor(facts, entry, r, account.shop)
+      // A call of a kind that collects, while the chat's collecting batch for it is already past the lines its card shows,
+      // almost always joins that batch and gets no rows (batch/request.ts `collect`), so it reads nothing: a loop of
+      // collected calls costs the store one read per shown line, not one per call. The rare one that ends as a card of its
+      // own (its grant has room again, a waiting slot is free) shows no store rows either.
+      const unshown = entry.coalesces === true && !(v.verdict === 'exact' && v.approver === 'admins')
+        && (await collectingItems(db, ctx, r, nowMs)) >= BATCH_FIRST_LINES
+      const view = unshown ? null : await cardFactsFor(facts, entry, r, account.shop)
       // #572: the read can take up to 5 s; every row below is written at the clock after it, so an "Always allow" write's
       // hold (`send_at_ms`) is its full length from the insert, never what's left of it.
       nowMs = d.now()
       const detail = (a: unknown): ActionDetail | null => {
+        if (unshown) return null
         const rows = view !== null && entry.detail ? entry.detail(a, view) : null
         // #575: an operation whose card names what the store holds says so when the store couldn't be read for it.
         if (rows !== null || entry.unreadNote === undefined || !entry.facts) return rows

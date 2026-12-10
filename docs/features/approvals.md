@@ -206,7 +206,8 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             card details, display only, never the agent's): the order's own name in the record slot ("#3901", not the
             id), the customer in place of the change with the change quiet under it, and the order's total as the amount
             ("#3901 · Alex Moore · $642.10"); a draft order's row names its products; without facts the record is "Order
-            9001" (the id, never with a `#`); the sheet's search reads the names, customers and products too; a single
+            9001" (the id, never with a `#`); a call collected into a batch already holding 10 items reads no facts, so
+            its row (item 11 and later) has no store facts either; the sheet's search reads the names, customers and products too; a single
             card shows its order's row in `[data-card-detail]` under its lines (a refund: the refund's amount), or
             `[data-card-detail-note]` ("Product names couldn’t be read.") when the store couldn't be read for a draft
             order; a single card keeps its sensitive facts as one quiet line ("Reaches customers · Can't be taken back ·
