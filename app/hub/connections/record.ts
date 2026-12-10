@@ -281,8 +281,15 @@ export function checkRecord(r: StoredConnection): RecordCheck {
 const policyKey = (r: ConnectionRecord) =>
   JSON.stringify([
     r.trusted, r.paused, sortedEntries(r.binding.settings),
-    r.tools.filter(t => (t.mode !== 'new' || t.confirmedHash !== null) && t.added !== true).map(t => [t.name, t.mode, t.confirmedHash, t.confirmedGen]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
+    r.tools.filter(t => (t.mode !== 'new' || t.confirmedHash !== null) && t.added !== true).map(t => [t.name, t.mode, t.confirmedHash !== null, t.confirmedGen]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
   ])
+
+/**
+ * Whether two records hold the same policy (`policyKey`). A confirm that only moved to a tool's new hash (a list's update
+ * of a confirmed tool, snapshot.ts `nextTools`) is the same policy: the approval follows the tool, not its text, so no
+ * call or approved write pinned to the revision is stopped by an update. A changed mode is a new policy.
+ */
+export const samePolicy = (a: ConnectionRecord, b: ConnectionRecord): boolean => policyKey(a) === policyKey(b)
 
 const holdsCredential = (r: ConnectionRecord) => r.key !== null || r.client !== null || r.token !== null || r.refresh !== null
 
@@ -308,7 +315,7 @@ function transition(prev: StoredConnection, next: StoredConnection): RecordCheck
   if (!prev.removed && !next.removed) {
     if (prev.listed && !next.listed) return { ok: false, reason: 'unlisted' }
     if (!sameBinding(prev.binding, next.binding) && (next.generation <= prev.generation || holdsCredential(next))) return { ok: false, reason: 'binding changed in place' }
-    if (policyKey(prev) !== policyKey(next) && next.policyRev <= prev.policyRev) return { ok: false, reason: 'policy changed in place' }
+    if (!samePolicy(prev, next) && next.policyRev <= prev.policyRev) return { ok: false, reason: 'policy changed in place' }
     if (prev.workspace !== undefined && next.workspace !== prev.workspace) return { ok: false, reason: 'another workspace' }
     if (prev.signedInAtMs !== undefined && (next.signedInAtMs === undefined || next.signedInAtMs < prev.signedInAtMs)) return { ok: false, reason: 'connect time went back' }
     if (prev.owner !== next.owner) return { ok: false, reason: 'another owner' }
@@ -488,14 +495,17 @@ export function viewOf(r: ConnectionRecord): ConnectionView {
   }
 }
 
+/** Whether a tool's confirm holds now: there is one, and it was made in this generation. */
+export const confirmHolds = (r: Pick<ConnectionRecord, 'generation'>, t: Pick<ConnectionToolRecord, 'confirmedHash' | 'confirmedGen'>): boolean =>
+  t.confirmedHash !== null && t.confirmedGen === r.generation
+
 /**
- * Why a tool is hidden as anyone reads it: its stored reason, or `changed` for a confirm from an older
- * generation (a confirm holds only in its own), which the next list stores as such. So no screen or copy calls a tool
- * live that a call would refuse.
+ * Why a tool is hidden as anyone reads it: its stored reason, or `changed` for a confirm that no longer holds
+ * (`confirmHolds`), which the next list stores as such. So no screen or copy calls a tool live that a call would refuse.
  */
 export function hiddenNow(r: Pick<ConnectionRecord, 'generation'>, t: Pick<ConnectionToolRecord, 'hidden' | 'confirmedHash' | 'confirmedGen'>): ConnectionToolHidden | null {
   if (t.hidden !== null) return t.hidden
-  return t.confirmedHash !== null && t.confirmedGen !== r.generation ? 'changed' : null
+  return t.confirmedHash !== null && !confirmHolds(r, t) ? 'changed' : null
 }
 
 /** The sync's read: the view, and each tool by name and hash only. */

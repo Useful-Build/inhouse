@@ -132,18 +132,17 @@ describe('an untrusted connection isn\'t in `tools` (N49)', () => {
   })
 })
 
-describe('a changed tool and a paused connection are refused inside a script', () => {
-  it('a changed tool: once its list is stale the call refreshes it, finds the new hash and refuses; nothing is sent', async () => {
+describe('an updated tool keeps working inside a script; a paused connection is refused', () => {
+  it('an updated tool: once its list is stale the call refreshes it, keeps its mode at the new hash and is sent', async () => {
     const url = `${MODERN}/changing/mcp`
-    // Two reads confirmed, so the connection stays live once one changes (with none callable it waits for a review).
     await connect('chg', url, ['notes_read', 'notes_search'], true)
     const api = apiFor(gateway())
     expect(await api.call('chg', 'notes_read', { id: 'n2' })).toMatchObject({ dropped: 0 })
     expect(fx.setToolsVersion(url, 2)).toBe(true)
     later(LIST_TTL_MS + 1)
-    await expect(api.call('chg', 'notes_read', { id: 'n3' })).rejects.toThrow(/^definition_changed: /)
-    expect(toolCalls(url, 'notes_read').map(e => e.args)).toEqual([{ id: 'n2' }])
-    expect(record('chg').tools.find(t => t.name === 'notes_read')!.hidden).toBe('changed')
+    expect(await api.call('chg', 'notes_read', { id: 'n3' })).toMatchObject({ dropped: 0 })
+    expect(toolCalls(url, 'notes_read').map(e => e.args)).toEqual([{ id: 'n2' }, { id: 'n3' }])
+    expect(record('chg').tools.find(t => t.name === 'notes_read')).toMatchObject({ hidden: null, mode: 'read' })
   })
 
   it('a paused connection: refused with its own code, nothing sent; resumed, it runs again (the control)', async () => {

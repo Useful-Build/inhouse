@@ -205,7 +205,7 @@ describe('#734 item 2: a write is checked against what it replaces, not only its
     expect(checkTransition(prev, rebound(prev, bindingOf(other)))).toEqual({ ok: true })
   })
 
-  it('a changed policy (trust, pause, the settings, a tool\'s mode or confirm) needs a newer policyRev', () => {
+  it('a changed policy (trust, pause, the settings, a tool\'s mode or whether it is confirmed) needs a newer policyRev; an update\'s new hash doesn\'t', () => {
     const prev = { ...r(), tools: [tool(1, 'read')] }
     const changes: [string, ConnectionRecord][] = [
       ['trusted', { ...prev, trusted: true }],
@@ -213,7 +213,7 @@ describe('#734 item 2: a write is checked against what it replaces, not only its
       ['settings', { ...prev, binding: { ...prev.binding, settings: { plain_tools: 'on' } } }],
       ['mode', { ...prev, tools: [{ ...tool(1, 'read'), mode: 'off' }] }],
       ['mode to Ask each time', { ...prev, tools: [{ ...tool(1, 'read'), mode: 'ask' }] }],
-      ['confirmedHash', { ...prev, tools: [{ ...tool(1, 'read'), confirmedHash: 'f'.repeat(64) }] }],
+      ['a confirm dropped to none', { ...prev, tools: [{ ...tool(1, 'read'), confirmedHash: null }] }],
       ['a confirm dropped', { ...prev, tools: [] }],
     ]
     for (const [name, next] of changes) {
@@ -225,6 +225,9 @@ describe('#734 item 2: a write is checked against what it replaces, not only its
     expect(checkTransition(prev, { ...prev, tools: [tool(1, 'read'), tool(2)] })).toEqual({ ok: true })
     expect(checkTransition(prev, { ...prev, binding: { ...prev.binding, era: 'modern' } })).toEqual({ ok: true })
     expect(checkTransition(prev, withCredential(prev, 'key', ENVELOPE, 'needs_review'))).toEqual({ ok: true })
+    // A confirm that only moved to the tool's new hash (a server's update) is the same policy: no revision is spent, so no
+    // approved write pinned to it is stopped.
+    expect(checkTransition(prev, { ...prev, tools: [{ ...tool(1, 'read'), defHash: 'f'.repeat(64), confirmedHash: 'f'.repeat(64) }] })).toEqual({ ok: true })
   })
 
   it('a binding the gateway\'s prepare would refuse fails checkRecord (a private address, a credential address shared)', () => {

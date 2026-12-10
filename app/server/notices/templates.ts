@@ -66,9 +66,10 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   // (jobs/notice.ts), and for the budget what to raise.
   job_finished: { source: 'jobs', text: 'A long job finished', who: 'Your Inhouse agent', fields: {} },
   job_stopped: { source: 'jobs', text: 'A long job stopped', who: 'Your Inhouse agent', fields: {}, body: { max: 300 } },
-  // Tools an Admin confirmed on one connection changed, left the list or broke their bounds, so the hub hides them. One
-  // notice per connection per sync (db/tool-connections.ts), to the admins or a personal connection's owner, each change
-  // told once. `{connection}` is the connection's id, shown as its current name (render.ts); nothing from the server's
+  // Tools an Admin confirmed on one connection left the list, broke their bounds or lost their confirm (a new sign-in), so
+  // the hub hides them. A server's update to a tool is not one of these: the tool keeps its mode (decision 0033 as amended
+  // on 2026-12-10), and only the activity log says it was updated. One notice per connection per sync
+  // (db/tool-connections.ts), to the admins or a personal connection's owner, each change told once. `{connection}` is the connection's id, shown as its current name (render.ts); nothing from the server's
   // text, so the tools aren't named here: the link opens the connection's page, which lists them.
   connection_one_tool_changed: {
     source: 'connections', text: "{connection} changed a tool. Your Inhouse agent won't use it until an admin reviews it", who: 'Inhouse', fields: { connection: 'code' },
