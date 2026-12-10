@@ -127,6 +127,8 @@ export function hostSession(opts: {
   /** The session's terminal event, held until the audit entries are flushed; settled once it has gone out. */
   let holding: Promise<void> | null = null
   let held = false
+  /** Lines the session sent after its terminal event while that was held: read once it has gone out, as late lines. */
+  const afterEnd: LineResult[] = []
   const runId = stream.runId
   const fromSession = (child.stdio[3] ?? null) as Readable | null
   const toSession = (child.stdio[4] ?? null) as Duplex | null
@@ -183,7 +185,8 @@ export function hostSession(opts: {
     else if (event.type === 'mirror_error') opts.onStoreResult(null)
   }
   const onLine = (line: LineResult) => {
-    if (stream.ended || holding !== null) {
+    if (holding !== null && !held) return void afterEnd.push(line)
+    if (stream.ended) {
       // The run is over, but the session may still be running: an audit entry gets its nack at once, so the hook
       // refuses its call now rather than wait out its timeout (and the session can end in time). Its store result is
       // kept for `released`, and so is a query_started; nothing else is read.
@@ -255,16 +258,19 @@ export function hostSession(opts: {
     }
     if ((event.type === 'finished' || event.type === 'failed') && background !== null) {
       const terminal = event
+      // A flush that throws stored nothing for sure: the run fails as for a lost entry.
       holding = background
         .flush()
-        .then((stored) =>
+        .catch(() => false)
+        .then((stored) => {
           guarded('end', () => {
             const { timing } = terminal
             stream.emit(stored || terminal.type === 'failed' ? terminal : { type: 'failed', reason: 'protocol', message: AUDIT_LOST_MESSAGE, ...(timing === undefined ? {} : { timing }) })
             if (stream.ended) killAfterGrace()
-          }),
-        )
-        .finally(() => (held = true))
+          })
+          held = true
+          for (const late of afterEnd.splice(0)) guarded('read', () => onLine(late))
+        })
       return
     }
     stream.emit(event)

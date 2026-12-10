@@ -9,6 +9,8 @@
 // - once an entry was lost, later calls still go;
 // - a Worker below `SPEED_VERSION` (which closes the audit route at the terminal event) gets entries in the background;
 // - the root's terminal event (a timeout) or a fence lands while the session's end is held, and the run gets two ends.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
 import type { AuditEntry, AuditPost, RunEvent } from '../../../shared/protocol/index.ts'
@@ -130,6 +132,16 @@ describe('audit entries in the background', () => {
     root.egress.onAudit = (p) => (p.n === 0 ? new Response('down', { status: 500 }) : null)
     const events = await postRun(root, runStart({ prompt: 'tools:Bash:finish' }))
     expect(ends(events)).toEqual([{ runId: expect.any(String), seq: expect.any(Number), type: 'failed', reason: 'protocol', message: AUDIT_LOST_MESSAGE }])
+  })
+
+  it('lines the session sends after its end, while that end is held, are still read: a late query_started, a late entry nacked', async () => {
+    const late = runStart({ prompt: 'late-query-started' })
+    expect(ends(await postRun(root, late))).toEqual([expect.objectContaining({ type: 'finished' })])
+    expect(await root.egress.released(late.runId).then((es) => es.at(-1))).toMatchObject({ type: 'released', queryRan: true })
+    const after = runStart({ prompt: 'audit-after-end' })
+    await postRun(root, after)
+    await waitFor(() => root.liveCount() === 0, 'the run to end')
+    expect(JSON.parse(readFileSync(join(root.users.dirs.get(after.chatId)!, 'audit-reply.json'), 'utf8'))).toEqual({ type: 'audit_nack', id: 0, error: 'the run has ended' })
   })
 
   it('a run started by a v9 Worker gets no background entries: each call waits for its 204', async () => {
