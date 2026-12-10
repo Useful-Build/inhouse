@@ -249,6 +249,12 @@ export interface ConnectGateway {
 export const CONNECTION_CAPS = { perBrand: 20, snapshotTools: 500, snapshotBytes: 2 * 1024 * 1024 } as const
 
 /**
+ * The product's connections sync job (server/db/tool-connections.ts), beside a turn's start and on the sweep: the one
+ * `listConnections` reader whose read may list a connection again (connections/recover.ts), since it is off a turn's path.
+ */
+export const SYNC_JOB = 'tool_connections.sync'
+
+/**
  * What a sign-in's return forwards to the hub, always: every `iss` value it carried, in order, or null for none. An
  * explicit null, never a missing field.
  */

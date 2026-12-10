@@ -22,10 +22,10 @@
 // - Defaults (`withDefaults`) apply on connect only, as one confirm, each tool's start from defaults.ts. After that
 //   every tool's mode is an Admin's word or its manifest's; a refresh sets one only for a tool it adds (its manifest's
 //   start, else Needs approval) or a read it steps down to Ask each time.
-// - A confirm is by name, hash and generation, against the `policyRev` the reviewer read (`ifRev`), and holds while the
-//   binding it was made under does (record.ts `confirmHolds`): a new sign-in or key keeps it, a binding change needs a
-//   new one, and a remove and a new prepare start from an empty snapshot, so a name and hash that match again don't
-//   bring a confirm back.
+// - A confirm is by name, hash and generation, against the `policyRev` the reviewer read (`ifRev`), and holds for the
+//   connection's life (record.ts `confirmHolds`): a new sign-in, key or sign-in details keep it, and a remove and a new
+//   prepare start from an empty snapshot, so a name and hash that match again don't bring a confirm back. A tool stored
+//   `changed` (only a rule before this one stored it) is cleared by its next list (`recover.ts`).
 // - Freshness (`ttlMs`): no floor, at most 1 hour, 5 minutes for a 2025 server; per connection and credential generation
 //   (record.ts drops `list` on any new generation), never shared. A failed refresh isn't tried again for 30 s.
 // - Route 168 answers the stored snapshot. When it is stale it is refreshed first, through connectionCall (so the fence,
@@ -41,7 +41,7 @@ import { canonicalJson, definitionHash } from './hash'
 import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
-import { confirmHolds, hiddenNow, isWriteMode, samePolicy, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
+import { confirmHolds, isWriteMode, samePolicy, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { failureOf, listingOfHubError } from './listing'
 import { hiddenTools, loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
@@ -331,15 +331,14 @@ export const isFresh = (r: Pick<ConnectionRecord, 'list'>, nowMs: number): boole
   r.list !== null && r.list.complete && nowMs < r.list.fetchedAtMs + r.list.ttlMs
 
 /**
- * A tool that may be called now as `kind` (drift.ts's rule, without freshness): confirmed for this hash under this binding, not
- * hidden. A `write` is a tool On (`write`) or Ask each time (`ask`); which send it takes is drift.ts's `writeModeRefusal`.
+ * A tool that may be called now as `kind` (drift.ts's rule, without freshness): confirmed for this hash, not hidden. A `write` is a tool On (`write`) or Ask each time (`ask`); which send it takes is drift.ts's `writeModeRefusal`.
  */
-export const callable = (r: Pick<ConnectionRecord, 'generation' | 'bindingGen'>, t: ConnectionToolRecord, kind: 'read' | 'write'): boolean =>
-  (kind === 'write' ? isWriteMode(t.mode) : t.mode === kind) && t.hidden === null && t.confirmedHash === t.defHash && confirmHolds(r, t)
+export const callable = (t: ConnectionToolRecord, kind: 'read' | 'write'): boolean =>
+  (kind === 'write' ? isWriteMode(t.mode) : t.mode === kind) && t.hidden === null && t.confirmedHash === t.defHash
 
 /** How many tools may be called now (the `live` state's test). */
-export const liveTools = (r: Pick<ConnectionRecord, 'generation' | 'bindingGen' | 'tools'>): number =>
-  r.tools.filter(t => callable(r, t, 'read') || callable(r, t, 'write')).length
+export const liveTools = (r: Pick<ConnectionRecord, 'tools'>): number =>
+  r.tools.filter(t => callable(t, 'read') || callable(t, 'write')).length
 
 /** The state after the snapshot or its confirms changed: `live` with a callable tool, `needs_review` without. Other states stay. */
 export function stateAfter(r: ConnectionRecord): ConnectionState {
@@ -381,8 +380,8 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
     entries.set(name, { ...l, rejected: true, why: 'name' })
   }
   const names = hubNamesFor(r.slug, [...entries].filter(([name]) => !held.has(name)).map(([name, l]) => ({ name, nameHash: l.nameHash })), r.tools)
-  // Connected: an Admin's confirm holds under this binding. Only then does a list add a tool by itself.
-  const connected = r.tools.some(t => confirmHolds(r, t) && t.added !== true)
+  // Connected: an Admin confirmed a tool. Only then does a list add a tool by itself.
+  const connected = r.tools.some(t => confirmHolds(t) && t.added !== true)
   const recordOf = (name: string, l: ListedTool): ConnectionToolRecord | null => {
     const prev = held.get(name)
     const hubName = prev?.hubName ?? names.get(name)
@@ -399,16 +398,13 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
       ? start !== null
         ? { mode: start, confirmedHash: l.defHash, confirmedGen: r.generation } as const
         : { mode: 'ask', confirmedHash: l.defHash, confirmedGen: r.generation, added: true } as const
-      // An update to a tool whose confirm holds: the approval follows the tool, so the confirm moves to the hash it has
-      // now, in the same mode (a read whose read mark turned write: Ask each time).
-      : prev !== undefined && !l.rejected && confirmHolds(r, prev)
+      // An update to a confirmed tool: the approval follows the tool, so the confirm moves to the hash it has now, in the
+      // same mode (a read whose read mark turned write: Ask each time). A tool stored `changed` comes back so.
+      : prev !== undefined && !l.rejected && confirmHolds(prev)
         ? { ...kept, mode: readStepsDown(r, manifest, prev, { name, readOnlyHint }) ? 'ask' as const : prev.mode, confirmedHash: l.defHash }
         : kept
     // Outside the bounds: no text from it is kept, only why, and it can't be confirmed or called.
     if (l.rejected) return { name, hubName, title: null, description: '', inputSchema: {}, readOnlyHint: null, defHash: l.defHash, ...reviewed, hidden: 'rejected', ...(l.why ? { rejectedWhy: l.why } : {}) }
-    // A confirm that no longer holds (made before a binding change): the screens, the copy and the line say so rather than
-    // calling the tool live.
-    const changed = reviewed.confirmedHash !== null && (reviewed.confirmedHash !== l.defHash || !confirmHolds(r, reviewed))
     return {
       name,
       hubName,
@@ -419,7 +415,7 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
       readOnlyHint,
       defHash: l.defHash,
       ...reviewed,
-      hidden: changed ? 'changed' : null,
+      hidden: null,
     }
   }
   // A held tool the list doesn't name: `gone`, as it was (its text and review kept), unless no Admin ever reviewed it
@@ -648,7 +644,7 @@ export function toolsOf(r: ConnectionRecord, manifest: McpManifest | null): Conn
     manifest: classedBy(manifest) !== null,
     tools: r.tools.map((t): ConnectionTool => ({
       name: t.name, hubName: t.hubName, title: t.title, description: t.description, inputSchema: structuredClone(t.inputSchema),
-      defHash: t.defHash, mode: t.mode, confirmedHash: t.confirmedHash, hidden: hiddenNow(r, t), readOnlyHint: t.readOnlyHint,
+      defHash: t.defHash, mode: t.mode, confirmedHash: t.confirmedHash, hidden: t.hidden, readOnlyHint: t.readOnlyHint,
       class: classOf(manifest, t), start: starts.get(t.name) ?? null, rejectedWhy: t.hidden === 'rejected' ? t.rejectedWhy ?? null : null,
       added: t.added === true,
     })),
@@ -692,10 +688,16 @@ const mayBeRead = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest |
 /**
  * Whether an update steps a read down to Ask each time: the tool is a read, and its new definition may no longer be
  * confirmed one (`mayBeRead`), or its own read mark turned write (the read-only hint was `true` and no longer is). So a
- * tool that now says it writes never keeps running as a read, and still works, on Ask each time.
+ * tool that now says it writes never keeps running as a read, and still works, on Ask each time. A reviewed manifest
+ * that classes the tool a read is the authority over its hint (as at connect, defaults.ts `manifestStart`): the hint
+ * counts only on a server whose manifest doesn't class it.
  */
 export const readStepsDown = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, prev: Pick<ConnectionToolRecord, 'mode' | 'readOnlyHint' | 'hidden'>, next: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
-  prev.mode === 'read' && (!mayBeRead(r, manifest, next) || (next.readOnlyHint !== true && (prev.readOnlyHint === true || hintUnknown(prev))))
+  prev.mode === 'read' && (!mayBeRead(r, manifest, next) || (!classedRead(manifest, next) && next.readOnlyHint !== true && (prev.readOnlyHint === true || hintUnknown(prev))))
+
+/** Whether a reviewed manifest classes the tool a read (`classOf` falls back to the hint only with no classes). */
+const classedRead = (manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
+  classedBy(manifest) !== null && classOf(manifest, t) === 'read'
 
 /**
  * Whether a held tool's stored hint may not be the one its read was confirmed with: a `changed` one already holds the

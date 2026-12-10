@@ -164,7 +164,7 @@ export class SignInCoreConnections extends SignInCoreRecord {
   /**
    * New sign-in details for a sign-in connection whose metadata changed: the same endpoint, settings and owner, at the
    * generation the Admin reviewed. The record moves to a new generation with every credential dropped (record.ts
-   * `rebound`), so a sign-in started, a tool confirmed or a write approved under the old details never holds. Its index
+   * `rebound`), so a sign-in started or a write approved under the old details never goes; the tools keep their modes. Its index
    * entry stays (the record stays listed, as after a disconnect). What it held is revoked at the old details where it
    * can be, as a disconnect does (best effort: a failure is logged, the move stands). The same details answer the record
    * as it is.

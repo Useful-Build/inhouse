@@ -4,8 +4,8 @@
 // before the send, with no await between it and the send. A read or a write passes only when, in the record read now:
 // - the tool is in the snapshot and confirmed for exactly this kind (`read`, or for a write `write` or `ask`, and a
 //   `switch` write only `write`: `writeModeRefusal`; `new` and `off` never run);
-// - it isn't hidden (`changed`, `gone`, `rejected`), its hash is the confirmed one and the confirm holds under this binding
-//   (record.ts `confirmHolds`; call.ts's fence already holds the generation, `policyRev`, state and pause it started from). A list that updates a
+// - it isn't hidden (`changed`, `gone`, `rejected`) and its hash is the confirmed one (call.ts's fence already holds the
+//   generation, `policyRev`, state and pause it started from). A list that updates a
 //   confirmed tool moves its confirm to the new hash (snapshot.ts `nextTools`), so an update never stops it here;
 // - a write's pinned hash (`expect.defHash`) is not compared: a write a person approved, or a tool On sent, is of the
 //   tool, not of its text (decision 0033 as amended on 2026-12-10), so an update meanwhile doesn't refuse it. Its
@@ -35,7 +35,7 @@ import { hubError } from '../index/errors'
 import type { AfterCallContext, BeforeCallContext } from './hooks'
 import type { CallResult } from './call'
 import { freshForCall, listFailed, listRefused, markedStale, readList, withList } from './snapshot'
-import { confirmHolds, isWriteMode, type ConnectionToolRecord } from './record'
+import { isWriteMode, type ConnectionToolRecord } from './record'
 import { loadManifests } from '../connectors/mcp/manifests/index'
 import { manifestOf } from './defaults'
 
@@ -61,7 +61,7 @@ export function driftBeforeCall(ctx: BeforeCallContext): HubErrorCode | null {
     const why = writeModeRefusal(t.mode, req.expect.authority)
     if (why !== null) return why
   } else if (t.mode !== req.kind) return 'unknown_tool'
-  if (t.hidden !== null || t.confirmedHash !== t.defHash || !confirmHolds(r, t)) return 'definition_changed'
+  if (t.hidden !== null || t.confirmedHash !== t.defHash) return 'definition_changed'
   // A built connector's mark is the floor (snapshot.ts `confirmed` holds it at the confirm): a read of a tool its code
   // doesn't mark `read` never runs, whatever the stored mode says.
   if (req.kind === 'read' && r.binding.transport === 'connector' && t.readOnlyHint !== true) return 'write_refused'

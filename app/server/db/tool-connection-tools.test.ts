@@ -143,8 +143,8 @@ describe('one line and one notice per change, once (failure 1)', () => {
     // The bell names each connection (its copy's name, the slug for one the browser never named) and the count.
     const { rows, names: shown } = await openStores(env).notices.list({ id: 'm_admin', admin: true })
     expect(rows.filter(r => r.id.startsWith('tool-changed-')).map(r => renderNotice(r, shown).text).sort()).toEqual([
-      `${s} changed 12 tools. Your Inhouse agent won't use them until an admin reviews them`,
-      `${t} changed 2 tools. Your Inhouse agent won't use them until an admin reviews them`,
+      `${s} has 12 tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the tools again`,
+      `${t} has 2 tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the tools again`,
     ].sort())
     // A rerun of the same list, and a later list with the same changes: no line, no notice.
     expect(await sync(changed, T + 2)).toMatchObject({ ok: true, writes: 0 })

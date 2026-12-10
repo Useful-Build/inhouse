@@ -65,7 +65,7 @@ export async function writeCallOp(ctx: ObjectOpContext, raw: unknown): Promise<H
   if (mode !== null) return refused(mode)
   // The pins before any request (a refresh's list included): a write approved under another generation or policy never
   // reaches the server, not even as a list.
-  if (expect.generation !== r.generation || expect.policyRev !== r.policyRev || !callable(r, tool, 'write')) {
+  if (expect.generation !== r.generation || expect.policyRev !== r.policyRev || !callable(tool, 'write')) {
     return refused('definition_changed')
   }
   const res = await callFresh(ctx, { kind: 'write', tool: name, args, expect, ...(ctx.as !== undefined ? { as: ctx.as } : {}), ...(requestId !== undefined ? { requestId } : {}) })

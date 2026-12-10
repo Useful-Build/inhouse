@@ -86,7 +86,7 @@ import { failureOf, type Listing } from '../connections/listing'
 import { destinationRefusal, hrefOf, resourceCovers, type CredentialClass, type DestinationPurpose } from '../connections/destinations'
 import { boundResourceMetadata } from '../connections/detect'
 import type { AfterCallContext, CredentialForContext, ObjectOpContext, RevokeContext } from '../connections/hooks'
-import { bindingGenOf, connectTimeOf, ENVELOPE_CT_MAX, withBindingGen, type ConnectionRecord } from '../connections/record'
+import { connectTimeOf, ENVELOPE_CT_MAX, type ConnectionRecord } from '../connections/record'
 import { stateAfter, type ListRead } from '../connections/snapshot'
 import { refuse } from '../connections/refusal'
 import type { ConnectReason } from '../connections/reasons'
@@ -728,8 +728,8 @@ const stillPending = (r: ConnectionRecord | null, item: ConnectionSignInItem): r
   r !== null && r.generation === item.generation && r.binding.path === 'signin' && r.binding.destinations !== null && sameAddress(r.binding.destinations.token, item.token)
 
 /**
- * A sign-in saved: a new generation (a new login; the binding is the same, so every tool keeps its confirm and mode,
- * record.ts `confirmHolds`), no inherited error. `live` again at once when a confirm holds (`stateAfter`), else
+ * A sign-in saved: a new generation (a new login; every tool keeps its confirm and mode, record.ts `confirmHolds`), no
+ * inherited error. `live` again at once when a confirm holds (`stateAfter`), else
  * `needs_review`. The old login's list goes; the caller stores the one this login's check read (connections/check.ts
  * `withCheckedList`), so the agent is listed this login's tools at once. With none (an unsure check), the first call
  * reads the list first (snapshot.ts `callFresh`).
@@ -737,7 +737,7 @@ const stillPending = (r: ConnectionRecord | null, item: ConnectionSignInItem): r
  */
 export function signedIn(r: ConnectionRecord, token: Envelope, refresh: Envelope | null, nowMs: number): ConnectionRecord {
   const signedInAtMs = r.token === null ? Math.max(nowMs, connectTimeOf(r) + 1) : connectTimeOf(r)
-  const next = withBindingGen({ ...r, token, refresh, generation: r.generation + 1, list: null, state: 'needs_review', lastError: null, signedInAtMs }, bindingGenOf(r))
+  const next: ConnectionRecord = { ...r, token, refresh, generation: r.generation + 1, list: null, state: 'needs_review', lastError: null, signedInAtMs }
   return { ...next, state: stateAfter(next) }
 }
 
@@ -866,8 +866,11 @@ export async function completeSignIn(host: ReturnHost, item: ConnectionSignInIte
   const sealedRefresh = tokens.refresh_token ? await seal(ring, item.accountId, 'refresh', tokens.refresh_token) : null
   // A record holds an envelope of at most ENVELOPE_CT_MAX: a bigger token is refused here, dropped, never a thrown write.
   if (sealedToken.ct.length > ENVELOPE_CT_MAX || (sealedRefresh?.ct.length ?? 0) > ENVELOPE_CT_MAX) return drop(refuse('answer_too_large'))
-  // Hashed before the save (the save is synchronous): the check's list, as a list call would store it.
-  const checked = first.list === null ? null : await checkedList(r0, first.list, (await host.policies?.()) ?? [], first.atMs)
+  // Hashed before the save (the save is synchronous): the check's list, as a list call would store it. The check lists the
+  // bare endpoint (its sender is bound to it); calls list it with a known server's `plain_tools` query (call.ts), so the
+  // check's list is stored only when the two are the same address. Else the first call lists.
+  const mcp = r0.binding.destinations!.mcp
+  const checked = first.list === null || endpointWithSettings(mcp, r0.binding.settings) !== mcp ? null : await checkedList(r0, first.list, (await host.policies?.()) ?? [], first.atMs)
   // Saved in one synchronous step, only while nothing moved.
   const saved = host.update(r => {
     if (!stillPending(r, item)) return null

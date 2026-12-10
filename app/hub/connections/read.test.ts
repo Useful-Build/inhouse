@@ -163,8 +163,9 @@ describe('only confirmed, unhidden read tools of a live, unpaused connection are
       tool({ name: 'oldgen', hubName: 'x_oldgen', confirmedGen: 1 }),
     ]
     const r = { ...base, tools } as unknown as ConnectionRecord
-    expect(readToolsOf(r).tools.map(t => t.hubName)).toEqual(['x_ok'])
-    expect(readToolsOf({ ...r, state: 'unavailable' }).tools.map(t => t.hubName)).toEqual(['x_ok'])
+    // A confirm from an older generation holds: it lasts the connection's life (record.ts `confirmHolds`).
+    expect(readToolsOf(r).tools.map(t => t.hubName)).toEqual(['x_ok', 'x_oldgen'])
+    expect(readToolsOf({ ...r, state: 'unavailable' }).tools.map(t => t.hubName)).toEqual(['x_ok', 'x_oldgen'])
     for (const off of [{ paused: true }, { listed: false }, { state: 'needs_review' }, { state: 'sign_in_again' }, { state: 'needs_key' }, { state: 'waiting_key' }, { binding: { ...base.binding, transport: 'connector', destinations: null } }]) {
       expect(readToolsOf({ ...r, ...off } as unknown as ConnectionRecord).tools, JSON.stringify(off)).toEqual([])
     }

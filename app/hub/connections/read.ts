@@ -63,7 +63,7 @@ export function readToolsOf(r: ConnectionRecord): ReadSet {
   const reachable = (b.transport === 'https' && b.destinations !== null) || (b.transport === 'connector' && b.connector !== null)
   const listable = !r.paused && r.listed && reachable && LISTED_STATES.has(r.state)
   const tools = listable
-    ? r.tools.filter(t => callable(r, t, 'read')).map(t => ({ hubName: t.hubName, description: t.description, inputSchema: structuredClone(t.inputSchema) }))
+    ? r.tools.filter(t => callable(t, 'read')).map(t => ({ hubName: t.hubName, description: t.description, inputSchema: structuredClone(t.inputSchema) }))
     : []
   return { accountId: r.accountId, trusted: r.trusted, tools }
 }

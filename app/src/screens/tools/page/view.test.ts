@@ -69,11 +69,11 @@ describe('the one notice', () => {
   })
   test('"Tools changed" holds back only what changed, counts it, and says who checks it; an Admin gets "Review the change"', () => {
     const one = noticeOf('member', conn('live', 'signin', 1), 'Kestrel Desk')!
-    expect(one.title).toBe("One tool changed, so it's hidden")
-    expect(one.text).toContain("Your Inhouse agent won't use it until an admin checks the change")
+    expect(one.title).toBe('One tool is waiting for a check')
+    expect(one.text).toContain("Your Inhouse agent won't use it until Inhouse reads Kestrel Desk's tools again. That happens on its own, or an admin can review it now.")
     expect(one.text).toContain('Everything else works as before')
     expect(one).toMatchObject({ ask: 'none', who: 'Ask an admin to review it.' })
-    expect(noticeOf('member', conn('live', 'signin', 3), 'Kestrel Desk')!.title).toBe("3 tools changed, so they're hidden")
+    expect(noticeOf('member', conn('live', 'signin', 3), 'Kestrel Desk')!.title).toBe('3 tools are waiting for a check')
     expect(noticeOf('admin', conn('live', 'signin', 2), 'Kestrel Desk')).toMatchObject({ ask: 'admin', action: 'Review the change' })
   })
   test('a connected tool with nothing changed says nothing, and so does every state still being set up', () => {
