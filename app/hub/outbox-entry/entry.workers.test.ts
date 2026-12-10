@@ -230,7 +230,13 @@ describe('WriteGateway through Worker exports (workerd)', () => {
     expect(r).toMatchObject({ ok: false, sent: 'no' })
     expect(WriteResultSchema.safeParse(r).success).toBe(true)
     const connect = new ConnectGatewayClass(createExecutionContext(), deployableEnv())
-    expect(await connect.listWriteTools(serverScope)).toEqual({ ok: true, value: [] })
+    // Only confirmed write tools: none of `mcp:notes`, which has none. The Slack connection the test above signed in again
+    // keeps its confirmed writes (a sign-in again keeps every confirm), so they are listed, each on Ask each time.
+    const listed = await connect.listWriteTools(serverScope)
+    expect(listed.ok).toBe(true)
+    const tools = listed.ok ? listed.value : []
+    expect(tools.filter(t => t.accountId !== 'mcp:teamslack')).toEqual([])
+    expect(tools.every(t => t.mode === 'ask' || t.mode === 'write')).toBe(true)
     expect(await connect.listWriteTools(runScope)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
   })
 

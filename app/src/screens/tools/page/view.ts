@@ -65,8 +65,8 @@ export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'chan
     const n = c.changed
     return {
       icon: 'block',
-      title: `${n === 1 ? 'One tool' : `${n} tools`} changed, so ${n === 1 ? "it's" : "they're"} hidden`,
-      text: `${name} changed ${plural(n, 'how a tool works', 'how some tools work')}. Your Inhouse agent won't use ${plural(n, 'it', 'them')} until an admin checks the change. Everything else works as before.`,
+      title: `${n === 1 ? 'One tool is' : `${n} tools are`} waiting for a check`,
+      text: `Your Inhouse agent won't use ${plural(n, 'it', 'them')} until Inhouse reads ${name}'s tools again. That happens on its own, or an admin can review ${plural(n, 'it', 'them')} now. Everything else works as before.`,
       ...(who === 'admin' ? { ask: 'admin' as const, action: 'Review the change', who: null } : { ask: 'none' as const, action: null, who: 'Ask an admin to review it.' }),
     }
   }

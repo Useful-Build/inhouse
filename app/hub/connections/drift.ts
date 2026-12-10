@@ -4,9 +4,12 @@
 // before the send, with no await between it and the send. A read or a write passes only when, in the record read now:
 // - the tool is in the snapshot and confirmed for exactly this kind (`read`, or for a write `write` or `ask`, and a
 //   `switch` write only `write`: `writeModeRefusal`; `new` and `off` never run);
-// - it isn't hidden (`changed`, `gone`, `rejected`), its hash is the confirmed one and the confirm is this generation's
-//   (call.ts's fence already holds the generation, `policyRev`, state and pause it started from);
-// - a write's pinned hash (`expect.defHash`) is the tool's hash now;
+// - it isn't hidden (`changed`, `gone`, `rejected`) and its hash is the confirmed one (call.ts's fence already holds the
+//   generation, `policyRev`, state and pause it started from). A list that updates a
+//   confirmed tool moves its confirm to the new hash (snapshot.ts `nextTools`), so an update never stops it here;
+// - a write's pinned hash (`expect.defHash`) is not compared: a write a person approved, or a tool On sent, is of the
+//   tool, not of its text (decision 0033 as amended on 2026-12-10), so an update meanwhile doesn't refuse it. Its
+//   generation and `policyRev` pins still hold (call.ts);
 // - a script's read (`trustedOnly`) is to a connection that is trusted now (an untrusted one isn't in
 //   a script's `tools`, so it answers as unknown there);
 // - on a built connector, a read is of a tool its code marks `read` (the mark is the floor; it is hashed too);
@@ -58,8 +61,7 @@ export function driftBeforeCall(ctx: BeforeCallContext): HubErrorCode | null {
     const why = writeModeRefusal(t.mode, req.expect.authority)
     if (why !== null) return why
   } else if (t.mode !== req.kind) return 'unknown_tool'
-  if (t.hidden !== null || t.confirmedHash === null || t.confirmedHash !== t.defHash || t.confirmedGen !== r.generation) return 'definition_changed'
-  if (req.kind === 'write' && req.expect.defHash !== t.defHash) return 'definition_changed'
+  if (t.hidden !== null || t.confirmedHash !== t.defHash) return 'definition_changed'
   // A built connector's mark is the floor (snapshot.ts `confirmed` holds it at the confirm): a read of a tool its code
   // doesn't mark `read` never runs, whatever the stored mode says.
   if (req.kind === 'read' && r.binding.transport === 'connector' && t.readOnlyHint !== true) return 'write_refused'

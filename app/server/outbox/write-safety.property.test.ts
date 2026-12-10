@@ -78,10 +78,12 @@
 // Stage 1 M4-W2 (N46) adds the connected tools' write (`mcp.tool.call`) to every M3 world: one connection with one
 // confirmed write tool and no ceiling row (one-door slice 4). Steps add a request of it (one too big for a card among
 // them), its tool answering with an error or not at all after the POST left, and the connection changing as the hub's
-// record would (a trust flip, a confirm, a changed tool, a pause, a new generation). Behind the dispatcher, the hub's
-// own write entry parses the request and a stand-in for the connection's object checks the pins and makes one call.
+// record would (a trust flip, a confirm, a server's update of the tool, a pause, a new generation). Behind the dispatcher,
+// the hub's own write entry parses the request and a stand-in for the connection's object checks the pins and makes one
+// call.
 //  W10. a connected tool's write went out only on the connection the test saw when it was asked for: the same
-//      generation, tool hash and policy revision (a trust flip, a confirm, a pause or a changed tool in between stops it).
+//      generation and policy revision (a trust flip, a confirm or a pause in between stops it). A server's update of the
+//      tool's text in between doesn't: the approval follows the tool (decision 0033 as amended on 2026-12-10).
 // W8 covers it as an admins-only operation, W9 as the tool and arguments asked for, W1 as at most one call per send.
 // Stage 1 M4-K3 (N48) adds one admitted script's proposals: several writes of any operation and size from one call,
 // planned as the egress's leg plans them (store.ts `planScript`: a kind of two or more past the bulk threshold collects)
@@ -452,7 +454,7 @@ class HubStandIn {
         if (input.accountId !== CONNECTION) return this.#code.writeErr('not_configured', 'no')
         if (c.paused) return this.#code.writeErr('paused', 'no')
         if (input.tool !== MCP_TOOL) return this.#code.writeErr('unknown_tool', 'no')
-        if (input.expect.generation !== c.generation || input.expect.policyRev !== c.policyRev || input.expect.defHash !== c.defHash) {
+        if (input.expect.generation !== c.generation || input.expect.policyRev !== c.policyRev) {
           return this.#code.writeErr('definition_changed', 'no')
         }
         this.mcpWrites.push({ accountId: input.accountId, tool: input.tool, arguments: structuredClone(input.args) })
@@ -1701,12 +1703,13 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
         break
       }
       case 'conn': {
-        // As the hub's record moves (N35, N43, N49): a trust flip, a confirm and a pause bump `policyRev`; a changed tool
-        // is confirmed again (a new hash and a new `policyRev`); a new generation is a binding or credential change.
+        // As the hub's record moves (N35, N43, N49): a trust flip, a confirm and a pause bump `policyRev`; a server's update
+        // of the tool moves its confirm to the new hash in the same policy (a new hash, the same `policyRev`); a new
+        // generation is a binding or credential change.
         const c = hub.conn
         if (s.change === 'trust') hub.conn = { ...c, trusted: !c.trusted, policyRev: c.policyRev + 1 }
         else if (s.change === 'confirm') hub.conn = { ...c, policyRev: c.policyRev + 1 }
-        else if (s.change === 'tool_changed') hub.conn = { ...c, defHash: (c.defHash.startsWith('c') ? 'd' : 'c').repeat(64), policyRev: c.policyRev + 1 }
+        else if (s.change === 'tool_changed') hub.conn = { ...c, defHash: (c.defHash.startsWith('c') ? 'd' : 'c').repeat(64) }
         else if (s.change === 'pause' || s.change === 'resume') hub.conn = { ...c, paused: s.change === 'pause', policyRev: c.policyRev + 1 }
         else hub.conn = { ...c, generation: c.generation + 1 }
         break
@@ -1868,13 +1871,14 @@ async function runSequence(steps: readonly Step[], o: World): Promise<Outcome> {
     }
   }
   // W10 (Stage 1 M4-W2, N46): a connected tool's write went out only on the connection the test saw when it was asked
-  // for: the same generation, the same confirmed tool and the same policy (no trust flip, confirm, pause or change since).
+  // for: the same generation and the same policy (no trust flip, confirm or pause since; a server's update of the tool's
+  // text may come between, as the approval follows the tool).
   for (const c of calls) {
     for (const sentOne of c.sent) {
       if (sentOne.kind !== 'mcp') continue
       const at = connAsked.get(c.actionId)
       if (!at) problems.push(`W10: a connected tool's write for a request the test never saw (${c.actionId})`)
-      else if (at.generation !== sentOne.at.generation || at.policyRev !== sentOne.at.policyRev || at.defHash !== sentOne.at.defHash) {
+      else if (at.generation !== sentOne.at.generation || at.policyRev !== sentOne.at.policyRev) {
         problems.push(`W10: a connected tool's write after its connection changed since it was asked for (${c.actionId})`)
       }
     }
@@ -2129,8 +2133,21 @@ describe('the write-safety gate (M3-W): every operation, batches, admin cards, l
     expect(JSON.parse(row!.scope_json)).toEqual({ connection: CONNECTION, tool: MCP_TOOL, defHash: 'c'.repeat(64), policyRev: '1' })
   })
 
-  it('M4-W2: a trust flip, a confirm, a changed tool or a new generation during the hold stops the send; nothing goes out', async () => {
-    for (const change of ['trust', 'confirm', 'tool_changed', 'regen'] as const) {
+  it('M4-W2: a server\'s update of the tool during the hold doesn\'t stop the send: it goes out once', async () => {
+    const out = await runSequence([
+      askFor(2, 'mcp'),
+      answer('own', 'approve'),
+      { k: 'conn', change: 'tool_changed' },
+      { k: 'tick', ms: 11_000, alarm: SEND },
+    ], { ceiling: true, m3: true })
+    expect(out.problems).toEqual([])
+    expect(out.effects).toBe(1)
+    const row = await db.prepare("SELECT state FROM outbox_actions WHERE operation = 'mcp.tool.call'").first<{ state: string }>()
+    expect(row).toEqual({ state: 'sent' })
+  })
+
+  it('M4-W2: a trust flip, a confirm or a new generation during the hold stops the send; nothing goes out', async () => {
+    for (const change of ['trust', 'confirm', 'regen'] as const) {
       const out = await runSequence([
         askFor(2, 'mcp'),
         answer('own', 'approve'),

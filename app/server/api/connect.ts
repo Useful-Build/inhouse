@@ -20,7 +20,7 @@ import { storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import type { ConnectorLastState } from '../db/connector-accounts.ts'
 import type { HandlerEnv } from '../routes.ts'
-import { actorOf } from './tool-connections/kit.ts'
+import { actorOf, refreshCopy } from './tool-connections/kit.ts'
 import { safeError } from '../safe-error.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { reasonOf } from './tool-connections/detect.ts'
@@ -173,6 +173,9 @@ async function callback(c: ConnectCtx, span: Span): Promise<Response> {
     const last = outcome === 'ok' ? 'connected' : await hubLastState(c, confirmed)
     await storesOf(c).connectors.connectEnded(confirmed, connectorOf(confirmed), outcome, last, writer(c))
   }
+  // A sign-in again keeps every tool's confirm, so the hub has the connection live at once, with no review (route 169)
+  // to copy it: copy it now, so the prompt names it from the next turn.
+  if (outcome === 'ok' && confirmed) await refreshCopy(c, confirmed, 'connect.callback')
   const account = confirmed ?? stateAccountHint(state)
   if (outcome === 'ok' && account) return redirect(`/tools/${connectorOf(account)}?connected=1`)
   const vendor = said === null ? ''
