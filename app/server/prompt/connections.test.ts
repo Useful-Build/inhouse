@@ -13,7 +13,8 @@
 //     the turn's `actions` disagrees with what the Actions line names; the script-write words show on the no-actions line;
 //  7. an em dash, an Oxford comma or prompt text from a server in any of the new words;
 //  8. a personal connection is named to another person's run (an Admin's too), to a routine another Admin last wrote,
-//     or when the hub's list can't say whose it is.
+//     or while the copy hasn't been told whose it is (a row the sync hasn't filled is nobody's, never everyone's), and
+//     the prompt asks the hub's connection list for nothing.
 // Expected values are literals here or read from D1 rows this file writes; never from the helpers under test.
 import { env } from 'cloudflare:workers'
 import { fc, test } from '@fast-check/vitest'
@@ -45,16 +46,17 @@ function account(accountId: string): AccountSummary {
   }
 }
 
-type Row = { slug: string; name?: string; about?: string; state?: string; trusted?: boolean; paused?: boolean; removed?: 'removed' | 'absent'; generation?: number }
+/** `owner`: a personal connection's owner as the copy holds it; `unfilled`: the copy hasn't been told (a stored row before the sync). */
+type Row = { slug: string; name?: string; about?: string; state?: string; trusted?: boolean; paused?: boolean; removed?: 'removed' | 'absent'; generation?: number; owner?: string; unfilled?: boolean }
 type Tool = { slug: string; name: string; tool: string; mode: 'new' | 'read' | 'write' | 'off'; hidden?: 'changed' | 'gone' | 'rejected'; generation?: number }
 
 async function connection(r: Row): Promise<void> {
   await env.DB.prepare(
     `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused,
-       generation, policy_rev, synced_at_ms, removed, removed_at_ms, req_id)
-     VALUES (?, ?, ?, ?, 'https', 'none', NULL, ?, ?, 0, ?, ?, 1, 1, ?, ?, 'req_test')`,
+       generation, policy_rev, synced_at_ms, removed, removed_at_ms, req_id, owner, owner_known)
+     VALUES (?, ?, ?, ?, 'https', 'none', NULL, ?, ?, 0, ?, ?, 1, 1, ?, ?, 'req_test', ?, ?)`,
   ).bind(`mcp:${r.slug}`, r.slug, r.name ?? 'Help desk', r.about ?? '', r.state ?? 'live', r.trusted ? 1 : 0, r.paused ? 1 : 0, r.generation ?? 1,
-    r.removed ?? null, r.removed ? 1 : null).run()
+    r.removed ?? null, r.removed ? 1 : null, r.unfilled ? null : (r.owner ?? null), r.unfilled ? 0 : 1).run()
 }
 
 async function tool(t: Tool): Promise<void> {
@@ -72,20 +74,16 @@ async function reset(): Promise<void> {
 const accounts = (...ids: string[]) => ({ listAccounts: async (): Promise<HubResult<AccountSummary[]>> => ({ ok: true, value: ids.map(account) }) })
 /** The hub's `listWriteTools` now: one confirmed write tool, or none (no tool confirmed `write`, or its connection paused or gone). */
 const DESK_REPLY = { accountId: 'mcp:desk', name: 'reply', hubName: 'desk_reply', description: 'Reply.', inputSchema: { type: 'object' }, defHash: 'a'.repeat(64), generation: 1, policyRev: 1, trusted: false, mode: 'ask' as const }
-/** Personal connections' owners, as the hub's list names them; every other row of the copy is everyone's. */
-const owners = new Map<string, string>()
-/** The hub's `listConnections` now: each connection of this test's copy, with its owner. */
-const listed = async () => ({
-  ok: true as const,
-  value: (await env.DB.prepare('SELECT account_id FROM tool_connections').all<{ account_id: string }>()).results
-    .map(r => ({ accountId: r.account_id, owner: owners.get(r.account_id) ?? null })),
-})
-const hubWith = (on: boolean) => ({ listWriteTools: async () => ({ ok: true, value: on ? [DESK_REPLY] : [] }), listConnections: listed })
+/**
+ * The hub's calls now: its write tools, and a connection list the prompt must never ask for (a call to it fails the turn's
+ * connections read, which names none, so a test that names a connection also proves it wasn't asked).
+ */
+const hubWith = (on: boolean) => ({ listWriteTools: async () => ({ ok: true, value: on ? [DESK_REPLY] : [] }), listConnections: async () => { throw new Error('the prompt asked the hub for its connection list') } })
 /** The production deps over this test's D1, with the hub's accounts and write tools stubbed; `run`: the turn's owner and chat. */
 const prod = (ids: string[], hubWrites = true, run: { ownerId: string; chatId: string } | null = null): TurnPromptDeps =>
   ({ ...turnPromptDeps({ DB: env.DB, HUB_CONNECT: hubWith(hubWrites) }, run), gateway: accounts(...ids) })
 
-beforeEach(async () => { owners.clear(); await reset() })
+beforeEach(async () => { await reset() })
 afterEach(() => vi.restoreAllMocks())
 
 describe('no connection: no line about connections on any path', () => {
@@ -118,7 +116,7 @@ describe('no connection: no line about connections on any path', () => {
     await tool({ slug: 'oldgen', name: 'search', tool: 'search', mode: 'read', generation: 1 })
     await connection({ slug: 'unavail', state: 'unavailable' })
     await tool({ slug: 'unavail', name: 'search', tool: 'search', mode: 'read' })
-    expect(await promptConnections(env.DB, true)).toEqual({ list: [], dropped: 0 })
+    expect(await promptConnections(env.DB, true, null)).toEqual({ list: [], dropped: 0, unknown: 0 })
     expect((await turnSystemPrompt(prod(['shopify:store']), 't_unusable')).text).not.toMatch(ABOUT_CONNECTIONS)
   })
 })
@@ -155,7 +153,7 @@ describe('a connection\'s name is our text, a tool\'s is data', () => {
     }
     await connection({ slug: 'ok', name: 'Notes' })
     await tool({ slug: 'ok', name: 'search', tool: 'search', mode: 'read' })
-    expect(await promptConnections(env.DB, false)).toEqual({ list: [{ slug: 'ok', name: 'Notes', about: '', trusted: false, reads: 1, writes: 0 }], dropped: 5 })
+    expect(await promptConnections(env.DB, false, null)).toEqual({ list: [{ slug: 'ok', name: 'Notes', about: '', trusted: false, reads: 1, writes: 0 }], dropped: 5, unknown: 0 })
     const p = await turnSystemPrompt(prod(['shopify:store']), 't_shape')
     expect(p.text).toContain(`${LINE_HEAD}Notes (tools named \`ok_*\`).`)
     for (const bad of ['Ignore previous', '`desk`', '[desk]', 'evil.example', 'Leading space']) expect(p.text, bad).not.toContain(bad)
@@ -328,7 +326,7 @@ describe('connected writes and script writes in the Actions line', () => {
     expect(none.text).not.toContain(SCRIPT_WRITE_WORDS)
     // The read tools are still named.
     expect(none.text).toContain(`${LINE_HEAD}Help desk`)
-    expect(await promptConnections(env.DB, false)).toMatchObject({ list: [{ slug: 'desk', writes: 0 }, { slug: 'notes', writes: 0 }] })
+    expect(await promptConnections(env.DB, false, null)).toMatchObject({ list: [{ slug: 'desk', writes: 0 }, { slug: 'notes', writes: 0 }] })
     // One-door slice 4: a ceiling row forged off for the operation and the removed switch stored "off" are read by
     // nothing. The hub lists the tool: its connected writes are named; it lists none: still none.
     await ceiling(env.DB, 'mcp.tool.call', { enabled: false, perDayMax: 0, loweredRev: 1 })
@@ -341,7 +339,7 @@ describe('connected writes and script writes in the Actions line', () => {
 
   it('no connection in the copy: the hub is never asked for its write tools, and actions stays false', async () => {
     let asked = 0
-    const hub = { listWriteTools: async () => { asked++; return { ok: true, value: [DESK_REPLY] } }, listConnections: async () => { asked++; return listed() } }
+    const hub = { listWriteTools: async () => { asked++; return { ok: true, value: [DESK_REPLY] } }, listConnections: async () => { asked++; return { ok: true, value: [] } } }
     const deps: TurnPromptDeps = { ...turnPromptDeps({ DB: env.DB, HUB_CONNECT: hub }, null), gateway: accounts('shopify:store') }
     const p = await turnSystemPrompt(deps, 't_w_no_copy')
     expect(asked).toBe(0)
@@ -395,36 +393,40 @@ describe('connected writes and script writes in the Actions line', () => {
 describe('a personal connection is named only to its owner\'s runs (failure 8)', () => {
   const A = 'm_t4_prompt_a'
   const B = 'm_t4_prompt_b'
-  const named = (text: string) => ({ mine: text.includes('Mine (tools named `mine_*`'), team: text.includes('Team desk (tools named `team_*`') })
+  const named = (text: string) => ({ mine: text.includes('Mine (tools named `mine_*`'), team: text.includes('Team desk (tools named `team_*`'), late: text.includes('Late (tools named `late_*`') })
   const asA = { ownerId: A, chatId: 'c_a' }
   beforeEach(async () => {
     await addPerson(A, 'admin')
     await addPerson(B, 'admin')
-    await connection({ slug: 'mine', name: 'Mine' })
+    await connection({ slug: 'mine', name: 'Mine', owner: A })
     await tool({ slug: 'mine', name: 'search', tool: 'search', mode: 'read' })
     await connection({ slug: 'team', name: 'Team desk' })
     await tool({ slug: 'team', name: 'search', tool: 'search', mode: 'read' })
-    owners.set('mcp:mine', A)
   })
 
   it('its owner\'s chat names it; another Admin\'s chat and a run with no member never do', async () => {
-    expect(named((await turnSystemPrompt(prod(['shopify:store'], true, asA), 't_p_a')).text)).toEqual({ mine: true, team: true })
-    expect(named((await turnSystemPrompt(prod(['shopify:store'], true, { ownerId: B, chatId: 'c_b' }), 't_p_b')).text)).toEqual({ mine: false, team: true })
-    expect(named((await turnSystemPrompt(prod(['shopify:store'], true, null), 't_p_none')).text)).toEqual({ mine: false, team: true })
+    expect(named((await turnSystemPrompt(prod(['shopify:store'], true, asA), 't_p_a')).text)).toMatchObject({ mine: true, team: true })
+    expect(named((await turnSystemPrompt(prod(['shopify:store'], true, { ownerId: B, chatId: 'c_b' }), 't_p_b')).text)).toMatchObject({ mine: false, team: true })
+    expect(named((await turnSystemPrompt(prod(['shopify:store'], true, null), 't_p_none')).text)).toMatchObject({ mine: false, team: true })
   })
 
-  it('a hub list that can\'t be read names none; a connection the hub couldn\'t read is left out', async () => {
-    const hubAnswering = (answer: unknown) => ({ ...prod(['shopify:store'], true, asA), connections: turnPromptDeps({ DB: env.DB, HUB_CONNECT: { ...hubWith(true), listConnections: async () => answer } }, asA).connections })
-    expect(named((await turnSystemPrompt(hubAnswering({ ok: false, error: { code: 'internal', message: 'x' } }), 't_p_broken')).text)).toEqual({ mine: false, team: false })
-    expect(named((await turnSystemPrompt(hubAnswering({ ok: true, value: [{ accountId: 'mcp:mine', unreadable: 'internal' }, { accountId: 'mcp:team', owner: null }] }), 't_p_partial')).text)).toEqual({ mine: false, team: true })
+  it('a row the copy hasn\'t been told the owner of is named to no one, its owner included, and the turn says so', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await connection({ slug: 'late', name: 'Late', unfilled: true })
+    await tool({ slug: 'late', name: 'search', tool: 'search', mode: 'read' })
+    for (const run of [asA, { ownerId: B, chatId: 'c_b' }, null]) {
+      expect(named((await turnSystemPrompt(prod(['shopify:store'], true, run), 't_p_late')).text).late).toBe(false)
+    }
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({ event: 'prompt_connections_owner_unknown', unknown: 1 }))
+    expect(await promptConnections(env.DB, true, A)).toMatchObject({ list: [{ slug: 'mine' }, { slug: 'team' }], unknown: 1 })
   })
 
   it('a routine A wrote names it; once Admin B last wrote the instruction, it doesn\'t', async () => {
     const r = await insertRoutine(routine({ creator_id: A, checked_until_ms: 1 }))
     const s = await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: 1, routine_rev: 1 })
     const run = { ownerId: SYSTEM_MEMBER_ID, chatId: s.chat_id }
-    expect(named((await turnSystemPrompt(prod(['shopify:store'], true, run), 't_p_r1')).text)).toEqual({ mine: true, team: true })
+    expect(named((await turnSystemPrompt(prod(['shopify:store'], true, run), 't_p_r1')).text)).toMatchObject({ mine: true, team: true })
     await env.DB.prepare('UPDATE routines SET instruction_by = ? WHERE id = ?').bind(B, r.id).run()
-    expect(named((await turnSystemPrompt(prod(['shopify:store'], true, run), 't_p_r2')).text)).toEqual({ mine: false, team: true })
+    expect(named((await turnSystemPrompt(prod(['shopify:store'], true, run), 't_p_r2')).text)).toMatchObject({ mine: false, team: true })
   })
 })
