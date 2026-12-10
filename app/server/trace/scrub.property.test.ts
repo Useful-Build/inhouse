@@ -397,7 +397,7 @@ test.prop([messy, fc.array(re(/^[A-Za-z0-9]{8,14}$/), { maxLength: 2 })], { numR
   expect(scrubDeep(deep, known)).toEqual(deep)
 })
 
-// A known value without `%`: with one, the text decodes twice and the cut is measured in fewer characters (issue #1299).
+// A known value without `%`: with one, the text decodes twice and the cut is measured in fewer characters (backlog).
 const cutKnown = fc.tuple(
   re(/^K#[A-Za-z0-9!#$^*()_+. "\\-]{6,38}$/),
   fc.constantFrom('raw', 'percent', 'lower', 'form', 'json'),
