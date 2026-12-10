@@ -786,6 +786,25 @@ describe('streams', () => {
   })
 })
 
+describe('the live lane and the start', () => {
+  const runMessage = async (r: TestRoot, over: Partial<Parameters<typeof runStart>[0]>) => {
+    const dump = (await postRun(r, runStart({ prompt: 'dump', ...over }))).find((e) => e.type === 'sdk')
+    if (dump?.type !== 'sdk') throw new Error('no dump')
+    return dump.message.run as Record<string, unknown>
+  }
+
+  it("the session streams only when the start says the Worker's switch is on (`live`) and the root's own switch is on", async () => {
+    const streaming = await startTestRoot(spawnFixture('fake-session.ts'), { streamLive: true })
+    try {
+      expect(await runMessage(streaming, { live: true })).toHaveProperty('live', true)
+      expect(await runMessage(streaming, {})).not.toHaveProperty('live')
+      expect(await runMessage(root, { live: true })).not.toHaveProperty('live')
+    } finally {
+      await streaming.close()
+    }
+  })
+})
+
 describe('the run token stays in the root', () => {
   // Printable, no spaces, as RunStart allows; long enough that a chance match in the env or a path is impossible.
   const token = fc.stringMatching(/^[\x21-\x7e]{24,80}$/).filter((t) => !t.includes('\\') && !t.includes('"'))

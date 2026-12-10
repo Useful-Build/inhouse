@@ -13,6 +13,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { createRunTokens } from '../do/brand-agent/tokens.ts'
+import { SPEED_SWITCHES, type SpeedSwitch } from '../speed-switches.ts'
 import { handleEgress } from './index.ts'
 import { STORE_LOAD_MAX_BYTES } from './store.ts'
 import { egressRequest, FakeEgressRpc, GRANT, harness, TOKEN, NO_CAPTURE } from './testing/harness.ts'
@@ -327,6 +328,22 @@ describe('the live lane and the runner touch', () => {
     late.rpc.liveFrames = async () => ({ refused: 'closed' })
     expect((await post(late, '/events/live', live())).status).toBe(410)
     expect(h.touched).toEqual([])
+  })
+
+  it('with the STREAM_LIVE switch off, a batch is 410 (the runner ends its lane) and nothing is handed on; on, it goes as before', async () => {
+    const switches = SPEED_SWITCHES as Record<SpeedSwitch, boolean>
+    const h = await harness({ runner: 'runner-live-6' })
+    switches.STREAM_LIVE = false
+    try {
+      const res = await post(h, '/events/live', live())
+      expect(res.status).toBe(410)
+      expect(h.rpc.callsOf('liveFrames')).toEqual([])
+      expect(h.logs).toEqual([])
+    } finally {
+      switches.STREAM_LIVE = true
+    }
+    expect((await post(h, '/events/live', live())).status).toBe(200)
+    expect(h.rpc.callsOf('liveFrames').map(c => c.args[1])).toEqual([live()])
   })
 
   it('reads no body before the token checks out: a refused token is 401 whatever the body, and nothing is handed on', async () => {
