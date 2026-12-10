@@ -45,7 +45,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`the Tools list holds both tools connected by address, and the changed tool's page says one thing (${theme})`, async ({ page }) => {
     await start(page, '#/tools', theme)
     await expect(page.locator('[data-mcp-row="mcp:larkdesk"]')).toContainText('Connected')
-    await expect(page.locator('[data-mcp-row="mcp:ledgerline"]')).toContainText('Finish connecting')
+    await expect(page.locator('[data-mcp-row="mcp:ledgerline"]')).toContainText("Didn't connect")
     await inside(page, '[data-mcp-row]')
     await checked(page, `demo-tools-by-address-phone-${theme}`)
 
@@ -61,8 +61,8 @@ for (const theme of ['light', 'dark'] as const) {
   test(`a tool being set up fits a phone: the Admin gets the team's card and its button (${theme})`, async ({ page }) => {
     await start(page, '#/tools/mcp:ledgerline', theme)
     await expect(h1(page, 'Ledgerline')).toBeVisible()
-    await expect(page.locator('[data-tool-status]')).toHaveText('Being connected')
-    await expect(page.locator('[data-tool-setup]')).toContainText('Finish connecting Ledgerline')
+    await expect(page.locator('[data-tool-status]')).toHaveText("Didn't connect")
+    await expect(page.locator('[data-tool-setup]')).toContainText("Ledgerline didn't connect")
     await expect(page.locator('[data-tool-setup]').getByRole('button', { name: 'Continue connecting' })).toBeVisible()
     await inside(page, '[data-tool-setup], [data-tool-setup] button')
     await checked(page, `demo-tool-setup-phone-${theme}`)

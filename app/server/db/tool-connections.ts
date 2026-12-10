@@ -40,7 +40,7 @@ import type { At } from './members.ts'
 import { all, first, runBatch, stmt } from './sql.ts'
 import type { SqlValue, Stmt } from './sql.ts'
 import { settledAnswer } from '../../shared/rpc-answer.ts'
-import type { CallerScope, ConnectGateway, ConnectionView } from '../../hub/index/contract.ts'
+import type { CallerScope, ConnectGateway, ConnectionView, HubErrorCode } from '../../hub/index/contract.ts'
 
 export interface ToolConnectionRow {
   account_id: string
@@ -104,6 +104,13 @@ export const HubConnectionSchema = z.object({
   tools: z.array(HubToolSchema).max(CONNECTION_TOOLS_MAX),
   /** A personal connection's owner; null for everyone's. Only the hub enforces it; the product only hides it from others. */
   owner: MemberIdSchema.nullable(),
+  /**
+   * What the Tools page says of a failed or stopped connect and of a refused scope (never stored: the hub is believed
+   * over the copy). Each is cosmetic, so a shape we can't read costs that line alone and the connection still lists.
+   */
+  lastError: z.object({ code: z.custom<HubErrorCode>(v => typeof v === 'string' && v.length > 0 && v.length <= 40), atMs: z.number().int().min(0) }).nullable().optional().catch(null),
+  stepUp: z.array(z.string().min(1).max(200)).max(40).optional().catch(undefined),
+  lastReadAtMs: z.number().int().min(0).nullable().optional().catch(null),
   /**
    * Read only to pick a logo (below); the address itself is dropped, never copied. A shape we can't read costs the logo
    * alone (the connection keeps its initials), because the logo is cosmetic and the connection must still list.

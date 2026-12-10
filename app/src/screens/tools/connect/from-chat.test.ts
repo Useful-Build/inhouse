@@ -12,7 +12,7 @@ import { catalogEntry } from '../../../../shared/catalog'
 import type { CatalogEntry } from '../../../../shared/catalog'
 import { NOT_FOUND } from '../../../../shared/contract/error-codes'
 import { STOP_TEXT, connectCatalog, connectedSummary, entryLoginHost, proposalName } from './from-chat'
-import { chatConnectFor, forgetChatConnect, readChatConnect, rememberChatConnect } from './pending'
+import { chatConnectFor, connectedFor, forgetChatConnect, readChatConnect, rememberChatConnect, rememberConnected } from './pending'
 
 const KLAVIYO = catalogEntry('klaviyo') as CatalogEntry
 const DEST = { mcp: KLAVIYO.endpoint, metadata: [], issuer: KLAVIYO.signIn.issuer, authorize: KLAVIYO.signIn.authorize, token: KLAVIYO.signIn.token, registration: KLAVIYO.signIn.registration, revoke: null }
@@ -136,6 +136,9 @@ describe('what the card says', () => {
     // No tool marked read-only: every one needs approval, and none has to be turned on first.
     expect(connectedSummary({ read: 0, write: 0, ask: 2, off: 1 })).toBe('Connected. 3 tools, each use needs approval.')
   })
+  test('an address card says the tool by name, where the card only knew a host', () => {
+    expect(connectedSummary({ read: 2, write: 0, ask: 0, off: 0 }, 'Acme Ops')).toBe('Connected Acme Ops. 2 tools, 2 reads on.')
+  })
   test('every stop says where to carry on, with no dash', () => {
     for (const f of Object.values(STOP_TEXT)) expect(f('Klaviyo')).toMatch(/^[^—–]+\.$/)
   })
@@ -169,5 +172,25 @@ describe('the way back to the chat', () => {
   test('text that is not JSON is never read back', () => {
     sessionStorage.setItem('inhouse.connect-chat', '{')
     expect(readChatConnect()).toBeNull()
+  })
+})
+
+describe('what a chat card connected', () => {
+  const NOTE = { questionId: 'q_CCCCCCCCCCCCCCCCCCCCCC', id: 'mcp:acmeops', name: 'Acme Ops', counts: { read: 3, write: 0, ask: 1, off: 0 } }
+  test('kept for its card, newest last, and replaced when the same card connects again', () => {
+    sessionStorage.clear()
+    rememberConnected(NOTE)
+    rememberConnected({ ...NOTE, name: 'Acme Ops 2' })
+    expect(connectedFor(NOTE.questionId)).toEqual({ ...NOTE, name: 'Acme Ops 2' })
+    expect(connectedFor('q_DDDDDDDDDDDDDDDDDDDDDD')).toBeNull()
+  })
+  test.each([
+    ['an id that is not a connection', { ...NOTE, id: 'shopify' }],
+    ['a name that is too long', { ...NOTE, name: 'x'.repeat(41) }],
+    ['a count that is not a whole number', { ...NOTE, counts: { ...NOTE.counts, read: 1.5 } }],
+    ['a question id of another shape', { ...NOTE, questionId: 'x' }],
+  ])('%s is never read back', (_, v) => {
+    sessionStorage.setItem('inhouse.connect-done', JSON.stringify([v]))
+    expect(connectedFor(NOTE.questionId)).toBeNull()
   })
 })

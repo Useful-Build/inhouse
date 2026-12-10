@@ -343,7 +343,7 @@ export const STATES: UiState[] = [
   // write on an unreviewed tool in its chat, that chat's steps with a script's step opened, and what the demo says when it couldn't
   // read the tools connected by address. The Tools list above (act-tools) lists both tools.
   page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', 'One tool is waiting for a check', true),
-  page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', 'Finish connecting Ledgerline', true),
+  page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', "Ledgerline didn't connect", true),
   page_('act-chat-ticket-refund', 'Normal', '#/chats/ticket-refund', "hasn't reviewed this custom tool yet", true),
   {
     name: 'act-chat-ticket-refund-steps', scenario: 'Normal', hash: '#/chats/ticket-refund', ready: "hasn't reviewed this custom tool yet", a11y: true,

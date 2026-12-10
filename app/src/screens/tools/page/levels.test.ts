@@ -17,7 +17,7 @@ import { describe, expect } from 'vitest'
 import type { ConnectionTool } from '../../../agent/types'
 import {
   GROUP_TITLE, LEVELS, SHOWN, bulkChanges, folds, confirmTools, reviewConfirm, reviewGroups, groupLevel, levelOf, listOf, modeFor, permissionGroups, savedToast, shownRows,
-  turnsOnWrites, unchanged, unchangedToast, unreadToast, withPicks,
+  offersReview, turnsOnWrites, unchanged, unchangedToast, unreadToast, withPicks,
 } from './levels'
 import type { Level, PermRow, Picks } from './levels'
 
@@ -83,6 +83,12 @@ describe('the groups', () => {
     const g = permissionGroups([write('fresh', { mode: 'new', confirmedHash: null }), write('moved', { hidden: 'changed', mode: 'write' })], 'live')
     expect(g.write.map(r => [r.name, r.level, r.status, r.settable])).toEqual([['fresh', null, 'Waiting for review', false], ['moved', null, 'Hidden', false]])
     expect(g.write[1]!.text).toBe('Hidden until Inhouse reads the tools again. An admin can review it now.')
+  })
+  test('only an Admin is offered the review, and only on a tool waiting for its first one', () => {
+    const g = permissionGroups([write('fresh', { mode: 'new', confirmedHash: null }), write('moved', { hidden: 'changed', mode: 'write' }), write('set', { mode: 'ask' })], 'live')
+    const byName = Object.fromEntries(g.write.map(r => [r.name, r]))
+    expect([byName.fresh!, byName.moved!, byName.set!].map(r => offersReview(r, true))).toEqual([true, false, false])
+    expect(offersReview(byName.fresh!, false)).toBe(false)
   })
   test('while the connection can\'t be read every tool keeps its level, can\'t be set, and says what it waits for', () => {
     for (const [state, words] of [['sign_in_again', 'Waiting for a sign-in'], ['needs_key', 'Waiting for a new key'], ['unavailable', 'Unavailable now']] as const) {
