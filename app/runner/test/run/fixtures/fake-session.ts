@@ -64,6 +64,8 @@
 //                      answer (`burst`: all sent at once), and one sdk event {type: 'acked', toolUseId, toolName, reply}
 //                      as each answer comes; then one sdk event {type: 'audits', replies}. <end> `finish`: then finished;
 //                      `wait`: then waits, and an interrupt ends it failed/interrupted, a stop failed/stopped
+//   late-title         sends one `Bash` audit entry and awaits its answer, then finished, then a `title` event
+//                      (`Best sellers by channel`), as a streaming run's title comes after its end
 // Every stop message it gets is written to `stop-message.json` in its cwd, as sent.
 // A stop before any run message ends it with failed/stopped ("stopped before the run started"), as the real session does.
 // A file named `hold-ready` in its cwd holds `ready` back until SIGUSR2 (it writes `waiting-for-usr2` once it listens).
@@ -491,6 +493,14 @@ channel.onMessage((line) => {
       event({ type: 'file_preview', path: 'outputs/deck.pptx', sha256: '0'.repeat(64), pages: 3 })
       finished()
       end()
+      break
+    case 'late-title':
+      void (async () => {
+        await sendAudit({ hook: 'PreToolUse', toolName: 'Bash', toolUseId: 'toolu_0', decision: 'allow', input: { i: 0 } })
+        finished()
+        event({ type: 'title', text: 'Best sellers by channel' })
+        end()
+      })()
       break
     case 'title':
       // A new chat's title: the root passes it on from v9 only.

@@ -144,6 +144,33 @@ describe('audit entries in the background', () => {
     expect(JSON.parse(readFileSync(join(root.users.dirs.get(after.chatId)!, 'audit-reply.json'), 'utf8'))).toEqual({ type: 'audit_nack', id: 0, error: 'the run has ended' })
   })
 
+  it("a streaming run's title that comes while its end is held for the flush goes out after the end, before released", async () => {
+    const streaming = await startTestRoot(spawnFixture('fake-session.ts'), { auditBackground: true, streamLive: true })
+    try {
+      const w = watch(streaming)
+      const held = gate()
+      let posted = false
+      w.delayOf.fn = () => {
+        posted = true
+        return held.promise
+      }
+      const start = runStart({ prompt: 'late-title' })
+      const run = openRun(streaming, start)
+      await waitFor(() => posted, 'the entry posted')
+      await turns(50)
+      expect(ends(run.events)).toEqual([])
+      held.open()
+      await run.done
+      const events = await streaming.egress.released(start.runId)
+      expect(events.map((e) => e.type).slice(-3)).toEqual(['finished', 'title', 'released'])
+      expect(events.find((e) => e.type === 'title')).toMatchObject({ text: 'Best sellers by channel' })
+      expect(streaming.egress.audits).toHaveLength(1)
+      expect(w.violations).toEqual([])
+    } finally {
+      await streaming.close()
+    }
+  })
+
   it('a run started by a v9 Worker gets no background entries: each call waits for its 204', async () => {
     const w = watch(root)
     const held = gate()
