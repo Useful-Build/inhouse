@@ -1,26 +1,36 @@
-// Activity's rows: the actions the Inhouse agent took or proposed, with where each got to, and "Stop
-// allowing this" on an action that ran under a permission this person may remove. Read when the page opens.
-// Nothing shows until read and only when there is an action (the demo's are its sample cards, mock-actions.ts).
+// Activity's actions: what the Inhouse agent changed or proposed, with where each got to, and "Stop allowing this" on an
+// action that ran under a permission this person may remove. Read when the page opens; the page lists them in its days
+// beside the day's lines, newest first. Nothing shows until read (the demo's are its sample cards, mock-actions.ts).
 //
 // The card names the permission it ran under (`permissionId`); the question names that permission, so it is
 // clear what stops.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
+import type { ReactNode } from 'react'
 import { agent } from '../../agent'
 import type { ActionCard, Permission } from '../../agent/types'
 import { useCtx, useUi } from '../../state/store'
 import { useLiveRead } from '../../state/store-hooks'
-import { fmtWhen } from '../../lib/format'
-import { display, nowOf } from '../../state/display'
-import { Button, Icon, SectionHeader } from '../../ui'
+import { fmtTime } from '../../lib/format'
+import { display } from '../../state/display'
+import { Button, Icon } from '../../ui'
 import { Confirm } from '../../ui/fields'
 import { removeRefusal } from '../settings/permission-words'
 import { useBrandPerson } from '../../shell/asks-count'
-import { ACTION_ROWS_MAX, actionLine, stopAllowing } from './action-rows'
+import { actionLine, activityActions, stopAllowing } from './action-rows'
 import { whoseCard } from '../chat/ask-card'
 import type { Whose } from '../chat/ask-card'
 
-/** `onCount`: how many rows show (null while the actions are read), so the page says "nothing here" only when nothing does. */
-export function ActionRows({ needle, onCount }: { needle: string; onCount?: (n: number | null) => void }) {
+export interface ActivityActions {
+  /** The rows the search leaves, newest first; null while they are read. */
+  rows: ActionCard[] | null
+  /** One row, drawn as a day's line is. */
+  row: (card: ActionCard) => ReactNode
+  /** A refused removal, and the "Stop allowing this?" question while it is asked. */
+  around: ReactNode
+}
+
+/** `needle`: the page's search, lower case. */
+export function useActivityActions(needle: string): ActivityActions {
   const showToast = useUi(s => s.showToast)
   const [actions, setActions] = useState<ActionCard[] | null>(null)
   const [permissions, setPermissions] = useState<Permission[]>([])
@@ -35,19 +45,13 @@ export function ActionRows({ needle, onCount }: { needle: string; onCount?: (n: 
   // and says so in the console. A read behind rows already shown that fails leaves them as they are.
   const readPermissions = useCallback(() => agent.permissions().then(setPermissions, (e: unknown) => { console.warn('Inhouse: could not read the permissions for Activity.', e) }), [])
   const read = useCallback(() => Promise.all([
-    agent.actions().then(a => setActions(a.slice(0, ACTION_ROWS_MAX)), (e: unknown) => { console.warn("Inhouse: could not read the agent's actions for Activity.", e); setActions(a => a ?? []) }),
+    agent.actions().then(a => setActions(activityActions(a)), (e: unknown) => { console.warn("Inhouse: could not read the agent's actions for Activity.", e); setActions(a => a ?? []) }),
     readPermissions(),
   ]), [readPermissions])
   // Read again when an action moves on or a permission changes anywhere (the agent's work, an answer in another tab).
   useLiveRead(['activity', 'approvals', 'permissions'], read, { on: brandPerson })
 
-  const rows = (brandPerson ? (actions ?? []) : []).filter(a => !needle || actionLine(a, whose(a)).toLowerCase().includes(needle))
-  const count = brandPerson && actions === null ? null : rows.length
-  useEffect(() => { onCount?.(count) }, [count, onCount])
-  // Gone (Needs you hides the rows): its count is unknown again, so coming back to All never shows a stale empty state.
-  useEffect(() => () => onCount?.(null), [onCount])
-  if (rows.length === 0) return null
-  const now = nowOf(), d0 = display()
+  const rows = !brandPerson ? [] : actions === null ? null : actions.filter(a => !needle || actionLine(a, whose(a)).toLowerCase().includes(needle))
   const stop = (p: Permission) => {
     setRefusal(null)
     agent.removePermission(p.id, p.rev).then(items => {
@@ -55,23 +59,20 @@ export function ActionRows({ needle, onCount }: { needle: string; onCount?: (n: 
       showToast('Removed. Your Inhouse agent will ask first from now on.', { icon: 'check', ms: 4000 })
     }, (e: unknown) => { setRefusal(removeRefusal(e)); readPermissions() })
   }
-  return (
-    <section aria-labelledby="activity-actions">
-      <SectionHeader id="activity-actions" title="Actions" className="mt-6 mb-2.5" />
-      {refusal && <p role="alert" className="m-0 mb-2.5 text-sm text-destructive-text">{refusal}</p>}
-      <ul className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card px-2 py-1">
-        {rows.map(a => {
-          const offer = stopAllowing(a, permissions)
-          return (
-            <li key={a.id} data-activity-action={a.state} className="flex min-h-13 flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg py-2 pr-3 pl-3">
-              <Icon name="bolt" size={19} className="flex-none text-muted-foreground" />
-              <span className="min-w-0 flex-1 basis-48 text-md text-pretty wrap-anywhere">{actionLine(a, whose(a))}</span>
-              <span className="flex-none text-sm whitespace-nowrap text-muted-foreground tabular-nums">{fmtWhen(a.askedAt, now, d0)}</span>
-              {offer && <Button variant="soft" size="sm" aria-label={`Stop allowing this: ${a.title}`} onClick={() => setAsking({ permission: offer, whose: whose(a) })}>Stop allowing this</Button>}
-            </li>
-          )
-        })}
-      </ul>
+  const row = (a: ActionCard) => {
+    const offer = stopAllowing(a, permissions)
+    return (
+      <li key={a.id} data-activity-action={a.state} className="flex min-h-13 flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg py-2 pr-3 pl-3">
+        <Icon name="bolt" size={19} className="flex-none text-muted-foreground" />
+        <span className="min-w-0 flex-1 basis-48 text-md text-pretty wrap-anywhere">{actionLine(a, whose(a))}</span>
+        <span data-activity-time className="flex-none text-sm whitespace-nowrap text-muted-foreground tabular-nums">{fmtTime(a.askedAt, display())}</span>
+        {offer && <Button variant="soft" size="sm" aria-label={`Stop allowing this: ${a.plain?.title ?? a.title}`} onClick={() => setAsking({ permission: offer, whose: whose(a) })}>Stop allowing this</Button>}
+      </li>
+    )
+  }
+  const around = (
+    <>
+      {refusal && <p role="alert" className="m-0 mt-6 text-sm text-destructive-text">{refusal}</p>}
       {asking && (
         <Confirm label="Stop allowing this?" title="Stop allowing this?" action="Remove" onCancel={() => setAsking(null)} onConfirm={() => { const p = asking.permission; setAsking(null); stop(p) }}>
           {asking.whose === null
@@ -79,6 +80,7 @@ export function ActionRows({ needle, onCount }: { needle: string; onCount?: (n: 
             : `${asking.permission.title}, for ${asking.whose}. Your Inhouse agent will ask ${asking.whose} before it does this again.`}
         </Confirm>
       )}
-    </section>
+    </>
   )
+  return { rows, row, around }
 }

@@ -3,7 +3,9 @@
 // one already removed; an action a person answered offers any.
 import { describe, expect, test } from 'vitest'
 import type { ActionCard, Permission } from '../../agent/types'
-import { stopAllowing } from './action-rows'
+import { ACTION_ROWS_MAX, actionLine, activityActions, stopAllowing } from './action-rows'
+import { timeline } from './timeline'
+import type { ActivityRow } from '../../state/derive'
 
 const at = { iso: '2026-11-16T13:00:00.000Z', ms: Date.UTC(2026, 10, 16, 13) }
 const NONE: ActionCard['can'] = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }
@@ -33,5 +35,50 @@ describe('Stop allowing this follows the permission the action ran under', () =>
   test('none once that permission is gone, or when the viewer may not remove it', () => {
     expect(stopAllowing(card({ permissionId: STOCK }), [permission(TAGS)])).toBeNull()
     expect(stopAllowing(card({ permissionId: STOCK }), [permission(STOCK, { can: { remove: false } })])).toBeNull()
+  })
+})
+
+describe("a connected tool's call reads as a plain sentence, and a read isn't listed", () => {
+  const larkdesk = { accountId: 'mcp:larkdesk', label: 'Larkdesk' }
+  const call = (over: Partial<ActionCard> = {}): ActionCard => card({
+    title: 'Use larkdesk_close_ticket in Larkdesk', tool: larkdesk, plain: { title: 'Close ticket in Larkdesk', reads: false }, ...over,
+  })
+  test('the line never carries the tool id, from the title or from the sent result', () => {
+    const lines = [
+      actionLine(call({ result: 'Sent. larkdesk_close_ticket ran', plain: { title: 'Close ticket in Larkdesk', reads: false, result: 'Sent.' } })),
+      actionLine(call({ result: 'Sent. larkdesk_close_ticket ran' })),
+      actionLine(call({ state: 'denied' })),
+      actionLine(call({ state: 'undone' })),
+    ]
+    expect(lines).toEqual([
+      'Close ticket in Larkdesk. Sent.', 'Close ticket in Larkdesk. Sent.',
+      'Close ticket in Larkdesk. You said no. Nothing went out.', 'Close ticket in Larkdesk. You took it back. Nothing went out.',
+    ])
+    for (const l of lines) expect(l).not.toContain('larkdesk_')
+  })
+  test('a call that only reads is left out, and the cap counts only the rows listed', () => {
+    const reads = Array.from({ length: 5 }, (_, i) => call({ id: `ac_READ${i}AAAAAAAAAAAAAAAAA`, plain: { title: 'Whoami in Larkdesk', reads: true } }))
+    const writes = Array.from({ length: ACTION_ROWS_MAX }, (_, i) => card({ id: `ac_WRITE${String(i).padStart(2, '0')}AAAAAAAAAAAAAAA` }))
+    const listed = activityActions([...reads, ...writes])
+    expect(listed).toHaveLength(ACTION_ROWS_MAX)
+    expect(listed.some(c => c.plain?.reads)).toBe(false)
+  })
+})
+
+describe("Activity's one timeline", () => {
+  const line = (key: string, ms: number) => ({ key, at: { iso: new Date(ms).toISOString(), ms } }) as ActivityRow
+  test('actions sit among the lines by time, under their own day, and the days run newest first', () => {
+    const days = timeline([
+      { day: 'Today', entry: { at: 300, line: line('morning', 300) } },
+      { day: 'Today', entry: { at: 100, line: line('early', 100) } },
+      { day: 'Fri, Nov 13', entry: { at: 10, line: line('friday', 10) } },
+      { day: 'Today', entry: { at: 200, action: card({ id: 'ac_TODAYAAAAAAAAAAAAAAAAA' }) } },
+      { day: 'Yesterday', entry: { at: 50, action: card({ id: 'ac_YESTERDAYAAAAAAAAAAAA' }) } },
+    ])
+    expect(days.map(d => [d.label, d.entries.map(e => e.line?.key ?? e.action!.id)])).toEqual([
+      ['Today', ['morning', 'ac_TODAYAAAAAAAAAAAAAAAAA', 'early']],
+      ['Yesterday', ['ac_YESTERDAYAAAAAAAAAAAA']],
+      ['Fri, Nov 13', ['friday']],
+    ])
   })
 })

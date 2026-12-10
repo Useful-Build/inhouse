@@ -234,7 +234,7 @@ for (const size of SIZES) {
         if (nRows > 0) expect(stepsShown, `${label}: at least one Activity line shows how the agent worked it out`).toBeGreaterThan(0)
 
         // Activity filters: every tab, including the empty states.
-        for (const tab of ['Needs you', 'Changes', 'All']) {
+        for (const tab of ['Changes', 'All']) {
           await page.getByRole('radiogroup', { name: 'Filter activity' }).getByRole('radio', { name: tab, exact: true }).click()
           await expect(page.getByRole('radiogroup', { name: 'Filter activity' }).getByRole('radio', { name: tab, exact: true })).toHaveAttribute('aria-checked', 'true')
           await check(page, `${label} activity filter ${tab}`)

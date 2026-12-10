@@ -2,13 +2,15 @@ import { useRef, useState } from 'react'
 import { agent } from '../agent'
 import { traceOf, useTraces } from './chat/traces'
 import { plainSteps, sentence } from './activity/plain-steps'
-import { ActionRows } from './activity/ActionRows'
+import { useActivityActions } from './activity/ActionRows'
+import { timeline } from './activity/timeline'
+import type { ActionCard } from '../agent/types'
 import { keepUnitsTogether, plainSpaces } from '../agent/clock'
 import { activityRows, groupByDay } from '../state/derive'
 import type { ActivityKind, ActivityRow } from '../state/derive'
 import type { ActivityFilter } from '../state/store'
 import { useCtx, useUi } from '../state/store'
-import { fmtDayGroup } from '../lib/format'
+import { daysBefore, fmtDayGroup, fmtWeekday } from '../lib/format'
 import { display, nowOf } from '../state/display'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
@@ -19,13 +21,13 @@ import { claimTrigger, keepForToast, rememberTrigger, restoreFocus } from '../ui
 import { ListGate } from '../ui/list-state'
 import { gateOf } from './list-gate'
 
-const TABS: [ActivityFilter, string][] = [['all', 'All'], ['needs', 'Needs you'], ['change', 'Changes']]
+// Approvals holds what needs you, so Activity only tells what happened.
+const TABS: [ActivityFilter, string][] = [['all', 'All'], ['change', 'Changes']]
 
 /** What the sheet's top line calls a row: only "Needs you" asks for anything, so only it stands out. */
 const STATUS: Record<ActivityKind, string> = { needs: 'Needs you', problem: 'Needs a look', change: 'Done', read: 'Checked' }
 
 type Undo = NonNullable<ActivityRow['undo']>
-type Day = { label: string; rows: ActivityRow[] }
 
 export function Activity() {
   useTraces()
@@ -37,6 +39,8 @@ export function Activity() {
   const [query, setQuery] = useState('')
   // Both sides with plain spaces: a time typed as "6:04 AM" finds one written with a no-break space.
   const needle = plainSpaces(query.trim().toLowerCase())
+  // Stage 1 M2-H: the agent's actions (the demo's are its sample cards), listed under All and Changes alike.
+  const actions = useActivityActions(needle)
 
   // The list is short (under 20 lines, even with every problem set aside), so it shows whole, with no paging.
   const all = activityRows(ctx)
@@ -44,18 +48,15 @@ export function Activity() {
   // The day's group as All chats names it: "Today", "Yesterday", else the row's own date ("Fri, Nov 13").
   const now = nowOf(), d0 = display()
   const dayName = (r: ActivityRow) => (r.day === 'Today' ? r.day : fmtDayGroup(r.at, now, d0) === 'Yesterday' ? 'Yesterday' : r.day)
-  const days: Day[] = groupByDay(rows).map(d => ({ label: dayName(d.rows[0]), rows: d.rows }))
+  const actionDay = (a: ActionCard) => { const n = daysBefore(a.askedAt, now, d0); return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : fmtWeekday(a.askedAt, d0) }
+  const days = timeline([
+    ...groupByDay(rows).flatMap(d => d.rows.map(line => ({ day: dayName(d.rows[0]), entry: { at: line.at.ms, line } }))),
+    ...(actions.rows ?? []).map(action => ({ day: actionDay(action), entry: { at: action.askedAt.ms, action } })),
+  ])
   // The open row is looked up in every row, not just the shown ones, so a search typed behind the sheet doesn't close it.
   const openRow = open ? all.find(r => r.key === open) : undefined
-  // The action rows count too (U-05): "nothing here" only when neither list shows a row, and not while the actions are read.
-  const [actionsShown, setActionsShown] = useState<number | null>(null)
-  const actionsOn = filter !== 'needs'
-  const noActions = !actionsOn || actionsShown === 0
-  const empty = {
-    all: 'Nothing yet. Lines show here once your Inhouse agent starts working.',
-    change: 'Nothing has been changed yet.',
-    needs: 'Nothing needs you right now.',
-  }[filter]
+  // "Nothing here" only when neither the lines nor the actions show anything, and not while the actions are read (U-05).
+  const empty = filter === 'all' ? 'Nothing yet. Lines show here once your Inhouse agent starts working.' : 'Nothing has been changed yet.'
 
   return (
     <Page>
@@ -64,19 +65,18 @@ export function Activity() {
         <SearchBox value={query} onChange={setQuery} placeholder="Search activity" label="Search activity" className="grow basis-55" />
         <Segmented label="Filter activity" value={filter} options={TABS} onChange={v => { patch({ actFilter: v }); setOpen(null) }} />
       </div>
-      {/* Stage 1 M2-H: the agent's actions (the demo's are its sample cards). Not "Needs you": Approvals answers those. */}
-      {actionsOn && <ActionRows needle={needle} onCount={setActionsShown} />}
       <ListGate {...gateOf(ctx.data, 'activity')} what="Activity">
-        {days.length === 0 && noActions && (needle
+        {days.length === 0 && actions.rows !== null && (needle
           ? <EmptyState variant="inline" className="mt-7">No lines match "{query.trim()}".</EmptyState>
           : <EmptyState className="mt-6">{empty}</EmptyState>)}
       </ListGate>
+      {actions.around}
       {days.map(day => (
         <section key={day.label} aria-label={day.label}>
           <SectionHeader title={day.label} className="mt-6 mb-2.5" />
           {/* The All chats card: a 2px gap, so two hovered rows next to each other stay two rows. */}
           <ul className="m-0 flex list-none flex-col gap-0.5 rounded-2xl border border-border bg-card px-2 py-1">
-            {day.rows.map(r => (
+            {day.entries.map(({ line: r, action }) => (r === undefined ? actions.row(action) : (
               <li key={r.key}>
                 <button type="button" data-activity-row aria-haspopup="dialog" onClick={() => setOpen(r.key)}
                   className={cn('flex min-h-13 w-full items-center gap-3.5 rounded-lg py-2 pr-3 pl-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent',
@@ -87,7 +87,7 @@ export function Activity() {
                   <span data-activity-time className={cn('flex-none text-sm whitespace-nowrap tabular-nums', open === r.key ? 'text-foreground-3' : 'text-muted-foreground')}>{r.t}</span>
                 </button>
               </li>
-            ))}
+            )))}
           </ul>
         </section>
       ))}
