@@ -49,7 +49,7 @@ describe('0907_tool_connection_owner', () => {
     expect(statements).toHaveLength(2)
     expect(statements[0]).toBe('ALTER TABLE tool_connections ADD COLUMN owner TEXT')
     expect(statements[1]).toMatch(/^ALTER TABLE tool_connections ADD COLUMN owner_known INTEGER NOT NULL DEFAULT 0 CHECK/)
-    expect(statements.some(q => /^(UPDATE|INSERT|DELETE)/i.test(q))).toBe(false)
+    expect(statements.every(q => q.startsWith('ALTER TABLE tool_connections ADD COLUMN '))).toBe(true)
     expect(schemaAfter.filter(s => s.name !== 'tool_connections')).toEqual(schemaBefore.filter(s => s.name !== 'tool_connections'))
     expect(rowsBefore).toHaveLength(2)
     expect(rowsAfter).toEqual(rowsBefore)
@@ -67,12 +67,16 @@ describe('0907_tool_connection_owner', () => {
   })
 
   it('an owner is stored only on a known row, and the flag is 0 or 1', async () => {
-    await expect(db.prepare("UPDATE tool_connections SET owner = 'm_a' WHERE slug = 'deskone'").run()).rejects.toThrow(/constraint/i)
-    await expect(db.prepare("UPDATE tool_connections SET owner_known = 2 WHERE slug = 'deskone'").run()).rejects.toThrow(/constraint/i)
-    await db.prepare("UPDATE tool_connections SET owner = 'm_a', owner_known = 1 WHERE slug = 'deskone'").run()
-    await db.prepare("UPDATE tool_connections SET owner = NULL, owner_known = 1 WHERE slug = 'desktwo'").run()
+    const put = (slug: string, owner: string | null, known: number) => db.prepare(
+      `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+       VALUES (?, ?, 'Invented desk', '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_0907', ?, ?)`,
+    ).bind(`mcp:${slug}`, slug, owner, known).run()
+    await expect(put('ownerunknown', 'm_a', 0)).rejects.toThrow(/constraint/i)
+    await expect(put('flagtwo', null, 2)).rejects.toThrow(/constraint/i)
+    await put('ownerknown', 'm_a', 1)
+    await put('teamknown', null, 1)
     expect((await db.prepare('SELECT slug, owner, owner_known FROM tool_connections WHERE owner_known = 1 ORDER BY slug').all<Row>()).results)
-      .toEqual([{ slug: 'deskone', owner: 'm_a', owner_known: 1 }, { slug: 'desktwo', owner: null, owner_known: 1 }])
+      .toEqual([{ slug: 'ownerknown', owner: 'm_a', owner_known: 1 }, { slug: 'teamknown', owner: null, owner_known: 1 }])
   })
 
   it('a fresh install has the columns, with the same definition', async () => {

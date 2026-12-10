@@ -99,7 +99,6 @@ describe('the prompt reads whose a connection is from the copy', () => {
     expect(await sync(BRAND)).toMatchObject({ ok: true })
     expect(await sync(BRAND)).toMatchObject({ ok: true, writes: 0 })
     await expect(env.DB.prepare("UPDATE tool_connections SET owner_known = 0 WHERE slug = 'mine'").run()).rejects.toThrow(/constraint/i)
-    await expect(env.DB.prepare("UPDATE tool_connections SET owner_known = 2 WHERE slug = 'team'").run()).rejects.toThrow(/constraint/i)
   })
 
   it('the prompt never asks the hub for its connection list', async () => {
@@ -123,7 +122,7 @@ describe('over random brands and partly filled copies', () => {
     fc.array(owner, { minLength: 1, maxLength: 5 }),
     fc.array(fc.boolean(), { minLength: 5, maxLength: 5 }),
     fc.constantFrom<string | null>(null, A, B, 'm_owner_c'),
-  ], { numRuns: 40 })('a row left unfilled is never named, a filled one is named as the old path names it, and a personal one never reaches another member', async (owners, filled, acting) => {
+  ])('a row left unfilled is never named, a filled one is named as the old path names it, and a personal one never reaches another member', async (owners, filled, acting) => {
     await env.DB.prepare('DELETE FROM tool_connection_tools').run()
     await env.DB.prepare('DELETE FROM tool_connections').run()
     const truth: Truth[] = owners.map((o, i) => ({ slug: `c${i}`, owner: o }))

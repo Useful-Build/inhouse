@@ -497,7 +497,7 @@ describe('the store\'s currency', () => {
     expect(w.fake.reads).toHaveLength(2)
   })
 
-  it('a throttled or broken read is none, no currency is kept, and the store isn\'t asked again until the retry time', async () => {
+  it('a throttled or broken read is none, and nothing is kept', async () => {
     const w = world()
     w.fake.faults['shopify.shop.currency'] = 'throttle'
     expect(await w.core.currency()).toBeNull()
