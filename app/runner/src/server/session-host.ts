@@ -22,7 +22,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import type { Duplex, Readable } from 'node:stream'
 import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type LiveWireFrame } from '../../../shared/protocol/index.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
-import { capSdkMessage, monotonicMs, parseSessionMessage, type RootMessage, type RunConfig, type SessionEvent } from '../protocol/local.ts'
+import { capSdkMessage, monotonicMs, parseSessionMessage, type Launch, type RootMessage, type RunConfig, type SessionEvent } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
 import { proposesWrite } from '../../../shared/protocol/writes.ts'
 import type { RunStream } from './run-stream.ts'
@@ -148,6 +148,12 @@ export function hostSession(opts: SessionRun & {
    * `idle` after a run's `finished` ends the run with `done` saying `idle` instead of the process ending.
    */
   keep?: boolean
+  /**
+   * A spare (src/server/kept.ts): on `ready` the session gets this launch (and `keep`, for its first run) instead of a
+   * run, and the process goes idle as a kept one does, `done` saying `idle`. Its first `next` is the run that takes it,
+   * whose timing says `spare`. The `SessionRun` given with it is a placeholder: its stream must have ended already.
+   */
+  spare?: Launch
   maxLineBytes?: number
 }): SessionHandle {
   const { child, log } = opts
@@ -169,6 +175,8 @@ export function hostSession(opts: SessionRun & {
   const fromSession = (child.stdio[3] ?? null) as Readable | null
   const toSession = (child.stdio[4] ?? null) as Duplex | null
   let sentRun = false
+  /** The run on this process took it as a spare: its timing says so. */
+  let spareTaken = false
   let spawnMark: number | undefined
   let stopping = false
   let interruptPending = false
@@ -235,11 +243,12 @@ export function hostSession(opts: SessionRun & {
   const onLine = (line: LineResult) => {
     // A kept process between runs has nothing to say: whatever it sends ends it.
     if (idle) {
-      log({ type: 'kept_session_spoke', runId })
+      log({ type: opts.spare !== undefined && !spareTaken ? 'spare_session_spoke' : 'kept_session_spoke', runId })
       return killGroup()
     }
     if (holding !== null && !held) return void afterEnd.push(line)
-    if (stream.ended) {
+    // A spare's placeholder run has ended from the start: its `ready` is read below, as a run's.
+    if (stream.ended && !(opts.spare !== undefined && !sentRun)) {
       // The run is over, but the session may still be running: an audit entry gets its nack at once, so the hook
       // refuses its call now rather than wait out its timeout (and the session can end in time). Its store result is
       // kept for `released`, and so is a query_started; nothing else is read.
@@ -278,6 +287,11 @@ export function hostSession(opts: SessionRun & {
       spawnMark = Math.max(0, Math.round(monotonicMs() - run.timing.t0))
       // A stop that came first: the session gets the stop only, never the run, and ends without starting a query.
       if (stopping) return send({ type: 'stop', endWithinMs: stopEndWithinMs(opts.stopGraceMs) })
+      if (opts.spare !== undefined) {
+        send({ type: 'spare', launch: opts.spare, ...(opts.keep === true ? { keep: true } : {}) })
+        idle = true
+        return endRun('idle')
+      }
       send({ type: 'run', config, previews: run.protocol >= PREVIEWS_VERSION, t0: run.timing.t0, ...(live !== null ? { live: true } : {}), ...(opts.keep === true ? { keep: true } : {}) })
       if (interruptPending) send({ type: 'interrupt' })
       return
@@ -333,7 +347,9 @@ export function hostSession(opts: SessionRun & {
     if ((event.type === 'finished' || event.type === 'failed') && event.timing !== undefined) {
       // The root's own marks last: the session's word never stands in for them.
       const marks = { ...event.timing.marks, ...run.timing.marks, ...(spawnMark === undefined ? {} : { spawn: spawnMark }) }
-      event = terminalForPeer({ ...event, timing: { ...event.timing, marks } }, run.protocol)
+      // Whether a spare served the run is the root's word too.
+      const { spare: _said, ...said } = event.timing
+      event = terminalForPeer({ ...event, timing: { ...said, marks, ...(spareTaken ? { spare: true as const } : {}) } }, run.protocol)
     }
     if ((event.type === 'finished' || event.type === 'failed') && background !== null) {
       const terminal = event
@@ -466,6 +482,8 @@ export function hostSession(opts: SessionRun & {
     },
     next(next: SessionRun) {
       if (!idle || !alive()) throw new Error('next: the session is not waiting for a run')
+      // The spare's first run takes it; any later run is a kept process's.
+      spareTaken = opts.spare !== undefined && !spareTaken && run === opts
       run = next
       ;({ stream, config } = next)
       background = next.audit ?? null

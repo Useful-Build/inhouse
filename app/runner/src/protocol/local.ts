@@ -4,6 +4,7 @@
 // with a `failed` event (reason `protocol`); it never crashes the root.
 import { z } from 'zod'
 import { AuditEntry, LIVE_TEXT_MAX_CHARS, LiveState, RunEventBody, RunStartFields, SdkEventUncapped, checkRunStart } from '../../../shared/protocol/index.ts'
+import { SpareStart } from '../../../shared/protocol/spare.ts'
 
 /**
  * What a session process gets for its run: the run start without the run token. Strict, so a `runToken` field is a
@@ -11,6 +12,13 @@ import { AuditEntry, LIVE_TEXT_MAX_CHARS, LiveState, RunEventBody, RunStartField
  */
 export const RunConfig = RunStartFields.omit({ runToken: true }).superRefine(checkRunStart)
 export type RunConfig = z.infer<typeof RunConfig>
+
+/**
+ * A session's launch: its run config less the turn's own fields (src/session/keep.ts `TURN_FIELDS`). What a spare process
+ * is started with (`SESSION_PRESTART`), before any turn: no message, no token. Every run config is one.
+ */
+export const Launch = SpareStart.omit({ keepSession: true })
+export type Launch = z.infer<typeof Launch>
 
 /** Root -> session. */
 export const RootMessage = z.discriminatedUnion('type', [
@@ -33,6 +41,12 @@ export const RootMessage = z.discriminatedUnion('type', [
    * Only the first `run` of a process sets it; a later `run` comes only after `idle`.
    */
   z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional(), t0: z.number().nonnegative().optional(), live: z.boolean().optional(), keep: z.boolean().optional() }),
+  /**
+   * A spare (`SESSION_PRESTART`): the session starts its CLI ahead (the SDK's `startup()`, never a resume) on this launch
+   * and waits for its first `run`, which comes only on the same launch; it sends nothing until then. `keep` is what the
+   * first run's `keep` would say, decided here because the query's options depend on it. Only ever the first message.
+   */
+  z.strictObject({ type: z.literal('spare'), launch: Launch, keep: z.boolean().optional() }),
   z.strictObject({ type: z.literal('interrupt') }),
   /**
    * The SIGTERM path: `interrupt()`, flush, then end the run with a `failed` event (reason `stopped`). `endWithinMs`

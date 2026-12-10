@@ -8,8 +8,6 @@ import {
   ACCEPTED_VERSIONS,
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
-  RUN_REFUSAL_STATUS,
-  RUN_START_MAX_BYTES,
   SPEED_VERSION,
   HELPER_START_KEYS,
   HELPERS_VERSION,
@@ -21,11 +19,8 @@ import {
   type AuditPost,
   type BootMarks,
   type ContainerMarks,
-  type ErrorBody,
   type Health,
   type ProtocolInfo,
-  type RunAdmission,
-  type RunRefusal,
   type RunStatus,
   acceptsVersion,
 } from '../../../shared/protocol/index.ts'
@@ -37,7 +32,9 @@ import type { SessionUser, SessionUsers } from '../session/seam.ts'
 import { createLiveLane, createPusher, realTimers, type LiveLane, type PushFetch, type Pusher, type Timers } from './pusher.ts'
 import { RunStream } from './run-stream.ts'
 import { hostSession, type SessionHandle, type SessionRun, type SpawnSession } from './session-host.ts'
-import { createKeptTable, type KeptProcess } from './kept.ts'
+import { createKeptTable, type KeptProcess, type SpareProcess } from './kept.ts'
+import { createSpares } from './spare-start.ts'
+import { json, readJson, refuse } from './answer.ts'
 import { keepable, keptAfterTurn } from '../session/keep.ts'
 import { safeError } from '../safe-error.ts'
 
@@ -81,8 +78,8 @@ type LiveRun = {
   /** `monotonicMs()` when the root took the run's `POST /runs`, and the root's timing marks since (`RunTiming`). */
   t0: number
   marks: Pick<ContainerMarks, 'user' | 'skills_write'>
-  /** The chat's kept process this run took (`SESSION_KEEP`), or null for a run on a process of its own. */
-  taken: KeptProcess | null
+  /** The chat's kept process or spare this run took (`SESSION_KEEP`, `SESSION_PRESTART`), or null for a run on a process of its own. */
+  taken: KeptProcess | SpareProcess | null
   /** Its process said `idle` (a clean turn it may keep): between turns already, so nothing it calls gets the token. */
   idle: boolean
   /** The `costUsd` of the run's `finished` event (the turn's own part of the SDK's count), or null without one. */
@@ -138,6 +135,8 @@ export type RootDeps = {
    * chat's next one (src/server/kept.ts). Absent is off, and then nothing is kept.
    */
   sessionKeep?: boolean
+  /** The `SESSION_PRESTART` switch (src/switches.ts): `POST /spares` starts a new chat's process ahead (src/server/spare-start.ts). Absent is off. */
+  sessionPrestart?: boolean
   /** The kept table's cap and idle limit (`KEEP_MAX`, `KEEP_IDLE_MS`; tests shrink them). */
   keepMax?: number
   keepIdleMs?: number
@@ -268,20 +267,32 @@ export function createRoot(deps: RootDeps): Root {
   const released = new Map<string, Pusher>()
   const pushing = new Set<Pusher>()
   let stopping = false
-  const kept = createKeptTable({
+  const keptRelease = async (chatId: string, user: SessionUser, runId: string) => {
+    try {
+      await deps.users.release(chatId, user)
+    } catch (e) {
+      deps.log({ type: 'session_user_release_failed', runId, error: safeError(e) })
+    }
+  }
+  const kept = createKeptTable({ timers, log: deps.log, max: deps.keepMax, idleMs: deps.keepIdleMs, release: keptRelease })
+
+  const spares = createSpares({
+    on: deps.sessionPrestart === true,
+    storeDelta: deps.storeDelta === true,
+    sessionKeep: deps.sessionKeep === true,
+    users: deps.users,
+    kept,
+    chatBusy: (chatId) => chats.has(chatId),
+    uidBusy: (uid) => [...runs.values()].some((r) => r.uid === uid),
+    stopping: () => stopping,
+    spawn: (user) => deps.spawnSession(user, sessionEnv(user, deps.proxyPort, deps.extraCaCerts)),
+    release: (chatId, user, id) => keptRelease(chatId, user, id),
+    stopGraceMs: deps.stopGraceMs,
     timers,
     log: deps.log,
-    max: deps.keepMax,
-    idleMs: deps.keepIdleMs,
-    release: async (chatId, user, runId) => {
-      try {
-        await deps.users.release(chatId, user)
-      } catch (e) {
-        deps.log({ type: 'session_user_release_failed', runId, error: safeError(e) })
-      }
-    },
   })
 
+  // A spare's uid maps to no token either (no run holds it): the proxy refuses its calls, and they don't end it.
   const tokenForUid = (uid: number, route?: string, asked?: string): string | null => {
     const token = pickToken(runs.values(), uid)
     // A kept process between turns is in no run: what it calls is refused, and the call ends it. So for one that said
@@ -391,8 +402,12 @@ export function createRoot(deps: RootDeps): Root {
 
   async function admit(live: LiveRun, config: RunConfig, runToken: string, res: ServerResponse) {
     let user: SessionUser
-    // The chat's kept process, when it can serve this start; one that can't is ended (and its user released) first.
-    live.taken = deps.sessionKeep === true ? kept.take(config, live.protocol) : null
+    // A spare still being set up for the chat goes into the table first (or is gone, its user released).
+    const setup = spares.setup(config.chatId)
+    if (setup !== undefined) await setup
+    // The chat's kept process or spare, when it can serve this start; one that can't is ended (and its user released) first.
+    const keepNow = deps.sessionKeep === true && keepable(config)
+    live.taken = kept.take(config, live.protocol, keepNow, { kept: deps.sessionKeep === true, spare: deps.sessionPrestart === true })
     try {
       await kept.settled(config.chatId)
       user = live.taken?.user ?? (await allocate(config.chatId))
@@ -589,6 +604,7 @@ export function createRoot(deps: RootDeps): Root {
     try {
       if (live.taken !== null) {
         handle = live.taken.handle
+        if ('spare' in live.taken) spawnedAt = live.taken.spare.bornAt
         handle.next(run)
       } else {
         spawnedAt = timers.now()
@@ -637,7 +653,7 @@ export function createRoot(deps: RootDeps): Root {
   /** Keeps the run's idle process for the chat's next start; false when it can't be kept (stopping, no checkpoint, its cap). */
   function park(live: LiveRun, config: RunConfig, user: SessionUser, handle: SessionHandle, spawnedAt: number): boolean {
     if (stopping || live.stopRequested || live.gone || live.checkpoint === null || live.turnCostUsd === null || !handle.alive) return false
-    const state = keptAfterTurn(live.taken?.state, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now() })
+    const state = keptAfterTurn(live.taken !== null && 'state' in live.taken ? live.taken.state : undefined, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now() })
     if (state === null) return false
     kept.park({ chatId: config.chatId, runId: live.runId, user, handle, state })
     // The process is the kept table's now: nothing of this run reaches it any more.
@@ -722,6 +738,7 @@ export function createRoot(deps: RootDeps): Root {
 
     // The header is an accepted version's canonical decimal (checked above).
     if (method === 'POST' && url.pathname === '/runs') return startRun(req, res, Number(header))
+    if (method === 'POST' && url.pathname === '/spares' && Number(header) >= SPEED_VERSION) return spares.serve(req, res, Number(header))
     // The container's start, for a Worker at `SPEED_VERSION` only (a v9 Worker never asks; it gets the 404 it always did).
     if (method === 'GET' && url.pathname === '/boot' && Number(header) >= SPEED_VERSION && deps.boot) return json(res, 200, deps.boot())
     const status = /^\/runs\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname)
@@ -763,34 +780,11 @@ export function createRoot(deps: RootDeps): Root {
     async stopAll() {
       stopping = true
       for (const r of runs.values()) stopRun(r)
-      // Kept processes end too; a run that ends from here on is never kept (`stopping`).
-      await Promise.all([...ending, kept.dropAll()])
+      // Kept processes and spares end too; a run that ends from here on is never kept, and no spare is added (`stopping`).
+      await Promise.all([...ending, spares.settled(), kept.dropAll()])
       // Each run's `released` gets the grace to reach the Worker; then the pushers stop.
       await Promise.race([Promise.all([...pushing].map((p) => p.done)), new Promise<void>((r) => timers.setTimeout(r, deps.stopGraceMs))])
       for (const p of pushing) p.close()
     },
-  }
-}
-
-function refuse(res: ServerResponse, code: RunRefusal['error']) {
-  json(res, RUN_REFUSAL_STATUS[code], { error: code } satisfies RunRefusal)
-}
-
-function json(res: ServerResponse, status: number, body: ErrorBody | ProtocolInfo | Health | BootMarks | RunAdmission | RunRefusal | RunStatus | { ok: true }) {
-  res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
-}
-
-async function readJson(req: IncomingMessage): Promise<{ ok: true; value: unknown } | { ok: false; error: string }> {
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const c of req as AsyncIterable<Buffer>) {
-    size += c.length
-    if (size > RUN_START_MAX_BYTES) return { ok: false, error: 'body too large' }
-    chunks.push(c)
-  }
-  try {
-    return { ok: true, value: JSON.parse(Buffer.concat(chunks).toString('utf8')) }
-  } catch {
-    return { ok: false, error: 'body is not JSON' }
   }
 }

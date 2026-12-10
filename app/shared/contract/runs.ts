@@ -119,6 +119,8 @@ export const TurnTimingSchema = z.object({
   start: z.object(Object.fromEntries(START_STEPS.map(s => [`${s}_ms`, Ms.optional()])) as Record<`${StartStep}_ms`, z.ZodOptional<typeof Ms>>),
   container: z.object({
     marks: z.object(ContainerMarks.shape),
+    /** The run took a spare session process, started ahead of the message (`SESSION_PRESTART`). */
+    spare: z.boolean().optional(),
     sdk: z.object(RunTiming.shape.sdk.shape),
     /** Each tool call: when the model asked for it, how long until its result (null: none came), its audit's wait. */
     tools: z.array(z.object({ at: Ms, ms: Ms.nullable(), audit_ms: Ms.optional() })),

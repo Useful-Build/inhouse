@@ -36,10 +36,13 @@ export const TIMING_TOOLS_MAX = 100
  * One run's timing (`SPEED_VERSION`), on its terminal event: numbers and tool_use ids only, never content. `sdk` is the
  * SDK result's own timings. Each tool call: its tool_use id, `at` (ms since `POST /runs`, as the marks) when its call
  * came in the stream, `ms` until its result came (null: none by the end, a deferred or cut call), and `audit_ms` the
- * time its blocking audit entries waited for the root's ack.
+ * time its blocking audit entries waited for the root's ack. `spare`: the run took a spare session process (started ahead
+ * with its CLI up, `SESSION_PRESTART`), so its `spawn` is when its run message went and `sdk_init` when the warm CLI took
+ * it; absent on a run that started its own process or took a kept one.
  */
 export const RunTiming = z.strictObject({
   marks: ContainerMarks,
+  spare: z.literal(true).optional(),
   sdk: z.strictObject({ ttft_ms: TimingMs.optional(), time_to_request_ms: TimingMs.optional(), duration_api_ms: TimingMs.optional() }),
   tools: z.array(z.strictObject({ id: z.string().min(1).max(256), at: TimingMs, ms: TimingMs.nullable(), audit_ms: TimingMs.optional() })).max(TIMING_TOOLS_MAX),
 })

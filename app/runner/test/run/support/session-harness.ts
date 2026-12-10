@@ -9,6 +9,7 @@ import type { Preview } from '../../../src/files/convert.ts'
 import type { LineResult } from '../../../src/protocol/ndjson.ts'
 import { runSession, type QueryFn } from '../../../src/session/core.ts'
 import type { QueryGuards } from '../../../src/session/seam.ts'
+import type { StartupFn } from '../../../src/session/spare.ts'
 import { PROXY_URL, fakeEgress, type FakeEgress } from './fake-egress.ts'
 import { runStart } from './root-client.ts'
 import { testQueryGuards } from './test-seams.ts'
@@ -26,7 +27,7 @@ export function workDir() {
   return d
 }
 
-export function harness(query: QueryFn, guards: QueryGuards = testQueryGuards, opts: { egress?: FakeEgress; auditTimeoutMs?: number; cwd?: string; env?: Record<string, string>; preview?: Preview } = {}) {
+export function harness(query: QueryFn, guards: QueryGuards = testQueryGuards, opts: { egress?: FakeEgress; auditTimeoutMs?: number; cwd?: string; env?: Record<string, string>; preview?: Preview; startup?: StartupFn } = {}) {
   const sent: any[] = []
   let handler: (line: LineResult) => void = () => {}
   let onClose: () => void = () => {}
@@ -43,6 +44,7 @@ export function harness(query: QueryFn, guards: QueryGuards = testQueryGuards, o
     log: (e) => logs.push(e),
     auditTimeoutMs: opts.auditTimeoutMs,
     ...(opts.preview ? { preview: opts.preview } : {}),
+    ...(opts.startup ? { startup: opts.startup } : {}),
   })
   // The terminal event's timing (its marks are clock readings) is left out here; `timing()` reads it, and its own tests
   // check it.
