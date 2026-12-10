@@ -195,22 +195,46 @@ export class HttpAgentReads extends HttpAgentBase {
 
   /** Starts the first reads (once) and resolves when every one has finished, whatever its result. */
   whenLoaded(): Promise<void> {
-    return (this.loading ??= this.loadAll())
+    return (this.loading ??= this.loadFirst())
   }
 
-  private async loadAll() {
-    if (!(await this.loadMeta())) return
-    await Promise.all([this.loadMembers(), this.loadAudit(), this.loadMemory(), this.loadChats(), this.loadModels(), this.loadUsage(), this.loadPause(), this.loadActivity(), this.loadNotifications(), this.loadLibrary(), this.loadRoutines(), this.loadSkills(), this.loadProblems(), this.loadTools()])
+  /**
+   * Failures of the first list reads, kept back until `meta` says whether this person is in (null once it does, and
+   * outside a first load). A person who is signed out or off the team is refused every read alike; `meta` tells that, and
+   * the lists' own refusals are not shown.
+   */
+  private heldFailures: Array<[ResourceKey, unknown]> | null = null
+
+  /**
+   * `me`, the settings and every list start together, so the first screen waits for one round trip, not three: the app
+   * shows when `meta` is in and each list shows when its own read is, not when the last one is. When `meta` fails,
+   * that is the one state shown (signed out, not on the team, or the load error), and the other reads' failures are dropped.
+   */
+  private async loadFirst() {
+    const held: Array<[ResourceKey, unknown]> = []
+    this.heldFailures = held
+    // `me` leaves first: it is the read the first screen waits on.
+    const meta = this.loadMeta()
+    const lists = this.loadLists()
+    const signedIn = await meta
+    if (this.heldFailures === held) this.heldFailures = null
+    if (signedIn) for (const [k, e] of held) this.failStatus(k, e)
+    await lists
+  }
+
+  private loadLists() {
+    return Promise.all([this.loadMembers(), this.loadAudit(), this.loadMemory(), this.loadChats(), this.loadModels(), this.loadUsage(), this.loadPause(), this.loadActivity(), this.loadNotifications(), this.loadLibrary(), this.loadRoutines(), this.loadSkills(), this.loadProblems(), this.loadTools()])
   }
 
   private setStatus(k: ResourceKey, status: ResourceStatus) { this.patch({ res: { ...this.s.res, [k]: status } }) }
   protected failStatus(k: ResourceKey, e: unknown) {
+    if (this.heldFailures && k !== 'meta') { this.heldFailures.push([k, e]); return }
     const err = e instanceof AgentError ? e : new AgentError('unknown', MESSAGE.unknown)
     const status: ResourceStatus = { status: 'error', error: err.code, ...(err.reason ? { reason: err.reason } : {}) }
     this.patch({ res: { ...this.s.res, [k]: status, ...(HttpAgent.gone(err) ? { meta: status } : {}) } })
   }
 
-  /** `me` first (the settings UI fails closed until it arrives), then the settings of every scope this person can read. Fails `meta` on any error. */
+  /** `me` and the settings of every scope this person can read, read together (the settings UI fails closed until `me` is in). Fails `meta` on any error. */
   private async loadMeta(): Promise<boolean> {
     try {
       const read = await this.readMeta()
@@ -221,7 +245,7 @@ export class HttpAgentReads extends HttpAgentBase {
       this.caughtUpAt = this.now()
       return true
     } catch (e) {
-      // Signed out (401) or not on the team (a 403 with reason not invited or removed): `meta` says so, and nothing else is read.
+      // Signed out (401) or not on the team (a 403 with reason not invited or removed): `meta` says so, and nothing else is shown.
       this.failStatus('meta', e)
       return false
     }
@@ -232,10 +256,16 @@ export class HttpAgentReads extends HttpAgentBase {
    * on screen (its own answer settles it), so a read that crossed it never shows the old value for a moment.
    */
   private async readMeta(): Promise<{ settings: Record<string, string>; toggles: Record<string, boolean>; revs: Record<string, number> }> {
-    const me = await this.http.call({ method: 'GET', path: '/api/me', schema: 'me' })
-    this.takeMe(me)
     const scopes = ['personal', 'brand', 'technical']
-    const lists = await Promise.all(scopes.map(scope => this.http.call({ method: 'GET', path: `/api/settings/${scope}`, schema: 'settings' })))
+    const [meRead, listsRead] = await Promise.allSettled([
+      this.http.call({ method: 'GET', path: '/api/me', schema: 'me' }),
+      Promise.all(scopes.map(scope => this.http.call({ method: 'GET', path: `/api/settings/${scope}`, schema: 'settings' }))),
+    ])
+    // `me`'s refusal is the one reported when both fail: it says signed out or not on the team.
+    if (meRead.status === 'rejected') throw meRead.reason
+    this.takeMe(meRead.value)
+    if (listsRead.status === 'rejected') throw listsRead.reason
+    const lists = listsRead.value
     const settings: Record<string, string> = {}
     const toggles: Record<string, boolean> = {}
     const revs: Record<string, number> = {}
@@ -606,9 +636,7 @@ export class HttpAgentReads extends HttpAgentBase {
     this.retrying.set(resource, p)
     return p
   }
-  private async reloadMeta() {
-    if (await this.loadMeta()) await Promise.all([this.loadMembers(), this.loadAudit(), this.loadMemory(), this.loadChats(), this.loadModels(), this.loadUsage(), this.loadPause(), this.loadActivity(), this.loadNotifications(), this.loadLibrary(), this.loadRoutines(), this.loadSkills(), this.loadProblems(), this.loadTools()])
-  }
+  private reloadMeta() { return this.loadFirst() }
 
   /** The next page of a list. A second call while one is in flight for the same list does nothing. */
   loadMore = async (list: 'audit' | 'members'): Promise<void> => {
