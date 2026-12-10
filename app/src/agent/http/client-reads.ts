@@ -90,6 +90,10 @@ export class HttpAgentReads extends HttpAgentBase {
             const r = SOCKET.message.safeParse(raw)
             return r.success && (r.data.type === 'changed' || r.data.type === 'run.started') ? r.data : null
           },
+          parseLive: raw => {
+            const r = SOCKET.message.safeParse(raw)
+            return r.success && r.data.type === 'live' ? r.data : null
+          },
         }
       },
       onReauth: () => this.reauth(),

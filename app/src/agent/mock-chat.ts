@@ -2,7 +2,7 @@
 // runs in memory). It loads with the first send, not with the page (Today's JS budget, scripts/check-bundle.mjs): `MockAgent`
 // holds what the snapshot, saved state and chat list need, and hands this class the rest through `Host`.
 import { models } from './data'
-import type { ChatEvent } from './types'
+import type { ChatEvent, LiveFrame } from './types'
 import type {
   ActiveRun, ChatList, ChatPage, ChatSendInput, Instant, MessagePart, RunFrame, SendTurnResult, StoredMessage, TurnFailure, AgentErrorCode,
 } from './types'
@@ -70,6 +70,19 @@ const START_MS = 400
 const ANSWER_END_MS = 600
 /** How long the demo's deck takes to get its preview ready (the runner's conversion of a short deck takes about a second). */
 const PREVIEW_MS = 1200
+/** The demo's words come as the product's model writes them: a few words every 50 ms, a text in about a second at most. */
+const WORDS_EVERY_MS = 50
+const WORD_STEPS = 20
+
+/** A text cut where the demo's model would send its pieces: whole words (with the space after each), about 20 pieces at most. */
+export function wordPieces(text: string): string[] {
+  if (text === '') return []
+  const words = text.match(/\s*\S+\s*/g) ?? [text]
+  const per = Math.max(1, Math.ceil(words.length / WORD_STEPS))
+  const out: string[] = []
+  for (let i = 0; i < words.length; i += per) out.push(words.slice(i, i + per).join(''))
+  return out.join('') === text ? out : [text]
+}
 const DEFAULT_PROGRESS_STEPS: { label: string; helpers: number }[] = [
   { label: 'Joining 60-day ShipBob return postage', helpers: 1 },
   { label: 'Writing final margin comparison', helpers: 0 },
@@ -195,6 +208,11 @@ export class ChatEngine {
     const frame: RunFrame = { runId: run.runId, seq: run.frames.length + 1, at: this.nowInstant(), event }
     run.frames.push(frame)
     for (const sub of [...run.subs]) sub(frame)
+  }
+
+  /** The run's live frames, to whoever follows it now (the product's live lane: never kept, never replayed). */
+  live(run: MockRun, frames: LiveFrame[]) {
+    for (const sub of [...(run.liveSubs ?? [])]) sub(frames)
   }
 
   /** The send's refusals and checks, in the design's order (4.3). Null when the send may go on. */
@@ -381,6 +399,8 @@ export class ChatEngine {
     }
     turn.state = 'live'
     this.emit(run, { type: 'turn.started', turnId: turn.turnId, model: input.model })
+    // The model call opens: the status line says Thinking until a step or the answer's words.
+    this.live(run, [{ kind: 'state', turnId: turn.turnId, state: 'thinking' }])
     const jobs = this.h.loadedJobs()
     const existingJob = jobs?.job(turn.chatId) ?? null
     const liveJob = existingJob && existingJob.state !== 'ended' ? existingJob : null
@@ -397,7 +417,7 @@ export class ChatEngine {
     this.h.saveRunInfo(turn.turnId, info)
     let stepN = 0
     // A script names the tools its steps call; their words come from the server's own function (U-18), so the demo
-    // shows only a status the product can send. Before the first step the chat shows "Thinking…" (screens/chat/status.ts).
+    // shows only a status the product can send. Before the first step the chat shows Thinking (screens/chat/status.ts).
     const step = (tool: string) => {
       const words = stepOf(tool)
       this.emit(run, { type: 'step', turnId: turn.turnId, stepId: `${turn.turnId}.s${stepN++}`, label: words.label, tool, ...(words.app !== undefined ? { app: words.app } : {}) })
@@ -413,6 +433,21 @@ export class ChatEngine {
       const at = this.nowInstant()
       written.push({ messageId: `${turn.turnId}.${n++}`, part, at })
       this.emit(run, { type: 'part', turnId: turn.turnId, messageId: `${turn.turnId}.${n - 1}`, part, model: input.model, at })
+    }
+    let block = 0
+    /** A text's words as the model writes them, before its part: the part then takes their place. */
+    const writeLive = async (text: string) => {
+      const b = block++
+      this.live(run, [{ kind: 'state', turnId: turn.turnId, state: 'writing' }])
+      // Nobody shows them (no tab follows the run live): the part comes when it did before.
+      if ((run.liveSubs?.size ?? 0) === 0) return
+      let offset = 0
+      for (const piece of wordPieces(text)) {
+        await this.pause_(WORDS_EVERY_MS, turn)
+        if (ended() || this.epoch !== myEpoch) return
+        this.live(run, [{ kind: 'text', turnId: turn.turnId, block: b, offset, text: piece }])
+        offset += piece.length
+      }
     }
     let elapsed = 0, i = 0
     while (elapsed < s.delayMs && !ended()) {
@@ -447,6 +482,11 @@ export class ChatEngine {
       const refused = s.refuse?.(replaces) ?? null
       const chosen = refused ? [refused] : (promoted || isLongTask) ? s.parts.slice(0, 1) : s.parts
       for (const part of chosen) {
+        // A script that may refuse saves in the same tick as its check (above): its words come whole.
+        if (part.type === 'text' && s.refuse === undefined) {
+          await writeLive(part.text)
+          if (this.epoch !== myEpoch) return false
+        }
         if (isPendingQuestion(part)) { emitPart(asks!.askInChat(turn.chatId)); this.h.questionAsked() }
         else emitPart(part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part)
       }
@@ -714,14 +754,15 @@ export class ChatEngine {
     return Promise.resolve([...this.h.mockRuns.values()].filter(r => r.live).map(r => ({ runId: r.runId, chatId: r.chatId, lastSeq: r.frames.length, live: true })))
   }
 
-  attach(runId: string, onFrame: (f: RunFrame) => void, fromSeq = 0, onRefused?: (code: AgentErrorCode) => void): () => void {
+  attach(runId: string, onFrame: (f: RunFrame) => void, fromSeq = 0, onRefused?: (code: AgentErrorCode) => void, onLive?: (frames: LiveFrame[]) => void): () => void {
     const run = this.h.mockRuns.get(runId)
     // A run nobody here knows is refused, as the server's socket answers `refused`.
     if (!run) { onRefused?.(NOT_FOUND); return () => undefined }
     // The replay and the subscription are one step: nothing sent in between is missed or sent twice.
     for (const f of run.frames) if (f.seq > fromSeq) onFrame(f)
     run.subs.add(onFrame)
-    return () => { run.subs.delete(onFrame) }
+    if (onLive) (run.liveSubs ??= new Set()).add(onLive)
+    return () => { run.subs.delete(onFrame); if (onLive) run.liveSubs?.delete(onLive) }
   }
 
   activeJobChatIds(): Set<string> {

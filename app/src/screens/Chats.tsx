@@ -31,7 +31,8 @@ import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
 import { FileCard, FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
 import { filesOfTurns } from './chat/view'
-import { statusText } from './chat/status'
+import { statusLine, statusWords } from './chat/status'
+import { useLiveTurn } from '../state/live-words'
 import { NOTICE } from '../../shared/contract/chat-codes'
 import { ChatList } from './chat/ChatList'
 import { copyText } from './chat/copy'
@@ -151,7 +152,9 @@ function Thread() {
   const thinking = useUi(openAnswering)
   const view = useUi(s => { const k = openChatKey(s, agent.read()); return k !== null && Object.hasOwn(s.views, k) ? s.views[k] : undefined })
   const link = useSyncExternalStore(agent.onLink, agent.link)
-  const thinkingText = statusText(thinking, view)
+  const liveTurn = useLiveTurn(openChatKey({ fresh, chatId }, ctx.data))
+  const line = statusLine(thinking, view, liveTurn, run !== undefined && run.runId !== null)
+  const thinkingText = statusWords(line)
   const editingId = useUi(s => s.editMsg?.id)
   const { ask, patch, showToast, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf, newChat, openSidePanel } = useUi.getState()
   // The file the side panel shows, so its card under the answer shows it open.
@@ -571,7 +574,7 @@ function Thread() {
                         )
                     })}
                     {/* The status line, under the turn's newest item, never inside a bubble. */}
-                    {streaming && thinkingText !== '' && <StatusLine text={thinkingText} steps={view?.liveSteps} className={slots.length > 0 ? 'mt-3' : undefined} />}
+                    {streaming && line !== null && <StatusLine line={line} live={liveTurn} chat={openId} steps={view?.liveSteps} noteClassName={cn(NOTE, px)} className={slots.length > 0 ? (line.kind !== 'words' ? 'mt-3' : slots.at(-1)?.kind === 'note' ? 'mt-1.5' : 'mt-2.5') : undefined} />}
                     {/* The files this answer saved, each with Download. */}
                     {(() => {
                       const files = filesOfTurns(view, history?.files, new Set(b.ms.map(m => m.trace)))
@@ -600,7 +603,7 @@ function Thread() {
                 // log's box, so it sits under the new question and not under Message Scroller's spacer.
                 <ThreadRow key={pendingKey} id={pendingKey} data-pending-turn className={`group/msg relative flex flex-col ${blocks.length === 0 ? 'mt-2' : 'mt-5.5'}`}>
                   {pendingMark && marker(pendingMark)}
-                  {thinkingText !== '' && <StatusLine text={thinkingText} steps={view?.liveSteps} />}
+                  {line !== null && <StatusLine line={line} live={liveTurn} chat={openId} steps={view?.liveSteps} noteClassName={cn(NOTE, phone ? 'px-4' : 'px-5')} />}
                 </ThreadRow>,
               ])}
               </ThreadLog>

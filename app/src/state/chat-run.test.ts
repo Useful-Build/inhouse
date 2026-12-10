@@ -362,16 +362,17 @@ describe('the start-up window and the turn end (U-01)', () => {
 
   test('the status line never holds an invented word: no "Reading your question…" at any time', async () => {
     const l = await load()
-    const { statusText } = await import('../screens/chat/status')
+    const { statusLine, statusWords } = await import('../screens/chat/status')
     void l.ui().ask(Q)
     const seen = new Set<string>()
     for (let i = 0; i < 80; i++) {
       await run(100)
       const cid = open(l)
-      seen.add(statusText(l.store.openAnswering(l.ui()), l.ui().views[cid]))
+      const r = l.ui().runs[cid]
+      seen.add(statusWords(statusLine(l.store.openAnswering(l.ui()), l.ui().views[cid], undefined, r !== undefined && r.runId !== null)))
     }
     expect([...seen].filter(w => /Reading your question/.test(w))).toEqual([])
-    expect(seen.has('Thinking…'), 'before the first step').toBe(true)
+    expect(seen.has('Starting'), 'before the first step').toBe(true)
   })
 })
 
