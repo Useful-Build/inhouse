@@ -1,0 +1,126 @@
+{
+  "from": "2026-12-10-speed-baseline-sandbox.jsonl",
+  "do_d1_ms": 8,
+  "minRuns": 3,
+  "scenarios": {
+    "S3": {
+      "pre_request_ms": {
+        "median": 2823,
+        "worst": 3603,
+        "why": "first_request - user: what the container does from the run admitted to the first model request (user, skills, process, restore, tool servers); all on the container's own clock"
+      },
+      "spawn_to_request_ms": {
+        "median": 2602,
+        "worst": 3339,
+        "why": "first_request - spawn: the session process's own start-up to the first request (handshake, tool servers); container clock only"
+      },
+      "save_ms": {
+        "median": 2383,
+        "worst": 3353,
+        "why": "end - result: files saved and the checkpoint taken after the answer; the store call stays inside the sandbox (container to Worker), not Worker to database"
+      },
+      "start_ms": {
+        "median": 357,
+        "worst": 471,
+        "why": "the Worker's start chain waits on 4 reads in a row (start-counts.test.ts), each crossing object to database, so the budget adds 4 times the dispatch's per-read cost over the reference's"
+      },
+      "kept_turn": {
+        "minShare": 0,
+        "why": "the share of follow-ups the container served from a kept session (no process spawned): a count in the record, not a time"
+      }
+    },
+    "S4": {
+      "pre_request_ms": {
+        "median": 1859,
+        "worst": 2355,
+        "why": "first_request - user: what the container does from the run admitted to the first model request (user, skills, process, restore, tool servers); all on the container's own clock"
+      },
+      "spawn_to_request_ms": {
+        "median": 1634,
+        "worst": 2060,
+        "why": "first_request - spawn: the session process's own start-up to the first request (handshake, tool servers); container clock only"
+      },
+      "save_ms": {
+        "median": 4282,
+        "worst": 5468,
+        "why": "end - result: files saved and the checkpoint taken after the answer; the store call stays inside the sandbox (container to Worker), not Worker to database"
+      },
+      "tool_audit_ms": {
+        "median": 139,
+        "worst": 182,
+        "why": "the longest wait of a tool call's audit entry for the root's ack: both ends are in the container"
+      },
+      "start_ms": {
+        "median": 408,
+        "worst": 521,
+        "why": "the Worker's start chain waits on 4 reads in a row (start-counts.test.ts), each crossing object to database, so the budget adds 4 times the dispatch's per-read cost over the reference's"
+      }
+    },
+    "S6": {
+      "open_to_painted_ms": {
+        "median": 55,
+        "worst": 82,
+        "why": "a chat already seen in the tab opens from memory: click to painted, no request"
+      },
+      "longest_task_ms": {
+        "median": 100,
+        "worst": 100,
+        "why": "the main thread's longest task: the page's own work, no network"
+      }
+    },
+    "S10": {
+      "to_routines_ms": {
+        "median": 24,
+        "worst": 33,
+        "why": "in-page marks from nav-start to nav-painted on a loaded app"
+      },
+      "to_settings_ms": {
+        "median": 398,
+        "worst": 486,
+        "why": "in-page marks from nav-start to nav-painted on a loaded app"
+      },
+      "back_to_chat_ms": {
+        "median": 26,
+        "worst": 43,
+        "why": "a chat opened earlier in the tab, from the click to painted: in-page marks"
+      },
+      "to_routines_longest_task_ms": {
+        "median": 100,
+        "worst": 100,
+        "why": "the main thread's longest task while navigating: the page's own work"
+      },
+      "to_settings_longest_task_ms": {
+        "median": 100,
+        "worst": 100,
+        "why": "the main thread's longest task while navigating: the page's own work"
+      },
+      "back_to_chat_longest_task_ms": {
+        "median": 100,
+        "worst": 100,
+        "why": "the main thread's longest task while navigating: the page's own work"
+      }
+    },
+    "S2-fresh": {
+      "pre_request_ms": {
+        "median": 1733,
+        "worst": 2130,
+        "why": "first_request - user: what the container does from the run admitted to the first model request (user, skills, process, restore, tool servers); all on the container's own clock"
+      },
+      "spawn_to_request_ms": {
+        "median": 1512,
+        "worst": 1860,
+        "why": "first_request - spawn: the session process's own start-up to the first request (handshake, tool servers); container clock only"
+      },
+      "save_ms": {
+        "median": 1615,
+        "worst": 6231,
+        "why": "end - result: files saved and the checkpoint taken after the answer; the store call stays inside the sandbox (container to Worker), not Worker to database"
+      },
+      "start_ms": {
+        "median": 358,
+        "worst": 468,
+        "why": "the Worker's start chain waits on 4 reads in a row (start-counts.test.ts), each crossing object to database, so the budget adds 4 times the dispatch's per-read cost over the reference's"
+      }
+    }
+  }
+}
