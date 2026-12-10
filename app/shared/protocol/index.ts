@@ -13,10 +13,10 @@ import { BrandSkillFiles, brandSkillBytes } from './brand-skills.ts'
 import { SKILLS_V5_BODY_MAX, SKILLS_V5_BYTES_MAX, SKILLS_V5_SKILLS_MAX } from './skill-caps.ts'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
 import { RunTiming } from './timing.ts'
-import { HelperAgents } from './helpers.ts'
+import { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 
 export { BootMarks, ContainerMarks, RunTiming, TIMING_TOOLS_MAX } from './timing.ts'
-export { HELPER_DESCRIPTION_MAX_BYTES, HELPER_NAMES, HELPER_PROMPT_MAX_BYTES, HelperAgents, HelperDef, type HelperName } from './helpers.ts'
+export { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 
 export const PROTOCOL_VERSION = 10
 /**
@@ -205,31 +205,6 @@ export const SYSTEM_PROMPT_MAX_BYTES = 64 * 1024
 export const OUTPUT_SCHEMA_MAX_BYTES = 16 * 1024
 /** The cap on a run's structured output (`finished.structuredOutput`), as JSON bytes; over it the run fails `structured_output`. */
 export const STRUCTURED_OUTPUT_MAX_BYTES = 64 * 1024
-/**
- * The deepest nesting (arrays and objects) a structured-output schema or value may have. The local channel refuses a
- * line nested past 256 levels (the runner's LOCAL_MAX_DEPTH), so a deeper value would fail the run `protocol` and lose
- * finished work: capped well below it.
- */
-export const STRUCTURED_MAX_DEPTH = 64
-
-/**
- * How deep a JSON value nests: 0 for a scalar, 1 for `{}` or `[]`, one more per level. Iterative, so it never throws
- * (however deep the value), and stops counting past `limit` (returns `limit + 1`).
- */
-export function jsonDepth(value: unknown, limit = STRUCTURED_MAX_DEPTH): number {
-  let max = 0
-  const stack: [unknown, number][] = [[value, 0]]
-  while (stack.length > 0) {
-    const [v, d] = stack.pop()!
-    if (v === null || typeof v !== 'object') continue
-    const depth = d + 1
-    if (depth > limit) return limit + 1
-    if (depth > max) max = depth
-    for (const child of Array.isArray(v) ? v : Object.values(v)) stack.push([child, depth])
-  }
-  return max
-}
-
 /** Within the caps for structured output: at most `maxBytes` as JSON and `STRUCTURED_MAX_DEPTH` deep. Never throws. */
 export function structuredWithinCaps(value: unknown, maxBytes: number): boolean {
   try {
@@ -280,6 +255,32 @@ function checkLastUuid(v: { mainEntries: number; lastUuid: string | null; lastUu
   if ((v.lastUuid === null) !== (v.lastUuidIndex === null)) ctx.addIssue({ code: 'custom', path: ['lastUuidIndex'], message: 'lastUuid and lastUuidIndex are both null or both set' })
   if (v.lastUuidIndex !== null && v.lastUuidIndex >= v.mainEntries) ctx.addIssue({ code: 'custom', path: ['lastUuidIndex'], message: 'lastUuidIndex is past mainEntries' })
 }
+
+/** The helpers' names. The runner owns each one's tool list (`guards/agents.ts`); the server can't widen it. */
+export const HELPER_NAMES = ['researcher', 'analyst'] as const
+export type HelperName = (typeof HELPER_NAMES)[number]
+/**
+ * The caps on one helper's words, in UTF-8 bytes. With no control character but a newline or tab, JSON writes each byte
+ * at most twice over, so both helpers at their caps add under 19 KiB to a start, which keeps a start at every field's cap
+ * under `RUN_START_MAX_BYTES` (wire.test.ts).
+ */
+export const HELPER_DESCRIPTION_MAX_BYTES = 512
+export const HELPER_PROMPT_MAX_BYTES = 4 * 1024
+// eslint-disable-next-line no-control-regex
+const HELPER_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/
+const helperText = (max: number) =>
+  z.string().min(1).refine((t) => utf8.encode(t).length <= max && !HELPER_CONTROL.test(t), { message: `over ${max} bytes, or a control character` })
+
+/** One helper as the server defines it: its words only. No tools and no model: the runner owns those. */
+export const HelperDef = z.strictObject({
+  description: helperText(HELPER_DESCRIPTION_MAX_BYTES),
+  prompt: helperText(HELPER_PROMPT_MAX_BYTES),
+})
+export type HelperDef = z.infer<typeof HelperDef>
+
+/** `RunStart.agents`: both helpers, exactly these two names. */
+export const HelperAgents = z.strictObject({ researcher: HelperDef, analyst: HelperDef })
+export type HelperAgents = z.infer<typeof HelperAgents>
 
 /** The fields of a `POST /runs` body; `RunStart` adds the cross-field rules. */
 export const RunStartFields = z.strictObject({
