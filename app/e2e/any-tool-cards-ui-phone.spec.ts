@@ -70,7 +70,7 @@ for (const theme of ['light', 'dark'] as const) {
 
   test(`the card for an unreviewed write fits a phone: names stack over values, the note is whole, and both answers show (${theme})`, async ({ page }) => {
     await start(page, '#/chats/ticket-refund', theme)
-    const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Use larkdesk_close_ticket in Larkdesk', exact: true }) })
+    const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Close ticket in Larkdesk', exact: true }) })
     await expect(card).toBeVisible()
     await expect(card.locator('[data-card-unreviewed]')).toBeVisible()
     await expect(card.locator('[data-arg]')).toHaveCount(7)
@@ -104,7 +104,7 @@ test("View as Member on a phone: Larkdesk is marked \"members can approve\", so 
   await panel.getByRole('radio', { name: 'Member', exact: true }).click()
   await panel.getByRole('button', { name: 'Close demo switches' }).click()
   await expect(panel).toHaveCount(0)
-  const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Use larkdesk_close_ticket in Larkdesk', exact: true }) })
+  const card = page.locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: 'Close ticket in Larkdesk', exact: true }) })
   await expect(card).toBeVisible()
   await expect(card.locator('[data-card-subtitle]')).toHaveText('Larkdesk · Needs your approval')
   await expect(card.locator('[data-card-actions] button')).toHaveText(['Approve', 'No'])

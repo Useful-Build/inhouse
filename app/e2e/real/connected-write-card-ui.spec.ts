@@ -86,7 +86,7 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     expect(r.status, r.text).toBe(200)
     expect(r.json.result).toMatchObject({ outcome: 'waiting', action: { guardrail: 'unreviewed', approver_kind: 'admins' } })
     const actionId = r.json.result.action.id as string
-    const title = `Use ${slug}_notes_write in Notes desk`
+    const title = 'Notes write in Notes desk'
 
     await signInAs(context, 'admin')
     await open(page, 'admin', '#/approvals')

@@ -22,16 +22,84 @@ import type { ConnectionFacts, ConnectionWriteToolFacts, ResolveFacts } from '..
 import type { OperationEntry } from './types.ts'
 
 /**
- * The card's words (server words only): the tool's name (ours, N45), the connection's name (our words) and every
- * argument as a name and a value. Nothing from the server's description ever reaches a card (N44). Kept here, beside
- * the entry, as every operation keeps its card's words: words.ts would pull the outbox's SQL into the e2e project.
+ * The card's words (server words only): the tool's name said as plain words, the connection's name (our words), how
+ * many records the call carries when that's clear, and every argument as a name and a value. No argument's text and
+ * nothing from the server's description ever reaches the title (N44): both are written by the model or the vendor, and
+ * a title is what the person reads first when deciding. Kept here, beside the entry, as every operation keeps its
+ * card's words: words.ts would pull the outbox's SQL into the e2e project.
  */
 export const MCP_CARD = {
-  /** "Use notes_desk_notes_write in Notes desk". */
-  title: (tool: string, connection: string) => `Use ${tool} in ${connection}`,
+  /** "Create 14 catalog variants in Klaviyo"; "Use klaviyo_x9 in Klaviyo" when the name can't be said as words. */
+  title: (tool: Pick<ConnectionWriteToolFacts, 'name' | 'hubName'>, connection: string, args: Record<string, unknown>) =>
+    plainTitle(tool.name, connection, args) ?? `Use ${tool.hubName} in ${connection}`,
   /** A call with no arguments says so in plain words, so the card never looks cut. */
   noArguments: 'This tool takes no inputs.',
 } as const
+
+/**
+ * The longest title. The fallback always fits: "Use " + a hub name (50 at most, `HubToolNameSchema`) + " in " + a
+ * connection's name (40 at most, `CONNECTION_NAME`) is 98.
+ */
+export const MCP_TITLE_MAX = 100
+
+/** Words that start a tool's name as what it does: only then does a count go after it ("Create 14 ..."). */
+const VERBS = new Set([
+  'add', 'append', 'apply', 'approve', 'archive', 'assign', 'attach', 'cancel', 'close', 'create', 'delete', 'disable',
+  'edit', 'enable', 'import', 'insert', 'invite', 'mark', 'merge', 'move', 'patch', 'pause', 'post', 'publish', 'put',
+  'refund', 'reject', 'remove', 'rename', 'reopen', 'reply', 'resolve', 'restore', 'resume', 'schedule', 'send', 'set',
+  'start', 'stop', 'submit', 'subscribe', 'tag', 'unpublish', 'unsubscribe', 'untag', 'update', 'upload', 'upsert', 'write',
+])
+
+/**
+ * A server's tool name as words (`create_catalog_variants`, `createCatalogVariants` -> create catalog variants), lower
+ * case but for acronyms (`send_SMS` keeps "SMS"). Null when no word has two letters: that isn't a name we can say.
+ */
+function toolWords(name: string): string[] | null {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[\s_.-]+/)
+    .filter(w => w !== '')
+    .map(w => /^[A-Z][A-Z0-9]+$/.test(w) ? w : w.toLowerCase())
+  return words.some(w => /[A-Za-z].*[A-Za-z]/.test(w)) ? words : null
+}
+
+/** A plain English plural of one word of letters, or null when the word isn't one we can make plural. */
+function plural(word: string): string | null {
+  if (/^[A-Z]+$/.test(word)) return word.endsWith('S') ? word : `${word}s`
+  if (!/^[a-z]+$/.test(word)) return null
+  if (word.endsWith('s')) return word
+  if (/(x|z|ch|sh)$/.test(word)) return `${word}es`
+  if (/[^aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`
+  return `${word}s`
+}
+
+/**
+ * How many of the thing the tool's name ends with (`noun`, as a plural) the call carries, when that's clear: exactly one
+ * top-level argument is a list of at least 2 objects, and its name ends with the same thing (`variants` for
+ * `create_catalog_variants`). A list of something else (`attachments` on `send_message`) says no count. Only the list's
+ * length is read, never a value in it.
+ */
+function recordCount(args: Record<string, unknown>, noun: string): number | null {
+  const lists = Object.entries(args).filter(([, v]) => Array.isArray(v) && v.length > 0 && v.every(x => x !== null && typeof x === 'object' && !Array.isArray(x)))
+  if (lists.length !== 1) return null
+  const [key, list] = lists[0] as [string, unknown[]]
+  const last = toolWords(key)?.at(-1)
+  const many = last === undefined ? null : plural(last)
+  return list.length >= 2 && many !== null && many.toLowerCase() === noun.toLowerCase() ? list.length : null
+}
+
+/** The title in plain words, or null when the name can't be said as words or the title would run past the cap. */
+function plainTitle(name: string, connection: string, args: Record<string, unknown>): string | null {
+  const words = toolWords(name)
+  if (!words) return null
+  const many = words.length > 1 && VERBS.has(words[0]) ? plural(words[words.length - 1]) : null
+  const n = many === null ? null : recordCount(args, many)
+  const said = n === null || many === null ? words : [words[0], String(n), ...words.slice(1, -1), many]
+  const phrase = said.join(' ')
+  const title = `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)} in ${connection}`
+  return title.length <= MCP_TITLE_MAX ? title : null
+}
 
 const CONNECTION = /^mcp:[a-z][a-z0-9]{1,23}$/
 /** A server's tool name as the wire carries it (hub/index/schemas.ts `ServerToolNameSchema`, written out). */
@@ -105,7 +173,7 @@ export const mcpToolCall: OperationEntry<McpCallArgs> & { key: 'mcp.tool.call' }
   unitsLabel: 'calls',
   itemLine(a, f) {
     const { c, t } = named(f, a)
-    return `${MCP_CARD.title(t.hubName, c.label)}: ${argumentLines(a.arguments).join('; ')}`
+    return `${MCP_CARD.title(t, c.label, a.arguments)}: ${argumentLines(a.arguments).join('; ')}`
   },
   effects: { money: false, customer: false, destructive: false, access: false, unreviewed: true },
   memberMay: false,
@@ -115,6 +183,6 @@ export const mcpToolCall: OperationEntry<McpCallArgs> & { key: 'mcp.tool.call' }
   defaults: { grant: null },
   card(a, f) {
     const { c, t } = named(f, a)
-    return { title: MCP_CARD.title(t.hubName, c.label), lines: argumentLines(a.arguments) }
+    return { title: MCP_CARD.title(t, c.label, a.arguments), lines: argumentLines(a.arguments) }
   },
 }
