@@ -27,6 +27,7 @@ import { AgentCoreStatics as AgentCore, turnAttrs } from './core-shared.ts'
 import { LAST_ROUTES } from './core-shared.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 import { once, type Read, type StartPrompt } from './start-read.ts'
+import { recheckIds, settleTurnSwitches } from './model-check.ts'
 
 export class AgentCoreStart extends AgentCoreState {
 
@@ -257,6 +258,8 @@ export class AgentCoreStart extends AgentCoreState {
 
   /** Whether the start's reads run side by side (`START_PARALLEL`); a test sets it to compare with the reads in a row. */
   startParallel: boolean = SPEED_SWITCHES.START_PARALLEL
+  /** One check per model call (`ADMIT_ONE_CALL`): the model check settles the turn's models and web search, before the mint. */
+  admitOneCall: boolean = SPEED_SWITCHES.ADMIT_ONE_CALL
 
   /** A start step that began at `since` ended now (turn-timing.ts; a test seam's wait is never in it). */
   private timed(turnId: string, step: StartStep, since: number): void {
@@ -289,13 +292,14 @@ export class AgentCoreStart extends AgentCoreState {
     const web = { fetch: webFetchOf(t.web_fetch_json), fetchOn: t.web_fetch_on !== 'off', search: t.web_search === 'on' }
     const builder = this.d.systemPrompt
     const turnFacts = t.resume_json === null ? this.d.turnFacts : undefined
+    const asked = [pickerId, CATALOG.at(-1)!.id, ...(this.admitOneCall ? recheckIds(t) : [])]
     const actionsOn = this.d.actionsOn
     // The start's reads. None of them writes, so each may run before the steps it is judged after: with
     // `START_PARALLEL` they all start now and the start waits for every one; without, each starts where it is judged.
     // Either way they are judged below in one order, so two that fail give the outcome of the first, as in a row.
     const reads = {
       files: this.startRead(turnId, 'files', () => this.d.ports.files.inputsOf(chatId, atts.map(a => a.fileId)), 'files'),
-      model: this.startRead(turnId, 'model_check', () => this.d.modelUsable([pickerId, CATALOG.at(-1)!.id]) as Promise<[boolean, boolean]>, 'model'),
+      model: this.startRead(turnId, 'model_check', () => Promise.all([this.d.modelUsable(asked), this.admitOneCall ? this.d.webSearchOn?.() : undefined]), 'model'),
       prompt: typeof builder === 'string'
         ? once(async (): Promise<StartPrompt> => { await this.beforeStep?.('prompt', turnId); return { text: builder, version: null } })
         : this.startRead<StartPrompt>(turnId, 'prompt', () => builder(turnId, web, { ownerId, chatId }), 'prompt'),
@@ -330,11 +334,12 @@ export class AgentCoreStart extends AgentCoreState {
       console.error({ event: 'turn_model_check_failed', error: safeError(model.error) })
       return
     }
-    const [usable, cheaperOn] = model.value
+    const [[usable, cheaperOn, ...more], webSearch] = model.value
     t = this.current(turnId, gen, 'starting')
     if (!t) return
     if (!usable) return this.failUnstarted(t, { outcome: 'failed', reason: 'model_off' })
     this.sql.exec('UPDATE turns SET cheaper_on = ? WHERE turn_id = ?', cheaperOn ? 1 : 0, turnId)
+    if (this.admitOneCall) settleTurnSwitches(this.sql, t, more, webSearch)
     // The turn's system prompt (P5: built per turn, v3). A builder that rejects falls back to the static v2 prompt, so the
     // turn is never stranded in `starting`.
     // The version sent is kept beside the start record (`prompt_version`, #337 review): null for a fixed prompt.

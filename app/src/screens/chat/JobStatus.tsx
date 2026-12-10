@@ -1,8 +1,8 @@
 // A chat's long job above the composer (Stage 1 M1-D, N3): while it runs, a progress row with Cancel job; once it ends,
 // a result card that says how it ended and how long it ran. It reads the stored job (route 100) when the chat opens, when
 // this tab's events start or end a job, when the followed turn or run ends (a job parked on a question sends no job
-// event), when the tab comes back into view, and every 30 seconds while a job runs that this tab follows no run of, so a
-// reload, a closed tab or another tab shows the same thing. A polite status line says each change aloud; after Cancel job
+// event), when a `chat` notice says a run started or ended anywhere, and when the tab comes back into view, so a
+// reload, a closed tab or another tab shows the same thing. No timer asks meanwhile: a reconnect sends the notice too. A polite status line says each change aloud; after Cancel job
 // the focus moves to the card's heading. job-status.ts decides what shows; job-text.ts holds the words. The bell's notice
 // (server-side) is the same outcome in its own words.
 import { useEffect, useId, useRef, useState } from 'react'
@@ -24,8 +24,6 @@ import {
 } from './job-text'
 
 const BOX = 'flex items-start gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground'
-/** How often a running job this tab follows no run of is read again. */
-const POLL_MS = 30_000
 
 export function JobStatus({ chatId, view }: { chatId: string | null; view: ChatView | undefined }) {
   const live = view?.job ?? null
@@ -70,17 +68,14 @@ export function JobStatus({ chatId, view }: { chatId: string | null; view: ChatV
 
   const shown = chatId === null ? null : jobShown(live, stored?.chatId === chatId ? stored.job : null, messages)
   const running = shown?.kind === 'running'
-  const following = (view?.openRuns.length ?? 0) > 0
 
-  // A running job this tab follows no run of (another tab started it, or its turn parked): read it again now and then,
-  // and whenever the tab comes back into view.
+  // A running job: read it again whenever the tab comes back into view.
   useEffect(() => {
     if (!running) return
     const again = () => { if (document.visibilityState === 'visible') setReads(n => n + 1) }
     document.addEventListener('visibilitychange', again)
-    const timer = following ? undefined : window.setInterval(again, POLL_MS)
-    return () => { document.removeEventListener('visibilitychange', again); if (timer !== undefined) window.clearInterval(timer) }
-  }, [running, following])
+    return () => document.removeEventListener('visibilitychange', again)
+  }, [running])
 
   // After Cancel job the button is gone: the focus goes to the card that took its place, whether its `job.ended` frame
   // or the Cancel's answer brought it; the wish goes with any other change, so a later card never takes the focus.

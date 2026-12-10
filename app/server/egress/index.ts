@@ -25,10 +25,12 @@ import { LIVE_PATH } from '../../shared/protocol/index.ts'
 import { mcpHandler } from '../mcp/server/index.ts'
 import { notifyDeps, notifyWiring } from '../mcp/tools/notifications/deps.ts'
 import { modelRoute } from './model.ts'
+import { modelRouteOneCall } from './model.ts'
 import { storeRoute } from './store.ts'
 import { TaintOverflowError, taintStore, type CaptureTaint, type TaintSource } from './taint.ts'
 import { safeError } from '../safe-error.ts'
 import { spanSink } from '../trace/export.ts'
+import { SPEED_SWITCHES } from '../speed-switches.ts'
 
 /** The test issuer's compile-time switch (vite.config.ts); true in the test and eval builds only. */
 declare const __INHOUSE_TEST_BUILD__: boolean
@@ -137,6 +139,13 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
   const route = (hub !== undefined || actions !== undefined ? 'mcp' : name) as EgressRoute
 
   const token = request.headers.get(RUN_TOKEN_HEADER)
+  // One check before a model call (`ADMIT_ONE_CALL`): the model route checks the token inside it.
+  if (route === 'model' && d.admitOneCall === true && token) {
+    return modelRouteOneCall(request, url.pathname, await hashRunToken(token), d, why => {
+      d.log({ event: 'egress_refused', route, why, runner: d.runner })
+      return refusal(route, 401)
+    })
+  }
   const tokenSince = d.now()
   const checked = token ? await d.rpc.checkRunToken(await hashRunToken(token), route) : { refused: 'unknown' as const }
   const tokenMs = Math.max(0, d.now() - tokenSince)
@@ -255,6 +264,7 @@ export function egressDeps(env: EgressEnv, ctx: ExecutionContext, props: EgressP
     newCallId: () => `c_${crypto.randomUUID()}`,
     now: () => Date.now(),
     log: entry => console.log(entry),
+    admitOneCall: SPEED_SWITCHES.ADMIT_ONE_CALL,
   }
 }
 
