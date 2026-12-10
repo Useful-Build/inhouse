@@ -172,6 +172,7 @@ Chat: the agent's question and the routine it made (product build)
             src/state/session.upgrade.test.ts, e2e/api/questions.spec.ts (the card in the history, once, before and
             after the answer), e2e/api/routines.spec.ts (the created card)
   Gaps:     the demo's chats don't hold a question part (its sample question stays on Approvals), and the demo's routine
-            card gets the live switch, so the `act-chat-stuck` baseline shows it; a hook that finishes after its turn ended shows the
-            card on the next history read, not live; an answer made on Approvals resumes the open chat once its
-            `run.started` arrives; no real-browser spec of either card yet
+            card gets the live switch, so the `act-chat-stuck` baseline shows it; a question whose hook finishes after its
+            turn ended joins the run's stream as `<turnId>.q` (the history's id for it) before `run.finished`, the run
+            waiting for the hook's first try; an answer made on Approvals resumes the open chat once its `run.started`
+            arrives; no real-browser spec of either card yet

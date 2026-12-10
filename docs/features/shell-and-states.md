@@ -93,8 +93,8 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             answering; the next socket that is silent from its first ping is left alone (a server from before the
             heartbeat, at load or after a rollback under an open tab, never answers), unless the page itself slept (its ping or
             its wait fired more than 2 minutes late, a closed lid): then even that silent socket is replaced. A question's or an action's card
-            that reaches its turn after the turn ended (its hook ran late, so the live stream never carried it) shows in
-            the open chat: when a question or an action changes, the open chat reads its stored thread again, or at the
+            that reaches its turn after the turn ended shows in the open chat: a question's card joins the run's stream
+            before the run ends, and as a fallback (a hook whose first try failed), when a question or an action changes, the open chat reads its stored thread again, or at the
             end of its run if one is being written in the tab. A read behind a list already shown that fails (a laptop
             awake before its network) leaves the list as it is and says so in the console: Always allowed, the action
             limits, a tool's switches, Activity's action rows, memories waiting for review and where notices go; only a

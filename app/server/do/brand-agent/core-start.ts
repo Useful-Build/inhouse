@@ -217,6 +217,8 @@ export class AgentCoreStart extends AgentCoreState {
     }
     const pending = this.sql.exec('SELECT 1 FROM turn_effects e JOIN turns t ON t.turn_id = e.turn_id WHERE t.run_id = ? LIMIT 1', runId).toArray()
     if (pending.length > 0) return null
+    // A question's card joins the stream before the run ends, so a chat that stops following at the end still shows it.
+    if (this.askingHookDue(run.chat_id, runId)) return null
     // A running job keeps its run live between its turns: its end advances the run again.
     if (this.jobs.keepsRunLive(run.chat_id)) return null
     const now = this.d.now()
