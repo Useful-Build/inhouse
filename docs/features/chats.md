@@ -796,7 +796,8 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             holds while the answer streams and shows Jump to latest, which goes to the end (pressed from the keyboard,
             focus moves to the composer as the button goes); any move the reader makes (a wheel, touch, a scroll key
             with the focus in the thread or on the page, a press in the scrollbar, a drag or a script moving the view
-            off the pinned question) lets go of the question, so the answer's growth never takes the view back to it,
+            off the pinned question, or up off the very end at rest, as an overlay scrollbar's drag does, which ends
+            following) lets go of the question, so the answer's growth never takes the view back to it,
             and the room held under the question goes as far as the view leaves it or the answer fills it (the view
             doesn't move, and none is left once the thread fills the view, so the end of the thread is the answer's
             end); a chat opened again while its answer is live is the reader's once it has opened at its question; the
@@ -882,9 +883,10 @@ Chat: time markers
   Selector: `[data-thread-marker="time"]` (a Marker separator inside the row it heads)
   Expected: a centred line with the time ("Today 8:03 AM", "Yesterday 8:03 AM", "Mon, Nov 16, 8:03 AM", "Nov 2, 8:03
             AM", through `fmtMarkerTime`) before the first message with a time, before any block that starts an hour or
-            more after the last time, and at a day change; the person's message time comes from the `turn.queued` frame
-            (live), `at` on the stored message (history) or the chat's time (sample chats); answers' work rows show no
-            time of their own
+            more after the last time, and at a day change; a turn the server wrote takes its marker above the note it
+            opens with ("Your Inhouse agent carried on with this task by itself."), not under it; the person's message
+            time comes from the `turn.queued` frame (live), `at` on the stored message (history) or the chat's time
+            (sample chats); answers' work rows show no time of their own
   Covered:  src/screens/chat/markers.test.ts (rules and properties: only before a block, never twice in a row, a day
             change always marks), src/screens/chat/view.test.ts (the question's time), e2e/conversation.spec.ts (one
             marker heads a new chat, none for a question a minute later), e2e/memory.spec.ts (the marker reads the

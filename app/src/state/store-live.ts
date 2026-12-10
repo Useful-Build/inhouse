@@ -58,8 +58,8 @@ export function startLive(followRuns: FollowRuns, isOpen: (chatId: string) => bo
 }
 
 /**
- * A question's or an action's card is put on its turn by a hook, and a hook that runs after the turn has ended reaches
- * only the stored thread: the live stream never carries the card. So when a question or an action changes, the threads
+ * A question's or an action's card is put on its turn by a hook. A question's card normally joins its run's stream before
+ * the run ends; a hook whose first try failed, or an action's, reaches only the stored thread. So when a question or an action changes, the threads
  * read here are stale (`stale`). One whose run is being written here (`running`) waits for that run's end: its card may
  * still come with the turn, and a page read under a live turn would land beneath it.
  */
