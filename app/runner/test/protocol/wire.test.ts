@@ -165,8 +165,9 @@ describe('RunStart', () => {
 
   // outputFormat, webSearch and brandSkills are the optional fields (v2, additive: structured output; absent is off),
   // and the helpers' agents, subagentModel and actions (additive the same way), the typed links' webFetchTyped (v7, the
-  // same way), a new chat's titleFrom (v9, the same way) and the late audit route's auditLate (v10, the same way).
-  const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped', 'titleFrom', 'auditLate']
+  // same way), a new chat's titleFrom (v9, the same way), the late audit route's auditLate (v10, the same way) and the
+  // store's storeDelta (v10, the same way).
+  const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped', 'titleFrom', 'auditLate', 'storeDelta']
   it.prop([runStartArb, fc.constantFrom(...Object.keys(RunStart.shape).filter((k) => !OPTIONAL_START_KEYS.includes(k)))])('refuses a missing field', (start, key) => {
     const copy: Record<string, unknown> = { ...start }
     delete copy[key]
@@ -261,6 +262,7 @@ describe('RunStart', () => {
       // v9: a new chat's first message at its cap, six bytes of JSON a character.
       titleFrom: '\u0001'.repeat(TITLE_FROM_MAX_CHARS),
       auditLate: true,
+      storeDelta: true,
     }
     expect(RunStart.safeParse(start).success).toBe(true)
     expect(new TextEncoder().encode(JSON.stringify(start)).length).toBeLessThanOrEqual(RUN_START_MAX_BYTES)
@@ -434,6 +436,17 @@ describe('versions', () => {
     expect(startForPeer(start, 9)).toEqual({ start: { runId: 'r' }, dropped: ['auditLate'] })
     const full = fc.sample(runStartArb, 1)[0]!
     const ok = (auditLate: unknown) => RunStart.safeParse({ ...full, auditLate }).success
+    expect(ok(undefined)).toBe(true)
+    expect(ok(true)).toBe(true)
+    for (const bad of [false, 1, 'true', null]) expect(ok(bad), JSON.stringify(bad)).toBe(false)
+  })
+
+  it('startForPeer and RunStart.storeDelta: true or absent, and a v9 peer gets none', () => {
+    const start = { runId: 'r', storeDelta: true }
+    expect(startForPeer(start, SPEED_VERSION)).toEqual({ start, dropped: [] })
+    expect(startForPeer(start, 9)).toEqual({ start: { runId: 'r' }, dropped: ['storeDelta'] })
+    const full = fc.sample(runStartArb, 1)[0]!
+    const ok = (storeDelta: unknown) => RunStart.safeParse({ ...full, storeDelta }).success
     expect(ok(undefined)).toBe(true)
     expect(ok(true)).toBe(true)
     for (const bad of [false, 1, 'true', null]) expect(ok(bad), JSON.stringify(bad)).toBe(false)

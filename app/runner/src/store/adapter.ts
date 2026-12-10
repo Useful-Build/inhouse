@@ -7,11 +7,19 @@
 // own part id (so it lands in its place, and a copy that did land is overwritten, not doubled), then loads every key the
 // run wrote and checks each uuid the run sent is there. Only then does the run emit `checkpoint`.
 //
+// The delta check (`delta`: the start's `storeDelta`, from a Worker whose store answers `StoreLoad.delta`): the SDK's
+// load of a key also brings the id of its last stored part, and the adapter keeps what that load held (its uuids, its
+// length and last uuid). At the checkpoint it loads only the parts after that one and adds them to what it knew, so the
+// check reads what the run wrote, not the whole chat. It's the full check's answer exactly while every part of the key
+// that sorts at or before that one is as the load saw it: the store has one writer per chat at a time (this run), and
+// every part this run wrote must sort after it (a clock behind the last writer's could give one an earlier id), else
+// that key gets the full check.
+//
 // The SDK's last flush (and its retries) ends before the query's iteration does (sdk.mjs awaits its mirror batcher's
 // flush before it ends the stream), and the session checkpoints only after that. An SDK retry that still comes after a
 // repair reuses the batch's part (by its uuids), so it overwrites the copy rather than doubling it.
 import type { SessionKey, SessionStore, SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
-import { StoreLoadResult, StoreSubkeys, type ResumeExpect, type StoreKey } from '../../../shared/protocol/index.ts'
+import { StoreDeltaResult, StoreLoadResult, StoreSubkeys, type ResumeExpect, type StoreKey } from '../../../shared/protocol/index.ts'
 
 /** A file's bytes may go as a stream (with its `content-length` set and `duplex: 'half'`), so a big file is never held whole. */
 export type Fetch = (url: string, init: { method: string; headers?: Record<string, string>; body?: string | Uint8Array | ReadableStream<Uint8Array>; duplex?: 'half'; signal?: AbortSignal }) => Promise<Response>
@@ -61,13 +69,24 @@ export function partId(nowMs: number, n: number): string {
   return `${String(Math.max(0, Math.floor(nowMs))).padStart(15, '0').slice(-15)}-${String(n % 1_000_000).padStart(6, '0')}`
 }
 
-function mainState(entries: SessionStoreEntry[]): MainState {
+const NO_ENTRIES: MainState = { mainEntries: 0, lastUuid: null, lastUuidIndex: null }
+
+/** The state of a transcript that held `state` and then had `entries` appended. */
+function appended(state: MainState, entries: SessionStoreEntry[]): MainState {
   for (let i = entries.length - 1; i >= 0; i--) {
     const uuid = entries[i]!.uuid
-    if (typeof uuid === 'string' && uuid !== '') return { mainEntries: entries.length, lastUuid: uuid, lastUuidIndex: i }
+    if (typeof uuid === 'string' && uuid !== '') return { mainEntries: state.mainEntries + entries.length, lastUuid: uuid, lastUuidIndex: state.mainEntries + i }
   }
-  return { mainEntries: entries.length, lastUuid: null, lastUuidIndex: null }
+  return { ...state, mainEntries: state.mainEntries + entries.length }
 }
+
+const mainState = (entries: SessionStoreEntry[]): MainState => appended(NO_ENTRIES, entries)
+
+const uuidsOf = (entries: SessionStoreEntry[]) => new Set(entries.map((e) => e.uuid).filter((u): u is string => typeof u === 'string'))
+
+/** A key as a load saw it (the delta check): its uuids and state, and the id of its last part (null: none). */
+type Base = { uuids: Set<string>; state: MainState; last: string | null }
+const NO_BASE: Base = { uuids: new Set(), state: NO_ENTRIES, last: null }
 
 const keyId = (k: SessionKey) => JSON.stringify([k.projectKey, k.sessionId, k.subpath ?? null])
 const errorText = (e: unknown) => String(e instanceof Error ? e.message : e).slice(0, 500)
@@ -88,6 +107,8 @@ export function createStoreAdapter(deps: {
    * session tells the root (`released.queryRan`).
    */
   onFirstCall?: () => void
+  /** The delta check (the start's `storeDelta`): only from a Worker whose store answers `StoreLoad.delta`. Absent: off. */
+  delta?: boolean
 }): StoreAdapter {
   const base = `${deps.proxyUrl.replace(/\/$/, '')}/store`
   const now = deps.now ?? Date.now
@@ -105,6 +126,8 @@ export function createStoreAdapter(deps: {
   const awaitingRetry = new Map<string, Batch>()
   const inFlight = new Set<Promise<unknown>>()
   let counter = 0
+  /** The delta check's view of each key, from its first load in this run, by `keyId`. */
+  const bases = new Map<string, Base>()
   let check: ResumeCheck = deps.expect ? { state: 'pending' } : { state: 'ok' }
   /** The main transcript's key, from the SDK's own load or append (the SDK derives its project key). */
   let mainKey: SessionKey | null = null
@@ -119,6 +142,45 @@ export function createStoreAdapter(deps: {
     const res = await deps.fetch(`${base}/${op}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     if (!res.ok) throw new Error(`store ${op}: ${res.status}`)
     return res.json()
+  }
+  /**
+   * A load of `key`: the whole transcript (`after` undefined: the plain route; null: a delta load of every part), or the
+   * parts after `after` (`last` is then the delta load's). A load of the whole main transcript makes a resume's check.
+   */
+  const loadKey = async (key: SessionKey, after: string | null | undefined): Promise<{ entries: SessionStoreEntry[] | null; last?: string | null }> => {
+    const r: { entries: unknown[] | null; last?: string | null } =
+      after === undefined
+        ? StoreLoadResult.parse(await post('load', { key: wireKey(key) }))
+        : StoreDeltaResult.parse(await post('load', { key: wireKey(key), delta: { after } }))
+    touch()
+    const entries = r.entries as SessionStoreEntry[] | null
+    if (key.subpath === undefined && after == null) {
+      mainKey ??= key
+      if (check.state === 'pending' && deps.expect) {
+        const why = resumeMismatch(entries ?? [], deps.expect)
+        check = why === null ? { state: 'ok' } : { state: 'failed', error: why }
+        if (why !== null) deps.onResumeRefused?.(why)
+      }
+      if (check.state === 'failed') throw new ResumeCheckError(`resume refused: ${check.error}`)
+    }
+    return r.last === undefined ? { entries } : { entries, last: r.last }
+  }
+  /**
+   * What the store holds for `key` now: the uuids it has and its state. The full check loads the whole key; the delta
+   * check loads the parts after its load's last one and adds them to what that load held (see the top of this file).
+   */
+  const stored = async (key: SessionKey): Promise<{ has: (uuid: string) => boolean; state: MainState }> => {
+    if (deps.delta !== true) {
+      const entries = (await loadKey(key, undefined)).entries ?? []
+      const have = uuidsOf(entries)
+      return { has: (u) => have.has(u), state: mainState(entries) }
+    }
+    const seen = bases.get(keyId(key))
+    const own = batches.filter((b) => keyId(b.key) === keyId(key))
+    const from = seen !== undefined && (seen.last === null || own.every((b) => b.part > seen.last!)) ? seen : NO_BASE
+    const added = (await loadKey(key, from.last)).entries ?? []
+    const have = uuidsOf(added)
+    return { has: (u) => from.uuids.has(u) || have.has(u), state: appended(from.state, added) }
   }
   const uuidKey = (b: { key: SessionKey; uuids: string[] }) => (b.uuids.length === 0 ? null : JSON.stringify([keyId(b.key), b.uuids]))
   const send = async (b: Batch, id: string, entries: SessionStoreEntry[]) => {
@@ -171,19 +233,9 @@ export function createStoreAdapter(deps: {
     },
     async load(key) {
       // Touched only once the load succeeded: a failed read can't change the transcript.
-      const r = StoreLoadResult.parse(await post('load', { key: wireKey(key) }))
-      touch()
-      const entries = r.entries as SessionStoreEntry[] | null
-      if (key.subpath === undefined) {
-        mainKey ??= key
-        if (check.state === 'pending' && deps.expect) {
-          const why = resumeMismatch(entries ?? [], deps.expect)
-          check = why === null ? { state: 'ok' } : { state: 'failed', error: why }
-          if (why !== null) deps.onResumeRefused?.(why)
-        }
-        if (check.state === 'failed') throw new ResumeCheckError(`resume refused: ${check.error}`)
-      }
-      return entries
+      const r = await loadKey(key, deps.delta === true ? null : undefined)
+      if (r.last !== undefined && !bases.has(keyId(key))) bases.set(keyId(key), { uuids: uuidsOf(r.entries ?? []), state: mainState(r.entries ?? []), last: r.last })
+      return r.entries
     },
     async listSubkeys(key) {
       const subkeys = StoreSubkeys.parse(await post('list-subkeys', { key: { projectKey: key.projectKey, sessionId: key.sessionId } })).subkeys
@@ -214,26 +266,25 @@ export function createStoreAdapter(deps: {
     let checked = 0
     let main: MainState | null = null
     for (const { key, uuids } of byKey.values()) {
-      let stored: SessionStoreEntry[] | null
+      let held: Awaited<ReturnType<typeof stored>>
       try {
-        stored = await store.load(key)
+        held = await stored(key)
       } catch (e) {
         return { ok: false, error: `load for the check failed: ${errorText(e)}`, repaired }
       }
-      const have = new Set((stored ?? []).map((e) => e.uuid).filter((u): u is string => typeof u === 'string'))
-      const missing = [...uuids].filter((u) => !have.has(u)).length
+      const missing = [...uuids].filter((u) => !held.has(u)).length
       if (missing > 0) return { ok: false, error: `${missing} of ${uuids.size} entries missing from the store`, repaired }
       checked += uuids.size
       if (key.subpath === undefined) {
         if (main !== null) return { ok: false, error: 'this run wrote two main transcripts', repaired }
-        main = mainState(stored ?? [])
+        main = held.state
       }
     }
     // A run that wrote nothing to the main transcript (a resume whose turn wrote nothing, say): its state is what the
     // store holds for the key the SDK loaded.
     if (main === null && mainKey !== null) {
       try {
-        main = mainState((await store.load(mainKey)) ?? [])
+        main = (await stored(mainKey)).state
       } catch (e) {
         return { ok: false, error: `load for the check failed: ${errorText(e)}`, repaired }
       }

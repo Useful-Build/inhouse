@@ -6,7 +6,7 @@ import { RUNNER_KEEP_WARM_DEFAULT, SPEED_SWITCHES, runnerKeepWarm, runnerSwitchE
 describe('the speed switches', () => {
   it('are all on, and the container gets each runner switch as 1 or 0 under its env name', () => {
     expect(Object.values(SPEED_SWITCHES).every(on => on)).toBe(true)
-    expect(runnerSwitchEnv()).toEqual({ INHOUSE_STREAM_LIVE: '1', INHOUSE_AUDIT_BACKGROUND: '1', INHOUSE_SESSION_KEEP: '1', INHOUSE_SESSION_PRESTART: '1' })
+    expect(runnerSwitchEnv()).toEqual({ INHOUSE_STREAM_LIVE: '1', INHOUSE_AUDIT_BACKGROUND: '1', INHOUSE_SESSION_KEEP: '1', INHOUSE_SESSION_PRESTART: '1', INHOUSE_STORE_DELTA_CHECK: '1' })
     expect(runnerSwitchEnv({ ...SPEED_SWITCHES, SESSION_KEEP: false })).toMatchObject({ INHOUSE_SESSION_KEEP: '0', INHOUSE_STREAM_LIVE: '1' })
   })
 

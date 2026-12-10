@@ -75,8 +75,12 @@ export function fakeEgress(): FakeEgress {
         return Response.json({ ok: true })
       }
       if (method === 'POST' && path === '/store/load') {
-        const { key } = StoreLoad.parse(json)
-        return Response.json({ entries: egress.parts.has(keyOf(key)) ? egress.entries(key) : null })
+        const { key, delta } = StoreLoad.parse(json)
+        if (delta === undefined) return Response.json({ entries: egress.parts.has(keyOf(key)) ? egress.entries(key) : null })
+        // The Worker's delta load: the parts after `delta.after`, and the last one's id.
+        const parts = [...(egress.parts.get(keyOf(key)) ?? new Map<string, unknown[]>())].sort(([a], [b]) => (a < b ? -1 : 1)).filter(([p]) => delta.after === null || p > delta.after)
+        if (parts.length === 0) return Response.json(delta.after === null ? { entries: null, last: null } : { entries: [], last: delta.after })
+        return Response.json({ entries: parts.flatMap(([, e]) => e), last: parts.at(-1)![0] })
       }
       if (method === 'POST' && path === '/store/list-subkeys') {
         const { key } = StoreListSubkeys.parse(json)

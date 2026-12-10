@@ -17,6 +17,7 @@ import { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 
 export { BootMarks, ContainerMarks, RunTiming, TIMING_TOOLS_MAX } from './timing.ts'
 export { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
+export * from './store.ts'
 
 export const PROTOCOL_VERSION = 10
 /**
@@ -88,6 +89,7 @@ export const RUNNER_SWITCH_ENV = {
   AUDIT_BACKGROUND: 'INHOUSE_AUDIT_BACKGROUND',
   SESSION_KEEP: 'INHOUSE_SESSION_KEEP',
   SESSION_PRESTART: 'INHOUSE_SESSION_PRESTART',
+  STORE_DELTA_CHECK: 'INHOUSE_STORE_DELTA_CHECK',
 } as const
 /** The most characters of a chat's first message a start carries for its title (the topic is in its opening). */
 export const TITLE_FROM_MAX_CHARS = 1000
@@ -138,7 +140,7 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
     if (maxAnswerBytes !== undefined) dropped.push('fileCaps.maxAnswerBytes')
   }
   if (version < TYPED_LINKS_VERSION) drop('webFetchTyped')
-  if (version < SPEED_VERSION) drop('auditLate')
+  if (version < SPEED_VERSION) for (const k of ['auditLate', 'storeDelta']) drop(k)
   return { start: out as T, dropped }
 }
 
@@ -367,6 +369,11 @@ export const RunStartFields = z.strictObject({
    * after the session's end. Absent: each entry is stored before its call goes, whatever the runner's own switch says.
    */
   auditLate: z.literal(true).optional(),
+  /**
+   * Optional (`SPEED_VERSION`): this Worker's store answers a delta load (`StoreLoad.delta`; its `STORE_DELTA_CHECK`
+   * switch), so the run's checkpoint may read only the parts written since its start's load. Absent: the full check.
+   */
+  storeDelta: z.literal(true).optional(),
 })
 
 /**
@@ -730,30 +737,8 @@ export const RunStatus = z
   })
 export type RunStatus = z.infer<typeof RunStatus>
 
-// ---- The loopback proxy's store and files routes (the session calls them; the Worker's egress serves them, scoped to
-// the run's chat by its token). Paths are relative to the proxy's `/store/` and `/files/`.
-
-/** The SDK's session key. `subpath` is set for subagent transcripts and is opaque to the store. */
-export const StoreKey = z.strictObject({
-  projectKey: z.string().min(1).max(512),
-  sessionId: SessionId,
-  subpath: z.string().min(1).max(512).optional(),
-})
-export type StoreKey = z.infer<typeof StoreKey>
-/** A transcript line, passed through as data. */
-export const StoreEntry = z.looseObject({ type: z.string(), uuid: z.string().optional() })
-
-/**
- * `POST /store/append`. One stored part per batch: `part` sorts in append order, and a batch sent again (the SDK's
- * retry, or the runner's repair) carries the same `part`, so the store overwrites it rather than adding a copy.
- */
-export const StoreAppend = z.strictObject({ key: StoreKey, entries: z.array(StoreEntry), part: z.string().regex(/^[0-9]{15}-[0-9]{6}$/) })
-/** `POST /store/load` -> `StoreLoadResult` (`entries: null` for a key never written). */
-export const StoreLoad = z.strictObject({ key: StoreKey })
-export const StoreLoadResult = z.strictObject({ entries: z.array(StoreEntry).nullable() })
-/** `POST /store/list-subkeys` -> `StoreSubkeys`. */
-export const StoreListSubkeys = z.strictObject({ key: StoreKey.omit({ subpath: true }) })
-export const StoreSubkeys = z.strictObject({ subkeys: z.array(z.string().min(1).max(512)) })
+// ---- The loopback proxy's files routes (the session calls them; the Worker's egress serves them, scoped to the run's
+// chat by its token). Paths are relative to the proxy's `/files/`. The store routes are in store.ts.
 
 /**
  * `GET /files/` -> the chat's files (attachments under `inputs/`, saved outputs under `outputs/`), restore order first.
