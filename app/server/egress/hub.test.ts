@@ -602,7 +602,14 @@ describe('the turn cache', () => {
       const { f, lists, acting, listed } = cached(clock)
       const read = new Map<string, number>()
       const key = (g: RunGrant, what: string) => JSON.stringify([g.turnId, g.runId, g.memberId, [...(g.connectionsOff ?? [])].sort(), what])
-      const fresh = (k: string) => read.has(k) && clock.now >= read.get(k)! && clock.now - read.get(k)! < HUB_TURN_CACHE_MS
+      // A lookup that finds a value too old (or from the clock's future) forgets it, as the cache does.
+      const fresh = (k: string) => {
+        const at = read.get(k)
+        if (at === undefined) return false
+        if (clock.now >= at && clock.now - at < HUB_TURN_CACHE_MS) return true
+        read.delete(k)
+        return false
+      }
       for (const s of steps) {
         clock.now += s.advance
         if (s.listed) listed.add(s.tool)
