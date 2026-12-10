@@ -7,7 +7,8 @@
 //   - the tool call has a length, and each model call its checks;
 //   - the start steps and the runner's run account for at least 90% of the turn: `unaccounted_ms` is at most a tenth of
 //     `turn_ms`, and never spread over the parts.
-// The record is attached to the report (`timing.json`), so a run's numbers can be read without the traces.
+// The record is attached to the report (`timing.json`) and printed to the run's log, so a run's numbers can be read
+// without the traces.
 import { expect, test } from '@playwright/test'
 import { TurnTimingSchema } from '../../shared/contract/runs.ts'
 import { actor } from './kit.ts'
@@ -28,6 +29,8 @@ test('a turn the runner ended carries its timing record, and its parts account f
   expect(end.outcome).toBe('done')
   const timing = TurnTimingSchema.parse(end.timing)
   await test.info().attach('timing.json', { body: JSON.stringify(timing, null, 2), contentType: 'application/json' })
+  // Also in the run's log: the sandbox workflow keeps no report artifact. Numbers only.
+  console.log(`timing record: ${JSON.stringify(timing)}`)
 
   const c = timing.container!
   expect(c).toBeDefined()
