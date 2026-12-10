@@ -382,7 +382,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
     onResolve: (outcome, n) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'item' }, card, n),
   } : null
   const cardSheetProps: Omit<CardSheetProps, 'children'> | null = sheet && !sheet.batch ? {
-    card, whose, busy, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always, alwaysId, pressStart,
+    card, whose, busy, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always, pressStart,
   } : null
   const sub = gone ? { text: GONE_KICKER, warn: false } : subtitleOf(card, whose)
   // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
@@ -394,7 +394,8 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
   const more = batch ? batch.itemCount - rows.length : 0
   const singleHidden = batch ? 0 : Math.max(0, singleCount(card, args) - CARD_ROWS)
   // The joiner note is on the card only when a row it shows holds a joiner (the rest is in the panel, which notes it for all).
-  const cardJoiners = unreviewed && args !== null && hasJoiners(args.slice(0, singleTake(card, args, CARD_ROWS).takeMain).flatMap(r => [r.label, r.value]))
+  const cardTake = singleTake(card, args, CARD_ROWS).takeMain
+  const cardJoiners = unreviewed && hasJoiners(args !== null ? args.slice(0, cardTake).flatMap(r => [r.label, r.value]) : card.lines.slice(0, cardTake))
   const openSingle = (e: MouseEvent<HTMLButtonElement>) => { rememberTrigger(e.currentTarget); setSheet(card) }
   const count = batch ? fmtCount(batch.itemCount, display()) : ''
   // The list loads with its first opening: its trigger is remembered now, so focus comes back to it on close (#581).

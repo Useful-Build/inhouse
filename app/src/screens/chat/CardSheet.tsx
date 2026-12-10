@@ -2,7 +2,7 @@
 // full list uses (BatchSheet), a bottom sheet on a phone. The person can approve or decline from it, with the same buttons as
 // the card. The card's rows arrive as `children`, drawn by the card (AskCard) so the panel and the card never read apart.
 // Loaded with its first opening, outside Today's first load.
-import { useRef } from 'react'
+import { useId, useRef } from 'react'
 import type { HTMLAttributes, ReactNode } from 'react'
 import type { ActionCard } from '../../agent/types'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
@@ -27,14 +27,14 @@ export interface CardSheetProps {
   /** The card's own buttons (none when it is gone), its "Always allow covers" line and that line's id, so the panel reads as the card does. */
   buttons: readonly CardButton[]
   always: string | null
-  alwaysId: string
   /** Starts a press on a button, as the card's own do (so an answer names the words that were on screen). */
   pressStart: (key: string) => HTMLAttributes<HTMLButtonElement>
   children: ReactNode
 }
 
-export function CardSheet({ card, whose, busy, refusal, onClose, onAnswer, buttons, always, alwaysId, pressStart, children }: CardSheetProps) {
+export function CardSheet({ card, whose, busy, refusal, onClose, onAnswer, buttons, always, pressStart, children }: CardSheetProps) {
   const phone = useUi(s => s.phone)
+  const alwaysId = useId() // its own: the card's line stays mounted behind the panel
   const tap = phone ? TAP : undefined
   const before = useRef<HTMLElement | null>(null)
   const panel = useRef<HTMLDivElement>(null)
