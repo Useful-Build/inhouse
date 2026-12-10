@@ -739,7 +739,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             and stays callable with the new definition (its confirm moves to the new hash in the same generation and
             policy revision, so a call or an approved write under way isn't stopped; decision 0033 as amended 2026-12-10,
             #1349), an added one too, and the sync writes one `connection.tool_changed` line with `change: 'updated'` and
-            no bell notice; a read whose read-only mark turns write steps down to Ask each time (a new revision); a tool
+            no bell notice; a read whose read-only mark turns write steps down to Ask each time (a new revision), as does
+            a read that comes back from `changed` or `rejected` without a read-only mark (its old mark can't be told); a tool
             whose confirm is from an older generation is hidden (`changed`) until an Admin confirms it again; one that
             leaves is `gone`, one past the
             bounds `rejected` with a stored reason code (`rejectedWhy`: schema too large, too deep, too wide, a bad
