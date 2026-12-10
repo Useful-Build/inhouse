@@ -460,8 +460,9 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       // hub's ReadGateway refuses a write itself; this check doesn't rest on that, so a hub that grows a write tool still
       // runs none here. Writes reach the hub only through the outbox's dispatcher.
       // The list asked for this one name, so the hub reads only that tool's own account or connection. A listing the
-      // turn cache kept for this turn is used as it is; a tool not listed is asked again on every call.
-      const entryKey = turnKey(grant, `tool:${name}`)
+      // turn cache kept for this turn and acting member is used as it is (a fresh acting read that differs asks again);
+      // a tool not listed is asked again on every call.
+      const entryKey = turnKey(grant, JSON.stringify(['tool', name, acting]))
       let entry = cache?.get(entryKey, deps.now())?.value as ListedInfo | undefined
       if (entry === undefined) {
         let listed: unknown
@@ -480,7 +481,8 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       }
       const trust = trustOf(entry)
       // The leak rule: toward a tool that isn't the brand's own or trusted, another tool's data never leaves. The
-      // trust is the hub's listing's, read now; a guard that can't read refuses.
+      // trust is the hub's listing's, read now or (the turn cache) at most 5 minutes earlier in this turn; the check
+      // itself runs on every call. A guard that can't read refuses.
       if (trust === 'untrusted') {
         const verdict = await argGuard({ ...(connectionOf(entry) ? { accountId: connectionOf(entry) } : {}), trust, args: args ?? {} }, deps.guard ?? NO_GUARD)
         if (!verdict.ok) {

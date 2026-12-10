@@ -63,7 +63,9 @@
 //   tools:<names>:<end>[:burst]  one audit entry per comma-separated tool name (`toolu_<i>`), each awaiting the root's
 //                      answer (`burst`: all sent at once), and one sdk event {type: 'acked', toolUseId, toolName, reply}
 //                      as each answer comes; then one sdk event {type: 'audits', replies}. <end> `finish`: then finished;
-//                      `wait`: then waits, and an interrupt ends it failed/interrupted, a stop failed/stopped
+//                      `wait`: then waits, and an interrupt ends it failed/interrupted, a stop failed/stopped (it sends
+//                      that at once, then waits for its calls still open and writes their answers, by toolUseId, to
+//                      `tool-replies.json` in its cwd before it ends); `crash`: then exits with code 3, no terminal event
 //   late-title         sends one `Bash` audit entry and awaits its answer, then finished, then a `title` event
 //                      (`Best sellers by channel`), as a streaming run's title comes after its end
 // Every stop message it gets is written to `stop-message.json` in its cwd, as sent.
@@ -87,6 +89,9 @@ const mono = () => Number(process.hrtime.bigint() / 1_000_000n)
 const auditEntry = (i: number) => ({ hook: 'PreToolUse', toolName: 'Bash', toolUseId: `toolu_${i}`, decision: 'allow', input: { command: `echo ${i}` } })
 const auditWaiters = new Map<number, (reply: unknown) => void>()
 let nextAudit = 0
+/** `tools`: the calls sent, each settled once the root answered it, and each answer by toolUseId. */
+const toolCalls: Promise<unknown>[] = []
+const toolReplies: Record<string, unknown> = {}
 const sendAudit = (entry: unknown, expiresAt = mono() + 10_000) =>
   new Promise<unknown>((resolve) => {
     const id = nextAudit++
@@ -163,7 +168,10 @@ channel.onMessage((line) => {
   if ((raw?.type === 'interrupt' || raw?.type === 'stop') && mode === 'tools' && !ended) {
     ended = true
     event(raw.type === 'interrupt' ? { type: 'failed', reason: 'interrupted', message: 'interrupted' } : { type: 'failed', reason: 'stopped', message: 'stopped' })
-    end()
+    void Promise.all(toolCalls).then(() => {
+      writeFileSync('tool-replies.json', JSON.stringify(toolReplies))
+      end()
+    })
     return
   }
   if (raw?.type === 'interrupt' && mode === 'await-interrupt') {
@@ -471,7 +479,11 @@ channel.onMessage((line) => {
       void (async () => {
         const call = async (toolName: string, i: number) => {
           const toolUseId = `toolu_${i}`
-          const reply = await sendAudit({ hook: 'PreToolUse', toolName, toolUseId, decision: 'allow', input: { i } })
+          const answered = sendAudit({ hook: 'PreToolUse', toolName, toolUseId, decision: 'allow', input: { i } })
+          toolCalls.push(answered)
+          const reply = await answered
+          toolReplies[toolUseId] = reply
+          if (ended) return reply
           event({ type: 'sdk', message: { type: 'acked', toolUseId, toolName, reply }, truncated: false })
           return reply
         }
@@ -479,12 +491,14 @@ channel.onMessage((line) => {
         const replies: unknown[] = []
         if (raw.config.prompt.split(':')[3] === 'burst') replies.push(...(await Promise.all(names.map(call))))
         else for (const [i, name] of names.entries()) replies.push(await call(name, i))
+        if (ended) return
         event({ type: 'sdk', message: { type: 'audits', replies }, truncated: false })
-        if (b === 'finish' && !ended) {
+        if (b === 'finish') {
           ended = true
           finished()
           end()
         }
+        if (b === 'crash') void channel.close().then(() => process.exit(3))
       })()
       break
     case 'preview':

@@ -991,22 +991,29 @@ Chat: speed marks and the speed bench
 Chat: tool calls wait less (audit record and the hub's per-turn read)
   Path:     any turn that calls tools: built-in ones, connected reads (`apps`), and ones that can propose a write
   Selector: no screen; a tool span's `inhouse.t.audit_ms` and `egress.hub`'s `member_ms` and `list_ms` in a turn's trace
-  Expected: nothing a person sees changes except speed. With `AUDIT_BACKGROUND` (server/speed-switches.ts), a call that
-            can't propose a write runs once the container's root holds its audit record; the root sends the records in
-            order, one at a time, and flushes them all before the turn ends and before it drops the run's token, however the
-            turn ends (done, failed, interrupted, stopped, fenced, timed out). A turn whose records weren't all stored ends
-            failed, never done, and once one was lost the turn's later calls that can't propose a write are refused. A call that can propose a write
+  Expected: nothing a person sees changes except speed. With `AUDIT_BACKGROUND` (server/speed-switches.ts) on in both the
+            Worker (whose start then says `auditLate`) and the container, a call that can't propose a write runs once the
+            container's root holds its audit record, with at most 8 records not stored yet (past that a call waits for its
+            own). The root sends the records in order, one at a time, tries a failed one twice more, and flushes them all
+            before the turn ends and before it drops the run's token, however the turn ends (done, failed, interrupted,
+            stopped, fenced, timed out, the session crashed). A record still not stored ends the turn at once, failed, never
+            done; the turn's later calls that can't propose a write are refused. A call that can propose a write
             (`mcp__actions__*`, `approval_request`, `notification_send`, `code_run`: shared/protocol/writes.ts) still waits
-            for the Worker to store its record, so its write proposal is admitted at once. The audit route closes at the
-            turn's `released`, not at its end. With `HUB_TURN_CACHE`, the acting member and a connected tool's listing are
-            read once per turn (5 minutes at most): a tool turned off mid-turn can still be called until then; a tool not
-            listed is asked again on every call, and the argument check and a write's approval run on every call. Either
-            switch off: as before
-  Covered:  runner/test/run/audit-background.test.ts (write admission on every interleaving, order, every end path, a
-            failed record failing the turn, a v9 Worker), server/do/brand-agent/core.test.ts (the audit route through the
-            end and a fence), server/egress/hub.test.ts ("the turn cache": per turn, run, person and switched-off set,
-            expiry, the argument check), server/egress/script-proposals.test.ts (each `code_run` admitted and asking)
-  Gaps:     our overhead per tool call on S4 is measured on the sandbox bench, not by a test
+            for the Worker to store its record, so its write proposal is admitted at once, and is refused once the
+            session has ended. The audit route closes at the turn's `released`, not at its end. With `HUB_TURN_CACHE`, the
+            acting member and a connected tool's listing are read once per turn (5 minutes at most): a tool turned off
+            mid-turn can still be called until then, and the argument check runs on every call, against the trust read at
+            most 5 minutes earlier in the same turn; a tool not listed is asked again on every call, and a write's approval
+            runs on every call. Either switch off: as before
+  Covered:  runner/test/run/audit-background.test.ts (write admission on every interleaving, order, the cap, a retry,
+            a lost record ending the turn, a write nacked after the session's end, every end path and a crash, a start
+            without `auditLate`, a v9 Worker), server/do/brand-agent/core.test.ts (the audit route through the end and a
+            fence; `auditLate` in the start), server/egress/hub.test.ts ("the turn cache": per turn, run, person, acting
+            member and switched-off set, expiry, the argument check), server/egress/script-proposals.test.ts (each
+            `code_run` admitted and asking)
+  Gaps:     our overhead per tool call on S4 is measured on the sandbox bench, not by a test; a container killed with
+            records not stored yet loses them (8 at most) and nothing marks the gap (the Worker doesn't compare its trace's
+            `audit` events with `tool_calls`)
 
 Chat: the prompt cache lasts an hour
   Path:     a follow-up in a chat after a pause of more than 5 minutes and under an hour -> the model call

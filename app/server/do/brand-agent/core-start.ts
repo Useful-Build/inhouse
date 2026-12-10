@@ -24,6 +24,7 @@ import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_B
 import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
 import { AgentCoreState } from './core-state.ts'
 import { AgentCoreStatics as AgentCore, turnAttrs } from './core-shared.ts'
+import { LAST_ROUTES } from './core-shared.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 import { once, type Read, type StartPrompt } from './start-read.ts'
 
@@ -458,6 +459,7 @@ export class AgentCoreStart extends AgentCoreState {
           text: t.text, ownerId: t.owner_id, resume: t.resume_json !== null, job: t.job_id !== null, structured: t.output_format_json !== null,
           otherTurns: this.count('chat_id = ? AND turn_id != ?', t.chat_id, t.turn_id),
         }),
+        auditLate: LAST_ROUTES.includes('audit'),
       })
     } catch (err) {
       console.error({ event: 'turn_start_unbuildable', error: safeError(err) })

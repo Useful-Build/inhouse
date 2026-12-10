@@ -21,6 +21,7 @@ import { handleHub, resetKnownToolsForTests, type HubEgressLog, type HubRouteDep
 import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
 import { HUB_TURN_CACHE_MAX, HUB_TURN_CACHE_MS, HubTurnCache, hubRouteDeps } from './hub.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
+import { SPEED_SWITCHES } from '../speed-switches.ts'
 
 // Which tool names a log line may carry is module state (names a list in this isolate gave): no test inherits another's.
 beforeEach(() => resetKnownToolsForTests())
@@ -572,6 +573,23 @@ describe('the turn cache', () => {
     expect(lists).toEqual(['products_get', 'products_get'])
   })
 
+  it('a fresh acting read that differs asks for the listing again, though the old entry is still young', async () => {
+    const clock = { now: 1_800_000_000_000 }
+    const { f, lists } = cached(clock)
+    let who = 'acting-1'
+    f.deps = { ...f.deps, actingMember: async () => who }
+    expect((await call(f, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status).toBe(200)
+    clock.now += HUB_TURN_CACHE_MS - 1
+    await call(f, callBody('orders_search'))
+    expect(lists).toEqual(['*', 'orders_search'])
+    // The acting read (at the start) has expired; the entry (read a moment ago) has not.
+    who = 'acting-2'
+    clock.now += 1
+    await call(f, callBody('orders_search'))
+    expect(lists).toEqual(['*', 'orders_search', 'orders_search'])
+    expect(f.scopes.at(-1)).toMatchObject({ actingMemberId: 'acting-2' })
+  })
+
   it('the argument check runs on a call served from the cache', async () => {
     const clock = { now: 1_800_000_000_000 }
     const { f, lists } = cached(clock)
@@ -653,10 +671,12 @@ describe('the turn cache', () => {
     expect(c.get('new', HUB_TURN_CACHE_MS)).toEqual({ value: 'n' })
   })
 
-  it('the real route\'s deps share one cache in the isolate while HUB_TURN_CACHE is on', () => {
+  it('the real route\'s deps share one cache in the isolate while HUB_TURN_CACHE is on, and have none while it is off', () => {
     const hub: ReadGatewayLike = { listTools: async () => ({ ok: true, value: [] }), callTool: async () => ({ ok: true, value: { data: null } }) }
     const a = hubRouteDeps(hub, () => {})
-    expect(a.turnCache).toBeInstanceOf(HubTurnCache)
-    expect(hubRouteDeps(hub, () => {}).turnCache).toBe(a.turnCache)
+    if (SPEED_SWITCHES.HUB_TURN_CACHE) {
+      expect(a.turnCache).toBeInstanceOf(HubTurnCache)
+      expect(hubRouteDeps(hub, () => {}).turnCache).toBe(a.turnCache)
+    } else expect('turnCache' in a).toBe(false)
   })
 })

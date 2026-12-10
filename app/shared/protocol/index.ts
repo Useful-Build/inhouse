@@ -13,8 +13,10 @@ import { BrandSkillFiles, brandSkillBytes } from './brand-skills.ts'
 import { SKILLS_V5_BODY_MAX, SKILLS_V5_BYTES_MAX, SKILLS_V5_SKILLS_MAX } from './skill-caps.ts'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
 import { RunTiming } from './timing.ts'
+import { HelperAgents } from './helpers.ts'
 
 export { BootMarks, ContainerMarks, RunTiming, TIMING_TOOLS_MAX } from './timing.ts'
+export { HELPER_DESCRIPTION_MAX_BYTES, HELPER_NAMES, HELPER_PROMPT_MAX_BYTES, HelperAgents, HelperDef, type HelperName } from './helpers.ts'
 
 export const PROTOCOL_VERSION = 10
 /**
@@ -136,6 +138,7 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
     if (maxAnswerBytes !== undefined) dropped.push('fileCaps.maxAnswerBytes')
   }
   if (version < TYPED_LINKS_VERSION) drop('webFetchTyped')
+  if (version < SPEED_VERSION) drop('auditLate')
   return { start: out as T, dropped }
 }
 
@@ -278,32 +281,6 @@ function checkLastUuid(v: { mainEntries: number; lastUuid: string | null; lastUu
   if (v.lastUuidIndex !== null && v.lastUuidIndex >= v.mainEntries) ctx.addIssue({ code: 'custom', path: ['lastUuidIndex'], message: 'lastUuidIndex is past mainEntries' })
 }
 
-/** The helpers' names. The runner owns each one's tool list (`guards/agents.ts`); the server can't widen it. */
-export const HELPER_NAMES = ['researcher', 'analyst'] as const
-export type HelperName = (typeof HELPER_NAMES)[number]
-/**
- * The caps on one helper's words, in UTF-8 bytes. With no control character but a newline or tab, JSON writes each byte
- * at most twice over, so both helpers at their caps add under 19 KiB to a start, which keeps a start at every field's cap
- * under `RUN_START_MAX_BYTES` (wire.test.ts).
- */
-export const HELPER_DESCRIPTION_MAX_BYTES = 512
-export const HELPER_PROMPT_MAX_BYTES = 4 * 1024
-// eslint-disable-next-line no-control-regex
-const HELPER_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/
-const helperText = (max: number) =>
-  z.string().min(1).refine((t) => utf8.encode(t).length <= max && !HELPER_CONTROL.test(t), { message: `over ${max} bytes, or a control character` })
-
-/** One helper as the server defines it: its words only. No tools and no model: the runner owns those. */
-export const HelperDef = z.strictObject({
-  description: helperText(HELPER_DESCRIPTION_MAX_BYTES),
-  prompt: helperText(HELPER_PROMPT_MAX_BYTES),
-})
-export type HelperDef = z.infer<typeof HelperDef>
-
-/** `RunStart.agents`: both helpers, exactly these two names. */
-export const HelperAgents = z.strictObject({ researcher: HelperDef, analyst: HelperDef })
-export type HelperAgents = z.infer<typeof HelperAgents>
-
 /** The fields of a `POST /runs` body; `RunStart` adds the cross-field rules. */
 export const RunStartFields = z.strictObject({
   runId: Id,
@@ -383,6 +360,12 @@ export const RunStartFields = z.strictObject({
    * `sideModel` (a `title` event). The Worker sends it only on the first turn of a person's chat.
    */
   titleFrom: z.string().min(1).max(TITLE_FROM_MAX_CHARS).optional(),
+  /**
+   * Optional (`SPEED_VERSION`): this Worker keeps the turn's audit route open until `released` (its `AUDIT_BACKGROUND`
+   * switch), so the runner may send the entries of calls that can't propose a write in the background and flush them
+   * after the session's end. Absent: each entry is stored before its call goes, whatever the runner's own switch says.
+   */
+  auditLate: z.literal(true).optional(),
 })
 
 /**

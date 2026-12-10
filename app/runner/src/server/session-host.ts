@@ -102,11 +102,12 @@ export function hostSession(opts: {
   recordAudit: (entry: AuditEntry, expiresAt: number) => Promise<boolean>
   /**
    * The root sends audit entries in the background (app.ts `AuditSender`). The entry of a call that can't propose a write
-   * is acked once `take` holds it; a call that can still waits for `recordAudit`. The session's terminal event waits for
-   * `flush`, and a `finished` whose entries weren't all stored goes out as `failed` (`AUDIT_LOST_MESSAGE`). Absent or
-   * null: every entry is acked only once the Worker stored it.
+   * is acked once `take` holds it (when `take` is full, it waits for `recordAudit` like the rest); a call that can propose
+   * one always waits for `recordAudit`. The session's terminal event waits for `flush`, and a `finished` (or the interrupt
+   * the root sent when an entry was lost) whose entries weren't all stored goes out as `failed` (`AUDIT_LOST_MESSAGE`).
+   * Absent or null: every entry is acked only once the Worker stored it.
    */
-  audit?: { take(entry: AuditEntry): boolean; flush(): Promise<boolean> } | null
+  audit?: { take(entry: AuditEntry): 'taken' | 'full' | 'lost'; flush(): Promise<boolean> } | null
   /** The session is about to call `query()` (it may change the transcript from here). */
   onQueryStarted: () => void
   /**
@@ -237,16 +238,19 @@ export function hostSession(opts: {
       // Acked only once the Worker holds the entry (its 204); otherwise the session's hook must not let the call run.
       const { id, entry, expiresAt } = m
       // A call that can't propose a write goes once the root holds its entry: nothing is admitted against it, and the
-      // flush before the run's end (and before its token is dropped) sends it.
-      if (background !== null && !proposesWrite(entry.toolName)) {
-        if (!background.take(entry)) return nack(id, 'an earlier entry was not recorded')
+      // flush before the run's end (and before its token is dropped) sends it. Past the cap (`full`) it waits below.
+      const taken = background !== null && !proposesWrite(entry.toolName) ? background.take(entry) : null
+      if (taken === 'lost') return nack(id, 'an earlier entry was not recorded')
+      if (taken === 'taken') {
         stream.emit({ type: 'audit', entry: auditEntryForPeer(entry, opts.protocol) })
         return send({ type: 'audit_ack', id })
       }
       void opts.recordAudit(entry, expiresAt).then(
         (ok) => {
           if (!ok) return nack(id, 'the Worker did not record the entry')
-          if (stream.ended || monotonicMs() >= expiresAt) return nack(id, stream.ended ? 'the run has ended' : 'the entry expired before the Worker recorded it')
+          // The session's end is held for the flush (`holding`): the run is over for the session, as after `stream.ended`.
+          if (stream.ended || holding !== null) return nack(id, 'the run has ended')
+          if (monotonicMs() >= expiresAt) return nack(id, 'the entry expired before the Worker recorded it')
           // The trace copy; the durable one is the Worker's.
           stream.emit({ type: 'audit', entry: auditEntryForPeer(entry, opts.protocol) })
           send({ type: 'audit_ack', id })
@@ -280,7 +284,9 @@ export function hostSession(opts: {
         .then((stored) => {
           guarded('end', () => {
             const { timing } = terminal
-            stream.emit(stored || terminal.type === 'failed' ? terminal : { type: 'failed', reason: 'protocol', message: AUDIT_LOST_MESSAGE, ...(timing === undefined ? {} : { timing }) })
+            // An interrupt here may be the root's own, sent when an entry was lost (app.ts `onLost`): the end says why.
+            const kept = stored || (terminal.type === 'failed' && terminal.reason !== 'interrupted')
+            stream.emit(kept ? terminal : { type: 'failed', reason: 'protocol', message: AUDIT_LOST_MESSAGE, ...(timing === undefined ? {} : { timing }) })
             if (stream.ended) killAfterGrace()
           })
           held = true

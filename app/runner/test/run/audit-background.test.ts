@@ -7,19 +7,26 @@
 //   posted after `released` or after the root dropped the token (the route refuses it then);
 // - an entry the Worker didn't store still lets the run end `finished`;
 // - once an entry was lost, later calls still go;
-// - a Worker below `SPEED_VERSION` (which closes the audit route at the terminal event) gets entries in the background;
+// - a Worker below `SPEED_VERSION` (which closes the audit route at the terminal event) gets entries in the background,
+//   or one whose start doesn't say `auditLate` (its switch off while the runner's is on);
+// - slow posts let the agent run far ahead of its records (no cap on the entries not stored yet);
+// - one failed post fails the turn though a second try would have stored it, or a lost entry leaves the turn running;
+// - a call that can propose a write is acked after the session's end, while that end is held for the flush;
+// - a session that crashes with entries queued loses them;
 // - the root's terminal event (a timeout) or a fence lands while the session's end is held, and the run gets two ends.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
-import type { AuditEntry, AuditPost, RunEvent } from '../../../shared/protocol/index.ts'
+import type { AuditEntry, AuditPost, RunEvent, RunStart } from '../../../shared/protocol/index.ts'
 import { proposesWrite } from '../../../shared/protocol/writes.ts'
-import { createAuditSender } from '../../src/server/app.ts'
+import { AUDIT_BACKGROUND_MAX, AUDIT_RETRY_MS, createAuditSender } from '../../src/server/app.ts'
 import { AUDIT_LOST_MESSAGE } from '../../src/server/session-host.ts'
 import { openRun, post, postRun, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { gate, spawnFixture } from './support/test-seams.ts'
 
+/** A start from a Worker whose audit route stays open until `released` (its `AUDIT_BACKGROUND` switch on). */
+const bg = (over: Partial<RunStart> = {}) => runStart({ auditLate: true, ...over })
 const turns = async (k: number) => {
   for (let i = 0; i < k; i++) await new Promise((r) => setImmediate(r))
 }
@@ -76,7 +83,7 @@ describe('audit entries in the background', () => {
     async (names, delays, burst) => {
       const w = watch(root)
       w.delayOf.fn = (p) => turns(delays[p.n % delays.length]!)
-      const start = runStart({ prompt: `tools:${names.join(',')}:finish${burst ? ':burst' : ''}` })
+      const start = bg({ prompt: `tools:${names.join(',')}:finish${burst ? ':burst' : ''}` })
       const events = await postRun(root, start)
       expect(w.violations).toEqual([])
       expect(sdk(events, 'audits')[0]!.replies).toEqual(names.map(() => ({ type: 'audit_ack', id: expect.any(Number) })))
@@ -97,7 +104,7 @@ describe('audit entries in the background', () => {
     const w = watch(root)
     const held = gate()
     w.delayOf.fn = () => held.promise
-    const start = runStart({ prompt: 'tools:Bash,Read,WebFetch:finish' })
+    const start = bg({ prompt: 'tools:Bash,Read,WebFetch:finish' })
     const run = openRun(root, start)
     await waitFor(() => sdk(run.events, 'audits').length === 1, 'every call acked')
     expect(root.egress.audits).toEqual([])
@@ -117,7 +124,7 @@ describe('audit entries in the background', () => {
       const w = watch(root)
       const held = gate()
       w.delayOf.fn = () => held.promise
-      const run = openRun(root, runStart({ prompt: `tools:Bash,${tool}:finish` }))
+      const run = openRun(root, bg({ prompt: `tools:Bash,${tool}:finish` }))
       await waitFor(() => sdk(run.events, 'acked').length === 1, 'the read acked')
       await turns(50)
       expect(sdk(run.events, 'acked').map((m) => m.toolUseId)).toEqual(['toolu_0'])
@@ -128,17 +135,100 @@ describe('audit entries in the background', () => {
     },
   )
 
-  it('an entry the Worker did not store fails a run that finished', async () => {
-    root.egress.onAudit = (p) => (p.n === 0 ? new Response('down', { status: 500 }) : null)
-    const events = await postRun(root, runStart({ prompt: 'tools:Bash:finish' }))
+  it('an entry the Worker did not store after its tries fails a run that finished', async () => {
+    let tries = 0
+    root.egress.onAudit = (p) => (p.n === 0 ? (tries++, new Response('down', { status: 500 })) : null)
+    const events = await postRun(root, bg({ prompt: 'tools:Bash:finish' }))
     expect(ends(events)).toEqual([{ runId: expect.any(String), seq: expect.any(Number), type: 'failed', reason: 'protocol', message: AUDIT_LOST_MESSAGE }])
+    expect(tries).toBe(1 + AUDIT_RETRY_MS.length)
+  })
+
+  it('a post that fails once is tried again with the same n: the run finishes and every entry is stored once', async () => {
+    const w = watch(root)
+    const tried: number[] = []
+    const watched = root.egress.onAudit
+    root.egress.onAudit = (p) => {
+      tried.push(p.n)
+      return p.n === 0 && tried.length === 1 ? new Response('busy', { status: 503 }) : watched(p)
+    }
+    const start = bg({ prompt: 'tools:Bash,Read,WebFetch:finish' })
+    const events = await postRun(root, start)
+    expect(ends(events)).toEqual([expect.objectContaining({ type: 'finished' })])
+    expect(tried).toEqual([0, 0, 1, 2])
+    expect(root.egress.audits.map((a) => [a.n, a.entry.toolUseId])).toEqual([[0, 'toolu_0'], [1, 'toolu_1'], [2, 'toolu_2']])
+    expect(w.violations).toEqual([])
+  })
+
+  it('an entry lost after its tries ends a waiting turn at once, failed, and the root says why', async () => {
+    let tries = 0
+    root.egress.onAudit = () => (tries++, new Response('down', { status: 500 }))
+    // The session would wait for ever; only the root's interrupt (its `onLost`) ends it before the 60 s run limit.
+    const events = await postRun(root, bg({ prompt: 'tools:Bash:wait' }))
+    expect(ends(events)).toEqual([expect.objectContaining({ type: 'failed', reason: 'protocol', message: AUDIT_LOST_MESSAGE })])
+    expect(tries).toBe(1 + AUDIT_RETRY_MS.length)
+    expect(root.logs).toContainEqual({ type: 'audit_lost', runId: expect.any(String) })
+  })
+
+  it(`at most ${AUDIT_BACKGROUND_MAX} entries wait unstored: the next call is acked only after its own 204`, async () => {
+    const held = gate()
+    let posted = false
+    const ackedAt = new Map<string, boolean>()
+    root.egress.onAudit = async () => {
+      posted = true
+      await held.promise
+      return null
+    }
+    root.egress.onPush = (batch) => {
+      for (const e of batch.events) {
+        if (e.type !== 'sdk' || e.message.type !== 'acked') continue
+        const id = (e.message as { toolUseId: string }).toolUseId
+        ackedAt.set(id, root.egress.audits.some((a) => a.turnId === batch.turnId && a.entry.toolUseId === id))
+      }
+      return null
+    }
+    const names = Array.from({ length: 20 }, () => 'Bash')
+    const run = openRun(root, bg({ prompt: `tools:${names.join(',')}:finish:burst` }))
+    await waitFor(() => posted && sdk(run.events, 'acked').length === AUDIT_BACKGROUND_MAX, `${AUDIT_BACKGROUND_MAX} calls acked`)
+    await turns(50)
+    expect(sdk(run.events, 'acked').map((m) => m.toolUseId)).toEqual(names.slice(0, AUDIT_BACKGROUND_MAX).map((_, i) => `toolu_${i}`))
+    expect(root.egress.audits).toEqual([])
+    held.open()
+    const events = await run.done
+    expect(ends(events)).toEqual([expect.objectContaining({ type: 'finished' })])
+    expect(root.egress.audits.map((a) => a.n)).toEqual(names.map((_, i) => i))
+    // Each call past the cap was acked once its own entry (and so every one before it) was stored.
+    for (const [i] of names.entries()) expect(ackedAt.get(`toolu_${i}`)).toBe(i >= AUDIT_BACKGROUND_MAX)
+  })
+
+  it.each(['interrupted', 'stopped'] as const)('a call that can propose a write whose 204 lands after the session ended %s is nacked', async (how) => {
+    const held = gate()
+    let posted = false
+    root.egress.onAudit = async () => {
+      posted = true
+      await held.promise
+      return null
+    }
+    const start = bg({ prompt: 'tools:Bash,mcp__inhouse__approval_request:wait' })
+    const run = openRun(root, start)
+    await waitFor(() => posted, 'the read posted')
+    expect(await post(root, `/runs/${start.runId}/${how === 'interrupted' ? 'interrupt' : 'stop'}`)).toBe(202)
+    // The session has sent its end; the root holds it, with the write call's entry still to post.
+    await turns(50)
+    expect(ends(run.events)).toEqual([])
+    held.open()
+    const events = await run.done
+    expect(ends(events)).toEqual([expect.objectContaining({ type: 'failed', reason: how })])
+    await waitFor(() => root.liveCount() === 0, 'the run to end')
+    const replies = JSON.parse(readFileSync(join(root.users.dirs.get(start.chatId)!, 'tool-replies.json'), 'utf8')) as Record<string, unknown>
+    expect(replies).toEqual({ toolu_0: { type: 'audit_ack', id: 0 }, toolu_1: { type: 'audit_nack', id: 1, error: 'the run has ended' } })
+    expect(root.egress.audits.map((a) => a.entry.toolUseId)).toEqual(['toolu_0', 'toolu_1'])
   })
 
   it('lines the session sends after its end, while that end is held, are still read: a late query_started, a late entry nacked', async () => {
-    const late = runStart({ prompt: 'late-query-started' })
+    const late = bg({ prompt: 'late-query-started' })
     expect(ends(await postRun(root, late))).toEqual([expect.objectContaining({ type: 'finished' })])
     expect(await root.egress.released(late.runId).then((es) => es.at(-1))).toMatchObject({ type: 'released', queryRan: true })
-    const after = runStart({ prompt: 'audit-after-end' })
+    const after = bg({ prompt: 'audit-after-end' })
     await postRun(root, after)
     await waitFor(() => root.liveCount() === 0, 'the run to end')
     expect(JSON.parse(readFileSync(join(root.users.dirs.get(after.chatId)!, 'audit-reply.json'), 'utf8'))).toEqual({ type: 'audit_nack', id: 0, error: 'the run has ended' })
@@ -154,7 +244,7 @@ describe('audit entries in the background', () => {
         posted = true
         return held.promise
       }
-      const start = runStart({ prompt: 'late-title' })
+      const start = bg({ prompt: 'late-title' })
       const run = openRun(streaming, start)
       await waitFor(() => posted, 'the entry posted')
       await turns(50)
@@ -171,20 +261,23 @@ describe('audit entries in the background', () => {
     }
   })
 
-  it('a run started by a v9 Worker gets no background entries: each call waits for its 204', async () => {
-    const w = watch(root)
-    const held = gate()
-    let posted = false
-    w.delayOf.fn = () => {
-      posted = true
-      return held.promise
-    }
-    const run = openRun(root, runStart({ prompt: 'tools:Bash:finish' }), 9)
-    await waitFor(() => posted, 'the entry posted')
-    await turns(50)
-    expect(sdk(run.events, 'acked')).toEqual([])
-    held.open()
-    expect(ends(await run.done)).toEqual([expect.objectContaining({ type: 'finished' })])
+  // A post the Worker refuses tells the two apart at once: a background entry's call was acked already (and the run
+  // fails at its end), a waiting call is nacked and the run finishes.
+  it.each([
+    { what: 'a v10 start without auditLate (the Worker switch off) waits for each 204', version: 10, background: false },
+    { what: 'a v9 start waits for each 204', version: 9, background: false },
+    { what: 'a v10 start with auditLate sends its entries in the background', version: 10, background: true },
+  ])('$what', async ({ version, background }) => {
+    root.egress.onAudit = () => new Response('down', { status: 500 })
+    const start = background ? bg({ prompt: 'tools:Bash:finish' }) : runStart({ prompt: 'tools:Bash:finish' })
+    const events = await openRun(root, start, version).done
+    expect(sdk(events, 'acked').map((m) => m.reply)).toEqual([background ? { type: 'audit_ack', id: 0 } : { type: 'audit_nack', id: 0, error: 'the Worker did not record the entry' }])
+    expect(ends(events)).toEqual([background ? expect.objectContaining({ type: 'failed', message: AUDIT_LOST_MESSAGE }) : expect.objectContaining({ type: 'finished' })])
+  })
+
+  it('a v9 start that carries auditLate is refused', async () => {
+    const refused = openRun(root, bg({ prompt: 'tools:Bash:finish' }), 9)
+    await Promise.all([expect(refused.admitted).rejects.toThrow('POST /runs 400'), expect(refused.done).rejects.toThrow(), expect(refused.released).rejects.toThrow()])
   })
 })
 
@@ -209,7 +302,7 @@ describe('every way a run ends keeps a record of every call that started', () =>
       const w = watch(r)
       const held = gate()
       w.delayOf.fn = () => held.promise
-      const start = runStart({ prompt: 'tools:Bash,Read,mcp__apps__orders_search:wait' })
+      const start = bg({ prompt: 'tools:Bash,Read,mcp__apps__orders_search:wait' })
       const run = openRun(r, start)
       await waitFor(() => sdk(run.events, 'audits').length === 1, 'every call acked')
       await how[end](r, start.runId)
@@ -233,50 +326,100 @@ describe('every way a run ends keeps a record of every call that started', () =>
       await r.close()
     }
   }, 20_000)
+
+  it('a session that crashes with entries queued: each is still posted, in order, before released', async () => {
+    let closed: Promise<void> | null = null
+    const spawn = spawnFixture('fake-session.ts', { onSpawn: (c) => void (closed = new Promise((res) => c.once('close', () => res()))) })
+    const r = await startTestRoot(spawn, { auditBackground: true })
+    try {
+      const w = watch(r)
+      const held = gate()
+      w.delayOf.fn = () => held.promise
+      const start = bg({ prompt: 'tools:Bash,Read,mcp__apps__orders_search:crash' })
+      const run = openRun(r, start)
+      await waitFor(() => closed !== null, 'the spawn')
+      await closed
+      await turns(50)
+      expect(run.events.some((e) => e.type === 'released')).toBe(false)
+      expect(r.tokenForUid(r.users.uids.get(start.chatId)!)).toBe(start.runToken)
+      held.open()
+      const events = await run.done
+      expect(ends(events)).toEqual([expect.objectContaining({ type: 'failed', reason: 'session_crashed' })])
+      expect(r.egress.audits.map((a) => [a.n, a.entry.toolUseId])).toEqual([[0, 'toolu_0'], [1, 'toolu_1'], [2, 'toolu_2']])
+      expect(w.violations).toEqual([])
+    } finally {
+      await r.close()
+    }
+  }, 20_000)
 })
 
 describe('the sender alone', () => {
-  const entry = (i: number): AuditEntry => ({ hook: 'PreToolUse', toolName: i % 3 === 0 ? 'mcp__actions__x' : 'Bash', toolUseId: `toolu_${i}`, decision: 'allow', input: { i } })
+  const entry = (i: number): AuditEntry => ({ hook: 'PreToolUse', toolName: 'Bash', toolUseId: `toolu_${i}`, decision: 'allow', input: { i } })
+  const TRIES = 1 + AUDIT_RETRY_MS.length
 
-  // Each step: a call that can propose a write (`send`) or not (`take`), the post's answer, and how long it takes.
-  const step = fc.record({ blocking: fc.boolean(), stored: fc.boolean(), throws: fc.boolean(), delay: fc.nat(6) })
-  it.prop([fc.array(step, { minLength: 1, maxLength: 20 })], { numRuns: 200 })(
-    'posts one at a time in order; a send says whether its own entry was stored; flush is false once a taken entry was lost, and nothing is taken after it',
+  // Each step: a call that waits for its entry (`send`) or not (`take`, which past the cap goes through `send` as the
+  // host does), how many of its posts fail before one stores it (TRIES or more: none does), whether a failure throws,
+  // how long each post takes, and how long until the next call.
+  const step = fc.record({ blocking: fc.boolean(), fails: fc.nat(TRIES + 1), throws: fc.boolean(), delay: fc.nat(6), gap: fc.nat(2) })
+  it.prop([fc.array(step, { minLength: 1, maxLength: 30 })], { numRuns: 200 })(
+    'posts one at a time in order, each with its own n on every try; at most the cap waits unstored; a lost take stops later takes and fires onLost once',
     async (steps) => {
-      const posted: number[] = []
+      const posts: [number, number][] = []
+      const tries = new Map<number, number>()
       let inFlight = 0
       let maxInFlight = 0
-      const sender = createAuditSender(async (e) => {
-        const i = Number(e.toolUseId!.slice(6))
-        const s = steps[i] ?? { stored: true, throws: false, delay: 0 }
-        posted.push(i)
-        maxInFlight = Math.max(maxInFlight, ++inFlight)
-        await turns(s.delay)
-        inFlight--
-        if (s.throws) throw new Error('boom')
-        return s.stored
-      })
+      let taken = 0
+      let answeredTaken = 0
+      let lostCalls = 0
+      const kind = new Map<number, 'send' | 'take'>()
+      const sender = createAuditSender(
+        async (e, _expiresAt, n) => {
+          const i = Number(e.toolUseId!.slice(6))
+          const s = steps[i]!
+          const t = (tries.get(i) ?? 0) + 1
+          tries.set(i, t)
+          posts.push([i, n])
+          maxInFlight = Math.max(maxInFlight, ++inFlight)
+          await turns(s.delay)
+          inFlight--
+          const stored = t > s.fails
+          if (kind.get(i) === 'take' && (stored || t === TRIES)) answeredTaken++
+          if (!stored && s.throws) throw new Error('boom')
+          return stored
+        },
+        { wait: () => turns(1), onLost: () => void lostCalls++ },
+      )
       const sends: Promise<boolean>[] = []
-      const kept: number[] = []
+      const order: number[] = []
       let lostSeen = false
       for (const [i, s] of steps.entries()) {
-        if (s.blocking) {
-          sends.push(sender.send(entry(i), Number.POSITIVE_INFINITY).then((ok) => (expect(ok).toBe(s.stored && !s.throws), ok)))
-          kept.push(i)
-        } else if (sender.take(entry(i))) kept.push(i)
-        else lostSeen = true
-        await turns(s.delay % 3)
+        const t = s.blocking ? 'full' : sender.take(entry(i))
+        if (t === 'taken') {
+          kind.set(i, 'take')
+          taken++
+          expect(taken - answeredTaken).toBeLessThanOrEqual(AUDIT_BACKGROUND_MAX)
+          order.push(i)
+        } else if (t === 'full') {
+          // A take refused for the cap only when the cap is reached.
+          if (!s.blocking) expect(taken - answeredTaken).toBe(AUDIT_BACKGROUND_MAX)
+          kind.set(i, 'send')
+          sends.push(sender.send(entry(i), Number.POSITIVE_INFINITY).then((ok) => (expect(ok).toBe(s.fails < TRIES), ok)))
+          order.push(i)
+        } else lostSeen = true
+        await turns(s.gap)
       }
       const flushed = await sender.flush()
       await Promise.all(sends)
       expect(maxInFlight).toBe(1)
-      expect(posted).toEqual(kept)
-      const takenLost = kept.some((i) => !steps[i]!.blocking && (!steps[i]!.stored || steps[i]!.throws))
+      // Every kept entry in the order it was kept, each try of it under the same n, the n its place in that order.
+      const expected = order.flatMap((i, n) => Array.from({ length: Math.min(steps[i]!.fails + 1, TRIES) }, () => [i, n] as [number, number]))
+      expect(posts).toEqual(expected)
+      const takenLost = order.some((i) => kind.get(i) === 'take' && steps[i]!.fails >= TRIES)
       expect(flushed).toBe(!takenLost)
-      // A take is refused only after a taken entry was lost.
+      expect(lostCalls).toBe(takenLost ? 1 : 0)
+      // A take is refused as lost only after a taken entry was lost.
       if (lostSeen) expect(takenLost).toBe(true)
-      expect(sender.take(entry(steps.length))).toBe(!takenLost)
-      expect(await sender.flush()).toBe(!takenLost)
+      expect(sender.take(entry(steps.length))).toBe(takenLost ? 'lost' : 'taken')
     },
   )
 })

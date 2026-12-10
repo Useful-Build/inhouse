@@ -6,6 +6,7 @@
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { egressDeps } from '../egress/index.ts'
+import { SPEED_SWITCHES } from '../speed-switches.ts'
 
 /** Every value reachable from `root` through own properties (functions are leaves: a closure isn't a route's data). */
 function reachable(root: unknown): unknown[] {
@@ -35,7 +36,7 @@ describe('test 8: the egress never hands HUB_DELIVERY to a route', () => {
       // `scripts`, the proposals leg's deps (the actions route's own: D1 and BrandAgent, never the env or the delivery
       // binding, which `reachable` below still checks). `actingMember`, whose personal connections a run may use (a D1 read).
       // `turnCache`, the isolate's per-turn values (`HUB_TURN_CACHE`: the listing's entries and the acting member, no binding).
-      expect(Object.keys(hubDeps).sort()).toEqual(['actingMember', 'guard', 'hub', 'log', 'now', 'requestId', 'scripts', 'turnCache'])
+      expect(Object.keys(hubDeps).sort()).toEqual(['actingMember', 'guard', 'hub', 'log', 'now', 'requestId', 'scripts', ...(SPEED_SWITCHES.HUB_TURN_CACHE ? ['turnCache'] : [])])
       if (testBuild === undefined) expect(hubDeps.hub).toBe(hub)
       else expect(Object.keys(hubDeps.hub as object).sort()).toEqual(['callTool', 'listTools'])
       const all = reachable(deps)
