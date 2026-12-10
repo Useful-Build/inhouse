@@ -84,13 +84,19 @@ export function NavItem({ icon, iconWeight, leading, label, active, locked, mark
       {!rail && meta != null && <span className={cn('text-xs font-book tabular-nums', quiet)}>{meta}</span>}
       {count != null && (rail
         ? <i aria-hidden="true" className="absolute top-1.5 right-1.5 size-2 rounded-full border-hairline border-background bg-brand" />
-        : <Badge aria-hidden="true" className="min-w-5 bg-count px-1.5 text-xs font-semibold text-brand-text tabular-nums">{count}</Badge>)}
+        : <CountBadge count={count} />)}
       {tag && (rail ? <span className="sr-only">Locked, included in a later stage: {tag}</span> : <StageTag tag={tag} strong={!!active} />)}
       {!rail && trailing}
     </button>
   )
   if (!rail) return row
   return <RailTip tip={`${tip ?? label}${tag ? ` · ${tag}` : ''}`}>{row}</RailTip>
+}
+
+/** The "this many waiting" pill: the Approvals row and the bell. Drawn only (aria-hidden); the owner's accessible name carries the number. Pass `max` to cap it ("9+"); nothing at zero. */
+export function CountBadge({ count, max, className }: { count: number; max?: number; className?: string }) {
+  if (count <= 0) return null
+  return <Badge aria-hidden="true" data-count-badge className={cn('min-w-5 bg-count px-1.5 text-xs font-semibold text-brand-text tabular-nums', className)}>{max !== undefined && count > max ? `${max}+` : count}</Badge>
 }
 
 /**
