@@ -92,7 +92,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       const tokens = createRunTokens(sql, now)
       const sched: SqlScheduler = createScheduler<TaskContext>({
         sql, alarm: alarmPort(ctx.storage), now, handlers: taskHandlers,
-        context: (nowMs): TaskContext => taskContext({ nowMs, env, sql, scheduler: sched, tokens, ports: this.ports, core: this.core, registry: taskHandlers }),
+        context: (nowMs): TaskContext => taskContext({ nowMs, env, sql, scheduler: sched, tokens, ports: this.ports, core: this.core, registry: taskHandlers, waitUntil: work => ctx.waitUntil(work) }),
       })
       this.sched = sched
       const parts: BrandAgentParts = {

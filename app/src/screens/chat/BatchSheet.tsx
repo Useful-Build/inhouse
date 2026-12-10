@@ -132,6 +132,10 @@ export function BatchSheet({ card, opened, whose, busy, refusal, onClose, onSawT
   const answers = waiting && card.state === 'waiting' ? buttonsOf(opened).filter(b => b.kind === 'answer') : []
   const resolving = card.state === NEEDS_CHECK && card.can.resolve
   const count = fmtCount(shown, display())
+  // A call collected into a batch past its first lines reads no store facts (the server's `collect`): the list says so once,
+  // only where the first lines do carry some and a later item has none.
+  const litLines = batch.firstLines.length
+  const detailNote = shown > litLines && batch.firstDetails?.some(d => d !== null) === true && read.items.some(it => it.n > litLines && !it.detail)
   const sub = subtitleOf(card, whose)
   const footer = footerTotal(batch)
   // A page is on its way (between pages nothing shows: the next one loads as the list's end comes into view).
@@ -165,6 +169,7 @@ export function BatchSheet({ card, opened, whose, busy, refusal, onClose, onSawT
         </div>
         {/* The list scrolls on its own: it takes keyboard focus so it scrolls from the keyboard too. */}
         <div className="min-h-0 flex-1 overflow-auto px-5" data-sheet-list tabIndex={0} role="region" aria-label={`All ${count} changes`}>
+          {detailNote && <p className="m-0 pt-3 text-xs text-muted-foreground" data-sheet-detail-note>{`Store details are shown for the first ${litLines} items.`}</p>}
           <ul className="m-0 list-none p-0">
             {rows.map(it => {
               const status = itemStatus(it)
