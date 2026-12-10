@@ -1098,7 +1098,7 @@ Chat: a new chat's session starts before its first message
   Expected: nothing a person sees changes except speed. With `SESSION_PRESTART` (server/speed-switches.ts) on, the
             browser makes the new chat's id when its page opens and says `prepare` (the id and the composer's model,
             nothing typed) on the open socket when the page opens and on the first key, at most once per 30 s from a
-            tab. The Worker takes one per 30 s per person, only for an id with no chat or the caller's own chat with no
+            tab. A signal said before the socket is open waits for it (the newest one, at most 30 s) and goes out when it opens. The Worker takes one per 30 s per person, only for an id with no chat or the caller's own chat with no
             turn, asks a runner already up to start a spare (the chat's first launch with no token, refused anything it
             calls) and, once one started, holds the id for that person for 60 s (another person's first send naming it
             is not found). A repeat on the same launch gives the unused spare a fresh 60 s. The chat id carries 48
@@ -1116,10 +1116,13 @@ Chat: a new chat's session starts before its first message
             the hold refusing another's send, no chat row left, the switch off), server/do/runner/pool.test.ts and
             runner.test.ts (`prestart`: no container started, below `SPEED_VERSION` or without the route skipped), src/state/prestart.test.ts
             (the id the first question takes, once per 30 s, a send that didn't go, ids made in one millisecond differ), src/agent/http/stream/socket.test.ts
-            (only on an open v2 socket)
-  Gaps:     the time saved is measured on the sandbox bench (S2, split by `spare_taken`), not by a test; back-to-back new
-            chats within 30 s start fresh (one signal per 30 s per person); a chat opened from the list (not new)
-            gets no spare
+            (only on a v2 socket; one said before the socket opens is held and sent when it opens, the newest only, dropped
+            after 30 s), and the timing record saying what became of the signal (`prestart`, `container.spare_why`,
+            `container.launch_differs`) in prestart.test.ts and runner/test/run/spare.test.ts
+  Gaps:     the time saved is measured on the sandbox bench (S2-spare, one run per 30 s, and S2-fresh, back to back), not by
+            a test; back-to-back new chats within 30 s start fresh (one signal per 30 s per person); a first send that is
+            admitted before the Worker has finished its checks of the signal starts fresh (`prestart: refused`); a chat
+            opened from the list (not new) gets no spare
 
 Chat: the prompt cache lasts an hour
   Path:     a follow-up in a chat after a pause of more than 5 minutes and under an hour -> the model call
