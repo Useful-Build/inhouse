@@ -39,7 +39,7 @@ describe('D1 create', () => {
   }
   const meta = region => ({ ok: true, status: 200, json: async () => ({ success: true, result: [{ meta: { served_by_region: region } }] }) })
 
-  test('sends the name and the location hint, then reads the region the primary runs in', async () => {
+  test('sends the name and the location hint that keeps the database beside the Durable Objects', async () => {
     const { calls, lines } = await run(() => meta('ENAM'))
     assert.deepEqual(calls, [
       ['POST', `${base}/d1/database`, { name: 'inhouse-sbx-pr12-db', primary_location_hint: 'enam' }],
