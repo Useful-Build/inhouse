@@ -52,7 +52,7 @@ describe('checkFields (failure 1)', () => {
     expect(() => checkFields('t', { v: 'code' }, { v: id })).toThrow()
     expect(() => checkFields('t', { v: 'routine' }, { v: id })).toThrow()
   })
-  // #1194: a routine field holds the routine's id (read as its name), never a name or other text.
+  // A routine field holds the routine's id (read as its name), never a name or other text.
   test('a routine field takes a routine id and nothing else', () => {
     for (const v of ['rt_AbC-_123456789012345678', 'routine-morning-check']) expect(() => checkFields('t', { v: 'routine' }, { v }), v).not.toThrow()
     for (const v of ['Weekly sales', 'rt_', 'rt_a b', 'routine-Morning', 'x', 7]) expect(() => checkFields('t', { v: 'routine' }, { v }), String(v)).toThrow(/routine's id/)

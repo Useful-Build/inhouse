@@ -85,7 +85,7 @@ export async function routineEnd(task: DueTask, ctx: EndContext): Promise<TaskRe
       statements.push(addNotice(db, { ...base, id: await hashId('rf_', `${slotKey}|${slot.creator_id}`), audience: 'member', audienceMemberId: slot.creator_id }))
     }
   }
-  // A team routine's run that finished with its report: the bell tells the routine's maker (#1194). The store check and
+  // A team routine's run that finished with its report: the bell tells the routine's maker. The store check and
   // the other system routines send their own notices.
   if (failure === null && end.outcome === 'done' && slot.routine_kind === 'agent' && slot.creator_id !== SYSTEM_MEMBER_ID) {
     statements.push(addNotice(db, {

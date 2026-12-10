@@ -11,7 +11,7 @@ async function start(page: Page, fx: Fx, hash: string) {
 const shot = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
-// #1194: a run's line opens what the run wrote. The run is the team's to read, so there's nowhere to type; Ask about
+// A run's line opens what the run wrote. The run is the team's to read, so there's nowhere to type; Ask about
 // this starts the person's own chat with the report as its quote.
 test("Routines: a run opens its report, read-only, and Ask about this starts the person's own chat with it", async ({ fx, page }) => {
   await start(page, fx, '#/routines')

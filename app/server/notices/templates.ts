@@ -26,7 +26,7 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   routine_failed: {
     source: 'routine-slot', text: 'A routine failed', who: 'Your Inhouse agent', fields: { code: 'code' },
   },
-  // A team routine's run that finished with a report (#1194), to the routine's maker only. `{routine}` is the routine's
+  // A team routine's run that finished with a report, to the routine's maker only. `{routine}` is the routine's
   // id, shown as its current name (render.ts). The store check sends its own notices, so it sends none of these.
   routine_ready: {
     source: 'routine-slot', text: '{routine} is ready', who: 'Your Inhouse agent', fields: { routine: 'routine' },

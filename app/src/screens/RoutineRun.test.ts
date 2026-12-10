@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// A routine run opened from Last runs, rendered against a fake client (#1194). Ways it could break, written first:
+// A routine run opened from Last runs, rendered against a fake client. Ways it could break, written first:
 //  - the report shows upside down, or the routine's prompt shows as if someone asked it;
 //  - there's a box to type in (the run is the team's, read-only);
 //  - a failed read says nothing, or Try again doesn't read again;
