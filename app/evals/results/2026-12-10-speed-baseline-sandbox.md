@@ -55,6 +55,11 @@ turn's time go? Measured on the code with only the timing record and the browser
 | S9 repeat load, warm cache | shell 236 / 243; ready 702 / 938 |
 | S10 chat to Routines to Settings and back | Routines 18 / 21; Settings 318 / 324; back to the chat 20 / 27 |
 
+Added later the same day: S7's earlier-page number was Playwright's wall clock around each click with an `expect.poll` in
+between, whose checks at 0, 100, 350 and 850 ms round each page up to its next check, so 2,369 ms is not 9 pages of 263 ms.
+The bench now times each page in the page (`earlier_pages_ms`); see
+[2026-12-10-speed-page-regressions-local.md](2026-12-10-speed-page-regressions-local.md).
+
 Where a warm short turn's time goes (S2, the record's container marks at p50, ms after the runner took the run): the
 session process is spawned at about 0.3 s, the SDK is ready at 1.4 s, the model request goes at 1.5 s, first text
 comes at 1.8 s, the result at 2.8 s and the save ends at 4.1 s. The start chain before that is 0.29 s, and only
