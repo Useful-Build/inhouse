@@ -61,6 +61,9 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
         const cur = own(s.history, chatId)
         if (again && cur) return { history: { ...s.history, [chatId]: { ...cur, ...newestPageInto(cur, older, page.nextCursor), files: eachFileOnce([...page.files, ...cur.files]) } } }
         const more = mode === 'older'
+        // A read again replaced the thread while this page was out: it is older than a page no longer shown, so it would
+        // land in front of the new one with the turns between missing. The next ask reads on from the new cursor.
+        if (more && cur && cur.next !== cursor) return { history: { ...s.history, [chatId]: { ...cur, state: 'ready' } } }
         const files = more ? eachFileOnce([...page.files, ...(cur?.files ?? [])]) : page.files
         return { history: { ...s.history, [chatId]: { messages: more ? [...older, ...(cur?.messages ?? [])] : older, files, next: page.nextCursor, state: 'ready' } } }
       })
