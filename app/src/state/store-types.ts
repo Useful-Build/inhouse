@@ -38,14 +38,17 @@ export const skillBySlug = (data: { skills: SkillDef[] }, state: { skillsExtra: 
 
 /** A chat in the lists: one the person started in this session (listed in Recent chats and See all until Reset demo) or
  *  the agent's. `at` is when it was last active: the lists show it and group by its day. */
-export interface ChatEntry { id: string; title: string; at: Instant; pinned?: boolean }
+export interface ChatEntry { id: string; title: string; at: Instant; pinned?: boolean; naming?: boolean }
 
 /** Every chat that wasn't deleted, newest first (the ones started here, then the agent's), with the person's titles. A chat
  *  started here that the agent lists too (the real client lists it once saved) is listed once, as the agent's. */
 const liveChats = (data: AgentData, started: ChatEntry[], st: AgentState): ChatEntry[] => {
   const agents = new Set(data.chat.chats.map(c => c.id))
+  // A chat still waiting for its short title (`naming`, set from the first send to the run's end) draws a quiet bar in place
+  // of its words; a title the person gave shows at once.
+  const naming = new Set(started.filter(c => c.naming).map(c => c.id))
   return [...started.filter(c => !agents.has(c.id)), ...data.chat.chats].filter(c => !st.chatDeleted[c.id])
-    .map(c => ({ id: c.id, title: st.chatTitles[c.id] ?? c.title, at: c.at, pinned: !!st.chatPinned[c.id] }))
+    .map(c => ({ id: c.id, title: st.chatTitles[c.id] ?? c.title, at: c.at, pinned: !!st.chatPinned[c.id], naming: naming.has(c.id) && st.chatTitles[c.id] === undefined }))
 }
 
 /** The chat list the sidebar, See all and the top bar read: deleted chats hidden, pinned ones first, then newest first. */

@@ -24,7 +24,7 @@ import { openChatKey, own, without, isAnswering, composerActions, dropDraft, com
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
 import type { DemoSwitches } from './store-demo'
-import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, hideIds, unhideIds, staleHistories, TURN_ID } from './store-helpers'
+import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, TURN_ID } from './store-helpers'
 import { SESSION_KEY, sessionOf, restoreSession, loadSession } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
@@ -245,7 +245,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         .map(q => ({ id: q.turnId, text: q.text, quote: q.quote, atts: q.atts.length ? q.atts : undefined, model: null }))
       return { views, runs: { ...s.runs, [cid]: { ...r, turnId: next.live, sent } } }
     })
-    if (done) { ended.add(token); detachRun(cid); cards.runEnded(cid) }
+    if (done) { ended.add(token); detachRun(cid); cards.runEnded(cid); set(s => ({ started: unnamed(s.started, cid) })) }
     if (done && demoControls) nameStartedChat(cid)
   }
   /**
@@ -636,7 +636,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const t = title.trim().replace(/\s+/g, ' ')
       const own = [...get().started, ...agent.read().chat.chats].find(c => c.id === id)?.title
       if (!t || t === (agent.getSnapshot().chatTitles[id] ?? own)) return
-      agent.renameChat(id, t === own ? null : t).catch(logFailure('could not rename the chat'))
+      set(s => ({ started: unnamed(s.started, id) })); agent.renameChat(id, t === own ? null : t).catch(logFailure('could not rename the chat'))
     },
     pinChat: (id, pinned) => {
       agent.pinChat(id, pinned).catch(logFailure('could not pin the chat'))

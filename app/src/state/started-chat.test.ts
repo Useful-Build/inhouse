@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { SocketLike } from '../agent/http/stream/socket'
 import { chatRow, reads, server } from '../agent/http/testing/fake-server'
+import { shortTitleOf } from './chat-title'
 
 const RANDOM = 'AAAAAAAAAAAAAAAAAAAAAA'
 const RUN = `r_${RANDOM}`
@@ -111,4 +112,30 @@ test('one question from Today makes one chat, listed once, before and after a re
   expect(again.listed().map(c => [c.id, c.title]), 'listed once after the reload').toEqual([[id, Q]])
   expect([...be.chats.keys()], 'one chat on the server').toEqual([id])
   expect(new Set(be.creates), 'every create named that one chat').toEqual(new Set([id]))
+})
+
+const LONG = "Create for me a nice dashboard about this week's numbers, by channel and by product, and send it to the whole team"
+
+test('a long first message never becomes the title: the chat is made with its short cut, shows a bar until the run ends, then the cut', async () => {
+  const be = backend()
+  const page = await load(be)
+  const { startedChat } = await import('./store-helpers')
+  const made = startedChat(LONG)
+  expect(made.title).toBe(shortTitleOf(LONG))
+  expect(made.title.split(' ').length).toBeLessThanOrEqual(6)
+  expect(made.naming).toBe(true)
+  // While the run is on, the lists draw the bar (`naming`), a rename of the person's own ends it at once.
+  const row = (started: typeof made[]) => page.store.chatEntries(page.agent.read(), started, page.agent.getSnapshot())[0]
+  expect(row([made])).toMatchObject({ title: shortTitleOf(LONG), naming: true })
+  expect(row([{ ...made, naming: undefined }]).naming).toBeFalsy()
+
+  page.ui().go('today')
+  page.ui().patch({ todayDraft: LONG })
+  void page.ui().ask(LONG, { fromComposer: true })
+  await settle()
+  const id = page.ui().chatId as string
+  expect(be.chats.get(id)?.title, 'the server was told the cut, never the message').toBe(shortTitleOf(LONG))
+  expect(Object.keys(page.ui().runs), 'the answer ended').toEqual([])
+  expect(page.listed().find(c => c.id === id)).toMatchObject({ title: shortTitleOf(LONG) })
+  expect(page.listed().find(c => c.id === id)?.naming, 'the run ended: the words show').toBeFalsy()
 })
