@@ -24,7 +24,7 @@ import { openChatKey, own, without, isAnswering, composerActions, dropDraft, com
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
 import type { DemoSwitches } from './store-demo'
-import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, hideIds, unhideIds, staleHistories, TURN_ID } from './store-helpers'
+import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, TURN_ID } from './store-helpers'
 import { forgetSession, sessionOf, restoreSession, loadSession, writeSession } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
@@ -148,8 +148,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked. */
   const forgetRun = (chatId: string): ChatRun | undefined => {
     const r = own(get().runs, chatId)
-    detachRun(chatId)
-    cards.forget(chatId)
+    detachRun(chatId); cards.forget(chatId)
+    set(s => ({ started: unnamed(s.started, chatId) })) // its run.finished never comes here: the title bar stops waiting
     if (r) {
       // A send still on its way: when its answer comes, the turn it made is stopped (nobody is following it).
       if (r.runId === null) cancelledSends.add(r.token)
@@ -245,7 +245,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         .map(q => ({ id: q.turnId, text: q.text, quote: q.quote, atts: q.atts.length ? q.atts : undefined, model: null }))
       return { views, runs: { ...s.runs, [cid]: { ...r, turnId: next.live, sent } } }
     })
-    if (done) { ended.add(token); detachRun(cid); cards.runEnded(cid) }
+    if (done) { ended.add(token); detachRun(cid); cards.runEnded(cid); set(s => ({ started: unnamed(s.started, cid) })) }
     if (done && demoControls) nameStartedChat(cid)
   }
   /**
@@ -320,7 +320,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       failedSends.set(`${local}.f`, { key, q, o: { quote: o.quote, atts: o.atts, model: o.model, replacesRun: o.replacesRun, priority, connectionsOff: off } })
       addTo(cid, { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text, retryQuestion: retry ? q : '' } })
     }
-    if (!mode) { failed(NO_MODEL_TEXT); return }
+    if (!mode) { set(s => ({ started: unnamed(s.started, cid) })); failed(NO_MODEL_TEXT); return }
     if (!existing) set(s => ({ runs: { ...s.runs, [cid]: { runId: null, turnId: null, token, sent: [], sends: 0, asked: null } } }))
     if (!busy) { addTo(cid, { id: local, role: 'user', text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, at: at() }); pendingLocal.set(local, { cid, text: q }) }
     /** Counts this send on its run while it is on its way (a run that ends meanwhile keeps the chat answering). */
@@ -636,7 +636,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const t = title.trim().replace(/\s+/g, ' ')
       const own = [...get().started, ...agent.read().chat.chats].find(c => c.id === id)?.title
       if (!t || t === (agent.getSnapshot().chatTitles[id] ?? own)) return
-      agent.renameChat(id, t === own ? null : t).catch(logFailure('could not rename the chat'))
+      set(s => ({ started: unnamed(s.started, id) })); agent.renameChat(id, t === own ? null : t).catch(logFailure('could not rename the chat'))
     },
     pinChat: (id, pinned) => {
       agent.pinChat(id, pinned).catch(logFailure('could not pin the chat'))

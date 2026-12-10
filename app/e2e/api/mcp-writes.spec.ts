@@ -95,7 +95,7 @@ test('a write on a connected tool asks an admin, goes out once and shows as sent
       outcome: 'waiting',
       action: { operation: 'mcp.tool.call', verdict: 'exact', guardrail: 'unreviewed', approver_kind: 'admins', asked_by: danaId, account_id: id },
     })
-    expect(JSON.parse(asked.action.card_json)).toMatchObject({ title: `Use ${slug}_notes_write in Notes desk`, lines: ['folder: "ops"', `text: "${text}"`] })
+    expect(JSON.parse(asked.action.card_json)).toMatchObject({ title: 'Notes write in Notes desk', lines: ['folder: "ops"', `text: "${text}"`] })
     const actionId = asked.action.id as string
     const c = await card(request, actionId)
     expect(c).toMatchObject({ state: 'waiting', approverKind: 'admins' })
@@ -217,7 +217,7 @@ test('the same on a built connector: `order_note_add` is marked write in code an
     expect(r.status, r.text).toBe(200)
     const asked = r.json.result as { outcome: string; action: Record<string, any> }
     expect(asked).toMatchObject({ outcome: 'waiting', action: { operation: 'mcp.tool.call', verdict: 'exact', guardrail: 'unreviewed', approver_kind: 'admins', asked_by: danaId, account_id: id } })
-    expect(JSON.parse(asked.action.card_json)).toMatchObject({ title: `Use ${slug}_order_note_add in Back office`, lines: ['id: "o-1042"', `text: "${text}"`] })
+    expect(JSON.parse(asked.action.card_json)).toMatchObject({ title: 'Order note add in Back office', lines: ['id: "o-1042"', `text: "${text}"`] })
     const actionId = asked.action.id as string
     const c = await card(request, actionId)
     expect(c).toMatchObject({ state: 'waiting', approverKind: 'admins' })

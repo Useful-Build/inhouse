@@ -247,7 +247,7 @@ Sidebar
   Selector: separator "Resize sidebar" on its right edge (desktop, full sidebar); head button "Search" (`⌘K` / `Ctrl+K`,
             a 20px glyph); first row "New chat" (`[data-new-chat]`, its `⌘⇧O` chip `[data-new-chat-keys]` shown on
             desktop only while the pointer or a keyboard focus ring is on the row) above nav "Main": Today, Approvals
-            (count), Activity, Library, then group "Inhouse agent" (Routines, Skills, Tools); Recent chats; rail: New
+            (count), Library, then group "Inhouse agent" (Routines, Tools, Skills, Activity); Recent chats; rail: New
             chat, then Search; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
             "Expand sidebar" with `⌘\`); rail tooltips; Recent chats `[data-side-scroll]` (the rows' scroller)
   Expected: on desktop the sidebar has no card: it sits on the page's wall behind one hairline, its mark (no tile) level
@@ -261,7 +261,7 @@ Sidebar
             `faint`, `muted-foreground` under the pointer, per theme); the account row and the collapse button sit under the scroller, always in view
             however long the list, and with one chat the room left is between See all and them; while rows go on
             under them a divider (`border-divider`, `[data-side-foot="under"]`) sits on top of the account row, gone
-            at the list's end; Approvals' count is a sapphire tint (a sapphire dot on the rail, as is the bell's unread dot),
+            at the list's end; Approvals' count is a sapphire tint (a sapphire dot on the rail); the bell carries the same badge with its unread count ("9+" above nine, none at zero) and keeps the name "Notifications, <n> unread",
             and the row is named "Approvals, <n> waiting" (the badge and dot are only drawn);
             collapsing narrows the column over a quarter of a second while the icons hold their place; the phone drawer
             is the same rows on a card, never quiet; New chat is the first row above Today (U-11) and is selected

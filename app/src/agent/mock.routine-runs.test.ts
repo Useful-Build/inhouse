@@ -3,9 +3,11 @@
 //     so the panel works in the demo and breaks in the product;
 //  2. a Run now isn't the newest line, or one with no result claims it finished;
 //  3. day one shows the sample's earlier runs (the demo has no stages, so no stage hides them);
-//  4. an unknown or deleted routine answers runs instead of rejecting.
+//  4. an unknown or deleted routine answers runs instead of rejecting;
+//  5. (route 175) a run's chat the server's schema would refuse, a sample run with no report to open, a Member refused a
+//     team routine's run (the team reads every run), or another routine's run answering.
 import { describe, expect, test, vi } from 'vitest'
-import { RoutineRunHistorySchema } from '../../shared/contract/routines'
+import { RoutineRunChatSchema, RoutineRunHistorySchema } from '../../shared/contract/routines'
 import { SCENARIOS } from './types'
 
 const store = new Map<string, string>()
@@ -86,5 +88,23 @@ describe('the demo: a routine\'s runs', () => {
     await expect(agent.routineRunHistory('routine-nope')).rejects.toMatchObject({ code: 'not_found' })
     await agent.deleteRoutine(PAYOUT)
     await expect(agent.routineRunHistory(PAYOUT)).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  test("every sample run opens its report in the server's shape, for an Admin and a Member alike; another routine's doesn't", async () => {
+    const agent = fresh()
+    for (const viewAs of ['admin', 'member'] as const) {
+      agent.setDemo({ scenario: 'Normal', viewAs })
+      for (const r of agent.read().routines) {
+        for (const run of (await agent.routineRunHistory(r.id)).runs) {
+          expect(run.chatId, `${r.name} ${run.result}`).toBeDefined()
+          const { messages } = RoutineRunChatSchema.parse(await agent.routineRunChat(r.id, run.chatId!))
+          expect(messages.map(m => (m.role === 'agent' && m.part.type === 'text' ? m.part.text.length > 0 : false))).toEqual([true])
+        }
+      }
+    }
+    const payout = (await agent.routineRunHistory(PAYOUT)).runs[0].chatId!
+    await expect(agent.routineRunChat(MORNING, payout)).rejects.toMatchObject({ code: 'not_found' })
+    await agent.deleteRoutine(PAYOUT)
+    await expect(agent.routineRunChat(PAYOUT, payout)).rejects.toMatchObject({ code: 'not_found' })
   })
 })

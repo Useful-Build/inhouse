@@ -98,7 +98,7 @@ describe('"Always allow this tool"', () => {
     await show({ actionId: AC, initial: write({ levelTool: LEVEL }) })
     expect(buttons()).toEqual(['Approve', 'Always allow this tool', 'No'])
     const b = [...host.querySelectorAll('button')].find(x => label(x) === 'Always allow this tool')!
-    expect(b.getAttribute('aria-label')).toBe('Always allow this tool: Use kestreldesk_close_ticket in Kestrel Desk')
+    expect(b.getAttribute('aria-label')).toBe('Always allow this tool in Kestrel Desk')
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: write({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB', approverKind: 'person' }) })
     expect(buttons()).toEqual(['Approve', 'No'])
     await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: write({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', levelTool: LEVEL, can: { ...NONE, withdraw: true } }) })

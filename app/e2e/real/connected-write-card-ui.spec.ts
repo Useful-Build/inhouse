@@ -86,33 +86,37 @@ test('a big connected write: the admin\'s card shows every value, folds the draf
     expect(r.status, r.text).toBe(200)
     expect(r.json.result).toMatchObject({ outcome: 'waiting', action: { guardrail: 'unreviewed', approver_kind: 'admins' } })
     const actionId = r.json.result.action.id as string
-    const title = `Use ${slug}_notes_write in Notes desk`
+    const title = 'Notes write in Notes desk'
 
     await signInAs(context, 'admin')
     await open(page, 'admin', '#/approvals')
     const card = page.locator('section[aria-labelledby="agent-actions"]').locator(`[data-action-id="${actionId}"]`)
     await expect(card.getByRole('heading', { name: title })).toBeVisible()
-    // Every value, in order, by name, whole: the folder, the draft (joiners and all) and each of the 150 tags. The first 40
-    // rows show at first, and "Show all 152 details" shows the rest in place.
+    // The card shows 2 rows and "Show 150 more", which opens the side panel with every value, in order, by name, whole: the
+    // folder, the draft (joiners and all) and each of the 150 tags. The panel lists the first 40, and "Show all 152 details"
+    // shows the rest in place. Approve and No are in the panel too.
     const all = [['Folder', 'ops'], ['Text', text], ...TAGS.map((t, k) => [`tags[${k}]`, t])]
-    const rows = card.locator('[data-arg]')
+    await expect(card.locator('[data-arg]')).toHaveCount(2)
+    await card.getByRole('button', { name: /^Show 150 more/ }).click()
+    const panel = page.locator('[data-card-sheet]')
+    const rows = panel.locator('[data-arg]')
     const read = () => rows.evaluateAll(els => els.map(e => [e.querySelector('[data-arg-label]')?.textContent, e.querySelector('[data-arg-value]')?.textContent]))
     await expect(rows).toHaveCount(40)
     expect(await read()).toEqual(all.slice(0, 40))
-    await card.getByRole('button', { name: `Show all ${all.length} details` }).click()
+    await panel.getByRole('button', { name: `Show all ${all.length} details` }).click()
     await expect(rows).toHaveCount(all.length)
     expect(await read()).toEqual(all)
+    await expect(panel.locator('[data-sheet-actions] button')).toHaveText(['Approve', 'No'])
     await expect(card.locator('[data-card-joiners]')).toHaveText('Some of this text has joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown.')
-    // The draft is folded: clamped on screen, its whole text on the card, and "Show all" under it.
-    const value = card.locator('[data-arg-value]').nth(1)
+    // The draft is folded: clamped on screen, its whole text in the panel, and "Show all" under it.
+    const value = panel.locator('[data-arg-value]').nth(1)
     await expect(value).toHaveAttribute('data-arg-folded', '')
     expect(await value.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
-    await card.scrollIntoViewIfNeeded()
     await checkBothThemes(page, `connected-write-folded-${phone(page) ? 'phone' : 'desktop'}`)
-    await card.getByRole('button', { name: 'Show all of Text' }).click()
+    await panel.getByRole('button', { name: 'Show all of Text' }).click()
     await expect(value).not.toHaveAttribute('data-arg-folded')
     // The same button stays, as Show less, and keeps the focus.
-    const less = card.getByRole('button', { name: 'Show less of Text' })
+    const less = panel.getByRole('button', { name: 'Show less of Text' })
     await expect(less).toHaveAttribute('aria-expanded', 'true')
     await expect(less).toBeFocused()
     expect(await value.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true)

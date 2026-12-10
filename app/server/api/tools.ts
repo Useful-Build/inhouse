@@ -20,7 +20,7 @@
 // "before" state is the hub's own record (`getConnection`); pause is a policy change there (any call in flight stops),
 // and disconnect drops the credential it holds (a connection with none, or none yet, has nothing to disconnect: 409).
 import { ToolPausedInputSchema } from '../../shared/contract/tools.ts'
-import type { ToolChannel, ToolDetail, ToolsData } from '../../shared/contract/tools.ts'
+import type { ToolChannel, ToolConnectionDetail, ToolDetail, ToolsData } from '../../shared/contract/tools.ts'
 import type { StageIndex } from '../../shared/contract/common.ts'
 import { z } from 'zod'
 import { readBody, writer } from '../db/handler-kit.ts'
@@ -96,6 +96,30 @@ export interface RuntimeConnection {
   owner: string | null
   /** The vendor logo (a key in public/logos) its exact address earns; absent for an unknown address. */
   logo?: LogoKey
+  /** Why the hub's last try failed (`failureReason`); absent: none recorded. */
+  lastError?: ToolConnectionDetail['lastError']
+  /** The hub remembers scopes a call was refused for: the next sign-in asks them. */
+  stepUp?: true
+  /** When the hub last answered a read, in ms; absent: never. */
+  lastReadAtMs?: number
+}
+
+/**
+ * The hub's recorded failure as the Tools page words it: a reason from the connect list where one fits (so the page says it
+ * in the same sentence as the connect screens), `other` for a code with no reason of its own. Never text from the server.
+ */
+export function failureReason(code: string): NonNullable<ToolConnectionDetail['lastError']> {
+  switch (code) {
+    case 'upstream_unavailable': return 'unreachable'
+    case 'rate_limited': return 'rate_limited'
+    case 'upstream_malformed': return 'list_unreadable'
+    case 'upstream_version_mismatch': return 'version_unsupported'
+    case 'upstream_rejected': return 'server_refused'
+    case 'credentials_rejected': case 'needs_key': return 'credential_rejected'
+    case 'client_fault': return 'client_not_accepted'
+    case 'result_too_large': return 'answer_too_large'
+    default: return 'other'
+  }
 }
 
 /** Route C's sync of the connections (the hub's list into the copy), and what it read. */
@@ -118,6 +142,9 @@ export function toolsConnectionsOf(env: { HUB_CONNECT?: unknown }, store: Pick<T
         listed: r.listed.map(({ hub, text }) => ({
           id: hub.accountId, name: text.name, about: text.about, state: hub.state, path: hub.path, trusted: hub.trusted,
           paused: hub.paused, changed: hub.tools.filter(t => t.hidden === 'changed').length, owner: hub.owner, ...(hub.logo === undefined ? {} : { logo: hub.logo }),
+          ...(hub.lastError ? { lastError: failureReason(hub.lastError.code) } : {}),
+          ...(hub.stepUp !== undefined && hub.stepUp.length > 0 ? { stepUp: true as const } : {}),
+          ...(hub.lastReadAtMs != null ? { lastReadAtMs: hub.lastReadAtMs } : {}),
         })),
       }
     },
@@ -227,7 +254,9 @@ export function buildToolsData(input: { accounts: readonly AccountSummary[]; row
   for (const c of input.connections ?? []) {
     details[c.id] = {
       accountId: c.id, name: c.name, desc: c.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: c.paused,
-      connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed, ...(c.owner !== null ? { personal: true as const } : {}), ...(c.logo === undefined ? {} : { logo: c.logo }) },
+      connection: { id: c.id, state: c.state, path: c.path, trusted: c.trusted, changed: c.changed, ...(c.owner !== null ? { personal: true as const } : {}), ...(c.logo === undefined ? {} : { logo: c.logo }),
+        ...(c.lastError === undefined ? {} : { lastError: c.lastError }), ...(c.stepUp ? { stepUp: true as const } : {}),
+        ...(c.lastReadAtMs === undefined ? {} : { lastRead: instant(c.lastReadAtMs) }) },
     }
   }
 

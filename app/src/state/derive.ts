@@ -920,8 +920,8 @@ export function fillActivity(ctx: Ctx) {
     .replace('{readNames}', listNames(read.map(k => toolDetail(ctx.data, k).name)))
 }
 
-/** One line in a routine's last runs. `trace` is set only when the agent has the run's steps. */
-export interface RoutineRunLine { key: string; when: string; text: string; outcome: RoutineRunOutcome; trace?: string }
+/** One line in a routine's last runs. `trace` is set only when the agent has the run's steps; `chatId` when the run has a chat to open. */
+export interface RoutineRunLine { key: string; when: string; text: string; outcome: RoutineRunOutcome; trace?: string; chatId?: string }
 
 /**
  * A routine's last runs (route 86's answer, newest first) as the panel's lines: "Today, 6:00 AM" or "Fri, Nov 13,
@@ -935,7 +935,7 @@ export function routineRunLines(runs: readonly RoutineHistoryRun[], now: number)
     const text = !x.manual ? x.result : x.outcome === 'running' || x.result === 'It finished' ? 'Run now' : `Run now · ${x.result}`
     return {
       key: `${i}|${x.at.ms}`, when: daysBefore(x.at, now, d0) === 0 ? `Today, ${t}` : `${fmtWeekday(x.at, d0)}, ${t}`, text, outcome: x.outcome,
-      ...(x.trace ? { trace: x.trace } : {}),
+      ...(x.trace ? { trace: x.trace } : {}), ...(x.chatId ? { chatId: x.chatId } : {}),
     }
   })
 }

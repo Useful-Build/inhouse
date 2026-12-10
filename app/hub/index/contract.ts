@@ -361,6 +361,12 @@ export type ConnectionView = {
    * it); the hub decides, never the product's copy.
    */
   owner: string | null
+  /** The failure the hub last recorded (a list that couldn't be read, a key or login the server refused), or null. Its code only. */
+  lastError?: { code: HubErrorCode; atMs: number } | null
+  /** The scopes a call was refused for (a 403 `insufficient_scope`): the next sign-in asks them. Empty or absent: none. */
+  stepUp?: string[]
+  /** When a read last succeeded; null or absent: never read. */
+  lastReadAtMs?: number | null
 }
 
 /**

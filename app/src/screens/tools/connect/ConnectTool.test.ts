@@ -296,6 +296,20 @@ describe('a sign-in', () => {
     expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/authorize?x=1')
     expect(useUi.getState().connectKey).toBe('kestreldesk')
   })
+  test("a connection an earlier try left half-way stays on the sign-in step while the browser leaves: no stale \"Signed in\" or \"Reading its tools\"", async () => {
+    fake.detect.mockResolvedValue(found({}))
+    // The hub joins the old record: signed in at the last try, its tools never read.
+    fake.prepare.mockResolvedValue(conn({ state: 'needs_review' }))
+    fake.startSignIn.mockResolvedValue({ authorizeUrl: 'https://auth.kestreldesk.com/authorize', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
+    await show()
+    await check()
+    await press('Sign in at auth.kestreldesk.com')
+    expect(fake.leave).toHaveBeenCalledWith('https://auth.kestreldesk.com/authorize')
+    expect([...host.querySelectorAll('[data-step]')].map(x => x.getAttribute('data-state'))).toEqual(['done', 'now', 'todo', 'todo'])
+    expect(text()).not.toContain('Signed in at')
+    expect(text()).not.toContain('Reading its tools')
+    expect(fake.tools).not.toHaveBeenCalled()
+  })
   test('an address that is not https is never gone to, and a refused start says so in words', async () => {
     fake.detect.mockResolvedValue(found({}))
     fake.prepare.mockResolvedValue(conn())

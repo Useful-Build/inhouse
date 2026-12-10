@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { SocketLike } from '../agent/http/stream/socket'
 import { chatRow, reads, server } from '../agent/http/testing/fake-server'
+import { shortTitleOf } from './chat-title'
 
 const RANDOM = 'AAAAAAAAAAAAAAAAAAAAAA'
 const RUN = `r_${RANDOM}`
@@ -25,7 +26,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.doUnmock('@cli
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise<void>(r => setTimeout(r, 0)) }
 
 /** The server: the chats it was asked to make, by id, and every create it was sent. */
-function backend() {
+function backend(o: { refuseTurns?: boolean } = {}) {
   const chats = new Map<string, { id: string; title: string }>()
   const creates: string[] = []
   const base = server(reads())
@@ -41,6 +42,7 @@ function backend() {
     }
     if (at === 'GET /api/chats?limit=50') return answer({ items: [...chats.values()].map(c => chatRow(c.id, { title: c.title })), nextCursor: null })
     if (at === 'GET /api/runs/active') return answer({ runs: [] })
+    if (o.refuseTurns && /^POST \/api\/chats\/[^/]+\/turns$/.test(at)) return new Response(JSON.stringify({ error: { code: 'unavailable', message: 'The agent is paused.' } }), { status: 503 })
     if (/^POST \/api\/chats\/[^/]+\/turns$/.test(at)) return answer({ runId: RUN, turnId: TURN, messageId: `${TURN}.u`, position: 'starting' })
     return base.fetch(input, init)
   }
@@ -111,4 +113,46 @@ test('one question from Today makes one chat, listed once, before and after a re
   expect(again.listed().map(c => [c.id, c.title]), 'listed once after the reload').toEqual([[id, Q]])
   expect([...be.chats.keys()], 'one chat on the server').toEqual([id])
   expect(new Set(be.creates), 'every create named that one chat').toEqual(new Set([id]))
+})
+
+const LONG = "Create for me a nice dashboard about this week's numbers, by channel and by product, and send it to the whole team"
+
+test('a long first message never becomes the title: the chat is made with its short cut, shows a bar until the run ends, then the cut', async () => {
+  const be = backend()
+  const page = await load(be)
+  const { startedChat } = await import('./store-helpers')
+  const made = startedChat(LONG)
+  expect(made.title).toBe(shortTitleOf(LONG))
+  expect(made.title.split(' ').length).toBeLessThanOrEqual(6)
+  expect(made.naming).toBe(true)
+  // While the run is on, the lists draw the bar (`naming`), a rename of the person's own ends it at once.
+  const row = (started: typeof made[]) => page.store.chatEntries(page.agent.read(), started, page.agent.getSnapshot())[0]
+  expect(row([made])).toMatchObject({ title: shortTitleOf(LONG), naming: true })
+  expect(row([{ ...made, naming: undefined }]).naming).toBeFalsy()
+  // The side model's title lands mid-run (the agent lists the chat under it): the words show at once, before the run ends.
+  const data = page.agent.read()
+  const listedAs = (title: string) => page.store.chatEntries({ ...data, chat: { ...data.chat, chats: [{ ...data.chat.chats[0], ...made, title }, ...data.chat.chats] } }, [made], page.agent.getSnapshot())[0]
+  expect(listedAs('Weekly numbers dashboard')).toMatchObject({ title: 'Weekly numbers dashboard', naming: false })
+  expect(listedAs(made.title).naming, 'still the cut: the bar stays').toBe(true)
+
+  page.ui().go('today')
+  page.ui().patch({ todayDraft: LONG })
+  void page.ui().ask(LONG, { fromComposer: true })
+  await settle()
+  const id = page.ui().chatId as string
+  expect(be.chats.get(id)?.title, 'the server was told the cut, never the message').toBe(shortTitleOf(LONG))
+  expect(Object.keys(page.ui().runs), 'the answer ended').toEqual([])
+  expect(page.listed().find(c => c.id === id)).toMatchObject({ title: shortTitleOf(LONG) })
+  expect(page.listed().find(c => c.id === id)?.naming, 'the run ended: the words show').toBeFalsy()
+})
+
+test('a first send the server refuses never leaves the title bar waiting', async () => {
+  const be = backend({ refuseTurns: true })
+  const page = await load(be)
+  page.ui().go('today')
+  page.ui().patch({ todayDraft: LONG })
+  void page.ui().ask(LONG, { fromComposer: true })
+  await settle()
+  const id = page.ui().chatId as string
+  expect(page.listed().find(c => c.id === id)?.naming, 'no run.finished will come: the words show').toBeFalsy()
 })

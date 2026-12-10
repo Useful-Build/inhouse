@@ -180,10 +180,10 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             in a title, an item line and a row is quoted, so a tag named "and VIP" reads as one tag; a curly quote or
             backslash inside a tag name gets a backslash before it, so `a”` and `“b` read as `“a\””` and `“\“b”`, and
             the stored tag is unchanged), "Add tags to 450 orders" when the tags differ, "Restock 12 items"),
-            `[data-card-subtitle]` ("Shopify · One approval covers all 450"), `[data-card-rows]` (3 `[data-row]` rows on
-            hairlines: the record in mono, the change, an amount when it has one; a table with column heads and 5 rows
+            `[data-card-subtitle]` ("Shopify · One approval covers all 450"), `[data-card-rows]` (2 `[data-row]` rows on
+            hairlines: the record in mono, the change, an amount when it has one; a table with column heads and 2 rows
             when the rows carry amounts or quantities, its total in `[data-card-total]`: "12 changes · 2,400 stock
-            units"), `[data-card-more]` ("and 447 more" with the link "See all 450", named "See all 450: {title}"),
+            units"), `[data-card-more]` ("and 448 more" with the link "See all 450", named "See all 450: {title}"),
             `[data-card-actions]` "Approve all 450" and "No"; the sheet `[data-batch-sheet]` (a dialog named by the
             title; side panel on desktop, bottom sheet on a phone): subtitle "Shopify · 450 orders", close, the
             searchbox "Search orders", the focusable list region "All 450 changes" with one `[data-item="n"]` row per
@@ -270,14 +270,17 @@ demo's Larkdesk ticket chat)
             as" Member (Larkdesk is marked "members can approve" in the demo, so the same message's card is theirs to
             approve; once the mark is taken off it goes to the admins for good: it waits for an admin and can be
             withdrawn)
-  Selector: `[data-action-card]` titled "Use <tool> in <connection>" (our name for the tool, N45),
+  Selector: `[data-action-card]` titled with the tool's name as plain words and the connection ("Close ticket in
+            Larkdesk"; "Create 14 catalog variants in Klaviyo" when one list of records the name names carries 14; no
+            argument's text ever; "Use <our name for the tool> in <connection>" when the name isn't words or runs long),
             `[data-card-subtitle]` "<connection> · Needs an admin's approval", `[data-card-unreviewed]` (one sentence:
             "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."), `[data-card-args]` with one
-            `[data-arg]` per argument (`[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
+            `[data-arg]` per argument shown (at most 2 on the card, each by its plain field name: a nested path reads as its last name and the item it sits in, "Sku 4"; `[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`
             and a "Show all" button `[data-arg-show-all]` named "Show all of <name>"), `[data-card-joiners]` (the joiner
             note) or, for a call with no arguments, the one line "This tool takes no inputs.", buttons Approve and No,
             and for an Admin who may approve it "Always allow this tool"
-  Expected: (S-39) a call's arguments may be up to 256 KB of JSON, 16 levels deep and 5,000 values, each field name at
+  Expected: (card size cap) every approval card, whatever it holds (a batch, a single write, a connected tool call, a connect card), shows its title, its subtitle and at most 2 rows (the store's facts first, then the arguments or lines), then Approve and No without scrolling; the rest sits behind "Show N more" (`[data-card-more]`; a batch keeps "See all N"), which opens the side panel (`[data-card-sheet]` for a single card, `[data-batch-sheet]` for a batch) with every row by its full name and the card's own buttons, with the same "Always allow covers" line. The notifications pop-up and the composer's tools menu share the list height `--app-list-cap`.
+            (S-39) a call's arguments may be up to 256 KB of JSON, 16 levels deep and 5,000 values, each field name at
             most 128 bytes, and the card's lines together at most 512 KB (each line repeats the names above its value);
             past one of those, or holding a text-direction character, a Unicode tag character (so the England, Scotland
             and Wales flag emoji, which are built from tag characters, are refused), another invisible character (a
@@ -294,7 +297,7 @@ demo's Larkdesk ticket chat)
             joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown." A value past 600
             characters or 8 lines is folded to 6 lines with "Show all" under it, which opens it in place and becomes
             "Show less" (the same button, `aria-expanded` true, keeping the focus); its whole text is on the card either
-            way, so what goes out is exactly what the card shows. A card with more than 40 argument rows shows the first
+            way, so what goes out is exactly what the card shows. The panel with more than 40 argument rows shows the first
             40 with "Show all <n> details" under them (`[data-args-show-all]`, `aria-expanded`), which shows every other
             row in place, in order, and becomes "Show fewer details"; only such a call takes a body past 64 KiB on the
             actions route (512 KiB), every other message keeps 64 KiB. The card names the tool and lists every argument

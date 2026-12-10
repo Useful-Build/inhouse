@@ -33,6 +33,35 @@ Routines: details and actions
   Gaps:     no browser spec ends a real run in failure or skipping (the demo's sample runs all finished, and
             e2e/real/routine-last-runs.spec.ts answers route 86 itself)
 
+Routines: a run's report, read-only for the team (#1194, Wasim's decision of 2026-12-10)
+  Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this
+  Selector: the line's button (`data-run-open`, only on a run that has a chat); the run: Back (the routine's name), the
+            routine's name, `data-run-meta` ("<when> · Finished", "Stopped before it finished", "Skipped" or
+            "Running"), `data-run-report` (the agent's parts as a chat draws them), "Ask about this", Steps
+  Expected: any Member or Admin opens any routine's run that started (route 175, `GET /api/routines/:id/runs/:chatId`:
+            the run's chat, owned by the routine principal, newest page first; route 86's line names it as `chatId`),
+            except that a run whose maker holds a personal connection is the maker's alone (anyone else, Admins
+            included, gets 404 and its line doesn't open), since it may quote the maker's own mail or files; a step
+            line in the report opens its steps only for whom route 33 shows them (else it's plain words);
+            the report reads oldest first with "Show earlier" for a long one, without the routine's prompt; nobody can
+            type in it (route 24 and sending, route 29, stay 404 for everyone); a chat that isn't a started run of that
+            routine (a person's chat a slot names, a chat with no slot, another routine's run, a deleted routine's run)
+            is 404; run chats never show in Recent chats or All chats; "Ask about this" opens a new chat of the person's
+            own with the report as its quote (at most 4,000 characters, cut at a word), nothing sent until they ask; a
+            team routine's run that finishes with no failure rings the bell once for its maker only ("<routine> is
+            ready", the routine's current name, opening Routines); the store check and other pack routines keep their
+            own notices; a run that wrote no words says "This run didn't write a report." and offers no Ask about this;
+            the demo's sample runs each carry the report they wrote
+  Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/auth/matrix.test.ts,
+            server/routines/end.test.ts (the ready notice), server/activity/checks.test.ts (the routine field),
+            src/screens/RoutineRun.test.ts, src/screens/routine-run.test.ts, src/state/routine-run-lines.test.ts,
+            src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
+            e2e/api/cases.ts (row 175)
+  Gaps:     the run line still reads "It finished" for a team routine (its own one-line summary needs a prompt
+            change and its evals); the ready notice opens Routines, not the run itself (a notice link has no run kind);
+            an approval card a routine drafted doesn't name its run yet, and the run doesn't list its cards; Activity's
+            run line and a Today finding don't open the run
+
 Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
   Path:     a chat -> ask for a routine -> the agent's `routine_create` saves it on -> its card in the chat shows
             "Created routine", its instruction, the next run and the switch on -> one click turns it off (route 53;
@@ -125,7 +154,10 @@ Tools: list and pages
             Not connected holds everything else, each stored state in exactly one section
             (`src/screens/tools/list.ts`): a connection by address waiting for its sign-in or key says "Finish
             connecting" (an Admin's Continue opens the ladder at it), one signed in and waiting for its tools to be
-            checked says "Needs review" (Review tools), and a Member reads "Waiting on an admin" with no button; a
+            checked says "Needs review" (Review tools), and a Member reads "Waiting on an admin" with no button; one whose
+            last try the hub recorded as failed (`lastError`, carried through route C as a connect reason or `other`) says
+            "Didn't connect · <reason>" (Try again; a Member reads it too), and a review that waits keeps "Needs review"
+            with the reason beside it; a
             built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again);
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
             tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`, that
@@ -152,9 +184,9 @@ Tools: list and pages
             e2e/ship/connectors.spec.ts, src/screens/tools/list.test.ts, src/agent/http/connections.test.ts and
             client.test.ts (route 171, its failures),
             src/state/derive.tool-history.test.ts
-  Gaps:     a connection by address carries no stored failure to the app (the hub's `lastError` isn't in its listing),
-            so an abandoned or refused sign-in reads "Finish connecting", never "Didn't connect" with its reason
-            (#1266); the one-click catalog's Connect opens the connect page, not that entry's ladder
+  Gaps:     a sign-in that comes back refused records no `lastError` in the hub, so it still reads "Finish connecting"
+            (its reason shows on the connect page); the demo's sample connections carry no failed try;
+            the one-click catalog's Connect opens the connect page, not that entry's ladder
 
 Tools: Shopify's page lists each tool (route 152)
   Path:     Tools -> Shopify (`#/tools/shopify`), the product and the demo
@@ -181,8 +213,8 @@ Tools: Shopify's page lists each tool (route 152)
             page's reads are the agent's read tools), src/agent/mock.questions-ceiling.test.ts (the demo's list),
             e2e/visual.spec.ts (act-tool-shopify)
   Gaps:     no spec drives the Shopify page on the test build (the product's rows are covered at route 152 and in the
-            demo); a paused or disconnected tool shows its reads as Paused or Off but its writes keep the ceiling's
-            state; the phone layout is frozen and unchecked
+            demo); a paused or disconnected tool shows its reads and its writes as Paused or Off (the Admin's switch
+            gives way to the same tag, Edit limits stays); the phone layout is frozen and unchecked
 
 Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
   Path:     Tools (`#/tools`) -> "Connect a tool" (`#/tools/connect`; a connection already prepared is
@@ -598,7 +630,7 @@ only)
             `aria-expanded`) only when the line is cut, which opens the whole text in place, paragraphs kept, and turns
             into "Show less" (the connect review's rows do the same),
             the level `data-level=allow|approve|blocked` (an Admin's menu "Permission for <title>: <level>", a Member's
-            words) or a tag (Waiting for review, Hidden), and a chevron "Show what the agent reads for <title>" that
+            words) or a tag (Waiting for review, with an Admin's "Review" `[data-review-tool]` that opens the ladder at the review; Hidden), and a chevron "Show what the agent reads for <title>" that
             opens `[data-permission-detail]`; "Not used · N" `[data-permission-group=not-used]`, closed, a left-out
             tool's row saying why in the review's own sentence; `[data-not-stored]` under the groups when the server
             listed more tools than a connection holds; then (S-40) "Approvals" `[data-members-approve=on|off]`). A tool
@@ -697,10 +729,11 @@ only)
             shows a logo on a connection (the demo's `act-tool-larkdesk` is invented and keeps initials); "Signed in as"
             (no route carries the login's account name); the key's "Replace key" on a live connection (the ladder takes
             a key only while it waits); old and new text of a changed tool side by side (the hub keeps the hash of what
-            was confirmed, not its text); the tool's last use ("Last read": no route records when a connection by
-            address was last read, so it isn't shown; #1269); no e2e drives the trust switch; a 403
-            `insufficient_scope` while the tool is used answers `scope_mismatch` with no state of its own, so the page
-            shows "Sign in again" only from the hub's `sign_in_again` state or the sign-in's return
+            was confirmed, not its text); no e2e drives the trust switch; the Connection list's "Last read" is the hub's last answered
+            read (stamped at most once a minute); a 403 `insufficient_scope` while the tool is used answers
+            `scope_mismatch` with no state of its own: the hub keeps the scopes (`stepUp`) and the sign-in line says "Sign in
+            again to allow this", but the live page has no button to sign in from there (the ladder takes a sign-in only while
+            it waits)
 
 Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a brand's people see)
   Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk under Connected, Ledgerline under Being
@@ -713,8 +746,8 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             review it."), on Permissions the changed tool is Hidden and the read tools and the close tool are Always
             allow (the demo refuses a change and shows the levels as they were); Larkdesk is marked "members can
             approve" (sample data), so its Approvals row is on for an Admin, who can turn it off and on (saved like the
-            demo's other settings, so it holds after a reload), and a Member reads their own words; Ledgerline waits for
-            a sign-in: its page shows an Admin "Finish connecting Ledgerline" with Continue connecting (the demo's
+            demo's other settings, so it holds after a reload), and a Member reads their own words; Ledgerline's connect
+            failed (it couldn't be reached): its page shows an Admin "Ledgerline didn't connect" with Continue connecting (the demo's
             connect page says "Connecting a tool isn't part of this demo."), and a Member sees "An admin is setting this
             up" with no step and reads neither connection nor tools (a Member's read of a connection is refused;
             Larkdesk's tools read as route 168 answers them, so a Member sees its Permissions tab). The demo has no
@@ -723,7 +756,8 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             them; Tool disconnected says "We couldn't read your custom tools, so they aren't listed here. Reload to try
             again." (the hub's `connectionsUnreadable`), and a link to one of them says it couldn't be read
   Covered:  src/agent/mock-actions.test.ts and e2e/any-tool-cards-ui-phone.spec.ts (the five things D3 names, each on
-            sample data, in light and dark; no request leaves the app), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
+            sample data, in light and dark; no request leaves the app), e2e/tool-page-review.spec.ts (Larkdesk's new
+            tool: an Admin's Review button opens its review, a Member gets none), e2e/visual.spec.ts (act-tools, act-tool-larkdesk
             (its Overview tab; Approvals is on Permissions), act-tool-ledgerline, act-tool-disconnected-unreadable),
             src/agent/mock.connections.test.ts (the summary and the page's read say the same; the refusals; which
             scenarios have them)

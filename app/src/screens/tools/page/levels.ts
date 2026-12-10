@@ -76,6 +76,8 @@ export interface PermRow {
 }
 /** A tool the agent can't use at all: it left the list, or it's outside our bounds. Never set. */
 export interface NotUsedRow { name: string; title: string; reason: string; tool: ConnectionTool }
+/** Whether a row offers the way into the review: an Admin, on a tool still waiting for its first one. */
+export const offersReview = (row: Pick<PermRow, 'status'>, admin: boolean): boolean => admin && row.status === 'Waiting for review'
 export interface Groups { read: PermRow[]; write: PermRow[]; notUsed: NotUsedRow[] }
 
 /** What a row says while the connection can't be read: the tool is held, not blocked. */
@@ -264,3 +266,6 @@ export function unchangedToast(missed: readonly Change[]): string {
     ? `${names[0]} didn't change. The page shows how it's set now.`
     : `These didn't change: ${listOf(names)}. The page shows how they're set now.`
 }
+
+/** What a change shows when Shopify isn't on: its own tag (Paused, Not yet), else Off; null when Shopify is on and the switch shows. */
+export const heldOf = (readTag: string): string | null => (readTag === 'On' ? null : readTag === 'Paused' ? 'Paused' : readTag === 'Not yet' ? 'Not yet' : 'Off')

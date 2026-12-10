@@ -2,7 +2,7 @@
   "fieldGuide": {
     "need": "lowest stage index (0 Watch, 1 Act, 2 Run)",
     "money": "drafts always wait, even in Run",
-    "runs": "recent runs, newest first, as the routine panel lists them (outcome: running, done, failed or skipped; trace: recorded steps)"
+    "runs": "recent runs, newest first, as the routine panel lists them (outcome: running, done, failed or skipped; trace: recorded steps; report: what the run wrote, shown when its line is opened)"
   },
   "routines": [
     {
@@ -16,9 +16,9 @@
       "need": 0,
       "last": { "at": "0d 06:00", "result": "found 6 things" },
       "runs": [
-        { "at": "0d 06:00", "outcome": "done", "result": "found 6 things", "trace": "morning" },
-        { "at": "-3d 06:00", "outcome": "done", "result": "found 3 things", "trace": "morning" },
-        { "at": "-4d 06:00", "outcome": "done", "result": "found 4 things", "trace": "morning" }
+        { "at": "0d 06:00", "outcome": "done", "result": "found 6 things", "trace": "morning", "report": "I read Shopify, ShipBob, Amazon, Xero and Gorgias and found 6 things for Today.\n\n- **Trail Shell Jacket (M, Olive)** is oversold by 5.\n- **Ridge 30L Pack** runs out in 9 days at the current rate.\n- **Amazon** paid out $1,240 less than Xero expected.\n- **PO-1187** from Kestrel is 6 days late.\n- **11 returns** are back at ShipBob but not restocked.\n- **Order #4821** has been stuck for 4 days.\n\nThe oversold jacket and the stuck order come first: customers are waiting on both." },
+        { "at": "-3d 06:00", "outcome": "done", "result": "found 3 things", "trace": "morning", "report": "I read every tool and found 3 things for Today.\n\n- **Ridge 30L Pack** runs out in 12 days.\n- **PO-1187** from Kestrel is 3 days late.\n- **6 returns** are back at ShipBob but not restocked.\n\nNothing is urgent yet. The pack is the one to watch." },
+        { "at": "-4d 06:00", "outcome": "done", "result": "found 4 things", "trace": "morning", "report": "I read every tool and found 4 things for Today.\n\n- **Ridge 30L Pack** runs out in 13 days.\n- **PO-1187** from Kestrel is 2 days late.\n- **4 returns** are back at ShipBob but not restocked.\n- **Order #4790** has no tracking after 2 days." }
       ]
     },
     {
@@ -33,7 +33,7 @@
       "money": true,
       "last": { "at": "0d 07:00", "result": "nothing beyond Ridge 30L" },
       "runs": [
-        { "at": "0d 07:00", "outcome": "done", "result": "Nothing beyond Ridge 30L" }
+        { "at": "0d 07:00", "outcome": "done", "result": "Nothing beyond Ridge 30L", "report": "Only one product is under 21 days of stock this week.\n\n| Product | In stock | Sells a day | Days left |\n|---|---|---|---|\n| Ridge 30L Pack | 180 | 20 | 9 |\n\nI'd reorder 600 from Kestrel, about 30 days of cover. Everything else has more than 21 days left." }
       ]
     },
     {
@@ -47,8 +47,8 @@
       "need": 1,
       "last": { "at": "0d 06:00", "result": "found a $1,240 gap" },
       "runs": [
-        { "at": "0d 06:00", "outcome": "done", "result": "Found a $1,240 gap" },
-        { "at": "-1d 06:00", "outcome": "done", "result": "Every payout matched what Xero expected" }
+        { "at": "0d 06:00", "outcome": "done", "result": "Found a $1,240 gap", "report": "The settlement for Oct 30 to Nov 12 paid $18,420. Xero expected $19,660, so the payout is $1,240 short.\n\n18 orders were charged the large-item fee, though they ship as standard size. That's an Amazon error, so it can be claimed back. It's on Today for Dana to open the reimbursement case." },
+        { "at": "-1d 06:00", "outcome": "done", "result": "Every payout matched what Xero expected", "report": "Every Amazon payout since the last check matched what Xero expected, to the cent. Nothing to do." }
       ]
     },
     {
@@ -62,7 +62,7 @@
       "need": 1,
       "last": { "at": "-3d 16:00", "result": "saved to Library" },
       "runs": [
-        { "at": "-3d 16:00", "outcome": "done", "result": "Saved to Library", "trace": "weekly-report" }
+        { "at": "-3d 16:00", "outcome": "done", "result": "Saved to Library", "trace": "weekly-report", "report": "Here's the week of Nov 7 to 13. It's saved to Library.\n\n| Measure | This week | Last week | Change |\n|---|---|---|---|\n| Revenue | $61,840 | $58,210 | +6% |\n| Orders | 1,284 | 1,196 | +7% |\n| Refund requests | 31 | 14 | +17 |\n| Ad spend | $9,260 | $9,010 | +3% |\n\nGross margin held at 52%. Refund requests more than doubled, mostly for the Trail Shell Jacket in size M, which runs small." }
       ]
     }
   ],

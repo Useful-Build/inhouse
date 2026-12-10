@@ -16,7 +16,10 @@
 //  7. route 86: a routine's runs leak another routine's, come back oldest first or past the cap, show a run id other than
 //     as the steps link, a failure code or a timing; the steps link shows to a viewer route 33 would refuse, or not to
 //     one it would show; a routine with no runs isn't an empty list; an unknown (another brand's), deleted or malformed
-//     id answers anything but 404.
+//     id answers anything but 404;
+//  8. route 175: a team member can't read a routine run's chat, or anyone reads through it a chat that isn't a started
+//     run of that routine (a person's chat named by a slot, a chat with no slot, another routine's run, a run of a
+//     deleted routine, a run that never started); reading it opens a door to sending in it (route 29 stays 404).
 import { env } from 'cloudflare:workers'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { accessMatrix } from '../access-matrix.ts'
@@ -330,14 +333,14 @@ describe('route 86: a routine\'s runs', () => {
     const mine = { creator_id: ALEX }
     await insertSlot({ routine_id: other.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: SAM })
     await insertSlot({ ...mine, routine_id: r.id, local_date: '2026-05-30', claimed_at_ms: NOW - 3000 * MIN, state: 'missed', reason: 'late', started_at_ms: null, ended_at_ms: null, outcome: null })
-    await insertSlot({ ...mine, routine_id: r.id, local_date: '2026-05-31', claimed_at_ms: NOW - 1500 * MIN, outcome: 'failed', failure: 'run_failed', run_id: 'r_FailedRunAAAAAAAAAAAAAA', turn_id: 't_FailedTurnAAAAAAAAAAAAA' })
+    await insertSlot({ ...mine, routine_id: r.id, local_date: '2026-05-31', claimed_at_ms: NOW - 1500 * MIN, outcome: 'failed', failure: 'run_failed', run_id: 'r_FailedRunAAAAAAAAAAAAAA', turn_id: 't_FailedTurnAAAAAAAAAAAAA', chat_id: 'rc_FailedChatAAAAAAAAAAAA' })
     await insertSlot({ ...mine, routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - 120 * MIN, started_at_ms: NOW - 119 * MIN, result_text: 'Found 2 low-stock items (fixed: 1 cut)', run_id: 'r_DoneRunAAAAAAAAAAAAAAAA' })
     await insertSlot({ ...mine, routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, kind: 'manual', slot_key: `now|${r.id}|key-12345678`, state: 'claimed', started_at_ms: null, ended_at_ms: null, outcome: null })
     const iso = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
     const lines = [
       { at: iso(NOW - MIN), outcome: 'running', result: "It's running", manual: true },
       { at: iso(NOW - 119 * MIN), outcome: 'done', result: 'Found 2 low-stock items', manual: false, trace: 'r_DoneRunAAAAAAAAAAAAAAAA' },
-      { at: iso(NOW - 1500 * MIN), outcome: 'failed', result: 'It stopped before it finished', manual: false, trace: 'r_FailedRunAAAAAAAAAAAAAA' },
+      { at: iso(NOW - 1500 * MIN), outcome: 'failed', result: 'It stopped before it finished', manual: false, trace: 'r_FailedRunAAAAAAAAAAAAAA', chatId: 'rc_FailedChatAAAAAAAAAAAA' },
       { at: iso(NOW - 3000 * MIN), outcome: 'skipped', result: 'It missed its time', manual: false },
     ]
     expect(await runs(person(ALEX), r.id)).toEqual({ status: 200, body: { runs: lines } })
@@ -388,5 +391,96 @@ describe('firstChars', () => {
     expect(firstChars(`a${'😀'.repeat(150)}`, 200)).toBe(`a${'😀'.repeat(99)}…`)
     expect(firstChars(' '.repeat(250), 200)).toBe('')
     expect(firstChars(`\n\t${' '.repeat(250)}`, 200)).toBe('')
+  })
+})
+
+describe("route 175: a routine run's chat, read-only for the team", () => {
+  const NOT_FOUND = { status: 404, body: { error: { code: 'not_found' } } }
+  const read = (p: Principal, id: string, chatId: string) => send(p, 'GET', `/api/routines/${id}/runs/${chatId}`)
+  const chat = (id: string, owner: string) => db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms) VALUES (?, ?, ?, 0, 0)').bind(id, owner, id)
+  /** The run's prompt (said by the routine principal) and its report, as tick.ts and the turn store them. */
+  const said = (chatId: string, pos: number, role: 'user' | 'agent', text: string) => {
+    const turn = `t_${chatId.slice(3)}`, run = `r_${chatId.slice(3)}`
+    return role === 'user'
+      ? db.prepare("INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, author_id, text, at_ms) VALUES (?, ?, ?, ?, ?, 'user', 'm_system', ?, ?)")
+        .bind(`${turn}.u`, chatId, run, turn, pos, text, NOW + pos)
+      : db.prepare("INSERT INTO chat_messages (id, chat_id, run_id, turn_id, pos, role, text, part_json, extra_json, model, at_ms) VALUES (?, ?, ?, ?, ?, 'agent', ?, ?, '{}', 'sonnet', ?)")
+        .bind(`${turn}.0`, chatId, run, turn, pos, text, JSON.stringify({ type: 'text', text }), NOW + pos)
+  }
+
+  it('any team member or Admin reads the run that started: its prompt and report, as route 24 pages a chat; the line names the chat', async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const chatId = `rc_${r.id.slice(3)}`
+    await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: chatId, turn_id: `t_${chatId.slice(3)}`, run_id: `r_${chatId.slice(3)}` })
+    await db.batch([chat(chatId, 'm_system'), said(chatId, 0, 'user', 'Check stock'), said(chatId, 1, 'agent', 'Two items are low.')])
+    for (const who of [person(ALEX), person(SAM), person(ADMIN, 'admin')]) {
+      const got = await read(who, r.id, chatId)
+      expect(got.status).toBe(200)
+      // Newest first, as route 24 pages a chat.
+      expect(got.body.messages).toMatchObject([{ role: 'agent', part: { type: 'text', text: 'Two items are low.' } }, { role: 'user', text: 'Check stock' }])
+      expect(got.body.nextCursor).toBeNull()
+      expect(((await send(who, 'GET', `/api/routines/${r.id}/runs`)).body.runs as { chatId?: string }[])[0].chatId).toBe(chatId)
+    }
+  })
+
+  it("a run whose creator holds a personal connection is the creator's alone; its line opens nothing for anyone else", async () => {
+    const connect = (slug: string, owner: string | null, known: 0 | 1 = 1) => db.prepare(
+      `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+       VALUES (?, ?, 'Invented desk', '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_rtp', ?, ?)`,
+    ).bind(`mcp:${slug}`, slug, owner, known)
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const chatId = `rc_${r.id.slice(3)}`
+    await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: chatId, turn_id: `t_${chatId.slice(3)}`, run_id: `r_${chatId.slice(3)}` })
+    await db.batch([chat(chatId, 'm_system'), said(chatId, 0, 'user', 'Check stock'), said(chatId, 1, 'agent', 'Two items are low.')])
+    const lineChat = async (who: Principal) => ((await send(who, 'GET', `/api/routines/${r.id}/runs`)).body.runs as { chatId?: string }[])[0].chatId
+    const others = [{ name: 'member', p: person(SAM) }, { name: 'admin', p: person(ADMIN, 'admin') }]
+    try {
+      // Everyone's connection and another member's personal one leave the report the team's.
+      await db.batch([connect('rtpteam', null), connect('rtpsam', SAM)])
+      for (const who of [person(ALEX), ...others.map(o => o.p)]) {
+        expect((await read(who, r.id, chatId)).status).toBe(200)
+        expect(await lineChat(who)).toBe(chatId)
+      }
+      // The creator's own (still listed, then removed), or one the copy isn't told the owner of yet: only the creator reads it.
+      const onlyCreator = async () => {
+        expect((await read(person(ALEX), r.id, chatId)).status).toBe(200)
+        expect(await lineChat(person(ALEX))).toBe(chatId)
+        for (const { name, p } of others) {
+          expect(await read(p, r.id, chatId), name).toEqual(NOT_FOUND)
+          expect(await lineChat(p), name).toBeUndefined()
+        }
+      }
+      await connect('rtpalex', ALEX).run()
+      await onlyCreator()
+      await db.prepare("UPDATE tool_connections SET removed = 'removed', removed_at_ms = 1 WHERE slug = 'rtpalex'").run()
+      await onlyCreator()
+      await db.batch([db.prepare("DELETE FROM tool_connections WHERE slug = 'rtpalex'"), connect('rtpwho', null, 0)])
+      await onlyCreator()
+    } finally {
+      await db.prepare("DELETE FROM tool_connections WHERE slug LIKE 'rtp%'").run()
+    }
+  })
+
+  it("refuses a chat that isn't a started run of this routine, and sending in a run's chat stays 404", async () => {
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const other = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const gone = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const run = `rc_${r.id.slice(3)}`, notStarted = `rc_ns${r.id.slice(5)}`, mine = `c_${r.id.slice(3)}`, orphan = `rc_or${r.id.slice(5)}`, goneRun = `rc_${gone.id.slice(3)}`
+    await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: run, turn_id: `t_${run}` })
+    await insertSlot({ routine_id: r.id, local_date: '2026-06-02', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: notStarted, state: 'claimed', started_at_ms: null, ended_at_ms: null, outcome: null })
+    // A slot row naming a person's chat: the run rule must not admit it, not even for that person.
+    await insertSlot({ routine_id: r.id, local_date: '2026-06-03', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: mine, turn_id: `t_${mine}` })
+    await insertSlot({ routine_id: gone.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: goneRun, turn_id: `t_${goneRun}` })
+    await db.batch([chat(run, 'm_system'), chat(notStarted, 'm_system'), chat(mine, ALEX), chat(orphan, 'm_system'), chat(goneRun, 'm_system')])
+    await db.prepare('UPDATE routines SET deleted_at_ms = ? WHERE id = ?').bind(NOW, gone.id).run()
+    for (const who of [person(ALEX), person(SAM), person(ADMIN, 'admin')]) {
+      for (const [id, chatId] of [[r.id, notStarted], [r.id, mine], [r.id, orphan], [other.id, run], [gone.id, goneRun], ['rt_OtherBrandAAAAAAAAAAAA', run], ['nope', run], [r.id, 'bad id']]) {
+        expect(await read(who, id, encodeURIComponent(chatId)), `${id} ${chatId}`).toEqual(NOT_FOUND)
+      }
+      // Read-only: the chat itself (route 24) and sending in it (route 29) answer as any chat that isn't yours.
+      expect(await send(who, 'GET', `/api/chats/${run}`)).toEqual(NOT_FOUND)
+      expect(await send(who, 'POST', `/api/chats/${run}/turns`, { clientTurnKey: 'send-key-0001', text: 'hi', model: 'sonnet' })).toEqual(NOT_FOUND)
+    }
+    expect(await send(person(ALEX), 'GET', `/api/routines/${r.id}/runs/${run}?cursor=nope`)).toEqual({ status: 400, body: { error: { code: 'invalid' } } })
   })
 })

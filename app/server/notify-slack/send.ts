@@ -251,7 +251,7 @@ async function toBell(c: Common, r: (id: string, target: string) => Reserve, to:
       fields: {},
       ...(n.body !== undefined ? { body: n.body } : {}),
       ...(n.personId !== undefined ? { personId: n.personId } : {}),
-      icon: 'agent',
+      icon: 'notifications',
       link: bellLink(n.link),
       atMs: c.ctx.nowMs,
     }),
