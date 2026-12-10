@@ -516,3 +516,29 @@ describe('the routes stamp their rows with the clock after the hub answered (#78
   })
 })
 
+
+describe('routes 161 and 163 copy the hub\'s owner and mark it known (the prompt names a connection by it)', () => {
+  const POST = { method: 'POST', path: '/api/tools/connections' }
+  it('161: a personal connection is stored with its owner, an everyone\'s one with none, both known', async () => {
+    const f = fakeHub()
+    const mine = slug()
+    const team = slug()
+    expect((await prepareConnection(call(f.hub, firstAdmin, { ...POST, body: prepareBody(mine, { personal: true }) }))).status).toBe(201)
+    expect((await prepareConnection(call(f.hub, firstAdmin, { ...POST, body: prepareBody(team) }))).status).toBe(201)
+    expect(await row(`mcp:${mine}`)).toMatchObject({ owner: mid(firstAdmin), owner_known: 1 })
+    expect(await row(`mcp:${team}`)).toMatchObject({ owner: null, owner_known: 1 })
+  })
+
+  it('163: a row the copy hadn\'t been told about is filled from the hub\'s answer, owner and all', async () => {
+    const f = fakeHub()
+    const mine = slug()
+    const id = `mcp:${mine}`
+    await prepareConnection(call(f.hub, firstAdmin, { ...POST, body: prepareBody(mine, { personal: true }) }))
+    // The row as it was stored before the owner columns existed.
+    await db.prepare('UPDATE tool_connections SET owner = NULL, owner_known = 0 WHERE account_id = ?').bind(id).run()
+    expect(await row(id)).toMatchObject({ owner: null, owner_known: 0 })
+    const put = await updateConnection(call(f.hub, firstAdmin, { method: 'PUT', path: '', params: { id }, body: { ifRev: 1, name: 'Desk' } }))
+    expect(put.status).toBe(200)
+    expect(await row(id)).toMatchObject({ name: 'Desk', owner: mid(firstAdmin), owner_known: 1 })
+  })
+})

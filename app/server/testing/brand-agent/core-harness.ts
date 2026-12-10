@@ -134,7 +134,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
       const sched: SqlScheduler = createScheduler<TaskContext>({
         sql, alarm, now, handlers: registry,
         // The shipped context (task-ops.ts `taskContext`, as index.ts builds it).
-        context: (nowMs): TaskContext => taskContext({ nowMs, env, sql, scheduler: sched, tokens, ports: { pool, usage, files }, core, registry }),
+        context: (nowMs): TaskContext => taskContext({ nowMs, env, sql, scheduler: sched, tokens, ports: { pool, usage, files }, core, registry, waitUntil: () => {} }),
       })
       hub = new SocketHub({
         sql, now, burst: o.burst,
