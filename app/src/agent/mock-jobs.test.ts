@@ -319,8 +319,10 @@ describe('typed long tasks, Follow-up during running job, and Job budget (J1, J5
     const auditReplay = await replay('catalog-audit', 'Audit gross margin across every SKU, factor in shipping and ad spend, and flag any variant under 35%.')
     expect(auditReplay.parts[0]).toMatchObject({ type: 'text' })
     expect(auditReplay.traceTitle).toBe('Audit gross margin across every SKU')
-    // The question starts the job again, so the cancelled one is running once more.
-    expect(await l.mock.job('catalog-audit')).toMatchObject({ state: 'running' })
+    // The question starts a new job; the cancelled one keeps its saved end.
+    const again = await l.mock.job('catalog-audit')
+    expect(again).toMatchObject({ state: 'running' })
+    expect(again!.jobId).not.toBe(audit!.jobId)
   })
 })
 

@@ -574,7 +574,7 @@ export class ChatEngine {
   ) {
     const myEpoch = this.epoch
     const jobs = await this.h.loadJobs()
-    if (this.epoch !== myEpoch || rootTurn.hard.signal.aborted || rootTurn.interrupt.signal.aborted || this.h.state.paused !== null || this.h.state.chatDeleted[run.chatId]) return
+    if (this.epoch !== myEpoch || rootTurn.hard.signal.aborted || rootTurn.interrupt.signal.aborted || this.h.state.paused !== null || this.h.state.chatDeleted[run.chatId] || !jobs.shown) return
     const { job, controller } = jobs.startJob(run.chatId, rootTurn.turnId, plan.progressLabel, 2)
     const active: { run: MockRun; controller: AbortController; contTurn?: MockTurn; wakeNow?: AbortController; fenced?: 'paused' | 'deleted' | 'reset' } = { run, controller }
     this.activeJobRuns.set(job.jobId, active)

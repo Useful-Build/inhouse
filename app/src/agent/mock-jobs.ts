@@ -55,6 +55,8 @@ interface RawChatEntry {
   job: RawSeedJob | null
   messages: RawSeedMsg[]
   followUpReply?: { match: string; text: string; trace: string }
+  /** The whole final answer a restarted job ends on, for a chat whose seeded thread stops mid-job. */
+  finalReply?: { text: string; trace: string }
 }
 
 export interface SeededReply {
@@ -202,6 +204,7 @@ export class MockJobs {
    */
   private carryOnFor(entry: RawChatEntry, openingTurnId: string): { longJob?: SeededReply['longJob'] } {
     if (!entry.job) return {}
+    if (entry.finalReply) return { longJob: { progressLabel: entry.job.progress?.label ?? 'Working through the rest of the task', carryOnText: entry.finalReply.text, trace: entry.finalReply.trace } }
     const last = entry.messages.findLast(m => m.role === 'agent' && m.turnId !== openingTurnId && m.part?.type === 'text' && m.trace)
     if (!last) return {}
     const part = last.part as Extract<MessagePart, { type: 'text' }>
@@ -221,6 +224,9 @@ export class MockJobs {
       ...saved.sort((a, b) => b.r.endedAt.ms - a.r.endedAt.ms).map(({ r, chatId, id }) => this.noticeOf(id, r.outcome, r.endedAt, chatId)),
     ]
   }
+
+  /** False while the demo scenario hides jobs (First day, Loading): a job started then could never be ended. */
+  get shown(): boolean { return this.h.shown() }
 
   nextJobId(): string {
     return `j_${(this.h.session + (++this.idSeq).toString(36).padStart(6, '0')).padEnd(22, '0').slice(0, 22)}`

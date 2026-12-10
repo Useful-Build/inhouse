@@ -63,6 +63,21 @@ describe('a scenario change while a job runs', () => {
     // The seeded jobs aren't ended by hiding them.
     expect(await mock.job('catalog-audit')).toMatchObject({ state: 'running' })
   })
+
+  test('a switch during the first turn, before the job starts, starts no job: none is left running back on Normal', async () => {
+    const mock = await load()
+    await mock.createChat({ id: 'scn-early', title: 'Scenario early' })
+    const sent = await mock.send('scn-early', { clientTurnKey: 'scn-early-key-01', text: LONG_ASK, model: 'opus' })
+    const events: RunEvent[] = []
+    mock.attach(sent.runId, f => events.push(f.event))
+    await run(500)
+    mock.setDemo({ scenario: 'First day' })
+    await run(120_000)
+    mock.setDemo({ scenario: 'Normal' })
+    expect(await mock.job('scn-early')).toBeNull()
+    expect(events.some(e => e.type === 'job.started')).toBe(false)
+    expect(events.find(e => e.type === 'turn.finished')).toMatchObject({ outcome: 'failed', reason: 'max_turns' })
+  })
 })
 
 describe('asking a job chat its own question again', () => {
@@ -82,6 +97,19 @@ describe('asking a job chat its own question again', () => {
     expect(events.find(e => e.type === 'job.ended')).toMatchObject({ outcome })
     expect(events.map(textOf).join('\n')).toContain(finalText)
     expect(await mock.job(chatId)).toMatchObject({ state: 'ended', outcome })
+  })
+
+  test('a cancelled catalog-audit asked again runs a new job to a whole final answer', async () => {
+    const mock = await load()
+    const seeded = await mock.job('catalog-audit')
+    await mock.cancelJob(seeded!.jobId)
+    const events: RunEvent[] = []
+    const sent = await mock.send('catalog-audit', { clientTurnKey: 'again-cancelled-1', text: 'Audit gross margin across every SKU, factor in shipping and ad spend, and flag any variant under 35%.', model: 'opus' })
+    mock.attach(sent.runId, f => events.push(f.event))
+    await run(60_000)
+    expect(events.find(e => e.type === 'job.ended')).toMatchObject({ outcome: 'done' })
+    expect(events.map(textOf).join('\n')).toContain('Finished all 216 variants')
+    expect(events.map(textOf).join('\n')).not.toContain('Moving through bottles')
   })
 
   test('while the chat\'s job still runs, the question replays the opening answer and starts no second job', async () => {
