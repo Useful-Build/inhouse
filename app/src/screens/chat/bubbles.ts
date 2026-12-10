@@ -87,6 +87,17 @@ export function answerText(ms: readonly AgentMsg[]): string {
   return words(turnLayout(ms).answer) || words(ms)
 }
 
+/**
+ * How long a finished turn worked: the sum of its runs' own lengths (a question's wait for its answer left out). Null
+ * ("Worked") while any run's trace is unread or unreadable: better no number than one that leaves a run out.
+ */
+export function workedMsOf(traceIds: readonly string[], read: (id: string) => { durationMs: number } | null | undefined): number | null {
+  // A message the client made itself has no turn (''), so no run to count.
+  const runs = [...new Set(traceIds.filter(id => id !== ''))].map(read)
+  if (runs.length === 0 || runs.some(t => t === null || t === undefined)) return null
+  return runs.reduce((n, t) => n + t!.durationMs, 0)
+}
+
 /** The row's words for a finished turn: how long it worked ("Worked for 1m 28s"), or "Worked" until that is known. */
 export function workedLabel(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) return 'Worked'

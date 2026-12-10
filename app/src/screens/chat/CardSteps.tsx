@@ -1,6 +1,7 @@
 // A settled question or approval as steps in its turn's opened row (bubbles.ts `cards`): what the agent asked, with the
 // tool and a way to its details, then how it ended. Part of the lists chunk (StepsLists.tsx), so it loads on demand.
 import { Suspense, lazy, useState, type ReactNode } from 'react'
+import { agent } from '../../agent'
 import type { ActionCard } from '../../agent/types'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
@@ -86,7 +87,7 @@ export function CardSteps({ cards }: { cards: readonly AgentMsg[] }) {
         }
         const fold = cardFoldOf(p)
         if (!fold) return null
-        if (fold.kind === 'question') return <CardStep key={m.id} id={m.id} words={questionFoldWords(fold.question, fold.mine)} details={null} />
+        if (fold.kind === 'question') return <CardStep key={m.id} id={m.id} words={questionFoldWords(fold.question, fold.question.answeredBy !== null && fold.question.answeredBy === agent.me()?.memberId)} details={null} />
         return <CardStep key={m.id} id={m.id} words={actionFoldWords(fold.card)} details={showsFullList(fold.card) ? <SeeAll card={fold.card} /> : null} />
       })}
     </Trace>

@@ -30,6 +30,9 @@ describe('a settled card as steps', () => {
     expect(questionFoldWords(question({ state: 'closed', answer: null }), false).outcome).toBe('Your Inhouse agent stopped waiting for this answer.')
     // A connect card says what it proposed, and the choice.
     const connect = question({ question: 'Klaviyo would let me read your flows.', options: ['Connect', 'Not now'], answer: 'Connect', connect: { kind: 'catalog', catalogKey: 'klaviyo' } })
-    expect(questionFoldWords(connect, true)).toMatchObject({ asked: 'Asked you: Connect Klaviyo?', outcome: 'You answered: Connect' })
+    expect(questionFoldWords(connect, true)).toMatchObject({ asked: 'Asked you: Connect Klaviyo?', outcome: 'You connected it.' })
+    expect(questionFoldWords(connect, false).outcome).toBe('An Admin chose Connect.')
+    expect(questionFoldWords({ ...connect, answer: 'Not now' }, true).outcome).toBe('Not connected: Not now was chosen.')
+    expect(questionFoldWords({ ...connect, state: 'expired', answer: null }, false).outcome).toBe('No one answered in 7 days, so your Inhouse agent stopped waiting.')
   })
 })

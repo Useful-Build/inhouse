@@ -19,9 +19,10 @@ export interface FoldWords {
 }
 
 const ACTION_ICON: Record<ActionCard['state'], IconName> = {
-  sent: 'check_circle', failed: 'error', denied: 'block', undone: 'block', withdrawn: 'block', expired: 'schedule',
-  // Never folded (the card stays while it waits, holds, goes out or needs a check); here for a complete map.
-  waiting: 'front_hand', approved: 'check_circle', sending: 'check_circle', [NEEDS_CHECK]: 'error',
+  sent: 'check_circle', denied: 'block', undone: 'block', withdrawn: 'block',
+  // Never folded (the card stays while it waits, holds, goes out, needs a check, or ended without going out); here for a
+  // complete map.
+  waiting: 'front_hand', approved: 'check_circle', sending: 'check_circle', [NEEDS_CHECK]: 'error', failed: 'error', expired: 'schedule',
 }
 
 /** A settled action, as the person whose chat it is reads it (an admins card says an admin answers it). */
@@ -40,8 +41,11 @@ const QUESTION_ICON: Record<Question['state'], IconName> = { answered: 'check_ci
 /** A question no longer open: what was asked and the answer (`mine`: this person gave it), or why it stopped waiting. */
 export function questionFoldWords(q: Question, mine: boolean): FoldWords {
   const asked = q.connect === undefined ? q.question : `Connect ${proposalName(q.connect)}?`
-  const outcome = q.state === 'answered' && q.answer !== null
-    ? (mine ? `You answered: ${q.answer}` : `Someone answered first: ${q.answer}`)
-    : questionOutcome(q, mine) ?? 'This question was answered.'
+  // A connect card says what was chosen in its own words; the one case those leave to the card is this person's Connect.
+  const outcome = q.connect !== undefined
+    ? questionOutcome(q, mine) ?? 'You connected it.'
+    : q.state === 'answered' && q.answer !== null
+      ? (mine ? `You answered: ${q.answer}` : `Someone answered first: ${q.answer}`)
+      : questionOutcome(q, mine) ?? 'This question was answered.'
   return { icon: 'forum', asked: `Asked you: ${asked}`, facts: null, outcomeIcon: QUESTION_ICON[q.state], outcome }
 }

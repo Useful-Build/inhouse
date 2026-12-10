@@ -1,4 +1,4 @@
-// Answered questions and settled approvals fold into their turn's steps (#1398). It would fail if: an approval said No to,
+// Answered questions and settled approvals fold into their turn's steps. It would fail if: an approval said No to,
 // or allowed and sent after its hold, or a question answered, stayed in the thread; the card left before it settled (an
 // approval in its hold keeps Undo); its turn's steps row didn't gain what was asked and how it ended; a reload showed the
 // thread differently from live; or the row didn't say how long the turn worked.
@@ -16,11 +16,13 @@ async function start(page: Page, hash: string, width = 1440) {
   await page.goto('/?demo' + hash)
 }
 
+const WORKED = /^Worked for (\d+m )?\d+s$/
+
 /** Opens a steps row and checks the folded card's two steps: what was asked, then how it ended. */
 async function foldedIn(row: Locator, asked: string, outcome: string | RegExp) {
   await expect(row).toHaveAttribute('data-folded', 'true')
-  await expect(row.locator('[data-steps-label]')).toHaveText(/^Worked for \d+s$/)
-  const trigger = row.locator('> button')
+  await expect(row.locator('[data-steps-label]')).toHaveText(WORKED)
+  const trigger = row.getByRole('button', { name: WORKED })
   if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
   const step = row.locator('[data-fold-card]').filter({ hasText: asked })
   await expect(step).toHaveCount(1)

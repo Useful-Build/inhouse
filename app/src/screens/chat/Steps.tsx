@@ -33,7 +33,7 @@ function useListOpen(onToggle: (() => void) | undefined) {
  * took (`workedMs`, from their traces, so a reload says the same; "Worked" until they are read). Opening it lists each step
  * with its tool logo or kind icon and duration; at its foot, Details (opens the trace window) and the mode that answered.
  *
- * U-02: the row shows the moment the turn ends, its steps from the ones the view saw live (`live`, never waiting for the
+ * The row shows the moment the turn ends, its steps from the ones the view saw live (`live`, never waiting for the
  * trace, so it never pops in later and moves the answer). A turn from history lists its trace's steps once that is read. With
  * notes folded (`notes`, option B) it opens to each note with the steps that followed it; a question answered or an approval
  * settled in the turn (`cards`) is a step of its own there, with how it ended.

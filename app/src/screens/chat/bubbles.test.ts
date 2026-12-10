@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import fc from 'fast-check'
 import type { MessagePart } from '../../agent/types'
-import { answerText, noteGroups, ownCard, turnKey, turnLayout, turnSlots, workedLabel, type AgentMsg, type Folds } from './bubbles'
+import { answerText, noteGroups, ownCard, turnKey, turnLayout, turnSlots, workedLabel, workedMsOf, type AgentMsg, type Folds } from './bubbles'
 import type { TurnStep } from './view'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 
@@ -137,6 +137,17 @@ describe('the steps row', () => {
     // Not known yet (its runs not read), or never (no run to read).
     expect(workedLabel(undefined)).toBe('Worked')
     expect(workedLabel(null)).toBe('Worked')
+  })
+
+  test('a turn\'s worked time sums its runs once each, and gives no number while any run is unread or unreadable', () => {
+    const traces: Record<string, { durationMs: number } | null | undefined> = { a: { durationMs: 30_000 }, b: { durationMs: 58_400 }, gone: null, later: undefined }
+    const read = (id: string) => traces[id]
+    expect(workedMsOf(['a', 'a', 'b'], read)).toBe(88_400)
+    // A client-made message has no run; it neither counts nor hides the number.
+    expect(workedMsOf(['', 'a'], read)).toBe(30_000)
+    expect(workedMsOf(['a', 'gone'], read)).toBeNull()
+    expect(workedMsOf(['a', 'later'], read)).toBeNull()
+    expect(workedMsOf([''], read)).toBeNull()
   })
 
   test('property: the words always name a whole, rounded time', () => {

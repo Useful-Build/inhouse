@@ -25,7 +25,7 @@ const question = (state: Question['state']) => ({ id: Q, state, question: 'Which
 const flush = () => new Promise(r => setTimeout(r, 0))
 
 describe('cardFoldOf', () => {
-  it('reads a card once, then folds it only once it settled (a card in its hold or going out stays)', async () => {
+  it('reads a card once, then folds it only once it settled (a card in its hold, going out, failed or expired stays)', async () => {
     const { agent, cardFoldOf } = await load()
     const read = vi.spyOn(agent, 'action').mockResolvedValue(card('approved', 2))
     const part = { type: 'ask', actionId: A } as const
@@ -34,12 +34,20 @@ describe('cardFoldOf', () => {
     await flush()
     expect(read).toHaveBeenCalledTimes(1)
     expect(cardFoldOf(part)).toBeNull()
-    for (const s of ['sent', 'failed', 'denied', 'undone', 'withdrawn', 'expired'] as const) {
+    for (const s of ['sent', 'denied', 'undone', 'withdrawn'] as const) {
       const { agent: a2, cardFoldOf: f2 } = await load()
       vi.spyOn(a2, 'action').mockResolvedValue(card(s, 3))
       f2(part)
       await flush()
       expect(f2(part), s).toMatchObject({ kind: 'action', card: { state: s } })
+    }
+    // A person must see that it didn't go out, where it was asked.
+    for (const s of ['failed', 'expired'] as const) {
+      const { agent: a2, cardFoldOf: f2 } = await load()
+      vi.spyOn(a2, 'action').mockResolvedValue(card(s, 3))
+      f2(part)
+      await flush()
+      expect(f2(part), s).toBeNull()
     }
   })
 
@@ -73,6 +81,35 @@ describe('cardFoldOf', () => {
     f2(part)
     await flush()
     expect(f2(part)).toBeNull()
+  })
+
+  it('a card open when last read is read again on the next thread mount, hidden until that read lands', async () => {
+    const { agent, cardFoldOf, recheckOpenCards } = await load()
+    let land!: (c: ActionCard) => void
+    const read = vi.spyOn(agent, 'action').mockResolvedValueOnce(card('waiting', 1)).mockReturnValueOnce(new Promise(r => { land = r }))
+    const part = { type: 'ask', actionId: A } as const
+    cardFoldOf(part)
+    await flush()
+    expect(cardFoldOf(part)).toBeNull()
+    // Without a new mount the cached state stands: no read again.
+    expect(read).toHaveBeenCalledTimes(1)
+    recheckOpenCards()
+    expect(cardFoldOf(part)).toBeUndefined()
+    expect(cardFoldOf(part)).toBeUndefined()
+    expect(read).toHaveBeenCalledTimes(2)
+    land(card('denied', 2))
+    await flush()
+    expect(cardFoldOf(part)).toMatchObject({ card: { state: 'denied' } })
+    // A settled card is never read again.
+    recheckOpenCards()
+    cardFoldOf(part)
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('a question\'s fold carries the question, not who it was read for', async () => {
+    const { cardFoldOf, noteQuestion } = await load()
+    noteQuestion(question('answered'))
+    expect(cardFoldOf({ type: 'question', questionId: Q })).toEqual({ kind: 'question', question: question('answered') })
   })
 
   it('no card and a question not yet asked have nothing to read', async () => {

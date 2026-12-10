@@ -25,8 +25,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { AgentPart, ApprovalCard } from './chat/Parts'
 import { StatusLine } from './chat/LiveSteps'
 import { spokenStatus } from './chat/step-data'
-import { answerText, turnKey, turnLayout, turnSlots, type Folds } from './chat/bubbles'
-import { cardFoldOf, useCardFolds } from './chat/card-fold'
+import { answerText, turnKey, turnLayout, turnSlots, workedMsOf, type Folds } from './chat/bubbles'
+import { cardFoldOf, useCardFolds, useRecheckOpenCards } from './chat/card-fold'
 import type { FoldTarget } from '../ui/agent/fold-hold'
 import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
@@ -144,6 +144,7 @@ const FoldHold = lazy(async () => {
 function Thread() {
   useTraces()
   useCardFolds()
+  useRecheckOpenCards()
   const ctx = useCtx()
   const fresh = useUi(s => s.fresh)
   const chatId = useUi(s => s.chatId)
@@ -547,9 +548,7 @@ function Thread() {
                 // steps row and the last text part is the answer card.
                 const layout = endsTurn ? turnLayout(b.ms, folds) : null
                 const slots = turnSlots(b.ms, layout, folds)
-                // How long the turn worked: its runs' own lengths (a question's wait for its answer left out), once read.
-                const runs = endsTurn ? [...new Set(b.ms.map(m => m.trace))].map(traceOf) : []
-                const workedMs = runs.some(t => t === undefined) ? undefined : runs.every(t => t === null) ? null : runs.reduce((n, t) => n + (t?.durationMs ?? 0), 0)
+                const workedMs = endsTurn ? workedMsOf(b.ms.map(m => m.trace), traceOf) : null
                 // A turn this view saw running counts its steps as they came (no wait for the trace); one from history, its trace.
                 const live = endsTurn && view !== undefined && Object.hasOwn(view.turns, traceId) ? view.turnSteps[traceId] ?? [] : undefined
                 const px = phone ? 'px-4' : 'px-5'
