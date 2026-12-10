@@ -21,7 +21,8 @@
 //   prepare can't tombstone the row the prepare wrote.
 // - Routes 161, 163 and 171 write a row with the hub's answer to their own call, the name and about line the browser
 //   typed (the only text here a browser types), and their audit line, guarded on the row this write stamped.
-// The hub is believed over the copy, always: no column here is read to decide anything but whether a row needs a write.
+// The hub is believed over the copy, always: no column here is read to decide anything but whether a row needs a write,
+// and, for the prompt only, whose a connection is to name (`owner`, written with `owner_known`; the hub enforces every call).
 // Only the listed columns are copied, each checked: no address, setting, key, token or other secret.
 import { z } from 'zod'
 import type { AuditArgs, ConnectOutcome } from '../../shared/contract/audit.ts'
@@ -52,6 +53,10 @@ export interface ToolConnectionRow {
   trusted: 0 | 1
   admin_may_sign_in: 0 | 1
   paused: 0 | 1
+  /** A personal connection's owner as the hub named it; null for everyone's. Meaningful only when `owner_known` is 1. */
+  owner: string | null
+  /** 1 once a write from the hub's answer set `owner`; 0 on a row the copy hasn't been told about (read as nobody's). */
+  owner_known: 0 | 1
   generation: number
   policy_rev: number
   list_fetched_at_ms: number | null
@@ -166,21 +171,21 @@ const bit = (b: boolean): 0 | 1 => (b ? 1 : 0)
 export function sameFacts(row: ToolConnectionRow, c: ConnectionFacts): boolean {
   return row.removed === null
     && row.slug === c.slug && row.transport === c.transport && row.path === c.path && row.connector === c.connector && row.state === c.state
-    && row.trusted === bit(c.trusted) && row.paused === bit(c.paused)
+    && row.trusted === bit(c.trusted) && row.paused === bit(c.paused) && row.owner_known === 1 && row.owner === c.owner
     && row.generation === c.generation && row.policy_rev === c.policyRev
     && row.list_fetched_at_ms === (c.list?.fetchedAtMs ?? null) && row.list_ttl_ms === (c.list?.ttlMs ?? null)
     && row.list_complete === (c.list === null ? null : bit(c.list.complete))
 }
 
 const FACT_COLUMNS = [
-  'transport', 'path', 'connector', 'state', 'trusted', 'admin_may_sign_in', 'paused', 'generation', 'policy_rev',
+  'transport', 'path', 'connector', 'state', 'trusted', 'admin_may_sign_in', 'paused', 'owner', 'owner_known', 'generation', 'policy_rev',
   'list_fetched_at_ms', 'list_ttl_ms', 'list_complete', 'synced_at_ms',
 ] as const
 /** Each fact column set from the incoming facts only where they are FRESH; otherwise kept. */
 const freshFacts = () => FACT_COLUMNS.map(k => `${k} = CASE WHEN ${FRESH} THEN excluded.${k} ELSE tool_connections.${k} END`).join(', ')
 // `admin_may_sign_in` is always 0: the Admin's hand-off is gone, and the column (NOT NULL, no default) stays until its drop.
 const factValues = (c: ConnectionFacts, nowMs: number) => [
-  c.transport, c.path, c.connector, c.state, bit(c.trusted), 0, bit(c.paused), c.generation, c.policyRev,
+  c.transport, c.path, c.connector, c.state, bit(c.trusted), 0, bit(c.paused), c.owner, 1, c.generation, c.policyRev,
   c.list?.fetchedAtMs ?? null, c.list?.ttlMs ?? null, c.list === null ? null : bit(c.list.complete), nowMs,
 ]
 
