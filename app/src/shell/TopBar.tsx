@@ -48,7 +48,9 @@ export function TopBar() {
     refocus.current = false
     titleArea.current?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
   }, [renaming])
-  const titleEl = <span data-topbar-title className="overflow-hidden font-semibold text-ellipsis text-foreground">{title}</span>
+  const titleEl = openChat?.naming && title === openChat.title
+    ? <span data-topbar-title data-naming className="block h-4 w-40 animate-pulse rounded-md bg-fill"><span className="sr-only">{title}</span></span>
+    : <span data-topbar-title className="overflow-hidden font-semibold text-ellipsis text-foreground">{title}</span>
 
   return (
     // On a phone the bar is tighter: with the New task icon an open task's title still fits at 360px. Each control
