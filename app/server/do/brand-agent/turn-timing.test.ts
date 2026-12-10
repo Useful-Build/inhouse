@@ -2,7 +2,8 @@
 // Ways it can go wrong: a step's number measures another step, or a test seam's wait; the record carries an id or any
 // text; the runner's tool ids never reach the trace's step rows; the rest of the turn is spread over the parts instead of
 // reported as `unaccounted_ms`; a runner that sent no timing (v9) breaks the record; or timing adds a wait (a method that
-// returns a promise).
+// returns a promise); or the steps of a start that ran side by side are summed as if they ran in a row, so
+// `unaccounted_ms` goes below what really went unaccounted.
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ModelCallTiming, TurnTiming } from '../../../shared/contract/runs.ts'
 import { TurnTimingSchema } from '../../../shared/contract/runs.ts'
@@ -79,8 +80,9 @@ describe('the record on turn.finished', () => {
       start: { model_check_ms: 0, actions_ms: 0, reserve_ms: 30, skills_ms: 0, mint_ms: 5, place_ms: 200 },
       container: { marks: CONTAINER.marks, sdk: CONTAINER.sdk, tools: [{ at: 900, ms: 450, audit_ms: 20 }] },
       model_calls: [CALL],
-      // 7735 less the steps (235) less the container's run from user to end (1990): the seams and the trip back.
-      unaccounted_ms: 5_510,
+      // 7735 less the steps (the model and prompt reads side by side, with their two seams: 2000 of wall time; reserve,
+      // mint and place in a row: 235) less the container's run from user to end (1990): the trip back.
+      unaccounted_ms: 3_510,
     })
     expect(TurnTimingSchema.safeParse(timing).success).toBe(true)
     // Numbers only: no string anywhere in the record.
@@ -100,10 +102,79 @@ describe('the record on turn.finished', () => {
     await settle()
     const timing = recordOf(h, a.runId)
     expect(timing).not.toHaveProperty('container')
-    expect(timing).toMatchObject({ turn_ms: 7_735, model_calls: [], unaccounted_ms: 7_735 - 235 })
+    expect(timing).toMatchObject({ turn_ms: 7_735, model_calls: [], unaccounted_ms: 7_735 - 2_000 - 235 })
     const json = h.sql.exec<{ json: string }>("SELECT json FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.id') = 'tu_1'", a.turnId).one().json
     expect(JSON.parse(json)).not.toHaveProperty('ms')
   }))
+})
+
+describe('start steps that ran side by side', () => {
+  const SIX = ['files', 'model_check', 'prompt', 'facts', 'actions', 'skills'] as const
+
+  /** Six steps of 100 ms each, claimed at 0 and live at `liveAt`; the turn ends at 2_600 with no container part. */
+  function record(join: boolean, liveAt: number): TurnTiming {
+    const t = new TurnTimings()
+    t.begin('t1')
+    for (const step of SIX) t.step('t1', step, 100)
+    if (join) t.joined('t1', SIX, 100)
+    return t.take('t1', 0, liveAt, 2_600, undefined)
+  }
+
+  it('count the join once; each step keeps its own number', () => {
+    const joined = record(true, 100)
+    expect(joined.start).toEqual({ files_ms: 100, model_check_ms: 100, prompt_ms: 100, facts_ms: 100, actions_ms: 100, skills_ms: 100 })
+    // 2600 less the 100 ms the six took together, not less their 600.
+    expect(joined.unaccounted_ms).toBe(2_500)
+  })
+
+  it('without a join, the steps are summed as before', () => {
+    expect(record(false, 600).unaccounted_ms).toBe(2_000)
+  })
+
+  it('a step outside the join counts on top of it, and a new attempt forgets the join', () => {
+    const t = new TurnTimings()
+    t.begin('t1')
+    t.step('t1', 'model_check', 100)
+    t.step('t1', 'skills', 100)
+    t.joined('t1', ['model_check', 'skills'], 100)
+    t.step('t1', 'reserve', 30)
+    expect(t.take('t1', 0, 130, 1_000, undefined).unaccounted_ms).toBe(1_000 - 100 - 30)
+    t.begin('t2')
+    t.joined('t2', ['skills'], 100)
+    t.begin('t2')
+    t.step('t2', 'skills', 40)
+    expect(t.take('t2', 0, 40, 1_000, undefined).unaccounted_ms).toBe(1_000 - 40)
+  })
+
+  // Four reads that each take 100 ms of a clock that moves only when a read ends: side by side 100 ms pass, in a row 400.
+  for (const parallel of [true, false]) {
+    it(`a turn's reads ${parallel ? 'side by side' : 'in a row'}: the unaccounted time is the turn less its start's wall time`, async () => {
+      let held!: Harness
+      const takes100 = async (): Promise<void> => {
+        const from = held.clock.now
+        await Promise.resolve()
+        held.clock.now = Math.max(held.clock.now, from + 100)
+      }
+      await inAgent(async h => {
+        held = h
+        h.core.startParallel = parallel
+        const a = await liveTurn(h)
+        h.push(a.turnId, ev.started())
+        h.clock.now += 2_500
+        h.push(a.turnId, finished())
+        await settle()
+        const timing = recordOf(h, a.runId)
+        expect(timing.start).toEqual({ model_check_ms: 100, prompt_ms: 100, facts_ms: 100, skills_ms: 100, actions_ms: 0, reserve_ms: 0, mint_ms: 0, place_ms: 0 })
+        expect(timing.start_ms).toBe(parallel ? 100 : 400)
+        expect(timing.unaccounted_ms).toBe(2_500)
+      }, {
+        modelUsable: async ids => { await takes100(); return ids.map(() => true) },
+        systemPrompt: async () => { await takes100(); return { text: 'built', version: 3 } },
+        turnFacts: async () => { await takes100(); return { timeZone: 'Europe/London', role: 'member' as const } },
+        brandSkills: async () => { await takes100(); return [] },
+      })
+    })
+  }
 })
 
 describe('timing adds no wait', () => {

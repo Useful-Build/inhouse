@@ -11,6 +11,8 @@ const TURNS_MAX = 64
 
 interface Entry {
   start: Partial<Record<StartStep, number>>
+  /** The steps that ran side by side, and the wall time they took together. */
+  joined?: { steps: readonly StartStep[]; ms: number }
   calls: ModelCallTiming[]
 }
 
@@ -31,12 +33,22 @@ export class TurnTimings {
 
   /** A start attempt begins: its steps are timed afresh. */
   begin(turnId: string): void {
-    this.#of(turnId).start = {}
+    const e = this.#of(turnId)
+    e.start = {}
+    delete e.joined
   }
 
   /** A start step took `ms`. */
   step(turnId: string, step: StartStep, ms: number): void {
     this.#of(turnId).start[step] = whole(ms)
+  }
+
+  /**
+   * `steps` ran side by side and took `ms` together (wall time). Each keeps its own number in the record; the record counts
+   * the join's `ms` once in place of those steps' sum, so side-by-side reads don't count more than the time that passed.
+   */
+  joined(turnId: string, steps: readonly StartStep[], ms: number): void {
+    this.#of(turnId).joined = { steps, ms: whole(ms) }
   }
 
   /** A model call's checks before it was sent (the egress's release). */
@@ -60,7 +72,8 @@ export class TurnTimings {
     this.#turns.delete(turnId)
     const turnMs = claimedAtMs === null ? 0 : whole(now - claimedAtMs)
     const start = Object.fromEntries(START_STEPS.map(s => [`${s}_ms`, e.start[s]]).filter(([, v]) => v !== undefined)) as TurnTiming['start']
-    const steps = Object.values(e.start).reduce((n, v) => n + v, 0)
+    const outside = Object.entries(e.start).filter(([s]) => e.joined?.steps.includes(s as StartStep) !== true)
+    const steps = outside.reduce((n, [, v]) => n + v, e.joined?.ms ?? 0)
     const run = container?.marks.end === undefined ? 0 : container.marks.end - (container.marks.user ?? 0)
     return {
       turn_ms: turnMs,

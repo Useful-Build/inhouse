@@ -1,8 +1,7 @@
 // AgentCore, part 2 of 4: submit, advance, start and the placement hooks.
 import type { ChatEvent, SendTurnResult, StartStep } from '../../../shared/contract/runs.ts'
-import { RunStart as RunStartSchema } from '../../../shared/protocol/index.ts'
+import { RunStart as RunStartSchema, type OutputFormat } from '../../../shared/protocol/index.ts'
 import type { BrandAgentPorts, ChatFile, OnEnd, Refusal, SubmitTurn } from './ports.ts'
-import type { OutputFormat } from '../../../shared/protocol/index.ts'
 import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { hashRunToken } from './tokens.ts'
@@ -23,8 +22,7 @@ import type { JobSubmit } from './jobs/engine.ts'
 import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES } from './core-shared.ts'
 import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
 import { AgentCoreState } from './core-state.ts'
-import { AgentCoreStatics as AgentCore, turnAttrs } from './core-shared.ts'
-import { LAST_ROUTES } from './core-shared.ts'
+import { AgentCoreStatics as AgentCore, LAST_ROUTES, turnAttrs } from './core-shared.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 import { once, type Read, type StartPrompt } from './start-read.ts'
 import { recheckIds, settleTurnSwitches } from './model-check.ts'
@@ -310,10 +308,12 @@ export class AgentCoreStart extends AgentCoreState {
     if (this.startParallel) {
       // The actions read only counts when the prompt has no word on acting, which a fixed prompt never has; a built one
       // gives it (connected.ts), so the read starts below only if a builder left it out.
+      const joinedAt = this.d.now()
       await Promise.all([
         atts.length > 0 ? reads.files() : null, reads.model(), reads.prompt(), reads.facts?.(),
         typeof builder === 'string' ? reads.actions() : null, reads.skills(),
       ])
+      this.timings.joined(turnId, ['files', 'model_check', 'prompt', 'facts', 'skills', ...(typeof builder === 'string' ? ['actions' as const] : [])], this.d.now() - joinedAt)
     }
 
     // The attachments are checked again when a queued turn starts (4.9).
