@@ -258,7 +258,9 @@ export function ChatRow({ chat, place = 'sidebar', open = false, running = false
                 </span>
               )}
               {place === 'list' && <Icon name={chat.pinned ? 'keep' : 'chat_bubble'} size={19} className="flex-none text-muted-foreground" />}
-              <span ref={titleEl} className={cn('ellipsis min-w-0 flex-1', place === 'list' && 'text-md font-medium')}>{chat.title}</span>
+              {chat.naming
+                ? <span data-naming className={cn('h-3.5 w-28 animate-pulse rounded-md bg-fill', place === 'list' ? 'flex-1' : 'flex-none')}><span className="sr-only">{chat.title}</span></span>
+                : <span ref={titleEl} className={cn('ellipsis min-w-0 flex-1', place === 'list' && 'text-md font-medium')}>{chat.title}</span>}
               {running && <span aria-hidden="true" className="size-2 flex-none animate-pulse rounded-full bg-brand" />}
               {/* On the selected fill muted text falls under 4.5:1, so a picked or open row's time steps up a level. */}
               {/* Where the "···" trigger shows over it (hover, focus, an open menu; not on a phone or touch screen), the time fades. */}

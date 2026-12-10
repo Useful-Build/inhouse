@@ -12,6 +12,8 @@ Pure gallery monochrome for ~95% of chrome (Obsidian and Slate Ink: `#fafafa` / 
 
 Typography is self-hosted Geist and Geist Mono; icons are Material Symbols Rounded; surfaces separate via hairlines and calm elevation. Today and blank New chat use `SkyspaceBackground`. Never add decorative gradients, neon glow, glassmorphism, emoji icons, or decorative status dots on badges.
 
+One count badge (`CountBadge` in `app/src/ui/chrome.tsx`, a sapphire tint pill) means "this many waiting" everywhere: the Approvals row and the notifications bell. It shows nothing at zero, and the bell caps it at "9+".
+
 ## 3. Ownership: ui-base vs Inhouse
 
 Inhouse runs on `Useful-Build/ui-base` (shadcn/ui on Radix + Tailwind v4).

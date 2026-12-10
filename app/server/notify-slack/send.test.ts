@@ -235,6 +235,9 @@ describe('test 9: the bell, from notification_send', () => {
       icon: 'agent', person_id: null, at_ms: s.nowMs, waiting: 0, link_json: '{"to":"page","page":"today"}', unread: 1,
     }
     expect(renderNotice(legacyRow, names).who).toBe('Your Inhouse agent')
+    // Rows stored with the old non-icon name 'agent' draw the bell glyph; new rows store it.
+    expect(renderNotice(legacyRow, names).icon).toBe('notifications')
+    expect(rows.every(r => r.icon === 'notifications')).toBe(true)
   })
 
   it('a text up to 3,000 code points passes; over 3,000 is refused before any notice, never cut', async () => {
