@@ -14,12 +14,30 @@ export const PREPARE_EVERY_MS = 30_000
 
 let lastAt: number | null = null
 
-/** A new chat's page opened, or its first key was typed. `modelSel`: the composer's pick (null: the default). */
-export function prepareNewChat(modelSel: string | null, nowMs = Date.now()): void {
-  if (agent.prepareChat === undefined) return
-  if (lastAt !== null && nowMs - lastAt < PREPARE_EVERY_MS) return
+/**
+ * A new chat's page opened, or its first key was typed. `modelSel`: the composer's pick (null: the default). False when
+ * there is no model to say yet (the app shows before the models are read), so a caller may try again once they are.
+ */
+export function prepareNewChat(modelSel: string | null, nowMs = Date.now()): boolean {
+  if (agent.prepareChat === undefined) return true
+  if (lastAt !== null && nowMs - lastAt < PREPARE_EVERY_MS) return true
   // The model the question would be sent with (store.ts `runAsk` picks it the same way); none read yet: nothing to say.
   const mode = activeMode(agent.read(), agent.getSnapshot().settings, modelSel)
-  if (!mode) return
+  if (!mode) return false
   if (agent.prepareChat(pendingChatId(), mode.id)) lastAt = nowMs
+  return true
+}
+
+/**
+ * A new chat's page opened: says so now, or, when the models aren't read yet (the app shows after its first read, the
+ * models come after), as soon as they are, so a page nobody has typed in still says it. Returns what stops the waiting.
+ */
+export function prepareOnOpen(modelSel: () => string | null): () => void {
+  if (prepareNewChat(modelSel())) return () => undefined
+  let off: (() => void) | null = null
+  let done = false
+  const stop = () => { done = true; off?.() }
+  off = agent.subscribe(() => { if (!done && prepareNewChat(modelSel())) stop() })
+  if (done) off()
+  return stop
 }

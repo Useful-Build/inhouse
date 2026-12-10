@@ -2,7 +2,8 @@
 // the id said isn't the one the chat's first question then uses (so the server's spare is never taken); it is said more
 // than once per `PREPARE_EVERY_MS` (30 s) from a tab, or not again after it; a send that didn't go still counts its
 // time; another model picked within it is said again; the demo (no `prepareChat`) throws; the id can be guessed (two
-// made in one millisecond are the same) or isn't one the server takes.
+// made in one millisecond are the same) or isn't one the server takes; a page opened before the models are read never says it
+// (the app shows after its first read, the models come after) until a key is typed.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatIdSchema } from '../../shared/contract/chat-ids'
 
@@ -15,11 +16,11 @@ async function load(answer: () => boolean = () => true) {
   const sent: Sent[] = []
   const prepared = vi.fn((chatId: string, model: string) => { sent.push({ chatId, model }); return answer() })
   Object.assign(agent, { prepareChat: prepared })
-  const { prepareNewChat, PREPARE_EVERY_MS } = await import('./prestart')
+  const { prepareNewChat, prepareOnOpen, PREPARE_EVERY_MS } = await import('./prestart')
   const { startedChat } = await import('./store-helpers')
   const { activeMode } = await import('./derive')
   const defaultModel = activeMode(agent.read(), agent.getSnapshot().settings, null)!.id
-  return { agent, sent, prepareNewChat, startedChat, PREPARE_EVERY_MS, defaultModel }
+  return { agent, sent, prepareNewChat, prepareOnOpen, startedChat, PREPARE_EVERY_MS, defaultModel }
 }
 
 beforeEach(() => { vi.restoreAllMocks() })
@@ -75,5 +76,34 @@ describe("a new chat's prepare", () => {
     Object.assign(t.agent, { prepareChat: undefined })
     expect(() => t.prepareNewChat(null, 1_000)).not.toThrow()
     expect(t.sent).toEqual([])
+  })
+
+  it('a page opened before the models are read says it when they arrive, once', async () => {
+    const t = await load()
+    const full = t.agent.read()
+    let models = false
+    const listeners = new Set<() => void>()
+    vi.spyOn(t.agent, 'read').mockImplementation(() => (models ? full : { ...full, models: [] }))
+    vi.spyOn(t.agent, 'subscribe').mockImplementation(l => { listeners.add(l); return () => { listeners.delete(l) } })
+    const off = t.prepareOnOpen(() => null)
+    expect(t.sent).toEqual([])
+    listeners.forEach(l => l())
+    expect(t.sent).toEqual([])
+    models = true
+    listeners.forEach(l => l())
+    expect(t.sent).toEqual([{ chatId: expect.stringMatching(/^chat-new-/), model: t.defaultModel }])
+    // Done: nothing listens any more, and a page that closed first stops listening too.
+    expect(listeners.size).toBe(0)
+    off()
+  })
+
+  it('a page that closes before the models arrive stops waiting', async () => {
+    const t = await load()
+    const full = t.agent.read()
+    const listeners = new Set<() => void>()
+    vi.spyOn(t.agent, 'read').mockImplementation(() => ({ ...full, models: [] }))
+    vi.spyOn(t.agent, 'subscribe').mockImplementation(l => { listeners.add(l); return () => { listeners.delete(l) } })
+    t.prepareOnOpen(() => null)()
+    expect(listeners.size).toBe(0)
   })
 })
