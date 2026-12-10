@@ -133,16 +133,25 @@ interface Made {
   ups: [number, boolean][]
   aborts: AbortController[]
   logs: Record<string, unknown>[]
+  /** The object's one alarm (`at`: when it is set for, null for none) and whether the pool has a drain on. */
+  alarm: { at: number | null; sets: number }
+  drain: { on: boolean }
 }
+const NOW = 1_700_000_000_000
 function make(container: FakeContainer, state: RunnerState, accepted?: readonly number[], name = 'runner-0'): Made {
   const exits: [string, number, number][] = []
   const ups: [number, boolean][] = []
   const aborts: AbortController[] = []
   const logs: Record<string, unknown>[] = []
+  const alarm = { at: null as number | null, sets: 0 }
+  const drain = { on: false }
   const core = new RunnerCore<Binding>({
     name,
     container,
     state,
+    alarm: { get: async () => alarm.at, set: async at => { alarm.at = at; alarm.sets++ } },
+    draining: async () => drain.on,
+    now: () => NOW,
     bindings: {
       egress: props => ({ kind: 'egress', props }),
       web: props => ({ kind: 'web', props }),
@@ -158,7 +167,7 @@ function make(container: FakeContainer, state: RunnerState, accepted?: readonly 
     wait: async () => {},
     log: e => void logs.push(e),
   })
-  return { core, exits, ups, aborts, logs }
+  return { core, exits, ups, aborts, logs, alarm, drain }
 }
 
 const headerOf = (init: RequestInit | undefined) => new Headers(init?.headers).get('x-inhouse-protocol')
@@ -559,6 +568,7 @@ describe('a slow cold start (failure 8)', () => {
     }
     const core = new RunnerCore<Binding>({
       name: 'runner-0', container: c, state,
+      alarm: { get: async () => null, set: async () => {} }, draining: async () => false,
       bindings: { egress: props => ({ kind: 'egress', props }), web: props => ({ kind: 'web', props }), deny: props => ({ kind: 'deny', props }) },
       exited: async () => {},
       timeout: ms => { const a = new AbortController(); timers.push({ at: clock + ms, c: a }); return a.signal },
@@ -898,5 +908,97 @@ describe('warm', () => {
     c.route = (path, init) => (path === '/health' ? json(503, { error: 'not ready' }) : base(path, init))
     const { core } = make(c, state)
     expect(await core.warm()).toMatchObject({ ok: false, why: 'health' })
+  }))
+})
+
+// Kept warm (`RUNNER_KEEP_WARM`). Ways it can fail, written down first:
+//  a. the alarm or app open calls `warm()` (it asks /protocol again and doesn't re-arm the limit) or starts a second
+//     container, instead of re-arming the limit of the one that runs;
+//  b. a drain on still starts or re-arms the container, or ends the alarm's loop;
+//  c. a failed start throws out of the alarm (the platform retries it) or leaves no next alarm;
+//  d. `off`, `on-open` or a runner but the first keeps an alarm, or `off` starts a container.
+describe('kept warm', () => {
+  const FIVE_MIN = 5 * 60_000
+  const askedPaths = (c: FakeContainer) => c.requests.map(r => r.path)
+
+  it('app open on always starts the first runner and arms the 5-minute alarm; the next one only re-arms the limit', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const m = make(c, state)
+    await m.core.keepWarm('always')
+    expect(c.starts).toHaveLength(1)
+    expect(m.alarm).toEqual({ at: NOW + FIVE_MIN, sets: 1 })
+    const before = c.requests.length
+    await m.core.keepWarm('always')
+    expect(c.starts).toHaveLength(1)
+    expect(c.timeouts).toEqual([600_000, 600_000])
+    expect(c.requests.slice(before)).toEqual([])
+    expect(m.alarm.sets).toBe(1)
+  }))
+
+  it('the alarm re-arms itself, keeps a running container with no /protocol or /health, and starts a new one after an exit', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const m = make(c, state)
+    await m.core.admit(RS)
+    const before = c.requests.length
+    await m.core.alarm('always')
+    expect(m.alarm).toEqual({ at: NOW + FIVE_MIN, sets: 1 })
+    expect(c.timeouts).toEqual([600_000, 600_000])
+    expect(c.requests.slice(before)).toEqual([])
+    c.exit(1)
+    await settle()
+    m.alarm.at = null
+    await m.core.alarm('always')
+    expect(c.starts).toHaveLength(2)
+    expect(m.alarm.at).toBe(NOW + FIVE_MIN)
+  }))
+
+  it('a drain on: the alarm starts nothing and re-arms nothing in the container, but the loop goes on', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const m = make(c, state)
+    m.drain.on = true
+    await m.core.alarm('always')
+    await m.core.keepWarm('always')
+    expect(c.log).toEqual([])
+    expect(m.alarm.at).toBe(NOW + FIVE_MIN)
+    m.drain.on = false
+    await m.core.alarm('always')
+    expect(c.starts).toHaveLength(1)
+  }))
+
+  it('a start that fails is logged by the alarm, never thrown, and the next alarm is already set', t(async state => {
+    const c = new FakeContainer()
+    const m = make(c, state)
+    c.start = () => { throw new Error('no capacity') }
+    await expect(m.core.alarm('always')).resolves.toBeUndefined()
+    expect(m.logs).toEqual([{ event: 'keep_warm_failed', error: 'Error' }])
+    expect(m.alarm.at).toBe(NOW + FIVE_MIN)
+    // App open's own call lets the failure through to the caller (which logs it).
+    await expect(m.core.keepWarm('on-open')).rejects.toThrow('no capacity')
+  }))
+
+  it('off does nothing; on-open starts on open but keeps no alarm and ends a pending loop; another runner does nothing', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const m = make(c, state)
+    await m.core.keepWarm('off')
+    await m.core.alarm('off')
+    await m.core.alarm('on-open')
+    expect(c.log).toEqual([])
+    expect(m.alarm.sets).toBe(0)
+    await m.core.keepWarm('on-open')
+    expect(c.starts).toHaveLength(1)
+    expect(m.alarm.sets).toBe(0)
+
+    const other = new FakeContainer()
+    other.route = fakeRunner([10, 9])
+    const o = make(other, state, undefined, 'runner-1')
+    await o.core.keepWarm('always')
+    await o.core.alarm('always')
+    expect(other.log).toEqual([])
+    expect(o.alarm.sets).toBe(0)
+    expect(askedPaths(other)).toEqual([])
   }))
 })

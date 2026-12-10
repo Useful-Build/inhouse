@@ -987,3 +987,18 @@ Chat: speed marks and the speed bench
             parse and its marks are set)
   Gaps:     the marks' places in
             the app (the store, the thread, the shell) are proved only by the bench's own run, not by a test of their own
+
+Chat: the prompt cache lasts an hour
+  Path:     a follow-up in a chat after a pause of more than 5 minutes and under an hour -> the model call
+  Selector: no screen; the Usage page's cost and a turn's cache read and write tokens in its trace
+  Expected: nothing a person sees changes except the cost. The container asks the CLI for the 1 hour prompt cache
+            (`CLAUDE_CODE_PROMPT_CACHE_TTL` and `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`, both `1h`), so a follow-up within
+            the hour reads the chat's prompt from the cache instead of at full price. A 1 hour write costs 2 times the
+            input price (the 5 minute write was 1.25 times), a read stays cheap; the spend gate prices the request at the
+            1 hour write rate and the Usage page counts what the call really wrote. A turn nobody follows up costs a little
+            more than before. Removing both variables from `sessionEnv()` brings the 5 minute default back
+  Covered:  runner/test/run/prompt-cache.test.ts (the real CLI against the scripted model: with the pair its requests
+            carry the 1 hour marker and the `extended-cache-ttl` beta, without it they don't),
+            server/model/prompt-cache.test.ts (that request is priced at the 1 hour rate and its betas pass the egress;
+            every catalogue card's 1 hour write is 2 times its input), runner/test/run/session.test.ts (`sessionEnv`'s names)
+  Gaps:     the cache read share on follow-ups (over 80%) needs real model calls: taken on house after the release, not by a test

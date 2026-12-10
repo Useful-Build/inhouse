@@ -1428,6 +1428,8 @@ describe('sessionEnv', () => {
         'PATH', 'HOME', 'TMPDIR', 'USER', 'LOGNAME', 'LANG', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY', 'INHOUSE_PROXY_URL',
         'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'DISABLE_AUTOUPDATER',
         'MCP_CONNECTION_NONBLOCKING', 'MCP_CONNECT_TIMEOUT_MS',
+        // The prompt cache lifetime, for the conversation and the helpers.
+        'CLAUDE_CODE_PROMPT_CACHE_TTL', 'CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL',
         // Matplotlib's config and cache, in the user's own temp folder.
         'MPLCONFIGDIR',
         // The helpers' caps, the foreground switches and the MCP tool timeout.
