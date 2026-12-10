@@ -175,7 +175,8 @@ export async function runRoutineNow(c: HandlerContext): Promise<Response> {
 
 /**
  * One slot as the panel's run line: when it ran (else was due), how it went, one plain line, and its steps' id, only for
- * a viewer route 33 would show those steps to (`mayReadRoutineTrace`), so nobody else is offered Steps.
+ * a viewer route 33 would show those steps to (`mayReadRoutineTrace`), so nobody else is offered Steps. Its report's chat
+ * only for a viewer route 175 lets read it, so the line opens nothing for anyone else.
  */
 export function historyRun(s: RunSlot, viewer: Viewer): RoutineHistoryRun {
   const readable = mayReadRoutineTrace(s.creator_id, { memberId: viewer.memberId, admin: viewer.manageAll })
@@ -185,7 +186,7 @@ export function historyRun(s: RunSlot, viewer: Viewer): RoutineHistoryRun {
     result: resultWords(s),
     manual: s.kind === 'manual',
     ...(s.run_id !== null && readable ? { trace: s.run_id } : {}),
-    ...(s.turn_id !== null ? { chatId: s.chat_id } : {}),
+    ...(s.turn_id !== null && (s.creator_id === viewer.memberId || s.creator_personal === 0) ? { chatId: s.chat_id } : {}),
   }
 }
 
@@ -206,19 +207,21 @@ export async function listRoutineRuns(c: HandlerContext): Promise<Response> {
 
 /**
  * Route 175, `GET /api/routines/:id/runs/:chatId?cursor`: one run's chat, read-only, for anyone who may read the
- * routines (Wasim's decision of 2026-12-10: a routine and its runs are the team's). Only a chat a run of this routine
- * started, and only one the system member owns: a person's own chat is never read here, whatever ids are asked. There is
+ * routines (Wasim's decision of 2026-12-10: a routine and its runs are the team's), except a run whose creator holds a
+ * personal connection, which only the creator reads (`isRunChat`). Only a chat a run of this routine started, and only
+ * one the system member owns: a person's own chat is never read here, whatever ids are asked. There is
  * no way to send in it (route 29 sends only into the sender's own chat), and no chat list shows it.
  */
 export async function readRoutineRunChat(c: HandlerContext): Promise<Response> {
-  if (!viewerOf(c)) return apiError('forbidden')
+  const viewer = viewerOf(c)
+  if (!viewer) return apiError('forbidden')
   const id = routineIdOf(c)
   const chatId = ChatIdSchema.safeParse(c.params.chatId)
   if (!id || !chatId.success) return apiError('not_found')
   const before = historyCursor(c)
   if (typeof before === 'object' && before !== null) return before.error
   const stores = storesOf(c)
-  if (!await stores.routines.isRunChat(id, chatId.data)) return apiError('not_found')
+  if (!await stores.routines.isRunChat(id, chatId.data, viewer.memberId)) return apiError('not_found')
   const owner = await stores.chats.ownerOf(chatId.data)
   if (owner?.ownerId !== SYSTEM_MEMBER_ID) return apiError('not_found')
   return apiJson(RoutineRunChatSchema.parse(await historyPage(stores, chatId.data, before)))

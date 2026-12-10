@@ -39,7 +39,10 @@ Routines: a run's report, read-only for the team (#1194, Wasim's decision of 202
             routine's name, `data-run-meta` ("<when> · Finished", "Stopped before it finished", "Skipped" or
             "Running"), `data-run-report` (the agent's parts as a chat draws them), "Ask about this", Steps
   Expected: any Member or Admin opens any routine's run that started (route 175, `GET /api/routines/:id/runs/:chatId`:
-            the run's chat, owned by the routine principal, newest page first; route 86's line names it as `chatId`);
+            the run's chat, owned by the routine principal, newest page first; route 86's line names it as `chatId`),
+            except that a run whose maker holds a personal connection is the maker's alone (anyone else, Admins
+            included, gets 404 and its line doesn't open), since it may quote the maker's own mail or files; a step
+            line in the report opens its steps only for whom route 33 shows them (else it's plain words);
             the report reads oldest first with "Show earlier" for a long one, without the routine's prompt; nobody can
             type in it (route 24 and sending, route 29, stay 404 for everyone); a chat that isn't a started run of that
             routine (a person's chat a slot names, a chat with no slot, another routine's run, a deleted routine's run)

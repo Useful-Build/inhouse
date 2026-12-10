@@ -83,7 +83,10 @@ export function RoutineRun({ routineId, name, line, tap, onBack, onAsk, onSteps 
               ? <p className="text-base text-foreground-3">This run didn't write a report.</p>
               : (
                 <div data-run-report className="flex flex-col gap-4">
-                  {parts.map(p => <AgentPart key={p.id} id={p.id} part={p.part} trace={p.trace} chat={line.chatId} />)}
+                  {/* A step line opens route 33, which shows a run's steps only to whom the line names `trace` for. */}
+                  {parts.map(p => p.part.type === 'workRow' && line.trace === undefined
+                    ? <p key={p.id} className="flex items-center gap-2 text-sm text-foreground-3"><Icon name="check" size={16} />{p.part.text}</p>
+                    : <AgentPart key={p.id} id={p.id} part={p.part} trace={p.trace} chat={line.chatId} />)}
                 </div>
               )}
           </>
@@ -94,7 +97,7 @@ export function RoutineRun({ routineId, name, line, tap, onBack, onAsk, onSteps 
         {quote && <Button size="lg" className={tap} onClick={() => onAsk(quote)}><Icon name="chat_bubble" size={17} />Ask about this</Button>}
         {onSteps && <Button variant="outline" size="lg" className={tap} onClick={onSteps}>Steps<Icon name="chevron_right" size={16} /></Button>}
       </div>
-      <p className="mt-3 text-sm text-pretty text-muted-foreground">Your team can read this run. Ask about this starts your own chat.</p>
+      <p className="mt-3 text-sm text-pretty text-muted-foreground">Your team can read this run. Ask about this starts your own task.</p>
     </>
   )
 }

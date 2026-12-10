@@ -423,6 +423,44 @@ describe("route 175: a routine run's chat, read-only for the team", () => {
     }
   })
 
+  it("a run whose creator holds a personal connection is the creator's alone; its line opens nothing for anyone else", async () => {
+    const connect = (slug: string, owner: string | null, known: 0 | 1 = 1) => db.prepare(
+      `INSERT INTO tool_connections (account_id, slug, name, about, transport, path, connector, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+       VALUES (?, ?, 'Invented desk', '', 'https', 'none', NULL, 'live', 0, 0, 0, 1, 1, 1, 'req_rtp', ?, ?)`,
+    ).bind(`mcp:${slug}`, slug, owner, known)
+    const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
+    const chatId = `rc_${r.id.slice(3)}`
+    await insertSlot({ routine_id: r.id, local_date: '2026-06-01', claimed_at_ms: NOW - MIN, creator_id: ALEX, chat_id: chatId, turn_id: `t_${chatId.slice(3)}`, run_id: `r_${chatId.slice(3)}` })
+    await db.batch([chat(chatId, 'm_system'), said(chatId, 0, 'user', 'Check stock'), said(chatId, 1, 'agent', 'Two items are low.')])
+    const lineChat = async (who: Principal) => ((await send(who, 'GET', `/api/routines/${r.id}/runs`)).body.runs as { chatId?: string }[])[0].chatId
+    const others = [{ name: 'member', p: person(SAM) }, { name: 'admin', p: person(ADMIN, 'admin') }]
+    try {
+      // Everyone's connection and another member's personal one leave the report the team's.
+      await db.batch([connect('rtpteam', null), connect('rtpsam', SAM)])
+      for (const who of [person(ALEX), ...others.map(o => o.p)]) {
+        expect((await read(who, r.id, chatId)).status).toBe(200)
+        expect(await lineChat(who)).toBe(chatId)
+      }
+      // The creator's own (still listed, then removed), or one the copy isn't told the owner of yet: only the creator reads it.
+      const onlyCreator = async () => {
+        expect((await read(person(ALEX), r.id, chatId)).status).toBe(200)
+        expect(await lineChat(person(ALEX))).toBe(chatId)
+        for (const { name, p } of others) {
+          expect(await read(p, r.id, chatId), name).toEqual(NOT_FOUND)
+          expect(await lineChat(p), name).toBeUndefined()
+        }
+      }
+      await connect('rtpalex', ALEX).run()
+      await onlyCreator()
+      await db.prepare("UPDATE tool_connections SET removed = 'removed', removed_at_ms = 1 WHERE slug = 'rtpalex'").run()
+      await onlyCreator()
+      await db.batch([db.prepare("DELETE FROM tool_connections WHERE slug = 'rtpalex'"), connect('rtpwho', null, 0)])
+      await onlyCreator()
+    } finally {
+      await db.prepare("DELETE FROM tool_connections WHERE slug LIKE 'rtp%'").run()
+    }
+  })
+
   it("refuses a chat that isn't a started run of this routine, and sending in a run's chat stays 404", async () => {
     const r = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))
     const other = await insertRoutine(routine({ creator_id: ALEX, checked_until_ms: NOW }))

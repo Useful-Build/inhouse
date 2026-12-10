@@ -150,7 +150,7 @@ describe('one batch, idempotent (test 11)', () => {
   })
 })
 
-describe("a team routine's report is ready (#1194)", () => {
+describe("a team routine's report is ready", () => {
   const ready = async () => (await db.prepare("SELECT audience, audience_member_id, fields_json FROM notices WHERE template = 'routine_ready'").all()).results
   beforeEach(async () => { await db.prepare("DELETE FROM notices WHERE template = 'routine_ready'").run() })
 

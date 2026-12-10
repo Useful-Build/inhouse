@@ -4,7 +4,8 @@
 //  - there's a box to type in (the run is the team's, read-only);
 //  - a failed read says nothing, or Try again doesn't read again;
 //  - "Show earlier" drops the page shown, or puts the older one after it;
-//  - Ask about this is offered for a run with no words, or hands over anything but the report.
+//  - Ask about this is offered for a run with no words, or hands over anything but the report;
+//  - a step line offers its steps to someone route 33 would refuse them to.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -42,8 +43,8 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = '' })
 
 const flush = () => act(async () => { for (let i = 0; i < 4; i++) await Promise.resolve() })
-const show = async () => {
-  act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Amazon payout check', line: LINE, onBack: () => {}, onAsk: (q: string) => { asked.push(q) } })))
+const show = async (line: typeof LINE & { trace?: string } = LINE) => {
+  act(() => root.render(createElement(RoutineRun, { routineId: 'rt_a', name: 'Amazon payout check', line, onBack: () => {}, onAsk: (q: string) => { asked.push(q) } })))
   await flush()
 }
 /** A button by its words (an icon's ligature name is in its text too, before them). */
@@ -92,5 +93,17 @@ describe('RoutineRun', () => {
     expect(fake.routineRunChat).toHaveBeenLastCalledWith('rt_a', LINE.chatId, 'cur1')
     expect(report()).toEqual(['older', 'newer'])
     expect(button('Show earlier')).toBeUndefined()
+  })
+
+  test("a step line opens its steps only for a viewer the run line names steps for; for anyone else it's plain words", async () => {
+    const step: StoredMessage = { id: 'a1', role: 'agent', part: { type: 'workRow', text: 'Read 6 orders', at }, trace: 'r_x', ...where(1) }
+    fake.routineRunChat.mockResolvedValue(page([step]))
+    await show()
+    expect(host.querySelector('[data-part="workRow"]')).toBeNull()
+    expect(host.querySelector('[data-run-report]')?.textContent).toContain('Read 6 orders')
+    expect(host.querySelector('[data-run-report] button')).toBeNull()
+    act(() => root.unmount()); root = createRoot(host)
+    await show({ ...LINE, trace: 'r_x' })
+    expect(report()).toEqual(['Read 6 orders'])
   })
 })
