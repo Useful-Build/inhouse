@@ -2,7 +2,7 @@
 // routines and skills as inset blocks, the "worked for" row, the not-in-this-stage pill, the error line and suggested
 // questions. The card itself is the thread's (Chats.tsx): a part draws no card of its own. A draft to approve is the
 // exception: it is its own card after the answer's (`ApprovalCard`), drawn by the thread. The sources row is `SourcesRow`.
-import { useContext, useLayoutEffect } from 'react'
+import { useContext, useEffect, useLayoutEffect } from 'react'
 import type { MessagePart } from '../../agent/types'
 import { parseHostlist } from '../../../shared/contract/settings-table'
 import { draftView } from '../../state/derive'
@@ -10,6 +10,7 @@ import { useCtx, useUi } from '../../state/store'
 import { Button, Icon } from '../../ui'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Markdown } from './markdown'
+import { painted } from '../../lib/marks'
 import { useRevealed } from './reveal'
 import { MODEL_OFF_TEXTS } from './notes'
 import { DiagramsBeforeContext } from './diagram-numbers'
@@ -85,6 +86,10 @@ export function ApprovalCard({ problemId }: { problemId: string }) {
  */
 function TextPart({ id, chat, text, linksChecked, animate, streaming, webFetchHosts, onBusy }: { id: string; chat: string | undefined; text: string; linksChecked: boolean; animate: boolean; streaming: boolean; webFetchHosts?: string; onBusy?: (id: string, busy: boolean) => void }) {
   const { shown, done } = useRevealed(text, animate, chat === undefined ? undefined : { chat, id })
+  // The speed marks (lib/marks.ts): the first words of a turn this tab saw running are on screen, and its last text is whole.
+  const hasWords = shown.length > 0
+  useEffect(() => { if (animate && chat !== undefined && hasWords) painted('first-words', chat) }, [animate, chat, hasWords])
+  useEffect(() => { if (animate && chat !== undefined && done && text.length > 0) painted('last-word', chat, true) }, [animate, chat, done, text.length])
   const diagramsBefore = useContext(DiagramsBeforeContext).get(id) ?? 0
   useLayoutEffect(() => {
     if (done || !onBusy) return
