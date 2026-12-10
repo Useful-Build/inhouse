@@ -14,7 +14,7 @@ import { DEFAULT_TZ } from '../usage/month.ts'
 import type { CardFactsReader, CardFactsView } from './detail.ts'
 import type { CardFactsRequest } from '../../hub/index/contract.ts'
 import { OPERATIONS } from './operations/index.ts'
-import type { OperationEntry } from './operations/types.ts'
+import type { OperationConnector, OperationEntry } from './operations/types.ts'
 
 /**
  * The hub's fixed account ids. Shopify's is fixed; Slack's is the brand's Slack connection (`mcp:<slug>`, open-tools T3b),
@@ -29,20 +29,36 @@ export const ACCOUNT_IDS = { shopify: 'shopify:store' } as const
  */
 export interface HubAccountFacts { accountId: string; connector: 'shopify' | 'slack'; paused: boolean; label: string }
 
-/** What the agent reads when a Slack write is refused because Slack is switched off for the message. */
-export const SLACK_SWITCHED_OFF_TEXT = 'Slack is switched off for this message in the chat’s tools, so nothing was asked or posted to Slack.'
+const CONNECTOR_NAMES = { shopify: 'Shopify', slack: 'Slack' } as const
+
+/** What the agent reads when a write is refused because its tool is switched off for the message. */
+export function switchedOffText(connector: keyof typeof CONNECTOR_NAMES): string {
+  if (connector === 'slack') return 'Slack is switched off for this message in the chat’s tools, so nothing was asked or posted to Slack.'
+  const name = CONNECTOR_NAMES[connector]
+  return `${name} is switched off in this task, so nothing was asked or sent to ${name}.`
+}
 
 /**
- * Whether `operation` writes to the brand's Slack and that Slack is a connection the person switched off for the run's
- * message (`connectionsOff`, the run's grant): the write is refused for that run. The hub is asked only when some
- * connection is off and the operation is Slack's.
+ * The compiled connectors whose account the person switched off for the run's message (`connectionsOff`, the run's
+ * grant). The hub is asked only when some connection is off.
  */
-export async function slackSwitchedOff(
+export async function connectorsSwitchedOff(
+  hubAccounts: () => Promise<readonly HubAccountFacts[]>, off: readonly string[] | undefined,
+): Promise<ReadonlySet<OperationConnector>> {
+  if (off === undefined || off.length === 0) return new Set()
+  return new Set((await hubAccounts()).filter(h => off.includes(h.accountId)).map(h => h.connector))
+}
+
+/**
+ * Why `operation` is refused for this run: its connector's account is switched off for the message, or null when it
+ * isn't. A runtime connection's tool (`mcp`) is switched off by its own account, where its tools are listed.
+ */
+export async function operationSwitchedOff(
   operation: WriteOperationKey, hubAccounts: () => Promise<readonly HubAccountFacts[]>, off: readonly string[] | undefined,
-): Promise<boolean> {
-  if (off === undefined || off.length === 0 || OPERATIONS[operation].connector !== 'slack') return false
-  const slack = (await hubAccounts()).find(h => h.connector === 'slack')?.accountId
-  return slack !== undefined && off.includes(slack)
+): Promise<string | null> {
+  const connector = OPERATIONS[operation].connector
+  if (connector === 'mcp') return null
+  return (await connectorsSwitchedOff(hubAccounts, off)).has(connector) ? switchedOffText(connector) : null
 }
 
 export interface OutboxFacts {
