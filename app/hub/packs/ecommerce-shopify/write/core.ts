@@ -50,9 +50,18 @@ const WRITE_RECORD_KEY = 'write_record'
 const CURRENCY_KEY = 'shop_currency'
 /** How long a read currency is kept before it's read again (Stage 1 M3-S2). A shop rarely changes its currency. */
 export const CURRENCY_MAX_AGE_MS = 24 * 3600_000
+const CURRENCY_FAILED_KEY = 'shop_currency_failed'
+/**
+ * How long a failed currency read (no token, a throttle, a timeout, an odd answer) is remembered for that store. Every
+ * account list asks for the currency, so without it a failing write app costs a token request and a query, each up to
+ * the write deadline, on every turn's prompt.
+ */
+export const CURRENCY_RETRY_AFTER_MS = 5 * 60_000
 
 /** The write store's currency as last read (`shop.currencyCode`), for the store it was read from. */
 type CurrencyRecord = { v: 1; shop: string; code: string; readAtMs: number }
+/** The last failed read, for the store it was tried on. */
+type CurrencyFailure = { v: 1; shop: string; atMs: number }
 
 const SHOP_CURRENCY_QUERY = `query ShopCurrency {
   shop {
@@ -218,29 +227,37 @@ export class ShopifyWriteCore {
   /**
    * Stage 1 M3-S2 (N21): the write store's currency (`shop.currencyCode`), for the connect/status answer the product copies
    * into `connector_accounts`. Read with the write token at most once a day per store and kept; null when there's no
-   * config, no token or no readable answer (the product then refuses every refund). One query, no retry.
+   * config, no token or no readable answer (the product then refuses every refund). One query, no retry, and a failed read
+   * is remembered for `CURRENCY_RETRY_AFTER_MS` (for that store), so a failing store isn't asked again by every caller.
    */
   async currency(): Promise<string | null> {
     const config = this.#d.config()
     if (!config) return null
     const kept = this.#d.store.get<CurrencyRecord>(CURRENCY_KEY)
     if (kept?.shop === config.shop && this.#d.now() - kept.readAtMs < CURRENCY_MAX_AGE_MS) return kept.code
+    const failed = this.#d.store.get<CurrencyFailure>(CURRENCY_FAILED_KEY)
+    const since = failed === undefined ? -1 : this.#d.now() - failed.atMs
+    if (failed?.shop === config.shop && since >= 0 && since < CURRENCY_RETRY_AFTER_MS) return null
+    const unread = (): null => {
+      this.#d.store.put(CURRENCY_FAILED_KEY, { v: 1, shop: config.shop, atMs: this.#d.now() } satisfies CurrencyFailure)
+      return null
+    }
     const ring = await this.#d.keyring()
-    if (!ring.ok) return null
+    if (!ring.ok) return unread()
     const upstream = await this.#d.upstream()
     const acquired = await this.#acquire(ring.ring, config, upstream, null)
-    if (!acquired.ok) return null
+    if (!acquired.ok) return unread()
     const answer = await postMutation(upstream, config, acquired.token, { query: SHOP_CURRENCY_QUERY, variables: {} }, this.#d.writeTimeoutMs)
     if (!answer.ok) {
       if (answer.result.ok === false && answer.result.error.code === 'credentials_rejected') this.#dropRejected(acquired.envelope)
       log('hub_internal', { code: 'shop_currency_unread' })
-      return null
+      return unread()
     }
     const shop = answer.data.shop
     const code = typeof shop === 'object' && shop !== null ? (shop as { currencyCode?: unknown }).currencyCode : undefined
     if (typeof code !== 'string' || !CURRENCY_CODE.test(code)) {
       log('hub_internal', { code: 'shop_currency_unread' })
-      return null
+      return unread()
     }
     // The store may have changed while the query was out: keep only an answer for the store configured now.
     if (this.#d.config()?.shop !== config.shop) return null

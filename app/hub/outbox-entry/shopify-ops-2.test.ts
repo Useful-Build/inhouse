@@ -17,7 +17,7 @@ import { WriteResultSchema } from '../index/schemas'
 import { ok } from '../index/errors'
 import { parseKeyRing } from '../crypto/keyring'
 import { MemStore, ringJson, START_MS } from '../signin/testing/kit'
-import { CURRENCY_MAX_AGE_MS, ShopifyWriteCore, type WriteTokenRecord } from '../packs/ecommerce-shopify/write/core'
+import { CURRENCY_MAX_AGE_MS, CURRENCY_RETRY_AFTER_MS, ShopifyWriteCore, type WriteTokenRecord } from '../packs/ecommerce-shopify/write/core'
 import { SHOPIFY_WRITE_ACCOUNT } from '../packs/ecommerce-shopify/write/provider'
 import { SHOPIFY_WRITE_OPS, type ShopifyWriteKey } from '../packs/ecommerce-shopify/write/ops/index'
 import { fromMinor, minorDigits, toMinor } from '../packs/ecommerce-shopify/write/ops/money'
@@ -497,12 +497,29 @@ describe('the store\'s currency', () => {
     expect(w.fake.reads).toHaveLength(2)
   })
 
-  it('a throttled or broken read is none, and nothing is kept', async () => {
+  it('a throttled or broken read is none, no currency is kept, and the store isn\'t asked again until the retry time', async () => {
     const w = world()
     w.fake.faults['shopify.shop.currency'] = 'throttle'
     expect(await w.core.currency()).toBeNull()
+    expect(w.fake.reads).toHaveLength(1)
+    w.fake.faults['shopify.shop.currency'] = 'succeed'
+    w.tick(CURRENCY_RETRY_AFTER_MS - 1)
+    expect(await w.core.currency()).toBeNull()
+    expect(w.fake.reads).toHaveLength(1)
+    w.tick(1)
+    expect(await w.core.currency()).toBe('USD')
+    expect(w.fake.reads).toHaveLength(2)
+  })
+
+  it('a failed read is remembered for its own store only', async () => {
+    let shop: string | null = SHOPIFY_WRITE_SHOP
+    const w = world({ shop: () => shop })
+    w.fake.faults['shopify.shop.currency'] = 'throttle'
+    expect(await w.core.currency()).toBeNull()
+    shop = 'other-store'
     w.fake.faults['shopify.shop.currency'] = 'succeed'
     expect(await w.core.currency()).toBe('USD')
+    expect(w.fake.reads).toHaveLength(2)
   })
 })
 
