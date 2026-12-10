@@ -29,7 +29,7 @@ import { auditInputSha256 } from '../../shared/protocol/index.ts'
 import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
 import { actingMemberFor } from '../routines/acting.ts'
 import { all, first, stmt } from '../db/sql.ts'
-import { outboxFacts, SLACK_SWITCHED_OFF_TEXT, slackSwitchedOff } from '../outbox/facts.ts'
+import { connectorsSwitchedOff, operationSwitchedOff, outboxFacts } from '../outbox/facts.ts'
 import { factsView } from '../outbox/detail.ts'
 import type { CardFactsReader } from '../outbox/detail.ts'
 import { operationForTool, OPERATIONS } from '../outbox/operations/index.ts'
@@ -369,8 +369,8 @@ export function listedWrites(connections: readonly ConnectionWriteTools[]) {
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
 async function toolList(d: ActionsRouteDeps, run: RunOf) {
   // The ceiling and the connected writes side by side: a list is two D1 trips in a row before the hub's, not three.
-  const [enabled, writes] = await Promise.all([enabledOperations(d.db), connectedWrites(d, run)])
-  const compiled = enabled.map(k => {
+  const [enabled, writes, off] = await Promise.all([enabledOperations(d.db), connectedWrites(d, run), connectorsSwitchedOff(() => d.rpc.hubAccounts(), run.connectionsOff)])
+  const compiled = enabled.filter(k => !off.has(OPERATIONS[k].connector)).map(k => {
     const e = OPERATIONS[k]
     return {
       name: e.tool, description: e.description, inputSchema: z.toJSONSchema(e.args, { io: 'input' }),
@@ -506,8 +506,9 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   // A name that isn't a compiled operation's may be a connected tool's write, listed now.
   const connected = operation ? null : await connectedCall(d, runOf(grant), name, args)
   if (!operation && !connected) return refused('unknown_operation', ACTION_WORDS.unknownTool)
-  // A post to the brand's Slack while the person switched that Slack connection off for the message.
-  if (operation && await slackSwitchedOff(operation, () => d.rpc.hubAccounts(), grant.connectionsOff)) return refused('connection_off', SLACK_SWITCHED_OFF_TEXT)
+  // A write to a tool (Slack, Shopify) the person switched off for the message.
+  const off = operation ? await operationSwitchedOff(operation, () => d.rpc.hubAccounts(), grant.connectionsOff) : null
+  if (off !== null) return refused('connection_off', off)
   if (connected && 'refused' in connected) return connected.refused
   const proposed = connected ? connected.proposed : { operation: operation!, args }
   const admitted = await d.rpc.admitAction(grant.turnId, `${ACTIONS_TOOL_PREFIX}${name}`, await auditInputSha256(args))

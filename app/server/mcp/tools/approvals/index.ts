@@ -19,7 +19,7 @@ import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { first, stmt } from '../../../db/sql.ts'
 import { cardsOf, itemState } from '../../../outbox/card.ts'
 import type { Viewer } from '../../../outbox/card.ts'
-import { outboxFacts, SLACK_SWITCHED_OFF_TEXT, slackSwitchedOff } from '../../../outbox/facts.ts'
+import { operationSwitchedOff, outboxFacts } from '../../../outbox/facts.ts'
 import type { CardFactsReader } from '../../../outbox/detail.ts'
 import type { HubAccountFacts } from '../../../outbox/facts.ts'
 import { operationForTool } from '../../../outbox/operations/index.ts'
@@ -142,7 +142,8 @@ export function approvalHandlers(wiringOf: (deps: ToolDeps) => ApprovalsWiring |
         if (!admitted) return refusal('not_admitted', TEXT.notAdmitted)
         const operation = operationForTool(a.operation)
         if (!operation) return refusal('unknown_operation', REFUSAL_TEXT.unknown_operation)
-        if (await slackSwitchedOff(operation, wiring.hubAccounts, scope.connectionsOff)) return refusal('connection_off', SLACK_SWITCHED_OFF_TEXT)
+        const off = await operationSwitchedOff(operation, wiring.hubAccounts, scope.connectionsOff)
+        if (off !== null) return refusal('connection_off', off)
         // A routine's own run (`m_system`) asks the routine's creator; a system routine has no one: `decide` refuses
         // it (`no_one_to_ask`).
         const system = scope.memberId === SYSTEM_MEMBER_ID
