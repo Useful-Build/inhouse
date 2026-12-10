@@ -3,7 +3,7 @@
 // The token and account come from the caller; the token is only ever sent as the Authorization header and never logged.
 // API reference (read 2026-11-20): https://developers.cloudflare.com/api/resources/workers/subresources/scripts/methods/delete/
 // (force), .../workers/subresources/domains/ (list, detach), .../d1/subresources/database/methods/list/ (page, per_page),
-// .../d1/subresources/database/methods/create/ (name), .../d1/subresources/database/methods/query/ (sql, params), .../r2/subresources/buckets/methods/list/ (cursor),
+// .../d1/subresources/database/methods/create/ (name, primary_location_hint), .../d1/subresources/database/methods/query/ (sql, params; result[].meta.served_by_region), .../r2/subresources/buckets/methods/list/ (cursor),
 // .../r2/subresources/buckets/subresources/objects/methods/list/ (cursor, is_truncated), and the bucket and object
 // delete calls on .../r2/subresources/buckets/, and .../containers/ (list and delete applications).
 const BASE = 'https://api.cloudflare.com/client/v4'
@@ -140,7 +140,24 @@ export function cloudflare({ token, accountId, fetchImpl = fetch, now = Date.now
     // `primary_location_hint` (the create call's optional field; values wnam, enam, weur, eeur, apac, oc; read 2026-12-10) fixes the
     // database's place. Unpinned it lands near the deploy runner while the objects start near the test runner, so two
     // deployments of the same code can differ by about 100 ms on every object-to-database read.
-    createD1: name => call('POST', '/d1/database', { body: { name, primary_location_hint: D1_LOCATION } }),
+    // After the create, one `SELECT 1` through the query call: its `meta.served_by_region` (WNAM, ENAM, WEUR, EEUR, APAC or OC; present
+    // on every remote D1 request, read 2026-12-10) is where the primary really runs. The hint is best effort, so the deploy log
+    // states the region and warns on a miss. A read that fails only costs the line: the database exists either way.
+    async createD1(name) {
+      const created = await call('POST', '/d1/database', { body: { name, primary_location_hint: D1_LOCATION } })
+      const asked = D1_LOCATION.toUpperCase()
+      let region
+      try {
+        const { json } = await call('POST', `/d1/database/${seg(created.json?.result?.uuid ?? '')}/query`, { body: { sql: 'SELECT 1' } })
+        region = json?.result?.[0]?.meta?.served_by_region
+      } catch (e) {
+        log(`::warning::D1 ${name}: its region could not be read (${e.message})`)
+      }
+      if (region === undefined) log(`D1 ${name}: asked for ${asked}, region not reported`)
+      else if (region === asked) log(`D1 ${name}: primary in ${region}, as asked`)
+      else log(`::warning::D1 ${name}: asked for ${asked}, primary in ${region}; the bench's do_d1_ms will not be comparable with a run in ${asked}`)
+      return created
+    },
     /**
      * Creates a bucket. A 409 with code 10073 (the name was deleted a moment ago) waits until the "blocked until" time in
      * the message (plus a 2 s margin), at most 120 s from now, then retries once with a `::warning::` line. A stated time

@@ -25,15 +25,40 @@ function fakeFetch(answer) {
 const base = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}`
 
 describe('D1 create', () => {
-  test('sends the name and the location hint that keeps the database beside the Durable Objects', async () => {
-    const bodies = []
+  const run = async (answerQuery) => {
+    const calls = []
+    const lines = []
     const fetchImpl = async (url, init) => {
-      bodies.push([init.method, String(url), JSON.parse(init.body)])
-      return { ok: true, status: 200, json: async () => ({ success: true, result: { uuid: 'u' } }) }
+      calls.push([init.method, String(url), JSON.parse(init.body)])
+      if (String(url).endsWith('/query')) return answerQuery()
+      return { ok: true, status: 200, json: async () => ({ success: true, result: { uuid: 'u1' } }) }
     }
-    const cf = cloudflare({ token: TOKEN, accountId: ACCOUNT, fetchImpl })
+    const cf = cloudflare({ token: TOKEN, accountId: ACCOUNT, fetchImpl, log: l => lines.push(l) })
     await cf.createD1('inhouse-sbx-pr12-db')
-    assert.deepEqual(bodies, [['POST', `${base}/d1/database`, { name: 'inhouse-sbx-pr12-db', primary_location_hint: 'enam' }]])
+    return { calls, lines }
+  }
+  const meta = region => ({ ok: true, status: 200, json: async () => ({ success: true, result: [{ meta: { served_by_region: region } }] }) })
+
+  test('sends the name and the location hint, then reads the region the primary runs in', async () => {
+    const { calls, lines } = await run(() => meta('ENAM'))
+    assert.deepEqual(calls, [
+      ['POST', `${base}/d1/database`, { name: 'inhouse-sbx-pr12-db', primary_location_hint: 'enam' }],
+      ['POST', `${base}/d1/database/u1/query`, { sql: 'SELECT 1' }],
+    ])
+    assert.deepEqual(lines, ['D1 inhouse-sbx-pr12-db: primary in ENAM, as asked'])
+  })
+
+  test('a primary in another region is a warning that names both', async () => {
+    const { lines } = await run(() => meta('WEUR'))
+    assert.equal(lines.length, 1)
+    assert.match(lines[0], /^::warning::D1 inhouse-sbx-pr12-db: asked for ENAM, primary in WEUR/)
+  })
+
+  test('a region the answer does not carry is said so, and a failed read is a warning; neither fails the create', async () => {
+    const none = await run(() => ({ ok: true, status: 200, json: async () => ({ success: true, result: [{ meta: {} }] }) }))
+    assert.deepEqual(none.lines, ['D1 inhouse-sbx-pr12-db: asked for ENAM, region not reported'])
+    const failed = await run(() => ({ ok: false, status: 500, json: async () => ({ success: false, errors: [{ code: 1, message: 'boom' }] }) }))
+    assert.match(failed.lines[0], /^::warning::D1 inhouse-sbx-pr12-db: its region could not be read/)
   })
 })
 

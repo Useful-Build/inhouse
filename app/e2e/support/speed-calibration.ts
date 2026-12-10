@@ -42,7 +42,7 @@ const median = (values: number[]): number | null => {
 export function calibrationLine(kept: Calibration, after: { colo: string | null; edge: number[] }) {
   const notes = [
     'do_d1_ms is the p50 of record.start.facts_ms over S2 (one object-to-database read); edge_ms is the p50 of 10 reads of /api/me from the page, before S1 and after S10, and of all 20',
-    'two runs compare in wall-clock only when both do_d1_ms and edge_ms.all are within the larger of 5 ms or 25% of each other; otherwise they are not comparable',
+    'two runs compare in wall-clock only when both do_d1_ms and edge_ms.all are within the larger of 5 ms or 25% of each other; otherwise they are not comparable; the deploy job\'s log line `D1 <name>: primary in <region>` says where the database runs, while the objects start near the first request (the test job\'s warm-up) and their data centre is not reported',
   ]
   if (kept.facts.length === 0) notes.push('S2 gave no record.start.facts_ms, so do_d1_ms is null')
   if (kept.edge.length === 0) notes.push('the pre-S1 edge reads did not run, so edge_ms covers the after reads only')
