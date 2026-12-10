@@ -27,10 +27,16 @@ const fake = vi.hoisted(() => ({
   demo: null as object | null,
   /** Catalog keys to treat as proven (listed); null: the catalog as it is. */
   listed: null as string[] | null,
+  /** The page's live notice listeners, by list. */
+  changed: new Map<string, Set<() => void>>(),
 }))
 vi.mock('../../../agent', () => ({
   agent: {
-    subscribe: () => () => undefined, me: () => fake.me, retry: fake.retry, answerQuestion: fake.answerQuestion, questions: fake.questions,
+    subscribe: () => () => undefined, me: () => fake.me,
+    onChanged: (lists: string[], fn: () => void) => {
+      for (const l of lists) fake.changed.set(l, (fake.changed.get(l) ?? new Set()).add(fn))
+      return () => { for (const l of lists) fake.changed.get(l)?.delete(fn) }
+    }, retry: fake.retry, answerQuestion: fake.answerQuestion, questions: fake.questions,
     connections: { detect: fake.detect, prepare: fake.prepare, read: fake.read, startSignIn: fake.startSignIn, giveCredential: fake.giveCredential, tools: fake.tools, confirmTools: fake.confirmTools, setTrusted: fake.setTrusted },
   },
   get demo() { return fake.demo },
@@ -1672,6 +1678,30 @@ describe("a chat card's address", () => {
       warn.mockRestore()
       act(() => root.unmount()); root = createRoot(host)
     }
+  })
+
+  test('a card answered elsewhere later is dropped on the approvals notice; a failed read keeps it', async () => {
+    sessionStorage.setItem('inhouse.connect-chat', JSON.stringify(CARD))
+    fake.detect.mockResolvedValue(found({}))
+    await show()
+    expect(host.querySelector('[data-from-chat]')).not.toBeNull()
+    const notify = async () => { await act(async () => { for (const fn of fake.changed.get('approvals') ?? []) fn() }); await flush() }
+    // Unknown (the read failed): it was open when last read, so it stays.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.questions.mockRejectedValue(new Error('down'))
+    await notify()
+    expect(host.querySelector('[data-from-chat]')).not.toBeNull()
+    expect(stored()).toEqual(CARD)
+    // Still open: nothing changes.
+    fake.questions.mockResolvedValue([{ id: CARD.questionId, state: 'open' }])
+    await notify()
+    expect(host.querySelector('[data-from-chat]')).not.toBeNull()
+    // Answered in the chat: the page lets the card go.
+    fake.questions.mockResolvedValue([{ id: CARD.questionId, state: 'answered' }])
+    await notify()
+    expect(host.querySelector('[data-from-chat]')).toBeNull()
+    expect(stored()).toBeNull()
+    warn.mockRestore()
   })
 
   test('without a card, the bare page checks nothing by itself', async () => {
