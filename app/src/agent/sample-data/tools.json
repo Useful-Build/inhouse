@@ -210,7 +210,8 @@
         "state": "waiting_signin",
         "path": "signin",
         "trusted": false,
-        "changed": 0
+        "changed": 0,
+        "lastError": "unreachable"
       }
     }
   },

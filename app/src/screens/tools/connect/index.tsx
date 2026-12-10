@@ -28,8 +28,8 @@ import {
   slugOfName, stepOfState, WHO_SUMMARY,
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
-import { leaveFor } from './leave'
-import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberPending, takeReturnRefusal } from './pending'
+import { leaveToSignIn } from './signin'
+import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, takeReturnRefusal } from './pending'
 import type { ChatConnect } from './pending'
 import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason, returnNoticeOf } from './words'
 import type { Notice, Where } from './words'
@@ -265,23 +265,15 @@ export function ConnectTool() {
     }
   }
 
-  /**
-   * Where the browser goes to sign in. It goes only to the host the step named (the connection's own authorize address) and only
-   * over https; the connection's id is left in the session just before it leaves, so the return finds its page, and never otherwise.
-   */
+  /** Where the browser goes to sign in: signin.ts `leaveToSignIn`, with every guard. */
   async function beginSignIn(c: ConnectionDetail): Promise<boolean> {
     setBusy('signin')
     try {
-      const s = await agent.connections.startSignIn(c.id)
-      const named = c.destinations !== null ? signInHost(c.destinations) : null
-      let ok = false
-      try { const u = new URL(s.authorizeUrl); ok = u.protocol === 'https:' && named !== null && u.host === s.host && s.host === named } catch { /* not an address */ }
-      if (!ok) { if (alive.current) setNotice({ at: 'signin', n: FAILED_PLAIN }); return false }
-      rememberPending(c.id)
       leaving.current = true
-      leaveFor(s.authorizeUrl)
+      if ((await leaveToSignIn(c)) === 'refused') { leaving.current = false; if (alive.current) setNotice({ at: 'signin', n: FAILED_PLAIN }); return false }
       return true // on its way: stay still
     } catch (e) {
+      leaving.current = false
       forgetPending()
       if (alive.current) { if (needsClient(e)) setNeedsApp(true); say('signin', e, 'signin') }
       return false

@@ -15,6 +15,7 @@ import { LoadError } from '../../../ui/retry'
 import { changeRefusal, limitParts, turnOffWords, valuesOf } from '../../settings/ceiling-words'
 import { AbilityList } from './AbilityList'
 import type { AbilityItem } from './AbilityList'
+import { heldOf } from './levels'
 
 type ListState = { status: 'loading' } | { status: 'error'; error: AgentErrorCode } | { status: 'ready'; list: ToolList }
 
@@ -62,7 +63,7 @@ export function ShopifyAbilities({ readTag }: { readTag: string }) {
   const { list } = state
   const on = readTag === 'On'
   // Shopify paused or not connected: no change runs, whatever its own switch says, so a change shows that instead of its ceiling.
-  const held = on ? null : readTag === 'Paused' ? 'Paused' : 'Off'
+  const held = heldOf(readTag)
   const items: AbilityItem[] = [
     ...list.reads.map((r): AbilityItem => ({ key: r.key, icon: 'visibility', title: r.title, text: r.text, tone: on ? 'on' : 'muted', badge: { label: readTag, check: on } })),
     ...list.writes.map((w): AbilityItem => ({

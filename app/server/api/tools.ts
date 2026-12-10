@@ -144,7 +144,7 @@ export function toolsConnectionsOf(env: { HUB_CONNECT?: unknown }, store: Pick<T
           paused: hub.paused, changed: hub.tools.filter(t => t.hidden === 'changed').length, owner: hub.owner, ...(hub.logo === undefined ? {} : { logo: hub.logo }),
           ...(hub.lastError ? { lastError: failureReason(hub.lastError.code) } : {}),
           ...(hub.stepUp !== undefined && hub.stepUp.length > 0 ? { stepUp: true as const } : {}),
-          ...(hub.lastReadAtMs ? { lastReadAtMs: hub.lastReadAtMs } : {}),
+          ...(hub.lastReadAtMs != null ? { lastReadAtMs: hub.lastReadAtMs } : {}),
         })),
       }
     },

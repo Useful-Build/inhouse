@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { fc, test } from '@fast-check/vitest'
 import { CONNECTION_CAPS } from '../index/contract'
 import {
-  checkRecord, checkTransition, confirmHolds, connectTimeOf, ConnectionRecordSchema, isStoredConnection, upgraded, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot, withStepUp,
+  checkRecord, checkTransition, confirmHolds, connectTimeOf, ConnectionRecordSchema, isStoredConnection, upgraded, preparedRecord, rebound, bindingOf, tombstoneOf, withCredential, withoutCredential, withPolicy, withSnapshot, withStepUp, viewOf,
   type ConnectionRecord, type ConnectionToolRecord,
 } from './record'
 import { signedIn } from '../oauth/flow'
@@ -29,7 +29,7 @@ describe('a record is whole and checked', () => {
     // Every field but the two a first sign-in sets (`workspace` for a pinned server, and `signedInAtMs`), a personal
     // connection's `owner` (this one is everyone's), `notStored` (only a list past the snapshot's caps sets it) and
     // `stepUp`, which only a call a server refused for a scope sets, and `lastReadAtMs`, which only an answered read sets.
-    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => !['workspace', 'signedInAtMs', 'owner', 'notStored', 'stepUp', 'lastReadAtMs'].includes(k)).sort())
+    expect(Object.keys(r).sort()).toEqual(Object.keys(ConnectionRecordSchema.shape).filter(k => !['workspace', 'signedInAtMs', 'owner', 'notStored', 'stepUp', 'stepUpGen', 'lastReadAtMs'].includes(k)).sort())
     expect(r).toMatchObject({ generation: 1, policyRev: 1, trusted: false, key: null, client: null, token: null, refresh: null, tools: [], state: 'waiting_signin' })
   })
 
@@ -126,6 +126,16 @@ describe('the scopes a refused call named (`stepUp`)', () => {
     expect(withStepUp(held(), ['ok', 'has space', '"quoted"', 'back\\slash', '']).stepUp).toEqual(['ok'])
     expect(ConnectionRecordSchema.safeParse({ ...held(), stepUp: ['has space'] }).success).toBe(false)
     expect(ConnectionRecordSchema.safeParse({ ...held(), stepUp: [] }).success).toBe(false)
+  })
+
+  it('ask for a new sign-in only while the sign-in they were refused under is current', () => {
+    const r = withStepUp(held(), ['notes:write'])
+    expect(viewOf(r).stepUp).toEqual(['notes:write'])
+    const again = { ...r, generation: r.generation + 1 } // a new sign-in (withCredential) keeps stepUp
+    expect(viewOf(again).stepUp).toEqual([])
+    expect(again.stepUp).toEqual(['notes:write'])
+    // refused again under the new sign-in: asked again, even with no new scope
+    expect(viewOf(withStepUp(again, ['notes:write'])).stepUp).toEqual(['notes:write'])
   })
 
   it('go with a changed binding (another server\'s scopes), and stay through a disconnect', () => {

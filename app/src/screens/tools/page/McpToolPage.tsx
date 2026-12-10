@@ -16,6 +16,8 @@ import { useUi } from '../../../state/store'
 import { Button, DetailList, EmptyState, Icon, Page, PageHeader, PageTabs, SectionHeader, TabPanel } from '../../../ui'
 import { Confirm, TAP } from '../../../ui/fields'
 import { hostOf, shortAddress, signInHost } from '../connect/flow'
+import { leaveToSignIn } from '../connect/signin'
+import { forgetPending } from '../connect/pending'
 import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
@@ -101,6 +103,19 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     } catch { /* told by the agent's notice */ }
   }
 
+  // "Sign in again": the connect page's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast.
+  const [signingIn, setSigningIn] = useState(false)
+  async function signInAgain(): Promise<void> {
+    if (conn === null) return
+    setSigningIn(true)
+    try {
+      if ((await leaveToSignIn(conn)) === 'refused') { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
+    } catch {
+      forgetPending()
+      if (alive.current) { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
+    }
+  }
+
   const goConnect = () => go('connect', { connectKey: slug })
   // The tab's own read after a change: kept for the connection it was read for. A level saved moved the connection's
   // revision too, so the connection is read again (the trust switch then saves at the new one).
@@ -113,7 +128,13 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     if (connection.path === 'signin') {
       const signedIn = lost === 'login' ? 'Ended' : loginHost !== null && holdsCredential ? `Signed in at ${loginHost}` : 'Not signed in yet'
       // A server refused a call for want of a scope: the next sign-in asks for it, so the line says to sign in again.
-      info.push(['Sign-in', connection.stepUp === true && holdsCredential && lost === null ? `${signedIn}. ${STEP_UP_WORDS}.` : signedIn])
+      const stepUp = connection.stepUp === true && holdsCredential && lost === null
+      info.push(['Sign-in', stepUp ? (
+        <span key="s" className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span>{signedIn}. {STEP_UP_WORDS}.</span>
+          {who === 'admin' && <Button variant="outline" size="sm" disabled={signingIn} onClick={() => void signInAgain()}>Sign in again</Button>}
+        </span>
+      ) : signedIn])
     }
     if (connection.path === 'key') info.push(['API key', lost === 'key' ? `Refused by ${name}. It can't be viewed.` : holdsCredential ? "Saved. It can't be viewed." : 'Not added yet'])
     if (connection.path === 'none') info.push(['Sign-in', 'None needed'])

@@ -134,6 +134,8 @@ export type ConnectionRecord = {
    * sign-in asks for them beside the rest (oauth/flow.ts). Absent: none asked.
    */
   stepUp?: string[]
+  /** The generation (sign-in) the last refusal was made under: the view asks for a new sign-in only while that one is current. */
+  stepUpGen?: number
   /**
    * When a read last succeeded (the answer of a `read` call), at most once a `LAST_READ_STEP_MS`: the tool page's "Last read".
    * Absent: never read.
@@ -231,6 +233,7 @@ export const ConnectionRecordSchema = z.strictObject({
   owner: MemberIdSchema.optional(),
   notStored: z.int().min(1).optional(),
   stepUp: z.array(z.string().regex(SCOPE_TOKEN)).min(1).max(MAX_SCOPES).optional(),
+  stepUpGen: z.int().min(1).optional(),
   lastReadAtMs: z.int().nonnegative().optional(),
 })
   .refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
@@ -427,7 +430,7 @@ export function preparedRecord(p: { slug: string; input: ConnectionBindingInput;
  */
 export function rebound(r: ConnectionRecord, next: ConnectionBinding): ConnectionRecord {
   if (sameBinding(r.binding, next)) return r
-  const { stepUp: _, ...rest } = r
+  const { stepUp: _, stepUpGen: __, ...rest } = r
   return {
     ...rest,
     binding: { ...next, era: null, settings: { ...r.binding.settings } },
@@ -458,10 +461,11 @@ export const LAST_READ_STEP_MS = 60_000
 /** Whether a read answered at `nowMs` should stamp the record: it has no stamp yet, or the stamp is a step old. */
 export const readStampDue = (r: Pick<ConnectionRecord, 'lastReadAtMs'>, nowMs: number): boolean => r.lastReadAtMs === undefined || nowMs >= r.lastReadAtMs + LAST_READ_STEP_MS
 
-/** The scopes a refused call named added to those remembered (`stepUp`), at most 40; the same record when none is new. */
+/** The scopes a refused call named added to those remembered (`stepUp`), at most 40, stamped with the sign-in it was refused under; the same record when nothing changed. */
 export function withStepUp(r: ConnectionRecord, scopes: readonly string[]): ConnectionRecord {
   const next = scopeTokens([...(r.stepUp ?? []), ...scopes])
-  return next.length === (r.stepUp?.length ?? 0) ? r : { ...r, stepUp: next }
+  if (next.length === 0 || (next.length === (r.stepUp?.length ?? 0) && r.stepUpGen === r.generation)) return r
+  return { ...r, stepUp: next, stepUpGen: r.generation }
 }
 
 /** Every credential dropped (a disconnect): a new generation, back to waiting for one, no inherited list backoff. */
@@ -515,7 +519,7 @@ export function viewOf(r: ConnectionRecord): ConnectionView {
     list: r.list ? { ...r.list } : null,
     owner: r.owner ?? null,
     lastError: r.lastError,
-    stepUp: r.stepUp === undefined ? [] : [...r.stepUp],
+    stepUp: r.stepUp !== undefined && r.stepUpGen === r.generation ? [...r.stepUp] : [],
     lastReadAtMs: r.lastReadAtMs ?? null,
   }
 }

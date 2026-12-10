@@ -151,6 +151,23 @@
           "readOnlyHint": false,
           "class": "write",
           "start": null
+        },
+        {
+          "name": "list_ticket_tags",
+          "hubName": "larkdesk_list_ticket_tags",
+          "title": "List ticket tags",
+          "description": "List the tags a ticket can carry",
+          "inputSchema": {
+            "type": "object",
+            "properties": {}
+          },
+          "defHash": "68c7ce2e01f9f61f831e7bcfb449ebdac396f4910c1518137554b9e044fdc1c2",
+          "mode": "new",
+          "confirmedHash": null,
+          "hidden": null,
+          "readOnlyHint": true,
+          "class": "read",
+          "start": "read"
         }
       ]
     },
