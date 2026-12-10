@@ -83,7 +83,7 @@ describe('the composer\'s tools', () => {
   const STATES: ToolConnectionDetail['state'][] = ['waiting_signin', 'waiting_key', 'needs_review', 'live', 'sign_in_again', 'needs_key', 'unavailable']
   const conn = fc.record({ state: fc.constantFrom(...STATES), paused: fc.boolean(), off: fc.boolean() })
   test.prop([fc.dictionary(fc.stringMatching(/^[a-z][a-z0-9]{1,8}$/), conn, { maxKeys: 8 }), fc.boolean()], { numRuns: runs('default') })(
-    'any connections: listed exactly when live and unpaused, and a send names exactly the listed tools switched off',
+    'any connections: listed exactly when live and unpaused, and a send names exactly the listed ones switched off',
     (conns, shopifyOff) => {
       const details: Record<string, ToolDetail> = { shopify: tool('Shopify', { since: SINCE, accountId: 'shopify:store' }) }
       const off: Record<string, boolean> = { shopify: shopifyOff }

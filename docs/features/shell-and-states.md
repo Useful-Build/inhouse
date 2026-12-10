@@ -404,12 +404,9 @@ Old tab after a deploy
             within 30 s shows the error screen with Reload instead of looping; offline it shows the error screen and
             doesn't reload; a page that is already open across a deploy is not covered by that reload: its API answers
             must still parse in its strict parsers, so a route whose answer changes in a way the previous parser refuses
-            (a new key, a null where a string was) sends the new shape only to a client that says it reads it (route 84:
-            `X-Inhouse-Skill-Page`, server/api/skills.test.ts parses both shapes with a copy of the previous parser).
-            TODO (2026-12-05): remove `SkillPageV1Schema` and the `X-Inhouse-Skill-Page` header after one release
-            (target: the release after 2026-12-05)
-  Covered:  e2e/route-chunk-failure.spec.ts, e2e/route-title-focus.spec.ts, server/api/skills.test.ts,
-            e2e/api/skills.spec.ts
+            (a new key, a null where a string was) sends the new shape only to a client that says it reads it, for a
+            release, then drops the older shape (route 84 did so with a header, now retired)
+  Covered:  e2e/route-chunk-failure.spec.ts, e2e/route-title-focus.spec.ts
 
 Content Security Policy
   Path:     every page any spec opens

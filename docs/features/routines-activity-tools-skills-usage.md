@@ -1016,9 +1016,7 @@ Skills: a skill's page
             write's answer that arrives after a newer rev is on screen is ignored, and the instructions go with an
             answer only when they are the version it was sent at (the page's read of a skill gives up after 5 passes
             with "That skill changed while it was opening" rather than wait); a read that failed shows its error on that
-            skill only (going to another skill never shows it there); route 84 answers a client that sends the
-            `X-Inhouse-Skill-Page: 2` header in the current shape and any other in the first (a string body and no
-            `references`), so a tab opened before this change reads it; a chat-made skill the demo saved before skills
+            skill only (going to another skill never shows it there); a chat-made skill the demo saved before skills
             carried instructions opens with some made from its description; reference files (U-09, `references` on route
             84: path, title and text; a built-in's are `references/**/*.md` beside its SKILL.md in path order with
             frontmatter stripped and licence and notice files left out; none today, and a brand skill's come with U-09b)
