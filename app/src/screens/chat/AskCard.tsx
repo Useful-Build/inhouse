@@ -116,23 +116,30 @@ function singleRows(card: ActionCard, args: ArgRow[] | null): { main: ArgRow[] |
 }
 const singleCount = (card: ActionCard, args: ArgRow[] | null): number => { const r = singleRows(card, args); return r.main.length + r.facts.length }
 
-function SingleRows({ card, args, limit }: { card: ActionCard; args: ArgRow[] | null; limit?: number }) {
+/** How many facts and rows show under `limit`: the store's facts first (they say which order, who and what), then the rest. */
+function singleTake(card: ActionCard, args: ArgRow[] | null, limit?: number): { takeFacts: number; takeMain: number } {
   const { main, facts } = singleRows(card, args)
-  const takeMain = limit === undefined ? main.length : Math.min(main.length, limit)
-  const takeFacts = limit === undefined ? facts.length : Math.min(facts.length, limit - takeMain)
+  const takeFacts = limit === undefined ? facts.length : Math.min(facts.length, limit)
+  const takeMain = limit === undefined ? main.length : Math.min(main.length, limit - takeFacts)
+  return { takeFacts, takeMain }
+}
+
+function SingleRows({ card, args, limit }: { card: ActionCard; args: ArgRow[] | null; limit?: number }) {
+  const { facts } = singleRows(card, args)
+  const { takeFacts, takeMain } = singleTake(card, args, limit)
   return (
     <>
-      {args !== null ? <ArgList rows={args} limit={limit} />
-        : takeMain > 0 && (
-          <ul className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm text-foreground-2" data-card-rows>
-            {card.lines.slice(0, takeMain).map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2.25 leading-prose wrap-anywhere">{l}</li>)}
-          </ul>
-        )}
       {takeFacts > 0 && (
         <ul className="m-0 mx-4.5 list-none border-t border-divider p-0" data-card-detail>
           {facts.slice(0, takeFacts).map((v, i) => <RowLine key={i} view={v} />)}
         </ul>
       )}
+      {args !== null ? (takeMain > 0 && <ArgList rows={args} limit={limit === undefined ? undefined : takeMain} />)
+        : takeMain > 0 && (
+          <ul className="m-0 mx-4.5 list-none border-t border-divider p-0 text-sm text-foreground-2" data-card-rows>
+            {card.lines.slice(0, takeMain).map((l, i) => <li key={`${i}|${l}`} className="border-b border-divider py-2.25 leading-prose wrap-anywhere">{l}</li>)}
+          </ul>
+        )}
     </>
   )
 }
@@ -375,7 +382,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
     onResolve: (outcome, n) => send({ kind: 'resolve', outcome, label: '', primary: false, key: 'item' }, card, n),
   } : null
   const cardSheetProps: Omit<CardSheetProps, 'children'> | null = sheet && !sheet.batch ? {
-    card, whose, busy, refusal, onClose: () => setSheet(null), onAnswer: b => send(b, card),
+    card, whose, busy, refusal, onClose: () => setSheet(null), onAnswer: press, buttons, always, alwaysId, pressStart,
   } : null
   const sub = gone ? { text: GONE_KICKER, warn: false } : subtitleOf(card, whose)
   // A write on an unreviewed tool says why it asks in its own sentence; the generic risk line adds nothing then.
@@ -386,6 +393,8 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
   const rows = batch ? batch.firstRows.slice(0, previewRows(batch)) : []
   const more = batch ? batch.itemCount - rows.length : 0
   const singleHidden = batch ? 0 : Math.max(0, singleCount(card, args) - CARD_ROWS)
+  // The joiner note is on the card only when a row it shows holds a joiner (the rest is in the panel, which notes it for all).
+  const cardJoiners = unreviewed && args !== null && hasJoiners(args.slice(0, singleTake(card, args, CARD_ROWS).takeMain).flatMap(r => [r.label, r.value]))
   const openSingle = (e: MouseEvent<HTMLButtonElement>) => { rememberTrigger(e.currentTarget); setSheet(card) }
   const count = batch ? fmtCount(batch.itemCount, display()) : ''
   // The list loads with its first opening: its trigger is remembered now, so focus comes back to it on close (#581).
@@ -435,7 +444,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
       ))}
       {unreviewed && <p className="m-0 mx-4.5 mb-2.5 text-sm text-pretty text-muted-foreground" data-card-unreviewed>{unreviewedText(card)}</p>}
       {!batch && <SingleRows card={card} args={args} limit={CARD_ROWS} />}
-      {unreviewed && hasJoiners(card.lines) && <p className="m-0 mx-4.5 mt-2.5 text-sm text-pretty text-muted-foreground" data-card-joiners>{JOINER_NOTE}</p>}
+      {cardJoiners && <p className="m-0 mx-4.5 mt-2.5 text-sm text-pretty text-muted-foreground" data-card-joiners>{JOINER_NOTE}</p>}
       {!batch && !gone && singleHidden > 0 && (
         <div className={CARD_MORE} data-card-more>
           <span className="text-muted-foreground">{`and ${fmtCount(singleHidden, display())} more`}</span>

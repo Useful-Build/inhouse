@@ -167,5 +167,13 @@ export function shortLabels(rows: readonly ArgRow[]): string[] {
     const item = steps.filter(s => s[2] !== undefined).at(0)
     return `${humanize(last[1]!)}${item ? ` ${Number(item[2]) + 1}` : ''}`
   })
-  return short.map((s, i) => (short.indexOf(s) === i && short.lastIndexOf(s) === i ? s : rows[i]!.label))
+  // "Sku 1" stands for items of one list only: rows that share a short name but differ once item numbers are removed
+  // (`from.email` and `to[0].email`) are different fields, so they keep their full paths.
+  const stripped = (r: ArgRow) => r.label.replace(/\[\d+\]/g, '[]')
+  const name = (s: string) => s.replace(/ \d+$/, '')
+  return short.map((s, i) => {
+    const same = rows.filter((_, j) => name(short[j]!) === name(s))
+    const oneShape = new Set(same.map(stripped)).size === 1
+    return oneShape && short.indexOf(s) === i && short.lastIndexOf(s) === i ? s : rows[i]!.label
+  })
 }

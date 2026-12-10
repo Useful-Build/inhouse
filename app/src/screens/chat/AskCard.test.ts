@@ -703,6 +703,19 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     const footer = [...document.querySelectorAll('[data-card-sheet] [data-sheet-actions] button')].map(b => b.textContent)
     expect(footer).toEqual(['Approve', 'No'])
   })
+  test('Approve in the panel answers once from the card as it was read, closes the panel and puts focus on the card\'s heading', async () => {
+    fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
+    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
+    await openPanel('Show 3 more')
+    const approve = [...document.querySelectorAll('[data-card-sheet] [data-sheet-actions] button')].find(b => b.textContent === 'Approve') as HTMLButtonElement
+    await act(async () => { approve.click(); approve.click() })
+    await flush()
+    await act(async () => { await vi.waitFor(() => { if (document.querySelector('[data-card-sheet]')) throw new Error('the panel has not closed') }, { timeout: 5000, interval: 10 }) })
+    expect(fake.answerAction).toHaveBeenCalledTimes(1)
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', undefined, 'chat')
+    expect(document.querySelector('[data-card-sheet]')).toBeNull()
+    expect(document.activeElement).toBe(host.querySelector('h3'))
+  })
   test('a long value in the panel is folded behind Show all, its whole text there; the same button folds it back', async () => {
     await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
     await openPanel('Show 3 more')
@@ -751,6 +764,9 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect(args()).toEqual([['Note', persian], ['Emoji', family]])
     expect(host.querySelector('[data-card-joiners]')?.textContent).toBe('Some of this text has joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown.')
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: write({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB' }) })
+    expect(host.querySelector('[data-card-joiners]')).toBeNull()
+    // A joiner in a row the card doesn't show is noted in the panel, not on the card.
+    await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: write({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', lines: ['a: 1', 'b: 2', `note: ${JSON.stringify(persian)}`] }) })
     expect(host.querySelector('[data-card-joiners]')).toBeNull()
   })
 })

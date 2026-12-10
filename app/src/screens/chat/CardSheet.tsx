@@ -3,7 +3,7 @@
 // the card. The card's rows arrive as `children`, drawn by the card (AskCard) so the panel and the card never read apart.
 // Loaded with its first opening, outside Today's first load.
 import { useRef } from 'react'
-import type { ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode } from 'react'
 import type { ActionCard } from '../../agent/types'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
@@ -12,7 +12,7 @@ import { TAP } from '../../ui/fields'
 import { NO_MOTION } from '../../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../../ui/dialogs'
 import { useUi } from '../../state/store'
-import { buttonsOf, subtitleOf } from './ask-card'
+import { alwaysLabel, subtitleOf } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
 import { CARD_SHEET } from './ask-look'
 
@@ -24,16 +24,21 @@ export interface CardSheetProps {
   refusal: string | null
   onClose: () => void
   onAnswer: (b: CardButton) => void
+  /** The card's own buttons (none when it is gone), its "Always allow covers" line and that line's id, so the panel reads as the card does. */
+  buttons: readonly CardButton[]
+  always: string | null
+  alwaysId: string
+  /** Starts a press on a button, as the card's own do (so an answer names the words that were on screen). */
+  pressStart: (key: string) => HTMLAttributes<HTMLButtonElement>
   children: ReactNode
 }
 
-export function CardSheet({ card, whose, busy, refusal, onClose, onAnswer, children }: CardSheetProps) {
+export function CardSheet({ card, whose, busy, refusal, onClose, onAnswer, buttons, always, alwaysId, pressStart, children }: CardSheetProps) {
   const phone = useUi(s => s.phone)
   const tap = phone ? TAP : undefined
   const before = useRef<HTMLElement | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const sub = subtitleOf(card, whose)
-  const buttons = buttonsOf(card)
   return (
     <Sheet open onOpenChange={o => { if (!o) onClose() }}>
       <SheetContent ref={panel} side={phone ? 'bottom' : 'right'} showCloseButton={false} aria-describedby={undefined}
@@ -61,10 +66,16 @@ export function CardSheet({ card, whose, busy, refusal, onClose, onAnswer, child
         {(refusal || buttons.length > 0) && (
           <div className="border-t border-divider px-5 pt-3 pb-4" data-sheet-footer>
             {refusal && <p role="alert" className="m-0 mb-3 text-sm text-destructive-text">{refusal}</p>}
+            {always && (
+              <p id={alwaysId} className="m-0 mb-3 text-sm text-pretty text-muted-foreground wrap-anywhere" data-card-always>
+                <b className="font-strong text-foreground">{alwaysLabel(card)}</b> covers {always}
+              </p>
+            )}
             {buttons.length > 0 && (
               <div data-sheet-actions className="flex flex-wrap gap-2">
                 {buttons.map(b => (
-                  <Button key={b.key} size="lg" variant={b.primary ? 'primary' : 'outline'} className={cn(b.primary && 'flex-1', tap)} disabled={busy} onClick={() => onAnswer(b)}>{b.label}</Button>
+                  <Button key={b.key} size="lg" variant={b.primary ? 'primary' : 'outline'} className={cn(b.primary && 'flex-1', tap)} disabled={busy} {...pressStart(b.key)} onClick={() => onAnswer(b)}
+                    aria-describedby={always && b.key === 'always' ? alwaysId : undefined}>{b.label}</Button>
                 ))}
               </div>
             )}
