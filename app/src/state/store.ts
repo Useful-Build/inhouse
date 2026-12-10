@@ -167,7 +167,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const v = own(get().views, chatId)
     const asked = r.asked !== null && v && Object.hasOwn(v.turns, r.asked) && v.turns[r.asked].state !== 'queued' && v.turns[r.asked].state !== 'live' ? null : r.asked
     const target = r.turnId ?? v?.starting ?? (v?.budgetWait ? v.queued[0]?.turnId : undefined) ?? asked
-    if (target && r.runId !== null && r.sends === 0) agent.stop(target).catch(logFailure('could not stop the answer'))
+    if (target && r.runId !== null && r.sends === 0) { liveWords.stopped(chatId); agent.stop(target).catch(logFailure('could not stop the answer')) }
     else if (r.runId === null || r.sends > 0) { uploadAborts.get(r.token)?.abortAll(); set(s => { const cur = own(s.runs, chatId); return cur ? { runs: { ...s.runs, [chatId]: { ...cur, stopAsked: true } } } : {} }) }
     return true
   }

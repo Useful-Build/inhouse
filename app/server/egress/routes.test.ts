@@ -300,14 +300,14 @@ describe('events and audit (failures 4, 5)', () => {
 describe('the live lane and the runner touch', () => {
   const live = (frames: unknown[] = [{ kind: 'text', block: 0, offset: 0, text: 'Hi', after: 2 }], turnId = GRANT.turnId) => ({ turnId, frames })
 
-  it('checks the token and hands the batch on in one call, answering the ack; no ingest, no touch', async () => {
+  it('checks the token, then hands the batch on with it (checked again where the frames go), answering the ack; no ingest, no touch', async () => {
     const h = await harness({ runner: 'runner-live-1' })
     h.rpc.liveAnswer = { followed: false }
     const res = await post(h, '/events/live', live())
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ followed: false })
     expect(h.rpc.callsOf('liveFrames').map(c => c.args[1])).toEqual([live()])
-    expect(h.rpc.callsOf('checkRunToken')).toEqual([])
+    expect(h.rpc.callsOf('checkRunToken').map(c => c.args[1])).toEqual(['events'])
     expect(h.rpc.callsOf('ingest')).toEqual([])
     expect(h.touched).toEqual([])
   })
@@ -319,10 +319,24 @@ describe('the live lane and the runner touch', () => {
     expect((await handleEgress(egressRequest('/events/live', { body: live(), token: null }), h.deps, NO_CAPTURE)).status).toBe(401)
     expect((await post(h, '/events/live', { turnId: GRANT.turnId, frames: [{ kind: 'text', block: 0, offset: 0, text: '', after: 0 }] })).status).toBe(400)
     expect((await post(h, '/events/live', live([{ kind: 'text', block: 0, offset: 0, text: 'x'.repeat(2000), after: 0 }].concat(Array(8).fill({ kind: 'text', block: 0, offset: 0, text: 'x'.repeat(2000), after: 0 }))))).status).toBe(413)
+    // Closed at the token check, or between it and the frames' own check.
     const closed = await harness({ runner: 'runner-live-3' })
-    closed.rpc.liveFrames = async () => ({ refused: 'closed' })
+    closed.rpc.checkRunToken = async () => ({ refused: 'closed' })
     expect((await post(closed, '/events/live', live())).status).toBe(410)
+    const late = await harness({ runner: 'runner-live-4' })
+    late.rpc.liveFrames = async () => ({ refused: 'closed' })
+    expect((await post(late, '/events/live', live())).status).toBe(410)
     expect(h.touched).toEqual([])
+  })
+
+  it('reads no body before the token checks out: a refused token is 401 whatever the body, and nothing is handed on', async () => {
+    const h = await harness({ runner: 'runner-live-5' })
+    const big = live(Array(9).fill({ kind: 'text', block: 0, offset: 0, text: 'x'.repeat(2000), after: 0 }))
+    for (const body of [big, { not: 'a batch' }, live()]) {
+      expect((await post(h, '/events/live', body, 'tok_unknown_0000000000000')).status).toBe(401)
+      expect((await handleEgress(egressRequest('/events/live', { body, token: null }), h.deps, NO_CAPTURE)).status).toBe(401)
+    }
+    expect(h.rpc.callsOf('liveFrames')).toEqual([])
   })
 
   it('touches a runner at most once a minute from the events route, and never holds the ack for it', async () => {

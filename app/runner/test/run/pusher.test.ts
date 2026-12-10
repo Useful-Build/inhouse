@@ -490,4 +490,19 @@ describe('the live lane', () => {
     expect(egress.batches).toHaveLength(2)
     expect(clock.pending()).toBe(0)
   })
+
+  for (const status of [401, 404]) {
+    it(`a ${status} ends the lane too (a refused token, a Worker with no live lane): one failed post, never one per batch`, async () => {
+      const clock = fakeClock()
+      const egress = liveEgress(() => new Response('no', { status }))
+      const { lane, logs } = laneOn(clock, egress)
+      for (let i = 0; i < 10; i++) {
+        lane.push(text(i, 'w'))
+        await clock.advance(LIVE_LINGER_MS)
+      }
+      expect(egress.batches).toHaveLength(1)
+      expect(logs).toEqual([{ type: 'live_push_failed', runId: RUN, why: `status ${status}` }])
+      expect(clock.pending()).toBe(0)
+    })
+  }
 })

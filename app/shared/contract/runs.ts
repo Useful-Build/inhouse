@@ -177,7 +177,7 @@ export type LiveState = z.infer<typeof LiveStateSchema>
 
 /**
  * One live frame: never stored, never given a seq, never thinking text. `text`: the next words of the turn's `block`
- * (its main agent's text blocks, counted from 0 per turn: the same count as the turn's stored text parts) from
+ * (its main agent's text blocks, numbered from 0 per turn as they start: an id, not the stored text parts' count) from
  * `offset` (UTF-16 units into the block). Unchecked words: the browser shows them inert (no link, no image, no embed)
  * and drops them at the block's stored part, at any later stored event of the turn, or at the turn's end. An offset
  * that isn't the end of what the browser holds for the block drops the block's live text.

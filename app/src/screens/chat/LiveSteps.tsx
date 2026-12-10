@@ -1,4 +1,4 @@
-// The chat's status line while a turn is live (U-01 words, U-02 place; the "Quiet line" look): one line under the turn's
+// The chat's status line while a turn is live (its words, its place and the "Quiet line" look): one line under the turn's
 // newest item, never inside a bubble. Its mark says the state (status.ts): Starting's dots wait in a row, Thinking and a
 // step move as one, Writing draws a short stroke; always the same muted grey, in light and dark. A step shows the logo of
 // the tool it uses (any connected tool, step-data.ts `toolLogo`) in that tool's own colours. A state that lasts a while

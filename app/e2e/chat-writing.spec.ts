@@ -1,11 +1,11 @@
 // A chat while it writes (FEATURE_MAP gap "Chat while it writes"): the status line is one row under the newest item (the agent
-// mark and the newest step's words, shimmering; U-02 option B), the answer's words show a few at a time as the demo's
+// mark and the newest step's words, shimmering), the answer's words show a few at a time as the demo's
 // model writes them (its live frames), with no fade, and their stored part takes their place whole,
 // the answer's text runs to about 620px and your message to about 520px, and an answer that cites nothing has no Sources pill.
 // Driven on the page clock, paused, so each step is exact: the demo agent starts the turn 400 ms after it is queued
 // (mock-chat.ts START_MS), emits a step every 800 ms (mock.ts THINKING_STEP_MS) and the off-script answer's text arrives
 // at 2.6 s (chat-script.json fallback.delayMs), its words a few more every 50 ms before it (mock-chat.ts WORDS_EVERY_MS).
-// U-01: once the server took the send the line says Starting, then the mark and Thinking as the turn starts (never
+// The line: once the server took the send the line says Starting, then the mark and Thinking as the turn starts (never
 // "Reading your question…"); the step's own words replace it; the line goes the moment the answer's words show.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'

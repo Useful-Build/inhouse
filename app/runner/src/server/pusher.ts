@@ -291,9 +291,13 @@ const LIVE_ENVELOPE_BYTES = 11 + 64 + 12 + 2
  *   at once after its answer, joined (a text frame continues the one before it in the same block, a state replaces the
  *   state before it, when both came between the same stored events);
  * - an answer that no socket follows the run (`followed: false`) drops live frames for 2 s; a failed batch is dropped
- *   (the browser drops that block's live words at the gap, and the stored part brings them); a 410 ends the lane;
+ *   (the browser drops that block's live words at the gap, and the stored part brings them); a 401, 404 or 410
+ *   ends the lane (a refused token, a Worker with no live lane, an ended run);
  * - `onQueued` asks the stored lane to send now: the BrandAgent holds a frame until the stored events before it are in.
  */
+/** The answers after which the live lane sends nothing more. */
+const LANE_ENDS = new Set([401, 404, 410])
+
 export function createLiveLane(opts: {
   runId: string
   token: string
@@ -348,8 +352,10 @@ export function createLiveLane(opts: {
       })
       if (res.status !== 200) {
         void res.body?.cancel().catch(() => undefined)
-        if (res.status === 410) return close()
-        opts.log({ type: 'live_push_failed', runId: opts.runId, why: `status ${res.status}` })
+        // The run has ended there (410: the lane's normal end, not logged), its token is refused (401), or the Worker
+        // has no live lane (404): no later batch would go either.
+        if (res.status !== 410) opts.log({ type: 'live_push_failed', runId: opts.runId, why: `status ${res.status}` })
+        if (LANE_ENDS.has(res.status)) close()
         return
       }
       const ack = LiveAck.safeParse(await res.json())

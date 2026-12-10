@@ -5,7 +5,7 @@
 //   - a block's text grows only at its end: a frame at any other offset drops the block (a frame was lost);
 //   - any stored event of the turn drops the live text (its stored part, or a step after it, holds those words), and the
 //     blocks it had are closed, so a late frame of one never shows it again;
-//   - the turn's end, or the run's, drops everything.
+//   - the turn's end (finished or cancelled), the person's Stop, or the run's end, drops everything.
 // The newest live state is kept until the turn's next stored event, so the status line says whichever is newer.
 import { useSyncExternalStore } from 'react'
 import type { LiveFrame, RunFrame } from '../agent/types'
@@ -25,6 +25,7 @@ export interface LiveTurn {
 }
 
 const fresh = (turnId: string): LiveTurn => ({ turnId, state: null, blocks: [], from: 0, over: false })
+const ended = (t: LiveTurn): LiveTurn => ({ ...t, state: null, blocks: [], over: true })
 
 /** The turn after `frames` (the same object when nothing changed). Pure. */
 export function withFrames(cur: LiveTurn | undefined, frames: readonly LiveFrame[]): LiveTurn | undefined {
@@ -62,7 +63,7 @@ export function withStored(cur: LiveTurn | undefined, ev: RunFrame['event']): { 
   if (!('turnId' in ev) || ev.turnId !== cur.turnId) return { turn: cur, shown: null }
   const hadWords = cur.blocks.some(b => b.text.length > 0)
   const shown = ev.type === 'part' && ev.part.type === 'text' && hadWords ? ev.messageId : null
-  if (ev.type === 'turn.finished') return { turn: { ...cur, state: null, blocks: [], over: true }, shown }
+  if (ev.type === 'turn.finished' || ev.type === 'turn.cancelled') return { turn: ended(cur), shown }
   if (cur.blocks.length === 0 && cur.state === null) return { turn: cur, shown }
   const from = Math.max(cur.from, ...cur.blocks.map(b => b.block + 1))
   return { turn: { ...cur, state: null, blocks: [], from }, shown }
@@ -100,6 +101,13 @@ export const liveWords = {
     }
     put(chat, r.turn)
   },
+  /** The person stopped the chat's answer: its words go at once, and nothing more of the turn shows. */
+  stopped(chat: string): void {
+    const t = chats.get(chat)
+    if (t !== undefined && !t.over) put(chat, ended(t))
+  },
+  /** The chat's live words now (undefined: none). */
+  of: (chat: string): LiveTurn | undefined => chats.get(chat),
   /** The chat's run is no longer followed here. */
   drop(chat: string): void {
     put(chat, undefined)
@@ -122,5 +130,5 @@ const subscribe = (l: () => void) => {
 
 /** The live words of `chat` (undefined: none). */
 export function useLiveTurn(chat: string | null | undefined): LiveTurn | undefined {
-  return useSyncExternalStore(subscribe, () => (chat == null ? undefined : chats.get(chat)))
+  return useSyncExternalStore(subscribe, () => (chat == null ? undefined : liveWords.of(chat)))
 }

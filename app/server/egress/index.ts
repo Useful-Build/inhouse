@@ -137,8 +137,6 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
   const route = (hub !== undefined || actions !== undefined ? 'mcp' : name) as EgressRoute
 
   const token = request.headers.get(RUN_TOKEN_HEADER)
-  // The live lane checks its token inside the BrandAgent's one call (events.ts), so it is answered before the shared check.
-  if (route === 'events' && url.pathname === LIVE_PATH) return liveRoute(request, token, d)
   const tokenSince = d.now()
   const checked = token ? await d.rpc.checkRunToken(await hashRunToken(token), route) : { refused: 'unknown' as const }
   const tokenMs = Math.max(0, d.now() - tokenSince)
@@ -169,7 +167,7 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
     case 'store':
       return storeRoute(request, path, grant, d)
     case 'events':
-      return eventsRoute(request, path, grant, d)
+      return path === LIVE_PATH ? liveRoute(request, token!, grant, d) : eventsRoute(request, path, grant, d)
     case 'audit':
       return auditRoute(request, path, grant, d)
     case 'mcp': {

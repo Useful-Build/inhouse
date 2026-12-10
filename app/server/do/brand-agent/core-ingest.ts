@@ -30,6 +30,25 @@ export class AgentCoreIngest extends AgentCoreStart {
 
   addFinalHook(h: (t: TurnRow) => void): void { this.finalHooks.push(h) }
 
+  // Held live frames belong to their attempt: they go on every final path (ended, cancelled or failed before it
+  // started) and when a new attempt starts (a requeue, a placement retry), so a later attempt's stored seqs never
+  // release an earlier attempt's words.
+  protected override storeFinal(turnId: string, state: 'ended' | 'cancelled', o: { outcome: string | null; failure: string | null; why: string | null }, now: number): void {
+    super.storeFinal(turnId, state, o, now)
+    this.liveOrder.end(turnId)
+  }
+
+  protected override requeue(t: TurnRow, counts: boolean, advanceNow = true): void {
+    this.liveOrder.end(t.turn_id)
+    super.requeue(t, counts, advanceNow)
+  }
+
+  override async retryPlacement(turnId: string): Promise<void> {
+    const t = this.turn(turnId)
+    if (t?.state === 'starting' && t.pool_queued === 1) this.liveOrder.end(turnId)
+    return super.retryPlacement(turnId)
+  }
+
   /**
    * `ended` (4.6), one synchronous step: the session rule for a turn that ended without a checkpoint, every route
    * closed, the runner's slot freed, the watchdog cancelled, the hold's return queued, the run's next turn or end.
@@ -53,7 +72,6 @@ export class AgentCoreIngest extends AgentCoreStart {
     }
     this.storeFinal(t.turn_id, 'ended', { outcome: null, failure: null, why: null }, now)
     this.timings.drop(t.turn_id)
-    this.liveOrder.end(t.turn_id)
     this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
     this.d.tokens.prune(now)
     if (t.runner !== null) this.d.ports.pool.turnEnded(t.runner, t.turn_id)

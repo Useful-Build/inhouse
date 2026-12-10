@@ -53,8 +53,8 @@ Chat: status line while it works (U-01, U-13, U-18)
             mark) while a model call has no words yet, a step's words (below), Writing (a short stroke) as the answer's
             first words come. Those words then take the line's place, growing as the model writes them, set as an answer
             but inert (no link of any kind, `#/` included, no picture loaded, no diagram drawn) until their stored part,
-            checked by the server, takes their place without a second reveal; any later stored event of the turn, or
-            its end, drops them. They're never stored or replayed: a reload, a second tab joining late or an old
+            checked by the server, takes their place without a second reveal; any later stored event of the turn, its
+            end (done or cancelled) or the person's Stop drops them at once. They're never stored or replayed: a reload, a second tab joining late or an old
             server shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
             words replace the state
             (a built-in connector's read says "Reading Shopify" with its logo; the server's "Using a tool" for a call to a
@@ -89,8 +89,10 @@ Chat: status line while it works (U-01, U-13, U-18)
             `run.finished`), server/do/brand-agent/map-events.test.ts and src/screens/chat/step-data.test.ts (U-13; "a call
             to a tool connected by address names the tool", also the trace window's "Tools used", one per tool),
             build-support/no-invented-status.test.ts
-  Gaps:     with the `STREAM_LIVE` switch off (server/speed-switches.ts) no live frame is sent, so the line says
-            Starting until the first step or the answer's stored words; words are streamed only for the main agent's
+  Gaps:     with the `STREAM_LIVE` switch off (server/speed-switches.ts) no live frame is sent: no line shows between
+            Send and the server's answer to it, then Starting until the first step or the answer's stored words; a
+            reload or a reopened chat mid-answer shows no live words for the block being written (it joins at its
+            first offset, which it never saw) until that block's stored part; words are streamed only for the main agent's
             text, never its thinking or a helper's; the demo streams words only to a tab that follows the run, and
             not for a scripted refusal
 

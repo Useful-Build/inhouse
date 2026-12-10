@@ -3,12 +3,13 @@
 // - a block split into frames anywhere shows other text than the whole (a lost, doubled or reordered piece kept);
 // - a frame at an offset that isn't the end of what is held is appended, so words show twice or out of place;
 // - live words stay once their stored part (or any later stored event of the turn) is in, or show again from a late frame;
-// - the turn's end or the run's leaves live words behind; another turn's frames mix into this one's;
+// - the turn's end (finished or cancelled), the person's Stop or the run's end leaves live words behind; another turn's
+//   frames mix into this one's;
 // - a part that replaced live words on screen is revealed again a word at a time (or one that had none is not).
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { LiveFrame, RunFrame } from '../agent/types'
-import { withFrames, withStored } from './live-words'
+import { liveWords, withFrames, withStored } from './live-words'
 
 const T = 't_Aaaaaaaaaaaaaaaaaaaaaa'
 const T2 = 't_Bbbbbbbbbbbbbbbbbbbbbb'
@@ -75,6 +76,25 @@ describe('live words', () => {
     expect(over?.over).toBe(true)
     expect(words(withFrames(over, [text(1, 0, 'late')]))).toEqual([])
     expect(withStored(t, { type: 'run.finished', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', turns: 1, durationMs: 1, cost: { minor: 0, currency: 'USD' } }).turn).toBeUndefined()
+  })
+
+  test('a cancelled turn ends as a finished one does: its words go, and a late frame never shows them again', () => {
+    const t = withFrames(undefined, [state('writing'), text(0, 0, 'Half an ans')])
+    const over = withStored(t, { type: 'turn.cancelled', turnId: T, why: 'session_unusable' }).turn
+    expect([over?.over, over?.state, words(over)]).toEqual([true, null, []])
+    expect(words(withFrames(over, [text(0, 11, 'wer')]))).toEqual([])
+  })
+
+  test("Stop drops the chat's words at once, before the turn's end comes, and the turn's later frames stay dropped", () => {
+    liveWords.clear()
+    liveWords.take('c1', [state('writing'), text(0, 0, 'Half an ans')])
+    liveWords.take('c2', [text(0, 0, 'Another chat', T2)])
+    liveWords.stopped('c1')
+    expect([liveWords.of('c1')?.over, words(liveWords.of('c1'))]).toEqual([true, []])
+    liveWords.take('c1', [text(0, 11, 'wer'), text(1, 0, 'More')])
+    expect(words(liveWords.of('c1'))).toEqual([])
+    expect(words(liveWords.of('c2')), "another chat's words stay").toEqual(['Another chat'])
+    liveWords.clear()
   })
 
   test('a state frame keeps the words and is the newest state until a stored event', () => {

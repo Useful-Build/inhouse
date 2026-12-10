@@ -33,3 +33,15 @@ it.prop([fc.array(fc.tuple(fc.nat(5), body), { maxLength: 200 }), fc.scheduler()
     }
   },
 )
+
+it("a streaming run's late title: refused before the end (emit takes it then), stamped after it, refused once released", () => {
+  const written: RunEvent[] = []
+  const stream = new RunStream('run-late', (e) => written.push(e))
+  const title = { type: 'title' as const, text: 'Best sellers by channel' }
+  expect(stream.emitLate(title)).toBeNull()
+  stream.emit({ type: 'finished', subtype: 'success', isError: false, numTurns: 1, costUsd: 0, usage: {} })
+  expect(stream.emitLate(title)).toMatchObject({ seq: 1, type: 'title' })
+  stream.release({ checkpoint: null, queryRan: true })
+  expect(stream.emitLate(title)).toBeNull()
+  expect(written.map((e) => `${e.seq} ${e.type}`)).toEqual(['0 finished', '1 title', '2 released'])
+})

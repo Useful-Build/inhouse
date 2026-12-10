@@ -1,4 +1,4 @@
-// The chat's status line (U-01, Wasim's pick 2026-12-03; its look, the "Quiet line", 2026-12-10). Its state always comes
+// The chat's status line (Wasim's pick 2026-12-03; its look, the "Quiet line", 2026-12-10). Its state always comes
 // from the run, the newest word winning:
 //   - Starting: the server took the send (its answer, never a timer) and nothing of the turn has come yet;
 //   - Thinking and Writing: the run's live state (a model call open with no words yet, words being written);
@@ -6,7 +6,7 @@
 //   - nothing while the answer's own words show: live words take the line's place, and a stored part ends it until a later
 //     step or state brings it back.
 // A live state is newer than every stored event before it (state/live-words.ts drops it at the turn's next one), so it
-// wins over a step's label until then. Never words the run didn't send (W6: no placeholder of ours).
+// wins over a step's label until then. Never words the run didn't send (no placeholder of ours).
 import { NOTICE } from '../../../shared/contract/chat-codes'
 import type { LiveTurn } from '../../state/live-words'
 import { NOTICE_TEXT } from './notes'

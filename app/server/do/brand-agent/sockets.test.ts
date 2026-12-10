@@ -26,6 +26,7 @@ import type { FakeSocket } from './testing/fake-socket.ts'
 import { runAuthoritySweep } from './authority.ts'
 import { createAgentTables } from './schema.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
+import { LIVE_HOLD_MAX_CHARS } from './live-order.ts'
 
 const HOUR = 60 * MIN
 const owner: SocketPrincipal = { kind: 'person', memberId: MEMBER, role: 'member', expMs: T0 + 2 * HOUR }
@@ -653,11 +654,17 @@ describe('live notices (names only, two audiences)', () => {
 // turn, is sent; a socket still paging its replay gets one.
 describe('live frames (the live lane)', () => {
   const text = (offset: number, t: string, after: number) => ({ kind: 'text' as const, block: 0, offset, text: t, after })
-  /** A live run of MEMBER with its run token, and one v2 and one v1 socket following it, caught up. */
-  async function following(h: Harness) {
+  /** Every run token minted from here on, in order (an attempt's token is the next one). */
+  function minting(h: Harness): string[] {
     const minted: string[] = []
     const mint = h.tokens.mint.bind(h.tokens)
     h.tokens.mint = async (g, now) => { const t = await mint(g, now); minted.push(t); return t }
+    return minted
+  }
+  const lives = (ws: FakeSocket) => ws.out.filter(m => m.type === 'live')
+  /** A live run of MEMBER with its run token, and one v2 and one v1 socket following it, caught up. */
+  async function following(h: Harness) {
+    const minted = minting(h)
     const a = await liveRun(h)
     const v2 = h.connect(owner, '2').ws!
     const v1 = accepted(h, owner)
@@ -700,5 +707,88 @@ describe('live frames (the live lane)', () => {
     const after = h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(0, 'Hi', 2)] })
     expect('refused' in after || !after.followed).toBe(true)
     expect(v2.take()).toEqual([])
+  }))
+
+  it("only the owner's caught-up v2 sockets get them: never another member's or an Admin's, never one still paging its replay", () => inAgent(async h => {
+    const minted = minting(h)
+    const a = await liveRun(h)
+    for (let i = 0; i < 7; i++) h.push(a.turnId, ev.text(`p${i}`))
+    const hash = await hashRunToken(minted[0]!)
+    // Another member and an Admin, on v2, asking for the run: refused, as a stored frame is.
+    const theirs = h.connect(other, '2').ws!
+    const admins = h.connect(admin, '2').ws!
+    await attach(h, theirs, a.runId)
+    await attach(h, admins, a.runId)
+    // The owner's v2 socket at seq 4 of 10 (bursts of 4): still paging.
+    const paging = h.connect(owner, '2').ws!
+    await attach(h, paging, a.runId)
+    expect(h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(0, 'p7', h.turn(a.turnId).runner_last_seq)] })).toEqual({ followed: false })
+    expect([lives(theirs), lives(admins), lives(paging)]).toEqual([[], [], []])
+    // Caught up by its re-attach: the next frame reaches it, and still none of the others.
+    await attach(h, paging, a.runId, 8)
+    expect(h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(0, 'p7', h.turn(a.turnId).runner_last_seq)] })).toEqual({ followed: true })
+    expect(lives(paging)).toHaveLength(1)
+    expect([lives(theirs), lives(admins)]).toEqual([[], []])
+  }, { burst: 4 }))
+
+  it("an attempt's frames made before its first stored event is in wait for it, then go in their order", () => inAgent(async h => {
+    const minted = minting(h)
+    const a = ok(await h.submit('c1', 'key-livest'))
+    await settle()
+    // Admitted, with nothing of the attempt stored yet.
+    expect(h.turn(a.turnId)).toMatchObject({ placed: 1, runner_last_seq: -1 })
+    const v2 = h.connect(owner, '2').ws!
+    await attach(h, v2, a.runId)
+    v2.take()
+    const hash = await hashRunToken(minted[0]!)
+    expect(h.core.liveFrames(hash, { turnId: a.turnId, frames: [{ kind: 'state', state: 'thinking', after: 0 }, text(0, 'He', 0)] })).toEqual({ followed: true })
+    expect(h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(2, 'llo', 0)] })).toEqual({ followed: true })
+    expect(lives(v2)).toEqual([])
+    h.push(a.turnId, ev.started())
+    expect(v2.out.map(m => m.type)).toEqual(['live'])
+    expect(lives(v2)[0]).toMatchObject({ frames: [{ kind: 'state', state: 'thinking' }, { kind: 'text', offset: 0, text: 'He' }, { kind: 'text', offset: 2, text: 'llo' }] })
+  }))
+
+  it("a requeued turn's held frames go with its attempt: the next attempt's stored events never send them", () => inAgent(async h => {
+    const minted = minting(h)
+    // The first attempt's placement never answers (the container dies under it); the next one is admitted.
+    h.pool.placeAnswer = () => new Promise(() => {})
+    const a = ok(await h.submit('c1', 'key-livrq'))
+    await settle()
+    expect(h.turn(a.turnId)).toMatchObject({ state: 'starting', placed: 1 })
+    const v2 = h.connect(owner, '2').ws!
+    await attach(h, v2, a.runId)
+    v2.take()
+    expect(h.core.liveFrames(await hashRunToken(minted[0]!), { turnId: a.turnId, frames: [text(0, 'stale words', 0)] })).toEqual({ followed: true })
+    // The container exits before the attempt's first stored event: the turn is placed again.
+    h.pool.runnerTurns.set('runner-0', [a.turnId])
+    h.nextRunner.name = 'runner-1'
+    h.pool.placeAnswer = { admitted: 'runner-1' }
+    h.core.containerExited('runner-0', 1, true)
+    await settle()
+    expect(h.turn(a.turnId)).toMatchObject({ requeues: 1, runner: 'runner-1', runner_last_seq: -1 })
+    h.push(a.turnId, ev.started(), ev.text('fresh'))
+    expect(lives(v2)).toEqual([])
+  }))
+
+  it('a hold past its cap drops the rest: the next frame sent leaves a gap, so the browser drops the block', () => inAgent(async h => {
+    const minted = minting(h)
+    const a = ok(await h.submit('c1', 'key-livecap'))
+    await settle()
+    const v2 = h.connect(owner, '2').ws!
+    await attach(h, v2, a.runId)
+    v2.take()
+    const hash = await hashRunToken(minted[0]!)
+    const piece = 'x'.repeat(2000)
+    const n = Math.ceil(LIVE_HOLD_MAX_CHARS / piece.length) + 2
+    h.core.liveFrames(hash, { turnId: a.turnId, frames: Array.from({ length: n }, (_, i) => text(i * piece.length, piece, 0)) })
+    h.push(a.turnId, ev.started())
+    const held = lives(v2).flatMap(m => (m.type === 'live' ? m.frames : []))
+    expect(held).toHaveLength(Math.floor(LIVE_HOLD_MAX_CHARS / piece.length))
+    // The next frame goes at once, at its own offset: past the dropped ones (live-words.ts then drops the block).
+    h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(n * piece.length, 'y', 0)] })
+    const sent = lives(v2).flatMap(m => (m.type === 'live' ? m.frames : []))
+    expect(sent.at(-1)).toMatchObject({ offset: n * piece.length })
+    expect(sent.slice(0, -1).reduce((o, f) => o + (f.kind === 'text' ? f.text.length : 0), 0)).toBeLessThan(n * piece.length)
   }))
 })

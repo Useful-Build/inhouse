@@ -61,19 +61,18 @@ async function touch(d: EgressDeps): Promise<void> {
 }
 
 /**
- * `POST /events/live`: the token's check and the broadcast are one call to the BrandAgent. 200 `LiveAck`; a refused
- * token is 401, or 410 once the run's events route has closed (the runner ends the lane).
+ * `POST /events/live`, after the shared token check: the body read and checked, then the BrandAgent checks the token
+ * again in the same step as it sends the frames (a requeue between the two calls revokes it), so an earlier attempt's
+ * frames never reach a later one. 200 `LiveAck`; 401 once the token is refused, 410 once the events route has closed
+ * (the runner ends the lane).
  */
-export async function liveRoute(request: Request, token: string | null, d: EgressDeps): Promise<Response> {
+export async function liveRoute(request: Request, token: string, grant: RunGrant, d: EgressDeps): Promise<Response> {
   if (request.method !== 'POST') return jsonAnswer({ error: 'method' }, 405)
-  if (token === null) {
-    d.log({ event: 'egress_refused', route: 'events', path: 'live', why: 'unknown', runner: d.runner })
-    return jsonAnswer({ error: 'refused' }, 401)
-  }
   const bytes = await readCapped(request, LIVE_BATCH_MAX_BYTES)
   if (bytes === null) return jsonAnswer({ error: 'too_large' }, 413)
   const batch = LiveBatch.safeParse(parseJson(bytes))
   if (!batch.success) return jsonAnswer({ error: 'invalid' }, 400)
+  if (batch.data.turnId !== grant.turnId) return scopeRefused('events', d)
   const ack = await d.rpc.liveFrames(await hashRunToken(token), batch.data)
   if ('refused' in ack) {
     if (ack.refused === 'scope') return scopeRefused('events', d)
