@@ -3,10 +3,12 @@
 //
 // - The product names the connection (the request's `accountId`, `mcp:<slug>`), the server's tool name and the pins it
 //   was approved under: the connection's `generation`, the tool's `defHash` and the connection's `policyRev`. None came
-//   from the model (egress/actions.ts sets them from the hub's own `listWriteTools`).
+//   from the model (egress/actions.ts sets them from the hub's own `listWriteTools`). The `defHash` is carried, not
+//   compared: an approval follows the tool, not its text (decision 0033 as amended on 2026-12-10), so a server's update
+//   during the hold doesn't refuse it.
 // - Before anything leaves: the tool must be a confirmed write tool of this record now, On for a `switch` send and On or
-//   Ask each time for an `approval` one, and the pins must hold (a trust flip, a pause, a new confirm or mode, a changed
-//   tool or a new generation during the hold all stop it, `sent: 'no'`).
+//   Ask each time for an `approval` one, and the pins must hold (a trust flip, a pause, a new confirm or mode, a confirm
+//   that no longer holds or a new generation during the hold all stop it, `sent: 'no'`).
 // - Then snapshot.ts `callFresh` (a stale list is listed again first; a list is never a write) and so connectionCall:
 //   the fence, pause, the destination rule and drift.ts's last check on every hop, and write.ts's `writeTool`: exactly
 //   one `tools/call` POST, never retried, never resent after a restart. `sent: 'no'` only when no `tools/call` left.
@@ -61,9 +63,9 @@ export async function writeCallOp(ctx: ObjectOpContext, raw: unknown): Promise<H
   // What let it out against the tool's mode now: `switch` only while On, `approval` while On or Ask each time.
   const mode = writeModeRefusal(tool.mode, expect.authority)
   if (mode !== null) return refused(mode)
-  // The pins before any request (a refresh's list included): a write approved under another generation, policy or
-  // definition never reaches the server, not even as a list.
-  if (expect.generation !== r.generation || expect.policyRev !== r.policyRev || expect.defHash !== tool.defHash || !callable(r, tool, 'write')) {
+  // The pins before any request (a refresh's list included): a write approved under another generation or policy never
+  // reaches the server, not even as a list.
+  if (expect.generation !== r.generation || expect.policyRev !== r.policyRev || !callable(r, tool, 'write')) {
     return refused('definition_changed')
   }
   const res = await callFresh(ctx, { kind: 'write', tool: name, args, expect, ...(ctx.as !== undefined ? { as: ctx.as } : {}), ...(requestId !== undefined ? { requestId } : {}) })

@@ -8,13 +8,17 @@
 //   and a tool whose name a call can't carry is kept as `rejected`.
 // - Before connect a tool is `new`: never listed or called until the connect's confirm. After connect (a tool confirmed
 //   in this generation) a tool the server adds takes Needs approval at once (`ask`, marked `added`): it is listed to the
-//   agent and every use waits for an approval, whatever its read-only hint says, since no one reviewed it. A tool
-//   whose hash isn't the confirmed one is `changed` and still waits for an Admin (a changed description is how a
-//   reviewed tool turns on its reader), an added one too; one the list no longer names is `gone` (kept only when an
-//   Admin reviewed it: a `new` or an added tool that leaves is dropped); one outside the admission bounds, or that the SDK left out, is
-//   `rejected`: its text isn't stored, only why (`rejectedWhy`, a closed set a reviewer reads).
+//   agent and every use waits for an approval, whatever its read-only hint says, since no one reviewed it. A confirmed
+//   tool the server updates (a new description or schema, so a new hash) keeps its mode and stays callable with the new
+//   definition: its confirm moves to the new hash (decision 0033 as amended on 2026-12-10: the approval follows the
+//   tool, as in Claude Code). The one exception is a read whose read mark turned write (`readStepsDown`): it
+//   becomes Ask each time, never hidden. A confirm from an older generation is `changed` until an Admin confirms again;
+//   one the list no longer names is `gone` (kept only when an Admin reviewed it: a `new` or an added tool that leaves is
+//   dropped); one outside the admission bounds, or that the SDK left out, is `rejected`: its text isn't stored, only why
+//   (`rejectedWhy`, a closed set a reviewer reads).
 // - Defaults (`withDefaults`) apply on connect only, as one confirm, each tool's start from defaults.ts. After that
-//   every tool's mode is an Admin's word; a refresh sets one only for a tool it adds, and only to Needs approval.
+//   every tool's mode is an Admin's word; a refresh sets one only for a tool it adds (Needs approval) or a read it steps
+//   down to Ask each time.
 // - A confirm is by name, hash and generation, against the `policyRev` the reviewer read (`ifRev`), and holds only in the
 //   generation it was made in (`confirmedGen`, record.ts): a new generation (a credential or binding change) needs a new
 //   one, and a remove and a new prepare start from an empty snapshot, so a name and hash that match again don't bring a
@@ -34,7 +38,7 @@ import { canonicalJson, definitionHash } from './hash'
 import { MCP_CALL_TIMEOUT_MS, MCP_TIMEOUT_MS } from '../oauth/http'
 import type { ObjectOpContext } from './hooks'
 import type { CallResult, ConnectionCallRequest } from './call'
-import { hiddenNow, isWriteMode, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
+import { confirmHolds, hiddenNow, isWriteMode, samePolicy, withSnapshot, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import { failureOf, listingOfHubError } from './listing'
 import { hiddenTools, loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
@@ -87,9 +91,9 @@ export const LIST_TTL = {
   callFloorMs: 60_000,
   /**
    * After a refresh that couldn't reach the server (`GRACE_CODES`), a confirmed tool may still be called on the last
-   * whole list this long past its freshness. The tool's hash is pinned, and a changed list never lands in it. A list the
-   * hub read and refused gets no grace (`withList` marks the held one incomplete), and a modern server's `HeaderMismatch`
-   * on a changed definition marks it incomplete too, which ends the grace at once.
+   * whole list this long past its freshness, at the definition that list stored (nothing of a newer list was seen). A
+   * list the hub read and refused gets no grace (`withList` marks the held one incomplete), and a modern server's
+   * `HeaderMismatch` on a changed definition marks it incomplete too, which ends the grace at once.
    */
   failedGraceMs: 600_000,
 } as const
@@ -284,7 +288,8 @@ export type ListRead = { tools: Tool[]; excluded: Tool[]; ttlMs: number | null; 
  * Every listed tool hashed and judged: the SDK's excluded ones are `rejected`, as is any outside the bounds, each with
  * why (`why`).
  * `marked`: a built connector's list: each tool's read or write mark, which rides as its read-only hint, is hashed too,
- * so a mark that changes is a changed tool (`changed`, confirmed again) like a changed description.
+ * so a mark that changes is an updated tool like a changed description (and a read whose mark turns write steps down:
+ * `readStepsDown`).
  */
 export async function readList(list: ListRead, marked = false): Promise<ListedTool[]> {
   const out: ListedTool[] = []
@@ -327,7 +332,7 @@ export const isFresh = (r: Pick<ConnectionRecord, 'list'>, nowMs: number): boole
  * hidden. A `write` is a tool On (`write`) or Ask each time (`ask`); which send it takes is drift.ts's `writeModeRefusal`.
  */
 export const callable = (r: Pick<ConnectionRecord, 'generation'>, t: ConnectionToolRecord, kind: 'read' | 'write'): boolean =>
-  (kind === 'write' ? isWriteMode(t.mode) : t.mode === kind) && t.hidden === null && t.confirmedHash !== null && t.confirmedHash === t.defHash && t.confirmedGen === r.generation
+  (kind === 'write' ? isWriteMode(t.mode) : t.mode === kind) && t.hidden === null && t.confirmedHash === t.defHash && confirmHolds(r, t)
 
 /** How many tools may be called now (the `live` state's test). */
 export const liveTools = (r: Pick<ConnectionRecord, 'generation' | 'tools'>): number =>
@@ -374,7 +379,7 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
   }
   const names = hubNamesFor(r.slug, [...entries].filter(([name]) => !held.has(name)).map(([name, l]) => ({ name, nameHash: l.nameHash })), r.tools)
   // Connected: an Admin's confirm holds in this generation. Only then does a list add a tool by itself.
-  const connected = r.tools.some(t => t.confirmedHash !== null && t.confirmedGen === r.generation && t.added !== true)
+  const connected = r.tools.some(t => confirmHolds(r, t) && t.added !== true)
   const recordOf = (name: string, l: ListedTool): ConnectionToolRecord | null => {
     const prev = held.get(name)
     const hubName = prev?.hubName ?? names.get(name)
@@ -382,15 +387,21 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
     // A tool no one has reviewed (it just arrived, or it waited as `new`), on a connected connection: Needs approval,
     // at the hash it has now. Never a read, whatever it says of itself.
     const adds = connected && !l.rejected && (prev === undefined || (prev.mode === 'new' && prev.confirmedHash === null))
+    const hint = l.tool.annotations?.readOnlyHint
+    const readOnlyHint = typeof hint === 'boolean' ? hint : null
+    const kept = { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null, ...(prev?.added ? { added: true as const } : {}) } as const
     const reviewed = adds
       ? { mode: 'ask', confirmedHash: l.defHash, confirmedGen: r.generation, added: true } as const
-      : { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null, ...(prev?.added ? { added: true as const } : {}) } as const
+      // An update to a tool whose confirm holds: the approval follows the tool, so the confirm moves to the hash it has
+      // now, in the same mode (a read whose read mark turned write: Ask each time).
+      : prev !== undefined && !l.rejected && confirmHolds(r, prev)
+        ? { ...kept, mode: readStepsDown(r, manifest, prev, { name, readOnlyHint }) ? 'ask' as const : prev.mode, confirmedHash: l.defHash }
+        : kept
     // Outside the bounds: no text from it is kept, only why, and it can't be confirmed or called.
     if (l.rejected) return { name, hubName, title: null, description: '', inputSchema: {}, readOnlyHint: null, defHash: l.defHash, ...reviewed, hidden: 'rejected', ...(l.why ? { rejectedWhy: l.why } : {}) }
-    // Changed since its confirm: another hash, or a confirm from an older generation (it holds only in its own,
-    // so the screens, the copy and the line say so rather than calling the tool live).
-    const changed = reviewed.confirmedHash !== null && (reviewed.confirmedHash !== l.defHash || reviewed.confirmedGen !== r.generation)
-    const hint = l.tool.annotations?.readOnlyHint
+    // A confirm that no longer holds (from an older generation): the screens, the copy and the line say so rather than
+    // calling the tool live.
+    const changed = reviewed.confirmedHash !== null && (reviewed.confirmedHash !== l.defHash || !confirmHolds(r, reviewed))
     return {
       name,
       hubName,
@@ -398,7 +409,7 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
       description: l.tool.description ?? '',
       // What the model reads: a reviewed server's fixed arguments left out (the hash above is of the server's own).
       inputSchema: withoutFixed(manifest, name, l.tool.inputSchema as Record<string, unknown>),
-      readOnlyHint: typeof hint === 'boolean' ? hint : null,
+      readOnlyHint,
       defHash: l.defHash,
       ...reviewed,
       hidden: changed ? 'changed' : null,
@@ -449,7 +460,10 @@ export function withList(r: ConnectionRecord, listed: readonly ListedTool[], lis
   if (!stored.ok) return listRefused(r, 'result_too_large', nowMs)
   const { notStored: _, ...rest } = stored.record
   const withEra: ConnectionRecord = { ...rest, binding: { ...rest.binding, era: list.era }, lastError: null, ...(next.notStored > 0 ? { notStored: next.notStored } : {}) }
-  return { ...withEra, state: stateAfter(withEra) }
+  // A read stepped down to Ask each time is a new policy: in-flight reads of it and writes pinned to the old revision
+  // stop. An update that only moved a confirm to its new hash is the same policy (record.ts `samePolicy`).
+  const revised = samePolicy(r, withEra) ? withEra : { ...withEra, policyRev: r.policyRev + 1 }
+  return { ...revised, state: stateAfter(revised) }
 }
 
 /**
@@ -661,6 +675,21 @@ const ConfirmOpSchema = z.strictObject({
 })
 export type ConfirmOp = z.infer<typeof ConfirmOpSchema>
 
+/**
+ * Whether a tool may be confirmed a read: on a built connector only one its code marks `read` (the mark rides as the
+ * read-only hint), and under a manifest that classes tools only one it classes `read`.
+ */
+const mayBeRead = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, t: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
+  !(r.binding.transport === 'connector' && t.readOnlyHint !== true) && !(classedBy(manifest) !== null && classOf(manifest, t) !== 'read')
+
+/**
+ * Whether an update steps a read down to Ask each time: the tool is a read, and its new definition may no longer be
+ * confirmed one (`mayBeRead`), or its own read mark turned write (the read-only hint was `true` and no longer is). So a
+ * tool that now says it writes never keeps running as a read, and still works, on Ask each time.
+ */
+export const readStepsDown = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, prev: Pick<ConnectionToolRecord, 'mode' | 'readOnlyHint'>, next: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
+  prev.mode === 'read' && (!mayBeRead(r, manifest, next) || (prev.readOnlyHint === true && next.readOnlyHint !== true))
+
 /** The confirm applied to a record, or why it's refused. Pure: it runs inside the commit. `manifest`: the record's (defaults.ts `manifestOf`). */
 export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpManifest | null, hiddenNow: ReadonlySet<string> = new Set()): { ok: true; record: ConnectionRecord } | { ok: false; code: HubErrorCode; detail: string } {
   if (req.generation !== r.generation) return { ok: false, code: 'connect_stale', detail: 'generation' }
@@ -673,12 +702,11 @@ export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpMani
     // The reviewer saw another definition than the one held now.
     if (held.defHash !== t.defHash) return { ok: false, code: 'connect_stale', detail: 'hash' }
     if (held.hidden === 'gone' || held.hidden === 'rejected') return { ok: false, code: 'invalid_args', detail: `tool_${held.hidden}` }
-    // The floor: a built connector's tool not marked `read` in code can't be confirmed `read` (the mark rides as the
-    // read-only hint). The confirmed mode is the authority; the mark only bounds it. A write mark may be confirmed `write`,
-    // `ask` or `off`.
+    // The floor (`mayBeRead`): a built connector's tool not marked `read` in code can't be confirmed `read`. The confirmed
+    // mode is the authority; the mark only bounds it. A write mark may be confirmed `write`, `ask` or `off`.
     if (r.binding.transport === 'connector' && t.mode === 'read' && held.readOnlyHint !== true) return { ok: false, code: 'invalid_args', detail: 'mark' }
     // The same floor from a manifest that classes tools: a tool it classes otherwise, or doesn't name, is never a read.
-    if (classedBy(manifest) !== null && t.mode === 'read' && classOf(manifest, held) !== 'read') return { ok: false, code: 'invalid_args', detail: 'class' }
+    if (t.mode === 'read' && !mayBeRead(r, manifest, held)) return { ok: false, code: 'invalid_args', detail: 'class' }
   }
   const tools = r.tools.map((t): ConnectionToolRecord => {
     const a = asked.get(t.name)

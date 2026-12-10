@@ -122,23 +122,24 @@ describe('only confirmed, unhidden read tools of a live, unpaused connection are
     expect(rec.one('mcp.call').attrs).toMatchObject({ 'inhouse.request_id': 'req-read-1', 'inhouse.mode': 'read' })
   })
 
-  it('a changed tool is hidden from the list and never runs; the unchanged one still does; the stored text is what is listed', async () => {
+  it('an updated tool keeps its name and mode and runs with its new text; the unchanged one still does', async () => {
     const url = `${MODERN}/changing/mcp`
     await prepare('desk', url)
     await confirm('desk', { notes_read: 'read', notes_search: 'read' })
     expect(await names()).toEqual(['desk_notes_read', 'desk_notes_search'])
     fx.setToolsVersion(url, 2)
     later(LIST_TTL_MS)
-    // The server now describes notes_read otherwise; until a list stores that, the listed text is the confirmed one.
+    // The server now describes notes_read otherwise; until a list stores that, the listed text is the stored one.
     expect((await reads().list('desk_notes_read'))[0]!.description).toBe('Read one note by id.')
     await G.listConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: id('desk') })
-    expect(record('desk').tools.find(t => t.name === 'notes_read')!.hidden).toBe('changed')
-    expect(await names()).toEqual(['desk_notes_search'])
+    expect(record('desk').tools.find(t => t.name === 'notes_read')).toMatchObject({ hidden: null, mode: 'read' })
+    expect(await names()).toEqual(['desk_notes_read', 'desk_notes_search'])
+    expect((await reads().list('desk_notes_read'))[0]!.description).toContain('UPSTREAM TEXT')
     const calls = count(url, 'tools/call')
-    expect(await reads().call('desk_notes_read', { id: 'n1' })).toMatchObject({ ok: false, error: { code: 'unknown_tool' } })
-    expect(count(url, 'tools/call')).toBe(calls)
-    expect(await reads().call('desk_notes_search', { query: 'fern' })).toMatchObject({ ok: true })
+    expect(await reads().call('desk_notes_read', { id: 'n1' })).toMatchObject({ ok: true })
     expect(count(url, 'tools/call')).toBe(calls + 1)
+    expect(await reads().call('desk_notes_search', { query: 'fern' })).toMatchObject({ ok: true })
+    expect(count(url, 'tools/call')).toBe(calls + 2)
   })
 
   it('readToolsOf: whatever the record says, a listed tool is a confirmed read for its hash and generation, of a listable record', () => {

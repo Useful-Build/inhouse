@@ -1,6 +1,7 @@
 # 0033. Connected tools: the Tools page switch is the approval
 
 - Status: proposed, 2026-12-07 (Wasim's decisions of 2026-12-07; accepted when the plan PR is approved)
+- Amended: 2026-12-10, items 3 and 9 (Wasim's decision on issue #1349: approval follows the tool, not its text)
 - Supersedes in part: master plan D3 (`docs/plans/2026-11-24-master-plan.md`, "a write tool on an MCP server whose
   effect Inhouse hasn't reviewed"), master plan sections 4.4 ("Unknown write tools always ask") and 12 ("writes ask"),
   [0032](0032-one-door-two-roles.md) item 6 (the exact OK for each connected write), the one-door plan section 2.6
@@ -22,8 +23,13 @@ asking and let a person turn that off per tool; neither runs writes unattended b
    read tool is Off or On.
 3. **Defaults on connect only:** reads On, writes Off; tools a catalog manifest classes `send` (outside the brand) start
    on Ask; `destructive` start Off with a warning. A tool the manifest doesn't know is Off. On a server with no
-   manifest, only `readOnlyHint === true` makes a tool a read, and its reads are sent once. A tool that appears or
-   changes after connect is hidden until an Admin sets it.
+   manifest, only `readOnlyHint === true` makes a tool a read, and its reads are sent once. A tool that appears after
+   connect starts on Ask each time. A tool that changes after connect (a new description or schema) keeps the mode an
+   Admin set and is used with its new definition; a read whose read-only mark turns write becomes Ask each time.
+   (Amended by Wasim's decision of 2026-12-10, issue #1349, which replaced "a tool that appears or changes after connect
+   is hidden until an Admin sets it": approval follows the tool, not its exact text, as in Claude Code and other
+   mainstream MCP clients. Servers update their tools several times a day, and every update stopped the agent until an
+   Admin reviewed it again. The rug-pull risk is accepted; the call-time guards in item 9 still hold.)
 4. **Members** use an On write only on a tool where an Admin ticked "Members can use changes" (a set of tools).
    Otherwise the call is a card for an Admin.
 5. **Volume cap:** 10 switch writes per connection per turn and 100 per day. Past it, the next write asks once.
@@ -45,11 +51,14 @@ asking and let a person turn that off per tool; neither runs writes unattended b
 8. **Connecting** stays an Admin's act. The agent may propose a catalog tool or an address; only an Admin's click on
    the card connects, which is the approval D3's guardrail on connections asks for. The agent never starts a sign-in or
    sees a code. Catalog connections start untrusted.
-9. **Kept guards:** definition pinning and drift; tool text and results are data; the leak guard on untrusted
-   connections (reads and writes, and now write results through taint capture); send-time pins (pause, trust, mode,
-   definition); one POST, never retried, for writes; audit of every connected write; argument caps and character rules;
-   pause; connected writes never run from `code_run`; built-in operations keep the ceiling, grants, bulk threshold and
-   the 10 s hold with Undo.
+9. **Kept guards:** tool text and results are data; the leak guard on untrusted connections (reads and writes, and now
+   write results through taint capture); send-time pins (pause, trust, mode); one POST, never retried, for writes; audit
+   of every connected write; argument caps and character rules; pause; connected writes never run from `code_run`;
+   built-in operations keep the ceiling, grants, bulk threshold and the 10 s hold with Undo. (Amended by Wasim's
+   decision of 2026-12-10, issue #1349: "definition pinning and drift" and the send-time definition pin are dropped. The
+   hub still hashes each tool's definition and logs an update as one `updated` Activity line, but an update never hides
+   a tool, stops the connection or refuses a write a person already approved. A read whose mark turns write asks each
+   time; a confirm from another generation, a tool that leaves and one outside the bounds are still stopped.)
 
 ## Consequences
 

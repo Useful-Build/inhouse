@@ -5,8 +5,10 @@
 // (its definition no longer matches). So the card approves first and sets the level only when the card has settled (sent, failed,
 // checked, or taken back). Should the page close before then, the tool stays on Needs approval: the safe side, and the
 // approval's toast says to keep the page open.
-// Both steps read the tool first: it must still be listed at the card's hash, not hidden, and still on Needs approval
-// (`ask`), so a tool another Admin set meanwhile is never overridden, and a changed definition is never allowed unseen.
+// Both steps read the tool first: it must still be listed, not hidden, and still on Needs approval (`ask`), so a tool
+// another Admin set meanwhile is never overridden. A server's update of its text since the card doesn't stop either step:
+// the approval follows the tool, not its text (decision 0033 as amended on 2026-12-10), and the level is set at the
+// definition the hub holds now.
 import { agent } from '../../agent'
 import { NEEDS_CHECK } from '../../../shared/contract/action-states'
 import type { ActionCard, AnswerFrom } from '../../agent/types'
@@ -28,11 +30,11 @@ export const levelSetToast = (name: string, undone: boolean): string =>
 export const levelChangedText = (name: string): string => `${name} wasn't set to Always allow: it changed, or an admin set it, since the card was made. Its page shows how it's set.`
 export const levelFailedText = (name: string): string => `${name} still needs approval: it couldn't be set to Always allow. Set it on the tool's page.`
 
-/** The tool as the hub holds it now, when it is still the one on the card and still on Needs approval; else null. */
+/** The tool as the hub holds it now, when it is still listed and still on Needs approval; else null. */
 async function askingTool(accountId: string, want: LevelTool) {
   const snap = await agent.connections.tools(accountId)
   const tool = snap.tools.find(t => t.name === want.name)
-  return tool && tool.defHash === want.defHash && tool.hidden === null && tool.mode === 'ask' ? { snap, tool } : null
+  return tool && tool.hidden === null && tool.mode === 'ask' ? { snap, tool } : null
 }
 
 /** Approves `card` (answered `from` where it is shown) once its tool is checked; a tool that changed or was set meanwhile approves nothing. */

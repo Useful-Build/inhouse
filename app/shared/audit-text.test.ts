@@ -310,6 +310,7 @@ describe('Stage 1 M4 (M4-A): connection lines', () => {
       .toEqual({ what: 'couldn’t give a connected tool its app', detail: 'Connected tool helpdesk: the login server refused Inhouse’s app' })
     expect(auditText(sample['connection.tools_confirmed'], names)).toEqual({ what: 'reviewed a connected tool’s tools', detail: 'Connected tool helpdesk: 2 to read, 1 to write, 0 off' })
     expect(auditText(sample['connection.tool_changed'], names)).toEqual({ what: 'a connected tool changed a tool', detail: 'Connected tool helpdesk: helpdesk_search' })
+    expect(auditText({ action: 'connection.tool_changed', accountId: 'mcp:helpdesk', tool: 'helpdesk_search', defHash: 'a'.repeat(64), change: 'updated' }, names)).toEqual({ what: 'a connected tool updated a tool', detail: 'Connected tool helpdesk: helpdesk_search' })
     expect(auditText(sample['connection.removed'], names)).toEqual({
       what: 'removed a connected tool', detail: 'Connected tool helpdesk: its login wasn’t removed on the tool’s side, so remove the app there too',
     })

@@ -276,10 +276,12 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             "can use <name> now." when no tool is read-only, then "<n> writes run without asking." and "<n> tools need
             approval before each use."). Confirm
             sends `defaults` (every shown tool at the hash it was shown at, no mode) and the hub sets exactly what was
-            shown, once: after connect the defaults never apply again: a tool that changes later is `changed` and is
-            never listed to the model until an Admin confirms it again, and a tool the server adds later is set to Needs
-            approval and listed for that alone (never as a read), marked `added` until an Admin confirms it. A review
-            after connect (a changed tool, one the server added, or a sign-in again that started a new generation) is
+            shown, once: after connect the defaults never apply again: a tool the server updates later (a new
+            description or schema) keeps its level and is listed to the model with its new text, with no review
+            (decision 0033 as amended 2026-12-10, #1349; a read whose read-only mark turns write becomes Needs approval),
+            and a tool the server adds later is set to Needs approval and listed for that alone (never as a read), marked
+            `added` until an Admin confirms it. A review after connect (one the server added, or a sign-in again that
+            started a new generation) is
             the same review with the same groups and menus (QA 2026-12-09: Airtable got an older checkbox screen because
             an earlier half-finished entry had confirmed its tools in another generation): each tool starts where Confirm
             would leave it untouched (levels.ts `reviewStart`: a read confirmed at the definition shown stays Always
@@ -733,8 +735,13 @@ Tools: connected by address (Stage 1 M4; the server side)
             (route 169, `ifRev`); a tool the server adds after connect takes Needs approval at once (`ask`, marked
             `added` on route 168 and in the sync's read): it is listed to the agent, every use waits for an approval
             whatever its read-only hint says, one Activity line says the tool offered it, and no policy revision is
-            spent (a call or an approved write under way isn't stopped); a tool whose definition changes is hidden
-            (`changed`) until an Admin confirms it again, an added one too, one that leaves is `gone`, one past the
+            spent (a call or an approved write under way isn't stopped); a tool whose definition changes keeps its mode
+            and stays callable with the new definition (its confirm moves to the new hash in the same generation and
+            policy revision, so a call or an approved write under way isn't stopped; decision 0033 as amended 2026-12-10,
+            #1349), an added one too, and the sync writes one `connection.tool_changed` line with `change: 'updated'` and
+            no bell notice; a read whose read-only mark turns write steps down to Ask each time (a new revision); a tool
+            whose confirm is from an older generation is hidden (`changed`) until an Admin confirms it again; one that
+            leaves is `gone`, one past the
             bounds `rejected` with a stored reason code (`rejectedWhy`: schema too large, too deep, too wide, a bad
             `$ref`, a bad shape, text too long, a header rule, or a name outside the MCP name rule, kept under a cleaned
             name; S-24: a tool's `outputSchema` is never judged, so a rich one doesn't reject it; a parameter's own
@@ -804,7 +811,10 @@ Tools: connected by address (Stage 1 M4; the server side)
             more past the bulk threshold joins one collecting card; the same write proposed twice is asked once; no
             wait); the agent reads each one's outcome after the script's answer; the same call again answers from what
             was kept and never runs the script twice; a helper's script, or one not admitted, throws on a write
-  Covered:  hub/connections/snapshot.test.ts ("a tool the server adds after connect"; each rejection reason, a bad name
+  Covered:  hub/connections/snapshot.test.ts ("a tool the server adds after connect"; "any update to a tool an Admin set
+            keeps its mode", a property over modes, hints and transports; a stored `changed` tool recovering at its next
+            list; a read whose mark turns write asking), hub/connections/connector-mark.test.ts,
+            server/db/tool-connection-tools.test.ts (one `updated` line, no notice); each rejection reason, a bad name
             kept under a cleaned one, a name twice, a list past the tool or byte cap stored up to it),
             hub/connectors/mcp/sdk.test.ts (a server with no `tools` capability is still asked; a tool's own error with
             text is its answer, each part kind kept as text or counted), hub/connections/read.test.ts (a tool's own
