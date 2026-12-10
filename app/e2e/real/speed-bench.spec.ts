@@ -22,6 +22,14 @@
 //    meets the same missing container;
 //  - the timing record's numbers are printed as `record.<path>` by the names of `TurnTimingSchema`, so a build without the
 //    record prints none of them.
+// Every run also prints one `CAL` line (calibration), so two runs on different deployments can be told apart from a change
+// in the code: `do_d1_ms` is the p50 of `record.start.facts_ms` over S2's runs (one object-to-database read), `edge_ms` the
+// p50 of 10 timed reads of `/api/me` from the page taken before S1 and again after S10 (both, and the p50 of all 20), and
+// `colo` the three-letter data centre code the browser reached (from the deployment's `/cdn-cgi/trace`; nothing else of
+// that page is kept).
+// Comparing two runs: their wall-clock numbers are compared only when both runs' `do_d1_ms` and `edge_ms` (the p50 of all
+// 20) are each within the larger of 5 ms or 25% of each other. Otherwise the write-up says "not comparable" and compares
+// counts and container marks instead.
 // It would fail if: a turn doesn't end `done`; a turn's timing record isn't `TurnTimingSchema`; a page never sets a mark
 // its action should (the app lost one); a fixture chat can't be built; or a page waits for its first reads for over a
 // minute.
@@ -95,6 +103,31 @@ async function usable(page: Page): Promise<void> {
   await hasMark(page, 'app-ready', MINUTE)
   await expect(page.locator('[data-composer]').getByRole('textbox')).toBeVisible()
 }
+
+// ---------- calibration ----------
+
+/** Timed reads of `/api/me` from the page in a row; its first connection is open already, the app has loaded. */
+const EDGE_READS = 10
+const edgeReads = (page: Page): Promise<number[]> => page.evaluate(async n => {
+  const out: number[] = []
+  for (let i = 0; i < n; i++) {
+    const started = performance.now()
+    const r = await fetch('/api/me', { cache: 'no-store' })
+    await r.arrayBuffer()
+    if (!r.ok) throw new Error(`/api/me answered ${r.status}`)
+    out.push(performance.now() - started)
+  }
+  return out
+}, EDGE_READS)
+
+/** The data centre the page reached: only the `colo=` code leaves the page, never the rest of the trace (it carries the IP). */
+const coloOf = (page: Page): Promise<string | null> => page.evaluate(async () => {
+  const r = await fetch('/cdn-cgi/trace', { cache: 'no-store' })
+  return r.ok ? (/^colo=([A-Z]{3})$/m.exec(await r.text())?.[1] ?? null) : null
+})
+
+/** What the first calibration test took (before S1) and S2's runs, for the `CAL` line after S10. */
+const calibration: { edge: number[]; colo: string | null | undefined; s2: Record<string, number>[] } = { edge: [], colo: undefined, s2: [] }
 
 // ---------- reading what a page measured ----------
 
@@ -338,6 +371,15 @@ async function connectorsReady(request: APIRequestContext): Promise<void> {
 
 const SEND_NOTE = 'badge_live_ms is the status line\'s first state painted (Starting, once the server took the send); first_words_ms is the first word written live, painted'
 
+test('CAL before S1: edge reads and the data centre', async ({ context }) => {
+  test.skip(!asked, NOT_ASKED)
+  await withPage(context, '#/today', async page => {
+    await hasMark(page, 'app-ready', MINUTE)
+    calibration.colo = await coloOf(page)
+    calibration.edge = await edgeReads(page)
+  })
+})
+
 test('S1 first send after the containers stopped', async ({ context, request }) => {
   test.skip(!asked, NOT_ASKED)
   test.setTimeout(45 * MINUTE)
@@ -374,6 +416,7 @@ test('S2 warm send in a new chat, short answer', async ({ context, request }) =>
         runs.push(sendMetrics(turn))
       })
     }
+    calibration.s2 = runs
     report('S2', 'warm send in a new chat, short answer', runs, [SEND_NOTE], true)
   } finally { await deleteChats(request, ids) }
 })
@@ -564,4 +607,32 @@ test('S10 page navigation: chat to Routines to Settings and back to the chat', a
     await deleteChats(request, [...fixtures.values()].map(f => f.id))
     fixtures.clear()
   }
+})
+
+// ---------- calibration line ----------
+
+/** The median by nearest rank, rounded, or null for no values. */
+const median = (values: number[]): number | null => (values.length === 0 ? null : round(percentile([...values].sort((a, b) => a - b), 50)))
+
+test('CAL after S10: the calibration line', async ({ context }) => {
+  test.skip(!asked, NOT_ASKED)
+  const after = await withPage(context, '#/today', async page => {
+    await hasMark(page, 'app-ready', MINUTE)
+    return { colo: await coloOf(page), edge: await edgeReads(page) }
+  })
+  const facts = calibration.s2.flatMap(r => (r['record.start.facts_ms'] === undefined ? [] : [r['record.start.facts_ms']]))
+  const notes = [
+    'do_d1_ms is the p50 of record.start.facts_ms over S2 (one object-to-database read); edge_ms is the p50 of 10 reads of /api/me from the page, before S1 and after S10, and of all 20',
+    'two runs compare in wall-clock only when both do_d1_ms and edge_ms.all are within the larger of 5 ms or 25% of each other; otherwise they are not comparable',
+  ]
+  if (facts.length === 0) notes.push('S2 gave no record.start.facts_ms, so do_d1_ms is null')
+  if (calibration.edge.length === 0) notes.push('the pre-S1 edge reads did not run, so edge_ms covers the after reads only')
+  if (calibration.colo === null || after.colo === null) notes.push('/cdn-cgi/trace gave no colo code')
+  if (calibration.colo !== undefined && after.colo !== null && calibration.colo !== null && calibration.colo !== after.colo) notes.push(`the data centre changed during the run: ${calibration.colo} then ${after.colo}`)
+  console.log(JSON.stringify({
+    speedBench: 1, scenario: 'CAL', what: 'calibration: object-to-database read, edge read and data centre',
+    do_d1_ms: median(facts), do_d1_runs: facts.length,
+    edge_ms: { before: median(calibration.edge), after: median(after.edge), all: median([...calibration.edge, ...after.edge]) },
+    colo: calibration.colo ?? after.colo, notes,
+  }))
 })
