@@ -64,6 +64,11 @@ export interface StartInput {
    * so the start says `auditLate: true`. The runner link drops it below `SPEED_VERSION` (`startForPeer`).
    */
   auditLate?: boolean
+  /**
+   * The store answers a delta load (the `STORE_DELTA_CHECK` switch), so the start says `storeDelta: true` and the run's
+   * checkpoint reads only the parts it wrote. The runner link drops it below `SPEED_VERSION` (`startForPeer`).
+   */
+  storeDelta?: boolean
 }
 
 /**
@@ -117,6 +122,7 @@ export function buildStart(i: StartInput): StartWithoutToken {
     ...(i.actions === true ? { actions: true } : {}),
     ...(i.titleFrom === undefined ? {} : { titleFrom: i.titleFrom }),
     ...(i.auditLate === true ? { auditLate: true } : {}),
+    ...(i.storeDelta === true ? { storeDelta: true } : {}),
   }
 }
 

@@ -50,6 +50,7 @@ const root = createRoot({
   boot: () => bootMarks(process.env, codeRanAt, listenedAt),
   streamLive: runnerSwitch(process.env, 'STREAM_LIVE'),
   sessionKeep: runnerSwitch(process.env, 'SESSION_KEEP'),
+  storeDelta: runnerSwitch(process.env, 'STORE_DELTA_CHECK'),
   log,
 })
 

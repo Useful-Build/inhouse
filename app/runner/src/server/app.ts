@@ -101,6 +101,11 @@ export type RootDeps = {
    * order in the background (at most `AUDIT_BACKGROUND_MAX` waiting). Absent is off.
    */
   auditBackground?: boolean
+  /**
+   * The `STORE_DELTA_CHECK` switch (src/switches.ts): a run whose start says `storeDelta` checks its store with the delta
+   * check. Off (or absent): the root takes `storeDelta` out of the run's config, so the session runs the full check.
+   */
+  storeDelta?: boolean
   timers?: Timers
   /** The push linger (250 ms; tests may change it). */
   pushLingerMs?: number
@@ -319,6 +324,8 @@ export function createRoot(deps: RootDeps): Root {
     if (protocol < TYPED_LINKS_VERSION && config.webFetchTyped !== undefined) return json(res, 400, { error: `a v${protocol} start carries webFetchTyped, which comes only from v${TYPED_LINKS_VERSION}` })
     if (protocol < TITLES_VERSION && config.titleFrom !== undefined) return json(res, 400, { error: `a v${protocol} start carries titleFrom, which comes only from v${TITLES_VERSION}` })
     if (protocol < SPEED_VERSION && config.auditLate !== undefined) return json(res, 400, { error: `a v${protocol} start carries auditLate, which comes only from v${SPEED_VERSION}` })
+    if (protocol < SPEED_VERSION && config.storeDelta !== undefined) return json(res, 400, { error: `a v${protocol} start carries storeDelta, which comes only from v${SPEED_VERSION}` })
+    if (deps.storeDelta !== true) delete config.storeDelta
     if (runs.has(config.runId) || released.has(config.runId)) return refuse(res, 'run_live')
     if (chats.has(config.chatId)) return refuse(res, 'chat_live')
 

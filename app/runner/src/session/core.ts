@@ -453,6 +453,8 @@ export async function runSession(deps: {
     fetch: deps.io.fetch,
     proxyUrl: deps.io.proxyUrl,
     expect: first.resume ? first.expect : null,
+    delta: first.storeDelta === true,
+    log,
     onResumeRefused: (why) => {
       resumeRefused = why
       log({ type: 'resume_refused', why })

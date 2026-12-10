@@ -362,6 +362,14 @@ marked `loose` in the BrandAgent's `model_calls`, so a refused extend on it is c
 code doesn't read the mark: with loose calls still open, a rollback could fence a turn on the byte bound. With the
 switch off, the newer code still settles the loose calls already open as loose, and new calls are checked as before.
 
+**The store's delta check (`STORE_DELTA_CHECK`).** To back it out, release with the switch off
+(`app/server/speed-switches.ts`): new starts stop saying `storeDelta`, so every turn's checkpoint loads the whole stored
+transcript again and loads read one part at a time. Nothing stored changes (the same parts, keys and checkpoints).
+Prefer the switch to a rollback to a Worker from before it: that Worker refuses a delta load (400), so a turn running
+at that moment whose start said `storeDelta` ends its checkpoint with a mirror error; later turns get no `storeDelta`
+and run the full check. A container's own switch (`INHOUSE_STORE_DELTA_CHECK=0`) turns it off for that container
+alone.
+
 **Verify.** `wrangler deployments list` shows the old version at 100%. The ops repo's `house-health.yml` passes when
 dispatched. A chat message works.
 

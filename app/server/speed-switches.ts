@@ -16,6 +16,7 @@ export type SpeedSwitch =
   | 'HUB_TURN_CACHE'
   | 'SESSION_KEEP'
   | 'SESSION_PRESTART'
+  | 'STORE_DELTA_CHECK'
 
 export const SPEED_SWITCHES: Readonly<Record<SpeedSwitch, boolean>> = {
   /** Live words and the real status line, sent before the stored parts. */
@@ -32,6 +33,8 @@ export const SPEED_SWITCHES: Readonly<Record<SpeedSwitch, boolean>> = {
   SESSION_KEEP: true,
   /** The next session process is started ahead of the message. */
   SESSION_PRESTART: true,
+  /** A turn's checkpoint reads only the stored parts the turn wrote, and a load reads its parts side by side. */
+  STORE_DELTA_CHECK: true,
 }
 
 /** The container's environment for the switches the runner reads: `1` on, `0` off. */

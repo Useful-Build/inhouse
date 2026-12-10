@@ -100,7 +100,7 @@ export type TestRoot = Root & { url: string; logs: Record<string, unknown>[]; us
 
 export async function startTestRoot(
   spawnSession: SpawnSession,
-  opts: { stopGraceMs?: number; runTimeoutMs?: number; users?: TestUsers; egress?: TestEgress; pushLingerMs?: number; pushHeartbeatMs?: number; pushMaxBytes?: number; timers?: Timers; auditBackground?: boolean; streamLive?: boolean; sessionKeep?: boolean; keepMax?: number; keepIdleMs?: number } = {},
+  opts: { stopGraceMs?: number; runTimeoutMs?: number; users?: TestUsers; egress?: TestEgress; pushLingerMs?: number; pushHeartbeatMs?: number; pushMaxBytes?: number; timers?: Timers; auditBackground?: boolean; streamLive?: boolean; sessionKeep?: boolean; keepMax?: number; keepIdleMs?: number; storeDelta?: boolean } = {},
 ): Promise<TestRoot> {
   const logs: Record<string, unknown>[] = []
   const users = opts.users ?? testSessionUsers()
@@ -116,6 +116,7 @@ export async function startTestRoot(
     sessionKeep: opts.sessionKeep,
     keepMax: opts.keepMax,
     keepIdleMs: opts.keepIdleMs,
+    storeDelta: opts.storeDelta,
     pushLingerMs: opts.pushLingerMs,
     timers: opts.timers,
     pushHeartbeatMs: opts.pushHeartbeatMs,
