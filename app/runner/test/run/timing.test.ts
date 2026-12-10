@@ -65,6 +65,11 @@ describe('timing adds no wait', () => {
     for (const a of answers) expect(typeof (a as { then?: unknown } | undefined)?.then).not.toBe('function')
     const record = t.record()
     expect(record.tools).toEqual([{ id: 'toolu_1', at: 0, ms: 40, audit_ms: 7 }])
+    // No tools check ran: the record says nothing of reconnects. One that ran keeps its first count.
+    expect(record).not.toHaveProperty('reconnects')
+    expect(t.reconnected(2)).toBeUndefined()
+    t.reconnected(3)
+    expect(t.record().reconnects).toBe(2)
     expect(JSON.stringify(record)).not.toContain('secret')
   })
 })

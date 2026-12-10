@@ -400,6 +400,163 @@ describe('the kept session process', () => {
   })
 })
 
+describe("a kept process's tool servers' lists", () => {
+  const LISTS = 'per kept chat, its tool servers\' lists'
+  /** The `toolLists` the session was given with the run that answered (fixtures/keep-session.ts). */
+  const listsSent = (events: RunEvent[]) => /lists (none|\{.*?\}\}) *"/.exec(JSON.stringify(events.filter((e) => e.type === 'sdk')).replaceAll('\\"', '"'))?.[1]
+  const tool = (name: string, description = `${name}, a test tool`) => ({ name, description, inputSchema: { type: 'object' } })
+  /** The route's next `times` reads answer `res` (a read throws when `res` does, as a refused fetch). */
+  const failing = (eg: TestRoot['egress'], route: string, res: () => Response, times = 2) => {
+    let left = times
+    eg.onList = (r) => (r === route && left-- > 0 ? res() : null)
+  }
+  const terminals = (events: RunEvent[]) => events.filter((e) => e.type === 'finished' || e.type === 'failed')
+
+  it('a first turn reads each list once after its first sdk event, under its token; a kept turn once before its message, under its own', async () => {
+    const root = await keepRoot()
+    // The reads wait on the CLI (its first sdk event, after it connected its servers), never the other way round: the
+    // session's tool call before its first sdk event (its audit entry, acked once the Worker holds it) meets none.
+    const before: number[] = []
+    root.egress.onAudit = () => {
+      before.push(root.egress.listReads.length)
+      return null
+    }
+    const t = await firstTurn(root, { prompt: 'audit:1' })
+    expect(before).toEqual([0])
+    expect(root.egress.listReads, countGuard(LISTS, 'list reads on a first turn (one per server, after its first sdk event)', KEEP_FILE)).toEqual([
+      { route: '/mcp/', token: t.first.runToken },
+      { route: '/hub/', token: t.first.runToken },
+    ])
+    expect(listsSent(t.events)).toBe('none')
+    const second = t.next({ runToken: 'tok_second_turn_0123456789' })
+    const events = await postRun(root, second)
+    expect(answeredBy(events)).toEqual({ pid: t.by.pid, turn: 1 })
+    expect(root.egress.listReads.slice(2), countGuard(LISTS, 'list reads on a kept turn (one per server, none after its message)', KEEP_FILE)).toEqual([
+      { route: '/mcp/', token: second.runToken },
+      { route: '/hub/', token: second.runToken },
+    ])
+    expect(JSON.parse(listsSent(events)!)).toEqual({ inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search'], gained: false } })
+    // And with `actions` on, its server's too.
+    const a = await firstTurn(root, { actions: true })
+    const from = root.egress.listReads.length
+    await postRun(root, a.next())
+    expect(root.egress.listReads.slice(from).map((r) => r.route)).toEqual(['/mcp/', '/hub/', '/actions/'])
+  })
+
+  it('a list that gained a tool keeps the process and tells the session; one with the same tools tells it nothing moved', async () => {
+    const root = await keepRoot()
+    const t = await firstTurn(root)
+    root.egress.toolLists['/hub/'] = [tool('desk_search'), tool('desk_orders')]
+    const events = await postRun(root, t.next())
+    expect(answeredBy(events)).toEqual({ pid: t.by.pid, turn: 1 })
+    expect(JSON.parse(listsSent(events)!).apps).toEqual({ names: ['desk_search', 'desk_orders'], gained: true })
+    expect(endedWhy(root)).toEqual([])
+  })
+
+  it.each<[string, (eg: TestRoot['egress']) => void, string]>([
+    ['lost a tool', (eg) => void (eg.toolLists['/hub/'] = []), 'apps: tool_removed'],
+    ['changed a tool (its description)', (eg) => void (eg.toolLists['/hub/'] = [tool('desk_search', 'new words')]), 'apps: tool_changed'],
+    ['swapped a tool for another', (eg) => void (eg.toolLists['/mcp/'] = [tool('memory_read')]), 'inhouse: tool_removed'],
+    ["can't be read, twice", (eg) => failing(eg, '/hub/', () => new Response('no', { status: 503 })), 'apps: list_unread'],
+    ['is paged, twice', (eg) => failing(eg, '/mcp/', () => Response.json({ jsonrpc: '2.0', id: 1, result: { tools: [], nextCursor: 'x' } })), 'inhouse: list_unread'],
+    ['throws (a refused fetch), twice', (eg) => failing(eg, '/hub/', () => { throw new Error('refused') }), 'apps: list_unread'],
+  ])('a list that %s ends the kept process: the run goes on a fresh one, its user released once, one end, the record says so', async (_what, change, detail) => {
+    const root = await keepRoot()
+    const t = await firstTurn(root)
+    change(root.egress)
+    const next = t.next()
+    const events = await postRun(root, next)
+    expect(answeredBy(events)).toMatchObject({ turn: 0 })
+    expect(answeredBy(events).pid).not.toBe(t.by.pid)
+    expect(listsSent(events)).toBe('none')
+    expect(root.logs.filter((l) => l.type === 'kept_session_ended')).toEqual([{ type: 'kept_session_ended', runId: next.runId, why: 'tools_removed', detail }])
+    expect(terminals(events)).toHaveLength(1)
+    expect(events.at(-1)).toMatchObject({ type: 'finished', timing: { tools_removed: detail.split(': ')[1] } })
+    expect(root.users.released.filter((c) => c === t.first.chatId), countGuard(LISTS, 'user releases when a list lost a tool (the kept one\'s)', KEEP_FILE)).toHaveLength(1)
+    expect(root.users.allocated.filter((c) => c === t.first.chatId)).toHaveLength(2)
+    // The fresh process read its own lists after its first sdk event: the chat's next message keeps it.
+    const cp = released(root, next.runId).checkpoint!
+    const third = await postRun(root, { ...next, runId: runStart().runId, expect: { ...cp }, prompt: 'three' })
+    expect(answeredBy(third)).toEqual({ pid: answeredBy(events).pid, turn: 1 })
+    expect((third.at(-1) as { timing?: { tools_removed?: string } }).timing?.tools_removed).toBeUndefined()
+  })
+
+  it('one list that fails once (a 503, a refused fetch) is read again at once: the process is kept', async () => {
+    const root = await keepRoot()
+    const t = await firstTurn(root)
+    failing(root.egress, '/hub/', () => new Response('no', { status: 503 }), 1)
+    const second = t.next()
+    const events = await postRun(root, second)
+    expect(answeredBy(events)).toEqual({ pid: t.by.pid, turn: 1 })
+    expect(root.egress.listReads.slice(2).map((r) => r.route), countGuard(LISTS, 'list reads on a kept turn with one failed read (that one twice)', KEEP_FILE)).toEqual(['/mcp/', '/hub/', '/hub/'])
+    failing(root.egress, '/mcp/', () => {
+      throw new Error('refused')
+    }, 1)
+    const cp = released(root, second.runId).checkpoint!
+    expect(answeredBy(await postRun(root, t.next({ expect: { ...cp }, prompt: 'three' })))).toEqual({ pid: t.by.pid, turn: 2 })
+    expect(endedWhy(root)).toEqual([])
+  })
+
+  it('a baseline read that throws on both tries crashes nothing: the turn ends as it would, and the next goes fresh (no baseline)', async () => {
+    const root = await keepRoot()
+    failing(root.egress, '/hub/', () => {
+      throw new Error('refused')
+    })
+    const t = await firstTurn(root)
+    expect(terminals(t.events)).toEqual([expect.objectContaining({ type: 'finished' })])
+    const next = t.next()
+    const events = await postRun(root, next)
+    expect(answeredBy(events)).toMatchObject({ turn: 0 })
+    expect(root.logs.filter((l) => l.type === 'kept_session_ended')).toEqual([{ type: 'kept_session_ended', runId: next.runId, why: 'tools_removed', detail: 'apps: no_baseline' }])
+    expect(root.users.released.filter((c) => c === t.first.chatId)).toHaveLength(1)
+  })
+
+  it("a tool the kept process's CLI holds that the lists no longer have (taken before the root's first read) ends it: fresh, nothing seen", async () => {
+    const children: ChildProcess[] = []
+    const base = spawnFixture('keep-session.ts', { onSpawn: (c) => void children.push(c) })
+    // Its CLI listed `desk_old` at its start; the hub's list lost it before the root's first read.
+    const cli = JSON.stringify({ inhouse: ['memory_search'], apps: ['desk_search', 'desk_old'] })
+    const root = await startTestRoot((user, env) => base(user, { ...env, FIXTURE_CLI_TOOLS: cli }), { sessionKeep: true })
+    roots.push(root)
+    const t = await firstTurn(root)
+    expect(terminals(t.events)).toEqual([expect.objectContaining({ type: 'finished' })])
+    const next = t.next()
+    const events = await postRun(root, next)
+    expect(answeredBy(events)).toMatchObject({ turn: 0 })
+    expect(answeredBy(events).pid).not.toBe(t.by.pid)
+    expect(terminals(events)).toEqual([expect.objectContaining({ type: 'finished', timing: expect.objectContaining({ tools_removed: 'tool_removed' }) })])
+    expect(root.logs.filter((l) => l.type === 'kept_session_ended')).toEqual([{ type: 'kept_session_ended', runId: next.runId, why: 'tools_removed', detail: 'apps: tool_removed' }])
+    expect(root.users.released.filter((c) => c === t.first.chatId)).toHaveLength(1)
+    // Without it, the same CLI is kept.
+    root.egress.toolLists['/hub/'].push(tool('desk_old'))
+    const cp = released(root, next.runId).checkpoint!
+    const third = await postRun(root, { ...next, runId: runStart().runId, expect: { ...cp }, prompt: 'three' })
+    expect(answeredBy(third)).toEqual({ pid: answeredBy(events).pid, turn: 1 })
+  })
+
+  it('a stop while the kept turn reads its lists: the reads are cut, one end (stopped), the process ended and its user released', async () => {
+    const root = await keepRoot()
+    const t = await firstTurn(root)
+    const { promise: hung, open } = gate()
+    const reading = gate()
+    root.egress.onList = async () => {
+      reading.open()
+      await hung
+      return null
+    }
+    const next = t.next()
+    const run = openRun(root, next)
+    await reading.promise
+    expect(await post(root, `/runs/${next.runId}/stop`)).toBe(202)
+    const events = await run.done
+    open()
+    expect(terminals(events)).toEqual([expect.objectContaining({ type: 'failed', reason: 'stopped' })])
+    expect(events.some((e) => e.type === 'sdk')).toBe(false)
+    await waitFor(() => chatReleased(root.users, t.first.chatId), 'the kept user released')
+    expect(root.users.allocated.filter((c) => c === t.first.chatId)).toHaveLength(1)
+  })
+})
+
 describe('a kept process on the host', () => {
   it("a late answer to the last turn's audit entry goes to no one, and doesn't end the idle process", async () => {
     const users = testSessionUsers()

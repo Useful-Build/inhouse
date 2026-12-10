@@ -2,7 +2,8 @@
 // on the chat's launch, and the chat's first run takes its query. Ways it could fail, written first:
 // - the spare's start-up resumes, loads the store or starts a query of its own (`query()`), or its run starts a second CLI;
 // - a run on another launch than the spare's is served by it;
-// - the first turn keeps the tool lists the spare's start-up got (no reconnect under the turn's token);
+// - the first turn keeps the tool lists the spare's start-up got (no reconnect under the turn's token), or reads the
+//   lists itself (the root reads them for the next turn, src/server/kept-tools.ts);
 // - anything but the run while the spare waits is let by, or a start-up that failed leaves the process waiting;
 // - a start-up that fails once the run came fails the run rather than start it as any first run starts;
 // - the spare's `keep` is lost when its run comes without one;
@@ -13,6 +14,7 @@ import type { QueryFn } from '../../src/session/core.ts'
 import { KEEP_BUDGET_TURNS } from '../../src/session/keep.ts'
 import type { StartupFn } from '../../src/session/spare.ts'
 import { assistant, config, connectedMcp, harness, result, types, waitForTicks } from './support/session-harness.ts'
+import { fakeEgress } from './support/fake-egress.ts'
 import { testQueryGuards } from './support/test-seams.ts'
 
 const said = (m: SDKUserMessage) => {
@@ -117,24 +119,43 @@ describe('runSession: a spare (the root said `spare`)', () => {
     expect(fresh.calls).toHaveLength(0)
   })
 
-  it('the first turn connects each tool server again under its token before its message goes in', async () => {
+  it('the first turn connects each tool server again under its token before its message goes in, and reads no list itself', async () => {
     const trace: string[] = []
+    const egress = fakeEgress()
+    const lists: string[] = []
+    const real = egress.fetch
+    egress.fetch = async (url, init) => {
+      const path = new URL(url).pathname
+      if (path in egress.mcpTools) lists.push(path)
+      return real(url, init)
+    }
+    let cli!: ReturnType<typeof connectedMcp>
+    const sdkBefore: boolean[] = []
     const s = fakeStartup({
-      mcp: (params) => ({
-        reconnectMcpServer: async (name: string) => void trace.push(`reconnect ${name}`),
-        mcpServerStatus: async () => Object.keys(params.options.mcpServers ?? {}).map((name) => ({ name, status: 'connected' as const })),
-      }),
+      mcp: (params) => {
+        cli = connectedMcp(params, egress)
+        // Whether the run had said anything from the SDK by each reconnect: nothing may come before the last.
+        return { ...cli, reconnectMcpServer: async (name: string) => (trace.push(`reconnect ${name}`), sdkBefore.push(h.events().some((e: { type: string }) => e.type === 'sdk')), cli.reconnectMcpServer(name)) }
+      },
     })
-    const { run, launch } = firstRun()
-    const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup, env: { INHOUSE_PROXY_URL: 'http://127.0.0.1:8081' } })
+    const { run, launch } = firstRun({ actions: true })
+    const h = harness(freshQuery().query, testQueryGuards, { startup: s.startup, env: { INHOUSE_PROXY_URL: 'http://127.0.0.1:8081' }, egress })
     h.deliver({ type: 'spare', launch })
     await waitForTicks(() => s.calls.length === 1)
     h.deliver({ type: 'run', config: run, previews: false, t0: 0 })
     await h.done
     const servers = Object.keys(s.calls[0]!.mcpServers ?? {})
-    expect(servers.length).toBeGreaterThan(0)
+    expect(servers).toEqual(['inhouse', 'apps', 'actions'])
     expect(trace).toEqual(servers.map((n) => `reconnect ${n}`))
+    expect(sdkBefore).toEqual(servers.map(() => false))
+    expect(h.events().some((e: { type: string }) => e.type === 'sdk')).toBe(true)
+    // The run's tools are the ones its servers give under its token, not the refused start-up's (none).
+    for (const st of await cli.mcpServerStatus()) expect(st.tools!.map((t) => t.name)).toEqual(egress.mcpTools[{ inhouse: '/mcp/', apps: '/hub/', actions: '/actions/' }[st.name]!]!.map((t) => t.name))
+    // The fake CLI lists without the egress: a list read here would be the session's own, and there is none.
+    expect(lists.length).toBe(0)
     expect(types(terminals(h))).toEqual(['finished'])
+    expect(h.logs).toContainEqual({ type: 'mcp_reconnected', servers: 'inhouse (spare), apps (spare), actions (spare)' })
+    expect(h.timing().reconnects).toBe(3)
   })
 
   it.each([

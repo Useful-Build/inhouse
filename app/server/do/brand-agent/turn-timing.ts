@@ -84,6 +84,8 @@ export class TurnTimings {
         container: {
           marks: container.marks,
           ...(container.spare === true ? { spare: true } : {}),
+          ...(container.reconnects === undefined ? {} : { reconnects: container.reconnects }),
+          ...(container.tools_removed === undefined ? {} : { tools_removed: container.tools_removed }),
           sdk: container.sdk,
           // The tool_use ids stay on the Worker (the trace's tool spans): the record is numbers only.
           tools: container.tools.map(t => ({ at: t.at, ms: t.ms, ...(t.audit_ms === undefined ? {} : { audit_ms: t.audit_ms }) })),

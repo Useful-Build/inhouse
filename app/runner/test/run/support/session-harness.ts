@@ -66,12 +66,25 @@ export async function waitForTicks(cond: () => boolean) {
   expect(cond()).toBe(true)
 }
 
-/** The SDK's MCP control calls for a query whose servers (if any) are all connected. */
-export function connectedMcp(params: Parameters<QueryFn>[0]): Omit<ReturnType<QueryFn>, 'interrupt' | typeof Symbol.asyncIterator> {
+/**
+ * The SDK's MCP control calls for a query whose servers (if any) are all connected. With `egress`, as the CLI holds
+ * them: each server's tool names as its last connect listed them from `egress.mcpTools` (at the query's start, then at
+ * each reconnect), and `reconnects` counts the reconnects.
+ */
+export function connectedMcp(params: Parameters<QueryFn>[0], egress?: FakeEgress): Omit<ReturnType<QueryFn>, 'interrupt' | typeof Symbol.asyncIterator> & { reconnects: string[] } {
+  const names = Object.keys(params.options.mcpServers ?? {})
+  const route: Record<string, string> = { inhouse: '/mcp/', apps: '/hub/', actions: '/actions/' }
+  const listed = (n: string) => egress?.mcpTools[route[n]!]?.map((t) => ({ name: t.name }))
+  const held = new Map(names.map((n) => [n, listed(n)]))
+  const reconnects: string[] = []
   return {
+    reconnects,
     initializationResult: async () => ({}) as Awaited<ReturnType<ReturnType<QueryFn>['initializationResult']>>,
-    mcpServerStatus: async () => Object.keys(params.options.mcpServers ?? {}).map((name) => ({ name, status: 'connected' as const })),
-    reconnectMcpServer: async () => {},
+    mcpServerStatus: async () => names.map((name) => ({ name, status: 'connected' as const, ...(egress ? { tools: held.get(name) } : {}) })),
+    reconnectMcpServer: async (name: string) => {
+      reconnects.push(name)
+      held.set(name, listed(name))
+    },
   }
 }
 

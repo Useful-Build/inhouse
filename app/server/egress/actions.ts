@@ -368,14 +368,16 @@ export function listedWrites(connections: readonly ConnectionWriteTools[]) {
 
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
 async function toolList(d: ActionsRouteDeps, run: RunOf) {
-  const compiled = (await enabledOperations(d.db)).map(k => {
+  // The ceiling and the connected writes side by side: a list is two D1 trips in a row before the hub's, not three.
+  const [enabled, writes] = await Promise.all([enabledOperations(d.db), connectedWrites(d, run)])
+  const compiled = enabled.map(k => {
     const e = OPERATIONS[k]
     return {
       name: e.tool, description: e.description, inputSchema: z.toJSONSchema(e.args, { io: 'input' }),
       annotations: { readOnlyHint: false, destructiveHint: Object.values(e.effects).some(Boolean), idempotentHint: false, openWorldHint: true },
     }
   })
-  const connected = listedWrites(await connectedWrites(d, run))
+  const connected = listedWrites(writes)
   if (connected.leftOut > 0) d.log({ event: 'actions_write_tools_cut', listed: connected.tools.length, leftOut: connected.leftOut })
   return [...compiled, ...connected.tools]
 }

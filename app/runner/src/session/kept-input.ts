@@ -1,5 +1,5 @@
-// The session's side of a kept query (src/session/keep.ts): its input, one message per turn on one long stream, and the
-// tool servers' check at the start of each later turn; and the first turn's check (`serversDown`) beside it.
+// The session's side of a kept query (src/session/keep.ts): its input, one message per turn on one long stream; and the
+// first turn's tools check (`serversDown`). A later turn's check is src/session/tool-lists.ts.
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { safeError } from '../safe-error.ts'
 import type { QueryFn } from './core.ts'
@@ -33,17 +33,6 @@ export function keptInput(done: Promise<void>): KeptInput {
       }
     })(),
   }
-}
-
-/**
- * A later turn's tool servers: each is connected again under the new turn's token, so its tool list is the one this
- * turn's grant gives (the connections a person switched off, a tool added since) and not the last turn's; then each
- * that still isn't connected, with its status. A reconnect that throws leaves its server down.
- */
-export async function keptServersDown(q: Pick<ReturnType<QueryFn>, 'mcpServerStatus' | 'reconnectMcpServer'>, names: readonly string[], log: (entry: Record<string, unknown>) => void): Promise<ServerDown[]> {
-  await Promise.all(names.map((name) => q.reconnectMcpServer(name).catch((e: unknown) => log({ type: 'mcp_reconnect_failed', server: name, status: 'kept', error: safeError(e) }))))
-  const after = new Map((await q.mcpServerStatus()).map((s) => [s.name, s.status]))
-  return names.filter((n) => after.get(n) !== 'connected').map((n) => ({ name: n, status: after.get(n) ?? 'missing' }))
 }
 
 /**

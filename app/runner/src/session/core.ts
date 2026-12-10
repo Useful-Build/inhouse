@@ -22,7 +22,7 @@ import { z } from 'zod'
 import { AuditEntry, DEFERRED_INPUT_MAX_BYTES, SDK_MESSAGE_MAX_BYTES, STRUCTURED_MAX_DEPTH, STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes, jsonDepth } from '../../../shared/protocol/index.ts'
 import { createFiles, errnoOf, snapshotOutputs } from '../files/files.ts'
 import type { Preview } from '../files/convert.ts'
-import { RootMessage, capSdkMessage, monotonicMs, type Launch, type RunConfig, type SessionEvent } from '../protocol/local.ts'
+import { RootMessage, capSdkMessage, monotonicMs, type CliTools, type Launch, type RunConfig, type SessionEvent, type ToolListsNow } from '../protocol/local.ts'
 import { LOCAL_MAX_DEPTH, deeperThan, type LineResult } from '../protocol/ndjson.ts'
 import { createStoreAdapter, type Fetch } from '../store/adapter.ts'
 import { safeError } from '../safe-error.ts'
@@ -33,11 +33,11 @@ import { LiveWords } from './live.ts'
 import { TITLE_GRACE_MS, TITLE_TIMEOUT_MS, askTitle } from './title.ts'
 import { TurnToolUses } from './turn-tools.ts'
 import { KEEP_BUDGET_TURNS } from './keep.ts'
-import { keptInput, keptServersDown, named, serversDown, type ServerDown } from './kept-input.ts'
+import { keptInput, named, serversDown, type ServerDown } from './kept-input.ts'
+import { checkTools, cliTools } from './tool-lists.ts'
 import { sameLaunch, spareSetup, warmQuery, type StartupFn, type WarmQueryLike } from './spare.ts'
-
-export { TurnToolUses }
 import type { QueryGuards } from './seam.ts'
+export { TurnToolUses }
 
 export type QueryFn = (params: { prompt: string | AsyncIterable<SDKUserMessage>; options: Options }) => Pick<Query, 'interrupt'> & McpControls & AsyncIterable<SDKMessage>
 
@@ -190,7 +190,6 @@ export function leftOutNote(leftOut: string[]): string {
 export const SDK_MESSAGE_MAX_DEPTH = LOCAL_MAX_DEPTH - 4
 
 const message = (e: unknown) => String(e instanceof Error ? e.message : e).slice(0, 2000)
-
 type Result = Extract<SDKMessage, { type: 'result' }>
 
 /** Resolves with `p`'s outcome, or with null once `signal` aborts (whichever comes first). Never rejects. */
@@ -228,6 +227,8 @@ export async function runSession(deps: {
   let timing = null as SessionTiming | null
   /** The run streams (the root's `live`): its live frames, and a title that may follow the terminal event. */
   let live = null as LiveWords | null
+  /** A kept run's tool servers' lists, as the root read them (src/session/tool-lists.ts). */
+  let toolLists = null as ToolListsNow | null
   /** The channel was full when a live frame went: frames are dropped (the browser drops the block) until it drains. */
   let liveHeld = false
   const sendLive = (m: SDKMessage) => {
@@ -396,6 +397,7 @@ export async function runSession(deps: {
       previews = m.previews === true
       timing = new SessionTiming(m.t0 ?? monotonicMs())
       live = m.live === true ? new LiveWords() : null
+      toolLists = m.toolLists ?? null
       resolveRun(m.config)
     } else if (m.type === 'spare') {
       if (gotRun || spared !== null) {
@@ -578,9 +580,8 @@ export async function runSession(deps: {
       if (stopping || interruptPending) void halt()
       if (checked.length === 0) timing?.mark('mcp_ready')
       else {
-        // A stop or interrupt during the check ends the input, and with it the check: the run ends as that says.
-        // A spare's servers were refused at its start-up (no token): each connects again now, as on a kept turn.
-        const check = later || warm !== null ? keptServersDown(query, checked, log) : serversDown(query, checked, log, () => timing?.mark('sdk_init'))
+        // A stop or interrupt ends the input and the check. A spare's servers (refused at its start-up) all connect again.
+        const check = later || warm !== null ? checkTools(query, checked, later ? toolLists : 'spare', log, (n) => timing?.reconnected(n)) : serversDown(query, checked, log, () => timing?.mark('sdk_init'))
         const down = await Promise.race([check, inputDone.then(() => null)])
         if (down === null) heldBack = true
         else if (down.length > 0) {
@@ -741,8 +742,17 @@ export async function runSession(deps: {
   async function waitIdle(): Promise<RunConfig | null> {
     runConfig = new Promise<RunConfig>((r) => (resolveRun = r))
     idle = true
-    channel.send({ type: 'idle' })
+    // Read on first: the SDK answers a control request (the status below) only while its stream is read.
     pending = it!.next()
+    // The CLI's tool names now: the root checks the next turn's lists against them (src/server/kept-tools.ts).
+    let tools: CliTools | undefined
+    try {
+      tools = servers.length === 0 ? undefined : cliTools(await q!.mcpServerStatus(), servers)
+    } catch (e) {
+      log({ type: 'kept_session_ended', why: 'its tools could not be read', error: safeError(e) })
+      return null
+    }
+    channel.send({ type: 'idle', ...(tools === undefined ? {} : { tools }) })
     pushed = false
     strayed = null
     const woke = new Promise<null>((r) => (wakeIdle = () => r(null)))

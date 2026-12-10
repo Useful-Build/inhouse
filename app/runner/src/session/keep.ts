@@ -4,6 +4,7 @@
 // turns (src/session/core.ts). Decision record: docs/decisions (the kept session's lifetime).
 import type { Launch, RunConfig } from '../protocol/local.ts'
 import type { SpareStart } from '../../../shared/protocol/spare.ts'
+import type { KeptLists } from '../server/kept-tools.ts'
 
 /**
  * The SDK's own budget check (`maxBudgetUsd`) counts a whole `query()` call: in streaming input it adds up across
@@ -25,7 +26,7 @@ export const KEEP_MAX_AGE_MS = 30 * 60_000
 export const TURN_FIELDS = ['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession'] as const satisfies readonly (keyof RunConfig)[]
 
 /** JSON with object keys in sorted order, so two equal values always give the same text. */
-function canonical(v: unknown): string {
+export function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`
   if (v !== null && typeof v === 'object') {
     return `{${Object.keys(v as Record<string, unknown>)
@@ -68,6 +69,8 @@ export type KeptState = {
   /** The turns the process has run, and when it was spawned (the root's clock, ms). */
   turns: number
   bornAt: number
+  /** Each tool server's list as its CLI was last given it (src/server/kept-tools.ts): what the next turn's are checked against. */
+  lists: KeptLists
 }
 
 /**
@@ -79,7 +82,7 @@ export function keptAfterTurn(
   before: KeptState | undefined,
   config: RunConfig,
   protocol: number,
-  turn: { checkpoint: KeptState['checkpoint']; costUsd: number; spawnedAt: number; now: number },
+  turn: { checkpoint: KeptState['checkpoint']; costUsd: number; spawnedAt: number; now: number; lists: KeptLists },
 ): KeptState | null {
   const turns = (before?.turns ?? 0) + 1
   const bornAt = before?.bornAt ?? turn.spawnedAt
@@ -92,6 +95,7 @@ export function keptAfterTurn(
     capUsd: before?.capUsd ?? config.maxBudgetUsd * KEEP_BUDGET_TURNS,
     turns,
     bornAt,
+    lists: turn.lists,
   }
 }
 

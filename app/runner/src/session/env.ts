@@ -66,6 +66,12 @@ export function sessionEnv(user: SessionUser, proxyPort: number, extraCaCerts?: 
     // with `MCP_CONNECTION_NONBLOCKING=0`. Recheck both on an SDK bump (pinned: CLI 2.1.328, agent SDK 0.3.328).
     MCP_CONNECTION_NONBLOCKING: '0',
     MCP_CONNECT_TIMEOUT_MS: '15000',
+    // Every server here speaks the 2025 handshake (`initialize`), so the CLI's probe for the 2026-07-28 revision
+    // (`server/discover`, answered "method not found") is one more request in a row on every connect: `legacy` skips it.
+    // And no discovery cache: a server's tools are always the ones its own connect listed, never a cached list
+    // (src/session/tool-lists.ts relies on it). Both on the env-vars page (read 2026-12-10; CLI 2.1.221 or later).
+    MCP_PROTOCOL_NEGOTIATION: 'legacy',
+    MCP_DISCOVERY_CACHE: '0',
     // The helpers' caps, the foreground switches and the MCP tool timeout (src/guards/agents.ts).
     ...HELPER_ENV,
   }

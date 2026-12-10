@@ -273,7 +273,11 @@ describe('a session that misbehaves', () => {
       child!.kill('SIGKILL')
       const end = (await run.done).at(-1) as { timing?: unknown }
       expect(end).toMatchObject({ type: 'failed', reason: 'session_crashed', message: 'the session process ended (SIGKILL)' })
-      expect(RunTiming.parse(end.timing).exit).toMatchObject({ code: null, signal: 9, killed_ms: null })
+      const exit = RunTiming.parse(end.timing).exit
+      expect(exit).toMatchObject({ code: null, signal: 9 })
+      // The root never killed it before its channel closed. Whether its channel's close or its exit reaches the root
+      // first is the OS's order: a close first is killed at once (`SessionExit`), so `killed_ms` is null or that close.
+      if (exit?.killed_ms !== null) expect(exit?.killed_ms).toBeGreaterThanOrEqual(exit?.channel_closed_ms ?? Infinity)
     } finally {
       await own.close()
     }

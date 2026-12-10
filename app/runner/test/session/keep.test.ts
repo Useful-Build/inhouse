@@ -24,7 +24,7 @@ function config(over: Partial<RunConfig> = {}): RunConfig {
 }
 
 function keptFor(c: RunConfig, over: Partial<KeptState> = {}): KeptState {
-  return { sessionId: c.sessionId, launch: launchKey(c, PROTOCOL), checkpoint: { ...CHECKPOINT }, spentUsd: 0.4, capUsd: c.maxBudgetUsd * KEEP_BUDGET_TURNS, turns: 1, bornAt: NOW - 60_000, ...over }
+  return { sessionId: c.sessionId, launch: launchKey(c, PROTOCOL), checkpoint: { ...CHECKPOINT }, spentUsd: 0.4, capUsd: c.maxBudgetUsd * KEEP_BUDGET_TURNS, turns: 1, bornAt: NOW - 60_000, lists: {}, ...over }
 }
 
 /** The run config's fields that belong to the turn: they may differ between a kept process's turns. */
@@ -120,7 +120,7 @@ describe('takeRefusal', () => {
 
   it('a turn that reaches a cap is never parked; a fresh process counts its age from its spawn, not its first turn\'s end', () => {
     const c = config()
-    const turn = { checkpoint: { ...CHECKPOINT }, costUsd: 0.2, spawnedAt: NOW - 1000, now: NOW }
+    const turn = { checkpoint: { ...CHECKPOINT }, costUsd: 0.2, spawnedAt: NOW - 1000, now: NOW, lists: {} }
     // A fresh process: one turn, born when it was spawned, its cap from this start's ceiling.
     expect(keptAfterTurn(undefined, c, PROTOCOL, turn)).toEqual({ ...keptFor(c, { spentUsd: 0.2, turns: 1, bornAt: NOW - 1000 }) })
     // Its first turn ran the whole age: ended, not parked (bornAt from the turn's end would have parked it).

@@ -20,6 +20,8 @@ const CONTAINER: RunTiming = {
   marks: { user: 10, skills_write: 12, spawn: 300, restore: 320, sdk_init: 700, mcp_ready: 720, first_request: 745, first_delta: 1_600, first_text: 1_650, result: 1_900, save: 1_950, end: 2_000 },
   sdk: { ttft_ms: 900, time_to_request_ms: 25, duration_api_ms: 1_200 },
   tools: [{ id: 'tu_1', at: 900, ms: 450, audit_ms: 20 }],
+  reconnects: 1,
+  tools_removed: 'tool_changed',
 }
 
 /**
@@ -78,15 +80,15 @@ describe('the record on turn.finished', () => {
     expect(timing).toEqual({
       turn_ms: 7_735, start_ms: 5_235,
       start: { model_check_ms: 0, actions_ms: 0, reserve_ms: 30, skills_ms: 0, mint_ms: 5, place_ms: 200 },
-      container: { marks: CONTAINER.marks, sdk: CONTAINER.sdk, tools: [{ at: 900, ms: 450, audit_ms: 20 }] },
+      container: { marks: CONTAINER.marks, sdk: CONTAINER.sdk, tools: [{ at: 900, ms: 450, audit_ms: 20 }], reconnects: 1, tools_removed: 'tool_changed' },
       model_calls: [CALL],
       // 7735 less the steps (the model and prompt reads side by side, with their two seams: 2000 of wall time; reserve,
       // mint and place in a row: 235) less the container's run from user to end (1990): the trip back.
       unaccounted_ms: 3_510,
     })
     expect(TurnTimingSchema.safeParse(timing).success).toBe(true)
-    // Numbers only: no string anywhere in the record.
-    expect(JSON.stringify(timing)).not.toMatch(/"[^"]*":\s*"/)
+    // Numbers only, but for fixed codes (here the kept process's fresh-start reason): no other string in the record.
+    expect(JSON.stringify(timing).match(/"[^"]*":\s*"[^"]*"/g)).toEqual(['"tools_removed":"tool_changed"'])
     // The tool's real length and its audit's wait went onto its step's trace row, by its tool_use id.
     const row = h.sql.exec<{ ms: number; audit_ms: number }>(
       "SELECT json_extract(json, '$.ms') AS ms, json_extract(json, '$.audit_ms') AS audit_ms FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.id') = 'tu_1'", a.turnId).one()
