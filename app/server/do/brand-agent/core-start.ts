@@ -458,13 +458,11 @@ export class AgentCoreStart extends AgentCoreState {
         systemPrompt,
         outputFormat: t.output_format_json === null ? undefined : JSON.parse(t.output_format_json) as OutputFormat,
         subagentModel: t.subagent_model,
-        actions,
-        context,
+        actions, context, auditLate: LAST_ROUTES.includes('audit'),
         titleFrom: titleFromOf({
           text: t.text, ownerId: t.owner_id, resume: t.resume_json !== null, job: t.job_id !== null, structured: t.output_format_json !== null,
           otherTurns: this.count('chat_id = ? AND turn_id != ?', t.chat_id, t.turn_id),
         }),
-        auditLate: LAST_ROUTES.includes('audit'),
       })
     } catch (err) {
       console.error({ event: 'turn_start_unbuildable', error: safeError(err) })
