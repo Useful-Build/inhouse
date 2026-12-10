@@ -53,6 +53,11 @@ import {
   TYPED_LINKS_VERSION,
   PREVIEWS_VERSION,
   TITLES_VERSION,
+  SPEED_VERSION,
+  BootMarks,
+  RunTiming,
+  TIMING_TOOLS_MAX,
+  terminalForPeer,
   TITLE_FROM_MAX_CHARS,
   TITLE_TEXT_MAX_CHARS,
   HELPER_DESCRIPTION_MAX_BYTES,
@@ -287,11 +292,12 @@ describe('run events', () => {
 })
 
 describe('versions', () => {
-  it('v9 accepts itself and v8 (current and previous; v7 and older are no longer spoken, v1 was never deployed)', () => {
-    expect(PROTOCOL_VERSION).toBe(9)
-    expect(ACCEPTED_VERSIONS).toEqual([9, 8])
+  it('v10 accepts itself and v9 (current and previous; v8 and older are no longer spoken, v1 was never deployed)', () => {
+    expect(PROTOCOL_VERSION).toBe(10)
+    expect(ACCEPTED_VERSIONS).toEqual([10, 9])
+    expect(acceptsVersion('10')).toBe(true)
     expect(acceptsVersion('9')).toBe(true)
-    expect(acceptsVersion('8')).toBe(true)
+    expect(acceptsVersion('8')).toBe(false)
     expect(acceptsVersion('7')).toBe(false)
     expect(acceptsVersion('6')).toBe(false)
     expect(acceptsVersion('5')).toBe(false)
@@ -391,19 +397,27 @@ describe('versions', () => {
     expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(TYPED_LINKS_VERSION)
   })
 
-  // v8 is the previews' version; v9 bumped past it, so both accepted versions speak it.
-  it('the previews gate: v8 (v9 bumped past it: both accepted versions speak it)', () => {
+  // v8 is the previews' version; v9 and v10 bumped past it, so both accepted versions speak it.
+  it('the previews gate: v8 (v9 and v10 bumped past it: both accepted versions speak it)', () => {
     expect(PREVIEWS_VERSION).toBe(8)
     expect(PROTOCOL_VERSION).toBeGreaterThan(PREVIEWS_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(PREVIEWS_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeGreaterThan(PREVIEWS_VERSION)
   })
 
-  // v9 is the titles' version, the current one; the one before it is below it, so a v8 peer never gets `titleFrom` and a
-  // runner sends no `title` event on a v8 run.
-  it('the titles gate: v9, the current version; the previous one is below it', () => {
+  // v9 is the titles' version; v10 bumped past it, so both accepted versions speak it (the v8 strips stay, for a peer no
+  // accepted version is any more).
+  it('the titles gate: v9 (v10 bumped past it: both accepted versions speak it)', () => {
     expect(TITLES_VERSION).toBe(9)
-    expect(PROTOCOL_VERSION).toBe(TITLES_VERSION)
-    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(TITLES_VERSION)
+    expect(PROTOCOL_VERSION).toBeGreaterThan(TITLES_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBe(TITLES_VERSION)
+  })
+
+  // v10 is the speed milestone's one bump, the current version; the one before it is below it, so a v9 Worker is never
+  // sent a terminal event's timing and never asks `/boot`.
+  it('the speed gate: v10, the current version; the previous one is below it', () => {
+    expect(SPEED_VERSION).toBe(10)
+    expect(PROTOCOL_VERSION).toBe(SPEED_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(SPEED_VERSION)
   })
 
   it('startForPeer: a v8 peer gets no titleFrom, a v9 peer gets the start as it is', () => {
@@ -925,5 +939,48 @@ describe('structured output on the wire', () => {
   it('a failed run can say structured_output', () => {
     expect(RunEventBody.safeParse({ type: 'failed', reason: 'structured_output', message: 'x' }).success).toBe(true)
     expect(RunEventBody.safeParse({ type: 'failed', reason: 'structured', message: 'x' }).success).toBe(false)
+  })
+})
+
+// The timing record (v10), written first: a field that carries text (a tool's name or input, a message) rides in beside
+// the numbers; a negative, fractional or unbounded list slips through; a v9 Worker, whose strict schema has no `timing`,
+// is sent one.
+describe('the timing record on the wire (v10)', () => {
+  const timing: RunTiming = {
+    marks: { user: 3, skills_write: 4, spawn: 120, restore: 130, sdk_init: 900, mcp_ready: 1500, first_request: 1520, first_delta: 2600, first_text: 2900, result: 3100, save: 3200, end: 3210 },
+    sdk: { ttft_ms: 1000, time_to_request_ms: 20, duration_api_ms: 1400 },
+    tools: [{ id: 'toolu_01', at: 2000, ms: 300, audit_ms: 12 }, { id: 'toolu_02', at: 2500, ms: null }],
+  }
+  const finished = { type: 'finished', subtype: 'success', isError: false, numTurns: 1, costUsd: 0, usage: {} }
+
+  it('rides on the terminal events, and holds numbers and tool_use ids only', () => {
+    expect(RunEventBody.safeParse({ ...finished, timing }).success).toBe(true)
+    expect(RunEventBody.safeParse({ type: 'failed', reason: 'sdk_error', message: 'x', timing }).success).toBe(true)
+    expect(RunEventBody.safeParse({ type: 'checkpoint', mainEntries: 1, lastUuid: null, lastUuidIndex: null, runEntries: 1, timing }).success).toBe(false)
+    const ok = (t: unknown) => RunTiming.safeParse(t).success
+    expect(ok({ marks: {}, sdk: {}, tools: [] })).toBe(true)
+    expect(ok({ ...timing, marks: { ...timing.marks, tool: 'Bash' } })).toBe(false)
+    expect(ok({ ...timing, marks: { user: -1 } })).toBe(false)
+    expect(ok({ ...timing, marks: { user: 1.5 } })).toBe(false)
+    expect(ok({ ...timing, sdk: { model: 'x' } })).toBe(false)
+    expect(ok({ ...timing, tools: [{ id: 'toolu_01', at: 1, ms: 1, name: 'Bash' }] })).toBe(false)
+    expect(ok({ ...timing, tools: [{ id: '', at: 1, ms: 1 }] })).toBe(false)
+    expect(ok({ ...timing, tools: Array.from({ length: TIMING_TOOLS_MAX }, (_, i) => ({ id: `t${i}`, at: i, ms: 1 })) })).toBe(true)
+    expect(ok({ ...timing, tools: Array.from({ length: TIMING_TOOLS_MAX + 1 }, (_, i) => ({ id: `t${i}`, at: i, ms: 1 })) })).toBe(false)
+    expect(ok({ marks: {}, sdk: {} })).toBe(false)
+  })
+
+  it.prop([fc.integer({ min: 0, max: 40 }), fc.boolean()])('a terminal event keeps its timing exactly for a peer at v10 or above; otherwise it is the same event without it', (version, failed) => {
+    const event: Record<string, unknown> & { timing?: unknown } = failed ? { type: 'failed', reason: 'sdk_error', message: 'x', timing } : { ...finished, timing }
+    const { timing: _, ...without } = event
+    expect(terminalForPeer(event, version)).toEqual(version >= SPEED_VERSION ? event : without)
+    expect(terminalForPeer(without, version)).toEqual(without)
+  })
+
+  it('GET /boot: three durations, each a whole number of ms or null', () => {
+    expect(BootMarks.safeParse({ ca_wait_ms: 40, node_start_ms: 300, listen_ms: 12 }).success).toBe(true)
+    expect(BootMarks.safeParse({ ca_wait_ms: null, node_start_ms: null, listen_ms: null }).success).toBe(true)
+    expect(BootMarks.safeParse({ ca_wait_ms: 40, node_start_ms: 300 }).success).toBe(false)
+    expect(BootMarks.safeParse({ ca_wait_ms: 40, node_start_ms: 300, listen_ms: 12, host: 'x' }).success).toBe(false)
   })
 })

@@ -12,7 +12,7 @@ import type { AuditEntry, OutputFormat, PushAck, RunEvent, RunStart } from '../.
 import type { AgentErrorCode, ErrorReason } from '../../../shared/contract/common.ts'
 import type { RoutineCard } from '../../../shared/contract/chat.ts'
 import type { Trace } from '../../../shared/contract/trace.ts'
-import type { ActiveRun, PauseState, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
+import type { ActiveRun, ModelCallTiming, PauseState, SendTurnInput, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { Effort } from '../../../shared/contract/common.ts'
 import type { SignalResult } from '../../ops/signals/types.ts'
 import type { EgressRoute, RunGrant, TokenRefusal } from './tokens.ts'
@@ -367,7 +367,13 @@ export interface RunsHealth {
  * was sent with `max_tokens` clamped to the room left under the cap and the model stopped at it, so the cap cut the
  * answer; the turn keeps that for its end's words.
  */
-export interface ModelCallEnd { usage: ModelCallUsage; cut: boolean; capCut?: true }
+export interface ModelCallEnd {
+  usage: ModelCallUsage
+  cut: boolean
+  capCut?: true
+  /** The call's checks before it was sent (numbers only), for the turn's timing record. */
+  timing?: ModelCallTiming
+}
 
 export interface BrandAgentRpc {
   /** The egress's events route (8.6): store a pushed batch; `gone` once the turn ended (410). */

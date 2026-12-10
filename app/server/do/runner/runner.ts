@@ -13,12 +13,13 @@
 // https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/ (an operation keeps the object
 // in memory for at most 15 minutes, so nothing here waits on a long read: the runner pushes, and every push touches).
 import {
-  ACCEPTED_VERSIONS, ErrorBody, Health, PROTOCOL_HEADER, ProtocolInfo, RunRefusal, RunStatus, negotiateVersion, startForPeer,
-  type RunRefusalCode, type RunStart,
+  ACCEPTED_VERSIONS, BootMarks, ErrorBody, Health, PROTOCOL_HEADER, ProtocolInfo, RunRefusal, RunStatus, SPEED_VERSION,
+  negotiateVersion, startForPeer, type RunRefusalCode, type RunStart,
 } from '../../../shared/protocol/index.ts'
 import type { RunnerTurnStatus } from '../brand-agent/ports.ts'
 import { safeError } from '../../safe-error.ts'
-import { markOutcome, withSpan } from '../../trace/span.ts'
+import { runnerSwitchEnv } from '../../speed-switches.ts'
+import { markOutcome, setAttrs, withSpan } from '../../trace/span.ts'
 
 export const RUNNER_PORT = 8080
 export const PROXY_PORT = 8081
@@ -346,10 +347,11 @@ export class RunnerCore<B> {
 
   /** The container running with a negotiated version; one start at a time. */
   #up(): Promise<{ gen: number; protocol: number | null }> {
-    return (this.#booting ??= withSpan('runner.boot', { 'inhouse.runner': this.#d.name }, () => this.#boot()).finally(() => (this.#booting = undefined)))
+    return (this.#booting ??= withSpan('runner.boot', { 'inhouse.runner': this.#d.name }, span => this.#boot(span)).finally(() => (this.#booting = undefined)))
   }
 
-  async #boot(): Promise<{ gen: number; protocol: number | null }> {
+  async #boot(span: Span): Promise<{ gen: number; protocol: number | null }> {
+    const began = Date.now()
     const c = this.#d.container
     const s = this.#d.state
     if (c.running) {
@@ -372,12 +374,40 @@ export class RunnerCore<B> {
     await c.interceptAllOutboundHttp(this.#d.bindings.deny(props))
     c.start({
       enableInternet: false,
-      env: { EGRESS_URL: `http://${EGRESS_HOST}`, PORT: String(RUNNER_PORT), PROXY_PORT: String(PROXY_PORT) },
+      env: { EGRESS_URL: `http://${EGRESS_HOST}`, PORT: String(RUNNER_PORT), PROXY_PORT: String(PROXY_PORT), ...runnerSwitchEnv() },
     })
     await c.setInactivityTimeout(INACTIVITY_MS)
+    const started = Date.now()
     this.#watch(gen)
     this.#log({ event: 'container_started', gen })
-    return { gen, protocol: await this.#negotiate(gen) }
+    const protocol = await this.#negotiate(gen)
+    // A cold start's split: until the container was started, then until its server answered `/protocol`.
+    setAttrs(span, { 'inhouse.t.start_ms': started - began, 'inhouse.t.protocol_ms': Date.now() - started })
+    if (protocol !== null && protocol >= SPEED_VERSION) this.#bootMarks(protocol)
+    return { gen, protocol }
+  }
+
+  /**
+   * The entrypoint's own marks (`GET /boot`, v10 on) in a span of their own: the start never waits for them, and a
+   * runner that can't answer costs the turn nothing (the miss is logged and marked on that span).
+   */
+  #bootMarks(protocol: number): void {
+    void withSpan('runner.boot_marks', { 'inhouse.runner': this.#d.name }, async span => {
+      const res = await this.#port().fetch('http://runner/boot', {
+        headers: { [PROTOCOL_HEADER]: String(protocol) },
+        signal: this.#timeout(CALL_TIMEOUT_MS),
+      })
+      if (res.status !== 200) {
+        await res.body?.cancel()
+        throw new RunnerStepError(`boot marks: the runner answered ${res.status}`)
+      }
+      const m = BootMarks.parse(await res.json())
+      setAttrs(span, {
+        'inhouse.t.ca_wait_ms': m.ca_wait_ms ?? undefined,
+        'inhouse.t.node_start_ms': m.node_start_ms ?? undefined,
+        'inhouse.t.listen_ms': m.listen_ms ?? undefined,
+      })
+    }).catch((e: unknown) => this.#log({ event: 'boot_marks_failed', error: safeError(e) }))
   }
 
   /**

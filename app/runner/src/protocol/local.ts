@@ -18,7 +18,11 @@ export const RootMessage = z.discriminatedUnion('type', [
    * `previews`: the run's Worker takes a deck's PDF preview (`PREVIEWS_VERSION`), so the session makes one for each deck
    * it saves. Absent is false.
    */
-  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional() }),
+  /**
+   * `t0`: when the root took the run's `POST /runs` (`monotonicMs()`); the session's timing marks count from it. Absent
+   * (a test's run message): from when the session got this message.
+   */
+  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional(), t0: z.number().nonnegative().optional() }),
   z.strictObject({ type: z.literal('interrupt') }),
   /**
    * The SIGTERM path: `interrupt()`, flush, then end the run with a `failed` event (reason `stopped`). `endWithinMs`

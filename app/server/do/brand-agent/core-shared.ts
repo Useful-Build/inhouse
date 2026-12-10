@@ -1,5 +1,5 @@
 // The turn engine's numbers, row types and small helpers, and AgentCore's static members (core.ts is the entry).
-import type { ChatEvent } from '../../../shared/contract/runs.ts'
+import type { ChatEvent, TurnTiming } from '../../../shared/contract/runs.ts'
 import type { Actor, BrandAgentPorts, DeferDecision, OnEnd, Refusal, TurnEndPayload } from './ports.ts'
 import type { OutputFormat } from '../../../shared/protocol/index.ts'
 import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
@@ -221,10 +221,13 @@ export const waitRefusal = (r: Refusal) =>
   (r.refused.code === 'forbidden' && r.refused.reason === 'paused') || (r.refused.code === 'unavailable' && r.refused.reason === 'draining')
   || (r.refused.code === 'rate_limited' && r.refused.reason === 'queue_full')
 
-/** A turn's `turn.finished`; a `cap_reached` one names the cheaper mode when there is one (S-45, cheaper-mode.ts). */
-export function finishedEvent(t: TurnRow, o: TurnOutcome): ChatEvent {
+/**
+ * A turn's `turn.finished`; a `cap_reached` one names the cheaper mode when there is one (cheaper-mode.ts), and
+ * one ended by the runner's own end event carries the turn's timing record (turn-timing.ts).
+ */
+export function finishedEvent(t: TurnRow, o: TurnOutcome, timing?: TurnTiming): ChatEvent {
   const cheaper = o.outcome === 'failed' && o.reason === 'cap_reached' ? cheaperMode(t) : null
-  return { type: 'turn.finished', turnId: t.turn_id, ...o, ...(cheaper === null ? {} : { cheaper }) }
+  return { type: 'turn.finished', turnId: t.turn_id, ...o, ...(cheaper === null ? {} : { cheaper }), ...(timing === undefined ? {} : { timing }) }
 }
 
 export class AgentCoreStatics {

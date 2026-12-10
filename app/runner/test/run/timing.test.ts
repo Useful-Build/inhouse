@@ -1,0 +1,70 @@
+// The run's timing record (`SPEED_VERSION`) end to end through the root, with the real session core and a fake query
+// (fixtures/core-session.ts). Ways it could fail, written first: a v9 Worker, whose strict schema has no `timing`, gets a
+// terminal event with one (its whole stream refused) or a `/boot` answer; the root's marks are missing, out of order or
+// taken from the session; a tool call loses its id or its duration; a mark is spread to make the phases add up.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { BootMarks, PROTOCOL_HEADER, RunTiming, type RunEvent } from '../../../shared/protocol/index.ts'
+import { TEST_BOOT_MARKS, postRun, protocolHeaders, runStart, startTestRoot, type TestRoot } from './support/root-client.ts'
+import { spawnFixture } from './support/test-seams.ts'
+import { SessionTiming } from '../../src/session/timing.ts'
+
+let root: TestRoot
+beforeEach(async () => {
+  root = await startTestRoot(spawnFixture('core-session.ts'))
+})
+afterEach(async () => {
+  await root.close()
+})
+
+const terminal = (events: RunEvent[]) => events.find((e) => e.type === 'finished' || e.type === 'failed')!
+
+describe('the timing record', () => {
+  it('a v10 run: the terminal event carries every mark in run order, the SDK timings and the tool call', async () => {
+    const end = terminal(await postRun(root, runStart({ prompt: 'timed' }), 10))
+    expect(end.type).toBe('finished')
+    const timing = RunTiming.parse((end as { timing?: unknown }).timing)
+    const m = timing.marks
+    const order = [m.user, m.skills_write, m.spawn, m.restore, m.mcp_ready, m.sdk_init, m.first_delta, m.first_text, m.result, m.save, m.end]
+    expect(order.every((v) => typeof v === 'number')).toBe(true)
+    expect(order).toEqual(order.toSorted((a, b) => a! - b!))
+    // `first_request` is `mcp_ready` plus the SDK's own `time_to_request_ms`, never a spread of the rest.
+    expect(m.first_request).toBe(m.mcp_ready! + 25)
+    expect(timing.sdk).toEqual({ ttft_ms: 900, time_to_request_ms: 25, duration_api_ms: 1200 })
+    expect(timing.tools).toEqual([{ id: 'toolu_t1', at: expect.any(Number), ms: expect.any(Number) }])
+    expect(timing.tools[0]!.at).toBeGreaterThanOrEqual(m.first_text!)
+  })
+
+  it('a v9 run: no event carries a timing, and the run still ends finished', async () => {
+    const events = await postRun(root, runStart({ prompt: 'timed' }), 9)
+    expect(events.filter((e) => 'timing' in e)).toEqual([])
+    expect(terminal(events).type).toBe('finished')
+  })
+
+  it('GET /boot answers a v10 Worker with the container start, and a v9 one with the 404 it always got', async () => {
+    const at = (v: number) => fetch(`${root.url}/boot`, { headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(v) } })
+    const v10 = await at(10)
+    expect(v10.status).toBe(200)
+    expect(BootMarks.parse(await v10.json())).toEqual(TEST_BOOT_MARKS)
+    const v9 = await at(9)
+    expect(v9.status).toBe(404)
+    await v9.body?.cancel()
+  })
+})
+
+describe('timing adds no wait', () => {
+  it("every method of the session's timing answers at once (never a promise), and only stores numbers", () => {
+    let now = 100
+    const t = new SessionTiming(100, () => now)
+    const answers: unknown[] = [
+      t.mark('restore'),
+      t.see({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'secret' } }] } } as never),
+      (now += 40, t.see({ type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'secret output' }] } } as never)),
+      t.audited('toolu_1', 7),
+      t.record(),
+    ]
+    for (const a of answers) expect(typeof (a as { then?: unknown } | undefined)?.then).not.toBe('function')
+    const record = t.record()
+    expect(record.tools).toEqual([{ id: 'toolu_1', at: 0, ms: 40, audit_ms: 7 }])
+    expect(JSON.stringify(record)).not.toContain('secret')
+  })
+})

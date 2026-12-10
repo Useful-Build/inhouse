@@ -1,5 +1,5 @@
 // AgentCore, part 2 of 4: submit, advance, start and the placement hooks.
-import type { ChatEvent, SendTurnResult } from '../../../shared/contract/runs.ts'
+import type { ChatEvent, SendTurnResult, StartStep } from '../../../shared/contract/runs.ts'
 import { RunStart as RunStartSchema } from '../../../shared/protocol/index.ts'
 import type { BrandAgentPorts, ChatFile, OnEnd, Refusal, SubmitTurn } from './ports.ts'
 import type { OutputFormat } from '../../../shared/protocol/index.ts'
@@ -252,9 +252,15 @@ export class AgentCoreStart extends AgentCoreState {
   /** Testing seam: runs before each awaited step of a start (a barrier, or a reset injected there). */
   beforeStep?: (step: 'files' | 'model' | 'prompt' | 'reserve' | 'mint' | 'place', turnId: string) => Promise<void>
 
+  /** A start step that began at `since` ended now (turn-timing.ts; a test seam's wait is never in it). */
+  private timed(turnId: string, step: StartStep, since: number): void {
+    this.timings.step(turnId, step, this.d.now() - since)
+  }
+
   private async start(turnId: string, gen: number): Promise<void> {
     let t = this.current(turnId, gen, 'starting')
     if (!t) return
+    this.timings.begin(turnId)
     // A job's turn starts only while its job runs and before its cap (N3: nothing starts past 8 hours).
     if (t.job_id !== null && !this.jobs.mayStart(t.job_id)) {
       const f = this.current(turnId, gen, 'starting')
@@ -265,7 +271,9 @@ export class AgentCoreStart extends AgentCoreState {
     // The attachments are checked again when a queued turn starts (4.9).
     if (atts.length > 0) {
       await this.beforeStep?.('files', turnId)
+      const since = this.d.now()
       const found = await this.d.ports.files.inputsOf(t.chat_id, atts.map(a => a.fileId))
+      this.timed(turnId, 'files', since)
       t = this.current(turnId, gen, 'starting')
       if (!t) return
       if ('missing' in found) return this.failUnstarted(t, { outcome: 'failed', reason: 'files' })
@@ -277,8 +285,10 @@ export class AgentCoreStart extends AgentCoreState {
     await this.beforeStep?.('model', turnId)
     let usable: boolean
     let cheaperOn: boolean
+    const modelSince = this.d.now()
     try {
       ;[usable, cheaperOn] = await this.d.modelUsable([t.picker_id, CATALOG.at(-1)!.id]) as [boolean, boolean]
+      this.timed(turnId, 'model_check', modelSince)
     } catch (err) {
       console.error({ event: 'turn_model_check_failed', error: safeError(err) })
       return
@@ -298,12 +308,14 @@ export class AgentCoreStart extends AgentCoreState {
     let promptActions: boolean | undefined
     if (typeof this.d.systemPrompt === 'string') systemPrompt = this.d.systemPrompt
     else {
+      const since = this.d.now()
       try {
         const built = await this.d.systemPrompt(turnId, { fetch: webFetchOf(t.web_fetch_json), fetchOn: t.web_fetch_on !== 'off', search: t.web_search === 'on' }, { ownerId: t.owner_id, chatId: t.chat_id })
         systemPrompt = built.text
         promptVersion = built.version
         promptApps = built.apps === undefined || built.apps === null ? null : JSON.stringify(built.apps)
         promptActions = built.actions
+        this.timed(turnId, 'prompt', since)
       } catch (err) {
         // The error's name only: a builder's message could carry hub or D1 text (P8a's log guard, A10).
         console.error({ event: 'turn_prompt_failed', turnId, error: safeError(err) })
@@ -320,8 +332,10 @@ export class AgentCoreStart extends AgentCoreState {
     if (t.resume_json === null) {
       let time: string | null = null
       if (this.d.turnFacts) {
+        const since = this.d.now()
         try {
           time = timeLine(this.d.now(), await this.d.turnFacts(t.owner_id))
+          this.timed(turnId, 'facts', since)
         } catch (err) {
           console.error({ event: 'turn_facts_unread', turnId, error: safeError(err) })
         }
@@ -334,8 +348,10 @@ export class AgentCoreStart extends AgentCoreState {
     let actions = false
     if (promptActions !== undefined) actions = promptActions
     else {
+      const since = this.d.now()
       try {
         actions = (await this.d.actionsOn?.()) === true
+        this.timed(turnId, 'actions', since)
       } catch (err) {
         console.error({ event: 'turn_actions_unreadable', turnId, error: safeError(err) })
       }
@@ -351,12 +367,14 @@ export class AgentCoreStart extends AgentCoreState {
       ...(t.job_id === null ? {} : { jobId: t.job_id }),
     }
     // The start hold's amount, or the ledger's refusal (a cap or a budget: the ledger doing its job, not an error).
+    const reserveSince = this.d.now()
     const r = await withSpan('usage.reserve', { 'inhouse.turn_id': turnId }, async span => {
       const a = await this.d.ports.usage.reserve(reserve)
       if ('refused' in a) markOutcome(span, a.refused, false)
       else span.setAttribute('inhouse.reserved_micro', a.reservedMicro)
       return a
     })
+    this.timed(turnId, 'reserve', reserveSince)
     t = this.current(turnId, gen, 'starting')
     if (!t) {
       // Fenced while the reservation was in flight: it may have landed after the hold was given back, so give it back
@@ -456,8 +474,10 @@ export class AgentCoreStart extends AgentCoreState {
     if (!t || t.start_json === null || t.session_id === null) return
     // The brand's skills. A read that fails leaves the turn `starting`, as the model check does: the watchdog requeues it.
     let brandSkills: BrandSkillFile[]
+    const skillsSince = this.d.now()
     try {
       brandSkills = await this.d.brandSkills(t.owner_id)
+      this.timed(turnId, 'skills', skillsSince)
     } catch (err) {
       console.error({ event: 'turn_brand_skills_failed', error: safeError(err) })
       return
@@ -465,11 +485,13 @@ export class AgentCoreStart extends AgentCoreState {
     t = this.current(turnId, gen, 'starting')
     if (!t || t.start_json === null || t.session_id === null) return
     await this.beforeStep?.('mint', turnId)
+    const mintSince = this.d.now()
     const token = await this.d.tokens.mint({
       turnId, runId: t.run_id, chatId: t.chat_id, memberId: t.owner_id, sessionId: t.session_id, model: t.model, sideModel: t.side_model,
       subagentModel: t.subagent_model,
     }, this.d.now())
     const tokenHash = await hashRunToken(token)
+    this.timed(turnId, 'mint', mintSince)
     t = this.current(turnId, gen, 'starting')
     if (!t || t.placed === 1 && t.pool_queued === 0) {
       // Fenced (or another attempt placed it) while the token was minted: this token never leaves.
@@ -486,6 +508,7 @@ export class AgentCoreStart extends AgentCoreState {
     }
     this.sql.exec('UPDATE turns SET placed = 1, pool_queued = 0 WHERE turn_id = ? AND gen = ?', turnId, gen)
     await this.beforeStep?.('place', turnId)
+    const placeSince = this.d.now()
     const answer = await withSpan('turn.place', turnAttrs(t), async span => {
       const a = await this.d.ports.pool.place(rs, gen)
       const outcome = 'admitted' in a ? 'admitted' : 'queued' in a ? 'queued' : 'ambiguous' in a ? 'ambiguous' : a.refused
@@ -493,6 +516,7 @@ export class AgentCoreStart extends AgentCoreState {
       markOutcome(span, outcome, outcome === 'ambiguous' || outcome === 'rejected' || outcome === 'files')
       return a
     })
+    this.timed(turnId, 'place', placeSince)
     this.placed(turnId, gen, answer, tokenHash)
   }
 
@@ -561,8 +585,12 @@ export class AgentCoreStart extends AgentCoreState {
 
   protected goLive(t: TurnRow, runner: string | null) {
     const now = this.d.now()
-    // The turn went live: the runner, and the time from its claim to here (the start steps and the placement).
-    withSpan('turn.live', { ...turnAttrs(t), 'inhouse.runner': runner ?? t.runner ?? undefined, 'inhouse.start_ms': t.claimed_at_ms === null ? undefined : Math.max(0, now - t.claimed_at_ms) }, () => {
+    // The turn went live: the runner, the time from its claim to here (the start steps and the placement), and each
+    // step's own time (`inhouse.t.<step>_ms`; a push that made it live before the placement answered has no `place`).
+    withSpan('turn.live', {
+      ...turnAttrs(t), 'inhouse.runner': runner ?? t.runner ?? undefined, 'inhouse.start_ms': t.claimed_at_ms === null ? undefined : Math.max(0, now - t.claimed_at_ms),
+      ...this.timings.startAttrs(t.turn_id),
+    }, () => {
       this.sql.exec(
         `UPDATE turns SET state = 'live', runner = COALESCE(?, runner), pool_queued = 0, last_push_ms = COALESCE(last_push_ms, ?),
           last_progress_ms = COALESCE(last_progress_ms, ?), started_at_ms = ?, watch_json = NULL WHERE turn_id = ?`,

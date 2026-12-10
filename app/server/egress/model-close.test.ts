@@ -20,7 +20,11 @@ const WORST = 10_090
 const ZERO = { inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0 }
 const call = (h: Harness, body: unknown = small, init: { signal?: AbortSignal; headers?: Record<string, string> } = {}) =>
   handleEgress(egressRequest('/model/v1/messages', { body, ...init }), h.deps, NO_CAPTURE)
-const releases = (h: Harness) => h.rpc.callsOf('releaseModelCall').map(c => c.args[2] as { usage: Record<string, number>; cut: boolean })
+// Each close without its timing (the checks before the send): model.test.ts checks that.
+const releases = (h: Harness) => h.rpc.callsOf('releaseModelCall').map(c => {
+  const { timing: _timing, ...end } = c.args[2] as { usage: Record<string, number>; cut: boolean; timing?: unknown }
+  return end
+})
 const settle = (h: Harness) => Promise.all(h.waits)
 const sse = { headers: { 'content-type': 'text/event-stream' } }
 const drain = async (r: ReadableStreamDefaultReader<Uint8Array>) => {

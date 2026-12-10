@@ -1,6 +1,6 @@
 // Starts a root runner with the test seams on an ephemeral port and talks to it like the Worker does.
 import type { AddressInfo } from 'node:net'
-import { AuditPost, PROTOCOL_HEADER, PROTOCOL_VERSION, PushBatch, RunAdmission, type RunEvent, type RunStart } from '../../../../shared/protocol/index.ts'
+import { AuditPost, PROTOCOL_HEADER, PROTOCOL_VERSION, PushBatch, RunAdmission, type BootMarks, type RunEvent, type RunStart } from '../../../../shared/protocol/index.ts'
 import { createRoot, type Root } from '../../../src/server/app.ts'
 import type { PushFetch, Timers } from '../../../src/server/pusher.ts'
 import type { SpawnSession } from '../../../src/server/session-host.ts'
@@ -93,6 +93,9 @@ export function testEgress(): TestEgress {
   return eg
 }
 
+/** What a test root answers `GET /boot` with. */
+export const TEST_BOOT_MARKS: BootMarks = { ca_wait_ms: 40, node_start_ms: 300, listen_ms: 12 }
+
 export type TestRoot = Root & { url: string; logs: Record<string, unknown>[]; users: TestUsers; egress: TestEgress; close(): Promise<void> }
 
 export async function startTestRoot(
@@ -116,6 +119,7 @@ export async function startTestRoot(
     runTimeoutMs: opts.runTimeoutMs ?? 60_000,
     memory: () => ({ totalBytes: null, availableBytes: null, rssBytes: 1, heapUsedBytes: 1 }),
     apiPeerAllowed: async () => true,
+    boot: () => TEST_BOOT_MARKS,
     log: (e) => logs.push(e),
   })
   await new Promise<void>((r) => root.server.listen(0, '127.0.0.1', r))

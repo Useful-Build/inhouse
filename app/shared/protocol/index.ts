@@ -12,8 +12,11 @@ import { badFileName } from '../files/names.ts'
 import { BrandSkillFiles, brandSkillBytes } from './brand-skills.ts'
 import { SKILLS_V5_BODY_MAX, SKILLS_V5_BYTES_MAX, SKILLS_V5_SKILLS_MAX } from './skill-caps.ts'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
+import { RunTiming } from './timing.ts'
 
-export const PROTOCOL_VERSION = 9
+export { BootMarks, ContainerMarks, RunTiming, TIMING_TOOLS_MAX } from './timing.ts'
+
+export const PROTOCOL_VERSION = 10
 /**
  * The versions this side speaks. The rule: the current one and the one before, so a Worker one version ahead still runs
  * chats. v1 was never deployed, so the rule started at v2. v3 (brand skills) adds `RunStart.brandSkills`, optional:
@@ -24,9 +27,11 @@ export const PROTOCOL_VERSION = 9
  * `RunStart.webFetchTyped`, optional, so one schema reads v6 and v7, and v5 is no longer spoken. v8 adds the
  * `file_preview` run event (a deck's PDF preview), which a runner sends only to a Worker at v8 or above, so one schema
  * reads v7 and v8, and v6 is no longer spoken. v9 adds `RunStart.titleFrom`, optional, and the `title` run event a runner
- * sends only for a start that carried it, so one schema reads v8 and v9, and v7 is no longer spoken.
+ * sends only for a start that carried it, so one schema reads v8 and v9, and v7 is no longer spoken. v10 (the speed
+ * milestone) adds `timing` on the terminal events and the `/boot` route, both only toward a Worker at v10, so one schema
+ * reads v9 and v10, and v8 is no longer spoken.
  */
-export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 8]
+export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 9]
 /** The first version whose `RunStart` may carry `brandSkills`. */
 export const BRAND_SKILLS_VERSION = 3
 /**
@@ -65,6 +70,23 @@ export const PREVIEWS_VERSION = 8
  * an older side never sees either.
  */
 export const TITLES_VERSION = 9
+/**
+ * The first version (the speed milestone's one bump) whose terminal events may carry `timing` and whose runner answers
+ * `GET /boot`. Every field, event and route the milestone adds is gated on it: a runner strips `timing` for a Worker
+ * below it (`timingForPeer`), and a Worker asks `/boot` only of a runner it negotiated it with.
+ */
+export const SPEED_VERSION = 10
+/**
+ * The env names the Worker sets on a container start for the speed switches the runner reads (one value each, `1` on,
+ * `0` off). Here, not in `server/speed-switches.ts`, because the runner's image carries `shared/protocol/` and nothing
+ * of `server/`; that module re-exports them beside the Worker's own switches.
+ */
+export const RUNNER_SWITCH_ENV = {
+  STREAM_LIVE: 'INHOUSE_STREAM_LIVE',
+  AUDIT_BACKGROUND: 'INHOUSE_AUDIT_BACKGROUND',
+  SESSION_KEEP: 'INHOUSE_SESSION_KEEP',
+  SESSION_PRESTART: 'INHOUSE_SESSION_PRESTART',
+} as const
 /** The most characters of a chat's first message a start carries for its title (the topic is in its opening). */
 export const TITLE_FROM_MAX_CHARS = 1000
 /** The most characters of a `title` event's text: the model's words as they came, cut; the Worker cleans them. */
@@ -510,6 +532,13 @@ const CheckpointState = z.strictObject({ mainEntries: z.int().nonnegative(), las
  */
 export const SdkEventUncapped = z.strictObject({ type: z.literal('sdk'), message: z.record(z.string(), z.unknown()), truncated: z.boolean() })
 
+/** A terminal event as a Worker speaking `version` may get it: without `timing` below `SPEED_VERSION`. */
+export function terminalForPeer<T extends { timing?: unknown }>(event: T, version: number): T {
+  if (version >= SPEED_VERSION || event.timing === undefined) return event
+  const { timing: _, ...rest } = event
+  return rest as T
+}
+
 /** A run event without its envelope. The root runner stamps `runId` and `seq`. */
 export const RunEventBody = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('started'), sessionId: SessionId, resume: z.boolean() }),
@@ -592,8 +621,10 @@ export const RunEventBody = z.discriminatedUnion('type', [
       .unknown()
       .refine((v) => structuredWithinCaps(v, STRUCTURED_OUTPUT_MAX_BYTES), { message: `structured output over ${STRUCTURED_OUTPUT_MAX_BYTES} bytes or ${STRUCTURED_MAX_DEPTH} levels deep` })
       .optional(),
+    /** Optional (`SPEED_VERSION`): the run's timing, sent once, on its terminal event. */
+    timing: RunTiming.optional(),
   }),
-  z.strictObject({ type: z.literal('failed'), reason: FailureReason, message: z.string().max(2000) }),
+  z.strictObject({ type: z.literal('failed'), reason: FailureReason, message: z.string().max(2000), timing: RunTiming.optional() }),
 ])
 export type RunEventBody = z.infer<typeof RunEventBody>
 

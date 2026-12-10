@@ -10,6 +10,7 @@ import {
   PROTOCOL_VERSION,
   RUN_REFUSAL_STATUS,
   RUN_START_MAX_BYTES,
+  SPEED_VERSION,
   HELPER_START_KEYS,
   HELPERS_VERSION,
   TITLES_VERSION,
@@ -18,6 +19,8 @@ import {
   auditEntryForPeer,
   type AuditEntry,
   type AuditPost,
+  type BootMarks,
+  type ContainerMarks,
   type ErrorBody,
   type Health,
   type ProtocolInfo,
@@ -69,6 +72,9 @@ type LiveRun = {
   protocol: number
   /** The start asked for the `actions` MCP server (`RunStart.actions`); the proxy's `/actions/` is closed otherwise. */
   actions: boolean
+  /** `monotonicMs()` when the root took the run's `POST /runs`, and the root's timing marks since (`RunTiming`). */
+  t0: number
+  marks: Pick<ContainerMarks, 'user' | 'skills_write'>
 }
 
 export type RootDeps = {
@@ -98,6 +104,8 @@ export type RootDeps = {
    * root (a session user's Bash), from the kernel's socket tables (src/proxy/proc-net.ts).
    */
   apiPeerAllowed: (socket: Socket) => Promise<boolean>
+  /** How the container's own start went (`GET /boot`); main.ts reads it from the entrypoint's stamps. */
+  boot?: () => BootMarks
   log: (entry: Record<string, unknown>) => void
 }
 
@@ -117,6 +125,9 @@ export type Root = {
   /** The SIGTERM path: refuses new runs (503), stops every run, starting ones included, and resolves once each has ended and its `released` went out (or the grace ran out). */
   stopAll(): Promise<void>
 }
+
+/** Milliseconds since the root took the run's `POST /runs`, for its timing marks. */
+const sinceT0 = (live: { t0: number }) => Math.max(0, Math.round(monotonicMs() - live.t0))
 
 /** The token of the one run on `uid`; null for none, or for more than one. */
 export function pickToken(runs: Iterable<{ uid: number | null; token: string | null }>, uid: number): string | null {
@@ -166,6 +177,7 @@ export function createRoot(deps: RootDeps): Root {
   }
 
   async function startRun(req: IncomingMessage, res: ServerResponse, protocol: number) {
+    const t0 = monotonicMs()
     if (stopping) return json(res, 503, { error: 'the runner is stopping' })
     const body = await readJson(req)
     if (stopping) return json(res, 503, { error: 'the runner is stopping' })
@@ -202,6 +214,8 @@ export function createRoot(deps: RootDeps): Root {
       audits: 0,
       protocol,
       actions: config.actions === true,
+      t0,
+      marks: {},
     }
     runs.set(config.runId, live)
     chats.add(config.chatId)
@@ -243,6 +257,7 @@ export function createRoot(deps: RootDeps): Root {
       return json(res, 500, { error: 'the session user still has a live run' })
     }
     live.uid = user.uid
+    live.marks.user = sinceT0(live)
 
     // Admitted: the answer goes now, and the run's events go to the egress from here on.
     const pusher = createPusher({
@@ -340,6 +355,7 @@ export function createRoot(deps: RootDeps): Root {
       stream.emit({ type: 'failed', reason: 'files', message: "the brand's skills could not be written" })
       return end()
     }
+    live.marks.skills_write = sinceT0(live)
 
     let child: ChildProcess | undefined
     let handle: SessionHandle
@@ -355,6 +371,7 @@ export function createRoot(deps: RootDeps): Root {
         recordAudit: (entry, expiresAt) => recordAudit(live, entry, expiresAt),
         onQueryStarted: () => void (live.queryRan = true),
         onStoreResult: (cp) => void (live.checkpoint = cp),
+        timing: { t0: live.t0, marks: live.marks },
       })
     } catch (e) {
       // A synchronous spawn failure (EPERM from the uid switch, E2BIG, ...): one terminal event, and nothing left over.
@@ -441,6 +458,8 @@ export function createRoot(deps: RootDeps): Root {
 
     // The header is an accepted version's canonical decimal (checked above).
     if (method === 'POST' && url.pathname === '/runs') return startRun(req, res, Number(header))
+    // The container's start, for a Worker at `SPEED_VERSION` only (a v9 Worker never asks; it gets the 404 it always did).
+    if (method === 'GET' && url.pathname === '/boot' && Number(header) >= SPEED_VERSION && deps.boot) return json(res, 200, deps.boot())
     const status = /^\/runs\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname)
     if (method === 'GET' && status) return json(res, 200, runStatus(status[1]!))
     const action = /^\/runs\/([A-Za-z0-9_-]{1,64})\/(interrupt|stop)$/.exec(url.pathname)
@@ -492,7 +511,7 @@ function refuse(res: ServerResponse, code: RunRefusal['error']) {
   json(res, RUN_REFUSAL_STATUS[code], { error: code } satisfies RunRefusal)
 }
 
-function json(res: ServerResponse, status: number, body: ErrorBody | ProtocolInfo | Health | RunAdmission | RunRefusal | RunStatus | { ok: true }) {
+function json(res: ServerResponse, status: number, body: ErrorBody | ProtocolInfo | Health | BootMarks | RunAdmission | RunRefusal | RunStatus | { ok: true }) {
   res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 }
 

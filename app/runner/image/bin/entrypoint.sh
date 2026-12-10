@@ -10,6 +10,10 @@
 #
 # Absent (local runs, CI): logged once and the runner starts anyway; HTTPS through the intercept then fails closed.
 set -eu
+# Wall-clock ms stamps for the root's `GET /boot` (src/server/boot-marks.ts): when this script began and when the
+# certificate step ended. GNU date (the image is Debian); numbers only.
+INHOUSE_BOOT_AT_MS="$(date +%s%3N)"
+export INHOUSE_BOOT_AT_MS
 ca="${INHOUSE_CA_FILE:-/etc/cloudflare/certs/cloudflare-containers-ca.crt}"
 trust_dir="${INHOUSE_CA_TRUST_DIR:-/usr/local/share/ca-certificates}"
 wait_s="${INHOUSE_CA_WAIT_SECONDS:-5}"
@@ -43,6 +47,9 @@ if complete; then
 else
   printf '{"type":"intercept_ca","found":false}\n'
 fi
+
+INHOUSE_BOOT_CA_MS="$(date +%s%3N)"
+export INHOUSE_BOOT_CA_MS
 
 if [ "$#" -eq 0 ]; then set -- node /opt/runner/dist/main.mjs; fi
 exec "$@"

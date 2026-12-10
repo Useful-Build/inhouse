@@ -11,6 +11,7 @@ import { INPUT_BOUND, inspectRequest, MIN_CLAMPED_OUTPUT_TOKENS, SEARCH_INPUT_AL
 import type { Inspected } from '../model/request.ts'
 import { createSseTally, stopReasonOfMessage, usageOfMessage } from '../model/tally.ts'
 import type { ModelCallUsage, ModelCallWorst } from '../do/brand-agent/ports.ts'
+import type { ModelCallTiming } from '../../shared/contract/runs.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { EgressDeps } from './deps.ts'
 import { safeError } from '../safe-error.ts'
@@ -48,7 +49,8 @@ const metaOf = (grant: RunGrant): CallMeta => ({ turnId: grant.turnId, ...(grant
 
 const ZERO: TokenUsage = { inputTokens: 0, outputTokens: 0, cacheWrite5mTokens: 0, cacheWrite1hTokens: 0, cacheReadTokens: 0, webSearches: 0 }
 
-export async function modelRoute(request: Request, path: string, grant: RunGrant, d: EgressDeps): Promise<Response> {
+/** `tokenMs`: how long the run token's check took (index.ts), the first of the call's checks before it is sent. */
+export async function modelRoute(request: Request, path: string, grant: RunGrant, d: EgressDeps, tokenMs: number): Promise<Response> {
   if (request.method !== 'POST') return messagesError(405, 'invalid_request_error', 'Only POST is allowed here.')
   const isCount = path === '/model/v1/messages/count_tokens'
   if (!isCount && path !== '/model/v1/messages') return messagesError(404, 'not_found_error', 'No such model endpoint.')
@@ -64,7 +66,9 @@ export async function modelRoute(request: Request, path: string, grant: RunGrant
   }
   // The switched-off model (item 13): W1's resolveModel decides, from the brand's settings as they are now.
   const entry = CATALOG.find(m => m.apiId === model)
+  const settingsSince = d.now()
   const settings = await d.settings()
+  const settingsMs = Math.max(0, d.now() - settingsSince)
   const resolved = entry ? resolveModel(entry.id, settings) : null
   if (!entry || !resolved || 'refused' in resolved) return messagesError(403, 'permission_error', 'model_off')
   const price = entry.price as Price
@@ -74,7 +78,7 @@ export async function modelRoute(request: Request, path: string, grant: RunGrant
   const headers = modelRequestHeaders(request.headers)
   if (!(headers instanceof Headers)) return messagesError(400, 'invalid_request_error', `anthropic-beta ${headers.refusedBeta.slice(0, 80)} is not allowed`)
   if (isCount) return cliCount(body, headers, grant, d)
-  return messages(request, body, model, headers, grant, price, webSearch, d)
+  return messages(request, body, model, headers, grant, price, webSearch, d, { token_ms: tokenMs, settings_ms: settingsMs })
 }
 
 /** The CLI's own `count_tokens`: unpriced, at most 50 per turn (the BrandAgent counts), then 400. */
@@ -132,36 +136,53 @@ export async function worstCase(insp: Inspected, model: string, price: Price, he
   return { model, inputTokens: input + search, maxTokens: insp.maxTokens, modifiers, micro: at(input) }
 }
 
-async function messages(request: Request, body: object, model: string, headers: Headers, grant: RunGrant, price: Price, webSearch: boolean, d: EgressDeps): Promise<Response> {
+async function messages(request: Request, body: object, model: string, headers: Headers, grant: RunGrant, price: Price, webSearch: boolean, d: EgressDeps, checked: Pick<ModelCallTiming, 'token_ms' | 'settings_ms'>): Promise<Response> {
   const insp = inspectRequest(body, price)
   if ('refused' in insp) return messagesError(400, 'invalid_request_error', insp.refused)
   // A web_search server tool always counts at least one use (request.ts), so this refuses every search request with the
   // switch off, before anything is priced, admitted or sent.
   if (insp.searchUses > 0 && !webSearch) return messagesError(400, 'invalid_request_error', 'web search is off for this brand')
+  // Each check's time before the send, in ms (the call's timing, on its span and in the turn's record).
+  let since = d.now()
+  const lap = () => {
+    const now = d.now()
+    const ms = Math.max(0, now - since)
+    since = now
+    return ms
+  }
   const first = await worstCase(insp, model, price, headers, metaOf(grant), d)
   if (first instanceof Response) return first
+  const countMs = lap()
 
   const { turnId } = grant
   const { worst, body: sent } = await clampToRoom(insp, first, price, turnId, d)
+  const roomMs = lap()
   const callId = d.newCallId()
   const admitted = await d.rpc.admitModelCall(turnId, callId, worst)
+  const admitMs = lap()
   // Cancelled while waiting in the gate: no confirm, so an unconfirmed grant is freed at zero (revision 6, M2).
   if (request.signal.aborted) return messagesError(499, 'api_error', 'The caller went away.')
   if ('refused' in admitted) return messagesError(400, 'invalid_request_error', admitted.refused)
   if ('busy' in admitted) return messagesError(503, 'api_error', 'budget_wait')
   const confirmed = await d.rpc.renewModelCall(turnId, callId, { ...ZERO, micro: 0 })
   if ('gone' in confirmed) return messagesError(503, 'api_error', 'The call was closed before it started.')
+  const timing: ModelCallTiming = {
+    ...checked, count_ms: countMs, room_ms: roomMs, admit_ms: admitMs, confirm_ms: lap(),
+    // What the CLI asked for, before the clamp to the room under the cap and before the model's own ceiling.
+    asked_max_tokens: (body as { max_tokens: number }).max_tokens,
+  }
 
   const clamped = worst.maxTokens !== first.maxTokens
   // Only with an export sink: the request and the answer are kept for the call's generation span (trace/generation.ts).
   const trace = d.traceSink === undefined ? undefined : { grant, model, body: sent }
-  const lease = new CallLease(request, turnId, callId, worst, price, insp.modifiers, clamped, d, trace)
+  const lease = new CallLease(request, turnId, callId, worst, price, insp.modifiers, clamped, timing, d, trace)
   // The call's span runs from the send to the close, which for a stream comes after this answer is returned: the span
   // waits on the close (kept alive by `waitUntil`), and the send runs inside it so the upstream fetch is its child.
   let answer!: Promise<Response>
   d.waitUntil(withSpan('egress.model', {
     'gen_ai.request.model': model, 'inhouse.turn_id': turnId, 'inhouse.request_id': grant.requestId, 'inhouse.call_id': callId,
     'inhouse.stream': sent.stream === true, 'inhouse.clamped': clamped, 'inhouse.worst_micro': worst.micro,
+    ...Object.fromEntries(Object.entries(timing).map(([k, v]) => [`inhouse.t.${k}`, v])),
   }, span => {
     lease.span = span
     answer = lease.run(sent, headers, sent.stream === true, metaOf(grant))
@@ -240,11 +261,13 @@ class CallLease {
   private readonly modifiers: PriceModifiers
   /** Sent with `max_tokens` clamped to the room left under the cap (S-45, `clampToRoom`). */
   private readonly clamped: boolean
+  /** The call's checks before it was sent: told to the BrandAgent with the close, for the turn's timing record. */
+  private readonly timing: ModelCallTiming
   private readonly d: EgressDeps
   /** What the call's generation span needs beyond the lease's own facts; absent when nothing is exported. */
   private readonly trace: { grant: RunGrant; model: string; body: Record<string, unknown> } | undefined
 
-  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown> }) {
+  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, timing: ModelCallTiming, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown> }) {
     this.request = request
     this.turnId = turnId
     this.callId = callId
@@ -252,6 +275,7 @@ class CallLease {
     this.price = price
     this.modifiers = modifiers
     this.clamped = clamped
+    this.timing = timing
     this.d = d
     this.trace = trace
     this.done = new Promise(r => (this.resolveDone = r))
@@ -303,7 +327,7 @@ class CallLease {
     }
     const endMs = this.d.now()
     try {
-      await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(capCut ? { capCut: true as const } : {}) })
+      await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(capCut ? { capCut: true as const } : {}), timing: this.timing })
     } catch (e) {
       // The lease closes it instead (priced by the cut-stream rule).
       this.d.log({ event: 'egress_release_failed', route: 'model', error: e instanceof Error ? e.name : 'unknown' })

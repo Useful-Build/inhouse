@@ -263,10 +263,23 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   const started = deps.now()
   let method: HubLogMethod = 'none'
   let tool: string | undefined
+  // The call's own timing, each step's ms when it ran: the acting member's read, the hub's list, the hub's call.
+  const times: { member_ms?: number; list_ms?: number; call_ms?: number } = {}
+  const timed = async <T>(key: keyof typeof times, step: () => Promise<T>): Promise<T> => {
+    const since = deps.now()
+    try {
+      return await step()
+    } finally {
+      times[key] = Math.max(0, deps.now() - since)
+    }
+  }
   // `errorName`: the safe name of what the binding threw, logged with the request id (the model reads only `internal`).
   const done = (code: HubLogCode, response: Response, errorName?: string): Response => {
     const ms = Math.max(0, deps.now() - started)
-    setAttrs(span, { 'inhouse.method': method, 'inhouse.tool': tool, 'inhouse.ms': ms })
+    setAttrs(span, {
+      'inhouse.method': method, 'inhouse.tool': tool, 'inhouse.ms': ms,
+      'inhouse.t.member_ms': times.member_ms, 'inhouse.t.list_ms': times.list_ms, 'inhouse.t.call_ms': times.call_ms,
+    })
     markOutcome(span, code, code !== 'ok')
     if (errorName !== undefined) console.error({ event: 'egress_hub_binding_failed', turnId: grant.turnId, requestId: grant.requestId ?? null, method, error: errorName })
     const line: HubEgressLog = { event: 'egress_hub', method, ...(tool !== undefined ? { tool } : {}), code, ms, turnId: grant.turnId }
@@ -315,7 +328,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   // The run's ids from the grant, and the turn's request id (a fresh one per call for a turn no request sent); never a
   // chat id, a token or anything from the body. The acting member is read once per call that reaches the hub, from the
   // grant only.
-  const acting = (message.method === 'initialize' || message.method === 'tools/list' || message.method === 'tools/call') && deps.actingMember ? await deps.actingMember(grant) : null
+  const acting = (message.method === 'initialize' || message.method === 'tools/list' || message.method === 'tools/call') && deps.actingMember ? await timed('member_ms', () => deps.actingMember!(grant)) : null
   // The connections the person switched off for this message go to the hub, which neither lists nor runs them (nor a
   // script's read of them). Sent only when there are some, so every other turn's scope is as before.
   const off = grant.connectionsOff ?? []
@@ -327,7 +340,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
   const listNow = async (): Promise<{ tools: ListedInfo[] } | { failed: Response }> => {
     let answer: unknown
     try {
-      answer = await deps.hub.listTools(scope())
+      answer = await timed('list_ms', () => deps.hub.listTools(scope()))
     } catch (err) {
       return { failed: done('binding_failed', rpcError(id, INTERNAL_ERROR, 'hub: internal', 503), safeError(err)) }
     }
@@ -383,7 +396,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       // The list asked for this one name, so the hub reads only that tool's own account or connection.
       let listed: unknown
       try {
-        listed = await deps.hub.listTools(scope(), { name })
+        listed = await timed('list_ms', () => deps.hub.listTools(scope(), { name }))
       } catch (err) {
         return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }), safeError(err))
       }
@@ -411,7 +424,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
         if (!run) {
           let proposing: unknown
           try {
-            proposing = await deps.hub.callTool(scope(), name, args ?? {}, { propose: true })
+            proposing = await timed('call_ms', () => deps.hub.callTool(scope(), name, args ?? {}, { propose: true }))
           } catch (err) {
             return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }), safeError(err))
           }
@@ -441,7 +454,7 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       }
       let answer: unknown
       try {
-        answer = await deps.hub.callTool(scope(), name, args ?? {})
+        answer = await timed('call_ms', () => deps.hub.callTool(scope(), name, args ?? {}))
       } catch (err) {
         return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: INTERNAL_TEXT }], isError: true }), safeError(err))
       }

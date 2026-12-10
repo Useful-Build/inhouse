@@ -1,6 +1,6 @@
 // AgentCore, part 3 of 4: endings, the runs reads, the model gate and ingest.
 import type { TurnFailure } from '../../../shared/contract/runs.ts'
-import type { PushAck, RunEvent, RunEventBody } from '../../../shared/protocol/index.ts'
+import type { PushAck, RunEvent, RunEventBody, RunTiming } from '../../../shared/protocol/index.ts'
 import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
 import { mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
@@ -46,6 +46,7 @@ export class AgentCoreIngest extends AgentCoreStart {
       this.sql.exec("UPDATE turns SET outcome = 'failed', failure = ? WHERE turn_id = ?", reason, t.turn_id)
     }
     this.storeFinal(t.turn_id, 'ended', { outcome: null, failure: null, why: null }, now)
+    this.timings.drop(t.turn_id)
     this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
     this.d.tokens.prune(now)
     if (t.runner !== null) this.d.ports.pool.turnEnded(t.runner, t.turn_id)
@@ -106,6 +107,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     return this.gate.renew(turnId, callId, usage)
   }
   releaseModelCall(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
+    if (end.timing !== undefined) this.timings.call(turnId, end.timing)
     return this.gate.release(turnId, callId, end)
   }
 
@@ -350,8 +352,25 @@ export class AgentCoreIngest extends AgentCoreStart {
     }
     this.d.tokens.closeRoutes(t.turn_id, FIRST_ROUTES, 'terminal')
     this.gate.stopWaiters(t.turn_id)
-    if (!hold) this.emit(t.run_id, t.turn_id, finishedEvent(t, o))
+    if (!hold) {
+      this.toolTimes(t.turn_id, ev.timing)
+      this.emit(t.run_id, t.turn_id, finishedEvent(t, o, this.timings.take(t.turn_id, t.claimed_at_ms, t.started_at_ms, now, ev.timing)))
+    }
     this.watchTask(t.turn_id, now + RELEASE_WAIT_MS)
+  }
+
+  /**
+   * Each tool call's real length (`ms`) and its audit's wait (`audit_ms`) on its step's trace row, by its tool_use id,
+   * for the trace's tool spans (trace-export.ts). Numbers only; a call the runner didn't time keeps its row as it is.
+   */
+  private toolTimes(turnId: string, timing: RunTiming | undefined): void {
+    for (const c of timing?.tools ?? []) {
+      if (c.ms === null && c.audit_ms === undefined) continue
+      this.sql.exec(
+        "UPDATE turn_trace SET json = json_set(json, '$.ms', ?, '$.audit_ms', ?) WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?",
+        c.ms, c.audit_ms ?? null, turnId, c.id,
+      )
+    }
   }
 
   /** A held platform stop (A9, `terminal`): `ending` with no outcome yet and no `turn.finished` shown. */

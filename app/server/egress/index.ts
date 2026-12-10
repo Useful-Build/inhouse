@@ -136,7 +136,9 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
   const route = (hub !== undefined || actions !== undefined ? 'mcp' : name) as EgressRoute
 
   const token = request.headers.get(RUN_TOKEN_HEADER)
+  const tokenSince = d.now()
   const checked = token ? await d.rpc.checkRunToken(await hashRunToken(token), route) : { refused: 'unknown' as const }
+  const tokenMs = Math.max(0, d.now() - tokenSince)
   if ('refused' in checked) {
     // `path: 'hub'` tells a refused `/hub/` call from a refused `/mcp/` one (both check the `mcp` route).
     d.log({ event: 'egress_refused', route, ...(hub !== undefined ? { path: 'hub' } : actions !== undefined ? { path: 'actions' } : {}), why: checked.refused, runner: d.runner })
@@ -160,7 +162,7 @@ async function routeEgress(request: Request, d: EgressDeps, opts: EgressOptions)
   const path = url.pathname
   switch (route) {
     case 'model':
-      return modelRoute(request, path, grant, d)
+      return modelRoute(request, path, grant, d, tokenMs)
     case 'store':
       return storeRoute(request, path, grant, d)
     case 'events':
