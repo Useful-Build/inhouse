@@ -39,7 +39,7 @@ describe('a connect by address that failed', () => {
   test('a sign-in the login server refused reads the same: "Didn\'t connect" with that reason and Try again', () => {
     const details = { 'mcp:canva': mcp('Canva', 'waiting_signin', { lastError: 'signin_refused' }) }
     expect(list({ details }).notConnected[0]).toMatchObject({
-      status: "Didn't connect", reason: "The tool's login server refused the sign-in. Try signing in again.", action: { label: 'Try again', does: 'resume' },
+      status: "Didn't connect", reason: "The tool's login server refused the sign-in.", action: { label: 'Try again', does: 'resume' },
     })
   })
   test('a review that waits keeps its status and shows why beside it; one with no failure has no reason', () => {

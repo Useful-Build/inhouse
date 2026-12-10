@@ -118,7 +118,7 @@ describe('a try the hub recorded as failed', () => {
     expect(statusOf('admin', conn('waiting_signin', 'signin'), false)).toBe('Being connected')
     expect(settingUp('admin', failed('waiting_signin', 'unreachable'), 'Kestrel Desk')).toEqual({ title: "Kestrel Desk didn't connect", text: "We couldn't reach the tool. Continue connecting to try again." })
     expect(statusOf('admin', failed('waiting_signin', 'signin_refused'), false)).toBe("Didn't connect")
-    expect(settingUp('admin', failed('waiting_signin', 'signin_refused'), 'Kestrel Desk')!.text).toBe("The tool's login server refused the sign-in. Try signing in again. Continue connecting to try again.")
+    expect(settingUp('admin', failed('waiting_signin', 'signin_refused'), 'Kestrel Desk')!.text).toBe("The tool's login server refused the sign-in. Continue connecting to try again.")
     expect(settingUp('member', failed('waiting_key', 'other'), 'Kestrel Desk')!.text).toBe('The last try stopped before it finished. An admin can try again.')
   })
   test('a review that waits stays a review, whatever the list said', () => {

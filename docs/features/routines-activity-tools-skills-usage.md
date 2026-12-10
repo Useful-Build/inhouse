@@ -175,7 +175,7 @@ Tools: list and pages
             "Didn't connect · <reason>" (Try again; a Member reads it too), and a review that waits keeps "Needs review"
             with the reason beside it; a sign-in the login server refused (an error reply, a wrong `iss`, a token or check
             the product won't take) on a connection with no login yet is kept the same way ("The tool's login server
-            refused the sign-in. Try signing in again."), and a refused second sign-in over a working login records nothing; a
+            refused the sign-in."), and a refused second sign-in over a working login records nothing; a
             built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again);
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
             tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`, that
