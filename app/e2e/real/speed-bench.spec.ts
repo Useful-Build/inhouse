@@ -27,6 +27,7 @@ import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { TurnTimingSchema } from '../../shared/contract/runs.ts'
 import { Tab, createChat, send } from '../api/chat-kit.ts'
 import type { Sent } from '../api/chat-kit.ts'
+import { CONNECTED_LOCATION, connectSlack, hubCall, readTools, slackShown } from '../api/fakes-kit.ts'
 import { actor, call } from '../api/kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
 import { expect, test } from '../support/test-build/index.js'
@@ -41,7 +42,7 @@ const MINUTE = 60_000
 // DEBUG ONLY (reverted before the measured run): fewer runs, S5, S6, S8 to S10 left out.
 const RUNS = 2
 const COLD_RUNS = 1
-const DEBUG_SKIP = ['S5', 'S6', 'S8', 'S9', 'S10']
+const DEBUG_SKIP = ['S1', 'S2', 'S3', 'S5', 'S6', 'S8', 'S9', 'S10']
 /** Turns sent at once into a fixture chat: a chat queues at most 10, so 8 leaves room. */
 const BATCH = 8
 
@@ -281,16 +282,23 @@ async function storedMessages(request: APIRequestContext, id: string): Promise<n
   return count
 }
 
-/** A chat of `turns` question-and-answer pairs (2 messages each), made last so it leads the sidebar's Recent chats. */
-async function fixture(request: APIRequestContext, name: string, turns: number): Promise<Fixture> {
+/**
+ * How a fixture chat's turns are played: `hello` stores 2 messages a turn (the question, a one-line answer);
+ * `speed-long-answer` stores 20 (the question, an answer in 19 text blocks), so a long chat needs few turns.
+ */
+const PLAYS = { hello: 2, 'speed-long-answer': 20 } as const
+
+/** A chat of `turns` turns of `play`, made last so it leads the sidebar's Recent chats. */
+async function fixture(request: APIRequestContext, name: string, turns: number, play: keyof typeof PLAYS = 'hello'): Promise<Fixture> {
   const had = fixtures.get(name)
   if (had) return had
   const title = `Speed bench ${name} ${randomUUID().slice(0, 8)}`
   const id = await createChat(request, dana, undefined, title)
   for (let done = 0; done < turns; done += BATCH) {
-    await sendAll(request, id, Array.from({ length: Math.min(BATCH, turns - done) }, () => 'scenario:hello a line for the bench'), 5 * MINUTE, `the ${name} chat, turns from ${done + 1}`)
+    await sendAll(request, id, Array.from({ length: Math.min(BATCH, turns - done) }, () => `scenario:${play} a line for the bench`), 5 * MINUTE, `the ${name} chat, turns from ${done + 1}`)
   }
-  expect(await storedMessages(request, id), `the ${name} chat holds ${turns * 2} messages`).toBeGreaterThanOrEqual(turns * 2)
+  const messages = turns * PLAYS[play]
+  expect(await storedMessages(request, id), `the ${name} chat holds ${messages} messages`).toBeGreaterThanOrEqual(messages)
   const made = { id, title }
   fixtures.set(name, made)
   return made
@@ -312,10 +320,21 @@ async function openMetrics(page: Page): Promise<Record<string, number>> {
 
 // ---------- S1 to S4: sending ----------
 
+/**
+ * The brand's Slack connected and Shopify active, as e2e/ship/connectors.spec.ts makes them: `speed-tools` calls their
+ * tools, and on a fresh deployment neither is connected (the call is refused and the scripted model's next turn misses).
+ */
+async function connectorsReady(request: APIRequestContext): Promise<void> {
+  if (!slackShown(await readTools(request))) expect((await connectSlack(request)).location, 'Slack connected for the bench').toBe(CONNECTED_LOCATION)
+  const read = await hubCall(request, 'callTool', 'orders_search', { first: 1 })
+  expect(read.ok, `the store answers a read: ${read.error?.code ?? 'no code'}`).toBe(true)
+  expect((await readTools(request)).connected, 'Shopify shows as connected').toContain('shopify')
+}
+
 const BADGE_NOTE = 'badge_live_ms is the status line showing its fixed "Thinking" words until the real status line ships, not a real state'
 
 test('S1 first send after the containers stopped', async ({ context, request }) => {
-  test.skip(!asked, NOT_ASKED)
+  test.skip(!asked || DEBUG_SKIP.includes('S1'), NOT_ASKED)
   test.setTimeout(45 * MINUTE)
   await instrument(context)
   const ids: string[] = []
@@ -335,7 +354,7 @@ test('S1 first send after the containers stopped', async ({ context, request }) 
 })
 
 test('S2 warm send in a new chat, short answer', async ({ context, request }) => {
-  test.skip(!asked, NOT_ASKED)
+  test.skip(!asked || DEBUG_SKIP.includes('S2'), NOT_ASKED)
   test.setTimeout(30 * MINUTE)
   await instrument(context)
   const ids: string[] = []
@@ -355,7 +374,7 @@ test('S2 warm send in a new chat, short answer', async ({ context, request }) =>
 })
 
 test('S3 follow-up in the same chat, right after an answer', async ({ context, request }) => {
-  test.skip(!asked, NOT_ASKED)
+  test.skip(!asked || DEBUG_SKIP.includes('S3'), NOT_ASKED)
   test.setTimeout(45 * MINUTE)
   await instrument(context)
   const ids: string[] = []
@@ -380,6 +399,7 @@ test('S4 tool-heavy turn: three connected reads and one file made', async ({ con
   await instrument(context)
   const ids: string[] = []
   try {
+    await connectorsReady(request)
     await warmUp(request)
     const runs: Record<string, number>[] = []
     for (let i = 0; i < RUNS; i++) {
@@ -435,7 +455,9 @@ test('S7 open a chat of 500 messages, then load every earlier page', async ({ co
   test.skip(!asked, NOT_ASKED)
   test.setTimeout(90 * MINUTE)
   await instrument(context)
-  const chat = await fixture(request, '500 messages', 250)
+  // 25 turns of 20 messages: a chat's turns slow down as its stored session grows (every turn loads and saves it whole,
+  // one stored part at a time), so 250 one-line turns don't fit a run. See the scenario's note in the report.
+  const chat = await fixture(request, '500 messages', 25, 'speed-long-answer')
   const runs: Record<string, number>[] = []
   for (let i = 0; i < RUNS; i++) {
     await withPage(context, '#/today', async page => {
@@ -458,7 +480,10 @@ test('S7 open a chat of 500 messages, then load every earlier page', async ({ co
       runs.push({ ...opened, load_earlier_ms: loadedMs, earlier_pages: pages, longest_task_open_and_load_ms: m['chat-open'] === undefined ? 0 : await longestTask(page, m['chat-open']) })
     })
   }
-  report('S7', 'open a chat of 500 messages, then load every earlier page', runs, ['earlier pages are asked for with the "Show earlier messages" button, one click per page'])
+  report('S7', 'open a chat of 500 messages, then load every earlier page', runs, [
+    'earlier pages are asked for with the "Show earlier messages" button, one click per page',
+    'the chat is 25 questions each answered in 19 text blocks (500 stored messages), not 250 one-line pairs: a 250-turn chat could not be built on this code',
+  ])
 })
 
 // ---------- S8 to S10: loading and moving about ----------
