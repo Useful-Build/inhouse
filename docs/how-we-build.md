@@ -15,8 +15,8 @@ The repo keeps 5 core markdown files in the root so any model or cloud runner lo
 - **[VERIFY.md](../VERIFY.md)** says how to boot, seed, drive, test, and run live QA on the app.
 - **[DESIGN.md](../DESIGN.md)** defines the design bar, `ui-base` ownership, hard token rules, dark mode, and UI copy voice.
 - **[FEATURE_MAP.md](../FEATURE_MAP.md)** lists what each screen does, as a path, selector, expected result, and `Covered:` specs, with a `Gaps` section at the top. An agent changing a screen reads its entry and updates it in the same PR.
-- **[ROADMAP.md](../ROADMAP.md)** lists the themes in order, each marked Now, Next, Later or Done. When a plan's build lands, the same PR (or the docs PR right after it) marks its theme Done, with links to the plan and the merge PR, and updates `FEATURE_MAP.md`.
-- **[docs/backlog.md](backlog.md)** is the one list of open fixes, bugs and deferred review findings. A finding a PR doesn't fix goes there, never only in a gitignored note.
+- **The [Roadmap issue](https://github.com/Useful-Build/inhouse/issues/1317)** lists the themes in order under Now, Next, Later and Done; each theme is its own issue labelled `theme`. When a plan's build lands, its PR closes the theme's issue, the Roadmap issue gets the tick with links to the plan and the merge PR, and the same PR updates `FEATURE_MAP.md`.
+- **[Issues labelled `backlog`](https://github.com/Useful-Build/inhouse/issues?q=is%3Aissue+is%3Aopen+label%3Abacklog)** are the one list of open fixes, bugs and deferred review findings, each with an `area:` label. A finding a PR doesn't fix becomes an issue (what's wrong, where, and where it came from), never only a gitignored note; the PR that fixes it closes it. Keep hosts, account ids, run ids, emails and secrets out of issues: the repo is public.
 - **Plans** in [docs/plans/](plans/) are approved before big multi-phase work starts. Each one has decisions, ownership, and an acceptance checklist. Finished plans move to [docs/history/](history/). [docs/README.md](README.md) indexes the rest.
 
 ## The change loop
@@ -84,5 +84,5 @@ Each of these is in the PR history.
 - [Architecture](architecture.md): the app, the Worker, CI, previews and deploys.
 - [Decision records](decisions/README.md): why each piece is the way it is.
 - [Runbooks](runbook.md): the demo Worker, and [the backend runbook](runbook-backend.md) for brand operations.
-- [Docs index](README.md): everything else, including the roadmap and the backlog.
+- [Docs index](README.md): everything else.
 - [docs/history/](history/): finished trackers, kept as they were.

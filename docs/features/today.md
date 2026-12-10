@@ -182,4 +182,4 @@ Today: composer logo row
             (Slack refused, the bell instead), hub/connections/read.test.ts (not listed, run or proposed to),
             hub/index/schemas.test.ts
   Gaps:     a built-in tool's switch doesn't reach the run, and the switches are one map for the session
-            (docs/backlog.md)
+            (#1256)

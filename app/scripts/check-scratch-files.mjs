@@ -15,7 +15,7 @@ const MAIN = 'origin/main'
 // The files a root may hold. A new one is a rules change (Lane 4), so it edits this list in the same PR. The guides are
 // built from their stems: ci.yml's changes job reads a quoted `<name>.md` anywhere in app/ code as code that reads that
 // doc, which would take the docs-only fast path away from every PR that edits a guide.
-const GUIDES = ['AGENTS', 'REVIEW', 'VERIFY', 'DESIGN', 'FEATURE_MAP', 'ROADMAP', 'README', 'SECURITY', 'CONTRIBUTING']
+const GUIDES = ['AGENTS', 'REVIEW', 'VERIFY', 'DESIGN', 'FEATURE_MAP', 'README', 'SECURITY', 'CONTRIBUTING']
 export const ROOT_FILES = new Set([...GUIDES.map(n => `${n}.md`), 'LICENSE', '.gitignore', '.gitattributes'])
 
 const RULES = [

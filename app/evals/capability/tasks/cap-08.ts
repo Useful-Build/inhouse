@@ -69,7 +69,7 @@ export const CAP_08: CapTask = {
   timeoutMs: 900_000,
   estimateUsd: 0.6,
   waitRoutineRun: true,
-  // Kept while the fake target still models a routine saved off; a no-op on the product (docs/backlog.md).
+  // Kept while the fake target still models a routine saved off; a no-op on the product.
   personTurnsRoutinesOn: true,
   endState: cap08EndState,
   fake: {

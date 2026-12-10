@@ -185,9 +185,9 @@ To rotate: create the new key, set the secret, check one new trace lands, then d
   `BrandAgent`) on `event` = `trace_export_failed`. Each failed request logs one line, and its `status` says why:
   - `401` or `403`: a bad or revoked key. Rotate it.
   - `timeout` (no answer within 5 s), `network`, or a `5xx`: Langfuse is slow or down. Wait.
-  - `413` or `too_large`: a request over Langfuse's size limit. A bug in the cut: file it in `docs/backlog.md`.
+  - `413` or `too_large`: a request over Langfuse's size limit. A bug in the cut: file an issue labelled `backlog` and `area: tracing`.
   - `rejected`: Langfuse answered 2xx but refused some spans. `invalid`, `build` or `threw`: a bug in building the
-    spans (`build` lines also carry `error`, the error's class). File these in `docs/backlog.md`.
+    spans (`build` lines also carry `error`, the error's class). File these as issues with the same labels.
 - `trace_export_partial` with `part: d1` (a warning, not a failure): the turn was sent without the person's display
   name and its approvals, because the D1 read failed.
 - No `TRACE_EXPORT_KEY`: nothing is built or sent, and nothing is logged.

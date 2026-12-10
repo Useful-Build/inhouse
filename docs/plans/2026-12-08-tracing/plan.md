@@ -245,7 +245,7 @@ Traces hold full content for staff debugging. The rule is simple: **business con
    in the brand's own account, as they already land in Workers Logs invocation lines today. We can't redact a runtime
    attribute from code. The code is single-use and already redeemed by the time the span is stored, and traces keep 7
    days. Phase 1 acceptance check 5 confirms what the sandbox records; revisit if Cloudflare adds URL redaction
-   (`docs/backlog.md`).
+   (#1203).
 
 ### 6.3 Tenant isolation
 

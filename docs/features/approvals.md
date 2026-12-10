@@ -403,7 +403,7 @@ Approvals and chat: a connected tool's write switched On (decision 0033: the swi
             ref reads "`<tool>` answered with an error" (the card and Activity show that, the card under "Sent."), and
             the waiting turn reads "It went out, but it didn't succeed: `<ref>`. Don't tell the person it's done." with
             the error text framed and marked `error` with our note, as a read's is (never "Done."). An approval that
-            comes after the wait ended resumes the chat with the ref alone (`docs/backlog.md`). A turn holds at most 3
+            comes after the wait ended resumes the chat with the ref alone (#1233). A turn holds at most 3
             waits at once (a 4th call answers that it is waiting, with no result); a job's or a routine's turn waits
             only for a switch write. "Members can use changes" (`t:mcp_member_approve`) is a set of tool connections
             (migration 0903): an Admin turns it on or off per connection on its page, and it reads only for

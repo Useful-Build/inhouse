@@ -30,7 +30,7 @@ describe('scratch files', () => {
     // Root guides by stem, and no quoted path of a real doc: ci.yml's docs-only grep would read either as code reading it.
     const guide = n => `${n}.md`
     expect(scratchFiles([
-      guide('AGENTS'), guide('ROADMAP'), '.gitignore', 'app/src/screens/Today.tsx', 'docs/plans/2099-01-01-example-plan.md',
+      guide('AGENTS'), guide('REVIEW'), '.gitignore', 'app/src/screens/Today.tsx', 'docs/plans/2099-01-01-example-plan.md',
       'docs/decisions/0099-scratch-space.md', '.claude/settings.json', 'docs/handoff-policy-example.png',
       'docs/plans/2026-11-21-needs-you-cards-and-panel/screenshots/approvals-dark.png',
       'app/e2e/visual.spec.ts-snapshots/light-act-today-visual-desktop-linux.png', 'app/evals/results/2026-12-01-m7y-dry-run.md',

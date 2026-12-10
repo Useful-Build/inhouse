@@ -53,7 +53,7 @@ Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
             src/screens/chat/RoutinePart.test.ts (the card reads on with its next run and its instruction, clamped to 3
             lines; one click turns it off),
             e2e/ship/open-tools.spec.ts (S4: on on the Routines page, one click off, holds after a reload)
-  Gaps:     CAP-08 still runs as two chats with the asker's turn-on step, now a no-op (`docs/backlog.md`)
+  Gaps:     CAP-08 still runs as two chats with the asker's turn-on step, now a no-op (#1262)
 
 Routines: schedules (Stage 2 S-44; the demo's chat reads them too)
   Path:     a chat -> ask for a routine ("every day at 8am and 2pm, check stock"; "on the 1st of every month at 9am,
@@ -154,7 +154,7 @@ Tools: list and pages
             src/state/derive.tool-history.test.ts
   Gaps:     a connection by address carries no stored failure to the app (the hub's `lastError` isn't in its listing),
             so an abandoned or refused sign-in reads "Finish connecting", never "Didn't connect" with its reason
-            (docs/backlog.md); the one-click catalog's Connect opens the connect page, not that entry's ladder
+            (#1266); the one-click catalog's Connect opens the connect page, not that entry's ladder
 
 Tools: Shopify's page lists each tool (route 152)
   Path:     Tools -> Shopify (`#/tools/shopify`), the product and the demo
@@ -545,7 +545,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             server/api/tool-connections/registry.test.ts (route 161's flag), src/screens/tools/connect/who-uses.test.ts,
             src/screens/tools/page/mcp-row.test.ts
   Gaps:     no e2e drives Only me end to end; a personal connection whose owner is removed stays until an Admin removes
-            it by id, and no screen lists it to anyone (backlog); it counts toward the brand's 20 connections where no
+            it by id, and no screen lists it to anyone (#1070); it counts toward the brand's 20 connections where no
             one else can see it; Members connecting their own tools comes with the Gmail build
 
 Tools: a tool connected by address (Stage 1 M4-U2a; mockup set 2, Wasim's picks 1A, 2 in 1A's layout and 3A; product
@@ -678,7 +678,7 @@ only)
             (no route carries the login's account name); the key's "Replace key" on a live connection (the ladder takes
             a key only while it waits); old and new text of a changed tool side by side (the hub keeps the hash of what
             was confirmed, not its text); the tool's last use ("Last read": no route records when a connection by
-            address was last read, so it isn't shown; backlog); no e2e drives the trust switch; a 403
+            address was last read, so it isn't shown; #1269); no e2e drives the trust switch; a 403
             `insufficient_scope` while the tool is used answers `scope_mismatch` with no state of its own, so the page
             shows "Sign in again" only from the hub's `sign_in_again` state or the sign-in's return
 
