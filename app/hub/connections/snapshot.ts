@@ -7,8 +7,11 @@
 //   (CONNECTION_CAPS.snapshotTools) is left out and counted (`notStored`), a second tool under one name is left out,
 //   and a tool whose name a call can't carry is kept as `rejected`.
 // - Before connect a tool is `new`: never listed or called until the connect's confirm. After connect (a tool confirmed
-//   under this binding) a tool the server adds takes Needs approval at once (`ask`, marked `added`): it is listed to the
-//   agent and every use waits for an approval, whatever its read-only hint says, since no one reviewed it. A confirmed
+//   under this binding) a tool the server adds takes its reviewed manifest's start when the manifest names it
+//   (defaults.ts `manifestStart`: a read On, others Needs approval, as on connect, so a sign-in again that asks more
+//   scopes brings their tools as connect would). Any other takes Needs approval at once (`ask`, marked `added`): it is
+//   listed to the agent and every use waits for an approval, whatever its read-only hint says, since no one reviewed it.
+//   A confirmed
 //   tool the server updates (a new description or schema, so a new hash) keeps its mode and stays callable with the new
 //   definition: its confirm moves to the new hash (decision 0033 as amended on 2026-12-10: the approval follows the
 //   tool, as in Claude Code). The one exception is a read whose read mark turned write (`readStepsDown`): it
@@ -17,8 +20,8 @@
 //   dropped); one outside the admission bounds, or that the SDK left out, is `rejected`: its text isn't stored, only why
 //   (`rejectedWhy`, a closed set a reviewer reads).
 // - Defaults (`withDefaults`) apply on connect only, as one confirm, each tool's start from defaults.ts. After that
-//   every tool's mode is an Admin's word; a refresh sets one only for a tool it adds (Needs approval) or a read it steps
-//   down to Ask each time.
+//   every tool's mode is an Admin's word or its manifest's; a refresh sets one only for a tool it adds (its manifest's
+//   start, else Needs approval) or a read it steps down to Ask each time.
 // - A confirm is by name, hash and generation, against the `policyRev` the reviewer read (`ifRev`), and holds while the
 //   binding it was made under does (record.ts `confirmHolds`): a new sign-in or key keeps it, a binding change needs a
 //   new one, and a remove and a new prepare start from an empty snapshot, so a name and hash that match again don't
@@ -42,7 +45,7 @@ import { confirmHolds, hiddenNow, isWriteMode, samePolicy, withSnapshot, type Co
 import { failureOf, listingOfHubError } from './listing'
 import { hiddenTools, loadManifests, withoutFixed } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
-import { classedBy, classOf, manifestOf, shownOf, startsOf } from './defaults'
+import { classedBy, classOf, manifestOf, manifestStart, shownOf, startsOf } from './defaults'
 
 /**
  * The admission bounds. Hard caps against a pathological or hostile definition (local `$ref` only, bounded size, depth,
@@ -384,14 +387,18 @@ export function nextTools(r: ConnectionRecord, listed: readonly ListedTool[], ma
     const prev = held.get(name)
     const hubName = prev?.hubName ?? names.get(name)
     if (hubName === undefined) return null
-    // A tool no one has reviewed (it just arrived, or it waited as `new`), on a connected connection: Needs approval,
-    // at the hash it has now. Never a read, whatever it says of itself.
+    // A tool no Admin has confirmed (it just arrived, or it waited as `new`), on a connected connection: the start its
+    // reviewed manifest names it with, as on connect; else Needs approval, at the hash it has now, never a read, whatever
+    // it says of itself.
     const adds = connected && !l.rejected && (prev === undefined || (prev.mode === 'new' && prev.confirmedHash === null))
+    const start = adds ? manifestStart(manifest, name) : null
     const hint = l.tool.annotations?.readOnlyHint
     const readOnlyHint = typeof hint === 'boolean' ? hint : null
     const kept = { mode: prev?.mode ?? 'new', confirmedHash: prev?.confirmedHash ?? null, confirmedGen: prev?.confirmedGen ?? null, ...(prev?.added ? { added: true as const } : {}) } as const
     const reviewed = adds
-      ? { mode: 'ask', confirmedHash: l.defHash, confirmedGen: r.generation, added: true } as const
+      ? start !== null
+        ? { mode: start, confirmedHash: l.defHash, confirmedGen: r.generation } as const
+        : { mode: 'ask', confirmedHash: l.defHash, confirmedGen: r.generation, added: true } as const
       // An update to a tool whose confirm holds: the approval follows the tool, so the confirm moves to the hash it has
       // now, in the same mode (a read whose read mark turned write: Ask each time).
       : prev !== undefined && !l.rejected && confirmHolds(r, prev)

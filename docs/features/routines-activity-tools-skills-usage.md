@@ -279,8 +279,11 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             shown, once: after connect the defaults never apply again: a tool the server updates later (a new
             description or schema) keeps its level and is listed to the model with its new text, with no review
             (decision 0033 as amended 2026-12-10, #1349; a read whose read-only mark turns write becomes Needs approval),
-            and a tool the server adds later is set to Needs approval and listed for that alone (never as a read), marked
-            `added` until an Admin confirms it. A review after connect (one the server added, or a binding change: an
+            and a tool the server adds later takes the start its reviewed manifest gives it, as on connect (a read
+            Always allow, every other class Needs approval; so a sign-in again that asks more scopes, such as Slack's
+            private search, brings its tools as connect would), while one the manifest doesn't name, or any on a server
+            with no manifest, is set to Needs approval and listed for that alone (never as a read), marked `added` until
+            an Admin confirms it. A review after connect (one the server added, or a binding change: an
             Admin moved the connection to new details) is
             the same review with the same groups and menus (QA 2026-12-09: Airtable got an older checkbox screen because
             an earlier half-finished entry had confirmed its tools in another generation): each tool starts where Confirm

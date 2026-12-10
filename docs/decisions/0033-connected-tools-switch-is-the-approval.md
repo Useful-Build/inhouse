@@ -1,7 +1,8 @@
 # 0033. Connected tools: the Tools page switch is the approval
 
 - Status: proposed, 2026-12-07 (Wasim's decisions of 2026-12-07; accepted when the plan PR is approved)
-- Amended: 2026-12-10, items 3 and 9 (Wasim's decision on issue #1349: approval follows the tool, not its text)
+- Amended: 2026-12-10, items 3 and 9 (Wasim's decision on issue #1349: approval follows the tool, not its text); item 3
+  again the same day (a tool a reviewed manifest names takes its connect start when it appears later)
 - Supersedes in part: master plan D3 (`docs/plans/2026-11-24-master-plan.md`, "a write tool on an MCP server whose
   effect Inhouse hasn't reviewed"), master plan sections 4.4 ("Unknown write tools always ask") and 12 ("writes ask"),
   [0032](0032-one-door-two-roles.md) item 6 (the exact OK for each connected write), the one-door plan section 2.6
@@ -24,7 +25,9 @@ asking and let a person turn that off per tool; neither runs writes unattended b
 3. **Defaults on connect only:** reads On, writes Off; tools a catalog manifest classes `send` (outside the brand) start
    on Ask; `destructive` start Off with a warning. A tool the manifest doesn't know is Off. On a server with no
    manifest, only `readOnlyHint === true` makes a tool a read, and its reads are sent once. A tool that appears after
-   connect starts on Ask each time. A tool that changes after connect (a new description or schema) keeps the mode an
+   connect starts on Ask each time, unless a reviewed manifest names it: then it takes the start it would have had on
+   connect (the hub's connect starts, `hub/connections/defaults.ts`), so a sign-in again that asks more scopes brings
+   their tools as a connect would. A tool that changes after connect (a new description or schema) keeps the mode an
    Admin set and is used with its new definition; a read whose read-only mark turns write becomes Ask each time.
    (Amended by Wasim's decision of 2026-12-10, issue #1349, which replaced "a tool that appears or changes after connect
    is hidden until an Admin sets it": approval follows the tool, not its exact text, as in Claude Code and other
