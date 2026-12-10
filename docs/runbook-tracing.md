@@ -87,7 +87,7 @@ times ride on the spans above and on the turn's `turn.finished` chat event.
 
 | Where | Attributes |
 |---|---|
-| `turn.live` | Each start step's ms: `inhouse.t.files_ms`, `model_check_ms`, `prompt_ms`, `facts_ms`, `actions_ms`, `reserve_ms`, `skills_ms`, `mint_ms`, `place_ms`. A step the start skipped (no attachments, a fixed prompt) has none. `inhouse.start_ms` is the whole claim-to-live time, gaps included |
+| `turn.live` | Each start step's ms: `inhouse.t.files_ms`, `model_check_ms`, `prompt_ms`, `facts_ms`, `actions_ms`, `reserve_ms`, `skills_ms`, `mint_ms`, `place_ms`. A step the start skipped (no attachments, a fixed prompt) has none. The six reads (`files` to `actions`, and `skills`) run side by side (`START_PARALLEL`), so their sum can pass `inhouse.start_ms`; the slowest of them is what the start waited for. `inhouse.start_ms` is the whole claim-to-live time, gaps included |
 | `runner.boot` | A cold start's split: `inhouse.t.start_ms` (until the container was started) and `inhouse.t.protocol_ms` (until its server answered `/protocol`). Absent when the container was already up |
 | `runner.boot_marks` | A v10 container's own start, from `GET /boot` (asked once per new container, never waited on): `inhouse.t.ca_wait_ms` (the entrypoint's certificate wait), `node_start_ms`, `listen_ms`. A miss logs `boot_marks_failed` |
 | `egress.model` | The call's checks before the send: `inhouse.t.token_ms`, `settings_ms`, `count_ms`, `room_ms`, `admit_ms`, `confirm_ms`, and `inhouse.t.asked_max_tokens` (what the CLI asked for, before any clamp) |
