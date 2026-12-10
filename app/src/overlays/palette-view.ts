@@ -19,7 +19,8 @@ export const newestFirst = <T extends { at: At }>(tasks: readonly T[]): T[] => [
 /**
  * The groups to draw, in order. All, before any search: Actions, Pages, then the newest few tasks under "Recent tasks";
  * once the person types, every task and the settings pages join in. Any other tab is that one group, unheaded (the tab
- * names it). A search is matched later, by cmdk; this only decides what is there to match.
+ * names it). A search is matched later, by cmdk; this only decides what is there to match. While the person types, cmdk
+ * orders the groups by their best match, so this order holds only for an empty field (that is search, not a bug).
  */
 export function paletteGroups<T extends { at: At }>(filter: PaletteFilter, search: string, tasks: readonly T[]): PaletteGroup<T>[] {
   const all = newestFirst(tasks)

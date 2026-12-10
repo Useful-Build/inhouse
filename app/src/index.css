@@ -149,7 +149,7 @@
 
   /* the command palette's list: a whole number of its 32px rows (at most 18, fewer on a short window, so the dialog
      stays on screen under its 96px top offset), plus the list's 6px padding top and bottom; it never cuts a row */
-  --app-palette-list: calc(min(36rem, round(down, 100dvh - 17rem, 2rem)) + 0.75rem);
+  --app-palette-list: calc(min(36rem, 100dvh - 17rem) + 0.75rem); /* a browser without round(): capped, may cut a row */
 
   /* menus, popovers and panels */
   --app-menu-message: 250px;
@@ -300,6 +300,11 @@
   --app-sweep-mask-size: 42% 100%;
   --app-tool-hero-mask: radial-gradient(ellipse 80% 95% at 50% 50%, black, transparent);
   --app-toast-dock-gap: 12px; /* toasts above a bottom dock (a chat's composer, a selection bar): read by shell/Toasts.tsx */
+}
+
+/* where round() works, the palette list is a whole number of rows */
+@supports (height: round(down, 1px, 1px)) {
+  :root { --app-palette-list: calc(min(36rem, round(down, 100dvh - 17rem, 2rem)) + 0.75rem); }
 }
 
 /* The app tokens whose dark value isn't just the base token's dark value. */

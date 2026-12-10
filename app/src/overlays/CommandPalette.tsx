@@ -147,6 +147,8 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
     // Escape closes the palette itself: a tooltip still opening on the button that opened it can otherwise take that
     // Escape. Tab and Shift+Tab move between the filter tabs and keep focus in the field, so typing goes on.
     <Command label="Search pages, tasks and settings" loop filter={match} onKeyDown={e => {
+      // A key that ends an IME composition (picking a candidate) is the composition's, never the palette's.
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close() }
       if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); e.stopPropagation(); setFilter(f => stepFilter(f, e.shiftKey ? -1 : 1)) }
     }}>
@@ -155,15 +157,18 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
         <span className="flex gap-1">{SHORTCUTS.palette.keys.map(k => <Kbd key={k}>{k}</Kbd>)}</span>
       </div>
       {/* The tabs never take focus (the field keeps it); a press on one leaves focus in the field too. */}
-      <div role="tablist" aria-label="Filter" className="flex gap-1 border-b border-divider px-3 py-2">
+      <div role="tablist" aria-label="Filter" onMouseDown={e => e.preventDefault()} className="flex gap-1 border-b border-divider px-3 py-2">
         {FILTERS.map(f => (
-          <button key={f} type="button" role="tab" aria-selected={f === filter} tabIndex={-1} data-filter={f}
+          <button key={f} type="button" role="tab" id={`palette-tab-${f}`} aria-controls="palette-panel" aria-selected={f === filter} tabIndex={-1} data-filter={f}
             onMouseDown={e => e.preventDefault()} onClick={() => setFilter(f)}
             className={`rounded-md px-2.5 py-1 text-sm ${f === filter ? 'bg-fill-hover font-medium text-foreground' : 'text-foreground-3 hover:text-foreground'}`}>
             {FILTER_LABEL[f]}
           </button>
         ))}
       </div>
+      {/* Focus stays in the field, so the tab change is said aloud here. */}
+      <span role="status" className="sr-only">{`${FILTER_LABEL[filter]} tab`}</span>
+      <div id="palette-panel" role="tabpanel" aria-labelledby={`palette-tab-${filter}`}>
       <CommandList className={LIST}>
         <CommandEmpty>{emptyText(filter, search)}</CommandEmpty>
         {/* Keyed by the tab, so a new tab mounts its rows afresh and its first row is selected. */}
@@ -171,7 +176,8 @@ function Palette({ run, close }: { run: (fn: () => void) => void; close: () => v
           {groups.map(g => (g.kind === 'tasks' ? drawTasks(g.tasks, g.heading) : draw(g.kind, g.heading)))}
         </Fragment>
       </CommandList>
-      <div className="flex flex-wrap items-center gap-4 border-t border-divider px-4 py-2 text-xs text-foreground-3">
+      </div>
+      <div onMouseDown={e => e.preventDefault()} className="flex flex-wrap items-center gap-4 border-t border-divider px-4 py-2 text-xs text-foreground-3">
         {([['↑↓', 'Navigate'], ['Enter', 'Open'], ['Tab', 'Filter'], ['Esc', 'Close']] as const).map(([k, what]) => (
           <span key={what} className="flex items-center gap-1.5"><Kbd>{k}</Kbd>{what}</span>
         ))}
