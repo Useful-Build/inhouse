@@ -506,8 +506,11 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
   // A name that isn't a compiled operation's may be a connected tool's write, listed now.
   const connected = operation ? null : await connectedCall(d, runOf(grant), name, args)
   if (!operation && !connected) return refused('unknown_operation', ACTION_WORDS.unknownTool)
+  // One hub read per call, so the switched-off check and the outbox always see the same accounts.
+  let accounts: ReturnType<ActionsRouteDeps['rpc']['hubAccounts']> | null = null
+  const hubAccounts = () => (accounts ??= d.rpc.hubAccounts())
   // A write to a tool (Slack, Shopify) the person switched off for the message.
-  const off = operation ? await operationSwitchedOff(operation, () => d.rpc.hubAccounts(), grant.connectionsOff) : null
+  const off = operation ? await operationSwitchedOff(operation, hubAccounts, grant.connectionsOff) : null
   if (off !== null) return refused('connection_off', off)
   if (connected && 'refused' in connected) return connected.refused
   const proposed = connected ? connected.proposed : { operation: operation!, args }
@@ -538,7 +541,7 @@ export async function callAction(grant: RunGrant, name: string, args: Record<str
     // Stage 1 M3 (card details): the store's facts go into the card's display-only rows; the answer below never has them.
     // A connected tool's write resolves from the hub's list this call read.
     facts: outboxFacts({
-      db: d.db, hubAccounts: () => d.rpc.hubAccounts(), cardFacts: cardFactsReader(d.rpc, d.log),
+      db: d.db, hubAccounts, cardFacts: cardFactsReader(d.rpc, d.log),
       ...(connected ? { connections: async () => connected.connections } : {}),
     }),
     schedule: (actionId, atMs) => d.rpc.poke({ kind: SEND_KIND, id: sendTaskId(actionId), dueAtMs: atMs }),
