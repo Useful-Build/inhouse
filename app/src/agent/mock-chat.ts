@@ -410,8 +410,8 @@ export class ChatEngine {
       ? {
           thinking: seededFollowUp.isFollowUp ? ['TodoWrite'] : ['ToolSearch'],
           delayMs: this.h.k.THINKING_STEP_MS,
-          trace: this.h.k.traceKey(seededFollowUp.trace),
-          parts: seededFollowUp.parts,
+          trace: this.h.k.traceKey(seededFollowUp.trace), parts: seededFollowUp.parts,
+          ...(seededFollowUp.longJob ? { longJob: { ...seededFollowUp.longJob, trace: this.h.k.traceKey(seededFollowUp.longJob.trace) } } : {}),
         }
       : buildScript(this.h as unknown as ScriptHost, input.text.trim(), turn.chatId)
     let info: RunInfo = { trace: s.trace }
