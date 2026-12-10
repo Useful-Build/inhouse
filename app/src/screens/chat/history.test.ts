@@ -151,3 +151,28 @@ describe('historyMessages: a stored end row in the live words', () => {
   })
 })
 
+
+describe('historyMessages: a stored file note in the live words', () => {
+  const AT = { iso: '2026-11-20T10:00:00.000Z', ms: Date.UTC(2026, 10, 20, 10, 0, 0) }
+  const R = 'r_Rrrrrrrrrrrrrrrrrrrrrr'
+  const at = (pos: number) => ({ turnId: T1, runId: R, pos, at: AT })
+  const live = (...events: ChatEvent[]) => events.reduce((v, e) => reduce(v, e, AT, R), emptyView()).messages
+
+  test('a file not saved and the files left out read as their live notes, same ids and words, each shown once after a reload', () => {
+    const page: StoredMessage[] = [
+      { id: `${T1}.u`, role: 'user', text: 'Make the report', ...at(0) },
+      { id: `${T1}.l`, role: 'event', text: '', note: { leftOut: ['outputs/big.csv', 'inputs/huge.pdf'] }, ...at(1) },
+      { id: `${T1}.r.report.exe`, role: 'event', text: '', note: { refused: { name: 'report.exe', reason: 'type_not_allowed' } }, ...at(2) },
+    ]
+    const shown = historyMessages(page)
+    const liveMessages = live(
+      { type: 'turn.queued', turnId: T1, messageId: `${T1}.u`, text: 'Make the report', attachments: [], priority: 'next', by: 'm_sam' },
+      { type: 'files.restored', turnId: T1, restored: 1, leftOut: ['outputs/big.csv', 'inputs/huge.pdf'] },
+      { type: 'file.refused', turnId: T1, name: 'report.exe', reason: 'type_not_allowed' },
+    )
+    expect(shown.slice(1)).toEqual(liveMessages.filter(m => m.role === 'event'))
+    expect(shown[1]).toMatchObject({ role: 'event', text: expect.stringContaining('big.csv and huge.pdf') })
+    expect(shown[2]).toMatchObject({ role: 'event', text: expect.stringContaining('Your Inhouse agent made report.exe') })
+    expect(ids(mergeHistory(shown, [], liveMessages))).toEqual([`${T1}.u`, `${T1}.l`, `${T1}.r.report.exe`])
+  })
+})

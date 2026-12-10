@@ -2,7 +2,7 @@
 // (src/agent/mock-script.routines.test.ts: a question never makes a routine, how a schedule and a time are read, what is
 // asked when there is none, the off-script answer and a seeded chat's own). What stays here needs the page: Regenerate
 // updating the routine it made instead of adding a second, its take-back and the Undo, Try again after a failed answer, a
-// suggestion chip asking its question, and the weekly report notification opening the chat that holds the report. Plus an
+// suggestion chip asking its question, a routine card's Open landing on that routine, and the weekly report notification opening the chat that holds the report. Plus an
 // unknown link saying so. Screenshots of each answer go to the report.
 import { expect, fxFor, test } from './support/fx.js'
 import { routeReady } from './support/clients/mock.js'
@@ -88,6 +88,22 @@ test('Mock: a schedule and a time make exactly one routine, Regenerate updates i
   await expect(msgs(page).last()).toContainText('What time should it run?')
   await shot(page, 'mock-schedule-asks-for-time')
   expect(await routineNames(page)).toBe(before + 1)
+})
+
+test("Mock: a routine card's Open shows that routine's panel on Routines", async ({ page }) => {
+  await start(page)
+  await askFromToday(page, 'Every Friday at 4pm, send me the refund totals')
+  const openIt = log(page).getByRole('button', { name: /^Open routine: / })
+  const name = (await openIt.getAttribute('aria-label'))!.replace(/^Open routine: /, '')
+  await openIt.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name })).toBeVisible()
+  // Taken once: coming back to Routines opens no panel.
+  await page.keyboard.press('Escape')
+  await side(page).getByRole('button', { name: 'Today' }).click()
+  await side(page).getByRole('button', { name: 'Routines' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 test("Mock: Regenerate takes back a routine the new answer doesn't make and its Undo brings it back; a skill is never taken back", async ({ page }) => {

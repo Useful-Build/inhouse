@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Question } from '../../agent/types'
 
 const fake = vi.hoisted(() => ({
-  questions: vi.fn(), settledQuestion: vi.fn(), answerQuestion: vi.fn(), followed: 0, listeners: new Set<(u: { questionId: string; state: string }) => void>(), approvals: new Set<() => void>(),
+  questions: vi.fn(), settledQuestion: vi.fn(), answerQuestion: vi.fn(), noted: vi.fn(), followed: 0, listeners: new Set<(u: { questionId: string; state: string }) => void>(), approvals: new Set<() => void>(),
 }))
 vi.mock('../../agent', () => ({
   agent: {
@@ -24,6 +24,8 @@ vi.mock('../../agent', () => ({
   },
 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => undefined }))
+// What the card read and answered tells the thread, which folds a settled question into its turn's steps.
+vi.mock('./card-fold', () => ({ noteQuestion: fake.noted }))
 vi.mock('../../state/store', () => {
   const ui = { showToast: () => undefined, openChat: () => undefined, openSettings: () => undefined, followActiveRuns: () => { fake.followed++ } }
   return { useUi: (pick: (s: typeof ui) => unknown) => pick(ui), useCtx: () => ({ data: { people: { members: [] } } }) }
@@ -45,7 +47,7 @@ const question = (o: Partial<Question> = {}): Question => ({
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
 beforeEach(() => {
-  fake.questions.mockReset(); fake.settledQuestion.mockReset().mockResolvedValue(null); fake.answerQuestion.mockReset(); fake.followed = 0; fake.listeners.clear(); fake.approvals.clear()
+  fake.questions.mockReset(); fake.settledQuestion.mockReset().mockResolvedValue(null); fake.answerQuestion.mockReset(); fake.noted.mockReset(); fake.followed = 0; fake.listeners.clear(); fake.approvals.clear()
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
 afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = '' })
@@ -68,6 +70,8 @@ describe('ChatQuestion', () => {
     expect(fake.answerQuestion).toHaveBeenCalledWith(Q, 'Large')
     expect(host.textContent).toContain('You answered: Large')
     expect(fake.followed).toBe(1)
+    // The thread hears the open question it read, then the answered one, so the card folds into the turn's steps.
+    expect(fake.noted.mock.calls.map(([q]) => (q as Question).state)).toEqual(['open', 'answered'])
   })
   test('cards mounted together share one read', async () => {
     fake.questions.mockResolvedValue([question()])

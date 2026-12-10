@@ -4,6 +4,7 @@
 import { Suspense, lazy, useState } from 'react'
 import { chunk } from '../../lib/lazy-route'
 import { cn } from '@/lib/utils'
+import { useFoldFocus } from './card-fold'
 import { CONFIRMATION_SHEET } from '../../ui/agent'
 
 const card = chunk(() => import('./ChatQuestion'))
@@ -20,10 +21,15 @@ if (typeof window !== 'undefined') {
 
 export function QuestionPart({ questionId }: { questionId: string }) {
   const [Ready] = useState(() => card.get()?.ChatQuestion)
-  if (Ready) return <Ready questionId={questionId} />
+  // The card's place: a card that folds while it holds the focus hands it to the composer (card-fold.ts).
+  const place = useFoldFocus({ type: 'question', questionId })
   return (
-    <Suspense fallback={<div className={cn(CONFIRMATION_SHEET, 'w-prose-measure text-sm text-muted-foreground')} data-question="loading" role="status">Loading the question.</div>}>
-      <Lazy questionId={questionId} />
-    </Suspense>
+    <div ref={place} className="contents">
+      {Ready ? <Ready questionId={questionId} /> : (
+        <Suspense fallback={<div className={cn(CONFIRMATION_SHEET, 'w-prose-measure text-sm text-muted-foreground')} data-question="loading" role="status">Loading the question.</div>}>
+          <Lazy questionId={questionId} />
+        </Suspense>
+      )}
+    </div>
   )
 }

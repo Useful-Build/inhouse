@@ -202,6 +202,28 @@ describe('refusals write nothing (failure 3)', () => {
     expect(methods(w.rpc)).toContain('admitAction')
   })
 
+  it('Shopify switched off for the message: its writes are not listed and a direct call is refused naming Shopify, before admission; with Shopify on (or another tool off) they are listed and admitted', async () => {
+    const w = setup()
+    const shopifyTools = async (grant: RunGrant) => {
+      const res = await handleActions(new Request('http://egress.internal/actions/', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      }), grant, w.deps)
+      return ((await res.json()) as { result: { tools: { name: string }[] } }).result.tools.map(t => t.name).filter(n => n.startsWith('shopify_'))
+    }
+    const off = { ...grantOf(w.turnId), connectionsOff: ['shopify:store'] }
+    expect(await shopifyTools(off)).toEqual([])
+    expect(await callAction(off, 'shopify_order_tag_add', tagArgs(1042, 'sale'), w.deps)).toMatchObject({
+      isError: true, structuredContent: { error: 'connection_off', message: 'Shopify is switched off in this task, so nothing was asked or sent to Shopify.' },
+    })
+    expect(methods(w.rpc)).not.toContain('admitAction')
+    expect(await count()).toBe(0)
+    for (const on of [grantOf(w.turnId), { ...grantOf(w.turnId), connectionsOff: ['mcp:teamslack'] }]) {
+      expect(await shopifyTools(on)).toContain('shopify_order_tag_add')
+      expect((await callAction(on, 'shopify_order_tag_add', tagArgs(1042, 'sale'), w.deps)).structuredContent).not.toMatchObject({ error: 'connection_off' })
+    }
+    expect(methods(w.rpc)).toContain('admitAction')
+  })
+
   it('approval_request\'s wiring: a replay with no action from its first try is not admitted; one with an action is', async () => {
     const w = setup()
     const wiring = approvalsWiring(w.deps)

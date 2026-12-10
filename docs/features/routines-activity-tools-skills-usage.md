@@ -76,11 +76,15 @@ Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
             step, a resume) saves it off with the reason; a schedule or missed-run edit keeps it as it was; a new
             instruction ends its Always allow; the agent may pause one; `routine_run_now` on an off routine is refused
             with plain words and starts no run; only a person (route 53) turns an off routine on. Limit (accepted): the
-            agent can delete an off routine and create it again, on Covered:  server/mcp/tools/routines/tools.test.ts
+            agent can delete an off routine and create it again, on. The card (the demo's and the product's alike:
+            `routine_create` and `routine_update` add it to the asking turn) names the routine, its schedule and next run,
+            and its Open lands on Routines with that routine's panel open
+  Covered:  server/mcp/tools/routines/tools.test.ts
             ("a routine the agent makes starts on, and only a person turns an off one on"),
             server/routines/store.test.ts (create saves it on), src/screens/chat/routine-card.test.ts and
             src/screens/chat/RoutinePart.test.ts (the card reads on with its next run and its instruction, clamped to 3
-            lines; one click turns it off),
+            lines; one click turns it off; Open lands on that routine's panel), e2e/api/routines.spec.ts (the product's
+            card in the chat's history), e2e/mock-behaviour.spec.ts (the demo's Open opens the routine's panel),
             e2e/ship/open-tools.spec.ts (S4: on on the Routines page, one click off, holds after a reload)
   Gaps:     CAP-08 still runs as two chats with the asker's turn-on step, now a no-op (#1262)
 
@@ -107,25 +111,37 @@ Routines: schedules (Stage 2 S-44; the demo's chat reads them too)
 
 Activity: log
   Path:     Activity
-  Selector: search "Search activity", radiogroup "Filter activity" (All, Needs you, Changes), a section per day, rows
-            (`data-activity-row`: one icon, the sentence, the time on the right)
-  Expected: rows look like All chats' rows (the same icon on every row, no per-kind colours or status words); every time
-            sits on one line; the tabs and the search filter the days, with an empty line for none; the Klaviyo line
-            takes its date from the data
-  Covered:  e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts
+  Selector: search "Search activity", radiogroup "Filter activity" (All, Changes), a section per day, rows
+            (`data-activity-row`: one icon, the sentence, the time on the right), the agent's actions among them
+            (`data-activity-action`)
+  Expected: one timeline: the day's lines and the agent's actions under one day heading each, newest first, the days
+            newest first; rows look like All chats' rows (the same icon on every row, no per-kind colours or status
+            words); every time sits on one line; the tabs and the search filter both, with an empty line only when
+            neither shows a row (and not while the actions are read); no Needs you tab (Approvals holds what waits on
+            someone; a drafted line still shows under All); the Klaviyo line takes its date from the data
+  Covered:  e2e/sample-data.spec.ts, e2e/page-actions.spec.ts, e2e/no-persona.spec.ts, e2e/ui-round-3.spec.ts,
+            e2e/activity-empty.spec.ts, src/screens/activity/action-rows.test.ts (the timeline)
 
 Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Path:     test build -> Activity (after an action was answered); the demo -> Activity (its sample cards, one sent
             under Sam's Add stock permission)
-  Selector: section "Actions" above the days, rows `[data-activity-action="<state>"]` ("{title}. {where it got to}", the
-            time), button "Stop allowing this: {title}"
-  Expected: the newest 20 actions, under All and Changes (not Needs you) and narrowed by the search; a member's action,
+  Selector: rows `[data-activity-action="<state>"]` in their day ("{what it did}. {where it got to}", the time), button
+            "Stop allowing this: {what it did}"
+  Expected: the newest 20 actions, under All and Changes and narrowed by the search; a connected tool's call reads in
+            plain words from the tool's own name ("Close ticket in Larkdesk. Sent."), never its id (the card's
+            `plain`, shared/plain-tool-call.ts; its approval card keeps its exact title), and a call whose name says it
+            only reads ("list_customers", "whoami") isn't listed while nothing came of it (waiting, approved or
+            expired; the name is the server's, so once it ran, failed, was refused or was taken back it's listed; the
+            audit log keeps every one); a member's action,
             seen by an admin, says whose ("Dana Kim said no."); "Stop allowing this" shows only on an action that ran
             under a permission (the card's `permissionId`, #655) the viewer may remove, and, after asking ("Stop
-            allowing this?", naming the permission and, for a teammate's, whose), removes it; with no actions nothing is
-            added
+            allowing this?", naming the permission and, for a teammate's, whose), removes it; with no actions nothing
+            is added
   Covered:  e2e/real/actions-ui.spec.ts, src/agent/mock.asking.test.ts (the demo's Stop allowing this),
-            src/screens/activity/action-rows.test.ts, src/screens/approvals/agent-asks.test.ts
+            src/screens/activity/action-rows.test.ts, src/screens/approvals/agent-asks.test.ts,
+            shared/plain-tool-call.test.ts, server/outbox/level-after-send.test.ts (the card's plain words)
+  Gaps:     a read is told from its tool's name only (a server's `readOnlyHint` would have classed it read): a write
+            tool named like a read ("get_and_archive") is left out of Activity, never out of the audit log
 
 Activity: a line's side sheet
   Path:     Activity -> a row

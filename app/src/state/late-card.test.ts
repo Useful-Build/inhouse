@@ -103,3 +103,26 @@ describe('a card that reached its turn after the turn ended', () => {
     expect(l.ui().history[id]!.stale).toBeUndefined()
   })
 })
+
+describe('the demo (no socket): a follow-up the agent adds once a card settles or a question is answered', () => {
+  test("shows in the open chat with no reload: the answer is the approvals notice, and the chat's thread is read again", async () => {
+    vi.resetModules()
+    const { agent } = await import('../agent')
+    const store = await import('./store')
+    await import('../screens/chat/run')
+    await (agent as unknown as MockAgent).preload()
+    const ui = () => store.useUi.getState()
+    const chat = 'order-tags'
+    ui().loadHistory(chat)
+    await settle()
+    const said = () => ui().history[chat]!.messages.flatMap(m => (m.role === 'agent' && m.part.type === 'text' ? [m.part.text] : []))
+    const reply = 'Got it. I’ll post the heads-up only for wholesale orders over $1,000.'
+    expect(said()).not.toContain(reply)
+    await agent.answerQuestion('q_demoWholesaleHeadsUp00', 'Only over $1,000')
+    expect(ui().history[chat]!.stale).toBe(true)
+    // The page reads the chat that is open (Chats.tsx, on `stale`).
+    ui().loadHistory(chat)
+    await settle()
+    expect(said().at(-1)).toBe(reply)
+  })
+})

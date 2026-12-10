@@ -1,11 +1,12 @@
 // The history projection to D1 (p3-design 4.8). Owner: W1. At a turn's end its rows are fixed in the object first, in
 // the same synchronous step that stores the turn as final (core.ts `storeFinal`): positions `pos_from..pos_to` from the
 // chat's `next_pos`, and each row's values (the user message `<turnId>.u` with its quote and attachments, then the
-// turn's parts `<turnId>.<n>` with their model and `at` and a trace reference, then the end row
+// turn's parts `<turnId>.<n>` with their model and `at` and a trace reference, its file notes among them (`noteRow`), then the end row
 // `<turnId>.f`/`.x` of a failed, stopped or never-run turn). Then one D1 batch inserts them
 // `ON CONFLICT(id) DO NOTHING` and moves `chats.last_at_ms` forward. A failed batch is replayed by the
 // `flush-turn:<turnId>` task with the SAME fixed rows: positions are never computed twice.
 import type { ChatEvent } from '../../../shared/contract/runs.ts'
+import type { FileNote } from '../../../shared/contract/chats.ts'
 import { CANCEL, FAIL } from '../../../shared/contract/chat-codes.ts'
 import { cheaperMode } from './cheaper-mode.ts'
 import type { StoredAttachment } from './run-start.ts'
@@ -88,6 +89,17 @@ function endRow(t: TurnForRows, retryQuestion: string): { id: string; extra: Rec
 }
 
 /**
+ * A file note's row (shared/contract/chats.ts `FileNote`), where its event came among the turn's parts: the live stream
+ * shows it there, under the same id (src/screens/chat/view.ts), so a reload shows it too and the two show once. A
+ * `files.restored` that left nothing out says nothing, live or stored.
+ */
+function noteRow(ev: ChatEvent): { id: string; extra: FileNote } | null {
+  if (ev.type === 'file.refused') return { id: `${ev.turnId}.r.${ev.name}`, extra: { refused: { name: ev.name, reason: ev.reason } } }
+  if (ev.type === 'files.restored' && ev.leftOut.length > 0) return { id: `${ev.turnId}.l`, extra: { leftOut: ev.leftOut } }
+  return null
+}
+
+/**
  * Fixes the turn's rows (synchronous; call inside the final-state step). Idempotent: a turn that already has its
  * positions keeps them and its stored rows. Returns the projection.
  */
@@ -113,6 +125,13 @@ export function fixTurnRows(sql: SqlStorage, turnId: string, atMs: number): Proj
   const parts = sql.exec<{ json: string }>('SELECT json FROM events WHERE run_id = ? AND turn_id = ? ORDER BY seq', t.run_id, turnId).toArray()
   for (const e of parts) {
     const ev = JSON.parse(e.json) as ChatEvent
+    const note = noteRow(ev)
+    if (note) {
+      // The same note twice (a name refused twice) is one message live (upserted by id): one row.
+      if (rows.some(r => r.id === note.id)) continue
+      rows.push({ ...base, id: note.id, pos: from + rows.length, role: 'event', author_id: null, text: '', part_json: null, extra_json: JSON.stringify(note.extra), model: null, at_ms: atMs })
+      continue
+    }
     if (ev.type !== 'part') continue
     rows.push({
       ...base, id: ev.messageId, pos: from + rows.length, role: 'agent', author_id: null,

@@ -139,7 +139,7 @@ export const STATES: UiState[] = [
   {
     name: 'pop-trace', scenario: 'Normal', hash: '#/chats/stuck', ready: '3 orders · $556', a11y: true,
     act: async page => {
-      await openTraceFrom(page.locator('main').getByRole('button', { name: /6 steps/ }).last())
+      await openTraceFrom(page.locator('main').getByRole('button', { name: /^Worked for 9s/ }).last())
       await expect(page.getByRole('dialog', { name: /What your Inhouse agent did/ })).toContainText('9.4s')
     },
   },

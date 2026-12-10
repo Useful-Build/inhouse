@@ -234,7 +234,7 @@ for (const size of SIZES) {
         if (nRows > 0) expect(stepsShown, `${label}: at least one Activity line shows how the agent worked it out`).toBeGreaterThan(0)
 
         // Activity filters: every tab, including the empty states.
-        for (const tab of ['Needs you', 'Changes', 'All']) {
+        for (const tab of ['Changes', 'All']) {
           await page.getByRole('radiogroup', { name: 'Filter activity' }).getByRole('radio', { name: tab, exact: true }).click()
           await expect(page.getByRole('radiogroup', { name: 'Filter activity' }).getByRole('radio', { name: tab, exact: true })).toHaveAttribute('aria-checked', 'true')
           await check(page, `${label} activity filter ${tab}`)
@@ -271,7 +271,7 @@ for (const size of SIZES) {
         if (!noData) {
           await go(page, '#/chats/stuck')
           await expect(main.getByText('Which orders are stuck over 3 days?').first()).toBeVisible()
-          await openTraceFrom(main.getByRole('button', { name: /\d+ steps/ }).last())
+          await openTraceFrom(main.getByRole('button', { name: /^Worked\b/ }).last())
           await traceWindow(page, `${label} chat trace (stuck)`, true)
 
           await go(page, '#/chats/refunds')
@@ -296,7 +296,7 @@ for (const size of SIZES) {
           await check(page, `${label} chat reply bar`)
           await page.getByRole('button', { name: 'Stop replying' }).click()
           await composerMenus(page, `${label} chat`, phone)
-          const generic = main.getByRole('button', { name: /\d+ steps/ })
+          const generic = main.getByRole('button', { name: /^Worked\b/ })
           if (await generic.count()) {
             await openTraceFrom(generic.last())
             await traceWindow(page, `${label} chat trace (generic)`, true)
@@ -314,19 +314,19 @@ for (const size of SIZES) {
           // While loading there are no chats yet: the routine is asked in a new chat.
           await go(page, noData ? '#/chats/new' : '#/chats/stuck')
           await expect(noData ? main.getByRole('heading', { name: 'What should we look into?' }) : main.getByText('Which orders are stuck over 3 days?').first()).toBeVisible()
-          const before = await main.getByRole('button', { name: /\d+ steps/ }).count()
+          const before = await main.getByRole('button', { name: /^Worked\b/ }).count()
           await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('Every Monday at 7, check which products have under 3 weeks of stock')
           // Send by button: on a phone width Enter adds a line instead of sending.
           await page.locator('[data-composer]').getByRole('button', { name: 'Send' }).click()
           if (scenario === 'Cap reached') {
             // Chats stop at the cap (decision L-A8): the question is refused with the cap notice, so there is no new trace.
             await expect(main.getByText("Your team has reached its spending limit, so this answer didn't run.").last()).toBeVisible({ timeout: 30_000 })
-            await expect(main.getByRole('button', { name: /\d+ steps/ })).toHaveCount(before)
+            await expect(main.getByRole('button', { name: /^Worked\b/ })).toHaveCount(before)
             await check(page, `${label} routine refused at the cap`)
           } else {
-            await expect(main.getByRole('button', { name: /\d+ steps/ })).toHaveCount(before + 1, { timeout: 30_000 })
+            await expect(main.getByRole('button', { name: /^Worked\b/ })).toHaveCount(before + 1, { timeout: 30_000 })
             await check(page, `${label} routine answer`)
-            await openTraceFrom(main.getByRole('button', { name: /\d+ steps/ }).last())
+            await openTraceFrom(main.getByRole('button', { name: /^Worked\b/ }).last())
             await traceWindow(page, `${label} chat trace (routine)`, true)
           }
         }

@@ -1,13 +1,17 @@
 import { describe, expect, test } from 'vitest'
 import fc from 'fast-check'
 import type { MessagePart } from '../../agent/types'
-import { answerText, foldLabel, noteGroups, ownCard, turnKey, turnLayout, turnSlots, type AgentMsg } from './bubbles'
+import { answerText, noteGroups, ownCard, turnKey, turnLayout, turnSlots, workedLabel, workedMsOf, type AgentMsg, type Folds } from './bubbles'
 import type { TurnStep } from './view'
+import { runs } from '../../../shared/testing/prop-runs.ts'
 
 const msg = (n: number, part: MessagePart): AgentMsg => ({ id: `t1.${n}`, role: 'agent', trace: 't1', part })
 const text = (n: number) => msg(n, { type: 'text', text: `note ${n}` })
 const ask = (n: number) => msg(n, { type: 'ask', actionId: `a_${n}` as never })
 const draft = (n: number) => msg(n, { type: 'approval', problemId: `p${n}` })
+const question = (n: number) => msg(n, { type: 'question', questionId: `q_${n}` as never })
+/** Folds the cards named, leaves the ones named unknown out, keeps every other part. */
+const folding = (settled: string[], unknown: string[] = []): Folds => m => (settled.includes(m.id) ? true : unknown.includes(m.id) ? undefined : false)
 const step = (id: string, after: number): TurnStep => ({ id, label: `Step ${id}`, after })
 
 describe('turnLayout (option B)', () => {
@@ -48,14 +52,23 @@ describe('turnLayout (option B)', () => {
   })
 
   test('property: every part shows exactly once (folded notes in the row), in its order, and the card leads with the last text', () => {
-    const kinds = fc.array(fc.constantFrom('text', 'ask', 'approval'), { maxLength: 12 })
-    fc.assert(fc.property(kinds, ks => {
-      const ms = ks.map((k, i) => (k === 'text' ? text(i) : k === 'ask' ? ask(i) : draft(i)))
-      const l = turnLayout(ms)
+    // Each card settled, waiting or not read yet; text is never a card.
+    const parts = fc.array(fc.tuple(fc.constantFrom('text', 'ask', 'approval', 'question'), fc.constantFrom<boolean | undefined>(true, false, undefined)), { maxLength: 12 })
+    fc.assert(fc.property(parts, ps => {
+      const ms = ps.map(([k], i) => (k === 'text' ? text(i) : k === 'ask' ? ask(i) : k === 'question' ? question(i) : draft(i)))
+      const state = new Map(ps.map(([k, s], i) => [ms[i].id, k === 'text' ? false : s]))
+      const folds: Folds = m => state.get(m.id)
+      const l = turnLayout(ms, folds)
+      const stays = ms.filter(m => state.get(m.id) === false)
       const shown = [...l.lead, ...l.answer, ...l.drafts].map(m => m.id)
-      expect([...shown].sort()).toEqual(ms.map(m => m.id).sort())
+      expect([...shown].sort()).toEqual(stays.map(m => m.id).sort())
       expect(new Set(shown).size).toBe(shown.length)
-      expect(l.lead.map(m => m.id)).toEqual(ms.slice(0, l.lead.length).map(m => m.id))
+      expect(l.lead.map(m => m.id)).toEqual(stays.slice(0, l.lead.length).map(m => m.id))
+      // The settled cards are the row's, in order, each after the notes folded before it; a card not read yet is nowhere.
+      expect(l.cards.map(c => c.m.id)).toEqual(ms.filter(m => state.get(m.id) === true).map(m => m.id))
+      for (const c of l.cards) expect(c.after).toBe(l.folded.filter(n => ms.indexOf(n) < ms.indexOf(c.m)).length)
+      // Live, a settled card has left; one not read yet still shows.
+      expect(turnSlots(ms, null, folds).map(x => x.key)).toEqual(ms.filter(m => state.get(m.id) !== true).map(m => m.id))
       const texts = ms.filter(m => m.part.type === 'text')
       if (texts.length > 0) expect(l.answer[0].id).toBe(texts.at(-1)!.id)
       else expect(l.lead).toEqual([])
@@ -63,10 +76,10 @@ describe('turnLayout (option B)', () => {
       expect(l.folded.map(m => m.id)).toEqual(l.lead.filter(m => m.part.type === 'text').map(m => m.id))
       // A draft or an action card is never inside the answer card.
       expect(l.answer.some(ownCard)).toBe(false)
-      // Its element stays from live to the end: the same key, the same kind of item, in the same list.
-      const live = new Map(turnSlots(ms, null).map(x => [x.key, x.kind]))
-      const done = new Map(turnSlots(ms, l).map(x => [x.key, x.kind]))
-      for (const m of ms.filter(ownCard)) expect([live.get(m.id), done.get(m.id)], m.id).toEqual(['part', 'part'])
+      // A card that stays keeps its element from live to the end: the same key, the same kind of item, in the same list.
+      const live = new Map(turnSlots(ms, null, folds).map(x => [x.key, x.kind]))
+      const done = new Map(turnSlots(ms, l, folds).map(x => [x.key, x.kind]))
+      for (const m of stays.filter(ownCard)) expect([live.get(m.id), done.get(m.id)], m.id).toEqual(['part', 'part'])
     }))
   })
 
@@ -81,6 +94,26 @@ describe('turnLayout (option B)', () => {
     // No text at all: the action card stands alone, there is no answer card.
     expect(turnSlots([ask(0)], turnLayout([ask(0)])).map(x => [x.kind, x.key])).toEqual([['part', 't1.0']])
   })
+
+  test('a settled approval or an answered question leaves the thread for the steps row, after the notes before it', () => {
+    // The agent noted, asked, was answered, noted again and answered: the question is a step after the first note.
+    const ms = [text(0), question(1), text(2), text(3), ask(4)]
+    const l = turnLayout(ms, folding(['t1.1', 't1.4']))
+    expect(l.cards.map(c => [c.m.id, c.after])).toEqual([['t1.1', 1], ['t1.4', 2]])
+    expect(l.folded.map(m => m.id)).toEqual(['t1.0', 't1.2'])
+    expect(turnSlots(ms, l).map(x => [x.kind, x.key])).toEqual([['answer', 't1.3']])
+    // A question inside the answer's card (it came after the words) leaves the card too.
+    expect(turnLayout([text(0), question(1)], folding(['t1.1'])).answer.map(m => m.id)).toEqual(['t1.0'])
+    // Waiting, it stays where it came.
+    expect(turnLayout([text(0), question(1)], folding([])).answer.map(m => m.id)).toEqual(['t1.0', 't1.1'])
+  })
+
+  test('a card not read yet shows while live, and an ended turn leaves it out until it is known', () => {
+    const ms = [text(0), ask(1)]
+    expect(turnSlots(ms, null, folding([], ['t1.1'])).map(x => x.key)).toEqual(['t1.0', 't1.1'])
+    const l = turnLayout(ms, folding([], ['t1.1']))
+    expect([...l.answer, ...l.drafts, ...l.cards.map(c => c.m)].map(m => m.id)).toEqual(['t1.0'])
+  })
 })
 
 describe('the answer\'s words', () => {
@@ -94,12 +127,39 @@ describe('the answer\'s words', () => {
 })
 
 describe('the steps row', () => {
-  test('says how many updates and steps, the steps left out while unknown or none', () => {
-    expect(foldLabel(1, 3)).toBe('1 update · 3 steps')
-    expect(foldLabel(4, 9)).toBe('4 updates · 9 steps')
-    expect(foldLabel(2, 1)).toBe('2 updates · 1 step')
-    expect(foldLabel(3, undefined)).toBe('3 updates')
-    expect(foldLabel(3, 0)).toBe('3 updates')
+  test('says how long the turn worked, in seconds, minutes and seconds, or hours and minutes', () => {
+    expect(workedLabel(4_000)).toBe('Worked for 4s')
+    expect(workedLabel(88_400)).toBe('Worked for 1m 28s')
+    expect(workedLabel(60_000)).toBe('Worked for 1m 0s')
+    expect(workedLabel(3_780_000)).toBe('Worked for 1h 3m')
+    // Under half a second still worked: never "0s".
+    expect(workedLabel(120)).toBe('Worked for 1s')
+    // Not known yet (its runs not read), or never (no run to read).
+    expect(workedLabel(undefined)).toBe('Worked')
+    expect(workedLabel(null)).toBe('Worked')
+  })
+
+  test('a turn\'s worked time sums its runs once each, and gives no number while any run is unread or unreadable', () => {
+    const traces: Record<string, { durationMs: number } | null | undefined> = { a: { durationMs: 30_000 }, b: { durationMs: 58_400 }, gone: null, later: undefined }
+    const read = (id: string) => traces[id]
+    expect(workedMsOf(['a', 'a', 'b'], read)).toBe(88_400)
+    // A client-made message has no run; it neither counts nor hides the number.
+    expect(workedMsOf(['', 'a'], read)).toBe(30_000)
+    expect(workedMsOf(['a', 'gone'], read)).toBeNull()
+    expect(workedMsOf(['a', 'later'], read)).toBeNull()
+    expect(workedMsOf([''], read)).toBeNull()
+  })
+
+  test('property: the words always name a whole, rounded time', () => {
+    fc.assert(fc.property(fc.integer({ min: 0, max: 30 * 3_600_000 }), ms => {
+      const m = /^Worked for (?:(\d+)s|(\d+)m (\d+)s|(\d+)h (\d+)m)$/.exec(workedLabel(ms))
+      expect(m, workedLabel(ms)).not.toBeNull()
+      const s = Math.max(1, Math.round(ms / 1000))
+      const told = m![1] !== undefined ? Number(m![1]) : m![2] !== undefined ? Number(m![2]) * 60 + Number(m![3]) : Number(m![4]) * 3600 + Number(m![5]) * 60
+      expect(told).toBe(s >= 3600 ? s - (s % 60) : s)
+      if (m![3] !== undefined) expect(Number(m![3])).toBeLessThan(60)
+      if (m![5] !== undefined) expect(Number(m![5])).toBeLessThan(60)
+    }), { numRuns: runs('default') })
   })
 
   test('opened, each note comes with the steps that followed it, steps before the first note first', () => {
@@ -110,6 +170,14 @@ describe('the steps row', () => {
     ])
     // A note with no steps after it still shows; nothing before the first note leaves no empty group.
     expect(noteGroups(notes, []).map(x => x.note?.id)).toEqual(['t1.0', 't1.2'])
+  })
+
+  test('opened, a settled card follows the steps after the note it came after', () => {
+    const notes = [text(0), text(2)]
+    const g = noteGroups(notes, [step('a', 0), step('b', 1)], [{ m: ask(1), after: 1 }, { m: question(3), after: 0 }])
+    expect(g.map(x => [x.note?.id ?? null, x.steps.map(s => s.id), x.cards.map(c => c.id)])).toEqual([
+      [null, ['a'], ['t1.3']], ['t1.0', ['b'], ['t1.1']], ['t1.2', [], []],
+    ])
   })
 })
 

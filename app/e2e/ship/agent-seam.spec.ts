@@ -123,11 +123,9 @@ test('S2: A suggested question streams its answer with the orders table, and tim
   await expect(log.getByText('Not picked at ShipBob')).toBeVisible()
   await expect(log.getByText('$312')).toBeVisible()
   // The answer's trace keeps its length.
-  // The steps line reads the step count; opened, its meta reads the mode and duration, and Details opens the trace.
-  const bar = log.getByRole('button', { name: /6 steps/ }).last()
-  await expect(bar).toContainText(/6 steps/)
+  // The steps line says how long the turn worked (its trace's 9.4s); opened, Details opens the trace.
+  const bar = log.getByRole('button', { name: /^Worked for 9s/ }).last()
   await bar.click()
-  await expect(log.locator('[data-steps-meta]').last()).toContainText(/9\.4s/)
   await bar.locator('xpath=..').getByRole('button', { name: 'Details', exact: true }).click()
   await expect(page.getByRole('dialog', { name: /What your Inhouse agent did/ })).toContainText('9.4s')
 })

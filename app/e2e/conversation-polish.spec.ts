@@ -33,7 +33,7 @@ const sent = (page: Page, text: string) => log(page).locator('[data-chat-msg]:no
 const field = (page: Page) => page.getByRole('textbox', { name: 'Message Inhouse' })
 const dock = (page: Page) => page.locator('[data-composer]')
 const stop = (page: Page) => dock(page).getByRole('button', { name: 'Stop', exact: true })
-const stepsButtons = (page: Page) => log(page).getByRole('button', { name: /\d+ steps/ })
+const stepsButtons = (page: Page) => log(page).getByRole('button', { name: /^Worked\b/ })
 const queued = (page: Page) => page.getByRole('list', { name: 'Queued messages' }).getByRole('listitem')
 const scroller = (page: Page) => log(page).locator('xpath=ancestor::div[contains(@class,"overflow-auto")][1]')
 
@@ -175,14 +175,14 @@ test.describe('desktop', () => {
     await expect(msg(page, REFUNDS_A)).toHaveCount(0)
 
     // The sent-now answer has steps of its own: its turn (a `t_` id from the agent, no longer `<run id>-t2`) holds the query's
-    // steps, and its steps line and window show them (the 2 steps shown while it ran, U-02; the window's 3 steps and "Last week by
+    // steps, and its steps line and window show them (how long its own run worked; the window's 3 steps and "Last week by
     // SKU"), not the refunds steps the run started with.
     const turns = (await fx.saved()).runs
     expect(turns.filter(([id, info]) => /^t_/.test(id) && info.trace === 'query')).toHaveLength(1)
     const mdAnswer = log(page).locator('[data-answer]').filter({ has: page.locator('[data-md-code]') })
     await expect(mdAnswer).toHaveCount(1)
-    await expect(mdAnswer.getByRole('button', { name: /\d+ steps/ })).toContainText('2 steps')
-    await openTraceFrom(mdAnswer.getByRole('button', { name: /\d+ steps/ }))
+    await expect(mdAnswer.getByRole('button', { name: /^Worked\b/ })).toContainText('Worked for 8s')
+    await openTraceFrom(mdAnswer.getByRole('button', { name: /^Worked\b/ }))
     const trace = page.getByRole('dialog', { name: 'What your Inhouse agent did' })
     await expect(trace).toBeVisible()
     await expect(trace.getByText('Last week by SKU')).toBeVisible()
@@ -690,7 +690,7 @@ if (phoneOn) test.describe('phone', () => {
     await expect(menu).toHaveCount(0)
 
     // The steps open as a plain list: every name wraps inside the window, none is cut.
-    await openTraceFrom(answer.getByRole('button', { name: /\d+ steps/ }))
+    await openTraceFrom(answer.getByRole('button', { name: /^Worked\b/ }))
     const trace = page.getByRole('dialog', { name: 'What your Inhouse agent did' })
     await expect(trace).toBeVisible()
     const list = trace.getByRole('list', { name: 'Steps' })

@@ -35,7 +35,9 @@ export function Routines() {
   const phone = useUi(s => s.phone)
   const { S, agent: st, data } = ctx
   const paused = flags(ctx).pausedEff
-  const [openId, setOpenId] = useState<string | null>(null)
+  // A chat's routine card opens its routine's panel here: taken once, so coming back to Routines opens none.
+  const [openId, setOpenId] = useState<string | null>(() => useUi.getState().routineOpen)
+  useEffect(() => { if (useUi.getState().routineOpen !== null) useUi.getState().patch({ routineOpen: null }) }, [])
   const [deleting, setDeleting] = useState<Item | null>(null)
   const all: RoutineDef[] = [
     ...data.routines,

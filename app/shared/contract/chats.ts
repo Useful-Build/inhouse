@@ -7,6 +7,7 @@ import { ChatIdSchema, RunIdSchema, TurnIdSchema } from './chat-ids.ts'
 import { IfRevSchema } from './members.ts'
 import { CursorSchema } from './paging.ts'
 import { ActiveRunSchema, CancelWhySchema, TurnFailureSchema, TurnFileSchema } from './runs.ts'
+import { FileRefusalReasonSchema } from './attachments.ts'
 
 export { ChatIdSchema }
 export type { ChatId } from './chat-ids.ts'
@@ -43,9 +44,20 @@ export const TurnEndSchema = z.union([
 ])
 export type TurnEnd = z.infer<typeof TurnEndSchema>
 
-/** A message as D1 keeps it: chat.ts's message plus where it sits (an end row also says how its turn ended). */
+/**
+ * A turn's file note on its stored row (an `event` with empty text), so a reload shows what the live stream did: a file
+ * the agent made that wasn't saved (`file.refused`, `<turnId>.r.<name>`), or the chat's earlier files a run couldn't bring
+ * back (`files.restored`'s `leftOut`, `<turnId>.l`). The client renders the words, with the live message's id.
+ */
+export const FileNoteSchema = z.union([
+  z.object({ refused: z.object({ name: z.string(), reason: FileRefusalReasonSchema }) }),
+  z.object({ leftOut: z.array(z.string()).min(1) }),
+])
+export type FileNote = z.infer<typeof FileNoteSchema>
+
+/** A message as D1 keeps it: chat.ts's message plus where it sits (an end row also says how its turn ended, a note row which file note it is). */
 export const StoredMessageSchema = z.discriminatedUnion('role', [
-  userMsg.extend(stored), agentMsg.extend(stored), eventMsg.extend({ ...stored, end: TurnEndSchema.optional() }),
+  userMsg.extend(stored), agentMsg.extend(stored), eventMsg.extend({ ...stored, end: TurnEndSchema.optional(), note: FileNoteSchema.optional() }),
 ])
 export type StoredMessage = z.infer<typeof StoredMessageSchema>
 

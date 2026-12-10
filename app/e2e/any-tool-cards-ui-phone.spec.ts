@@ -92,7 +92,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`a script's step in its chat's steps, on a phone (${theme})`, async ({ page }) => {
     await start(page, '#/chats/ticket-refund', theme)
     const line = page.getByRole('log', { name: 'Conversation' }).locator('[data-steps] > button')
-    await expect(line).toContainText('4 steps')
+    await expect(line).toContainText('Worked for 9s')
     await line.click()
     await expect(line).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps]')).toContainText('Running a script')

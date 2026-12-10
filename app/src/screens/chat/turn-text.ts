@@ -99,14 +99,17 @@ export const cancelledText = (why: keyof typeof CANCELLED_TEXT, streamed: boolea
   why === CANCEL.paused && streamed ? 'Your Inhouse agent was paused, so this answer stopped.' : CANCELLED_TEXT[why]
 
 /**
- * A stored history page in the words the live stream used. A turn's end row (the server's projection.ts) becomes the
+ * A stored history page in the words the live stream used. A file note's row becomes the note `file.refused` or
+ * `files.restored` showed live (view.ts), with the same id. A turn's end row (the server's projection.ts) becomes the
  * message its live `turn.finished` or `turn.cancelled` showed (view.ts: the failure, the stopped note or the cancel note), with the same id, so the two show once; one with
  * nothing to say is left out. Every other message is kept as it is.
  */
 export function historyMessages(page: readonly StoredMessage[]): ChatMessage[] {
   const out: ChatMessage[] = []
   for (const m of page) {
-    if (m.role !== 'event' || m.end === undefined) {
+    if (m.role === 'event' && m.note !== undefined) {
+      out.push({ id: m.id, role: 'event', text: 'refused' in m.note ? fileRefusedText(m.note.refused.name, m.note.refused.reason) : filesLeftOutText(m.note.leftOut) })
+    } else if (m.role !== 'event' || m.end === undefined) {
       out.push(m)
     } else if ('failure' in m.end) {
       out.push({ id: m.id, role: 'agent', trace: m.turnId, at: m.at, part: { type: 'error', text: failureText(m.end.failure, m.end.cheaper), retryQuestion: m.end.retryQuestion } })

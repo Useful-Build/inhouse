@@ -22,7 +22,7 @@ import { useUi } from '../../state/store'
 import { cn } from '@/lib/utils'
 import { Button, Icon, IconTile } from '../../ui'
 import {
-  ALWAYS_STAYS, alwaysCoversOf, alwaysLabel, answeredToast, batchApprovedToast, buttonsOf, coversOf, holdLeftMs, holdText, isTable, moreArrivedText, outcomeOf, previewRows,
+  ALWAYS_STAYS, alwaysCoversOf, alwaysLabel, answeredToast, batchApprovedToast, buttonsOf, coversOf, holdLeftMs, holdText, isTable, itemsText, moreArrivedText, moreItemsText, outcomeOf, previewRows,
   OPEN_STATES, refusalOf, riskLine, settleDelayMs, settling, showsFullList, subtitleOf, tableTotal,
 } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
@@ -38,6 +38,7 @@ import { detailRows } from './item-detail'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_MORE, CARD_ROWS } from './ask-look'
+import { noteAction } from './card-fold'
 import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
 import type { LevelTool } from './allow-tool'
 
@@ -161,7 +162,8 @@ const ICON: Record<ActionCard['state'], string> = {
  */
 export function AskPart({ actionId }: { actionId: string }) {
   // Keyed by the action: another card is another card (View as switches the chat's part from the Admin's card to the Member's).
-  return <AskCard key={actionId} actionId={actionId} from="chat" />
+  // Every card it reads tells the thread, which folds it into the turn's steps once it settles (card-fold.ts).
+  return <AskCard key={actionId} actionId={actionId} from="chat" onChange={noteAction} />
 }
 
 /**
@@ -328,7 +330,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
       }
       // Undo while a level waits: the level's own toast says it was taken back, and that the level still goes on.
       if (b.kind === 'undo' && pendingLevel.current !== null) return
-      const words = b.kind === 'answer' && b.choice === 'approve' && covers ? batchApprovedToast(covers.upTo)
+      const words = b.kind === 'answer' && b.choice === 'approve' && covers && shown.batch ? batchApprovedToast(shown.batch, covers.upTo)
         : answeredToast(b.kind === 'answer' ? b.choice : b.kind === 'undo' ? 'undo' : b.kind === 'withdraw' ? 'withdraw' : b.outcome, { shown, answered: next })
       showToast(b.kind === 'undo' && allowedAlways ? `${words} ${ALWAYS_STAYS}` : words, { icon: 'check', ms: 4000 })
     }, (e: unknown) => {
@@ -397,7 +399,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
   const cardTake = singleTake(card, args, CARD_ROWS).takeMain
   const cardJoiners = unreviewed && hasJoiners(args !== null ? args.slice(0, cardTake).flatMap(r => [r.label, r.value]) : card.lines.slice(0, cardTake))
   const openSingle = (e: MouseEvent<HTMLButtonElement>) => { rememberTrigger(e.currentTarget); setSheet(card) }
-  const count = batch ? fmtCount(batch.itemCount, display()) : ''
+  const count = batch ? itemsText(batch) : ''
   // The list loads with its first opening: its trigger is remembered now, so focus comes back to it on close (#581).
   const openSheet = (e: MouseEvent<HTMLButtonElement>) => { rememberTrigger(e.currentTarget); setSheet(shownFor('see-all')) }
   return (
@@ -458,7 +460,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
       {!batch && card.detail?.note && <p className="m-0 mx-4.5 mt-2 text-sm text-muted-foreground" data-card-detail-note>{card.detail.note}</p>}
       {batch && (more > 0 || fullList) && (
         <div className={CARD_MORE} data-card-more>
-          <span className="text-muted-foreground">{more > 0 ? `and ${fmtCount(more, display())} more` : ''}</span>
+          <span className="text-muted-foreground">{more > 0 ? moreItemsText(batch, more) : ''}</span>
           {fullList && (
             <Button variant="link" size="sm" className="px-0 text-brand-text" {...pressStart('see-all')} onClick={openSheet}
               aria-haspopup="dialog" aria-label={`See all ${count}: ${card.title}`}>

@@ -158,9 +158,9 @@ Today: composer logo row
             A connection switched off in the menu is sent with the message (`connectionsOff` on route 29) and its turn
             neither lists, calls nor scripts its reads, nor lists or takes its writes (the hub's `connectionsOff` scope
             and the actions route), nor has a script propose to it; the turns that carry on that message (a question's
-            resume, a job's next steps, an approval's resume) keep the list. A Slack post (`slack_channel_post`,
-            `approval_request` for one, a script's proposal) while the brand's Slack connection is switched off is
-            refused with a plain reason, and `notification_send`'s post to a listed channel goes to the bell instead.
+            resume, a job's next steps, an approval's resume) keep the list. A write to a built-in tool (a Slack
+            post, a Shopify change: its own tool, `approval_request` for one, a script's proposal) while that connection
+            is switched off is left out of the actions list and refused with a plain reason naming the tool, and `notification_send`'s post to a listed channel goes to the bell instead.
             Try again on a send that didn't go resends its first list under its key, whatever the switches say now. With
             no tool read now but one connected (a paused connection, say), the menu says "Your Inhouse agent can't read
             any of your tools right now.", never "No tools are connected yet." beside "0 of 1 tools connected"; a

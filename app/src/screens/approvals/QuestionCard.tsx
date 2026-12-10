@@ -21,7 +21,7 @@ import { openQuestions } from './open-questions'
 const GONE_TEXT = "Your Inhouse agent isn't waiting for this answer any more."
 
 
-export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: () => void }) {
+export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Question; onOpenChat?: (chatId: string) => void; onAnswered?: (q: Question) => void }) {
   const [q, setQ] = useState(question)
   // Answered by this person already (a card read again after a reload): it says what they chose. Not a connect card: its
   // own Connect is told by the connected line ConnectBody draws only right after the answer, so a reloaded one says who chose.
@@ -63,7 +63,7 @@ export function QuestionCard({ question, onOpenChat, onAnswered }: { question: Q
       // The option buttons are gone once answered: keep the keyboard on the card.
       headingRef.current?.focus()
       void readAsks()
-      onAnswered?.()
+      onAnswered?.(next)
       showToast('Answer sent. Your Inhouse agent carries on.', { icon: 'check', ms: 4000 })
     }, (e: unknown) => {
       // A conflict: answered by someone else, expired or withdrawn, so it no longer waits on this person.
