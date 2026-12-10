@@ -140,7 +140,11 @@ test('the CSV is the page: the same lines in the same order, every cell quoted',
   expect(res.headers['x-content-type-options']).toBe('nosniff')
   const rows = parseCsv(res.text)
   expect(rows[0]).toEqual(['When', 'Who', 'What', 'Detail'])
-  expect(rows.slice(1)).toEqual(page.map(l => [l.at.iso, l.who, l.what, l.detail].map(defuse)))
+  // The page joins one refresh's tool changes on one connection into one line; the CSV keeps a row per change. Every
+  // other line is the same in both.
+  const tools = (what: string) => what.startsWith('a connected tool ')
+  expect(rows.slice(1).filter(r => !tools(r[2]!))).toEqual(page.filter(l => !tools(l.what)).map(l => [l.at.iso, l.who, l.what, l.detail].map(defuse)))
+  expect(rows.slice(1).filter(r => tools(r[2]!)).length).toBeGreaterThanOrEqual(page.filter(l => tools(l.what)).length)
   expect(res.text.split('\r\n').filter(Boolean).every(row => row.startsWith('"') && row.endsWith('"')), 'every cell is quoted').toBe(true)
   // Newest first by id.
   expect(page.map(l => l.id)).toEqual([...page.map(l => l.id)].sort((a, b) => b - a))

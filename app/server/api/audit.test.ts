@@ -190,3 +190,37 @@ describe('fix round 1', () => {
     expect(rows.some(r => /,"=|,"@/.test(r))).toBe(false)
   })
 })
+
+describe('the page reads as plain lines; the CSV keeps every change', () => {
+  const insertLine = (action: string, args: object, atMs = 1_800_000_000_000) =>
+    db.prepare("INSERT INTO audit_log (at_ms, actor_id, action, args_json, req_id) VALUES (?, ?, ?, ?, 'r')").bind(atMs, admin, action, JSON.stringify(args)).run()
+  const toolChanged = (accountId: string, tool: string, change: string, atMs?: number) =>
+    insertLine('connection.tool_changed', { accountId, tool, defHash: 'a'.repeat(64), change }, atMs)
+  const csvRows = async () => (await (await exportAudit(ctx(stores, personPrincipal(admin, 'member'), { path: '/api/audit/export.csv' }).c)).text()).split('\r\n').filter(Boolean).slice(1)
+
+  it("one refresh's tool changes on one connection are one line naming the tools; another connection or refresh is its own", async () => {
+    await reset(db)
+    admin = await person(stores, { email: `a-${++u}@example.test`, subject: `sa-${u}`, role: 'admin', name: 'Ann Example' })
+    await toolChanged('mcp:linear', 'linear_create_issue', 'new', 1_800_000_000_100)
+    for (const [tool, change] of [['linear_list_issues', 'new'], ['linear_get_issue', 'new'], ['linear_whoami', 'changed']]) await toolChanged('mcp:linear', tool, change)
+    await toolChanged('mcp:stripe', 'stripe_list_customers', 'new')
+    const lines = (await allLines(100)).filter(l => l.what.startsWith('a connected tool'))
+    expect(lines.map(l => [l.what, l.detail])).toEqual([
+      ['a connected tool offered a new tool', 'Connected tool stripe: stripe_list_customers'],
+      ['a connected tool added 2 tools and changed 1', 'Connected tool linear: linear_whoami, linear_get_issue, linear_list_issues'],
+      ['a connected tool offered a new tool', 'Connected tool linear: linear_create_issue'],
+    ])
+    expect((await csvRows()).filter(r => r.includes('a connected tool'))).toHaveLength(5)
+  })
+
+  it('a line about a routine names it as it is called now, and says nothing for one since purged', async () => {
+    const rid = `rt_${'R'.repeat(22)}`
+    await db.prepare(`INSERT INTO routines (id, origin, name, instruction, prompt_ref, days_mask, hour, minute, missed, need, creator_id, checked_until_ms, created_at_ms, updated_at_ms)
+      VALUES (?, 'team', 'Weekly sales report', 'Report the week.', NULL, 127, 9, 0, 'skip', 0, ?, 0, 0, 0)`).bind(rid, admin).run()
+    await insertLine('routine.run_now', { routineId: rid, slotKey: `now|${rid}|key00001` })
+    await insertLine('routine.run_now', { routineId: `rt_${'G'.repeat(22)}`, slotKey: `now|rt_${'G'.repeat(22)}|key00002` })
+    const runs = (await allLines(100)).filter(l => l.what === 'ran a routine now').map(l => l.detail)
+    expect(runs).toEqual(['', 'Weekly sales report'])
+    expect((await csvRows()).filter(r => r.includes('ran a routine now'))).toEqual([expect.stringContaining('""'), expect.stringContaining('Weekly sales report')])
+  })
+})
