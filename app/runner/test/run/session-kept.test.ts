@@ -243,19 +243,22 @@ describe('runSession: a kept process (the root said `keep`)', () => {
       }
     })
     const h = harness(q.query)
-    h.deliver(run({}, { live: true, t0: monotonicMs() - 1_000_000 }))
+    // Run 1 counts from the clock's zero, run 2 from a time ahead of now (its marks clamp to 0): a turn on the first
+    // run's timing would show marks past `started`.
+    const started = monotonicMs()
+    h.deliver(run({}, { live: true, t0: 0 }))
     await waitForTicks(() => idles(h) === 1)
     const framesBefore = h.sent.filter((m) => m.type === 'live').length
-    h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined, live: true, t0: monotonicMs() }))
+    h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined, live: true, t0: monotonicMs() + 1_000_000 }))
     await h.done
     expect(h.events().filter((e: { type: string }) => e.type === 'deferred')).toEqual([{ type: 'deferred', toolUseId: 't2', toolName: 'mcp__inhouse__question_ask', input: { q: 'which?' } }])
     const frames = h.sent.filter((m) => m.type === 'live').map((m) => m.frame)
     expect(frames.slice(framesBefore)).toEqual(frames.slice(0, framesBefore).map((f: { text?: string }) => (f.text === undefined ? f : { ...f, text: 'turn 1' })))
-    // Each terminal's marks count from its own run's t0: the first's are past a million ms, the second's aren't.
+    // Each terminal's marks count from its own run's t0.
     const marks = h.sent.filter((m) => m.type === 'event' && (m.event.type === 'finished' || m.event.type === 'failed')).map((m) => Object.values(m.event.timing.marks as Record<string, number>))
     expect(marks).toHaveLength(2)
-    expect(Math.min(...marks[0]!)).toBeGreaterThanOrEqual(1_000_000)
-    expect(Math.max(...marks[1]!)).toBeLessThan(1_000_000)
+    expect(Math.min(...marks[0]!)).toBeGreaterThanOrEqual(Math.floor(started))
+    expect(marks[1]!.every((m) => m === 0)).toBe(true)
   })
 
   it('a later turn sees only the chat\'s files: one deleted from the chat and one never saved are gone, scratch files stay', async () => {
