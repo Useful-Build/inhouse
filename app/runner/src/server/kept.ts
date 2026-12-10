@@ -68,8 +68,15 @@ export function createKeptTable(deps: {
 
   return {
     park(k) {
-      // One per chat: an older one (never expected) is ended, not left running beside it.
-      if (table.has(k.chatId)) void drop(k.chatId, 'replaced')
+      // One per chat: an older one (never expected) is ended, not left running beside it. On the same user it is only
+      // killed: its user is the new one's, and stays held.
+      const old = table.get(k.chatId)
+      if (old !== undefined && old.user.uid === k.user.uid) {
+        table.delete(k.chatId)
+        deps.timers.clearTimeout(old.timer)
+        deps.log({ type: 'kept_session_ended', runId: old.runId, why: 'replaced' })
+        old.handle.kill()
+      } else if (old !== undefined) void drop(k.chatId, 'replaced')
       while (table.size > 0 && table.size >= max) void drop(table.keys().next().value!, 'full')
       const timer = deps.timers.setTimeout(() => void drop(k.chatId, 'idle'), idleMs)
       table.set(k.chatId, { ...k, timer })

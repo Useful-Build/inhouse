@@ -177,7 +177,7 @@ describe('the kept table', () => {
   })
 
   it('a second park for the same chat ends the first; a taken process is untouched by the parks after it', async () => {
-    const { t, log, settle } = table()
+    const { t, log, released, settle } = table()
     const first = fakeProcess('a', 20001)
     const second = fakeProcess('a', 20001)
     t.park(first)
@@ -185,6 +185,9 @@ describe('the kept table', () => {
     await settle()
     expect([first.killed(), second.killed()]).toEqual([true, false])
     expect(log.map((l) => l.why)).toEqual(['replaced'])
+    // Both ran as the same user, which the second still holds: the first is killed, the user not released.
+    expect(released).toEqual([])
+    expect(t.size()).toBe(1)
     // Chat a's process is taken (its next turn runs); 9 more parks fill and overflow the table.
     expect(t.take(nextStart('a'), 11)?.handle).toBe(second.handle)
     const others = Array.from({ length: KEEP_MAX + 1 }, (_, i) => fakeProcess(`o${i}`, 23000 + i))
@@ -192,6 +195,16 @@ describe('the kept table', () => {
     await settle()
     expect(second.killed()).toBe(false)
     expect(others[0]!.killed()).toBe(true)
+  })
+
+  it('a second park for the same chat on another user ends the first and releases its user', async () => {
+    const { t, log, released } = table()
+    const first = fakeProcess('a', 20001)
+    const second = fakeProcess('a', 20002)
+    t.park(first)
+    t.park(second)
+    await t.settled('a')
+    expect([first.killed(), second.killed(), released, log.map((l) => l.why)]).toEqual([true, false, ['a'], ['replaced']])
   })
 
   it('a table of 0 keeps nothing and never hangs', async () => {

@@ -9,12 +9,16 @@
 //   or they count as live runs on `/health`, or hold a session user a new run needs;
 // - with the switch off (the runner's, or the Worker's per-start `keepSession`), a process is kept or taken at all;
 // - a stop, an interrupt or a timeout on a kept turn leaves the process (or a second end), or a dying process is taken;
+// - a taken process dying before its turn starts fails the run, or the run keeps its user or skips the user checks;
 // - two starts for a kept chat both run, or a start while the last turn still flushes takes a process not yet parked;
 // - a late audit answer from the last turn reaches the next one.
+import type { ChildProcess } from 'node:child_process'
+import type { Duplex } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PROTOCOL_VERSION, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
 import { RunStream } from '../../src/server/run-stream.ts'
 import { hostSession, type SessionRun } from '../../src/server/session-host.ts'
+import { realTimers, type Timers } from '../../src/server/pusher.ts'
 import { sessionEnv } from '../../src/session/env.ts'
 import { openRun, post, postRun, runStart as anyStart, startTestRoot, testEgress, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers, type TestUsers } from './support/test-seams.ts'
@@ -303,6 +307,54 @@ describe('the kept session process', () => {
     const after = await postRun(root, s.next())
     expect(answeredBy(after).pid).not.toBe(s.by.pid)
     expect(after.some((e) => e.type === 'failed')).toBe(false)
+  }, 30_000)
+
+  it('a taken process that dies before its turn starts is ended, and the run goes on a fresh process and checked user', async () => {
+    // The take sees the process alive, and nothing is awaited between it and the run's own check: the process dies at
+    // the one synchronous seam in between, the first push arming its heartbeat timer, by losing its channel.
+    const HEARTBEAT_MS = 4_321
+    let die: (() => void) | null = null
+    const timers: Timers = {
+      ...realTimers,
+      setTimeout: (fn, ms) => {
+        if (ms === HEARTBEAT_MS && die !== null) [die, die = null][0]!()
+        return realTimers.setTimeout(fn, ms)
+      },
+    }
+    let asRoot = false
+    const users = testSessionUsers({ gidFor: () => (asRoot ? 0 : process.getgid!()) })
+    const children: ChildProcess[] = []
+    try {
+      const root = await startTestRoot(spawnFixture('keep-session.ts', { onSpawn: (c) => void children.push(c) }), { sessionKeep: true, timers, pushHeartbeatMs: HEARTBEAT_MS, users })
+      roots.push(root)
+      const t = await firstTurn(root)
+      const kept = children.at(-1)!
+      die = () => void (kept.stdio[4] as Duplex).destroy()
+      const next = t.next()
+      const events = await postRun(root, next)
+      expect(die).toBeNull()
+      expect(answeredBy(events)).toEqual({ pid: children.at(-1)!.pid, turn: 0 })
+      expect(events.at(-1)?.type).toBe('finished')
+      // Ended by the run's own check (its runId), not refused by the take (the kept run's); its user released, then
+      // allocated again for the fresh process.
+      expect(root.logs.filter((l) => l.type === 'kept_session_ended')).toEqual([{ type: 'kept_session_ended', runId: next.runId, why: 'dead' }])
+      expect(kept.exitCode !== null || kept.signalCode !== null).toBe(true)
+      expect(users.allocated.filter((k) => k === t.first.chatId)).toHaveLength(2)
+
+      // The user it gets the second time can't run (root here): the run fails, its user released, no process spawned.
+      const u = await firstTurn(root)
+      const spawnedBefore = children.length
+      die = () => void (children.at(-1)!.stdio[4] as Duplex).destroy()
+      asRoot = true
+      const refused = await postRun(root, u.next())
+      expect(refused.filter((e) => e.type === 'failed')).toEqual([expect.objectContaining({ reason: 'session_crashed', message: 'the session user could not be set up' })])
+      expect(root.logs).toContainEqual(expect.objectContaining({ type: 'session_user_refused', reason: 'root' }))
+      expect(children).toHaveLength(spawnedBefore)
+      // Each of its two users (the kept one's, the refused one) released once.
+      expect([users.allocated, users.released].map((l) => l.filter((k) => k === u.first.chatId).length)).toEqual([2, 2])
+    } finally {
+      cleanup(users)
+    }
   }, 30_000)
 
   it('two starts at once for a kept chat: one takes the process, the other is refused `chat_live`', async () => {

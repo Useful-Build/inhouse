@@ -10,7 +10,7 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { RunStartFields } from '../../../shared/protocol/index.ts'
 import type { RunConfig } from '../../src/protocol/local.ts'
-import { KEEP_BUDGET_TURNS, KEEP_MAX_AGE_MS, KEEP_MAX_TURNS, keepable, launchKey, takeRefusal, type KeptState } from '../../src/session/keep.ts'
+import { KEEP_BUDGET_TURNS, KEEP_MAX_AGE_MS, KEEP_MAX_TURNS, keepable, keptAfterTurn, launchKey, takeRefusal, type KeptState } from '../../src/session/keep.ts'
 import { runStart } from '../run/support/root-client.ts'
 
 const SID = '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11'
@@ -116,6 +116,21 @@ describe('takeRefusal', () => {
     expect(takeRefusal(keptFor(config(), { turns: KEEP_MAX_TURNS }), next, PROTOCOL, NOW)).toBe('old')
     expect(takeRefusal(keptFor(config(), { bornAt: NOW - KEEP_MAX_AGE_MS + 1 }), next, PROTOCOL, NOW)).toBeNull()
     expect(takeRefusal(keptFor(config(), { bornAt: NOW - KEEP_MAX_AGE_MS }), next, PROTOCOL, NOW)).toBe('old')
+  })
+
+  it('a turn that reaches a cap is never parked; a fresh process counts its age from its spawn, not its first turn\'s end', () => {
+    const c = config()
+    const turn = { checkpoint: { ...CHECKPOINT }, costUsd: 0.2, spawnedAt: NOW - 1000, now: NOW }
+    // A fresh process: one turn, born when it was spawned, its cap from this start's ceiling.
+    expect(keptAfterTurn(undefined, c, PROTOCOL, turn)).toEqual({ ...keptFor(c, { spentUsd: 0.2, turns: 1, bornAt: NOW - 1000 }) })
+    // Its first turn ran the whole age: ended, not parked (bornAt from the turn's end would have parked it).
+    expect(keptAfterTurn(undefined, c, PROTOCOL, { ...turn, spawnedAt: NOW - KEEP_MAX_AGE_MS })).toBeNull()
+    expect(keptAfterTurn(undefined, c, PROTOCOL, { ...turn, spawnedAt: NOW - KEEP_MAX_AGE_MS + 1 })).not.toBeNull()
+    // A kept process keeps its first spawn time and counts on; its 20th turn ends it.
+    const kept = keptFor(c, { turns: KEEP_MAX_TURNS - 2, bornAt: NOW - 5000 })
+    expect(keptAfterTurn(kept, c, PROTOCOL, turn)).toMatchObject({ turns: KEEP_MAX_TURNS - 1, bornAt: NOW - 5000, spentUsd: expect.closeTo(0.6) })
+    expect(keptAfterTurn({ ...kept, turns: KEEP_MAX_TURNS - 1 }, c, PROTOCOL, turn)).toBeNull()
+    expect(keptAfterTurn({ ...kept, bornAt: NOW - KEEP_MAX_AGE_MS }, c, PROTOCOL, turn)).toBeNull()
   })
 
   test.prop([fc.double({ min: 0, max: 10, noNaN: true }), fc.double({ min: 0.01, max: 2, noNaN: true })])(

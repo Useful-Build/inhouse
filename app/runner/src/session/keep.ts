@@ -69,6 +69,31 @@ export type KeptState = {
   bornAt: number
 }
 
+/**
+ * A kept process's state after a clean turn on it (`before`: its state when this turn took it; none for a process spawned
+ * for the turn at `spawnedAt`), or null when it is at its turn or age cap: it would only be refused (`old`), so it is
+ * ended now rather than hold its user while idle.
+ */
+export function keptAfterTurn(
+  before: KeptState | undefined,
+  config: RunConfig,
+  protocol: number,
+  turn: { checkpoint: KeptState['checkpoint']; costUsd: number; spawnedAt: number; now: number },
+): KeptState | null {
+  const turns = (before?.turns ?? 0) + 1
+  const bornAt = before?.bornAt ?? turn.spawnedAt
+  if (turns >= KEEP_MAX_TURNS || turn.now - bornAt >= KEEP_MAX_AGE_MS) return null
+  return {
+    sessionId: config.sessionId,
+    launch: launchKey(config, protocol),
+    checkpoint: { ...turn.checkpoint },
+    spentUsd: (before?.spentUsd ?? 0) + turn.costUsd,
+    capUsd: before?.capUsd ?? config.maxBudgetUsd * KEEP_BUDGET_TURNS,
+    turns,
+    bornAt,
+  }
+}
+
 /** Why a start can't take the chat's kept process, or null when it may. */
 export function takeRefusal(kept: KeptState, config: RunConfig, protocol: number, now: number): string | null {
   if (!keepable(config)) return 'not keepable'

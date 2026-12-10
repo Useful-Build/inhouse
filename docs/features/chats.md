@@ -1071,11 +1071,11 @@ Chat: a follow-up reuses the chat's session process
             every start): as before from the chat's next message
   Covered:  runner/test/run/keep.test.ts (take, fresh on a changed setting or ceiling, a requeue, another chat, no token
             between turns, a call or a word while idle, failed and deferred turns, both switches off, the idle limit, the
-            stop, a stop, interrupt or timeout on a kept turn, a process that died while idle, two starts at once, a start
+            stop, a stop, interrupt or timeout on a kept turn, a process that died while idle or once taken, two starts at once, a start
             during the audit flush, the cap under parallel chats, a full pool, the audit flush before `released`, a late
-            audit answer), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced, old),
-            runner/test/session/keep.test.ts (the launch and checkpoint rules, properties), runner/test/run/session-kept.test.ts
-            (one query, the budget, `maxTurns`, per-turn cost, limits, files, tool calls, live words and timing, the tool
+            audit answer), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old),
+            runner/test/session/keep.test.ts (the launch and checkpoint rules, the caps after a turn, properties), runner/test/run/session-kept.test.ts
+            (one query, the budget, `maxTurns`, per-turn cost, limits, files (and runner/test/files/sweep.test.ts), tool calls, live words and timing, the tool
             servers' reconnect, what ends it), runner/test/store/kept-turns.test.ts (each checkpoint its own turn's, the
             delta base moving on), runner/test/store/kept-differential.test.ts (the real CLI: kept against fresh, the
             same stored conversation, per-turn usage, a fresh resume of a kept store, the shell's folder),

@@ -38,7 +38,7 @@ import { createLiveLane, createPusher, realTimers, type LiveLane, type PushFetch
 import { RunStream } from './run-stream.ts'
 import { hostSession, type SessionHandle, type SessionRun, type SpawnSession } from './session-host.ts'
 import { createKeptTable, type KeptProcess } from './kept.ts'
-import { KEEP_BUDGET_TURNS, keepable, launchKey } from '../session/keep.ts'
+import { keepable, keptAfterTurn } from '../session/keep.ts'
 import { safeError } from '../safe-error.ts'
 
 type CheckpointState = { mainEntries: number; lastUuid: string | null; lastUuidIndex: number | null }
@@ -405,20 +405,12 @@ export function createRoot(deps: RootDeps): Root {
       if (code === 'session_pool_exhausted' || code === 'session_folder_parked') return refuse(res, code)
       return json(res, 500, { error: 'could not set up the session user' })
     }
-    if (user.uid === 0 || user.gid === 0) {
-      deps.log({ type: 'session_user_refused', runId: live.runId, reason: 'root' })
-      await abandon(live)
-      await release(live, user)
-      unlist(live)
-      return json(res, 500, { error: 'a session never runs as root' })
-    }
-    // One run per uid: the proxy maps a uid to exactly one token. Not released: the uid belongs to the other run.
-    if ([...runs.values()].some((r) => r !== live && r.uid === user.uid)) {
-      deps.log({ type: 'session_user_refused', runId: live.runId, reason: 'uid busy', uid: user.uid })
+    const refused = await checkUser(live, user)
+    if (refused !== null) {
       // A taken process's user is its own: ended and released.
       if (live.taken !== null) await abandon(live).then(() => release(live, user))
       unlist(live)
-      return json(res, 500, { error: 'the session user still has a live run' })
+      return json(res, 500, { error: refused === 'root' ? 'a session never runs as root' : 'the session user still has a live run' })
     }
     live.uid = user.uid
     live.marks.user = sinceT0(live)
@@ -548,16 +540,23 @@ export function createRoot(deps: RootDeps): Root {
       deps.log({ type: 'kept_session_ended', runId: live.runId, why: 'dead' })
       await abandon(live)
       await release(live, user)
+      // Released: the uid may be another chat's by now, and this run must not hold it while it waits for a new one.
+      live.uid = null
+      let refused: string | null = null
       try {
         user = await allocate(config.chatId)
-        live.uid = user.uid
+        refused = await checkUser(live, user)
       } catch (e) {
         deps.log({ type: 'session_user_failed', runId: live.runId, error: safeError(e) })
+        refused = 'failed'
+      }
+      if (refused !== null) {
         stream.emit({ type: 'failed', reason: 'session_crashed', message: 'the session user could not be set up' })
         await live.auditSender?.flush()
         live.token = null
         return
       }
+      live.uid = user.uid
     }
     // A kept process has the brand's skills already: they are part of its launch, which matched.
     if (live.taken === null) {
@@ -585,11 +584,14 @@ export function createRoot(deps: RootDeps): Root {
     }
     let child: ChildProcess | undefined
     let handle: SessionHandle
+    /** When a fresh process was spawned for this run (a taken one has its own `bornAt`). */
+    let spawnedAt = timers.now()
     try {
       if (live.taken !== null) {
         handle = live.taken.handle
         handle.next(run)
       } else {
+        spawnedAt = timers.now()
         child = deps.spawnSession(user, sessionEnv(user, deps.proxyPort, deps.extraCaCerts))
         handle = hostSession({ ...run, child, stopGraceMs: deps.stopGraceMs, log: deps.log, keep: deps.sessionKeep === true && keepable(config) })
       }
@@ -624,7 +626,7 @@ export function createRoot(deps: RootDeps): Root {
       // its token goes now, before `released`, as for any run. Kept, it holds its user; otherwise it is ended first.
       await live.auditSender?.flush()
       live.token = null
-      if (park(live, config, user, handle)) return
+      if (park(live, config, user, handle, spawnedAt)) return
       handle.kill()
       await handle.exited
     }
@@ -632,28 +634,27 @@ export function createRoot(deps: RootDeps): Root {
     await end()
   }
 
-  /** Keeps the run's idle process for the chat's next start; false when it can't be kept (the runner or the run is stopping, no checkpoint). */
-  function park(live: LiveRun, config: RunConfig, user: SessionUser, handle: SessionHandle): boolean {
+  /** Keeps the run's idle process for the chat's next start; false when it can't be kept (stopping, no checkpoint, its cap). */
+  function park(live: LiveRun, config: RunConfig, user: SessionUser, handle: SessionHandle, spawnedAt: number): boolean {
     if (stopping || live.stopRequested || live.gone || live.checkpoint === null || live.turnCostUsd === null || !handle.alive) return false
-    const before = live.taken?.state
-    kept.park({
-      chatId: config.chatId,
-      runId: live.runId,
-      user,
-      handle,
-      state: {
-        sessionId: config.sessionId,
-        launch: launchKey(config, live.protocol),
-        checkpoint: { ...live.checkpoint },
-        spentUsd: (before?.spentUsd ?? 0) + live.turnCostUsd,
-        capUsd: before?.capUsd ?? config.maxBudgetUsd * KEEP_BUDGET_TURNS,
-        turns: (before?.turns ?? 0) + 1,
-        bornAt: before?.bornAt ?? timers.now(),
-      },
-    })
+    const state = keptAfterTurn(live.taken?.state, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now() })
+    if (state === null) return false
+    kept.park({ chatId: config.chatId, runId: live.runId, user, handle, state })
     // The process is the kept table's now: nothing of this run reaches it any more.
     live.handle = null
     return true
+  }
+
+  /**
+   * The session user's guards: never root (released at once), and one run per uid, as the proxy maps a uid to exactly
+   * one token (not released: the uid belongs to the other run). Null when the user may run; otherwise why, logged.
+   */
+  async function checkUser(live: LiveRun, user: SessionUser): Promise<'root' | 'uid busy' | null> {
+    const root = user.uid === 0 || user.gid === 0
+    const why = root ? 'root' : [...runs.values()].some((r) => r !== live && r.uid === user.uid) ? 'uid busy' : null
+    if (why !== null) deps.log({ type: 'session_user_refused', runId: live.runId, reason: why, uid: user.uid })
+    if (root) await abandon(live).then(() => release(live, user))
+    return why
   }
 
   /** A kept process this run took but never handed the run to (a stop came first, or the run was refused): ended. */

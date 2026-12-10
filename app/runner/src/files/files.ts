@@ -437,12 +437,17 @@ export function createFiles(deps: {
       if (truncated) log({ type: 'files_sweep_truncated', limit: OUTPUTS_MAX_WALK })
       for (const rel of files.filter((r) => !held.has(`${top}/${r}`))) {
         const { folders, name } = split(rel)
-        const dir = folders.length === 0 ? root : await openBelow(root, folders)
+        let dir: Dir | null = null
         try {
+          dir = folders.length === 0 ? root : await openBelow(root, folders)
           await dropStale(dir, name)
           removed++
+        } catch (e) {
+          // Gone or swapped for a symlink since the walk (a process the last turn left running, say): nothing to remove.
+          if (!(e instanceof NotFollowed) && (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+          log({ type: 'files_sweep_skipped', ...errnoOf(e) })
         } finally {
-          if (dir !== root) await closeDir(dir)
+          if (dir !== null && dir !== root) await closeDir(dir)
         }
       }
     }
