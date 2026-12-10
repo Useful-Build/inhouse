@@ -220,6 +220,7 @@ const ORACLE: Record<string, readonly [Want, Want, Want, Want, Want]> = {
   // token never.
   'POST /api/skills/brand/:id/sharing': ['ok', 'ok', 'no', 'no', 'no'],
   'GET /api/routines/:id/runs': ['ok', 'ok', 'no', 'no', 'no'],
+  'GET /api/routines/:id/runs/:chatId': ['ok', 'ok', 'no', 'no', 'no'],
   // Rows 91 to 93 (P8a F2): Shopify's privacy webhooks. No principal passes; Shopify's HMAC is their authentication.
   'POST /api/webhooks/shopify/customers-data-request': ['no', 'no', 'no', 'no', 'no'],
   'POST /api/webhooks/shopify/customers-redact': ['no', 'no', 'no', 'no', 'no'],

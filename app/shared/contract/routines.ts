@@ -3,6 +3,10 @@
 // (./routine.ts); a Run now's answer is `RoutineRun`; a routine's own recent runs are `RoutineRunHistory`.
 import { z } from 'zod'
 import { InstantSchema } from './common.ts'
+import { ChatIdSchema } from './chat-ids.ts'
+import { StoredMessageSchema } from './chats.ts'
+import { CursorSchema } from './paging.ts'
+import { TurnFileSchema } from './runs.ts'
 import { ROUTINE_RUNS_MAX, ROUTINE_RUN_OUTCOMES } from './keys.ts'
 import { RoutineDefSchema, RoutineRunSchema } from './routine.ts'
 
@@ -59,9 +63,25 @@ export const RoutineHistoryRunSchema = z.strictObject({
   result: z.string().min(1),
   manual: z.boolean(),
   trace: z.string().min(1).optional(),
+  /**
+   * The run's own chat, once it started: what it wrote, read-only, through route 175 by anyone who may read the
+   * routines (the team's, not one person's; nobody sends in it, and it's in no one's chat list).
+   */
+  chatId: ChatIdSchema.optional(),
 })
 export type RoutineHistoryRun = z.infer<typeof RoutineHistoryRunSchema>
 
 /** Route 86, `GET /api/routines/:id/runs`: the routine's own recent runs, newest first, at most `ROUTINE_RUNS_MAX`. */
 export const RoutineRunHistorySchema = z.strictObject({ runs: z.array(RoutineHistoryRunSchema).max(ROUTINE_RUNS_MAX) })
 export type RoutineRunHistory = z.infer<typeof RoutineRunHistorySchema>
+
+/**
+ * Route 175, `GET /api/routines/:id/runs/:chatId?cursor`: a run's chat as it stands, a page of its history newest first
+ * and the files its turns saved (route 24's page without the chat's own record or runs). Read-only.
+ */
+export const RoutineRunChatSchema = z.strictObject({
+  messages: z.array(StoredMessageSchema),
+  files: z.array(TurnFileSchema),
+  nextCursor: CursorSchema.nullable(),
+})
+export type RoutineRunChat = z.infer<typeof RoutineRunChatSchema>

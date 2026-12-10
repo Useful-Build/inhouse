@@ -1,4 +1,4 @@
-// Routes 52 to 56 and 68: the Routines page. `baseline`: members and Admins (the matrix decides). Switching, deleting
+// Routes 52 to 56, 68, 86 and 175: the Routines page. `baseline`: members and Admins (the matrix decides). Switching, deleting
 // and restoring is the creator's or an Admin's (part of each write's statement); Run now is anyone's. Every write is one
 // `rev`-guarded batch with its audit and Activity lines (routines/store.ts); a write that the tick must see pokes it.
 import { RoutineIdSchema } from '../../shared/contract/audit.ts'
@@ -6,7 +6,10 @@ import type { AgentErrorCode, Instant } from '../../shared/contract/common.ts'
 import type { RoutineDef, RoutineRun } from '../../shared/contract/routine.ts'
 import type { RoutineHistoryRun } from '../../shared/contract/routines.ts'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys.ts'
-import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../shared/contract/routines.ts'
+import { RoutineEnabledInputSchema, RoutineRevInputSchema, RoutineRunAnswerSchema, RoutineRunChatSchema, RoutineRunHistorySchema, RoutineRunInputSchema, RoutineStateSchema, RoutinesListSchema } from '../../shared/contract/routines.ts'
+import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
+import { SYSTEM_MEMBER_ID } from '../db/ids.ts'
+import { historyCursor, historyPage } from './chats.ts'
 import { readBody, storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
@@ -182,6 +185,7 @@ export function historyRun(s: RunSlot, viewer: Viewer): RoutineHistoryRun {
     result: resultWords(s),
     manual: s.kind === 'manual',
     ...(s.run_id !== null && readable ? { trace: s.run_id } : {}),
+    ...(s.turn_id !== null ? { chatId: s.chat_id } : {}),
   }
 }
 
@@ -198,4 +202,24 @@ export async function listRoutineRuns(c: HandlerContext): Promise<Response> {
   const slots = await storesOf(c).routines.runs(id, ROUTINE_RUNS_MAX)
   if (slots === null) return apiError('not_found')
   return apiJson(RoutineRunHistorySchema.parse({ runs: slots.map(s => historyRun(s, viewer)) }))
+}
+
+/**
+ * Route 175, `GET /api/routines/:id/runs/:chatId?cursor`: one run's chat, read-only, for anyone who may read the
+ * routines (Wasim's decision of 2026-12-10: a routine and its runs are the team's). Only a chat a run of this routine
+ * started, and only one the system member owns: a person's own chat is never read here, whatever ids are asked. There is
+ * no way to send in it (route 29 sends only into the sender's own chat), and no chat list shows it.
+ */
+export async function readRoutineRunChat(c: HandlerContext): Promise<Response> {
+  if (!viewerOf(c)) return apiError('forbidden')
+  const id = routineIdOf(c)
+  const chatId = ChatIdSchema.safeParse(c.params.chatId)
+  if (!id || !chatId.success) return apiError('not_found')
+  const before = historyCursor(c)
+  if (typeof before === 'object' && before !== null) return before.error
+  const stores = storesOf(c)
+  if (!await stores.routines.isRunChat(id, chatId.data)) return apiError('not_found')
+  const owner = await stores.chats.ownerOf(chatId.data)
+  if (owner?.ownerId !== SYSTEM_MEMBER_ID) return apiError('not_found')
+  return apiJson(RoutineRunChatSchema.parse(await historyPage(stores, chatId.data, before)))
 }
