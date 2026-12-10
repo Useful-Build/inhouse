@@ -171,7 +171,7 @@ test('a wrong key is refused before it is saved: 400 with its one listed reason,
   }
 })
 
-test('a replacement is saved only after its own check: a wrong one changes nothing and the tool still lists; the right one is a new generation', async ({ request }) => {
+test('a replacement is saved only after its own check: a wrong one changes nothing and the tool still lists; the right one is a new generation that keeps every tool\'s confirm', async ({ request }) => {
   const slug = unique()
   const id = `mcp:${slug}`
   await prepare(request, slug, HELPDESK, KEY_HEADER)
@@ -184,9 +184,12 @@ test('a replacement is saved only after its own check: a wrong one changes nothi
     expect(await detail(request, id)).toEqual(live)
     const stillLists = await check(request, id)
     expect(stillLists.status, stillLists.text).toBe(200)
-    // The right one: a new generation, so its tools are confirmed again.
+    // The right one: a new generation under the same binding, so the tool keeps its confirm and mode and the connection
+    // is live again at once, with no review and before any Tools-page read.
     expect((await giveKey(request, id, HELPDESK_KEY)).status).toBe(204)
-    expect(await detail(request, id)).toMatchObject({ state: 'needs_review', generation: live.generation + 1 })
+    expect(await detail(request, id)).toMatchObject({ state: 'live', generation: live.generation + 1 })
+    const kept = await snapshot(request, id)
+    expect(kept.tools.find(t => t.name === 'tickets_search')).toMatchObject({ mode: 'read', hidden: null })
   } finally {
     await remove(request, id)
   }

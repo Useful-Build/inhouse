@@ -25,6 +25,7 @@ import type { Upstream } from '../oauth/http'
 import { createRenewalTracker, StoredClientsSchema } from '../oauth/flow'
 import { connectionHooks, objectOps } from './hooks'
 import * as G from './gateway'
+import { READ_CALL, READ_TOOLS } from './read'
 import { keyCredential, keyCredentialFor } from './key'
 import type { ConnectionRecord } from './record'
 import { admin, ConnWorld, destinations, fixtureResolver, firstAdmin, server } from './testing/kit'
@@ -215,20 +216,34 @@ describe('a replacement is saved only after its own check', () => {
     expect(await read(x)).toMatchObject({ ok: true })
   })
 
-  it('a right replacement is a new login: a new envelope, a new generation, `needs_review`, the tools confirmed again', async () => {
+  it('a right replacement is a new login that keeps every confirm: live at once, listed to the agent, and read with no Tools-page load', async () => {
     const x = world()
     await live(x)
     const before = structuredClone(raw(x))
-    expect(await setKey(x, HELPDESK_KEY)).toEqual({ ok: true, value: { state: 'needs_review' } })
+    expect(await setKey(x, HELPDESK_KEY)).toEqual({ ok: true, value: { state: 'live' } })
     const after = raw(x)
     expect(after.generation).toBe(before.generation + 1)
     expect(after.key).not.toEqual(before.key)
-    expect(after.state).toBe('needs_review')
-    // A confirm holds only in its own generation: nothing runs until the tools are confirmed again.
-    expect(await read(x)).toMatchObject({ ok: false, error: { code: 'not_configured' }, sent: 'no' })
-    expect((await tools(x)).ok).toBe(true)
-    expect(await confirm(x, { tickets_search: 'read' })).toMatchObject({ ok: true })
-    expect(await read(x)).toMatchObject({ ok: true })
+    // Every confirm and mode holds. The list is the new key's own, the one its check read (never the old key's), so the
+    // connection is live on what this key lists.
+    expect(after).toMatchObject({ state: 'live', list: { complete: true, fetchedAtMs: x.w.clock.ms } })
+    expect(x.seen.at(-1)!.headers['x-api-key']).toBe(HELPDESK_KEY)
+    const set = (r: typeof before) => r.tools.filter(t => before.tools.find(b => b.name === t.name)!.confirmedHash !== null).map(t => [t.name, t.mode])
+    expect(set(after)).toEqual(set(before))
+    // The two no Admin set take Needs approval, as at any list of a connected connection (snapshot.ts `nextTools`).
+    expect(after.tools.filter(t => t.added === true).map(t => [t.name, t.mode])).toEqual([['ticket_reply', 'ask'], ['macro_apply', 'ask']])
+    // The agent's listing has the confirmed reads straight away, from the stored snapshot (nothing is asked for it).
+    const asked = x.seen.length
+    const listed = await x.w.deps().object(ID).connectionOp(ID, READ_TOOLS, {}) as { ok: true; value: { tools: { hubName: string }[] } }
+    const names = listed.value.tools.map(t => t.hubName).sort()
+    expect(names).toEqual(before.tools.filter(t => t.mode === 'read').map(t => t.hubName).sort())
+    expect(names.length).toBe(2)
+    expect(x.seen.length).toBe(asked)
+    // Its first read runs on that list: no route 168, no confirm.
+    const hubName = after.tools.find(t => t.name === 'tickets_search')!.hubName
+    expect(await x.w.deps().object(ID).connectionOp(ID, READ_CALL, { hubName, args: { query: 'order' } })).toMatchObject({ ok: true })
+    expect(raw(x).list).toMatchObject({ complete: true })
+    expect(x.seen.slice(asked).every(s => s.headers['x-api-key'] === HELPDESK_KEY)).toBe(true)
   })
 
   it('a change that lands during the check (the policy moved, a disconnect, a remove), stops the save as `connect_stale`: the old key stays, nothing written', async () => {
@@ -307,7 +322,8 @@ describe('a replacement is saved only after its own check', () => {
     const [a, b] = await Promise.all([setKey(x, HELPDESK_KEY), setKey(x, HELPDESK_KEY)])
     expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1)
     expect([a, b].filter(r => !r.ok).map(codeOf)).toEqual(['connect_stale'])
-    expect(raw(x)).toMatchObject({ state: 'needs_review', generation: 3 })
+    // Its confirms hold (the same binding), so it is live again at once.
+    expect(raw(x)).toMatchObject({ state: 'live', generation: 3 })
   })
 
   it('a paused connection takes no key: `paused`, and not one request leaves', async () => {
@@ -332,7 +348,7 @@ describe('a revoked key turns the tool `needs_key`', () => {
     x.fx.revokeKey('helpdesk')
     expect(await read(x)).toMatchObject({ ok: false, error: { code: 'needs_key' }, sent: 'unknown' })
     expect(raw(x)).toMatchObject({ state: 'needs_key', key: null, generation, lastError: { code: 'needs_key' } })
-    // The tools' confirms are kept for the generation: a new key is a new generation, which asks again.
+    // The tools' confirms are kept: a new key is a new generation under the same binding, so they still hold then.
     expect(raw(x).tools.filter(t => t.mode === 'read').length).toBe(2)
 
     const sent = x.seen.length
@@ -343,10 +359,12 @@ describe('a revoked key turns the tool `needs_key`', () => {
     // The revoked key is no replacement; the connection stays as it is.
     expect(refusedWith(await setKey(x, HELPDESK_KEY))).toBe('credential_rejected')
     expect(raw(x)).toMatchObject({ state: 'needs_key', key: null })
-    // A key the server takes again is a new login.
+    // A key the server takes again is a new login, live again at once with the confirms it kept.
     x.fx.reset()
-    expect(await setKey(x, HELPDESK_KEY)).toEqual({ ok: true, value: { state: 'needs_review' } })
-    expect(raw(x)).toMatchObject({ generation: generation + 1, lastError: null })
+    expect(await setKey(x, HELPDESK_KEY)).toEqual({ ok: true, value: { state: 'live' } })
+    expect(raw(x)).toMatchObject({ generation: generation + 1, lastError: null, list: { complete: true } })
+    // It reads at once, on the list the new key's own check read.
+    expect(await read(x)).toMatchObject({ ok: true })
   })
 
   it('a 403 is the tool\'s own refusal, not the key: the key stays and the state is unchanged', async () => {

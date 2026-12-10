@@ -10,8 +10,9 @@
 // - Each connection's tool rows (`tool_connection_tools`: the server's name, our name, the hash, the mode
 //   and why it's hidden), in the same batch as the connection's row and guarded on it, with one `connection.tool_changed`
 //   line per (connection, tool, hash, change) and, when tools an Admin confirmed are now hidden, one notice for the
-//   connection naming how many. Each line is guarded on the tool row not already saying that change (so two concurrent
-//   syncs can't both write it), the notice on at least one of its tools not saying it yet, and the rows never go back
+//   connection naming how many. A tool the server updated keeps its mode (decision 0033 as amended on 2026-12-10): its
+//   line says `updated`, and it brings no notice, since nothing stopped. Each line is guarded on the tool row not
+//   already saying that change (so two concurrent syncs can't both write it), the notice on at least one of its tools not saying it yet, and the rows never go back
 //   to an older list (FRESH orders by the hub's list time), so a sync that read the hub earlier but commits later can't
 //   make a change be written twice, while a change that comes back later is written again. The notice's id is its
 //   changes and the hub state they were read in.
@@ -301,9 +302,16 @@ export interface ToolRow {
  * A tool the hub added as Needs approval (`added`) is told as `new` like one that waits: the team reads that the tool
  * offers it, once (its row then says `ask` at that hash, which is what the guard below reads).
  */
-export type ToolChange = 'new' | 'changed' | 'gone' | 'rejected'
+export type ToolChange = 'new' | 'updated' | 'changed' | 'gone' | 'rejected'
 export const changeOf = (t: { mode: string; hidden: string | null; added?: boolean }): ToolChange | null =>
   t.hidden !== null ? (t.hidden as ToolChange) : t.mode === 'new' || t.added === true ? 'new' : null
+
+/**
+ * What a tool tells against its stored row: its state's change (`changeOf`), else `updated` when the server changed its
+ * definition (a new hash) and it is still in use. Only the activity log says so: nothing stopped, so no notice.
+ */
+export const changeSince = (t: { mode: string; hidden: string | null; added?: boolean; defHash: string }, row: Pick<ToolRow, 'def_hash'> | undefined): ToolChange | null =>
+  changeOf(t) ?? (row !== undefined && row.def_hash !== t.defHash ? 'updated' : null)
 
 /** This batch's connection row write landed (the guard every tool statement carries). Two params: the account, the stamp. */
 const LANDED = 'SELECT 1 FROM tool_connections WHERE account_id = ? AND req_id = ?'
@@ -371,7 +379,7 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
   for (const t of c.tools) {
     const row = held.get(t.name)
     if (row && row.hub_name === t.hubName && row.def_hash === t.defHash && row.mode === t.mode && row.hidden === t.hidden && row.generation === c.generation) continue
-    const change = changeOf(t)
+    const change = changeSince(t, row)
     const alreadySaid = row !== undefined && row.def_hash === t.defHash && changeOf(row) === change
     if (change !== null && !alreadySaid) {
       const said: SaidGuard = { accountId: c.accountId, name: t.name, defHash: t.defHash, hidden: t.hidden, isNew: t.mode === 'new' }
@@ -385,7 +393,7 @@ async function toolStatements(c: HubConnection, stored: readonly ToolRow[], at: 
         params: [c.accountId, ...saidParams(said)],
         stamp: at.stamp,
       }))
-      if (change !== 'new' && (t.mode === 'read' || t.mode === 'write' || t.mode === 'ask')) told.push({ tool: t.name, defHash: t.defHash, change, said })
+      if (change !== 'new' && change !== 'updated' && (t.mode === 'read' || t.mode === 'write' || t.mode === 'ask')) told.push({ tool: t.name, defHash: t.defHash, change, said })
     }
     upserts.push(stmt(
       `INSERT INTO tool_connection_tools (account_id, name, hub_name, def_hash, mode, hidden, generation, synced_at_ms)

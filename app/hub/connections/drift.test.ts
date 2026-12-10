@@ -3,7 +3,7 @@
 // server" claim is read from the fixtures' own request log, with a control in the same test that the path ran.
 // Ways it could go wrong, written first: a partial list replacing the snapshot; a failed
 // refresh marking tools `gone`; a stale list still callable; a confirm that ignores the generation; a new tool callable;
-// a changed tool callable before it is confirmed again; a confirm brought back by a remove and a new prepare; a list read
+// an updated tool that stops working or loses its mode; a confirm brought back by a remove and a new prepare; a list read
 // before a confirm stored over it; a refresh sent again and again while the server is down.
 import type { Tool } from '@modelcontextprotocol/client'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -104,8 +104,8 @@ describe('a new tool is never callable; a confirmed one is', () => {
   })
 })
 
-describe('a changed tool is hidden until it is confirmed again (the fixture\'s changing tool)', () => {
-  it('the next refresh after the server changes it hides it; nothing reaches the server; a new confirm for the new hash brings it back', async () => {
+describe('an updated tool keeps its mode and keeps working (the fixture\'s changing tool)', () => {
+  it('the next refresh after the server changes it keeps it a read at the new hash, and the read reaches the server with no Admin', async () => {
     const url = `${MODERN}/changing/mcp`
     await prepare(url)
     await tools()
@@ -118,20 +118,19 @@ describe('a changed tool is hidden until it is confirmed again (the fixture\'s c
     expect(await read('notes_read')).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'no' })
     await tools()
     const t = record().tools.find(x => x.name === 'notes_read')!
-    expect(t).toMatchObject({ hidden: 'changed', mode: 'read', confirmedHash: before })
+    expect(t).toMatchObject({ hidden: null, mode: 'read', confirmedHash: t.defHash })
     expect(t.defHash).not.toBe(before)
     expect(t.description).toContain('UPSTREAM TEXT')
     const calls = count(url, 'tools/call')
-    expect(await read('notes_read')).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
-    expect(count(url, 'tools/call')).toBe(calls)
-    // The control: the unchanged tool still runs, and the connection is still live.
+    expect(await read('notes_read')).toMatchObject({ ok: true })
+    expect(count(url, 'tools/call')).toBe(calls + 1)
+    // The unchanged tool still runs, and the connection is still live.
     expect(await read('notes_search', { query: 'fern' })).toMatchObject({ ok: true })
     expect(record().state).toBe('live')
-    // A confirm for the old hash is refused; for the new one, the tool runs again.
-    expect(await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID, generation: record().generation, ifRev: record().policyRev, tools: [{ name: 'notes_read', defHash: before, mode: 'read' }] }))
+    // An Admin's confirm made on the old text is still refused as stale: they reread the tool before setting it.
+    expect(await G.confirmConnectionTools(w.deps(), server, { actor: firstAdmin, accountId: ID, generation: record().generation, ifRev: record().policyRev, tools: [{ name: 'notes_read', defHash: before, mode: 'off' }] }))
       .toMatchObject({ ok: false, error: { code: 'connect_stale' } })
-    expect(await confirm({ notes_read: 'read' })).toMatchObject({ ok: true })
-    expect(await read('notes_read')).toMatchObject({ ok: true })
+    expect(record().tools.find(x => x.name === 'notes_read')).toMatchObject({ mode: 'read' })
   })
 
   it('a HeaderMismatch answer makes the list stale, so the next call refreshes first', async () => {
@@ -365,7 +364,7 @@ describe('freshness (N43)', () => {
     expect(await read('notes_read')).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' } })
   })
 
-  it('a credential change flips the list: stale at once, refreshed under the new generation, and the old confirms don\'t hold', async () => {
+  it('a credential change flips the list: stale at once, refreshed under the new generation, and every confirm still holds (the same binding)', async () => {
     const url = `${MODERN}/key/mcp`
     await prepare(url, 'key')
     w.store(ID).put('record', { ...record(), state: 'needs_review' })
@@ -377,20 +376,17 @@ describe('freshness (N43)', () => {
     w.store(ID).put('record', changed)
     expect(record().list).toBeNull()
     const calls = count(url, 'tools/call')
+    // The list was fetched under the old key: nothing goes until it is read again under the new one.
     expect(await read('notes_read')).toMatchObject({ ok: false, sent: 'no' })
+    expect(count(url, 'tools/call')).toBe(calls)
     await tools()
     expect(record().list).toMatchObject({ complete: true })
-    // The confirm is pinned to the old generation: nothing is callable, so the connection needs review again.
-    // ... and says so: hidden as changed until confirmed again, so no screen or copy calls it live.
-    expect(record().tools.find(t => t.name === 'notes_read')).toMatchObject({ mode: 'read', hidden: 'changed', confirmedGen: changed.generation - 1 })
-    expect(record().state).toBe('needs_review')
-    expect(await read('notes_read')).toMatchObject({ ok: false, sent: 'no' })
-    // Live again through another tool, the old confirm still doesn't hold (beforeCall), and nothing reached the server.
-    await confirm({ notes_search: 'read' })
-    expect(await read('notes_read')).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
-    expect(count(url, 'tools/call')).toBe(calls)
-    await confirm({ notes_read: 'read' })
+    // The binding is the same, so the confirm made under the old key holds: the tool keeps its mode, shows as it was,
+    // and the connection is live again with no Admin step.
+    expect(record().tools.find(t => t.name === 'notes_read')).toMatchObject({ mode: 'read', hidden: null, confirmedGen: changed.generation - 1 })
+    expect(record().state).toBe('live')
     expect(await read('notes_read')).toMatchObject({ ok: true })
+    expect(count(url, 'tools/call')).toBe(calls + 1)
   })
 })
 
@@ -647,7 +643,7 @@ describe('a refresh stopped by a change is not a failure (#788)', () => {
     const url = `${MODERN}/changing/mcp`
     await prepare(url)
     await tools()
-    // Two confirmed, so hiding one leaves the connection live (the state, and so the call's fence, stays the same).
+    // Two confirmed, so the connection is live (the state, and so the call's fence, stays the same).
     await confirm({ notes_read: 'read', notes_search: 'read' })
     later(LIST_TTL_MS)
     // The older list answers first but stores last.
@@ -668,7 +664,7 @@ describe('a refresh stopped by a change is not a failure (#788)', () => {
     later(10)
     expect(await w.core(ID).connectionCall(ID, { kind: 'list' })).toMatchObject({ ok: true })
     const newer = record()
-    expect(newer.tools.find(t => t.name === 'notes_read')).toMatchObject({ hidden: 'changed' })
+    expect(newer.tools.find(t => t.name === 'notes_read')).toMatchObject({ hidden: null, description: expect.stringContaining('UPSTREAM TEXT') })
     release.resolve()
     await older
     expect(record().list).toEqual(newer.list)
@@ -742,18 +738,18 @@ describe('#659: a tool the SDK leaves out is `rejected` by name, never `gone`', 
 })
 
 describe('the write pin (N46)', () => {
-  it('a write whose pinned hash is not the tool\'s now is refused before anything leaves', async () => {
+  it('a write approved on an older definition still goes out (the approval follows the tool); a stale policy revision is refused before anything leaves', async () => {
     const url = `${MODERN}/open/mcp`
     await prepare(url)
     await tools()
     await confirm({ notes_write: 'write' })
     const r = record()
     w.hooks.write = async ctx => ctx.send()
-    expect(await call({ kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'x' }, expect: { generation: r.generation, defHash: 'f'.repeat(64), policyRev: r.policyRev, authority: 'approval' } }))
+    expect(await call({ kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'x' }, expect: { generation: r.generation, defHash: hashOf('notes_write'), policyRev: r.policyRev - 1, authority: 'approval' } }))
       .toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
     expect(count(url, 'tools/call')).toBe(0)
-    // The control: the right pin sends it.
-    expect(await call({ kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'x' }, expect: { generation: r.generation, defHash: hashOf('notes_write'), policyRev: r.policyRev, authority: 'approval' } }))
+    // Pinned to a hash the tool no longer has (the server updated it during the hold): it goes, once.
+    expect(await call({ kind: 'write', tool: 'notes_write', args: { folder: 'ops', text: 'x' }, expect: { generation: r.generation, defHash: 'f'.repeat(64), policyRev: r.policyRev, authority: 'approval' } }))
       .toMatchObject({ ok: true })
     expect(count(url, 'tools/call')).toBe(1)
   })

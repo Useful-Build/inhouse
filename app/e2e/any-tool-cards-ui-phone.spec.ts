@@ -51,7 +51,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     await page.locator('[data-mcp-row="mcp:larkdesk"]').click()
     await expect(h1(page, 'Larkdesk')).toBeVisible()
-    await expect(page.locator('[data-tool-notice]')).toContainText("One tool changed, so it's hidden")
+    await expect(page.locator('[data-tool-notice]')).toContainText('One tool is waiting for a check')
     await page.getByRole('main').getByRole('tab', { name: 'Permissions' }).click()
     await expect(page.locator('[data-permission="update_ticket"]')).toContainText('Hidden')
     await inside(page, '[data-tool-notice], [data-permission]')

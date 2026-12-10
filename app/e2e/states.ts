@@ -342,7 +342,7 @@ export const STATES: UiState[] = [
   // Stage 1 M4-U2b (D3: the demo shows what a brand's people see): the changed tool's page (one notice), one being set up, the card for a
   // write on an unreviewed tool in its chat, that chat's steps with a script's step opened, and what the demo says when it couldn't
   // read the tools connected by address. The Tools list above (act-tools) lists both tools.
-  page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', "One tool changed, so it's hidden", true),
+  page_('act-tool-larkdesk', 'Normal', '#/tools/mcp:larkdesk', 'One tool is waiting for a check', true),
   page_('act-tool-ledgerline', 'Normal', '#/tools/mcp:ledgerline', 'Finish connecting Ledgerline', true),
   page_('act-chat-ticket-refund', 'Normal', '#/chats/ticket-refund', "hasn't reviewed this custom tool yet", true),
   {

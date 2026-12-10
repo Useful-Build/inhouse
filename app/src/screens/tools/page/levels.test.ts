@@ -9,8 +9,9 @@
 //  - a group hides a single row behind Show all, or shows fewer than SHOWN while folded;
 //  - on connect, Confirm sends something other than the rows show: a pick made on another definition counts, a tool
 //    left at its start is sent at another mode than the hub's own start, or nothing picked sends modes not the defaults;
-//  - after connect, a review turns a write On or a blocked tool back on by itself (a rebind carries On forward), sends
-//    the defaults the hub refuses then, sends a tool the hub left out, or says a tool changed when only the sign-in did.
+//  - after connect, a review turns a write On or a blocked tool back on by itself, drops a kept confirm's mode (a tool an
+//    older rule stored `changed` with the same text), sends the defaults the hub refuses then, sends a tool the hub left
+//    out, or says a tool changed when only the sign-in did.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { ConnectionTool } from '../../../agent/types'
@@ -81,7 +82,7 @@ describe('the groups', () => {
   test('a tool waiting for review or hidden since it changed shows that in place of a level, and can\'t be set', () => {
     const g = permissionGroups([write('fresh', { mode: 'new', confirmedHash: null }), write('moved', { hidden: 'changed', mode: 'write' })], 'live')
     expect(g.write.map(r => [r.name, r.level, r.status, r.settable])).toEqual([['fresh', null, 'Waiting for review', false], ['moved', null, 'Hidden', false]])
-    expect(g.write[1]!.text).toBe('Hidden since it changed. An admin checks it first.')
+    expect(g.write[1]!.text).toBe('Hidden until Inhouse reads the tools again. An admin can review it now.')
   })
   test('while the connection can\'t be read every tool keeps its level, can\'t be set, and says what it waits for', () => {
     for (const [state, words] of [['sign_in_again', 'Waiting for a sign-in'], ['needs_key', 'Waiting for a new key'], ['unavailable', 'Unavailable now']] as const) {
@@ -233,24 +234,24 @@ describe('the review after connect (a tool added or changed, or a sign-in again)
     write('send_reply', { mode: 'write', confirmedHash: hash(10), defHash: hash(10) }), // On at this definition
     write('drop_all', { mode: 'off', class: 'destructive' }), // Blocked
     write('close_ticket', { mode: 'write', confirmedHash: hash(1), defHash: hash(12), hidden: 'changed', start: null }), // its text changed
-    write('add_note', { mode: 'write', hidden: 'changed', start: null }), // a sign-in again: same text, new generation
+    write('add_note', { mode: 'write', hidden: 'changed', start: null }), // stored `changed` by an older rule: same text, its confirm kept
     tool('list_tags', { mode: 'read', hidden: 'changed', start: null }), // the same for a read, which stays a read
     write('tag_ticket', { added: true }), // the server added it
     tool('gone_one', { hidden: 'gone', start: null }), tool('bad_one', { hidden: 'rejected', start: null }),
   ]
   const rows = (picks: Picks = {}) => (({ read, write: w }) => [...read, ...w])(reviewGroups(TOOLS, picks))
-  test('a read confirmed at this definition stays a read; a write On or Blocked stays so only at this definition and generation; anything else needs approval, so no write turns On by itself', () => {
+  test('a tool confirmed at this definition keeps its mode, a kept confirm stored `changed` too; a changed text or an added tool needs approval, so no write turns On by itself', () => {
     expect(rows().map(r => [r.name, r.level, r.settable])).toEqual([
       ['get_ticket', 'allow', true], ['list_tags', 'allow', true],
-      ['add_note', 'approve', true], ['close_ticket', 'approve', true], ['drop_all', 'blocked', true], ['send_reply', 'allow', true], ['tag_ticket', 'approve', true],
+      ['add_note', 'allow', true], ['close_ticket', 'approve', true], ['drop_all', 'blocked', true], ['send_reply', 'allow', true], ['tag_ticket', 'approve', true],
     ])
     expect(reviewConfirm(TOOLS, {})).toEqual({ tools: [
       { name: 'get_ticket', defHash: hash(10), mode: 'read' }, { name: 'send_reply', defHash: hash(10), mode: 'write' }, { name: 'drop_all', defHash: hash(8), mode: 'off' },
-      { name: 'close_ticket', defHash: hash(12), mode: 'ask' }, { name: 'add_note', defHash: hash(8), mode: 'ask' }, { name: 'list_tags', defHash: hash(9), mode: 'read' },
+      { name: 'close_ticket', defHash: hash(12), mode: 'ask' }, { name: 'add_note', defHash: hash(8), mode: 'write' }, { name: 'list_tags', defHash: hash(9), mode: 'read' },
       { name: 'tag_ticket', defHash: hash(10), mode: 'ask' },
     ] })
   })
-  test('a row says why it is back: an added tool, or a changed text; a sign-in again alone (same text) says nothing', () => {
+  test('a row says why it is back: an added tool, or a changed text; a binding change alone (same text) says nothing', () => {
     expect(rows().filter(r => r.note !== null).map(r => [r.name, r.note])).toEqual([['close_ticket', CHANGED], ['tag_ticket', ADDED]])
   })
   test('the write group set to Always allow sends every listed write as `write`, the changed and the added ones too, and leaves the reads alone', () => {

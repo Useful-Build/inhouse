@@ -1,6 +1,7 @@
 // A tool definition's hash: SHA-256 of the canonical JSON of `{ name, title, description,
 // inputSchema, outputSchema }`, and on a built connector's transport its read or write mark too. The snapshot keeps
-// it as `defHash`; a confirm is made for one hash, and a hash that isn't the confirmed one hides the tool (drift.ts).
+// it as `defHash`; a confirm is made for one hash, and a list that brings another hash for a confirmed tool moves the
+// confirm to it, in the same mode (snapshot.ts `nextTools`: the approval follows the tool, decision 0033 as amended).
 //
 // Canonical JSON: object keys sorted (by UTF-16 code unit, as JSON.stringify's own order can't be relied on), arrays in
 // their order except the set-like ones, whose order means nothing: the values of a schema's `required` and `type`, sorted

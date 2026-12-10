@@ -1,5 +1,5 @@
 // Step 3: review the tools, the one review for every connect (on connect, and after it when the server adds or changes a
-// tool, or a sign-in again starts a new generation). The tools are in the Permissions tab's groups and rows, each at
+// tool, or an Admin moves it to new details). The tools are in the Permissions tab's groups and rows, each at
 // where Confirm would leave it untouched (levels.ts `reviewStart`: on connect the hub's start, read-only tools Always
 // allow and writes Needs approval or Blocked; after it, what was confirmed at this definition, else Needs approval) until
 // the Admin picks another level, one tool or a whole group at a time; Confirm applies exactly what the rows show. A row

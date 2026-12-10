@@ -66,15 +66,17 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   // (jobs/notice.ts), and for the budget what to raise.
   job_finished: { source: 'jobs', text: 'A long job finished', who: 'Your Inhouse agent', fields: {} },
   job_stopped: { source: 'jobs', text: 'A long job stopped', who: 'Your Inhouse agent', fields: {}, body: { max: 300 } },
-  // Tools an Admin confirmed on one connection changed, left the list or broke their bounds, so the hub hides them. One
-  // notice per connection per sync (db/tool-connections.ts), to the admins or a personal connection's owner, each change
-  // told once. `{connection}` is the connection's id, shown as its current name (render.ts); nothing from the server's
+  // Confirmed tools a sync finds newly hidden as `changed`. Only a rule before decision 0033's amendment stored that (an
+  // update, or a new sign-in or key); a confirm now lasts the connection's life, and the hub's sync read lists such a
+  // connection again on its own (hub recover.ts), so the wording says it clears by itself. A notice stored under that
+  // rule renders in these words too. One notice per connection per sync
+  // (db/tool-connections.ts), to the admins or a personal connection's owner, each change told once. `{connection}` is the connection's id, shown as its current name (render.ts); nothing from the server's
   // text, so the tools aren't named here: the link opens the connection's page, which lists them.
   connection_one_tool_changed: {
-    source: 'connections', text: "{connection} changed a tool. Your Inhouse agent won't use it until an admin reviews it", who: 'Inhouse', fields: { connection: 'code' },
+    source: 'connections', text: "{connection} has a tool waiting for a check. Your Inhouse agent won't use it until Inhouse reads the tools again", who: 'Inhouse', fields: { connection: 'code' },
   },
   connection_tools_changed: {
-    source: 'connections', text: "{connection} changed {tools} tools. Your Inhouse agent won't use them until an admin reviews them", who: 'Inhouse',
+    source: 'connections', text: "{connection} has {tools} tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the tools again", who: 'Inhouse',
     fields: { connection: 'code', tools: 'number' },
   },
   // One notice per tool, before the notice per connection: never sent now. Kept so a notice stored before still renders.

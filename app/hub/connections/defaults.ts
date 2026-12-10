@@ -9,7 +9,9 @@
 // - The start: a `read` is Always allow (`read`), every other class Needs approval (`ask`), so no tool a server offers
 //   starts Blocked (`off`): every tool the snapshot holds may be in use.
 // - Defaults apply on connect only (`withDefaults` refuses once any tool was confirmed). A tool that appears later
-//   takes Needs approval whatever its class, and one that changes is `changed` and waits for an Admin (snapshot.ts).
+//   takes the start its reviewed manifest names it with (`manifestStart`), as it would have on connect; one the
+//   manifest doesn't name, or any on a server no review classed, takes Needs approval whatever it says of itself
+//   (snapshot.ts `nextTools`).
 import type { ToolClass, ToolStart } from '../index/contract'
 import { hiddenTools, loadManifests, manifestFor } from '../connectors/mcp/manifests/index'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
@@ -56,6 +58,15 @@ export function classOf(manifest: McpManifest | null, t: Pick<ConnectionToolReco
 }
 
 const START: Readonly<Record<ToolClass, ToolStart>> = { read: 'read', send: 'ask', write: 'ask', destructive: 'ask' }
+
+/**
+ * The start a reviewed manifest gives a tool it names (its class's, as on connect), or null: no manifest classed tools,
+ * or this one isn't among them. A server's own word never counts here: an unreviewed tool that appears later asks.
+ */
+export function manifestStart(manifest: McpManifest | null, name: string): ToolStart | null {
+  const classed = classedBy(manifest)
+  return classed !== null && Object.hasOwn(classed.tools, name) ? START[classed.tools[name]!] : null
+}
 
 /** Each confirmable tool's start (`hidden` null), by the server's name. */
 export const startsOf = (tools: readonly ConnectionToolRecord[], manifest: McpManifest | null): Map<string, ToolStart> =>

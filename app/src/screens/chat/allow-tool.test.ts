@@ -7,7 +7,7 @@
 //    so the hub would refuse the very use just approved), instead of once the use has settled;
 //  - it overrides a level another Admin set meanwhile, or acts on a tool already Always allow or Blocked;
 //  - Undo in the hold loses the level, or says nothing of it;
-//  - it sets a tool that changed since the card, left the list or is hidden, at a definition no one saw on the card;
+//  - it sets a tool that left the list or is hidden; or refuses one the server only updated since the card;
 //  - a read-only tool is set to run as a write, or a write tool as a read;
 //  - a level the hub refuses is lost in silence, or claims the tool is always allowed.
 import { createElement } from 'react'
@@ -125,8 +125,17 @@ describe('"Always allow this tool"', () => {
     await settle('sent')
     expect(fake.confirmTools.mock.calls[0]![1].tools).toEqual([{ name: 'close_ticket', defHash: HASH, mode: 'read' }])
   })
-  test('a tool not on Needs approval now (changed, gone, hidden, Blocked or already Always allow) approves nothing and sets nothing', async () => {
-    for (const now of [[toolOf({ defHash: 'd'.repeat(64) })], [], [toolOf({ hidden: 'changed' })], [toolOf({ mode: 'off' })], [toolOf({ mode: 'write' })]]) {
+  test('a tool the server updated since the card is still approved and set Always allow, at the definition the hub holds now', async () => {
+    const NEW = 'd'.repeat(64)
+    await approve(toolOf({ defHash: NEW }))
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', undefined, 'chat')
+    fake.confirmTools.mockResolvedValueOnce({ rev: 7 })
+    await settle('sent')
+    expect(fake.confirmTools).toHaveBeenCalledWith('mcp:kestreldesk', { generation: 4, ifRev: 6, tools: [{ name: 'close_ticket', defHash: NEW, mode: 'write' }] })
+    expect(alert()).toBeNull()
+  })
+  test('a tool not on Needs approval now (gone, hidden, Blocked or already Always allow) approves nothing and sets nothing', async () => {
+    for (const now of [[], [toolOf({ hidden: 'changed' })], [toolOf({ mode: 'off' })], [toolOf({ mode: 'write' })]]) {
       fake.tools.mockResolvedValueOnce(snap(now))
       fake.action.mockResolvedValueOnce(write({ levelTool: LEVEL }))
       await show({ actionId: AC, initial: write({ levelTool: LEVEL }) })
