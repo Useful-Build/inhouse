@@ -612,7 +612,7 @@ export function createRoot(deps: RootDeps): Root {
       } else {
         spawnedAt = timers.now()
         child = deps.spawnSession(user, sessionEnv(user, deps.proxyPort, deps.extraCaCerts))
-        handle = hostSession({ ...run, child, stopGraceMs: deps.stopGraceMs, log: deps.log, keep: deps.sessionKeep === true && keepable(config) })
+        handle = hostSession({ ...run, child, stopGraceMs: deps.stopGraceMs, log: deps.log, keep: deps.sessionKeep === true && keepable(config), memory: deps.memory })
       }
     } catch (e) {
       // A synchronous spawn failure (EPERM from the uid switch, E2BIG, ...): one terminal event, and nothing left over.

@@ -129,6 +129,8 @@ export function createStoreAdapter(deps: {
   delta?: boolean
   /** The session's log (counts and kinds only, never ids or content). */
   log?: (entry: Record<string, unknown>) => void
+  /** Each call to the store, when it ended: its op, its HTTP status (null: no answer came) and how long it took. */
+  onCall?: (op: 'append' | 'load' | 'list', status: number | null, ms: number) => void
 }): StoreAdapter {
   const base = `${deps.proxyUrl.replace(/\/$/, '')}/store`
   const now = deps.now ?? Date.now
@@ -165,9 +167,22 @@ export function createStoreAdapter(deps: {
   }
 
   const post = async (op: string, body: unknown): Promise<unknown> => {
-    const res = await deps.fetch(`${base}/${op}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-    if (!res.ok) throw new Error(`store ${op}: ${res.status}`)
-    return res.json()
+    const kind = op === 'append' || op === 'load' ? op : 'list'
+    const sentAt = now()
+    let res: Response
+    try {
+      res = await deps.fetch(`${base}/${op}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    } catch (e) {
+      deps.onCall?.(kind, null, now() - sentAt)
+      throw e
+    }
+    if (!res.ok) {
+      deps.onCall?.(kind, res.status, now() - sentAt)
+      throw new Error(`store ${op}: ${res.status}`)
+    }
+    const answer = await res.json()
+    deps.onCall?.(kind, res.status, now() - sentAt)
+    return answer
   }
   /**
    * A load of `key`: the whole transcript (`after` undefined: the plain route; null: a delta load of every part), or the

@@ -2,7 +2,7 @@
 import type { MessagePart } from '../../../shared/contract/chat.ts'
 import type { QuestionState } from '../../../shared/contract/questions.ts'
 import type { LiveList } from '../../../shared/contract/keys.ts'
-import type { ChatEvent, SendTurnResult } from '../../../shared/contract/runs.ts'
+import type { ChatEvent, SendTurnResult, TurnTiming, WorkerEnd } from '../../../shared/contract/runs.ts'
 import type { OnEnd, Refusal, SubmitTurn, TurnEndPayload } from './ports.ts'
 import type { OutputFormat } from '../../../shared/protocol/index.ts'
 import type { TurnOutcome } from './map-events.ts'
@@ -275,8 +275,9 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     this.closeUnstarted(t, 'cancelled', null, null, why)
   }
   /** A turn that never ran fails here (`ended`, `turn.finished`). */
-  protected failUnstarted(t: TurnRow, o: TurnOutcome) {
-    this.emit(t.run_id, t.turn_id, finishedEvent(t, o))
+  /** `by`: the server ended the turn itself, on that (`WorkerEnd`): its `turn.finished` carries a record saying so. */
+  protected failUnstarted(t: TurnRow, o: TurnOutcome, by?: WorkerEnd) {
+    this.emit(t.run_id, t.turn_id, finishedEvent(t, o, this.endedBy(t, by)))
     this.closeUnstarted(t, 'ended', o.outcome, 'reason' in o ? o.reason : null, null)
   }
   private closeUnstarted(t: TurnRow, state: 'ended' | 'cancelled', outcome: string | null, failure: string | null, why: string | null) {
@@ -362,18 +363,23 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     }
   }
 
+  /** The record of a turn the server ended itself (`by`), without the runner's half; none otherwise. */
+  private endedBy(t: TurnRow, by: WorkerEnd | undefined): TurnTiming | undefined {
+    return by === undefined ? undefined : this.timings.take(t.turn_id, t.claimed_at_ms, t.started_at_ms, this.d.now(), undefined, by)
+  }
+
   /** Testing seam (and PR 5's join point): called once per turn, inside `storeFinal`'s synchronous step. */
   onFinal?: (t: TurnRow) => void
 
   /**
    * The fence (4.6): `gen++`, the outcome fixed now (terminal once), `model|mcp|files|audit` closed, the runner asked to
    * stop; its `checkpoint`, `mirror_error` and `released` are still ingested for a 60 s grace, then it's `ended`. A turn
-   * that never reached a runner just ends.
+   * that never reached a runner just ends. `by`: as `failUnstarted`'s.
    */
-  fence(t: TurnRow, end: TurnOutcome | { cancel: CancelWhy }): void {
+  fence(t: TurnRow, end: TurnOutcome | { cancel: CancelWhy }, by?: WorkerEnd): void {
     if (t.state === 'queued' || (t.state === 'starting' && t.placed === 0) || (t.state === 'starting' && t.pool_queued === 1)) {
       if ('cancel' in end) return this.cancelUnstarted(t, end.cancel)
-      return this.failUnstarted(t, end)
+      return this.failUnstarted(t, end, by)
     }
     if (t.state === 'ended' || t.state === 'cancelled') return
     if (t.fenced === 1) {
@@ -387,7 +393,7 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     const terminalAlready = t.state === 'ending' && t.outcome !== null
     if (!terminalAlready) {
       if ('cancel' in end) this.emit(t.run_id, t.turn_id, { type: 'turn.cancelled', turnId: t.turn_id, why: end.cancel })
-      else this.emit(t.run_id, t.turn_id, finishedEvent(t, end))
+      else this.emit(t.run_id, t.turn_id, finishedEvent(t, end, this.endedBy(t, by)))
     }
     this.sql.exec(
       `UPDATE turns SET state = 'ending', gen = gen + 1, fenced = 1, grace_until_ms = ?, ending_since_ms = COALESCE(ending_since_ms, ?),

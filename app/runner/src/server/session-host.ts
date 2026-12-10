@@ -19,8 +19,9 @@
 // killed after the grace period, and once the session has exited the group is killed at once, so nothing it started
 // outlives it inside that group. A process that left the group (setsid) is `SessionUsers.release()`'s to end (seam.ts).
 import { spawn, type ChildProcess } from 'node:child_process'
+import { constants } from 'node:os'
 import type { Duplex, Readable } from 'node:stream'
-import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type LiveWireFrame } from '../../../shared/protocol/index.ts'
+import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type LiveWireFrame, type SessionExit } from '../../../shared/protocol/index.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type Launch, type RootMessage, type RunConfig, type SessionEvent } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
@@ -154,6 +155,8 @@ export function hostSession(opts: SessionRun & {
    * whose timing says `spare`. The `SessionRun` given with it is a placeholder: its stream must have ended already.
    */
   spare?: Launch
+  /** The container's memory, read when a session ends without a terminal event (`SessionExit`). Absent: not read. */
+  memory?: () => { availableBytes: number | null; totalBytes: number | null }
   maxLineBytes?: number
 }): SessionHandle {
   const { child, log } = opts
@@ -188,6 +191,22 @@ export function hostSession(opts: SessionRun & {
   let stderrTail = ''
   let stderrBytes = 0
   let stdoutBytes = 0
+  /** What the session sent and when it went (`SessionExit`), for an end without a terminal event. */
+  let lines = 0
+  let lastKind = 0
+  let lastLineAt: number | null = null
+  let exitAt: number | null = null
+  let channelClosedAt: number | null = null
+  let killedAt: number | null = null
+  const since = () => Math.max(0, Math.round(monotonicMs() - run.timing.t0))
+  /** Counts a line as the reader gives it (a held line is read again later, and counts once). */
+  const seen = (line: LineResult) => {
+    lines++
+    lastLineAt = since()
+    const type = line.ok ? (line.value as { type?: unknown } | null)?.type : undefined
+    const kind = SESSION_LINE_KINDS.indexOf(type as (typeof SESSION_LINE_KINDS)[number])
+    lastKind = kind > 0 && kind < SESSION_LINE_KINDS.indexOf('unreadable') ? kind : SESSION_LINE_KINDS.indexOf('unreadable')
+  }
   /** What may wait unsent on fd 4: the backlog cap, plus the run message once it is sent. */
   let backlogAllowed = ROOT_TO_SESSION_BACKLOG_BYTES
   let backlogFailed = false
@@ -205,6 +224,7 @@ export function hostSession(opts: SessionRun & {
   const killGroup = () => {
     killed = true
     if (child.pid === undefined) return
+    if (!exited) killedAt ??= since()
     try {
       process.kill(-child.pid, 'SIGKILL')
     } catch (e) {
@@ -389,18 +409,25 @@ export function hostSession(opts: SessionRun & {
   const reader = new LineReader(opts.maxLineBytes ?? LOCAL_LINE_MAX_BYTES)
   fromSession?.on('data', (chunk: Buffer) =>
     guarded('read', () => {
-      for (const line of reader.push(chunk)) onLine(line)
+      for (const line of reader.push(chunk)) {
+        seen(line)
+        onLine(line)
+      }
     }),
   )
   fromSession?.on('end', () =>
     guarded('read', () => {
-      for (const line of reader.end()) onLine(line)
+      for (const line of reader.end()) {
+        seen(line)
+        onLine(line)
+      }
     }),
   )
   // fd 3 closed (a clean end, every line read; or an error, ECONNRESET say) with no terminal event: the session can't
   // be heard any more. Its group is killed; the child's `close` then ends the run. Diagnostic only: a session that
   // closes fd 3 and then exits on its own races this kill, so the crash log's `how` may read SIGKILL for it.
   fromSession?.on('close', () => {
+    channelClosedAt ??= since()
     if ((!stream.ended && holding === null) || idle) killGroup()
   })
   // Pipe errors are logged, one listener per socket; the run's end comes from `close`. A write that fails on fd 4
@@ -418,10 +445,11 @@ export function hostSession(opts: SessionRun & {
     stderrTail = (stderrTail + d.toString('utf8')).slice(-STDERR_TAIL)
   })
 
-  const finish = (how: string) => {
+  /** `how`: the exit code or signal, as the log and the end's message say it. */
+  const finish = (code: number | null, signal: NodeJS.Signals | null, how: string = signal ?? `code ${code}`) => {
     if (closed) return
     // A terminal event held for the audit flush goes out first: the end is decided after it.
-    if (holding !== null && !held) return void holding.then(() => finish(how))
+    if (holding !== null && !held) return void holding.then(() => finish(code, signal, how))
     closed = true
     clearTimeout(killTimer)
     clearTimeout(closeTimer)
@@ -434,9 +462,32 @@ export function hostSession(opts: SessionRun & {
         .filter((l) => STACK_FRAME.test(l))
         .slice(0, STACK_LOG_FRAMES)
         .map((l) => l.slice(0, 200))
-      log({ type: 'session_exit', runId, how, stderrBytes, stack, stdoutBytes })
-      if (stopping) stream.emit({ type: 'failed', reason: 'stopped', message: 'stopped' })
-      else stream.emit({ type: 'failed', reason: 'session_crashed', message: `the session process ended (${how})` })
+      const memory = opts.memory?.() ?? { availableBytes: null, totalBytes: null }
+      const exit: SessionExit = {
+        code,
+        signal: signal === null ? null : (constants.signals[signal] ?? null),
+        exit_ms: exitAt,
+        channel_closed_ms: channelClosedAt,
+        killed_ms: killedAt,
+        last_line_ms: lastLineAt,
+        lines,
+        last_kind: lastKind,
+        stderr_bytes: stderrBytes,
+        stdout_bytes: stdoutBytes,
+        mem_available_bytes: memory.availableBytes,
+        mem_total_bytes: memory.totalBytes,
+      }
+      log({
+        type: 'session_exit', runId, how, stderrBytes, stack, stdoutBytes, code, signal, exitMs: exitAt, channelClosedMs: channelClosedAt, killedMs: killedAt,
+        lastLineMs: lastLineAt, lines, lastKind: SESSION_LINE_KINDS[lastKind], memAvailableBytes: memory.availableBytes, memTotalBytes: memory.totalBytes,
+      })
+      // The end the root makes carries the root's marks and how the session ended, for a Worker that takes timing.
+      const marks = { ...run.timing.marks, ...(spawnMark === undefined ? {} : { spawn: spawnMark }), end: since() }
+      const timing = { marks, sdk: {}, tools: [], exit, ...(spareTaken ? { spare: true as const } : {}) }
+      const end: Extract<SessionEvent, { type: 'failed' }> = stopping
+        ? { type: 'failed', reason: 'stopped', message: 'stopped', timing }
+        : { type: 'failed', reason: 'session_crashed', message: `the session process ended (${how})`, timing }
+      stream.emit(terminalForPeer(end, run.protocol))
     }
     killGroup()
     endRun('ended')
@@ -448,12 +499,13 @@ export function hostSession(opts: SessionRun & {
     if (child.pid === undefined) {
       // It never started: no exit follows, and the pipes may never close.
       for (const s of child.stdio) s?.destroy()
-      finish('never started')
+      finish(null, null, 'never started')
     } else killGroup()
   })
 
   child.on('exit', () => {
     exited = true
+    exitAt = since()
     clearTimeout(killTimer)
     // Leftovers in the session's group die now; their copies of its pipes close with them.
     killGroup()
@@ -469,7 +521,7 @@ export function hostSession(opts: SessionRun & {
 
   // `close` comes after the exit and once every pipe has closed, so every line the session sent has been read: the
   // terminal event is decided here, not on `exit`.
-  child.on('close', (code, signal) => finish(signal ?? `code ${code}`))
+  child.on('close', (code, signal) => finish(code, signal))
 
   const alive = () => !closed && !exited && !killed && toSession !== null && !toSession.destroyed
   return {
@@ -492,6 +544,10 @@ export function hostSession(opts: SessionRun & {
       holding = null
       held = false
       afterEnd.length = 0
+      // How the process ends is told against this run: its lines from here on (the times are this run's already).
+      lines = 0
+      lastKind = 0
+      lastLineAt = null
       idle = false
       ended = null
       finishedClean = false
