@@ -6,7 +6,7 @@ import { webSearchOn } from '../../shared/contract/settings-table.ts'
 import { CATALOG, resolveModel } from '../model/catalog.ts'
 import type { Price } from '../model/catalog.ts'
 import { clampMaxTokens, priceUsage, priceWorst } from '../model/pricing.ts'
-import type { PriceModifiers, TokenUsage } from '../model/pricing.ts'
+import type { InputRate, PriceModifiers, TokenUsage } from '../model/pricing.ts'
 import { INPUT_BOUND, inspectRequest, MIN_CLAMPED_OUTPUT_TOKENS, SEARCH_INPUT_ALLOWANCE } from '../model/request.ts'
 import type { Inspected } from '../model/request.ts'
 import { createSseTally, stopReasonOfMessage, usageOfMessage } from '../model/tally.ts'
@@ -103,10 +103,17 @@ async function passBack(res: Response): Promise<Response> {
   return new Response(await res.arrayBuffer(), { status: res.status, headers: h })
 }
 
-/** The gate's own count of the projection: the tokens, or `fallback` (a 4xx: keep the byte bound), or `unavailable`. */
-async function countProjection(projection: object, headers: Headers, meta: CallMeta, d: EgressDeps): Promise<number | 'fallback' | 'unavailable'> {
+/**
+ * The gate's own count of the projection: the tokens, or `fallback` (a 4xx: keep the byte bound), or `unavailable`.
+ * `busyIsUnavailable` (the one check): a 429 is the count not answered now, never a refusal of the request.
+ */
+async function countProjection(projection: object, headers: Headers, meta: CallMeta, d: EgressDeps, busyIsUnavailable = false): Promise<number | 'fallback' | 'unavailable'> {
   try {
     const res = await d.upstream('/v1/messages/count_tokens', { body: JSON.stringify(projection), headers, signal: AbortSignal.timeout(COUNT_TIMEOUT_MS), meta })
+    if (busyIsUnavailable && res.status === 429) {
+      await res.body?.cancel()
+      return 'unavailable'
+    }
     if (res.status >= 400 && res.status < 500) {
       await res.body?.cancel()
       return 'fallback'
@@ -264,14 +271,16 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
   let bound: Bound = 'bytes'
   let { callId, a } = await ask(countFirst ? { kind: 'check' } : { kind: 'bytes', worst: worstAt(insp, model, price, insp.byteBound) })
   if ('count' in a) {
-    const counted = await countProjection(insp.projection, headers, metaOf(a.grant), d)
+    const counted = await countProjection(insp.projection, headers, metaOf(a.grant), d, true)
     countMs = Math.max(0, d.now() - since)
     since = d.now()
     if (counted === 'unavailable') return countUnanswered()
     if (request.signal.aborted) return messagesError(499, 'api_error', 'The caller went away.')
     if (counted === 'fallback') {
       // The count refused the request (a 4xx): the byte bound is all there is, held loose, so a refusal on it is this
-      // call's 503 (the turn goes on), never a refused or fenced turn.
+      // call's 503 (the turn goes on), never a refused or fenced turn. A request that must be counted (its byte bound
+      // can't stand for it) is never held on that bound: the count unanswered, nothing held.
+      if (insp.mustCount) return countUnanswered()
       if (insp.byteBound > INPUT_BOUND) return overInputBound()
       ;({ callId, a } = await ask({ kind: 'bytes', worst: worstAt(insp, model, price, insp.byteBound) }))
       if ('count' in a) return messagesError(503, 'api_error', 'budget_wait')
@@ -302,7 +311,7 @@ export async function modelRouteOneCall(request: Request, path: string, tokenHas
   const sent = clamped ? { ...insp.body, max_tokens: worst.maxTokens } : insp.body
   const trace = d.traceSink === undefined ? undefined : { grant, model, body: sent }
   // Confirmed in the one call: a caller gone by now is released `unsent` by the lease's run, at zero.
-  const lease = new CallLease(request, grant.turnId, callId, worst, price, insp.modifiers, clamped, timing, d, trace, bound)
+  const lease = new CallLease(request, grant.turnId, callId, worst, price, insp.modifiers, clamped, timing, d, trace, { kind: bound, rate: insp.rate, searchUses: insp.searchUses })
   return sendLeased(lease, { model, grant, callId, worst, clamped, timing, sent, headers, bound }, d)
 }
 
@@ -383,10 +392,15 @@ class CallLease {
   private readonly d: EgressDeps
   /** What the call's generation span needs beyond the lease's own facts; absent when nothing is exported. */
   private readonly trace: { grant: RunGrant; model: string; body: Record<string, unknown> } | undefined
-  /** The bound its worst case was held on (`ADMIT_ONE_CALL` only): real input past the held input is logged. */
-  private readonly bound: Bound | undefined
+  /**
+   * The bound its worst case was held on (`ADMIT_ONE_CALL` only): real input past the held input is logged, and a cut
+   * on the loose byte bound is priced on the real input once the stream told it. With the request's rate and searches.
+   */
+  private readonly bound: { kind: Bound; rate: InputRate; searchUses: number } | undefined
+  /** True once the answer told the call's real input (a stream's `message_start`). */
+  private inputKnown: () => boolean = () => false
 
-  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, timing: ModelCallTiming, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown> }, bound?: Bound) {
+  constructor(request: Request, turnId: string, callId: string, worst: ModelCallWorst, price: Price, modifiers: PriceModifiers, clamped: boolean, timing: ModelCallTiming, d: EgressDeps, trace?: { grant: RunGrant; model: string; body: Record<string, unknown> }, bound?: { kind: Bound; rate: InputRate; searchUses: number }) {
     this.request = request
     this.turnId = turnId
     this.callId = callId
@@ -427,18 +441,24 @@ class CallLease {
     this.request.signal.removeEventListener('abort', this.onAbort)
     if (kind === 'cut') this.upstreamAbort.abort()
     const tally = this.priced(this.usage())
+    const realInput = tally.inputTokens + tally.cacheWrite5mTokens + tally.cacheWrite1hTokens + tally.cacheReadTokens
+    // A stream cut on the loose byte bound after it told its real input: the worst case on that input, as a counted call
+    // would hold it (the byte bound can be several times the real input). Before that, nothing better is known.
+    const b = this.bound
+    const cutWorst = kind === 'cut' && b?.kind === 'bytes' && this.inputKnown()
+      ? priceWorst(this.price, this.modifiers, { inputTokens: realInput + b.searchUses * SEARCH_INPUT_ALLOWANCE, rate: b.rate, maxTokens: this.worst.maxTokens, searchUses: b.searchUses })
+      : undefined
     const usage: ModelCallUsage =
       kind === 'unsent' ? { ...ZERO, micro: 0 }
       : kind === 'refused' ? { ...ZERO, micro: 0, refused: true }
-      : kind === 'cut' ? { ...tally, micro: Math.max(this.worst.micro, tally.micro) }
+      : kind === 'cut' ? { ...tally, micro: Math.max(cutWorst ?? this.worst.micro, tally.micro) }
       : tally
     // A whole answer the model stopped at a `max_tokens` the cap clamped: the cap cut it (the turn keeps that, S-45).
     const capCut = this.clamped && kind === 'tally' && this.stopReason() === 'max_tokens'
     // The bound held less input than the call read (search results past their allowance, a bound that didn't hold): the
     // price is still from the usage (a cut at the larger of its hold and its tally), so the cap holds; the bound is logged.
-    const realInput = tally.inputTokens + tally.cacheWrite5mTokens + tally.cacheWrite1hTokens + tally.cacheReadTokens
     if (this.bound !== undefined && realInput > this.worst.inputTokens) {
-      this.d.log({ event: 'egress_model_over_bound', route: 'model', bound: this.bound, held_input: this.worst.inputTokens, real_input: realInput })
+      this.d.log({ event: 'egress_model_over_bound', route: 'model', bound: this.bound.kind, held_input: this.worst.inputTokens, real_input: realInput })
     }
     if (this.span) {
       setAttrs(this.span, {
@@ -453,7 +473,7 @@ class CallLease {
     }
     const endMs = this.d.now()
     try {
-      await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(capCut ? { capCut: true as const } : {}), timing: this.timing })
+      await this.d.rpc.releaseModelCall(this.turnId, this.callId, { usage, cut: kind === 'cut', ...(capCut ? { capCut: true as const } : {}), timing: this.timing, ...(cutWorst === undefined ? {} : { cutWorst }) })
     } catch (e) {
       // The lease closes it instead (priced by the cut-stream rule).
       this.d.log({ event: 'egress_release_failed', route: 'model', error: e instanceof Error ? e.name : 'unknown' })
@@ -573,6 +593,7 @@ class CallLease {
     const tally = createSseTally()
     this.usage = () => tally.usage()
     this.whole = () => tally.complete && tally.sawFinalUsage
+    this.inputKnown = () => tally.sawUsage
     this.stopReason = () => tally.stopReason
     const collector = this.trace ? createOutputCollector() : undefined
     if (collector) this.output = () => collector.output()

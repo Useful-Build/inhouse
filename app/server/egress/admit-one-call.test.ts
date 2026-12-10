@@ -6,12 +6,16 @@
 //     or 403 first;
 //  4. a caller gone after the grant leaves its hold running (it must be released `unsent`, at zero);
 //  5. a call whose real input passes its held input isn't logged;
-//  6. with the switch off, anything differs from the checks as before.
+//  6. with the switch off, anything differs from the checks as before;
+//  7. a stream cut on the loose byte bound is booked at that bound after it told its real input (several times what it
+//     could cost), or under its usage.
 import { describe, expect, it } from 'vitest'
 import { handleEgress } from './index.ts'
-import { egressRequest, harness, NO_CAPTURE } from './testing/harness.ts'
+import { egressRequest, harness, NO_CAPTURE, sseFeed } from './testing/harness.ts'
 import type { Harness } from './testing/harness.ts'
-import type { ModelAdmitAsk } from '../do/brand-agent/ports.ts'
+import type { ModelAdmitAsk, ModelCallEnd } from '../do/brand-agent/ports.ts'
+import { CATALOG } from '../model/catalog.ts'
+import { priceWorst } from '../model/pricing.ts'
 import { admitModel } from '../do/brand-agent/admit-model.ts'
 import { hashOf, partsOf } from '../testing/brand-agent/admit-parts.ts'
 import { inAgent, settle } from '../testing/brand-agent/core-harness.ts'
@@ -148,6 +152,27 @@ describe('when the count runs (failure 2)', () => {
     expect(asks(h)).toEqual(['bytes'])
   })
 
+  it('a mustCount request whose count answers 429 or 400: 503, never held on its byte bound, nothing sent', async () => {
+    for (const status of [429, 400]) {
+      const h = await oneCall()
+      h.answer = async () => Response.json({ type: 'error', error: { type: status === 429 ? 'rate_limit_error' : 'invalid_request_error', message: 'no' } }, { status })
+      const res = await call(h, packedPdf())
+      expect(res.status, String(status)).toBe(503)
+      expect(await res.json()).toMatchObject({ error: { message: 'The model service did not answer the token count.' } })
+      // Only the check before the count (no money): no byte-bound ask, nothing held.
+      expect(asks(h)).toEqual(['check'])
+      expect(paths(h)).toEqual(['/v1/messages/count_tokens'])
+    }
+  })
+
+  it('a count that answers 429 is the count unanswered (503, nothing more held), never a fallback to the byte bound', async () => {
+    const h = await oneCall()
+    h.rpc.admitModelAnswer = async () => ({ count: true, grant: h.rpc.grants.values().next().value! })
+    h.answer = async () => Response.json({ type: 'error', error: { type: 'rate_limit_error', message: 'slow down' } }, { status: 429 })
+    expect((await call(h)).status).toBe(503)
+    expect(asks(h)).toEqual(['bytes'])
+  })
+
   it('a counted call clamped to the room is sent with its clamped max_tokens', async () => {
     const h = await oneCall()
     const grant = h.rpc.grants.values().next().value!
@@ -190,6 +215,69 @@ describe('the bound logged when it didn\'t hold (failure 5)', () => {
     expect((await call(under)).status).toBe(200)
     await Promise.all(under.waits)
     expect(under.logs.filter(l => l.event === 'egress_model_over_bound')).toEqual([])
+  })
+})
+
+describe('a cut on the loose byte bound (failure 7)', () => {
+  const sse = { headers: { 'content-type': 'text/event-stream' } }
+  const sonnet = CATALOG.find(m => m.apiId === SONNET)!.price!
+  const releaseEnd = (h: Harness) => h.rpc.callsOf('releaseModelCall')[0]!.args[2] as ModelCallEnd
+  const heldWorst = (h: Harness) => (h.rpc.callsOf('admitModel')[0]!.args[0] as ModelAdmitAsk & { call: { worst: { micro: number } } }).call.worst.micro
+
+  it('a 450 KB stream stopped after message_start told 120k real input: booked on that input, not its byte bound', async () => {
+    const h = await oneCall()
+    const feed = sseFeed()
+    h.answer = async () => new Response(feed.stream, sse)
+    const ac = new AbortController()
+    const res = await call(h, { ...sized(450), stream: true }, { signal: ac.signal })
+    expect(asks(h)).toEqual(['bytes'])
+    const reader = res.body!.getReader()
+    feed.send({ type: 'message_start', message: { usage: { input_tokens: 120_000, output_tokens: 1 } } })
+    feed.send({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'partial' } })
+    await reader.read()
+    ac.abort()
+    await Promise.all(h.waits)
+    const end = releaseEnd(h)
+    // The counted worst case for the same request, had it been counted (ceil(120,000 × 1.1) + 1,000 input tokens).
+    const counted = priceWorst(sonnet, { fast: false, geo: null }, { inputTokens: 133_000, rate: 'input', maxTokens: 32_000, searchUses: 0 })
+    // The tally so far: 120,000 input and 1 output token.
+    const tally = priceWorst(sonnet, { fast: false, geo: null }, { inputTokens: 120_000, rate: 'input', maxTokens: 1, searchUses: 0 })
+    expect(end).toMatchObject({ cut: true, cutWorst: end.usage.micro })
+    expect(end.usage.micro).toBeLessThanOrEqual(counted)
+    expect(end.usage.micro).toBeGreaterThanOrEqual(tally)
+    // Well under the loose worst case it was held on (about 450,000 input tokens).
+    expect(end.usage.micro).toBeLessThan(heldWorst(h) / 2)
+  })
+
+  it('stopped before message_start: nothing better is known, booked at the loose worst case it held', async () => {
+    const h = await oneCall()
+    const feed = sseFeed()
+    h.answer = async () => new Response(feed.stream, sse)
+    const ac = new AbortController()
+    await call(h, { ...sized(450), stream: true }, { signal: ac.signal })
+    ac.abort()
+    await Promise.all(h.waits)
+    const end = releaseEnd(h)
+    expect(end).not.toHaveProperty('cutWorst')
+    expect(end).toMatchObject({ cut: true, usage: { micro: heldWorst(h) } })
+  })
+
+  it('a counted call cut after message_start: booked at its counted worst case, as before', async () => {
+    const h = await oneCall()
+    const grant = h.rpc.grants.values().next().value!
+    h.rpc.admitModelAnswer = async ask => (ask.call.kind === 'counted' ? { granted: true, grant, worst: ask.call.worst } : { count: true, grant })
+    const feed = sseFeed()
+    h.answer = async c => (c.path === '/v1/messages/count_tokens' ? Response.json({ input_tokens: 10 }) : new Response(feed.stream, sse))
+    const ac = new AbortController()
+    const res = await call(h, { ...usual, stream: true }, { signal: ac.signal })
+    const reader = res.body!.getReader()
+    feed.send({ type: 'message_start', message: { usage: { input_tokens: 10, output_tokens: 1 } } })
+    await reader.read()
+    ac.abort()
+    await Promise.all(h.waits)
+    const held = (h.rpc.callsOf('admitModel')[1]!.args[0] as ModelAdmitAsk & { call: { worst: { micro: number } } }).call.worst.micro
+    expect(releaseEnd(h)).not.toHaveProperty('cutWorst')
+    expect(releaseEnd(h)).toMatchObject({ cut: true, usage: { micro: held } })
   })
 })
 

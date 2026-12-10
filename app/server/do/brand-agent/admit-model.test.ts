@@ -5,10 +5,13 @@
 //  3. a loose worst case over a quarter of the turn's room is held anyway, or one the room can't be read for;
 //  4. the grant isn't confirmed in the same call (an unconfirmed grant would be freed at 0 while the call runs), or an
 //     answer lost on the way is never booked;
-//  5. a counted call loses today's clamp to the room or its refusal and fence at the cap.
+//  5. a counted call loses today's clamp to the room or its refusal and fence at the cap;
+//  6. a cut on the loose byte bound is booked under its usage, or a counted cut is priced on anything but its worst case;
+//  7. a reset with a loose call still deciding fences the turn when its extend is refused, or an older table lacks the flag.
 import { describe, expect, it } from 'vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { admitModel } from './admit-model.ts'
+import { createAgentTables } from './schema.ts'
 import type { ModelAdmitAnswer, ModelAdmitCall, ModelCallUsage, ModelCallWorst, Refusal } from './ports.ts'
 import { SEC, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import { hashOf, partsOf } from '../../testing/brand-agent/admit-parts.ts'
@@ -157,6 +160,30 @@ describe('the loose byte bound (failures 2 and 3)', () => {
     expect(at.v).toMatchObject({ granted: true })
   }))
 
+  it('four arriving together while a ledger close is out: those still waiting count against the room, so they can\'t each take a quarter of it', () => inAgent(async h => {
+    // $10 − $8 spent − $0.25 start hold = $1.75 headroom; the room is $2.00.
+    capMode(h, 8_000_000)
+    const t = await liveTurn(h)
+    const c0 = ask(h, t, 'c0', { kind: 'bytes', worst: W(100_000) })
+    await settle()
+    expect(c0.v).toMatchObject({ granted: true })
+    // c0 ends; its close goes to the ledger and is held there, so the next calls wait in the queue behind it.
+    let out!: () => void
+    const held = new Promise<void>(r => { out = r })
+    const close = h.usage.close.bind(h.usage)
+    h.usage.close = async (...a) => { await held; return close(...a) }
+    expect(await h.core.releaseModelCall(t, 'c0', { usage: U(0), cut: false })).toEqual({ ok: true })
+    await settle()
+    const burst = ['c1', 'c2', 'c3', 'c4'].map(id => ask(h, t, id, { kind: 'bytes', worst: W(400_000) }))
+    await settle()
+    // c1 sees $2.00 (a quarter $0.50), c2 $1.60 less c1's $0.40 waiting ($0.40, it fits); c3 sees $1.20 and c4 $1.20: counted.
+    expect(burst.map(b => b.v)).toEqual([undefined, undefined, expect.objectContaining({ count: true }), expect.objectContaining({ count: true })])
+    expect(['c1', 'c2', 'c3', 'c4'].map(id => row(h, t, id)?.state)).toEqual(['waiting', 'waiting', undefined, undefined])
+    out()
+    await settle()
+    expect(burst.slice(0, 2).map(b => b.v)).toEqual([expect.objectContaining({ granted: true }), expect.objectContaining({ granted: true })])
+  }))
+
   it('the room unreadable (D1 down): counted, and logged', () => inAgent(async h => {
     const t = await liveTurn(h)
     h.usage.headroom = async () => { throw new Error('D1 down') }
@@ -203,6 +230,64 @@ describe('the confirm merged in (failure 4)', () => {
     expect(r.v).toMatchObject({ granted: true })
     expect(await h.core.releaseModelCall(t, 'c1', { usage: { ...U(0), inputTokens: 0, outputTokens: 0 }, cut: false })).toEqual({ ok: true })
     expect(h.sql.exec<{ state: string; micro: number }>("SELECT state, micro FROM model_calls WHERE call_id = 'c1'").one()).toEqual({ state: 'done', micro: 0 })
+  }))
+})
+
+describe('a cut on the loose byte bound, priced on its real input (failure 6)', () => {
+  it('a loose call cut with `cutWorst`: booked at it (never under its usage); a counted one keeps its worst case', () => inAgent(async h => {
+    const t = await liveTurn(h)
+    h.usage.headroomAnswer = 10_000_000
+    const loose = ask(h, t, 'c1', { kind: 'bytes', worst: W(900_000) })
+    const counted = ask(h, t, 'c2', { kind: 'counted', worst: W(400_000), clamp: null })
+    const under = ask(h, t, 'c3', { kind: 'bytes', worst: W(900_000) })
+    await settle()
+    for (const r of [loose, counted, under]) expect(r.v).toMatchObject({ granted: true })
+    const micro = (id: string) => h.sql.exec<{ state: string; micro: number }>('SELECT state, micro FROM model_calls WHERE call_id = ?', id).one()
+    expect(await h.core.releaseModelCall(t, 'c1', { usage: U(20_000), cut: true, cutWorst: 150_000 })).toEqual({ ok: true })
+    expect(micro('c1')).toEqual({ state: 'cut', micro: 150_000 })
+    // `cutWorst` means nothing on a counted call: it is held on its count already.
+    expect(await h.core.releaseModelCall(t, 'c2', { usage: U(20_000), cut: true, cutWorst: 150_000 })).toEqual({ ok: true })
+    expect(micro('c2')).toEqual({ state: 'cut', micro: 400_000 })
+    // Never under what the call used.
+    expect(await h.core.releaseModelCall(t, 'c3', { usage: U(200_000), cut: true, cutWorst: 150_000 })).toEqual({ ok: true })
+    expect(micro('c3')).toEqual({ state: 'cut', micro: 200_000 })
+  }))
+})
+
+describe('a reset and an older table (failure 7)', () => {
+  it('a reset with a loose call still deciding: its extend refused after the reset frees it, and the turn isn\'t fenced', () => inAgent(async h => {
+    const t = await liveTurn(h)
+    h.usage.headroomAnswer = 10_000_000
+    const extend = h.usage.extend.bind(h.usage)
+    // The extend goes out and the object resets before it is answered.
+    h.usage.extend = (...a) => { h.usage.calls.push({ method: 'extend', args: a }); return new Promise(() => {}) }
+    ask(h, t, 'c1', { kind: 'bytes', worst: W(600_000) })
+    await settle()
+    expect(row(h, t, 'c1')).toMatchObject({ state: 'deciding', loose: 1 })
+    h.usage.extend = extend
+    h.usage.extendRefusal = 'cap_reached'
+    const h2 = h.restart()
+    await h2.tick(0)
+    expect(h2.usage.calls.filter(c => c.method === 'extend').map(c => c.args[1])).toEqual(['c1', 'c1'])
+    expect(row(h2, t, 'c1')).toMatchObject({ state: 'freed', loose: 1 })
+    expect(h2.turn(t)).toMatchObject({ state: 'live', fenced: 0 })
+  }))
+
+  it('`model_calls` from before the loose column: the column is added, its rows counted calls (0)', () => inAgent(async h => {
+    h.sql.exec('DROP TABLE model_calls')
+    h.sql.exec(`CREATE TABLE model_calls (turn_id TEXT NOT NULL, call_id TEXT NOT NULL, n INTEGER NOT NULL,
+      model TEXT NOT NULL, input_tokens INTEGER NOT NULL, max_tokens INTEGER NOT NULL, modifiers_json TEXT NOT NULL,
+      worst_micro INTEGER NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('waiting', 'deciding', 'granted', 'inflight', 'done', 'cut', 'freed')),
+      money_wait INTEGER NOT NULL DEFAULT 0, arrived_at_ms INTEGER NOT NULL, admitted_at_ms INTEGER, granted_at_ms INTEGER,
+      lease_until_ms INTEGER, closed_at_ms INTEGER, close_sent INTEGER NOT NULL DEFAULT 0,
+      close_answered INTEGER NOT NULL DEFAULT 0, usage_json TEXT, micro INTEGER,
+      PRIMARY KEY (turn_id, call_id), UNIQUE (turn_id, n))`)
+    h.sql.exec(`INSERT INTO model_calls (turn_id, call_id, n, model, input_tokens, max_tokens, modifiers_json, worst_micro, state, arrived_at_ms)
+      VALUES ('t_old', 'c1', 1, ?, 1000, 32000, '{}', 300000, 'inflight', 1)`, SONNET)
+    createAgentTables(h.sql)
+    createAgentTables(h.sql)
+    expect(h.sql.exec<{ loose: number }>("SELECT loose FROM model_calls WHERE call_id = 'c1'").one().loose).toBe(0)
   }))
 })
 

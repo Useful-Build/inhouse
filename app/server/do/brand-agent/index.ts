@@ -55,6 +55,7 @@ import { doPauseState, lagSince } from '../../outbox/gate.ts'
 import type { Lag } from '../../ops/signals/needs-check.ts'
 import { admitModel } from './admit-model.ts'
 import type { ModelAdmitAnswer, ModelAdmitAsk } from './ports.ts'
+import { brandWebSearch } from './model-check.ts'
 
 /** What the test build's observe control answers (route 67, `{ action: 'observe' }`). */
 export interface TestObservation {
@@ -109,7 +110,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       })
       this.core = new AgentCore({
         sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web, run) => turnSystemPrompt(turnPromptDeps(env, run ?? null), turnId, web), db: env.DB,
-        modelUsable: modelUsable(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
+        modelUsable: modelUsable(openStores(env)), webSearchOn: brandWebSearch(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
         turnFacts: turnFactsOf(env.DB),
         // Each settled turn's trace to Langfuse, only while the Worker holds the key.
         traceSink: spanSink(env, p => ctx.waitUntil(p)),

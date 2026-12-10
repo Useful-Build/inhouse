@@ -163,15 +163,16 @@ export class ModelGate {
    */
   async admitBytes(turnId: string, callId: string, worst: ModelCallWorst): Promise<LooseAdmitAnswer> {
     if (!this.d.admits(turnId)) return { busy: true }
-    let room: number
+    let headroom: number
     try {
-      room = await this.freeRoom(turnId)
+      headroom = await this.d.usage.headroom(turnId)
     } catch (err) {
       // The room unread: the call is counted, and its counted worst case decides as it always has.
       console.error({ event: 'model_loose_room_failed', turnId, error: safeError(err) })
       return { count: true }
     }
-    if (worst.micro * LOOSE_ROOM_SHARE > room) return { count: true }
+    // From the headroom's answer to the call's row, in one step: a call arriving beside it sees this one waiting.
+    if (worst.micro * LOOSE_ROOM_SHARE > this.freeRoom(turnId, headroom)) return { count: true }
     return this.enter(turnId, callId, worst, true)
   }
 
@@ -191,14 +192,16 @@ export class ModelGate {
   }
 
   /**
-   * What the turn could still hold now beyond what it holds: the ledger's headroom (one read) plus its own hold less its
-   * tally and the worst cases of its calls holding money. Advisory, as `room` is: only the quarter rule reads it.
+   * What the turn could still hold now beyond what it holds: the ledger's `headroom` (one read) plus its own hold less
+   * its tally, the worst cases of its calls holding money and those of its calls still waiting (so a burst that arrives
+   * while a ledger write is out can't each take a quarter of the same room). Advisory, as `room` is: only the quarter
+   * rule reads it. A turn with no row has none.
    */
-  async freeRoom(turnId: string): Promise<number> {
-    const headroom = await this.d.usage.headroom(turnId)
+  private freeRoom(turnId: string, headroom: number): number {
     const t = this.money(turnId)
-    if (!t) throw new Error(`model room for an unknown turn ${turnId}`)
-    return headroom + t.ledger_hold_micro - this.tally(turnId) - this.openWorst(turnId)
+    if (!t) return 0
+    const waiting = this.sql.exec<{ s: number }>("SELECT COALESCE(SUM(worst_micro), 0) AS s FROM model_calls WHERE turn_id = ? AND state = 'waiting'", turnId).one().s
+    return headroom + t.ledger_hold_micro - this.tally(turnId) - this.openWorst(turnId) - waiting
   }
 
   /**
@@ -252,7 +255,9 @@ export class ModelGate {
   release(turnId: string, callId: string, end: ModelCallEnd): LeaseAnswer {
     const c = this.call(turnId, callId)
     if (!c || (c.state !== 'granted' && c.state !== 'inflight')) return { gone: true }
-    const price = end.cut ? Math.max(c.worst_micro, end.usage.micro) : end.usage.micro
+    // A loose call cut after its real input was known: its worst case on that input (`cutWorst`), never under its usage.
+    const cutAt = c.loose === 1 && end.cutWorst !== undefined ? end.cutWorst : c.worst_micro
+    const price = end.cut ? Math.max(cutAt, end.usage.micro) : end.usage.micro
     this.close(c, end.cut ? 'cut' : 'done', price, end.usage)
     // The cap cut this call's answer (its clamped max_tokens reached); the turn's end reads it (core.ts `terminal`).
     // A call that closed without a cut (whole, unsent or refused by the service) clears the mark: the answer carried on past

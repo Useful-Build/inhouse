@@ -535,3 +535,11 @@ export interface ModelAdmitRpc {
   /** The one check before a model call: the token, the turn's switches as it started, the room and the admission, confirmed. */
   admitModel(ask: ModelAdmitAsk): Promise<ModelAdmitAnswer>
 }
+
+/**
+ * A cut on the loose byte bound (`ADMIT_ONE_CALL`) after the stream told its real input: `cutWorst` is the worst case on
+ * that input, and the call is booked at the larger of it and its usage instead of its loose worst case.
+ */
+export interface ModelCallEnd {
+  cutWorst?: number
+}
