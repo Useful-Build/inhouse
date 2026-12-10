@@ -43,6 +43,7 @@ const root = createRoot({
   extraCaCerts: process.env.NODE_EXTRA_CA_CERTS || undefined,
   fetch: globalThis.fetch as PushFetch,
   stopGraceMs: 10_000,
+  auditBackground: runnerSwitch(process.env, 'AUDIT_BACKGROUND'),
   runTimeoutMs: 30 * 60_000,
   memory: readMemory,
   apiPeerAllowed,

@@ -29,6 +29,11 @@
 // its answer. A replay answers from what was kept and never asks the hub again. Each proposal then goes through the
 // outbox's `request` (script-proposals.ts `requestProposals`), and the agent reads their outcomes in server words, in a
 // second text part after the script's answer. Not admitted: the call is K1's plain read (a write in the script throws).
+//
+// The turn cache (`HUB_TURN_CACHE`, the owner's yes for it). The acting member, and a tool's listing entry (its trust and account
+// included) once the "listed now" check found it, are kept in this isolate for the turn, 5 minutes at most, keyed by the
+// grant's turn, run, member and switched-off connections (and the tool's name): a tool or connection turned off
+// mid-turn can still be called until then. The argument check and the proposals leg's admission run on every call.
 import { z } from 'zod'
 import type { CallerScope, HubErrorCode, ReadGateway, ToolInfo } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
@@ -37,6 +42,7 @@ import { readCapped } from './http.ts'
 import { safeError } from '../safe-error.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import { argGuard, trustAdvice, type ArgGuardLookup } from './arg-guard.ts'
+import { SPEED_SWITCHES } from '../speed-switches.ts'
 import { keepScript, requestProposals, SCRIPT_WORDS, scriptLeg, type ScriptRouteDeps } from './script-proposals.ts'
 
 /** The two read methods; the product Worker never binds the hub's `ServerGateway` (P4 OC 4). */
@@ -85,11 +91,62 @@ export interface HubRouteDeps {
    * Absent, or null: no personal connection, anyone's.
    */
   actingMember?: (grant: RunGrant) => Promise<string | null>
+  /** The turn cache (`HUB_TURN_CACHE`). Absent: the acting member and the listing are read on every call. */
+  turnCache?: HubTurnCache
 }
+
+/** The longest a turn cache entry is served: a tool turned off mid-turn can still be called this long. */
+export const HUB_TURN_CACHE_MS = 5 * 60_000
+/** The most entries one isolate keeps; past it the expired go first, then the oldest. */
+export const HUB_TURN_CACHE_MAX = 4096
+
+/**
+ * Values kept per turn, each served for `HUB_TURN_CACHE_MS` after it was read. A key names the turn, run, member and
+ * switched-off connections it was read for (`turnKey`), so no other turn, run or person is ever served it. A clock that
+ * went back reads as expired.
+ */
+export class HubTurnCache {
+  readonly #entries = new Map<string, { at: number; value: unknown }>()
+
+  get(key: string, now: number): { value: unknown } | undefined {
+    const e = this.#entries.get(key)
+    if (e === undefined) return undefined
+    if (now < e.at || now - e.at >= HUB_TURN_CACHE_MS) {
+      this.#entries.delete(key)
+      return undefined
+    }
+    return { value: e.value }
+  }
+
+  set(key: string, value: unknown, now: number): void {
+    this.#entries.delete(key)
+    this.#entries.set(key, { at: now, value })
+    if (this.#entries.size <= HUB_TURN_CACHE_MAX) return
+    for (const [k, e] of this.#entries) if (now < e.at || now - e.at >= HUB_TURN_CACHE_MS) this.#entries.delete(k)
+    for (const k of this.#entries.keys()) {
+      if (this.#entries.size <= HUB_TURN_CACHE_MAX) break
+      this.#entries.delete(k)
+    }
+  }
+
+  get size(): number {
+    return this.#entries.size
+  }
+}
+
+/** One isolate's turn cache, for the real route while `HUB_TURN_CACHE` is on. */
+const isolateTurnCache = new HubTurnCache()
+
+/** What a cached value was read for: everything of the grant that shapes the hub's scope, and the value's own name. */
+export const turnKey = (grant: RunGrant, what: string): string =>
+  JSON.stringify([grant.turnId, grant.runId, grant.memberId, [...(grant.connectionsOff ?? [])].sort(), what])
 
 /** The real deps for the egress (the dispatch passes `env.HUB`, the taint store's reads and the acting member's read). */
 export function hubRouteDeps(hub: ReadGatewayLike, log: (e: Record<string, unknown>) => void, guard?: ArgGuardLookup, actingMember?: HubRouteDeps['actingMember']): HubRouteDeps {
-  return { hub, now: () => Date.now(), requestId: () => crypto.randomUUID(), log, ...(guard ? { guard } : {}), ...(actingMember ? { actingMember } : {}) }
+  return {
+    hub, now: () => Date.now(), requestId: () => crypto.randomUUID(), log, ...(guard ? { guard } : {}), ...(actingMember ? { actingMember } : {}),
+    ...(SPEED_SWITCHES.HUB_TURN_CACHE ? { turnCache: isolateTurnCache } : {}),
+  }
 }
 
 /**
@@ -327,8 +384,17 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
 
   // The run's ids from the grant, and the turn's request id (a fresh one per call for a turn no request sent); never a
   // chat id, a token or anything from the body. The acting member is read once per call that reaches the hub, from the
-  // grant only.
-  const acting = (message.method === 'initialize' || message.method === 'tools/list' || message.method === 'tools/call') && deps.actingMember ? await timed('member_ms', () => deps.actingMember!(grant)) : null
+  // grant only (or from the turn cache, which keeps what it read for this grant's turn and person).
+  const cache = deps.turnCache
+  const readActing = async (read: (grant: RunGrant) => Promise<string | null>): Promise<string | null> => {
+    const key = turnKey(grant, 'acting')
+    const kept = cache?.get(key, deps.now())
+    if (kept !== undefined) return kept.value as string | null
+    const value = await timed('member_ms', () => read(grant))
+    cache?.set(key, value, deps.now())
+    return value
+  }
+  const acting = (message.method === 'initialize' || message.method === 'tools/list' || message.method === 'tools/call') && deps.actingMember ? await readActing(deps.actingMember) : null
   // The connections the person switched off for this message go to the hub, which neither lists nor runs them (nor a
   // script's read of them). Sent only when there are some, so every other turn's scope is as before.
   const off = grant.connectionsOff ?? []
@@ -393,22 +459,30 @@ async function hubCall(request: Request, grant: RunGrant, deps: HubRouteDeps, sp
       // The read-list check, on every call: a tool runs only when the hub's read list, read now, names it. The
       // hub's ReadGateway refuses a write itself; this check doesn't rest on that, so a hub that grows a write tool still
       // runs none here. Writes reach the hub only through the outbox's dispatcher.
-      // The list asked for this one name, so the hub reads only that tool's own account or connection.
-      let listed: unknown
-      try {
-        listed = await timed('list_ms', () => deps.hub.listTools(scope(), { name }))
-      } catch (err) {
-        return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }), safeError(err))
-      }
-      const reads = listMirror.safeParse(listed)
-      if (!reads.success || !reads.data.ok) return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }))
-      const entry = reads.data.value.find(t => t.name === name)
-      if (!entry) {
-        return done('not_listed', rpcResult(id, { content: [{ type: 'text', text: NOT_LISTED_TEXT }], isError: true }))
+      // The list asked for this one name, so the hub reads only that tool's own account or connection. A listing the
+      // turn cache kept for this turn and acting member is used as it is (a fresh acting read that differs asks again);
+      // a tool not listed is asked again on every call.
+      const entryKey = turnKey(grant, JSON.stringify(['tool', name, acting]))
+      let entry = cache?.get(entryKey, deps.now())?.value as ListedInfo | undefined
+      if (entry === undefined) {
+        let listed: unknown
+        try {
+          listed = await timed('list_ms', () => deps.hub.listTools(scope(), { name }))
+        } catch (err) {
+          return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }), safeError(err))
+        }
+        const reads = listMirror.safeParse(listed)
+        if (!reads.success || !reads.data.ok) return done('binding_failed', rpcResult(id, { content: [{ type: 'text', text: LIST_FAILED_TEXT }], isError: true }))
+        entry = reads.data.value.find(t => t.name === name)
+        if (!entry) {
+          return done('not_listed', rpcResult(id, { content: [{ type: 'text', text: NOT_LISTED_TEXT }], isError: true }))
+        }
+        cache?.set(entryKey, entry, deps.now())
       }
       const trust = trustOf(entry)
       // The leak rule: toward a tool that isn't the brand's own or trusted, another tool's data never leaves. The
-      // trust is the hub's listing's, read now; a guard that can't read refuses.
+      // trust is the hub's listing's, read now or (the turn cache) at most 5 minutes earlier in this turn; the check
+      // itself runs on every call. A guard that can't read refuses.
       if (trust === 'untrusted') {
         const verdict = await argGuard({ ...(connectionOf(entry) ? { accountId: connectionOf(entry) } : {}), trust, args: args ?? {} }, deps.guard ?? NO_GUARD)
         if (!verdict.ok) {

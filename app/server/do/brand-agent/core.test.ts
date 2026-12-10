@@ -36,6 +36,11 @@ import { checkTimeBoxed } from '../../testing/time-boxed.ts'
 beforeAll(async () => { await env.DB.prepare("UPDATE routines SET enabled = 0 WHERE id = 'routine-morning-check'").run() })
 import type { Harness } from '../../testing/brand-agent/core-harness.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
+import { turnRoutes } from './core-shared.ts'
+import { LAST_ROUTES } from './core-shared.ts'
+import { SPEED_SWITCHES } from '../../speed-switches.ts'
+import { RunStart } from '../../../shared/protocol/index.ts'
+import { EGRESS_ROUTES } from './tokens.ts'
 
 const ok = (r: SendTurnResult | Refusal): SendTurnResult => {
   if ('refused' in r) throw new Error(`refused ${JSON.stringify(r.refused)}`)
@@ -1040,6 +1045,49 @@ describe('tokens, count_tokens and the audit row', () => {
     h.push(b.turnId, ev.started(), ev.success(), ev.released(null, false))
     expect(h.core.checkRunToken(hash, 'events')).toEqual({ refused: 'unknown' })
     expect(await hashRunToken('x')).toHaveLength(64)
+  }))
+
+  it('with AUDIT_BACKGROUND the audit route closes at released, not at the terminal event or a fence; off it closes with model', () => {
+    for (const on of [true, false]) {
+      const { first, last } = turnRoutes(on)
+      expect([...first, ...last].sort()).toEqual([...EGRESS_ROUTES].sort())
+      expect(last.includes('audit')).toBe(on)
+    }
+  })
+
+  // Off, the route closes with model at the terminal event or a fence (the other test above), and the start says nothing.
+  it.runIf(SPEED_SWITCHES.AUDIT_BACKGROUND)('a turn that ended or was fenced still stores its late audit records until released', () => inAgent(async h => {
+    const hashOf = (turnId: string) => h.sql.exec<{ token_hash: string }>('SELECT token_hash FROM run_tokens WHERE turn_id = ?', turnId).one().token_hash
+    const entry = { hook: 'PreToolUse', toolName: 'Bash', toolUseId: 'tu_late', decision: 'allow', input: { cut: false, value: {} } } as const
+    const stored = async (turnId: string) => (await env.DB.prepare('SELECT n, tool FROM tool_calls WHERE turn_id = ?').bind(turnId).all()).results
+    const a = ok(await h.submit('c1', 'key-aud01'))
+    await settle()
+    h.push(a.turnId, ev.started(), ev.success())
+    expect(h.core.checkRunToken(hashOf(a.turnId), 'model')).toEqual({ refused: 'closed' })
+    expect(h.core.checkRunToken(hashOf(a.turnId), 'audit')).toMatchObject({ turnId: a.turnId })
+    await h.core.writeToolCall(a.turnId, 0, entry)
+    expect(await stored(a.turnId)).toEqual([{ n: 0, tool: 'Bash' }])
+    h.push(a.turnId, ev.released(null, false))
+    expect(h.core.checkRunToken(hashOf(a.turnId), 'audit')).toEqual({ refused: 'closed' })
+
+    const b = ok(await h.submit('c2', 'key-aud02'))
+    await settle()
+    h.push(b.turnId, ev.started())
+    expect(h.core.stop(b.turnId, { kind: 'person', memberId: MEMBER })).toEqual({ ok: true })
+    expect(h.turn(b.turnId)).toMatchObject({ state: 'ending', fenced: 1 })
+    expect(h.core.checkRunToken(hashOf(b.turnId), 'mcp')).toEqual({ refused: 'closed' })
+    expect(h.core.checkRunToken(hashOf(b.turnId), 'audit')).toMatchObject({ turnId: b.turnId })
+    await h.core.writeToolCall(b.turnId, 0, entry)
+    expect(await stored(b.turnId)).toEqual([{ n: 0, tool: 'Bash' }])
+  }))
+
+  it("a turn's start says auditLate exactly when its audit route stays open until released", () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-late1'))
+    await settle()
+    const start = h.pool.calls.filter(c => c.method === 'place').map(c => c.args[0] as RunStart).find(s => s.runId === a.turnId)!
+    expect(RunStart.safeParse(start).success).toBe(true)
+    expect('auditLate' in start).toBe(LAST_ROUTES.includes('audit'))
+    if (LAST_ROUTES.includes('audit')) expect(start.auditLate).toBe(true)
   }))
 
   it('count_tokens counts on the turn row, 50 at most', () => inAgent(async h => {

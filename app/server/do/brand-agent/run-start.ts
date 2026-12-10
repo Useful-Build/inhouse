@@ -59,6 +59,11 @@ export interface StartInput {
    * chat (`titleFromOf`). The runner link drops it below `TITLES_VERSION` (`startForPeer`).
    */
   titleFrom?: string
+  /**
+   * The audit route stays open until the run's `released` (`LAST_ROUTES` holds `audit`: the `AUDIT_BACKGROUND` switch),
+   * so the start says `auditLate: true`. The runner link drops it below `SPEED_VERSION` (`startForPeer`).
+   */
+  auditLate?: boolean
 }
 
 /**
@@ -111,6 +116,7 @@ export function buildStart(i: StartInput): StartWithoutToken {
     ...(i.subagentModel == null ? {} : { agents: HELPER_AGENTS, subagentModel: i.subagentModel }),
     ...(i.actions === true ? { actions: true } : {}),
     ...(i.titleFrom === undefined ? {} : { titleFrom: i.titleFrom }),
+    ...(i.auditLate === true ? { auditLate: true } : {}),
   }
 }
 

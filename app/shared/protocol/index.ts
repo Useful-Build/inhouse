@@ -13,8 +13,10 @@ import { BrandSkillFiles, brandSkillBytes } from './brand-skills.ts'
 import { SKILLS_V5_BODY_MAX, SKILLS_V5_BYTES_MAX, SKILLS_V5_SKILLS_MAX } from './skill-caps.ts'
 import { TYPED_LINK_MAX_CHARS, TYPED_LINKS_MAX, typedLinkKey } from './typed-links.ts'
 import { RunTiming } from './timing.ts'
+import { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 
 export { BootMarks, ContainerMarks, RunTiming, TIMING_TOOLS_MAX } from './timing.ts'
+export { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 
 export const PROTOCOL_VERSION = 10
 /**
@@ -136,6 +138,7 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
     if (maxAnswerBytes !== undefined) dropped.push('fileCaps.maxAnswerBytes')
   }
   if (version < TYPED_LINKS_VERSION) drop('webFetchTyped')
+  if (version < SPEED_VERSION) drop('auditLate')
   return { start: out as T, dropped }
 }
 
@@ -202,31 +205,6 @@ export const SYSTEM_PROMPT_MAX_BYTES = 64 * 1024
 export const OUTPUT_SCHEMA_MAX_BYTES = 16 * 1024
 /** The cap on a run's structured output (`finished.structuredOutput`), as JSON bytes; over it the run fails `structured_output`. */
 export const STRUCTURED_OUTPUT_MAX_BYTES = 64 * 1024
-/**
- * The deepest nesting (arrays and objects) a structured-output schema or value may have. The local channel refuses a
- * line nested past 256 levels (the runner's LOCAL_MAX_DEPTH), so a deeper value would fail the run `protocol` and lose
- * finished work: capped well below it.
- */
-export const STRUCTURED_MAX_DEPTH = 64
-
-/**
- * How deep a JSON value nests: 0 for a scalar, 1 for `{}` or `[]`, one more per level. Iterative, so it never throws
- * (however deep the value), and stops counting past `limit` (returns `limit + 1`).
- */
-export function jsonDepth(value: unknown, limit = STRUCTURED_MAX_DEPTH): number {
-  let max = 0
-  const stack: [unknown, number][] = [[value, 0]]
-  while (stack.length > 0) {
-    const [v, d] = stack.pop()!
-    if (v === null || typeof v !== 'object') continue
-    const depth = d + 1
-    if (depth > limit) return limit + 1
-    if (depth > max) max = depth
-    for (const child of Array.isArray(v) ? v : Object.values(v)) stack.push([child, depth])
-  }
-  return max
-}
-
 /** Within the caps for structured output: at most `maxBytes` as JSON and `STRUCTURED_MAX_DEPTH` deep. Never throws. */
 export function structuredWithinCaps(value: unknown, maxBytes: number): boolean {
   try {
@@ -383,6 +361,12 @@ export const RunStartFields = z.strictObject({
    * `sideModel` (a `title` event). The Worker sends it only on the first turn of a person's chat.
    */
   titleFrom: z.string().min(1).max(TITLE_FROM_MAX_CHARS).optional(),
+  /**
+   * Optional (`SPEED_VERSION`): this Worker keeps the turn's audit route open until `released` (its `AUDIT_BACKGROUND`
+   * switch), so the runner may send the entries of calls that can't propose a write in the background and flush them
+   * after the session's end. Absent: each entry is stored before its call goes, whatever the runner's own switch says.
+   */
+  auditLate: z.literal(true).optional(),
 })
 
 /**

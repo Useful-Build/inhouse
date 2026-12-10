@@ -66,6 +66,8 @@ type LiveRun = {
   checkpoint: CheckpointState | null
   /** The audit entries posted so far (the next one's `n`). */
   audits: number
+  /** The run's ordered audit sender, when its entries go in the background (`auditBackground`); null: each is posted as it comes. */
+  auditSender: AuditSender | null
   /**
    * The protocol version the Worker started the run with (its `POST /runs` header). An audit entry carries `agentId` and
    * `inputSha256` to the Worker only at `HELPERS_VERSION` or above, on both of its wire paths (`AuditPost` here and the
@@ -87,6 +89,12 @@ export type RootDeps = {
   egressUrl: string
   /** The root's own calls to the egress (never through the session proxy). */
   fetch: PushFetch
+  /**
+   * The `AUDIT_BACKGROUND` switch (src/switches.ts): for a run whose start says `auditLate` (a Worker at `SPEED_VERSION`
+   * with its own switch on), the entry of a call that can't propose a write is acked once the root holds it and sent in
+   * order in the background (at most `AUDIT_BACKGROUND_MAX` waiting). Absent is off.
+   */
+  auditBackground?: boolean
   timers?: Timers
   /** The push linger (250 ms; tests may change it). */
   pushLingerMs?: number
@@ -148,6 +156,88 @@ export const RELEASED_KEPT = 1000
 /** The audit route's deadline (and never past the entry's own expiry). */
 export const AUDIT_POST_TIMEOUT_MS = 10_000
 
+/**
+ * Background entries not stored yet that a run may hold (`AuditSender.take`). Past it, a call waits for its own entry's
+ * 204, which, the posts going in order, means for every entry before it too: a killed container loses at most these, and
+ * the flush at the run's end (and after a fence, within the Worker's grace) has at most these to send.
+ */
+export const AUDIT_BACKGROUND_MAX = 8
+/** The waits before a failed post is tried again, with the same `n` (the Worker keeps a repeat once). */
+export const AUDIT_RETRY_MS = [100, 400] as const
+
+/** The ordered audit sender of one run (`RootDeps.auditBackground` and the start's `auditLate`). */
+export type AuditSender = {
+  /**
+   * A call that waits for its entry: one that can propose a write, or any call once `take` says `full`. Its entry is
+   * posted after every entry kept before it, and the promise says whether the Worker stored it (its 204) before
+   * `expiresAt`. A write is admitted against it at once.
+   */
+  send(entry: AuditEntry, expiresAt: number): Promise<boolean>
+  /**
+   * Any other call. `taken`: the entry is kept and posted in order in the background, and its call may go now. `full`:
+   * `AUDIT_BACKGROUND_MAX` entries wait already, so the call goes through `send`. `lost`: an earlier background entry
+   * wasn't stored (after its tries), nothing is kept and the call is refused, as a failed post refused it before.
+   */
+  take(entry: AuditEntry): 'taken' | 'full' | 'lost'
+  /** Resolves once every entry kept so far was answered: true when each background entry was stored. */
+  flush(): Promise<boolean>
+}
+
+/**
+ * One run's sender over `post` (the audit route), one post at a time, so the Worker gets the entries in order; `n` is
+ * the entry's place in the run. A failed post is tried again after each of `AUDIT_RETRY_MS` (on `wait`, the root's clock)
+ * with the same `n`. `onLost` runs once, when a background entry wasn't stored after its tries.
+ */
+export function createAuditSender(
+  post: (entry: AuditEntry, expiresAt: number | null, n: number) => Promise<boolean>,
+  opts: { wait: (ms: number) => Promise<void>; onLost: () => void },
+): AuditSender {
+  let tail: Promise<boolean> = Promise.resolve(true)
+  let n = 0
+  let waiting = 0
+  let lost = false
+  const tries = async (entry: AuditEntry, expiresAt: number | null, at: number) => {
+    // A post that throws stored nothing: it counts as not stored.
+    const once = () => post(entry, expiresAt, at).catch(() => false)
+    if (await once()) return true
+    for (const ms of AUDIT_RETRY_MS) {
+      // A waiting call's hook refuses it at its expiry: past that, another try only holds the entries behind it.
+      if (expiresAt !== null && monotonicMs() + ms >= expiresAt) return false
+      await opts.wait(ms)
+      if (await once()) return true
+    }
+    return false
+  }
+  const next = (entry: AuditEntry, expiresAt: number | null) => {
+    const at = n++
+    const sent = tail.then(() => tries(entry, expiresAt, at))
+    tail = sent
+    return sent
+  }
+  return {
+    send: (entry, expiresAt) => next(entry, expiresAt),
+    take(entry) {
+      if (lost) return 'lost'
+      if (waiting >= AUDIT_BACKGROUND_MAX) return 'full'
+      waiting++
+      void next(entry, null).then((stored) => {
+        waiting--
+        if (stored || lost) return
+        lost = true
+        opts.onLost()
+      })
+      return 'taken'
+    },
+    async flush() {
+      // An entry kept while an earlier one was being posted is waited for too.
+      for (let seen = tail; ; seen = tail) {
+        await seen
+        if (seen === tail) return !lost
+      }
+    },
+  }
+}
+
 export function createRoot(deps: RootDeps): Root {
   const timers = deps.timers ?? realTimers
   const runs = new Map<string, LiveRun>()
@@ -199,6 +289,7 @@ export function createRoot(deps: RootDeps): Root {
     // The same for the typed links: a Worker drops them below v7, so a v6 start with them isn't v6.
     if (protocol < TYPED_LINKS_VERSION && config.webFetchTyped !== undefined) return json(res, 400, { error: `a v${protocol} start carries webFetchTyped, which comes only from v${TYPED_LINKS_VERSION}` })
     if (protocol < TITLES_VERSION && config.titleFrom !== undefined) return json(res, 400, { error: `a v${protocol} start carries titleFrom, which comes only from v${TITLES_VERSION}` })
+    if (protocol < SPEED_VERSION && config.auditLate !== undefined) return json(res, 400, { error: `a v${protocol} start carries auditLate, which comes only from v${SPEED_VERSION}` })
     if (runs.has(config.runId) || released.has(config.runId)) return refuse(res, 'run_live')
     if (chats.has(config.chatId)) return refuse(res, 'chat_live')
 
@@ -219,6 +310,7 @@ export function createRoot(deps: RootDeps): Root {
       queryRan: false,
       checkpoint: null,
       audits: 0,
+      auditSender: null,
       protocol,
       actions: config.actions === true,
       t0,
@@ -265,6 +357,20 @@ export function createRoot(deps: RootDeps): Root {
     }
     live.uid = user.uid
     live.marks.user = sinceT0(live)
+    // Only toward a Worker that keeps the audit route open until `released` and says so for this run (`auditLate`, from
+    // `SPEED_VERSION` only: its own switch, which a deploy can turn off while this container still has the runner's on):
+    // the last entries go after the session's end.
+    if (deps.auditBackground === true && config.auditLate === true) {
+      live.auditSender = createAuditSender((entry, expiresAt, n) => recordAudit(live, entry, expiresAt, n), {
+        wait: (ms) => new Promise((resolve) => timers.setTimeout(resolve, ms)),
+        // The turn ends now rather than run calls that would be refused: its end says the record was lost.
+        onLost: () => {
+          deps.log({ type: 'audit_lost', runId: live.runId })
+          if (live.handle) live.handle.interrupt()
+          else live.interruptRequested = true
+        },
+      })
+    }
 
     // Admitted: the answer goes now, and the run's events go to the egress from here on.
     const pusher = createPusher({
@@ -324,14 +430,18 @@ export function createRoot(deps: RootDeps): Root {
   /** Past a stop, the end of the run, or the Worker's 410: the session is read on, whatever the push buffer holds. */
   const discarding = (live: LiveRun) => live.gone || live.stopRequested || (live.stream?.ended ?? false)
 
-  async function recordAudit(live: LiveRun, entry: AuditEntry, expiresAt: number): Promise<boolean> {
+  /**
+   * Posts one entry as the run's `n`th; `expiresAt` null: a background entry, whose call isn't waiting, gets the route's
+   * whole deadline.
+   */
+  async function recordAudit(live: LiveRun, entry: AuditEntry, expiresAt: number | null, n: number): Promise<boolean> {
     const token = live.token
     if (token === null || live.gone) return false
-    const wait = Math.min(AUDIT_POST_TIMEOUT_MS, expiresAt - monotonicMs())
+    const wait = expiresAt === null ? AUDIT_POST_TIMEOUT_MS : Math.min(AUDIT_POST_TIMEOUT_MS, expiresAt - monotonicMs())
     if (wait <= 0) return false
     const abort = new AbortController()
     const deadline = timers.setTimeout(() => abort.abort(), wait)
-    const post: AuditPost = { turnId: live.runId, n: live.audits++, entry: auditEntryForPeer(entry, live.protocol) }
+    const post: AuditPost = { turnId: live.runId, n, entry: auditEntryForPeer(entry, live.protocol) }
     try {
       const res = await deps.fetch(`${deps.egressUrl.replace(/\/$/, '')}/audit/`, {
         method: 'POST',
@@ -354,6 +464,8 @@ export function createRoot(deps: RootDeps): Root {
     const stream = live.stream!
     stream.emit({ type: 'started', sessionId: config.sessionId, resume: config.resume })
     const end = async () => {
+      // Every audit entry taken goes out while the token still opens the route, on every way the run ends.
+      await live.auditSender?.flush()
       live.token = null
       await release(live, user)
     }
@@ -384,7 +496,8 @@ export function createRoot(deps: RootDeps): Root {
         stopGraceMs: deps.stopGraceMs,
         log: deps.log,
         protocol: live.protocol,
-        recordAudit: (entry, expiresAt) => recordAudit(live, entry, expiresAt),
+        recordAudit: (entry, expiresAt) => (live.auditSender === null ? recordAudit(live, entry, expiresAt, live.audits++) : live.auditSender.send(entry, expiresAt)),
+        audit: live.auditSender,
         onQueryStarted: () => void (live.queryRan = true),
         onStoreResult: (cp) => void (live.checkpoint = cp),
         timing: { t0: live.t0, marks: live.marks },
