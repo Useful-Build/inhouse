@@ -3,7 +3,8 @@
 // `agent.resumed` lines (routes 36 and 37), and the chats and their history (routes 22 to 28; 4.8 writes the history,
 // from the BrandAgent). Whether a chat is `running` is the BrandAgent's, so records here leave it out.
 import { withdrawForDeletedChats } from '../outbox/chat-deleted.ts'
-import type { StoredMessage, TurnEnd } from '../../shared/contract/chats.ts'
+import type { FileNote, StoredMessage, TurnEnd } from '../../shared/contract/chats.ts'
+import type { FileRefusalReason } from '../../shared/contract/attachments.ts'
 import type { CancelWhy, TurnFailure } from '../../shared/contract/runs.ts'
 import { auditInsert } from './audit.ts'
 import type { At } from './members.ts'
@@ -112,7 +113,7 @@ function message(r: MessageRow): StoredMessage {
   const where = { turnId: r.turn_id, runId: r.run_id, pos: r.pos, at: instant(r.at_ms) }
   const extra = (r.extra_json === null ? {} : JSON.parse(r.extra_json)) as {
     quote?: string; attachments?: { name: string }[]; trace?: string; failure?: TurnFailure; retryQuestion?: string; cheaper?: string; why?: CancelWhy
-    outcome?: 'stopped' | 'interrupted'; source?: string
+    outcome?: 'stopped' | 'interrupted'; source?: string; refused?: { name: string; reason: FileRefusalReason }; leftOut?: string[]
   }
   // A turn the server wrote (a job continuation, an action resume): the server's own note, never the
   // person's words (the D1 row keeps the text the agent got, with its `source`). shared/server-turn-text.ts.
@@ -135,7 +136,9 @@ function message(r: MessageRow): StoredMessage {
   const end: TurnEnd | null = extra.failure !== undefined
     ? { failure: extra.failure, retryQuestion: extra.retryQuestion ?? '', ...(extra.cheaper === undefined ? {} : { cheaper: extra.cheaper }) }
     : extra.outcome !== undefined ? { outcome: extra.outcome } : extra.why !== undefined ? { why: extra.why } : null
-  return { id: r.id, role: 'event', text: r.text, ...(end === null ? {} : { end }), ...where }
+  // A file note's row (projection.ts `noteRow`): which note, for the client to put in words.
+  const note: FileNote | null = extra.refused !== undefined ? { refused: extra.refused } : extra.leftOut !== undefined ? { leftOut: extra.leftOut } : null
+  return { id: r.id, role: 'event', text: r.text, ...(end === null ? {} : { end }), ...(note === null ? {} : { note }), ...where }
 }
 
 export function chatStore(deps: { db: D1Database }): ChatStore {
