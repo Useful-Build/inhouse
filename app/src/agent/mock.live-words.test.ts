@@ -3,7 +3,8 @@
 //  1. no Thinking state at the turn's start, or no Writing before the words;
 //  2. a block's words skip or overlap (an offset that isn't the text so far), or differ from the stored part they precede;
 //  3. a stored part comes before its live words, or live words come after it;
-//  4. a run nobody follows live is slower than before (its parts wait on words no tab shows).
+//  4. a run nobody follows live is slower than before (its parts wait on words no tab shows);
+//  5. Stop while the words stream does nothing: the rest of the answer, its files and a normal finish still come.
 import { describe, expect, it, vi } from 'vitest'
 import type { LiveFrame, RunFrame } from './types'
 
@@ -68,6 +69,32 @@ describe('the demo streams the answer as the product does', () => {
     expect(alone.every(s => 'stored' in s)).toBe(true)
     expect(partsAt(alone).length).toBe(partsAt(followed).length)
     expect(partsAt(alone).at(-1)!).toBeLessThan(partsAt(followed).at(-1)!)
+  })
+
+  it('Stop while the words stream ends the turn there: no more words, no stored answer, no files, outcome stopped', async () => {
+    store.clear()
+    const a = new MockAgent()
+    await a.getChat('order-tags')
+    vi.useFakeTimers()
+    const seen: Seen[] = []
+    try {
+      let at = 0
+      const s = await a.send('order-tags', { clientTurnKey: `live-words-${String(++sent).padStart(4, '0')}`, text: 'Which orders are stuck?', model: 'sonnet' })
+      let stopped = false
+      const off = a.attach(s.runId, f => seen.push({ stored: f.event, at }), 0, undefined, frames => frames.forEach(live => {
+        seen.push({ live })
+        // Stop at the first word on screen, as the person's Stop does.
+        if (live.kind === 'text' && !stopped) { stopped = true; void a.stop(live.turnId) }
+      }))
+      for (; at < 2400; at++) await vi.advanceTimersByTimeAsync(50)
+      off()
+      expect(stopped).toBe(true)
+    } finally { vi.useRealTimers() }
+    const firstWords = seen.findIndex(x => 'live' in x && x.live.kind === 'text')
+    const after = seen.slice(firstWords + 1)
+    expect(after.filter(x => 'live' in x && x.live.kind === 'text'), 'no word after Stop').toHaveLength(0)
+    expect(after.filter(x => 'stored' in x && (x.stored.type === 'part' || x.stored.type === 'file')), 'nothing of the answer is stored after Stop').toHaveLength(0)
+    expect(after.find(x => 'stored' in x && x.stored.type === 'turn.finished')).toMatchObject({ stored: { outcome: 'stopped' } })
   })
 
   it("cuts a text at whole words, about twenty pieces at most, that put it back together exactly", () => {

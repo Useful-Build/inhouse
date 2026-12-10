@@ -500,7 +500,7 @@ export class ChatEngine {
           // Written live: its files are saved as its last words start (a Write comes before the words naming it).
           if (i === lastText && (run.liveSubs?.size ?? 0) > 0) saveFiles()
           await writeLive(part.text)
-          if (this.epoch !== myEpoch) return false
+          if (ended()) { if (this.epoch !== myEpoch) return false; this.finish(run, turn, turn.hard.signal.aborted ? 'stopped' : 'interrupted'); this.project(run, turn, written, info, input.model); return true } // A Stop while the words come ends the answer here, as the end below does: nothing after it is saved or shown.
         }
         if (isPendingQuestion(part)) { emitPart(asks!.askInChat(turn.chatId)); this.h.questionAsked() }
         else emitPart(part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part)

@@ -2,7 +2,7 @@
 // empty box of the height it had, so a 500-message chat costs about as much to draw, scroll and stream into as a short one.
 // The thread's height and the reader's place don't change: a stub is exactly as tall as its row was, and when a row comes
 // back (or has a different height than it had, after the thread was resized) the view is put back on the row it was on.
-// Browser find sees only the rows that are drawn. It is its own file so thread.tsx exports only components (fast refresh).
+// Browser find sees only the rows that are drawn. A row the text selection touches, or the focus is in, stays drawn. It is its own file so thread.tsx exports only components (fast refresh).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 
@@ -31,7 +31,7 @@ function firstRowInView(view: HTMLElement, rows: Iterable<HTMLElement>): Place |
  * Which rows of the thread in `viewport` are stubs, once it holds more than `WINDOW_FROM` of them (`count`). `heightOf` is the
  * height a stub keeps. `key` is the thread: each chat starts with none.
  */
-export function useRowWindow(viewport: RefObject<HTMLDivElement | null>, count: number, key: string): { far: ReadonlySet<string>; heightOf(id: string): number | undefined } {
+export function useRowWindow(viewport: RefObject<HTMLDivElement | null>, count: number, key: string): { far: ReadonlySet<string>; heightOf(id: string): number | undefined; quiet(index: number): 'off' | undefined } {
   const [shown, setShown] = useState<{ key: string; far: ReadonlySet<string> }>({ key, far: NONE })
   const far = shown.key === key ? shown.far : NONE
   const heights = useRef(new Map<string, number>())
@@ -73,10 +73,9 @@ export function useRowWindow(viewport: RefObject<HTMLDivElement | null>, count: 
       for (const e of entries) {
         const el = e.target
         const id = el instanceof HTMLElement ? el.dataset.messageId : undefined
-        // A row with the focus stays, so the reader's place in the keyboard order isn't lost.
-        if (e.isIntersecting || id === undefined || stubs.has(id) || newest.has(id) || el.contains(document.activeElement)) continue
-        // A stub is read out by nobody: the log must not announce a row that comes back.
-        el.setAttribute('aria-live', 'off')
+        // A row with the focus stays, so the reader's place in the keyboard order isn't lost; so does a row the text selection
+        // touches, or a long selection would lose its start and Copy would take less than was selected.
+        if (e.isIntersecting || id === undefined || stubs.has(id) || newest.has(id) || el.contains(document.activeElement) || window.getSelection()?.containsNode(el, true)) continue
         gone.push([id, e.boundingClientRect.height])
       }
       change([], gone)
@@ -112,5 +111,8 @@ export function useRowWindow(viewport: RefObject<HTMLDivElement | null>, count: 
     }
   }, [windowed, key, viewport])
 
-  return { far, heightOf: id => heights.current.get(id) }
+  // A row that comes back is a new element in the log, and a log reads out what is added to it: every row of a long thread
+  // but the newest ones is drawn quiet (the stub's too, ThreadStub), so a row that returns is never read out. A row's
+  // attribute can't be set when it goes: the stub and the row are different components, so the row that returns is new.
+  return { far, heightOf: id => heights.current.get(id), quiet: index => (windowed && index < count - KEEP_LAST ? 'off' : undefined) }
 }
