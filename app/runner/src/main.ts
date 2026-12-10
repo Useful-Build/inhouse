@@ -49,6 +49,7 @@ const root = createRoot({
   apiPeerAllowed,
   boot: () => bootMarks(process.env, codeRanAt, listenedAt),
   streamLive: runnerSwitch(process.env, 'STREAM_LIVE'),
+  storeDelta: runnerSwitch(process.env, 'STORE_DELTA_CHECK'),
   log,
 })
 

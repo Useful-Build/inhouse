@@ -493,7 +493,7 @@ describe('container start', () => {
       enableInternet: false,
       env: {
         EGRESS_URL: 'http://egress.internal', PORT: '8080', PROXY_PORT: '8081',
-        INHOUSE_STREAM_LIVE: '1', INHOUSE_AUDIT_BACKGROUND: '1', INHOUSE_SESSION_KEEP: '1', INHOUSE_SESSION_PRESTART: '1',
+        INHOUSE_STREAM_LIVE: '1', INHOUSE_AUDIT_BACKGROUND: '1', INHOUSE_SESSION_KEEP: '1', INHOUSE_SESSION_PRESTART: '1', INHOUSE_STORE_DELTA_CHECK: '1',
       },
     }])
     expect(c.timeouts).toEqual([600_000])

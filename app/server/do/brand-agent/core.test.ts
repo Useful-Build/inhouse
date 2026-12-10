@@ -1090,6 +1090,14 @@ describe('tokens, count_tokens and the audit row', () => {
     if (LAST_ROUTES.includes('audit')) expect(start.auditLate).toBe(true)
   }))
 
+  it("a turn's start says storeDelta exactly when the STORE_DELTA_CHECK switch is on", () => inAgent(async h => {
+    const a = ok(await h.submit('c1', 'key-dlta1'))
+    await settle()
+    const start = h.pool.calls.filter(c => c.method === 'place').map(c => c.args[0] as RunStart).find(s => s.runId === a.turnId)!
+    expect(RunStart.safeParse(start).success).toBe(true)
+    expect('storeDelta' in start).toBe(SPEED_SWITCHES.STORE_DELTA_CHECK)
+  }))
+
   it('count_tokens counts on the turn row, 50 at most', () => inAgent(async h => {
     const a = ok(await h.submit('c1', 'key-cnt01'))
     const answers = Array.from({ length: 51 }, () => h.core.noteCountTokens(a.turnId))
