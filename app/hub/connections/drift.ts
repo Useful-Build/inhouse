@@ -35,7 +35,7 @@ import { hubError } from '../index/errors'
 import type { AfterCallContext, BeforeCallContext } from './hooks'
 import type { CallResult } from './call'
 import { freshForCall, listFailed, listRefused, markedStale, readList, withList } from './snapshot'
-import { isWriteMode, type ConnectionToolRecord } from './record'
+import { isWriteMode, readStampDue, type ConnectionToolRecord } from './record'
 import { loadManifests } from '../connectors/mcp/manifests/index'
 import { manifestOf } from './defaults'
 
@@ -114,5 +114,10 @@ export async function driftAfterCall(ctx: AfterCallContext): Promise<CallResult>
   // Only an answer from the server (a request left: `sent: 'unknown'`) marks the list stale; our own last check's
   // refusal is about the record, not the server.
   if (!result.ok && result.error.code === 'definition_changed' && result.sent === 'unknown') ctx.commitSameGeneration(markedStale)
+  // A read the server answered (its own error answer isn't one) is the connection's last read: stamped at most once a
+  // step, so a busy connection isn't written to on every call.
+  if (req.kind === 'read' && result.ok && result.value.kind === 'read' && result.value.isError !== true && readStampDue(ctx.record, ctx.nowMs)) {
+    ctx.commitSameGeneration(r => ({ ...r, lastReadAtMs: ctx.nowMs }))
+  }
   return result
 }

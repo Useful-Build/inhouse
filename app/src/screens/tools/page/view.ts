@@ -2,6 +2,7 @@
 // The pure rules, apart from React so a test can pin each: who is looking, what the status says, which one notice shows and what it
 // asks of the person. Every line is ours, from the hub's state word; nothing the tool says.
 import type { ToolConnectionDetail } from '../../../../shared/contract/tools'
+import { connectReasonText } from '../../../../shared/connect-reasons'
 import { STATE } from './states'
 
 /**
@@ -21,15 +22,27 @@ export function whoIs(can: { editTechnical: boolean } | null | undefined): Who {
 export type { State } from './states'
 export { isConnected, isReview, lostOf, needsAttention } from './states'
 
+/**
+ * Why the hub's last try failed, in one sentence of ours: the reason's sentence from the connect list, or a plain line for a
+ * failure with no reason of its own. Null when no failure is recorded.
+ */
+export function failedWhy(c: Pick<ToolConnectionDetail, 'lastError'>): string | null {
+  if (c.lastError === undefined) return null
+  return c.lastError === 'other' ? 'The last try stopped before it finished.' : connectReasonText(c.lastError)
+}
+
+/** The sign-in line's end when a server refused a call for want of a scope: the next sign-in asks for it. */
+export const STEP_UP_WORDS = 'Sign in again to allow this'
+
 /** The tag by the name. */
-export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state'>, paused: boolean): string {
+export function statusOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'lastError'>, paused: boolean): string {
   const s = STATE[c.state]
   if (s.lost === 'login') return 'Sign in again'
   if (s.lost === 'key') return 'Needs a new key'
   if (s.lost === 'down') return 'Unavailable'
   if (s.worked) return paused ? 'Access paused' : 'Connected'
   if (s.review) return who === 'admin' ? 'Needs review' : 'Being connected'
-  return 'Being connected'
+  return c.lastError !== undefined ? "Didn't connect" : 'Being connected'
 }
 
 /** What a notice asks of the person. `admin` opens the Admin's connect ladder. */
@@ -74,12 +87,16 @@ export function noticeOf(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'chan
 }
 
 /** What the page says while the connection is being set up. Null when a notice speaks instead. */
-export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state'>, name: string): { title: string; text: string } | null {
+export function settingUp(who: Who, c: Pick<ToolConnectionDetail, 'state' | 'lastError'>, name: string): { title: string; text: string } | null {
   const s = STATE[c.state]
+  const why = failedWhy(c)
   if (s.review) {
     return who === 'admin'
       ? { title: 'Review the tools to finish', text: `${name} is signed in. Check what each tool does and mark the reads. Your Inhouse agent reads nothing until you do.` }
       : { title: 'An admin reviews its tools next', text: `${name} is signed in. Your Inhouse agent reads nothing until an admin has checked what each tool does.` }
+  }
+  if (s.first && why !== null) {
+    return { title: `${name} didn't connect`, text: who === 'admin' ? `${why} Continue connecting to try again.` : `${why} An admin can try again.` }
   }
   if (s.first) {
     return who === 'admin'

@@ -5,7 +5,7 @@
 // (Each tool's row and level are levels.test.ts.)
 import { describe, expect, test } from 'vitest'
 import {
-  isConnected, needsAttention, noticeOf, settingUp, statusOf, whoIs,
+  failedWhy, isConnected, needsAttention, noticeOf, settingUp, statusOf, whoIs,
 } from './view'
 import type { State, Who } from './view'
 import { initialsOf } from './initials'
@@ -102,6 +102,26 @@ describe('while it is being set up', () => {
     expect(settingUp('admin', conn('needs_review', 'signin'), 'Kestrel Desk')!.title).toBe('Review the tools to finish')
     expect(settingUp('member', conn('needs_review', 'signin'), 'Kestrel Desk')!.title).toBe('An admin reviews its tools next')
     expect(settingUp('member', conn('live', 'signin'), 'Kestrel Desk')).toBeNull()
+  })
+})
+
+describe('a try the hub recorded as failed', () => {
+  const failed = (state: State, lastError: 'unreachable' | 'other') => ({ ...conn(state, 'signin'), lastError })
+  test('says why in the connect list\'s own sentence, or plainly when no reason fits; nothing when none is recorded', () => {
+    expect(failedWhy({ lastError: 'unreachable' })).toBe("We couldn't reach the tool.")
+    expect(failedWhy({ lastError: 'other' })).toBe('The last try stopped before it finished.')
+    expect(failedWhy({})).toBeNull()
+  })
+  test('a connect that never worked reads "Didn\'t connect" with its reason, not "Being connected"', () => {
+    expect(statusOf('admin', failed('waiting_signin', 'unreachable'), false)).toBe("Didn't connect")
+    expect(statusOf('member', failed('waiting_signin', 'unreachable'), false)).toBe("Didn't connect")
+    expect(statusOf('admin', conn('waiting_signin', 'signin'), false)).toBe('Being connected')
+    expect(settingUp('admin', failed('waiting_signin', 'unreachable'), 'Kestrel Desk')).toEqual({ title: "Kestrel Desk didn't connect", text: "We couldn't reach the tool. Continue connecting to try again." })
+    expect(settingUp('member', failed('waiting_key', 'other'), 'Kestrel Desk')!.text).toBe('The last try stopped before it finished. An admin can try again.')
+  })
+  test('a review that waits stays a review, whatever the list said', () => {
+    expect(statusOf('admin', failed('needs_review', 'unreachable'), false)).toBe('Needs review')
+    expect(settingUp('admin', failed('needs_review', 'unreachable'), 'Kestrel Desk')!.title).toBe('Review the tools to finish')
   })
 })
 

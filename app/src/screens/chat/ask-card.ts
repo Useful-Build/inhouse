@@ -7,6 +7,7 @@ import { NEEDS_CHECK } from '../../../shared/contract/action-states'
 import { NOT_FOUND } from '../../../shared/contract/error-codes'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
+import { CARD_ROWS } from './ask-look'
 
 /** What Approvals lists: what waits for an answer, what is in its hold or going out, and what needs a check. */
 export const OPEN_STATES: ActionState[] = ['waiting', 'approved', 'sending', NEEDS_CHECK]
@@ -186,8 +187,8 @@ export function coversLine(b: Batch): string {
  */
 export const isTable = (b: Batch): boolean => b.heads !== undefined
 
-/** How many rows the card previews: 3 in a list, 5 in a table. */
-export const previewRows = (b: Batch): number => (isTable(b) ? 5 : 3)
+/** How many rows the card previews: the one cap every card kind shares (ask-look.ts). */
+export const previewRows = (_b: Batch): number => CARD_ROWS
 
 /** A table's total, in its header and its list's footer: "12 changes · 2,400 stock units". */
 export function tableTotal(b: Batch): string {
