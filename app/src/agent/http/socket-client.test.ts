@@ -5,7 +5,7 @@
 //  - 4401 that doesn't ask who is signed in, or that treats "offline" as signed out;
 //  - sign out that leaves the socket open;
 //  - a run's end that doesn't read the spending again.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import type { RunFrame } from '../types'
 import { HttpAgent } from './client'
 import type { SocketLike } from './stream/socket'
@@ -298,5 +298,39 @@ describe('live notices', () => {
     t.timers.forEach(fn => fn())
     t.sockets[1].onopen?.()
     expect(t.caughtUp()).toBe(3)
+  })
+})
+
+describe('a notice while the page loads', () => {
+  test("a list whose first read is still out is read again once it lands; one whose first read failed waits for its Retry", async () => {
+    const s = server(reads({ chats: [chatRow('c1')] }))
+    const held = new Map<string, () => void>()
+    // The routines and skills first reads wait until the test lets them land; every other read answers at once.
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const path = String(input)
+      if (held.size < 2 && (path === '/api/routines' || path === '/api/skills') && ![...held.keys()].includes(path)) {
+        await new Promise<void>(r => held.set(path, r))
+        if (path === '/api/skills') throw new TypeError('offline')
+      }
+      return s.fetch(input, init)
+    }
+    const sockets: FakeSocket[] = []
+    const agent = new HttpAgent({ fetch, now: () => 5000, origin: '', openSocket: () => { const w = new FakeSocket(); sockets.push(w); return w }, after: () => undefined })
+    const loaded = agent.whenLoaded()
+    agent.live({ runStarted: () => undefined, caughtUp: () => undefined, trouble: () => undefined })
+    await vi.waitFor(() => expect(sockets).toHaveLength(1))
+    sockets[0].onopen?.()
+    const count = (path: string) => s.calls.filter(c => c.method === 'GET' && c.path === path).length
+    expect(agent.read().resources.routines.status).toBe('loading')
+    sockets[0].say({ type: 'changed', lists: ['routines', 'skills'] })
+    await settle()
+    expect(count('/api/routines'), 'nothing read while the first read is out').toBe(0)
+    held.get('/api/routines')!()
+    held.get('/api/skills')!()
+    await loaded
+    await settle(); await settle()
+    expect(count('/api/routines'), 'the first read, then the one the notice asked for').toBe(2)
+    expect(agent.read().resources.skills.status).toBe('error')
+    expect(count('/api/skills')).toBe(0)
   })
 })

@@ -55,6 +55,8 @@ export class HttpAgentReads extends HttpAgentBase {
   private dataCache = new WeakMap<Slices, AgentData>()
   private lastBuilt: { s: Slices; data: AgentData } | null = null
   private loading: Promise<void> | null = null
+  /** Lists a notice named while their first read was out: read again once it lands, dropped if it fails (Retry reads anew). */
+  private afterFirst = new Set<RefreshList>()
   /** The retries under way, by resource. */
   private readonly retrying = new Map<ResourceKey, Promise<void>>()
   private paging = new Set<'audit' | 'members'>()
@@ -141,6 +143,12 @@ export class HttpAgentReads extends HttpAgentBase {
     }
     this.s = next
     this.listeners.forEach(l => l())
+    for (const list of this.afterFirst) {
+      const { status } = next.res[list]
+      if (status === 'loading') continue
+      this.afterFirst.delete(list)
+      if (status === 'ready') void this.refreshList(list, true)
+    }
   }
   protected patch(p: Partial<Slices>) { this.commit({ ...this.s, ...p }) }
 
@@ -332,7 +340,11 @@ export class HttpAgentReads extends HttpAgentBase {
   refresh = (list: RefreshList): Promise<void> => this.refreshList(list, false)
   /** `again`: something changed after a running read left (a run ended), so one more read follows it. */
   protected refreshList(list: RefreshList, again: boolean): Promise<void> {
-    if (this.s.res[list].status !== 'ready') return Promise.resolve()
+    const { status } = this.s.res[list]
+    // A notice while the list's first read (or its Retry) is out: that read may have left before the change, so the list
+    // is read again once it is in (`commit`).
+    if (status === 'loading' && again) this.afterFirst.add(list)
+    if (status !== 'ready') return Promise.resolve()
     const running = this.refreshingList.get(list)
     if (running) { if (again) this.refreshAgain.add(list); return running }
     const p = (async () => {
