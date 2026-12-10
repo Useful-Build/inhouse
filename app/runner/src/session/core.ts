@@ -22,7 +22,7 @@ import { z } from 'zod'
 import { AuditEntry, DEFERRED_INPUT_MAX_BYTES, SDK_MESSAGE_MAX_BYTES, STRUCTURED_MAX_DEPTH, STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes, jsonDepth } from '../../../shared/protocol/index.ts'
 import { createFiles, errnoOf, snapshotOutputs } from '../files/files.ts'
 import type { Preview } from '../files/convert.ts'
-import { RootMessage, capSdkMessage, monotonicMs, type Launch, type RunConfig, type SessionEvent, type ToolListsNow } from '../protocol/local.ts'
+import { RootMessage, capSdkMessage, monotonicMs, type CliTools, type Launch, type RunConfig, type SessionEvent, type ToolListsNow } from '../protocol/local.ts'
 import { LOCAL_MAX_DEPTH, deeperThan, type LineResult } from '../protocol/ndjson.ts'
 import { createStoreAdapter, type Fetch } from '../store/adapter.ts'
 import { safeError } from '../safe-error.ts'
@@ -34,7 +34,7 @@ import { TITLE_GRACE_MS, TITLE_TIMEOUT_MS, askTitle } from './title.ts'
 import { TurnToolUses } from './turn-tools.ts'
 import { KEEP_BUDGET_TURNS } from './keep.ts'
 import { keptInput, named, serversDown, type ServerDown } from './kept-input.ts'
-import { checkTools } from './tool-lists.ts'
+import { checkTools, cliTools } from './tool-lists.ts'
 import { sameLaunch, spareSetup, warmQuery, type StartupFn, type WarmQueryLike } from './spare.ts'
 import type { QueryGuards } from './seam.ts'
 export { TurnToolUses }
@@ -742,8 +742,17 @@ export async function runSession(deps: {
   async function waitIdle(): Promise<RunConfig | null> {
     runConfig = new Promise<RunConfig>((r) => (resolveRun = r))
     idle = true
-    channel.send({ type: 'idle' })
+    // Read on first: the SDK answers a control request (the status below) only while its stream is read.
     pending = it!.next()
+    // The CLI's tool names now: the root checks the next turn's lists against them (src/server/kept-tools.ts).
+    let tools: CliTools | undefined
+    try {
+      tools = servers.length === 0 ? undefined : cliTools(await q!.mcpServerStatus(), servers)
+    } catch (e) {
+      log({ type: 'kept_session_ended', why: 'its tools could not be read', error: safeError(e) })
+      return null
+    }
+    channel.send({ type: 'idle', ...(tools === undefined ? {} : { tools }) })
     pushed = false
     strayed = null
     const woke = new Promise<null>((r) => (wakeIdle = () => r(null)))

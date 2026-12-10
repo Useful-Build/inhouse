@@ -57,18 +57,20 @@ can keep the chat's process after a clean turn and hand it the chat's next messa
      ceiling, with the same allowance a fresh turn gets, while the kept query's SDK budget had over 3 ceilings left.
    - The terminal event's `costUsd` stays the turn's own: a kept turn reports the query's total less the turns before.
 6. **The tool servers' check on a later turn (amended 2026-12-10, on the standing yes of that day).** Before the run
-   goes to the kept process, the root reads each server's `tools/list` under the new grant, side by side, and compares
-   each tool's entry (name, description, schema) with the lists its CLI was last given (read once its first turn's CLI
-   was up, then at each kept turn). The pinned CLI keeps every tool entry the earlier turns sent in the model's request,
+   goes to the kept process, the root reads each server's `tools/list` under the new grant, side by side (a list that
+   fails is read once more at once), and compares each tool's entry (name, description, schema) with the lists its CLI
+   was last given (read once its first turn's CLI was up, then at each kept turn) and with the tool names the CLI said
+   it held when it went idle. The pinned CLI keeps every tool entry the earlier turns sent in the model's request,
    even after a reconnect (a tool gone stays listed; a changed description stays the old one), so:
-   - a list that lost a tool or changed one, or that can't be read whole, ends the kept process; the run starts fresh on
-     the same start (user released, then checked again), so the model sees the list as it is. The record says
-     `container.tools_removed: true` and the runner logs `kept_session_ended` with `why: tools_removed`;
+   - a list that lost a tool or changed one, lacks a tool the CLI holds, or can't be read whole, ends the kept process;
+     the run starts fresh on the same start (user released, then checked again), so the model sees the list as it is
+     and the person sees nothing. The record's `container.tools_removed` says why, and the runner logs
+     `kept_session_ended` with `why: tools_removed`;
    - a list that only gained tools keeps the process: the session connects that server again, and the CLI announces
      the new tools to the model;
    - otherwise no server is connected again. One the CLI doesn't hold connected, or that lacks a tool the root read, is
-     connected again; one whose CLI holds a tool the root no longer read, or whose reconnect throws, fails the turn
-     before its message (as a server that is down), and the process is not kept.
+     connected again; one whose reconnect throws fails the turn before its message (as a server that is down), and the
+     process is not kept.
 7. **Two switches, read per start.** All of it sits behind `SESSION_KEEP` (`server/speed-switches.ts`). The Worker
    says `keepSession: true` on each turn's start while it is on (dropped below `SPEED_VERSION`), and the runner keeps or
    takes a process only when that start says so and its own `INHOUSE_SESSION_KEEP` is on. A start without it ends the

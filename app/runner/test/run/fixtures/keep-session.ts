@@ -41,6 +41,10 @@ egress.fetch = async (url, init) => {
   return res
 }
 
+// `FIXTURE_CLI_TOOLS` (a test's): the session has its tool servers, and its CLI holds these tools, connected; without
+// it the session has none.
+const cliTools = process.env.FIXTURE_CLI_TOOLS === undefined ? null : (JSON.parse(process.env.FIXTURE_CLI_TOOLS) as Record<string, string[]>)
+
 /** The run context the guards were given: its `audit` is the session's own transport to the root. */
 let run: RunContext | null = null
 const guards: QueryGuards = { kind: 'test', apply: (options, _config, r) => ((run = r), options) }
@@ -92,7 +96,7 @@ const query: QueryFn = (params) => {
   return Object.assign(gen(), {
     interrupt: async () => void interrupted(),
     initializationResult: async () => ({}),
-    mcpServerStatus: async () => [],
+    mcpServerStatus: async () => Object.entries(cliTools ?? {}).map(([name, tools]) => ({ name, status: 'connected', tools: tools.map((n) => ({ name: n })) })),
     reconnectMcpServer: async () => undefined,
   }) as unknown as ReturnType<QueryFn>
 }
@@ -115,6 +119,6 @@ const channel: typeof raw = {
 // A spare's start-up (`SESSION_PRESTART`): the warm query is this fixture's own query on the spare's options, made when
 // the first run comes. It touches nothing before then.
 const startup: StartupFn = async ({ options }) => ({ query: (prompt) => query({ prompt, options }), close: () => {} })
-await runSession({ channel, query, startup, guards, cwd: process.cwd(), env: { PATH: '/bin' }, io: { fetch: egress.fetch, proxyUrl: PROXY_URL }, log: () => {}, auditTimeoutMs: AUDIT_MS })
+await runSession({ channel, query, startup, guards, cwd: process.cwd(), env: { PATH: '/bin', ...(cliTools === null ? {} : { INHOUSE_PROXY_URL: PROXY_URL }) }, io: { fetch: egress.fetch, proxyUrl: PROXY_URL }, log: () => {}, auditTimeoutMs: AUDIT_MS })
 await raw.close()
 process.exit(0)

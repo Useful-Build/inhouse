@@ -17,6 +17,7 @@ import {
   type AuditEntry,
   type BootMarks,
   type ContainerMarks,
+  type KeptFreshWhy,
   type Health,
   type ProtocolInfo,
   type RunStatus,
@@ -526,10 +527,13 @@ export function createRoot(deps: RootDeps): Root {
       return end()
     }
 
+    let toolLists: SessionRun['toolLists']
+    let toolsRemoved: KeptFreshWhy | undefined
     /** The taken process ended (`why`, the kept table's word), its user released and the chat's allocated again: the run starts fresh. */
     const startFresh = async (why: string, detail?: string): Promise<boolean> => {
       deps.log({ type: 'kept_session_ended', runId: live.runId, why, ...(detail === undefined ? {} : { detail }) })
       live.lists.forget()
+      toolLists = undefined
       await abandon(live)
       await release(live, user)
       // Released: the uid may be another chat's by now, and this run must not hold it while it waits for a new one.
@@ -554,8 +558,6 @@ export function createRoot(deps: RootDeps): Root {
     // A kept process's tool servers' lists, read now with the run's token: one that lost or changed a tool since its last
     // turn (or can't be read) ends it, and the run starts fresh, so the model never sees a tool as it no longer is
     // (src/server/kept-tools.ts). A stop meanwhile cuts the reads and is the run's end.
-    let toolLists: SessionRun['toolLists']
-    let toolsRemoved = false
     if (live.taken !== null && 'state' in live.taken && live.token !== null) {
       const now = await live.lists.kept(live.token, live.taken.state.lists)
       if (live.stopRequested) {
@@ -564,7 +566,7 @@ export function createRoot(deps: RootDeps): Root {
       }
       if ('lists' in now) toolLists = now.lists
       else {
-        toolsRemoved = true
+        toolsRemoved = now.why
         if (!(await startFresh('tools_removed', now.fresh))) return
       }
     }
@@ -592,9 +594,10 @@ export function createRoot(deps: RootDeps): Root {
       audit: live.auditSender,
       onQueryStarted: () => void (live.queryRan = true),
       onStoreResult: (cp) => void (live.checkpoint = cp),
-      timing: { t0: live.t0, marks: live.marks, ...(toolsRemoved ? { toolsRemoved: true } : {}) },
+      timing: { t0: live.t0, marks: live.marks, ...(toolsRemoved === undefined ? {} : { toolsRemoved }) },
       ...(toolLists === undefined ? {} : { toolLists }),
       live: live.liveLane === null ? null : (frame) => live.liveLane?.push(frame),
+      onIdleTools: (tools) => live.lists.held(tools),
       // A run that may be kept: its lists, once its CLI is up, are its process's baseline (none read on a kept turn's).
       onFirstSdk: () => {
         if (live.token !== null && deps.sessionKeep === true && keepable(config)) live.lists.baseline(live.token)

@@ -1,7 +1,7 @@
 // The contract for chat runs, turns and socket frames. Names are prefixed (`Chat…`,
 // `Turn…`, `Send…`) so `export *` from contract/index.ts can't clash; the trace stays `TraceSchema` in trace.ts.
 import { z } from 'zod'
-import { ContainerMarks, McpDown, PROMPT_MAX_CHARS, RunTiming, SdkEnd, SessionExit, StoreCalls } from '../protocol/index.ts'
+import { ContainerMarks, KEPT_FRESH_WHYS, McpDown, PROMPT_MAX_CHARS, RunTiming, SdkEnd, SessionExit, StoreCalls } from '../protocol/index.ts'
 import { AgentErrorCodeSchema, InstantSchema, MoneySchema } from './common.ts'
 import { MessagePartSchema } from './chat.ts'
 import { ChatIdSchema, FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema } from './chat-ids.ts'
@@ -134,8 +134,8 @@ export const TurnTimingSchema = z.object({
     spare: z.boolean().optional(),
     /** The tool servers connected again (the reconnects that held) before the message went in (a kept turn or a spare's first; absent on a fresh start). */
     reconnects: Ms.optional(),
-    /** The chat's kept process was ended because a tool server's list lost or changed a tool, so the run started a fresh one. */
-    tools_removed: z.boolean().optional(),
+    /** Why the chat's kept process was ended before the turn for its tool lists, so the run started a fresh one. */
+    tools_removed: z.enum(KEPT_FRESH_WHYS).optional(),
     sdk: z.object(RunTiming.shape.sdk.shape),
     /** Each tool call: when the model asked for it, how long until its result (null: none came), its audit's wait. */
     tools: z.array(z.object({ at: Ms, ms: Ms.nullable(), audit_ms: Ms.optional() })),

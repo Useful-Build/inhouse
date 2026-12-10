@@ -90,7 +90,7 @@ async function stub(call: boolean) {
 }
 
 type Stub = Awaited<ReturnType<typeof stub>>
-type Sent = { type: string; event?: { type: string; reason?: string; message?: string } }
+type Sent = { type: string; event?: { type: string; reason?: string; message?: string }; tools?: Record<string, string[]> }
 
 /** One session process over the stub (the rest of the egress faked), as the root runs it. */
 function session(s: Stub, egress: ReturnType<typeof fakeEgress>, legacy: boolean) {
@@ -153,7 +153,7 @@ async function twoTurns(o: { call: boolean; between?: (s: Stub) => void; second?
   }
   b.close()
   await b.done
-  return { s, logs: [...a.logs, ...(b === a ? [] : b.logs)], ends: [...a.ends(), ...(b === a ? [] : b.ends())], first, turnTwoTools: s.modelTools.slice(first.models), turnTwo: s.modelBodies.slice(first.models) }
+  return { s, idleTools: a.sent.filter((m) => m.type === 'idle').map((m) => m.tools), logs: [...a.logs, ...(b === a ? [] : b.logs)], ends: [...a.ends(), ...(b === a ? [] : b.ends())], first, turnTwoTools: s.modelTools.slice(first.models), turnTwo: s.modelBodies.slice(first.models) }
 }
 
 /** The tool entries in a model request's `tools` named `name`. */
@@ -176,6 +176,8 @@ describe('a chat, two turns, with the real CLI', () => {
     expect(count(r.s.mcp, 'tools/call')).toEqual({ inhouse: 0, apps: 1, actions: 0 })
     expect(r.logs.filter((l) => l.type === 'mcp_reconnected')).toEqual([])
     expect(count(r.s.mcp, 'server/discover')).toEqual({ inhouse: 0, apps: 0, actions: 0 })
+    // Each `idle` says the CLI's tool names as the servers list them (what the root checks the next lists against).
+    expect(r.idleTools).toEqual([0, 1].map(() => ({ inhouse: ['memory_search'], apps: ['shopify_orders'], actions: ['shopify_update'] })))
   }, 90_000)
 
   it('without `MCP_PROTOCOL_NEGOTIATION=legacy` each connect probes `server/discover` first (what the setting saves)', async () => {
@@ -192,6 +194,7 @@ describe('a chat, two turns, with the real CLI', () => {
     expect(r.s.model.misses).toEqual([])
     expect(count(r.s.mcp, 'initialize')).toEqual({ inhouse: 1, apps: 2, actions: 1 })
     expect(r.logs).toContainEqual({ type: 'mcp_reconnected', servers: 'apps (gained)' })
+    expect(r.idleTools.at(-1)?.apps?.sort()).toEqual(['desk_search', 'shopify_orders'])
     expect(r.turnTwo.length).toBeGreaterThan(0)
     for (const body of r.turnTwo) expect(body).toContain('"type":"tool_addition","tool":{"type":"tool_reference","name":"mcp__apps__desk_search"}')
     for (const tools of r.turnTwoTools) expect(tools).toEqual(expect.arrayContaining(['mcp__inhouse__memory_search', 'mcp__apps__shopify_orders', 'mcp__actions__shopify_update', 'mcp__apps__desk_search']))

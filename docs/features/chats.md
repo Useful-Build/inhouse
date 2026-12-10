@@ -1077,8 +1077,9 @@ Chat: a follow-up reuses the chat's session process
             between turns, a call or a word while idle, failed and deferred turns, both switches off, the idle limit, the
             stop, a stop, interrupt or timeout on a kept turn, a process that died while idle or once taken, two starts at once, a start
             during the audit flush, the cap under parallel chats, a full pool, the audit flush before `released`, a late
-            audit answer, the tool lists read per turn, a tool gained, lost or changed, a list unread or paged, a stop
-            during the read), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, the session's
+            audit answer, the tool lists read per turn, a tool gained, lost or changed, one the CLI holds that the list
+            lost, a list unread, paged or refused twice, one failing once read again, a baseline read that throws, a stop
+            during the read), runner/test/run/spare.test.ts (a spare's first turn reads its baseline and the next is kept), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, the session's
             check against it), runner/test/run/kept-tools.test.ts (the real CLI: no reconnect when nothing gained, a
             tool gained offered, a changed entry not reaching the model on a reconnect, a fresh process without the tool
             switched off), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old),

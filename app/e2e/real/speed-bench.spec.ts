@@ -22,6 +22,9 @@
 //    meets the same missing container;
 //  - the timing record's numbers are printed as `record.<path>` by the names of `TurnTimingSchema`, so a build without the
 //    record prints none of them.
+//  - `kept` counts how a scenario's turns went with the chat's kept process (`SESSION_KEEP`): taken with no reconnect,
+//    taken with a tool server connected again, or ended for its tool lists and run fresh (`went_fresh`, by
+//    `fresh_why`, the record's `container.tools_removed`), so a kept scenario whose turns quietly start fresh shows.
 // Every run also prints one `CAL` line (calibration), so two runs on different deployments can be told apart from a change
 // in the code: `do_d1_ms` is the p50 of `record.start.facts_ms` over S2's runs (one object-to-database read), `edge_ms` the
 // p50 of 10 timed reads of `/api/me` from the page taken before S1 and again after S10 (both, and the p50 of all 20), and
@@ -37,7 +40,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { TurnTimingSchema } from '../../shared/contract/runs.ts'
-import { McpDown, SdkEnd, StoreCalls } from '../../shared/protocol/index.ts'
+import { KEPT_FRESH_WHYS, McpDown, SdkEnd, StoreCalls } from '../../shared/protocol/index.ts'
 import { Tab, createChat, send } from '../api/chat-kit.ts'
 import type { Sent } from '../api/chat-kit.ts'
 import { CONNECTED_LOCATION, connectSlack, hubCall, readTools, slackShown } from '../api/fakes-kit.ts'
@@ -176,7 +179,17 @@ function report(scenario: string, what: string, runs: Record<string, number>[], 
     return [name, { n: values.length, p50: round(percentile(sorted, 50)), p95: round(percentile(sorted, 95)), worst: round(sorted.at(-1)!), values: values.map(round) }]
   }))
   const hasRecord = names.some(n => n.startsWith('record.'))
-  console.log(JSON.stringify({ speedBench: 1, scenario, what, runs: runs.length, metrics, notes: hasRecord || !sends ? notes : [...notes, 'the turn.finished event carried no timing record in this build'] }))
+  // How the turns that could take a kept process went, so a scenario whose turns quietly start fresh shows.
+  const n = (f: (r: Record<string, number>) => boolean) => runs.filter(f).length
+  const kept = runs.some(r => r.kept_turn !== undefined)
+    ? {
+        kept: n(r => r.kept_turn === 1 && r.reconnects === 0),
+        reconnected: n(r => r.kept_turn === 1 && (r.reconnects ?? 0) > 0),
+        went_fresh: n(r => (r.fresh_why ?? -1) >= 0),
+        fresh_why: Object.fromEntries(KEPT_FRESH_WHYS.map((w, i) => [w, n(r => r.fresh_why === i)])),
+      }
+    : undefined
+  console.log(JSON.stringify({ speedBench: 1, scenario, what, runs: runs.length, metrics, ...(kept === undefined ? {} : { kept }), notes: hasRecord || !sends ? notes : [...notes, 'the turn.finished event carried no timing record in this build'] }))
 }
 
 // ---------- sending a message in a page ----------
@@ -260,7 +273,15 @@ function sendMetrics(t: Turn): Record<string, number> {
   const container = TurnTimingSchema.optional().parse(t.finished.timing)?.container
   return {
     ...defined({ send_ack_ms: from('send-ack'), first_frame_ms: from('first-frame'), badge_live_ms: from('badge-live'), first_words_ms: from('first-words'), last_word_ms: from('last-word') }),
-    ...(container === undefined ? {} : { spare_taken: container.spare === true ? 1 : 0, spare_wait_ms: container.marks.spare_wait ?? 0 }),
+    ...(container === undefined ? {} : {
+      spare_taken: container.spare === true ? 1 : 0,
+      spare_wait_ms: container.marks.spare_wait ?? 0,
+      // A kept process took the turn: no spare, and no skills written (a process of its own writes them).
+      kept_turn: container.spare !== true && container.marks.skills_write === undefined ? 1 : 0,
+      reconnects: container.reconnects ?? 0,
+      // The chat's kept process was ended for its tool lists: its code's place in KEPT_FRESH_WHYS, -1 when it wasn't.
+      fresh_why: container.tools_removed === undefined ? -1 : KEPT_FRESH_WHYS.indexOf(container.tools_removed),
+    }),
     ...recordOf(t.finished),
   }
 }

@@ -3,12 +3,12 @@
 // pinned CLI does): a kept run comes with each server's names now and whether it gained a tool, and a list that lost or
 // changed a tool never comes here (the root ends the kept process and the run starts fresh). So a server is connected
 // again only when it gained a tool, the CLI doesn't hold it connected, or the CLI lacks a tool the root read now. The
-// CLI holding a tool the root didn't read (its list changed between the CLI's connect and the root's first read) can't
-// be mended here, as a reconnect leaves the model its entry: the turn fails before its message, as one whose server is
-// down. So does a reconnect that throws: the CLI's list is then unknown. A spare's servers were refused at its
+// CLI holding a tool the root didn't read can't be mended here, as a reconnect leaves the model its entry; the root
+// catches it first (the CLI's names come with `idle`, `cliTools`), and here it fails the turn before its message, as
+// one whose server is down. So does a reconnect that throws: the CLI's list is then unknown. A spare's servers were refused at its
 // start-up: every one is connected again.
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
-import type { ToolListsNow } from '../protocol/local.ts'
+import type { CliTools, ToolListsNow } from '../protocol/local.ts'
 import { safeError } from '../safe-error.ts'
 import type { ServerDown } from './kept-input.ts'
 import type { QueryFn } from './core.ts'
@@ -71,4 +71,9 @@ export async function checkTools(q: Controls, names: readonly string[], lists: T
   reconnected?.(back.length)
   if (back.length > 0) log({ type: 'mcp_reconnected', servers: back.map(([n, w]) => `${n} (${w})`).join(', ') })
   return still.map((n) => ({ name: n, status: failed.has(n) ? 'reconnect failed' : (status.get(n) ?? 'missing') }))
+}
+
+/** The CLI's tool names per server (`idle`'s `tools`), from its status: a server whose status lists none is left out. */
+export function cliTools(status: readonly McpServerStatus[], servers: readonly string[]): CliTools {
+  return Object.fromEntries(status.filter((st) => servers.includes(st.name) && st.tools !== undefined).map((st) => [st.name, st.tools!.map((t) => t.name)]))
 }

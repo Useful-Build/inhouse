@@ -11,13 +11,15 @@
 //   the model's request keeps every tool entry the earlier turns sent as it was: a tool gone stays listed, and a tool
 //   whose description or schema changed keeps the old one.
 // So a list that only gained tools is connected again on the kept process (src/session/tool-lists.ts), and a list that
-// lost a tool or changed one ends the kept process: the run starts a fresh one, whose model sees the list as it is. A
-// list that can't be read can't show it did neither, so it ends it too.
+// lost a tool or changed one (or lacks one the CLI said it held at its `idle`) ends the kept process: the run starts a
+// fresh one, whose model sees the list as it is. A list that can't be read (twice) can't show it did neither, so it
+// ends it too.
 import { createHash } from 'node:crypto'
 import { canonical } from '../session/keep.ts'
 import { MCP_SERVER_PATHS, mcpServerNames, type McpServerName } from '../session/mcp-servers.ts'
-import type { ToolListsNow } from '../protocol/local.ts'
+import type { CliTools, ToolListsNow } from '../protocol/local.ts'
 import { safeError } from '../safe-error.ts'
+import { jsonDepth, type KeptFreshWhy } from '../../../shared/protocol/index.ts'
 import type { PushFetch } from './pusher.ts'
 
 /** How long a list read may take: the CLI's own connect wait (`MCP_CONNECT_TIMEOUT_MS`, src/session/env.ts). */
@@ -25,37 +27,43 @@ export const LIST_READ_TIMEOUT_MS = 15_000
 /** The most tool names one server's list may give (a brand's 20 connections of up to 500 tools each), and a name's length. */
 export const LIST_NAMES_MAX = 10_000
 const TOOL_NAME_MAX = 200
+/** How deep one tool's entry may nest (its schema): far past any real schema, well inside the hash's recursion. */
+export const TOOL_DEPTH_MAX = 256
 
 /** One server's list as read: each tool's name and a hash of its whole entry (words, schemas, marks). */
 export type ListOk = { tools: Record<string, string> }
 export type ListRead = ListOk | { unread: string }
 export type ListReads = Partial<Record<McpServerName, ListRead>>
-/** The lists a kept process's CLI was last given (read just before it listed them), per server. */
-export type KeptLists = Partial<Record<McpServerName, ListOk>>
+/**
+ * The lists a kept process's CLI was last given (read once it had listed them), per server, with the names its CLI
+ * said it held at its `idle` (`held`): a tool the CLI took before a read that no longer has it is still the CLI's.
+ */
+export type KeptLists = Partial<Record<McpServerName, ListOk & { held?: string[] }>>
 
-/** One `tools/list` on the egress with the run's token. Anything but a list is `unread`. */
+/**
+ * One `tools/list` on the egress with the run's token. Anything but a whole list is `unread`, a throw included (a
+ * refused fetch, a body that won't cancel or parse): a read never rejects, as the root awaits some only at the run's end.
+ */
 async function readList(fetch: PushFetch, url: string, token: string, tokenHeader: string, signal: AbortSignal): Promise<ListRead> {
-  let res: Response
   try {
-    res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', [tokenHeader]: token },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-      signal,
-    })
+    return await listOf(fetch, url, token, tokenHeader, signal)
   } catch (e) {
     return { unread: safeError(e) }
   }
+}
+
+async function listOf(fetch: PushFetch, url: string, token: string, tokenHeader: string, signal: AbortSignal): Promise<ListRead> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', [tokenHeader]: token },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    signal,
+  })
   if (res.status !== 200 || !(res.headers.get('content-type') ?? '').startsWith('application/json')) {
     await res.body?.cancel()
     return { unread: `status ${res.status}` }
   }
-  let result: { tools?: unknown; nextCursor?: unknown } | undefined
-  try {
-    result = ((await res.json()) as { result?: { tools?: unknown; nextCursor?: unknown } } | null)?.result
-  } catch (e) {
-    return { unread: safeError(e) }
-  }
+  const result = ((await res.json()) as { result?: { tools?: unknown; nextCursor?: unknown } } | null)?.result
   // The egress's routes give their whole list on one page: a cursor means the rest wasn't read.
   if (result?.nextCursor !== undefined) return { unread: 'paged list' }
   const list = result?.tools
@@ -66,16 +74,26 @@ async function readList(fetch: PushFetch, url: string, token: string, tokenHeade
     const name = (t as { name?: unknown } | null)?.name
     if (typeof name !== 'string' || name.length < 1 || name.length > TOOL_NAME_MAX) return { unread: 'a tool name out of bounds' }
     if (name in tools) return { unread: 'a tool listed twice' }
+    // Hashed by a recursive walk: a deeper entry (a connector's schema) is refused before it, counted without one.
+    if (jsonDepth(t, TOOL_DEPTH_MAX) > TOOL_DEPTH_MAX) return { unread: 'a tool nested too deep' }
     tools[name] = createHash('sha256').update(canonical(t)).digest('hex')
   }
   return { tools }
 }
 
-/** Each server's list, read side by side; cut by `signal` or after `timeoutMs`. */
+/**
+ * Each server's list, read side by side, each try cut by `signal` or after `timeoutMs`. A list unread is read once more
+ * at once (a single 503 or timeout shouldn't end a healthy kept process), unless `signal` cut it.
+ */
 export async function readLists(io: { fetch: PushFetch; egressUrl: string; token: string; tokenHeader: string }, servers: readonly McpServerName[], signal: AbortSignal, timeoutMs = LIST_READ_TIMEOUT_MS): Promise<ListReads> {
   const base = io.egressUrl.replace(/\/$/, '')
-  const cut = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
-  const reads = await Promise.all(servers.map(async (s) => [s, await readList(io.fetch, `${base}${MCP_SERVER_PATHS[s]}`, io.token, io.tokenHeader, cut)] as const))
+  const read = async (s: McpServerName) => readList(io.fetch, `${base}${MCP_SERVER_PATHS[s]}`, io.token, io.tokenHeader, AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]))
+  const reads = await Promise.all(
+    servers.map(async (s) => {
+      const first = await read(s)
+      return [s, 'unread' in first && !signal.aborted ? await read(s) : first] as const
+    }),
+  )
   return Object.fromEntries(reads)
 }
 
@@ -84,22 +102,27 @@ export function keptLists(reads: ListReads): KeptLists {
   return Object.fromEntries(Object.entries(reads).filter((e): e is [McpServerName, ListOk] => !('unread' in e[1])))
 }
 
+/** A kept turn's word on its lists: start fresh (`fresh`: the server and why, for the log; `why`: the record's code), or go on. */
+export type KeptTurn = { fresh: string; why: KeptFreshWhy } | { lists: ToolListsNow }
+
 /**
  * What a kept turn does with its servers' lists now, against the ones the kept process's CLI was last given:
  * `{ fresh }` (why the kept process is ended and the run starts a fresh one: a server's list lost a tool or changed
  * one, couldn't be read, or has no baseline), else `{ lists }` (each server's names now, and whether it gained a tool:
  * the session connects that one again).
  */
-export function keptTurnLists(before: KeptLists, now: ListReads, servers: readonly McpServerName[]): { fresh: string } | { lists: ToolListsNow } {
+export function keptTurnLists(before: KeptLists, now: ListReads, servers: readonly McpServerName[]): KeptTurn {
   const lists: ToolListsNow = {}
+  const fresh = (s: McpServerName, why: KeptFreshWhy): KeptTurn => ({ fresh: `${s}: ${why}`, why })
   for (const s of servers) {
     const read = now[s]
     const was = before[s]
-    if (read === undefined || 'unread' in read) return { fresh: `${s}: list unread` }
-    if (was === undefined) return { fresh: `${s}: no baseline` }
+    if (read === undefined || 'unread' in read) return fresh(s, 'list_unread')
+    if (was === undefined) return fresh(s, 'no_baseline')
+    if (was.held?.some((n) => !(n in read.tools))) return fresh(s, 'tool_removed')
     for (const [name, hash] of Object.entries(was.tools)) {
-      if (!(name in read.tools)) return { fresh: `${s}: a tool removed` }
-      if (read.tools[name] !== hash) return { fresh: `${s}: a tool changed` }
+      if (!(name in read.tools)) return fresh(s, 'tool_removed')
+      if (read.tools[name] !== hash) return fresh(s, 'tool_changed')
     }
     const names = Object.keys(read.tools)
     lists[s] = { names, gained: names.length > Object.keys(was.tools).length }
@@ -114,6 +137,7 @@ export function keptTurnLists(before: KeptLists, now: ListReads, servers: readon
  */
 export class RunLists {
   #reads: Promise<ListReads> | null = null
+  #held: CliTools | undefined
   readonly #cut = new AbortController()
   readonly #servers: McpServerName[]
   readonly #io: { fetch: PushFetch; egressUrl: string; tokenHeader: string }
@@ -122,12 +146,13 @@ export class RunLists {
     this.#servers = mcpServerNames(actions)
   }
 
+  /** Never rejects: whatever throws is every server's `unread` (a baseline read is awaited only at the run's end). */
   #read(token: string): Promise<ListReads> {
-    return readLists({ ...this.#io, token }, this.#servers, this.#cut.signal)
+    return readLists({ ...this.#io, token }, this.#servers, this.#cut.signal).catch((e: unknown) => Object.fromEntries(this.#servers.map((s) => [s, { unread: safeError(e) }])))
   }
 
   /** A kept turn: the lists now, against the ones the kept process's CLI was last given (`keptTurnLists`). */
-  async kept(token: string, before: KeptLists): Promise<{ fresh: string } | { lists: ToolListsNow }> {
+  async kept(token: string, before: KeptLists): Promise<KeptTurn> {
     const reads = await this.#read(token)
     this.#reads = Promise.resolve(reads)
     return keptTurnLists(before, reads, this.#servers)
@@ -138,14 +163,21 @@ export class RunLists {
     this.#reads ??= this.#read(token)
   }
 
+  /** The CLI's tool names its process said with its `idle`. */
+  held(tools: CliTools | undefined): void {
+    this.#held = tools
+  }
+
   /** The run moved to a fresh process: its lists are that one's, read once its CLI is up. */
   forget(): void {
     this.#reads = null
+    this.#held = undefined
   }
 
   /** The lists the run's process keeps (none read: none, and its next turn starts fresh). */
   async settled(): Promise<KeptLists> {
-    return this.#reads === null ? {} : keptLists(await this.#reads)
+    const lists = this.#reads === null ? {} : keptLists(await this.#reads)
+    return Object.fromEntries(Object.entries(lists).map(([s, l]) => [s, this.#held?.[s as McpServerName] === undefined ? l : { ...l, held: this.#held[s as McpServerName] }]))
   }
 
   /** A stop: the reads in flight end at once, unread. */

@@ -10,7 +10,7 @@
 // - the session keeps a server whose CLI holds a tool the root no longer read, or says nothing of its tools.
 import { describe, expect, it } from 'vitest'
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
-import { keptLists, keptTurnLists, readLists, type ListReads } from '../../src/server/kept-tools.ts'
+import { keptLists, keptTurnLists, readLists, RunLists, type ListReads } from '../../src/server/kept-tools.ts'
 import type { PushFetch } from '../../src/server/pusher.ts'
 import { serverCheck } from '../../src/session/tool-lists.ts'
 
@@ -75,12 +75,39 @@ describe('readLists', () => {
     expect(reads.inhouse).toMatchObject({ tools: { memory_search: expect.any(String) } })
   })
 
-  it('a stop cuts the reads: unread, at once', async () => {
+  it('a stop cuts the reads: unread, at once, not read again', async () => {
     const cut = new AbortController()
     const e = egress({ '/hub/': () => new Promise<Response>(() => {}) })
     const reading = e.read(['apps'], cut.signal)
     cut.abort()
     expect((await reading).apps).toMatchObject({ unread: expect.any(String) })
+    expect(e.seen.tokens).toHaveLength(1)
+  })
+
+  it('a list unread once is read again at once: a second answer that is whole counts; two failures are unread', async () => {
+    let calls = 0
+    const flaky = egress({ '/hub/': () => (++calls === 1 ? new Response('no', { status: 503 }) : Response.json({ jsonrpc: '2.0', id: 1, result: { tools: [tool('desk_search')] } })) })
+    expect((await flaky.read(['apps'])).apps).toMatchObject({ tools: { desk_search: expect.any(String) } })
+    expect(calls).toBe(2)
+    let fails = 0
+    const down = egress({ '/hub/': () => (fails++, new Response('no', { status: 503 })) })
+    expect((await down.read(['apps'])).apps).toEqual({ unread: 'status 503' })
+    expect(fails).toBe(2)
+  })
+
+  it('a tool nested 20,000 deep (a connector\'s schema) is unread, not a stack overflow', async () => {
+    const N = 20_000
+    const deep = `{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"deep","inputSchema":${'{"a":'.repeat(N)}1${'}'.repeat(N)}}]}}`
+    const reads = await egress({ '/hub/': () => new Response(deep, { headers: { 'content-type': 'application/json' } }) }).read(['apps'])
+    expect(reads.apps).toMatchObject({ unread: expect.any(String) })
+  })
+
+  it('a body whose cancel rejects is unread, not a rejection', async () => {
+    const body = () => new ReadableStream({ cancel: () => Promise.reject(new Error('the body would not cancel')) })
+    const reads = await egress({ '/hub/': () => new Response(body(), { status: 503 }) }).read(['apps'])
+    // The cancel's throw, not the status it was answering: the read ended there, unread.
+    expect(reads.apps).toEqual({ unread: expect.any(String) })
+    expect(reads.apps).not.toEqual({ unread: 'status 503' })
   })
 })
 
@@ -91,11 +118,11 @@ describe('keptTurnLists', () => {
   it.each<[string, Partial<Record<keyof typeof ROUTE, Tool[]>>, ReturnType<typeof keptTurnLists>]>([
     ['the same lists', BEFORE, { lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_search'], gained: false } } }],
     ['a tool gained', { ...BEFORE, '/hub/': [tool('desk_orders'), tool('desk_search')] }, { lists: { inhouse: { names: ['memory_search'], gained: false }, apps: { names: ['desk_orders', 'desk_search'], gained: true } } }],
-    ['a tool lost', { ...BEFORE, '/hub/': [] }, { fresh: 'apps: a tool removed' }],
-    ['a tool swapped for another', { ...BEFORE, '/mcp/': [tool('memory_read')] }, { fresh: 'inhouse: a tool removed' }],
-    ['a description changed', { ...BEFORE, '/hub/': [tool('desk_search', 'New words.')] }, { fresh: 'apps: a tool changed' }],
-    ['a schema changed', { ...BEFORE, '/hub/': [tool('desk_search', 'A tool.', { type: 'object', properties: { q: { type: 'string' } } })] }, { fresh: 'apps: a tool changed' }],
-    ['a tool changed beside one gained', { ...BEFORE, '/hub/': [tool('desk_search', 'New words.'), tool('desk_orders')] }, { fresh: 'apps: a tool changed' }],
+    ['a tool lost', { ...BEFORE, '/hub/': [] }, { fresh: 'apps: tool_removed', why: 'tool_removed' }],
+    ['a tool swapped for another', { ...BEFORE, '/mcp/': [tool('memory_read')] }, { fresh: 'inhouse: tool_removed', why: 'tool_removed' }],
+    ['a description changed', { ...BEFORE, '/hub/': [tool('desk_search', 'New words.')] }, { fresh: 'apps: tool_changed', why: 'tool_changed' }],
+    ['a schema changed', { ...BEFORE, '/hub/': [tool('desk_search', 'A tool.', { type: 'object', properties: { q: { type: 'string' } } })] }, { fresh: 'apps: tool_changed', why: 'tool_changed' }],
+    ['a tool changed beside one gained', { ...BEFORE, '/hub/': [tool('desk_search', 'New words.'), tool('desk_orders')] }, { fresh: 'apps: tool_changed', why: 'tool_changed' }],
   ])('%s', async (_what, now, word) => {
     const before = keptLists(await lists(BEFORE))
     expect(keptTurnLists(before, await lists(now), ['inhouse', 'apps'])).toEqual(word)
@@ -104,12 +131,40 @@ describe('keptTurnLists', () => {
   it('a list unread now, or with no baseline (its first read failed), ends the kept process', async () => {
     const unread: ListReads = { inhouse: { unread: 'status 503' }, apps: (await lists(BEFORE)).apps! }
     const before = keptLists(await lists(BEFORE))
-    expect(keptTurnLists(before, unread, ['inhouse', 'apps'])).toEqual({ fresh: 'inhouse: list unread' })
+    expect(keptTurnLists(before, unread, ['inhouse', 'apps'])).toEqual({ fresh: 'inhouse: list_unread', why: 'list_unread' })
     const noBaseline = keptLists({ ...(await lists(BEFORE)), apps: { unread: 'status 503' } })
     expect(noBaseline.apps).toBeUndefined()
-    expect(keptTurnLists(noBaseline, await lists(BEFORE), ['inhouse', 'apps'])).toEqual({ fresh: 'apps: no baseline' })
+    expect(keptTurnLists(noBaseline, await lists(BEFORE), ['inhouse', 'apps'])).toEqual({ fresh: 'apps: no_baseline', why: 'no_baseline' })
     // `actions` switched on since: its server has no baseline either.
-    expect(keptTurnLists(before, await lists({ ...BEFORE, '/actions/': [] }, [...ALL]), [...ALL])).toEqual({ fresh: 'actions: no baseline' })
+    expect(keptTurnLists(before, await lists({ ...BEFORE, '/actions/': [] }, [...ALL]), [...ALL])).toEqual({ fresh: 'actions: no_baseline', why: 'no_baseline' })
+  })
+})
+
+describe('RunLists', () => {
+  const io = (fetch: PushFetch) => ({ fetch, egressUrl: 'http://egress.test/', tokenHeader: 'x-run-token' })
+  it('a fetch that throws is every server unread, never a rejection: a kept turn goes fresh, a baseline keeps nothing', async () => {
+    const throwing: PushFetch = () => {
+      throw new Error('refused')
+    }
+    const lists = new RunLists(io(throwing), false)
+    await expect(lists.kept('tok', {})).resolves.toEqual({ fresh: 'inhouse: list_unread', why: 'list_unread' })
+    const baseline = new RunLists(io(throwing), false)
+    baseline.baseline('tok')
+    await expect(baseline.settled()).resolves.toEqual({})
+  })
+
+  it("what the process keeps: the lists read, with the names its CLI said it held; a CLI holding a tool the list lost goes fresh", async () => {
+    const answer = (url: string) => Response.json({ jsonrpc: '2.0', id: 1, result: { tools: url.endsWith('/hub/') ? [tool('desk_search')] : [tool('memory_search')] } })
+    const reads = await egress({ '/mcp/': [tool('memory_search')], '/hub/': [tool('desk_search')] }).read(['inhouse', 'apps'])
+    const lists = new RunLists(io(async (url) => answer(url)), false)
+    lists.baseline('tok')
+    lists.held({ apps: ['desk_search', 'desk_old'] })
+    const kept = await lists.settled()
+    expect(kept.apps?.held).toEqual(['desk_search', 'desk_old'])
+    expect(kept.inhouse?.held).toBeUndefined()
+    expect(keptTurnLists(kept, reads, ['inhouse', 'apps'])).toEqual({ fresh: 'apps: tool_removed', why: 'tool_removed' })
+    lists.held({ apps: ['desk_search'] })
+    expect(keptTurnLists(await lists.settled(), reads, ['inhouse', 'apps'])).toMatchObject({ lists: { apps: { names: ['desk_search'], gained: false } } })
   })
 })
 

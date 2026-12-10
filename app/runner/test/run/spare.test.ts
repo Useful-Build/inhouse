@@ -54,7 +54,7 @@ function answeredBy(events: RunEvent[]): number {
   if (m === null) throw new Error('no answer')
   return Number(m[1])
 }
-const timingOf = (events: RunEvent[]) => (events.at(-1) as { timing?: { spare?: true; marks: Record<string, number> } }).timing
+const timingOf = (events: RunEvent[]) => (events.at(-1) as { timing?: { spare?: true; tools_removed?: string; marks: Record<string, number> } }).timing
 const spareEnded = (root: TestRoot) => root.logs.filter((l) => l.type === 'spare_session_ended').map((l) => l.why)
 
 describe('a spare session process', () => {
@@ -198,9 +198,15 @@ describe('a spare session process', () => {
     const first = await postRun(root, start)
     expect(timingOf(first)?.spare).toBe(true)
     const cp = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+    // The first turn read its lists once its CLI was up (the kept process's baseline), under its own token.
+    expect(root.egress.listReads).toEqual([{ route: '/mcp/', token: start.runToken }, { route: '/hub/', token: start.runToken }])
     const second = await postRun(root, { ...start, runId: runStart().runId, resume: true, expect: { ...cp }, prompt: 'two' })
     expect(answeredBy(second)).toBe(answeredBy(first))
     expect(timingOf(second)?.spare).toBeUndefined()
+    // Kept on its lists: read once more before the message, none moved.
+    expect(root.egress.listReads).toHaveLength(4)
+    expect(timingOf(second)?.tools_removed).toBeUndefined()
+    expect(root.logs.filter((l) => l.type === 'kept_session_ended')).toEqual([])
   })
 
   it.each(['interrupt', 'stop'] as const)('a %s on the turn that took the spare ends it with exactly one terminal event', async (how) => {

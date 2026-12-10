@@ -130,10 +130,12 @@ describe('runSession: a spare (the root said `spare`)', () => {
       return real(url, init)
     }
     let cli!: ReturnType<typeof connectedMcp>
+    const sdkBefore: boolean[] = []
     const s = fakeStartup({
       mcp: (params) => {
         cli = connectedMcp(params, egress)
-        return { ...cli, reconnectMcpServer: async (name: string) => (trace.push(`reconnect ${name}`), cli.reconnectMcpServer(name)) }
+        // Whether the run had said anything from the SDK by each reconnect: nothing may come before the last.
+        return { ...cli, reconnectMcpServer: async (name: string) => (trace.push(`reconnect ${name}`), sdkBefore.push(h.events().some((e: { type: string }) => e.type === 'sdk')), cli.reconnectMcpServer(name)) }
       },
     })
     const { run, launch } = firstRun({ actions: true })
@@ -145,6 +147,8 @@ describe('runSession: a spare (the root said `spare`)', () => {
     const servers = Object.keys(s.calls[0]!.mcpServers ?? {})
     expect(servers).toEqual(['inhouse', 'apps', 'actions'])
     expect(trace).toEqual(servers.map((n) => `reconnect ${n}`))
+    expect(sdkBefore).toEqual(servers.map(() => false))
+    expect(h.events().some((e: { type: string }) => e.type === 'sdk')).toBe(true)
     // The run's tools are the ones its servers give under its token, not the refused start-up's (none).
     for (const st of await cli.mcpServerStatus()) expect(st.tools!.map((t) => t.name)).toEqual(egress.mcpTools[{ inhouse: '/mcp/', apps: '/hub/', actions: '/actions/' }[st.name]!]!.map((t) => t.name))
     // The fake CLI lists without the egress: a list read here would be the session's own, and there is none.

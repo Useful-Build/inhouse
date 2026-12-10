@@ -111,16 +111,19 @@ when the root sent the run message to the waiting process (a few ms after `user`
 `mcp_ready`: the tools check runs before the message goes in, and the SDK's init for the turn follows it. Before the
 run goes to the process, the root reads each tool server's `tools/list` with the turn's token, side by side (one request
 and one token check each; the kept process's first turn read them once its CLI was up, off the way of its start), and
-compares each tool's entry with the lists the CLI was last given (`runner/src/server/kept-tools.ts`). A list that lost
-or changed a tool, or couldn't be read whole, ends the kept process and the run starts fresh: the record's
-`container.tools_removed` is `true`, and the runner logs `kept_session_ended` with `why: tools_removed` and a `detail`
-(`apps: a tool removed`, `a tool changed`, `list unread`, `no baseline`). Otherwise `restore` to `mcp_ready` is the
+compares each tool's entry with the lists the CLI was last given, and with the tool names the CLI said it held when it
+went idle (`runner/src/server/kept-tools.ts`). A list that fails is read once more at once. A list that lost or changed
+a tool (or lacks one the CLI holds), or couldn't be read whole twice, ends the kept process and the run starts fresh:
+the record's `container.tools_removed` says why (`tool_removed`, `tool_changed`, `list_unread`, `no_baseline`), and the
+runner logs `kept_session_ended` with `why: tools_removed` and a `detail` naming the server (`apps: tool_removed`). The
+speed bench prints a scenario's `kept` counts (kept, reconnected, went fresh by reason). Otherwise `restore` to `mcp_ready` is the
 session's check (`runner/src/session/tool-lists.ts`): it connects again only a server whose list gained a tool, that
 the CLI doesn't hold connected, or whose CLI lacks a tool the root read. The CLI connects servers one after another,
 each 3 requests in a row through the Worker. `container.reconnects` counts the reconnects that held (0 when nothing
 gained); the runner's log line `mcp_reconnected` names each with why (`gained`, `names`, or the CLI's status such as
-`failed`), and `mcp_reconnect_failed` one whose reconnect threw. A reconnect that threw, or a CLI holding a tool the
-root no longer read, fails the turn before its message (`session_crashed`, "the run's tools didn't connect"). A turn
+`failed`), and `mcp_reconnect_failed` one whose reconnect threw. A reconnect that threw fails the turn before its
+message (`session_crashed`, "the run's tools didn't connect"); so would a CLI holding a tool the root no longer read,
+which the root's check catches first. A turn
 whose CLI connected its servers itself (a fresh start) has no `reconnects`.
 
 On a turn that took a spare (`SESSION_PRESTART`, a new chat's process started ahead of its first message) the record's

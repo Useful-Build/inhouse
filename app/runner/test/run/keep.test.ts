@@ -405,9 +405,9 @@ describe("a kept process's tool servers' lists", () => {
   /** The `toolLists` the session was given with the run that answered (fixtures/keep-session.ts). */
   const listsSent = (events: RunEvent[]) => /lists (none|\{.*?\}\}) *"/.exec(JSON.stringify(events.filter((e) => e.type === 'sdk')).replaceAll('\\"', '"'))?.[1]
   const tool = (name: string, description = `${name}, a test tool`) => ({ name, description, inputSchema: { type: 'object' } })
-  /** The route's next read only answers `res`. */
-  const once = (eg: TestRoot['egress'], route: string, res: () => Response) => {
-    let left = 1
+  /** The route's next `times` reads answer `res` (a read throws when `res` does, as a refused fetch). */
+  const failing = (eg: TestRoot['egress'], route: string, res: () => Response, times = 2) => {
+    let left = times
     eg.onList = (r) => (r === route && left-- > 0 ? res() : null)
   }
   const terminals = (events: RunEvent[]) => events.filter((e) => e.type === 'finished' || e.type === 'failed')
@@ -454,11 +454,12 @@ describe("a kept process's tool servers' lists", () => {
   })
 
   it.each<[string, (eg: TestRoot['egress']) => void, string]>([
-    ['lost a tool', (eg) => void (eg.toolLists['/hub/'] = []), 'apps: a tool removed'],
-    ['changed a tool (its description)', (eg) => void (eg.toolLists['/hub/'] = [tool('desk_search', 'new words')]), 'apps: a tool changed'],
-    ['swapped a tool for another', (eg) => void (eg.toolLists['/mcp/'] = [tool('memory_read')]), 'inhouse: a tool removed'],
-    ["can't be read", (eg) => once(eg, '/hub/', () => new Response('no', { status: 503 })), 'apps: list unread'],
-    ['is paged', (eg) => once(eg, '/mcp/', () => Response.json({ jsonrpc: '2.0', id: 1, result: { tools: [], nextCursor: 'x' } })), 'inhouse: list unread'],
+    ['lost a tool', (eg) => void (eg.toolLists['/hub/'] = []), 'apps: tool_removed'],
+    ['changed a tool (its description)', (eg) => void (eg.toolLists['/hub/'] = [tool('desk_search', 'new words')]), 'apps: tool_changed'],
+    ['swapped a tool for another', (eg) => void (eg.toolLists['/mcp/'] = [tool('memory_read')]), 'inhouse: tool_removed'],
+    ["can't be read, twice", (eg) => failing(eg, '/hub/', () => new Response('no', { status: 503 })), 'apps: list_unread'],
+    ['is paged, twice', (eg) => failing(eg, '/mcp/', () => Response.json({ jsonrpc: '2.0', id: 1, result: { tools: [], nextCursor: 'x' } })), 'inhouse: list_unread'],
+    ['throws (a refused fetch), twice', (eg) => failing(eg, '/hub/', () => { throw new Error('refused') }), 'apps: list_unread'],
   ])('a list that %s ends the kept process: the run goes on a fresh one, its user released once, one end, the record says so', async (_what, change, detail) => {
     const root = await keepRoot()
     const t = await firstTurn(root)
@@ -470,14 +471,67 @@ describe("a kept process's tool servers' lists", () => {
     expect(listsSent(events)).toBe('none')
     expect(root.logs.filter((l) => l.type === 'kept_session_ended')).toEqual([{ type: 'kept_session_ended', runId: next.runId, why: 'tools_removed', detail }])
     expect(terminals(events)).toHaveLength(1)
-    expect(events.at(-1)).toMatchObject({ type: 'finished', timing: { tools_removed: true } })
+    expect(events.at(-1)).toMatchObject({ type: 'finished', timing: { tools_removed: detail.split(': ')[1] } })
     expect(root.users.released.filter((c) => c === t.first.chatId), countGuard(LISTS, 'user releases when a list lost a tool (the kept one\'s)', KEEP_FILE)).toHaveLength(1)
     expect(root.users.allocated.filter((c) => c === t.first.chatId)).toHaveLength(2)
     // The fresh process read its own lists after its first sdk event: the chat's next message keeps it.
     const cp = released(root, next.runId).checkpoint!
     const third = await postRun(root, { ...next, runId: runStart().runId, expect: { ...cp }, prompt: 'three' })
     expect(answeredBy(third)).toEqual({ pid: answeredBy(events).pid, turn: 1 })
-    expect((third.at(-1) as { timing?: { tools_removed?: boolean } }).timing?.tools_removed).toBeUndefined()
+    expect((third.at(-1) as { timing?: { tools_removed?: string } }).timing?.tools_removed).toBeUndefined()
+  })
+
+  it('one list that fails once (a 503, a refused fetch) is read again at once: the process is kept', async () => {
+    const root = await keepRoot()
+    const t = await firstTurn(root)
+    failing(root.egress, '/hub/', () => new Response('no', { status: 503 }), 1)
+    const second = t.next()
+    const events = await postRun(root, second)
+    expect(answeredBy(events)).toEqual({ pid: t.by.pid, turn: 1 })
+    expect(root.egress.listReads.slice(2).map((r) => r.route), countGuard(LISTS, 'list reads on a kept turn with one failed read (that one twice)', KEEP_FILE)).toEqual(['/mcp/', '/hub/', '/hub/'])
+    failing(root.egress, '/mcp/', () => {
+      throw new Error('refused')
+    }, 1)
+    const cp = released(root, second.runId).checkpoint!
+    expect(answeredBy(await postRun(root, t.next({ expect: { ...cp }, prompt: 'three' })))).toEqual({ pid: t.by.pid, turn: 2 })
+    expect(endedWhy(root)).toEqual([])
+  })
+
+  it('a baseline read that throws on both tries crashes nothing: the turn ends as it would, and the next goes fresh (no baseline)', async () => {
+    const root = await keepRoot()
+    failing(root.egress, '/hub/', () => {
+      throw new Error('refused')
+    })
+    const t = await firstTurn(root)
+    expect(terminals(t.events)).toEqual([expect.objectContaining({ type: 'finished' })])
+    const next = t.next()
+    const events = await postRun(root, next)
+    expect(answeredBy(events)).toMatchObject({ turn: 0 })
+    expect(root.logs.filter((l) => l.type === 'kept_session_ended')).toEqual([{ type: 'kept_session_ended', runId: next.runId, why: 'tools_removed', detail: 'apps: no_baseline' }])
+    expect(root.users.released.filter((c) => c === t.first.chatId)).toHaveLength(1)
+  })
+
+  it("a tool the kept process's CLI holds that the lists no longer have (taken before the root's first read) ends it: fresh, nothing seen", async () => {
+    const children: ChildProcess[] = []
+    const base = spawnFixture('keep-session.ts', { onSpawn: (c) => void children.push(c) })
+    // Its CLI listed `desk_old` at its start; the hub's list lost it before the root's first read.
+    const cli = JSON.stringify({ inhouse: ['memory_search'], apps: ['desk_search', 'desk_old'] })
+    const root = await startTestRoot((user, env) => base(user, { ...env, FIXTURE_CLI_TOOLS: cli }), { sessionKeep: true })
+    roots.push(root)
+    const t = await firstTurn(root)
+    expect(terminals(t.events)).toEqual([expect.objectContaining({ type: 'finished' })])
+    const next = t.next()
+    const events = await postRun(root, next)
+    expect(answeredBy(events)).toMatchObject({ turn: 0 })
+    expect(answeredBy(events).pid).not.toBe(t.by.pid)
+    expect(terminals(events)).toEqual([expect.objectContaining({ type: 'finished', timing: expect.objectContaining({ tools_removed: 'tool_removed' }) })])
+    expect(root.logs.filter((l) => l.type === 'kept_session_ended')).toEqual([{ type: 'kept_session_ended', runId: next.runId, why: 'tools_removed', detail: 'apps: tool_removed' }])
+    expect(root.users.released.filter((c) => c === t.first.chatId)).toHaveLength(1)
+    // Without it, the same CLI is kept.
+    root.egress.toolLists['/hub/'].push(tool('desk_old'))
+    const cp = released(root, next.runId).checkpoint!
+    const third = await postRun(root, { ...next, runId: runStart().runId, expect: { ...cp }, prompt: 'three' })
+    expect(answeredBy(third)).toEqual({ pid: answeredBy(events).pid, turn: 1 })
   })
 
   it('a stop while the kept turn reads its lists: the reads are cut, one end (stopped), the process ended and its user released', async () => {
