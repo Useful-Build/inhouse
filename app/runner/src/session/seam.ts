@@ -3,7 +3,7 @@
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import type { AuditEntry } from '../../../shared/protocol/index.ts'
 import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
-import type { RunConfig } from '../protocol/local.ts'
+import type { Launch } from '../protocol/local.ts'
 
 /** The OS user a session runs as. `workDir` is the session's work folder (the process's cwd). */
 export type SessionUser = {
@@ -48,7 +48,7 @@ export interface QueryGuards {
    * the CLI the session's fds 3 or 4. `baseOptions` already holds the session store (`sessionStore`,
    * `sessionStoreFlush`); keep them.
    */
-  apply(baseOptions: Options, runConfig: RunConfig, run: RunContext): Options
+  apply(baseOptions: Options, runConfig: Launch, run: RunContext): Options
 }
 
 /** What the session gives the guards for one run. */

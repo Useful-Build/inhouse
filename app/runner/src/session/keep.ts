@@ -2,7 +2,8 @@
 // alive for the chat's next message, which goes in as the next message of the same streaming `query()`. The rules here
 // decide when a start may take a kept process; the root holds the table (src/server/kept.ts) and the session runs the
 // turns (src/session/core.ts). Decision record: docs/decisions (the kept session's lifetime).
-import type { RunConfig } from '../protocol/local.ts'
+import type { Launch, RunConfig } from '../protocol/local.ts'
+import type { SpareStart } from '../../../shared/protocol/spare.ts'
 
 /**
  * The SDK's own budget check (`maxBudgetUsd`) counts a whole `query()` call: in streaming input it adds up across
@@ -15,13 +16,13 @@ export const KEEP_BUDGET_TURNS = 5
 /** The most kept processes a container holds; past it the oldest is ended first. */
 export const KEEP_MAX = 8
 /** How long a kept process waits for its chat's next message before it is ended. */
-export const KEEP_IDLE_MS = 5 * 60_000
+export const KEEP_IDLE_MS = 15 * 60_000
 /** The most turns one process runs, and the longest it lives from its spawn: past either, the next start is fresh. */
 export const KEEP_MAX_TURNS = 20
 export const KEEP_MAX_AGE_MS = 30 * 60_000
 
 /** The fields that belong to one turn, not to the session's launch: every other field must match for a kept process. */
-const TURN_FIELDS = ['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession'] as const satisfies readonly (keyof RunConfig)[]
+export const TURN_FIELDS = ['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession'] as const satisfies readonly (keyof RunConfig)[]
 
 /** JSON with object keys in sorted order, so two equal values always give the same text. */
 function canonical(v: unknown): string {
@@ -42,7 +43,7 @@ function canonical(v: unknown): string {
  * session id, ...), and the Worker's protocol version. A field added to the run config is part of the launch unless it
  * is named a turn field above, so a new setting can never be carried over by a kept process.
  */
-export function launchKey(config: RunConfig, protocol: number): string {
+export function launchKey(config: Launch | SpareStart, protocol: number): string {
   const launch: Record<string, unknown> = { ...config, protocol }
   for (const f of TURN_FIELDS) delete launch[f]
   return canonical(launch)
@@ -105,5 +106,20 @@ export function takeRefusal(kept: KeptState, config: RunConfig, protocol: number
   if (e.mainEntries !== c.mainEntries || e.lastUuid !== c.lastUuid || e.lastUuidIndex !== c.lastUuidIndex) return 'another checkpoint'
   if (kept.spentUsd + config.maxBudgetUsd > kept.capUsd) return 'budget'
   if (kept.turns >= KEEP_MAX_TURNS || now - kept.bornAt >= KEEP_MAX_AGE_MS) return 'old'
+  return null
+}
+
+/** A spare process (`SESSION_PRESTART`): its launch, what its first run's `keep` must say, and when it was spawned. */
+export type SpareState = { launch: string; keep: boolean; bornAt: number }
+
+/**
+ * Why a start can't take the chat's spare, or null when it may: only the chat's first run (no resume, a message), on the
+ * identical launch and protocol, whose `keep` (the root's word for this start: its switch and `keepable`) is the one the
+ * spare's query was started for. A spare holds no transcript, so there is no checkpoint to compare.
+ */
+export function spareRefusal(spare: SpareState, config: RunConfig, protocol: number, keep: boolean): string | null {
+  if (config.resume || config.expect !== null || config.prompt === '') return 'not a first run'
+  if (launchKey(config, protocol) !== spare.launch) return 'another launch'
+  if (keep !== spare.keep) return 'another keep'
   return null
 }

@@ -8,6 +8,8 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { resetBreadcrumbs, traceOf } from '../../../breadcrumbs'
 import { ChatSocket } from './socket'
+import { PREPARE_SOCKET_VERSION, SOCKET_VERSION } from '../client-shared'
+import { CHAT_PROTOCOL_VERSION, PREPARE_VERSION } from '../../../../shared/contract/runs'
 import type { SocketLike, SocketParts } from './socket'
 import type { LinkState, LiveFrame, RunFrame } from '../../types'
 
@@ -52,7 +54,7 @@ const parts: SocketParts = {
   },
 }
 
-function rig(o: { reauth?: () => Promise<boolean> } = {}) {
+function rig(o: { reauth?: () => Promise<boolean>; prepares?: boolean } = {}) {
   const sockets: FakeSocket[] = []
   const timers: { fn: () => void; ms: number }[] = []
   const reauths: number[] = []
@@ -63,6 +65,7 @@ function rig(o: { reauth?: () => Promise<boolean> } = {}) {
   const socket = new ChatSocket({
     open: () => { const s = new FakeSocket(); sockets.push(s); return s },
     parts: () => Promise.resolve(parts),
+    ...(o.prepares === undefined ? {} : { prepares: o.prepares }),
     onReauth: () => { reauths.push(1); return o.reauth ? o.reauth() : Promise.resolve(true) },
     after: (fn, ms) => { timers.push({ fn, ms }); return timers.length },
     cancel: () => undefined,
@@ -457,5 +460,45 @@ describe('what a client error report learns from the socket', () => {
     t.sockets[0].say({ type: 'refused', runId: RUN, code: 'not_found' })
     expect(t.troubles).toEqual([{ what: 'the server refused to follow the run', code: 'not_found' }])
     vi.unstubAllGlobals()
+  })
+})
+
+// A new chat's page says its id ahead (`prepare`, the server's `SESSION_PRESTART`): only on a socket already open whose
+// version the server reads it at; never opens a socket, never waits for one, never sent by an older version's socket.
+describe("a new chat's prepare", () => {
+  test('the plain file keeps the contract: the socket opens at the chat version, which reads prepare', () => {
+    expect(SOCKET_VERSION).toBe(CHAT_PROTOCOL_VERSION)
+    expect(PREPARE_SOCKET_VERSION).toBe(PREPARE_VERSION)
+  })
+
+  test('goes on an open socket, with the id and model only', async () => {
+    const t = rig({ prepares: true })
+    t.socket.keep(true)
+    await t.settle()
+    t.sockets[0].open()
+    expect(t.socket.prepare('chat-new-a-1', 'sonnet')).toBe(true)
+    expect(t.sockets[0].sent).toEqual([{ type: 'prepare', chatId: 'chat-new-a-1', model: 'sonnet' }])
+  })
+
+  test('with no open socket: nothing sent, none opened, nothing kept to send later', async () => {
+    const t = rig({ prepares: true })
+    expect(t.socket.prepare('chat-new-a-1', 'sonnet')).toBe(false)
+    await t.settle()
+    expect(t.sockets).toEqual([])
+    t.socket.keep(true)
+    await t.settle()
+    t.sockets[0].open()
+    expect(t.sockets[0].sent).toEqual([])
+  })
+
+  test("a socket of a version the server doesn't read it at (v1) never sends it", async () => {
+    for (const prepares of [false, undefined]) {
+      const t = rig({ prepares })
+      t.socket.keep(true)
+      await t.settle()
+      t.sockets[0].open()
+      expect(t.socket.prepare('chat-new-a-1', 'sonnet')).toBe(false)
+      expect(t.sockets[0].sent).toEqual([])
+    }
   })
 })

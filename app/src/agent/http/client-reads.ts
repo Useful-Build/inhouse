@@ -25,7 +25,7 @@ import { readTools } from './tools'
 import { readUsage, readUsageMonths } from './usage'
 import { MESSAGE, Transport } from './transport'
 import type { Contract } from './transport'
-import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CATCH_UP_EVERY_MS, replaceChat, byRecent, replaceById, SOCKET_VERSION, HttpAgentBase } from './client-shared'
+import { EMPTY_DATA, NO_FILES, EMPTY_STATE, guard, pausedOf, sameFlags, chatState, sameChatState, initialsOf, ROLE_LABEL, NOTHING_TO_READ, REFRESH_LISTS, CHAT_PAGE, CATCH_UP_EVERY_MS, replaceChat, byRecent, replaceById, SOCKET_VERSION, PREPARE_SOCKET_VERSION, HttpAgentBase } from './client-shared'
 import type { Slices, HttpAgentOptions, Loaded } from './client-shared'
 import { HttpAgentBase as HttpAgent } from './client-shared'
 
@@ -96,6 +96,7 @@ export class HttpAgentReads extends HttpAgentBase {
           },
         }
       },
+      prepares: SOCKET_VERSION >= PREPARE_SOCKET_VERSION,
       onReauth: () => this.reauth(),
       onNotice: n => this.liveNotice(n),
       onReopen: () => this.catchUpNow(),

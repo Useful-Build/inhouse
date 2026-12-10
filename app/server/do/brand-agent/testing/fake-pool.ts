@@ -1,6 +1,7 @@
 // A fake RunnerPoolPort (p3-design section 12) for the BrandAgent's tests until W2's real pool lands, and the pool
 // anchor's answer in compose.ts until then. Records every call; each answer is a field a test sets.
-import type { DrainState, PoolHealth, Refusal, RunnerPoolPort, RunnerTurnStatus } from '../ports.ts'
+import type { DrainState, PoolHealth, PrestartAnswer, Refusal, RunnerPoolPort, RunnerTurnStatus } from '../ports.ts'
+import type { SpareStart } from '../../../../shared/protocol/spare.ts'
 import type { RunStart } from '../../../../shared/protocol/index.ts'
 
 type PlaceAnswer = Awaited<ReturnType<RunnerPoolPort['place']>>
@@ -24,6 +25,13 @@ export class FakeRunnerPool implements RunnerPoolPort {
     if ('queued' in answer && !this.queue.includes(rs.runId)) this.queue.push(rs.runId)
     if ('admitted' in answer) this.queue = this.queue.filter(t => t !== rs.runId)
     return answer
+  }
+  /** An Error is thrown, as a failed ask. */
+  prestartAnswer: PrestartAnswer | Error = { started: true }
+  async prestart(spare: SpareStart): Promise<PrestartAnswer> {
+    this.calls.push({ method: 'prestart', args: [spare] })
+    if (this.prestartAnswer instanceof Error) throw this.prestartAnswer
+    return this.prestartAnswer
   }
   async interrupt(runner: string, turnId: string) { this.calls.push({ method: 'interrupt', args: [runner, turnId] }) }
   async stop(runner: string, turnId: string) { this.calls.push({ method: 'stop', args: [runner, turnId] }) }

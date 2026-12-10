@@ -5,8 +5,8 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { MCP_DOWN_STATUSES, MCP_SERVER_NAMES, SDK_END_MAX, SDK_ERROR_KINDS, SDK_RESULT_KINDS, TIMING_TOOLS_MAX, type ContainerMarks, type McpDown, type RunTiming, type SdkEnd, type StoreCalls } from '../../../shared/protocol/index.ts'
 import { monotonicMs } from '../protocol/local.ts'
 
-/** The marks the session sets itself; `user`, `skills_write` and `spawn` are the root's. */
-export type SessionMark = Exclude<keyof ContainerMarks, 'user' | 'skills_write' | 'spawn' | 'first_request' | 'end'>
+/** The marks the session sets itself; `spare_wait`, `user`, `skills_write` and `spawn` are the root's. */
+export type SessionMark = Exclude<keyof ContainerMarks, 'spare_wait' | 'user' | 'skills_write' | 'spawn' | 'first_request' | 'end'>
 
 /** Audit waits kept for calls whose tool_use the stream hasn't shown yet (the hook can run before it): a bound, not a goal. */
 const AUDITS_MAX = TIMING_TOOLS_MAX * 4

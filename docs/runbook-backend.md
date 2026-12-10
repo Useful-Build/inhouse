@@ -66,14 +66,14 @@ sees the new value and doesn't re-arm. The container then sleeps after its 10 id
 
 ## Kept session processes (`SESSION_KEEP`)
 
-**What.** After a clean turn the chat's session process stays alive for 5 minutes and takes the chat's next message, if
+**What.** After a clean turn the chat's session process stays alive for 15 minutes and takes the chat's next message, if
 its launch (model, effort, prompt, tools, skills, limits, the per-turn ceiling) and its checkpoint are unchanged
 (decision [0035](decisions/0035-session-kept-between-messages.md)). At most 8 per container. They don't count in
 `/health` `live`, and between turns they have no token. One process runs at most 20 turns and lives at most 30
 minutes.
 
 **Verify.** A kept turn's container timing has no `skills_write` mark, and its `spawn` mark is when its run message
-went (a few ms after `user`). The root logs `kept_session_ended` with `why` each time one ends: `idle` (5 minutes passed),
+went (a few ms after `user`). The root logs `kept_session_ended` with `why` each time one ends: `idle` (15 minutes passed),
 `full` (the 9th), `pool` (a new run needed its user), `another launch`, `another checkpoint`, `another session`, `not a
 resume`, `not keepable` (also: the start had no `keepSession`, the Worker's switch is off), `budget` (its SDK budget had
 less than a ceiling left), `old` (20 turns or 30 minutes), `dead` (it was dying when a start came), `replaced`,
@@ -82,7 +82,42 @@ off and look.
 
 **Roll back.** Set `SESSION_KEEP` to `false` in `app/server/speed-switches.ts` and release the Worker. It works on each
 chat's next message, warm containers included: the start stops saying `keepSession`, so the runner ends that chat's
-kept process and keeps nothing more. Processes kept in chats nobody writes to end on their 5-minute idle limit.
+kept process and keeps nothing more. Processes kept in chats nobody writes to end on their 15-minute idle limit.
+
+## Sessions started ahead (`SESSION_PRESTART`)
+
+**What.** While a new chat's page is open the browser says so on its socket (`prepare`: the chat id it made and the
+composer's model, nothing typed), on page open and on the first key. When a runner is already up, the Worker asks its
+container to start a spare session process for the chat, and holds the id for that person for 60 s once the container
+says it started one (a skip, a refusal or a failed ask holds nothing): the CLI started
+with the chat's first launch and no token, so the proxy refuses whatever it calls (decision
+[0036](decisions/0036-session-started-ahead.md)). The chat's first message takes it when its launch is identical (the
+same session id, model, prompt and every other start field but the turn's own); anything else ends it and runs fresh.
+At most 2 per container, 60 s each, never in place of a kept process. One signal per 30 s per person counts; a repeat
+for a chat whose unused spare has the same launch gives that spare a fresh 60 s.
+
+**Verify.** A turn that took one has `container.spare: true` in its timing record and no `skills_write` mark; its
+`spawn` is when its run message went and `sdk_init` when the warm CLI took it; a run that came while its chat's spare
+was still being set up waited for it, and has a `spare_wait` mark ([runbook-tracing.md](runbook-tracing.md)).
+The Worker logs `session_prestart` with `outcome` per signal: `started`, `rate_limited` (a second one within
+30 s), `refused` (a chat with a turn, another person's, a deleted one, or an id another person holds), `no_runner`
+(none up, a drain, or a turn queued), `not_running`, `protocol` (a container below `SPEED_VERSION` or one not
+negotiated with yet), `no_route` (a container at `SPEED_VERSION` from before `POST /spares`, see the rollout note),
+`full`, `chat_busy`, `stopping`, `busy` (paused or draining), `model_off`, `off`, `unbuildable`
+and `failed` (with `session_prestart_failed`). The root logs `spare_started`, `spare_refreshed`, `spare_failed`, `spare_session_spoke`
+(it said something before its turn: ended) and `spare_session_ended` with `why`: `unused` (60 s passed), `another
+launch`, `another keep`, `not a first run`, `off`, `dead`, `full`, `pool`, `replaced` (the chat's process was kept instead),
+`exited` and `stop`. Many `exited` or `spoke` lines mean a CLI is acting before its turn: turn the switch off and look.
+
+**Rollout.** Containers already running at the release were started from the image before it: they are at
+`SPEED_VERSION` but have no `POST /spares`, and answer the route's 404. The Runner object reads that as a skip
+(`no_route`): no error, no hold, nothing started. Such containers serve as before until they are replaced (an image
+release, or their idle stop); only then do spares start.
+
+**Roll back.** Set `SESSION_PRESTART` to `false` in `app/server/speed-switches.ts` and release the Worker: the object
+then sends nothing, holds nothing and reads nothing for a `prepare`. Containers started after the release also refuse
+`POST /spares` (`INHOUSE_SESSION_PRESTART=0`) and take no spare; one already started takes nothing new, since none is
+asked for. Spares already up end on their 60 s.
 
 ## Rotate the model key and tool tokens
 

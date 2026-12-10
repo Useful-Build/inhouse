@@ -1,0 +1,238 @@
+// The root's spares (`SESSION_PRESTART`, src/server/spare-start.ts), with real session processes running the real
+// session core (fixtures/keep-session.ts, whose `startup()` is its own query made when the run comes). Ways it could
+// fail, written first:
+// - the chat's first message on the spare's launch starts a process anyway, or one on another launch takes the spare;
+// - a spare can act before its turn: the proxy finds a token for its uid, or its refused call ends it (its tool
+//   servers' start-up connects would then end every spare);
+// - spares pile up past their cap, sit beside a kept process or a live run of the same chat, or outlive the runner's stop;
+// - with the switch off (or below `SPEED_VERSION`) a spare starts at all;
+// - a stop or an interrupt on the turn that took a spare leaves no end, or two;
+// - the run that took a spare doesn't say so in its timing, or one that didn't says it did;
+// - a first message that comes while its spare is still being set up starts a second process or user, is refused as a
+//   live chat, or (the setup failing) never starts, or releases a user twice; its wait isn't in its timing;
+// - the page saying its id again ends or doubles the chat's unused spare.
+import { afterEach, describe, expect, it } from 'vitest'
+import { PROTOCOL_HEADER, PROTOCOL_VERSION, SPEED_VERSION, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
+import { SPARE_MAX } from '../../../shared/protocol/spare.ts'
+import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
+import { spawnFixture, testSessionUsers } from './support/test-seams.ts'
+
+const roots: TestRoot[] = []
+afterEach(async () => {
+  for (const r of roots.splice(0)) await r.close()
+})
+
+let spawned = 0
+async function spareRoot(opts: Parameters<typeof startTestRoot>[1] = {}): Promise<TestRoot> {
+  const root = await startTestRoot(spawnFixture('keep-session.ts', { onSpawn: () => void spawned++ }), { sessionPrestart: true, ...opts })
+  roots.push(root)
+  return root
+}
+
+/** The start's launch: what the Worker sends to `POST /spares` (no token, no message, no turn fields). */
+function launchOf(start: RunStart) {
+  const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, titleFrom: _ti, ...launch } = start
+  return launch
+}
+
+async function postSpare(root: TestRoot, body: unknown, protocol = PROTOCOL_VERSION) {
+  const res = await fetch(`${root.url}/spares`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(protocol) }, body: JSON.stringify(body) })
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> }
+}
+
+/** A spare for a new chat, up and waiting in the table. */
+async function spare(root: TestRoot, over: Partial<RunStart> = {}) {
+  const start = runStart({ prompt: 'one', ...over })
+  const before = root.logs.filter((l) => l.type === 'spare_started').length
+  expect(await postSpare(root, launchOf(start))).toEqual({ status: 202, body: { started: true } })
+  await waitFor(() => root.logs.filter((l) => l.type === 'spare_started').length > before, 'the spare to be up')
+  return start
+}
+
+function answeredBy(events: RunEvent[]): number {
+  const m = /pid (\d+) turn (\d+)/.exec(JSON.stringify(events.filter((e) => e.type === 'sdk')))
+  if (m === null) throw new Error('no answer')
+  return Number(m[1])
+}
+const timingOf = (events: RunEvent[]) => (events.at(-1) as { timing?: { spare?: true; marks: Record<string, number> } }).timing
+const spareEnded = (root: TestRoot) => root.logs.filter((l) => l.type === 'spare_session_ended').map((l) => l.why)
+
+describe('a spare session process', () => {
+  it("the chat's first message on its launch takes it: no new process or user, and its timing says spare", async () => {
+    const root = await spareRoot()
+    const start = await spare(root)
+    const before = spawned
+    const events = await postRun(root, start)
+    expect(events.at(-1)).toMatchObject({ type: 'finished' })
+    expect(spawned).toBe(before)
+    expect(root.users.allocated.filter((c) => c === start.chatId)).toHaveLength(1)
+    const timing = timingOf(events)
+    expect(timing?.spare).toBe(true)
+    // Its skills were written with the spare, its `spawn` is when the run went to it, its CLI was up (sdk_init).
+    expect(timing?.marks.skills_write).toBeUndefined()
+    expect(timing?.marks.spawn).toBeGreaterThanOrEqual(timing!.marks.user!)
+    expect(timing?.marks.sdk_init).toEqual(expect.any(Number))
+    // Not kept (no `keepSession`): ended with its run, its user released.
+    expect(root.users.released).toEqual([start.chatId])
+  })
+
+  it('before its turn the proxy finds no token for its uid, and the refused call leaves it running', async () => {
+    const root = await spareRoot()
+    const start = await spare(root)
+    const uid = root.users.uids.get(start.chatId)!
+    for (const route of ['model', 'store', 'files', 'mcp']) expect(root.tokenForUid(uid, route, route)).toBeNull()
+    expect(spareEnded(root)).toEqual([])
+    expect(root.users.released).toEqual([])
+    // Still the spare: the first run takes it, with its own token.
+    const from = root.egress.tokens.length
+    const events = await postRun(root, { ...start, runToken: 'tok_spare_first_turn_01234' })
+    expect(timingOf(events)?.spare).toBe(true)
+    expect(new Set(root.egress.tokens.slice(from).map((t) => t.token))).toEqual(new Set(['tok_spare_first_turn_01234']))
+  })
+
+  it.each<[string, Partial<RunStart>]>([
+    ['another model', { model: 'claude-other' }],
+    ['another system prompt', { systemPrompt: 'other' }],
+    ['another session id', { sessionId: 'aaaaaaaa-2a8c-4f4e-9d36-0c1c7f6b2a11' }],
+  ])('a first message with %s never takes it: the spare is ended and the run starts fresh', async (_what, over) => {
+    const root = await spareRoot()
+    const start = await spare(root)
+    const spareUid = root.users.uids.get(start.chatId)
+    const before = spawned
+    const events = await postRun(root, { ...start, ...over })
+    expect(events.at(-1)).toMatchObject({ type: 'finished' })
+    expect(spawned).toBe(before + 1)
+    expect(timingOf(events)?.spare).toBeUndefined()
+    expect(spareEnded(root)).toEqual(['another launch'])
+    expect(root.users.uids.get(start.chatId)).toBe(spareUid)
+  })
+
+  it('asked for again on its launch, the unused spare answers started and lives on; on another launch the chat is busy', async () => {
+    const root = await spareRoot()
+    const start = await spare(root)
+    const before = spawned
+    expect(await postSpare(root, launchOf(start))).toEqual({ status: 202, body: { started: true } })
+    expect(root.logs.filter((l) => l.type === 'spare_refreshed')).toHaveLength(1)
+    expect(await postSpare(root, launchOf({ ...start, model: 'claude-other' }))).toEqual({ status: 409, body: { refused: 'chat_busy' } })
+    expect(spawned).toBe(before)
+    expect(spareEnded(root)).toEqual([])
+    expect(timingOf(await postRun(root, start))?.spare).toBe(true)
+  })
+
+  it('a first message while its spare is still being set up waits for it and takes it: one process, one user', async () => {
+    let gate!: () => void
+    const opened = new Promise<void>((r) => (gate = r))
+    let calls = 0
+    const root = await spareRoot({ users: testSessionUsers({ onAllocate: () => (calls++ === 0 ? opened : undefined) }) })
+    const start = runStart({ prompt: 'one' })
+    const before = spawned
+    expect(await postSpare(root, launchOf(start))).toEqual({ status: 202, body: { started: true } })
+    const run = openRun(root, start)
+    // Listed, so its admission is waiting on the setup (nothing awaits between the two).
+    await waitFor(() => root.liveCount() === 1, 'the run to be listed')
+    gate()
+    const events = await run.done
+    expect(events.at(-1)).toMatchObject({ type: 'finished' })
+    expect(spawned).toBe(before + 1)
+    expect(root.users.allocated).toEqual([start.chatId])
+    expect(root.users.released).toEqual([start.chatId])
+    const timing = timingOf(events)
+    expect(timing?.spare).toBe(true)
+    expect(timing?.marks.spare_wait).toEqual(expect.any(Number))
+    expect(timing!.marks.user).toBeGreaterThanOrEqual(timing!.marks.spare_wait!)
+  })
+
+  it("a first message while its spare's setup fails starts fresh, after the spare's user is released, and is released once", async () => {
+    let gate!: () => void
+    const opened = new Promise<void>((r) => (gate = r))
+    let calls = 0
+    const users = testSessionUsers({ onAllocate: () => (calls++ === 0 ? opened : undefined) })
+    const write = users.writeBrandSkills.bind(users)
+    let fails = 1
+    users.writeBrandSkills = async (...a) => {
+      if (fails-- > 0) throw new Error('skills down')
+      return write(...a)
+    }
+    const root = await spareRoot({ users })
+    const start = runStart({ prompt: 'one' })
+    const before = spawned
+    expect(await postSpare(root, launchOf(start))).toEqual({ status: 202, body: { started: true } })
+    const run = openRun(root, start)
+    await waitFor(() => root.liveCount() === 1, 'the run to be listed')
+    gate()
+    const events = await run.done
+    expect(events.at(-1)).toMatchObject({ type: 'finished' })
+    expect(spawned).toBe(before + 1)
+    expect(timingOf(events)?.spare).toBeUndefined()
+    expect(timingOf(events)?.marks.spare_wait).toEqual(expect.any(Number))
+    expect(root.logs.filter((l) => l.type === 'spare_failed').map((l) => l.why)).toEqual(['skills'])
+    // The spare's allocation and the run's, each released exactly once.
+    expect(root.users.allocated).toEqual([start.chatId, start.chatId])
+    expect(root.users.released).toEqual([start.chatId, start.chatId])
+  })
+
+  it(`holds at most SPARE_MAX (${SPARE_MAX}): the next is refused full, nothing started for it`, async () => {
+    const root = await spareRoot()
+    for (let i = 0; i < SPARE_MAX; i++) await spare(root)
+    const before = spawned
+    expect(await postSpare(root, launchOf(runStart()))).toEqual({ status: 409, body: { refused: 'full' } })
+    expect(spawned).toBe(before)
+  })
+
+  it('a chat with a live run or a kept process gets no spare beside it', async () => {
+    const root = await spareRoot({ sessionKeep: true })
+    const kept = runStart({ prompt: 'one', keepSession: true })
+    await postRun(root, kept)
+    expect(await postSpare(root, launchOf(kept))).toEqual({ status: 409, body: { refused: 'chat_busy' } })
+    const live = runStart({ prompt: 'hold' })
+    const run = openRun(root, live)
+    await waitFor(() => root.liveCount() === 1, 'the run to be live')
+    expect(await postSpare(root, launchOf(live))).toEqual({ status: 409, body: { refused: 'chat_busy' } })
+    expect(await post(root, `/runs/${live.runId}/stop`)).toBe(202)
+    await run.done
+  })
+
+  it('a spare started for keeping is kept after its first turn, and the next message takes the same process', async () => {
+    const root = await spareRoot({ sessionKeep: true })
+    const start = await spare(root, { keepSession: true })
+    const first = await postRun(root, start)
+    expect(timingOf(first)?.spare).toBe(true)
+    const cp = (root.egress.events.get(start.runId)!.at(-1) as Extract<RunEvent, { type: 'released' }>).checkpoint!
+    const second = await postRun(root, { ...start, runId: runStart().runId, resume: true, expect: { ...cp }, prompt: 'two' })
+    expect(answeredBy(second)).toBe(answeredBy(first))
+    expect(timingOf(second)?.spare).toBeUndefined()
+  })
+
+  it.each(['interrupt', 'stop'] as const)('a %s on the turn that took the spare ends it with exactly one terminal event', async (how) => {
+    const root = await spareRoot()
+    const start = await spare(root, { prompt: 'hold' })
+    const run = openRun(root, start)
+    await waitFor(() => run.events.some((e) => e.type === 'sdk'), 'the turn to be answering')
+    expect(await post(root, `/runs/${start.runId}/${how}`)).toBe(202)
+    const events = await run.done
+    expect(events.filter((e) => e.type === 'finished' || e.type === 'failed')).toHaveLength(1)
+    expect(root.users.released).toEqual([start.chatId])
+  })
+
+  it('with the switch off no spare starts', async () => {
+    const root = await spareRoot({ sessionPrestart: false })
+    const before = spawned
+    expect(await postSpare(root, launchOf(runStart()))).toEqual({ status: 409, body: { refused: 'off' } })
+    expect(spawned).toBe(before)
+  })
+
+  it(`below SPEED_VERSION (${SPEED_VERSION}) there is no such route`, async () => {
+    const root = await spareRoot()
+    expect((await postSpare(root, launchOf(runStart()), SPEED_VERSION - 1)).status).toBe(404)
+  })
+
+  it("the runner's stop ends every spare, the one still being set up too, and releases their users", async () => {
+    const root = await spareRoot()
+    const a = await spare(root)
+    const b = runStart()
+    expect((await postSpare(root, launchOf(b))).status).toBe(202)
+    await root.stopAll()
+    expect(root.users.released).toEqual(expect.arrayContaining([a.chatId, b.chatId]))
+    expect(root.users.allocated.filter((c) => !root.users.released.includes(c))).toEqual([])
+  })
+})

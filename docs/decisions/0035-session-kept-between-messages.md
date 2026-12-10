@@ -1,7 +1,8 @@
 # 0035. A chat's session process is kept between its messages
 
 - Status: accepted, 2026-12-10 (Wasim's Y5 "session kept alive for 5 minutes", and his standing yes of 2026-12-10 for
-  the Lane 4 list and the ledger, D3)
+  the Lane 4 list and the ledger, D3). Idle limit raised from 5 to 15 minutes the same day, on that standing yes (P12's
+  PR, with [0036](0036-session-started-ahead.md)).
 - Plan: [Speed, P11](../plans/2026-12-10-speed/plan.md#p11-keep-the-session-alive-between-messages)
 
 ## Context
@@ -16,7 +17,8 @@ can keep the chat's process after a clean turn and hand it the chat's next messa
 ## Decision
 
 1. **The lifetime.** After a clean turn (a `success` result, no deferred call, no interrupt or stop, the files saved and
-   the store checkpointed) the session process says `idle` and waits for its chat's next message, 5 minutes at most.
+   the store checkpointed) the session process says `idle` and waits for its chat's next message, 15 minutes at most (`KEEP_IDLE_MS`; 5 at
+   first, raised because a person's next message often comes later than that).
    At most 8 are kept per container, the oldest ended first, and a full session pool ends the oldest rather than refuse
    a new run. One process runs at most 20 turns (`KEEP_MAX_TURNS`) and lives at most 30 minutes from its first turn's
    end (`KEEP_MAX_AGE_MS`); past either the next start is fresh. `/health` `live` doesn't count them. A deploy drain
@@ -62,7 +64,7 @@ can keep the chat's process after a clean turn and hand it the chat's next messa
 
 ## Consequences
 
-- A follow-up within 5 minutes on the same settings skips the user, skills, spawn, SDK start and tool server start.
+- A follow-up within 15 minutes on the same settings skips the user, skills, spawn, SDK start and tool server start.
 - State in the process (the CLI's memory of the turn) lives on between messages of the same chat and person (Y5). The
   chat's history and files already did. So does the shell's folder: a `cd` on one turn holds on the next, where a fresh
   process starts in the work folder (checked on the real CLI). Scratch files outside `inputs/` and `outputs/` also stay
@@ -78,4 +80,4 @@ can keep the chat's process after a clean turn and hand it the chat's next messa
 
 Set `SESSION_KEEP` to false in `server/speed-switches.ts` and release the Worker. It takes effect on each chat's next
 message: the start no longer says `keepSession`, so the runner ends that chat's kept process and runs fresh, and keeps
-nothing after it, in every container, warm ones included. The rest end on their idle limit (5 minutes).
+nothing after it, in every container, warm ones included. The rest end on their idle limit (15 minutes).

@@ -26,15 +26,14 @@ import { AgentCoreStatics as AgentCore, LAST_ROUTES, turnAttrs } from './core-sh
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
 import { once, type Read, type StartPrompt } from './start-read.ts'
 import { recheckIds, settleTurnSwitches } from './model-check.ts'
+import { reservedByOther, takeReserved } from './prestart-hold.ts'
 
 export class AgentCoreStart extends AgentCoreState {
-
   // ---------- submit (4.3) ----------
 
   /**
-   * `extra` comes only from inside the object (`TaskContext.runs.submit`, task-ops.ts): the structured-output format and
-   * the end task. On that path the caller chose the effort too, so the hash covers it (A2's field list, run-start.ts);
-   * route 29's effort is resolved from settings and isn't hashed.
+   * `extra` comes only from inside the object (`TaskContext.runs.submit`, task-ops.ts): the structured-output format and the end
+   * task. There the caller chose the effort too, so the hash covers it (A2's field list, run-start.ts); route 29's isn't hashed.
    */
   async submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: 'action' }): Promise<SendTurnResult | Refusal> {
     const who = submitterRefusal(t.by)
@@ -91,7 +90,8 @@ export class AgentCoreStart extends AgentCoreState {
     if (this.paused()) return refuse('forbidden', 'paused')
     if (this.draining_()) return refuse('unavailable', 'draining')
     const cs = this.chatState(t.chatId)
-    if (cs && cs.owner_id !== member) return refuse('not_found')
+    // Another person's chat, or a new chat's id another person's page holds (prestart-hold.ts), is not found.
+    if (cs ? cs.owner_id !== member : reservedByOther(this.sql, t.chatId, member, this.d.now())) return refuse('not_found')
     if (cs?.session === 'damaged') return refuse('conflict', 'session_damaged')
     // Only the resume of the question the chat waits on passes a waiting chat.
     if (cs?.session === 'waiting' && !(extra?.resume !== undefined && this.waitingOf(cs)?.questionId === extra.resume.questionId)) {
@@ -441,7 +441,7 @@ export class AgentCoreStart extends AgentCoreState {
     let sessionId: string
     let expect: StartWithoutToken['expect'] = null
     if (!cs || cs.session === 'none' || cs.session_id === null) {
-      sessionId = this.d.newSessionId?.() ?? crypto.randomUUID()
+      sessionId = takeReserved(this.sql, t.chat_id, t.owner_id) ?? this.d.newSessionId?.() ?? crypto.randomUUID()
       this.sql.exec("UPDATE chat_state SET session_id = ?, session = 'none' WHERE chat_id = ?", sessionId, t.chat_id)
     } else if (cs.session === 'resumable' && cs.checkpoint_main_entries !== null && cs.checkpoint_main_entries >= 1) {
       sessionId = cs.session_id

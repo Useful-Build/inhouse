@@ -1,0 +1,23 @@
+// A new chat's session started ahead (`SESSION_PRESTART`): while a new chat's page is open, the agent is told the id
+// its first question will use (made ahead, store-helpers.ts `pendingChatId`) and the composer's model, so the server
+// can start the chat's session before the question comes. Said when the page opens and on the first key typed, at most
+// once every 30 s from this tab (the server counts one per 30 s per person too). Nothing the person typed is sent. A
+// model picked after it was said isn't said again: that first question then just starts as it always did.
+import { agent } from '../agent'
+import { activeMode } from './derive'
+import { pendingChatId } from './store-helpers'
+
+/** At most one `prepare` per this long from this tab. */
+export const PREPARE_EVERY_MS = 30_000
+
+let lastAt: number | null = null
+
+/** A new chat's page opened, or its first key was typed. `modelSel`: the composer's pick (null: the default). */
+export function prepareNewChat(modelSel: string | null, nowMs = Date.now()): void {
+  if (agent.prepareChat === undefined) return
+  if (lastAt !== null && nowMs - lastAt < PREPARE_EVERY_MS) return
+  // The model the question would be sent with (store.ts `runAsk` picks it the same way); none read yet: nothing to say.
+  const mode = activeMode(agent.read(), agent.getSnapshot().settings, modelSel)
+  if (!mode) return
+  if (agent.prepareChat(pendingChatId(), mode.id)) lastAt = nowMs
+}

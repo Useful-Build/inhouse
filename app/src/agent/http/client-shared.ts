@@ -57,6 +57,8 @@ export interface HttpAgentOptions extends TransportOptions {
 
 /** The chat socket's version in the URL (`?v=`): the contract's `CHAT_PROTOCOL_VERSION`, which this plain file can't import. */
 export const SOCKET_VERSION = 2
+/** The first socket version whose server reads `prepare` (the contract's `PREPARE_VERSION`). */
+export const PREPARE_SOCKET_VERSION = 2
 /** The list's page size. */
 export const CHAT_PAGE = 50
 /** A window that gets focus again reads every list at most this often (`catchUp`). */

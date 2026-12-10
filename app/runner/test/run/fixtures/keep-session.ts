@@ -1,5 +1,5 @@
 // A session process that runs the real session core (src/session/core.ts) under the root, for the kept-process tests
-// (`SESSION_KEEP`): a fake query that takes every message the run gives it, a streaming input's included, and a store
+// (`SESSION_KEEP`) and the spares' (`SESSION_PRESTART`): a fake query that takes every message the run gives it, a streaming input's included, and a store
 // kept in a file in the chat's folder, so a fresh process of the same chat resumes what an earlier one stored, as the
 // Worker's store would serve it. Each message is one turn: the user's entry and the answer's go to the store, then an
 // answer naming this process's pid and the turn, then a result whose cost adds `COST_PER_TURN` to the query's total.
@@ -17,6 +17,7 @@ import { register } from 'node:module'
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { QueryFn } from '../../../src/session/core.ts'
 import type { QueryGuards, RunContext } from '../../../src/session/seam.ts'
+import type { StartupFn } from '../../../src/session/spare.ts'
 
 const zod = new URL('../../../node_modules/zod/index.js', import.meta.url).href
 register(`data:text/javascript,${encodeURIComponent('let zod; export function initialize(d) { zod = d.zod } export async function resolve(s, c, next) { return next(s === "zod" ? zod : s, c) }')}`, { data: { zod } })
@@ -107,6 +108,9 @@ const channel: typeof raw = {
       h(line)
     }),
 }
-await runSession({ channel, query, guards, cwd: process.cwd(), env: { PATH: '/bin' }, io: { fetch: egress.fetch, proxyUrl: PROXY_URL }, log: () => {}, auditTimeoutMs: AUDIT_MS })
+// A spare's start-up (`SESSION_PRESTART`): the warm query is this fixture's own query on the spare's options, made when
+// the first run comes. It touches nothing before then.
+const startup: StartupFn = async ({ options }) => ({ query: (prompt) => query({ prompt, options }), close: () => {} })
+await runSession({ channel, query, startup, guards, cwd: process.cwd(), env: { PATH: '/bin' }, io: { fetch: egress.fetch, proxyUrl: PROXY_URL }, log: () => {}, auditTimeoutMs: AUDIT_MS })
 await raw.close()
 process.exit(0)

@@ -1,4 +1,4 @@
-// The run's tools check (src/session/core.ts `serversDown`) with the real SDK and CLI: a stub `inhouse` and `apps` server
+// The run's tools check (src/session/kept-input.ts `serversDown`) with the real SDK and CLI: a stub `inhouse` and `apps` server
 // and a stub model on loopback, no real model call. Ways it could fail, written first:
 // - the pinned CLI starts the turn while `apps` is down (its startup wait ends on the failed connect), so the model is
 //   asked without the store's tools and the run ends as if it had answered;

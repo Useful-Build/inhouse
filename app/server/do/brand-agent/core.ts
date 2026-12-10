@@ -38,6 +38,8 @@ import type { Job } from '../../../shared/contract/jobs.ts'
 import { WATCH_EVERY_MS, TURN_MAX_MS, CONFIRM_GAP_MS, INACTIVITY_MS, PUSH_SILENT_MS, PUSH_PROBLEM_MS, RELEASE_WAIT_MS, refuse, ACTIVE, resumeKeyOf, waitRefusal, RESUME_RETRY_MS, questionIdOf } from './core-shared.ts'
 import type { TurnRow } from './core-shared.ts'
 import { AgentCoreIngest } from './core-ingest.ts'
+import { prepareChat, type PrestartDeps, type PrestartOutcome } from './prestart.ts'
+import { SPEED_SWITCHES } from '../../speed-switches.ts'
 export { STARTING_DEADLINE_MS, WATCH_EVERY_MS, PUSH_SILENT_MS, PUSH_PROBLEM_MS, CONFIRM_GAP_MS, INACTIVITY_MS, TURN_MAX_MS, GRACE_MS, RELEASE_WAIT_MS, BUDGET_RETRY_MS, BUDGET_WAIT_MAX_MS, MAX_REQUEUES, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, RESUME_RETRY_MS, questionIdOf, resumeKeyOf } from './core-shared.ts'
 export type { TurnRow, CoreDeps } from './core-shared.ts'
 
@@ -770,6 +772,19 @@ export class AgentCore extends AgentCoreIngest {
     ensureUsageTasks(this.d.scheduler, now)
     // Every seed a registry entry declares (PR 5, ask D), due now when absent; an existing one keeps its due time.
     for (const seed of this.d.taskSeeds) this.d.scheduler.ensure({ id: seed.id, kind: seed.kind, dueAtMs: now })
+  }
+
+  /** `SPEED_SWITCHES.SESSION_PRESTART` (tests turn it off). */
+  prestartOn: boolean = SPEED_SWITCHES.SESSION_PRESTART
+
+  /** A person's page opened a new chat (`prepare`, chat v2): maybe its session starts ahead (prestart.ts). Never throws. */
+  prepareChat(memberId: string, chatId: string, pickerId: string, read: Pick<PrestartDeps, 'ownerOf' | 'settings'>): Promise<PrestartOutcome> {
+    return prepareChat({
+      ...read, sql: this.sql, now: this.d.now, on: this.prestartOn, systemPrompt: this.d.systemPrompt, actionsOn: this.d.actionsOn,
+      brandSkills: this.d.brandSkills, newSessionId: this.d.newSessionId, keepSession: SPEED_SWITCHES.SESSION_KEEP, storeDelta: SPEED_SWITCHES.STORE_DELTA_CHECK,
+      pool: this.d.ports.pool,
+      shut: member => this.paused() || this.draining_() || this.sql.exec("SELECT 1 FROM authority WHERE kind = 'member' AND id = ?", member).toArray().length > 0,
+    }, memberId, chatId, pickerId)
   }
 }
 
