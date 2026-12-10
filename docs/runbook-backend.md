@@ -69,17 +69,20 @@ sees the new value and doesn't re-arm. The container then sleeps after its 10 id
 **What.** After a clean turn the chat's session process stays alive for 5 minutes and takes the chat's next message, if
 its launch (model, effort, prompt, tools, skills, limits, the per-turn ceiling) and its checkpoint are unchanged
 (decision [0035](decisions/0035-session-kept-between-messages.md)). At most 8 per container. They don't count in
-`/health` `live`, and between turns they have no token.
+`/health` `live`, and between turns they have no token. One process runs at most 20 turns and lives at most 30
+minutes.
 
 **Verify.** A kept turn's container timing has no `skills_write` mark, and its `spawn` mark is when its run message
 went (a few ms after `user`). The root logs `kept_session_ended` with `why` each time one ends: `idle` (5 minutes passed),
 `full` (the 9th), `pool` (a new run needed its user), `another launch`, `another checkpoint`, `another session`, `not a
-resume`, `not keepable`, `budget` (its SDK budget had less than a ceiling left), `called while idle`, `exited` and `stop`
-(a deploy drain). A run of `called while idle` or `exited` lines means a CLI is acting between turns: turn the switch
+resume`, `not keepable` (also: the start had no `keepSession`, the Worker's switch is off), `budget` (its SDK budget had
+less than a ceiling left), `old` (20 turns or 30 minutes), `dead` (it was dying when a start came), `replaced`,
+`called while idle`, `exited` and `stop` (a deploy drain). A run of `called while idle` or `exited` lines means a CLI is acting between turns: turn the switch
 off and look.
 
-**Roll back.** Set `SESSION_KEEP` to `false` in `app/server/speed-switches.ts` and release. The Worker sets the runner's
-`INHOUSE_SESSION_KEEP` on every container start, so containers started after the release keep nothing.
+**Roll back.** Set `SESSION_KEEP` to `false` in `app/server/speed-switches.ts` and release the Worker. It works on each
+chat's next message, warm containers included: the start stops saying `keepSession`, so the runner ends that chat's
+kept process and keeps nothing more. Processes kept in chats nobody writes to end on their 5-minute idle limit.
 
 ## Rotate the model key and tool tokens
 

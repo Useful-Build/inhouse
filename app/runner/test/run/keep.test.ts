@@ -7,11 +7,20 @@
 // - a kept process's turn uses another turn's token, or its `released` goes out before its audit entries are stored;
 // - kept processes pile up: past the cap, past their idle time, after a turn that failed, or after the runner's stop;
 //   or they count as live runs on `/health`, or hold a session user a new run needs;
-// - with the switch off, a process is kept at all.
+// - with the switch off (the runner's, or the Worker's per-start `keepSession`), a process is kept or taken at all;
+// - a stop, an interrupt or a timeout on a kept turn leaves the process (or a second end), or a dying process is taken;
+// - two starts for a kept chat both run, or a start while the last turn still flushes takes a process not yet parked;
+// - a late audit answer from the last turn reaches the next one.
 import { afterEach, describe, expect, it } from 'vitest'
-import type { RunEvent, RunStart } from '../../../shared/protocol/index.ts'
-import { openRun, postRun, runStart, startTestRoot, testEgress, waitFor, type TestRoot } from './support/root-client.ts'
-import { spawnFixture, testSessionUsers, type TestUsers } from './support/test-seams.ts'
+import { PROTOCOL_VERSION, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
+import { RunStream } from '../../src/server/run-stream.ts'
+import { hostSession, type SessionRun } from '../../src/server/session-host.ts'
+import { sessionEnv } from '../../src/session/env.ts'
+import { openRun, post, postRun, runStart as anyStart, startTestRoot, testEgress, waitFor, type TestRoot } from './support/root-client.ts'
+import { cleanup, gate, spawnFixture, testSessionUsers, type TestUsers } from './support/test-seams.ts'
+
+/** A start from a Worker whose `SESSION_KEEP` is on: it says `keepSession`. */
+const runStart = (over: Partial<RunStart> = {}): RunStart => anyStart({ keepSession: true, ...over })
 
 const roots: TestRoot[] = []
 afterEach(async () => {
@@ -183,16 +192,15 @@ describe('the kept session process', () => {
     expect(endedWhy(root).sort()).toEqual(['stop', 'stop'])
   })
 
-  it('holds at most KEEP_MAX under 30 parallel chats, oldest ended first, none counted live', async () => {
-    const root = await keepRoot()
-    const starts = Array.from({ length: 30 }, () => runStart({ prompt: 'one' }))
+  it('holds at most its cap under parallel chats (3 kept of 8), oldest ended, none counted live', async () => {
+    // The cap itself over any number of parks is a property in kept-table.test.ts; here, real processes in parallel.
+    const root = await keepRoot({ keepMax: 3 })
+    const starts = Array.from({ length: 8 }, () => runStart({ prompt: 'one' }))
     await Promise.all(starts.map((s) => postRun(root, s)))
-    await waitFor(() => root.users.released.length === 30 - 8, 'the table to drop to its cap')
-    expect(endedWhy(root)).toEqual(Array(22).fill('full'))
+    await waitFor(() => root.users.released.length === 8 - 3, 'the table to drop to its cap')
+    expect(endedWhy(root)).toEqual(Array(5).fill('full'))
     expect((await health(root)).live).toBe(0)
-    // Every kept chat still takes its next message on its own process.
-    const kept = starts.filter((s) => !root.users.released.includes(s.chatId))
-    expect(kept).toHaveLength(8)
+    expect(starts.filter((s) => !root.users.released.includes(s.chatId))).toHaveLength(3)
   }, 60_000)
 
   it('a full session pool ends the oldest kept process rather than refuse a new run', async () => {
@@ -238,4 +246,139 @@ describe('the kept session process', () => {
     expect(answeredBy(await run.done).pid).toBe(t.by.pid)
     expect(order).toEqual(['audit 0', 'audit 1', 'audit 2', 'released'])
   })
+
+  it('a start without the Worker\'s `keepSession` (its switch off) is never kept, and ends a kept process rather than take it', async () => {
+    const root = await keepRoot()
+    const off = anyStart({ prompt: 'one' })
+    await postRun(root, off)
+    expect(chatReleased(root.users, off.chatId)).toBe(true)
+    // A process kept while the switch was on meets the next start after it was turned off: ended, the start runs fresh.
+    const t = await firstTurn(root)
+    const { keepSession: _, ...next } = t.next()
+    const events = await postRun(root, next)
+    expect(answeredBy(events).pid).not.toBe(t.by.pid)
+    expect(endedWhy(root)).toEqual(['not keepable'])
+    expect(chatReleased(root.users, t.first.chatId)).toBe(true)
+  })
+
+  it.each<[string, (root: TestRoot, runId: string) => Promise<unknown>]>([
+    ['a stop', (root, runId) => post(root, `/runs/${runId}/stop`)],
+    ['an interrupt', (root, runId) => post(root, `/runs/${runId}/interrupt`)],
+  ])('%s on a kept turn: one end, the process ended and its user released, the next start fresh', async (_what, end) => {
+    const root = await keepRoot()
+    const t = await firstTurn(root)
+    const second = t.next({ prompt: 'hold' })
+    const run = openRun(root, second)
+    await run.admitted
+    await waitFor(() => run.events.some((e) => e.type === 'sdk') || root.logs.some((l) => l.type === 'kept_session_ended'), 'the kept turn under way')
+    await end(root, second.runId)
+    const events = await run.done
+    expect(events.filter((e) => e.type === 'finished' || e.type === 'failed')).toHaveLength(1)
+    expect(chatReleased(root.users, t.first.chatId)).toBe(true)
+    const third = await postRun(root, t.next({ prompt: 'three', expect: released(root, second.runId).checkpoint ?? undefined }))
+    expect(answeredBy(third).pid).not.toBe(t.by.pid)
+  })
+
+  it('a root timeout on a kept turn: one end (timeout), the process ended and its user released', async () => {
+    const root = await keepRoot({ runTimeoutMs: 4000 })
+    const t = await firstTurn(root)
+    const events = await postRun(root, t.next({ prompt: 'hold' }))
+    expect(events.filter((e) => e.type === 'finished' || e.type === 'failed')).toEqual([expect.objectContaining({ type: 'failed', reason: 'timeout' })])
+    expect(chatReleased(root.users, t.first.chatId)).toBe(true)
+  })
+
+  it('a kept process that dies while idle (killed outside the runner, or for speaking): the next start runs fresh, no crash', async () => {
+    const root = await keepRoot()
+    const t = await firstTurn(root)
+    process.kill(t.by.pid, 'SIGKILL')
+    await waitFor(() => chatReleased(root.users, t.first.chatId), 'its exit to be seen')
+    const events = await postRun(root, t.next())
+    expect(answeredBy(events).pid).not.toBe(t.by.pid)
+    expect(events.at(-1)?.type).toBe('finished')
+    expect(endedWhy(root)).toEqual(['exited'])
+
+    // One whose query spoke while idle ends itself; once its exit is seen, the next start is fresh too.
+    const s = await firstTurn(root, { prompt: 'speak' })
+    await waitFor(() => chatReleased(root.users, s.first.chatId), 'its exit to be seen')
+    const after = await postRun(root, s.next())
+    expect(answeredBy(after).pid).not.toBe(s.by.pid)
+    expect(after.some((e) => e.type === 'failed')).toBe(false)
+  }, 30_000)
+
+  it('two starts at once for a kept chat: one takes the process, the other is refused `chat_live`', async () => {
+    const root = await keepRoot()
+    const t = await firstTurn(root)
+    const a = openRun(root, t.next())
+    const b = openRun(root, t.next())
+    const all = Promise.allSettled([a.done, b.done, a.released, b.released])
+    const outcomes = await Promise.allSettled([a.admitted, b.admitted])
+    expect(outcomes.map((o) => o.status).sort()).toEqual(['fulfilled', 'rejected'])
+    expect(String((outcomes.find((o) => o.status === 'rejected') as PromiseRejectedResult).reason)).toContain('chat_live')
+    const done = outcomes[0]!.status === 'fulfilled' ? a : b
+    expect(answeredBy(await done.done).pid).toBe(t.by.pid)
+    await all
+  })
+
+  it('a start while the last turn still flushes its audit entries is refused `chat_live`; once parked, the next takes it', async () => {
+    const egress = testEgress()
+    const root = await keepRoot({ egress, auditBackground: true })
+    const t = await firstTurn(root, { auditLate: true })
+    const { promise: held, open } = gate()
+    let n = 0
+    egress.onAudit = async () => {
+      if (++n === 1) await held
+      return null
+    }
+    const second = t.next({ prompt: 'audit:1', auditLate: true })
+    const run = openRun(root, second)
+    await waitFor(() => n === 1, 'the entry to be posted')
+    const early = openRun(root, { ...t.next({ auditLate: true }), runId: anyStart().runId })
+    const settled = Promise.allSettled([early.done, early.released])
+    await expect(early.admitted).rejects.toThrow('chat_live')
+    await settled
+    open()
+    await run.done
+    const cp = released(root, second.runId).checkpoint!
+    const third = await postRun(root, t.next({ prompt: 'three', expect: { ...cp }, auditLate: true }))
+    expect(answeredBy(third).pid).toBe(t.by.pid)
+  })
+})
+
+describe('a kept process on the host', () => {
+  it("a late answer to the last turn's audit entry goes to no one, and doesn't end the idle process", async () => {
+    const users = testSessionUsers()
+    try {
+      const user = await users.allocate('late-audit')
+      const child = spawnFixture('keep-session.ts')(user, sessionEnv(user, 9))
+      const logs: Record<string, unknown>[] = []
+      // The Worker stores the first entry only after the session's hook gave up on it (the call refused, the turn on).
+      const { promise: stored, open } = gate()
+      const recordAudit = () => stored.then(() => true)
+      const runOf = (over: Partial<RunStart>): SessionRun & { events: RunEvent[] } => {
+        const { runToken: _, ...config } = runStart({ chatId: 'late-audit', sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11', ...over })
+        const events: RunEvent[] = []
+        const stream = new RunStream(config.runId, (e) => events.push(e))
+        return { events, stream, config, protocol: PROTOCOL_VERSION, recordAudit, onQueryStarted: () => {}, onStoreResult: () => {}, timing: { t0: 0, marks: {} } }
+      }
+      const first = runOf({ prompt: 'refused' })
+      const handle = hostSession({ ...first, child, stopGraceMs: 2000, log: (l) => logs.push(l), keep: true })
+      expect(await handle.done).toBe('idle')
+      // The Worker answers the first turn's entry while the process is idle: no answer goes to it (the session would end
+      // on any message but its next run). Then its next run.
+      open()
+      await stored
+      for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r))
+      const second = runOf({ prompt: 'two', resume: true, expect: { mainEntries: 2, lastUuid: 'u2', lastUuidIndex: 1 } })
+      handle.next(second)
+      expect(await handle.done).toBe('idle')
+      expect(second.events.filter((e) => e.type === 'audit')).toEqual([])
+      expect(second.events.at(-1)?.type).toBe('finished')
+      expect(handle.alive).toBe(true)
+      expect(logs.filter((l) => l.type === 'kept_session_spoke')).toEqual([])
+      handle.kill()
+      await handle.exited
+    } finally {
+      cleanup(users)
+    }
+  }, 30_000)
 })

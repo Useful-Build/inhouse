@@ -332,6 +332,9 @@ export async function runSession(deps: {
   let idle = false
   /** The SDK's cost count is the whole query's: a kept process's later turn reports its own part (the earlier turns' total). */
   let costBefore = 0
+  /** A later turn: its message went in; what the query said before that (`strayed`) is no answer to it. */
+  let pushed = true
+  let strayed: string | null = null
   let wakeIdle: (() => void) | null = null
   let resolveRun!: (config: RunConfig) => void
   let runConfig = new Promise<RunConfig>((r) => (resolveRun = r))
@@ -496,7 +499,7 @@ export async function runSession(deps: {
     let leftOut: string[]
     try {
       // A stop cuts the restore at once: no query will run, and the run must end within the stop's deadline.
-      const restored = await files.restore(stopCut.signal)
+      const restored = await files.restore(stopCut.signal, config !== first)
       leftOut = restored.leftOut
       timing?.mark('restore')
       if (restored.event.restored > 0 || restored.event.leftOut.length > 0) await emit(restored.event)
@@ -571,8 +574,11 @@ export async function runSession(deps: {
         toolsChecked(down !== null && down.length === 0)
       }
       if (kept !== null && (await promptReady) && !stopping && !heldBack) {
+        // Anything the query said since the run came would be read as this turn's: the turn fails and isn't kept.
+        if (strayed !== null) throw new Error(strayed)
         // A later run's message changes the transcript from here, as a first run's first store call does.
         if (later) channel.send({ type: 'query_started' })
+        pushed = true
         kept.push(text)
       }
       for (;;) {
@@ -607,6 +613,9 @@ export async function runSession(deps: {
     } catch (e) {
       threw = true
       thrown = e
+      // As a `for await` would: the query's own iterator is closed (its input first, so a read it still has waiting ends).
+      endInput()
+      await it?.return?.().catch((r: unknown) => log({ type: 'query_return_failed', error: safeError(r) }))
     }
     if (!keptResult) endInput()
     // A query that threw before the tools check answered: no prompt went in, so the title waits on nothing.
@@ -695,13 +704,14 @@ export async function runSession(deps: {
 
     // 5. A kept run that ended cleanly waits for the chat's next message; any other end ends the process (the root kills
     // the CLI with it, so nothing more reaches the store).
-    if (!keptResult || terminal.type !== 'finished' || terminal.isError || !checkpointed || !filesDone || stopping || channelClosed) return
+    if (!keptResult || terminal.type !== 'finished' || terminal.isError || !checkpointed || !filesDone || stopping || interrupted || channelClosed) return
     costBefore = result!.total_cost_usd
     const next = await waitIdle()
     if (next === null) return
     config = next
     turn = new TurnToolUses()
     files = filesFor(config)
+    store.beginTurn()
   }
 
   /**
@@ -713,11 +723,15 @@ export async function runSession(deps: {
     idle = true
     channel.send({ type: 'idle' })
     pending = it!.next()
+    pushed = false
+    strayed = null
     const woke = new Promise<null>((r) => (wakeIdle = () => r(null)))
-    // Read on only while idle: once the next run has come, the same read is that run's first (`read`).
+    // While idle, anything the query says ends the process. Once the next run has come, the same read is that run's first
+    // (`read`), but only after its message went in: what comes before (`strayed`) fails the run.
+    const stray = (why: string) => (idle ? endIdle(`${why} while idle`) : pushed ? undefined : void (strayed = `${why} between turns`))
     const spoke = pending.then(
-      (r) => (endIdle(r.done ? 'the query ended while idle' : `the query sent ${String((r.value as { type?: unknown }).type).slice(0, 64)} while idle`), null),
-      () => (endIdle('the query failed while idle'), null),
+      (r) => (stray(r.done ? 'the query ended' : `the query sent ${String((r.value as { type?: unknown }).type).slice(0, 64)}`), null),
+      () => (stray('the query failed'), null),
     )
     const next = await Promise.race([runConfig, woke, spoke])
     wakeIdle = null

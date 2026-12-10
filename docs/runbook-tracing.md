@@ -106,6 +106,10 @@ call's checks. `unaccounted_ms` is `turn_ms` less the start steps and the runner
 between steps and the end event's trip back. It is never spread over the parts. It can go a few ms below 0, by how long
 the place step and the runner's run overlap.
 
+On a kept turn (`SESSION_KEEP`, the chat's process taken for its next message) there is no `skills_write`, `spawn` is
+when the root sent the run message to the waiting process (a few ms after `user`), and `sdk_init` comes after
+`mcp_ready`: the tool servers are reconnected before the message goes in, and the SDK's init for the turn follows it.
+
 The runner sends its half only to a Worker at protocol v10 (`SPEED_VERSION`), so a turn on a v9 runner has a record
 without `container`. A turn that ended without the runner's own end event (a fence, a held stop) has no record.
 

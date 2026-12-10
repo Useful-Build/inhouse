@@ -5,7 +5,9 @@
 // ends its input: the test SIGKILLs the group, as the root ends a kept process. KEEP='0': a plain `query()` on PROMPTS'
 // one prompt, as a fresh process does.
 // Env: STORE_URL, PROMPTS (a JSON array), KEEP, SESSION_ID, RESUME ('1' to resume SESSION_ID from the store), WORK_DIR,
-// and the CLI's own env. Prints one JSON line per result on stdout: the result text and the checkpoint after it.
+// MAX_TURNS (default 1), and the CLI's own env. Prints one JSON line per result on stdout: the result text, its usage,
+// turn count and cost as the SDK reports them, and the checkpoint after it. Each later message starts the adapter's
+// next turn first, as core.ts does.
 import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { createStoreAdapter } from '../../../src/store/adapter.ts'
 ;(process.report as typeof process.report & { excludeNetwork: boolean }).excludeNetwork = true
@@ -22,8 +24,9 @@ let answered!: () => void
 const next = () => new Promise<void>((r) => (answered = r))
 let gate = Promise.resolve()
 async function* kept(): AsyncGenerator<SDKUserMessage, void> {
-  for (const text of prompts) {
+  for (const [i, text] of prompts.entries()) {
     await gate
+    if (i > 0) adapter.beginTurn()
     gate = next()
     yield { type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, parent_tool_use_id: null }
   }
@@ -42,14 +45,16 @@ const q = query({
     sessionStoreFlush: 'eager',
     // One model call per message: the SDK resets its turn count per message (agent-loop "Turns and budget"), so a kept
     // query's second message must still get its one call, not hit the limit its first one reached.
-    maxTurns: 1,
+    maxTurns: Number(env.MAX_TURNS ?? '1'),
+    allowedTools: ['Bash'],
     ...(env.RESUME === '1' ? { resume: env.SESSION_ID! } : { sessionId: env.SESSION_ID! }),
   },
 })
 for await (const m of q) {
   if (m.type === 'result') {
     const checkpoint = await adapter.checkpoint()
-    process.stdout.write(`${JSON.stringify({ result: m.subtype === 'success' ? m.result : m.subtype, checkpoint })}\n`)
+    const usage = { input: m.usage.input_tokens, output: m.usage.output_tokens }
+    process.stdout.write(`${JSON.stringify({ result: m.subtype === 'success' ? m.result : m.subtype, usage, numTurns: m.num_turns, costUsd: m.total_cost_usd, checkpoint })}\n`)
     answered?.()
   }
 }

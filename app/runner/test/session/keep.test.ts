@@ -3,36 +3,40 @@
 //   kept process serves the start anyway, with the old setting;
 // - a start whose transcript isn't the one the kept process holds (another checkpoint, a requeue after a lost turn,
 //   another session) takes it;
+// - a start takes it though the Worker's switch is off (no `keepSession`), or from a process past its turn or age cap;
 // - a start takes it with less than a full per-turn ceiling left under the query's own budget, so the SDK cuts the turn
 //   earlier than a fresh process would.
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { RunStartFields } from '../../../shared/protocol/index.ts'
 import type { RunConfig } from '../../src/protocol/local.ts'
-import { KEEP_BUDGET_TURNS, keepable, launchKey, takeRefusal, type KeptState } from '../../src/session/keep.ts'
+import { KEEP_BUDGET_TURNS, KEEP_MAX_AGE_MS, KEEP_MAX_TURNS, keepable, launchKey, takeRefusal, type KeptState } from '../../src/session/keep.ts'
 import { runStart } from '../run/support/root-client.ts'
 
 const SID = '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11'
 const CHECKPOINT = { mainEntries: 12, lastUuid: 'u12', lastUuidIndex: 11 }
 const PROTOCOL = 11
+const NOW = 1_000_000
 
 function config(over: Partial<RunConfig> = {}): RunConfig {
-  const { runToken: _, ...c } = runStart({ chatId: 'chat-k', sessionId: SID, resume: true, expect: { ...CHECKPOINT }, prompt: 'next', ...over })
+  const { runToken: _, ...c } = runStart({ chatId: 'chat-k', sessionId: SID, resume: true, expect: { ...CHECKPOINT }, prompt: 'next', keepSession: true, ...over })
   return c as RunConfig
 }
 
 function keptFor(c: RunConfig, over: Partial<KeptState> = {}): KeptState {
-  return { sessionId: c.sessionId, launch: launchKey(c, PROTOCOL), checkpoint: { ...CHECKPOINT }, spentUsd: 0.4, capUsd: c.maxBudgetUsd * KEEP_BUDGET_TURNS, ...over }
+  return { sessionId: c.sessionId, launch: launchKey(c, PROTOCOL), checkpoint: { ...CHECKPOINT }, spentUsd: 0.4, capUsd: c.maxBudgetUsd * KEEP_BUDGET_TURNS, turns: 1, bornAt: NOW - 60_000, ...over }
 }
 
 /** The run config's fields that belong to the turn: they may differ between a kept process's turns. */
-const TURN_FIELDS = new Set(['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom'])
+// `keepSession` is the Worker's switch, read on every start (its absence refuses the take, `keepable`): not a launch field,
+// so a kept process's own start never has to match it.
+const TURN_FIELDS = new Set(['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession'])
 
 describe('takeRefusal', () => {
   it('takes the kept process for the chat’s next message on the same launch and checkpoint', () => {
     const first = config({ runId: 'r1', prompt: 'hello' })
     const next = config({ runId: 'r2', prompt: 'and then', attachments: [], titleFrom: 'and then' })
-    expect(takeRefusal(keptFor(first), next, PROTOCOL)).toBeNull()
+    expect(takeRefusal(keptFor(first), next, PROTOCOL, NOW)).toBeNull()
   })
 
   it('every field of the start but the turn’s own is part of the launch, a field added later included', () => {
@@ -70,14 +74,14 @@ describe('takeRefusal', () => {
   ])('a changed setting starts a fresh process', (change) => {
     const first = config()
     const next = config({ runId: 'r2', ...change } as Partial<RunConfig>)
-    expect(takeRefusal(keptFor(first), next, PROTOCOL)).toBe('another launch')
+    expect(takeRefusal(keptFor(first), next, PROTOCOL, NOW)).toBe('another launch')
   })
 
   test.prop([fc.record({ mainEntries: fc.nat(40), lastUuid: fc.option(fc.constantFrom('u3', 'u12', 'u13')), lastUuidIndex: fc.option(fc.nat(40)) })])(
     'any checkpoint but the kept process’s own starts fresh',
     (expectAt) => {
       fc.pre(expectAt.mainEntries !== CHECKPOINT.mainEntries || expectAt.lastUuid !== CHECKPOINT.lastUuid || expectAt.lastUuidIndex !== CHECKPOINT.lastUuidIndex)
-      expect(takeRefusal(keptFor(config()), config({ runId: 'r2', expect: expectAt }), PROTOCOL)).toBe('another checkpoint')
+      expect(takeRefusal(keptFor(config()), config({ runId: 'r2', expect: expectAt }), PROTOCOL, NOW)).toBe('another checkpoint')
     },
   )
 
@@ -85,18 +89,33 @@ describe('takeRefusal', () => {
     // The kept process answered turn 2 (checkpoint 12). Turn 2's `released` never reached the Worker (a fence), so it
     // requeues turn 2 as a new attempt that expects the checkpoint turn 1 left (8): never the kept process.
     const requeue = config({ runId: 'r2-attempt-2', expect: { mainEntries: 8, lastUuid: 'u8', lastUuidIndex: 7 } })
-    expect(takeRefusal(keptFor(config()), requeue, PROTOCOL)).toBe('another checkpoint')
+    expect(takeRefusal(keptFor(config()), requeue, PROTOCOL, NOW)).toBe('another checkpoint')
     // A requeue of a turn whose session never got far enough to resume (a first turn) isn't a resume at all.
-    expect(takeRefusal(keptFor(config()), config({ runId: 'r1-attempt-2', resume: false, expect: null }), PROTOCOL)).toBe('not a resume')
+    expect(takeRefusal(keptFor(config()), config({ runId: 'r1-attempt-2', resume: false, expect: null }), PROTOCOL, NOW)).toBe('not a resume')
   })
 
   it('another session, a deferred call’s resume and a start with typed links never take it', () => {
     const kept = keptFor(config())
-    expect(takeRefusal(kept, config({ sessionId: '0d6c1f8e-4b2a-4c1e-9a77-5e2b3c4d5e6f' }), PROTOCOL)).toBe('another session')
-    expect(takeRefusal(kept, config({ prompt: '' }), PROTOCOL)).toBe('not keepable')
-    expect(takeRefusal(kept, config({ webFetchTyped: ['https://example.com/a'] }), PROTOCOL)).toBe('not keepable')
+    expect(takeRefusal(kept, config({ sessionId: '0d6c1f8e-4b2a-4c1e-9a77-5e2b3c4d5e6f' }), PROTOCOL, NOW)).toBe('another session')
+    expect(takeRefusal(kept, config({ prompt: '' }), PROTOCOL, NOW)).toBe('not keepable')
+    expect(takeRefusal(kept, config({ webFetchTyped: ['https://example.com/a'] }), PROTOCOL, NOW)).toBe('not keepable')
     expect(keepable(config({ prompt: '' }))).toBe(false)
     expect(keepable(config())).toBe(true)
+  })
+
+  it('a start without the Worker\'s `keepSession` (its switch off) never takes it, and is never kept', () => {
+    const off = config({ runId: 'r2', keepSession: undefined })
+    expect(takeRefusal(keptFor(config()), off, PROTOCOL, NOW)).toBe('not keepable')
+    expect(keepable(off)).toBe(false)
+  })
+
+  it(`a process that has run ${KEEP_MAX_TURNS} turns, or lived ${KEEP_MAX_AGE_MS / 60_000} minutes, starts fresh`, () => {
+    expect([KEEP_MAX_TURNS, KEEP_MAX_AGE_MS]).toEqual([20, 30 * 60_000])
+    const next = config({ runId: 'r2' })
+    expect(takeRefusal(keptFor(config(), { turns: KEEP_MAX_TURNS - 1 }), next, PROTOCOL, NOW)).toBeNull()
+    expect(takeRefusal(keptFor(config(), { turns: KEEP_MAX_TURNS }), next, PROTOCOL, NOW)).toBe('old')
+    expect(takeRefusal(keptFor(config(), { bornAt: NOW - KEEP_MAX_AGE_MS + 1 }), next, PROTOCOL, NOW)).toBeNull()
+    expect(takeRefusal(keptFor(config(), { bornAt: NOW - KEEP_MAX_AGE_MS }), next, PROTOCOL, NOW)).toBe('old')
   })
 
   test.prop([fc.double({ min: 0, max: 10, noNaN: true }), fc.double({ min: 0.01, max: 2, noNaN: true })])(
@@ -104,7 +123,7 @@ describe('takeRefusal', () => {
     (spentUsd, ceiling) => {
       const c = config({ maxBudgetUsd: ceiling })
       const kept = keptFor(c, { spentUsd })
-      const refusal = takeRefusal(kept, config({ runId: 'r2', maxBudgetUsd: ceiling }), PROTOCOL)
+      const refusal = takeRefusal(kept, config({ runId: 'r2', maxBudgetUsd: ceiling }), PROTOCOL, NOW)
       expect(refusal).toBe(spentUsd + ceiling <= ceiling * KEEP_BUDGET_TURNS ? null : 'budget')
     },
   )

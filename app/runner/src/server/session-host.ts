@@ -67,8 +67,10 @@ export type SessionHandle = {
   readonly done: Promise<'ended' | 'idle'>
   /** After `done` said `idle`: the next run on the same process; its `run` message goes at once. Its end is the new `done`. */
   next(run: SessionRun): void
-  /** Ends the process: its whole group is killed (a kept one, or one the root won't keep after `idle`). */
+  /** Ends the process: its whole group is killed (a kept one, or one the root won't keep after `idle`). A no-op once it has exited. */
   kill(): void
+  /** False once the process is ending: killed, exited, its pipes closed, or its input gone. Only a live one takes a run. */
+  readonly alive: boolean
   /** Resolves once the process has exited and its pipes have closed, whichever run it was on. */
   readonly exited: Promise<void>
 }
@@ -172,6 +174,7 @@ export function hostSession(opts: SessionRun & {
   let interruptPending = false
   let exited = false
   let closed = false
+  let killed = false
   let killTimer: NodeJS.Timeout | undefined
   let closeTimer: NodeJS.Timeout | undefined
   let stderrTail = ''
@@ -192,6 +195,7 @@ export function hostSession(opts: SessionRun & {
   }
 
   const killGroup = () => {
+    killed = true
     if (child.pid === undefined) return
     try {
       process.kill(-child.pid, 'SIGKILL')
@@ -205,6 +209,8 @@ export function hostSession(opts: SessionRun & {
   }
   const send = (m: RootMessage) => {
     if (closed || backlogFailed || !toSession || toSession.destroyed || toSession.writableEnded) return
+    // A kept process between runs takes only its next run: a late answer to the last run's entry would end it.
+    if (idle && (m.type === 'audit_ack' || m.type === 'audit_nack')) return
     const line = encodeLine(m)
     if (m.type === 'run') backlogAllowed += Buffer.byteLength(line)
     toSession.write(line)
@@ -296,8 +302,11 @@ export function hostSession(opts: SessionRun & {
         stream.emit({ type: 'audit', entry: auditEntryForPeer(entry, run.protocol) })
         return send({ type: 'audit_ack', id })
       }
-      void run.recordAudit(entry, expiresAt).then(
+      const r = run
+      void r.recordAudit(entry, expiresAt).then(
         (ok) => {
+          // A kept process that took its next run since: this entry's run is over, and its answer is for no one.
+          if (r !== run) return
           if (!ok) return nack(id, 'the Worker did not record the entry')
           // The session's end is held for the flush (`holding`): the run is over for the session, as after `stream.ended`.
           if (stream.ended || holding !== null) return nack(id, 'the run has ended')
@@ -306,7 +315,7 @@ export function hostSession(opts: SessionRun & {
           stream.emit({ type: 'audit', entry: auditEntryForPeer(entry, run.protocol) })
           send({ type: 'audit_ack', id })
         },
-        () => nack(id, 'the Worker did not record the entry'),
+        () => void (r === run && nack(id, 'the Worker did not record the entry')),
       )
       return
     }
@@ -446,13 +455,17 @@ export function hostSession(opts: SessionRun & {
   // terminal event is decided here, not on `exit`.
   child.on('close', (code, signal) => finish(signal ?? `code ${code}`))
 
+  const alive = () => !closed && !exited && !killed && toSession !== null && !toSession.destroyed
   return {
     get done() {
       return done
     },
     exited: exitedAll,
+    get alive() {
+      return alive()
+    },
     next(next: SessionRun) {
-      if (!idle || closed) throw new Error('next: the session is not waiting for a run')
+      if (!idle || !alive()) throw new Error('next: the session is not waiting for a run')
       run = next
       ;({ stream, config } = next)
       background = next.audit ?? null
@@ -473,7 +486,8 @@ export function hostSession(opts: SessionRun & {
       fromSession?.resume()
     },
     kill() {
-      killGroup()
+      // Once it has exited its group id may be another's.
+      if (!exited) killGroup()
     },
     interrupt() {
       if (closed || stream.ended) return

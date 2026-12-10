@@ -407,10 +407,13 @@ export function createFiles(deps: {
   /**
    * Makes the work folder's `inputs/` and `outputs/`, then brings in the chat's files, up to the run's restore budget;
    * the rest are named in `leftOut` (and the event's capped list). Throws `Cut` once `signal` aborts (a stop), leaving
-   * no half-written temp file behind.
+   * no half-written temp file behind. `sweep` (a kept process's later turn): first the regular files in the two folders
+   * that the chat doesn't hold go (one deleted from the chat, or one never saved), so the turn sees what a fresh process
+   * would. Scratch files elsewhere in the work folder stay.
    */
-  function restore(signal?: AbortSignal): Promise<{ event: Extract<FileEvent, { type: 'files_restored' }>; leftOut: string[] }> {
+  function restore(signal?: AbortSignal, sweep = false): Promise<{ event: Extract<FileEvent, { type: 'files_restored' }>; leftOut: string[] }> {
     return serial(() => withListing(signal, async (tops, listing) => {
+      if (sweep) await sweepUnheld(tops, new Set(listing.files.map((f) => f.path)), signal)
       let restored = 0
       let bytes = 0
       const leftOut: string[] = []
@@ -425,6 +428,25 @@ export function createFiles(deps: {
       }
       return { event: { type: 'files_restored', restored, bytes, leftOut: capLeftOut(leftOut) }, leftOut }
     }))
+  }
+
+  async function sweepUnheld(tops: Map<string, Dir>, held: Set<string>, signal: AbortSignal | undefined) {
+    let removed = 0
+    for (const [top, root] of tops) {
+      const { files, truncated } = await walk(root, OUTPUTS_MAX_WALK, signal)
+      if (truncated) log({ type: 'files_sweep_truncated', limit: OUTPUTS_MAX_WALK })
+      for (const rel of files.filter((r) => !held.has(`${top}/${r}`))) {
+        const { folders, name } = split(rel)
+        const dir = folders.length === 0 ? root : await openBelow(root, folders)
+        try {
+          await dropStale(dir, name)
+          removed++
+        } finally {
+          if (dir !== root) await closeDir(dir)
+        }
+      }
+    }
+    if (removed > 0) log({ type: 'files_swept', removed })
   }
 
   /**

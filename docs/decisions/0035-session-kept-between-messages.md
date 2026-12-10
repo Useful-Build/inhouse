@@ -18,20 +18,28 @@ can keep the chat's process after a clean turn and hand it the chat's next messa
 1. **The lifetime.** After a clean turn (a `success` result, no deferred call, no interrupt or stop, the files saved and
    the store checkpointed) the session process says `idle` and waits for its chat's next message, 5 minutes at most.
    At most 8 are kept per container, the oldest ended first, and a full session pool ends the oldest rather than refuse
-   a new run. `/health` `live` doesn't count them. A deploy drain (the root's stop) ends them all.
+   a new run. One process runs at most 20 turns (`KEEP_MAX_TURNS`) and lives at most 30 minutes from its first turn's
+   end (`KEEP_MAX_AGE_MS`); past either the next start is fresh. `/health` `live` doesn't count them. A deploy drain
+   (the root's stop) ends them all.
 2. **When a start may take it.** Only the same chat's start, on the same session id, with an identical launch (every
-   start field but the turn's own: `runId`, `prompt`, `attachments`, `resume`, `expect` and `titleFrom`; a field added
-   later counts as launch) and the same protocol version, whose `expect` equals the checkpoint the process reported at
-   its last turn's end. A requeued turn expects the transcript before it, so it never takes the process. A deferred
+   start field but the turn's own: `runId`, `prompt`, `attachments`, `resume`, `expect`, `titleFrom` and `keepSession`;
+   a field added later counts as launch) and the same protocol version, whose `expect` equals the checkpoint the process
+   reported at its last turn's end, and only while the process is alive (one that spoke, was killed or exited is never
+   taken). A requeued turn expects the transcript before it, so it never takes the process. A deferred
    call's resume (no message) and a start with typed links never take one and are never kept. Any other start ends the
    kept process, releases its user, then starts fresh.
 3. **Between turns it is in no run.** Its user maps to no token, so the proxy refuses whatever it calls, and the call
-   ends it. Anything it sends on the local channel ends it. Each turn has its own run token, swapped in by the root for
+   ends it; that holds from the moment it says `idle`, while its turn's audit entries are still flushed. Anything it
+   sends on the local channel ends it, and nothing is sent to it (a late audit answer for its last turn goes nowhere).
+   Anything its query says after the next run came and before that run's message went in fails the run. Each turn has its own run token, swapped in by the root for
    the process's user, as today.
-4. **Each turn is still a turn.** The file restore, the tool servers' check (every server reconnected, so its tool list
+4. **Each turn is still a turn.** The file restore (and on a later turn, first, the regular files in `inputs/` and
+   `outputs/` that the chat doesn't hold go: one the person deleted, one the save refused), the tool servers' check (every server reconnected, so its tool list
    is the new grant's), the files save, the checkpoint, the audit flush before `released` and the per-turn limits (the
-   files count, the turn's tool calls, the deadline) all run per turn. The SDK resets `maxTurns` per message, so it
-   stays the per-turn limit.
+   files count, the turn's tool calls, the deadline) all run per turn. The store checkpoint checks and reports only the
+   turn's own entries, and with the delta check its base moves to the last part the turn before saw. The SDK resets
+   `maxTurns` per message, and reports each result's `usage` and `num_turns` for that message alone, so both stay per
+   turn; its `total_cost_usd` is the query's running total.
 5. **The SDK's budget on a kept query (a check-weakening, approved under the standing yes of 2026-12-10).**
    - What it did: each process's `query()` got `maxBudgetUsd` = the turn's ceiling, so the SDK itself ended a turn whose
      own estimated cost passed it (`error_max_budget_usd`). It was a second stop, on the runner, behind the ledger.
@@ -47,14 +55,18 @@ can keep the chat's process after a clean turn and hand it the chat's next messa
      like any other. `server/egress/kept-turn-ceiling.test.ts` proves a chat's second turn is refused at its own
      ceiling, with the same allowance a fresh turn gets, while the kept query's SDK budget had over 3 ceilings left.
    - The terminal event's `costUsd` stays the turn's own: a kept turn reports the query's total less the turns before.
-6. **One switch.** All of it sits behind `SESSION_KEEP` (`server/speed-switches.ts`; the runner's
-   `INHOUSE_SESSION_KEEP`). Off, nothing is kept and every run is as before.
+6. **Two switches, read per start.** All of it sits behind `SESSION_KEEP` (`server/speed-switches.ts`). The Worker
+   says `keepSession: true` on each turn's start while it is on (dropped below `SPEED_VERSION`), and the runner keeps or
+   takes a process only when that start says so and its own `INHOUSE_SESSION_KEEP` is on. A start without it ends the
+   chat's kept process and runs fresh. Off, every run is as before.
 
 ## Consequences
 
 - A follow-up within 5 minutes on the same settings skips the user, skills, spawn, SDK start and tool server start.
 - State in the process (the CLI's memory of the turn) lives on between messages of the same chat and person (Y5). The
-  chat's history and files already did.
+  chat's history and files already did. So does the shell's folder: a `cd` on one turn holds on the next, where a fresh
+  process starts in the work folder (checked on the real CLI). Scratch files outside `inputs/` and `outputs/` also stay
+  until the process ends.
 - A kept process holds its user and about 190 to 260 MB until it is taken or ended. The cap of 8 bounds that per
   container.
 - A kept process is ended by a group kill, never a graceful input end: with no token, the CLI's closing appends
@@ -64,6 +76,6 @@ can keep the chat's process after a clean turn and hand it the chat's next messa
 
 ## Rollback
 
-Set `SESSION_KEEP` to false in `server/speed-switches.ts` and release. The Worker sets the runner's switch on every
-container start, so containers started after the release keep nothing; a container still running keeps its processes
-until its deploy drain.
+Set `SESSION_KEEP` to false in `server/speed-switches.ts` and release the Worker. It takes effect on each chat's next
+message: the start no longer says `keepSession`, so the runner ends that chat's kept process and runs fresh, and keeps
+nothing after it, in every container, warm ones included. The rest end on their idle limit (5 minutes).

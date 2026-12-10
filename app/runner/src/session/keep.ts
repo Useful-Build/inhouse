@@ -16,9 +16,12 @@ export const KEEP_BUDGET_TURNS = 5
 export const KEEP_MAX = 8
 /** How long a kept process waits for its chat's next message before it is ended. */
 export const KEEP_IDLE_MS = 5 * 60_000
+/** The most turns one process runs, and the longest it lives from its spawn: past either, the next start is fresh. */
+export const KEEP_MAX_TURNS = 20
+export const KEEP_MAX_AGE_MS = 30 * 60_000
 
 /** The fields that belong to one turn, not to the session's launch: every other field must match for a kept process. */
-const TURN_FIELDS = ['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom'] as const satisfies readonly (keyof RunConfig)[]
+const TURN_FIELDS = ['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession'] as const satisfies readonly (keyof RunConfig)[]
 
 /** JSON with object keys in sorted order, so two equal values always give the same text. */
 function canonical(v: unknown): string {
@@ -46,10 +49,11 @@ export function launchKey(config: RunConfig, protocol: number): string {
 }
 
 /**
- * A start a kept process may serve, now or as its first turn: a message (a deferred call's `""` resume never), and no
- * typed links (the guards let each one through once in the process that was started with them).
+ * A start a kept process may serve, now or as its first turn: the Worker's switch is on (`keepSession`, read per start,
+ * so turning it off stops keeping on the next message), a message (a deferred call's `""` resume never), and no typed
+ * links (the guards let each one through once in the process that was started with them).
  */
-export const keepable = (config: RunConfig): boolean => config.prompt !== '' && config.webFetchTyped === undefined
+export const keepable = (config: RunConfig): boolean => config.keepSession === true && config.prompt !== '' && config.webFetchTyped === undefined
 
 export type KeptState = {
   sessionId: string
@@ -60,10 +64,13 @@ export type KeptState = {
   spentUsd: number
   /** The query's own budget: `KEEP_BUDGET_TURNS` per-turn ceilings. */
   capUsd: number
+  /** The turns the process has run, and when it was spawned (the root's clock, ms). */
+  turns: number
+  bornAt: number
 }
 
 /** Why a start can't take the chat's kept process, or null when it may. */
-export function takeRefusal(kept: KeptState, config: RunConfig, protocol: number): string | null {
+export function takeRefusal(kept: KeptState, config: RunConfig, protocol: number, now: number): string | null {
   if (!keepable(config)) return 'not keepable'
   if (!config.resume || config.expect === null) return 'not a resume'
   if (config.sessionId !== kept.sessionId) return 'another session'
@@ -72,5 +79,6 @@ export function takeRefusal(kept: KeptState, config: RunConfig, protocol: number
   const c = kept.checkpoint
   if (e.mainEntries !== c.mainEntries || e.lastUuid !== c.lastUuid || e.lastUuidIndex !== c.lastUuidIndex) return 'another checkpoint'
   if (kept.spentUsd + config.maxBudgetUsd > kept.capUsd) return 'budget'
+  if (kept.turns >= KEEP_MAX_TURNS || now - kept.bornAt >= KEEP_MAX_AGE_MS) return 'old'
   return null
 }

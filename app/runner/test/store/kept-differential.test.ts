@@ -7,7 +7,11 @@
 // - the kill after the kept turns loses entries the turn's checkpoint counted (the SDK flushes before each result);
 // - the store a kept process leaves (it never wrote the CLI's closing metadata) can't be resumed by a fresh process.
 // - the SDK counts `maxTurns` across the kept query's messages (it resets per message): with one turn allowed, the
-//   second message would end `error_max_turns`.
+//   second message would end `error_max_turns`;
+// - a later turn's result reports the long query's running usage or turn count rather than its own (the session
+//   subtracts only the cost, `finishedEvent`, which is a running total), so the Worker would book earlier turns' tokens
+//   again;
+// - each checkpoint's entries are the query's so far rather than its own turn's (`beginTurn`).
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import http from 'node:http'
@@ -62,10 +66,10 @@ async function serve(handle: (req: Request) => Promise<Response>): Promise<{ url
 const storeServer = (egress: FakeEgress) =>
   serve(async (req) => egress.fetch(`${PROXY_URL}${new URL(req.url).pathname}`, { method: req.method, headers: { 'content-type': 'application/json' }, body: await req.text() }))
 
-type Line = { result: string; checkpoint: { ok: boolean; entries?: number; main?: { mainEntries: number; lastUuid: string | null } | null } }
+type Line = { result: string; usage: { input: number; output: number }; numTurns: number; costUsd: number; checkpoint: { ok: boolean; entries?: number; main?: { mainEntries: number; lastUuid: string | null } | null } }
 type Run = { child: ChildProcess; lines: Line[]; exited: Promise<void>; stderr: () => string }
 
-function startSession(o: { storeUrl: string; modelUrl: string; prompts: string[]; keep: boolean; resume: boolean; work: string }): Run {
+function startSession(o: { storeUrl: string; modelUrl: string; prompts: string[]; keep: boolean; resume: boolean; work: string; maxTurns?: number }): Run {
   const work = o.work
   const child = spawn(process.execPath, [bundle], {
     cwd: work,
@@ -87,6 +91,7 @@ function startSession(o: { storeUrl: string; modelUrl: string; prompts: string[]
       SESSION_ID,
       RESUME: o.resume ? '1' : '0',
       WORK_DIR: work,
+      MAX_TURNS: String(o.maxTurns ?? 1),
     },
   })
   const run: Run = { child, lines: [], exited: new Promise((r) => child.on('close', () => r())), stderr: () => err }
@@ -126,8 +131,8 @@ const scenario = (): ScriptedModel =>
   createScriptedModel({
     talk: {
       turns: [
-        { content: [{ type: 'text', text: 'four' }], expect: (r) => JSON.stringify(r.messages).includes(FIRST) },
-        { content: [{ type: 'text', text: 'twelve' }], expect: (r) => JSON.stringify(r.messages).includes(SECOND) },
+        { content: [{ type: 'text', text: 'four' }], expect: (r) => JSON.stringify(r.messages).includes(FIRST), usage: { input_tokens: 10, output_tokens: 5 } },
+        { content: [{ type: 'text', text: 'twelve' }], expect: (r) => JSON.stringify(r.messages).includes(SECOND), usage: { input_tokens: 40, output_tokens: 7 } },
         { content: [{ type: 'text', text: 'resumed after the kept turns' }] },
       ],
     },
@@ -190,6 +195,16 @@ describe('a kept session process against fresh ones', () => {
       expect(keptLines.map((l) => l.result)).toEqual(['four', 'twelve'])
       expect([first!.result, second!.result]).toEqual(['four', 'twelve'])
       for (const l of [...keptLines, first!, second!]) expect(l.checkpoint.ok).toBe(true)
+      // Each turn's own usage and turn count, as a fresh process reports them: the SDK doesn't add up across messages
+      // (only its cost is the query's running total, which the session subtracts).
+      expect(keptLines.map((l) => [l.usage, l.numTurns])).toEqual([first!, second!].map((l) => [l.usage, l.numTurns]))
+      expect(keptLines.map((l) => l.usage)).toEqual([{ input: 10, output: 5 }, { input: 40, output: 7 }])
+      // The cost is a running total: the kept query's second result counts both turns. (So does a fresh process that
+      // resumed a store with the CLI's closing `cost-state`: the same figure here.) The session reports the difference.
+      expect(keptLines[1]!.costUsd).toBeGreaterThan(keptLines[0]!.costUsd)
+      expect(keptLines[1]!.costUsd).toBeCloseTo(second!.costUsd, 12)
+      // Each checkpoint counts its own turn's entries only.
+      expect(keptLines[1]!.checkpoint.entries).toBe(second!.checkpoint.entries)
 
       // The same conversation, entry for entry.
       const keptTalk = conversation(stored(keptStore))
@@ -219,4 +234,32 @@ describe('a kept session process against fresh ones', () => {
       freshServer.close()
     }
   }, 180_000)
+
+  it('the shell\'s folder carries over between kept turns (a `cd` on turn 1 holds on turn 2), as the feature doc says', async () => {
+    const model = createScriptedModel({
+      talk: {
+        turns: [
+          { content: [{ type: 'tool_use', id: 'toolu_cd', name: 'Bash', input: { command: 'mkdir -p sub && cd sub', description: 'go into sub' } }] },
+          { content: [{ type: 'text', text: 'moved' }] },
+          { content: [{ type: 'tool_use', id: 'toolu_pwd', name: 'Bash', input: { command: 'pwd', description: 'where' } }] },
+          { content: [{ type: 'text', text: 'here' }] },
+        ],
+      },
+    })
+    const modelServer = await serve((req) => model.handle(req, 'talk'))
+    const store = fakeEgress()
+    const storeSrv = await storeServer(store)
+    const work = temp('kept-cwd-')
+    const kept = startSession({ storeUrl: storeSrv.url, modelUrl: modelServer.url, prompts: ['go in', 'where are you'], keep: true, resume: false, work, maxTurns: 3 })
+    try {
+      expect((await lines(kept, 2)).map((l) => l.result)).toEqual(['moved', 'here'])
+      const pwd = stored(store).flatMap((e) => (Array.isArray(e.message?.content) ? (e.message!.content as { type?: string; tool_use_id?: string; content?: unknown }[]) : []))
+        .find((b) => b.type === 'tool_result' && b.tool_use_id === 'toolu_pwd')
+      expect(textOf(pwd?.content).trim()).toMatch(/\/sub$/)
+    } finally {
+      killGroup(kept)
+      modelServer.close()
+      storeSrv.close()
+    }
+  }, 120_000)
 })

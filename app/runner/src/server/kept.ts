@@ -1,7 +1,7 @@
 // The root's kept session processes (the `SESSION_KEEP` switch, src/session/keep.ts): a chat's process after a clean
 // turn, idle and holding its session user, until the chat's next start takes it, or it is ended. Between turns it is
 // in no run: its uid maps to no token, so the proxy refuses whatever it calls, and a call ends it. It is ended after
-// `KEEP_IDLE_MS`, when a start can't take it, when the table is full (the oldest first), when the session pool needs its
+// `KEEP_IDLE_MS`, when a start can't take it (or it is dying already: it spoke, was killed or exited), when the table is full (the oldest first), when the session pool needs its
 // user, when it says anything or exits, and on the runner's stop. Ending kills its process group, waits for the exit,
 // then releases its user (the folder is parked and wiped as after any run).
 import type { SessionUser } from '../session/seam.ts'
@@ -68,9 +68,12 @@ export function createKeptTable(deps: {
 
   return {
     park(k) {
-      while (table.size >= max) void drop(table.keys().next().value!, 'full')
+      // One per chat: an older one (never expected) is ended, not left running beside it.
+      if (table.has(k.chatId)) void drop(k.chatId, 'replaced')
+      while (table.size > 0 && table.size >= max) void drop(table.keys().next().value!, 'full')
       const timer = deps.timers.setTimeout(() => void drop(k.chatId, 'idle'), idleMs)
       table.set(k.chatId, { ...k, timer })
+      if (max <= 0) void drop(k.chatId, 'full')
       // A kept process that exits on its own (or was killed for speaking) is gone: its user is released.
       void k.handle.exited.then(() => {
         if (table.get(k.chatId)?.handle === k.handle) void drop(k.chatId, 'exited')
@@ -79,7 +82,7 @@ export function createKeptTable(deps: {
     take(config, protocol) {
       const k = table.get(config.chatId)
       if (k === undefined) return null
-      const refusal = takeRefusal(k.state, config, protocol)
+      const refusal = k.handle.alive ? takeRefusal(k.state, config, protocol, deps.timers.now()) : 'dead'
       if (refusal !== null) {
         void drop(config.chatId, refusal)
         return null
