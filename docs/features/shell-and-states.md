@@ -52,6 +52,14 @@ Test build: the product Worker's API and app (P2)
             the local test build; the Access Bypass on the two open paths is the house's (the ops repo), so the test
             build checks only the Worker's half
 
+Fonts: kept in the browser for a week
+  Path:     any page; `public/_headers` (`/fonts/*`)
+  Selector: `Cache-Control` of `/fonts/geist-variable.woff2` and the other font files
+  Expected: a font is kept for a week and a stale copy is used at once while the browser checks for a new one in the
+            background, so a repeat load makes no wait on a font. The names carry no hash, so a font is never marked
+            immutable: a changed font reaches a returning visitor on their next load after the week or the re-check.
+  Covered:  build-support/font-headers.test.ts
+
 Live updates: lists and runs without a reload (S2b, product and test build)
   Path:     sign in -> any page; change something in another tab, as another person, or through the agent (a routine it
             makes, a question it asks, an answer that resumes a chat)
