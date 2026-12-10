@@ -309,12 +309,14 @@ test('Notifications: one read by clicking it drops the count in the bell, Mark a
   const bell = header(page).getByRole('button', { name: /^Notifications/ })
   // Unread: Klaviyo, the drafts line, two approval notices (the demo catch-up's PR 1) and a question that waits.
   await expect(bell).toHaveAccessibleName('Notifications, 5 unread')
+  await expect(bell.locator('[data-count-badge]')).toHaveText('5')
   await bell.click()
   const pop = page.getByRole('dialog', { name: 'Notifications' })
   await expect(pop.getByText('Unread')).toHaveCount(5)
   await pop.getByRole('button', { name: /drafts are waiting for your approval/ }).click()
   await expect.poll(() => hash(page)).toBe('#/approvals')
   await expect(bell).toHaveAccessibleName('Notifications, 4 unread')
+  await expect(bell.locator('[data-count-badge]')).toHaveText('4')
 
   await bell.click()
   await expect(pop.getByText('Unread')).toHaveCount(4)
@@ -323,13 +325,14 @@ test('Notifications: one read by clicking it drops the count in the bell, Mark a
   await expect(pop.getByText("You're all caught up")).toHaveCount(0)
   await expect(pop.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0)
   await expect(bell).toHaveAccessibleName('Notifications')
+  await expect(bell.locator('[data-count-badge]')).toHaveCount(0)
   await shot(page, 'notifications-caught-up')
   await page.keyboard.press('Escape')
   await page.reload()
   await expect(header(page).getByRole('button', { name: /^Notifications/ })).toHaveAccessibleName('Notifications')
 })
 
-test('Sidebar sections: Today, Approvals, Activity and Library first, then the "Your agent" group announced as a group; Usage lives in the account menu', async ({ fx, page }) => {
+test('Sidebar sections: Today, Approvals and Library first, then the "Your agent" group announced as a group; Usage lives in the account menu', async ({ fx, page }) => {
   await start(page, fx)
   const nav = side(page).getByRole('navigation', { name: 'Main' })
   // Each row's label as shown: the icon ligatures (`.ms`), the words only a screen reader hears and the Approvals count left out.
@@ -341,8 +344,8 @@ test('Sidebar sections: Today, Approvals, Activity and Library first, then the "
   // The label names the group for a screen reader.
   const agentGroup = nav.getByRole('group', { name: 'Inhouse agent' })
   await expect(agentGroup).toBeVisible()
-  expect(await names(agentGroup)).toEqual(['Routines', 'Skills', 'Tools'])
-  expect(await names(nav)).toEqual(['Today', 'Approvals', 'Activity', 'Library', 'Routines', 'Skills', 'Tools'])
+  expect(await names(agentGroup)).toEqual(['Routines', 'Tools', 'Skills', 'Activity'])
+  expect(await names(nav)).toEqual(['Today', 'Approvals', 'Library', 'Routines', 'Tools', 'Skills', 'Activity'])
   // Usage and the old team card left the sidebar; the palette still lists Usage.
   await expect(side(page).getByRole('button', { name: 'Usage' })).toHaveCount(0)
   await expect(side(page).getByRole('button', { name: /Message the team/ })).toHaveCount(0)

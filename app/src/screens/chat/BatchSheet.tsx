@@ -25,6 +25,7 @@ import { buttonsOf, coversText, footerTotal, isTable, itemsText, itemStatus, mor
 import type { CardButton, Whose } from './ask-card'
 import { ItemRowView } from './ItemRow'
 import { detailWords } from './item-detail'
+import { CARD_SHEET } from './ask-look'
 
 export interface BatchSheetProps {
   /** The card as it is now. */
@@ -156,7 +157,7 @@ export function BatchSheet({ card, opened, whose, busy, refusal, onClose, onSawT
           if (document.activeElement === document.body || panel.current?.contains(document.activeElement)) restoreFocus(to)
         }}
         data-surface="window" data-batch-sheet
-        className={cn('gap-0 overflow-hidden rounded-2xl border bg-window-surface shadow-menu', NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto' : 'inset-y-2.5 right-2.5 h-auto w-activity-panel sm:max-w-none')}>
+        className={cn(CARD_SHEET, NO_MOTION, phone ? 'inset-x-2.5 bottom-2.5 h-auto max-h-window-max w-auto' : 'inset-y-2.5 right-2.5 h-auto w-activity-panel sm:max-w-none')}>
         <div className="border-b border-divider px-5 pt-4.5 pb-3.5">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">

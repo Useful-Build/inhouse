@@ -53,7 +53,7 @@ const PRIYA = 'Remove a tag from order 4470'
 const SENT = 'Add 40 units of stock to item 8012'
 const DRAFT = 'Create a draft order of 12 items'
 const REDUCED = 'Remove 40 units of stock from item 8012'
-const CLOSE = 'Use larkdesk_close_ticket in Larkdesk'
+const CLOSE = 'Close ticket in Larkdesk'
 // The server's words, as sample-data/actions.json holds them (server/outbox/demo-parity.test.ts holds the two equal).
 const SENT_TEXT = 'Sent.'
 const FAILED_TEXT = 'It didn’t go out.'

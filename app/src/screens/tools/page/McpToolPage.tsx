@@ -16,12 +16,14 @@ import { useUi } from '../../../state/store'
 import { Button, DetailList, EmptyState, Icon, Page, PageHeader, PageTabs, SectionHeader, TabPanel } from '../../../ui'
 import { Confirm, TAP } from '../../../ui/fields'
 import { hostOf, shortAddress, signInHost } from '../connect/flow'
+import { leaveToSignIn } from '../connect/signin'
+import { forgetPending } from '../connect/pending'
 import { LONG_LABEL } from '../long-label'
 import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
 import { TrustData } from './TrustData'
 import { ToolMark } from './ToolMark'
-import { LIBRARY_NOTE, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, whoIs } from './view'
+import { LIBRARY_NOTE, STEP_UP_WORDS, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, whoIs } from './view'
 
 const CARD = 'rounded-2xl border border-border bg-card'
 const DESC = 'text-sm text-pretty text-muted-foreground'
@@ -101,6 +103,19 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
     } catch { /* told by the agent's notice */ }
   }
 
+  // "Sign in again": the connect page's guarded redirect (an Admin's click only). A refusal or a failure is said in a toast.
+  const [signingIn, setSigningIn] = useState(false)
+  async function signInAgain(): Promise<void> {
+    if (conn === null) return
+    setSigningIn(true)
+    try {
+      if ((await leaveToSignIn(conn)) === 'refused') { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
+    } catch {
+      forgetPending()
+      if (alive.current) { setSigningIn(false); showToast("We couldn't start the sign-in. Try again.", { icon: 'info', ms: 5000 }) }
+    }
+  }
+
   const goConnect = () => go('connect', { connectKey: slug })
   // The tab's own read after a change: kept for the connection it was read for. A level saved moved the connection's
   // revision too, so the connection is read again (the trust switch then saves at the new one).
@@ -110,7 +125,17 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const checkedAt = snap?.list ?? conn?.list ?? null
   const info: [string, ReactNode][] = []
   if (reads && conn !== null) {
-    if (connection.path === 'signin') info.push(['Sign-in', lost === 'login' ? 'Ended' : loginHost !== null && holdsCredential ? `Signed in at ${loginHost}` : 'Not signed in yet'])
+    if (connection.path === 'signin') {
+      const signedIn = lost === 'login' ? 'Ended' : loginHost !== null && holdsCredential ? `Signed in at ${loginHost}` : 'Not signed in yet'
+      // A server refused a call for want of a scope: the next sign-in asks for it, so the line says to sign in again.
+      const stepUp = connection.stepUp === true && holdsCredential && lost === null
+      info.push(['Sign-in', stepUp ? (
+        <span key="s" className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span>{signedIn}. {STEP_UP_WORDS}.</span>
+          {who === 'admin' && <Button variant="outline" size="sm" disabled={signingIn} onClick={() => void signInAgain()}>Sign in again</Button>}
+        </span>
+      ) : signedIn])
+    }
     if (connection.path === 'key') info.push(['API key', lost === 'key' ? `Refused by ${name}. It can't be viewed.` : holdsCredential ? "Saved. It can't be viewed." : 'Not added yet'])
     if (connection.path === 'none') info.push(['Sign-in', 'None needed'])
     if (conn.destinations !== null) info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <span key="a" className="font-mono">{connection.path === 'key' ? hostOf(conn.destinations.mcp) : shortAddress(conn.destinations.mcp)}</span>])
@@ -118,6 +143,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   // These two need no read of the connection, so a Member's Overview has them too.
   info.push(['Who uses it', connection.personal === true ? `Only you. ${LIBRARY_NOTE}` : 'Everyone'])
   if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
+  if (connection.lastRead !== undefined) info.push(['Last read', `${fmtDayWord(connection.lastRead, openedAt, display())} at ${fmtTime(connection.lastRead, display())}`])
   const controls = who === 'admin' && (listed || isReview(connection.state))
   const overview = (info.length > 0 || controls) && (
     <>
@@ -182,7 +208,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
           <TabPanel value="permissions">
             {snap === null && !toolsFailed && <p role="status" className={cn(DESC, 'mt-5')}>Reading its tools.</p>}
             {toolsFailed && <p role="status" className={cn(DESC, 'mt-5')}>{"We couldn't read its tools just now. Reload to try again."}</p>}
-            {snap !== null && <Permissions connectionId={connection.id} name={name} state={connection.state} snap={snap} admin={who === 'admin'} onRead={onRead} />}
+            {snap !== null && <Permissions connectionId={connection.id} name={name} state={connection.state} snap={snap} admin={who === 'admin'} onRead={onRead} onReview={goConnect} />}
             {/* Who approves this tool's changes; the switch for whoever may change brand settings, words for a Member. */}
             <MembersApprove connectionId={connection.id} name={name} mayChange={me?.can.editBrandSettings === true} className={LABEL} />
           </TabPanel>

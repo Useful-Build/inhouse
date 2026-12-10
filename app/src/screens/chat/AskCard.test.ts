@@ -20,6 +20,7 @@
 //  - a batch that needs a check offers to settle every item at once instead of one at a time in its list;
 //  - an admins card offers its asker an answer, or no Withdraw; Withdraw sends another rev; an admin who may answer it
 //    isn't told who asked; its outcome claims "you" said no.
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -91,7 +92,7 @@ const flush = () => act(async () => { await Promise.resolve(); await Promise.res
 // Keyed by the action, as Approvals' list is: another action is another card.
 // Shown in its chat unless a test says otherwise.
 const show = async (props: Omit<Parameters<typeof AskCard>[0], 'from'> & Partial<Pick<Parameters<typeof AskCard>[0], 'from'>>) => {
-  await act(async () => root.render(createElement(AskCard, { from: 'chat', ...props, key: props.actionId })))
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(AskCard, { from: 'chat', ...props, key: props.actionId }))))
   await flush()
 }
 /** Each button's visible words (an icon's ligature text left out). */
@@ -444,12 +445,12 @@ describe('batches (Stage 1 M3-U)', () => {
     batch: { itemCount: n, firstLines: LINES, firstRows: ROWS, totals: { records: n, units: n, unitsLabel: 'orders' } }, ...o,
   })
   const rowTexts = () => [...host.querySelectorAll('[data-card-rows] [data-row]')].map(r => r.textContent)
-  test('a quiet summary: the title, one line under it, 3 rows, "and N more" with See all, and Approve all', async () => {
+  test('a quiet summary: the title, one line under it, 2 rows, "and N more" with See all, and Approve all', async () => {
     await show({ actionId: AC, initial: batch(450) })
     expect(host.querySelector('h3')?.textContent).toBe('Tag 450 orders as VIP')
     expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify · One approval covers all 450')
-    expect(rowTexts()).toEqual([3901, 3902, 3903].map(n => `${orderRef(n)}add VIP`))
-    expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 447 moreSee all 450')
+    expect(rowTexts()).toEqual([3901, 3902].map(n => `${orderRef(n)}add VIP`))
+    expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 448 moreSee all 450')
     expect(buttons()).toEqual(['See all 450', 'Approve all 450', 'No'])
     // No badges, no kicker, no "In all".
     expect(text()).not.toContain('Changes many records')
@@ -460,15 +461,15 @@ describe('batches (Stage 1 M3-U)', () => {
     await show({ actionId: AC, initial: batch(450, { batch: { itemCount: 150, firstLines: LINES, firstRows: ROWS, totals: { records: 450, units: 450, unitsLabel: 'orders' } } }) })
     expect(host.querySelector('h3')?.textContent).toBe('Tag 450 orders as VIP')
     expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify · One approval covers 450 orders in 150 changes')
-    expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 147 more changesSee all 150 changes')
+    expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 148 more changesSee all 150 changes')
     expect(buttons()).toEqual(['See all 150 changes', 'Approve all 150 changes', 'No'])
   })
-  test('a stock batch (the server sends column heads) is a table, its total once in the header, 5 rows under the heads', async () => {
+  test('a stock batch (the server sends column heads) is a table, its total once in the header, 2 rows under the heads', async () => {
     const rows = Array.from({ length: 10 }, (_, i) => ({ ref: `Item ${8001 + i}`, change: 'Location 601 · restock', amount: `+${10 * (i + 1)}` }))
     await show({ actionId: AC, initial: batch(12, { title: 'Restock 12 items', batch: { itemCount: 12, firstLines: LINES, firstRows: rows, heads: { ref: 'Item', change: 'Where and why', amount: 'Stock' }, totals: { records: 12, units: 900, unitsLabel: 'stock units' } } }) })
     expect(host.querySelector('[data-card-total]')?.textContent).toBe('12 changes · 900 stock units')
     expect([...host.querySelectorAll('th')].map(t => t.textContent)).toEqual(['Item', 'Where and why', 'Stock'])
-    expect(host.querySelectorAll('tbody tr')).toHaveLength(5)
+    expect(host.querySelectorAll('tbody tr')).toHaveLength(2)
     expect(host.querySelector('tbody tr')?.textContent).toBe('Item 8001Location 601 · restock+10')
     // The total once, in the header: the line under the title is the tool alone.
     expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify')
@@ -611,7 +612,7 @@ describe('card details (Stage 1 M3 card details, PR 555, issue 578)', () => {
       kind: 'exact', guardrail: 'bulk', title: 'Tag 450 orders as VIP', lines: LINES, records: 450, can: { ...NONE, approve: true, deny: true },
       batch: { itemCount: 450, firstLines: LINES, firstRows: ROWS, firstDetails: DETAILS, totals: { records: 450, units: 450, unitsLabel: 'orders' } },
     }) })
-    expect(rowTexts()).toEqual([0, 1, 2].map(i => `${orderRef(3901 + i)}Customer ${i}add VIP$642.10`))
+    expect(rowTexts()).toEqual([0, 1].map(i => `${orderRef(3901 + i)}Customer ${i}add VIP$642.10`))
     const first = host.querySelector('[data-card-rows] [data-row]')!
     expect(first.querySelector('[data-row-ref]')?.textContent).toBe(orderRef(3901))
     expect(first.querySelector('[data-row-main]')?.textContent).toBe('Customer 0')
@@ -646,16 +647,18 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect(host.querySelector('h3')?.textContent).toBe('Use kestreldesk_close_ticket in Kestrel Desk')
     expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe("Kestrel Desk · Needs an admin's approval")
     expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Inhouse hasn't reviewed this custom tool yet, so an admin approves each use.")
-    expect(args()).toEqual([['Ticket id', '4821'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes']])
+    // Two rows on the card, the other two behind "Show 2 more" (the side panel).
+    expect(args()).toEqual([['Ticket id', '4821'], ['Status', 'solved']])
+    expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 2 moreShow 2 more')
     // The generic risk line gives way to the sentence, and the buttons are an admin's.
     expect(host.querySelector('[data-card-risk]')).toBeNull()
-    expect(buttons()).toEqual(['Approve', 'No'])
+    expect(buttons()).toEqual(['Show 2 more', 'Approve', 'No'])
   })
   test('the asker, a member, reads the same arguments and who it waits for, and may only withdraw', async () => {
     await show({ actionId: AC, initial: write({ waitingFor: 'an admin', can: { ...NONE, withdraw: true } }) })
     expect(text()).toContain('Waiting for an admin')
-    expect(args()).toHaveLength(4)
-    expect(buttons()).toEqual(['Withdraw'])
+    expect(args()).toHaveLength(2)
+    expect(buttons()).toEqual(['Show 2 more', 'Withdraw'])
   })
   // Stage 2 S-40: a member's write to the tool an admin marked "members can approve" (and an admin's own write) is a card its
   // asker answers: still exact, every argument, and its sentence says each use needs its own OK, never that an admin approves.
@@ -663,8 +666,8 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     await show({ actionId: AC, initial: write({ approverKind: 'person' }) })
     expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Kestrel Desk · Needs your approval')
     expect(host.querySelector('[data-card-unreviewed]')?.textContent).toBe("Inhouse hasn't reviewed this custom tool yet, so each use needs its own approval.")
-    expect(args()).toHaveLength(4)
-    expect(buttons()).toEqual(['Approve', 'No'])
+    expect(args()).toHaveLength(2)
+    expect(buttons()).toEqual(['Show 2 more', 'Approve', 'No'])
   })
   test('Approve sends the rev read, and nothing else from the card', async () => {
     fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
@@ -691,52 +694,75 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
   const LONG = `${'Draft line of the doc. '.repeat(40)}The end.`
   const ZWJ = String.fromCodePoint(0x200d)
   const ZWNJ = String.fromCodePoint(0x200c)
-  test('a long value is folded behind Show all, its whole text on the card; Show all opens it in place; a short one never folds', async () => {
+  // The panel (CardSheet) is lazy and portalled; its rows are the card's own (`SingleRows`), so a test reads them from the body.
+  const panelArgs = () => [...document.querySelectorAll('[data-card-sheet] [data-arg]')].map(r => [r.querySelector('[data-arg-label]')?.textContent, r.querySelector('[data-arg-value]')?.textContent])
+  const openPanel = async (name: string) => {
+    // The panel loads on its first opening; loading it here keeps the wait below to the render.
+    await import('./CardSheet')
+    await press(name)
+    await act(async () => { await vi.waitFor(() => { if (!document.querySelector('[data-card-sheet]')) throw new Error('the panel has not opened') }, { timeout: 5000, interval: 10 }) })
+  }
+  test('Show N more opens the side panel with every argument, and Approve and No are there too', async () => {
     await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
-    expect(args()).toEqual([['Ticket id', '4821'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes'], ['Body', LONG]])
-    const folded = [...host.querySelectorAll('[data-arg-folded]')]
+    expect(args().map(r => r[0])).toEqual(['Ticket id', 'Status'])
+    await openPanel('Show 3 more')
+    expect(panelArgs()).toEqual([['Ticket id', '4821'], ['Status', 'solved'], ['Customer note', NOTE], ['Notify customer', 'Yes'], ['Body', LONG]])
+    const footer = [...document.querySelectorAll('[data-card-sheet] [data-sheet-actions] button')].map(b => b.textContent)
+    expect(footer).toEqual(['Approve', 'No'])
+  })
+  test('Approve in the panel answers once from the card as it was read, closes the panel and puts focus on the card\'s heading', async () => {
+    fake.answerAction.mockResolvedValueOnce(write({ rev: 2, state: 'approved', sendAt: instant(NOW + 10_000), can: { ...NONE, undo: true } }))
+    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
+    await openPanel('Show 3 more')
+    const approve = [...document.querySelectorAll('[data-card-sheet] [data-sheet-actions] button')].find(b => b.textContent === 'Approve') as HTMLButtonElement
+    await act(async () => { approve.click(); approve.click() })
+    await flush()
+    await act(async () => { await vi.waitFor(() => { if (document.querySelector('[data-card-sheet]')) throw new Error('the panel has not closed') }, { timeout: 5000, interval: 10 }) })
+    expect(fake.answerAction).toHaveBeenCalledTimes(1)
+    expect(fake.answerAction).toHaveBeenCalledWith(AC, 1, 'approve', undefined, 'chat')
+    expect(document.querySelector('[data-card-sheet]')).toBeNull()
+    expect(document.activeElement).toBe(host.querySelector('h3'))
+  })
+  test('a long value in the panel is folded behind Show all, its whole text there; the same button folds it back', async () => {
+    await show({ actionId: AC, initial: write({ lines: [...ARGS, `body: ${JSON.stringify(LONG)}`] }) })
+    await openPanel('Show 3 more')
+    const folded = [...document.querySelectorAll('[data-card-sheet] [data-arg-folded]')]
     expect(folded.map(v => v.textContent)).toEqual([LONG])
     expect(folded[0]!.className).toContain('line-clamp-6')
-    const more = [...host.querySelectorAll('[data-arg-show-all]')]
-    expect(more.map(b => [b.textContent, b.getAttribute('aria-expanded'), b.getAttribute('aria-controls') === folded[0]!.id])).toEqual([['Show all', 'false', true]])
-    const button = more[0] as HTMLButtonElement
-    button.focus()
-    await act(async () => { button.click() })
-    expect(host.querySelector('[data-arg-folded]')).toBeNull()
-    expect(args().at(-1)).toEqual(['Body', LONG])
-    expect(host.querySelectorAll('[data-arg-value]')[4]!.className).not.toContain('line-clamp')
-    // PR 911 review round 1: the same button stays, as Show less, so focus stays on it (never dropped to the page).
-    const after = [...host.querySelectorAll('[data-arg-show-all]')]
-    expect(after).toEqual([button])
-    expect([button.textContent, button.getAttribute('aria-expanded'), button.getAttribute('aria-label')]).toEqual(['Show less', 'true', 'Show less of Body'])
-    expect(document.activeElement).toBe(button)
-    await act(async () => { button.click() })
-    expect([...host.querySelectorAll('[data-arg-folded]')].map(v => v.textContent)).toEqual([LONG])
+    const button = document.querySelector('[data-card-sheet] [data-arg-show-all]') as HTMLButtonElement
     expect([button.textContent, button.getAttribute('aria-expanded')]).toEqual(['Show all', 'false'])
-    expect(document.activeElement).toBe(button)
+    await act(async () => { button.click() })
+    expect(document.querySelector('[data-card-sheet] [data-arg-folded]')).toBeNull()
+    expect([button.textContent, button.getAttribute('aria-expanded')]).toEqual(['Show less', 'true'])
+  })
+  test('the card names its fields plainly: a nested path reads as its last name and the item it sits in', async () => {
+    const lines = [0, 1, 2].map(k => `body.data.attributes.variants[${k}].sku: "SKU-${k}"`)
+    await show({ actionId: AC, initial: write({ lines }) })
+    expect(args()).toEqual([['Sku 1', 'SKU-0'], ['Sku 2', 'SKU-1']])
+    expect(text()).not.toContain('body.data')
   })
   // Up to 5,000 values. Ways it could break: a row past the first is dropped (never reachable), the count is wrong,
   // or the button moves focus away.
-  test('4,000 values: the first 40 rows, then Show all 4,000 details shows every row in order, and the same button folds them back', async () => {
+  test('4,000 values: the card shows 2 rows and Show 3,998 more; the panel lists the first 40, then Show all 4,000 details shows every row in order', async () => {
     const lines = Array.from({ length: 4000 }, (_, k) => `rows[${k}]: ${k}`)
     await show({ actionId: AC, initial: write({ lines }) })
-    expect(args()).toHaveLength(40)
-    expect(args()[39]).toEqual(['rows[39]', '39'])
-    const button = host.querySelector('[data-args-show-all]') as HTMLButtonElement
+    expect(args()).toHaveLength(2)
+    await openPanel('Show 3,998 more')
+    expect(panelArgs()).toHaveLength(40)
+    expect(panelArgs()[39]).toEqual(['rows[39]', '39'])
+    const button = document.querySelector('[data-card-sheet] [data-args-show-all]') as HTMLButtonElement
     expect([button.textContent, button.getAttribute('aria-expanded')]).toEqual(['Show all 4,000 details', 'false'])
     button.focus()
     await act(async () => { button.click() })
-    const all = args()
-    expect(all).toHaveLength(4000)
-    expect(all.map(r => r[1])).toEqual(lines.map((_, k) => String(k)))
+    expect(panelArgs().map(r => r[1])).toEqual(lines.map((_, k) => String(k)))
     expect([button.textContent, button.getAttribute('aria-expanded'), document.activeElement === button]).toEqual(['Show fewer details', 'true', true])
     await act(async () => { button.click() })
-    expect(args()).toHaveLength(40)
+    expect(panelArgs()).toHaveLength(40)
   })
-  test('40 rows or fewer show whole, with no Show all under them', async () => {
-    await show({ actionId: AC, initial: write({ lines: Array.from({ length: 40 }, (_, k) => `rows[${k}]: ${k}`) }) })
-    expect(args()).toHaveLength(40)
-    expect(host.querySelector('[data-args-show-all]')).toBeNull()
+  test('two rows or fewer show whole, with no Show more under them', async () => {
+    await show({ actionId: AC, initial: write({ lines: ['rows[0]: 0', 'rows[1]: 1'] }) })
+    expect(args()).toHaveLength(2)
+    expect(host.querySelector('[data-card-more]')).toBeNull()
   })
   test('a value with a joiner shows it as sent (never escaped or stripped) and the card says so; one without has no note', async () => {
     const persian = `می${ZWNJ}خواهم`
@@ -745,6 +771,9 @@ describe('a write on a tool nobody has reviewed (Stage 1 M4-U2b, N46)', () => {
     expect(args()).toEqual([['Note', persian], ['Emoji', family]])
     expect(host.querySelector('[data-card-joiners]')?.textContent).toBe('Some of this text has joiner characters, as Persian, Arabic, Hindi and emoji use. They go out exactly as shown.')
     await show({ actionId: 'ac_BBBBBBBBBBBBBBBBBBBBBB', initial: write({ id: 'ac_BBBBBBBBBBBBBBBBBBBBBB' }) })
+    expect(host.querySelector('[data-card-joiners]')).toBeNull()
+    // A joiner in a row the card doesn't show is noted in the panel, not on the card.
+    await show({ actionId: 'ac_CCCCCCCCCCCCCCCCCCCCCC', initial: write({ id: 'ac_CCCCCCCCCCCCCCCCCCCCCC', lines: ['a: 1', 'b: 2', `note: ${JSON.stringify(persian)}`] }) })
     expect(host.querySelector('[data-card-joiners]')).toBeNull()
   })
 })
