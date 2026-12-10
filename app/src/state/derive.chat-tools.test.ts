@@ -33,7 +33,7 @@ const ctxOf = (tools: Partial<ToolsData>, paused: Record<string, true> = {}): Ct
 const BRAND = ctxOf({
   connected: ['shopify', 'gorgias'],
   details: {
-    shopify: tool('Shopify', { since: SINCE }),
+    shopify: tool('Shopify', { since: SINCE, accountId: 'shopify:store' }),
     gorgias: tool('Gorgias', { since: SINCE }),
     'mcp:slackworkspace': connection('mcp:slackworkspace', 'Slack workspace', 'live'),
     'mcp:notes': connection('mcp:notes', 'Notes', 'live', { paused: true }),
@@ -58,9 +58,11 @@ describe('the composer\'s tools', () => {
     expect(chatTools(ctx)).toEqual({ keys: ['mcp:slackworkspace'], connected: 1, reading: 1 })
   })
 
-  test('a send leaves out only the listed connections switched off; never a built-in key, nor one that isn\'t listed', () => {
-    const off = { shopify: true, 'mcp:slackworkspace': true, 'mcp:notes': true, 'mcp:desk': true, 'mcp:gone': true }
-    expect(connectionsOff(BRAND, off)).toEqual(['mcp:slackworkspace'])
+  test('a send leaves out the listed tools switched off by account id, built-in ones too; never one that isn\'t listed', () => {
+    const off = { shopify: true, gorgias: true, 'mcp:slackworkspace': true, 'mcp:notes': true, 'mcp:desk': true, 'mcp:gone': true }
+    expect(connectionsOff(BRAND, off)).toEqual(['shopify:store', 'mcp:slackworkspace'])
+    // A built-in tool with no account id (the demo's) has none to send.
+    expect(connectionsOff(ctxOf({ connected: ['shopify'], details: { shopify: tool('Shopify', { since: SINCE }) } }), off)).toEqual([])
     expect(connectionsOff(BRAND, { 'mcp:slackworkspace': false })).toEqual([])
     expect(connectionsOff(BRAND, {})).toEqual([])
   })
@@ -81,9 +83,9 @@ describe('the composer\'s tools', () => {
   const STATES: ToolConnectionDetail['state'][] = ['waiting_signin', 'waiting_key', 'needs_review', 'live', 'sign_in_again', 'needs_key', 'unavailable']
   const conn = fc.record({ state: fc.constantFrom(...STATES), paused: fc.boolean(), off: fc.boolean() })
   test.prop([fc.dictionary(fc.stringMatching(/^[a-z][a-z0-9]{1,8}$/), conn, { maxKeys: 8 }), fc.boolean()], { numRuns: runs('default') })(
-    'any connections: listed exactly when live and unpaused, and a send names exactly the listed ones switched off',
+    'any connections: listed exactly when live and unpaused, and a send names exactly the listed tools switched off',
     (conns, shopifyOff) => {
-      const details: Record<string, ToolDetail> = { shopify: tool('Shopify', { since: SINCE }) }
+      const details: Record<string, ToolDetail> = { shopify: tool('Shopify', { since: SINCE, accountId: 'shopify:store' }) }
       const off: Record<string, boolean> = { shopify: shopifyOff }
       for (const [slug, c] of Object.entries(conns)) {
         details[`mcp:${slug}`] = connection(`mcp:${slug}`, slug, c.state, { paused: c.paused })
@@ -92,7 +94,7 @@ describe('the composer\'s tools', () => {
       const ctx = ctxOf({ connected: ['shopify'], details })
       const readable = Object.entries(conns).filter(([, c]) => c.state === 'live' && !c.paused).map(([s]) => `mcp:${s}`)
       expect(chatTools(ctx).keys.sort()).toEqual(['shopify', ...readable].sort())
-      expect(connectionsOff(ctx, off).sort()).toEqual(readable.filter(k => off[k]).sort())
+      expect(connectionsOff(ctx, off).sort()).toEqual([...(shopifyOff ? ['shopify:store'] : []), ...readable.filter(k => off[k])].sort())
     },
   )
 })

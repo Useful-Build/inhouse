@@ -30,7 +30,7 @@ import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvals } from './store-approvals'
 import { shortTitleOf } from './chat-title'
-export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, openRun, shownPanel } from './store-types'
+export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, toolsScope, openRun, shownPanel } from './store-types'
 export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft } from './store-types'
 export { isStoppedNote } from './store-helpers'
 export { SESSION_KEY } from './store-session'
@@ -310,9 +310,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     const priority = o.priority ?? (busy ? 'now' : 'next')
     // One key per send action (never per text: two identical quick sends are two turns); a retry of a failed send brings its own.
     const key = o.key ?? `k${chatSession}${(++keySeq).toString(36)}`
-    // The tools connected by address switched off in the composer as the message is sent: its turn neither lists nor calls
-    // them. A retry sends the first try's list under its key, whatever the switches say now (another list is another payload).
-    const off = o.connectionsOff ?? connectionsOff(ctxNow(), get().toolOff)
+    // This chat's tools switched off as the message is sent: its turn neither lists nor calls them. A retry sends the
+    // first try's list under its key, whatever the switches say now (another list is another payload).
+    const off = o.connectionsOff ?? connectionsOff(ctxNow(), get().toolOff[cid] ?? {})
     const local = `local-${key}`
     if (o.failedLine) { const gone = o.failedLine; updateChat(cid, c => ({ ...c, extras: c.extras.filter(m => m.id !== gone) })) }
     // Words about a send that didn't go: the agent's notice told the person too, so this is the chat's own line.
@@ -450,7 +450,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     // Leaving a chat never stops its answer: the run keeps writing to that chat.
     newChat: (prefill = '') => {
       // A new chat has no composer key, like the pages without a composer: its files start empty, never carried over.
-      set(s => ({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, stash: stashed(s), fresh: true, extras: [], hidden: {}, chatDraft: prefill, atts: [], replyTo: null, modelSel: null }))
+      set(s => ({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, stash: stashed(s), fresh: true, extras: [], hidden: {}, chatDraft: prefill, atts: [], replyTo: null, modelSel: null, toolOff: without(s.toolOff, '') }))
     },
     openChat: id => {
       const s = get()
@@ -479,16 +479,16 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       const before = get()
       if (before.page !== 'chats' || before.chatList) {
         get().newChat()
-        // The mode picked in the composer goes with the question, even though a new chat starts from the default.
-        set({ modelSel: before.modelSel })
+        // The mode and the tools picked in the composer go with the question, though a new chat starts from the defaults.
+        set({ modelSel: before.modelSel, toolOff: before.toolOff })
       }
-      // The first question gives a new chat its id and its place in Recent chats and See all. The agent is told without
-      // waiting, so the question shows at once.
+      // The first question gives a new chat its id, its place in Recent chats and See all, and the next chat's tool
+      // switches. The agent is told without waiting, so the question shows at once.
       let chatId = openChatKey(get(), agent.read())
       if (chatId === null) {
         const chat = startedChat(q)
         createChat(chat)
-        set(s => ({ fresh: false, chatId: chat.id, started: [chat, ...s.started] }))
+        set(s => ({ fresh: false, chatId: chat.id, started: [chat, ...s.started], toolOff: s.toolOff[''] ? { ...without(s.toolOff, ''), [chat.id]: s.toolOff[''] } : s.toolOff }))
         chatId = chat.id
       }
       // The files come from the composer the question was asked in (Today's, when it starts a chat).

@@ -9,6 +9,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { RunStartFields } from '../protocol/index.ts'
+import { TOOLS_OFF_MAX } from './connections.ts'
 import {
   AttachmentRefSchema, ChatEventSchema, ChatFrameEnvelopeSchema, ChatIdSchema, CreateChatInputSchema, PauseStateSchema,
   SendTurnInputSchema, StoredMessageSchema, TurnFailureSchema, ActiveRunsSchema, acceptsChatVersion, composeTurnPrompt,
@@ -80,12 +81,12 @@ describe('a send (failure 4)', () => {
     expect(SendTurnInputSchema.safeParse({ ...base, text: 'x', attachments: Array.from({ length: 10 }, (_, i) => att(i)) }).success).toBe(true)
     expect(SendTurnInputSchema.safeParse({ ...base, text: 'x', attachments: Array.from({ length: 11 }, (_, i) => att(i)) }).success).toBe(false)
   })
-  it('takes switched-off connections only as connection ids, at most 20; a built-in tool\'s id is refused', () => {
+  it('takes switched-off tools as connection or built-in account ids, at most TOOLS_OFF_MAX', () => {
     const off = (list: string[]) => SendTurnInputSchema.safeParse({ ...base, text: 'x', connectionsOff: list }).success
-    expect(off(['mcp:notes', 'mcp:slackworkspace'])).toBe(true)
-    expect(off(Array.from({ length: 20 }, (_, i) => `mcp:n${i}x`))).toBe(true)
-    expect(off(Array.from({ length: 21 }, (_, i) => `mcp:n${i}x`))).toBe(false)
-    for (const bad of ['shopify:store', 'shopify', 'mcp:', 'mcp:Notes', 'mcp:n', 'mcp:1notes', `mcp:${'a'.repeat(25)}`]) expect(off([bad]), bad).toBe(false)
+    expect(off(['mcp:notes', 'mcp:slackworkspace', 'shopify:store'])).toBe(true)
+    expect(off(Array.from({ length: TOOLS_OFF_MAX }, (_, i) => `mcp:n${i}x`))).toBe(true)
+    expect(off(Array.from({ length: TOOLS_OFF_MAX + 1 }, (_, i) => `mcp:n${i}x`))).toBe(false)
+    for (const bad of ['shopify', 'shopify:', 'Shopify:store', 'mcp:', 'mcp:Notes', 'mcp:n', 'mcp:1notes', `mcp:${'a'.repeat(25)}`]) expect(off([bad]), bad).toBe(false)
   })
   it('takes an attachment ref only with an f_ id of 22 characters and a 1-200 character name without control characters', () => {
     expect(AttachmentRefSchema.safeParse({ fileId: 'f_0123456789abcdefABCDE', name: 'a' }).success).toBe(false)

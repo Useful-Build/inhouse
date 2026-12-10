@@ -219,6 +219,13 @@ export type ReadyGatewayDeps = GatewayDeps & {
   isReady(accountId: string): Promise<Readiness>
   /** The tools connected by address (index.ts passes connections/read.ts's). Absent: none are listed or run. */
   connections?: ConnectionReads
+  /**
+   * The accounts the run's person switched off for its turn (index.ts, from the scope's `connectionsOff`). A compiled
+   * tool whose account is here reads as not configured: it isn't listed, a call is refused before anything is asked, and
+   * code mode (which shares Shopify's account) runs only as it does without Shopify, with `shop.graphql` and
+   * `tools.shopify` refused. Absent: none.
+   */
+  off?: ReadonlySet<string>
 }
 
 /** The tool name a log line may carry: a registered name, else a fixed `unknown` (never caller text). */
@@ -287,10 +294,13 @@ async function runTool(deps: GatewayDeps, scope: CallerScope, t: RegisteredTool,
   return ok(sink?.clean ? { data: result.value, proposals: sink.clean } : { data: result.value })
 }
 
+/** An account switched off for the turn: as if it weren't set up, so its SignIn isn't asked. */
+const SWITCHED_OFF: Readiness = { ready: false, code: 'not_configured' }
+
 /** Readiness once per account for one listing or call. */
 async function readinessByAccount(deps: ReadyGatewayDeps, accounts: Iterable<string>): Promise<Map<string, Readiness>> {
   const ids = [...new Set(accounts)]
-  const answers = await Promise.all(ids.map(id => deps.isReady(id)))
+  const answers = await Promise.all(ids.map(id => (deps.off?.has(id) ? SWITCHED_OFF : deps.isReady(id))))
   return new Map(ids.map((id, i) => [id, answers[i]!]))
 }
 

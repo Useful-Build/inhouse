@@ -369,7 +369,8 @@ Chat: near and at the spending cap (S-45)
 Chat: empty chat tool status
   Path:     New chat with no messages
   Selector: copy and action under "What should we look into?"
-  Expected: if tools exist but none can be read, the empty chat uses the same message as the composer tools menu and
+  Expected: "Connected to ..." names the tools the composer's menu lists (built-in, then connected by address). If
+            tools exist but none can be read, the empty chat uses the same message as the composer tools menu and
             offers Manage tools. Connect tools is only for when no tools have been connected.
   Covered:  src/screens/Chats.test.ts
 

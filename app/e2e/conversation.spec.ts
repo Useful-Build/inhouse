@@ -273,9 +273,9 @@ test('Conversation: an error turn has a steps line that opens the trace, and the
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'What your Inhouse agent did' })).toHaveCount(0)
 
-  // Gorgias is disconnected, so the new chat's sentence leaves it out.
+  // Gorgias is disconnected, so the new chat's sentence leaves it out; Larkdesk, connected by address, is named too.
   await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New chat' }).click()
-  await expect(main(page).getByText('Connected to Shopify, Amazon, ShipBob, Xero and Meta Ads.')).toBeVisible()
+  await expect(main(page).getByText('Connected to Shopify, Amazon, ShipBob, Xero, Meta Ads and Larkdesk.')).toBeVisible()
 })
 
 test('Conversation: the steps line expands and collapses and opens the trace, sources are one pill, a draft is its own card, the column is 880px', async ({ page }) => {

@@ -164,9 +164,17 @@ export const chatTools = (ctx: Ctx): { keys: string[]; connected: number; readin
   const counts = toolCounts(ctx)
   return { keys: [...readingTools(ctx), ...live], connected: counts.connected + worked.length, reading: counts.reading + live.length }
 }
-/** The connections in the composer's list switched off for this chat: what a send tells the server to leave out of the turn. */
-export const connectionsOff = (ctx: Ctx, off: Record<string, boolean>): string[] =>
-  chatTools(ctx).keys.filter(k => off[k] === true && ctx.data.tools.details[k]?.connection !== undefined)
+/**
+ * The tools in the composer's list switched off for this chat, by hub account id: what a send tells the server to leave
+ * out of the turn (a connection's `mcp:<slug>`, a built-in tool's `shopify:store`). A tool with no account id (the demo's
+ * sample tools) has none to send.
+ */
+export const connectionsOff = (ctx: Ctx, off: Readonly<Record<string, boolean>>): string[] =>
+  chatTools(ctx).keys.flatMap(k => {
+    const d = ctx.data.tools.details[k]
+    const id = d?.connection?.id ?? d?.accountId
+    return off[k] === true && id !== undefined ? [id] : []
+  })
 /** The tools the latest check read: every connected tool but one whose login had failed. Pausing one later doesn't change what was read. */
 export const morningReadTools = (ctx: Ctx): string[] => ctx.data.tools.connected.filter(k => toolState(ctx, k) !== 'disconnected')
 /** The Tools page's counts. `reading` is what "Connected" can honestly claim the agent reads now. */

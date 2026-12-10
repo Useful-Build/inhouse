@@ -10,10 +10,12 @@ import type {
 } from './contract'
 import { CONNECTION_CAPS, SCRIPT_PROPOSALS_MAX, THROTTLE_WAIT_MS, WRITE_OPERATIONS } from './contract'
 import { isHubErrorCode } from './errors'
+import { TOOLS_OFF_MAX } from '../../shared/contract/connections.ts'
 import {
   AccountStatusSchema,
   AccountSummarySchema,
   CallerScopeSchema,
+  OFF_MAX,
   CallToolOptionsSchema,
   HubErrorCodeSchema,
   HubErrorSchema,
@@ -123,10 +125,13 @@ describe('schemas.ts mirrors contract.ts', () => {
     expect(CallerScopeSchema.safeParse({ kind: 'run', runId: 'r', requestId: 'q' }).success).toBe(false)
     expect(CallerScopeSchema.safeParse({ kind: 'server', job: 'j', requestId: 'q', write: true }).success).toBe(false)
     expect(CallerScopeSchema.safeParse({ kind: 'admin', requestId: 'q' }).success).toBe(false)
-    // A run's switched-off connections: connection ids only, at least one and at most a brand's 20; never on a server scope.
+    // A run's switched-off accounts: connection and built-in tool ids, at least one and at most OFF_MAX; never on a server scope.
     const run = { kind: 'run', runId: 'r', principalId: 'p', requestId: 'q' }
-    expect(CallerScopeSchema.safeParse({ ...run, connectionsOff: ['mcp:notes'] }).success).toBe(true)
-    for (const bad of [[], ['shopify:store'], ['mcp:Notes'], ['notes'], Array.from({ length: 21 }, (_, i) => `mcp:n${i}x`)]) {
+    expect(CallerScopeSchema.safeParse({ ...run, connectionsOff: ['mcp:notes', 'shopify:store'] }).success).toBe(true)
+    // The product's send takes the same list, so every list it sends parses here.
+    expect(OFF_MAX).toBe(TOOLS_OFF_MAX)
+    expect(CallerScopeSchema.safeParse({ ...run, connectionsOff: Array.from({ length: OFF_MAX }, (_, i) => `mcp:n${i}x`) }).success).toBe(true)
+    for (const bad of [[], ['shopify'], ['mcp:Notes'], ['mcp:n'], ['mcp:1notes'], ['notes'], Array.from({ length: OFF_MAX + 1 }, (_, i) => `mcp:n${i}x`)]) {
       expect(CallerScopeSchema.safeParse({ ...run, connectionsOff: bad }).success, JSON.stringify(bad)).toBe(false)
     }
     expect(CallerScopeSchema.safeParse({ kind: 'server', job: 'j', requestId: 'q', connectionsOff: ['mcp:notes'] }).success).toBe(false)
