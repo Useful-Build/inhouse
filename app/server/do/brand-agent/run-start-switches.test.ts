@@ -63,6 +63,13 @@ describe('buildStart: the switches', () => {
     expect(startForPeer(s, 10).start).toHaveProperty('storeDelta', true)
     for (const off of [{}, { storeDelta: false }]) expect('storeDelta' in buildStart(input(off))).toBe(false)
   })
+  it('keepSession only when true; the start parses; a v9 runner gets none', () => {
+    const s = buildStart(input({ keepSession: true }))
+    expect(parses(s).keepSession).toBe(true)
+    expect(startForPeer(s, 9).start).not.toHaveProperty('keepSession')
+    expect(startForPeer(s, 10).start).toHaveProperty('keepSession', true)
+    for (const off of [{}, { keepSession: false }]) expect('keepSession' in buildStart(input(off))).toBe(false)
+  })
   const LABEL = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,8}[a-z0-9])?$/)
   const HOST = fc.tuple(LABEL, fc.constantFrom('com', 'org', 'test')).map(([a, b]) => `${a}.${b}`)
   prop.prop([fc.uniqueArray(HOST, { maxLength: 8 }), fc.option(fc.boolean(), { nil: undefined })])('a listed set of hosts is sent exactly, and the start parses', (hosts, webSearch) => {

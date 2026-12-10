@@ -140,7 +140,7 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
     if (maxAnswerBytes !== undefined) dropped.push('fileCaps.maxAnswerBytes')
   }
   if (version < TYPED_LINKS_VERSION) drop('webFetchTyped')
-  if (version < SPEED_VERSION) for (const k of ['auditLate', 'storeDelta']) drop(k)
+  if (version < SPEED_VERSION) for (const k of ['auditLate', 'storeDelta', 'keepSession']) drop(k)
   return { start: out as T, dropped }
 }
 
@@ -374,6 +374,12 @@ export const RunStartFields = z.strictObject({
    * switch), so the run's checkpoint may read only the parts written since its start's load. Absent: the full check.
    */
   storeDelta: z.literal(true).optional(),
+  /**
+   * Optional (`SPEED_VERSION`): this Worker's `SESSION_KEEP` switch is on, so the runner may keep the chat's session
+   * process after this turn and take it for the next (with its own switch on too). Absent: no process is kept or taken,
+   * and a kept one meets the start ended. Read per start, so the Worker's switch turns keeping off on the next message.
+   */
+  keepSession: z.literal(true).optional(),
 })
 
 /**

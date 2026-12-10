@@ -35,15 +35,16 @@ export type ContainerMarks = z.infer<typeof ContainerMarks>
 export const TIMING_TOOLS_MAX = 100
 /**
  * What the session's last line to the root was (`SessionExit.last_kind`): 0 none, 1 `ready`, 2 `query_started`, 3 a live
- * frame, 4 an event, 5 an audit entry, 6 a line the root could not read.
+ * frame, 4 an event, 5 an audit entry, 6 `idle` (a kept process waiting for its next run), 7 a line the root could not read.
  */
-export const SESSION_LINE_KINDS = ['none', 'ready', 'query_started', 'live', 'event', 'audit', 'unreadable'] as const
+export const SESSION_LINE_KINDS = ['none', 'ready', 'query_started', 'live', 'event', 'audit', 'idle', 'unreadable'] as const
 /**
  * How a session process ended when it sent no terminal event (`SPEED_VERSION`), from the root's side: numbers only, never
  * what it wrote. `code` and `signal` (its number) as Node reported the exit; `exit_ms` and `channel_closed_ms` when the
  * process exited and when its channel to the root (fd 3) closed, `killed_ms` when the root first killed its group before
  * it exited (a channel that closes first is killed at once, so a session exiting on its own can read as signal 9 then),
- * `last_line_ms` when its last line came, each in ms since `POST /runs` (null: it never happened); `lines` how many lines it sent and `last_kind` what the last one was
+ * `last_line_ms` when its last line came, each in ms since this run's `POST /runs` (null: it never happened); `lines` how
+ * many lines it sent in this run (a kept process: since its run message) and `last_kind` what the last one was
  * (`SESSION_LINE_KINDS`); the byte counts of its stderr and stdout; and the container's memory (`/proc/meminfo`) at its end,
  * null where it can't be read.
  */

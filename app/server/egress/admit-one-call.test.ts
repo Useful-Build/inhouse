@@ -17,6 +17,7 @@ import type { ModelAdmitAsk, ModelCallEnd } from '../do/brand-agent/ports.ts'
 import { CATALOG } from '../model/catalog.ts'
 import { priceWorst } from '../model/pricing.ts'
 import { admitModel } from '../do/brand-agent/admit-model.ts'
+import { countGuard } from '../../shared/testing/count-guard.ts'
 import { hashOf, partsOf } from '../testing/brand-agent/admit-parts.ts'
 import { inAgent, settle } from '../testing/brand-agent/core-harness.ts'
 import type { Harness as AgentHarness } from '../testing/brand-agent/core-harness.ts'
@@ -55,10 +56,10 @@ describe('one hop before a model call (failure 1)', () => {
     const res = await call(h)
     expect(res.status).toBe(200)
     await Promise.all(h.waits)
-    expect(methods(h)).toEqual(['admitModel', 'releaseModelCall'])
+    expect(methods(h), countGuard('before a model call', 'BrandAgent calls (one hop, then the close after the call)', 'server/egress/admit-one-call.test.ts')).toEqual(['admitModel', 'releaseModelCall'])
     expect(asks(h)).toEqual(['bytes'])
-    expect(paths(h)).toEqual(['/v1/messages'])
-    expect(settingsRead).toBe(0)
+    expect(paths(h), countGuard('before a model call', 'upstream requests (no token count first)', 'server/egress/admit-one-call.test.ts')).toEqual(['/v1/messages'])
+    expect(settingsRead, countGuard('before a model call', 'settings reads', 'server/egress/admit-one-call.test.ts')).toBe(0)
     // Every check is inside the one call: its time is admit_ms, and the other checks are 0.
     expect(timingOf(h)).toEqual({ token_ms: 0, settings_ms: 0, count_ms: 0, room_ms: 0, admit_ms: 5, confirm_ms: 0, asked_max_tokens: 32_000 })
   })

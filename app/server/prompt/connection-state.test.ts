@@ -15,6 +15,8 @@ import { hubWriteTools } from '../do/brand-agent/write-tools.ts'
 import { addPerson, insertRoutine, insertSlot, routine } from '../routines/test-kit.ts'
 import { actingMemberFor } from '../routines/acting.ts'
 import { first, stmt } from '../db/sql.ts'
+import { countGuard } from '../../shared/testing/count-guard.ts'
+import { countingD1 } from '../testing/counting-d1.ts'
 import { promptConnections, turnPromptDeps } from './connected.ts'
 
 const A = 'm_state_a'
@@ -76,33 +78,7 @@ async function oldConnections(db: D1Database, connect: ReturnType<typeof hub>['c
 const newConnections = (db: D1Database, connect: ReturnType<typeof hub>['connect'] | null, run: Run) =>
   turnPromptDeps({ DB: db, ...(connect === null ? {} : { HUB_CONNECT: connect }) }, run).connections!()
 
-/** D1 reads as the Worker made them: how many, and how many started while none was in flight (reads in a row). */
-function counted(db: D1Database) {
-  const n = { reads: 0, inARow: 0, inFlight: 0 }
-  const track = async <R>(run: () => Promise<R>): Promise<R> => {
-    if (n.inFlight === 0) n.inARow++
-    n.reads++
-    n.inFlight++
-    try { return await run() } finally { n.inFlight-- }
-  }
-  const wrap = (s: D1PreparedStatement): D1PreparedStatement => new Proxy(s, {
-    get(target, key) {
-      if (key === 'bind') return (...a: unknown[]) => wrap(target.bind(...a))
-      const v = Reflect.get(target, key)
-      if (key === 'first' || key === 'all' || key === 'run' || key === 'raw') return (...a: unknown[]) => track(() => v.apply(target, a))
-      return typeof v === 'function' ? v.bind(target) : v
-    },
-  })
-  const proxy = new Proxy(db, {
-    get(target, key) {
-      if (key === 'prepare') return (sql: string) => wrap(target.prepare(sql))
-      if (key === 'batch') return (s: D1PreparedStatement[]) => track(() => target.batch(s))
-      const v = Reflect.get(target, key)
-      return typeof v === 'function' ? v.bind(target) : v
-    },
-  })
-  return { db: proxy, n }
-}
+const counted = countingD1
 
 async function reset(): Promise<void> {
   for (const table of ['tool_connection_tools', 'tool_connections', 'routine_slots', 'routines']) await env.DB.prepare(`DELETE FROM ${table}`).run()
@@ -190,6 +166,6 @@ describe('reads in a row', () => {
     // Before: any, unfilled, acting member, any again, the writes read's names, the connections. After: the state and the
     // acting member together, then the names and the connections.
     expect(before.n).toMatchObject({ reads: 6, inARow: 6 })
-    expect(after.n).toMatchObject({ reads: 4, inARow: 3 })
+    expect(after.n, countGuard('on the prompt\'s connections step (before the model call)', 'D1 reads, and reads in a row', 'server/prompt/connection-state.test.ts')).toMatchObject({ reads: 4, inARow: 3 })
   })
 })

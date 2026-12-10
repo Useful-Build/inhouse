@@ -36,7 +36,9 @@ import { sessionEnv } from '../session/env.ts'
 import type { SessionUser, SessionUsers } from '../session/seam.ts'
 import { createLiveLane, createPusher, realTimers, type LiveLane, type PushFetch, type Pusher, type Timers } from './pusher.ts'
 import { RunStream } from './run-stream.ts'
-import { hostSession, type SessionHandle, type SpawnSession } from './session-host.ts'
+import { hostSession, type SessionHandle, type SessionRun, type SpawnSession } from './session-host.ts'
+import { createKeptTable, type KeptProcess } from './kept.ts'
+import { keepable, keptAfterTurn } from '../session/keep.ts'
 import { safeError } from '../safe-error.ts'
 
 type CheckpointState = { mainEntries: number; lastUuid: string | null; lastUuidIndex: number | null }
@@ -79,6 +81,12 @@ type LiveRun = {
   /** `monotonicMs()` when the root took the run's `POST /runs`, and the root's timing marks since (`RunTiming`). */
   t0: number
   marks: Pick<ContainerMarks, 'user' | 'skills_write'>
+  /** The chat's kept process this run took (`SESSION_KEEP`), or null for a run on a process of its own. */
+  taken: KeptProcess | null
+  /** Its process said `idle` (a clean turn it may keep): between turns already, so nothing it calls gets the token. */
+  idle: boolean
+  /** The `costUsd` of the run's `finished` event (the turn's own part of the SDK's count), or null without one. */
+  turnCostUsd: number | null
 }
 
 export type RootDeps = {
@@ -125,6 +133,14 @@ export type RootDeps = {
   streamLive?: boolean
   /** The live lane's linger (50 ms; tests may change it). */
   liveLingerMs?: number
+  /**
+   * The `SESSION_KEEP` switch (src/switches.ts): a chat's session process stays alive after a clean turn and takes the
+   * chat's next one (src/server/kept.ts). Absent is off, and then nothing is kept.
+   */
+  sessionKeep?: boolean
+  /** The kept table's cap and idle limit (`KEEP_MAX`, `KEEP_IDLE_MS`; tests shrink them). */
+  keepMax?: number
+  keepIdleMs?: number
   log: (entry: Record<string, unknown>) => void
 }
 
@@ -252,9 +268,31 @@ export function createRoot(deps: RootDeps): Root {
   const released = new Map<string, Pusher>()
   const pushing = new Set<Pusher>()
   let stopping = false
+  const kept = createKeptTable({
+    timers,
+    log: deps.log,
+    max: deps.keepMax,
+    idleMs: deps.keepIdleMs,
+    release: async (chatId, user, runId) => {
+      try {
+        await deps.users.release(chatId, user)
+      } catch (e) {
+        deps.log({ type: 'session_user_release_failed', runId, error: safeError(e) })
+      }
+    },
+  })
 
   const tokenForUid = (uid: number, route?: string, asked?: string): string | null => {
     const token = pickToken(runs.values(), uid)
+    // A kept process between turns is in no run: what it calls is refused, and the call ends it. So for one that said
+    // `idle` while its run is still flushing its audit entries: it is never kept.
+    if (token === null && kept.hasUid(uid)) kept.dropUid(uid, 'called while idle')
+    const idler = token === null ? undefined : [...runs.values()].find((r) => r.uid === uid && r.idle)
+    if (idler !== undefined) {
+      deps.log({ type: 'kept_session_ended', runId: idler.runId, why: 'called while idle' })
+      idler.handle?.kill()
+      return null
+    }
     // The `actions` server only for a run whose start asked for it (N6): the session has no such server otherwise, and
     // nothing else on the uid may reach the write tools' route.
     if (token !== null && asked === 'actions' && ![...runs.values()].find((r) => r.uid === uid)!.actions) return null
@@ -294,8 +332,8 @@ export function createRoot(deps: RootDeps): Root {
     // The same for the typed links: a Worker drops them below v7, so a v6 start with them isn't v6.
     if (protocol < TYPED_LINKS_VERSION && config.webFetchTyped !== undefined) return json(res, 400, { error: `a v${protocol} start carries webFetchTyped, which comes only from v${TYPED_LINKS_VERSION}` })
     if (protocol < TITLES_VERSION && config.titleFrom !== undefined) return json(res, 400, { error: `a v${protocol} start carries titleFrom, which comes only from v${TITLES_VERSION}` })
-    if (protocol < SPEED_VERSION && config.auditLate !== undefined) return json(res, 400, { error: `a v${protocol} start carries auditLate, which comes only from v${SPEED_VERSION}` })
-    if (protocol < SPEED_VERSION && config.storeDelta !== undefined) return json(res, 400, { error: `a v${protocol} start carries storeDelta, which comes only from v${SPEED_VERSION}` })
+    const speed = (['auditLate', 'storeDelta', 'keepSession'] as const).filter((k) => config[k] !== undefined)
+    if (protocol < SPEED_VERSION && speed.length > 0) return json(res, 400, { error: `a v${protocol} start carries ${speed.join(', ')}, which come only from v${SPEED_VERSION}` })
     if (deps.storeDelta !== true) delete config.storeDelta
     if (runs.has(config.runId) || released.has(config.runId)) return refuse(res, 'run_live')
     if (chats.has(config.chatId)) return refuse(res, 'chat_live')
@@ -322,6 +360,9 @@ export function createRoot(deps: RootDeps): Root {
       actions: config.actions === true,
       t0,
       marks: {},
+      taken: null,
+      idle: false,
+      turnCostUsd: null,
     }
     runs.set(config.runId, live)
     chats.add(config.chatId)
@@ -337,10 +378,24 @@ export function createRoot(deps: RootDeps): Root {
     }
   }
 
+  /** The chat's session user; a full pool ends the oldest kept process (they never hold a new run's slot) and asks again. */
+  async function allocate(chatId: string): Promise<SessionUser> {
+    for (;;) {
+      try {
+        return await deps.users.allocate(chatId)
+      } catch (e) {
+        if ((e as { code?: unknown } | null)?.code !== 'session_pool_exhausted' || !(await kept.dropOldest())) throw e
+      }
+    }
+  }
+
   async function admit(live: LiveRun, config: RunConfig, runToken: string, res: ServerResponse) {
     let user: SessionUser
+    // The chat's kept process, when it can serve this start; one that can't is ended (and its user released) first.
+    live.taken = deps.sessionKeep === true ? kept.take(config, live.protocol) : null
     try {
-      user = await deps.users.allocate(config.chatId)
+      await kept.settled(config.chatId)
+      user = live.taken?.user ?? (await allocate(config.chatId))
     } catch (e) {
       unlist(live)
       deps.log({ type: 'session_user_failed', runId: live.runId, error: safeError(e) })
@@ -350,17 +405,12 @@ export function createRoot(deps: RootDeps): Root {
       if (code === 'session_pool_exhausted' || code === 'session_folder_parked') return refuse(res, code)
       return json(res, 500, { error: 'could not set up the session user' })
     }
-    if (user.uid === 0 || user.gid === 0) {
-      deps.log({ type: 'session_user_refused', runId: live.runId, reason: 'root' })
-      await release(live, user)
+    const refused = await checkUser(live, user)
+    if (refused !== null) {
+      // A taken process's user is its own: ended and released.
+      if (live.taken !== null) await abandon(live).then(() => release(live, user))
       unlist(live)
-      return json(res, 500, { error: 'a session never runs as root' })
-    }
-    // One run per uid: the proxy maps a uid to exactly one token. Not released: the uid belongs to the other run.
-    if ([...runs.values()].some((r) => r !== live && r.uid === user.uid)) {
-      deps.log({ type: 'session_user_refused', runId: live.runId, reason: 'uid busy', uid: user.uid })
-      unlist(live)
-      return json(res, 500, { error: 'the session user still has a live run' })
+      return json(res, 500, { error: refused === 'root' ? 'a session never runs as root' : 'the session user still has a live run' })
     }
     live.uid = user.uid
     live.marks.user = sinceT0(live)
@@ -411,6 +461,7 @@ export function createRoot(deps: RootDeps): Root {
       ? createLiveLane({ runId: config.runId, token: runToken, egressUrl: deps.egressUrl, fetch: deps.fetch, timers, log: deps.log, onQueued: () => pusher.hurry(), lingerMs: deps.liveLingerMs })
       : null
     const stream = new RunStream(config.runId, (e) => {
+      if (e.type === 'finished') live.turnCostUsd = e.costUsd
       pusher.push(e)
       if (stream.ended) liveLane?.close()
     })
@@ -474,6 +525,7 @@ export function createRoot(deps: RootDeps): Root {
       // Every audit entry taken goes out while the token still opens the route, on every way the run ends.
       await live.auditSender?.flush()
       live.token = null
+      await abandon(live)
       await release(live, user)
     }
 
@@ -482,38 +534,67 @@ export function createRoot(deps: RootDeps): Root {
       return end()
     }
 
-    // The brand's skills, as a root-owned plugin the session can read and never change (none: an empty one).
-    try {
-      await deps.users.writeBrandSkills(config.chatId, user, config.brandSkills ?? [])
-    } catch (e) {
-      deps.log({ type: 'brand_skills_failed', runId: live.runId, error: safeError(e) })
-      stream.emit({ type: 'failed', reason: 'files', message: "the brand's skills could not be written" })
-      return end()
+    // A taken process that is dying since the take (it spoke, was killed or exited): ended, its user released, and the
+    // run starts fresh. Checked with nothing awaited before `next()` below, which so never meets a dead process.
+    if (live.taken !== null && !live.taken.handle.alive) {
+      deps.log({ type: 'kept_session_ended', runId: live.runId, why: 'dead' })
+      await abandon(live)
+      await release(live, user)
+      // Released: the uid may be another chat's by now, and this run must not hold it while it waits for a new one.
+      live.uid = null
+      let refused: string | null = null
+      try {
+        user = await allocate(config.chatId)
+        refused = await checkUser(live, user)
+      } catch (e) {
+        deps.log({ type: 'session_user_failed', runId: live.runId, error: safeError(e) })
+        refused = 'failed'
+      }
+      if (refused !== null) {
+        stream.emit({ type: 'failed', reason: 'session_crashed', message: 'the session user could not be set up' })
+        await live.auditSender?.flush()
+        live.token = null
+        return
+      }
+      live.uid = user.uid
     }
-    live.marks.skills_write = sinceT0(live)
+    // A kept process has the brand's skills already: they are part of its launch, which matched.
+    if (live.taken === null) {
+      // The brand's skills, as a root-owned plugin the session can read and never change (none: an empty one).
+      try {
+        await deps.users.writeBrandSkills(config.chatId, user, config.brandSkills ?? [])
+      } catch (e) {
+        deps.log({ type: 'brand_skills_failed', runId: live.runId, error: safeError(e) })
+        stream.emit({ type: 'failed', reason: 'files', message: "the brand's skills could not be written" })
+        return end()
+      }
+      live.marks.skills_write = sinceT0(live)
+    }
 
+    const run: SessionRun = {
+      stream,
+      config,
+      protocol: live.protocol,
+      recordAudit: (entry, expiresAt) => (live.auditSender === null ? recordAudit(live, entry, expiresAt, live.audits++) : live.auditSender.send(entry, expiresAt)),
+      audit: live.auditSender,
+      onQueryStarted: () => void (live.queryRan = true),
+      onStoreResult: (cp) => void (live.checkpoint = cp),
+      timing: { t0: live.t0, marks: live.marks },
+      live: live.liveLane === null ? null : (frame) => live.liveLane?.push(frame),
+    }
     let child: ChildProcess | undefined
     let handle: SessionHandle
+    /** When a fresh process was spawned for this run (a taken one has its own `bornAt`). */
+    let spawnedAt = timers.now()
     try {
-      child = deps.spawnSession(user, sessionEnv(user, deps.proxyPort, deps.extraCaCerts))
-      handle = hostSession({
-        child,
-        stream,
-        config,
-        stopGraceMs: deps.stopGraceMs,
-        log: deps.log,
-        protocol: live.protocol,
-        recordAudit: (entry, expiresAt) => (live.auditSender === null ? recordAudit(live, entry, expiresAt, live.audits++) : live.auditSender.send(entry, expiresAt)),
-        audit: live.auditSender,
-        onQueryStarted: () => void (live.queryRan = true),
-        onStoreResult: (cp) => void (live.checkpoint = cp),
-        timing: { t0: live.t0, marks: live.marks },
-        live: live.liveLane === null ? null : (frame) => live.liveLane?.push(frame),
-        memory: () => {
-          const m = deps.memory()
-          return { availableBytes: m.availableBytes, totalBytes: m.totalBytes }
-        },
-      })
+      if (live.taken !== null) {
+        handle = live.taken.handle
+        handle.next(run)
+      } else {
+        spawnedAt = timers.now()
+        child = deps.spawnSession(user, sessionEnv(user, deps.proxyPort, deps.extraCaCerts))
+        handle = hostSession({ ...run, child, stopGraceMs: deps.stopGraceMs, log: deps.log, keep: deps.sessionKeep === true && keepable(config), memory: deps.memory })
+      }
     } catch (e) {
       // A synchronous spawn failure (EPERM from the uid switch, E2BIG, ...): one terminal event, and nothing left over.
       deps.log({ type: 'session_spawn_failed', runId: live.runId, error: safeError(e) })
@@ -537,10 +618,52 @@ export function createRoot(deps: RootDeps): Root {
       handle.resume()
       handle.stop()
     }, deps.runTimeoutMs)
-    await handle.done
+    const how = await handle.done
     timers.clearTimeout(timer)
+    if (how === 'idle') {
+      live.idle = true
+      // A clean turn on a process that may be kept: its audit entries are stored (its `finished` waited for them) and
+      // its token goes now, before `released`, as for any run. Kept, it holds its user; otherwise it is ended first.
+      await live.auditSender?.flush()
+      live.token = null
+      if (park(live, config, user, handle, spawnedAt)) return
+      handle.kill()
+      await handle.exited
+    }
     // The session and its group are gone: the token goes now; the chat frees once release() has settled.
     await end()
+  }
+
+  /** Keeps the run's idle process for the chat's next start; false when it can't be kept (stopping, no checkpoint, its cap). */
+  function park(live: LiveRun, config: RunConfig, user: SessionUser, handle: SessionHandle, spawnedAt: number): boolean {
+    if (stopping || live.stopRequested || live.gone || live.checkpoint === null || live.turnCostUsd === null || !handle.alive) return false
+    const state = keptAfterTurn(live.taken?.state, config, live.protocol, { checkpoint: live.checkpoint, costUsd: live.turnCostUsd, spawnedAt, now: timers.now() })
+    if (state === null) return false
+    kept.park({ chatId: config.chatId, runId: live.runId, user, handle, state })
+    // The process is the kept table's now: nothing of this run reaches it any more.
+    live.handle = null
+    return true
+  }
+
+  /**
+   * The session user's guards: never root (released at once), and one run per uid, as the proxy maps a uid to exactly
+   * one token (not released: the uid belongs to the other run). Null when the user may run; otherwise why, logged.
+   */
+  async function checkUser(live: LiveRun, user: SessionUser): Promise<'root' | 'uid busy' | null> {
+    const root = user.uid === 0 || user.gid === 0
+    const why = root ? 'root' : [...runs.values()].some((r) => r !== live && r.uid === user.uid) ? 'uid busy' : null
+    if (why !== null) deps.log({ type: 'session_user_refused', runId: live.runId, reason: why, uid: user.uid })
+    if (root) await abandon(live).then(() => release(live, user))
+    return why
+  }
+
+  /** A kept process this run took but never handed the run to (a stop came first, or the run was refused): ended. */
+  async function abandon(live: LiveRun) {
+    const t = live.taken
+    if (t === null || live.handle !== null) return
+    live.taken = null
+    t.handle.kill()
+    await t.handle.exited
   }
 
   /** A stop: the session is read on (never paused again) until it ends, so it can flush its last events. */
@@ -640,7 +763,8 @@ export function createRoot(deps: RootDeps): Root {
     async stopAll() {
       stopping = true
       for (const r of runs.values()) stopRun(r)
-      await Promise.all(ending)
+      // Kept processes end too; a run that ends from here on is never kept (`stopping`).
+      await Promise.all([...ending, kept.dropAll()])
       // Each run's `released` gets the grace to reach the Worker; then the pushers stop.
       await Promise.race([Promise.all([...pushing].map((p) => p.done)), new Promise<void>((r) => timers.setTimeout(r, deps.stopGraceMs))])
       for (const p of pushing) p.close()

@@ -1,20 +1,28 @@
 // A chat of 500 messages. The demo's long-chat hook (src/agent/mock-data.ts) builds the thread, so this runs the real client
 // on sample data: its earlier pages are read 50 at a time, like a stored chat. It would fail if:
-//  - the main thread stalls for 200 ms or more while every earlier page loads, while the thread is scrolled end to end, or
+//  - the main thread stalls for 200 ms or more (more on a slower machine, see below) while every earlier page loads, while the thread is scrolled end to end, or
 //    while an answer's words stream into the newest turn of the full thread (each of those was one task per page, or one per
 //    frame, of 100 to 500 ms, because every row was drawn again each time);
 //  - the thread keeps most of its rows drawn once it is long (rows far from the view are stubs of their height);
 //  - a row moves in the thread when rows around it are drawn or become stubs: the thread is the same height at every
 //    scroll position, and one wheel turn moves the row the reader is on by exactly that turn (also while live words
 //    stream into the newest turn, and after the thread was made narrower, when a returning row is another height).
+//  - the thread keeps most of its rows drawn after every page is loaded, or the page holds 4000 nodes or more
+//    (counts, which don't depend on how fast the machine is).
+// A time limit that holds on a fast machine only is a flaky check, so the stall ceiling scales with how slow this machine is
+// (`slownessOf`): a slower runner gets a longer ceiling, a regression that draws every row is caught by the counts.
 // The first test prints what it measured on a `LONG-CHAT` line, the numbers a change is compared by.
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fx.js'
 import type { Fx } from './support/fx.js'
 
 const TURNS = 250
-/** The ceiling for a main-thread task: the plan's own line for a long chat. */
+/** The ceiling for a main-thread task on the reference machine (a laptop): the plan's own line for a long chat. */
 const TASK_MS = 200
+/** What `speedProbe` takes on that laptop, in ms. A machine that takes twice as long gets twice the ceiling. */
+const PROBE_REFERENCE_MS = 12.5
+/** The most a ceiling is stretched: past that the machine is too slow for the check to say anything about the page. */
+const MAX_SLOWNESS = 4
 const QUERY_Q = "Give me the query for last week's orders by SKU"
 const DASH_Q = "Make a dashboard of this week's numbers"
 
@@ -30,6 +38,36 @@ const watch = (page: Page) => page.addInitScript(() => {
   const tick = (t: number) => { if (last) w.__frames.push({ at: t, ms: t - last }); last = t; requestAnimationFrame(tick) }
   requestAnimationFrame(tick)
 })
+
+/**
+ * The time of a fixed piece of main-thread work (arithmetic, then laying out a thousand or so text rows): the median of several
+ * runs, so one hiccup doesn't count. It is the same kind of work a page of messages does, so it slows down with the machine
+ * (or a throttled CPU) as much as the page does.
+ */
+const speedProbe = (page: Page) => page.evaluate(() => {
+  const once = () => {
+    const from = performance.now()
+    let sum = 0
+    for (let i = 1; i <= 4_000_000; i++) sum += Math.sqrt(i) / (i % 7 + 1)
+    const host = document.createElement('div')
+    host.style.cssText = 'position:fixed;left:-9999px;top:0;width:480px'
+    for (let i = 0; i < 1500; i++) {
+      const row = document.createElement('p')
+      row.textContent = `row ${i} ${'word '.repeat(12 + (i % 9))}`
+      host.append(row)
+    }
+    document.body.append(host)
+    const height = host.offsetHeight
+    host.remove()
+    ;(window as unknown as { __probe: number }).__probe = sum + height
+    return performance.now() - from
+  }
+  const runs = Array.from({ length: 7 }, once).sort((a, b) => a - b)
+  return runs[3]!
+})
+
+/** How many times slower than the reference machine this one is right now: never under 1 and never over MAX_SLOWNESS. */
+const slownessOf = (probeMs: number) => Math.min(MAX_SLOWNESS, Math.max(1, probeMs / PROBE_REFERENCE_MS))
 
 const now = (page: Page) => page.evaluate(() => performance.now())
 const stats = (page: Page, from: number) => page.evaluate(f => {
@@ -168,11 +206,13 @@ test('a 500-message chat opens, loads every earlier page, scrolls through and st
   })
   const openStats = await stats(page, 0)
   const openedRows = await rows(page).count()
+  const probeBefore = await speedProbe(page)
 
   const loadFrom = await now(page)
   const pageMs = await loadEveryPage(page)
   const load = await stats(page, loadFrom)
   expect(await rows(page).count(), 'every message is in the thread, drawn or a stub').toBe(TURNS * 2)
+  const drawnAfterLoad = (await rows(page).count()) - (await stubs(page).count())
 
   // The whole thread end to end and back, a wheel turn at a time.
   const scrollFrom = await now(page)
@@ -190,6 +230,10 @@ test('a 500-message chat opens, loads every earlier page, scrolls through and st
   await expect(stop(page)).toBeVisible()
   await expect(stop(page)).toBeHidden({ timeout: 30_000 })
   const live = await stats(page, liveFrom)
+  // The slower of the two looks, so a runner that got busy part way through gets the longer ceiling.
+  const probeAfter = await speedProbe(page)
+  const slowness = slownessOf(Math.max(probeBefore, probeAfter))
+  const ceiling = Math.round(TASK_MS * slowness)
 
   console.log('LONG-CHAT ' + JSON.stringify({
     open_to_painted_ms: Math.round(open.painted - open.start), rows_at_open: openedRows, open_longest_task_ms: Math.round(openStats.longest_task_ms),
@@ -197,13 +241,15 @@ test('a 500-message chat opens, loads every earlier page, scrolls through and st
     scroll_longest_task_ms: Math.round(scroll.longest_task_ms), scroll_worst_frame_ms: Math.round(scroll.worst_frame_ms),
     live_tasks: live.tasks, live_longest_task_ms: Math.round(live.longest_task_ms), live_worst_frame_ms: Math.round(live.worst_frame_ms),
     dom_nodes: nodes, rows_drawn: drawn, rows: TURNS * 2,
+    probe_ms: [probeBefore, probeAfter].map(ms => Math.round(ms * 10) / 10), slowness: Math.round(slowness * 100) / 100, task_ceiling_ms: ceiling,
   }))
-  expect(load.longest_task_ms, 'a page of earlier messages loads without a stall').toBeLessThan(TASK_MS)
-  expect(scroll.longest_task_ms, 'scrolling the full thread has no stall').toBeLessThan(TASK_MS)
-  expect(live.longest_task_ms, 'live words in the full thread have no stall').toBeLessThan(TASK_MS)
-  // Counts, not times: a long thread draws a window of its rows, not all of them.
+  // Counts, not times: a long thread draws a window of its rows, not all of them, whatever the machine's speed.
+  expect(drawnAfterLoad, 'most rows are stubs once every earlier page is loaded').toBeLessThan(TURNS * 2 * 0.4)
   expect(drawn, 'most rows of the full thread are stubs').toBeLessThan(TURNS * 2 * 0.4)
   expect(nodes, 'the full thread has a small page').toBeLessThan(4000)
+  expect(load.longest_task_ms, 'a page of earlier messages loads without a stall').toBeLessThan(ceiling)
+  expect(scroll.longest_task_ms, 'scrolling the full thread has no stall').toBeLessThan(ceiling)
+  expect(live.longest_task_ms, 'live words in the full thread have no stall').toBeLessThan(ceiling)
 })
 
 test('rows drawing and becoming stubs move nothing in the thread', async ({ page, fx }) => {

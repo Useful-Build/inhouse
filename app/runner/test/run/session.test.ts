@@ -27,7 +27,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { fc, it } from '@fast-check/vitest'
-import { afterAll, describe, expect, vi } from 'vitest'
+import { describe, expect, vi } from 'vitest'
 import { LOCAL_MAX_DEPTH, LineReader, encodeLine, type LineResult } from '../../src/protocol/ndjson.ts'
 import { LEFT_OUT_MAX } from '../../src/files/files.ts'
 import { AUDIT_ACK_MARGIN_MS, LEFT_OUT_NOTE_MAX_CHARS, SDK_MESSAGE_MAX_DEPTH, leftOutNote, runSession, type QueryFn } from '../../src/session/core.ts'
@@ -45,51 +45,14 @@ import { RunConfig } from '../../src/protocol/local.ts'
 import { RunTiming } from '../../../shared/protocol/index.ts'
 import { baseOptions, cliEnv } from '../../src/session/core.ts'
 import { GuardsMissingError, productionHostDeps, productionQueryGuards, productionSessionUsers, requireProduction } from '../../src/server/production.ts'
-import { runStart } from './support/root-client.ts'
 import { PROXY_URL, fakeEgress, type FakeEgress } from './support/fake-egress.ts'
 import type { Preview } from '../../src/files/convert.ts'
 import { PPTX_TYPE } from '../../../shared/files/preview.ts'
 import { deck } from '../files/support/zip.ts'
 import { gate, testQueryGuards, testSessionUsers } from './support/test-seams.ts'
+import { assistant, config, connectedMcp, deferredResult, harness, result, toolResult, toolUse, types, waitForTicks, workDir } from './support/session-harness.ts'
 import { TITLE_GRACE_MS } from '../../src/session/title.ts'
 
-const result = { type: 'result', subtype: 'success', is_error: false, num_turns: 2, total_cost_usd: 0.01, usage: { input_tokens: 5 } } as unknown as SDKMessage
-const assistant = { type: 'assistant', message: { content: [] } } as unknown as SDKMessage
-
-const cwds: string[] = []
-afterAll(() => {
-  for (const d of cwds) rmSync(d, { recursive: true, force: true })
-})
-function workDir() {
-  const d = mkdtempSync(join(tmpdir(), 'runner-session-'))
-  cwds.push(d)
-  return d
-}
-
-function harness(query: QueryFn, guards: QueryGuards = testQueryGuards, opts: { egress?: FakeEgress; auditTimeoutMs?: number; cwd?: string; env?: Record<string, string>; preview?: Preview } = {}) {
-  const sent: any[] = []
-  let handler: (line: LineResult) => void = () => {}
-  let onClose: () => void = () => {}
-  const egress = opts.egress ?? fakeEgress()
-  const cwd = opts.cwd ?? workDir()
-  const logs: Record<string, unknown>[] = []
-  const done = runSession({
-    channel: { send: (m) => void sent.push(m), onMessage: (h) => (handler = h), onClose: (h) => (onClose = h) },
-    query,
-    guards,
-    cwd,
-    env: { PATH: '/bin', NODE_CHANNEL_FD: '3', NODE_CHANNEL_SERIALIZATION_MODE: 'json', ...opts.env },
-    io: { fetch: egress.fetch, proxyUrl: PROXY_URL },
-    log: (e) => logs.push(e),
-    auditTimeoutMs: opts.auditTimeoutMs,
-    ...(opts.preview ? { preview: opts.preview } : {}),
-  })
-  // The terminal event's timing (its marks are clock readings) is left out here; `timing()` reads it, and its own tests
-  // check it.
-  const events = () => sent.filter((m) => m.type === 'event').map(({ event: { timing: _, ...e } }) => e)
-  const timing = () => sent.find((m) => m.type === 'event' && (m.event.type === 'finished' || m.event.type === 'failed'))?.event.timing
-  return { sent, events, timing, done, cwd, egress, logs, close: () => onClose(), deliver: (m: unknown) => handler({ ok: true, value: m }), deliverLine: (l: LineResult) => handler(l) }
-}
 
 /** A resume's prompt: a stream (so `interrupt()` works) that, once the run has ended its input, yields no message. */
 async function expectEmptyStream(p: string | AsyncIterable<SDKUserMessage>) {
@@ -106,10 +69,6 @@ async function promptText(p: string | AsyncIterable<SDKUserMessage>): Promise<{ 
   return { streamed: true, text: String((first.value as SDKUserMessage).message.content) }
 }
 
-const config = (over = {}) => {
-  const { runToken: _, ...c } = runStart(over)
-  return c
-}
 
 /**
  * `afterHold`: what the query yields once released (by `interrupt()`), and `thenThrow`: the error it throws after
@@ -181,12 +140,6 @@ type FakeMcp = {
   atStartup?: (params: Parameters<QueryFn>[0]) => Promise<unknown>
 }
 
-/** Polls a condition on the event loop (no fixed sleep): resolves once it holds, fails after 10 s. */
-async function waitForTicks(cond: () => boolean) {
-  const deadline = Date.now() + 10_000
-  while (!cond() && Date.now() < deadline) await new Promise((r) => setImmediate(r))
-  expect(cond()).toBe(true)
-}
 
 describe('runSession', () => {
   it('says ready, runs one query from the run config and ends with finished', async () => {
@@ -635,14 +588,6 @@ async function waitForCall(q: { calls: Parameters<QueryFn>[0][] }) {
   return q.calls[0]!.prompt
 }
 
-/** The SDK's MCP control calls for a query whose servers (if any) are all connected. */
-function connectedMcp(params: Parameters<QueryFn>[0]): Omit<ReturnType<QueryFn>, 'interrupt' | typeof Symbol.asyncIterator> {
-  return {
-    initializationResult: async () => ({}) as Awaited<ReturnType<ReturnType<QueryFn>['initializationResult']>>,
-    mcpServerStatus: async () => Object.keys(params.options.mcpServers ?? {}).map((name) => ({ name, status: 'connected' as const })),
-    reconnectMcpServer: async () => {},
-  }
-}
 
 /** A query whose run the test writes as a generator over the options and prompt the session passed (as the SDK sees them). */
 function scriptedQuery(body: (p: Parameters<QueryFn>[0]) => AsyncGenerator<SDKMessage>) {
@@ -806,10 +751,6 @@ describe('resume verification (protocol v2 expect)', () => {
   })
 })
 
-const toolUse = (...ids: string[]) => ({ type: 'assistant', parent_tool_use_id: null, message: { content: ids.map((id) => ({ type: 'tool_use', id, name: 'mcp__inhouse__question_ask', input: {} })) } }) as unknown as SDKMessage
-const toolResult = (id: string) => ({ type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } }) as unknown as SDKMessage
-const deferredResult = (id: string) => ({ ...(result as object), stop_reason: 'tool_deferred', deferred_tool_use: { id, name: 'mcp__inhouse__question_ask', input: { q: 'which?' } } }) as unknown as SDKMessage
-const types = (events: any[]) => events.map((e) => e.type)
 
 describe('the run lifecycle', () => {
   it('a lone deferred call: deferred, then checkpoint, then finished', async () => {

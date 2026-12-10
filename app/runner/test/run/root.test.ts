@@ -30,6 +30,7 @@ import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
 import { ACCEPTED_VERSIONS, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, RunTiming, SESSION_LINE_KINDS, SPEED_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
+import { SessionMessage } from '../../src/protocol/local.ts'
 import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
 import { LOCAL_LINE_MAX_BYTES } from '../../src/protocol/ndjson.ts'
@@ -254,6 +255,12 @@ describe('a session that misbehaves', () => {
     const older = await postRun(root, runStart({ prompt: 'crash-after:2' }), SPEED_VERSION - 1)
     expect(older.at(-1)).toMatchObject({ type: 'failed', reason: 'session_crashed' })
     expect(older.at(-1)).not.toHaveProperty('timing')
+  })
+
+  it('every line kind a session can send has its own code in the end record, so none reads as unreadable', () => {
+    const types = SessionMessage.options.map((o) => o.shape.type.value)
+    for (const t of types) expect(SESSION_LINE_KINDS, t).toContain(t)
+    expect(SESSION_LINE_KINDS.filter((k) => k !== 'none' && k !== 'unreadable').toSorted()).toEqual([...types].toSorted())
   })
 
   it('a session killed from outside: its end names the signal by number', async () => {

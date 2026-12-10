@@ -91,7 +91,7 @@ const REVIEWED: readonly (readonly [string, string, string])[] = [
   ['worker/client-error.ts', 'const stack = (input as { stack?: unknown }).stack', 'read only for frames that pass the same-origin code-location filter (loggedReport)'],
   ['runner/src/guards/webfetch.ts', 'permissionDecisionReason: reason', "a deny reason we wrote, to the session's own SDK"],
   ['runner/src/server/session-host.ts', 'the session process ended (${how})', 'an exit code or signal, in a failed event whose message the BrandAgent drops'],
-  ['runner/src/session/core.ts', '(m as { message?: { content?: unknown } }).message?.content', "an SDK message's content, not an error"],
+  ['runner/src/session/turn-tools.ts', '(m as { message?: { content?: unknown } }).message?.content', "an SDK message's content, not an error"],
   ['runner/src/session/timing.ts', '(m as { message?: { content?: unknown } }).message?.content', "an SDK message's content blocks, read for their types and ids only"],
   ['runner/src/session/core.ts', 'new Error(`audit refused: ${error}`)', "the root's audit nack text, inside the session (stderr dropped)"],
 ]

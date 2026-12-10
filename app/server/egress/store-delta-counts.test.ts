@@ -7,6 +7,7 @@
 //  - either check's checkpoint isn't the whole transcript's state, or the switch-off numbers aren't today's.
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
+import { countGuard } from '../../shared/testing/count-guard.ts'
 import { sessionKey } from '../db/r2-keys.ts'
 import { STORE_READ_AHEAD, STORE_READ_SERIAL } from './store.ts'
 import { GRANT } from './testing/harness.ts'
@@ -14,6 +15,9 @@ import {
   adapterModule, countingBucket, PROXY_URL, sdkAppend, stateOf, storeFetch, type Entry, type Key, type ProxyCounts, type R2Counts,
 } from './testing/store-session.ts'
 
+const FILE = 'server/egress/store-delta-counts.test.ts'
+const END = 'at the end of a turn'
+const START = 'at the start of a turn'
 const KEY: Key = { projectKey: '/work/project', sessionId: GRANT.sessionId }
 const SIZES = [10, 50, 100, 200]
 /** A turn as the SDK mirrors it: the person's message, a tool call, its result, the answer; one stored part each. */
@@ -84,20 +88,20 @@ describe('a turn\'s store cost against the chat\'s length', () => {
       expect(full.end.r2.chain).toBe(full.end.r2.list + parts + PARTS_PER_TURN)
       expect(full.start.r2.chain).toBe(full.start.r2.list + parts)
       // The delta end: one request, one listing, the turn's own parts read side by side.
-      expect(delta.end.proxy.requests).toBe(1)
-      expect(delta.end.r2).toMatchObject({ list: 1, get: PARTS_PER_TURN, chain: 2 })
+      expect(delta.end.proxy.requests, countGuard(END, `store requests in a chat of ${turns} turns`, FILE)).toBe(1)
+      expect(delta.end.r2, countGuard(END, `R2 reads (listings, gets, reads in a row) in a chat of ${turns} turns`, FILE)).toMatchObject({ list: 1, get: PARTS_PER_TURN, chain: 2 })
       // The start reads every part (the SDK needs the transcript), at most 16 in flight: the chain is the listing pages
       // plus one step per 16 parts.
-      expect(delta.start.r2.get).toBe(parts)
-      expect(delta.start.r2.chain).toBeLessThanOrEqual(delta.start.r2.list + Math.ceil(parts / STORE_READ_AHEAD.parts))
+      expect(delta.start.r2.get, countGuard(START, `R2 gets in a chat of ${turns} turns`, FILE)).toBe(parts)
+      expect(delta.start.r2.chain, countGuard(START, `R2 reads in a row in a chat of ${turns} turns`, FILE)).toBeLessThanOrEqual(delta.start.r2.list + Math.ceil(parts / STORE_READ_AHEAD.parts))
       // The same bytes reach the session at the start either way, but for the delta load's last part id and fingerprint.
       const extra = `"last":"${'0'.repeat(22)}","fingerprint":{"count":${parts},"digest":"${'0'.repeat(64)}"},`
       expect(delta.start.proxy.receivedBytes - full.start.proxy.receivedBytes).toBe(extra.length)
       // Writes don't change.
-      expect(delta.writes.r2.put).toBe(PARTS_PER_TURN)
+      expect(delta.writes.r2.put, countGuard('during a turn', `R2 writes in a chat of ${turns} turns`, FILE)).toBe(PARTS_PER_TURN)
       expect(full.writes.r2.put).toBe(PARTS_PER_TURN)
     }
     // Flat: the delta end reads back exactly the bytes the turn wrote, whatever the chat's length.
-    for (const { delta } of rows) expect(delta.end.r2.getBytes).toBe(delta.writes.r2.putBytes)
+    for (const { delta } of rows) expect(delta.end.r2.getBytes, countGuard(END, 'bytes read back, which must equal the bytes the turn wrote, whatever the chat\'s length', FILE)).toBe(delta.writes.r2.putBytes)
   })
 })
