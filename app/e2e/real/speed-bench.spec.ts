@@ -531,7 +531,7 @@ test('S6 switch back to a chat already seen in this tab', async ({ context, requ
 
 // DEBUG (reverted before review): loops S7's fixture build after S1 to S6 to catch a turn that ends session_crashed.
 const LOOP_ONLY = false
-const LOOP_CHATS = 6
+const LOOP_CHATS = 10
 test.beforeEach(({}, info) => { test.skip(LOOP_ONLY && !info.title.startsWith('LOOP'), 'DEBUG: only the S7 fixture loop runs') })
 
 test('LOOP S7 fixture build: 25 long-answer turns in batches of 8, every non-done turn printed', async ({ request }) => {
