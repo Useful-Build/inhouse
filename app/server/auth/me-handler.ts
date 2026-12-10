@@ -2,6 +2,7 @@
 // access-matrix rows `checkAccess` reads, so the UI never offers what the server refuses.
 import type { Me } from '../../shared/contract/me.ts'
 import { photoUrl } from '../db/photos.ts'
+import { warmOnOpen, type WarmContext } from '../do/runner/keep-warm.ts'
 import { apiError, apiJson } from '../http.ts'
 import type { Handler } from '../routes.ts'
 import { canFor } from './matrix.ts'
@@ -30,9 +31,10 @@ declare const __INHOUSE_EVAL_BUILD__: boolean
  * `evalBrand: true` only in the eval build (`compiledEval`, the compile-time flag; a seam for the unit tests) on a
  * deployment whose config sets `INHOUSE_EVAL_BRAND = "1"` (p3-eval-observability rev 2, "The eval-brand marker").
  */
-export function meHandler(deps: { rows: readonly AccessRow[]; canRows: CanRows; compiledEval?: boolean }): Handler {
+export function meHandler(deps: { rows: readonly AccessRow[]; canRows: CanRows; compiledEval?: boolean; warm?: (c: WarmContext) => void }): Handler {
   const compiledEval = deps.compiledEval ?? __INHOUSE_EVAL_BUILD__
-  return async ({ principal, requestId, nowMs, stores, env }) => {
+  const warm = deps.warm ?? warmOnOpen
+  return async ({ principal, requestId, nowMs, stores, env, ctx }) => {
     // monitor and release have no member row (and no row 2 entry: checkAccess refuses them first).
     if (principal.kind === 'service' && principal.name !== 'smoke') return apiError('forbidden')
     if (!stores) throw new Error('GET /api/me has no stores: its row must not be a report row')
@@ -47,6 +49,8 @@ export function meHandler(deps: { rows: readonly AccessRow[]; canRows: CanRows; 
       console.error({ event: 'me_without_member_row', requestId })
       return apiError('unknown')
     }
+    // A person opened the app: the first runner is started (or kept) now, so their first send finds it up.
+    if (principal.kind === 'person') warm({ env, ctx })
     const evalBrand = compiledEval && (env as { INHOUSE_EVAL_BRAND?: unknown }).INHOUSE_EVAL_BRAND === '1'
     return apiJson({ ...buildMe(principal, profile, deps.rows, deps.canRows, nowMs), ...(evalBrand ? { evalBrand: true as const } : {}) })
   }

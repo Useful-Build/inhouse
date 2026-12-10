@@ -97,6 +97,9 @@
 		"INHOUSE_ACCESS": "",
 		// The runner pool's size N (p3-design section 7; the ops repo sets max(2, ceil(peak / 25)) and max_instances = 3 x N).
 		"RUNNER_POOL": "2",
+		// Keeps the first runner's container up: "always" (a 5-minute alarm; about $81 a month per brand while on),
+		// "on-open" (started when the app opens, left to sleep after 10 idle minutes) or "off". server/speed-switches.ts.
+		"RUNNER_KEEP_WARM": "always",
 		// The house AI Gateway's id, filled by the ops repo (p3-design section 8.2).
 		"AI_GATEWAY_ID": ""
 	},

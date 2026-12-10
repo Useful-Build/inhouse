@@ -240,7 +240,7 @@ describe('GET /api/me: evalBrand (failure 8)', () => {
   const principal = { kind: 'person', memberId: 'm_member', role: 'member', subject: 'member', requestId: 'r1', expMs: Date.now() + 60_000 }
   const call = async (compiledEval: boolean, env: Record<string, string>) => {
     const s = fakeStores({ people: { member: { role: 'member' } } })
-    const res = await meHandler({ rows: DESIGN_ROWS, canRows: DESIGN_CAN_ROWS, compiledEval })(
+    const res = await meHandler({ rows: DESIGN_ROWS, canRows: DESIGN_CAN_ROWS, compiledEval, warm: () => {} })(
       { principal, requestId: 'r1', nowMs: Date.now(), stores: s.stores, env } as unknown as HandlerContext)
     expect(res.status).toBe(200)
     return MeSchema.parse(await res.json())
@@ -253,7 +253,7 @@ describe('GET /api/me: evalBrand (failure 8)', () => {
   })
   it("this compile (the product build's default) never says it", async () => {
     const s = fakeStores({ people: { member: { role: 'member' } } })
-    const res = await meHandler({ rows: DESIGN_ROWS, canRows: DESIGN_CAN_ROWS })(
+    const res = await meHandler({ rows: DESIGN_ROWS, canRows: DESIGN_CAN_ROWS, warm: () => {} })(
       { principal, requestId: 'r1', nowMs: Date.now(), stores: s.stores, env: { INHOUSE_EVAL_BRAND: '1' } } as unknown as HandlerContext)
     expect('evalBrand' in MeSchema.parse(await res.json())).toBe(false)
   })
