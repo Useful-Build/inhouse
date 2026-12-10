@@ -514,6 +514,7 @@ export async function runSession(deps: {
     expect: config.resume ? config.expect : null,
     delta: config.storeDelta === true,
     log,
+    onCall: (op, status, ms) => timing?.storeCall(op, status, ms),
     onResumeRefused: (why) => {
       resumeRefused = why
       log({ type: 'resume_refused', why })
@@ -688,6 +689,7 @@ export async function runSession(deps: {
   // first, then the rest of the files, both within the stop's deadline.
   let filesDone = stopping ? false : await files.save(before, emit, stopCut.signal)
   const cp = untouchedResume ? null : await settleOrCut(store.checkpoint(), deadlineCut.signal)
+  timing?.checkpoint(untouchedResume ? 'skipped' : cp === null ? 'cut' : cp.value.ok ? 'ok' : 'failed')
   if (untouchedResume) log({ type: 'checkpoint_skipped', why: 'the resume ended before the SDK touched the store' })
   else if (cp === null) await emit({ type: 'mirror_error', message: "the store's checkpoint did not finish before the stop's deadline" })
   else {

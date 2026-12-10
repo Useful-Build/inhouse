@@ -2,7 +2,7 @@
 // read from what the run loop already sees. Every method is synchronous and only stores numbers, so timing never adds
 // a wait to the run. The root adds its own marks and decides whether the Worker gets the record at all (session-host.ts).
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { MCP_DOWN_STATUSES, MCP_SERVER_NAMES, SDK_END_MAX, SDK_ERROR_KINDS, SDK_RESULT_KINDS, TIMING_TOOLS_MAX, type ContainerMarks, type McpDown, type RunTiming, type SdkEnd } from '../../../shared/protocol/index.ts'
+import { MCP_DOWN_STATUSES, MCP_SERVER_NAMES, SDK_END_MAX, SDK_ERROR_KINDS, SDK_RESULT_KINDS, TIMING_TOOLS_MAX, type ContainerMarks, type McpDown, type RunTiming, type SdkEnd, type StoreCalls } from '../../../shared/protocol/index.ts'
 import { monotonicMs } from '../protocol/local.ts'
 
 /** The marks the session sets itself; `user`, `skills_write` and `spawn` are the root's. */
@@ -27,6 +27,7 @@ export class SessionTiming {
   #sdk: RunTiming['sdk'] = {}
   #mcpDown: McpDown | undefined
   #sdkEnd: SdkEnd | undefined
+  #store: StoreCalls | undefined
 
   /** `t0`: the root's `monotonicMs()` when it took the run's `POST /runs`. */
   constructor(t0: number, now: () => number = monotonicMs) {
@@ -50,6 +51,10 @@ export class SessionTiming {
     if (m.type === 'system' && (m as { subtype?: unknown }).subtype === 'api_retry') {
       const r = m as { error_status?: unknown; error?: unknown }
       return this.#apiError('retries', r.error_status, r.error)
+    }
+    if (m.type === 'system' && (m as { subtype?: unknown }).subtype === 'mirror_error') {
+      this.#storeOf().mirror_errors++
+      return
     }
     if (m.type === 'assistant' && (m as { error?: unknown }).error !== undefined) this.#apiError('errors', null, (m as { error?: unknown }).error)
     if (m.type === 'stream_event') {
@@ -94,6 +99,26 @@ export class SessionTiming {
     if (end[list].length < SDK_END_MAX) end[list].push({ at: this.#since(), status: status(httpStatus), error: kindOf(SDK_ERROR_KINDS, error) })
   }
 
+  #storeOf(): StoreCalls {
+    return (this.#store ??= { n: { append: 0, load: 0, list: 0 }, slowest_ms: { append: 0, load: 0, list: 0 }, failed: [], failed_n: 0, mirror_errors: 0 })
+  }
+
+  /** One session store call took `tookMs`; `status` its HTTP status (null: no answer came). */
+  storeCall(op: StoreCalls['failed'][number]['op'], status: number | null, tookMs: number): void {
+    const s = this.#storeOf()
+    const took = Math.max(0, Math.round(tookMs))
+    s.n[op]++
+    s.slowest_ms[op] = Math.max(s.slowest_ms[op], took)
+    if (status !== null && status >= 200 && status < 300) return
+    s.failed_n++
+    if (s.failed.length < SDK_END_MAX) s.failed.push({ op, at: this.#since(), ms: took, status })
+  }
+
+  /** How the run's checkpoint ended. */
+  checkpoint(end: NonNullable<StoreCalls['checkpoint']>): void {
+    this.#storeOf().checkpoint = end
+  }
+
   /** A blocking audit entry for `toolUseId` waited `waitedMs` for the root's ack (or its refusal). */
   audited(toolUseId: string | undefined, waitedMs: number): void {
     if (toolUseId === undefined || (!this.#audits.has(toolUseId) && this.#audits.size >= AUDITS_MAX)) return
@@ -124,6 +149,7 @@ export class SessionTiming {
       marks, sdk, tools,
       ...(this.#mcpDown === undefined ? {} : { mcp_down: this.#mcpDown }),
       ...(this.#sdkEnd === undefined ? {} : { sdk_end: structuredClone(this.#sdkEnd) }),
+      ...(this.#store === undefined ? {} : { store: structuredClone(this.#store) }),
     }
   }
 }

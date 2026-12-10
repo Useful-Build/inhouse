@@ -89,6 +89,7 @@ export class TurnTimings {
           ...(container.exit === undefined ? {} : { exit: container.exit }),
           ...(container.mcp_down === undefined ? {} : { mcp_down: container.mcp_down }),
           ...(container.sdk_end === undefined ? {} : { sdk_end: container.sdk_end }),
+          ...(container.store === undefined ? {} : { store: container.store }),
         },
       }),
       model_calls: e.calls,

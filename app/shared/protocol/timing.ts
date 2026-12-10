@@ -101,13 +101,31 @@ export const SdkEnd = z.strictObject({
   errors_n: Count,
 })
 export type SdkEnd = z.infer<typeof SdkEnd>
+/** The session store's calls (runner/src/store/adapter.ts), and how a run's checkpoint ended. */
+export const STORE_OPS = ['append', 'load', 'list'] as const
+export const CHECKPOINT_ENDS = ['ok', 'failed', 'cut', 'skipped'] as const
+const PerOp = z.strictObject({ append: Count, load: Count, list: Count })
+/**
+ * The run's session store calls (`SPEED_VERSION`), numbers and codes only: how many of each, the slowest of each (ms),
+ * each one that failed with when, how long it took and its HTTP status (null: no answer came), the SDK's own
+ * `mirror_error` messages (a batch it gave up on), and how the checkpoint ended (absent: the run never reached it).
+ */
+export const StoreCalls = z.strictObject({
+  n: PerOp,
+  slowest_ms: PerOp,
+  failed: z.array(z.strictObject({ op: z.enum(STORE_OPS), at: TimingMs, ms: TimingMs, status: Count.nullable() })).max(SDK_END_MAX),
+  failed_n: Count,
+  mirror_errors: Count,
+  checkpoint: z.enum(CHECKPOINT_ENDS).optional(),
+})
+export type StoreCalls = z.infer<typeof StoreCalls>
 /**
  * One run's timing (`SPEED_VERSION`), on its terminal event: numbers and tool_use ids only, never content. `sdk` is the
  * SDK result's own timings. Each tool call: its tool_use id, `at` (ms since `POST /runs`, as the marks) when its call
  * came in the stream, `ms` until its result came (null: none by the end, a deferred or cut call), and `audit_ms` the
  * time its blocking audit entries waited for the root's ack. `exit`: only on the end the root made for a session that
  * sent none (`SessionExit`). `mcp_down`: only on a run whose tools didn't connect (`McpDown`). `sdk_end`: how the SDK ended
- * the query (`SdkEnd`), on a run that started one.
+ * the query (`SdkEnd`), on a run that started one. `store`: its session store calls (`StoreCalls`), once it made one.
  */
 export const RunTiming = z.strictObject({
   marks: ContainerMarks,
@@ -116,6 +134,7 @@ export const RunTiming = z.strictObject({
   exit: SessionExit.optional(),
   mcp_down: McpDown.optional(),
   sdk_end: SdkEnd.optional(),
+  store: StoreCalls.optional(),
 })
 export type RunTiming = z.infer<typeof RunTiming>
 

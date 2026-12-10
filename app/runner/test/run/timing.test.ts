@@ -113,3 +113,26 @@ describe('how the SDK ended the query', () => {
     expect(end.result).toBeUndefined()
   })
 })
+
+describe("the run's session store calls", () => {
+  it('counts each op, keeps its slowest and each failure by status, the mirror errors and the checkpoint end', () => {
+    let now = 0
+    const t = new SessionTiming(0, () => now)
+    expect(t.record().store).toBeUndefined()
+    t.storeCall('load', 200, 40.4)
+    now = 100
+    t.storeCall('append', 200, 12)
+    t.storeCall('append', 503, 900)
+    now = 250
+    t.storeCall('append', null, 30_000)
+    t.see({ type: 'system', subtype: 'mirror_error', error: 'secret detail', key: { projectKey: 'p', sessionId: 's' } } as never)
+    t.checkpoint('failed')
+    const store = RunTiming.parse(t.record()).store
+    expect(store).toEqual({
+      n: { append: 3, load: 1, list: 0 }, slowest_ms: { append: 30_000, load: 40, list: 0 },
+      failed: [{ op: 'append', at: 100, ms: 900, status: 503 }, { op: 'append', at: 250, ms: 30_000, status: null }], failed_n: 2,
+      mirror_errors: 1, checkpoint: 'failed',
+    })
+    expect(JSON.stringify(t.record())).not.toContain('secret')
+  })
+})

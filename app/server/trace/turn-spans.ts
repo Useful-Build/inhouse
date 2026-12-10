@@ -88,7 +88,9 @@ export interface TurnFacts {
  * start steps and the SDK's numbers, `inhouse.t.mark.<mark>` for the runner's marks, counts for the tool and model calls,
  * `inhouse.t.exit.<field>` for how a session process ended without its end event, `inhouse.t.mcp_down.<server>` (its status)
  * and `inhouse.t.mcp_down_ms` for a run whose tools didn't connect, `inhouse.t.sdk_end.*` for how the SDK ended the query
- * (its result's kind, API status and turn count, its API retries and errors as counts and the last one's code), and
+ * (its result's kind, API status and turn count, its API retries and errors as counts and the last one's code),
+ * `inhouse.t.store.*` for its session store calls (each op's count and slowest, failures, the SDK's mirror errors and
+ * the checkpoint's end), and
  * `inhouse.ended_by` for a turn the server ended itself.
  */
 export function timingAttrs(timing: TurnTiming | undefined): Record<string, number | string | undefined> {
@@ -117,6 +119,16 @@ export function timingAttrs(timing: TurnTiming | undefined): Record<string, numb
       out['inhouse.t.sdk_end.errors'] = end.errors_n
       const last = end.errors.at(-1) ?? end.retries.at(-1)
       if (last !== undefined) out['inhouse.t.sdk_end.last_error'] = last.error
+    }
+    const store = timing.container.store
+    if (store !== undefined) {
+      for (const [op, n] of Object.entries(store.n)) out[`inhouse.t.store.${op}`] = n
+      for (const [op, ms] of Object.entries(store.slowest_ms)) out[`inhouse.t.store.${op}_slowest_ms`] = ms
+      out['inhouse.t.store.failed'] = store.failed_n
+      out['inhouse.t.store.mirror_errors'] = store.mirror_errors
+      out['inhouse.t.store.checkpoint'] = store.checkpoint
+      const lastFail = store.failed.at(-1)
+      if (lastFail !== undefined) out['inhouse.t.store.last_failed_status'] = lastFail.status ?? 0
     }
   }
   out['inhouse.ended_by'] = timing.ended_by
