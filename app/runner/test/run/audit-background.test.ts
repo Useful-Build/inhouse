@@ -246,7 +246,7 @@ describe('audit entries in the background', () => {
         posted = true
         return held.promise
       }
-      const start = bg({ prompt: 'late-title' })
+      const start = bg({ prompt: 'late-title', live: true })
       const run = openRun(streaming, start)
       await waitFor(() => posted, 'the entry posted')
       await turns(50)
