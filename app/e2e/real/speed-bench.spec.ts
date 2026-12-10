@@ -31,8 +31,10 @@
 // 20) are each within the larger of 5 ms or 25% of each other. Otherwise the write-up says "not comparable" and compares
 // counts and container marks instead.
 // It would fail if: a turn doesn't end `done`; a turn's timing record isn't `TurnTimingSchema`; a page never sets a mark
-// its action should (the app lost one); a fixture chat can't be built; or a page waits for its first reads for over a
-// minute.
+// its action should (the app lost one); a fixture chat can't be built; a page waits for its first reads for over a
+// minute; or a scenario is over a clock budget (speed-budgets.json: a median and a worst run per gated number, only for
+// numbers measured inside one place, see e2e/support/speed-budget.ts; S1 and the end-to-end times are never gated). A
+// budget with too few values is listed as a "budget not checked" annotation, never passed quietly.
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { TurnTimingSchema } from '../../shared/contract/runs.ts'
@@ -171,6 +173,28 @@ function report(scenario: string, what: string, runs: Record<string, number>[], 
   }))
   const hasRecord = names.some(n => n.startsWith('record.'))
   console.log(JSON.stringify({ speedBench: 1, scenario, what, runs: runs.length, metrics, notes: hasRecord || !sends ? notes : [...notes, 'the turn.finished event carried no timing record in this build'] }))
+}
+
+// ---------- the clock budgets ----------
+
+import { readFileSync } from 'node:fs'
+import { checkScenario, validateBudgets } from '../support/speed-budget.ts'
+import type { Run } from '../support/speed-budget.ts'
+
+/** e2e/real/speed-budgets.json: what is gated and why is in e2e/support/speed-budget.ts, the failure message says what to do. */
+const budgets = validateBudgets(JSON.parse(readFileSync(new URL('./speed-budgets.json', import.meta.url), 'utf8')))
+
+/**
+ * Checks the scenarios' runs against their budgets: prints one `speedBudget` line per budgeted number (numbers and names
+ * only), lists each one it could not check as a test annotation, and fails when any is over its median or its worst-run budget.
+ */
+function inBudget(...scenarios: [name: string, runs: Run[]][]): void {
+  const verdicts = scenarios.flatMap(([name, runs]) => checkScenario(name, runs, budgets))
+  for (const v of verdicts) {
+    console.log(JSON.stringify({ speedBudget: 1, scenario: v.scenario, metric: v.metric, status: v.status, n: v.n, measured: v.measured, allowed: v.allowed }))
+    if (v.status === 'skipped') test.info().annotations.push({ type: 'budget not checked', description: v.note! })
+  }
+  expect(verdicts.flatMap(v => (v.status === 'over' ? [v.note!] : [])), 'the speed budgets').toEqual([])
 }
 
 // ---------- sending a message in a page ----------
@@ -456,6 +480,7 @@ test('S2 warm send in a new chat, short answer', async ({ context, request }) =>
       const part = runs.filter(is)
       if (part.length > 0) report(name, `warm send in a new chat, short answer, ${what}`, part, [SEND_NOTE, SPARE_NOTE], true)
     }
+    inBudget(...splits.map(([name, , is]) => [name, runs.filter(is)] as [string, Run[]]))
   } finally { await deleteChats(request, ids) }
 })
 
@@ -476,6 +501,7 @@ test('S3 follow-up in the same chat, right after an answer', async ({ context, r
       })
     }
     report('S3', 'follow-up in the same chat, right after an answer (inside a minute)', runs, [SEND_NOTE], true)
+    inBudget(['S3', runs])
   } finally { await deleteChats(request, ids) }
 })
 
@@ -497,6 +523,7 @@ test('S4 tool-heavy turn: three connected reads and one file made', async ({ con
       })
     }
     report('S4', 'tool-heavy turn: three connected reads and one file made', runs, [SEND_NOTE, 'our overhead per tool call is the timing record\'s tool entries: record.container.tools.<n>.ms and .audit_ms'], true)
+    inBudget(['S4', runs])
   } finally { await deleteChats(request, ids) }
 })
 
@@ -535,6 +562,7 @@ test('S6 switch back to a chat already seen in this tab', async ({ context, requ
     })
   }
   report('S6', 'switch back to a chat already seen in this tab', runs, [])
+  inBudget(['S6', runs])
 })
 
 test('S7 open a chat of 500 messages, then load every earlier page', async ({ context, request }) => {
@@ -641,6 +669,7 @@ test('S10 page navigation: chat to Routines to Settings and back to the chat', a
       })
     }
     report('S10', 'page navigation: chat to Routines to Settings and back to the chat', runs, ['Settings is entered by its address, not through the account menu'])
+    inBudget(['S10', runs])
   } finally {
     await deleteChats(request, [...fixtures.values()].map(f => f.id))
     fixtures.clear()

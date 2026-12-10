@@ -16,7 +16,7 @@ Test rules (a test is code someone has to read, run and fix, so each one earns i
 - Extend an existing property or case table before adding a new example test. A bug fix adds one regression case, not a new file.
 - Name a test after the behaviour. A review round, a severity or an issue number goes in the commit message, never in the title.
 - Don't test a fake beyond one conformance check per fake.
-- No wall-clock assertions (`performance.now()`, `Date.now()`, elapsed-time limits). Use a fake clock or an operation count; a timed scaling check belongs in the deep tier.
+- No wall-clock assertions (`performance.now()`, `Date.now()`, elapsed-time limits). Use a fake clock or an operation count; a timed scaling check belongs in the deep tier. The one exception is the timed speed bench, `app/e2e/real/speed-bench.spec.ts`: it runs only when named in a sandbox dispatch (`docs/ci.md`, "Clock budgets"), never in `test-build`, and gates only numbers measured inside one place.
 - Property tests take their run counts from the tier resolver in `shared/testing/prop-runs.ts` (`runs(tier)`), not a hard-coded number.
 - Don't write a source-text scan as a test when an oxlint rule can do the job.
 - A bug fix shows its regression test failing on the old code (say how in the PR body or the `Verified:` trailer), then passing with the fix.
