@@ -25,7 +25,7 @@
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { TurnTimingSchema } from '../../shared/contract/runs.ts'
-import { answerOf, createChat, send } from '../api/chat-kit.ts'
+import { Tab, createChat, send } from '../api/chat-kit.ts'
 import type { Sent } from '../api/chat-kit.ts'
 import { actor, call } from '../api/kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
@@ -137,17 +137,43 @@ function report(scenario: string, what: string, runs: Record<string, number>[], 
 
 interface Turn { marks: Marks; finished: Finished }
 
-/** Types `text` into the open chat's composer, sends it and waits for the turn to end and its last word to be on screen. */
+/**
+ * Picks the composer's "Fast" model (Sonnet), as a person would in the model menu. The scripted model answers only the
+ * harness model (scripted-model/scenarios.ts `mainLoop`), and the composer's default is Opus: a page send on the default
+ * is a scripted-model miss, which the turn reports as `failed` `sdk_error` (the same pick as real/socket-csp.spec.ts).
+ */
+async function pickFast(page: Page): Promise<void> {
+  const menu = page.locator('[data-composer]').getByRole('button', { name: /^Model:/ })
+  await expect(menu).toBeVisible()
+  if ((await menu.getAttribute('aria-label')) === 'Model: Fast') return
+  await menu.click()
+  await page.getByRole('menuitemradio', { name: /^Fast/ }).click()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveAttribute('aria-label', 'Model: Fast')
+}
+
+/**
+ * Why a turn ended as it did, for a failure message: its outcome, its reason and its timing record's numbers. Never text,
+ * names or ids (the event's other fields are left out).
+ */
+function diagnosis(e: { outcome?: unknown; reason?: unknown; timing?: unknown }): string {
+  const found: Record<string, number> = {}
+  numbers(e.timing, 'record', found)
+  return JSON.stringify({ outcome: e.outcome, reason: e.reason ?? null, ...found })
+}
+
+/** Types `text` into the open chat's composer on the Fast model, sends it and waits for the turn to end and its last word to be on screen. */
 async function sendAndWait(page: Page, text: string, timeout: number): Promise<Turn> {
   const composer = page.locator('[data-composer]')
   const before = await page.evaluate(() => (window as unknown as Win).__speed.finished.length)
+  await pickFast(page)
   await composer.getByRole('textbox').fill(text)
   const sendButton = composer.locator('[data-composer-send][aria-label="Send"]')
   await expect(sendButton).toBeEnabled()
   await sendButton.click()
   await page.waitForFunction(n => (window as unknown as Win).__speed.finished.length > n, before, { timeout })
   const finished = await page.evaluate(() => (window as unknown as Win).__speed.finished.at(-1)!)
-  expect(finished.outcome, `the turn's outcome (reason: ${String(finished.reason)})`).toBe('done')
+  expect(finished.outcome, `the turn's outcome: ${diagnosis(finished)}`).toBe('done')
   // The words are painted a frame or a reveal step after the event: a mark the page sets, so a state to wait for.
   await hasMark(page, 'last-word', 10_000)
   return { marks: await marksOf(page), finished }
@@ -198,12 +224,39 @@ async function stopRunners(request: APIRequestContext): Promise<void> {
   }, { timeout: 2 * MINUTE, intervals: [2000], message: 'no container is running' }).toBe(false)
 }
 
+type ChatEvent = { type: string; turnId?: string; outcome?: string; reason?: string; why?: string; code?: string; timing?: unknown }
+
+/**
+ * Sends `texts` into the chat through the API, one after another (the chat queues them), and waits on the chat socket
+ * until each turn has ended, then holds each to `done`. A failure says how every turn ended and which notices the run
+ * sent: outcomes, reasons, codes and timing numbers only. The wait ends early when a turn ends any other way.
+ */
+async function sendAll(request: APIRequestContext, chatId: string, texts: string[], timeout: number, what = 'the turns'): Promise<void> {
+  const tab = await Tab.open(dana)
+  try {
+    const sent: Sent[] = []
+    for (const text of texts) sent.push(await send(request, dana, chatId, text))
+    for (const runId of new Set(sent.map(s => s.runId))) tab.attach(runId, 0)
+    const events = () => tab.frames().map(f => f.event as ChatEvent)
+    const endOf = (turnId: string) => events().find(e => (e.type === 'turn.finished' || e.type === 'turn.cancelled') && e.turnId === turnId)
+    const report = () => JSON.stringify({
+      what, sent: sent.length, positions: sent.map(s => s.position),
+      ends: sent.map(s => { const e = endOf(s.turnId); return e === undefined ? 'none' : e.type === 'turn.cancelled' ? { cancelled: e.why } : JSON.parse(diagnosis(e)) }),
+      notices: events().filter(e => e.type === 'notice').map(e => e.code),
+      closed: tab.closed?.code ?? null,
+    })
+    try {
+      await tab.until(() => sent.every(s => endOf(s.turnId) !== undefined) || sent.some(s => { const e = endOf(s.turnId); return e !== undefined && e.outcome !== 'done' }), `${what} to end`, timeout)
+    } catch (e) { throw new Error(`${(e as Error).message}: ${report()}`) }
+    expect(sent.every(s => endOf(s.turnId)?.outcome === 'done'), `every turn ended done: ${report()}`).toBe(true)
+  } finally { tab.close() }
+}
+
 /** One turn through the API in a chat of its own: the container is up and the model path is warm when it returns. */
 async function warmUp(request: APIRequestContext): Promise<void> {
   const id = await createChat(request, dana, undefined, 'Speed bench warm-up')
   try {
-    const sent = await send(request, dana, id, 'scenario:hello warm up')
-    await answerOf(request, dana, id, sent.turnId, 5 * MINUTE)
+    await sendAll(request, id, ['scenario:hello warm up'], 5 * MINUTE)
   } finally { await deleteChats(request, [id]) }
 }
 
@@ -233,9 +286,7 @@ async function fixture(request: APIRequestContext, name: string, turns: number):
   const title = `Speed bench ${name} ${randomUUID().slice(0, 8)}`
   const id = await createChat(request, dana, undefined, title)
   for (let done = 0; done < turns; done += BATCH) {
-    let last: Sent | undefined
-    for (let i = 0; i < Math.min(BATCH, turns - done); i++) last = await send(request, dana, id, 'scenario:hello a line for the bench')
-    await answerOf(request, dana, id, last!.turnId, 5 * MINUTE)
+    await sendAll(request, id, Array.from({ length: Math.min(BATCH, turns - done) }, () => 'scenario:hello a line for the bench'), 5 * MINUTE, `the ${name} chat, turns from ${done + 1}`)
   }
   expect(await storedMessages(request, id), `the ${name} chat holds ${turns * 2} messages`).toBeGreaterThanOrEqual(turns * 2)
   const made = { id, title }
