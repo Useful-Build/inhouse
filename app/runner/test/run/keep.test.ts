@@ -20,8 +20,12 @@ import { RunStream } from '../../src/server/run-stream.ts'
 import { hostSession, type SessionRun } from '../../src/server/session-host.ts'
 import { realTimers, type Timers } from '../../src/server/pusher.ts'
 import { sessionEnv } from '../../src/session/env.ts'
+import { countGuard } from '../../../shared/testing/count-guard.ts'
 import { openRun, post, postRun, runStart as anyStart, startTestRoot, testEgress, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers, type TestUsers } from './support/test-seams.ts'
+
+const KEEP_FILE = 'runner/test/run/keep.test.ts'
+const KEPT = 'for a kept turn (a chat\'s second message)'
 
 /** A start from a Worker whose `SESSION_KEEP` is on: it says `keepSession`. */
 const runStart = (over: Partial<RunStart> = {}): RunStart => anyStart({ keepSession: true, ...over })
@@ -73,8 +77,8 @@ describe('the kept session process', () => {
     const from = root.egress.tokens.length
     const events = await postRun(root, second)
     expect(answeredBy(events)).toEqual({ pid: t.by.pid, turn: 1 })
-    expect(spawned).toBe(before)
-    expect(root.users.allocated.filter((c) => c === t.first.chatId)).toHaveLength(1)
+    expect(spawned, countGuard(KEPT, 'processes spawned (the second message of a chat takes the kept one)', KEEP_FILE)).toBe(before)
+    expect(root.users.allocated.filter((c) => c === t.first.chatId), countGuard(KEPT, 'session users allocated', KEEP_FILE)).toHaveLength(1)
     expect(events.at(-1)).toMatchObject({ type: 'finished', costUsd: expect.closeTo(0.1, 9) })
     // Its timing: no skills written, and its `spawn` is when its run message went.
     const marks = (events.at(-1) as { timing?: { marks: Record<string, number> } }).timing?.marks

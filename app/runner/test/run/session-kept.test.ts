@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { monotonicMs } from '../../src/protocol/local.ts'
 import type { QueryFn } from '../../src/session/core.ts'
 import { KEEP_BUDGET_TURNS } from '../../src/session/keep.ts'
+import { countGuard } from '../../../shared/testing/count-guard.ts'
 import { fakeEgress } from './support/fake-egress.ts'
 import { assistant, config, connectedMcp, deferredResult, harness, result, toolUse, types, waitForTicks } from './support/session-harness.ts'
 import { gate, testQueryGuards } from './support/test-seams.ts'
@@ -63,7 +64,7 @@ describe('runSession: a kept process (the root said `keep`)', () => {
     expect(types(h.events())).toEqual(['sdk', 'sdk', 'checkpoint', 'finished'])
     h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined }))
     await waitForTicks(() => idles(h) === 2)
-    expect(q.calls).toHaveLength(1)
+    expect(q.calls, countGuard('for a kept turn (a chat\'s second message)', 'session starts (one query per kept process; a start loads the whole session)', 'runner/test/run/session-kept.test.ts')).toHaveLength(1)
     expect(q.texts).toEqual(['one', 'two'])
     expect(q.calls[0]!.options.maxBudgetUsd).toBe(2 * KEEP_BUDGET_TURNS)
     // The SDK resets its turn count per message (agent-loop "Turns and budget"): the per-turn limit, unchanged.
