@@ -11,6 +11,35 @@ async function start(page: Page, fx: Fx, hash: string) {
 const shot = async (page: Page, name: string) => { await atRest(page); await page.screenshot({ path: test.info().outputPath(`${name}.png`) }) }
 const toast = (page: Page, text: string) => page.locator('[data-toast]').filter({ hasText: text })
 
+// #1194: a run's line opens what the run wrote. The run is the team's to read, so there's nowhere to type; Ask about
+// this starts the person's own chat with the report as its quote.
+test("Routines: a run opens its report, read-only, and Ask about this starts the person's own chat with it", async ({ fx, page }) => {
+  await start(page, fx, '#/routines')
+  const name = 'Amazon payout check'
+  await page.getByRole('button', { name, exact: true }).click()
+  const sheet = page.getByRole('dialog', { name })
+  const open = () => sheet.getByRole('list', { name: 'Last runs' }).getByRole('button', { name: /Found a \$1,240 gap/ }).click()
+  await open()
+  await expect(sheet.locator('[data-run-meta]')).toContainText('Finished')
+  await expect(sheet.locator('[data-run-report]')).toContainText('The settlement for Oct 30 to Nov 12 paid $18,420.')
+  await expect(sheet.getByRole('textbox')).toHaveCount(0)
+  await shot(page, 'routine-run')
+
+  // Back shows the routine again, with focus kept in the sheet.
+  await sheet.getByRole('button', { name, exact: true }).click()
+  await expect(sheet.getByRole('list', { name: 'Last runs' })).toBeVisible()
+  await expect(sheet).toBeFocused()
+
+  await open()
+  await sheet.getByRole('button', { name: 'Ask about this' }).click()
+  await expect(sheet).toHaveCount(0)
+  // A new chat: the report is the composer's quote, and nothing is sent until the person asks.
+  const composer = page.locator('[data-composer]')
+  await expect(composer).toContainText('Replying to Inhouse agent')
+  await expect(composer).toContainText('The settlement for Oct 30 to Nov 12 paid $18,420.')
+  await expect(composer.getByRole('textbox')).toHaveValue('')
+})
+
 test('Routines: details, Pause, Run now, Delete with confirm and Undo, and all of it survives a reload', async ({ fx, page }) => {
   await start(page, fx, '#/routines')
   await expect(page.getByRole('heading', { level: 1, name: 'Routines' })).toBeVisible()

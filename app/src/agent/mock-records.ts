@@ -1,13 +1,13 @@
 // MockAgent, part 2 of 3: plain reads and writes, records with a rev, notifications and the library.
 import { library, notifications } from './data'
-import { routineIdOf, sampleAt, sampleRuns } from './data'
+import { routineIdOf, sampleAt, sampleReports, sampleRuns } from './data'
 import type { ResourceKey, AgentErrorCode, AgentNotification, AgentState, LibraryFile, RoutineRun, Scenario, SetAsideReason, WaitingMemory } from './types'
 import { AgentError } from './types'
 import type { BatchCovers, ConnectionDetail, ConnectionsClient } from './types'
 import { instantOf } from '../lib/format'
 import { NOT_FOUND, REASON } from '../../shared/contract/error-codes'
 import { ROUTINE_RUNS_MAX } from '../../shared/contract/keys'
-import type { RoutineHistoryRun, RoutineRunHistory } from '../../shared/contract/routines'
+import type { RoutineHistoryRun, RoutineRunChat, RoutineRunHistory } from '../../shared/contract/routines'
 import type { ActionCard, ActionChoice, ActionFilter, ActionItemsPage, ActionResolution, AnswerFrom } from '../../shared/contract/actions'
 import type { MockActions } from './mock-actions'
 import type { MockConnections } from './mock-connections'
@@ -391,6 +391,18 @@ export class MockAgentRecords extends MockAgentCore {
     const runs = [...now, ...sample].sort((a, b) => b.at.ms - a.at.ms).slice(0, ROUTINE_RUNS_MAX)
       .map(({ trace, ...run }) => (steps && trace ? { ...run, trace } : run))
     return Promise.resolve({ runs })
+  }
+  /** Route 175's answer from the sample data: the report the run wrote, as its chat's one message. Only a run route 86 lists. */
+  async routineRunChat(id: string, chatId: string): Promise<RoutineRunChat> {
+    const run = (await this.routineRunHistory(id)).runs.find(x => x.chatId === chatId)
+    const report = run ? sampleReports[chatId] : undefined
+    if (!run || report === undefined) return this.rejected(NOT_FOUND, "This run isn't here any more.", false)
+    const key = chatId.slice(3).replace(/[^A-Za-z0-9]/g, '').padEnd(22, '0').slice(0, 22)
+    const turnId = `t_${key}`
+    return {
+      messages: [{ id: `${turnId}.0`, role: 'agent', part: { type: 'text', text: report }, trace: run.trace ?? '', at: run.at, turnId, runId: `r_${key}`, pos: 0 }],
+      files: [], nextCursor: null,
+    }
   }
   deleteRoutine(id: string) {
     const stale = this.staleAmong('routine', [id])
