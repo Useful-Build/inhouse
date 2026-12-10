@@ -3,11 +3,15 @@
 //    the length of a round trip), or the turn leaves before the chat exists (a 404 for the first message);
 //  - a chat whose row the pointer rested on reads its page again when it opens, or the open waits for a read of its own,
 //    instead of painting from the page already read;
-//  - the page read ahead is kept for the next person on the same tab.
+//  - the page read ahead is kept for the next person on the same tab;
+//  - a chat opens with a read more than its one page (a count guard: the number is pinned in the two tests that name it).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { SocketLike } from '../agent/http/stream/socket'
 import { chatRow, reads, server } from '../agent/http/testing/fake-server'
+import { countGuard } from '../../shared/testing/count-guard'
 
+const FILE = 'src/state/chat-open.test.ts'
+const OPEN = 'when a chat opens in the browser'
 const RANDOM = 'AAAAAAAAAAAAAAAAAAAAAA'
 const RUN = `r_${RANDOM}`
 const TURN = `t_${RANDOM}`
@@ -101,13 +105,24 @@ test('a chat the pointer rested on opens from the page already read: one read of
   const reads = () => be.asked.filter(a => a === `GET /api/chats/${id}`).length
   page.ui().prefetchChat(id)
   await settle()
-  expect(reads()).toBe(1)
+  expect(reads(), countGuard(OPEN, 'reads of the chat while the pointer rests on it', FILE)).toBe(1)
   page.ui().openChat(id)
   page.ui().loadHistory(id)
   expect(page.ui().history[id]).toMatchObject({ state: 'ready' })
   expect(page.ui().history[id]!.messages.map(m => (m as { text: string }).text)).toEqual([`stored words of ${id}`])
   await settle()
-  expect(reads(), 'opening it read nothing more').toBe(1)
+  expect(reads(), countGuard(OPEN, 'reads of the chat once it is opened after a hover', FILE)).toBe(1)
+})
+
+test('a chat opened with no hover first makes one request, its newest page, and nothing else', async () => {
+  const id = 'c-cold'
+  const be = backend({ chats: [id] })
+  const page = await load(be)
+  const before = be.asked.length
+  page.ui().openChat(id)
+  page.ui().loadHistory(id)
+  await settle()
+  expect(be.asked.slice(before), countGuard(OPEN, 'requests', FILE)).toEqual([`GET /api/chats/${id}`])
 })
 
 test('a page read ahead is gone when the person signs out', async () => {

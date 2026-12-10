@@ -3,10 +3,12 @@
 // - a later checkpoint re-checks every key written since the process started (its loads grow with the turns);
 // - `entries` counts earlier turns' uuids too (the protocol says it is this run's own);
 // - with the delta check, a later turn reads every part since the process's first load, not just its own;
-// - the base moves forward over a part another writer added, so a later check misses it.
+// - the base moves forward over a part another writer added, so a later check misses it;
+// - a kept turn reads the stored session more as the chat grows (a count guard: the number of store reads per turn).
 import type { SessionKey, SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import { createStoreAdapter, partId } from '../../src/store/adapter.ts'
+import { countGuard } from '../../../shared/testing/count-guard.ts'
 import { PROXY_URL, fakeEgress } from '../run/support/fake-egress.ts'
 
 const key: SessionKey = { projectKey: '-work-chat-1', sessionId: '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11' }
@@ -81,5 +83,28 @@ describe('a kept process\'s turns on one adapter', () => {
     expect(await turn(a, 2)).toEqual({ ok: true, entries: 2, repaired: 0, main: { mainEntries: 11, lastUuid: 'a2', lastUuidIndex: 9 } })
     expect(s.loads.slice(before).at(-1)).toEqual({ key, delta: { after: null } })
     expect(logs).toEqual([{ type: 'store_base_not_moved', key: 'main', want: 6, now: 7 }])
+  })
+
+  it('a kept turn reads the store the same number of times in a chat of 50 turns as in one of 200: delta reads only, no full load', async () => {
+    const FILE = 'runner/test/store/kept-turns.test.ts'
+    const PATH = 'for a kept turn (a chat\'s second message and after)'
+    // A turn stores 4 parts (the person's message, a tool call, its result, the answer).
+    for (const storedTurns of [50, 200]) {
+      const s = seeded(storedTurns * 4)
+      let t = 0
+      const a = createStoreAdapter({ fetch: s.egress.fetch, proxyUrl: PROXY_URL, now: () => T0 + 1000 + t++, expect: s.expect, delta: true })
+      await a.store.load(key)
+      await turn(a, 1)
+      const perTurn: Record<string, unknown>[][] = []
+      for (let n = 2; n <= 4; n++) {
+        const before = s.loads.length
+        a.beginTurn()
+        await turn(a, n)
+        perTurn.push(s.loads.slice(before) as Record<string, unknown>[])
+      }
+      const what = `store reads per turn in a chat of ${storedTurns} turns`
+      expect(perTurn.map(l => l.length), countGuard(PATH, what, FILE)).toEqual([2, 2, 2])
+      expect(perTurn.flat().filter(l => !('delta' in l)), countGuard(PATH, `full session loads in a chat of ${storedTurns} turns`, FILE)).toEqual([])
+    }
   })
 })
