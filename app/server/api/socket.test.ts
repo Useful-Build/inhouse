@@ -134,7 +134,7 @@ describe('route 34 (4.10)', () => {
 
   it('a version this build does not speak closes 4409', async () => {
     const { call } = setup()
-    const res = await call(BRAND.origin, '/api/socket?v=2', { ...upgrade, Origin: BRAND.origin, 'Cf-Access-Jwt-Assertion': await jwt('member') })
+    const res = await call(BRAND.origin, '/api/socket?v=3', { ...upgrade, Origin: BRAND.origin, 'Cf-Access-Jwt-Assertion': await jwt('member') })
     expect(res.status).toBe(101)
     const ws = res.webSocket!
     const closed = next(ws)

@@ -142,7 +142,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     return readActiveRuns(this.http)
   }
 
-  attach = (runId: string, onFrame: Parameters<AgentClient['attach']>[1], fromSeq = 0, onRefused?: Parameters<AgentClient['attach']>[3]): (() => void) => {
+  attach = (runId: string, onFrame: Parameters<AgentClient['attach']>[1], fromSeq = 0, onRefused?: Parameters<AgentClient['attach']>[3], onLive?: Parameters<AgentClient['attach']>[4]): (() => void) => {
     const touched = new Set<RefreshList>()
     return this.socket.attach(runId, f => {
       onFrame(f)
@@ -152,7 +152,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
       else if (f.event.type === 'question.updated') { const u = { questionId: f.event.questionId, state: f.event.state }; this.questionListeners.forEach(l => l(u)) }
       // The routines list is read as soon as its card shows, so the card's switch has the routine's live state.
       else if (f.event.type === 'part' && f.event.part.type === 'routine') void this.refreshList('routines', true)
-    }, fromSeq, onRefused)
+    }, fromSeq, onRefused, onLive)
   }
   link = (): LinkState => this.socket.link()
   onLink = (l: (s: LinkState) => void): (() => void) => this.socket.onLink(l)
