@@ -55,7 +55,7 @@ export function Notifications({ children }: { children: ReactNode }) {
           {unread > 0 && <button type="button" className="rounded-xs text-sm text-foreground-3" onClick={() => markRead(items.map(n => n.id))}>Mark all as read</button>}
         </div>
         {/* The list clips its overflow on every side, so its focus rings draw inside their rows. */}
-        <div data-notices-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-soft">
+        <div data-notices-scroll className="max-h-list-cap min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-soft">
         {noticeState === 'loading' && items.length === 0 && (
           <div role="status" data-list-loading className="flex flex-col">
             <span className="sr-only">Loading notifications</span>

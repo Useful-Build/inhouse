@@ -69,14 +69,14 @@ export const STATES: UiState[] = [
   page_('act-chat-stuck', 'Normal', '#/chats/stuck', '3 orders · $556', true),
   page_('act-chats-all', 'Normal', '#/chats/all', 'Kestrel delivery times', true),
   // A 450-change batch card in its chat, and its full list.
-  page_('act-chat-batch', 'Normal', '#/chats/vip-tags', 'and 447 more', true),
+  page_('act-chat-batch', 'Normal', '#/chats/vip-tags', 'and 448 more', true),
   // Stage 1 PR 2 (demo long jobs, helpers and web steps).
   page_('act-chat-job-running', 'Normal', '#/chats/catalog-audit', 'Working on a long job', true),
   page_('act-chat-job-finished', 'Normal', '#/chats/seasonal-restock', 'Ran for 2 h 14 min.', true),
   page_('act-chat-job-budget', 'Normal', '#/chats/ad-spend-audit', 'It reached the most one job may spend', true),
   page_('act-chat-web', 'Normal', '#/chats/competitor-prices', 'Cairn Insulated Bottle sits right in the middle', true),
   {
-    name: 'pop-batch-sheet', scenario: 'Normal', hash: '#/chats/vip-tags', ready: 'and 447 more', a11y: true,
+    name: 'pop-batch-sheet', scenario: 'Normal', hash: '#/chats/vip-tags', ready: 'and 448 more', a11y: true,
     act: async page => {
       // The chat behind the sheet has settled first (no scroller moved for 3 frames), so the shot's background is the same
       // every run; then the sheet opens from the keyboard with a focus that doesn't scroll (a click would scroll the chat

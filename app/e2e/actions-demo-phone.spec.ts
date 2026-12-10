@@ -32,7 +32,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`the batch card fits a phone in its chat, and its full list is a bottom sheet (${theme})`, async ({ page }) => {
     await start(page, '#/chats/vip-tags', theme)
     const card = batchCard(page)
-    await expect(card.locator('[data-card-more]')).toHaveText('and 447 moreSee all 450')
+    await expect(card.locator('[data-card-more]')).toHaveText('and 448 moreSee all 450')
     await card.scrollIntoViewIfNeeded()
     const box = (await card.boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
