@@ -148,8 +148,8 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked. */
   const forgetRun = (chatId: string): ChatRun | undefined => {
     const r = own(get().runs, chatId)
-    detachRun(chatId)
-    cards.forget(chatId)
+    detachRun(chatId); cards.forget(chatId)
+    set(s => ({ started: unnamed(s.started, chatId) })) // its run.finished never comes here: the title bar stops waiting
     if (r) {
       // A send still on its way: when its answer comes, the turn it made is stopped (nobody is following it).
       if (r.runId === null) cancelledSends.add(r.token)
@@ -320,7 +320,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       failedSends.set(`${local}.f`, { key, q, o: { quote: o.quote, atts: o.atts, model: o.model, replacesRun: o.replacesRun, priority, connectionsOff: off } })
       addTo(cid, { id: `${local}.f`, role: 'agent', trace: '', at: at(), part: { type: 'error', text, retryQuestion: retry ? q : '' } })
     }
-    if (!mode) { failed(NO_MODEL_TEXT); return }
+    if (!mode) { set(s => ({ started: unnamed(s.started, cid) })); failed(NO_MODEL_TEXT); return }
     if (!existing) set(s => ({ runs: { ...s.runs, [cid]: { runId: null, turnId: null, token, sent: [], sends: 0, asked: null } } }))
     if (!busy) { addTo(cid, { id: local, role: 'user', text: q, quote: o.quote, atts: o.atts.length ? o.atts : undefined, at: at() }); pendingLocal.set(local, { cid, text: q }) }
     /** Counts this send on its run while it is on its way (a run that ends meanwhile keeps the chat answering). */

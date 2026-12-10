@@ -45,10 +45,11 @@ export interface ChatEntry { id: string; title: string; at: Instant; pinned?: bo
 const liveChats = (data: AgentData, started: ChatEntry[], st: AgentState): ChatEntry[] => {
   const agents = new Set(data.chat.chats.map(c => c.id))
   // A chat still waiting for its short title (`naming`, set from the first send to the run's end) draws a quiet bar in place
-  // of its words; a title the person gave shows at once.
-  const naming = new Set(started.filter(c => c.naming).map(c => c.id))
+  // of its words, but only while the title is still the cut it was made with: the side model's title shows the moment the
+  // agent lists it, mid-run. A title the person gave shows at once.
+  const naming = new Map(started.filter(c => c.naming).map(c => [c.id, c.title]))
   return [...started.filter(c => !agents.has(c.id)), ...data.chat.chats].filter(c => !st.chatDeleted[c.id])
-    .map(c => ({ id: c.id, title: st.chatTitles[c.id] ?? c.title, at: c.at, pinned: !!st.chatPinned[c.id], naming: naming.has(c.id) && st.chatTitles[c.id] === undefined }))
+    .map(c => ({ id: c.id, title: st.chatTitles[c.id] ?? c.title, at: c.at, pinned: !!st.chatPinned[c.id], naming: naming.get(c.id) === c.title && st.chatTitles[c.id] === undefined }))
 }
 
 /** The chat list the sidebar, See all and the top bar read: deleted chats hidden, pinned ones first, then newest first. */
