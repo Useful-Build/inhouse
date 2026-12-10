@@ -458,6 +458,31 @@ describe('a Worker that reads slowly', () => {
   }, 30_000)
 })
 
+describe('an audit answer the root fails to handle', () => {
+  it('ends that session as protocol, and the root stays up', async () => {
+    const users = testSessionUsers()
+    try {
+      const user = await users.allocate('audit-answer-throws')
+      const child = spawnFixture('fake-session.ts')(user, sessionEnv(user, 9))
+      const { runToken: _token, ...config } = runStart({ prompt: 'audit:1' })
+      const events: RunEvent[] = []
+      const logs: Record<string, unknown>[] = []
+      // The trace copy's emit throws, inside the answer to the Worker's record.
+      const stream = new RunStream(config.runId, (e) => {
+        if (e.type === 'audit') throw new Error('the sink broke')
+        events.push(e)
+      })
+      stream.emit({ type: 'started', sessionId: config.sessionId, resume: config.resume })
+      const handle = hostSession({ child, stream, config, protocol: PROTOCOL_VERSION, stopGraceMs: 200, log: (l) => logs.push(l), recordAudit: async () => true, onQueryStarted: () => {}, onStoreResult: () => {}, timing: { t0: 0, marks: {} } })
+      await handle.done
+      expect(events.at(-1)).toMatchObject({ type: 'failed', reason: 'protocol' })
+      expect(logs).toContainEqual(expect.objectContaining({ type: 'session_protocol_error', error: 'audit: Error' }))
+    } finally {
+      cleanup(users)
+    }
+  }, 30_000)
+})
+
 describe('streams', () => {
   it("once a run's stream has ended (its timeout), the proxy takes no more files for it; the store stays open", async () => {
     // A session that ignores the timeout's stop, so it's still live (and could still upload) when we look.
