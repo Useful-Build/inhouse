@@ -147,6 +147,10 @@
   --app-screen-gutter: calc(100vw - 32px);    /* the widest a floating piece gets */
   --app-screen-gutter-sm: calc(100vw - 24px);
 
+  /* the command palette's list: a whole number of its 32px rows (at most 18, fewer on a short window, so the dialog
+     stays on screen under its 96px top offset), plus the list's 6px padding top and bottom; it never cuts a row */
+  --app-palette-list: calc(min(36rem, round(down, 100dvh - 17rem, 2rem)) + 0.75rem);
+
   /* menus, popovers and panels */
   --app-menu-message: 250px;
   --app-menu-attach: 330px;
