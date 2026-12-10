@@ -1,29 +1,17 @@
 // A session's store as a container drives it, for the store route's tests: the runner's real adapter
 // (runner/src/store/adapter.ts) over the Worker's real store route and R2 bucket, with every R2 call and every proxy
 // request counted. Test code only.
-import type { ResumeExpect } from '../../../shared/protocol/index.ts'
 import type { KeyedBucket } from '../../db/r2-keys.ts'
 import type { RunGrant } from '../../do/brand-agent/tokens.ts'
 import { storeRoute, type ReadAhead } from '../store.ts'
 import { harness } from './harness.ts'
+import type { Adapter, AdapterModule, Entry, Fetch, Key, MainState } from './store-adapter-shape.ts'
 
-export type Key = { projectKey: string; sessionId: string; subpath?: string }
-export type Entry = { type: string; uuid?: string; [k: string]: unknown }
-export type MainState = { mainEntries: number; lastUuid: string | null; lastUuidIndex: number | null }
-export type CheckpointResult = { ok: true; entries: number; repaired: number; main: MainState | null } | { ok: false; error: string; repaired: number }
-export type Fetch = (url: string, init: { method: string; headers?: Record<string, string>; body?: unknown }) => Promise<Response>
-export type Adapter = {
-  store: { append(key: Key, entries: Entry[]): Promise<void>; load(key: Key): Promise<Entry[] | null>; listSubkeys(key: Key): Promise<string[]> }
-  checkpoint(): Promise<CheckpointResult>
-  resumeCheck(): { state: string; error?: string }
-}
-type AdapterModule = {
-  createStoreAdapter(deps: { fetch: Fetch; proxyUrl: string; now?: () => number; expect?: ResumeExpect | null; delta?: boolean }): Adapter
-  partId(nowMs: number, n: number): string
-}
+export type { Adapter, CheckpointResult, Entry, Fetch, Key, MainState } from './store-adapter-shape.ts'
 
 // The adapter's module, loaded by a path the type checker doesn't follow: it imports the Agent SDK's types, which only
-// the runner's own install has (the unit job installs app's packages). `AdapterModule` above is the part used here.
+// the runner's own install has (the unit job installs app's packages). `AdapterModule` is the part used here; the
+// runner's typecheck holds it to the real module (runner/test/store/adapter-shape.test.ts).
 const ADAPTER = '../../../runner/src/store/adapter.ts'
 export const adapterModule = (): Promise<AdapterModule> => import(/* @vite-ignore */ ADAPTER) as Promise<AdapterModule>
 
@@ -123,4 +111,4 @@ export function stateOf(entries: Entry[]): MainState {
 }
 
 /** A checkpoint's main state as the next turn's `expect` (null when there's nothing to resume). */
-export const expectOf = (m: MainState | null): ResumeExpect | null => (m === null || m.mainEntries === 0 ? null : m)
+export const expectOf = (m: MainState | null): MainState | null => (m === null || m.mainEntries === 0 ? null : m)

@@ -1077,18 +1077,25 @@ Chat: a turn's store check reads only what the turn wrote
   Selector: no screen; a turn's `sdk_init` and `save` container marks in its trace
   Expected: nothing a person sees changes except speed on long chats. With `STORE_DELTA_CHECK` (server/speed-switches.ts)
             on in the Worker (whose start then says `storeDelta`) and in the container, the SDK's load of a transcript
-            also brings its last stored part's id, and the checkpoint loads only the parts after it (`StoreLoad.delta`):
-            one request and the turn's own parts, whatever the chat's length. It is the full check's answer exactly:
-            every uuid the run sent is found, and `mainEntries` and `lastUuid` count the whole transcript. A run whose
-            part sorts at or before the load's last one (its clock behind the last writer's), or a key the SDK didn't
-            load, gets the full check. Every load reads its parts up to 16 (8 MiB) ahead instead of one at a time. A part
-            with no entries no longer stalls a load. Either switch off, or a v9 Worker: the full check, one part at a time
+            also brings its last stored part's id and a fingerprint of the parts up to it (their ids and R2 etags), and
+            the checkpoint reads only the parts after it (`StoreLoad.delta`): one request, one listing and the turn's own
+            parts, whatever the chat's length. It is the full check's answer exactly: every uuid the run sent is found,
+            and `mainEntries` and `lastUuid` count the whole transcript. When a part at or before that one was added,
+            removed or rewritten since the load (the fingerprints differ: a late append from an earlier attempt of the
+            turn, say), when a run's part sorts at or before it (its clock behind the last writer's; logged
+            `store_clock_behind`), or for a key the SDK didn't load, that key gets the full check. A delta load counts
+            the whole key against the 64 MB cap, so the turn that crosses it is refused. Every load reads its parts up
+            to 16 (2 MiB) ahead instead of one at a time. A part with no entries no longer stalls a load. Either switch
+            off, or a v9 Worker: the full check, one part at a time
   Covered:  server/egress/store-delta.test.ts (the delta load, its paging and order, reading ahead, an empty part, a
-            refused `after`, chat A's token against chat B's parts, the property that the delta check accepts exactly when
-            the full check does with the same checkpoint under lost, doubled, reordered and silently dropped appends, a
-            clock behind and a subagent's transcript, and a fresh process resuming after 12 delta-checked turns),
+            refused `after`, the fingerprint, the cap on the whole key, chat A's token against chat B's parts, the property
+            that the delta check accepts exactly when the full check does with the same checkpoint under lost, doubled,
+            reordered and silently dropped appends, another writer's part before or after the last one, a history part
+            deleted or rewritten mid-run, part ids less than, equal to and greater than the last one, and a loaded
+            subagent transcript, and a fresh process resuming after 12 delta-checked turns),
             server/egress/store-delta-counts.test.ts (R2 reads and bytes at a turn's start and end for 10 to 200 stored
-            turns, both ways), runner/test/store/delta.test.ts (the root's switch, a v9 start refused, the loads sent),
+            turns, both ways), runner/test/store/delta.test.ts (the root's switch, a v9 start refused, the loads sent, the
+            two fallbacks and their logs), runner/test/store/adapter-shape.test.ts (the route tests' view of the adapter),
             runner/test/protocol/wire.test.ts and server/do/brand-agent/run-start-switches.test.ts (`storeDelta` in the
             start, dropped for a v9 runner)
   Gaps:     the start still loads the whole transcript (a fresh SDK process needs it; a kept session skips it); its

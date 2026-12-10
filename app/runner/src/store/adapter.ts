@@ -8,18 +8,20 @@
 // run wrote and checks each uuid the run sent is there. Only then does the run emit `checkpoint`.
 //
 // The delta check (`delta`: the start's `storeDelta`, from a Worker whose store answers `StoreLoad.delta`): the SDK's
-// load of a key also brings the id of its last stored part, and the adapter keeps what that load held (its uuids, its
-// length and last uuid). At the checkpoint it loads only the parts after that one and adds them to what it knew, so the
-// check reads what the run wrote, not the whole chat. It's the full check's answer exactly while every part of the key
-// that sorts at or before that one is as the load saw it: the store has one writer per chat at a time (this run), and
-// every part this run wrote must sort after it (a clock behind the last writer's could give one an earlier id), else
-// that key gets the full check.
+// load of a key also brings the id of its last stored part and a fingerprint of the parts up to it, and the adapter
+// keeps what that load held (its uuids, its length and last uuid). At the checkpoint it loads only the parts after that
+// one, with the fingerprint of the parts at or before it now, and adds them to what it knew, so the check reads what the
+// run wrote, not the whole chat. That is the full check's answer exactly while the parts at or before that one are as
+// the load saw them, which the fingerprints show: when they differ (a part there added, removed or rewritten: a late
+// append from an earlier attempt of the turn, say) the key gets the full check. So does a key the SDK didn't load, and
+// one this run wrote a part to that sorts at or before that one (a clock behind the last writer's), without a delta
+// load at all.
 //
 // The SDK's last flush (and its retries) ends before the query's iteration does (sdk.mjs awaits its mirror batcher's
 // flush before it ends the stream), and the session checkpoints only after that. An SDK retry that still comes after a
 // repair reuses the batch's part (by its uuids), so it overwrites the copy rather than doubling it.
 import type { SessionKey, SessionStore, SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
-import { StoreDeltaResult, StoreLoadResult, StoreSubkeys, type ResumeExpect, type StoreKey } from '../../../shared/protocol/index.ts'
+import { StoreDeltaResult, StoreLoadResult, StoreSubkeys, type ResumeExpect, type StoreFingerprint, type StoreKey } from '../../../shared/protocol/index.ts'
 
 /** A file's bytes may go as a stream (with its `content-length` set and `duplex: 'half'`), so a big file is never held whole. */
 export type Fetch = (url: string, init: { method: string; headers?: Record<string, string>; body?: string | Uint8Array | ReadableStream<Uint8Array>; duplex?: 'half'; signal?: AbortSignal }) => Promise<Response>
@@ -84,9 +86,11 @@ const mainState = (entries: SessionStoreEntry[]): MainState => appended(NO_ENTRI
 
 const uuidsOf = (entries: SessionStoreEntry[]) => new Set(entries.map((e) => e.uuid).filter((u): u is string => typeof u === 'string'))
 
-/** A key as a load saw it (the delta check): its uuids and state, and the id of its last part (null: none). */
-type Base = { uuids: Set<string>; state: MainState; last: string | null }
-const NO_BASE: Base = { uuids: new Set(), state: NO_ENTRIES, last: null }
+/**
+ * A key as a load saw it (the delta check): its uuids and state, the id of its last part (null: none), and the
+ * fingerprint of its parts up to that one.
+ */
+type Base = { uuids: Set<string>; state: MainState; last: string | null; fingerprint: StoreFingerprint }
 
 const keyId = (k: SessionKey) => JSON.stringify([k.projectKey, k.sessionId, k.subpath ?? null])
 const errorText = (e: unknown) => String(e instanceof Error ? e.message : e).slice(0, 500)
@@ -109,6 +113,8 @@ export function createStoreAdapter(deps: {
   onFirstCall?: () => void
   /** The delta check (the start's `storeDelta`): only from a Worker whose store answers `StoreLoad.delta`. Absent: off. */
   delta?: boolean
+  /** The session's log (counts and kinds only, never ids or content). */
+  log?: (entry: Record<string, unknown>) => void
 }): StoreAdapter {
   const base = `${deps.proxyUrl.replace(/\/$/, '')}/store`
   const now = deps.now ?? Date.now
@@ -147,8 +153,8 @@ export function createStoreAdapter(deps: {
    * A load of `key`: the whole transcript (`after` undefined: the plain route; null: a delta load of every part), or the
    * parts after `after` (`last` is then the delta load's). A load of the whole main transcript makes a resume's check.
    */
-  const loadKey = async (key: SessionKey, after: string | null | undefined): Promise<{ entries: SessionStoreEntry[] | null; last?: string | null }> => {
-    const r: { entries: unknown[] | null; last?: string | null } =
+  const loadKey = async (key: SessionKey, after: string | null | undefined): Promise<{ entries: SessionStoreEntry[] | null; last?: string | null; fingerprint?: StoreFingerprint }> => {
+    const r: { entries: unknown[] | null; last?: string | null; fingerprint?: StoreFingerprint } =
       after === undefined
         ? StoreLoadResult.parse(await post('load', { key: wireKey(key) }))
         : StoreDeltaResult.parse(await post('load', { key: wireKey(key), delta: { after } }))
@@ -163,24 +169,37 @@ export function createStoreAdapter(deps: {
       }
       if (check.state === 'failed') throw new ResumeCheckError(`resume refused: ${check.error}`)
     }
-    return r.last === undefined ? { entries } : { entries, last: r.last }
+    return r.last === undefined ? { entries } : { entries, last: r.last, fingerprint: r.fingerprint }
+  }
+  /** The whole key: its uuids and state. */
+  const whole = async (key: SessionKey, after: null | undefined) => {
+    const entries = (await loadKey(key, after)).entries ?? []
+    const have = uuidsOf(entries)
+    return { has: (u: string) => have.has(u), state: mainState(entries) }
   }
   /**
    * What the store holds for `key` now: the uuids it has and its state. The full check loads the whole key; the delta
    * check loads the parts after its load's last one and adds them to what that load held (see the top of this file).
    */
   const stored = async (key: SessionKey): Promise<{ has: (uuid: string) => boolean; state: MainState }> => {
-    if (deps.delta !== true) {
-      const entries = (await loadKey(key, undefined)).entries ?? []
-      const have = uuidsOf(entries)
-      return { has: (u) => have.has(u), state: mainState(entries) }
-    }
+    if (deps.delta !== true) return whole(key, undefined)
     const seen = bases.get(keyId(key))
+    if (seen === undefined || seen.last === null) return whole(key, null)
+    const kind = key.subpath === undefined ? 'main' : 'subagent'
     const own = batches.filter((b) => keyId(b.key) === keyId(key))
-    const from = seen !== undefined && (seen.last === null || own.every((b) => b.part > seen.last!)) ? seen : NO_BASE
-    const added = (await loadKey(key, from.last)).entries ?? []
+    const behind = own.filter((b) => b.part <= seen.last!).length
+    if (behind > 0) {
+      deps.log?.({ type: 'store_clock_behind', key: kind, parts: own.length, behind })
+      return whole(key, null)
+    }
+    const r = await loadKey(key, seen.last)
+    if (r.fingerprint === undefined || r.fingerprint.count !== seen.fingerprint.count || r.fingerprint.digest !== seen.fingerprint.digest) {
+      deps.log?.({ type: 'store_changed_before_last', key: kind, was: seen.fingerprint.count, now: r.fingerprint?.count ?? null })
+      return whole(key, null)
+    }
+    const added = r.entries ?? []
     const have = uuidsOf(added)
-    return { has: (u) => from.uuids.has(u) || have.has(u), state: appended(from.state, added) }
+    return { has: (u) => seen.uuids.has(u) || have.has(u), state: appended(seen.state, added) }
   }
   const uuidKey = (b: { key: SessionKey; uuids: string[] }) => (b.uuids.length === 0 ? null : JSON.stringify([keyId(b.key), b.uuids]))
   const send = async (b: Batch, id: string, entries: SessionStoreEntry[]) => {
@@ -234,7 +253,9 @@ export function createStoreAdapter(deps: {
     async load(key) {
       // Touched only once the load succeeded: a failed read can't change the transcript.
       const r = await loadKey(key, deps.delta === true ? null : undefined)
-      if (r.last !== undefined && !bases.has(keyId(key))) bases.set(keyId(key), { uuids: uuidsOf(r.entries ?? []), state: mainState(r.entries ?? []), last: r.last })
+      if (r.last !== undefined && r.fingerprint !== undefined && !bases.has(keyId(key))) {
+        bases.set(keyId(key), { uuids: uuidsOf(r.entries ?? []), state: mainState(r.entries ?? []), last: r.last, fingerprint: r.fingerprint })
+      }
       return r.entries
     },
     async listSubkeys(key) {

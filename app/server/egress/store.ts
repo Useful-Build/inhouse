@@ -2,7 +2,8 @@
 // `sessionId` must be the grant's; the chat is always the grant's. R2 keys (r2-keys.ts `sessionKey`):
 // `sessions/<chatId>/<sessionId>/<sha256(projectKey)>/<sub>/<part>.json`, `<sub>` = `m` (main transcript) or
 // `s/<encodeURIComponent(subpath)>` (a subagent's), disjoint. A load pages R2's list 1,000 at a time, stops at 64 MB,
-// and streams its answer (`entriesStream`). A delta load (`StoreLoad.delta`) lists from after its part only.
+// and streams its answer (`entriesStream`). A delta load (`StoreLoad.delta`) lists the whole key (its size cap and the
+// fingerprint of what it doesn't send need every part) but reads only the parts after its `after`.
 import { StoreAppend, StoreListSubkeys, StoreLoad } from '../../shared/protocol/index.ts'
 import type { StoreKey } from '../../shared/protocol/index.ts'
 import { sessionKey, sessionPrefix } from '../db/r2-keys.ts'
@@ -11,12 +12,15 @@ import { SPEED_SWITCHES } from '../speed-switches.ts'
 import type { EgressDeps } from './deps.ts'
 import { jsonAnswer, parseJson, readCapped, scopeRefused, sha256Hex } from './http.ts'
 
-type Listed = { key: string; size: number }
+type Listed = { key: string; size: number; etag: string }
 
 /** How far a load reads ahead of what it has written: parts, and their bytes (one part over it still goes alone). */
 export type ReadAhead = { parts: number; bytes: number }
-/** The `STORE_DELTA_CHECK` switch's read-ahead: R2 reads overlap, and memory holds at most 8 MiB read ahead. */
-export const STORE_READ_AHEAD: ReadAhead = { parts: 16, bytes: 8 * 1024 * 1024 }
+/**
+ * The `STORE_DELTA_CHECK` switch's read-ahead: R2 reads overlap, and memory holds at most 2 MiB read ahead (several
+ * chats' loads can share one isolate).
+ */
+export const STORE_READ_AHEAD: ReadAhead = { parts: 16, bytes: 2 * 1024 * 1024 }
 /** One part at a time (the switch off). */
 export const STORE_READ_SERIAL: ReadAhead = { parts: 1, bytes: 0 }
 
@@ -112,30 +116,35 @@ export async function storeRoute(request: Request, path: string, grant: RunGrant
     if (body.data.key.sessionId !== grant.sessionId) return scopeRefused('store', d)
     const project = await sha256Hex(body.data.key.projectKey)
     const prefix = `${sessionPrefix(grant.chatId, grant.sessionId, project)}${subOf(body.data.key)}/`
-    // A part id is digits and one dash (`StorePart`), so `startAfter` stays inside this sub's own prefix.
-    const after = body.data.delta?.after ?? null
     const parts: Listed[] = []
     let total = 0
     let cursor: string | undefined
     do {
-      const page = await d.bucket.list({ prefix, cursor, limit: 1000, ...(cursor === undefined && after !== null ? { startAfter: `${prefix}${after}.json` } : {}) })
+      const page = await d.bucket.list({ prefix, cursor, limit: 1000 })
       for (const o of page.objects) {
         // Only this sub's own parts (a deeper key can't exist under `m/`, and `s/<enc>/` has no `/` in `<enc>`).
         if (o.key.slice(prefix.length).includes('/')) continue
+        // The whole key's size, for a delta load too: the turn that takes it past the cap is refused, not the next load.
         total += o.size
         if (total > STORE_LOAD_MAX_BYTES) return jsonAnswer({ error: 'too_large' }, 413)
-        parts.push({ key: o.key, size: o.size })
+        parts.push({ key: o.key, size: o.size, etag: o.etag })
       }
       cursor = page.truncated ? page.cursor : undefined
     } while (cursor !== undefined)
     parts.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
-    if (body.data.delta === undefined) {
+    const delta = body.data.delta
+    if (delta === undefined) {
       if (parts.length === 0) return jsonAnswer({ entries: null })
       return new Response(entriesStream(d, parts, '{"entries":[', ahead), { headers: { 'content-type': 'application/json' } })
     }
-    if (parts.length === 0) return jsonAnswer(after === null ? { entries: null, last: null } : { entries: [], last: after })
-    const last = parts.at(-1)!.key.slice(prefix.length, -'.json'.length)
-    return new Response(entriesStream(d, parts, `{"last":${JSON.stringify(last)},"entries":[`, ahead), { headers: { 'content-type': 'application/json' } })
+    const idOf = (p: Listed) => p.key.slice(prefix.length, -'.json'.length)
+    const after = delta.after
+    const held = after === null ? parts : parts.filter(p => idOf(p) <= after)
+    const newer = after === null ? parts : parts.filter(p => idOf(p) > after)
+    const fingerprint = { count: held.length, digest: await sha256Hex(held.map(p => `${idOf(p)} ${p.etag}\n`).join('')) }
+    if (newer.length === 0) return jsonAnswer(after === null ? { entries: null, last: null, fingerprint } : { entries: [], last: after, fingerprint })
+    const head = `{"last":${JSON.stringify(idOf(newer.at(-1)!))},"fingerprint":${JSON.stringify(fingerprint)},"entries":[`
+    return new Response(entriesStream(d, newer, head, ahead), { headers: { 'content-type': 'application/json' } })
   }
 
   const body = StoreListSubkeys.safeParse(raw)

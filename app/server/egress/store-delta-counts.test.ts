@@ -90,8 +90,9 @@ describe('a turn\'s store cost against the chat\'s length', () => {
       // plus one step per 16 parts.
       expect(delta.start.r2.get).toBe(parts)
       expect(delta.start.r2.chain).toBeLessThanOrEqual(delta.start.r2.list + Math.ceil(parts / STORE_READ_AHEAD.parts))
-      // The same bytes reach the session at the start either way (the delta load adds its last part's id).
-      expect(delta.start.proxy.receivedBytes - full.start.proxy.receivedBytes).toBe('"last":"",'.length + '000000000000000-000000'.length)
+      // The same bytes reach the session at the start either way, but for the delta load's last part id and fingerprint.
+      const extra = `"last":"${'0'.repeat(22)}","fingerprint":{"count":${parts},"digest":"${'0'.repeat(64)}"},`
+      expect(delta.start.proxy.receivedBytes - full.start.proxy.receivedBytes).toBe(extra.length)
       // Writes don't change.
       expect(delta.writes.r2.put).toBe(PARTS_PER_TURN)
       expect(full.writes.r2.put).toBe(PARTS_PER_TURN)

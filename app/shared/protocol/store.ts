@@ -27,10 +27,18 @@ export const StoreAppend = z.strictObject({ key: StoreKey, entries: z.array(Stor
 export const StoreLoad = z.strictObject({ key: StoreKey, delta: z.strictObject({ after: StorePart.nullable() }).optional() })
 export const StoreLoadResult = z.strictObject({ entries: z.array(StoreEntry).nullable() })
 /**
- * A delta load's answer: the entries of the parts after `delta.after`, in part order, and `last`, the id of the last part
- * listed (`delta.after` when none is newer). `entries` is null only for a key never written (`after` null, no part).
+ * What a key's parts at or before a point were: how many, and a SHA-256 (hex) over each one's id and R2 etag, one line
+ * each in part order. Any part added, removed or rewritten there changes it.
  */
-export const StoreDeltaResult = z.strictObject({ entries: z.array(StoreEntry).nullable(), last: StorePart.nullable() })
+export const StoreFingerprint = z.strictObject({ count: z.int().nonnegative(), digest: z.string().regex(/^[0-9a-f]{64}$/) })
+export type StoreFingerprint = z.infer<typeof StoreFingerprint>
+/**
+ * A delta load's answer: the entries of the parts after `delta.after`, in part order; `last`, the id of the last part
+ * listed (`delta.after` when none is newer); and `fingerprint`, of the parts at or before `delta.after` (of every part
+ * listed when `after` is null, so a first load's fingerprint is of the parts up to its `last`). `entries` is null only
+ * for a key never written (`after` null, no part).
+ */
+export const StoreDeltaResult = z.strictObject({ entries: z.array(StoreEntry).nullable(), last: StorePart.nullable(), fingerprint: StoreFingerprint })
 /** `POST /store/list-subkeys` -> `StoreSubkeys`. */
 export const StoreListSubkeys = z.strictObject({ key: StoreKey.omit({ subpath: true }) })
 export const StoreSubkeys = z.strictObject({ subkeys: z.array(z.string().min(1).max(512)) })

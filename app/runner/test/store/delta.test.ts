@@ -43,12 +43,29 @@ describe('the adapter', () => {
   it('a run whose parts sort before the load\'s last one gets the full check (delta from no part)', async () => {
     const s = seeded(5)
     let t = 0
-    const a = createStoreAdapter({ fetch: s.egress.fetch, proxyUrl: PROXY_URL, now: () => T0 - 1000 + t++, expect: s.expect, delta: true })
+    const logs: Record<string, unknown>[] = []
+    const a = createStoreAdapter({ fetch: s.egress.fetch, proxyUrl: PROXY_URL, now: () => T0 - 1000 + t++, expect: s.expect, delta: true, log: (e) => logs.push(e) })
     await a.store.load(key)
     // Its part sorts first: the store's last uuid is still the history's.
     await a.store.append(key, [{ type: 'assistant', uuid: 'a1' }])
     expect(await a.checkpoint()).toEqual({ ok: true, entries: 1, repaired: 0, main: { mainEntries: 6, lastUuid: 'h4', lastUuidIndex: 5 } })
     expect(s.loads.at(-1)).toEqual({ key, delta: { after: null } })
+    // Said once, in counts and kinds only.
+    expect(logs).toEqual([{ type: 'store_clock_behind', key: 'main', parts: 1, behind: 1 }])
+  })
+
+  it('a part landed at or before the load\'s last one since the load (a late append from an earlier attempt): the full check, and the log says so', async () => {
+    const s = seeded(4)
+    let t = 0
+    const logs: Record<string, unknown>[] = []
+    const a = createStoreAdapter({ fetch: s.egress.fetch, proxyUrl: PROXY_URL, now: () => T0 + 1000 + t++, expect: s.expect, delta: true, log: (e) => logs.push(e) })
+    await a.store.load(key)
+    s.egress.parts.get(JSON.stringify([key.projectKey, key.sessionId, null]))!.set(partId(T0 + 1, 7), [{ type: 'user', uuid: 'late' }])
+    await a.store.append(key, [{ type: 'assistant', uuid: 'a1' }])
+    // The whole transcript: the late part counts, as a full reload counts it.
+    expect(await a.checkpoint()).toEqual({ ok: true, entries: 1, repaired: 0, main: { mainEntries: 6, lastUuid: 'a1', lastUuidIndex: 5 } })
+    expect(s.loads.slice(1)).toEqual([{ key, delta: { after: partId(T0 + 3, 1) } }, { key, delta: { after: null } }])
+    expect(logs).toEqual([{ type: 'store_changed_before_last', key: 'main', was: 4, now: 5 }])
   })
 
   it('without delta, every load is the plain one', async () => {

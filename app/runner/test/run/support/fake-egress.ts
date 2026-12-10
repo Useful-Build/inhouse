@@ -77,10 +77,14 @@ export function fakeEgress(): FakeEgress {
       if (method === 'POST' && path === '/store/load') {
         const { key, delta } = StoreLoad.parse(json)
         if (delta === undefined) return Response.json({ entries: egress.parts.has(keyOf(key)) ? egress.entries(key) : null })
-        // The Worker's delta load: the parts after `delta.after`, and the last one's id.
-        const parts = [...(egress.parts.get(keyOf(key)) ?? new Map<string, unknown[]>())].sort(([a], [b]) => (a < b ? -1 : 1)).filter(([p]) => delta.after === null || p > delta.after)
-        if (parts.length === 0) return Response.json(delta.after === null ? { entries: null, last: null } : { entries: [], last: delta.after })
-        return Response.json({ entries: parts.flatMap(([, e]) => e), last: parts.at(-1)![0] })
+        // The Worker's delta load: the parts after `delta.after`, the last one's id, and a fingerprint of the parts at or
+        // before `after` (all of them when it is null): their ids and contents, as the Worker's ids and etags.
+        const all = [...(egress.parts.get(keyOf(key)) ?? new Map<string, unknown[]>())].sort(([a], [b]) => (a < b ? -1 : 1))
+        const held = delta.after === null ? all : all.filter(([p]) => p <= delta.after!)
+        const parts = delta.after === null ? all : all.filter(([p]) => p > delta.after!)
+        const fingerprint = { count: held.length, digest: createHash('sha256').update(held.map(([p, e]) => `${p} ${JSON.stringify(e)}\n`).join('')).digest('hex') }
+        if (parts.length === 0) return Response.json(delta.after === null ? { entries: null, last: null, fingerprint } : { entries: [], last: delta.after, fingerprint })
+        return Response.json({ entries: parts.flatMap(([, e]) => e), last: parts.at(-1)![0], fingerprint })
       }
       if (method === 'POST' && path === '/store/list-subkeys') {
         const { key } = StoreListSubkeys.parse(json)

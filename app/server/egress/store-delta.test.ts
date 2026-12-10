@@ -16,7 +16,7 @@ import { runs } from '../../shared/testing/prop-runs.ts'
 import { sessionKey } from '../db/r2-keys.ts'
 import { createRunTokens } from '../do/brand-agent/tokens.ts'
 import { handleEgress } from './index.ts'
-import { storeRoute, STORE_READ_AHEAD } from './store.ts'
+import { storeRoute, STORE_LOAD_MAX_BYTES, STORE_READ_AHEAD } from './store.ts'
 import { egressRequest, FakeEgressRpc, GRANT, harness, NO_CAPTURE } from './testing/harness.ts'
 import {
   adapterModule, expectOf, PROXY_URL, sdkAppend, stateOf, storeFetch, type Adapter, type CheckpointResult, type Entry, type Fetch, type Key, type MainState,
@@ -29,7 +29,14 @@ const part = (n: number) => `${String(n).padStart(15, '0')}-000001`
 let u = 0
 const uniqGrant = () => ({ ...GRANT, chatId: `delta-${++u}`, turnId: `t_d${u}` })
 const post = async (h: Awaited<ReturnType<typeof harness>>, path: string, body: unknown, token?: string) => handleEgress(egressRequest(path, { body, token }), h.deps, NO_CAPTURE)
-const load = async (h: Awaited<ReturnType<typeof harness>>, key: Key, after: string | null) => (await post(h, '/store/load', { key, delta: { after } })).json()
+type DeltaAnswer = { entries: Entry[] | null; last: string | null; fingerprint: { count: number; digest: string } }
+const loadWhole = async (h: Awaited<ReturnType<typeof harness>>, key: Key, after: string | null) => (await (await post(h, '/store/load', { key, delta: { after } })).json()) as DeltaAnswer
+/** A delta load's entries and last part (its fingerprint has its own test). */
+const load = async (h: Awaited<ReturnType<typeof harness>>, key: Key, after: string | null) => {
+  const { fingerprint, ...rest } = await loadWhole(h, key, after)
+  expect(fingerprint).toMatchObject({ count: expect.any(Number), digest: expect.stringMatching(/^[0-9a-f]{64}$/) })
+  return rest
+}
 
 describe('the delta load (failures 1, 2)', () => {
   it('answers the parts after `after`, in part order, with the last part listed', async () => {
@@ -55,6 +62,54 @@ describe('the delta load (failures 1, 2)', () => {
     expect(await (await post(h, '/store/load', { key: KEY })).json()).toEqual({ entries: [{ type: 'x', uuid: 'u2' }] })
     expect(await load(h, KEY, null)).toEqual({ entries: [{ type: 'x', uuid: 'u2' }], last: part(3) })
     expect(await load(h, KEY, part(2))).toEqual({ entries: [], last: part(3) })
+  })
+
+  it('fingerprints the parts at or before `after` (all of them for null): any part added, removed or rewritten there shows', async () => {
+    const g = uniqGrant()
+    const h = await harness({ bucket }, g)
+    const empty = await loadWhole(h, KEY, null)
+    expect(empty.fingerprint).toEqual({ count: 0, digest: await sha('') })
+    for (const n of [2, 4, 6]) await post(h, '/store/append', { key: KEY, entries: [{ type: 'x', uuid: `u${n}` }], part: part(n) })
+    const first = await loadWhole(h, KEY, null)
+    expect(first.last).toBe(part(6))
+    expect(first.fingerprint.count).toBe(3)
+    // Parts after `last` don't count: the same parts at or before it give the same fingerprint.
+    await post(h, '/store/append', { key: KEY, entries: [{ type: 'x', uuid: 'u7' }], part: part(7) })
+    const same = await loadWhole(h, KEY, part(6))
+    expect(same.fingerprint).toEqual(first.fingerprint)
+    expect(same.entries).toEqual([{ type: 'x', uuid: 'u7' }])
+    // Added, rewritten, removed at or before it: each changes it.
+    const fingerprintNow = async () => (await loadWhole(h, KEY, part(6))).fingerprint
+    await post(h, '/store/append', { key: KEY, entries: [{ type: 'late' }], part: part(3) })
+    const added = await fingerprintNow()
+    expect(added.count).toBe(4)
+    await post(h, '/store/append', { key: KEY, entries: [{ type: 'late', uuid: 'changed' }], part: part(3) })
+    const rewritten = await fingerprintNow()
+    expect(rewritten.count).toBe(4)
+    expect(rewritten.digest).not.toBe(added.digest)
+    const project = await sha(KEY.projectKey)
+    await bucket.delete(sessionKey(g.chatId, g.sessionId, project, 'm', part(3)))
+    expect(await fingerprintNow()).toEqual(first.fingerprint)
+    await bucket.delete(sessionKey(g.chatId, g.sessionId, project, 'm', part(2)))
+    expect((await fingerprintNow()).count).toBe(2)
+  })
+
+  it('a delta load counts the whole key against the 64 MB cap, so the turn that crosses it is refused (a fake bucket lists sizes)', async () => {
+    const g = uniqGrant()
+    const sizes = [STORE_LOAD_MAX_BYTES - 1000, 1000]
+    const fake = {
+      list: async ({ prefix }: { prefix: string }) => ({ objects: sizes.map((size, i) => ({ key: `${prefix}${part(i)}.json`, size, etag: `e${i}` })), truncated: false, delimitedPrefixes: [] }),
+      get: async () => ({ text: async () => '[{"type":"x"}]' }),
+    }
+    const h = await harness({ bucket: fake as never }, g)
+    // At the cap: the delta after the big part reads only the small one.
+    const at = await post(h, '/store/load', { key: KEY, delta: { after: part(0) } })
+    expect(at.status).toBe(200)
+    expect(((await at.json()) as DeltaAnswer).entries).toEqual([{ type: 'x' }])
+    // One byte past it, whatever `after` says: 413, as a whole load would answer.
+    sizes[1] = 1001
+    for (const after of [part(0), part(1), null]) expect((await post(h, '/store/load', { key: KEY, delta: { after } })).status).toBe(413)
+    expect((await post(h, '/store/load', { key: KEY })).status).toBe(413)
   })
 
   it('refuses an `after` that is not a part id, and an unknown option', async () => {
@@ -138,37 +193,62 @@ describe('scope with the delta option (failure 3)', () => {
           const text = await res.text()
           expect(text).not.toContain('secret-of-b')
           if (o.sessionId !== sessionA) expect(res.status).toBe(403)
-          else expect(JSON.parse(text)).toEqual(o.after === null ? { entries: null, last: null } : { entries: [], last: o.after })
+          else expect(JSON.parse(text)).toMatchObject(o.after === null ? { entries: null, last: null, fingerprint: { count: 0 } } : { entries: [], last: o.after, fingerprint: { count: 0 } })
         },
       ), { numRuns: runs('default') })
     })
   })
 })
 
-// The SDK's side of a run, as the property draws it.
+// The SDK's side of a run, and what else happens to the store meanwhile, as the property draws it.
 type Fault = 'ok' | 'drop' | 'lostReply' | 'silentLoss' | 'twice'
 type Scenario = {
+  /** The main transcript's earlier parts, one millisecond apart; the last one's counter is `lastCounter`. */
   history: Entry[][]
+  lastCounter: number
+  /** A subagent transcript's earlier parts, which the SDK loads with the main one when `loadSub`. */
+  subHistory: Entry[][]
+  loadSub: boolean
   batches: { sub: boolean; entries: Entry[]; together: boolean }[]
+  /** Before which batch group the SDK loads (past the last: after them all); null: no load. */
   loadAt: number | null
-  skew: boolean
+  /** The run's clock at its first part, from the history's last part's millisecond: -1, the same, +1, or far ahead. */
+  start: -1 | 0 | 1 | 10_000
+  /** Another writer's main-transcript part, landing before batch group `at`, with an id before or after the last one. */
+  intruder: { at: number; where: 'beforeLast' | 'afterLast'; slot: number; withUuid: boolean } | null
+  /** A history part deleted or rewritten before batch group `at`. */
+  mutate: { at: number; index: number; kind: 'delete' | 'rewrite' } | null
   faults: Fault[]
 }
 
 const T_HISTORY = 1_700_000_000_000
 const SUB: Key = { ...KEY, subpath: 'agents/helper-1' }
 
-/** One world: a chat seeded with `s.history`, then one run of the adapter (delta or full) with the faults drawn. */
-async function runWorld(s: Scenario, delta: boolean): Promise<{ cp: CheckpointResult; store: string[][]; main: MainState }> {
+/**
+ * One world: a chat seeded with the history, then one run of the adapter (delta or full) with the faults and the other
+ * writes drawn. `deltaLoads`: the delta loads that named a part (`after` not null), so a test can see the delta check ran.
+ */
+async function runWorld(s: Scenario, delta: boolean): Promise<{ cp: CheckpointResult; store: string[][]; main: MainState; deltaLoads: number; loaded: boolean }> {
   const { createStoreAdapter, partId } = await adapterModule()
   const g = uniqGrant()
   const project = await sha(KEY.projectKey)
-  await Promise.all(s.history.map((b, i) => bucket.put(sessionKey(g.chatId, g.sessionId, project, 'm', partId(T_HISTORY + i, 1)), JSON.stringify(b))))
+  const mainKey = (id: string) => sessionKey(g.chatId, g.sessionId, project, 'm', id)
+  const historyIds = s.history.map((_, i) => partId(T_HISTORY + i, i === s.history.length - 1 ? s.lastCounter : 1))
+  await Promise.all([
+    ...s.history.map((b, i) => bucket.put(mainKey(historyIds[i]!), JSON.stringify(b))),
+    ...s.subHistory.map((b, i) => bucket.put(sessionKey(g.chatId, g.sessionId, project, `s/${encodeURIComponent(SUB.subpath!)}`, partId(T_HISTORY + i, 1)), JSON.stringify(b))),
+  ])
+  const lastMs = T_HISTORY + Math.max(s.history.length - 1, 0)
   const proxy = await storeFetch(bucket, g)
   // A fault is drawn for each attempt of each part (its counter, then its attempt), so both worlds meet the same ones
   // whatever order the requests complete in. From the fourth attempt on (the repair's), every append goes through.
   const attempts = new Map<string, number>()
+  let deltaLoads = 0
   const fetch: Fetch = async (url, init) => {
+    if (url.endsWith('/store/load')) {
+      if ((JSON.parse(String(init.body)) as { delta?: { after: string | null } }).delta?.after != null) deltaLoads++
+      return proxy.fetch(url, init)
+    }
     if (!url.endsWith('/store/append')) return proxy.fetch(url, init)
     const p = (JSON.parse(String(init.body)) as { part: string }).part
     const attempt = attempts.get(p) ?? 0
@@ -181,33 +261,58 @@ async function runWorld(s: Scenario, delta: boolean): Promise<{ cp: CheckpointRe
     return fault === 'lostReply' ? new Response('{"error":"lost"}', { status: 502 }) : res
   }
   let tick = 0
-  const now = () => (s.skew ? T_HISTORY - 500 : T_HISTORY + 10_000) + tick++
+  const now = () => lastMs + s.start + tick++
   const a: Adapter = createStoreAdapter({ fetch, proxyUrl: PROXY_URL, now, expect: s.loadAt === null ? null : expectOf(stateOf(s.history.flat())), delta })
-  const sdkLoad = () => a.store.load(KEY).then(() => undefined, () => undefined)
+  let loaded = false
+  const sdkLoad = async () => {
+    loaded = await a.store.load(KEY).then(() => true, () => false)
+    if (s.loadSub) await a.store.load(SUB).catch(() => undefined)
+  }
+  const others = async (at: number) => {
+    const x = s.intruder
+    if (x !== null && x.at === at) {
+      const id = x.where === 'beforeLast' ? partId(T_HISTORY + (x.slot % Math.max(s.history.length, 1)) - 1, 900_000) : partId(lastMs + 1 + (x.slot % 50), 900_000)
+      await bucket.put(mainKey(id), JSON.stringify([x.withUuid ? { type: 'intruder', uuid: `intruder-${x.slot}` } : { type: 'intruder' }]))
+    }
+    const m = s.mutate
+    if (m !== null && m.at === at && s.history.length > 0) {
+      const id = historyIds[m.index % s.history.length]!
+      if (m.kind === 'delete') await bucket.delete(mainKey(id))
+      else await bucket.put(mainKey(id), JSON.stringify([{ type: 'rewritten', uuid: `rewritten-${m.index}` }]))
+    }
+  }
   for (let i = 0; i < s.batches.length; ) {
+    await others(i)
     if (s.loadAt === i) await sdkLoad()
     let j = i + 1
-    while (j < s.batches.length && s.batches[j]!.together && s.loadAt !== j) j++
+    while (j < s.batches.length && s.batches[j]!.together && s.loadAt !== j && s.intruder?.at !== j && s.mutate?.at !== j) j++
     await Promise.all(s.batches.slice(i, j).map(b => sdkAppend(a, b.sub ? SUB : KEY, b.entries)))
     i = j
   }
   if (s.loadAt !== null && s.loadAt >= s.batches.length) await sdkLoad()
+  for (let at = s.batches.length; at <= 8; at++) await others(at)
   const cp = await a.checkpoint()
   const prefix = `sessions/${g.chatId}/`
   const listed = (await bucket.list({ prefix })).objects.map(o => o.key).sort()
   const store = await Promise.all(listed.map(async k => [k.slice(prefix.length), await (await bucket.get(k))!.text()]))
   const whole = (await (await post(await harness({ bucket }, g), '/store/load', { key: KEY })).json()) as { entries: Entry[] | null }
-  return { cp, store, main: stateOf(whole.entries ?? []) }
+  return { cp, store, main: stateOf(whole.entries ?? []), deltaLoads, loaded }
 }
 
 describe('the delta check is the full check (failures 4, 5)', () => {
   let ids = 0
   const entry = fc.boolean().map(withUuid => (withUuid ? { type: 'line', uuid: `u-${++ids}` } : { type: 'meta' }))
+  const parts = (max: number) => fc.array(fc.array(entry, { minLength: 1, maxLength: 3 }), { maxLength: max })
   const scenario: fc.Arbitrary<Scenario> = fc.record({
-    history: fc.array(fc.array(entry, { minLength: 1, maxLength: 3 }), { maxLength: 6 }),
+    history: parts(6),
+    lastCounter: fc.constantFrom(0, 1, 2),
+    subHistory: parts(3),
+    loadSub: fc.boolean(),
     batches: fc.array(fc.record({ sub: fc.boolean(), entries: fc.array(entry, { minLength: 1, maxLength: 3 }), together: fc.boolean() }), { minLength: 1, maxLength: 8 }),
     loadAt: fc.option(fc.nat({ max: 8 }), { nil: null }),
-    skew: fc.boolean(),
+    start: fc.constantFrom<Scenario['start']>(-1, 0, 1, 10_000),
+    intruder: fc.option(fc.record({ at: fc.nat({ max: 8 }), where: fc.constantFrom<'beforeLast' | 'afterLast'>('beforeLast', 'afterLast'), slot: fc.nat({ max: 1000 }), withUuid: fc.boolean() }), { nil: null }),
+    mutate: fc.option(fc.record({ at: fc.nat({ max: 8 }), index: fc.nat({ max: 5 }), kind: fc.constantFrom<'delete' | 'rewrite'>('delete', 'rewrite') }), { nil: null }),
     faults: fc.array(fc.constantFrom<Fault>('ok', 'ok', 'ok', 'drop', 'lostReply', 'silentLoss', 'twice'), { minLength: 1, maxLength: 24 }),
   })
 
@@ -219,6 +324,11 @@ describe('the delta check is the full check (failures 4, 5)', () => {
       expect(delta.store).toEqual(full.store)
       // An accepted checkpoint is the store's own state.
       if (delta.cp.ok && delta.cp.main !== null) expect(delta.cp.main).toEqual(delta.main)
+      // The delta world ran the delta check whenever it could: a resume loaded first, every part of the run sorts after
+      // the history's, and the check got as far as the main transcript (so an option renamed in the adapter can't leave
+      // both worlds on the full check).
+      if (s.loadAt === 0 && delta.loaded && s.history.length > 0 && s.start === 10_000 && delta.cp.ok) expect(delta.deltaLoads).toBeGreaterThan(0)
+      expect(full.deltaLoads).toBe(0)
     }), { numRuns: runs('default') })
   })
 
