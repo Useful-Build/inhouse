@@ -22,6 +22,7 @@ import type { ActionCard, ActionChoice, ActionFilter, ActionItem, ActionItemsPag
 import { AgentError } from './types'
 import { CONFLICT, FORBIDDEN, INVALID, NOT_FOUND, REASON, TOTALS_CHANGED } from '../../shared/contract/error-codes'
 import { NEEDS_CHECK } from '../../shared/contract/action-states'
+import { plainToolCall } from '../../shared/plain-tool-call'
 import { demoAt } from './demo-clock'
 import { chatQuestion, isChatAsked } from './mock-chat-question'
 import { instantOf as instant } from '../lib/format'
@@ -69,7 +70,7 @@ const raw = actionsRaw as {
   tool: string; shop: string; batches: RawBatch[]; batchResult: string
   refund: { id: string; askedBy: string; title: string; lines: string[]; askedAt: string; order: number; customer: string; amount: string; result: string }
   /** A write on a tool connected by address that no one at Inhouse has reviewed: an admins card in a chat of the signed-in person's. */
-  closeTicket: { adminId: string; memberId: string; chatId: string; connection: { accountId: string; label: string }; title: string; lines: string[]; askedAt: string }
+  closeTicket: { adminId: string; memberId: string; chatId: string; connection: { accountId: string; label: string }; tool: string; title: string; lines: string[]; askedAt: string }
   ceilingSetAt: string
   ceiling: RawCeiling[]
   questions: RawQuestion[]
@@ -256,15 +257,14 @@ function refundRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
  * new rev, so a reload keeps it).
  */
 function closeTicketRow(h: MockActionsHost, view: 'admin' | 'member'): Row {
-  const c = raw.closeTicket
-  const mine = view === 'member'
+  const c = raw.closeTicket, mine = view === 'member'
   const can = { ...NONE, approve: true, deny: true }
   return {
     sendAtMs: null, items: [], waitingCan: can, only: view,
     card: {
       id: mine ? c.memberId : c.adminId, rev: 1, kind: 'exact', state: 'waiting', title: c.title, lines: c.lines, tool: c.connection, records: 1, reachesCustomer: false,
       reversible: false, guardrail: 'unreviewed', chatId: c.chatId, askedBy: h.meId, askedAt: demoAt(c.askedAt), serverNow: demoAt(c.askedAt),
-      can, nudgeAlways: false, approverKind: mine ? 'person' : 'admins',
+      can, nudgeAlways: false, approverKind: mine ? 'person' : 'admins', plain: plainToolCall(c.tool, { slug: c.connection.accountId.slice(4), label: c.connection.label }),
     },
   }
 }
