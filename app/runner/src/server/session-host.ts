@@ -21,7 +21,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { constants } from 'node:os'
 import type { Duplex, Readable } from 'node:stream'
-import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type KeptFreshWhy, type LiveWireFrame, type SessionExit } from '../../../shared/protocol/index.ts'
+import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, SESSION_LINE_KINDS, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type KeptFreshWhy, type LiveWireFrame, type RunBoot, type SessionExit, type SpareWhy } from '../../../shared/protocol/index.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type Launch, type RootMessage, type RunConfig, type SessionEvent, type ToolListsNow, type CliTools } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
@@ -108,7 +108,7 @@ export type SessionRun = {
    * message went); the session's terminal event carries the rest, and goes to the Worker with these merged in, or without
    * its timing below `SPEED_VERSION`.
    */
-  timing: { t0: number; marks: Pick<ContainerMarks, 'spare_wait' | 'user' | 'skills_write'>; toolsRemoved?: KeptFreshWhy }
+  timing: { t0: number; marks: Pick<ContainerMarks, 'spare_wait' | 'user' | 'skills_write'>; toolsRemoved?: KeptFreshWhy; spareWhy?: SpareWhy; launchDiffers?: string; boot?: RunBoot }
   /**
    * A kept process's later run (src/server/kept-tools.ts): each tool server's names as the root read them, and whether it
    * gained a tool. Sent with the run; absent on a run on a process of its own.
@@ -148,6 +148,13 @@ export const stopEndWithinMs = (stopGraceMs: number) => Math.max(1, stopGraceMs 
 
 /** A run whose calls ran but whose audit entries didn't all reach the Worker: it fails, whatever the session said. */
 export const AUDIT_LOST_MESSAGE = 'the audit record of a tool call could not be stored'
+
+/** The root's own notes on a run for its timing record (`RunTiming`): why no spare was taken, and how the container came up. */
+const rootNotes = (t: SessionRun['timing'], spareTaken: boolean) => ({
+  ...(t.spareWhy === undefined || spareTaken ? {} : { spare_why: t.spareWhy }),
+  ...(t.launchDiffers === undefined ? {} : { launch_differs: t.launchDiffers }),
+  ...(t.boot === undefined ? {} : { boot: t.boot }),
+})
 
 export function hostSession(opts: SessionRun & {
   child: ChildProcess
@@ -389,7 +396,7 @@ export function hostSession(opts: SessionRun & {
       const { spare: _said, ...said } = event.timing
       // So is whether the chat's kept process was ended for a tool removed from a list, and this run started fresh.
       const { tools_removed: _removed, ...rest } = said
-      event = terminalForPeer({ ...event, timing: { ...rest, marks, ...(spareTaken ? { spare: true as const } : {}), ...(run.timing.toolsRemoved === undefined ? {} : { tools_removed: run.timing.toolsRemoved }) } }, run.protocol)
+      event = terminalForPeer({ ...event, timing: { ...rest, marks, ...(spareTaken ? { spare: true as const } : {}), ...(run.timing.toolsRemoved === undefined ? {} : { tools_removed: run.timing.toolsRemoved }), ...rootNotes(run.timing, spareTaken) } }, run.protocol)
     }
     if ((event.type === 'finished' || event.type === 'failed') && background !== null) {
       const terminal = event
@@ -503,7 +510,7 @@ export function hostSession(opts: SessionRun & {
       })
       // The end the root makes carries the root's marks and how the session ended, for a Worker that takes timing.
       const marks = { ...run.timing.marks, ...(spawnMark === undefined ? {} : { spawn: spawnMark }), end: since() }
-      const timing = { marks, sdk: {}, tools: [], exit, ...(spareTaken ? { spare: true as const } : {}) }
+      const timing = { marks, sdk: {}, tools: [], exit, ...(spareTaken ? { spare: true as const } : {}), ...rootNotes(run.timing, spareTaken) }
       const end: Extract<SessionEvent, { type: 'failed' }> = stopping
         ? { type: 'failed', reason: 'stopped', message: 'stopped', timing }
         : { type: 'failed', reason: 'session_crashed', message: `the session process ended (${how})`, timing }

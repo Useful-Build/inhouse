@@ -46,7 +46,7 @@ export class HttpAgent extends HttpAgentWrites implements AgentClient {
     })
   })
 
-  /** A new chat's page is open (`prepare` on the chat socket): sent only on a socket already open, never queued. */
+  /** A new chat's page is open (`prepare` on the chat socket): sent at once on an open socket, else held for its open (stream/socket.ts). */
   prepareChat = (chatId: string, model: string): boolean => this.socket.prepare(chatId, model)
 
   /** One page of the list, straight from the server (the snapshot keeps the first page; what a page brings is merged in). */

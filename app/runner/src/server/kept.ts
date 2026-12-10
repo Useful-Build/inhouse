@@ -13,7 +13,8 @@
 // most one process here, kept or spare; a spare is never added in a kept one's place, and a full table or a session pool
 // that needs a user ends spares before kept processes.
 import type { SessionUser } from '../session/seam.ts'
-import { KEEP_IDLE_MS, KEEP_MAX, spareRefusal, takeRefusal, type KeptState, type SpareState } from '../session/keep.ts'
+import { KEEP_IDLE_MS, KEEP_MAX, launchDiff, spareRefusal, takeRefusal, type KeptState, type SpareState } from '../session/keep.ts'
+import type { SpareWhy } from '../../../shared/protocol/index.ts'
 import { SPARE_LIFE_MS, SPARE_MAX } from '../../../shared/protocol/spare.ts'
 import type { RunConfig } from '../protocol/local.ts'
 import type { SessionHandle } from './session-host.ts'
@@ -50,8 +51,9 @@ export type KeptTable = {
    * The chat's kept process or spare for this start, taken out of the table; null when there's none or it can't serve the
    * start (then it is ended). `keep`: the root's word on keeping this start's process (a spare must have been started so).
    * `accept`: the switches as they are now; a kept process or spare whose switch is off is ended, never taken.
+   * `refused`: told why a spare that was there wasn't taken (and, for another launch, the names of the fields that differ).
    */
-  take(config: RunConfig, protocol: number, keep: boolean, accept: { kept: boolean; spare: boolean }): KeptProcess | SpareProcess | null
+  take(config: RunConfig, protocol: number, keep: boolean, accept: { kept: boolean; spare: boolean }, refused?: (why: SpareWhy, differs?: string) => void): KeptProcess | SpareProcess | null
   /** Resolves once the chat's kept process, if one is being ended, has exited and its user is released. */
   settled(chatId: string): Promise<void>
   /** Ends the oldest spare, else the oldest kept process (the session pool needs a user); false when the table is empty. */
@@ -67,6 +69,9 @@ export type KeptTable = {
   size(): number
   spares(): number
 }
+
+/** A spare's refusals as the timing record names them. */
+const SPARE_REFUSALS: Record<string, SpareWhy> = { dead: 'dead', off: 'off', 'not a first run': 'not_first_run', 'another launch': 'another_launch', 'another keep': 'another_keep' }
 
 export function createKeptTable(deps: {
   timers: Timers
@@ -141,7 +146,7 @@ export function createKeptTable(deps: {
       k.timer = deps.timers.setTimeout(() => void drop(chatId, 'unused'), SPARE_LIFE_MS)
       return k.runId
     },
-    take(config, protocol, keep, accept) {
+    take(config, protocol, keep, accept, refused) {
       const k = table.get(config.chatId)
       if (k === undefined) return null
       const refusal = !k.handle.alive ? 'dead'
@@ -149,6 +154,11 @@ export function createKeptTable(deps: {
         : k.kind === 'spare' ? spareRefusal(k.spare, config, protocol, keep)
         : takeRefusal(k.state, config, protocol, deps.timers.now())
       if (refusal !== null) {
+        if (k.kind === 'spare') {
+          const differs = refusal === 'another launch' ? launchDiff(k.spare.launch, config, protocol) : undefined
+          refused?.(SPARE_REFUSALS[refusal] ?? 'none', differs)
+          if (differs !== undefined) deps.log({ type: 'spare_launch_differs', runId: k.runId, fields: differs })
+        }
         void drop(config.chatId, refusal)
         return null
       }

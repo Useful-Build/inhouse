@@ -33,6 +33,7 @@ import { RunStream } from './run-stream.ts'
 import { hostSession, type SessionHandle, type SessionRun, type SpawnSession } from './session-host.ts'
 import { createKeptTable, type KeptProcess, type SpareProcess } from './kept.ts'
 import { createSpares } from './spare-start.ts'
+import { createRunNotes } from './run-note.ts'
 import { json, readJson, refuse } from './answer.ts'
 import { keepable, keptAfterTurn } from '../session/keep.ts'
 import { RunLists, type KeptLists } from './kept-tools.ts'
@@ -292,6 +293,7 @@ export function createRoot(deps: RootDeps): Root {
     timers,
     log: deps.log,
   })
+  const notes = createRunNotes({ boot: deps.boot, sessionPrestart: deps.sessionPrestart, setupFailed: (chatId) => spares.failed(chatId) })
 
   // A spare's uid maps to no token either (no run holds it): the proxy refuses its calls, and they don't end it.
   const tokenForUid = (uid: number, route?: string, asked?: string): string | null => {
@@ -412,7 +414,7 @@ export function createRoot(deps: RootDeps): Root {
     }
     // The chat's kept process or spare, when it can serve this start; one that can't is ended (and its user released) first.
     const keepNow = deps.sessionKeep === true && keepable(config)
-    live.taken = kept.take(config, live.protocol, keepNow, { kept: deps.sessionKeep === true, spare: deps.sessionPrestart === true })
+    live.taken = notes.take(kept, live, config, live.protocol, keepNow, { kept: deps.sessionKeep === true, spare: deps.sessionPrestart === true })
     try {
       await kept.settled(config.chatId)
       user = live.taken?.user ?? (await allocate(config.chatId))
@@ -594,7 +596,7 @@ export function createRoot(deps: RootDeps): Root {
       audit: live.auditSender,
       onQueryStarted: () => void (live.queryRan = true),
       onStoreResult: (cp) => void (live.checkpoint = cp),
-      timing: { t0: live.t0, marks: live.marks, ...(toolsRemoved === undefined ? {} : { toolsRemoved }) },
+      timing: { t0: live.t0, marks: live.marks, ...(toolsRemoved === undefined ? {} : { toolsRemoved }), ...notes.of(live) },
       ...(toolLists === undefined ? {} : { toolLists }),
       live: live.liveLane === null ? null : (frame) => live.liveLane?.push(frame),
       onIdleTools: (tools) => live.lists.held(tools),

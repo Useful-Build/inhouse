@@ -23,7 +23,9 @@ reaches the model and the store (`runner/test/store/spare-startup.test.ts`).
    bits, so another person can't guess it) and keeps it for the page's first question. It says `prepare { chatId, model }`
    on the chat socket it already holds open: on page open and on the first key typed (a new chat's composer, or Today's,
    whose question starts a chat), at most once every 30 s from a tab. Only a v2 socket sends it; nothing the person typed goes with it.
-   A model picked after it was said isn't said again: the first question then starts fresh, as before.
+   A model picked after it was said isn't said again: the first question then starts fresh, as before. A signal said
+   before the socket is open (the socket opens after the app is ready, so a fast typist is first) is held, the newest
+   only, and sent when the socket opens; one older than 30 s is dropped.
 2. **The Worker's checks (ledger R1, rewritten as built).** The object reads the message only from a person's v2 socket.
    It counts one per 30 s per person and drops the rest unread. It accepts an id with no chat yet, or the caller's own
    chat with no turns, never another person's, a deleted one, or an id another person holds. It holds the id for that
@@ -63,9 +65,14 @@ reaches the model and the store (`runner/test/store/spare-startup.test.ts`).
 
 - A new chat's first message in a warm container can skip the user, the skills, the spawn and the CLI's start, when it
   comes within 60 s of the signal and on the default model the page opened with.
-- One signal per 30 s per person: new chats opened back to back within 30 s mostly start fresh. The bench's S2 reports
-  the runs that found a spare ready, those that waited on one being set up, and those that started fresh apart
-  (`S2-spare`, `S2-waited`, `S2-fresh`; `spare_taken`, `spare_wait_ms`).
+- One signal per 30 s per person: new chats opened back to back within 30 s mostly start fresh. The bench's S2 is two
+  scenarios: `S2-spare` (one run per 30 s, each typed after its page's signal went out) and `S2-fresh` (back to back).
+  The timing record says what became of each first message's signal (`prestart`: the Worker's outcome, or `none` when
+  none arrived), why no spare was taken (`container.spare_why`), which launch fields differed when the spare's launch
+  wasn't the start's (`container.launch_differs`), and the container's first run carries its boot marks
+  (`container.boot`). Codes and numbers only.
+- A first send admitted before the Worker has finished its checks of the signal finds the id's chat row and the signal
+  is refused (`prestart: refused`): the fence stays, so that send starts fresh.
 - A spare holds a user and about 190 to 260 MB for at most 60 s; 2 per container at most.
 - A chat opened from the list gets no spare (it has turns: the kept process of 0035 covers its next message).
 - The demo has no socket and no spare: nothing there changes.

@@ -10,7 +10,9 @@
 // - the run that took a spare doesn't say so in its timing, or one that didn't says it did;
 // - a first message that comes while its spare is still being set up starts a second process or user, is refused as a
 //   live chat, or (the setup failing) never starts, or releases a user twice; its wait isn't in its timing;
-// - the page saying its id again ends or doubles the chat's unused spare.
+// - the page saying its id again ends or doubles the chat's unused spare;
+// - a first run that took no spare doesn't say why (none held, a failed setup, another launch and which fields), or one that
+//   took it says it didn't; the container's first run doesn't say how the container came up, or a later run says it again.
 import { afterEach, describe, expect, it } from 'vitest'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, SPEED_VERSION, type RunEvent, type RunStart } from '../../../shared/protocol/index.ts'
 import { SPARE_MAX } from '../../../shared/protocol/spare.ts'
@@ -54,7 +56,7 @@ function answeredBy(events: RunEvent[]): number {
   if (m === null) throw new Error('no answer')
   return Number(m[1])
 }
-const timingOf = (events: RunEvent[]) => (events.at(-1) as { timing?: { spare?: true; tools_removed?: string; marks: Record<string, number> } }).timing
+const timingOf = (events: RunEvent[]) => (events.at(-1) as { timing?: { spare?: true; spare_why?: string; launch_differs?: string; boot?: Record<string, number | null>; tools_removed?: string; marks: Record<string, number> } }).timing
 const spareEnded = (root: TestRoot) => root.logs.filter((l) => l.type === 'spare_session_ended').map((l) => l.why)
 
 describe('a spare session process', () => {
@@ -90,11 +92,12 @@ describe('a spare session process', () => {
     expect(new Set(root.egress.tokens.slice(from).map((t) => t.token))).toEqual(new Set(['tok_spare_first_turn_01234']))
   })
 
-  it.each<[string, Partial<RunStart>]>([
-    ['another model', { model: 'claude-other' }],
-    ['another system prompt', { systemPrompt: 'other' }],
-    ['another session id', { sessionId: 'aaaaaaaa-2a8c-4f4e-9d36-0c1c7f6b2a11' }],
-  ])('a first message with %s never takes it: the spare is ended and the run starts fresh', async (_what, over) => {
+  it.each<[string, Partial<RunStart>, string]>([
+    ['another model', { model: 'claude-other' }, 'model'],
+    ['another system prompt', { systemPrompt: 'other' }, 'systemPrompt'],
+    ['another session id', { sessionId: 'aaaaaaaa-2a8c-4f4e-9d36-0c1c7f6b2a11' }, 'sessionId'],
+    ['another model and prompt', { model: 'claude-other', systemPrompt: 'other' }, 'model,systemPrompt'],
+  ])('a first message with %s never takes it: the spare is ended and the run starts fresh', async (_what, over, fields) => {
     const root = await spareRoot()
     const start = await spare(root)
     const spareUid = root.users.uids.get(start.chatId)
@@ -103,8 +106,40 @@ describe('a spare session process', () => {
     expect(events.at(-1)).toMatchObject({ type: 'finished' })
     expect(spawned).toBe(before + 1)
     expect(timingOf(events)?.spare).toBeUndefined()
+    expect(timingOf(events)).toMatchObject({ spare_why: 'another_launch', launch_differs: fields })
+    expect(root.logs.filter((l) => l.type === 'spare_launch_differs').map((l) => l.fields)).toEqual([fields])
     expect(spareEnded(root)).toEqual(['another launch'])
     expect(root.users.uids.get(start.chatId)).toBe(spareUid)
+  })
+
+  it("a first message with no spare held says none; the one that takes its spare says no why; only the container's first run says how it came up", async () => {
+    const root = await spareRoot()
+    const first = timingOf(await postRun(root, runStart({ prompt: 'one' })))
+    expect(first).toMatchObject({ spare_why: 'none', boot: { up_ms: expect.any(Number) } })
+    expect(first?.spare).toBeUndefined()
+    const start = await spare(root)
+    const took = timingOf(await postRun(root, start))
+    expect(took?.spare).toBe(true)
+    expect(took?.spare_why).toBeUndefined()
+    expect(took?.boot).toBeUndefined()
+  })
+
+  it('a spare whose setup failed before the first message came says so, and a spare started for another keep says that', async () => {
+    const users = testSessionUsers({})
+    const write = users.writeBrandSkills.bind(users)
+    let fails = 1
+    users.writeBrandSkills = async (...a) => {
+      if (fails-- > 0) throw new Error('skills down')
+      return write(...a)
+    }
+    const root = await spareRoot({ users, sessionKeep: true })
+    const failed = runStart({ prompt: 'one', chatId: 'c-failed-setup' })
+    expect(await postSpare(root, launchOf(failed))).toEqual({ status: 202, body: { started: true } })
+    await waitFor(() => root.logs.some((l) => l.type === 'spare_failed'), 'the spare setup to fail')
+    expect(timingOf(await postRun(root, failed))?.spare_why).toBe('setup_failed')
+    // Started without `keepSession`, the first message says it would keep: the process wasn't started for that.
+    const other = await spare(root, { chatId: 'c-other-keep' })
+    expect(timingOf(await postRun(root, { ...other, keepSession: true }))?.spare_why).toBe('another_keep')
   })
 
   it('asked for again on its launch, the unused spare answers started and lives on; on another launch the chat is busy', async () => {
@@ -164,6 +199,7 @@ describe('a spare session process', () => {
     expect(events.at(-1)).toMatchObject({ type: 'finished' })
     expect(spawned).toBe(before + 1)
     expect(timingOf(events)?.spare).toBeUndefined()
+    expect(timingOf(events)?.spare_why).toBe('setup_failed')
     expect(timingOf(events)?.marks.spare_wait).toEqual(expect.any(Number))
     expect(root.logs.filter((l) => l.type === 'spare_failed').map((l) => l.why)).toEqual(['skills'])
     // The spare's allocation and the run's, each released exactly once.

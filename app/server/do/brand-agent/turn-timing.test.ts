@@ -82,13 +82,15 @@ describe('the record on turn.finished', () => {
       start: { model_check_ms: 0, actions_ms: 0, reserve_ms: 30, skills_ms: 0, mint_ms: 5, place_ms: 200 },
       container: { marks: CONTAINER.marks, sdk: CONTAINER.sdk, tools: [{ at: 900, ms: 450, audit_ms: 20 }], reconnects: 1, tools_removed: 'tool_changed' },
       model_calls: [CALL],
+      // A chat's first start says what became of its `prepare`: no signal reached the object.
+      prestart: 'none',
       // 7735 less the steps (the model and prompt reads side by side, with their two seams: 2000 of wall time; reserve,
       // mint and place in a row: 235) less the container's run from user to end (1990): the trip back.
       unaccounted_ms: 3_510,
     })
     expect(TurnTimingSchema.safeParse(timing).success).toBe(true)
-    // Numbers only, but for fixed codes (here the kept process's fresh-start reason): no other string in the record.
-    expect(JSON.stringify(timing).match(/"[^"]*":\s*"[^"]*"/g)).toEqual(['"tools_removed":"tool_changed"'])
+    // Numbers only, but for fixed codes (here the kept process's fresh-start reason and the prepare's outcome): no other string in the record.
+    expect(JSON.stringify(timing).match(/"[^"]*":\s*"[^"]*"/g)).toEqual(['"tools_removed":"tool_changed"', '"prestart":"none"'])
     // The tool's real length and its audit's wait went onto its step's trace row, by its tool_use id.
     const row = h.sql.exec<{ ms: number; audit_ms: number }>(
       "SELECT json_extract(json, '$.ms') AS ms, json_extract(json, '$.audit_ms') AS audit_ms FROM turn_trace WHERE turn_id = ? AND json_extract(json, '$.id') = 'tu_1'", a.turnId).one()
@@ -129,7 +131,7 @@ describe('a turn that ends session_crashed says how', () => {
     expect(timing.container).toEqual({ marks: EXIT.marks, sdk: {}, tools: [], exit: EXIT.exit })
     expect(timing).not.toHaveProperty('ended_by')
     expect(TurnTimingSchema.safeParse(timing).success).toBe(true)
-    expect(JSON.stringify(timing)).not.toMatch(/"[^"]*":\s*"/)
+    expect(JSON.stringify({ ...timing, prestart: undefined })).not.toMatch(/"[^"]*":\s*"/)
   }))
 
   it('the server ending it itself: a record naming why, with no runner half', () => inAgent(async h => {

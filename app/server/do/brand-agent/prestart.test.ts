@@ -7,13 +7,15 @@
 //   the runner would never take it; or the launch carries anything of a turn (a token, a message, an attachment);
 // - an id held by one person can be taken by another's first send, or the hold makes a chat row anywhere;
 // - a signal the runner skipped, refused or failed holds the id (or moves an earlier hold's end), or a repeat ends one;
-// - with the switch off anything is read, held or sent.
+// - with the switch off anything is read, held or sent;
+// - the chat's first turn doesn't say what became of its signal (none reached the object, one dropped by the limit, one
+//   refused because the send came first, one the runner took), or a dropped signal hides an earlier one's outcome.
 import { describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
-import { RunStart } from '../../../shared/protocol/index.ts'
+import { RunStart, type RunEventBody } from '../../../shared/protocol/index.ts'
 import { SpareStart } from '../../../shared/protocol/spare.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
-import { MEMBER, MIN, OTHER, T0, d1Chat, inAgent, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
+import { MEMBER, MIN, OTHER, T0, d1Chat, ev, inAgent, settle, type Harness } from '../../testing/brand-agent/core-harness.ts'
 import type { SocketPrincipal } from './sockets.ts'
 import type { Refusal } from './ports.ts'
 import { PREPARE_EVERY_MS, PRESTART_HOLD_MS } from './prestart-hold.ts'
@@ -157,6 +159,61 @@ describe("a new chat's page asks for its session ahead", () => {
     expect(spares(h)).toEqual([])
     expect(held(h)).toEqual([])
     expect(h.sql.exec('SELECT 1 FROM prestart_people').toArray()).toEqual([])
+  }))
+})
+
+describe("a chat's first turn says what became of its prepare", () => {
+  const recordOf = (h: Harness, runId: string, turnId: string) =>
+    (h.events(runId).find(e => e.type === 'turn.finished' && e.turnId === turnId) as { timing?: { prestart?: string } }).timing
+  /** Sends the chat's first message, lets its turn end, and reads the record's word. */
+  async function firstTurn(h: Harness, chatId: string, key: string): Promise<string | undefined> {
+    const a = ok(await h.submit(chatId, key))
+    await settle()
+    h.push(a.turnId, ev.started(), { ...ev.success(), timing: { marks: { user: 1, end: 2 }, sdk: {}, tools: [] } } as RunEventBody)
+    await settle()
+    return recordOf(h, a.runId, a.turnId)?.prestart
+  }
+
+  it.each<[string, (h: Harness) => Promise<unknown>, string]>([
+    ['no signal reached the object', async () => undefined, 'none'],
+    ['the runner took the spare', async h => { await prepare(h, 'c-rec') }, 'started'],
+    ['the runner skipped it', async h => { h.pool.prestartAnswer = { skipped: 'no_route' }; await prepare(h, 'c-rec') }, 'no_route'],
+    ['the switch was off', async h => { h.core.prestartOn = false; await prepare(h, 'c-rec') }, 'off'],
+    ['the person already spent their one signal', async h => { await prepare(h, 'c-other'); await prepare(h, 'c-rec') }, 'rate_limited'],
+  ])('%s: %s', (_what, given, note) => inAgent(async h => {
+    await given(h)
+    expect(await firstTurn(h, 'c-rec', 'key-rec001')).toBe(note)
+  }))
+
+  it('a dropped signal for a chat leaves what an earlier signal for it noted', () => inAgent(async h => {
+    expect(await prepare(h, 'c-rec')).toBe('started')
+    expect(await prepare(h, 'c-rec')).toBe('rate_limited')
+    expect(await firstTurn(h, 'c-rec', 'key-rec002')).toBe('started')
+  }))
+
+  it('a signal that comes after the send was admitted is refused, and the first turn says so', () => inAgent(async h => {
+    const a = ok(await h.submit('c-late', 'key-late001'))
+    expect(await prepare(h, 'c-late')).toBe('refused')
+    await settle()
+    h.push(a.turnId, ev.started(), { ...ev.success(), timing: { marks: { user: 1, end: 2 }, sdk: {}, tools: [] } } as RunEventBody)
+    await settle()
+    expect(recordOf(h, a.runId, a.turnId)?.prestart).toBe('refused')
+  }))
+
+  it("only a chat's first start says it: a later turn of the chat has no word", () => inAgent(async h => {
+    const TIMING = { marks: { user: 1, end: 2 }, sdk: {}, tools: [] }
+    const answer = (turnId: string, entries: number) => h.push(turnId, ev.started(), ev.checkpoint(entries, `u${entries}`, entries - 1), { ...ev.success(), timing: TIMING } as RunEventBody, ev.released({ mainEntries: entries, lastUuid: `u${entries}`, lastUuidIndex: entries - 1 }))
+    expect(await prepare(h, 'c-two')).toBe('started')
+    const first = ok(await h.submit('c-two', 'key-two00001'))
+    await settle()
+    answer(first.turnId, 1)
+    await settle()
+    const next = ok(await h.submit('c-two', 'key-two00002'))
+    await settle()
+    answer(next.turnId, 2)
+    await settle()
+    expect(recordOf(h, first.runId, first.turnId)?.prestart).toBe('started')
+    expect(recordOf(h, next.runId, next.turnId)).not.toHaveProperty('prestart')
   }))
 })
 

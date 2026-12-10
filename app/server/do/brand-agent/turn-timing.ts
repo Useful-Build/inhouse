@@ -2,7 +2,7 @@
 // `turn.live` as `inhouse.t.<step>_ms`) and each model call's checks (from the egress's release). At the turn's end
 // event they become its timing record (`TurnTiming`, on `turn.finished`). Every method is synchronous and only stores
 // numbers, so timing never adds a wait to a turn. A record lost to an object restart only misses what it held.
-import { START_STEPS, TIMING_CALLS_MAX, type ModelCallTiming, type StartStep, type TurnTiming, type WorkerEnd } from '../../../shared/contract/runs.ts'
+import { START_STEPS, TIMING_CALLS_MAX, type ModelCallTiming, type PrestartNote, type StartStep, type TurnTiming, type WorkerEnd } from '../../../shared/contract/runs.ts'
 import type { RunTiming } from '../../../shared/protocol/index.ts'
 import type { SpanAttrs } from '../../trace/span.ts'
 
@@ -14,6 +14,8 @@ interface Entry {
   /** The steps that ran side by side, and the wall time they took together. */
   joined?: { steps: readonly StartStep[]; ms: number }
   calls: ModelCallTiming[]
+  /** What became of the chat's `prepare`, on its first start. */
+  prestart?: PrestartNote
 }
 
 const whole = (ms: number) => Math.max(0, Math.round(ms))
@@ -51,6 +53,12 @@ export class TurnTimings {
     this.#of(turnId).joined = { steps, ms: whole(ms) }
   }
 
+  /** What became of the chat's `prepare` (prestart.ts), noted once when its first start picks the session id. */
+  prestart(turnId: string, note: PrestartNote): void {
+    const e = this.#of(turnId)
+    e.prestart ??= note
+  }
+
   /** A model call's checks before it was sent (the egress's release). */
   call(turnId: string, timing: ModelCallTiming): void {
     const e = this.#of(turnId)
@@ -84,6 +92,9 @@ export class TurnTimings {
         container: {
           marks: container.marks,
           ...(container.spare === true ? { spare: true } : {}),
+          ...(container.spare_why === undefined ? {} : { spare_why: container.spare_why }),
+          ...(container.launch_differs === undefined ? {} : { launch_differs: container.launch_differs }),
+          ...(container.boot === undefined ? {} : { boot: container.boot }),
           ...(container.reconnects === undefined ? {} : { reconnects: container.reconnects }),
           ...(container.tools_removed === undefined ? {} : { tools_removed: container.tools_removed }),
           sdk: container.sdk,
@@ -96,6 +107,7 @@ export class TurnTimings {
         },
       }),
       model_calls: e.calls,
+      ...(e.prestart === undefined ? {} : { prestart: e.prestart }),
       unaccounted_ms: turnMs - steps - run,
       ...(endedBy === undefined ? {} : { ended_by: endedBy }),
     }

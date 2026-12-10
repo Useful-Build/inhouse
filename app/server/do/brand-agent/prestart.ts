@@ -17,6 +17,7 @@
 //   already running at `SPEED_VERSION` or later (runner.ts). A start on another launch never takes the spare (the
 //   runner's own check): a guess wrong here costs the spare, never the turn.
 // - With the switch off nothing is read, held or sent.
+import { PRESTART_OUTCOMES, type PrestartNote } from '../../../shared/contract/runs.ts'
 import { SpareStart } from '../../../shared/protocol/spare.ts'
 import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
 import type { ResolvedTurn } from '../../api/runs.ts'
@@ -28,9 +29,40 @@ import { LAST_ROUTES } from './core-shared.ts'
 import { safeError } from '../../safe-error.ts'
 import { PREPARE_EVERY_MS, PRESTART_HOLD_MS, reservedByOther } from './prestart-hold.ts'
 
-export type PrestartOutcome =
-  | 'off' | 'rate_limited' | 'refused' | 'busy' | 'model_off' | 'unbuildable'
-  | 'no_runner' | 'not_running' | 'protocol' | 'no_route' | 'full' | 'chat_busy' | 'stopping' | 'started' | 'failed'
+export type PrestartOutcome = (typeof PRESTART_OUTCOMES)[number]
+
+/** How long a chat's note outlives its signal: a spare lives 60 s, a first send comes within that or not at all. */
+const NOTE_LIFE_MS = 10 * 60_000
+/** Chats noted at once; past it the oldest note goes. */
+const NOTES_MAX = 64
+
+/**
+ * What became of each chat's last `prepare`, in memory only (an object restart loses it, and the first start then says
+ * `none`): read once by the chat's first start for its timing record, so the speed bench can say why a spare was or
+ * wasn't taken. Codes only.
+ */
+export class PrestartNotes {
+  readonly #notes = new Map<string, { code: PrestartNote; at: number }>()
+
+  /** The signal's outcome, replacing what was noted. */
+  set(chatId: string, code: PrestartNote, now: number): void {
+    this.#notes.delete(chatId)
+    this.#notes.set(chatId, { code, at: now })
+    if (this.#notes.size > NOTES_MAX) this.#notes.delete(this.#notes.keys().next().value!)
+  }
+
+  /** A dropped signal, which says nothing about a chat that has a note already. */
+  setIfAbsent(chatId: string, code: PrestartNote, now: number): void {
+    if (!this.#notes.has(chatId)) this.set(chatId, code, now)
+  }
+
+  /** The chat's note, taken out: `none` when no signal for it reached the object (or its note is old). */
+  take(chatId: string, now: number): PrestartNote {
+    const n = this.#notes.get(chatId)
+    this.#notes.delete(chatId)
+    return n === undefined || now - n.at > NOTE_LIFE_MS ? 'none' : n.code
+  }
+}
 
 /** Route 29's resolved settings (a person's send carries them as `SubmitTurn`, where the helpers' model is optional). */
 export type PrestartSettings = Omit<ResolvedTurn, 'subagentModel'> & Pick<SubmitTurn, 'subagentModel'>
@@ -53,6 +85,8 @@ export interface PrestartDeps {
   keepSession: boolean
   storeDelta: boolean
   pool: Pick<RunnerPoolPort, 'prestart'>
+  /** Where each signal's outcome is noted for the chat's first start. */
+  notes: PrestartNotes
 }
 
 /** One `prepare` signal. Never throws: every outcome is logged (`session_prestart`) and returned. */
@@ -62,6 +96,9 @@ export async function prepareChat(d: PrestartDeps, memberId: string, chatId: str
     return 'failed' as const
   })
   console.log({ event: 'session_prestart', outcome })
+  // A dropped signal never replaces what an earlier one of the same chat left.
+  if (outcome === 'rate_limited') d.notes.setIfAbsent(chatId, outcome, d.now())
+  else d.notes.set(chatId, outcome, d.now())
   return outcome
 }
 
@@ -80,6 +117,7 @@ async function prepare(d: PrestartDeps, memberId: string, chatId: string, picker
   const last = d.sql.exec<{ at_ms: number }>('SELECT at_ms FROM prestart_people WHERE member_id = ?', memberId).toArray()[0]
   if (last !== undefined && now - last.at_ms < PREPARE_EVERY_MS) return 'rate_limited'
   d.sql.exec('INSERT OR REPLACE INTO prestart_people (member_id, at_ms) VALUES (?, ?)', memberId, now)
+  d.notes.set(chatId, 'in_flight', now)
   // Old holds and counts go here (a hold is kept a while past its end for `takeReserved`, see above).
   d.sql.exec('DELETE FROM prestart_chats WHERE until_ms <= ?', now - PRESTART_HOLD_MS)
   d.sql.exec('DELETE FROM prestart_people WHERE at_ms < ?', now - PREPARE_EVERY_MS)

@@ -142,9 +142,39 @@ export type StoreCalls = z.infer<typeof StoreCalls>
 export const KEPT_FRESH_WHYS = ['tool_removed', 'tool_changed', 'list_unread', 'no_baseline'] as const
 export type KeptFreshWhy = (typeof KEPT_FRESH_WHYS)[number]
 
+/**
+ * `GET /boot` (`SPEED_VERSION`, with the protocol header): how the container's own start went, from the image's
+ * entrypoint on. `ca_wait_ms`: the entrypoint's wait for the intercept certificate and its trust-store update;
+ * `node_start_ms`: from there until the root's code ran; `listen_ms`: from there until the API listened. Null when the
+ * entrypoint didn't stamp its times (a run outside the image).
+ */
+export const BootMarks = z.strictObject({ ca_wait_ms: TimingMs.nullable(), node_start_ms: TimingMs.nullable(), listen_ms: TimingMs.nullable() })
+export type BootMarks = z.infer<typeof BootMarks>
+/**
+ * A container's first run carries how the container came up (`boot`): the `GET /boot` marks, and `up_ms`, how long the
+ * root had been running when the run came in (a run that came before the container was settled shows a small number).
+ * Later runs on the container carry none.
+ */
+export const RunBoot = z.strictObject({ ...BootMarks.shape, up_ms: TimingMs })
+export type RunBoot = z.infer<typeof RunBoot>
+
+/**
+ * What the chat's spare session process was when a first run came in and didn't take one (`spare_why`): `none` nothing
+ * was held for the chat (no signal, or one the Worker skipped or refused), `setup_failed` the chat's spare was started
+ * and its setup failed (or was still being set up and failed), `dead` its process had exited, `off` the runner's switch
+ * was off, `another_launch` its launch wasn't this run's (`launch_differs` names the fields), `another_keep` it was
+ * started for another keep, `not_first_run` the run was a resume. The root's word, on a run that took no spare.
+ */
+export const SPARE_WHYS = ['none', 'setup_failed', 'dead', 'off', 'another_launch', 'another_keep', 'not_first_run'] as const
+export type SpareWhy = (typeof SPARE_WHYS)[number]
+
 export const RunTiming = z.strictObject({
   marks: ContainerMarks,
   spare: z.literal(true).optional(),
+  spare_why: z.enum(SPARE_WHYS).optional(),
+  /** `another_launch` only: the names of the launch fields that differed (the spare's against this run's), sorted. */
+  launch_differs: z.string().regex(/^[A-Za-z]{1,40}(,[A-Za-z]{1,40}){0,15}$/).optional(),
+  boot: RunBoot.optional(),
   reconnects: z.int().nonnegative().max(16).optional(),
   tools_removed: z.enum(KEPT_FRESH_WHYS).optional(),
   sdk: z.strictObject({ ttft_ms: TimingMs.optional(), time_to_request_ms: TimingMs.optional(), duration_api_ms: TimingMs.optional() }),
@@ -155,12 +185,3 @@ export const RunTiming = z.strictObject({
   store: StoreCalls.optional(),
 })
 export type RunTiming = z.infer<typeof RunTiming>
-
-/**
- * `GET /boot` (`SPEED_VERSION`, with the protocol header): how the container's own start went, from the image's
- * entrypoint on. `ca_wait_ms`: the entrypoint's wait for the intercept certificate and its trust-store update;
- * `node_start_ms`: from there until the root's code ran; `listen_ms`: from there until the API listened. Null when the
- * entrypoint didn't stamp its times (a run outside the image).
- */
-export const BootMarks = z.strictObject({ ca_wait_ms: TimingMs.nullable(), node_start_ms: TimingMs.nullable(), listen_ms: TimingMs.nullable() })
-export type BootMarks = z.infer<typeof BootMarks>

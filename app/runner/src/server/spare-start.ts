@@ -21,12 +21,16 @@ import { hostSession } from './session-host.ts'
 
 /** How long a spare's process has to say `ready`. */
 export const SPARE_READY_MS = 3_000
+/** Chats remembered as having a failed spare setup, for their first run's record. */
+const FAILED_MAX = 32
 
 export type Spares = {
   /** `POST /spares` with an accepted protocol at `SPEED_VERSION` or above. */
   serve(req: IncomingMessage, res: ServerResponse, protocol: number): Promise<void>
   /** The chat's spare setup, while one runs: resolves once its process is in the kept table or gone. */
   setup(chatId: string): Promise<void> | undefined
+  /** Whether the chat's last spare setup failed (asked once: the answer is forgotten), for the first run's timing record. */
+  failed(chatId: string): boolean
   /** Resolves once every setup has settled (the runner's stop: `stopping` is true by then, so none adds its spare). */
   settled(): Promise<void>
 }
@@ -52,29 +56,41 @@ export function createSpares(deps: {
   log: (entry: Record<string, unknown>) => void
 }): Spares {
   const pending = new Map<string, Promise<void>>()
+  /** Chats whose spare setup failed, until their first run asks (bounded: the oldest goes past `FAILED_MAX`). */
+  const failed = new Set<string>()
   const keepOf = (launch: SpareStart) => deps.sessionKeep && launch.keepSession === true && launch.webFetchTyped === undefined
 
-  async function setUp(id: string, launch: SpareStart, protocol: number): Promise<void> {
+  /** Sets the spare up; true once it is in the kept table. */
+  async function setUp(id: string, launch: SpareStart, protocol: number): Promise<boolean> {
     const { chatId } = launch
     let user: SessionUser
     try {
       user = await deps.users.allocate(chatId)
     } catch (e) {
-      return deps.log({ type: 'spare_failed', runId: id, why: 'user', error: safeError(e) })
+      deps.log({ type: 'spare_failed', runId: id, why: 'user', error: safeError(e) })
+      return false
     }
     // The run's own guards (app.ts `checkUser`): never root (released at once), never a uid a run holds (not released: it is that run's).
     if (user.uid === 0 || user.gid === 0) {
       deps.log({ type: 'spare_failed', runId: id, why: 'root' })
-      return deps.release(chatId, user, id)
+      await deps.release(chatId, user, id)
+      return false
     }
-    if (deps.uidBusy(user.uid)) return deps.log({ type: 'spare_failed', runId: id, why: 'uid busy' })
+    if (deps.uidBusy(user.uid)) {
+      deps.log({ type: 'spare_failed', runId: id, why: 'uid busy' })
+      return false
+    }
     try {
       await deps.users.writeBrandSkills(chatId, user, launch.brandSkills ?? [])
     } catch (e) {
       deps.log({ type: 'spare_failed', runId: id, why: 'skills', error: safeError(e) })
-      return deps.release(chatId, user, id)
+      await deps.release(chatId, user, id)
+      return false
     }
-    if (deps.stopping()) return deps.release(chatId, user, id)
+    if (deps.stopping()) {
+      await deps.release(chatId, user, id)
+      return false
+    }
     const keep = keepOf(launch)
     const bornAt = deps.timers.now()
     let child: ChildProcess
@@ -82,7 +98,8 @@ export function createSpares(deps: {
       child = deps.spawn(user)
     } catch (e) {
       deps.log({ type: 'spare_failed', runId: id, why: 'spawn', error: safeError(e) })
-      return deps.release(chatId, user, id)
+      await deps.release(chatId, user, id)
+      return false
     }
     const { keepSession: _keep, ...sent } = launch
     const handle = hostSession({
@@ -108,12 +125,14 @@ export function createSpares(deps: {
     // takes it or ends it through the table, and allocates only once its user is released (the pool gives a chat the
     // same user, so this setup must never release one a run holds).
     if (how === 'idle' && !deps.stopping() && deps.kept.addSpare({ chatId, runId: id, user, handle, spare: { launch: launchKey(launch, protocol), keep, bornAt } })) {
-      return deps.log({ type: 'spare_started', runId: id })
+      deps.log({ type: 'spare_started', runId: id })
+      return true
     }
     deps.log({ type: 'spare_failed', runId: id, why: how === 'idle' ? 'not added' : 'ended' })
     handle.kill()
     await handle.exited
     await deps.release(chatId, user, id)
+    return false
   }
 
   return {
@@ -139,13 +158,24 @@ export function createSpares(deps: {
       const room = deps.kept.spareRoom(chatId, pending.size)
       if (room !== null) return json(res, 409, { refused: room })
       const id = `s_${randomBytes(9).toString('base64url')}`
+      failed.delete(chatId)
       const setup = setUp(id, launch, protocol)
-        .catch((e: unknown) => deps.log({ type: 'spare_failed', runId: id, why: 'setup', error: safeError(e) }))
-        .finally(() => pending.delete(chatId))
+        .catch((e: unknown) => {
+          deps.log({ type: 'spare_failed', runId: id, why: 'setup', error: safeError(e) })
+          return false
+        })
+        .then((added) => {
+          if (!added) {
+            failed.add(chatId)
+            if (failed.size > FAILED_MAX) failed.delete(failed.values().next().value!)
+          }
+          pending.delete(chatId)
+        })
       pending.set(chatId, setup)
       json(res, 202, { started: true })
     },
     setup: (chatId) => pending.get(chatId),
+    failed: (chatId) => failed.delete(chatId),
     settled: async () => void (await Promise.all([...pending.values()])),
   }
 }
