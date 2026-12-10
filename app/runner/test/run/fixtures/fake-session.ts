@@ -65,7 +65,8 @@
 //                      as each answer comes; then one sdk event {type: 'audits', replies}. <end> `finish`: then finished;
 //                      `wait`: then waits, and an interrupt ends it failed/interrupted, a stop failed/stopped (it sends
 //                      that at once, then waits for its calls still open and writes their answers, by toolUseId, to
-//                      `tool-replies.json` in its cwd before it ends); `crash`: then exits with code 3, no terminal event
+//                      `tool-replies.json` in its cwd before it ends; `end-sent` is written there once its end is sent);
+//                      `crash`: then exits with code 3, no terminal event
 //   late-title         sends one `Bash` audit entry and awaits its answer, then finished, then a `title` event
 //                      (`Best sellers by channel`), as a streaming run's title comes after its end
 // Every stop message it gets is written to `stop-message.json` in its cwd, as sent.
@@ -168,6 +169,9 @@ channel.onMessage((line) => {
   if ((raw?.type === 'interrupt' || raw?.type === 'stop') && mode === 'tools' && !ended) {
     ended = true
     event(raw.type === 'interrupt' ? { type: 'failed', reason: 'interrupted', message: 'interrupted' } : { type: 'failed', reason: 'stopped', message: 'stopped' })
+    // Written once the end is in the root's socket: the channel's write goes to the kernel at once while nothing waits
+    // ahead of it (libuv writes a stream with an empty queue straight away), so the root's next poll reads the end.
+    writeFileSync('end-sent', '')
     void Promise.all(toolCalls).then(() => {
       writeFileSync('tool-replies.json', JSON.stringify(toolReplies))
       end()
