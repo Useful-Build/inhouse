@@ -16,7 +16,7 @@ import { TAP } from '../ui/fields'
 import { fileIcon, fileSize } from '@/lib/file-meta'
 import { clock } from '../lib/dictation'
 import { useDictation } from './use-dictation'
-import { prepareNewChat } from '../state/prestart'
+import { prepareNewChat, prepareOnOpen } from '../state/prestart'
 import { ATTACHMENT_NAME_TOO_LONG, NO_MODEL_NOTE, NO_MODEL_YET, attachmentNameTooLong } from '../screens/chat/notes'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -128,7 +128,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   // A new chat's session starts ahead (state/prestart.ts): said when a new chat's page opens and on the first key typed
   // into a composer whose question starts a chat (Today's, or a new chat's). A model picked later isn't said again.
   const startsChat = variant === 'today' || chatKey === ''
-  useEffect(() => { if (variant === 'chat' && chatKey === '') prepareNewChat(useUi.getState().modelSel) }, [variant, chatKey])
+  useEffect(() => (variant === 'chat' && chatKey === '' ? prepareOnOpen(() => useUi.getState().modelSel) : undefined), [variant, chatKey])
   const setDraft = (v: string) => {
     if (startsChat && draft === '' && v !== '') prepareNewChat(modelSel)
     patch(variant === 'today' ? { todayDraft: v } : { chatDraft: v })
