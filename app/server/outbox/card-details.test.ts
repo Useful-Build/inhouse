@@ -352,24 +352,44 @@ describe('"Always allow" says what it covers (Stage 2 A4)', () => {
 })
 
 describe('a loop of collected calls (card facts are read for the lines the card shows only)', () => {
-  it('a call joining a collecting batch past the card\'s first lines reads no store facts and stores no rows', async () => {
+  /** A grant that takes 2 calls a day, then `extra` more calls of the loop beyond the 10 lines a card shows. */
+  async function loop(extra: number) {
     await insertGrant(db, {
       id: 'pg_cdloopAAAAAAAAAAAAAAAA', holder: `member:${ASKER}`, accountId: 'shopify:store', accountGen: SHOP_GEN, operation: 'shopify.order.tag_add',
       scopeKey: await tagKey(), perDay: 2, unitsMax: 1, policyRev: POLICY_REV, grantedRole: 'member', ceilingRev: 1, revokedAtMs: null,
     })
     const w = setup()
-    const calls = 2 + BATCH_FIRST_LINES + 4
-    const ids = Array.from({ length: calls }, (_, k) => ORDER(4000 + k))
+    const calls = 2 + BATCH_FIRST_LINES + extra
+    const ids = Array.from({ length: calls + 1 }, (_, k) => ORDER(4000 + k))
     w.rpc.cardFactsAnswer = clean({ ok: true, value: { orders: ids.map((id, k) => ({ ...order(4000 + k, `Customer ${k}`), id })), variants: null } }, { orderIds: ids, variantIds: [] })
-    for (const id of ids) {
+    for (const id of ids.slice(0, calls)) {
       const r = await w.call('shopify_order_tag_add', { orderIds: [id], tags: ['vip'] })
       expect(r.isError, JSON.stringify(r)).toBeUndefined()
     }
+    return { w, next: ids[calls]!, calls }
+  }
+
+  it('a call joining a collecting batch past the card\'s first lines reads no store facts and stores no rows', async () => {
+    const { w } = await loop(4)
     const batch = (await db.prepare("SELECT id, items_n FROM outbox_actions WHERE kind = 'batch'").first<{ id: string; items_n: number }>())!
     expect(batch.items_n).toBe(BATCH_FIRST_LINES + 4)
     const items = (await db.prepare('SELECT n, detail_json FROM outbox_items WHERE action_id = ? ORDER BY n').bind(batch.id).all<{ n: number; detail_json: string | null }>()).results
     expect(items.filter(i => i.detail_json !== null).map(i => i.n)).toEqual(Array.from({ length: BATCH_FIRST_LINES }, (_, k) => k + 1))
     // The two calls the grant took, then one read for each of the first lines; the rest read nothing.
     expect(w.rpc.cardFactsAsked).toHaveLength(2 + BATCH_FIRST_LINES)
+  })
+
+  it('an approval request for the same kind, made while that batch is past its first lines, is a card of its own with its rows', async () => {
+    const { w, next } = await loop(2)
+    const asked = w.rpc.cardFactsAsked.length
+    const wiring = { ...approvalsWiring(w.deps), admit: async () => ({ toolUseId: fresh('tu'), jobId: null }) }
+    const handler = approvalHandlers(() => wiring).approval_request!
+    const scope = { memberId: ASKER, chatId: CHAT, runId: 'r_cd', turnId: fresh('t'), nowMs: T0, requestId: fresh('req') }
+    const r = await handler.call(handler.input.parse({ operation: 'shopify_order_tag_add', args: { orderIds: [next], tags: ['vip'] } }), scope, { db })
+    expect(r.isError).toBeUndefined()
+    expect(w.rpc.cardFactsAsked).toHaveLength(asked + 1)
+    const card = await cardOf((await latest())!.id)
+    expect(card.kind).toBe('ask')
+    expect(card.detail?.rows[0]).toMatchObject({ order: `#${4000 + 2 + BATCH_FIRST_LINES + 2}`, customer: `Customer ${2 + BATCH_FIRST_LINES + 2}` })
   })
 })

@@ -420,11 +420,13 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
       const card = (nudge: boolean): StoredCard => ({ title: words.title, lines: words.lines, label: account.label, nudge, ...(always ? { always } : {}), ...(askMode ? { askMode: true } : {}) })
       // Stage 1 M3 (card details, #488): the store's facts for this call, read once, for the card's and each item's
       // display-only rows. Never in `card` or an item's line (the words the agent reads back).
-      // A call of a kind that collects, while the chat's collecting batch for it is already past the lines its card shows,
-      // almost always joins that batch and gets no rows (batch/request.ts `collect`), so it reads nothing: a loop of
-      // collected calls costs the store one read per shown line, not one per call. The rare one that ends as a card of its
-      // own (its grant has room again, a waiting slot is free) shows no store rows either.
+      // A call that goes on to join the chat's collecting batch for its kind (a script's proposal, an exact card past the
+      // grant's count, or a single-record run the grant has no room left for: a loop's calls, whose reserve then fails) while that batch
+      // is already past the lines its card shows gets no rows (batch/request.ts `collect`), so it reads nothing: a loop of
+      // collected calls costs the store one read per shown line, not one per call. A call that becomes a card of its own
+      // whatever the batch holds (an `ask` verdict, any other exact card) is read as before.
       const unshown = entry.coalesces === true && !(v.verdict === 'exact' && v.approver === 'admins')
+        && (collectAll === true || (v.verdict === 'run' && !('authority' in v) && !(entry.items !== undefined && r.records > 1)) || (v.verdict === 'exact' && v.guardrail === 'count'))
         && (await collectingItems(db, ctx, r, nowMs)) >= BATCH_FIRST_LINES
       const view = unshown ? null : await cardFactsFor(facts, entry, r, account.shop)
       // #572: the read can take up to 5 s; every row below is written at the clock after it, so an "Always allow" write's
