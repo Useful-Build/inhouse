@@ -191,7 +191,7 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             view with `[data-sheet-totals]`, `[data-more-arrived]` and `[data-sheet-actions]` (a full-width "Approve all
             450" and "No"; when one call holds several orders, so the items and the orders differ, every item count says
             "changes": "One approval covers 450 orders in 150 changes", "and 147 more changes", "See all 150 changes",
-            "Approve all 150 changes", and a table's buttons too: "Approve all 12 changes"); after an answer `[data-left-over]`
+            "Approve all 150 changes"); after an answer `[data-left-over]`
   Expected: a batch is always exact (Approve all and No, never Allow once or Always allow), with no badges, kicker or
             totals line; the answer sends `upTo` and totals from the card that was on screen when the press began
             (pointer down), even if the card grew before the click; a waiting batch reads itself every 5 s while the tab

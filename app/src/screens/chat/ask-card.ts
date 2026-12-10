@@ -164,11 +164,11 @@ export function coversText(b: Batch): string {
   return b.totals.amount ? `${units}, ${b.totals.amount}` : units
 }
 
-/** True while the card's items, records and units are one number: one order per item, so one count says all three. */
-const countsAgree = (b: Batch): boolean => b.totals.records === b.itemCount && b.totals.units === b.itemCount
+/** True while each item is one record, so the items count what the title counts and the bare number says it. */
+const countsAgree = (b: Batch): boolean => b.totals.records === b.itemCount
 
 /**
- * The count of the card's items. It says "changes" whenever the records or units differ (a call can name several orders),
+ * The count of the card's items. It says "changes" whenever the records differ (a call can name several orders),
  * so "150 changes" can't be read as 150 of the 450 orders the title counts; where they agree the bare number says it all.
  */
 export function itemsText(b: Batch, n: number = b.itemCount): string {
@@ -196,7 +196,7 @@ export function batchApproveLabel(b: Batch): string {
  * they sit in when they differ ("450 orders in 150 changes").
  */
 export function coversLine(b: Batch): string {
-  if (b.itemCount > 1 && countsAgree(b) && !b.totals.amount) return `One approval covers all ${fmtCount(b.itemCount, display())}`
+  if (b.itemCount > 1 && countsAgree(b) && b.totals.units === b.itemCount && !b.totals.amount) return `One approval covers all ${fmtCount(b.itemCount, display())}`
   const units = unitsText(b.totals.units, b.totals.unitsLabel)
   const inChanges = b.itemCount > 1 && !countsAgree(b) ? ` in ${itemsText(b)}` : ''
   return `One approval covers ${units}${inChanges}${b.totals.amount ? `, ${b.totals.amount}` : ''}`

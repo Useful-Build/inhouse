@@ -472,7 +472,7 @@ describe('batches (Stage 1 M3-U)', () => {
     expect(host.querySelector('tbody tr')?.textContent).toBe('Item 8001Location 601 · restock+10')
     // The total once, in the header: the line under the title is the tool alone.
     expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify')
-    expect(buttons()).toEqual(['See all 12 changes', 'Approve all 12 changes', 'No'])
+    expect(buttons()).toEqual(['See all 12', 'Approve all 12', 'No'])
   })
   test('a tag batch whose rows carry amounts (richer rows) stays a list: the table is chosen by the operation', async () => {
     const rows = ROWS.map(r => ({ ...r, amount: '$642.10' }))

@@ -120,7 +120,7 @@ const LAPSED: Record<string, string> = {
   paused: 'the agent was paused', restore_hold: 'the brand’s data was being restored', expired: 'no one answered in 7 days',
   over_ceiling: 'this kind of action is turned off', policy_changed: 'the rules changed', account_changed: 'the tool’s connection changed',
   asker_removed: 'the person who asked left the team', approver_not_allowed: 'the approver can no longer approve it',
-  channel_not_listed: 'the channel isn’t listed any more', permission_removed: 'the permission was removed', count: 'it’s past the permission’s limit for one call or for today',
+  channel_not_listed: 'the channel isn’t listed any more', permission_removed: 'the permission was removed', count: 'today’s allowance is used up',
   stale_approval: 'it wasn’t sent in time after the OK',
   chat_deleted: 'the chat it was asked in was deleted',
   over_limit: 'it’s over the limit set in Settings',
