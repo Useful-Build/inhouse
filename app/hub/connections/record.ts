@@ -134,6 +134,11 @@ export type ConnectionRecord = {
    * sign-in asks for them beside the rest (oauth/flow.ts). Absent: none asked.
    */
   stepUp?: string[]
+  /**
+   * When a read last succeeded (the answer of a `read` call), at most once a `LAST_READ_STEP_MS`: the tool page's "Last read".
+   * Absent: never read.
+   */
+  lastReadAtMs?: number
 }
 
 /**
@@ -226,6 +231,7 @@ export const ConnectionRecordSchema = z.strictObject({
   owner: MemberIdSchema.optional(),
   notStored: z.int().min(1).optional(),
   stepUp: z.array(z.string().regex(SCOPE_TOKEN)).min(1).max(MAX_SCOPES).optional(),
+  lastReadAtMs: z.int().nonnegative().optional(),
 })
   .refine(r => r.accountId === `mcp:${r.slug}`, 'account and slug')
   .refine(r => new Set(r.tools.map(t => t.name)).size === r.tools.length && new Set(r.tools.map(t => t.hubName)).size === r.tools.length, 'each tool once')
@@ -446,6 +452,12 @@ export function withCredential(r: ConnectionRecord, field: 'key' | 'client' | 't
   return { ...r, [field]: sealed, generation: r.generation + 1, list: null, state, lastError: null }
 }
 
+/** How often a successful read is written to the record (`lastReadAtMs`): the page shows the minute, so one write a minute is enough. */
+export const LAST_READ_STEP_MS = 60_000
+
+/** Whether a read answered at `nowMs` should stamp the record: it has no stamp yet, or the stamp is a step old. */
+export const readStampDue = (r: Pick<ConnectionRecord, 'lastReadAtMs'>, nowMs: number): boolean => r.lastReadAtMs === undefined || nowMs >= r.lastReadAtMs + LAST_READ_STEP_MS
+
 /** The scopes a refused call named added to those remembered (`stepUp`), at most 40; the same record when none is new. */
 export function withStepUp(r: ConnectionRecord, scopes: readonly string[]): ConnectionRecord {
   const next = scopeTokens([...(r.stepUp ?? []), ...scopes])
@@ -502,6 +514,9 @@ export function viewOf(r: ConnectionRecord): ConnectionView {
     state: r.state,
     list: r.list ? { ...r.list } : null,
     owner: r.owner ?? null,
+    lastError: r.lastError,
+    stepUp: r.stepUp === undefined ? [] : [...r.stepUp],
+    lastReadAtMs: r.lastReadAtMs ?? null,
   }
 }
 

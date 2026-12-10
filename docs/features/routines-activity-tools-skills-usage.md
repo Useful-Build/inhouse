@@ -125,7 +125,10 @@ Tools: list and pages
             Not connected holds everything else, each stored state in exactly one section
             (`src/screens/tools/list.ts`): a connection by address waiting for its sign-in or key says "Finish
             connecting" (an Admin's Continue opens the ladder at it), one signed in and waiting for its tools to be
-            checked says "Needs review" (Review tools), and a Member reads "Waiting on an admin" with no button; a
+            checked says "Needs review" (Review tools), and a Member reads "Waiting on an admin" with no button; one whose
+            last try the hub recorded as failed (`lastError`, carried through route C as a connect reason or `other`) says
+            "Didn't connect · <reason>" (Try again; a Member reads it too), and a review that waits keeps "Needs review"
+            with the reason beside it; a
             built-in tool whose first login failed says "Didn't connect · Its login failed at <time>." (Try again);
             a built-in tool being set up shows when it connects ("Connecting today", "Live by Fri, Nov 20"); then the
             tools offered (the built-in catalog, and the one-click catalog's listed entries, `listedCatalog()`, that
@@ -152,9 +155,9 @@ Tools: list and pages
             e2e/ship/connectors.spec.ts, src/screens/tools/list.test.ts, src/agent/http/connections.test.ts and
             client.test.ts (route 171, its failures),
             src/state/derive.tool-history.test.ts
-  Gaps:     a connection by address carries no stored failure to the app (the hub's `lastError` isn't in its listing),
-            so an abandoned or refused sign-in reads "Finish connecting", never "Didn't connect" with its reason
-            (#1266); the one-click catalog's Connect opens the connect page, not that entry's ladder
+  Gaps:     a sign-in that comes back refused records no `lastError` in the hub, so it still reads "Finish connecting"
+            (its reason shows on the connect page); the demo's sample connections carry no failed try;
+            the one-click catalog's Connect opens the connect page, not that entry's ladder
 
 Tools: Shopify's page lists each tool (route 152)
   Path:     Tools -> Shopify (`#/tools/shopify`), the product and the demo
@@ -181,8 +184,8 @@ Tools: Shopify's page lists each tool (route 152)
             page's reads are the agent's read tools), src/agent/mock.questions-ceiling.test.ts (the demo's list),
             e2e/visual.spec.ts (act-tool-shopify)
   Gaps:     no spec drives the Shopify page on the test build (the product's rows are covered at route 152 and in the
-            demo); a paused or disconnected tool shows its reads as Paused or Off but its writes keep the ceiling's
-            state; the phone layout is frozen and unchecked
+            demo); a paused or disconnected tool shows its reads and its writes as Paused or Off (the Admin's switch
+            gives way to the same tag, Edit limits stays); the phone layout is frozen and unchecked
 
 Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
   Path:     Tools (`#/tools`) -> "Connect a tool" (`#/tools/connect`; a connection already prepared is
@@ -598,7 +601,7 @@ only)
             `aria-expanded`) only when the line is cut, which opens the whole text in place, paragraphs kept, and turns
             into "Show less" (the connect review's rows do the same),
             the level `data-level=allow|approve|blocked` (an Admin's menu "Permission for <title>: <level>", a Member's
-            words) or a tag (Waiting for review, Hidden), and a chevron "Show what the agent reads for <title>" that
+            words) or a tag (Waiting for review, with an Admin's "Review" `[data-review-tool]` that opens the ladder at the review; Hidden), and a chevron "Show what the agent reads for <title>" that
             opens `[data-permission-detail]`; "Not used · N" `[data-permission-group=not-used]`, closed, a left-out
             tool's row saying why in the review's own sentence; `[data-not-stored]` under the groups when the server
             listed more tools than a connection holds; then (S-40) "Approvals" `[data-members-approve=on|off]`). A tool
@@ -697,10 +700,11 @@ only)
             shows a logo on a connection (the demo's `act-tool-larkdesk` is invented and keeps initials); "Signed in as"
             (no route carries the login's account name); the key's "Replace key" on a live connection (the ladder takes
             a key only while it waits); old and new text of a changed tool side by side (the hub keeps the hash of what
-            was confirmed, not its text); the tool's last use ("Last read": no route records when a connection by
-            address was last read, so it isn't shown; #1269); no e2e drives the trust switch; a 403
-            `insufficient_scope` while the tool is used answers `scope_mismatch` with no state of its own, so the page
-            shows "Sign in again" only from the hub's `sign_in_again` state or the sign-in's return
+            was confirmed, not its text); no e2e drives the trust switch; the Connection list's "Last read" is the hub's last answered
+            read (stamped at most once a minute); a 403 `insufficient_scope` while the tool is used answers
+            `scope_mismatch` with no state of its own: the hub keeps the scopes (`stepUp`) and the sign-in line says "Sign in
+            again to allow this", but the live page has no button to sign in from there (the ladder takes a sign-in only while
+            it waits)
 
 Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a brand's people see)
   Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk under Connected, Ledgerline under Being

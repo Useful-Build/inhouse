@@ -76,6 +76,8 @@ export interface PermRow {
 }
 /** A tool the agent can't use at all: it left the list, or it's outside our bounds. Never set. */
 export interface NotUsedRow { name: string; title: string; reason: string; tool: ConnectionTool }
+/** Whether a row offers the way into the review: an Admin, on a tool still waiting for its first one. */
+export const offersReview = (row: Pick<PermRow, 'status'>, admin: boolean): boolean => admin && row.status === 'Waiting for review'
 export interface Groups { read: PermRow[]; write: PermRow[]; notUsed: NotUsedRow[] }
 
 /** What a row says while the connection can't be read: the tool is held, not blocked. */

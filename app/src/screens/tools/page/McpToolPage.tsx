@@ -21,7 +21,7 @@ import { MembersApprove } from './MembersApprove'
 import { Permissions } from './Permissions'
 import { TrustData } from './TrustData'
 import { ToolMark } from './ToolMark'
-import { LIBRARY_NOTE, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, whoIs } from './view'
+import { LIBRARY_NOTE, STEP_UP_WORDS, isConnected, isReview, lostOf, needsAttention, noticeOf, settingUp, statusOf, whoIs } from './view'
 
 const CARD = 'rounded-2xl border border-border bg-card'
 const DESC = 'text-sm text-pretty text-muted-foreground'
@@ -110,7 +110,11 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   const checkedAt = snap?.list ?? conn?.list ?? null
   const info: [string, ReactNode][] = []
   if (reads && conn !== null) {
-    if (connection.path === 'signin') info.push(['Sign-in', lost === 'login' ? 'Ended' : loginHost !== null && holdsCredential ? `Signed in at ${loginHost}` : 'Not signed in yet'])
+    if (connection.path === 'signin') {
+      const signedIn = lost === 'login' ? 'Ended' : loginHost !== null && holdsCredential ? `Signed in at ${loginHost}` : 'Not signed in yet'
+      // A server refused a call for want of a scope: the next sign-in asks for it, so the line says to sign in again.
+      info.push(['Sign-in', connection.stepUp === true && holdsCredential && lost === null ? `${signedIn}. ${STEP_UP_WORDS}.` : signedIn])
+    }
     if (connection.path === 'key') info.push(['API key', lost === 'key' ? `Refused by ${name}. It can't be viewed.` : holdsCredential ? "Saved. It can't be viewed." : 'Not added yet'])
     if (connection.path === 'none') info.push(['Sign-in', 'None needed'])
     if (conn.destinations !== null) info.push([connection.path === 'key' ? 'Only sent to' : 'Address', <span key="a" className="font-mono">{connection.path === 'key' ? hostOf(conn.destinations.mcp) : shortAddress(conn.destinations.mcp)}</span>])
@@ -118,6 +122,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
   // These two need no read of the connection, so a Member's Overview has them too.
   info.push(['Who uses it', connection.personal === true ? `Only you. ${LIBRARY_NOTE}` : 'Everyone'])
   if (checkedAt !== null) info.push(['Tools checked', `${fmtDayWord(checkedAt.fetchedAt, openedAt, display())} at ${fmtTime(checkedAt.fetchedAt, display())}`])
+  if (connection.lastRead !== undefined) info.push(['Last read', `${fmtDayWord(connection.lastRead, openedAt, display())} at ${fmtTime(connection.lastRead, display())}`])
   const controls = who === 'admin' && (listed || isReview(connection.state))
   const overview = (info.length > 0 || controls) && (
     <>
@@ -182,7 +187,7 @@ export function McpToolPage({ toolKey, detail, connection }: { toolKey: string; 
           <TabPanel value="permissions">
             {snap === null && !toolsFailed && <p role="status" className={cn(DESC, 'mt-5')}>Reading its tools.</p>}
             {toolsFailed && <p role="status" className={cn(DESC, 'mt-5')}>{"We couldn't read its tools just now. Reload to try again."}</p>}
-            {snap !== null && <Permissions connectionId={connection.id} name={name} state={connection.state} snap={snap} admin={who === 'admin'} onRead={onRead} />}
+            {snap !== null && <Permissions connectionId={connection.id} name={name} state={connection.state} snap={snap} admin={who === 'admin'} onRead={onRead} onReview={goConnect} />}
             {/* Who approves this tool's changes; the switch for whoever may change brand settings, words for a Member. */}
             <MembersApprove connectionId={connection.id} name={name} mayChange={me?.can.editBrandSettings === true} className={LABEL} />
           </TabPanel>
