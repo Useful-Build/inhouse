@@ -307,6 +307,45 @@ async function sendAll(request: APIRequestContext, chatId: string, texts: string
   } finally { tab.close() }
 }
 
+// DEBUG (reverted before review): loops S7's fixture build to catch a turn that ends session_crashed.
+const LOOP_ONLY = true
+const LOOP_CHATS = 6
+test.beforeEach(({}, info) => { test.skip(LOOP_ONLY && !info.title.startsWith('LOOP'), 'DEBUG: only the S7 fixture loop runs') })
+
+test('LOOP S7 fixture build: 25 long-answer turns in batches of 8, every non-done turn printed', async ({ request }) => {
+  test.skip(!asked, NOT_ASKED)
+  test.setTimeout(120 * MINUTE)
+  const bad: string[] = []
+  for (let c = 0; c < LOOP_CHATS; c++) {
+    const id = await createChat(request, dana, undefined, `Speed bench loop ${c} ${randomUUID().slice(0, 8)}`)
+    const began = Date.now()
+    for (let done = 0; done < 25; done += BATCH) {
+      const what = `loop chat ${c}, turns from ${done + 1}`
+      const tab = await Tab.open(dana)
+      try {
+        const sent: Sent[] = []
+        for (let i = 0; i < Math.min(BATCH, 25 - done); i++) sent.push(await send(request, dana, id, 'scenario:speed-long-answer a line for the bench'))
+        for (const runId of new Set(sent.map(x => x.runId))) tab.attach(runId, 0)
+        const events = () => tab.frames().map(f => f.event as ChatEvent)
+        const endOf = (turnId: string) => events().find(e => (e.type === 'turn.finished' || e.type === 'turn.cancelled') && e.turnId === turnId)
+        const line = () => JSON.stringify({
+          what, positions: sent.map(x => x.position),
+          ends: sent.map(x => { const e = endOf(x.turnId); return e === undefined ? 'none' : e.type === 'turn.cancelled' ? { cancelled: e.why } : JSON.parse(diagnosis(e)) }),
+          notices: events().filter(e => e.type === 'notice').map(e => e.code), closed: tab.closed?.code ?? null,
+        })
+        try {
+          await tab.until(() => sent.every(x => endOf(x.turnId) !== undefined), `${what} to end`, 5 * MINUTE)
+        } catch (e) { bad.push(`${(e as Error).message}: ${line()}`) }
+        if (sent.some(x => { const e = endOf(x.turnId); return e !== undefined && e.type === 'turn.finished' && e.outcome !== 'done' })) bad.push(line())
+        console.log(`LOOP ${what}: ${sent.map(x => { const e = endOf(x.turnId); return e === undefined ? 'none' : e.type === 'turn.cancelled' ? 'cancelled' : e.outcome }).join(',')}`)
+      } finally { tab.close() }
+    }
+    console.log(`LOOP chat ${c} took ${Math.round((Date.now() - began) / 1000)} s, ${bad.length} bad so far`)
+    for (const b of bad.slice(-3)) console.log(`LOOP BAD ${b}`)
+  }
+  expect(bad, `every loop turn ended done:\n${bad.join('\n')}`).toEqual([])
+})
+
 /** One turn through the API in a chat of its own: the container is up and the model path is warm when it returns. */
 async function warmUp(request: APIRequestContext): Promise<void> {
   const id = await createChat(request, dana, undefined, 'Speed bench warm-up')
