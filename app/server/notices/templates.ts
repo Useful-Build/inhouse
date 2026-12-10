@@ -49,8 +49,8 @@ export const NOTICE_TEMPLATES: Readonly<Record<string, NoticeTemplate>> = {
   // rows without `person_id`; new agent notices use `notify_chat_*` (with `{person}`) or `notify_routine_*` (`m_system`).
   notify_message: { source: 'notify', text: 'Message from your Inhouse agent', who: 'Your Inhouse agent', fields: {}, body: { max: 3122 } },
   notify_report: { source: 'notify', text: 'Report from your Inhouse agent', who: 'Your Inhouse agent', fields: {}, body: { max: 3122 } },
-  notify_chat_message: { source: 'notify', text: 'Message from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s chat", fields: {}, body: { max: 3122 } },
-  notify_chat_report: { source: 'notify', text: 'Report from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s chat", fields: {}, body: { max: 3122 } },
+  notify_chat_message: { source: 'notify', text: 'Message from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s task", fields: {}, body: { max: 3122 } },
+  notify_chat_report: { source: 'notify', text: 'Report from your Inhouse agent', who: "Sent by your Inhouse agent in {person}'s task", fields: {}, body: { max: 3122 } },
   notify_routine_message: { source: 'notify', text: 'Message from your Inhouse agent', who: 'Sent by your Inhouse agent during a routine', fields: {}, body: { max: 3122 } },
   notify_routine_report: { source: 'notify', text: 'Report from your Inhouse agent', who: 'Sent by your Inhouse agent during a routine', fields: {}, body: { max: 3122 } },
   approval_waiting: { source: 'approvals', text: 'Approval waiting', who: 'Inhouse', fields: {}, body: { max: 300, optional: true } },

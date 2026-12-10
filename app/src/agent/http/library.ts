@@ -6,7 +6,7 @@ import type { Contract, Transport } from './transport'
 
 /** The Library's places in screen order. The server sends only a file's place id. */
 export const PLACES: LibraryPlace[] = [
-  { id: 'chats', name: 'Chats', icon: 'chat_bubble' },
+  { id: 'chats', name: 'Tasks', icon: 'chat_bubble' },
   { id: 'routines', name: 'Routines', icon: 'event_repeat' },
   { id: 'approvals', name: 'Approvals', icon: 'task_alt' },
   { id: 'uploads', name: 'Uploaded by the team', icon: 'upload_file' },

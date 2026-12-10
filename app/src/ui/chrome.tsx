@@ -24,12 +24,12 @@ const navItemVariants = cva('flex w-full flex-none items-center gap-2.75 rounded
     rail: { true: 'size-10 justify-center px-0', false: '' },
     active: { true: '', false: '' },
     locked: { true: '', false: '' },
-    /** The sidebar: the selected row is marked on the sidebar's edge (its marker line), so the row takes no fill. It turns to ink and its icon fills. */
-    marked: { true: '', false: '' },
-    /** With `marked`: the other rows wait a step quieter until the pointer or the keyboard is in the sidebar (`group/side`: hover, or a focus ring inside it, so the focus a click leaves behind doesn't keep it awake). Off on a phone, which has no hover. */
+    /** The sidebar: a hovered row takes the sidebar's own hover step, and the selected row a soft fill one step stronger, with ink text at the rows' regular weight and the same outline icon. */
+    side: { true: '', false: '' },
+    /** With `side`: the other rows wait a step quieter until the pointer or the keyboard is in the sidebar (`group/side`: hover, or a focus ring inside it, so the focus a click leaves behind doesn't keep it awake). Off on a phone, which has no hover. */
     hush: { true: '', false: '' },
   },
-  // One selected look in the Settings menu and the Library's places (a fill a step stronger than hover); the sidebar's is `marked`.
+  // One selected look in the Settings menu and the Library's places (a fill a step stronger than hover); the sidebar's is `side`.
   compoundVariants: [
     // After the avatar variant's px-2.5, so the chip's padding wins (twMerge keeps the last).
     { size: 'chip', avatar: false, class: 'px-3' },
@@ -40,11 +40,11 @@ const navItemVariants = cva('flex w-full flex-none items-center gap-2.75 rounded
     { tone: 'quiet', active: true, class: 'bg-fill-hover text-foreground' },
     { tone: 'quiet', active: false, class: 'text-foreground-3 hover:bg-accent' },
     // After the looks above, so these win (twMerge keeps the last).
-    { marked: true, active: true, class: 'bg-transparent font-strong text-foreground' },
-    { marked: true, active: false, class: 'hover:bg-side-hover' },
-    { marked: true, hush: true, active: false, locked: false, class: 'text-foreground-3 transition-colors group-hover/side:text-foreground group-has-focus-visible/side:text-foreground' },
+    { side: true, active: true, class: 'bg-fill-hover font-book text-foreground' },
+    { side: true, active: false, class: 'hover:bg-side-hover' },
+    { side: true, hush: true, active: false, locked: false, class: 'text-foreground-3 transition-colors group-hover/side:text-foreground group-has-focus-visible/side:text-foreground' },
   ],
-  defaultVariants: { size: 'default', tone: 'default', avatar: false, rail: false, active: false, locked: false, marked: false, hush: false },
+  defaultVariants: { size: 'default', tone: 'default', avatar: false, rail: false, active: false, locked: false, side: false, hush: false },
 })
 
 /**
@@ -58,7 +58,7 @@ const navItemVariants = cva('flex w-full flex-none items-center gap-2.75 rounded
  * `rail` is the collapsed sidebar's square: the label (and `tip`, when the name differs from what the tooltip should say)
  * shows in a tooltip, the count becomes a dot, and the name, count and tag stay for screen readers.
  */
-export function NavItem({ icon, iconWeight, leading, label, active, locked, marked, hush, count, countLabel, meta, detail, tag, trailing, size, tone, avatar, rail, tip, className, type = 'button', ...rest }:
+export function NavItem({ icon, iconWeight, leading, label, active, locked, side, hush, count, countLabel, meta, detail, tag, trailing, size, tone, avatar, rail, tip, className, type = 'button', ...rest }:
   Omit<ComponentProps<'button'>, 'children'> & VariantProps<typeof navItemVariants> & {
     icon?: string; /** The glyph's weight, when it must match a heavier label than the default 300 (the Settings menu). */ iconWeight?: number; leading?: ReactNode; label: string; count?: number; countLabel?: string; meta?: ReactNode; detail?: ReactNode; tag?: string; trailing?: ReactNode; tip?: string
   }) {
@@ -71,10 +71,10 @@ export function NavItem({ icon, iconWeight, leading, label, active, locked, mark
   // not an aria-label, which would have to contain the drawn "Approvals1" (axe: label-content-name-mismatch).
   const named = count == null ? label : <><span aria-hidden="true">{label}</span><span className="sr-only">{label}, {countLabel}</span></>
   const row = (
-    <button type={type} {...rest} aria-current={current} className={cn(navItemVariants({ size, tone, avatar, rail, active, locked, marked, hush }), rail && 'relative', className)}>
+    <button type={type} {...rest} aria-current={current} className={cn(navItemVariants({ size, tone, avatar, rail, active, locked, side, hush }), rail && 'relative', className)}>
       {leading}
       {/* A fixed 20px box, so labels line up whatever the glyph's own width. */}
-      {icon && <span className="flex w-5 flex-none justify-center"><Icon name={icon} size={size && size !== 'default' ? 18 : 20} weight={marked && active ? 400 : iconWeight} fill={!!(marked && active)} className={marked ? 'icon-fill-ease' : undefined} /></span>}
+      {icon && <span className="flex w-5 flex-none justify-center"><Icon name={icon} size={size && size !== 'default' ? 18 : 20} weight={iconWeight} /></span>}
       {rail ? <span className="sr-only">{count == null ? label : `${label}, ${countLabel}`}</span> : (
         <span className="min-w-0 flex-1">
           <span className="ellipsis block">{named}</span>

@@ -37,7 +37,7 @@ export function Routines() {
   const [deleting, setDeleting] = useState<Item | null>(null)
   const all: RoutineDef[] = [
     ...data.routines,
-    ...st.routinesExtra.map(r => ({ need: 1 as const, rev: 1, by: userName(ctx), ...r, what: `Created in a chat: "${r.what}"` })),
+    ...st.routinesExtra.map(r => ({ need: 1 as const, rev: 1, by: userName(ctx), ...r, what: `Created in a task: "${r.what}"` })),
   ]
   // The product has no stages: a routine there is never locked, so it shows no stage tag (the server runs it).
   const list: Item[] = all.filter(r => !st.routinesDeleted[r.id] && !(r.inChat && stageLocked(ctx, r.need))).map(r => {
@@ -74,14 +74,14 @@ export function Routines() {
 
   return (
     <Page>
-      <PageHeader title="Routines" description="Jobs your Inhouse agent runs on a schedule. Ask for a new one in a chat."
+      <PageHeader title="Routines" description="Jobs your Inhouse agent runs on a schedule. Ask for a new one in a task."
         actions={(
           <Button size="lg" onClick={() => newChat('Every Monday at 7, ')}>
             <Icon name="add" size={18} />New routine
           </Button>
         )} />
       <ListGate {...gateOf(data, 'routines')} what="your routines">
-        {list.length === 0 && <EmptyState className="mt-6">No routines yet. Ask for one in a chat.</EmptyState>}
+        {list.length === 0 && <EmptyState className="mt-6">No routines yet. Ask for one in a task.</EmptyState>}
       </ListGate>
       <ul className="mt-6 flex list-none flex-col gap-2.5 p-0">
         {list.map(it => {
@@ -153,7 +153,7 @@ function RoutineMenu({ item, phone, paused, actions }: { item: Item; phone: bool
   const items: [string, string, () => void, boolean?][] = [
     ['play_arrow', 'Run now', () => actions.run(item), paused],
     [item.on ? 'pause' : 'play_circle', item.on ? 'Pause' : 'Resume', () => actions.pause(item), !manages(item)],
-    ['edit', 'Edit in a chat', () => actions.edit(item)],
+    ['edit', 'Edit in a task', () => actions.edit(item)],
   ]
   return (
     <DropdownMenu modal={false}>
@@ -283,7 +283,7 @@ function RoutineSheet({ item, phone, paused, actions, onClose }: { item: Item; p
           {!locked && (
             <div className="mt-3.5 flex flex-wrap gap-2">
               <Button size="lg" disabled={paused} onClick={() => actions.run(item)}><Icon name="play_arrow" size={18} />Run now</Button>
-              <Button variant="outline" size="lg" onClick={() => actions.edit(item)}><Icon name="edit" size={17} />Edit in a chat</Button>
+              <Button variant="outline" size="lg" onClick={() => actions.edit(item)}><Icon name="edit" size={17} />Edit in a task</Button>
             </div>
           )}
 

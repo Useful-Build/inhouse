@@ -28,8 +28,8 @@ const ROUTES: [string, (p: Page) => Locator][] = [
   // With no chats yet (day one, loading) the link opens a blank new chat.
   ['#/chats/stuck', p => p.getByRole('main').getByText(/^(Which orders are stuck over 3 days\?|What should we look into\?)$/).first()],
   // The top bar names the chat; on the first day and while loading there are no chats, so the link opens a new chat.
-  ['#/chats/refunds', p => p.getByRole('banner').getByText(/^(Why did refunds jump\?|New chat)$/)],
-  ['#/chats/all', p => p.getByRole('heading', { level: 1, name: 'All chats' })],
+  ['#/chats/refunds', p => p.getByRole('banner').getByText(/^(Why did refunds jump\?|New task)$/)],
+  ['#/chats/all', p => p.getByRole('heading', { level: 1, name: 'All tasks' })],
   ['#/library', p => p.getByRole('heading', { level: 1, name: 'All files' })],
   ['#/approvals', p => p.getByRole('heading', { level: 1, name: 'Approvals' })],
   ['#/routines', p => p.getByRole('heading', { level: 1, name: 'Routines' })],
@@ -345,7 +345,7 @@ async function composerMenus(page: Page, where: string, phone: boolean) {
     const menu = page.getByRole('menu')
     await expect(menu).toHaveCount(1)
     if (phone) {
-      await expect(menu.getByText('Tools read in this chat')).toBeVisible()
+      await expect(menu.getByText('Tools read in this task')).toBeVisible()
       await expect(menu.getByRole('menuitem', { name: /Manage tools/ })).toBeAttached()
       await expect(menu.getByRole('group', { name: 'Model' }).getByRole('menuitemradio')).not.toHaveCount(0)
     }

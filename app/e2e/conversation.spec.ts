@@ -274,7 +274,7 @@ test('Conversation: an error turn has a steps line that opens the trace, and the
   await expect(page.getByRole('dialog', { name: 'What your Inhouse agent did' })).toHaveCount(0)
 
   // Gorgias is disconnected, so the new chat's sentence leaves it out.
-  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New chat' }).click()
+  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New task' }).click()
   await expect(main(page).getByText('Connected to Shopify, Amazon, ShipBob, Xero and Meta Ads.')).toBeVisible()
 })
 

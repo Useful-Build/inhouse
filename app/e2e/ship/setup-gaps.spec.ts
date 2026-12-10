@@ -87,7 +87,7 @@ test('S4: Data and privacy: change how long chats are kept; the delete row names
     // Retention reads as text on a phone.
     await expect(page.getByRole('note')).toContainText('Open Inhouse on a computer to change these settings.')
     // The Chats row: the innermost block holding both its label and a retention value (no styling classes).
-    const chatsRow = main(page).locator('div').filter({ has: page.getByText('Chats', { exact: true }) }).filter({ hasText: /\d+ months|Until deleted/ }).last()
+    const chatsRow = main(page).locator('div').filter({ has: page.getByText('Tasks', { exact: true }) }).filter({ hasText: /\d+ months|Until deleted/ }).last()
     await expect(chatsRow).not.toContainText('Audit log') // the row itself, not the card around every row
     await expect(chatsRow).toContainText('12 months')
   } else {

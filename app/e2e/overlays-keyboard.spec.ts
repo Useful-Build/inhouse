@@ -212,7 +212,7 @@ test('Skip to content is the first Tab stop and moves focus into main; the top b
   expect(await page.evaluate(() => !!document.activeElement?.closest('main'))).toBe(true)
   await expect(page.getByRole('banner')).toHaveCount(1)
   await expect(page.locator('main').getByRole('banner')).toHaveCount(0)
-  await expect(page.getByRole('banner').getByRole('button', { name: /^Notifications/ })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: /^Notifications/ })).toBeVisible()
 })
 
 test('Dark, by keyboard: F6 reaches the newest toast and goes back, traps nothing, does nothing over a modal, and the toast still times out', async ({ fx, page }) => {

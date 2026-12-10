@@ -22,7 +22,7 @@ type Notice = AgentNotification & { go: () => void }
 const ROLE_NAMES = { admin: 'Admin', member: 'Member' } as const
 
 /** The bell's notifications, newest first, as the agent sends them. Opening one marks it read; Mark all as read marks every one listed now. */
-// oxlint-disable-next-line react/only-export-components -- the top bar reads the unread count for the bell's name.
+// oxlint-disable-next-line react/only-export-components -- the sidebar reads the unread count for the bell's name.
 export function useNotices(): Notice[] {
   const list = useSyncExternalStore(agent.subscribe, agent.listNotifications)
   const { go, openTool, openChat } = useUi.getState()
@@ -31,8 +31,11 @@ export function useNotices(): Notice[] {
   return list.map(n => ({ ...n, go: goTo(n.link) }))
 }
 
-/** The notifications pop-up. `children` is the bell: the pop-up opens from it and focus returns to it on close. */
-export function Notifications({ children }: { children: ReactNode }) {
+/**
+ * The notifications pop-up. `children` is the bell: the pop-up opens from it and focus returns to it on close. The bell
+ * sits in the sidebar's header, so the pop-up opens under it (`side` right in the collapsed rail).
+ */
+export function Notifications({ side = 'bottom', children }: { side?: 'bottom' | 'right'; children: ReactNode }) {
   const pop = useUi(s => s.pop)
   const patch = useUi(s => s.patch)
   const items = useNotices()
@@ -47,7 +50,7 @@ export function Notifications({ children }: { children: ReactNode }) {
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       {/* As tall as its list, up to the room under the bell (less the 16px collision padding) or a fixed cap. The header
           stays put and the list scrolls under it. */}
-      <PopoverContent align="end" collisionPadding={16} aria-label="Notifications" className="flex max-h-notifications-height w-popover-notifications flex-col p-2"
+      <PopoverContent side={side} align="start" collisionPadding={16} aria-label="Notifications" className="flex max-h-notifications-height w-popover-notifications flex-col p-2"
         // Escape closes only this popover. Only while it's open: a closing one still hears keys during its exit animation.
         onEscapeKeyDown={e => { if (useUi.getState().pop === 'notif') e.stopPropagation() }}>
         <div className="flex items-center px-3 pt-2.5 pb-2">

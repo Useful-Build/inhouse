@@ -30,7 +30,7 @@ export const ACCOUNT_IDS = { shopify: 'shopify:store' } as const
 export interface HubAccountFacts { accountId: string; connector: 'shopify' | 'slack'; paused: boolean; label: string }
 
 /** What the agent reads when a Slack write is refused because Slack is switched off for the message. */
-export const SLACK_SWITCHED_OFF_TEXT = 'Slack is switched off for this message in the chat’s tools, so nothing was asked or posted to Slack.'
+export const SLACK_SWITCHED_OFF_TEXT = 'Slack is switched off for this message in the task’s tools, so nothing was asked or posted to Slack.'
 
 /**
  * Whether `operation` writes to the brand's Slack and that Slack is a connection the person switched off for the run's

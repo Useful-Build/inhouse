@@ -67,10 +67,10 @@ export function CommandPalette() {
         }}>
         <DialogTitle className="sr-only">Search</DialogTitle>
         {/* Escape closes the palette itself: a tooltip still opening on the button that opened it can otherwise take that Escape. */}
-        <Command label="Search pages, chats and actions" loop filter={filter} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); patch({ palette: false }) } }}>
-          <CommandInput placeholder="Search pages, chats and actions" className="h-12" />
+        <Command label="Search pages, tasks and actions" loop filter={filter} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); patch({ palette: false }) } }}>
+          <CommandInput placeholder="Search pages, tasks and actions" className="h-12" />
           <CommandList>
-            <CommandEmpty>No pages, chats or actions match.</CommandEmpty>
+            <CommandEmpty>No pages, tasks or actions match.</CommandEmpty>
             <CommandGroup heading="Pages">
               {pages.map(n => {
                 const locked = stageLocked(ctx, n.need)
@@ -95,7 +95,7 @@ export function CommandPalette() {
               ))}
             </CommandGroup>
             {chats.length > 0 && (
-              <CommandGroup heading="Chats">
+              <CommandGroup heading="Tasks">
                 {chats.map(c => (
                   <CommandItem key={c.id} value={`chat:${c.id}`} keywords={[c.title]} onSelect={() => run(() => openChat(c.id))}>
                     <Icon name={c.pinned ? 'keep' : 'chat_bubble'} size={18} className="text-foreground-3" />
@@ -105,8 +105,8 @@ export function CommandPalette() {
               </CommandGroup>
             )}
             <CommandGroup heading="Actions">
-              <CommandItem value="action:new-chat" keywords={['New chat']} onSelect={() => run(() => newChat())}>
-                <Icon name="edit_square" size={18} className="text-foreground-3" /><span className="flex-1">New chat</span>
+              <CommandItem value="action:new-chat" keywords={['New task']} onSelect={() => run(() => newChat())}>
+                <Icon name="add" size={18} className="text-foreground-3" /><span className="flex-1">New task</span>
                 <CommandShortcut className="font-sans">{SHORTCUTS.newChat.label}</CommandShortcut>
               </CommandItem>
               <CommandItem value="action:theme" keywords={[resolved === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', 'Theme', 'Dark', 'Light']} onSelect={() => run(() => setTheme(resolved === 'dark' ? 'light' : 'dark'))}>

@@ -124,7 +124,7 @@ export const STATES: UiState[] = [
   {
     name: 'chat-empty', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.',
     act: async page => {
-      await (await sidebar(page)).getByRole('button', { name: 'New chat' }).click()
+      await (await sidebar(page)).getByRole('button', { name: 'New task' }).click()
       await expect(page.getByText('What should we look into?')).toBeVisible()
     },
   },
@@ -245,7 +245,7 @@ export const STATES: UiState[] = [
       const rows = page.locator('main [data-chat-open]')
       await rows.nth(0).click()
       await rows.nth(1).click()
-      await expect(page.getByRole('toolbar', { name: 'Selected chats' })).toContainText('2 selected')
+      await expect(page.getByRole('toolbar', { name: 'Selected tasks' })).toContainText('2 selected')
     },
   },
   {

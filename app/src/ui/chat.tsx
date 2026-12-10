@@ -60,9 +60,9 @@ export function ChatMenu({ chat, onRename, onExport, focusAfter, box = 'icon', c
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={o => { if (o) { setRenaming(false); restoreFocusAfterMenu = null; focusMoved = false } setOpen(o) }}>
       <DropdownMenuTrigger asChild>
-        {children ?? <IconButton icon="more_horiz" label="Chat actions" size={18} box={box} className={className} />}
+        {children ?? <IconButton icon="more_horiz" label="Task actions" size={18} box={box} className={className} />}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={children ? 'start' : 'end'} collisionPadding={16} aria-label="Chat actions" aria-labelledby={undefined}
+      <DropdownMenuContent align={children ? 'start' : 'end'} collisionPadding={16} aria-label="Task actions" aria-labelledby={undefined}
         // Rename closes the menu with no fade: a menu still fading out takes the next press on its trigger as a click
         // outside and closes the menu that press just opened, so a quick Rename, Escape, "···" opened nothing.
         className={cn('w-menu-message max-w-screen-gutter border-input', renaming && NO_CLOSE_MOTION)}
@@ -104,7 +104,7 @@ export function ChatTitleInput({ title, size, className, onDone }: {
   return (
     // Room for the 3px focus halo inside the field's own box, so a parent that clips (the top bar's title) shows all of it (M13).
     <span className="-m-1 flex min-w-0 flex-1 p-1">
-    <Input ref={ref} data-chat-rename size={size} aria-label="Chat title" defaultValue={title} maxLength={CHAT_TITLE_MAX} autoComplete="off" spellCheck={false} className={className}
+    <Input ref={ref} data-chat-rename size={size} aria-label="Task title" defaultValue={title} maxLength={CHAT_TITLE_MAX} autoComplete="off" spellCheck={false} className={className}
       onKeyDown={e => {
         if (e.key === 'Enter') { e.preventDefault(); finish(true, true) }
         // Escape cancels the rename only, not the drawer or a window around it.
@@ -125,8 +125,9 @@ const chatRowVariants = cva('group/chat relative flex flex-none items-center rou
     // See all: the open or picked chat has the nav's selected fill (NavItem), a step stronger than hover.
     { place: 'list', open: true, class: 'bg-fill-hover' },
     { place: 'list', open: false, class: 'hover:bg-accent has-focus-visible:bg-accent has-aria-expanded:bg-accent' },
-    // The sidebar marks the open chat on its own edge (its marker line), so no row there holds a fill: each takes the hover step.
-    { place: 'sidebar', class: 'hover:bg-side-hover has-focus-visible:bg-side-hover has-aria-expanded:bg-side-hover' },
+    // The sidebar: the open task has the sidebar's selected fill (NavItem `side`); the others take its hover step.
+    { place: 'sidebar', open: true, class: 'bg-fill-hover' },
+    { place: 'sidebar', open: false, class: 'hover:bg-side-hover has-focus-visible:bg-side-hover has-aria-expanded:bg-side-hover' },
   ],
   defaultVariants: { place: 'sidebar', open: false },
 })
@@ -141,12 +142,12 @@ const chatButtonVariants = cva('flex h-full min-w-0 flex-1 items-center text-lef
     },
     // A phone or touch screen always shows the trigger, so the title leaves room for it.
     reserve: { true: '', false: '' },
-    /** The sidebar's open chat turns to ink; `hush` keeps the others a step quieter until the pointer or the keyboard is in the sidebar (`group/side`). */
+    /** The sidebar's open task turns to ink; `hush` keeps the others a step quieter until the pointer or the keyboard is in the sidebar (`group/side`). */
     open: { true: '', false: '' },
     hush: { true: '', false: '' },
   },
   compoundVariants: [
-    { place: 'sidebar', open: true, class: 'font-strong text-foreground' },
+    { place: 'sidebar', open: true, class: 'text-foreground' },
     { place: 'sidebar', open: false, hush: true, class: 'text-foreground-3 transition-colors group-hover/side:text-foreground-2 group-has-focus-visible/side:text-foreground-2' },
     { place: 'sidebar', reserve: true, class: 'pr-9' },
     { place: 'sidebar', reserve: false, class: 'pr-2.5 pointer-coarse:pr-9' },
@@ -213,15 +214,15 @@ export function ChatRow({ chat, place = 'sidebar', open = false, running = false
     return range.getBoundingClientRect().width > shown + 0.5
   }
   // Faded out, not `invisible`: it stays focusable and in the accessibility tree, so Tab and Shift+Tab reach it.
-  // In the sidebar it shows with the row's own fill (hover, a focus ring, an open menu), never on the focus a click
-  // leaves behind: the open chat's row has no fill, so the trigger's fill would sit over its title as a lone square.
+  // In the sidebar it shows with the row's hover fill (hover, a focus ring, an open menu), never on the focus a click
+  // leaves behind, so a row at rest shows only its title.
   const reveal = phone ? '' : cn('opacity-0 group-hover/chat:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100',
     place === 'sidebar' ? 'group-has-focus-visible/chat:opacity-100' : 'group-focus-within/chat:opacity-100')
 
   // The sidebar trigger sits over the title's end, so it carries the hovered row's own fill (solid, to cover the text).
   // Only with a fine pointer: on a touch screen it always shows and the title leaves it room, so a fill would sit on
   // every row as a lone square.
-  const trigger = 'pointer-fine:bg-side-hover pointer-fine:hover:bg-fill-strong'
+  const trigger = cn(open ? 'pointer-fine:bg-fill-hover' : 'pointer-fine:bg-side-hover', 'pointer-fine:hover:bg-fill-strong')
 
   // Where focus goes after Pin (the same chat, redrawn in its new group) or Delete (the next row, else the previous,
   // else the list's fallback). Read from the page before the change, applied after it, by the menu.

@@ -497,12 +497,12 @@ test('Chat title: the whole first question shows in the top bar on one line, wit
   await expect(title).toHaveText(question)
   expect(await title.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height < 30)).toBe(true)
   // The sidebar's row carries the same title (cut there only by its own width).
-  await expect(page.getByRole('group', { name: 'Recent chats' }).getByText(question)).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Recent tasks' }).getByText(question)).toBeVisible()
   // Once the answer is in, the chat takes its short title in both places, with no reload (the demo's own, from the
   // question; the product's agent names it with its side model).
   await expect(title).toHaveText('Create a nice dashboard', { timeout: 30_000 })
-  await expect(page.getByRole('group', { name: 'Recent chats' }).getByText('Create a nice dashboard', { exact: true })).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Recent chats' }).getByText(question)).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Recent tasks' }).getByText('Create a nice dashboard', { exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Recent tasks' }).getByText(question)).toHaveCount(0)
 })
 
 // Plain Playwright `test`, not the CSP guard: the page in the frame loads a CDN script on purpose, and the frame's

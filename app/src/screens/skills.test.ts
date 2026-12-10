@@ -90,8 +90,8 @@ describe('the sample skills', () => {
     const data = agentMod.agent.read()
     const builtIn = data.skills.find(s => s.n === 'Reorder check')!
     expect(builtIn).toBeDefined()
-    const mine = { ...builtIn, n: 'Reorder  Check', mine: true, by: 'You, in a chat' }
-    const again = { ...builtIn, n: 'reorder check', mine: true, by: 'You, in a chat' }
+    const mine = { ...builtIn, n: 'Reorder  Check', mine: true, by: 'You, in a task' }
+    const again = { ...builtIn, n: 'reorder check', mine: true, by: 'You, in a task' }
     const state = { skillsExtra: [mine, again] }
     const slugs = store.skillSlugs(data, state)
     expect(slugs.get(builtIn)).toBe('reorder-check')
@@ -122,7 +122,7 @@ describe('a brand skill whose maker had their personal data deleted', () => {
     expect(SkillsScreen.skillFacts(active)).toEqual([['Made by', 'Dana Example'], ['Who can change it', 'Dana Example and admins']])
     expect(SkillsScreen.skillFacts(former)).toEqual([['Made by', 'a former member'], ['Who can change it', 'Admins']])
     // Demo mock skill with the same "a former member" attribution behaves identically.
-    const mockFormer = { ...former, by: 'a former member, in a chat', canChange: true }
+    const mockFormer = { ...former, by: 'a former member, in a task', canChange: true }
     expect(SkillsScreen.madeBy(mockFormer)).toBe('Made by a former member')
     expect(SkillsScreen.byline(mockFormer)).toBe('')
     expect(SkillsScreen.skillFacts(mockFormer)).toEqual([['Made by', 'a former member'], ['Who can change it', 'Admins']])

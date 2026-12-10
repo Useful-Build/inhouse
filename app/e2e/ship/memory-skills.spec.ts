@@ -206,11 +206,11 @@ test('S1: Learn from my chats works at Watch: off, a preference isn\'t saved and
     await page.reload()
     await ready(page)
     await settingsPage(page, 'Your settings', 'Memory')
-    const learn = switchOf(page, 'Learn from my chats')
+    const learn = switchOf(page, 'Learn from my tasks')
     // Usable at Watch: it isn't greyed and its row carries no stage tag.
     await expect(learn).toBeEnabled()
     await expect(learn).toBeChecked()
-    await expect(row(page, 'Learn from my chats')).not.toContainText(/\b(Act|Run)\b/)
+    await expect(row(page, 'Learn from my tasks')).not.toContainText(/\b(Act|Run)\b/)
     await shot(page, 'S1-learn-on-at-watch')
     const saved = page.waitForResponse(r => r.request().method() === 'PUT' && decodeURIComponent(r.url()).endsWith('/api/settings/personal/m:learn') && r.status() === 200)
     await learn.click()
@@ -226,9 +226,9 @@ test('S1: Learn from my chats works at Watch: off, a preference isn\'t saved and
     await expect(main(page)).not.toContainText(MEMORY_SAVE_TEXT)
     // Back on: the same ask saves it, and it shows on the Memory page.
     const savedOn = page.waitForResponse(r => r.request().method() === 'PUT' && decodeURIComponent(r.url()).endsWith('/api/settings/personal/m:learn') && r.status() === 200)
-    await switchOf(page, 'Learn from my chats').click()
+    await switchOf(page, 'Learn from my tasks').click()
     await savedOn
-    await expect(switchOf(page, 'Learn from my chats')).toBeChecked()
+    await expect(switchOf(page, 'Learn from my tasks')).toBeChecked()
     await askFromToday(page, `scenario:memory-save-learning please remember I like order tables sorted by date ${uid()}`, LEARNING_SAVED_ANSWER)
     await page.reload()
     await ready(page)

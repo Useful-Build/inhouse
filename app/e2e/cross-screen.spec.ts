@@ -82,7 +82,7 @@ test('Chats: a chat started from Today, a tool page or New chat is kept, newest 
   await expect(header).not.toHaveText('Today')
   const toolQ = (await header.innerText()).trim()
   await expect(main(page).locator('[data-chat-msg]').first()).toContainText(toolQ.replace(/…$/, ''))
-  await side(page).getByRole('button', { name: 'New chat' }).click()
+  await side(page).getByRole('button', { name: 'New task' }).click()
   await askInChat(page, 'Anything unusual in Xero?')
 
   // They are in Recent chats, newest first, ahead of the sample chats.
@@ -101,7 +101,7 @@ test('Chats: a chat started from Today, a tool page or New chat is kept, newest 
   const today = main(page).getByRole('region', { name: 'Today' })
   await expect(today.locator('[data-chat-open]').nth(0)).toContainText('Anything unusual in Xero?')
   await expect(today.locator('[data-chat-open]').nth(3)).toContainText('Where is order 4821?')
-  await main(page).getByRole('searchbox', { name: 'Search chats' }).fill('returns came')
+  await main(page).getByRole('searchbox', { name: 'Search tasks' }).fill('returns came')
   await expect(main(page).getByRole('button', { name: /How many returns came in/ })).toBeVisible()
   await expect(main(page).getByRole('button', { name: /Where is order 4821/ })).toHaveCount(0)
 })
@@ -114,7 +114,7 @@ test('Chats: a new chat starts clean, with no old reply and the default model', 
   await answer.getByRole('button', { name: 'Reply', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Stop replying' })).toBeVisible()
 
-  await side(page).getByRole('button', { name: 'New chat' }).click()
+  await side(page).getByRole('button', { name: 'New task' }).click()
   await expect(page.getByRole('button', { name: 'Stop replying' })).toHaveCount(0)
   await askInChat(page, 'Start fresh please')
   await expect(main(page).getByText('Refund requests rose')).toHaveCount(0)
@@ -126,7 +126,7 @@ test('Settings reach other screens: model, spending cap, alert level and member 
   await page.getByRole('option', { name: 'Max' }).click()
   await side(page).getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Today' }).click()
   await expect(page.getByRole('button', { name: 'Model: Max' })).toBeVisible()
-  await side(page).getByRole('button', { name: 'New chat' }).click()
+  await side(page).getByRole('button', { name: 'New task' }).click()
   await expect(page.getByRole('button', { name: 'Model: Max' })).toBeVisible()
 
   await page.goto('/?demo#/settings/team-spend')
@@ -198,7 +198,7 @@ test('Chat URLs: See all and each chat have their own address, Back and Forward 
   await page.goBack()
   await expect(page.getByRole('banner')).toContainText('Why did refunds jump?')
   await page.goBack()
-  await expect(page.getByRole('heading', { level: 1, name: 'All chats' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'All tasks' })).toBeVisible()
   expect(await hash(page)).toBe('#/chats/all')
   await page.goForward()
   await expect(page.getByRole('banner')).toContainText('Why did refunds jump?')
@@ -206,7 +206,7 @@ test('Chat URLs: See all and each chat have their own address, Back and Forward 
   await expect(page.getByRole('banner')).toContainText('Why did refunds jump?')
   expect(await hash(page)).toBe('#/chats/refunds')
   await page.goto('/?demo#/chats/all')
-  await expect(page.getByRole('heading', { level: 1, name: 'All chats' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'All tasks' })).toBeVisible()
 
   // The old link and a stale one open the newest chat.
   await page.goto('/?demo#/chats')
@@ -218,7 +218,7 @@ test('Chat URLs: See all and each chat have their own address, Back and Forward 
 
   // A chat that was just started is reachable with Back after the first question, and Back skips the empty chat.
   await page.goto('/?demo#/today')
-  await side(page).getByRole('button', { name: 'New chat' }).click()
+  await side(page).getByRole('button', { name: 'New task' }).click()
   expect(await hash(page)).toBe('#/chats/new')
   await askInChat(page, 'Is the warehouse backed up?')
   await expect.poll(() => hash(page)).toMatch(/^#\/chats\/chat-new-[a-z0-9]+-[0-9a-f]{12}$/)

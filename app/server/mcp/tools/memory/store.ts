@@ -143,7 +143,7 @@ export function factLine(f: Fact): MemoryLine {
   const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
   const source = f.createdByService
     ? 'Your Inhouse agent saved this during a routine'
-    : `${f.createdByName ?? 'A former member'} told your Inhouse agent in a chat`
+    : `${f.createdByName ?? 'A former member'} told your Inhouse agent in a task`
   return {
     key: f.id,
     text: f.text,

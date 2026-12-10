@@ -194,7 +194,7 @@ describe('refusals write nothing (failure 3)', () => {
     const w = setup()
     const post = { channel: 'C0TEST0001', title: 'Low stock', text: 'Restock soon' }
     const off = await callAction({ ...grantOf(w.turnId), connectionsOff: ['mcp:teamslack'] }, 'slack_channel_post', post, w.deps)
-    expect(off).toMatchObject({ isError: true, structuredContent: { error: 'connection_off', message: 'Slack is switched off for this message in the chat’s tools, so nothing was asked or posted to Slack.' } })
+    expect(off).toMatchObject({ isError: true, structuredContent: { error: 'connection_off', message: 'Slack is switched off for this message in the task’s tools, so nothing was asked or posted to Slack.' } })
     expect(methods(w.rpc)).not.toContain('admitAction')
     expect(await count()).toBe(0)
     const other = await callAction({ ...grantOf(w.turnId), connectionsOff: ['mcp:notes'] }, 'slack_channel_post', post, w.deps)
@@ -242,7 +242,7 @@ describe('refusals write nothing (failure 3)', () => {
       })
       const r = await call(setup())
       expect(r).toMatchObject({ isError: true, structuredContent: { error: 'chat_deleted' } })
-      expect(text(r)).toBe('This chat was deleted, so nothing was asked or sent.')
+      expect(text(r)).toBe('This task was deleted, so nothing was asked or sent.')
       expect(await count()).toBe(0)
       expect(await db.prepare('SELECT COUNT(*) AS n FROM permission_uses').first<number>('n')).toBe(0)
     } finally {

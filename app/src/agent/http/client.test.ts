@@ -1247,8 +1247,8 @@ describe('the first read failing: the screen the shell shows (start-screen.ts)',
 
 describe('memory (P3 W6: routes 43 to 45)', () => {
   const iso2 = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
-  const own = { key: 'mem_BBBBBBBBBBBBBBBBBBBBBB', text: 'Sort order tables by date', source: 'Sam told your Inhouse agent in a chat', at: iso2(2), rev: 1, scope: 'person' }
-  const team = { key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', text: 'We restock on Fridays', source: 'Sam told your Inhouse agent in a chat', at: iso2(1), rev: 3, scope: 'brand' }
+  const own = { key: 'mem_BBBBBBBBBBBBBBBBBBBBBB', text: 'Sort order tables by date', source: 'Sam told your Inhouse agent in a task', at: iso2(2), rev: 1, scope: 'person' }
+  const team = { key: 'mem_AAAAAAAAAAAAAAAAAAAAAA', text: 'We restock on Fridays', source: 'Sam told your Inhouse agent in a task', at: iso2(1), rev: 3, scope: 'brand' }
   const page = { team: [{ group: 'Shared with the team', lines: [team] }], personal: [own] }
 
   test('reads both lists on start', async () => {
@@ -1296,7 +1296,7 @@ describe('team memory approval (P6a W2: routes 77 and 78)', () => {
   // conflict (a newer rev, or a change at rev + 1 that left the line waiting) taken as done; an approved line that doesn't
   // reach the team's memory; a refusal nobody hears.
   const iso2 = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
-  const waiting = { key: 'mem_WWWWWWWWWWWWWWWWWWWWWW', text: 'Kestrel wants PDFs', source: 'Sam told your Inhouse agent in a chat', at: iso2(1), rev: 3, scope: 'brand', waiting: true }
+  const waiting = { key: 'mem_WWWWWWWWWWWWWWWWWWWWWW', text: 'Kestrel wants PDFs', source: 'Sam told your Inhouse agent in a task', at: iso2(1), rev: 3, scope: 'brand', waiting: true }
   const { waiting: _w, ...approvedLine } = waiting
   const list = { facts: [{ ...waiting, kind: 'memory' }] }
   const PUT = 'PUT /api/memory/brand/mem_WWWWWWWWWWWWWWWWWWWWWW/approved'
