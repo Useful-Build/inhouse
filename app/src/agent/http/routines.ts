@@ -1,9 +1,9 @@
-// The Routines page over HTTP (routes 52 to 56 and 86): the list, a routine's switch, Run now, delete and restore,
-// and one routine's recent runs. Plain
+// The Routines page over HTTP (routes 52 to 56, 86 and 175): the list, a routine's switch, Run now, delete and restore,
+// one routine's recent runs and one run's chat. Plain
 // request builders (no zod here: the entry's size budget); the transport parses every answer through the shared schema,
 // and the client (client.ts) makes the writes optimistic. A routine's switch is the `r:<id>` toggle (`setToggle`).
 import type { RoutineRun } from '../../../shared/contract/routine'
-import type { RoutineRunHistory, RoutineState, RoutinesList } from '../../../shared/contract/routines'
+import type { RoutineRunChat, RoutineRunHistory, RoutineState, RoutinesList } from '../../../shared/contract/routines'
 import type { Contract, Transport } from './transport'
 
 const path = (id: string, what: string) => `/api/routines/${encodeURIComponent(id)}/${what}`
@@ -29,3 +29,7 @@ export const postRoutineRev = (http: Transport, k: Contract, id: string, what: '
 /** Route 86: one routine's own recent runs, newest first. */
 export const readRoutineRuns = (http: Transport, id: string): Promise<RoutineRunHistory> =>
   http.call({ method: 'GET', path: path(id, 'runs'), schema: 'routineRuns' })
+
+/** Route 175: one run's chat, read-only, newest first from `cursor`. */
+export const readRoutineRunChat = (http: Transport, id: string, chatId: string, cursor?: string): Promise<RoutineRunChat> =>
+  http.call({ method: 'GET', path: `${path(id, 'runs')}/${encodeURIComponent(chatId)}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, schema: 'routineRunChat' })

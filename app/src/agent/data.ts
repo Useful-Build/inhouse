@@ -174,7 +174,7 @@ export const tools = {
 }
 
 /** A routine as the sample data has it: the mock gives each its id. */
-type RawRun = Omit<RoutineHistoryRun, 'at' | 'manual'> & { at: string }
+type RawRun = Omit<RoutineHistoryRun, 'at' | 'manual' | 'chatId'> & { at: string; report?: string }
 type RawRoutine = Omit<RoutineDef, 'id' | 'time' | 'next' | 'last' | 'need' | 'rev'> & { time: string; next: string; need: number; last?: { at: string; result: string }; runs?: RawRun[] }
 const routineOf = (r: RawRoutine): Omit<RoutineDef, 'id'> => {
   const what = `the routine "${r.name}"`
@@ -186,13 +186,22 @@ const routineOf = (r: RawRoutine): Omit<RoutineDef, 'id'> => {
 }
 export const routines = (routinesJson.routines as RawRoutine[]).map(routineOf)
 export const seedRoutine = routineOf(routinesJson.createdInSeedChat as RawRoutine)
-/** Each sample routine's recent runs by its name, newest first, as route 86 answers them (none is a Run now). */
-export const sampleRuns: Record<string, RoutineHistoryRun[]> = Object.fromEntries((routinesJson.routines as RawRoutine[]).map(r => [
-  r.name, (r.runs ?? []).map(x => ({ ...x, at: sampleAt(`a run of the routine "${r.name}"`, x.at), manual: false })),
-]))
-
 /** A sample routine's id, from its name: "Morning check" is "routine-morning-check". */
 export const routineIdOf = (name: string) => 'routine-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+/** A sample run's chat id, from its routine's name and its place in the runs: "rc_morning-check-0". */
+const runChatOf = (name: string, i: number) => `rc_${routineIdOf(name).slice('routine-'.length)}-${i}`
+/**
+ * Each sample routine's recent runs by its name, newest first, as route 86 answers them (none is a Run now). A run that
+ * wrote a report names its chat, which `sampleReports` holds.
+ */
+export const sampleRuns: Record<string, RoutineHistoryRun[]> = Object.fromEntries((routinesJson.routines as RawRoutine[]).map(r => [
+  r.name, (r.runs ?? []).map(({ report, ...x }, i) => ({
+    ...x, at: sampleAt(`a run of the routine "${r.name}"`, x.at), manual: false, ...(report !== undefined ? { chatId: runChatOf(r.name, i) } : {}),
+  })),
+]))
+/** What each sample run wrote, by its chat id (route 175's answer is this one message). */
+export const sampleReports: Record<string, string> = Object.fromEntries((routinesJson.routines as RawRoutine[]).flatMap(r =>
+  (r.runs ?? []).flatMap((x, i) => (x.report !== undefined ? [[runChatOf(r.name, i), x.report]] : []))))
 
 /** A skill as the sample data has it: its times as "-3d 10:00" and the routines that use it by name. */
 type RawSkill = Omit<SkillDef, 'need' | 'updatedAt' | 'versions'> & { need: number; updatedAt?: string; versions?: { by: string; at: string; note: string }[] }

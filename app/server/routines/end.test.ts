@@ -2,13 +2,16 @@
 // leaves a half-written end (the slot ended without its result, or the result without the slot); a re-delivery writes
 // the result, the Activity line or a notice twice; an older end overwrites the routine's `last`; a failure is lost or
 // rings the bell for the quiet `not_connected`; an exhausted end can't be revived (its id isn't one route 51 takes) or
-// is poked (losing its payload).
+// is poked (losing its payload); a team routine's finished run doesn't tell its maker its report is ready, tells
+// anyone else, tells twice, or a failed run or a pack's routine (the store check) says it's ready.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { TaskIdSchema } from '../../shared/contract/audit.ts'
 import { endTaskId, slotKeyOfEndTask } from './keys.ts'
 import { RESULT_HANDLERS } from './results.ts'
 import type { ResultHandler } from './results.ts'
 import { routinesSignal } from './signal.ts'
+import { noticeReader } from '../notices/read.ts'
+import { renderNotice } from '../notices/render.ts'
 import { Crash, MIN, addPerson, at, db, fresh, harness, insertRoutine, linesOf, routine, setStage, setZone, slotsOf, wrapD1 } from './test-kit.ts'
 import type { FakeTurn, Harness } from './test-kit.ts'
 
@@ -144,6 +147,38 @@ describe('one batch, idempotent (test 11)', () => {
     await h2.end(b.turn, SIX + 5 * MIN, { outcome: 'cancelled', failure: 'not_connected' })
     expect((await slotsOf(b.id)).map(s => s.failure)).toEqual(['not_connected'])
     expect(await notices()).toEqual([])
+  })
+})
+
+describe("a team routine's report is ready", () => {
+  const ready = async () => (await db.prepare("SELECT audience, audience_member_id, fields_json FROM notices WHERE template = 'routine_ready'").all()).results
+  beforeEach(async () => { await db.prepare("DELETE FROM notices WHERE template = 'routine_ready'").run() })
+
+  it("rings its maker once, named by the routine's name; a failed run rings no ready bell", async () => {
+    const h = harness()
+    const { id, turn } = await started(h, 'agent')
+    await db.prepare("DELETE FROM notices WHERE source = 'routine-slot'").run()
+    await h.end(turn, SIX + 5 * MIN, { outcome: 'done' })
+    await h.end(turn, SIX + 6 * MIN, { outcome: 'done' })
+    expect(await ready()).toEqual([{ audience: 'member', audience_member_id: CREATOR, fields_json: JSON.stringify({ routine: id }) }])
+    const { rows, names } = await noticeReader({ db }).list({ id: CREATOR, admin: false })
+    expect(rows.map(r => renderNotice(r, names)).filter(n => n.icon === 'event_repeat').map(n => [n.text, n.link])).toEqual([['Check stock is ready', { to: 'page', page: 'routines' }]])
+    // Not to an Admin, who isn't the routine's maker.
+    expect((await noticeReader({ db }).list({ id: 'm_w2_end_admin', admin: true })).rows.filter(r => r.template === 'routine_ready')).toEqual([])
+
+    await fresh()
+    await db.prepare("DELETE FROM notices WHERE template = 'routine_ready'").run()
+    const h2 = harness()
+    const b = await started(h2, 'agent')
+    await h2.end(b.turn, SIX + 5 * MIN, { outcome: 'failed', failure: 'run_failed' })
+    expect(await ready()).toEqual([])
+  })
+
+  it("a pack's routine with its own result (the store check's kind) rings no ready bell", async () => {
+    const h = harness()
+    const { turn } = await started(h)
+    await h.end(turn, SIX + 5 * MIN, { outcome: 'done', structuredOutput: { found: 2 } })
+    expect(await ready()).toEqual([])
   })
 })
 
