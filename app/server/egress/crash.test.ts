@@ -13,6 +13,7 @@ describe('a throw out of the egress', () => {
     const deps = {
       rpc: { checkRunToken: async () => { throw new SyntaxError(`Unexpected token in JSON: ${CANARY}`) } },
       log: (e: Record<string, unknown>) => void logs.push(e),
+      now: () => 0,
       runner: 'runner-0',
     } as unknown as EgressDeps
     const res = await handleEgress(egressRequest('/store/append', { body: {} }), deps, NO_CAPTURE)

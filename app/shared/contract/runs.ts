@@ -1,7 +1,7 @@
 // The contract for chat runs, turns and socket frames. Names are prefixed (`Chat…`,
 // `Turn…`, `Send…`) so `export *` from contract/index.ts can't clash; the trace stays `TraceSchema` in trace.ts.
 import { z } from 'zod'
-import { PROMPT_MAX_CHARS } from '../protocol/index.ts'
+import { ContainerMarks, PROMPT_MAX_CHARS, RunTiming } from '../protocol/index.ts'
 import { AgentErrorCodeSchema, InstantSchema, MoneySchema } from './common.ts'
 import { MessagePartSchema } from './chat.ts'
 import { ChatIdSchema, FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema } from './chat-ids.ts'
@@ -79,6 +79,47 @@ export const TurnFileSchema = z.object({
 export type TurnFile = z.infer<typeof TurnFileSchema>
 
 /** One event of a run, in order by the envelope's `seq`. */
+// ---------- the turn's timing record ----------
+
+const Ms = z.number().int().min(0)
+
+/** The start chain's steps, in order (`turn.live` carries each as `inhouse.t.<step>_ms`). */
+export const START_STEPS = ['files', 'model_check', 'prompt', 'facts', 'actions', 'reserve', 'skills', 'mint', 'place'] as const
+export type StartStep = (typeof START_STEPS)[number]
+
+/** One model call's checks before it was sent, in ms, and the `max_tokens` it asked for before any clamp. */
+export const ModelCallTimingSchema = z.object({
+  token_ms: Ms, settings_ms: Ms, count_ms: Ms, room_ms: Ms, admit_ms: Ms, confirm_ms: Ms, asked_max_tokens: Ms,
+})
+export type ModelCallTiming = z.infer<typeof ModelCallTimingSchema>
+/** The most model calls one record lists (a turn that makes more is a runaway; its first ones tell the story). */
+export const TIMING_CALLS_MAX = 100
+
+/**
+ * A turn's timing record, on its `turn.finished` (the speed bench reads it from the page). Numbers only: no text, no
+ * names, no ids. `turn_ms` runs from the turn's claim to its end event on the Worker's clock; `start` is the start
+ * chain's steps (a step the turn didn't take is absent), `container` the runner's marks (ms since the runner took the
+ * run, `ContainerMarks`) when the runner sent them, and `model_calls` each call's checks before it was sent.
+ * `unaccounted_ms` is `turn_ms` less the start steps and the container's run from `user` (it took the run) to `end`:
+ * the gaps between steps and the end event's trip back. Never spread over the parts; it can be below 0 by the moments
+ * the place step and the container's run overlap.
+ */
+export const TurnTimingSchema = z.object({
+  turn_ms: Ms,
+  /** From the claim until the turn went live (the start chain and the gaps between its steps). */
+  start_ms: Ms.optional(),
+  start: z.object(Object.fromEntries(START_STEPS.map(s => [`${s}_ms`, Ms.optional()])) as Record<`${StartStep}_ms`, z.ZodOptional<typeof Ms>>),
+  container: z.object({
+    marks: z.object(ContainerMarks.shape),
+    sdk: z.object(RunTiming.shape.sdk.shape),
+    /** Each tool call: when the model asked for it, how long until its result (null: none came), its audit's wait. */
+    tools: z.array(z.object({ at: Ms, ms: Ms.nullable(), audit_ms: Ms.optional() })),
+  }).optional(),
+  model_calls: z.array(ModelCallTimingSchema).max(TIMING_CALLS_MAX),
+  unaccounted_ms: z.number().int(),
+})
+export type TurnTiming = z.infer<typeof TurnTimingSchema>
+
 export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
   z.object({
@@ -99,6 +140,8 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
     reason: TurnFailureSchema.optional(),
     /** `cap_reached` only: the picker label of a cheaper mode the person can switch to; absent when there's none. */
     cheaper: z.string().optional(),
+    /** Where the turn's time went (numbers only); on a turn that ended with the runner's own end event. */
+    timing: TurnTimingSchema.optional(),
   }),
   z.object({
     type: z.literal('turn.cancelled'), turnId: TurnIdSchema, why: CancelWhySchema,

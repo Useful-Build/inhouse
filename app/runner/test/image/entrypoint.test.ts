@@ -69,6 +69,18 @@ describe('the entrypoint', () => {
     expect(() => run({ INHOUSE_CA_FILE: ca, INHOUSE_CA_TRUST_DIR: join(d, 'trust'), PATH: `${bin}:${process.env.PATH}` })).toThrow()
   })
 
+  it('stamps when it began and when its certificate step ended, for the root\'s GET /boot', () => {
+    const d = temp()
+    const out = execFileSync('/bin/sh', [SCRIPT, process.execPath, '-e', 'console.log(JSON.stringify({ at: process.env.INHOUSE_BOOT_AT_MS, ca: process.env.INHOUSE_BOOT_CA_MS }))'], {
+      env: { PATH: process.env.PATH!, INHOUSE_CA_WAIT_SECONDS: '0', INHOUSE_CA_FILE: join(d, 'absent.crt'), INHOUSE_CA_TRUST_DIR: join(d, 'trust') },
+      encoding: 'utf8',
+    })
+    const stamps = JSON.parse(out.trim().split('\n').at(-1)!) as { at?: string; ca?: string }
+    // Whole seconds at least on any date(1); the image's GNU date adds the milliseconds (src/server/boot-marks.ts reads them).
+    expect(stamps.at).toMatch(/^[0-9]{10}/)
+    expect(stamps.ca).toMatch(/^[0-9]{10}/)
+  })
+
   it('without the CA: logged once, no CA variable, and the command still runs', () => {
     const d = temp()
     const lines = run({ INHOUSE_CA_FILE: join(d, 'absent.crt'), INHOUSE_CA_TRUST_DIR: join(d, 'trust') })

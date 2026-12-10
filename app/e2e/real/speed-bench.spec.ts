@@ -17,12 +17,14 @@
 //  - badge_live_ms is the status line's fixed "Thinking" words until the real status line ships, not a real state;
 //  - S1 stops the containers and polls until none runs, in place of waiting 10 idle minutes (INACTIVITY_MS): the next send
 //    meets the same missing container;
-//  - the timing record's numbers are printed as `record.<path>` by whatever names the event's `timing` carries, so a build
-//    without the record prints none of them.
-// It would fail if: a turn doesn't end `done`; a page never sets a mark its action should (the app lost one); a fixture
-// chat can't be built; or a page waits for its first reads for over a minute.
+//  - the timing record's numbers are printed as `record.<path>` by the names of `TurnTimingSchema`, so a build without the
+//    record prints none of them.
+// It would fail if: a turn doesn't end `done`; a turn's timing record isn't `TurnTimingSchema`; a page never sets a mark
+// its action should (the app lost one); a fixture chat can't be built; or a page waits for its first reads for over a
+// minute.
 import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
+import { TurnTimingSchema } from '../../shared/contract/runs.ts'
 import { answerOf, createChat, send } from '../api/chat-kit.ts'
 import type { Sent } from '../api/chat-kit.ts'
 import { actor, call } from '../api/kit.ts'
@@ -99,13 +101,13 @@ function numbers(value: unknown, path: string, out: Record<string, number>): voi
   else if (typeof value === 'object' && value !== null) for (const [k, v] of Object.entries(value)) numbers(v, path === '' ? k : `${path}.${k}`, out)
 }
 /**
- * The timing record a `turn.finished` event carries (`timing`: `turn_ms`, `start_ms`, `start.<step>_ms`, `container.marks`,
- * `container.sdk`, `container.tools[]`, `model_calls[]`, `unaccounted_ms`) as `record.<path>` numbers. A list is read by
- * position. None when the build carries no record.
+ * The timing record a `turn.finished` event carries (`timing`, `TurnTimingSchema`: `turn_ms`, `start_ms`, `start.<step>_ms`,
+ * `container.marks`, `container.sdk`, `container.tools[]`, `model_calls[]`, `unaccounted_ms`) as `record.<path>` numbers. A
+ * list is read by position. None when the build carries no record; a record of another shape fails the run.
  */
 function recordOf(event: Finished): Record<string, number> {
   const found: Record<string, number> = {}
-  numbers((event as { timing?: unknown }).timing, 'record', found)
+  numbers(TurnTimingSchema.optional().parse(event.timing), 'record', found)
   return found
 }
 
@@ -335,7 +337,7 @@ test('S4 tool-heavy turn: three connected reads and one file made', async ({ con
         runs.push(sendMetrics(turn))
       })
     }
-    report('S4', 'tool-heavy turn: three connected reads and one file made', runs, [BADGE_NOTE, 'our overhead per tool call is read from the timing record\'s tool entries once the record\'s shape is known'])
+    report('S4', 'tool-heavy turn: three connected reads and one file made', runs, [BADGE_NOTE, 'our overhead per tool call is the timing record\'s tool entries: record.container.tools.<n>.ms and .audit_ms'])
   } finally { await deleteChats(request, ids) }
 })
 

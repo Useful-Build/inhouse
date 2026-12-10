@@ -7,6 +7,9 @@
 //   load-then-stop         a resume whose query loads the main transcript (it matches expect), then waits for a stop
 //   restore-stop           the chat has a file whose download never answers: the restore runs until stopped
 //   load-fails             a resume whose first load of the main transcript answers 503 (the query fails with it)
+//   timed                  a first run whose query sends the CLI's init, a text delta and block, one tool call and its
+//                          result, and a result with the SDK's timings (`ttft_ms` 900, `time_to_request_ms` 25,
+//                          `duration_api_ms` 1200), then ends
 import { writeFileSync } from 'node:fs'
 import { register } from 'node:module'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
@@ -45,6 +48,16 @@ const query: QueryFn = (params): ReturnType<QueryFn> => {
   const woken = new Promise<void>((r) => (wake = r))
   signal.addEventListener('abort', () => wake(), { once: true })
   async function* gen(): AsyncGenerator<SDKMessage, void> {
+    if (mode === 'timed') {
+      const main = { parent_tool_use_id: null, session_id: SID }
+      yield { type: 'system', subtype: 'init', ...main } as unknown as SDKMessage
+      yield { type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Hi' } }, ...main } as unknown as SDKMessage
+      yield { type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'Hi' }] }, ...main } as unknown as SDKMessage
+      yield { type: 'assistant', message: { id: 'm1', content: [{ type: 'tool_use', id: 'toolu_t1', name: 'Read', input: {} }] }, ...main } as unknown as SDKMessage
+      yield { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_t1', content: 'ok' }] }, ...main } as unknown as SDKMessage
+      yield { type: 'result', subtype: 'success', is_error: false, num_turns: 1, total_cost_usd: 0, usage: {}, duration_ms: 1300, duration_api_ms: 1200, ttft_ms: 900, time_to_request_ms: 25, ...main } as unknown as SDKMessage
+      return
+    }
     if (mode === 'error-before-load') throw new Error('the CLI exited before it read the store')
     if (mode === 'load-then-stop' || mode === 'load-fails') await params.options.sessionStore!.load({ projectKey: 'k', sessionId: SID })
     // The test waits for this before it stops or interrupts the run.

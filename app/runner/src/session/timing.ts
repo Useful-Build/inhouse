@@ -1,0 +1,89 @@
+// The session's half of a run's timing (`RunTiming`, shared/protocol): its marks, its tool calls and the SDK's own numbers,
+// read from what the run loop already sees. Every method is synchronous and only stores numbers, so timing never adds
+// a wait to the run. The root adds its own marks and decides whether the Worker gets the record at all (session-host.ts).
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import { TIMING_TOOLS_MAX, type ContainerMarks, type RunTiming } from '../../../shared/protocol/index.ts'
+import { monotonicMs } from '../protocol/local.ts'
+
+/** The marks the session sets itself; `user`, `skills_write` and `spawn` are the root's. */
+export type SessionMark = Exclude<keyof ContainerMarks, 'user' | 'skills_write' | 'spawn' | 'first_request' | 'end'>
+
+/** Audit waits kept for calls whose tool_use the stream hasn't shown yet (the hook can run before it): a bound, not a goal. */
+const AUDITS_MAX = TIMING_TOOLS_MAX * 4
+
+const ms = (v: unknown): number | undefined => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : undefined)
+
+type Block = { type?: unknown; id?: unknown; tool_use_id?: unknown; delta?: { type?: unknown } }
+
+export class SessionTiming {
+  readonly #t0: number
+  readonly #now: () => number
+  #marks: Partial<Record<SessionMark, number>> = {}
+  #tools = new Map<string, { at: number; end: number | null }>()
+  #audits = new Map<string, number>()
+  #sdk: RunTiming['sdk'] = {}
+
+  /** `t0`: the root's `monotonicMs()` when it took the run's `POST /runs`. */
+  constructor(t0: number, now: () => number = monotonicMs) {
+    this.#t0 = t0
+    this.#now = now
+  }
+
+  #since(): number {
+    return Math.max(0, Math.round(this.#now() - this.#t0))
+  }
+
+  /** The first time the run reaches `name`; a later call keeps the first. */
+  mark(name: SessionMark): void {
+    this.#marks[name] ??= this.#since()
+  }
+
+  /** One SDK message, as the run loop gets it (stream events included). */
+  see(m: SDKMessage): void {
+    const main = (m as { parent_tool_use_id?: unknown }).parent_tool_use_id === null
+    if (m.type === 'system' && (m as { subtype?: unknown }).subtype === 'init') return this.mark('sdk_init')
+    if (m.type === 'stream_event') {
+      // Text only: the first words a person could see, not a thinking or tool-input delta.
+      const event = (m as { event?: Block }).event
+      if (main && event?.type === 'content_block_delta' && event.delta?.type === 'text_delta') this.mark('first_delta')
+      return
+    }
+    if (m.type === 'result') {
+      this.mark('result')
+      const r = m as { ttft_ms?: unknown; time_to_request_ms?: unknown; duration_api_ms?: unknown }
+      this.#sdk = { ttft_ms: ms(r.ttft_ms), time_to_request_ms: ms(r.time_to_request_ms), duration_api_ms: ms(r.duration_api_ms) }
+      return
+    }
+    const content = (m as { message?: { content?: unknown } }).message?.content
+    if (!Array.isArray(content)) return
+    for (const b of content as Block[]) {
+      if (m.type === 'assistant' && b?.type === 'text' && main) this.mark('first_text')
+      if (m.type === 'assistant' && b?.type === 'tool_use' && typeof b.id === 'string' && b.id !== '' && !this.#tools.has(b.id) && this.#tools.size < TIMING_TOOLS_MAX) {
+        this.#tools.set(b.id, { at: this.#since(), end: null })
+      }
+      if (m.type === 'user' && b?.type === 'tool_result' && typeof b.tool_use_id === 'string') {
+        const call = this.#tools.get(b.tool_use_id)
+        if (call !== undefined && call.end === null) call.end = this.#since()
+      }
+    }
+  }
+
+  /** A blocking audit entry for `toolUseId` waited `waitedMs` for the root's ack (or its refusal). */
+  audited(toolUseId: string | undefined, waitedMs: number): void {
+    if (toolUseId === undefined || (!this.#audits.has(toolUseId) && this.#audits.size >= AUDITS_MAX)) return
+    this.#audits.set(toolUseId, (this.#audits.get(toolUseId) ?? 0) + Math.max(0, Math.round(waitedMs)))
+  }
+
+  /** The record as it stands, with `end` now. `first_request` is `mcp_ready` plus the SDK's `time_to_request_ms`. */
+  record(): RunTiming {
+    const marks: ContainerMarks = { ...this.#marks }
+    if (marks.mcp_ready !== undefined && this.#sdk.time_to_request_ms !== undefined) marks.first_request = marks.mcp_ready + this.#sdk.time_to_request_ms
+    marks.end = this.#since()
+    const tools = [...this.#tools].map(([id, t]) => {
+      const audit = this.#audits.get(id)
+      return { id, at: t.at, ms: t.end === null ? null : Math.max(0, t.end - t.at), ...(audit === undefined ? {} : { audit_ms: audit }) }
+    })
+    const sdk = Object.fromEntries(Object.entries(this.#sdk).filter(([, v]) => v !== undefined)) as RunTiming['sdk']
+    return { marks, sdk, tools }
+  }
+}

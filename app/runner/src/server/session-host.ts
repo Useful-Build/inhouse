@@ -20,7 +20,7 @@
 // outlives it inside that group. A process that left the group (setsid) is `SessionUsers.release()`'s to end (seam.ts).
 import { spawn, type ChildProcess } from 'node:child_process'
 import type { Duplex, Readable } from 'node:stream'
-import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, TITLES_VERSION, auditEntryForPeer, type AuditEntry } from '../../../shared/protocol/index.ts'
+import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks } from '../../../shared/protocol/index.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type RootMessage, type RunConfig, type SessionEvent } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
@@ -103,6 +103,12 @@ export function hostSession(opts: {
    * a `checkpoint`'s state, or null for a `mirror_error`. The root carries it in `released`.
    */
   onStoreResult: (checkpoint: { mainEntries: number; lastUuid: string | null; lastUuidIndex: number | null } | null) => void
+  /**
+   * The run's timing so far: `t0` (`monotonicMs()` when the root took its `POST /runs`, sent to the session with the run)
+   * and the root's marks before the spawn. The session's `ready` adds `spawn`; the session's terminal event carries the
+   * rest, and goes to the Worker with these merged in, or without its timing below `SPEED_VERSION`.
+   */
+  timing: { t0: number; marks: Pick<ContainerMarks, 'user' | 'skills_write'> }
   maxLineBytes?: number
 }): SessionHandle {
   const { child, stream, config, log } = opts
@@ -110,6 +116,7 @@ export function hostSession(opts: {
   const fromSession = (child.stdio[3] ?? null) as Readable | null
   const toSession = (child.stdio[4] ?? null) as Duplex | null
   let sentRun = false
+  let spawnMark: number | undefined
   let stopping = false
   let interruptPending = false
   let exited = false
@@ -182,9 +189,10 @@ export function hostSession(opts: {
     if (m.type === 'ready') {
       if (sentRun) return failProtocol('ready sent twice')
       sentRun = true
+      spawnMark = Math.max(0, Math.round(monotonicMs() - opts.timing.t0))
       // A stop that came first: the session gets the stop only, never the run, and ends without starting a query.
       if (stopping) return send({ type: 'stop', endWithinMs: stopEndWithinMs(opts.stopGraceMs) })
-      send({ type: 'run', config, previews: opts.protocol >= PREVIEWS_VERSION })
+      send({ type: 'run', config, previews: opts.protocol >= PREVIEWS_VERSION, t0: opts.timing.t0 })
       if (interruptPending) send({ type: 'interrupt' })
       return
     }
@@ -217,6 +225,11 @@ export function hostSession(opts: {
       if (capped === null) return failProtocol('an sdk message JSON cannot encode')
       // A stub the session already made fits the cap: it stays marked truncated, so the Worker never reads it as whole.
       event = { ...event, message: capped.message, truncated: event.truncated || capped.truncated }
+    }
+    if ((event.type === 'finished' || event.type === 'failed') && event.timing !== undefined) {
+      // The root's own marks last: the session's word never stands in for them.
+      const marks = { ...event.timing.marks, ...opts.timing.marks, ...(spawnMark === undefined ? {} : { spawn: spawnMark }) }
+      event = terminalForPeer({ ...event, timing: { ...event.timing, marks } }, opts.protocol)
     }
     stream.emit(event)
     if (stream.ended) killAfterGrace()

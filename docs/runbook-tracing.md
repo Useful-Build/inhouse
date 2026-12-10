@@ -66,20 +66,45 @@ in the trace's metadata as `member_name`). Its observations:
 |---|---|
 | `turn` (agent) | The root. Input is the person's message, output the final answer (or the structured output). Attributes: the turn, run, chat and request ids, `inhouse.outcome` (`done`, `interrupted`, `stopped` or `failed`; `cancelled` when the turn has no outcome but a cancel reason), `inhouse.failure` or `inhouse.cancel_why`, model, prompt version, job and source, queue wait, and the ledger: `inhouse.reserved_micro`, `inhouse.settled_micro`, `inhouse.ledger` (`settled` or `released`). Only `failed` is ERROR: a person's stop is not a failure |
 | `<model>` (generation) | One model call, sent by the egress when the call closes: the request (system, messages, tools), the answer (text, thinking, tool calls), tokens with cache read and write, and the cost the ledger booked. ERROR when cut, refused or failed (`inhouse.close`); `inhouse.call_id` matches `usage.extend`. Time to first token is the answer's first byte. An input over 1 MB loses its oldest messages, whole, behind a `{ "cut": "<n> earlier messages left out" }` marker, so the messages the call answered stay |
-| `<tool name>` (tool) | One tool call from `turn_trace`: `inhouse.outcome` `ok`, `error`, `denied` or `unknown` (no result yet, such as a deferred call). A failure carries the tool's error text. A subagent's calls nest under its `Agent` call. A deferred call's outcome lands in the parked turn's trace when the resume turn settles; the resume's root names it in `inhouse.resumes_turn_id` |
+| `<tool name>` (tool) | One tool call from `turn_trace`: `inhouse.outcome` `ok`, `error`, `denied` or `unknown` (no result yet, such as a deferred call). It starts when the Worker got the call and ends that plus its real length (`inhouse.t.ms`, from the call to its result in the SDK's stream), with `inhouse.t.audit_ms` its audit's wait; a call the runner didn't time (a v9 runner, no result) stays a moment. A failure carries the tool's error text. A subagent's calls nest under its `Agent` call. A deferred call's outcome lands in the parked turn's trace when the resume turn settles; the resume's root names it in `inhouse.resumes_turn_id` |
 | `approval` | An outbox action that waited for a person (verdict `ask` or `exact`), from proposed to its final state. `inhouse.decision` is its state, `inhouse.wait_ms` the wait, `inhouse.error_code` a failed send's code; ERROR when it failed or needs a check. An answer, lapse or send result that lands after the turn's trace went out re-sends this span (same id, so Langfuse updates it in place) |
 | `hook.deny`, `hook.defer` | A permission hook that stopped or parked a tool call (allows aren't sent) |
 
 The turn's trace is sent once its money is settled, never before. A turn whose start hold never landed (`cap_reached`,
 `job_budget`) is never sent: it has no `usage_turns` row, so the delete task could never find it. Neither is a turn whose
 settle the ledger dropped (`ledger_call_dropped`: no `usage_turns` row, as after a D1 restore); its generations were
-already sent at each call's close, which is why a restore needs the cleanup under Retention. Tool spans have no
-duration (`turn_trace` records when a call started, not when its result came); the generations around them show the
-time.
+already sent at each call's close, which is why a restore needs the cleanup under Retention. The root also carries the
+turn's timing record as `inhouse.t.*` (below).
 
 Common attributes: `inhouse.request_id`, `inhouse.turn_id`, `inhouse.chat_id`, `inhouse.route`, `inhouse.outcome`.
 Never a credential: if you see one, treat it as a leak (rotate the key per [runbook-backend.md](runbook-backend.md),
 then fix the scrubber).
+
+## A turn's timing
+
+Where a turn's time went, as numbers only (no text, names or ids), under `inhouse.t.` keys. Nothing new is stored: the
+times ride on the spans above and on the turn's `turn.finished` chat event.
+
+| Where | Attributes |
+|---|---|
+| `turn.live` | Each start step's ms: `inhouse.t.files_ms`, `model_check_ms`, `prompt_ms`, `facts_ms`, `actions_ms`, `reserve_ms`, `skills_ms`, `mint_ms`, `place_ms`. A step the start skipped (no attachments, a fixed prompt) has none. `inhouse.start_ms` is the whole claim-to-live time, gaps included |
+| `runner.boot` | A cold start's split: `inhouse.t.start_ms` (until the container was started) and `inhouse.t.protocol_ms` (until its server answered `/protocol`). Absent when the container was already up |
+| `runner.boot_marks` | A v10 container's own start, from `GET /boot` (asked once per new container, never waited on): `inhouse.t.ca_wait_ms` (the entrypoint's certificate wait), `node_start_ms`, `listen_ms`. A miss logs `boot_marks_failed` |
+| `egress.model` | The call's checks before the send: `inhouse.t.token_ms`, `settings_ms`, `count_ms`, `room_ms`, `admit_ms`, `confirm_ms`, and `inhouse.t.asked_max_tokens` (what the CLI asked for, before any clamp) |
+| `egress.hub` | `inhouse.t.member_ms` (the acting member read), `list_ms` (the hub's list), `call_ms` (the hub's call); a step that didn't run has none |
+| Langfuse `turn` | The record's totals: `inhouse.t.turn_ms`, `start_ms`, each start step, `inhouse.t.mark.<mark>` for the runner's marks, the SDK's `ttft_ms`, `time_to_request_ms`, `duration_api_ms`, the tool and model call counts, and `unaccounted_ms` |
+
+**The record on `turn.finished`** (`timing`, `TurnTimingSchema` in `shared/contract/runs.ts`) is what the browser and the
+speed bench read. `turn_ms` runs from the turn's claim to its end event on the Worker's clock. `start` holds the start
+steps. `container` holds the runner's marks, each in ms since the runner took the run's `POST /runs`: `user`,
+`skills_write`, `spawn`, `restore`, `sdk_init`, `mcp_ready`, `first_request`, `first_delta`, `first_text`, `result`,
+`save`, `end`. It also holds the SDK's own numbers and each tool call (`at`, `ms`, `audit_ms`). `model_calls` lists each
+call's checks. `unaccounted_ms` is `turn_ms` less the start steps and the runner's run from `user` to `end`: the gaps
+between steps and the end event's trip back. It is never spread over the parts. It can go a few ms below 0, by how long
+the place step and the runner's run overlap.
+
+The runner sends its half only to a Worker at protocol v10 (`SPEED_VERSION`), so a turn on a v9 runner has a record
+without `container`. A turn that ended without the runner's own end event (a fence, a held stop) has no record.
 
 ## Retention
 

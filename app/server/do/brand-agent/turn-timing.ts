@@ -1,0 +1,86 @@
+// Where each turn's time went, kept in memory while the turn runs (no new storage): the start chain's steps (each on
+// `turn.live` as `inhouse.t.<step>_ms`) and each model call's checks (from the egress's release). At the turn's end
+// event they become its timing record (`TurnTiming`, on `turn.finished`). Every method is synchronous and only stores
+// numbers, so timing never adds a wait to a turn. A record lost to an object restart only misses what it held.
+import { START_STEPS, TIMING_CALLS_MAX, type ModelCallTiming, type StartStep, type TurnTiming } from '../../../shared/contract/runs.ts'
+import type { RunTiming } from '../../../shared/protocol/index.ts'
+import type { SpanAttrs } from '../../trace/span.ts'
+
+/** Turns kept at once: far more than run side by side; past it the oldest goes (a turn that never ended, say). */
+const TURNS_MAX = 64
+
+interface Entry {
+  start: Partial<Record<StartStep, number>>
+  calls: ModelCallTiming[]
+}
+
+const whole = (ms: number) => Math.max(0, Math.round(ms))
+
+export class TurnTimings {
+  readonly #turns = new Map<string, Entry>()
+
+  #of(turnId: string): Entry {
+    let e = this.#turns.get(turnId)
+    if (e === undefined) {
+      e = { start: {}, calls: [] }
+      this.#turns.set(turnId, e)
+      if (this.#turns.size > TURNS_MAX) this.#turns.delete(this.#turns.keys().next().value!)
+    }
+    return e
+  }
+
+  /** A start attempt begins: its steps are timed afresh. */
+  begin(turnId: string): void {
+    this.#of(turnId).start = {}
+  }
+
+  /** A start step took `ms`. */
+  step(turnId: string, step: StartStep, ms: number): void {
+    this.#of(turnId).start[step] = whole(ms)
+  }
+
+  /** A model call's checks before it was sent (the egress's release). */
+  call(turnId: string, timing: ModelCallTiming): void {
+    const e = this.#of(turnId)
+    if (e.calls.length < TIMING_CALLS_MAX) e.calls.push(timing)
+  }
+
+  /** The start steps as `turn.live` attributes. */
+  startAttrs(turnId: string): SpanAttrs {
+    const start = this.#turns.get(turnId)?.start ?? {}
+    return Object.fromEntries(START_STEPS.map(s => [`inhouse.t.${s}_ms`, start[s]]))
+  }
+
+  /**
+   * The turn's record at its end event (`now`), and its entry dropped. `container`: the runner's half, when it sent one.
+   * `claimedAtMs` and `liveAtMs` are the turn's row (`claimed_at_ms`, `started_at_ms`).
+   */
+  take(turnId: string, claimedAtMs: number | null, liveAtMs: number | null, now: number, container: RunTiming | undefined): TurnTiming {
+    const e = this.#turns.get(turnId) ?? { start: {}, calls: [] }
+    this.#turns.delete(turnId)
+    const turnMs = claimedAtMs === null ? 0 : whole(now - claimedAtMs)
+    const start = Object.fromEntries(START_STEPS.map(s => [`${s}_ms`, e.start[s]]).filter(([, v]) => v !== undefined)) as TurnTiming['start']
+    const steps = Object.values(e.start).reduce((n, v) => n + v, 0)
+    const run = container?.marks.end === undefined ? 0 : container.marks.end - (container.marks.user ?? 0)
+    return {
+      turn_ms: turnMs,
+      ...(claimedAtMs === null || liveAtMs === null ? {} : { start_ms: whole(liveAtMs - claimedAtMs) }),
+      start,
+      ...(container === undefined ? {} : {
+        container: {
+          marks: container.marks,
+          sdk: container.sdk,
+          // The tool_use ids stay on the Worker (the trace's tool spans): the record is numbers only.
+          tools: container.tools.map(t => ({ at: t.at, ms: t.ms, ...(t.audit_ms === undefined ? {} : { audit_ms: t.audit_ms }) })),
+        },
+      }),
+      model_calls: e.calls,
+      unaccounted_ms: turnMs - steps - run,
+    }
+  }
+
+  /** The turn ended without a record (no end event of the runner's): its entry goes. */
+  drop(turnId: string): void {
+    this.#turns.delete(turnId)
+  }
+}

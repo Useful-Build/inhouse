@@ -83,8 +83,11 @@ function harness(query: QueryFn, guards: QueryGuards = testQueryGuards, opts: { 
     auditTimeoutMs: opts.auditTimeoutMs,
     ...(opts.preview ? { preview: opts.preview } : {}),
   })
-  const events = () => sent.filter((m) => m.type === 'event').map((m) => m.event)
-  return { sent, events, done, cwd, egress, logs, close: () => onClose(), deliver: (m: unknown) => handler({ ok: true, value: m }), deliverLine: (l: LineResult) => handler(l) }
+  // The terminal event's timing (its marks are clock readings) is left out here; `timing()` reads it, and its own tests
+  // check it.
+  const events = () => sent.filter((m) => m.type === 'event').map(({ event: { timing: _, ...e } }) => e)
+  const timing = () => sent.find((m) => m.type === 'event' && (m.event.type === 'finished' || m.event.type === 'failed'))?.event.timing
+  return { sent, events, timing, done, cwd, egress, logs, close: () => onClose(), deliver: (m: unknown) => handler({ ok: true, value: m }), deliverLine: (l: LineResult) => handler(l) }
 }
 
 /** A resume's prompt: a stream (so `interrupt()` works) that, once the run has ended its input, yields no message. */

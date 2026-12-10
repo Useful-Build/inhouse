@@ -24,6 +24,7 @@ import { createStoreAdapter, type Fetch } from '../store/adapter.ts'
 import { safeError } from '../safe-error.ts'
 import { libraryGetHook } from './library-get.ts'
 import { mcpServers } from './mcp-servers.ts'
+import { SessionTiming } from './timing.ts'
 import { TITLE_GRACE_MS, TITLE_TIMEOUT_MS, askTitle } from './title.ts'
 import type { QueryGuards } from './seam.ts'
 
@@ -158,8 +159,9 @@ export function streamingPrompt(text: string, done: Promise<void>, ready: Promis
  * startup and up again connects on its reconnect; one still down makes the reconnect throw at once; one still
  * connecting at the wait's cap (`pending`) has its reconnect wait up to the CLI's `MCP_TIMEOUT` (30 s), then throw.
  */
-export async function serversDown(q: McpControls, names: readonly string[], log: (entry: Record<string, unknown>) => void): Promise<string[]> {
+export async function serversDown(q: McpControls, names: readonly string[], log: (entry: Record<string, unknown>) => void, onInit?: () => void): Promise<string[]> {
   await q.initializationResult()
+  onInit?.()
   const statusOf = async () => new Map((await q.mcpServerStatus()).map((s) => [s.name, s.status]))
   const atStart = await statusOf()
   const down = names.filter((n) => atStart.get(n) !== 'connected')
@@ -326,6 +328,8 @@ export async function runSession(deps: {
   const { channel } = deps
   const log = deps.log ?? ((e) => process.stderr.write(`${JSON.stringify(e)}\n`))
   let ended = false
+  /** The run's timing, from the root's `t0` once the run message came. */
+  let timing = null as SessionTiming | null
   const emit = (event: SessionEvent): void | Promise<void> => {
     if (ended) return
     if (event.type === 'finished' || event.type === 'failed') {
@@ -361,10 +365,12 @@ export async function runSession(deps: {
     if (ended || channelClosed) return Promise.reject(new Error('audit refused: the run has ended'))
     const id = nextAudit++
     const timeout = deps.auditTimeoutMs ?? AUDIT_TIMEOUT_MS
-    const expiresAt = monotonicMs() + timeout - Math.min(AUDIT_ACK_MARGIN_MS, Math.floor(timeout / 2))
+    const sentAt = monotonicMs()
+    const expiresAt = sentAt + timeout - Math.min(AUDIT_ACK_MARGIN_MS, Math.floor(timeout / 2))
+    const waited = () => timing?.audited(parsed.data.toolUseId, monotonicMs() - sentAt)
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => settleAudit(id, 'no answer from the root in time'), timeout)
-      audits.set(id, { resolve, reject, timer })
+      audits.set(id, { resolve: () => (waited(), resolve()), reject: (e) => (waited(), reject(e)), timer })
       void channel.send({ type: 'audit', id, expiresAt, entry: parsed.data })
     })
   }
@@ -434,6 +440,7 @@ export async function runSession(deps: {
       }
       gotRun = true
       previews = m.previews === true
+      timing = new SessionTiming(m.t0 ?? monotonicMs())
       resolveRun(m.config)
     } else if (m.type === 'interrupt') {
       interrupted = true
@@ -511,6 +518,7 @@ export async function runSession(deps: {
     // A stop cuts the restore at once: no query will run, and the run must end within the stop's deadline.
     const restored = await files.restore(stopCut.signal)
     leftOut = restored.leftOut
+    timing?.mark('restore')
     if (restored.event.restored > 0 || restored.event.leftOut.length > 0) await emit(restored.event)
   } catch (e) {
     if (stopping) return emit({ type: 'failed', reason: 'stopped', message: 'stopped before the query started' })
@@ -561,20 +569,23 @@ export async function runSession(deps: {
     q = deps.query({ prompt, options })
     // A stop or interrupt that came while the query was being set up.
     if (stopping || interruptPending) void halt()
-    if (servers.length > 0) {
+    if (servers.length === 0) timing?.mark('mcp_ready')
+    else {
       // A stop or interrupt during the check ends the input, and with it the check: the run ends as that says.
-      const down = await Promise.race([serversDown(q, servers, log), inputDone.then(() => null)])
+      const down = await Promise.race([serversDown(q, servers, log, () => timing?.mark('sdk_init')), inputDone.then(() => null)])
       if (down === null) heldBack = true
       else if (down.length > 0) {
         toolsDown = down
         log({ type: 'mcp_servers_down', servers: down.join(', ') })
         endInput()
       }
+      if (down !== null && down.length === 0) timing?.mark('mcp_ready')
       toolsChecked(down !== null && down.length === 0)
     }
     for await (const m of q) {
       if (ended) break
       turn.see(m)
+      timing?.see(m)
       // A stream event is for the turn tracker only: never on the wire, so the Worker's events, the chat and the
       // transcript mirror see exactly what they saw with stream events off.
       if (m.type === 'stream_event') continue
@@ -664,11 +675,12 @@ export async function runSession(deps: {
   }
   if (!filesDone && !deadlineCut.signal.aborted) filesDone = await files.save(before, emit, deadlineCut.signal)
   if (!filesDone) log({ type: 'files_save_cut', why: "the stop's deadline" })
+  timing?.mark('save')
   // The title goes before the terminal event (nothing is sent after it); its grace or a stop's deadline cuts the wait.
   if (titling !== null && (await settleOrCut(titling, deadlineCut.signal)) === null) titleCut.abort()
   clearTimeout(titleGrace)
   clearTimeout(deadlineTimer)
-  await emit(terminal)
+  await emit(timing === null ? terminal : { ...terminal, timing: timing.record() })
 }
 
 /** A clean end asked for structured output: a success's value on the terminal event, or `failed structured_output`. */

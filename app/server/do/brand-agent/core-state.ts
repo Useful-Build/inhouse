@@ -22,6 +22,7 @@ import type { JobDeps } from './jobs/types.ts'
 import { finishedEvent, endPayload, GRACE_MS, FIRST_ROUTES, AgentCoreStatics, turnAttrs } from './core-shared.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import type { CoreDeps, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Waiting } from './core-shared.ts'
+import { TurnTimings } from './turn-timing.ts'
 
 export abstract class AgentCoreState extends AgentCoreStatics {
   abstract submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: 'action' }): Promise<SendTurnResult | Refusal>
@@ -30,6 +31,8 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   protected readonly sql: SqlStorage
   /** Turns whose effects queue is being drained by this instance (one drain per turn at a time). */
   protected readonly draining = new Set<string>()
+  /** Each turn's timing while it runs (turn-timing.ts): the start steps, then its model calls. */
+  protected readonly timings = new TurnTimings()
   /** Runs whose `advance` waits while one synchronous step ends several of their turns (`endChats`): none is claimed half-way. */
   protected readonly holding = new Set<string>()
   /** The model gate and the per-turn ledger queue (8.2, gate.ts). */

@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
 import type { CallerScope, HubErrorCode, HubResult, ToolInfo } from '../../hub/index/contract.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { handleHub, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
+import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
 
 // Which tool names a log line may carry is module state (names a list in this isolate gave): no test inherits another's.
 beforeEach(() => resetKnownToolsForTests())
@@ -497,5 +498,28 @@ describe('the read-list check: only listed read tools run, on every call (N14, f
     const r = await call(f, callTool('orders_search', 10))
     expect(r.body).toMatchObject({ jsonrpc: '2.0', id: 10, result: { isError: true } })
     expect(f.calls.map(c => c.name)).toEqual(['orders_search'])
+  })
+})
+
+describe("a hub call's timing (numbers only)", () => {
+  afterEach(stopRecordingSpans)
+
+  it('times the acting member read, the list and the call on egress.hub; a step that did not run has no number', async () => {
+    // A clock each step moves by its own amount, so every number names the one step it measured.
+    let clock = 1_000
+    const f = fake()
+    f.deps = { ...f.deps, now: () => clock, actingMember: async () => ((clock += 3), null) }
+    const list = f.list
+    f.list = async () => ((clock += 5), list())
+    f.call = async () => ((clock += 7), { ok: true, value: { data: { count: 2 } } })
+    const rec = recordSpans()
+    expect((await call(f, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'orders_search', arguments: { q: 'x' } } })).status).toBe(200)
+    expect(rec.one('egress.hub').attrs).toMatchObject({ 'inhouse.t.member_ms': 3, 'inhouse.t.list_ms': 5, 'inhouse.t.call_ms': 7, 'inhouse.ms': 15 })
+
+    const listOnly = recordSpans()
+    await call(f, { jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    const attrs = listOnly.one('egress.hub').attrs
+    expect(attrs).toMatchObject({ 'inhouse.t.member_ms': 3, 'inhouse.t.list_ms': 5 })
+    expect(attrs).not.toHaveProperty('inhouse.t.call_ms')
   })
 })

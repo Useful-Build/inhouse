@@ -188,3 +188,38 @@ describe('secrets', () => {
     expect(body).toContain('my key is [secret:')
   })
 })
+
+describe('the timing record (numbers only)', () => {
+  it("a timed tool call's span ends at its real length, with its audit's wait; an untimed one stays a moment", () => {
+    const spans = buildTurnSpans({
+      ...base,
+      steps: [
+        { atMs: T + 1_000, tool: 'Bash', label: 'Running a command', toolUseId: 'tu_timed', outcome: 'ok', ms: 450, auditMs: 20 },
+        { atMs: T + 2_000, tool: 'Read', label: 'Reading a file', toolUseId: 'tu_untimed', outcome: 'ok' },
+      ],
+    })
+    expect(byKey(spans, 'tool:tu_timed')).toMatchObject({ startMs: T + 1_000, endMs: T + 1_450 })
+    expect(byKey(spans, 'tool:tu_timed').attributes).toMatchObject({ 'inhouse.t.ms': 450, 'inhouse.t.audit_ms': 20 })
+    expect(byKey(spans, 'tool:tu_untimed')).toMatchObject({ startMs: T + 2_000, endMs: T + 2_000 })
+    expect(byKey(spans, 'tool:tu_untimed').attributes).not.toHaveProperty('inhouse.t.ms')
+  })
+
+  it("the root carries the record's numbers under inhouse.t, and nothing of it without one", () => {
+    const [root] = buildTurnSpans({
+      ...base,
+      timing: {
+        turn_ms: 9_000, start_ms: 1_200, start: { reserve_ms: 30, place_ms: 900 },
+        container: { marks: { user: 10, sdk_init: 700, end: 7_000 }, sdk: { ttft_ms: 1_500 }, tools: [{ at: 900, ms: 450 }] },
+        model_calls: [{ token_ms: 2, settings_ms: 3, count_ms: 0, room_ms: 0, admit_ms: 4, confirm_ms: 5, asked_max_tokens: 32_000 }],
+        unaccounted_ms: 1_080,
+      },
+    })
+    expect(root!.attributes).toMatchObject({
+      'inhouse.t.turn_ms': 9_000, 'inhouse.t.start_ms': 1_200, 'inhouse.t.reserve_ms': 30, 'inhouse.t.place_ms': 900,
+      'inhouse.t.mark.user': 10, 'inhouse.t.mark.sdk_init': 700, 'inhouse.t.mark.end': 7_000, 'inhouse.t.ttft_ms': 1_500,
+      'inhouse.t.tools': 1, 'inhouse.t.model_calls': 1, 'inhouse.t.unaccounted_ms': 1_080,
+    })
+    for (const v of Object.values(root!.attributes)) expect(typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean').toBe(true)
+    expect(Object.keys(buildTurnSpans(base)[0]!.attributes).filter(k => k.startsWith('inhouse.t.'))).toEqual([])
+  })
+})

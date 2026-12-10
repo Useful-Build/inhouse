@@ -938,11 +938,16 @@ Chat: the product's chat (real client)
             prompt (prompt v10, S-04), and every turn the person starts ends with the time now, the brand's time zone
             and the person's role (S-05); the agent makes PNG charts, data work and slide decks offline (matplotlib,
             pandas, python-pptx; S-09, S-10); the Usage page matches the ledger and a reached cap refuses the turn; a
-            socket without a valid session, a wrong `Origin`, or a removed member is closed
+            socket without a valid session, a wrong `Origin`, or a removed member is closed; a turn the runner ended
+            carries its timing record on `turn.finished` (`timing`, numbers only: the start steps, the runner's marks
+            and SDK times, each tool call's length and audit wait, each model call's checks before the send, and the
+            rest as `unaccounted_ms`; [runbook-tracing.md](../runbook-tracing.md#a-turns-timing))
   Covered:  e2e/api/chats.spec.ts, e2e/api/runs.spec.ts, e2e/api/socket.spec.ts, e2e/api/live-turns.spec.ts,
             e2e/api/pause.spec.ts, e2e/api/attachments.spec.ts, e2e/api/leak-file.spec.ts, e2e/api/memory.spec.ts,
             e2e/api/usage.spec.ts, e2e/real/socket-csp.spec.ts, e2e/real/composer-no-models.spec.ts,
-            e2e/real/start-errors.spec.ts (the specs that need a run: the sandbox deploy only)
+            e2e/real/start-errors.spec.ts (the specs that need a run: the sandbox deploy only); the timing record:
+            e2e/api/timing.spec.ts (the sandbox deploy only), server/do/brand-agent/turn-timing.test.ts,
+            runner/test/run/timing.test.ts
 
 Chat: speed marks and the speed bench
   Path:     any send, chat open, page change or load -> the browser's performance marks; the sandbox deploy -> the bench
@@ -953,6 +958,7 @@ Chat: speed marks and the speed bench
             load). A mark is set once per action by the first thing that qualifies, one entry per name, and sends nothing.
             The bench prints one JSON line per scenario (S1 to S10) of numbers and scenario names only
   Covered:  src/lib/marks.test.ts, e2e/real/speed-bench.spec.ts (sandbox deploy, named runs only: `-f full=true -f
-            only="real/speed-bench.spec.ts"`; it measures and checks only that its turns end done and its marks are set)
+            only="real/speed-bench.spec.ts"`; it measures and checks only that its turns end done, their timing records
+            parse and its marks are set)
   Gaps:     `badge-live` is the status line's fixed "Thinking" words until the real status line ships; the marks' places in
             the app (the store, the thread, the shell) are proved only by the bench's own run, not by a test of their own
