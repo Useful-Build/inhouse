@@ -6,7 +6,8 @@
 //  2b. a manifest that classes no tool (a catalog entry) is read as "every tool is a write": no read, and none confirmable;
 //  3. more than 100 reads: which ones start On depends on list order, or the cap is passed (the confirm would refuse);
 //  4. the confirm takes `read` for a tool a manifest classes otherwise (or doesn't name);
-//  5. defaults apply twice: after connect, a refresh's new or changed tool starts On by itself;
+//  5. defaults apply twice: after connect, a refresh's new or changed tool starts On by itself (only a tool the reviewed
+//     manifest classes a read may: it takes the manifest's start, as on connect);
 //  6. an Off, new or changed tool's text reaches what the model reads (the read and write lists).
 import { fc, test } from '@fast-check/vitest'
 import type { Tool } from '@modelcontextprotocol/client'
@@ -19,7 +20,7 @@ import type { ToolClass } from '../index/contract'
 import type { McpManifest } from '../connectors/mcp/manifests/types'
 import { classOf, manifestOf } from './defaults'
 import { readToolsOf } from './read'
-import { preparedRecord, type ConnectionRecord } from './record'
+import { preparedRecord, withCredential, type ConnectionRecord } from './record'
 import { confirmed, readList, TOOL_BOUNDS, toolsOf, withDefaults, withList } from './snapshot'
 import { binding, ConnWorld, firstAdmin, server } from './testing/kit'
 import { writeToolsOf } from './write'
@@ -32,7 +33,7 @@ const ENDPOINT = fresh().binding.destinations!.mcp
 const manifest = (tools: Record<string, ToolClass>): McpManifest => ({ endpoint: ENDPOINT, settings: {}, tools })
 const tool = (name: string, hint?: boolean, description = `${name} does a thing`): Tool =>
   ({ name, description, inputSchema: { type: 'object' }, ...(hint === undefined ? {} : { annotations: { readOnlyHint: hint } }) }) as Tool
-const stored = async (r: ConnectionRecord, tools: Tool[], nowMs = T) => withList(r, await readList({ tools, excluded: [], ttlMs: 60_000, era: 'modern' }), { era: 'modern', ttlMs: 60_000 }, nowMs)
+const stored = async (r: ConnectionRecord, tools: Tool[], nowMs = T, m: McpManifest | null = null) => withList(r, await readList({ tools, excluded: [], ttlMs: 60_000, era: 'modern' }), { era: 'modern', ttlMs: 60_000 }, nowMs, m)
 /** The defaults on every tool the reviewer saw, at the hashes it saw. */
 const seen = (r: ConnectionRecord) => ({ generation: r.generation, ifRev: r.policyRev, tools: r.tools.filter(t => t.hidden === null).map(t => ({ name: t.name, defHash: t.defHash })) })
 const applied = (r: ConnectionRecord, m: McpManifest | null) => {
@@ -173,6 +174,29 @@ describe('after connect: an updated tool keeps its mode and its new text is what
     expect(c.ok && readToolsOf(c.record).tools.map(t => t.hubName)).toEqual(['helpdesk_a', 'helpdesk_added'])
     expect(c.ok && c.record.tools.find(t => t.name === 'added')).toMatchObject({ mode: 'read' })
     expect(c.ok && c.record.tools.find(t => t.name === 'added')).not.toHaveProperty('added')
+  })
+
+  it('a tool the reviewed manifest names that appears later (a sign-in again asking more) takes its start as on connect; one it doesn\'t name still asks', async () => {
+    const m = manifest({ list: 'read', search_private: 'read', email: 'send', drop: 'destructive' })
+    const connected = applied(await stored(fresh(), [tool('list', true)], T, m), m).record
+    expect(modes(connected)).toEqual({ list: 'read' })
+    // A sign-in again (a new generation under the same binding, the confirms kept) whose list names more tools.
+    const again = withCredential(connected, 'token', { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }, 'live')
+    const r = await stored(again, [tool('list', true), tool('search_private', true), tool('email', false), tool('drop', false), tool('mystery', true)], T + 1, m)
+    expect(Object.fromEntries(r.tools.map(t => [t.name, [t.mode, t.hidden, t.added === true]]))).toEqual({
+      list: ['read', null, false],
+      // The manifest's word, as on connect: its read On, every other class Needs approval, none marked as unreviewed.
+      search_private: ['read', null, false], email: ['ask', null, false], drop: ['ask', null, false],
+      // One the review doesn't name: its own word (`readOnlyHint: true`) never makes it a read.
+      mystery: ['ask', null, true],
+    })
+    expect(readToolsOf(r).tools.map(t => t.hubName)).toEqual(['helpdesk_list', 'helpdesk_search_private'])
+    expect(writeToolsOf(r).map(t => [t.hubName, t.mode])).toEqual([['helpdesk_email', 'ask'], ['helpdesk_drop', 'ask'], ['helpdesk_mystery', 'ask']])
+    // A new read is a new policy: a revision, so nothing pinned to the old one runs on it unawares.
+    expect(r.policyRev).toBe(again.policyRev + 1)
+    // The same tools on a server no review knows: each asks, as before.
+    const plain = await stored(withCredential(applied(await stored(fresh(), [tool('list', true)]), null).record, 'token', { kid: 'k1', iv: 'aaaaaaaaaaaaaaaa', ct: 'bbbbbbbbbbbbbbbbbbbbbbbb' }, 'live'), [tool('list', true), tool('search_private', true)], T + 1)
+    expect(Object.fromEntries(plain.tools.map(t => [t.name, [t.mode, t.added === true]]))).toEqual({ list: ['read', false], search_private: ['ask', true] })
   })
 
   it('a tool that isn\'t a read is never in the read list, whatever it claims to be; Blocked, it is in no list', async () => {
