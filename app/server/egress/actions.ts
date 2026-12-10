@@ -309,10 +309,12 @@ async function enabledOperations(db: D1Database): Promise<CeilingOperationKey[]>
  * turn's owner and chat: routines/acting.ts). A connection switched off for the turn's message has none.
  */
 export async function connectedWrites(d: ActionsRouteDeps, run: RunOf): Promise<ConnectionWriteTools[]> {
-  if (!(await anyToolConnection(d.db))) return []
+  // Both reads side by side: the acting member is read even when there's no connection, so the hub's ask waits on one.
+  const [any, acting] = await Promise.all([anyToolConnection(d.db), actingMemberFor(d.db, run)])
+  if (!any) return []
   const compiled = new Set(Object.values(OPERATIONS).map(e => e.tool))
   const off = new Set(run.connectionsOff)
-  return (await d.rpc.writeTools(await actingMemberFor(d.db, run)))
+  return (await d.rpc.writeTools(acting))
     .filter(c => !off.has(c.accountId))
     .map(c => ({ ...c, writeTools: c.writeTools.filter(t => !compiled.has(t.hubName)) }))
 }
@@ -368,14 +370,16 @@ export function listedWrites(connections: readonly ConnectionWriteTools[]) {
 
 /** `tools/list`: each enabled operation's tool, its strict input schema and its description. Writes, so not read only. */
 async function toolList(d: ActionsRouteDeps, run: RunOf) {
-  const compiled = (await enabledOperations(d.db)).map(k => {
+  // The ceiling and the connected writes side by side: a list is one D1 trip before the hub's, not three in a row.
+  const [enabled, writes] = await Promise.all([enabledOperations(d.db), connectedWrites(d, run)])
+  const compiled = enabled.map(k => {
     const e = OPERATIONS[k]
     return {
       name: e.tool, description: e.description, inputSchema: z.toJSONSchema(e.args, { io: 'input' }),
       annotations: { readOnlyHint: false, destructiveHint: Object.values(e.effects).some(Boolean), idempotentHint: false, openWorldHint: true },
     }
   })
-  const connected = listedWrites(await connectedWrites(d, run))
+  const connected = listedWrites(writes)
   if (connected.leftOut > 0) d.log({ event: 'actions_write_tools_cut', listed: connected.tools.length, leftOut: connected.leftOut })
   return [...compiled, ...connected.tools]
 }
