@@ -282,6 +282,7 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
       const w = TOOL_CHANGE[args.change]
       return { what: `a connected tool ${w.verb} a ${w.noun}${w.after}`, detail: `${connectorName(args.accountId)}: ${args.tool}` }
     }
+    case 'connection.tools_updated': return { what: `a connected tool updated ${plural(args.count, 'tool')}`, detail: connectorName(args.accountId) }
     case 'connection.removed':
       return { what: 'removed a connected tool', detail: args.revoked ? connectorName(args.accountId) : `${connectorName(args.accountId)}: its login wasn’t removed on the tool’s side, so remove the app there too` }
   }

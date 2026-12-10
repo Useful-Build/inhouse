@@ -106,7 +106,7 @@ describe('while it is being set up', () => {
 })
 
 describe('a try the hub recorded as failed', () => {
-  const failed = (state: State, lastError: 'unreachable' | 'other') => ({ ...conn(state, 'signin'), lastError })
+  const failed = (state: State, lastError: 'unreachable' | 'signin_refused' | 'other') => ({ ...conn(state, 'signin'), lastError })
   test('says why in the connect list\'s own sentence, or plainly when no reason fits; nothing when none is recorded', () => {
     expect(failedWhy({ lastError: 'unreachable' })).toBe("We couldn't reach the tool.")
     expect(failedWhy({ lastError: 'other' })).toBe('The last try stopped before it finished.')
@@ -117,6 +117,8 @@ describe('a try the hub recorded as failed', () => {
     expect(statusOf('member', failed('waiting_signin', 'unreachable'), false)).toBe("Didn't connect")
     expect(statusOf('admin', conn('waiting_signin', 'signin'), false)).toBe('Being connected')
     expect(settingUp('admin', failed('waiting_signin', 'unreachable'), 'Kestrel Desk')).toEqual({ title: "Kestrel Desk didn't connect", text: "We couldn't reach the tool. Continue connecting to try again." })
+    expect(statusOf('admin', failed('waiting_signin', 'signin_refused'), false)).toBe("Didn't connect")
+    expect(settingUp('admin', failed('waiting_signin', 'signin_refused'), 'Kestrel Desk')!.text).toBe("The tool's login server refused the sign-in. Try signing in again. Continue connecting to try again.")
     expect(settingUp('member', failed('waiting_key', 'other'), 'Kestrel Desk')!.text).toBe('The last try stopped before it finished. An admin can try again.')
   })
   test('a review that waits stays a review, whatever the list said', () => {

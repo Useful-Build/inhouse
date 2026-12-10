@@ -74,7 +74,7 @@ export class SignInCoreConnections extends SignInCoreRecord {
       log('connect_complete', { code: 'state_invalid' })
       return ok({ accountId: null })
     }
-    return failSignIn(item, back.iss)
+    return failSignIn(this.#returnHost(item.accountId), item, back.iss)
   }
 
   // ======================================================================================================
