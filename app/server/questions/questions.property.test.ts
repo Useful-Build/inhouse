@@ -12,7 +12,7 @@
 //      chat is left that the chat doesn't wait on (unless the chat is in the trash: kept open, unlisted, for a restore);
 //  Q5. no lost resume: once the object is reachable again and the answer is retried (or its expiry runs), every
 //      answered question has exactly one resume turn and is marked delivered; and the call the SDK runs again on that
-//      resume reads the stored answer (the option chosen).
+//      resume reads the stored answer (the option chosen, or the person's own words, marked as theirs).
 import { fc, test } from '@fast-check/vitest'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
@@ -32,6 +32,8 @@ import { checkTimeBoxed } from '../testing/time-boxed.ts'
 
 const ADMIN = { kind: 'person' as const, memberId: 'm_admin' }
 const OPTIONS = ['Ship today', 'Wait for stock', 'Ask the supplier']
+/** What a person may answer: each option, or their own words (with a quote and a line break the tool's result must keep). */
+const ANSWERS = [...OPTIONS, 'Hold it until "Monday",\nthen ship']
 
 type Op =
   | { k: 'ask' }
@@ -44,7 +46,7 @@ type Op =
 
 const opArb: fc.Arbitrary<Op> = fc.oneof(
   { weight: 6, arbitrary: fc.constant({ k: 'ask' as const }) },
-  { weight: 6, arbitrary: fc.record({ k: fc.constant('answer' as const), who: fc.constantFrom('owner' as const, 'owner' as const, 'other' as const), choice: fc.integer({ min: 0, max: 2 }), twice: fc.boolean(), together: fc.boolean() }) },
+  { weight: 6, arbitrary: fc.record({ k: fc.constant('answer' as const), who: fc.constantFrom('owner' as const, 'owner' as const, 'other' as const), choice: fc.integer({ min: 0, max: ANSWERS.length - 1 }), twice: fc.boolean(), together: fc.boolean() }) },
   { weight: 2, arbitrary: fc.record({ k: fc.constant('unreachable' as const), lost: fc.boolean() }) },
   { weight: 1, arbitrary: fc.constant({ k: 'reset' as const }) },
   { weight: 1, arbitrary: fc.constant({ k: 'delete' as const }) },
@@ -99,7 +101,8 @@ async function run(ops: Op[]): Promise<void> {
     let paused = false
     const rows = async () => (await env.DB.prepare('SELECT * FROM questions WHERE chat_id = ?').bind(chat).all<QuestionRow>()).results
     const answer = async (id: string, who: 'owner' | 'other', choice: string): Promise<AnswerOutcome> => {
-      const out = await answerQuestion(store, agent, { id, choice, viewer: viewerOf(who), at: { actorId: viewerOf(who).memberId, requestId: `req-${crypto.randomUUID()}`, nowMs: h.clock.now } })
+      const input = OPTIONS.includes(choice) ? { choice } : { text: choice }
+      const out = await answerQuestion(store, agent, { id, answer: input, viewer: viewerOf(who), at: { actorId: viewerOf(who).memberId, requestId: `req-${crypto.randomUUID()}`, nowMs: h.clock.now } })
       // The answer the question took, as the flow reported it (kept, even when its resume couldn't be reached).
       const took = 'ok' in out ? out.ok : 'unavailable' in out ? out.unavailable : null
       if (took !== null && !first.has(id)) first.set(id, took.answer!)
@@ -136,9 +139,9 @@ async function run(ops: Op[]): Promise<void> {
           const id = asked.at(-1)
           if (id === undefined) break
           const gone = givenUp.has(id)
-          const choice = OPTIONS[op.choice]!
+          const choice = ANSWERS[op.choice]!
           const outs = op.together
-            ? await Promise.all([answer(id, op.who, choice), answer(id, op.who, op.twice ? choice : OPTIONS[(op.choice + 1) % 3]!)])
+            ? await Promise.all([answer(id, op.who, choice), answer(id, op.who, op.twice ? choice : ANSWERS[(op.choice + 1) % ANSWERS.length]!)])
             : [await answer(id, op.who, choice), ...(op.twice ? [await answer(id, op.who, choice)] : [])]
           await settle()
           for (const out of outs) {
@@ -213,11 +216,12 @@ async function run(ops: Op[]): Promise<void> {
       if (r.state === 'answered') {
         expect(n, `answered ${r.id}`).toBe(1)
         expect(r.delivered_at_ms).not.toBeNull()
-        // The call the SDK runs again on the resume: the option the person chose.
+        // The call the SDK runs again on the resume: the option the person chose, or their own words marked as theirs.
         const out = await handlers.question_ask!.call({ question: r.question, options: JSON.parse(r.options_json) as string[] }, {
           memberId: MEMBER, chatId: chat, runId: 'r_x', turnId: 't_x', nowMs: h.clock.now, requestId: 'req-x', toolUseId: r.tool_use_id,
         }, { db: env.DB })
-        expect(dataOf(out)).toEqual({ question_id: r.id, state: 'answered', answer: first.get(r.id) })
+        const own = !OPTIONS.includes(first.get(r.id)!)
+        expect(dataOf(out)).toEqual({ question_id: r.id, state: 'answered', answer: first.get(r.id), ...(own ? { own_words: true } : {}) })
       }
       if (r.state === 'open' && !deleted) expect(r.expires_at_ms > h.clock.now && waitingQuestionOf(h.sql, chat) === r.id, JSON.stringify(r)).toBe(true)
       if (givenUp.has(r.id)) expect(n).toBe(0)

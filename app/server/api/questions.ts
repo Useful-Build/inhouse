@@ -43,8 +43,9 @@ export async function listQuestions(c: HandlerContext): Promise<Response> {
 }
 
 /**
- * Route 141, `POST /api/questions/:id/answer` `{ choice }`: the answered question. 404 for a question not asked of this
- * person; 400 for a choice that isn't one of its options; 409 with `current` when it was answered by someone else, or
+ * Route 141, `POST /api/questions/:id/answer` `{ choice }` or `{ text }` (the person's own words): the answered question.
+ * 404 for a question not asked of this person; 400 for a choice that isn't one of its options, or own words on a connect
+ * card; 409 with `current` when it was answered by someone else, or
  * expired or was withdrawn (its `state` says which); 503 when the answer is kept but the waiting turn couldn't be
  * reached (the same answer again resumes it).
  */
@@ -55,7 +56,7 @@ export async function answerQuestionRoute(c: HandlerContext): Promise<Response> 
   if ('error' in body) return body.error
   const viewer = viewerOf(c)
   const out = await answerQuestion(storesOf(c).questions, agentOf(c), {
-    id: id.data, choice: body.ok.choice, viewer, at: { actorId: viewer.memberId, requestId: c.requestId, nowMs: c.nowMs },
+    id: id.data, answer: body.ok, viewer, at: { actorId: viewer.memberId, requestId: c.requestId, nowMs: c.nowMs },
   })
   if ('ok' in out) return apiJson(QuestionSchema.parse(toQuestion(out.ok)))
   if ('unavailable' in out) return apiError('unavailable')
