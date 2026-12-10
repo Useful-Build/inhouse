@@ -33,6 +33,32 @@ Routines: details and actions
   Gaps:     no browser spec ends a real run in failure or skipping (the demo's sample runs all finished, and
             e2e/real/routine-last-runs.spec.ts answers route 86 itself)
 
+Routines: a run's report, read-only for the team (#1194, Wasim's decision of 2026-12-10)
+  Path:     Routines -> a routine -> a line in Last runs -> the run (in the same panel) -> Back, Steps or Ask about this
+  Selector: the line's button (`data-run-open`, only on a run that has a chat); the run: Back (the routine's name), the
+            routine's name, `data-run-meta` ("<when> · Finished", "Stopped before it finished", "Skipped" or
+            "Running"), `data-run-report` (the agent's parts as a chat draws them), "Ask about this", Steps
+  Expected: any Member or Admin opens any routine's run that started (route 175, `GET /api/routines/:id/runs/:chatId`:
+            the run's chat, owned by the routine principal, newest page first; route 86's line names it as `chatId`);
+            the report reads oldest first with "Show earlier" for a long one, without the routine's prompt; nobody can
+            type in it (route 24 and sending, route 29, stay 404 for everyone); a chat that isn't a started run of that
+            routine (a person's chat a slot names, a chat with no slot, another routine's run, a deleted routine's run)
+            is 404; run chats never show in Recent chats or All chats; "Ask about this" opens a new chat of the person's
+            own with the report as its quote (at most 4,000 characters, cut at a word), nothing sent until they ask; a
+            team routine's run that finishes with no failure rings the bell once for its maker only ("<routine> is
+            ready", the routine's current name, opening Routines); the store check and other pack routines keep their
+            own notices; a run that wrote no words says "This run didn't write a report." and offers no Ask about this;
+            the demo's sample runs each carry the report they wrote
+  Covered:  server/api/routines.test.ts (route 175 allowed and refused), server/auth/matrix.test.ts,
+            server/routines/end.test.ts (the ready notice), server/activity/checks.test.ts (the routine field),
+            src/screens/RoutineRun.test.ts, src/screens/routine-run.test.ts, src/state/routine-run-lines.test.ts,
+            src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, e2e/page-details.spec.ts,
+            e2e/api/cases.ts (row 175)
+  Gaps:     the run line still reads "It finished" for a team routine (its own one-line summary needs a prompt
+            change and its evals); the ready notice opens Routines, not the run itself (a notice link has no run kind);
+            an approval card a routine drafted doesn't name its run yet, and the run doesn't list its cards; Activity's
+            run line and a Today finding don't open the run
+
 Routines: agent-made routines start on (Wasim's decision of 2026-12-09)
   Path:     a chat -> ask for a routine -> the agent's `routine_create` saves it on -> its card in the chat shows
             "Created routine", its instruction, the next run and the switch on -> one click turns it off (route 53;
