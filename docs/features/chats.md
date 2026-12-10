@@ -946,5 +946,6 @@ Chat: the product's chat (real client)
             e2e/api/pause.spec.ts, e2e/api/attachments.spec.ts, e2e/api/leak-file.spec.ts, e2e/api/memory.spec.ts,
             e2e/api/usage.spec.ts, e2e/real/socket-csp.spec.ts, e2e/real/composer-no-models.spec.ts,
             e2e/real/start-errors.spec.ts (the specs that need a run: the sandbox deploy only); the timing record:
-            server/do/brand-agent/turn-timing.test.ts, runner/test/run/timing.test.ts (unit)
-  Gaps:     no browser spec reads the timing record yet (the speed bench, `e2e/real/speed-bench.spec.ts`, will)
+            e2e/api/timing.spec.ts (the sandbox deploy only), server/do/brand-agent/turn-timing.test.ts,
+            runner/test/run/timing.test.ts
+  Gaps:     no browser spec reads the timing record from the page yet (the speed bench will)
