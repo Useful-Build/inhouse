@@ -96,7 +96,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             the card was read at (once, however often it's clicked), shows the card after it and a toast, and keeps
             focus on the card's title; a conflict shows the card as it is now with "This changed before your answer
             arrived. Here it is now." (with no card in the refusal, or any other refusal, the card reads itself again; a
-            card gone offers no button); Undo after Always allow says Always allow stays on and where to remove it; at
+            card gone offers no button), an approval refused because the agent is paused says "Your Inhouse agent is
+            paused. Answer again once it's resumed." and one past the permission's ceiling "This is over the limit one
+            approval can cover."; Undo after Always allow says Always allow stays on and where to remove it; at
             the hold's end the card reads itself every 2 s, then more slowly up to every 30 s, until it settles, on
             through failed reads, and an `action.updated` for it reads it again; a card that can't be read first offers
             Try again; a question's answer is the option's own text, then "You answered: X" (or "Someone answered first:
@@ -155,11 +157,10 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             claim-guard.property.test.ts, the injection case W38 (a chat never runs under a routine's permission; not
             yet run)
   Gaps:     the Questions section isn't driven in a browser on the test build (see Gaps above); a late answer's
-            follow-up (an answer to a question, or to a card whose turn ended) shows the same way in the product and the
-            demo: only when the chat's history is next read (the store reads a chat's history once per session, and the
-            client has no way to tell an open chat about a run the server started; only a run the chat is still attached
-            to streams its turns live), not while the chat is open (the product's gap, not the demo's: the demo adds the
-            follow-up to the order-tags chat, whose history the agent keeps, as the server would) (#769). The demo keeps
+            follow-up (an answer to a question, or to a card whose turn ended) shows in the open chat: the product
+            follows the resume's run from its `run.started` notice and streams it, while the demo, which has no socket,
+            reads the open chat's thread again on its approvals notice, so the follow-up shows at once, whole, rather
+            than as it's written. The demo keeps
             its cards, answers and permissions across a reload as it keeps the rest of its state
             (`inhouse.demo.actions.v1`; Reset demo clears it), except the brand's own permission an alerts mark makes
             (the channel list it belongs to starts again). The bell's "A question is waiting" is read, and waits on no
@@ -189,7 +190,9 @@ Approvals: batch cards (Stage 1 M3-U, N22 and N33)
             searchbox "Search orders", the focusable list region "All 450 changes" with one `[data-item="n"]` row per
             item (`data-item-state`; no row numbers; its outcome under the change once it has one), a footer always in
             view with `[data-sheet-totals]`, `[data-more-arrived]` and `[data-sheet-actions]` (a full-width "Approve all
-            450" and "No"); after an answer `[data-left-over]`
+            450" and "No"; when one call holds several orders, so the items and the orders differ, every item count says
+            "changes": "One approval covers 450 orders in 150 changes", "and 147 more changes", "See all 150 changes",
+            "Approve all 150 changes"); after an answer `[data-left-over]`
   Expected: a batch is always exact (Approve all and No, never Allow once or Always allow), with no badges, kicker or
             totals line; the answer sends `upTo` and totals from the card that was on screen when the press began
             (pointer down), even if the card grew before the click; a waiting batch reads itself every 5 s while the tab

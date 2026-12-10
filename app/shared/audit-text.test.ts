@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { AuditActionSchema, parseStoredAuditArgs } from './contract/audit.ts'
 import type { AuditArgs } from './contract/audit.ts'
-import { auditText } from './audit-text.ts'
+import { auditText, toolChangesText } from './audit-text.ts'
 
 const sample: Record<AuditArgs['action'], AuditArgs> = {
   'member.invited': { action: 'member.invited', memberId: 'm_a', role: 'admin' },
@@ -271,7 +271,7 @@ describe('Stage 1 M2 lines (N18)', () => {
     expect(ended('channel_unlisted')).toEqual({ what: 'a permission ended', detail: 'Post messages to Slack: the channel was taken off the list' })
   })
   it('says an action needs an exact approval and why, and names whom a question asked', () => {
-    expect(auditText(sample['action.requested'], names)).toEqual({ what: 'the agent asked for an approval', detail: 'Add tags to orders in Shopify: needs an exact approval, it changes more than 5 records' })
+    expect(auditText(sample['action.requested'], names)).toEqual({ what: 'the agent asked for an approval', detail: 'Add tags to orders in Shopify: needs an exact approval, it changes many records at once' })
     expect(auditText(sample['question.asked'], names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the person in the chat' })
     expect(auditText({ action: 'question.asked', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA', askedOf: 'admins', options: 2 }, names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the admins' })
   })
@@ -317,6 +317,19 @@ describe('Stage 1 M4 (M4-A): connection lines', () => {
     for (const action of ['connection.prepared', 'connection.changed', 'connection.trusted', 'connection.credential', 'connection.tools_confirmed', 'connection.tool_changed', 'connection.removed'] as const) {
       const t = auditText(sample[action], names)
       expect(`${t.what} ${t.detail}`, action).not.toMatch(/[0-9a-f]{16}|mcp:|—/)
+    }
+  })
+  it("say a refresh's several tool changes as one tool's change says each: held tools are offered, never added", () => {
+    const of = (...changes: (readonly ['new' | 'updated' | 'changed' | 'gone' | 'rejected', string])[]) =>
+      toolChangesText('mcp:helpdesk', changes.map(([change, tool]) => ({ change, tool }))).what
+    expect(of(['new', 'a'], ['new', 'b'])).toBe('a connected tool offered 2 new tools')
+    expect(of(['rejected', 'e'], ['gone', 'd'], ['changed', 'c'], ['updated', 'b'], ['new', 'a']))
+      .toBe('a connected tool offered 1 new tool, updated 1 tool, changed 1 tool, dropped 1 tool and offered 1 tool Inhouse can’t take')
+    expect(of(['updated', 'a'], ['updated', 'b'], ['rejected', 'c'], ['rejected', 'd']))
+      .toBe('a connected tool updated 2 tools and offered 2 tools Inhouse can’t take')
+    for (const change of ['new', 'updated', 'changed', 'gone', 'rejected'] as const) {
+      const one = auditText({ action: 'connection.tool_changed', accountId: 'mcp:helpdesk', tool: 't', defHash: 'a'.repeat(64), change }, names).what
+      expect(of([change, 't'], [change, 'u']), change).toBe(one.replace(/ a (new tool|tool)/, ' 2 $1s'))
     }
   })
   it('say a sign-in or disconnect of a connection with its slug, as P5 lines do', () => {

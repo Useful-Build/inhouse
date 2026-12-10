@@ -1,0 +1,90 @@
+// Answered questions and settled approvals fold into their turn's steps. It would fail if: an approval said No to,
+// or allowed and sent after its hold, or a question answered, stayed in the thread; the card left before it settled (an
+// approval in its hold keeps Undo); its turn's steps row didn't gain what was asked and how it ended; a reload showed the
+// thread differently from live; or the row didn't say how long the turn worked.
+import type { Locator, Page } from '@playwright/test'
+import { expect, fxFor, test } from './support/fx.js'
+
+const log = (page: Page) => page.getByRole('log', { name: 'Conversation' })
+const cardOf = (page: Page, title: string) => log(page).locator('[data-action-card]').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+/** The turn whose words include `text`, and its steps row. */
+const rowOf = (page: Page, text: string) => log(page).locator('[data-answer]').filter({ hasText: text }).locator('[data-steps]')
+
+async function start(page: Page, hash: string, width = 1440) {
+  await page.setViewportSize({ width, height: 900 })
+  await fxFor(page, undefined).seed({ scenario: 'Normal' })
+  await page.goto('/?demo' + hash)
+}
+
+const WORKED = /^Worked for (\d+m )?\d+s$/
+
+/** Opens a steps row and checks the folded card's two steps: what was asked, then how it ended. */
+async function foldedIn(row: Locator, asked: string, outcome: string | RegExp) {
+  await expect(row).toHaveAttribute('data-folded', 'true')
+  await expect(row.locator('[data-steps-label]')).toHaveText(WORKED)
+  const trigger = row.getByRole('button', { name: WORKED })
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
+  const step = row.locator('[data-fold-card]').filter({ hasText: asked })
+  await expect(step).toHaveCount(1)
+  await expect(step.locator('[data-fold-outcome]')).toContainText(outcome)
+}
+
+const WHOLESALE = 'Add a tag to order 4512'
+const WHOLESALE_TURN = "Order 4512 is Harbor & Pine's restock"
+const POST = 'Post to #ops-alerts in Slack'
+const POST_TURN = "Here's the post."
+
+test('an approval said No to leaves the thread for its turn\'s steps at once, and a reload shows the same', async ({ page }) => {
+  await start(page, '#/chats/order-tags')
+  const card = cardOf(page, WHOLESALE)
+  await expect(card.locator('[data-card-actions] button')).toHaveText(['Allow once', 'Always allow', 'No'])
+  await card.getByRole('button', { name: 'No', exact: true }).click()
+  await expect(card).toHaveCount(0)
+  // The keyboard isn't dropped on the page with the card: the composer has it.
+  await expect(page.getByRole('textbox', { name: 'Message Inhouse' })).toBeFocused()
+  await foldedIn(rowOf(page, WHOLESALE_TURN), `Asked you to approve: ${WHOLESALE}`, 'You said no. Nothing went out.')
+  await page.screenshot({ path: test.info().outputPath('fold-approval-1440.png') })
+
+  await page.reload()
+  await expect(log(page)).toContainText(WHOLESALE_TURN)
+  await expect(cardOf(page, WHOLESALE)).toHaveCount(0)
+  await foldedIn(rowOf(page, WHOLESALE_TURN), `Asked you to approve: ${WHOLESALE}`, 'You said no. Nothing went out.')
+  // The cards still waiting stay where they came.
+  await expect(cardOf(page, POST)).toBeVisible()
+})
+
+test('an approval allowed stays through its hold (Undo there), then folds once it is sent', async ({ page }) => {
+  await start(page, '#/chats/order-tags', 1100)
+  const card = cardOf(page, POST)
+  await card.getByRole('button', { name: 'Allow once', exact: true }).click()
+  await expect(card).toHaveAttribute('data-action-card', 'approved')
+  await expect(card.getByRole('button', { name: /^Undo/ })).toBeVisible()
+  // The chat's hold is 5 s; the card reads itself until it is sent, then leaves.
+  await expect(card).toHaveCount(0, { timeout: 30_000 })
+  await foldedIn(rowOf(page, POST_TURN), `Asked you to approve: ${POST}`, /\S/)
+  await page.screenshot({ path: test.info().outputPath('fold-approval-sent-1100.png') })
+
+  await page.reload()
+  await expect(log(page)).toContainText(POST_TURN)
+  await expect(cardOf(page, POST)).toHaveCount(0)
+  await foldedIn(rowOf(page, POST_TURN), `Asked you to approve: ${POST}`, /\S/)
+})
+
+test('a question answered leaves the thread for its turn\'s steps with the answer, and a reload shows the same', async ({ page }) => {
+  await start(page, '#/today')
+  await page.getByRole('textbox', { name: 'Ask Inhouse' }).fill('Before you post the stock summary, ask me where it goes.')
+  await page.locator('[data-composer] [data-composer-send]').click()
+  const question = log(page).locator('[data-question="open"]')
+  await expect(question).toBeVisible({ timeout: 20_000 })
+  const asked = (await question.getByRole('heading').innerText()).trim()
+  await question.getByRole('button', { name: 'Keep it in this chat', exact: true }).click()
+  await expect(log(page).locator('[data-question]')).toHaveCount(0)
+  const row = rowOf(page, 'Before I go ahead, I have one question for you.')
+  await foldedIn(row, `Asked you: ${asked}`, 'You answered: Keep it in this chat')
+  await page.screenshot({ path: test.info().outputPath('fold-question-1440.png') })
+
+  await page.reload()
+  await expect(log(page)).toContainText('Before I go ahead, I have one question for you.')
+  await expect(log(page).locator('[data-question]')).toHaveCount(0)
+  await foldedIn(rowOf(page, 'Before I go ahead, I have one question for you.'), `Asked you: ${asked}`, 'You answered: Keep it in this chat')
+})

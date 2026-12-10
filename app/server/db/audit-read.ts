@@ -46,9 +46,9 @@ export function auditReader({ db }: { db: D1Database }) {
   return {
     /**
      * Lines with `id < beforeId` (all when null), newest first, at most `limit`; `names` holds the current name of every
-     * member the lines' arguments name. `lastId` is the page's last id when more lines follow, else null.
+     * member the lines' arguments name, and `routines` the current name of every routine they name. `lastId` is the page's last id when more lines follow, else null.
      */
-    async page(page: { limit: number; beforeId: number | null }): Promise<{ lines: StoredLine[]; names: Record<string, string>; lastId: number | null }> {
+    async page(page: { limit: number; beforeId: number | null }): Promise<{ lines: StoredLine[]; names: Record<string, string>; routines: Record<string, string>; lastId: number | null }> {
       const rows = await all<LineRow>(db, stmt(
         `SELECT a.id, a.at_ms, a.actor_id, a.action, a.args_json, m.name AS actor_name
          FROM audit_log a JOIN members m ON m.id = a.actor_id
@@ -72,7 +72,15 @@ export function auditReader({ db }: { db: D1Database }) {
         const found = await all<{ id: string; name: string | null }>(db, stmt(`SELECT id, name FROM members WHERE id IN (${chunk.map(() => '?').join(', ')})`, ...chunk))
         for (const m of found) names[m.id] = m.name ?? FORMER_MEMBER
       }
-      return { lines, names, lastId: more ? lines[lines.length - 1].id : null }
+      // The routines the lines name, by their current name (a routine since purged has none, and its line says so).
+      const routineIds = [...new Set(lines.flatMap(l => ('routineId' in l.args && typeof l.args.routineId === 'string' ? [l.args.routineId] : [])))]
+      const routines: Record<string, string> = {}
+      for (let i = 0; i < routineIds.length; i += 90) {
+        const chunk = routineIds.slice(i, i + 90)
+        const found = await all<{ id: string; name: string }>(db, stmt(`SELECT id, name FROM routines WHERE id IN (${chunk.map(() => '?').join(', ')})`, ...chunk))
+        for (const r of found) routines[r.id] = r.name
+      }
+      return { lines, names, routines, lastId: more ? lines[lines.length - 1].id : null }
     },
   }
 }

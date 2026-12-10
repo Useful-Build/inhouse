@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { useUi } from '../../state/store'
 import { QuestionCard } from '../approvals/QuestionCard'
 import { openQuestions } from '../approvals/open-questions'
+import { noteQuestion } from './card-fold'
 
 type Read = { state: 'loading' } | { state: 'card'; question: Question } | { state: 'settled' } | { state: 'error' }
 
@@ -25,7 +26,12 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
     openQuestions()
       .then(async list => list.find(q => q.id === questionId) ?? await agent.settledQuestion(questionId))
       .then(
-        question => { if (n === latest.current) setRead(question ? { state: 'card', question } : { state: 'settled' }) },
+        question => {
+          if (n !== latest.current) return
+          // What it read tells the thread too: one settled elsewhere (on Approvals) folds into its turn's steps.
+          if (question) noteQuestion(question)
+          setRead(question ? { state: 'card', question } : { state: 'settled' })
+        },
         (e: unknown) => { if (n !== latest.current) return; console.warn('Inhouse: could not read the question.', e); setRead({ state: 'error' }) },
       )
   }, [questionId])
@@ -34,7 +40,9 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
   useEffect(() => agent.onQuestionUpdated(u => { if (u.questionId === questionId && u.state === 'open') load() }), [questionId, load])
 
   // The answer resumes the chat on the server; the open thread follows the run that starts, as it does for a message it sent.
-  if (read.state === 'card') return <QuestionCard key={`${read.question.id}:${read.question.state}`} question={read.question} onAnswered={followActiveRuns} />
+  // The answered question tells the thread, which folds it into the turn's steps (card-fold.ts).
+  const answered = (q: Question) => { noteQuestion(q); followActiveRuns() }
+  if (read.state === 'card') return <QuestionCard key={`${read.question.id}:${read.question.state}`} question={read.question} onAnswered={answered} />
   return (
     <div role="group" aria-label="Question from your Inhouse agent" data-question={read.state} className={cn(CONFIRMATION_SHEET, 'flex w-prose-measure flex-wrap items-center gap-2 text-sm text-muted-foreground')}>
       {read.state === 'loading' && <span className="min-w-0 flex-1" role="status">Loading the question.</span>}

@@ -18,7 +18,7 @@ test('Trace window: Replay, Pause replay, the speed, the replay result, Restart 
   await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
   await page.goto('/?demo#/chats/stuck')
   const first = page.getByRole('log', { name: 'Conversation' }).locator('[data-answer]').first()
-  await first.getByRole('button', { name: /\d+ steps/ }).click()
+  await first.getByRole('button', { name: /^Worked\b/ }).click()
   await first.getByRole('button', { name: 'Details', exact: true }).click()
   const dialog = trace(page)
   await expect(dialog).toBeVisible()

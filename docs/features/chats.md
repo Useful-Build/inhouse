@@ -118,24 +118,51 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             the status line under the newest; a table, work row, error or stage line between notes keeps the notes'
             inset (cards keep their full width); at turn end the last text part steps up into the answer card (the same
             element, its top still from its first part to after the run ends, also when the reader scrolled meanwhile),
-            every note before the answer folds into "N updates · M steps" ("1 update · M steps" for a single note, so
-            the answer card stands alone) (the count from the live steps, shown at once, and the opened list shows those
-            same steps even once the trace is read; a turn that showed no step live takes its row from the trace, so
-            Details stay reachable), which opens to each note with the steps it led to, then Details; a draft or action
+            every note before the answer folds into the steps row (a single note too, so the answer card stands alone),
+            which says how long the turn worked ("Worked for 1m 28s"; every finished turn's row, from its runs' traces,
+            "Worked" until they are all read, or for good when one can't be, so live and a reload say the same; the opened list's foot says the mode) (the
+            row shows at once, and the opened list shows the live steps even once the trace is read; a turn that showed
+            no step live takes its row from the trace, so Details stay reachable), which opens to each note with the
+            steps it led to, then Details; a draft or action
             card after the answer's words stays its own card (never inside the answer card) and keeps its element and
             state across the turn's end; the answer card's Sources cover every table of the turn; Copy, Reply and Report
             a wrong answer take the answer card's words, not the folded notes; on a new chat's first question the card
             slides into place (no room is added above the question); reduced motion skips the slide; the question bubble
             and the answer's row keep their elements from Send to the end (the pending turn is a row from Send); each
             note joins the log once
-  Covered:  src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words; property: every
-            part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
+  Covered:  src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
+            "Worked for" words; property: every part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
             src/ui/agent/fold-hold.test.ts (live scroll position, first question slides with no room added, its room
             handed to the reader right after its move), src/screens/chat/view.test.ts (`turnSteps`),
             src/state/chat-run.test.ts (the demo's table between notes), e2e/chat-bubbles.spec.ts (per-frame sampler:
             three bubbles live, card top constant, same nodes, each note added once, reduced motion; no room above a new
             chat's first question), e2e/visual.spec.ts (`chat-bubbles` live, folded, open; `chat-bubbles-table` live,
             folded; light, dark, 1440, 390)
+
+Chat: answered questions and settled approvals fold into the steps (#1398)
+  Path:     #/chats/order-tags (the demo's ask cards) -> No, or Allow once and its hold; any chat -> "... ask me ..."
+            (the demo's question) -> an option
+  Selector: `[data-steps][data-folded]`, `[data-fold-card]`, `[data-fold-outcome]`, `[data-action-card]`,
+            `[data-question]`
+  Expected: a question or an approval card that still waits (or is in its hold, with Undo, going out or needing a
+            check) stays where it came, and so does an approval that failed or expired (the person sees "Didn't go out"
+            where it was asked); once its question is answered (or expired, withdrawn) or its approval settled (sent,
+            said no to, taken back, withdrawn) it leaves the thread at once, live or ended, and
+            its turn's steps row opens to two steps of its own after the steps before it: "Asked you: <question>" and
+            "You answered: <answer>", or "Asked you to approve: <title>" (the tool under it, and "See all N" opening the
+            batch's full list) and how it ended in the server's words; the demo's draft card folds once approved (Open
+            draft under it); a card's state is the server's (its own read by id, then what its card reads), so a reload
+            shows the same thread, and a card not read yet is left out of an ended turn until it is known (never shown
+            and then pulled), as is a card open when last read on returning to a chat, until it is read again; a card that folds while it holds the focus hands it to the composer; routine cards, files,
+            pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged
+  Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
+            a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
+            card-fold.test.ts (read once, settled states only, failed and expired stay, a newer card wins, a failed read
+            keeps the card, an open card read again per thread mount),
+            src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
+            hold, a question answered: each leaves live and the row holds it, the same after a reload; 1440, 1100)
+  Gaps:     no visual baseline of an opened row with a folded card yet (baselines are made on the fleet); a batch
+            whose state is sent but some of whose items failed folds like any sent card
 
 Chat: what the agent made (S-50, S-51)
   Path:     an answer with a saved image, or a table
@@ -755,7 +782,7 @@ Chat: steps, sources and the answer's own cards
   Expected: a finished answer has a collapsed Chain of Thought steps line above its card ("Checked Shopify and ShipBob ·
             6 steps", or "3 steps" with no check when no connected tool was read; a step that saved or sent something is
             not "checked") that opens, in place, nested `Trace` rows with tool logos or kind icons and durations, ending
-            with Details and `[data-steps-meta]` (mode and duration only, no timestamp), the list growing from zero and
+            with Details and `[data-steps-meta]` (the mode only, such as "Smart"; the duration is on the row), the list growing from zero and
             never drawn at full height before its opening animation starts; while streaming, `[data-thinking]` is one
             `Trace` row under the newest item with `AgentMark` and the newest step's words, shimmering (U-02); the card
             ends with one quiet Sources pill ("{N} sources", chevron) that opens a list of internal tool records (no
@@ -797,7 +824,8 @@ Chat: scrolling (Message Scroller, UI_BASE_V2 D1)
             holds while the answer streams and shows Jump to latest, which goes to the end (pressed from the keyboard,
             focus moves to the composer as the button goes); any move the reader makes (a wheel, touch, a scroll key
             with the focus in the thread or on the page, a press in the scrollbar, a drag or a script moving the view
-            off the pinned question) lets go of the question, so the answer's growth never takes the view back to it,
+            off the pinned question, or up off the very end at rest, as an overlay scrollbar's drag does, which ends
+            following) lets go of the question, so the answer's growth never takes the view back to it,
             and the room held under the question goes as far as the view leaves it or the answer fills it (the view
             doesn't move, and none is left once the thread fills the view, so the end of the thread is the answer's
             end); a chat opened again while its answer is live is the reader's once it has opened at its question; the
@@ -883,9 +911,10 @@ Chat: time markers
   Selector: `[data-thread-marker="time"]` (a Marker separator inside the row it heads)
   Expected: a centred line with the time ("Today 8:03 AM", "Yesterday 8:03 AM", "Mon, Nov 16, 8:03 AM", "Nov 2, 8:03
             AM", through `fmtMarkerTime`) before the first message with a time, before any block that starts an hour or
-            more after the last time, and at a day change; the person's message time comes from the `turn.queued` frame
-            (live), `at` on the stored message (history) or the chat's time (sample chats); answers' work rows show no
-            time of their own
+            more after the last time, and at a day change; a turn the server wrote takes its marker above the note it
+            opens with ("Your Inhouse agent carried on with this task by itself."), not under it; the person's message
+            time comes from the `turn.queued` frame (live), `at` on the stored message (history) or the chat's time
+            (sample chats); answers' work rows show no time of their own
   Covered:  src/screens/chat/markers.test.ts (rules and properties: only before a block, never twice in a row, a day
             change always marks), src/screens/chat/view.test.ts (the question's time), e2e/conversation.spec.ts (one
             marker heads a new chat, none for a question a minute later), e2e/memory.spec.ts (the marker reads the

@@ -118,7 +118,7 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   expect(mineWidth).toBeLessThanOrEqual(520.5)
 
   // It cites nothing: its steps line is there, its Sources pill is not.
-  await expect(answer.getByRole('button', { name: /\d+ steps/ })).toBeVisible()
+  await expect(answer.getByRole('button', { name: /^Worked\b/ })).toBeVisible()
   await expect(answer.locator('[data-sources]')).toHaveCount(0)
   await expect(answer.getByRole('button', { name: /\d+ sources?/ })).toHaveCount(0)
 })

@@ -174,6 +174,12 @@ export const ActionCardSchema = z.object({
    * and the definition the card was made for, so "Always allow this tool" sets that tool's level (route 169), never a grant.
    */
   levelTool: z.object({ name: ServerToolNameSchema, defHash: DefHashSchema }).strict().optional(),
+  /**
+   * A connected tool's call in plain words, for Activity only (shared/plain-tool-call.ts): the card itself keeps `title`,
+   * which must show exactly what goes out. `reads`: its name says it only reads, so Activity leaves it out. `result`: a
+   * sent call's outcome without the tool's id ("Sent."). Absent on every other card.
+   */
+  plain: z.object({ title: z.string(), reads: z.boolean(), result: z.string().optional() }).strict().optional(),
   /** Who answers it. */
   approverKind: ActionApproverKindSchema,
   /** Whom a waiting card waits for, in server words ("an admin"), for a viewer who can't answer it. */

@@ -80,16 +80,16 @@ Chat files: caps and GIF
             50 MB image in workerd until measured there (one scan measured 2.8 s; both took about 1.4 s in the local
             test pool); ordinary photos, motion photos, screenshots and long animations are read, and an image holding
             more than 4 MB of text (about 2 MB of text in pixels or after the end, which both scans count), or that
-            isn't well formed, is left out as a file the leak check couldn't read. The demo has no uploads, so it shows
-            only the 50 MB line on its chips
-  Covered:  server/files-io/caps.test.ts, server/files-io/bytes.test.ts, server/files-io/store.test.ts,
+            isn't well formed, is left out as a file the leak check couldn't read. A refused file's note under its
+            answer and the "left out" note about earlier files are stored with the turn, so a reload shows them once,
+            in the same words. The demo has no uploads, so it shows only the 50 MB line on its chips
+  Covered:  server/do/brand-agent/projection.test.ts and src/screens/chat/history.test.ts (the file notes after a
+            reload), server/files-io/caps.test.ts, server/files-io/bytes.test.ts, server/files-io/store.test.ts,
             server/files-io/image-text.test.ts, server/files-io/inflate.test.ts, shared/files/sniff.test.ts,
             server/egress/files.test.ts, server/api/attachments.test.ts, server/api/library.test.ts,
             server/do/runner/runner.test.ts, runner/test/files/files.test.ts, runner/test/protocol/wire.test.ts,
             e2e/composer.spec.ts, e2e/api/attachments.spec.ts
-  Gaps:     a refused file's note under its answer and the "left out" note about earlier files are live only (the server
-            stores neither event), so a reload drops them while the saved files' chips stay (#1239); text
-            files over 20 MB are refused until the leak check streams (follow-up); an image file (PNG, JPEG, WebP, GIF)
+  Gaps:     text files over 20 MB are refused until the leak check streams (follow-up); an image file (PNG, JPEG, WebP, GIF)
             is told by its signature (a GIF by its block structure), not decoded: its text is leak-checked (#913:
             metadata decoded, every other byte scanned for runs of 8+ text characters), but text drawn in the picture, a
             shorter run, a run of fewer than 4 different characters (or of fewer after a scanned chunk's type that
@@ -172,6 +172,7 @@ Chat: the agent's question and the routine it made (product build)
             src/state/session.upgrade.test.ts, e2e/api/questions.spec.ts (the card in the history, once, before and
             after the answer), e2e/api/routines.spec.ts (the created card)
   Gaps:     the demo's chats don't hold a question part (its sample question stays on Approvals), and the demo's routine
-            card gets the live switch, so the `act-chat-stuck` baseline shows it; a hook that finishes after its turn ended shows the
-            card on the next history read, not live; an answer made on Approvals resumes the open chat once its
-            `run.started` arrives; no real-browser spec of either card yet
+            card gets the live switch, so the `act-chat-stuck` baseline shows it; a question whose hook finishes after its
+            turn ended joins the run's stream as `<turnId>.q` (the history's id for it) before `run.finished`, the run
+            waiting for the hook's first try; an answer made on Approvals resumes the open chat once its `run.started`
+            arrives; no real-browser spec of either card yet

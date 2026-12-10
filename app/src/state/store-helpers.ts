@@ -68,7 +68,7 @@ export const hideIds = (h: Record<string, true>, ids: string[]) => ({ ...h, ...O
 export const unhideIds = (h: Record<string, true>, ids: string[]) => { const n = { ...h }; ids.forEach(k => { delete n[k] }); return n }
 
 export const initialUi = (): Omit<UiState, 'stage' | 'scenario' | 'ambient' | 'animateMark' | 'viewAs' | 'palette' | 'sideCollapsed'> => ({
-  demoOpen: false, page: 'today', appKey: 'shopify', connectKey: '', skillKey: '', setTab: 'you-general', openId: null, queue: [], pop: null,
+  demoOpen: false, page: 'today', appKey: 'shopify', connectKey: '', skillKey: '', routineOpen: null, setTab: 'you-general', openId: null, queue: [], pop: null,
   traceId: null, toasts: [], phone: false, sideOpen: false,
   editing: null, todayDraft: '', chatDraft: '', atts: [], modelSel: null, toolOff: {},
   chatId: null, chatList: false, fresh: false, extras: [], hidden: {}, stash: {}, started: [], replyTo: null,

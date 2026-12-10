@@ -64,7 +64,8 @@ function tell(vp: HTMLElement, own: { current: boolean }) {
  * `holdView` when something opens, so the view holds instead of following it down); on again when, at rest, the view is
  * at the very end (the reader scrolled there, Jump to latest took them there, or the answer ended with them there).
  * The reader takes over with a wheel, touch or scroll key, a pointer down in the scrollbar, or by moving the view off the
- * pin any other way; a chat that mounts with its answer live is handed over once Message Scroller has opened it.
+ * pin, or up off the very end at rest, any other way; a chat that mounts with its answer live is handed over once Message
+ * Scroller has opened it.
  */
 export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewport: RefObject<HTMLDivElement | null>; setFollow: (on: boolean) => void }) {
   const { scrollToEnd, scrollToMessage } = useMessageScroller()
@@ -102,6 +103,8 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
     let handOver = mountedLive.current
     /** The view's height when the last look found it at the pin, or null: a move off the pin is only read from there. */
     let pinnedAt: number | null = null
+    /** Where the last look found the view at rest at the very end (its height and scroll), or null. */
+    let endAt: { height: number; top: number } | null = null
     let frame = 0, look = 0
     // At rest the browser's anchoring keeps the reader's place when rows above grow (diagrams drawing, lazy images,
     // earlier messages rendering after Message Scroller's one-shot restore). Back on with the reader's own input (wheel,
@@ -143,7 +146,18 @@ export function FollowGate({ hold, viewport, setFollow }: { hold: boolean; viewp
       // A new question: Message Scroller pins it.
       if (now !== question) { question = now; theirs = false; pinnedAt = null }
       const log = spacerOf(vp)?.parentElement
-      if (!question || !log || vp.hasAttribute('data-pending-scroll')) return
+      if (vp.hasAttribute('data-pending-scroll')) return
+      // At rest at the very end, a move up at the view's same height, with no room held after it, is the reader's: Message
+      // Scroller following the end only moves the view down, and lining a row up (a turn's fold held in place) holds room.
+      // Nothing else tells an overlay scrollbar's drag apart (it's in the client box, and no wheel, touch or key comes with
+      // it), and left following, the next row that grows takes the view back down.
+      const wasEnd = endAt
+      endAt = !holding.current && atEndOf(vp) ? { height: vp.clientHeight, top: vp.scrollTop } : null
+      if (moved && !holding.current && wasEnd !== null && endAt === null && !pinned(vp) && wasEnd.height === vp.clientHeight && vp.scrollTop < wasEnd.top) {
+        takeOver(false)
+        return
+      }
+      if (!question || !log) return
       // Opened with its answer live: Message Scroller's default scroll pinned the question, not the reader.
       if (handOver) { handOver = false; takeOver(false); return }
       if (theirs) { giveBack(log); return }
