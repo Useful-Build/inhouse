@@ -114,13 +114,13 @@ const REVOKED: Readonly<Record<Exclude<RevokeReason, 'removed'>, string>> = {
 }
 const GUARDRAIL: Record<string, string> = {
   money: 'it moves money', customer: 'it reaches a customer', destructive: 'it can’t be undone', access: 'it changes who has access',
-  bulk: 'it changes more than 5 records', count: 'today’s allowance is used up', unreviewed: 'it isn’t reviewed yet', browser: 'it uses the browser',
+  bulk: 'it changes many records at once', count: 'it’s past the permission’s limit for one call or for today', unreviewed: 'it isn’t reviewed yet', browser: 'it uses the browser',
 }
 const LAPSED: Record<string, string> = {
   paused: 'the agent was paused', restore_hold: 'the brand’s data was being restored', expired: 'no one answered in 7 days',
   over_ceiling: 'this kind of action is turned off', policy_changed: 'the rules changed', account_changed: 'the tool’s connection changed',
   asker_removed: 'the person who asked left the team', approver_not_allowed: 'the approver can no longer approve it',
-  channel_not_listed: 'the channel isn’t listed any more', permission_removed: 'the permission was removed', count: 'today’s allowance is used up',
+  channel_not_listed: 'the channel isn’t listed any more', permission_removed: 'the permission was removed', count: 'it’s past the permission’s limit for one call or for today',
   stale_approval: 'it wasn’t sent in time after the OK',
   chat_deleted: 'the chat it was asked in was deleted',
   over_limit: 'it’s over the limit set in Settings',

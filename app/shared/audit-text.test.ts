@@ -271,7 +271,7 @@ describe('Stage 1 M2 lines (N18)', () => {
     expect(ended('channel_unlisted')).toEqual({ what: 'a permission ended', detail: 'Post messages to Slack: the channel was taken off the list' })
   })
   it('says an action needs an exact approval and why, and names whom a question asked', () => {
-    expect(auditText(sample['action.requested'], names)).toEqual({ what: 'the agent asked for an approval', detail: 'Add tags to orders in Shopify: needs an exact approval, it changes more than 5 records' })
+    expect(auditText(sample['action.requested'], names)).toEqual({ what: 'the agent asked for an approval', detail: 'Add tags to orders in Shopify: needs an exact approval, it changes many records at once' })
     expect(auditText(sample['question.asked'], names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the person in the chat' })
     expect(auditText({ action: 'question.asked', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA', askedOf: 'admins', options: 2 }, names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the admins' })
   })

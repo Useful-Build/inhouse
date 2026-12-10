@@ -39,7 +39,7 @@ export const LAPSE_TEXT: Readonly<Record<LapseReason, string>> = {
   approver_not_allowed: 'The approver can no longer approve this, so it needs approval again.',
   channel_not_listed: 'The channel isn’t listed any more, so this needs your approval again.',
   permission_removed: 'The auto-approval was removed, so this needs your approval again.',
-  count: 'Today’s allowance for this permission is used up, so this needs your approval.',
+  count: 'It’s past this permission’s limit for one call or for today, so this needs your approval.',
   stale_approval: 'It wasn’t sent in time after approval, so it needs your approval again.',
   chat_deleted: 'The chat it was asked in was deleted.',
   // Stage 1 M3-A (N23): nothing lapses for it before M3-L.

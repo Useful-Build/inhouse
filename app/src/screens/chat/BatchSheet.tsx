@@ -21,7 +21,7 @@ import { NO_MOTION } from '../../ui/motion'
 import { claimTrigger, keepForToast, restoreFocus } from '../../ui/dialogs'
 import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
-import { buttonsOf, coversText, footerTotal, isTable, itemStatus, moreArrivedText, refusalOf, searchLabel, subtitleOf } from './ask-card'
+import { buttonsOf, coversText, footerTotal, isTable, itemsText, itemStatus, moreArrivedText, refusalOf, searchLabel, subtitleOf } from './ask-card'
 import type { CardButton, Whose } from './ask-card'
 import { ItemRowView } from './ItemRow'
 import { detailWords } from './item-detail'
@@ -192,7 +192,7 @@ export function BatchSheet({ card, opened, whose, busy, refusal, onClose, onSawT
           </ul>
           {q && complete && rows.length === 0 && <p role="status" className="m-0 py-6 text-center text-sm text-muted-foreground">Nothing matches.</p>}
           <div ref={setEnd} className="h-px" />
-          {loading && <p role="status" className="m-0 py-3 text-sm text-muted-foreground">{`Loading ${fmtCount(read.items.length, display())} of ${count}.`}</p>}
+          {loading && <p role="status" className="m-0 py-3 text-sm text-muted-foreground">{`Loading ${fmtCount(read.items.length, display())} of ${itemsText(batch)}.`}</p>}
           {read.error !== null && (
             <div className="flex flex-wrap items-center gap-2 py-3 text-sm text-muted-foreground" role="status">
               <span className="min-w-0 flex-1">{read.error}</span>

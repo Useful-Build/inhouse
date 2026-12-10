@@ -456,6 +456,13 @@ describe('batches (Stage 1 M3-U)', () => {
     expect(text()).not.toContain('Needs your approval')
     expect(text()).not.toContain('In all')
   })
+  test('a batch whose calls hold several orders each names what every count counts, so 150 calls are never read as 150 of the 450 orders', async () => {
+    await show({ actionId: AC, initial: batch(450, { batch: { itemCount: 150, firstLines: LINES, firstRows: ROWS, totals: { records: 450, units: 450, unitsLabel: 'orders' } } }) })
+    expect(host.querySelector('h3')?.textContent).toBe('Tag 450 orders as VIP')
+    expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify · One approval covers 450 orders in 150 changes')
+    expect(host.querySelector('[data-card-more]')?.textContent).toBe('and 147 more changesSee all 150 changes')
+    expect(buttons()).toEqual(['See all 150 changes', 'Approve all 150 changes', 'No'])
+  })
   test('a stock batch (the server sends column heads) is a table, its total once in the header, 5 rows under the heads', async () => {
     const rows = Array.from({ length: 10 }, (_, i) => ({ ref: `Item ${8001 + i}`, change: 'Location 601 · restock', amount: `+${10 * (i + 1)}` }))
     await show({ actionId: AC, initial: batch(12, { title: 'Restock 12 items', batch: { itemCount: 12, firstLines: LINES, firstRows: rows, heads: { ref: 'Item', change: 'Where and why', amount: 'Stock' }, totals: { records: 12, units: 900, unitsLabel: 'stock units' } } }) })
@@ -465,7 +472,7 @@ describe('batches (Stage 1 M3-U)', () => {
     expect(host.querySelector('tbody tr')?.textContent).toBe('Item 8001Location 601 · restock+10')
     // The total once, in the header: the line under the title is the tool alone.
     expect(host.querySelector('[data-card-subtitle]')?.textContent).toBe('Shopify')
-    expect(buttons()).toEqual(['See all 12', 'Approve all 12', 'No'])
+    expect(buttons()).toEqual(['See all 12 changes', 'Approve all 12 changes', 'No'])
   })
   test('a tag batch whose rows carry amounts (richer rows) stays a list: the table is chosen by the operation', async () => {
     const rows = ROWS.map(r => ({ ...r, amount: '$642.10' }))
