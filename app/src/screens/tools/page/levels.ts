@@ -96,7 +96,7 @@ export function permissionGroups(tools: readonly ConnectionTool[], state: State)
     const changed = t.hidden === 'changed'
     const level = changed ? null : levelOf(t.mode)
     const status = changed ? 'Hidden' : level === null ? 'Waiting for review' : null
-    const text = held ?? (changed ? 'Hidden since it changed. An admin checks it first.' : described)
+    const text = held ?? (changed ? 'Hidden until Inhouse reads the tools again. An admin can review it now.' : described)
     out[kindOf(t)].push({ name: t.name, title, text, kind: kindOf(t), level, settable: held === null && level !== null, status, destructive: t.class === 'destructive', note: null, tool: t })
   }
   out.read.sort(byTitle)
@@ -130,17 +130,14 @@ type Mode4 = 'read' | 'write' | 'ask' | 'off'
 
 /**
  * The mode Confirm sends for a tool nobody picked, or null for one a review doesn't list (gone, left out). On connect
- * (`fresh`): the hub's own start (route 168's `start`). After it: a tool confirmed a read at this definition stays a
- * read, and one On or Blocked at this definition under this binding (`hidden === null`) stays so; anything else, a new
- * tool or a rebind (a binding change, `changed` with the same hash), needs approval. A new sign-in or key keeps every
- * confirm, so it brings no review. So a review never
- * turns a write On, or a blocked tool back on, by itself.
+ * (`fresh`): the hub's own start (route 168's `start`). After it: a tool confirmed at this definition keeps its mode (a
+ * confirm lasts the connection's life, so one an older rule stored `changed` with the same hash keeps it too); a new
+ * tool or a changed text needs approval. So a review never turns a write On, or a blocked tool back on, by itself.
  */
 export function reviewStart(t: ConnectionTool, fresh: boolean): Mode4 | null {
   if (t.hidden !== null && t.hidden !== 'changed') return null
   if (fresh) return t.start
-  if (t.confirmedHash === t.defHash && t.mode === 'read') return 'read'
-  if ((t.mode === 'write' || t.mode === 'off') && t.hidden === null && t.confirmedHash === t.defHash) return t.mode
+  if (t.confirmedHash === t.defHash && t.mode !== 'new') return t.mode
   return 'ask'
 }
 
@@ -156,7 +153,7 @@ export function withPicks(picks: Picks, changes: readonly Change[]): Picks {
   return next
 }
 
-/** The note a review row carries: why it is being reviewed again. A rebind alone (same text) needs none. */
+/** The note a review row carries: why it is being reviewed again. A `changed` tool with the same text needs none. */
 function noteOf(t: ConnectionTool): string | null {
   if (t.added === true && t.hidden === null) return 'The server added this tool since you last confirmed. It needs approval before each use.'
   if (t.hidden === 'changed' && t.confirmedHash !== null && t.confirmedHash !== t.defHash) return "This tool's description or inputs changed since you last confirmed it. Read it again."

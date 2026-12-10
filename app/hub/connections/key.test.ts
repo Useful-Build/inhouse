@@ -220,15 +220,13 @@ describe('a replacement is saved only after its own check', () => {
     const x = world()
     await live(x)
     const before = structuredClone(raw(x))
-    // The first key already moved the generation past the prepare the binding began at.
-    expect(before.bindingGen).toBe(before.generation - 1)
     expect(await setKey(x, HELPDESK_KEY)).toEqual({ ok: true, value: { state: 'live' } })
     const after = raw(x)
     expect(after.generation).toBe(before.generation + 1)
     expect(after.key).not.toEqual(before.key)
-    // The binding is the same: it began where it did, so every confirm and mode holds. The list is the new key's own,
-    // the one its check read (never the old key's), so the connection is live on what this key lists.
-    expect(after).toMatchObject({ state: 'live', list: { complete: true, fetchedAtMs: x.w.clock.ms }, bindingGen: before.bindingGen })
+    // Every confirm and mode holds. The list is the new key's own, the one its check read (never the old key's), so the
+    // connection is live on what this key lists.
+    expect(after).toMatchObject({ state: 'live', list: { complete: true, fetchedAtMs: x.w.clock.ms } })
     expect(x.seen.at(-1)!.headers['x-api-key']).toBe(HELPDESK_KEY)
     const set = (r: typeof before) => r.tools.filter(t => before.tools.find(b => b.name === t.name)!.confirmedHash !== null).map(t => [t.name, t.mode])
     expect(set(after)).toEqual(set(before))

@@ -61,7 +61,9 @@ asking and let a person turn that off per tool; neither runs writes unattended b
    decision of 2026-12-10, issue #1349: "definition pinning and drift" and the send-time definition pin are dropped. The
    hub still hashes each tool's definition and logs an update as one `updated` Activity line, but an update never hides
    a tool, stops the connection or refuses a write a person already approved. A read whose mark turns write asks each
-   time; a confirm from another generation, a tool that leaves and one outside the bounds are still stopped.)
+   time; a tool that leaves and one outside the bounds are still stopped. A confirm lasts the connection's life: a new
+   sign-in, a new key, a disconnect and new sign-in details at the same address keep every tool's mode, and only a
+   remove, then a new connect, starts the reviews afresh. Another address is never the same connection.)
 
 ## Consequences
 

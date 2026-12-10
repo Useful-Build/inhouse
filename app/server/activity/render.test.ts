@@ -141,10 +141,10 @@ describe('notices (failure 5)', () => {
   it('a connection reads as its current name, "A connected tool" once its row is gone; the count stays a count', () => {
     const changed = (fields: object) => n({ template: 'connection_tools_changed', fields_json: JSON.stringify(fields), link_json: '{"to":"tool","key":"mcp:notion"}' })
     expect(renderNotice(changed({ connection: 'mcp:notion', tools: 12 }), new Map([['mcp:notion', 'Notion']])).text)
-      .toBe("Notion changed 12 tools. Your Inhouse agent won't use them until an admin reviews them")
+      .toBe("Notion has 12 tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the tools again")
     expect(renderNotice(changed({ connection: 'mcp:notion', tools: 3 }), new Map()).text)
-      .toBe("A connected tool changed 3 tools. Your Inhouse agent won't use them until an admin reviews them")
+      .toBe("A connected tool has 3 tools waiting for a check. Your Inhouse agent won't use them until Inhouse reads the tools again")
     expect(renderNotice(n({ template: 'connection_one_tool_changed', fields_json: '{"connection":"mcp:notion"}' }), new Map([['mcp:notion', 'Notion']])).text)
-      .toBe("Notion changed a tool. Your Inhouse agent won't use it until an admin reviews it")
+      .toBe("Notion has a tool waiting for a check. Your Inhouse agent won't use it until Inhouse reads the tools again")
   })
 })

@@ -28,6 +28,7 @@ import type { BuiltConnector } from './connector-gate'
 import type { GuardedSend } from './send'
 import type { MethodHooks } from './hooks'
 import type { IndexAdd, IndexEntry } from './index'
+import { RECOVER_CHANGED } from './recover'
 
 /** A connection's own SignIn object, as the gateway calls it. */
 export type ConnectionObjectStub = {
@@ -237,7 +238,9 @@ async function removeOne(deps: ConnectionGatewayDeps, accountId: string): Promis
  * The sync's read: every listed connection's summary, the objects asked at once. A connection whose object holds no
  * record (`unknown_tool`: a remove that tombstoned it before taking its index entry out) is left out, as it is gone. One
  * whose object answered anything else, or threw, is named as `unreadable` with the code, never dropped: the product
- * can't tell a silent gap from "gone" and would tombstone it.
+ * can't tell a silent gap from "gone" and would tombstone it. One waiting for review or holding a `changed` tool is
+ * first asked to list again, which its object does only when a list would bring a confirmed tool back (recover.ts), and
+ * read after; that list failing changes nothing here (the summary is read either way).
  */
 export async function listConnections(deps: ConnectionGatewayDeps, scope: CallerScope): Promise<HubResult<ConnectionListEntry[]>> {
   if (!serverScope(scope)) return err('invalid_args', 'scope')
@@ -245,7 +248,12 @@ export async function listConnections(deps: ConnectionGatewayDeps, scope: Caller
   if (!listed.ok) return listed
   const read = async (accountId: string): Promise<ConnectionListEntry | null> => {
     try {
-      const s = await settledAnswer(deps.object(accountId).connectionSummary(accountId))
+      const object = deps.object(accountId)
+      const s = await settledAnswer(object.connectionSummary(accountId))
+      if (s.ok && (s.value.state === 'needs_review' || s.value.tools.some(t => t.hidden === 'changed'))) {
+        const again = await recoveredSummary(object, accountId, s.value.owner)
+        if (again !== null) return again
+      }
       if (s.ok) return s.value
       if (s.error.code === 'unknown_tool') return null
       log('hub_internal', { accountId, code: `connection_unreadable_${s.error.code}` })
@@ -257,6 +265,26 @@ export async function listConnections(deps: ConnectionGatewayDeps, scope: Caller
   }
   const out = await Promise.all(listed.value.map(e => read(e.accountId)))
   return ok(out.filter((e): e is ConnectionListEntry => e !== null))
+}
+
+/**
+ * A connection's summary after its recovery list (`listConnections`), or null when nothing was stored: the summary
+ * read before stands. A failure is logged by its code and never makes the connection unreadable.
+ */
+async function recoveredSummary(object: ConnectionObjectStub, accountId: string, owner: string | null): Promise<ConnectionSummary | null> {
+  try {
+    const recovered = await settledAnswer(object.connectionOp(accountId, RECOVER_CHANGED, {}, owner ?? undefined))
+    if (!recovered.ok) {
+      log('hub_internal', { accountId, code: `connection_recover_${recovered.error.code}` })
+      return null
+    }
+    if (!(recovered.value as { refreshed: boolean }).refreshed) return null
+    const again = await settledAnswer(object.connectionSummary(accountId))
+    return again.ok ? again.value : null
+  } catch {
+    log('hub_internal', { accountId, code: 'connection_recover_internal' })
+    return null
+  }
 }
 
 // ---- The methods later packages own (contract.ts names each); each delegates to its hook ----
