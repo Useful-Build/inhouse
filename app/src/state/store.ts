@@ -18,7 +18,7 @@ import { activeMode, connectionsOff } from './derive'
 import { ctxNow } from './store-hooks'
 import { setSetupHidden } from './setup-hidden'
 import { closePanel, fileSaved, fileTracker, keepsFull, openPanel } from './side-panel'
-import { historyLoader } from './store-history'
+import { historyActions } from './store-history'
 import { attachSeen, lateCards, startLive } from './store-live'
 import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
@@ -143,9 +143,9 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     updateChat(cid, c => ({ ...c, extras: c.extras.some(x => x.id === local) ? c.extras.filter(x => x.id !== m.id).map(x => (x.id === local ? { ...x, id: m.id } : x)) : upsert(c.extras, m) }))
     return true
   }
-  /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked. */
   const staleThreads = (which: (chatId: string) => boolean) => set(s => ({ history: staleHistories(s.history, which) }))
   const cards = lateCards(id => own(get().runs, id) !== undefined, staleThreads)
+  /** Forgets a chat's run here: its later events are ignored (its token is gone). The agent's run goes on, or is ended by whatever asked. */
   const forgetRun = (chatId: string): ChatRun | undefined => {
     const r = own(get().runs, chatId)
     detachRun(chatId)
@@ -644,7 +644,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     },
     openModelMenu: () => set(s => ({ modelMenuAsk: s.modelMenuAsk + 1 })),
     followActiveRuns: readActive,
-    loadHistory: historyLoader(set, get, { followRuns, loadChat }),
+    ...historyActions(set, get, { followRuns, loadChat }),
     resetSession: chatId => {
       agent.resetSession(chatId).then(() => {
         set(s => { const v = own(s.views, chatId); return v ? { views: { ...s.views, [chatId]: { ...v, damaged: false, notice: null } } } : {} })

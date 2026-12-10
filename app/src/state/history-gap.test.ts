@@ -103,21 +103,24 @@ describe('a chat read before a gap', () => {
     const l = await load()
     const id = l.mock.allChatIds()[0]
     let slow!: (p: ReturnType<typeof page>) => void
-    vi.spyOn(l.mock, 'getChat').mockResolvedValueOnce(page(id, [1, 0], null))
+    const get = vi.spyOn(l.mock, 'getChat').mockResolvedValueOnce(page(id, [1, 0], null))
       .mockReturnValueOnce(new Promise(r => { slow = r as typeof slow }))
       .mockResolvedValueOnce(page(id, [3, 2, 1, 0], null))
     l.ui().loadHistory(id)
     await settle()
-    // Two gaps close together (the window back, then the socket open again): the first read is still out at the second.
+    // Two gaps close together (the window back, then the socket open again): the first read is still out at the second,
+    // so the second waits for it and is one read after it: the older page can't answer after the newer one.
     l.on.caughtUp()
     l.ui().loadHistory(id)
     l.on.caughtUp()
     l.ui().loadHistory(id)
     await settle()
-    expect(texts(l, id)).toEqual(['m0', 'm1', 'm2', 'm3'])
-    // The first read's page left before m3 was stored: landing now, it would put m3 in front of the rest.
+    expect(get, 'one read out, the second waiting').toHaveBeenCalledTimes(2)
+    expect(texts(l, id)).toEqual(['m0', 'm1'])
+    // The first read's page left before m3 was stored: it lands first, and the read after it brings m3 behind it.
     slow(page(id, [2, 1, 0], null))
     await settle()
+    expect(get).toHaveBeenCalledTimes(3)
     expect(texts(l, id)).toEqual(['m0', 'm1', 'm2', 'm3'])
   })
 

@@ -304,6 +304,10 @@ export interface UiActions {
   openModelMenu(): void
   /** Reads a chat's history (the newest page, or with `more` the page before what is shown). A chat with seed turns has none to read. */
   loadHistory(chatId: string, more?: boolean): void
+  /** Reads a chat's newest page ahead of its opening (the pointer rests on its row, or the row takes focus), so it paints from memory. At most 3 at a time; a chat already held reads nothing. */
+  prefetchChat(chatId: string): void
+  /** Drops every chat page this tab holds (sign out, or another person signed in). */
+  dropKeptChats(): void
   /** Follows the answers the agent is writing now (an answered question's resume starts one the open chat didn't ask for). */
   followActiveRuns(): void
   /** The recovery for a chat whose session is damaged: the history stays and the next message starts fresh. */
