@@ -1,9 +1,10 @@
 // The connection a sign-in is for, across the trip to the tool's login page. The login's return lands on
 // `/tools/mcp?connected=1` (the callback names a connector by what comes before the colon of its account id), which holds no
 // slug; this page leaves the id here, in the browser's session, just before it goes, and reads it once on the way back.
-// App.tsx reads it at boot, in the entry: this file imports nothing but a type, so the connect page's code stays out of
+// App.tsx reads it at boot, in the entry: this file imports nothing but types, so the connect page's code stays out of
 // Today's first load.
 import type { VendorError } from '../../../../shared/vendor-error'
+import type { ModeCounts } from './flow'
 
 const KEY = 'inhouse.connect-pending'
 
@@ -72,6 +73,40 @@ export function chatConnectFor(slug: string): ChatConnect | null {
 export function forgetChatConnect(): void {
   try { sessionStorage.removeItem(CHAT_KEY) } catch (e) { console.warn('Inhouse: could not forget the chat the connect started from.', e) }
 }
+
+// What a connect started from a chat's address card connected, so the settled card can say it (the page goes straight back
+// to the chat, so the person never sees the Connected step). Session state, newest last, a few cards at most.
+const DONE_KEY = 'inhouse.connect-done'
+const DONE_MAX = 10
+export type ConnectedNote = { questionId: string; id: string; name: string; counts: ModeCounts }
+
+const COUNT = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100_000
+function connectedNotes(): ConnectedNote[] {
+  let raw: string | null
+  try { raw = sessionStorage.getItem(DONE_KEY) } catch (e) { console.warn('Inhouse: could not read what a chat card connected.', e); return [] }
+  if (raw === null) return []
+  let v: unknown
+  try { v = JSON.parse(raw) } catch { return [] }
+  if (!Array.isArray(v)) return []
+  return v.flatMap((o: unknown): ConnectedNote[] => {
+    if (typeof o !== 'object' || o === null) return []
+    const n = o as Record<string, unknown>
+    const c = n.counts as Record<string, unknown> | null
+    if (typeof n.questionId !== 'string' || !QUESTION_ID.test(n.questionId) || typeof n.id !== 'string' || !/^mcp:[a-z][a-z0-9]{1,23}$/.test(n.id)) return []
+    if (typeof n.name !== 'string' || n.name === '' || n.name.length > 40 || typeof c !== 'object' || c === null) return []
+    if (!COUNT(c.read) || !COUNT(c.write) || !COUNT(c.ask) || !COUNT(c.off)) return []
+    return [{ questionId: n.questionId, id: n.id, name: n.name, counts: { read: c.read, write: c.write, ask: c.ask, off: c.off } }]
+  })
+}
+
+/** Remembers what the connect for this card connected. */
+export function rememberConnected(note: ConnectedNote): void {
+  const kept = [...connectedNotes().filter(n => n.questionId !== note.questionId), note].slice(-DONE_MAX)
+  try { sessionStorage.setItem(DONE_KEY, JSON.stringify(kept)) } catch (e) { console.warn('Inhouse: could not remember what the chat card connected.', e) }
+}
+
+/** What the connect for this card connected, or null. */
+export const connectedFor = (questionId: string): ConnectedNote | null => connectedNotes().find(n => n.questionId === questionId) ?? null
 
 // A sign-in that came back refused: the connect page it lands on says why, beside its "Sign in" step, instead of a toast
 // that passes. Kept in memory for this one page load (App.tsx sets it at boot, the lazy connect page takes it).

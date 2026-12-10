@@ -29,7 +29,7 @@ import {
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
 import { leaveFor } from './leave'
-import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberPending, takeReturnRefusal } from './pending'
+import { forgetChatConnect, forgetPending, readChatConnect, rememberChatConnect, rememberConnected, rememberPending, takeReturnRefusal } from './pending'
 import type { ChatConnect } from './pending'
 import { NO_SIGNIN_NOW, needsClient, noticeOf, noticeOfReason, returnNoticeOf } from './words'
 import type { Notice, Where } from './words'
@@ -392,11 +392,13 @@ export function ConnectTool() {
   }
 
   /** Connected what a chat's card proposed: the card's Connect, which resumes that chat's turn, and back to that chat to see it. */
-  function answerCard(c: ConnectionDetail): void {
+  function answerCard(c: ConnectionDetail, counts: ModeCounts): void {
     const at = card.current
     if (at === null || at.slug !== c.slug) return
     card.current = null
     forgetChatConnect()
+    // The page goes straight back to the chat, so the card says what was connected from this.
+    rememberConnected({ questionId: at.questionId, id: c.id, name: c.name, counts })
     agent.answerQuestion(at.questionId, 'Connect').then(
       () => { if (alive.current) openChat(at.chatId) },
       (e: unknown) => { console.warn('Inhouse: could not answer the chat card.', e); if (alive.current) setChatAnswer('failed') },
@@ -429,7 +431,7 @@ export function ConnectTool() {
       connRef.current = now
       setConn(now)
       // The Tools list and the tool's page follow the hub: read them again, so "Open" shows it connected.
-      if (now.state === 'live') { setRereview(false); setDone({ ...counts, atMs: Date.now() }); void agent.retry('tools'); answerCard(now) }
+      if (now.state === 'live') { setRereview(false); setDone({ ...counts, atMs: Date.now() }); void agent.retry('tools'); answerCard(now, counts) }
       else {
         // Saved, but not live: the list on screen is a revision behind now. Read it again (as after a conflict), so the next
         // Confirm is on what was saved; if it can't be read, the read's own failure shows, with its retry.
@@ -490,7 +492,10 @@ export function ConnectTool() {
     // A built connector takes a key and has its tools reviewed, as a key server does; its choice card is only before it is prepared.
     ? (conn.transport === 'connector' || conn.path === 'key' ? 'key' : conn.path === 'none' ? 'open' : needsApp ? 'app' : 'signin')
     : checked !== null ? foundOf(checked.detect) : null
-  const step: StepId = conn !== null ? (rereview ? 'review' : stepOfState(conn.state)) : checked !== null ? 'signin' : 'address'
+  // Signing in, saving its key or app, setting it up, or telling why that was refused: the step stays Sign in. A try left half-way by an earlier one is prepared
+  // as the same connection (the hub's old state: signed in, reading its tools), and must not show for a moment before the browser leaves.
+  const settingUp = busy === 'signin' || busy === 'credential' || busy === 'prepare' || notice?.at === 'signin'
+  const step: StepId = conn !== null ? (settingUp ? 'signin' : rereview ? 'review' : stepOfState(conn.state)) : checked !== null ? 'signin' : 'address'
   const at = STEP_IDS.indexOf(step)
   const stateOf = (id: StepId): StepState => (STEP_IDS.indexOf(id) < at ? 'done' : id === step ? 'now' : 'todo')
   const shownName = conn?.name ?? (checked !== null ? name : null)
