@@ -37,7 +37,7 @@ superseded.
 
 Active (being built, or partly built):
 
-- [2026-12-10 the Speed milestone](plans/2026-12-10-speed/plan.md): planned, not yet approved; stream words, a warm
+- [2026-12-10 the Speed milestone](plans/2026-12-10-speed/plan.md): approved 2026-12-10, building on `fleet/speed`; stream words, a warm
   container, fewer waits per turn, fast navigation, a benchmark and a CI guard, on one fleet
   ([tracker](plans/2026-12-10-speed/tracker.md)).
 - [2026-12-08 tracing and observability](plans/2026-12-08-tracing/plan.md): planned, decided; Cloudflare tracing

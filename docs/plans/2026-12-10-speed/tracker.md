@@ -1,6 +1,6 @@
 # Tracker: the Speed milestone
 
-Plan: [plan.md](plan.md). Status: **planned, not yet approved.** Integration branch: `fleet/speed` (not cut yet; the
+Plan: [plan.md](plan.md). Status: **approved by Wasim on 2026-12-10 ("you have my approval for the plan").** Integration branch: `fleet/speed` (not cut yet; the
 orchestrator records the `main` SHA here when it is). Every package PR targets `fleet/speed` and merges with a merge commit.
 Rules: `REVIEW.md` §4 "Fleet reviews" and §7, read from `main`.
 
@@ -8,15 +8,15 @@ Rules: `REVIEW.md` §4 "Fleet reviews" and §7, read from `main`.
 
 | Decision | Answer | Date |
 |---|---|---|
-| D1 container warmth (recommended: always warm) | open | |
-| D2 Y1 words shown before the link check, inert while streaming | open | |
-| D2 Y2 settings fixed per turn | open | |
-| D2 Y3 audit record sent in the background | open | |
-| D2 Y4 tool listing and acting person read once per turn | open | |
-| D2 Y5 session kept alive for 5 minutes | open | |
-| D3 standing yes for the Lane 4 list and the ledger (plan 9.1, 9.2) | open | |
-| D4 paid measuring runs, cap $25 | open | |
-| D5 badge mockups | open | |
+| D1 container warmth (recommended: always warm) | yes: always warm | 2026-12-10 |
+| D2 Y1 words shown before the link check, inert while streaming | yes | 2026-12-10 |
+| D2 Y2 settings fixed per turn | yes | 2026-12-10 |
+| D2 Y3 audit record sent in the background | yes | 2026-12-10 |
+| D2 Y4 tool listing and acting person read once per turn | yes | 2026-12-10 |
+| D2 Y5 session kept alive for 5 minutes | yes | 2026-12-10 |
+| D3 standing yes for the Lane 4 list and the ledger (plan 9.1, 9.2) | yes, standing for 15 hours from 01:00 UTC (to about 16:00 UTC on 2026-12-10), including the merge to `main`, the house release and live QA | 2026-12-10 |
+| D4 paid measuring runs, cap $25 | yes, with house runs inside the cap | 2026-12-10 |
+| D5 badge mockups | mockups asked for early (wave 0 to 1) | 2026-12-10 |
 
 ## Shared contracts (every builder codes against these)
 
