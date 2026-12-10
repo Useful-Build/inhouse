@@ -11,6 +11,7 @@ import { servedType } from '../files-io/caps.ts'
 import { attachmentDisposition, libraryDownloadName, uploadName } from '../files/names.ts'
 import type { LibraryRow, WriteOutcome } from '../files/store.ts'
 import { libraryFile, viewerOf } from '../files/view.ts'
+import { HTML_PREVIEW_LINKS, HTML_STAMP } from '../../shared/files/safe-markup.ts'
 import { FILE_RESPONSE_HEADERS, HTML_PREVIEW_HEADERS, SVG_PREVIEW_HEADERS, apiError, apiJson } from '../http.ts'
 
 const KEY = /^(\d{1,16})\.(f_[A-Za-z0-9_-]{22})$/
@@ -105,9 +106,11 @@ export async function previewLibraryFile(c: ApiCtx): Promise<Response> {
   if (dest !== null && !preview.dests.includes(dest)) return apiError('not_found')
   const o = await library.readObject(row)
   if (!o) return apiError('not_found')
-  return new Response(o.body, {
+  // A page's links open in a new tab (HTML_PREVIEW_LINKS), added right after its stamp, which is its first tags.
+  const page = row.content_type === 'text/html' ? new TextEncoder().encode(new TextDecoder().decode(await new Response(o.body).arrayBuffer()).replace(HTML_STAMP, () => HTML_STAMP + HTML_PREVIEW_LINKS)) : null
+  return new Response(page ?? o.body, {
     status: 200,
-    headers: { 'Content-Type': preview.type, 'Content-Length': String(o.size), 'X-Content-Type-Options': 'nosniff', ...preview.headers },
+    headers: { 'Content-Type': preview.type, 'Content-Length': String(page?.length ?? o.size), 'X-Content-Type-Options': 'nosniff', ...preview.headers },
   })
 }
 

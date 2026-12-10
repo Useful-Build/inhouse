@@ -270,7 +270,9 @@ demo's Larkdesk ticket chat)
             as" Member (Larkdesk is marked "members can approve" in the demo, so the same message's card is theirs to
             approve; once the mark is taken off it goes to the admins for good: it waits for an admin and can be
             withdrawn)
-  Selector: `[data-action-card]` titled "Use <tool> in <connection>" (our name for the tool, N45),
+  Selector: `[data-action-card]` titled with the tool's name as plain words and the connection ("Close ticket in
+            Larkdesk"; "Create 14 catalog variants in Klaviyo" when one list of records the name names carries 14; no
+            argument's text ever; "Use <our name for the tool> in <connection>" when the name isn't words or runs long),
             `[data-card-subtitle]` "<connection> · Needs an admin's approval", `[data-card-unreviewed]` (one sentence:
             "Inhouse hasn't reviewed this custom tool yet, so an admin approves each use."), `[data-card-args]` with one
             `[data-arg]` per argument (`[data-arg-label]`, `[data-arg-value]`; a folded value has `[data-arg-folded]`

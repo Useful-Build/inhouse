@@ -437,7 +437,9 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
         <div data-card-actions className="flex flex-wrap gap-2 px-4.5 pt-3.5">
           {buttons.map(b => (
             <Button key={b.key} variant={b.primary ? 'primary' : 'outline'} disabled={busy} {...pressStart(b.key)} onClick={() => press(b)}
-              aria-label={b.kind === 'answer' ? undefined : `${b.label}: ${card.title}`}
+              aria-label={b.kind === 'answer' ? undefined
+                // The tool's level covers every use of it, not this one call: its title's count would mislead.
+                : b.kind === 'level' ? `${b.label} in ${card.tool.label}` : `${b.label}: ${card.title}`}
               aria-describedby={always && b.key === 'always' ? alwaysId : undefined}>{b.label}</Button>
           ))}
         </div>
