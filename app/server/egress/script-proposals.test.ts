@@ -31,6 +31,7 @@ import { ASKER, HUB_FACTS, SHOP_GEN, copiedConnection, fresh, requestCtx, tagKey
 import { timing } from '../outbox/timing.ts'
 import { outboxFacts } from '../outbox/facts.ts'
 import { handleHub, type ReadGatewayLike } from './hub.ts'
+import { HubTurnCache } from './hub.ts'
 import { ACTION_WORDS } from './actions.ts'
 import { handleEgress } from './index.ts'
 import { SCRIPT_WORDS, type ProposalOutcome, type ScriptRouteDeps } from './script-proposals.ts'
@@ -98,18 +99,19 @@ type Answer = { data: unknown; proposals?: { tool: string; args: unknown }[] }
 /** A hub whose code_run answers `answer` (each call takes the next one); every call and its options kept. */
 function fakeHub(answers: Answer[]) {
   const calls: { name: string; options: CallToolOptions | undefined }[] = []
+  const lists = { n: 0 }
   const hub: ReadGatewayLike = {
-    listTools: async () => ({ ok: true, value: [{ name: 'code_run', connector: 'shopify', description: 'Run a script.', inputSchema: { type: 'object' }, trust: 'own' }] }),
+    listTools: async () => (lists.n++, { ok: true, value: [{ name: 'code_run', connector: 'shopify', description: 'Run a script.', inputSchema: { type: 'object' }, trust: 'own' }] }),
     callTool: async (_scope: CallerScope, name: string, _args: unknown, options?: CallToolOptions) => {
       calls.push({ name, options })
       const a = answers[Math.min(calls.length - 1, answers.length - 1)]!
       return { ok: true, value: options?.propose ? a : { data: a.data } }
     },
   }
-  return { hub, calls }
+  return { hub, calls, lists }
 }
 
-function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; connections?: ConnectionWriteTools[]; connectionsOff?: string[] } = {}) {
+function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; connections?: ConnectionWriteTools[]; connectionsOff?: string[]; turnCache?: HubTurnCache } = {}) {
   const turnId = `t_k3_${fresh('t')}`
   const toolUseId = fresh('toolu')
   let admitted = 0
@@ -125,7 +127,7 @@ function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; con
   // Behind an RPC stub, as the product's BrandAgent is; the fake's methods (and a test's replacements) answer.
   const stub = new RpcStub(new BrandAgentFace(rpc, { askNoted: (...a) => rpc.askNoted(...a), actionChanged: (...a) => rpc.actionChanged(...a) }, [])) as unknown as ScriptRpc
   const scripts: ScriptRouteDeps = { db, rpc: stub, now: () => T0, requestId: () => fresh('req'), log: e => void logged.push(e), sleep: async () => {} }
-  const { hub, calls } = fakeHub(answers)
+  const { hub, calls, lists } = fakeHub(answers)
   const grant: RunGrant = {
     turnId, runId: 'r_k3', chatId: CHAT, memberId: ASKER, sessionId: '00000000-0000-4000-8000-0000000000k3', model: 'claude-sonnet-5-5',
     sideModel: 'claude-haiku-5-5', expiresAtMs: T0 + 3_600_000, ...(o.connectionsOff ? { connectionsOff: o.connectionsOff } : {}),
@@ -134,13 +136,13 @@ function setup(answers: Answer[], o: { admit?: 'ok' | 'paused' | 'no_match'; con
     const res = await handleHub(new Request('https://egress.invalid/hub/', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'code_run', arguments: args } }),
-    }), grant, { hub, now: () => T0, requestId: () => fresh('rq'), log: () => {}, scripts })
+    }), grant, { hub, now: () => T0, requestId: () => fresh('rq'), log: () => {}, scripts, ...(o.turnCache ? { turnCache: o.turnCache } : {}) })
     const body = (await res.json()) as { result: { content: { text: string }[]; isError?: boolean } }
     const texts = body.result.content.map(c => c.text)
     const proposals = texts[1] ? (JSON.parse(texts[1]) as { note: string; proposals: ProposalOutcome[] }) : null
     return { texts, isError: body.result.isError === true, proposals }
   }
-  return { rpc, hub, calls, run, turnId, toolUseId }
+  return { rpc, hub, calls, lists, run, turnId, toolUseId }
 }
 
 const rows = async () => (await db.prepare('SELECT * FROM outbox_actions WHERE chat_id = ? ORDER BY created_at_ms, id').bind(CHAT).all<Record<string, unknown>>()).results
@@ -239,6 +241,21 @@ describe('under the threshold (failure 2)', () => {
     expect(all).toHaveLength(1)
     expect(all[0]).toMatchObject({ state: 'waiting', verdict: 'ask' })
     expect(s.rpc.calls.filter(c => c.method === 'poke')).toEqual([])
+  })
+})
+
+describe('the hub turn cache', () => {
+  it('keeps the listing for the turn, while every code_run call is still admitted and every proposal still asks', async () => {
+    await grant({ revoked: true })
+    const s = setup([{ data: 1, proposals: [tagOne(1)] }, { data: 2, proposals: [tagOne(2)] }], { turnCache: new HubTurnCache() })
+    let admits = 0
+    s.rpc.admitActionAnswer = () => ({ toolUseId: `${s.toolUseId}-${++admits}`, turnId: s.turnId, runId: 'r_k3', chatId: CHAT, ownerId: ASKER, jobId: null, replay: false })
+    await s.run(CODE)
+    await s.run({ code: `${CODE.code}\n// again` })
+    expect(s.lists.n).toBe(1)
+    expect(admits).toBe(2)
+    const all = await rows()
+    expect(all.map(r => [r.tool_use_id, r.state, r.verdict]).sort()).toEqual([[`${s.toolUseId}-1#1`, 'waiting', 'ask'], [`${s.toolUseId}-2#1`, 'waiting', 'ask']])
   })
 })
 

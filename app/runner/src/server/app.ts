@@ -64,6 +64,8 @@ type LiveRun = {
   checkpoint: CheckpointState | null
   /** The audit entries posted so far (the next one's `n`). */
   audits: number
+  /** The run's ordered audit sender, when its entries go in the background (`auditBackground`); null: each is posted as it comes. */
+  auditSender: AuditSender | null
   /**
    * The protocol version the Worker started the run with (its `POST /runs` header). An audit entry carries `agentId` and
    * `inputSha256` to the Worker only at `HELPERS_VERSION` or above, on both of its wire paths (`AuditPost` here and the
@@ -85,6 +87,11 @@ export type RootDeps = {
   egressUrl: string
   /** The root's own calls to the egress (never through the session proxy). */
   fetch: PushFetch
+  /**
+   * The `AUDIT_BACKGROUND` switch (src/switches.ts): for a run a Worker started at `SPEED_VERSION`, the entry of a call
+   * that can't propose a write is acked once the root holds it and sent in order in the background. Absent is off.
+   */
+  auditBackground?: boolean
   timers?: Timers
   /** The push linger (250 ms; tests may change it). */
   pushLingerMs?: number
@@ -141,6 +148,51 @@ export const API_MAX_CONNECTIONS = 512
 export const RELEASED_KEPT = 1000
 /** The audit route's deadline (and never past the entry's own expiry). */
 export const AUDIT_POST_TIMEOUT_MS = 10_000
+
+/** The ordered audit sender of one run (`RootDeps.auditBackground`). */
+export type AuditSender = {
+  /**
+   * A call that can propose a write: its entry is posted after every entry kept before it, and the promise says whether
+   * the Worker stored it (its 204) before `expiresAt`. The call waits for it, so a write is admitted against it at once.
+   */
+  send(entry: AuditEntry, expiresAt: number): Promise<boolean>
+  /**
+   * Any other call: the entry is kept and posted in order in the background, and its call may go now. False, and nothing
+   * kept, once an earlier background entry wasn't stored: the call is refused, as a failed post refused it before.
+   */
+  take(entry: AuditEntry): boolean
+  /** Resolves once every entry kept so far was answered: true when each background entry was stored. */
+  flush(): Promise<boolean>
+}
+
+/** One run's sender over `post` (the audit route), one post at a time, so the Worker gets the entries in order. */
+export function createAuditSender(post: (entry: AuditEntry, expiresAt: number | null) => Promise<boolean>): AuditSender {
+  let tail: Promise<boolean> = Promise.resolve(true)
+  let lost = false
+  const next = (entry: AuditEntry, expiresAt: number | null) => {
+    // A post that throws stored nothing: it counts as not stored (the call refused, or the run failed at its end).
+    const sent = tail.then(() => post(entry, expiresAt)).catch(() => false)
+    tail = sent
+    return sent
+  }
+  return {
+    send: (entry, expiresAt) => next(entry, expiresAt),
+    take(entry) {
+      if (lost) return false
+      void next(entry, null).then((stored) => {
+        if (!stored) lost = true
+      })
+      return true
+    },
+    async flush() {
+      // An entry kept while an earlier one was being posted is waited for too.
+      for (let seen = tail; ; seen = tail) {
+        await seen
+        if (seen === tail) return !lost
+      }
+    },
+  }
+}
 
 export function createRoot(deps: RootDeps): Root {
   const timers = deps.timers ?? realTimers
@@ -212,6 +264,7 @@ export function createRoot(deps: RootDeps): Root {
       queryRan: false,
       checkpoint: null,
       audits: 0,
+      auditSender: null,
       protocol,
       actions: config.actions === true,
       t0,
@@ -258,6 +311,9 @@ export function createRoot(deps: RootDeps): Root {
     }
     live.uid = user.uid
     live.marks.user = sinceT0(live)
+    // Only toward a Worker that keeps the audit route open until `released` (`SPEED_VERSION`): the last entries go after
+    // the session's end.
+    if (deps.auditBackground === true && live.protocol >= SPEED_VERSION) live.auditSender = createAuditSender((entry, expiresAt) => recordAudit(live, entry, expiresAt))
 
     // Admitted: the answer goes now, and the run's events go to the egress from here on.
     const pusher = createPusher({
@@ -308,10 +364,11 @@ export function createRoot(deps: RootDeps): Root {
   /** Past a stop, the end of the run, or the Worker's 410: the session is read on, whatever the push buffer holds. */
   const discarding = (live: LiveRun) => live.gone || live.stopRequested || (live.stream?.ended ?? false)
 
-  async function recordAudit(live: LiveRun, entry: AuditEntry, expiresAt: number): Promise<boolean> {
+  /** Posts one entry; `expiresAt` null: a background entry, whose call isn't waiting, gets the route's whole deadline. */
+  async function recordAudit(live: LiveRun, entry: AuditEntry, expiresAt: number | null): Promise<boolean> {
     const token = live.token
     if (token === null || live.gone) return false
-    const wait = Math.min(AUDIT_POST_TIMEOUT_MS, expiresAt - monotonicMs())
+    const wait = expiresAt === null ? AUDIT_POST_TIMEOUT_MS : Math.min(AUDIT_POST_TIMEOUT_MS, expiresAt - monotonicMs())
     if (wait <= 0) return false
     const abort = new AbortController()
     const deadline = timers.setTimeout(() => abort.abort(), wait)
@@ -338,6 +395,8 @@ export function createRoot(deps: RootDeps): Root {
     const stream = live.stream!
     stream.emit({ type: 'started', sessionId: config.sessionId, resume: config.resume })
     const end = async () => {
+      // Every audit entry taken goes out while the token still opens the route, on every way the run ends.
+      await live.auditSender?.flush()
       live.token = null
       await release(live, user)
     }
@@ -368,7 +427,8 @@ export function createRoot(deps: RootDeps): Root {
         stopGraceMs: deps.stopGraceMs,
         log: deps.log,
         protocol: live.protocol,
-        recordAudit: (entry, expiresAt) => recordAudit(live, entry, expiresAt),
+        recordAudit: (entry, expiresAt) => (live.auditSender === null ? recordAudit(live, entry, expiresAt) : live.auditSender.send(entry, expiresAt)),
+        audit: live.auditSender,
         onQueryStarted: () => void (live.queryRan = true),
         onStoreResult: (cp) => void (live.checkpoint = cp),
         timing: { t0: live.t0, marks: live.marks },

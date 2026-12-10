@@ -24,6 +24,7 @@ import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, TITLES_VERSION, auditEntryForP
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type RootMessage, type RunConfig, type SessionEvent } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
+import { proposesWrite } from '../../../shared/protocol/writes.ts'
 import type { RunStream } from './run-stream.ts'
 import { safeError } from '../safe-error.ts'
 
@@ -83,6 +84,9 @@ export const ROOT_TO_SESSION_BACKLOG_BYTES = 64 * 1024
  */
 export const stopEndWithinMs = (stopGraceMs: number) => Math.max(1, stopGraceMs - Math.max(1, Math.min(1000, Math.floor(stopGraceMs / 5))))
 
+/** A run whose calls ran but whose audit entries didn't all reach the Worker: it fails, whatever the session said. */
+export const AUDIT_LOST_MESSAGE = 'the audit record of a tool call could not be stored'
+
 export function hostSession(opts: {
   child: ChildProcess
   stream: RunStream
@@ -96,6 +100,13 @@ export function hostSession(opts: {
    * `expiresAt` (`monotonicMs()`). The session's hook is acked only on true; anything else denies its call.
    */
   recordAudit: (entry: AuditEntry, expiresAt: number) => Promise<boolean>
+  /**
+   * The root sends audit entries in the background (app.ts `AuditSender`). The entry of a call that can't propose a write
+   * is acked once `take` holds it; a call that can still waits for `recordAudit`. The session's terminal event waits for
+   * `flush`, and a `finished` whose entries weren't all stored goes out as `failed` (`AUDIT_LOST_MESSAGE`). Absent or
+   * null: every entry is acked only once the Worker stored it.
+   */
+  audit?: { take(entry: AuditEntry): boolean; flush(): Promise<boolean> } | null
   /** The session is about to call `query()` (it may change the transcript from here). */
   onQueryStarted: () => void
   /**
@@ -112,6 +123,10 @@ export function hostSession(opts: {
   maxLineBytes?: number
 }): SessionHandle {
   const { child, stream, config, log } = opts
+  const background = opts.audit ?? null
+  /** The session's terminal event, held until the audit entries are flushed; settled once it has gone out. */
+  let holding: Promise<void> | null = null
+  let held = false
   const runId = stream.runId
   const fromSession = (child.stdio[3] ?? null) as Readable | null
   const toSession = (child.stdio[4] ?? null) as Duplex | null
@@ -168,7 +183,7 @@ export function hostSession(opts: {
     else if (event.type === 'mirror_error') opts.onStoreResult(null)
   }
   const onLine = (line: LineResult) => {
-    if (stream.ended) {
+    if (stream.ended || holding !== null) {
       // The run is over, but the session may still be running: an audit entry gets its nack at once, so the hook
       // refuses its call now rather than wait out its timeout (and the session can end in time). Its store result is
       // kept for `released`, and so is a query_started; nothing else is read.
@@ -203,6 +218,13 @@ export function hostSession(opts: {
       if (monotonicMs() >= m.expiresAt) return nack(m.id, 'the entry expired before the root read it')
       // Acked only once the Worker holds the entry (its 204); otherwise the session's hook must not let the call run.
       const { id, entry, expiresAt } = m
+      // A call that can't propose a write goes once the root holds its entry: nothing is admitted against it, and the
+      // flush before the run's end (and before its token is dropped) sends it.
+      if (background !== null && !proposesWrite(entry.toolName)) {
+        if (!background.take(entry)) return nack(id, 'an earlier entry was not recorded')
+        stream.emit({ type: 'audit', entry: auditEntryForPeer(entry, opts.protocol) })
+        return send({ type: 'audit_ack', id })
+      }
       void opts.recordAudit(entry, expiresAt).then(
         (ok) => {
           if (!ok) return nack(id, 'the Worker did not record the entry')
@@ -230,6 +252,20 @@ export function hostSession(opts: {
       // The root's own marks last: the session's word never stands in for them.
       const marks = { ...event.timing.marks, ...opts.timing.marks, ...(spawnMark === undefined ? {} : { spawn: spawnMark }) }
       event = terminalForPeer({ ...event, timing: { ...event.timing, marks } }, opts.protocol)
+    }
+    if ((event.type === 'finished' || event.type === 'failed') && background !== null) {
+      const terminal = event
+      holding = background
+        .flush()
+        .then((stored) =>
+          guarded('end', () => {
+            const { timing } = terminal
+            stream.emit(stored || terminal.type === 'failed' ? terminal : { type: 'failed', reason: 'protocol', message: AUDIT_LOST_MESSAGE, ...(timing === undefined ? {} : { timing }) })
+            if (stream.ended) killAfterGrace()
+          }),
+        )
+        .finally(() => (held = true))
+      return
     }
     stream.emit(event)
     if (stream.ended) killAfterGrace()
@@ -261,7 +297,7 @@ export function hostSession(opts: {
   // be heard any more. Its group is killed; the child's `close` then ends the run. Diagnostic only: a session that
   // closes fd 3 and then exits on its own races this kill, so the crash log's `how` may read SIGKILL for it.
   fromSession?.on('close', () => {
-    if (!stream.ended) killGroup()
+    if (!stream.ended && holding === null) killGroup()
   })
   // Pipe errors are logged, one listener per socket; the run's end comes from `close`. A write that fails on fd 4
   // (EPIPE once the session is gone) breaks fd 4 only: fd 3 is still read to its end.
@@ -280,6 +316,8 @@ export function hostSession(opts: {
 
   const finish = (how: string) => {
     if (closed) return
+    // A terminal event held for the audit flush goes out first: the end is decided after it.
+    if (holding !== null && !held) return void holding.then(() => finish(how))
     closed = true
     clearTimeout(killTimer)
     clearTimeout(closeTimer)

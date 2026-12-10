@@ -12,7 +12,7 @@
 //      exactly one terminal event (`finished` or `failed`). After a stop the checkpoint goes first and the files after
 //      it, if time allows: the stop's `endWithinMs` is the end phase's deadline, so the run keeps its checkpoint, cost
 //      and a deferred call's waiting state before the root's grace runs out.
-// It also carries the guards' blocking audit hook: `audit(entry)` resolves once the root has the entry on the Worker's stream.
+// It also carries the guards' blocking audit hook: `audit(entry)` resolves once the root acks the entry (src/guards/audit.ts says when).
 import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import { AuditEntry, DEFERRED_INPUT_MAX_BYTES, SDK_MESSAGE_MAX_BYTES, STRUCTURED_MAX_DEPTH, STRUCTURED_OUTPUT_MAX_BYTES, jsonBytes, jsonDepth } from '../../../shared/protocol/index.ts'

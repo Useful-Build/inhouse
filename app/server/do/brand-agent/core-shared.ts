@@ -14,6 +14,7 @@ import type { LiveNotices } from './sockets.ts'
 import type { TurnFacts } from '../../prompt/turn-context.ts'
 import type { TurnWeb } from '../../prompt/web.ts'
 import type { JobSubmit } from './jobs/engine.ts'
+import { SPEED_SWITCHES } from '../../speed-switches.ts'
 
 // ---------- numbers (p3-design 1.3, 4.3, 4.4, 4.6, 4.11) ----------
 /** A turn's ids as its spans carry them. */
@@ -55,8 +56,15 @@ export const resumeKeyOf = (questionId: string): string => `resume_${questionId}
 
 export const PRIORITY_ORDER = "CASE priority WHEN 'now' THEN 0 WHEN 'next' THEN 1 ELSE 2 END"
 export const ACTIVE = "('starting', 'live', 'ending')"
-export const FIRST_ROUTES: EgressRoute[] = ['model', 'mcp', 'files', 'audit']
-export const LAST_ROUTES: EgressRoute[] = ['store', 'events']
+/**
+ * The routes a turn closes at its terminal event or a fence (`first`) and at `released` (`last`). With `AUDIT_BACKGROUND`
+ * the runner sends a turn's last audit records after its end (a stop, a fence, a timeout) and before `released`, so the
+ * audit route closes last. A write is never admitted after the end either way: admission needs a live, unfenced turn.
+ */
+export const turnRoutes = (auditBackground: boolean): { first: EgressRoute[]; last: EgressRoute[] } =>
+  auditBackground ? { first: ['model', 'mcp', 'files'], last: ['store', 'events', 'audit'] } : { first: ['model', 'mcp', 'files', 'audit'], last: ['store', 'events'] }
+export const FIRST_ROUTES: EgressRoute[] = turnRoutes(SPEED_SWITCHES.AUDIT_BACKGROUND).first
+export const LAST_ROUTES: EgressRoute[] = turnRoutes(SPEED_SWITCHES.AUDIT_BACKGROUND).last
 
 export type CancelWhy = Extract<ChatEvent, { type: 'turn.cancelled' }>['why']
 export type TurnState = 'queued' | 'starting' | 'live' | 'ending' | 'ended' | 'cancelled'

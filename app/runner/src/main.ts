@@ -11,6 +11,7 @@ import { productionSessionUsers } from './server/production.ts'
 import { spawnSessionProcess } from './server/session-host.ts'
 import { logCrashes } from './server/crash-log.ts'
 import { bootMarks } from './server/boot-marks.ts'
+import { runnerSwitch } from './switches.ts'
 
 // When the root's code ran (its imports loaded), and when its API listened: `GET /boot`'s last two steps.
 const codeRanAt = Date.now()
@@ -42,6 +43,7 @@ const root = createRoot({
   extraCaCerts: process.env.NODE_EXTRA_CA_CERTS || undefined,
   fetch: globalThis.fetch as PushFetch,
   stopGraceMs: 10_000,
+  auditBackground: runnerSwitch(process.env, 'AUDIT_BACKGROUND'),
   runTimeoutMs: 30 * 60_000,
   memory: readMemory,
   apiPeerAllowed,

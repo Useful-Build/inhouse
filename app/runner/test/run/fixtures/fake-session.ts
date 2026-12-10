@@ -60,6 +60,10 @@
 //   audit-expired      sends one audit entry whose expiresAt has passed; then one sdk event {type: 'audits', replies}
 //                      with the answer, then finished
 //   title              sends a `title` event (`Best sellers by channel`), then finished
+//   tools:<names>:<end>[:burst]  one audit entry per comma-separated tool name (`toolu_<i>`), each awaiting the root's
+//                      answer (`burst`: all sent at once), and one sdk event {type: 'acked', toolUseId, toolName, reply}
+//                      as each answer comes; then one sdk event {type: 'audits', replies}. <end> `finish`: then finished;
+//                      `wait`: then waits, and an interrupt ends it failed/interrupted, a stop failed/stopped
 // Every stop message it gets is written to `stop-message.json` in its cwd, as sent.
 // A stop before any run message ends it with failed/stopped ("stopped before the run started"), as the real session does.
 // A file named `hold-ready` in its cwd holds `ready` back until SIGUSR2 (it writes `waiting-for-usr2` once it listens).
@@ -151,6 +155,12 @@ channel.onMessage((line) => {
     // kept: session/core.ts); otherwise the abort fallback's `failed interrupted`.
     if (raw.type === 'interrupt' && variant === 'honour') event({ type: 'finished', subtype: 'error_during_execution', isError: true, numTurns: 1, costUsd: 0.00007, usage: { input_tokens: 10 } })
     else event(raw.type === 'interrupt' ? { type: 'failed', reason: 'interrupted', message: 'interrupted' } : { type: 'failed', reason: 'stopped', message: 'stopped' })
+    end()
+    return
+  }
+  if ((raw?.type === 'interrupt' || raw?.type === 'stop') && mode === 'tools' && !ended) {
+    ended = true
+    event(raw.type === 'interrupt' ? { type: 'failed', reason: 'interrupted', message: 'interrupted' } : { type: 'failed', reason: 'stopped', message: 'stopped' })
     end()
     return
   }
@@ -453,6 +463,26 @@ channel.onMessage((line) => {
         event({ type: 'sdk', message: { type: 'audits', replies }, truncated: false })
         finished()
         end()
+      })()
+      break
+    case 'tools':
+      void (async () => {
+        const call = async (toolName: string, i: number) => {
+          const toolUseId = `toolu_${i}`
+          const reply = await sendAudit({ hook: 'PreToolUse', toolName, toolUseId, decision: 'allow', input: { i } })
+          event({ type: 'sdk', message: { type: 'acked', toolUseId, toolName, reply }, truncated: false })
+          return reply
+        }
+        const names = a!.split(',')
+        const replies: unknown[] = []
+        if (raw.config.prompt.split(':')[3] === 'burst') replies.push(...(await Promise.all(names.map(call))))
+        else for (const [i, name] of names.entries()) replies.push(await call(name, i))
+        event({ type: 'sdk', message: { type: 'audits', replies }, truncated: false })
+        if (b === 'finish' && !ended) {
+          ended = true
+          finished()
+          end()
+        }
       })()
       break
     case 'preview':
