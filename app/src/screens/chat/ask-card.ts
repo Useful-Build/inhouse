@@ -104,7 +104,9 @@ export function outcomeOf(card: ActionCard, whose: Whose = null): string | null 
   switch (card.state) {
     case 'waiting': case 'approved': return null
     case 'sending': return card.batch ? 'They are going out now.' : "It's going out now."
-    case 'sent': case 'failed': case NEEDS_CHECK: return card.result ?? null
+    // A batch that went out in part says how many didn't (its card stays in view: card-fold.ts); the server's "Sent. 9 of 12 went out" is its count.
+    case 'sent': return card.batch?.failedCount ? `${fmtCount(card.batch.failedCount, display())} of ${fmtCount(card.batch.itemCount, display())} didn’t go out.` : card.result ?? null
+    case 'failed': case NEEDS_CHECK: return card.result ?? null
     case 'undone': return admins ? 'It was taken back. Nothing went out.' : `${whose === null ? 'You' : cap(whose)} took it back. Nothing went out.`
     case 'denied': return admins ? "It wasn't approved. Nothing went out." : `${whose === null ? 'You' : cap(whose)} said no. Nothing went out.`
     case 'withdrawn': return card.lapsed ?? 'It was withdrawn. Nothing went out.'

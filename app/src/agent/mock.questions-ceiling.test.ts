@@ -168,6 +168,7 @@ describe('a batch that partly went out (B4)', () => {
   it('says how many of how many went out, with the items that didn\'t marked in the full list', async () => {
     const a = fresh()
     const card = await a.action(LOYALTY)
+    expect(card.batch?.failedCount).toBe(3)
     expect(card).toMatchObject({ state: 'sent', result: 'Sent. 447 of 450 went out', can: { approve: false, deny: false, undo: false }, chatId: 'loyalty-tags' })
     const failed: number[] = []
     let sent = 0
@@ -399,6 +400,18 @@ describe('the alerts channel\'s standing permission (B10)', () => {
 describe('the seeded chats for the other write cards (B7, B8, B11, B12)', () => {
   const chat = (a: Agent, id: string) => a.read().chat.chats.find(c => c.id === id)!
   const askIds = (a: Agent, id: string) => chat(a, id).turns.flatMap(t => (t.role === 'agent' ? t.parts : [])).filter(p => p.type === 'ask').map(p => (p.type === 'ask' ? p.actionId : ''))
+
+  it('a scenario that shows no actions lists no chat with an action card; every card a listed chat holds can be read', async () => {
+    for (const scenario of ['Normal', 'Tool disconnected', 'Cap reached', 'Quiet day', 'Check failed'] as const) {
+      const a = fresh()
+      a.setDemo({ scenario })
+      const listed = a.read().chat.chats
+      expect(listed.length, scenario).toBeGreaterThan(0)
+      const ids = listed.flatMap(c => askIds(a, c.id))
+      expect(ids.length > 0, scenario).toBe(scenario === 'Normal')
+      for (const id of ids) expect(await a.action(id), `${scenario} ${id}`).toMatchObject({ id })
+    }
+  })
 
   it('every card a chat shows is a card the demo has, in its own chat', async () => {
     const a = fresh()

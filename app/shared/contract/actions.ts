@@ -112,6 +112,11 @@ export const ActionBatchSchema = z.object({
    * item has none). Absent on a card built before details existed.
    */
   firstDetails: z.array(ActionDetailSchema.nullable()).max(BATCH_FIRST_LINES).optional(),
+  /**
+   * How many of the items didn't go out, set only when some failed (a batch that ended `sent` with failures says so here,
+   * so a client can keep its card in view without reading the full list). Absent: none failed.
+   */
+  failedCount: z.number().int().min(1).max(BATCH_ITEMS_MAX).optional(),
 })
 
 export const ActionCardSchema = z.object({

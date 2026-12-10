@@ -146,7 +146,8 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             `[data-question]`
   Expected: a question or an approval card that still waits (or is in its hold, with Undo, going out or needing a
             check) stays where it came, and so does an approval that failed or expired (the person sees "Didn't go out"
-            where it was asked); once its question is answered (or expired, withdrawn) or its approval settled (sent,
+            where it was asked) and a batch that went out in part (it says "3 of 450 didn’t go out."; a batch that went
+            out whole folds); once its question is answered (or expired, withdrawn) or its approval settled (sent,
             said no to, taken back, withdrawn) it leaves the thread at once, live or ended, and
             its turn's steps row opens to two steps of its own after the steps before it: "Asked you: <question>" and
             "You answered: <answer>", or "Asked you to approve: <title>" (the tool under it, and "See all N" opening the
@@ -154,10 +155,10 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             draft under it); a card's state is the server's (its own read by id, then what its card reads), so a reload
             shows the same thread, and a card not read yet is left out of an ended turn until it is known (never shown
             and then pulled), as is a card open when last read on returning to a chat, until it is read again; a card that folds while it holds the focus hands it to the composer; routine cards, files,
-            pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged
+            pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
-            card-fold.test.ts (read once, settled states only, failed and expired stay, a newer card wins, a failed read
+            card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a failed read
             keeps the card, an open card read again per thread mount),
             src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
             hold, a question answered: each leaves live and the row holds it, the same after a reload; 1440, 1100)

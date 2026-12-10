@@ -235,7 +235,7 @@ M3-S1, M3-S2)
   Selector: a sent card `[data-action-card="sent"]`; a batch's `[data-card-more]` "See all 450" and the sheet's
             `[data-item-state="failed"]` rows; a draft order's lines (product, SKU and quantity) under its title; the
             stock reduction's "Can't be taken back"
-  Expected: the batch says "Sent. 447 of 450 went out" (the server's words) and its full list marks the 3 items that
+  Expected: the batch says "3 of 450 didn’t go out." (and stays in view in its chat) and its full list marks the 3 items that
             didn't with "It didn’t go out."; the draft order is "Create a draft order of 12 items" with its note and
             tags, and the stock reduction "Remove 40 units of stock from item 8012" is an exact card that went out; the
             agent's refusal of 900 units (over the 500 an admin set) says why and that nothing was asked or sent; the
