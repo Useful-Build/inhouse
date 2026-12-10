@@ -14,7 +14,10 @@
 // may run against the deployment meanwhile. No sleeps and no retries: every wait is on a state the page or the API reports.
 //
 // What a scenario can't measure yet says so in its line (`notes`), and a metric a run lacked shows in its `n`:
-//  - badge_live_ms is the status line's fixed "Thinking" words until the real status line ships, not a real state;
+//  - badge_live_ms is the status line's first state painted under the question (Starting, once the server took the send);
+//    the 2026-12-10 baseline was measured before the real status line, when it was the fixed "Thinking" words;
+//  - first_words_ms is the first word written live painted (the answer's words as the model writes them, before the
+//    stored part), or the stored part's first words when none came live;
 //  - S1 stops the containers and polls until none runs, in place of waiting 10 idle minutes (INACTIVITY_MS): the next send
 //    meets the same missing container;
 //  - the timing record's numbers are printed as `record.<path>` by the names of `TurnTimingSchema`, so a build without the
@@ -122,8 +125,11 @@ const round = (n: number) => Math.round(n * 10) / 10
 /** Nearest rank: the smallest value with at least `p` percent of the runs at or below it. */
 const percentile = (sorted: number[], p: number) => sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)]!
 
-/** One JSON line: each metric's count, p50, p95, worst run and every run's value. Numbers, names and fixed notes only. */
-function report(scenario: string, what: string, runs: Record<string, number>[], notes: string[]): void {
+/**
+ * One JSON line: each metric's count, p50, p95, worst run and every run's value. Numbers, names and fixed notes only.
+ * `sends`: the scenario sends turns, so a line without `record.` numbers says the build sent no timing record.
+ */
+function report(scenario: string, what: string, runs: Record<string, number>[], notes: string[], sends = false): void {
   const names = [...new Set(runs.flatMap(r => Object.keys(r)))].sort()
   const metrics = Object.fromEntries(names.map(name => {
     const values = runs.flatMap(r => (r[name] === undefined ? [] : [r[name]!]))
@@ -131,7 +137,7 @@ function report(scenario: string, what: string, runs: Record<string, number>[], 
     return [name, { n: values.length, p50: round(percentile(sorted, 50)), p95: round(percentile(sorted, 95)), worst: round(sorted.at(-1)!), values: values.map(round) }]
   }))
   const hasRecord = names.some(n => n.startsWith('record.'))
-  console.log(JSON.stringify({ speedBench: 1, scenario, what, runs: runs.length, metrics, notes: hasRecord ? notes : [...notes, 'the turn.finished event carried no timing record in this build'] }))
+  console.log(JSON.stringify({ speedBench: 1, scenario, what, runs: runs.length, metrics, notes: hasRecord || !sends ? notes : [...notes, 'the turn.finished event carried no timing record in this build'] }))
 }
 
 // ---------- sending a message in a page ----------
@@ -330,7 +336,7 @@ async function connectorsReady(request: APIRequestContext): Promise<void> {
   expect((await readTools(request)).connected, 'Shopify shows as connected').toContain('shopify')
 }
 
-const BADGE_NOTE = 'badge_live_ms is the status line showing its fixed "Thinking" words until the real status line ships, not a real state'
+const SEND_NOTE = 'badge_live_ms is the status line\'s first state painted (Starting, once the server took the send); first_words_ms is the first word written live, painted'
 
 test('S1 first send after the containers stopped', async ({ context, request }) => {
   test.skip(!asked, NOT_ASKED)
@@ -348,7 +354,7 @@ test('S1 first send after the containers stopped', async ({ context, request }) 
         runs.push(sendMetrics(turn))
       })
     }
-    report('S1', 'first send after the containers stopped, short answer', runs, [BADGE_NOTE, 'the containers were stopped and polled until none ran, in place of waiting 10 idle minutes'])
+    report('S1', 'first send after the containers stopped, short answer', runs, [SEND_NOTE, 'the containers were stopped and polled until none ran, in place of waiting 10 idle minutes'], true)
   } finally { await deleteChats(request, ids) }
 })
 
@@ -368,7 +374,7 @@ test('S2 warm send in a new chat, short answer', async ({ context, request }) =>
         runs.push(sendMetrics(turn))
       })
     }
-    report('S2', 'warm send in a new chat, short answer', runs, [BADGE_NOTE])
+    report('S2', 'warm send in a new chat, short answer', runs, [SEND_NOTE], true)
   } finally { await deleteChats(request, ids) }
 })
 
@@ -388,7 +394,7 @@ test('S3 follow-up in the same chat, right after an answer', async ({ context, r
         runs.push(sendMetrics(await sendAndWait(page, `scenario:hello follow-up ${i}`, 3 * MINUTE)))
       })
     }
-    report('S3', 'follow-up in the same chat, right after an answer (inside a minute)', runs, [BADGE_NOTE])
+    report('S3', 'follow-up in the same chat, right after an answer (inside a minute)', runs, [SEND_NOTE], true)
   } finally { await deleteChats(request, ids) }
 })
 
@@ -409,7 +415,7 @@ test('S4 tool-heavy turn: three connected reads and one file made', async ({ con
         runs.push(sendMetrics(turn))
       })
     }
-    report('S4', 'tool-heavy turn: three connected reads and one file made', runs, [BADGE_NOTE, 'our overhead per tool call is the timing record\'s tool entries: record.container.tools.<n>.ms and .audit_ms'])
+    report('S4', 'tool-heavy turn: three connected reads and one file made', runs, [SEND_NOTE, 'our overhead per tool call is the timing record\'s tool entries: record.container.tools.<n>.ms and .audit_ms'], true)
   } finally { await deleteChats(request, ids) }
 })
 

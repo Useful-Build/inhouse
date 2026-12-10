@@ -4,6 +4,10 @@ Status: **done. Free (the scripted model calls no real model).** This is the bro
 P1 of the [Speed plan](../../../docs/plans/2026-12-10-speed/plan.md)). The server half from house traces is
 [2026-12-10-speed-baseline-house-traces.md](2026-12-10-speed-baseline-house-traces.md).
 
+Measured with the spec at `7dc1cb6318c483dbbbf155fedda1365003323079`; the numbers and lines here are as that run printed
+them. The spec's notes changed afterwards (for the streaming words and the real status line): `badge_live_ms` is now
+the status line's real first state, and scenarios that send no turn no longer carry the "no timing record" note.
+
 ## Question
 
 Before any speed package lands: how long does each thing a person does in Inhouse take, from the click, and where does a
