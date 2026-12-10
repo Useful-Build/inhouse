@@ -13,7 +13,7 @@
 //   seq gap); a 410 (the run has ended at the Worker) drops the batch and everything after it.
 // Once `released` is acked (or the Worker answered 410, or delivery has failed for `giveUpMs` after the run's release)
 // the pusher is done.
-import { PUSH_BATCH_MAX_EVENTS, PUSH_BUFFER_MAX_BYTES, PushAck, TERMINAL_EVENTS, jsonBytes, type PushBatch, type RunEvent } from '../../../shared/protocol/index.ts'
+import { LIVE_BATCH_MAX_BYTES, LIVE_PATH, LiveAck, PUSH_BATCH_MAX_EVENTS, PUSH_BUFFER_MAX_BYTES, PushAck, TERMINAL_EVENTS, jsonBytes, type LiveBatch, type LiveWireFrame, type PushBatch, type RunEvent } from '../../../shared/protocol/index.ts'
 import { RUN_TOKEN_HEADER } from '../proxy/server.ts'
 import { safeError } from '../safe-error.ts'
 
@@ -54,6 +54,8 @@ export type Pusher = {
   /** The last seq pushed in, and the last the Worker acked (null before the first). */
   lastSeq(): number | null
   ackedSeq(): number | null
+  /** Sends what waits now, without the linger (a live frame waits on the stored events before it). */
+  hurry(): void
   /** Resolves once `released` is acked, the Worker answered 410, or delivery gave up. */
   readonly done: Promise<void>
   /** Stops for good (the container is going down). */
@@ -253,9 +255,138 @@ export function createPusher(opts: {
       if (pending.length > 0 && inFlight === null) armLinger()
     },
     bufferedBytes: () => bytes,
+    hurry() {
+      if (pending.length === 0) return
+      due = true
+      trySend()
+    },
     lastSeq: () => last,
     ackedSeq: () => acked,
     done,
     close: () => finish('closed'),
+  }
+}
+
+/** How long the first live frame waits for others before its batch goes. */
+export const LIVE_LINGER_MS = 50
+/** After an answer that no socket follows the run, live frames are dropped for this long. */
+export const LIVE_PAUSE_MS = 2_000
+
+export type LiveLane = {
+  /** Takes the run's next live frame (in the order they were made). */
+  push(frame: LiveWireFrame): void
+  /** Stops for good (the run ended, or the container is going down). */
+  close(): void
+}
+
+/** The JSON bytes a frame adds to a live batch (with its comma). */
+const frameBytes = (f: LiveWireFrame) => jsonBytes(f) + 1
+/** A live batch's JSON around its frames: `{"turnId":"<64>","frames":[` and `]}`. */
+const LIVE_ENVELOPE_BYTES = 11 + 64 + 12 + 2
+
+/**
+ * The live lane (`SPEED_VERSION`): a run's live frames to the egress (`POST /events/live`, the run's token), beside the
+ * stored events and never in their way. Best effort, never stored, so never sent again:
+ * - a batch goes 50 ms after its first frame, at most 16 KiB as JSON; one batch in flight, and what queued meanwhile goes
+ *   at once after its answer, joined (a text frame continues the one before it in the same block, a state replaces the
+ *   state before it, when both came between the same stored events);
+ * - an answer that no socket follows the run (`followed: false`) drops live frames for 2 s; a failed batch is dropped
+ *   (the browser drops that block's live words at the gap, and the stored part brings them); a 401, 404 or 410
+ *   ends the lane (a refused token, a Worker with no live lane, an ended run);
+ * - `onQueued` asks the stored lane to send now: the BrandAgent holds a frame until the stored events before it are in.
+ */
+/** The answers after which the live lane sends nothing more. */
+const LANE_ENDS = new Set([401, 404, 410])
+
+export function createLiveLane(opts: {
+  runId: string
+  token: string
+  egressUrl: string
+  fetch: PushFetch
+  timers?: Timers
+  log: (entry: Record<string, unknown>) => void
+  onQueued: () => void
+  lingerMs?: number
+}): LiveLane {
+  const timers = opts.timers ?? realTimers
+  const url = `${opts.egressUrl.replace(/\/$/, '')}${LIVE_PATH}`
+  const pending: LiveWireFrame[] = []
+  let inFlight = false
+  let closed = false
+  let pausedUntil = 0
+  let linger: unknown = null
+
+  const join = (f: LiveWireFrame): boolean => {
+    const prev = pending.at(-1)
+    if (prev === undefined || prev.after !== f.after) return false
+    if (prev.kind === 'state' && f.kind === 'state') return (pending[pending.length - 1] = f), true
+    if (prev.kind === 'text' && f.kind === 'text' && prev.block === f.block && prev.offset + prev.text.length === f.offset && frameBytes(prev) + frameBytes(f) + LIVE_ENVELOPE_BYTES <= LIVE_BATCH_MAX_BYTES) {
+      pending[pending.length - 1] = { ...prev, text: prev.text + f.text }
+      return true
+    }
+    return false
+  }
+
+  function send() {
+    if (closed || inFlight || pending.length === 0) return
+    timers.clearTimeout(linger)
+    linger = null
+    let n = 0
+    let size = LIVE_ENVELOPE_BYTES
+    while (n < pending.length && (n === 0 || size + frameBytes(pending[n]!) <= LIVE_BATCH_MAX_BYTES)) size += frameBytes(pending[n++]!)
+    const batch: LiveBatch = { turnId: opts.runId, frames: pending.splice(0, n) }
+    inFlight = true
+    void post(batch).finally(() => {
+      inFlight = false
+      send()
+    })
+  }
+
+  async function post(batch: LiveBatch) {
+    try {
+      const res = await opts.fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', [RUN_TOKEN_HEADER]: opts.token },
+        body: JSON.stringify(batch),
+        signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
+      })
+      if (res.status !== 200) {
+        void res.body?.cancel().catch(() => undefined)
+        // The run has ended there (410: the lane's normal end, not logged), its token is refused (401), or the Worker
+        // has no live lane (404): no later batch would go either.
+        if (res.status !== 410) opts.log({ type: 'live_push_failed', runId: opts.runId, why: `status ${res.status}` })
+        if (LANE_ENDS.has(res.status)) close()
+        return
+      }
+      const ack = LiveAck.safeParse(await res.json())
+      if (!ack.success) return void opts.log({ type: 'live_push_failed', runId: opts.runId, why: 'an ack that does not parse' })
+      if (!ack.data.followed) {
+        pausedUntil = timers.now() + LIVE_PAUSE_MS
+        pending.length = 0
+      }
+    } catch (e) {
+      opts.log({ type: 'live_push_failed', runId: opts.runId, why: safeError(e) })
+    }
+  }
+
+  function close() {
+    closed = true
+    pending.length = 0
+    timers.clearTimeout(linger)
+    linger = null
+  }
+
+  return {
+    push(frame) {
+      if (closed || timers.now() < pausedUntil) return
+      if (!join(frame)) pending.push(frame)
+      opts.onQueued()
+      if (inFlight || linger !== null) return
+      linger = timers.setTimeout(() => {
+        linger = null
+        send()
+      }, opts.lingerMs ?? LIVE_LINGER_MS)
+    },
+    close,
   }
 }

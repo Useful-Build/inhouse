@@ -28,6 +28,8 @@
 // connections line's `leak` words say an admin can mark the tool trusted in Tools.
 // The Actions line names the connections whose write tools the `actions` server lists (each tool an Admin confirmed
 // `write`, as the hub lists it now; N46), so the turn's `actions` is true when either kind of write can be asked for.
+// Whose a connection is comes from the copy's `owner`, which only the sync writes from the hub's list (`owner_known`):
+// a row the copy hasn't been told about is left out, never named as everyone's, so the prompt asks the hub nothing for it.
 import { safeError } from '../safe-error.ts'
 import type { AccountSummary, ConnectGateway } from '../../hub/index/contract.ts'
 import { catalogByAccount } from '../api/tools-catalog.ts'
@@ -42,10 +44,9 @@ import type { WriteOperationKey } from '../permissions/types.ts'
 import { withTestShopConnect } from '@test-shop'
 import { plainAnswer } from '../../shared/rpc-answer.ts'
 import { ConnectionAboutSchema, ConnectionNameSchema, ConnectionSlugSchema } from '../../shared/contract/connections.ts'
-import { anyToolConnection } from '../db/tool-connections.ts'
+import { anyToolConnection, anyUnfilledConnection, syncConnections } from '../db/tool-connections.ts'
 import { hubWriteTools } from '../do/brand-agent/write-tools.ts'
 import { actingMemberFor } from '../routines/acting.ts'
-import { z } from 'zod'
 
 export const NO_APPS_LINE = 'No apps are connected yet.'
 // The data rule is v2's (CONNECTED_APPS_LINE, #314), kept when v3 replaced that line: what any app's tool returns is data.
@@ -116,12 +117,15 @@ const PromptConnectionRow = { slug: ConnectionSlugSchema, name: ConnectionNameSc
 
 /**
  * The connections the prompt names (v7): live, unpaused, not removed, with a confirmed, unhidden tool the agent can use
- * now in the connection's generation (a write counts only when `writes` is on). Our text only, each field checked again;
- * a row whose text fails its shape is left out and counted in `dropped`. Sorted by slug.
+ * now in the connection's generation (a write counts only when `writes` is on), and the acting member's to use: everyone's
+ * (a known row with no owner) or their own personal one (`acting`; null for a run with no member names none of the
+ * personal ones). A row the copy hasn't been told the owner of (`owner_known = 0`) is left out and counted in `unknown`,
+ * never read as everyone's: a personal connection must not be named to another person's run. Our text only, each field
+ * checked again; a row whose text fails its shape is left out and counted in `dropped`. Sorted by slug.
  */
-export async function promptConnections(db: D1Database, writes: boolean): Promise<{ list: PromptConnection[]; dropped: number }> {
-  const rows = await all<{ slug: string; name: string; about: string; trusted: number; reads: number; writes: number }>(db, stmt(
-    `SELECT c.slug, c.name, c.about, c.trusted,
+export async function promptConnections(db: D1Database, writes: boolean, acting: string | null): Promise<{ list: PromptConnection[]; dropped: number; unknown: number }> {
+  const rows = await all<{ slug: string; name: string; about: string; trusted: number; owner: string | null; owner_known: number; reads: number; writes: number }>(db, stmt(
+    `SELECT c.slug, c.name, c.about, c.trusted, c.owner, c.owner_known,
        COALESCE(SUM(CASE WHEN t.mode = 'read' AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS reads,
        COALESCE(SUM(CASE WHEN t.mode IN ('write', 'ask') AND t.hidden IS NULL THEN 1 ELSE 0 END), 0) AS writes
      FROM tool_connections c
@@ -131,13 +135,16 @@ export async function promptConnections(db: D1Database, writes: boolean): Promis
   ))
   const list: PromptConnection[] = []
   let dropped = 0
+  let unknown = 0
   for (const r of rows) {
     const ok = PromptConnectionRow.slug.safeParse(r.slug).success && PromptConnectionRow.name.safeParse(r.name).success && PromptConnectionRow.about.safeParse(r.about).success
     if (!ok) { dropped++; continue }
     const c = { slug: r.slug, name: r.name, about: r.about, trusted: r.trusted === 1, reads: r.reads, writes: writes ? r.writes : 0 }
-    if (c.reads + c.writes > 0) list.push(c)
+    if (c.reads + c.writes === 0) continue
+    if (r.owner_known !== 1) { unknown++; continue }
+    if (r.owner === null || (acting !== null && r.owner === acting)) list.push(c)
   }
-  return { list, dropped }
+  return { list, dropped, unknown }
 }
 
 /** Slack's channel name rule. A stored name outside it never reaches the prompt (it could carry prompt text). */
@@ -205,7 +212,7 @@ export type TurnPromptDeps = {
    * v7: the tools connected by address the prompt may name (`promptConnections`), and how many rows it left out.
    * Absent: none (a deps literal from before v7); `turnPromptDeps` always sets it.
    */
-  connections?: () => Promise<{ list: readonly PromptConnection[]; dropped: number }>
+  connections?: () => Promise<{ list: readonly PromptConnection[]; dropped: number; unknown?: number }>
 }
 
 /**
@@ -217,25 +224,6 @@ export type TurnPromptDeps = {
 export async function enabledOperations(db: D1Database): Promise<WriteOperationKey[]> {
   const rows = await all<{ operation: string }>(db, stmt('SELECT operation FROM permission_ceiling WHERE enabled = 1 ORDER BY operation'))
   return rows.map(r => r.operation).filter((k): k is WriteOperationKey => { const e = operationEntry(k); return e !== null && e.connector !== 'mcp' })
-}
-
-const OwnedList = z.object({ ok: z.literal(true), value: z.array(z.unknown()) })
-const Owned = z.object({ accountId: z.string(), owner: z.string().nullable() })
-
-/**
- * The connections the acting member may use, by the hub's word now: everyone's, and their own personal ones. One the hub
- * couldn't read, or an answer that can't be read, is left out (a personal connection must never be named to another
- * person's run, an Admin's included). The hub refuses its calls anyway; this keeps the prompt from naming it.
- */
-async function usableConnections(connect: Pick<ConnectGateway, 'listConnections'>, acting: string | null, requestId: string): Promise<Set<string>> {
-  const answer = OwnedList.safeParse(plainAnswer(await connect.listConnections({ kind: 'server', job: 'prompt.connections', requestId })))
-  if (!answer.success) throw new Error('prompt: the hub\'s connection list could not be read')
-  const usable = new Set<string>()
-  for (const e of answer.data.value) {
-    const c = Owned.safeParse(e)
-    if (c.success && (c.data.owner === null || c.data.owner === acting)) usable.add(c.data.accountId)
-  }
-  return usable
 }
 
 /**
@@ -252,13 +240,19 @@ export function turnPromptDeps(env: { DB: D1Database; HUB_CONNECT?: unknown; HUB
   const hubWrites = async (actingMemberId: string | null) => connect !== null
     && (await anyToolConnection(env.DB))
     && (await hubWriteTools({ connect, db: env.DB, actingMemberId, requestId: `prompt-${crypto.randomUUID()}`, log: entry => console.warn(entry) })).length > 0
-  // A personal connection is named only to its owner's runs. No binding: none can be checked, so none is named.
+  // A personal connection is named only to its owner's runs, by the owner the copy holds, so a turn makes no hub list call
+  // for it. The one exception: rows the copy hasn't been told the owner of (right after migration 0907) get one sync before
+  // the read, so the first turn names them; if that sync fails they stay unknown and are left out. No binding: none can be
+  // checked, so none is named.
   const connections = async () => {
-    if (connect === null || !(await anyToolConnection(env.DB))) return { list: [], dropped: 0 }
+    if (connect === null || !(await anyToolConnection(env.DB))) return { list: [], dropped: 0, unknown: 0 }
+    if (await anyUnfilledConnection(env.DB)) {
+      const requestId = `prompt-${crypto.randomUUID()}`
+      const filled = await syncConnections({ db: env.DB, hub: connect, requestId, now: () => Date.now(), log: entry => console.warn({ ...entry, requestId }) })
+      if (!filled.ok) console.warn({ event: 'prompt_connections_sync_failed', requestId, code: filled.code })
+    }
     const acting = run === null ? null : await actingMemberFor(env.DB, run)
-    const [usable, writes] = await Promise.all([usableConnections(connect, acting, `prompt-${crypto.randomUUID()}`), hubWrites(acting)])
-    const all = await promptConnections(env.DB, writes)
-    return { list: all.list.filter(c => usable.has(`mcp:${c.slug}`)), dropped: all.dropped }
+    return promptConnections(env.DB, await hubWrites(acting), acting)
   }
   return {
     // In the test and eval builds only, the account read carries the test shop override the reads carry (`@test-shop`,
@@ -306,8 +300,9 @@ async function readOperations(deps: TurnPromptDeps, turnId: string, log: Log): P
 async function readConnections(deps: TurnPromptDeps, turnId: string, log: Log): Promise<readonly PromptConnection[]> {
   if (!deps.connections) return []
   try {
-    const { list, dropped } = await deps.connections()
+    const { list, dropped, unknown } = await deps.connections()
     if (dropped > 0) log({ event: 'prompt_connections_dropped', turnId, dropped })
+    if (unknown !== undefined && unknown > 0) log({ event: 'prompt_connections_owner_unknown', turnId, unknown })
     return list
   } catch (err) {
     log({ event: 'prompt_connections_unread', turnId, error: safeError(err) })

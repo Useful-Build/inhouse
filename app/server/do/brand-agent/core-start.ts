@@ -24,6 +24,9 @@ import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_B
 import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
 import { AgentCoreState } from './core-state.ts'
 import { AgentCoreStatics as AgentCore, turnAttrs } from './core-shared.ts'
+import { SPEED_SWITCHES } from '../../speed-switches.ts'
+import { once, type Read, type StartPrompt } from './start-read.ts'
+import { recheckIds, settleTurnSwitches } from './model-check.ts'
 
 export class AgentCoreStart extends AgentCoreState {
 
@@ -252,9 +255,25 @@ export class AgentCoreStart extends AgentCoreState {
   /** Testing seam: runs before each awaited step of a start (a barrier, or a reset injected there). */
   beforeStep?: (step: 'files' | 'model' | 'prompt' | 'reserve' | 'mint' | 'place', turnId: string) => Promise<void>
 
+  /** Whether the start's reads run side by side (`START_PARALLEL`); a test sets it to compare with the reads in a row. */
+  startParallel: boolean = SPEED_SWITCHES.START_PARALLEL
+  /** One check per model call (`ADMIT_ONE_CALL`): the model check settles the turn's models and web search, before the mint. */
+  admitOneCall: boolean = SPEED_SWITCHES.ADMIT_ONE_CALL
+
   /** A start step that began at `since` ended now (turn-timing.ts; a test seam's wait is never in it). */
   private timed(turnId: string, step: StartStep, since: number): void {
     this.timings.step(turnId, step, this.d.now() - since)
+  }
+
+  /** A start read, after its test seam, timed as `step` when it answers. Started once, when first asked for. */
+  private startRead<T>(turnId: string, step: StartStep, read: () => Promise<T>, seam?: 'files' | 'model' | 'prompt'): Read<T> {
+    return once(async () => {
+      if (seam !== undefined) await this.beforeStep?.(seam, turnId)
+      const since = this.d.now()
+      const value = await read()
+      this.timed(turnId, step, since)
+      return value
+    })
   }
 
   private async start(turnId: string, gen: number): Promise<void> {
@@ -268,61 +287,78 @@ export class AgentCoreStart extends AgentCoreState {
       return
     }
     const atts = this.attachments(t)
+    const { chat_id: chatId, owner_id: ownerId, picker_id: pickerId } = t
+    const web = { fetch: webFetchOf(t.web_fetch_json), fetchOn: t.web_fetch_on !== 'off', search: t.web_search === 'on' }
+    const builder = this.d.systemPrompt
+    const turnFacts = t.resume_json === null ? this.d.turnFacts : undefined
+    const asked = [pickerId, CATALOG.at(-1)!.id, ...(this.admitOneCall ? recheckIds(t) : [])]
+    const actionsOn = this.d.actionsOn
+    // The start's reads. None of them writes, so each may run before the steps it is judged after: with
+    // `START_PARALLEL` they all start now and the start waits for every one; without, each starts where it is judged.
+    // Either way they are judged below in one order, so two that fail give the outcome of the first, as in a row.
+    const reads = {
+      files: this.startRead(turnId, 'files', () => this.d.ports.files.inputsOf(chatId, atts.map(a => a.fileId)), 'files'),
+      model: this.startRead(turnId, 'model_check', () => Promise.all([this.d.modelUsable(asked), this.admitOneCall ? this.d.webSearchOn?.() : undefined]), 'model'),
+      prompt: typeof builder === 'string'
+        ? once(async (): Promise<StartPrompt> => { await this.beforeStep?.('prompt', turnId); return { text: builder, version: null } })
+        : this.startRead<StartPrompt>(turnId, 'prompt', () => builder(turnId, web, { ownerId, chatId }), 'prompt'),
+      facts: turnFacts === undefined ? null : this.startRead(turnId, 'facts', () => turnFacts(ownerId)),
+      actions: this.startRead(turnId, 'actions', async () => (await actionsOn?.()) === true),
+      skills: this.startRead(turnId, 'skills', () => this.d.brandSkills(ownerId)),
+    }
+    if (this.startParallel) {
+      // The actions read only counts when the prompt has no word on acting, which a fixed prompt never has; a built one
+      // gives it (connected.ts), so the read starts below only if a builder left it out.
+      await Promise.all([
+        atts.length > 0 ? reads.files() : null, reads.model(), reads.prompt(), reads.facts?.(),
+        typeof builder === 'string' ? reads.actions() : null, reads.skills(),
+      ])
+    }
+
     // The attachments are checked again when a queued turn starts (4.9).
     if (atts.length > 0) {
-      await this.beforeStep?.('files', turnId)
-      const since = this.d.now()
-      const found = await this.d.ports.files.inputsOf(t.chat_id, atts.map(a => a.fileId))
-      this.timed(turnId, 'files', since)
+      const found = await reads.files()
+      // A read that throws rejects the start, as it always has (claim logs it; the watchdog requeues the turn).
+      if (!found.ok) throw found.error
       t = this.current(turnId, gen, 'starting')
       if (!t) return
-      if ('missing' in found) return this.failUnstarted(t, { outcome: 'failed', reason: 'files' })
+      if ('missing' in found.value) return this.failUnstarted(t, { outcome: 'failed', reason: 'files' })
     }
 
     // The model again (A3, from #153's review): switched off or unpriced while the turn waited → `model_off`, before
     // any hold or runner is spent (the egress would refuse its every call anyway). A settings read that fails leaves the
     // turn `starting`: the watchdog requeues it at the deadline (counted, so it can't loop).
-    await this.beforeStep?.('model', turnId)
-    let usable: boolean
-    let cheaperOn: boolean
-    const modelSince = this.d.now()
-    try {
-      ;[usable, cheaperOn] = await this.d.modelUsable([t.picker_id, CATALOG.at(-1)!.id]) as [boolean, boolean]
-      this.timed(turnId, 'model_check', modelSince)
-    } catch (err) {
-      console.error({ event: 'turn_model_check_failed', error: safeError(err) })
+    const model = await reads.model()
+    if (!model.ok) {
+      console.error({ event: 'turn_model_check_failed', error: safeError(model.error) })
       return
     }
+    const [[usable, cheaperOn, ...more], webSearch] = model.value
     t = this.current(turnId, gen, 'starting')
     if (!t) return
     if (!usable) return this.failUnstarted(t, { outcome: 'failed', reason: 'model_off' })
     this.sql.exec('UPDATE turns SET cheaper_on = ? WHERE turn_id = ?', cheaperOn ? 1 : 0, turnId)
+    if (this.admitOneCall) settleTurnSwitches(this.sql, t, more, webSearch)
     // The turn's system prompt (P5: built per turn, v3). A builder that rejects falls back to the static v2 prompt, so the
     // turn is never stranded in `starting`.
-    await this.beforeStep?.('prompt', turnId)
     // The version sent is kept beside the start record (`prompt_version`, #337 review): null for a fixed prompt.
     let systemPrompt: string
     let promptVersion: number | null = null
     let promptApps: string | null = null
     // The prompt's own word on acting. A builder that failed sent the static v2, which names no operation: false.
     let promptActions: boolean | undefined
-    if (typeof this.d.systemPrompt === 'string') systemPrompt = this.d.systemPrompt
-    else {
-      const since = this.d.now()
-      try {
-        const built = await this.d.systemPrompt(turnId, { fetch: webFetchOf(t.web_fetch_json), fetchOn: t.web_fetch_on !== 'off', search: t.web_search === 'on' }, { ownerId: t.owner_id, chatId: t.chat_id })
-        systemPrompt = built.text
-        promptVersion = built.version
-        promptApps = built.apps === undefined || built.apps === null ? null : JSON.stringify(built.apps)
-        promptActions = built.actions
-        this.timed(turnId, 'prompt', since)
-      } catch (err) {
-        // The error's name only: a builder's message could carry hub or D1 text (P8a's log guard, A10).
-        console.error({ event: 'turn_prompt_failed', turnId, error: safeError(err) })
-        systemPrompt = SYSTEM_PROMPT_V2
-        promptVersion = 2
-        promptActions = false
-      }
+    const prompt = await reads.prompt()
+    if (prompt.ok) {
+      systemPrompt = prompt.value.text
+      promptVersion = prompt.value.version
+      promptApps = prompt.value.apps === undefined || prompt.value.apps === null ? null : JSON.stringify(prompt.value.apps)
+      promptActions = prompt.value.actions
+    } else {
+      // The error's name only: a builder's message could carry hub or D1 text (P8a's log guard, A10).
+      console.error({ event: 'turn_prompt_failed', turnId, error: safeError(prompt.error) })
+      systemPrompt = SYSTEM_PROMPT_V2
+      promptVersion = 2
+      promptActions = false
     }
     // Prompt v9: the turn's own lines, the time line and the files the chat's last turns didn't keep. Always
     // at least the time line (UTC only when the facts can't be read), so the prompt never ends with the person's text or an
@@ -331,14 +367,10 @@ export class AgentCoreStart extends AgentCoreState {
     let context = ''
     if (t.resume_json === null) {
       let time: string | null = null
-      if (this.d.turnFacts) {
-        const since = this.d.now()
-        try {
-          time = timeLine(this.d.now(), await this.d.turnFacts(t.owner_id))
-          this.timed(turnId, 'facts', since)
-        } catch (err) {
-          console.error({ event: 'turn_facts_unread', turnId, error: safeError(err) })
-        }
+      if (reads.facts !== null) {
+        const facts = await reads.facts()
+        if (facts.ok) time = timeLine(this.d.now(), facts.value)
+        else console.error({ event: 'turn_facts_unread', turnId, error: safeError(facts.error) })
       }
       const refused = this.lastRefused(t)
       context = turnContext([time ?? utcTimeLine(this.d.now()), notSavedLine(refused.files, refused.more)])
@@ -348,14 +380,11 @@ export class AgentCoreStart extends AgentCoreState {
     let actions = false
     if (promptActions !== undefined) actions = promptActions
     else {
-      const since = this.d.now()
-      try {
-        actions = (await this.d.actionsOn?.()) === true
-        this.timed(turnId, 'actions', since)
-      } catch (err) {
-        console.error({ event: 'turn_actions_unreadable', turnId, error: safeError(err) })
-      }
+      const on = await reads.actions()
+      if (on.ok) actions = on.value
+      else console.error({ event: 'turn_actions_unreadable', turnId, error: safeError(on.error) })
     }
+    // The fence once more after the reads: a stop, a pause or a reset during any of them ends the start here.
     t = this.current(turnId, gen, 'starting')
     if (!t) return
 
@@ -440,7 +469,7 @@ export class AgentCoreStart extends AgentCoreState {
       return this.failUnstarted(t, { outcome: 'failed', reason: 'protocol' })
     }
     this.sql.exec('UPDATE turns SET session_id = ?, start_json = ?, prompt_version = ?, prompt_apps = ? WHERE turn_id = ?', sessionId, JSON.stringify(start), promptVersion, promptApps, turnId)
-    await this.mintAndPlace(turnId, gen)
+    await this.mintAndPlace(turnId, gen, reads.skills)
   }
 
   /**
@@ -468,20 +497,21 @@ export class AgentCoreStart extends AgentCoreState {
     return { files, more: unsaid.reduce((n, prev) => n + prev.refused_more, 0) }
   }
 
-  /** 4.4 steps 4 and 5: a fresh token (fenced on return: obligation 2), then the placement. */
-  private async mintAndPlace(turnId: string, gen: number): Promise<void> {
+  /**
+   * 4.4 steps 4 and 5: a fresh token (fenced on return: obligation 2), then the placement. `skills`: the start's own read
+   * of the brand's skills; a placement retry reads them afresh.
+   */
+  private async mintAndPlace(turnId: string, gen: number, skills?: Read<BrandSkillFile[]>): Promise<void> {
     let t = this.current(turnId, gen, 'starting')
     if (!t || t.start_json === null || t.session_id === null) return
+    const ownerId = t.owner_id
     // The brand's skills. A read that fails leaves the turn `starting`, as the model check does: the watchdog requeues it.
-    let brandSkills: BrandSkillFile[]
-    const skillsSince = this.d.now()
-    try {
-      brandSkills = await this.d.brandSkills(t.owner_id)
-      this.timed(turnId, 'skills', skillsSince)
-    } catch (err) {
-      console.error({ event: 'turn_brand_skills_failed', error: safeError(err) })
+    const read = await (skills ?? this.startRead(turnId, 'skills', () => this.d.brandSkills(ownerId)))()
+    if (!read.ok) {
+      console.error({ event: 'turn_brand_skills_failed', error: safeError(read.error) })
       return
     }
+    const brandSkills = read.value
     t = this.current(turnId, gen, 'starting')
     if (!t || t.start_json === null || t.session_id === null) return
     await this.beforeStep?.('mint', turnId)

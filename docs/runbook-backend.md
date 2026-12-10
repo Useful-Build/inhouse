@@ -35,6 +35,35 @@ by hand. A cancelled queued turn doesn't come back.
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Result: ___
 
+## Keep the first runner warm
+
+**When.** A brand's first send after a quiet spell waits for a container start (56 s to over 60 s measured on the sandbox
+on 2026-11-21, before the speed milestone's changes). The Worker var `RUNNER_KEEP_WARM` decides:
+
+| Value | What it does | Cost per brand (from Cloudflare's prices, one `standard-4`) |
+|---|---|---|
+| `always` (the default) | `runner-0` keeps a 5-minute alarm. Each run: a drain on, nothing; the container running, its 10-minute inactivity limit is re-armed (as a push's `touch()` does); not running, it is started. App open (`GET /api/me`, a person) makes the same call without waiting | about $81 a month |
+| `on-open` | App open starts `runner-0` or re-arms its limit. No alarm: it sleeps after 10 idle minutes | about $25 a month (the owner's figure) |
+| `off` | Nothing warms it | $0 |
+
+Only `runner-0` is kept: the pool fills the lowest index first, so it takes every session before `runner-1` starts, and
+`runner-1` keeps the plain 10-minute limit. Admission is the pool's, unchanged. A value that isn't one of the three is
+logged as `keep_warm_on_open_failed` (app open) and fails the alarm's call: fix the var.
+
+**Verify.** The alarm re-arming itself shows as a `runner.keep_warm` span every 5 minutes (`inhouse.outcome`: `running`,
+`starting` or `draining`). After 30 idle minutes there is no `container_started` or `container_exited` log line for
+`runner-0`, and the next send's `runner.boot` span is under 100 ms. A failed keep-warm start logs `keep_warm_failed`.
+
+**Where a cold start goes.** On a `runner.boot` span that did start a container: `inhouse.t.start_ms` (the intercepts and
+`start()`), `inhouse.t.protocol_ms` (until the server answers `/protocol`: the platform's image pull and unpack, then
+the entrypoint), and the `runner.boot_marks` span of the same container: `ca_wait_ms`, `node_start_ms` and `listen_ms`
+(the entrypoint). The platform's share is `protocol_ms` less those three. [runbook-tracing.md](runbook-tracing.md) lists the spans.
+
+**Roll back.** Set `RUNNER_KEEP_WARM` to `off` (or `on-open`) and redeploy the Worker. The pending alarm fires once more,
+sees the new value and doesn't re-arm. The container then sleeps after its 10 idle minutes.
+
+**Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Result: ___
+
 ## Rotate the model key and tool tokens
 
 **When.** On a schedule, when someone with access leaves, or when a key may have leaked.
@@ -309,6 +338,12 @@ on the hub only when the bad release changed it). A rollback doesn't undo a migr
 release notes before you roll back: an older Worker on a newer schema is only safe when the migration was additive.
 If it wasn't, restore instead. The connector hub can't roll back across its `v2` migration (see "Release the connector
 hub" above).
+
+**The one check before each model call (`ADMIT_ONE_CALL`).** To back it out, release with the switch off
+(`app/server/speed-switches.ts`), never a rollback to a Worker from before it. A call held on its loose byte bound is
+marked `loose` in the BrandAgent's `model_calls`, so a refused extend on it is counted instead of fencing the turn. Older
+code doesn't read the mark: with loose calls still open, a rollback could fence a turn on the byte bound. With the
+switch off, the newer code still settles the loose calls already open as loose, and new calls are checked as before.
 
 **Verify.** `wrangler deployments list` shows the old version at 100%. The ops repo's `house-health.yml` passes when
 dispatched. A chat message works.

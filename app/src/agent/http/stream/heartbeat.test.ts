@@ -24,7 +24,7 @@ class FakeSocket implements SocketLike {
   send(data: string) { this.sent.push(data) }
   close() { this.closed = true }
 }
-const parts: SocketParts = { accepts: () => true, parseEvent: () => null, parseControl: () => null, parseNotice: raw => ((raw as { type?: string }).type === 'changed' ? { type: 'changed', lists: (raw as { lists: string[] }).lists } : null) }
+const parts: SocketParts = { accepts: () => true, parseEvent: () => null, parseControl: () => null, parseNotice: raw => ((raw as { type?: string }).type === 'changed' ? { type: 'changed', lists: (raw as { lists: string[] }).lists } : null), parseLive: () => null }
 
 function rig() {
   const sockets: FakeSocket[] = []

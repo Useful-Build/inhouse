@@ -6,12 +6,14 @@ import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import type { ChatEvent } from '../../../shared/contract/runs'
 import { emptyView, filesOfTurns, reduce } from './view'
-import { THINKING, statusText } from './status'
+import { STARTING, statusLine, statusWords } from './status'
 import type { ChatView } from './view'
 
 const AT = { iso: '2026-11-20T10:00:00.000Z', ms: Date.UTC(2026, 10, 20, 10, 0, 0) }
 const T = 't_Aaaaaaaaaaaaaaaaaaaaaa'
 const queued: ChatEvent = { type: 'turn.queued', turnId: T, messageId: `${T}.u`, text: 'How many?', attachments: [], priority: 'next', by: 'm_sam' }
+/** The line's words for a view alone (no live frames), the send taken. */
+const statusText = (answering: boolean, v: ChatView) => statusWords(statusLine(answering, v, undefined, true))
 const run = (...events: ChatEvent[]): ChatView => events.reduce((v, e) => reduce(v, e, AT, 'r_Rrrrrrrrrrrrrrrrrrrrrr'), emptyView())
 const lastText = (v: ChatView) => { const m = v.messages.at(-1); return m?.role === 'agent' && m.part.type === 'error' ? m.part.text : undefined }
 
@@ -270,16 +272,16 @@ describe('the starting turn and the status line (U-01)', () => {
   const finished = (turnId = T): ChatEvent => ({ type: 'turn.finished', turnId, outcome: 'done' })
   const chips = (v: ChatView) => v.queued.filter(x => x.turnId !== v.starting).map(x => x.turnId)
 
-  test("the run's first turn is starting, not queued: no chip, its question in the thread, no words until a step", () => {
+  test("the run's first turn is starting, not queued: no chip, its question in the thread, Starting until a step", () => {
     const v = run({ type: 'run.started', runId: 'r_Rrrrrrrrrrrrrrrrrrrrrr', chatId: 'c' }, queued)
     expect(v.starting).toBe(T)
     expect(chips(v)).toEqual([])
     expect(v.messages.map(m => m.id)).toEqual([`${T}.u`])
-    expect(statusText(true, v)).toBe(THINKING)
+    expect(statusText(true, v)).toBe(STARTING)
     const live = run(queued, started())
     expect(live.thinking).toBeNull()
     expect(live.starting).toBeNull()
-    expect(statusText(true, live)).toBe(THINKING)
+    expect(statusText(true, live)).toBe(STARTING)
     expect(live.messages.map(m => m.id), 'the question shows once').toEqual([`${T}.u`])
   })
 
@@ -379,7 +381,7 @@ describe('the starting turn and the status line (U-01)', () => {
         else event = e.k === 'start' ? started(e.t) : e.k === 'part' ? part(n++, e.t) : e.k === 'end' ? finished(e.t) : { type: 'turn.cancelled', turnId: e.t, why: 'removed' }
         v = reduce(v, event, AT)
         const words = statusText(true, v)
-        expect(words === '' || words === THINKING || labels.has(words) || NOTICES.has(words), words).toBe(true)
+        expect(words === '' || words === STARTING || labels.has(words) || NOTICES.has(words), words).toBe(true)
         if (e.k === 'part' && e.t === v.live) expect(words).toBe('')
         if (v.starting !== null) expect(v.live).toBeNull()
         expect(words).not.toMatch(/Reading your question/)

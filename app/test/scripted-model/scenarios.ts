@@ -336,6 +336,8 @@ export const SLOW_BASH_SECONDS = 20
 export const MEMORY_SAVE_TEXT = 'Likes the weekly stock report as a table.'
 
 /** What the `routine-create` scenario sends and says. */
+/** The `stream-words` answer: plain words, then a web link, an in-app link and an image, each inert while it streams. */
+export const STREAM_WORDS_TEXT = 'Streaming words arrive a few at a time while the model writes them. Here is a [web link](https://example.com/report), an [in-app link](#/chats) and a picture ![chart](https://example.com/chart.png) that stay plain text until the answer is stored. The end.'
 export const ROUTINE_CREATE_INPUT = { name: 'Stock check', instruction: 'scenario:hello Check stock and say what is low.', days: 'daily', time: '06:00' }
 export const ROUTINE_CREATED_ANSWER = 'The routine was created.'
 /** The `hub-write-refused` scenario's document and answers. */
@@ -674,6 +676,11 @@ export const SCENARIOS: Record<string, Scenario> = {
 
   /** One answer, no tools. */
   hello: { turns: [{ content: [{ type: 'text', text: 'Hello from the scripted model.' }], expect: mainLoop() }] },
+  /**
+   * One answer written as a model writes it: its words in 24 deltas, 150 ms apart, so a test sees them grow while the
+   * turn is open. Its text holds a link, an in-app link and an image, which stay inert until the stored answer.
+   */
+  'stream-words': { turns: [{ content: [{ type: 'text', text: STREAM_WORDS_TEXT }], stream: { pieces: 24, everyMs: 150 }, expect: mainLoop() }] },
   /** A new chat's first answer, and the short title the side model gives the chat (`Scenario.title`). */
   'chat-title': { turns: [{ content: [{ type: 'text', text: CHAT_TITLE_ANSWER }], expect: mainLoop() }], title: CHAT_TITLE },
 

@@ -93,8 +93,10 @@ export const OTHER = 'm_other'
  * `systemPrompt`: the engine's prompt (default a fixed test line; the turn-prompt test passes a per-turn builder).
  * `turnFacts`: the time line's time zone and role (prompt v9); absent, a turn's prompt has no time line.
  * `traceSink`: the Langfuse export (absent: no key, as in every other test).
+ * `modelUsable`, `brandSkills`: the start's model check and skills read (default: `modelsOff` and `modelCheck`, and D1's).
+ * `webSearchOn`: the brand's web search switch read again at start (absent: a turn keeps what it was sent with).
  */
-export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; turnFacts?: CoreDeps['turnFacts']; traceSink?: CoreDeps['traceSink'] } = {}): Promise<void> {
+export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; turnFacts?: CoreDeps['turnFacts']; traceSink?: CoreDeps['traceSink']; modelUsable?: CoreDeps['modelUsable']; brandSkills?: CoreDeps['brandSkills']; webSearchOn?: CoreDeps['webSearchOn'] } = {}): Promise<void> {
   const registry: Readonly<Record<string, TaskHandler>> = { ...taskHandlers, ...o.handlers }
   const stub = env.BRAND_AGENT.getByName(`core-${++objects}-${Math.random()}`)
   await runInDurableObject(stub, async (_i, state) => {
@@ -133,7 +135,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
       const sched: SqlScheduler = createScheduler<TaskContext>({
         sql, alarm, now, handlers: registry,
         // The shipped context (task-ops.ts `taskContext`, as index.ts builds it).
-        context: (nowMs): TaskContext => taskContext({ nowMs, env, sql, scheduler: sched, tokens, ports: { pool, usage, files }, core, registry }),
+        context: (nowMs): TaskContext => taskContext({ nowMs, env, sql, scheduler: sched, tokens, ports: { pool, usage, files }, core, registry, waitUntil: () => {} }),
       })
       hub = new SocketHub({
         sql, now, burst: o.burst,
@@ -158,12 +160,13 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
           return c === null || c.deleted
         },
         newSessionId: () => `00000000-0000-4000-8000-${String(++sessions).padStart(12, '0')}`,
-        modelUsable: async ids => {
+        modelUsable: o.modelUsable ?? (async ids => {
           if (modelCheck.throws) throw new Error('settings read failed')
           return ids.map(id => !modelsOff.has(id))
-        },
+        }),
         // The brand's skills as the real object reads them (index.ts): D1's `brand_skills`.
-        brandSkills: ownerId => skillFiles(env.DB, ownerId),
+        brandSkills: o.brandSkills ?? (ownerId => skillFiles(env.DB, ownerId)),
+        ...(o.webSearchOn ? { webSearchOn: o.webSearchOn } : {}),
       })
       const h: Harness = {
         core, sql, clock, pool, nextRunner, usage, files, tokens, sched, modelsOff, modelCheck, chatCheck, registry, hub, sockets,

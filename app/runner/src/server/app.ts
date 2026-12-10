@@ -34,7 +34,7 @@ import { monotonicMs, type RunConfig } from '../protocol/local.ts'
 import { RUN_TOKEN_HEADER } from '../proxy/server.ts'
 import { sessionEnv } from '../session/env.ts'
 import type { SessionUser, SessionUsers } from '../session/seam.ts'
-import { createPusher, realTimers, type PushFetch, type Pusher, type Timers } from './pusher.ts'
+import { createLiveLane, createPusher, realTimers, type LiveLane, type PushFetch, type Pusher, type Timers } from './pusher.ts'
 import { RunStream } from './run-stream.ts'
 import { hostSession, type SessionHandle, type SpawnSession } from './session-host.ts'
 import { safeError } from '../safe-error.ts'
@@ -58,6 +58,8 @@ type LiveRun = {
   full: boolean
   stream: RunStream | null
   pusher: Pusher | null
+  /** The run's live lane, when it streams (`SPEED_VERSION` and the `STREAM_LIVE` switch); closed at the run's end. */
+  liveLane: LiveLane | null
   /** The session said it was about to call `query()`. */
   queryRan: boolean
   /** The last store result the session reported (a checkpoint's state, or null for a mirror error). */
@@ -106,6 +108,10 @@ export type RootDeps = {
   apiPeerAllowed: (socket: Socket) => Promise<boolean>
   /** How the container's own start went (`GET /boot`); main.ts reads it from the entrypoint's stamps. */
   boot?: () => BootMarks
+  /** The `STREAM_LIVE` switch (src/switches.ts): runs with a Worker at `SPEED_VERSION` stream their words. Absent is off. */
+  streamLive?: boolean
+  /** The live lane's linger (50 ms; tests may change it). */
+  liveLingerMs?: number
   log: (entry: Record<string, unknown>) => void
 }
 
@@ -209,6 +215,7 @@ export function createRoot(deps: RootDeps): Root {
       full: false,
       stream: null,
       pusher: null,
+      liveLane: null,
       queryRan: false,
       checkpoint: null,
       audits: 0,
@@ -285,9 +292,18 @@ export function createRoot(deps: RootDeps): Root {
         else if (!full) live.handle?.resume()
       },
     })
-    const stream = new RunStream(config.runId, (e) => pusher.push(e))
+    // The live lane, only toward a Worker that takes it (`SPEED_VERSION`) and while the switch is on. It ends with the run's
+    // terminal event: nothing live is made after it.
+    const liveLane = deps.streamLive === true && live.protocol >= SPEED_VERSION
+      ? createLiveLane({ runId: config.runId, token: runToken, egressUrl: deps.egressUrl, fetch: deps.fetch, timers, log: deps.log, onQueued: () => pusher.hurry(), lingerMs: deps.liveLingerMs })
+      : null
+    const stream = new RunStream(config.runId, (e) => {
+      pusher.push(e)
+      if (stream.ended) liveLane?.close()
+    })
     live.stream = stream
     live.pusher = pusher
+    live.liveLane = liveLane
     pushing.add(pusher)
     void pusher.done.then(() => pushing.delete(pusher))
     json(res, 202, { accepted: true })
@@ -372,6 +388,7 @@ export function createRoot(deps: RootDeps): Root {
         onQueryStarted: () => void (live.queryRan = true),
         onStoreResult: (cp) => void (live.checkpoint = cp),
         timing: { t0: live.t0, marks: live.marks },
+        live: live.liveLane === null ? null : (frame) => live.liveLane?.push(frame),
       })
     } catch (e) {
       // A synchronous spawn failure (EPERM from the uid switch, E2BIG, ...): one terminal event, and nothing left over.

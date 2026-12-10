@@ -91,7 +91,8 @@ function build(look: Look): Components {
       const lang = (Array.isArray(cls) ? cls.map(String) : []).find(c => c.startsWith('language-'))?.slice('language-'.length) ?? ''
       const n = Number(node?.properties?.dataMdN)
       // A mermaid fence is a diagram (Mermaid loads with the first one drawn); its numbering is its own.
-      if (lang === DIAGRAM_LANGUAGE) return <Diagram source={text} n={n} last={node?.properties?.dataMdLast === true} />
+      // Live words draw none: a diagram waits for its stored, checked text.
+      if (lang === DIAGRAM_LANGUAGE && look !== 'live') return <Diagram source={text} n={n} last={node?.properties?.dataMdLast === true} />
       const name = `code block ${n}${lang ? `, ${lang}` : ''}`
       return <Code text={text} lang={lang} name={name} last={node?.properties?.dataMdLast === true} />
     },
@@ -125,7 +126,7 @@ function textOfCells(thead: HastNode | undefined): string[] {
 }
 
 // One set of components per look, built once, so every element keeps its component type for the life of the page.
-const built = { chat: build('chat'), page: build('page'), file: build('file') } satisfies Record<Look, Components>
+const built = { chat: build('chat'), page: build('page'), file: build('file'), live: build('live') } satisfies Record<Look, Components>
 export function componentsFor(look: Look): Components {
   return built[look]
 }

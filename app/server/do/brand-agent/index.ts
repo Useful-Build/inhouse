@@ -6,6 +6,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { apiError } from '../../http.ts'
 import { turnPromptDeps, turnSystemPrompt } from '../../prompt/connected.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../shared/protocol/index.ts'
+import type { LiveAck, LiveBatch } from '../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { RoutineCard } from '../../../shared/contract/chat.ts'
 import { RoutineCardSchema } from '../../../shared/contract/chat.ts'
@@ -53,6 +54,9 @@ import { SWEEP_EVERY_MS, sweepBy } from './authority.ts'
 import type { EgressRoute, RunGrant, TokenRefusal } from './tokens.ts'
 import { doPauseState, lagSince } from '../../outbox/gate.ts'
 import type { Lag } from '../../ops/signals/needs-check.ts'
+import { admitModel } from './admit-model.ts'
+import type { ModelAdmitAnswer, ModelAdmitAsk } from './ports.ts'
+import { brandWebSearch } from './model-check.ts'
 
 /** What the test build's observe control answers (route 67, `{ action: 'observe' }`). */
 export interface TestObservation {
@@ -92,7 +96,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       const tokens = createRunTokens(sql, now)
       const sched: SqlScheduler = createScheduler<TaskContext>({
         sql, alarm: alarmPort(ctx.storage), now, handlers: taskHandlers,
-        context: (nowMs): TaskContext => taskContext({ nowMs, env, sql, scheduler: sched, tokens, ports: this.ports, core: this.core, registry: taskHandlers }),
+        context: (nowMs): TaskContext => taskContext({ nowMs, env, sql, scheduler: sched, tokens, ports: this.ports, core: this.core, registry: taskHandlers, waitUntil: work => ctx.waitUntil(work) }),
       })
       this.sched = sched
       const parts: BrandAgentParts = {
@@ -107,7 +111,7 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
       })
       this.core = new AgentCore({
         sql, scheduler: sched, tokens, ports: this.ports, now, systemPrompt: (turnId, web, run) => turnSystemPrompt(turnPromptDeps(env, run ?? null), turnId, web), db: env.DB,
-        modelUsable: modelUsable(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
+        modelUsable: modelUsable(openStores(env)), webSearchOn: brandWebSearch(openStores(env)), brandSkills: ownerId => skillFiles(env.DB, ownerId), taskSeeds: registrySeeds(taskHandlers),
         turnFacts: turnFactsOf(env.DB),
         // Each settled turn's trace to Langfuse, only while the Worker holds the key.
         traceSink: spanSink(env, p => ctx.waitUntil(p)),
@@ -461,5 +465,14 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
   /** A route's or a tool's declared lists (`Route.changes`, `InhouseTool.changes`): the sockets' notice. An RPC's names are checked here. */
   async listsChanged(lists: readonly string[], ownerId: string | null): Promise<void> {
     this.hub.changed(lists.filter(isLiveList), ownerId)
+  }
+  /** `POST /events/live`: a run's live frames, checked and sent to its owner's sockets in one call (core-ingest.ts). */
+  async liveFrames(tokenHash: string, batch: LiveBatch): Promise<LiveAck | { refused: TokenRefusal | 'scope' }> {
+    return this.core.liveFrames(tokenHash, batch)
+  }
+
+  // ---------- the one check before a model call (`ADMIT_ONE_CALL`) ----------
+  async admitModel(ask: ModelAdmitAsk): Promise<ModelAdmitAnswer> {
+    return admitModel({ checkRunToken: (hash, route) => this.core.checkRunToken(hash, route), gate: this.core.gate, sql: this.ctx.storage.sql, now: () => Date.now() }, ask)
   }
 }

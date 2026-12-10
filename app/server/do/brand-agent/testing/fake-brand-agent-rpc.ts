@@ -11,7 +11,9 @@ import type { StoredScriptRun } from '../invocations.ts'
 import type { CleanCardFacts } from '../../../outbox/detail.ts'
 import type { CardFactsRequest } from '../../../../hub/index/contract.ts'
 import type { EgressRoute, RunGrant, RunTokens, TokenRefusal } from '../tokens.ts'
+import type { ModelAdmitAnswer, ModelAdmitAsk } from '../ports.ts'
 import type { AuditEntry, PushAck, RunEvent } from '../../../../shared/protocol/index.ts'
+import type { LiveAck, LiveBatch } from '../../../../shared/protocol/index.ts'
 import type { ActiveRun, PauseState, SendTurnResult } from '../../../../shared/contract/runs.ts'
 import type { RoutineCard } from '../../../../shared/contract/chat.ts'
 import type { Trace } from '../../../../shared/contract/trace.ts'
@@ -172,5 +174,28 @@ export class FakeBrandAgentRpc implements BrandAgentRpc {
   async writeTools(actingMemberId: string | null): Promise<ConnectionWriteTools[]> {
     this.log('writeTools', actingMemberId)
     return structuredClone(this.writeToolsAnswer)
+  }
+  /** The live lane: the token checked as `checkRunToken` checks it (route `events`), then `liveAnswer`. */
+  liveAnswer: LiveAck = { followed: true }
+  async liveFrames(tokenHash: string, batch: LiveBatch): Promise<LiveAck | { refused: TokenRefusal | 'scope' }> {
+    this.log('liveFrames', tokenHash, batch)
+    const grant = this.tokens ? this.tokens.check(tokenHash, 'events', this.now()) : (this.grants.get(tokenHash) ?? { refused: 'unknown' as const })
+    if ('refused' in grant) return grant
+    if (grant.turnId !== batch.turnId) return { refused: 'scope' }
+    return this.liveAnswer
+  }
+  /**
+   * The one check before a model call: what a test sets, else the token through `checkRunToken`'s own rule (not logged
+   * as a second call), the turn's models, then `count` for `check` and `granted` with the asked worst case otherwise.
+   */
+  admitModelAnswer: ModelAdmitAnswer | ((ask: ModelAdmitAsk) => Promise<ModelAdmitAnswer>) | null = null
+  async admitModel(ask: ModelAdmitAsk): Promise<ModelAdmitAnswer> {
+    this.log('admitModel' as keyof BrandAgentRpc, ask)
+    if (this.admitModelAnswer !== null) return typeof this.admitModelAnswer === 'function' ? this.admitModelAnswer(ask) : this.admitModelAnswer
+    const grant = this.tokens ? this.tokens.check(ask.tokenHash, 'model', this.now()) : this.grants.get(ask.tokenHash) ?? { refused: 'unknown' as const }
+    if ('refused' in grant) return { token: grant.refused }
+    if (ask.model !== grant.model && ask.model !== grant.sideModel && ask.model !== grant.subagentModel) return { wrongModel: true }
+    if (ask.call.kind === 'check') return { count: true, grant }
+    return { granted: true, grant, worst: ask.call.worst }
   }
 }

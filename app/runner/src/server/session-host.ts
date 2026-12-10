@@ -20,7 +20,7 @@
 // outlives it inside that group. A process that left the group (setsid) is `SessionUsers.release()`'s to end (seam.ts).
 import { spawn, type ChildProcess } from 'node:child_process'
 import type { Duplex, Readable } from 'node:stream'
-import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks } from '../../../shared/protocol/index.ts'
+import { PREVIEWS_VERSION, SDK_MESSAGE_MAX_BYTES, TITLES_VERSION, auditEntryForPeer, terminalForPeer, type AuditEntry, type ContainerMarks, type LiveWireFrame } from '../../../shared/protocol/index.ts'
 import { LOCAL_LINE_MAX_BYTES, LineReader, encodeLine, type LineResult } from '../protocol/ndjson.ts'
 import { capSdkMessage, monotonicMs, parseSessionMessage, type RootMessage, type RunConfig, type SessionEvent } from '../protocol/local.ts'
 import type { SessionUser } from '../session/seam.ts'
@@ -109,9 +109,16 @@ export function hostSession(opts: {
    * rest, and goes to the Worker with these merged in, or without its timing below `SPEED_VERSION`.
    */
   timing: { t0: number; marks: Pick<ContainerMarks, 'user' | 'skills_write'> }
+  /**
+   * The run streams (the root decided: `SPEED_VERSION` and the `STREAM_LIVE` switch): the session is told so, each live
+   * frame it sends goes here with `after` (the last seq stamped when the root read it), and its late title is stamped
+   * after the terminal event. Absent or null: the session never streams, and a live message from it breaks the protocol.
+   */
+  live?: ((frame: LiveWireFrame) => void) | null
   maxLineBytes?: number
 }): SessionHandle {
   const { child, stream, config, log } = opts
+  const live = opts.live ?? null
   const runId = stream.runId
   const fromSession = (child.stdio[3] ?? null) as Readable | null
   const toSession = (child.stdio[4] ?? null) as Duplex | null
@@ -176,7 +183,11 @@ export function hostSession(opts: {
       const late = parseSessionMessage(line.value)
       if (!late.ok) return
       if (late.message.type === 'audit') nack(late.message.id, 'the run has ended')
-      else if (late.message.type === 'event') storeResult(late.message.event)
+      else if (late.message.type === 'event') {
+        storeResult(late.message.event)
+        // A streaming run's title comes after its end (core.ts): stamped until the run is released.
+        if (late.message.event.type === 'title' && live !== null && opts.protocol >= TITLES_VERSION) stream.emitLate(late.message.event)
+      }
       // A root timeout can race the first append: the transcript may change, so released must say the query ran.
       else if (late.message.type === 'query_started') opts.onQueryStarted()
       return
@@ -192,12 +203,16 @@ export function hostSession(opts: {
       spawnMark = Math.max(0, Math.round(monotonicMs() - opts.timing.t0))
       // A stop that came first: the session gets the stop only, never the run, and ends without starting a query.
       if (stopping) return send({ type: 'stop', endWithinMs: stopEndWithinMs(opts.stopGraceMs) })
-      send({ type: 'run', config, previews: opts.protocol >= PREVIEWS_VERSION, t0: opts.timing.t0 })
+      send({ type: 'run', config, previews: opts.protocol >= PREVIEWS_VERSION, t0: opts.timing.t0, ...(live !== null ? { live: true } : {}) })
       if (interruptPending) send({ type: 'interrupt' })
       return
     }
     if (!sentRun) return failProtocol('an event before ready')
     if (m.type === 'query_started') return opts.onQueryStarted()
+    if (m.type === 'live') {
+      if (live === null) return failProtocol('a live frame from a run that does not stream')
+      return live({ ...m.frame, after: stream.lastSeq ?? 0 })
+    }
     if (m.type === 'audit') {
       // It sat in the pipe past the time the hook waits (the root wasn't reading): the call was refused already.
       if (monotonicMs() >= m.expiresAt) return nack(m.id, 'the entry expired before the root read it')

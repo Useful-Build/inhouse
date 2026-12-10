@@ -173,9 +173,9 @@ describe('the version rule, one frame at a time', () => {
     expect(r.push({ ...f[0], runId: 'r_Zzzzzzzzzzzzzzzzzzzzzz' }).out).toEqual([])
     expect(r.contiguous).toBe(0)
   })
-  test('version 2 reloads before anything else about the frame is looked at', () => {
+  test('version 3 reloads before anything else about the frame is looked at', () => {
     const r = feed()
-    expect(r.push({ ...f[0], v: 2, seq: 99, event: 'not even an object' }).out).toEqual([{ kind: 'reload' }])
+    expect(r.push({ ...f[0], v: 3, seq: 99, event: 'not even an object' }).out).toEqual([{ kind: 'reload' }])
     expect(r.contiguous, 'its seq did not move the feed').toBe(0)
   })
 })
@@ -204,7 +204,7 @@ describe('an envelope that places but does not read', () => {
     expect(feed.push({ ...f[0], seq: 0 }).out).toEqual([])
     expect(feed.push({ v: 1 }).out).toEqual([])
     expect(feed.contiguous).toBe(0)
-    expect(feed.push({ v: 2, anything: 'at all' }).out, 'a newer version reloads whatever else is wrong with the frame').toEqual([{ kind: 'reload' }])
+    expect(feed.push({ v: 3, anything: 'at all' }).out, 'a newer version reloads whatever else is wrong with the frame').toEqual([{ kind: 'reload' }])
   })
 })
 

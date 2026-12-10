@@ -23,6 +23,7 @@ import type { Principal } from '../auth/index.ts'
 import type { Stores } from '../db/stores.ts'
 import type { Effort } from '../../shared/contract/common.ts'
 import type { Handler, HandlerContext } from '../routes.ts'
+import { SPEED_SWITCHES } from '../speed-switches.ts'
 
 /** Route 29's body cap. */
 export const SEND_BODY_MAX_BYTES = 1024 * 1024
@@ -142,11 +143,19 @@ export function sendTurnWith(catalog: readonly CatalogModel[]): Handler {
     const body = SendTurnInputSchema.safeParse(await readJson(c.request, SEND_BODY_MAX_BYTES))
     if (!body.success) return apiError('invalid')
     const stores = storesOf(c)
+    // The chat's owner and the brand's settings are read together (`START_PARALLEL`): the settings are the brand's, not
+    // the chat's, so reading them early tells no one anything. They are judged in this order either way: a chat that
+    // isn't the caller's is 404 whatever the settings read says.
+    const owner = stores.chats.ownerOf(chatId.data)
+    const early = SPEED_SWITCHES.START_PARALLEL ? resolveTurnSettings(stores.settings, body.data.model, catalog) : null
+    // A settings read that fails is still thrown below, once the chat is the caller's; this only keeps it from
+    // counting as unhandled while the owner is judged first (or when the chat answers 404 and it is never awaited).
+    early?.catch(() => {})
     // Prefilter: another person's chat (or a deleted one, or none) is 404, before the object check.
-    const chat = await stores.chats.ownerOf(chatId.data)
+    const chat = await owner
     if (!chat || chat.ownerId !== by.memberId || chat.deleted) return apiError('not_found')
     c.access.requireObject({ ownerId: chat.ownerId })
-    const resolved = await resolveTurnSettings(stores.settings, body.data.model, catalog)
+    const resolved = await (early ?? resolveTurnSettings(stores.settings, body.data.model, catalog))
     if ('refused' in resolved) return refused(resolved)
     const answer = await brandAgent(c.env).submitTurn({ chatId: chatId.data, input: body.data, by, ...resolved, requestId: c.requestId })
     return 'refused' in answer ? refused(answer) : apiJson(answer)

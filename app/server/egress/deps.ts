@@ -2,6 +2,7 @@
 // the Runner's `touch`, the model upstream, R2 and D1, the clock and timers, `waitUntil` and a log without secrets.
 import type { KeyedBucket } from '../db/r2-keys.ts'
 import type { BrandAgentRpc } from '../do/brand-agent/ports.ts'
+import type { ModelAdmitRpc } from '../do/brand-agent/ports.ts'
 import type { FileStore } from '../files-io/store.ts'
 import type { SettingsView } from '../model/catalog.ts'
 import type { ModelUpstream } from './gateway.ts'
@@ -9,8 +10,8 @@ import type { HubRouteDeps } from './hub.ts'
 import type { ActionsRouteDeps } from './actions.ts'
 import type { SpanSink } from '../trace/export.ts'
 
-/** The BrandAgent's RPC as the egress uses it (`noteCountTokens` included, W1's ports.ts). */
-export type EgressRpc = BrandAgentRpc
+/** The BrandAgent's RPC as the egress uses it (`noteCountTokens` included, W1's ports.ts), and the one check before a model call. */
+export type EgressRpc = BrandAgentRpc & ModelAdmitRpc
 
 /** The `inhouse` MCP handler (W6, `app/server/mcp/server.ts`); scoped to the grant's ids only. */
 export type McpHandler = (request: Request, scope: { memberId: string; chatId: string; runId: string; turnId: string }) => Promise<Response>
@@ -53,4 +54,6 @@ export interface EgressDeps {
   now(): number
   /** Never a token, hash, key, body or upstream diagnostics. */
   log(entry: Record<string, unknown>): void
+  /** One check before each model call (`ADMIT_ONE_CALL`, model.ts `modelRouteOneCall`); absent or false: the checks as before. */
+  admitOneCall?: boolean
 }

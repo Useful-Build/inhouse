@@ -34,9 +34,10 @@ describe('turn failures (failure 1)', () => {
 })
 
 describe('the socket version (failure 2)', () => {
-  it('accepts 1 and nothing else', () => {
+  it('accepts 2 and 1 and nothing else', () => {
+    expect(acceptsChatVersion(2)).toBe(true)
     expect(acceptsChatVersion(1)).toBe(true)
-    for (const v of [0, 2, -1, 1.5, Number.NaN]) expect(acceptsChatVersion(v), String(v)).toBe(false)
+    for (const v of [0, 3, -1, 1.5, Number.NaN]) expect(acceptsChatVersion(v), String(v)).toBe(false)
   })
 })
 

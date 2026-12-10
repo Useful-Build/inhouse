@@ -44,8 +44,19 @@ Chat: its title in the top bar
 
 Chat: status line while it works (U-01, U-13, U-18)
   Path:     any chat -> Send
-  Selector: `[data-thinking]` (the line), `[data-queued]` (chips), composer `[data-composer-send]`
-  Expected: from Send until the first step the line is the moving mark with "Thinking…"; a step's own words replace it
+  Selector: `[data-thinking]` (the line, its state in `data-status`: `starting`, `thinking`, `step`, `writing`,
+            `held`), `[data-waited]` (its "· 20s"), `[data-live-words]` (the answer's words as they're written),
+            `[data-queued]` (chips), composer `[data-composer-send]`
+  Expected: the "Quiet line" look: one muted mark in every state, light and dark, a tool's logo in its own colours, and
+            a quiet "· 20s" once a state has lasted 15 seconds. Once the server has taken the send (its answer, never a
+            timer) the line says Starting (three dots waiting in a row); then the run's own states: Thinking (the moving
+            mark) while a model call has no words yet, a step's words (below), Writing (a short stroke) as the answer's
+            first words come. Those words then take the line's place, growing as the model writes them, set as an answer
+            but inert (no link of any kind, `#/` included, no picture loaded, no diagram drawn) until their stored part,
+            checked by the server, takes their place without a second reveal; any later stored event of the turn, its
+            end (done or cancelled) or the person's Stop drops them at once. They're never stored or replayed: a reload, a second tab joining late or an old
+            server shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
+            words replace the state
             (a built-in connector's read says "Reading Shopify" with its logo; the server's "Using a tool" for a call to a
             tool connected by address names it, "Using Notion", in the line, the steps list, the trace window and what a
             screen reader hears, from the call the step keeps); a step that uses any connected tool shows
@@ -65,11 +76,25 @@ Chat: status line while it works (U-01, U-13, U-18)
             says Send and the sidebar dot goes, even while the run is still released; never "Reading your question…";
             the demo leaves 400 ms between `turn.queued` and `turn.started` and its steps use the server's words
   Covered:  src/screens/chat/view.test.ts (starting turn, status words, property over event orders),
+            src/screens/chat/status.test.ts (the line's precedence), src/state/live-words.test.ts (any split of the
+            words, a lost frame, a stored event dropping them), src/screens/chat/markdown-links.test.ts (live words
+            inert), src/agent/mock.live-words.test.ts (the demo's states and words before each part),
+            server/do/brand-agent/live-order.test.ts and sockets.test.ts (frames kept between the same stored events, only
+            to the owner's caught-up `v=2` sockets), server/egress/routes.test.ts (the live lane; the runner touched
+            at most once a minute, never awaited), runner/test/run/live.test.ts, pusher.test.ts and session.test.ts
+            (frames from the SDK's deltas, the lane's batching and pause, the end before the title),
+            e2e/real/stream-words.spec.ts (the scripted model's `stream-words` scenario, sandbox deploy only),
             src/state/chat-run.test.ts (no chip in the start-up window, Stop before `turn.started`, `isAnswering`),
             e2e/chat-writing.spec.ts, e2e/real/run-status.spec.ts (fake socket holding `turn.started` and
             `run.finished`), server/do/brand-agent/map-events.test.ts and src/screens/chat/step-data.test.ts (U-13; "a call
             to a tool connected by address names the tool", also the trace window's "Tools used", one per tool),
             build-support/no-invented-status.test.ts
+  Gaps:     with the `STREAM_LIVE` switch off (server/speed-switches.ts) no live frame is sent: no line shows between
+            Send and the server's answer to it, then Starting until the first step or the answer's stored words; a
+            reload or a reopened chat mid-answer shows no live words for the block being written (it joins at its
+            first offset, which it never saw) until that block's stored part; words are streamed only for the main agent's
+            text, never its thinking or a helper's; the demo streams words only to a tab that follows the run, and
+            not for a scripted refusal
 
 Chat: notes as bubbles, folded at turn end (U-02, option B)
   Path:     any chat -> a question the agent answers in several steps (the demo: "Which products will run out before
@@ -960,5 +985,20 @@ Chat: speed marks and the speed bench
   Covered:  src/lib/marks.test.ts, e2e/real/speed-bench.spec.ts (sandbox deploy, named runs only: `-f full=true -f
             only="real/speed-bench.spec.ts"`; it measures and checks only that its turns end done, their timing records
             parse and its marks are set)
-  Gaps:     `badge-live` is the status line's fixed "Thinking" words until the real status line ships; the marks' places in
+  Gaps:     the marks' places in
             the app (the store, the thread, the shell) are proved only by the bench's own run, not by a test of their own
+
+Chat: the prompt cache lasts an hour
+  Path:     a follow-up in a chat after a pause of more than 5 minutes and under an hour -> the model call
+  Selector: no screen; the Usage page's cost and a turn's cache read and write tokens in its trace
+  Expected: nothing a person sees changes except the cost. The container asks the CLI for the 1 hour prompt cache
+            (`CLAUDE_CODE_PROMPT_CACHE_TTL` and `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`, both `1h`), so a follow-up within
+            the hour reads the chat's prompt from the cache instead of at full price. A 1 hour write costs 2 times the
+            input price (the 5 minute write was 1.25 times), a read stays cheap; the spend gate prices the request at the
+            1 hour write rate and the Usage page counts what the call really wrote. A turn nobody follows up costs a little
+            more than before. Removing both variables from `sessionEnv()` brings the 5 minute default back
+  Covered:  runner/test/run/prompt-cache.test.ts (the real CLI against the scripted model: with the pair its requests
+            carry the 1 hour marker and the `extended-cache-ttl` beta, without it they don't),
+            server/model/prompt-cache.test.ts (that request is priced at the 1 hour rate and its betas pass the egress;
+            every catalogue card's 1 hour write is 2 times its input), runner/test/run/session.test.ts (`sessionEnv`'s names)
+  Gaps:     the cache read share on follow-ups (over 80%) needs real model calls: taken on house after the release, not by a test
