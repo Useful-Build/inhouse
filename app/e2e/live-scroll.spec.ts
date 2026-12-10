@@ -318,9 +318,12 @@ test('open the side panel mid-answer, the view holds', async ({ page }) => {
   }, reading)
   const widthOf = () => log(page).evaluate(el => el.closest('[data-slot=message-scroller-viewport]')!.clientWidth)
   const wide = await widthOf()
-  // The answer's page is saved the moment its words start: no more app time than it takes to see its chip.
+  // The answer's page is saved the moment its words start being written live (its chip comes with the stored answer, after
+  // them): no more app time than it takes to see the words. The turn's steps take about 3.5 s of app time before them, so
+  // the wait has room for 70 or more steps.
   const chip = log(page).getByRole('button', { name: 'Open weekly-numbers-dashboard.html' })
-  await expect.poll(async () => { await page.clock.runFor(50); return chip.count() }, { intervals: [25] }).toBeGreaterThan(0)
+  const words = log(page).locator('[data-live-words]')
+  await expect.poll(async () => { await page.clock.runFor(50); return words.count() }, { intervals: [25], timeout: 15_000 }).toBeGreaterThan(0)
   const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
   // The panel's code loads on its own, and React holds the first reveal of a lazy part for up to 300 ms of app time
   // (its Suspense throttle runs on the page clock). The words are written live, a piece every 50 ms for about half a second
@@ -337,6 +340,7 @@ test('open the side panel mid-answer, the view holds', async ({ page }) => {
   expect(wentDown([{ ...opened, scroll: moved }, ...after]).slice(0, 3), `the view went down from scrollTop ${moved}`).toEqual([])
   expect(await readingInView(), 'the row the reader was on is still in view').toBe(true)
   await expect(panel).toBeVisible()
+  await expect(chip, "the page's chip shows under the stored answer").toHaveCount(1)
 })
 
 // At rest the browser's scroll anchoring keeps the reader's place when rows above them grow (a diagram drawing, a lazy
