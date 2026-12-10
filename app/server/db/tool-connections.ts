@@ -11,8 +11,8 @@
 //   and why it's hidden), in the same batch as the connection's row and guarded on it, with one `connection.tool_changed`
 //   line per (connection, tool, hash, change) and, when tools an Admin confirmed are now hidden, one notice for the
 //   connection naming how many. A tool the server updated keeps its mode (decision 0033 as amended on 2026-12-10): its
-//   line says `updated`, and it brings no notice, since nothing stopped. Each line is guarded on the tool row not already saying that change (so two concurrent
-//   syncs can't both write it), the notice on at least one of its tools not saying it yet, and the rows never go back
+//   line says `updated`, and it brings no notice, since nothing stopped. Each line is guarded on the tool row not
+//   already saying that change (so two concurrent syncs can't both write it), the notice on at least one of its tools not saying it yet, and the rows never go back
 //   to an older list (FRESH orders by the hub's list time), so a sync that read the hub earlier but commits later can't
 //   make a change be written twice, while a change that comes back later is written again. The notice's id is its
 //   changes and the hub state they were read in.

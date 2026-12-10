@@ -687,8 +687,15 @@ const mayBeRead = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest |
  * confirmed one (`mayBeRead`), or its own read mark turned write (the read-only hint was `true` and no longer is). So a
  * tool that now says it writes never keeps running as a read, and still works, on Ask each time.
  */
-export const readStepsDown = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, prev: Pick<ConnectionToolRecord, 'mode' | 'readOnlyHint'>, next: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
-  prev.mode === 'read' && (!mayBeRead(r, manifest, next) || (prev.readOnlyHint === true && next.readOnlyHint !== true))
+export const readStepsDown = (r: Pick<ConnectionRecord, 'binding'>, manifest: McpManifest | null, prev: Pick<ConnectionToolRecord, 'mode' | 'readOnlyHint' | 'hidden'>, next: Pick<ConnectionToolRecord, 'name' | 'readOnlyHint'>): boolean =>
+  prev.mode === 'read' && (!mayBeRead(r, manifest, next) || (next.readOnlyHint !== true && (prev.readOnlyHint === true || hintUnknown(prev))))
+
+/**
+ * Whether a held tool's stored hint may not be the one its read was confirmed with: a `changed` one already holds the
+ * new list's text and hint (stored while it was hidden), and a `rejected` one keeps none. Coming back unmarked, it
+ * steps down as a fresh flip would, since whether its mark turned can't be told.
+ */
+const hintUnknown = (t: Pick<ConnectionToolRecord, 'hidden'>): boolean => t.hidden === 'changed' || t.hidden === 'rejected'
 
 /** The confirm applied to a record, or why it's refused. Pure: it runs inside the commit. `manifest`: the record's (defaults.ts `manifestOf`). */
 export function confirmed(r: ConnectionRecord, req: ConfirmOp, manifest: McpManifest | null, hiddenNow: ReadonlySet<string> = new Set()): { ok: true; record: ConnectionRecord } | { ok: false; code: HubErrorCode; detail: string } {

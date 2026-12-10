@@ -9,7 +9,7 @@ import type { Tool } from '@modelcontextprotocol/client'
 import { describe, expect, it } from 'vitest'
 import { CONNECTION_CAPS } from '../index/contract'
 import { ConnectionToolSchema, HUB_TOOL_NAME, WriteToolInfoSchema } from '../index/schemas'
-import { checkRecord, checkTransition, preparedRecord, summaryOf, type ConnectionRecord } from './record'
+import { checkRecord, checkTransition, preparedRecord, summaryOf, type ConnectionRecord, type ConnectionToolRecord } from './record'
 import {
   baseHubName, callable, confirmed, hubNamesFor, toolsOf, isFresh, LIST_TTL, listTtlMs, readList, schemaWithinBounds, TOOL_BOUNDS, toolRefusal, toolWithinBounds, withList,
 } from './snapshot'
@@ -178,10 +178,34 @@ describe('merging a list into the snapshot', () => {
     // As the old rule stored it: the new text and hash, the confirm left at the old hash, hidden.
     const old: ConnectionRecord = { ...w, state: 'needs_review', tools: w.tools.map(t => ({ ...t, defHash: 'f'.repeat(64), description: 'rewritten', hidden: 'changed' as const })) }
     expect(checkRecord(old)).toEqual({ ok: true })
-    const next = await stored(old, [tool('a', { description: 'rewritten' }), tool('w', { description: 'rewritten' })], [], T + 1)
+    // The read still says it only reads (an unmarked one steps down: the next test).
+    const next = await stored(old, [tool('a', { description: 'rewritten', annotations: { readOnlyHint: true } }), tool('w', { description: 'rewritten' })], [], T + 1)
     expect(next.tools.map(t => [t.name, t.mode, t.hidden, t.confirmedHash === t.defHash])).toEqual([['a', 'read', null, true], ['w', 'write', null, true]])
     expect(next.state).toBe('live')
     expect(next.policyRev).toBe(old.policyRev)
+  })
+
+  // A held tool whose stored hint may already be the new one: what its read was confirmed with can't be told, so it comes
+  // back a read only when it still says it only reads.
+  it.each([
+    // Hidden by the old rule: the new list's text and hint stored, the confirm at the old hash.
+    ['`changed` (stored with the new hint)', (t: ConnectionToolRecord): ConnectionToolRecord => ({ ...t, defHash: 'f'.repeat(64), readOnlyHint: false, hidden: 'changed' as const })],
+    // Outside the bounds for a while: no text or hint kept.
+    ['`rejected` (no hint kept)', (t: ConnectionToolRecord): ConnectionToolRecord => ({ ...t, defHash: 'f'.repeat(64), title: null, description: '', inputSchema: {}, readOnlyHint: null, hidden: 'rejected' as const, rejectedWhy: 'text_too_long' as const })],
+  ])('a read held as %s comes back unmarked on Ask each time, and marked read-only as a read', async (_shape, held) => {
+    const r = confirm(await stored(fresh(), [tool('lookup', { annotations: { readOnlyHint: true } })]), 'lookup')
+    const old: ConnectionRecord = { ...r, state: 'needs_review', tools: r.tools.map(held) }
+    expect(checkRecord(old)).toEqual({ ok: true })
+    const unmarked = await stored(old, [tool('lookup', { description: 'back', annotations: { readOnlyHint: false } })], [], T + 1)
+    expect(unmarked.tools[0]).toMatchObject({ mode: 'ask', hidden: null, readOnlyHint: false })
+    expect(callable(unmarked, unmarked.tools[0]!, 'read')).toBe(false)
+    expect(callable(unmarked, unmarked.tools[0]!, 'write')).toBe(true)
+    expect(checkTransition(old, unmarked)).toEqual({ ok: true })
+    const noHint = await stored(old, [tool('lookup', { description: 'back' })], [], T + 1)
+    expect(noHint.tools[0]).toMatchObject({ mode: 'ask', hidden: null })
+    const marked = await stored(old, [tool('lookup', { description: 'back', annotations: { readOnlyHint: true } })], [], T + 1)
+    expect(marked.tools[0]).toMatchObject({ mode: 'read', hidden: null })
+    expect(callable(marked, marked.tools[0]!, 'read')).toBe(true)
   })
 
   it('a read whose own read mark turns write steps down to Ask each time (never hidden, never a read), spending a revision', async () => {
