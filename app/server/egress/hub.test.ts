@@ -22,6 +22,7 @@ import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
 import { HUB_TURN_CACHE_MAX, HUB_TURN_CACHE_MS, HubTurnCache, hubRouteDeps } from './hub.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { SPEED_SWITCHES } from '../speed-switches.ts'
+import { countGuard } from '../../shared/testing/count-guard.ts'
 
 // Which tool names a log line may carry is module state (names a list in this isolate gave): no test inherits another's.
 beforeEach(() => resetKnownToolsForTests())
@@ -557,8 +558,8 @@ describe('the turn cache', () => {
     const clock = { now: 1_800_000_000_000 }
     const { f, lists, acting } = cached(clock)
     for (let i = 0; i < 3; i++) expect((await call(f, callBody('orders_search'))).body).toMatchObject({ result: { content: [{ text: '{"count":2}' }] } })
-    expect(lists).toEqual(['orders_search'])
-    expect(acting).toHaveLength(1)
+    expect(lists, countGuard('per connected tool call', 'hub listings in a turn of 3 calls', 'server/egress/hub.test.ts')).toEqual(['orders_search'])
+    expect(acting, countGuard('per connected tool call', 'acting member reads in a turn of 3 calls', 'server/egress/hub.test.ts')).toHaveLength(1)
     expect(f.calls).toHaveLength(3)
     expect(f.scopes.filter(s => s.actingMemberId === 'acting-of-m_alice-t_turn1')).toHaveLength(4)
   })
