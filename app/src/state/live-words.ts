@@ -128,6 +128,15 @@ const subscribe = (l: () => void) => {
   return () => { listeners.delete(l) }
 }
 
+/**
+ * What `select` makes of `chat`'s live words, redrawing the caller only when that changes: the answer is a string or null
+ * (the snapshot must be the same value while nothing changed), so a screen that needs the turn's kind, not its words,
+ * isn't redrawn by each batch of them.
+ */
+export function useLiveSelect<T extends string | null>(chat: string | null | undefined, select: (t: LiveTurn | undefined) => T): T {
+  return useSyncExternalStore(subscribe, () => select(chat == null ? undefined : liveWords.of(chat)))
+}
+
 /** The live words of `chat` (undefined: none). */
 export function useLiveTurn(chat: string | null | undefined): LiveTurn | undefined {
   return useSyncExternalStore(subscribe, () => (chat == null ? undefined : liveWords.of(chat)))

@@ -61,11 +61,12 @@ export function ThreadRow({ id, anchor = false, ...props }: Omit<ComponentProps<
 }
 
 /**
- * A row far from the view, as an empty box of the height it had (row-window.ts): the same element as the row, so it keeps
- * its place in the log and in Message Scroller's rows; `mt` is the row's own margin class.
+ * A row far from the view, as an empty box of the height it had (row-window.ts): a row of its own id, so it keeps its place
+ * in the log and in Message Scroller's rows; `mt` is the row's own margin class. Quiet (`aria-live="off"`), like every row
+ * of a long thread but the newest: the row that replaces it when it comes back is not read out as news.
  */
 export function ThreadStub({ id, height, mt }: { id: string; height: number | undefined; mt: string }) {
-  return <ThreadRow id={id} data-chat-msg data-stub style={{ height }} className={`relative ${mt}`} />
+  return <ThreadRow id={id} data-chat-msg data-stub aria-live="off" style={{ height }} className={`relative ${mt}`} />
 }
 
 /**

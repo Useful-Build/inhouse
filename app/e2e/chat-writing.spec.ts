@@ -6,7 +6,8 @@
 // (mock-chat.ts START_MS), emits a step every 800 ms (mock.ts THINKING_STEP_MS) and the off-script answer's text arrives
 // at 2.6 s (chat-script.json fallback.delayMs), its words a few more every 50 ms before it (mock-chat.ts WORDS_EVERY_MS).
 // The line: once the server took the send the line says Starting, then the mark and Thinking as the turn starts (never
-// "Reading your question…"); the step's own words replace it; the line goes the moment the answer's words show.
+// "Reading your question…"); the step's own words replace it; the line goes the moment the answer's words show. Stop while
+// the words come ends the turn there: the stopped note, and none of the rest of the answer. The words' block takes no focus.
 import { expect, fxFor, test } from './support/fx.js'
 import type { Locator, Page } from '@playwright/test'
 
@@ -120,4 +121,44 @@ test('Chat while it writes: the line takes each step\'s words, the words show a 
   await expect(answer.getByRole('button', { name: /\d+ steps/ })).toBeVisible()
   await expect(answer.locator('[data-sources]')).toHaveCount(0)
   await expect(answer.getByRole('button', { name: /\d+ sources?/ })).toHaveCount(0)
+})
+
+/** The page up to the words of an answer coming: the clock paused, the question sent from Today. */
+async function askAndAdvanceToWords(page: Page, question: string) {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.clock.install()
+  await fxFor(page, undefined).seed({ scenario: 'Normal', demo: { ambient: 'Always' } })
+  await page.goto('/?demo#/today')
+  const field = page.getByRole('textbox', { name: 'Ask Inhouse' })
+  await expect(field).toBeVisible()
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000)
+  await field.fill(question)
+  await page.keyboard.press('Enter')
+  return log(page).locator('[data-live-words]')
+}
+
+test('Stop while the words come ends the answer there: the stopped note, no words and none of the stored answer', async ({ page }) => {
+  const live = await askAndAdvanceToWords(page, QUESTION)
+  await advanceUntil(page, async () => (await live.count()) > 0, 10, 'the first words show')
+  await page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true }).click()
+  await advanceUntil(page, async () => (await page.getByText('You stopped your Inhouse agent. Nothing was changed.').count()) > 0, 50, 'the stopped note shows')
+  await expect(live).toHaveCount(0)
+  // Well past the time the whole answer would have come on (the demo's words, then its stored part).
+  await page.clock.runFor(10_000)
+  await expect(log(page)).not.toHaveAttribute('aria-busy', 'true')
+  await expect(log(page).locator('[data-answer]')).toHaveCount(0)
+  await expect(page.getByText("can't answer that from your tools yet")).toHaveCount(0)
+})
+
+test('the words as they are written take no focus: a code block in them has no tab stop and no Copy to reach', async ({ page }) => {
+  const live = await askAndAdvanceToWords(page, "Give me the query for last week's orders by SKU")
+  await advanceUntil(page, async () => (await live.locator('pre').count()) > 0, 10, 'the code block shows in the words')
+  await expect(live.first()).toHaveAttribute('inert', '')
+  const reached = await live.first().evaluate(block => {
+    const candidates = [...block.querySelectorAll<HTMLElement>('pre, button, a[href], [tabindex]')]
+    const taken = candidates.filter(el => { el.focus(); return document.activeElement === el })
+    return { candidates: candidates.length, taken: taken.map(el => el.tagName) }
+  })
+  expect(reached.candidates, 'the block has a code box to try').toBeGreaterThan(0)
+  expect(reached.taken, 'nothing in the words takes the focus').toEqual([])
 })

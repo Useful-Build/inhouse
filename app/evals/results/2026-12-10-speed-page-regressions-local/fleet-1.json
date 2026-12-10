@@ -1,0 +1,1024 @@
+[
+ {
+  "app_shell_ms": 251,
+  "app_ready_ms": 585,
+  "load_requests": [
+   "GET /api/me",
+   "GET /api/settings/personal",
+   "GET /api/settings/brand",
+   "GET /api/settings/technical",
+   "GET /api/members",
+   "GET /api/audit",
+   "GET /api/memory",
+   "GET /api/chats?limit=50",
+   "GET /api/models",
+   "GET /api/usage",
+   "GET /api/pause",
+   "GET /api/activity?limit=100",
+   "GET /api/routines",
+   "GET /api/skills",
+   "GET /api/tools",
+   "GET /api/notifications",
+   "GET /api/library?limit=100",
+   "GET /api/today",
+   "GET /api/runs/active"
+  ],
+  "open_to_painted_ms": 302,
+  "open_read_ms": 278,
+  "open_requests": [
+   "GET /api/questions",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/chats/e2e-d9b841870a144bcbbae1",
+   "GET /api/notifications",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions",
+   "GET /api/traces/t_7b5cf3fae4734f2cb714a6",
+   "GET /api/traces/t_750534c4bda8461980335c",
+   "GET /api/traces/t_8fd44062a66746cca03d21",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions"
+  ],
+  "earlier_page_ms": [
+   60,
+   95,
+   51,
+   75,
+   68,
+   82,
+   80,
+   68,
+   81
+  ],
+  "earlier_read_ms": [
+   41,
+   72,
+   19,
+   43,
+   32,
+   44,
+   38,
+   24,
+   35
+  ],
+  "earlier_requests": [
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1/job",
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQ1MA",
+    "GET /api/traces/t_b0464ccfb92b43358e5d5c",
+    "GET /api/traces/t_e279aa23da194277b165a9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQwMA",
+    "GET /api/traces/t_0f81ddb9af8f4b36b2442e",
+    "GET /api/traces/t_152c166f2f0d41cf856a23",
+    "GET /api/traces/t_a7b29b642bd3480b9c6851"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDM1MA",
+    "GET /api/traces/t_89401848aa7c479ca95747",
+    "GET /api/traces/t_1b9125dad2874ab89f0d35"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDMwMA",
+    "GET /api/traces/t_ab6e073a706946d3a481e0",
+    "GET /api/traces/t_f5ca00f3dfd5453684a3e0",
+    "GET /api/traces/t_5cc92803b9a041709835c1"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDI1MA",
+    "GET /api/traces/t_9b1790867289445d983c11",
+    "GET /api/traces/t_b0dadf4a3ca842a3bb8810"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDIwMA",
+    "GET /api/traces/t_bde5203159dd490a8a90fa",
+    "GET /api/traces/t_e702d7a89bc24eccbdad98",
+    "GET /api/traces/t_9d143b8e194f43259dfaf3"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDE1MA",
+    "GET /api/traces/t_e57e803c475345998298b5",
+    "GET /api/traces/t_6bdd9450d0364905a094d9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDEwMA",
+    "GET /api/traces/t_bc5d3416fc2c418e89b2fd",
+    "GET /api/traces/t_d4d117723de4484ab58007",
+    "GET /api/traces/t_0bed194d1d2847448dd653"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDUw",
+    "GET /api/traces/t_7913deca9ada4b53bf7699",
+    "GET /api/traces/t_e3f5867e2ae14113ad9acf"
+   ]
+  ],
+  "cpu_ms": {
+   "load": {
+    "script": 131,
+    "task": 217
+   },
+   "open": {
+    "script": 53,
+    "task": 143
+   },
+   "earlier": {
+    "script": 472,
+    "task": 673
+   }
+  }
+ },
+ {
+  "app_shell_ms": 258,
+  "app_ready_ms": 777,
+  "load_requests": [
+   "GET /api/me",
+   "GET /api/settings/personal",
+   "GET /api/settings/brand",
+   "GET /api/settings/technical",
+   "GET /api/members",
+   "GET /api/audit",
+   "GET /api/memory",
+   "GET /api/chats?limit=50",
+   "GET /api/models",
+   "GET /api/usage",
+   "GET /api/pause",
+   "GET /api/activity?limit=100",
+   "GET /api/routines",
+   "GET /api/skills",
+   "GET /api/tools",
+   "GET /api/notifications",
+   "GET /api/library?limit=100",
+   "GET /api/today",
+   "GET /api/runs/active"
+  ],
+  "open_to_painted_ms": 253,
+  "open_read_ms": 230,
+  "open_requests": [
+   "GET /api/questions",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/chats/e2e-d9b841870a144bcbbae1",
+   "GET /api/notifications",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions",
+   "GET /api/traces/t_7b5cf3fae4734f2cb714a6",
+   "GET /api/traces/t_750534c4bda8461980335c",
+   "GET /api/traces/t_8fd44062a66746cca03d21"
+  ],
+  "earlier_page_ms": [
+   48,
+   69,
+   54,
+   59,
+   66,
+   67,
+   63,
+   58,
+   56
+  ],
+  "earlier_read_ms": [
+   28,
+   39,
+   25,
+   23,
+   28,
+   26,
+   22,
+   15,
+   14
+  ],
+  "earlier_requests": [
+   [
+    "GET /api/actions?states=waiting%2Cneeds_check",
+    "GET /api/questions",
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQ1MA",
+    "GET /api/chats/e2e-d9b841870a144bcbbae1/job",
+    "GET /api/traces/t_b0464ccfb92b43358e5d5c",
+    "GET /api/traces/t_e279aa23da194277b165a9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQwMA",
+    "GET /api/traces/t_0f81ddb9af8f4b36b2442e",
+    "GET /api/traces/t_152c166f2f0d41cf856a23",
+    "GET /api/traces/t_a7b29b642bd3480b9c6851"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDM1MA",
+    "GET /api/traces/t_89401848aa7c479ca95747",
+    "GET /api/traces/t_1b9125dad2874ab89f0d35"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDMwMA",
+    "GET /api/traces/t_ab6e073a706946d3a481e0",
+    "GET /api/traces/t_f5ca00f3dfd5453684a3e0",
+    "GET /api/traces/t_5cc92803b9a041709835c1"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDI1MA",
+    "GET /api/traces/t_9b1790867289445d983c11",
+    "GET /api/traces/t_b0dadf4a3ca842a3bb8810"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDIwMA",
+    "GET /api/traces/t_bde5203159dd490a8a90fa",
+    "GET /api/traces/t_e702d7a89bc24eccbdad98",
+    "GET /api/traces/t_9d143b8e194f43259dfaf3"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDE1MA",
+    "GET /api/traces/t_e57e803c475345998298b5",
+    "GET /api/traces/t_6bdd9450d0364905a094d9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDEwMA",
+    "GET /api/traces/t_bc5d3416fc2c418e89b2fd",
+    "GET /api/traces/t_d4d117723de4484ab58007",
+    "GET /api/traces/t_0bed194d1d2847448dd653"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDUw",
+    "GET /api/traces/t_7913deca9ada4b53bf7699",
+    "GET /api/traces/t_e3f5867e2ae14113ad9acf"
+   ]
+  ],
+  "cpu_ms": {
+   "load": {
+    "script": 95,
+    "task": 153
+   },
+   "open": {
+    "script": 42,
+    "task": 113
+   },
+   "earlier": {
+    "script": 473,
+    "task": 665
+   }
+  }
+ },
+ {
+  "app_shell_ms": 181,
+  "app_ready_ms": 324,
+  "load_requests": [
+   "GET /api/me",
+   "GET /api/settings/personal",
+   "GET /api/settings/brand",
+   "GET /api/settings/technical",
+   "GET /api/members",
+   "GET /api/audit",
+   "GET /api/memory",
+   "GET /api/chats?limit=50",
+   "GET /api/models",
+   "GET /api/usage",
+   "GET /api/pause",
+   "GET /api/activity?limit=100",
+   "GET /api/routines",
+   "GET /api/skills",
+   "GET /api/tools",
+   "GET /api/notifications",
+   "GET /api/library?limit=100",
+   "GET /api/today",
+   "GET /api/runs/active"
+  ],
+  "open_to_painted_ms": 73,
+  "open_read_ms": 49,
+  "open_requests": [
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions",
+   "GET /api/chats/e2e-d9b841870a144bcbbae1",
+   "GET /api/notifications",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions",
+   "GET /api/traces/t_7b5cf3fae4734f2cb714a6",
+   "GET /api/traces/t_750534c4bda8461980335c",
+   "GET /api/traces/t_8fd44062a66746cca03d21"
+  ],
+  "earlier_page_ms": [
+   39,
+   42,
+   56,
+   40,
+   62,
+   55,
+   51,
+   57,
+   64
+  ],
+  "earlier_read_ms": [
+   21,
+   18,
+   24,
+   10,
+   28,
+   18,
+   10,
+   15,
+   18
+  ],
+  "earlier_requests": [
+   [
+    "GET /api/actions?states=waiting%2Cneeds_check",
+    "GET /api/questions",
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQ1MA",
+    "GET /api/chats/e2e-d9b841870a144bcbbae1/job",
+    "GET /api/traces/t_b0464ccfb92b43358e5d5c",
+    "GET /api/traces/t_e279aa23da194277b165a9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQwMA",
+    "GET /api/traces/t_0f81ddb9af8f4b36b2442e",
+    "GET /api/traces/t_152c166f2f0d41cf856a23",
+    "GET /api/traces/t_a7b29b642bd3480b9c6851"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDM1MA",
+    "GET /api/traces/t_89401848aa7c479ca95747",
+    "GET /api/traces/t_1b9125dad2874ab89f0d35"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDMwMA",
+    "GET /api/traces/t_ab6e073a706946d3a481e0",
+    "GET /api/traces/t_f5ca00f3dfd5453684a3e0",
+    "GET /api/traces/t_5cc92803b9a041709835c1"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDI1MA",
+    "GET /api/traces/t_9b1790867289445d983c11",
+    "GET /api/traces/t_b0dadf4a3ca842a3bb8810"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDIwMA",
+    "GET /api/traces/t_bde5203159dd490a8a90fa",
+    "GET /api/traces/t_e702d7a89bc24eccbdad98",
+    "GET /api/traces/t_9d143b8e194f43259dfaf3"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDE1MA",
+    "GET /api/traces/t_e57e803c475345998298b5",
+    "GET /api/traces/t_6bdd9450d0364905a094d9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDEwMA",
+    "GET /api/traces/t_bc5d3416fc2c418e89b2fd",
+    "GET /api/traces/t_d4d117723de4484ab58007",
+    "GET /api/traces/t_0bed194d1d2847448dd653"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDUw",
+    "GET /api/traces/t_7913deca9ada4b53bf7699",
+    "GET /api/traces/t_e3f5867e2ae14113ad9acf"
+   ]
+  ],
+  "cpu_ms": {
+   "load": {
+    "script": 90,
+    "task": 143
+   },
+   "open": {
+    "script": 46,
+    "task": 95
+   },
+   "earlier": {
+    "script": 458,
+    "task": 648
+   }
+  }
+ },
+ {
+  "app_shell_ms": 175,
+  "app_ready_ms": 344,
+  "load_requests": [
+   "GET /api/me",
+   "GET /api/settings/personal",
+   "GET /api/settings/brand",
+   "GET /api/settings/technical",
+   "GET /api/members",
+   "GET /api/audit",
+   "GET /api/memory",
+   "GET /api/chats?limit=50",
+   "GET /api/models",
+   "GET /api/usage",
+   "GET /api/pause",
+   "GET /api/activity?limit=100",
+   "GET /api/routines",
+   "GET /api/skills",
+   "GET /api/tools",
+   "GET /api/notifications",
+   "GET /api/library?limit=100",
+   "GET /api/today",
+   "GET /api/runs/active"
+  ],
+  "open_to_painted_ms": 80,
+  "open_read_ms": 56,
+  "open_requests": [
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions",
+   "GET /api/chats/e2e-d9b841870a144bcbbae1",
+   "GET /api/notifications",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions",
+   "GET /api/traces/t_7b5cf3fae4734f2cb714a6",
+   "GET /api/traces/t_750534c4bda8461980335c",
+   "GET /api/traces/t_8fd44062a66746cca03d21",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions"
+  ],
+  "earlier_page_ms": [
+   49,
+   38,
+   44,
+   45,
+   58,
+   60,
+   53,
+   60,
+   68
+  ],
+  "earlier_read_ms": [
+   25,
+   15,
+   15,
+   18,
+   25,
+   23,
+   13,
+   15,
+   23
+  ],
+  "earlier_requests": [
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1/job",
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQ1MA",
+    "GET /api/traces/t_b0464ccfb92b43358e5d5c",
+    "GET /api/traces/t_e279aa23da194277b165a9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQwMA",
+    "GET /api/traces/t_0f81ddb9af8f4b36b2442e",
+    "GET /api/traces/t_152c166f2f0d41cf856a23",
+    "GET /api/traces/t_a7b29b642bd3480b9c6851"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDM1MA",
+    "GET /api/traces/t_89401848aa7c479ca95747",
+    "GET /api/traces/t_1b9125dad2874ab89f0d35"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDMwMA",
+    "GET /api/traces/t_ab6e073a706946d3a481e0",
+    "GET /api/traces/t_f5ca00f3dfd5453684a3e0",
+    "GET /api/traces/t_5cc92803b9a041709835c1"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDI1MA",
+    "GET /api/traces/t_9b1790867289445d983c11",
+    "GET /api/traces/t_b0dadf4a3ca842a3bb8810"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDIwMA",
+    "GET /api/traces/t_bde5203159dd490a8a90fa",
+    "GET /api/traces/t_e702d7a89bc24eccbdad98",
+    "GET /api/traces/t_9d143b8e194f43259dfaf3"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDE1MA",
+    "GET /api/traces/t_e57e803c475345998298b5",
+    "GET /api/traces/t_6bdd9450d0364905a094d9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDEwMA",
+    "GET /api/traces/t_bc5d3416fc2c418e89b2fd",
+    "GET /api/traces/t_d4d117723de4484ab58007",
+    "GET /api/traces/t_0bed194d1d2847448dd653"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDUw",
+    "GET /api/traces/t_7913deca9ada4b53bf7699",
+    "GET /api/traces/t_e3f5867e2ae14113ad9acf"
+   ]
+  ],
+  "cpu_ms": {
+   "load": {
+    "script": 94,
+    "task": 151
+   },
+   "open": {
+    "script": 45,
+    "task": 95
+   },
+   "earlier": {
+    "script": 484,
+    "task": 668
+   }
+  }
+ },
+ {
+  "app_shell_ms": 169,
+  "app_ready_ms": 309,
+  "load_requests": [
+   "GET /api/me",
+   "GET /api/settings/personal",
+   "GET /api/settings/brand",
+   "GET /api/settings/technical",
+   "GET /api/members",
+   "GET /api/audit",
+   "GET /api/memory",
+   "GET /api/chats?limit=50",
+   "GET /api/models",
+   "GET /api/usage",
+   "GET /api/pause",
+   "GET /api/activity?limit=100",
+   "GET /api/routines",
+   "GET /api/skills",
+   "GET /api/tools",
+   "GET /api/notifications",
+   "GET /api/library?limit=100",
+   "GET /api/today",
+   "GET /api/runs/active"
+  ],
+  "open_to_painted_ms": 136,
+  "open_read_ms": 107,
+  "open_requests": [
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions",
+   "GET /api/chats/e2e-d9b841870a144bcbbae1",
+   "GET /api/notifications",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions",
+   "GET /api/traces/t_7b5cf3fae4734f2cb714a6",
+   "GET /api/traces/t_750534c4bda8461980335c",
+   "GET /api/traces/t_8fd44062a66746cca03d21"
+  ],
+  "earlier_page_ms": [
+   49,
+   40,
+   44,
+   51,
+   52,
+   57,
+   55,
+   58,
+   55
+  ],
+  "earlier_read_ms": [
+   30,
+   14,
+   17,
+   19,
+   19,
+   22,
+   15,
+   14,
+   11
+  ],
+  "earlier_requests": [
+   [
+    "GET /api/actions?states=waiting%2Cneeds_check",
+    "GET /api/questions",
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQ1MA",
+    "GET /api/chats/e2e-d9b841870a144bcbbae1/job",
+    "GET /api/traces/t_b0464ccfb92b43358e5d5c",
+    "GET /api/traces/t_e279aa23da194277b165a9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQwMA",
+    "GET /api/traces/t_0f81ddb9af8f4b36b2442e",
+    "GET /api/traces/t_152c166f2f0d41cf856a23",
+    "GET /api/traces/t_a7b29b642bd3480b9c6851"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDM1MA",
+    "GET /api/traces/t_89401848aa7c479ca95747",
+    "GET /api/traces/t_1b9125dad2874ab89f0d35"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDMwMA",
+    "GET /api/traces/t_ab6e073a706946d3a481e0",
+    "GET /api/traces/t_f5ca00f3dfd5453684a3e0",
+    "GET /api/traces/t_5cc92803b9a041709835c1"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDI1MA",
+    "GET /api/traces/t_9b1790867289445d983c11",
+    "GET /api/traces/t_b0dadf4a3ca842a3bb8810"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDIwMA",
+    "GET /api/traces/t_bde5203159dd490a8a90fa",
+    "GET /api/traces/t_e702d7a89bc24eccbdad98",
+    "GET /api/traces/t_9d143b8e194f43259dfaf3"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDE1MA",
+    "GET /api/traces/t_e57e803c475345998298b5",
+    "GET /api/traces/t_6bdd9450d0364905a094d9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDEwMA",
+    "GET /api/traces/t_bc5d3416fc2c418e89b2fd",
+    "GET /api/traces/t_d4d117723de4484ab58007",
+    "GET /api/traces/t_0bed194d1d2847448dd653"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDUw",
+    "GET /api/traces/t_7913deca9ada4b53bf7699",
+    "GET /api/traces/t_e3f5867e2ae14113ad9acf"
+   ]
+  ],
+  "cpu_ms": {
+   "load": {
+    "script": 91,
+    "task": 143
+   },
+   "open": {
+    "script": 49,
+    "task": 111
+   },
+   "earlier": {
+    "script": 479,
+    "task": 663
+   }
+  }
+ },
+ {
+  "app_shell_ms": 160,
+  "app_ready_ms": 366,
+  "load_requests": [
+   "GET /api/me",
+   "GET /api/settings/personal",
+   "GET /api/settings/brand",
+   "GET /api/settings/technical",
+   "GET /api/members",
+   "GET /api/audit",
+   "GET /api/memory",
+   "GET /api/chats?limit=50",
+   "GET /api/models",
+   "GET /api/usage",
+   "GET /api/pause",
+   "GET /api/activity?limit=100",
+   "GET /api/routines",
+   "GET /api/skills",
+   "GET /api/tools",
+   "GET /api/notifications",
+   "GET /api/library?limit=100",
+   "GET /api/today",
+   "GET /api/runs/active"
+  ],
+  "open_to_painted_ms": 83,
+  "open_read_ms": 57,
+  "open_requests": [
+   "GET /api/chats/e2e-d9b841870a144bcbbae1",
+   "GET /api/notifications",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions",
+   "GET /api/traces/t_7b5cf3fae4734f2cb714a6",
+   "GET /api/traces/t_750534c4bda8461980335c",
+   "GET /api/traces/t_8fd44062a66746cca03d21",
+   "GET /api/chats/e2e-d9b841870a144bcbbae1/job",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions"
+  ],
+  "earlier_page_ms": [
+   36,
+   44,
+   40,
+   48,
+   50,
+   56,
+   60,
+   58,
+   57
+  ],
+  "earlier_read_ms": [
+   16,
+   20,
+   14,
+   20,
+   16,
+   21,
+   20,
+   14,
+   14
+  ],
+  "earlier_requests": [
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQ1MA",
+    "GET /api/traces/t_b0464ccfb92b43358e5d5c",
+    "GET /api/traces/t_e279aa23da194277b165a9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQwMA",
+    "GET /api/traces/t_0f81ddb9af8f4b36b2442e",
+    "GET /api/traces/t_152c166f2f0d41cf856a23",
+    "GET /api/traces/t_a7b29b642bd3480b9c6851"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDM1MA",
+    "GET /api/traces/t_89401848aa7c479ca95747",
+    "GET /api/traces/t_1b9125dad2874ab89f0d35"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDMwMA",
+    "GET /api/traces/t_ab6e073a706946d3a481e0",
+    "GET /api/traces/t_f5ca00f3dfd5453684a3e0",
+    "GET /api/traces/t_5cc92803b9a041709835c1"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDI1MA",
+    "GET /api/traces/t_9b1790867289445d983c11",
+    "GET /api/traces/t_b0dadf4a3ca842a3bb8810"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDIwMA",
+    "GET /api/traces/t_bde5203159dd490a8a90fa",
+    "GET /api/traces/t_e702d7a89bc24eccbdad98",
+    "GET /api/traces/t_9d143b8e194f43259dfaf3"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDE1MA",
+    "GET /api/traces/t_e57e803c475345998298b5",
+    "GET /api/traces/t_6bdd9450d0364905a094d9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDEwMA",
+    "GET /api/traces/t_bc5d3416fc2c418e89b2fd",
+    "GET /api/traces/t_d4d117723de4484ab58007",
+    "GET /api/traces/t_0bed194d1d2847448dd653"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDUw",
+    "GET /api/traces/t_7913deca9ada4b53bf7699",
+    "GET /api/traces/t_e3f5867e2ae14113ad9acf"
+   ]
+  ],
+  "cpu_ms": {
+   "load": {
+    "script": 92,
+    "task": 149
+   },
+   "open": {
+    "script": 49,
+    "task": 100
+   },
+   "earlier": {
+    "script": 446,
+    "task": 629
+   }
+  }
+ },
+ {
+  "app_shell_ms": 175,
+  "app_ready_ms": 302,
+  "load_requests": [
+   "GET /api/me",
+   "GET /api/settings/personal",
+   "GET /api/settings/brand",
+   "GET /api/settings/technical",
+   "GET /api/members",
+   "GET /api/audit",
+   "GET /api/memory",
+   "GET /api/chats?limit=50",
+   "GET /api/models",
+   "GET /api/usage",
+   "GET /api/pause",
+   "GET /api/activity?limit=100",
+   "GET /api/routines",
+   "GET /api/skills",
+   "GET /api/tools",
+   "GET /api/notifications",
+   "GET /api/library?limit=100",
+   "GET /api/today",
+   "GET /api/runs/active"
+  ],
+  "open_to_painted_ms": 75,
+  "open_read_ms": 52,
+  "open_requests": [
+   "GET /api/questions",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/chats/e2e-d9b841870a144bcbbae1",
+   "GET /api/notifications",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions",
+   "GET /api/traces/t_7b5cf3fae4734f2cb714a6",
+   "GET /api/traces/t_750534c4bda8461980335c",
+   "GET /api/traces/t_8fd44062a66746cca03d21"
+  ],
+  "earlier_page_ms": [
+   36,
+   37,
+   47,
+   39,
+   57,
+   55,
+   63,
+   57,
+   59
+  ],
+  "earlier_read_ms": [
+   14,
+   12,
+   18,
+   8,
+   21,
+   19,
+   23,
+   15,
+   15
+  ],
+  "earlier_requests": [
+   [
+    "GET /api/actions?states=waiting%2Cneeds_check",
+    "GET /api/questions",
+    "GET /api/chats/e2e-d9b841870a144bcbbae1/job",
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQ1MA",
+    "GET /api/traces/t_b0464ccfb92b43358e5d5c",
+    "GET /api/traces/t_e279aa23da194277b165a9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQwMA",
+    "GET /api/traces/t_0f81ddb9af8f4b36b2442e",
+    "GET /api/traces/t_152c166f2f0d41cf856a23",
+    "GET /api/traces/t_a7b29b642bd3480b9c6851"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDM1MA",
+    "GET /api/traces/t_89401848aa7c479ca95747",
+    "GET /api/traces/t_1b9125dad2874ab89f0d35"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDMwMA",
+    "GET /api/traces/t_ab6e073a706946d3a481e0",
+    "GET /api/traces/t_f5ca00f3dfd5453684a3e0",
+    "GET /api/traces/t_5cc92803b9a041709835c1"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDI1MA",
+    "GET /api/traces/t_9b1790867289445d983c11",
+    "GET /api/traces/t_b0dadf4a3ca842a3bb8810"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDIwMA",
+    "GET /api/traces/t_bde5203159dd490a8a90fa",
+    "GET /api/traces/t_e702d7a89bc24eccbdad98",
+    "GET /api/traces/t_9d143b8e194f43259dfaf3"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDE1MA",
+    "GET /api/traces/t_e57e803c475345998298b5",
+    "GET /api/traces/t_6bdd9450d0364905a094d9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDEwMA",
+    "GET /api/traces/t_bc5d3416fc2c418e89b2fd",
+    "GET /api/traces/t_d4d117723de4484ab58007",
+    "GET /api/traces/t_0bed194d1d2847448dd653"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDUw",
+    "GET /api/traces/t_7913deca9ada4b53bf7699",
+    "GET /api/traces/t_e3f5867e2ae14113ad9acf"
+   ]
+  ],
+  "cpu_ms": {
+   "load": {
+    "script": 92,
+    "task": 147
+   },
+   "open": {
+    "script": 39,
+    "task": 92
+   },
+   "earlier": {
+    "script": 458,
+    "task": 645
+   }
+  }
+ },
+ {
+  "app_shell_ms": 182,
+  "app_ready_ms": 347,
+  "load_requests": [
+   "GET /api/me",
+   "GET /api/settings/personal",
+   "GET /api/settings/brand",
+   "GET /api/settings/technical",
+   "GET /api/members",
+   "GET /api/audit",
+   "GET /api/memory",
+   "GET /api/chats?limit=50",
+   "GET /api/models",
+   "GET /api/usage",
+   "GET /api/pause",
+   "GET /api/activity?limit=100",
+   "GET /api/routines",
+   "GET /api/skills",
+   "GET /api/tools",
+   "GET /api/notifications",
+   "GET /api/library?limit=100",
+   "GET /api/today",
+   "GET /api/runs/active"
+  ],
+  "open_to_painted_ms": 61,
+  "open_read_ms": 28,
+  "open_requests": [
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions",
+   "GET /api/chats/e2e-d9b841870a144bcbbae1",
+   "GET /api/notifications",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions",
+   "GET /api/traces/t_7b5cf3fae4734f2cb714a6",
+   "GET /api/traces/t_750534c4bda8461980335c",
+   "GET /api/traces/t_8fd44062a66746cca03d21",
+   "GET /api/actions?states=waiting%2Cneeds_check",
+   "GET /api/questions"
+  ],
+  "earlier_page_ms": [
+   33,
+   36,
+   45,
+   38,
+   49,
+   65,
+   57,
+   58,
+   61
+  ],
+  "earlier_read_ms": [
+   14,
+   12,
+   14,
+   8,
+   16,
+   29,
+   18,
+   16,
+   15
+  ],
+  "earlier_requests": [
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1/job",
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQ1MA",
+    "GET /api/traces/t_b0464ccfb92b43358e5d5c",
+    "GET /api/traces/t_e279aa23da194277b165a9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDQwMA",
+    "GET /api/traces/t_0f81ddb9af8f4b36b2442e",
+    "GET /api/traces/t_152c166f2f0d41cf856a23",
+    "GET /api/traces/t_a7b29b642bd3480b9c6851"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDM1MA",
+    "GET /api/traces/t_89401848aa7c479ca95747",
+    "GET /api/traces/t_1b9125dad2874ab89f0d35"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDMwMA",
+    "GET /api/traces/t_ab6e073a706946d3a481e0",
+    "GET /api/traces/t_f5ca00f3dfd5453684a3e0",
+    "GET /api/traces/t_5cc92803b9a041709835c1"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDI1MA",
+    "GET /api/traces/t_9b1790867289445d983c11",
+    "GET /api/traces/t_b0dadf4a3ca842a3bb8810"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDIwMA",
+    "GET /api/traces/t_bde5203159dd490a8a90fa",
+    "GET /api/traces/t_e702d7a89bc24eccbdad98",
+    "GET /api/traces/t_9d143b8e194f43259dfaf3"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDE1MA",
+    "GET /api/traces/t_e57e803c475345998298b5",
+    "GET /api/traces/t_6bdd9450d0364905a094d9"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDEwMA",
+    "GET /api/traces/t_bc5d3416fc2c418e89b2fd",
+    "GET /api/traces/t_d4d117723de4484ab58007",
+    "GET /api/traces/t_0bed194d1d2847448dd653"
+   ],
+   [
+    "GET /api/chats/e2e-d9b841870a144bcbbae1?cursor=cDUw",
+    "GET /api/traces/t_7913deca9ada4b53bf7699",
+    "GET /api/traces/t_e3f5867e2ae14113ad9acf"
+   ]
+  ],
+  "cpu_ms": {
+   "load": {
+    "script": 96,
+    "task": 149
+   },
+   "open": {
+    "script": 45,
+    "task": 93
+   },
+   "earlier": {
+    "script": 449,
+    "task": 630
+   }
+  }
+ }
+]

@@ -386,7 +386,7 @@ describe('the start-up window and the turn end (U-01)', () => {
       await run(100)
       const cid = open(l)
       const r = l.ui().runs[cid]
-      seen.add(statusWords(statusLine(l.store.openAnswering(l.ui()), l.ui().views[cid], undefined, r !== undefined && r.runId !== null)))
+      seen.add(statusWords(statusLine(l.store.openAnswering(l.ui()), l.ui().views[cid], null, r !== undefined && r.runId !== null)))
     }
     expect([...seen].filter(w => /Reading your question/.test(w))).toEqual([])
     expect(seen.has('Starting'), 'before the first step').toBe(true)
