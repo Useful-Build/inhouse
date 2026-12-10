@@ -18,7 +18,7 @@ import {
 } from '../../../shared/protocol/index.ts'
 import type { RunnerTurnStatus } from '../brand-agent/ports.ts'
 import { safeError } from '../../safe-error.ts'
-import { runnerSwitchEnv } from '../../speed-switches.ts'
+import { runnerSwitchEnv, type RunnerKeepWarm } from '../../speed-switches.ts'
 import { markOutcome, setAttrs, withSpan } from '../../trace/span.ts'
 
 export const RUNNER_PORT = 8080
@@ -26,6 +26,13 @@ export const PROXY_PORT = 8081
 export const EGRESS_HOST = 'egress.internal'
 /** How long the container outlives an inactive object; every push's `touch()` re-arms it. */
 export const INACTIVITY_MS = 10 * 60_000
+/**
+ * The kept-warm runner's alarm: half the inactivity limit, so one missed or late run still lands before the container's
+ * limit ends it.
+ */
+export const KEEP_WARM_MS = 5 * 60_000
+/** The runner kept warm: the pool fills the lowest index first, so this one takes every session before another starts. */
+export const KEEP_WARM_RUNNER = 'runner-0'
 /** `admit`'s own bound: the fetch is aborted, so no admission can land after it (a timeout is `ambiguous`). */
 export const ADMIT_TIMEOUT_MS = 15_000
 /** `status`, `interrupt`, `stop` and the warm-up's calls. */
@@ -68,10 +75,19 @@ export interface RunnerState {
   setExitReported(gen: number): void
 }
 
+/** The object's one alarm (`ctx.storage`'s `getAlarm` and `setAlarm`). */
+export interface AlarmPort {
+  get(): Promise<number | null>
+  set(atMs: number): Promise<void>
+}
+
 export interface RunnerDeps<B> {
   name: string
   container: ContainerPort<B>
   state: RunnerState
+  alarm: AlarmPort
+  /** A drain is on (the BrandAgent's pool says so): a deploy is rolling the containers, so nothing here starts one. */
+  draining(): Promise<boolean>
   bindings: { egress(props: EgressProps): B; web(props: EgressProps): B; deny(props: EgressProps): B }
   /**
    * Tells the BrandAgent the container of generation `gen` exited (`containerExited`); `cameUp`: it had answered
@@ -82,6 +98,7 @@ export interface RunnerDeps<B> {
   accepted?: readonly number[]
   timeout?(ms: number): AbortSignal
   wait?(ms: number): Promise<void>
+  now?(): number
   log?(entry: Record<string, unknown>): void
 }
 
@@ -161,6 +178,7 @@ export class RunnerCore<B> {
   readonly #accepted: readonly number[]
   readonly #timeout: (ms: number) => AbortSignal
   readonly #wait: (ms: number) => Promise<void>
+  readonly #now: () => number
   readonly #log: (entry: Record<string, unknown>) => void
   /** This object instance has a pending `monitor()` (it doesn't survive a restart). */
   #monitoring = false
@@ -171,6 +189,7 @@ export class RunnerCore<B> {
     this.#accepted = deps.accepted ?? ACCEPTED_VERSIONS
     this.#timeout = deps.timeout ?? (ms => AbortSignal.timeout(ms))
     this.#wait = deps.wait ?? (ms => scheduler.wait(ms))
+    this.#now = deps.now ?? Date.now
     this.#log = deps.log ?? (entry => console.log(JSON.stringify({ runner: deps.name, ...entry })))
   }
 
@@ -180,6 +199,50 @@ export class RunnerCore<B> {
     if (!c.running) return
     await c.setInactivityTimeout(INACTIVITY_MS)
     if (!this.#monitoring) this.#watch(this.#d.state.gen())
+  }
+
+  /**
+   * App open (and, on `always`, the alarm below): the kept-warm runner up and its inactivity limit re-armed, without
+   * waiting for the container. `off`, and every runner but the first, do nothing. On `always` it also makes sure the
+   * 5-minute alarm is pending. Never `warm()` (it asks `/protocol` again and doesn't re-arm the limit) and never the
+   * pool's `warmup()` (it clears a drain). Admission is the pool's, unchanged.
+   */
+  async keepWarm(mode: RunnerKeepWarm): Promise<void> {
+    if (mode === 'off' || this.#d.name !== KEEP_WARM_RUNNER) return
+    if (mode === 'always') await this.#armAlarm()
+    await this.#keepUp()
+  }
+
+  /**
+   * The object's alarm. On `always` it arms the next one first (a failure below never ends the loop), then keeps the
+   * container up; on any other setting the loop ends here. A failure is logged, never thrown: the platform retries a
+   * throwing alarm, and a retry of a failed start would only start again.
+   */
+  async alarm(mode: RunnerKeepWarm): Promise<void> {
+    if (mode !== 'always' || this.#d.name !== KEEP_WARM_RUNNER) return
+    await this.#armAlarm()
+    try {
+      await this.#keepUp()
+    } catch (e) {
+      this.#log({ event: 'keep_warm_failed', error: safeError(e) })
+    }
+  }
+
+  async #armAlarm(): Promise<void> {
+    if ((await this.#d.alarm.get()) === null) await this.#d.alarm.set(this.#now() + KEEP_WARM_MS)
+  }
+
+  /** A drain on: nothing. The container running: re-arm its limit as a push's `touch()` does. Otherwise start it. */
+  #keepUp(): Promise<void> {
+    return withSpan('runner.keep_warm', { 'inhouse.runner': this.#d.name }, async span => {
+      if (await this.#d.draining()) return markOutcome(span, 'draining', false)
+      if (this.#d.container.running) {
+        markOutcome(span, 'running', false)
+        return this.touch()
+      }
+      markOutcome(span, 'starting', false)
+      await this.#up()
+    })
   }
 
   /** The run's admission in a span: the runner, the turn, and which answer it got (never the start's content). */

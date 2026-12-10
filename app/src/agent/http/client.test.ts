@@ -5,7 +5,8 @@
 //  - an answer that doesn't parse reaching the snapshot, or `me()` set from one;
 //  - a failed write that stays applied, tells nobody or tells twice, or keeps a snapshot object it should have given back;
 //  - a stale `ifRev` that doesn't show the current record, or a write that sends no `ifRev` at all;
-//  - a 401 or a 403 "not invited" that isn't the signed-out state, or that still reads the rest;
+//  - a 401 or a 403 "not invited" that isn't the signed-out state, or that still shows the rest (the lists' own refusals);
+//  - a first load that reads in a row what could be read together, or that shows the app or a list only when the last read is in;
 //  - a read a Member can't make (the audit log) that is asked for anyway, or `me()` that arrives after the page is ready;
 //  - `loadMore` that fetches the same page twice when called twice;
 //  - a request that leaves the app's origin, carries a cookie it shouldn't, or sends a body in the wrong type;
@@ -166,11 +167,68 @@ describe('reads', () => {
     ['a 403 not invited', refusal(403, 'forbidden', { reason: 'not_invited' }), { status: 'error', error: 'forbidden', reason: 'not_invited' }],
     ['a 403 removed', refusal(403, 'forbidden', { reason: 'removed' }), { status: 'error', error: 'forbidden', reason: 'removed' }],
   ])('%s on me() is the signed-out state: meta says so and nothing else is read', async (_n, answer, meta) => {
-    const { agent, calls } = await loaded({ 'GET /api/me': answer })
+    // The other reads start with it and are refused as well (a person who is out is refused everything): none of those
+    // refusals reaches the state, so what shows is the one state `meta` tells.
+    const others = Object.fromEntries(Object.keys(reads()).filter(k => k !== 'GET /api/me').map(k => [k, answer]))
+    const { agent } = await loaded({ 'GET /api/me': answer, ...others })
     expect(agent.read().resources.meta).toEqual(meta)
     expect(agent.read().status).toBe('loading')
     expect(agent.me()).toBeNull()
-    expect(calls.map(c => c.path)).toEqual(['/api/me'])
+    expect(Object.entries(agent.read().resources).filter(([k, r]) => k !== 'meta' && r.status === 'error')).toEqual([])
+  })
+
+  /** `server`'s answers with a way to hold some paths until they are let go: the order the answers come back in is the test's. */
+  function held(routes: Record<string, Answer | ((r: Req) => Answer)>, hold: string[]) {
+    const s = server(routes)
+    const started: string[] = []
+    const gates = new Map(hold.map(path => {
+      let resolve!: () => void
+      const promise = new Promise<void>(r => { resolve = r })
+      return [path, { promise, resolve }] as const
+    }))
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const path = new URL(String(input), 'http://x.test').pathname
+      started.push(path)
+      await gates.get(path)?.promise
+      return s.fetch(input, init)
+    }
+    return { fetch, started, let: (path: string) => gates.get(path)!.resolve() }
+  }
+
+  test('the first reads all start before any answer: one round trip, `me` first', async () => {
+    const h = held(reads(), Object.keys(reads()).map(k => k.replace('GET ', '').split('?')[0]!))
+    const agent = new HttpAgent({ fetch: h.fetch })
+    const done = agent.whenLoaded()
+    await vi.waitFor(() => expect(h.started).toHaveLength(Object.keys(reads()).length))
+    expect(h.started[0]).toBe('/api/me')
+    expect(agent.read().resources.meta.status).toBe('loading')
+    for (const path of new Set(h.started)) h.let(path)
+    await done
+    expect(Object.values(agent.read().resources).every(r => r.status === 'ready')).toBe(true)
+  })
+
+  test('the app and the chat list show while the slowest list is still on its way', async () => {
+    const h = held(reads(), ['/api/notifications'])
+    const agent = new HttpAgent({ fetch: h.fetch })
+    const done = agent.whenLoaded()
+    await vi.waitFor(() => expect(agent.read().resources.chat.status).toBe('ready'))
+    expect(agent.read().status).toBe('ready')
+    expect(agent.read().resources.notifications.status).toBe('loading')
+    h.let('/api/notifications')
+    await done
+    expect(agent.read().resources.notifications.status).toBe('ready')
+  })
+
+  test('a list that failed before `me` came back is shown once it has, and never before', async () => {
+    const h = held({ ...reads(), 'GET /api/members': refusal(503, 'unavailable') }, ['/api/me'])
+    const agent = new HttpAgent({ fetch: h.fetch })
+    const done = agent.whenLoaded()
+    await vi.waitFor(() => expect(agent.read().resources.chat.status).toBe('ready'))
+    expect(agent.read().resources.members.status).toBe('loading')
+    h.let('/api/me')
+    await done
+    expect(agent.read().resources.members).toEqual({ status: 'error', error: 'unavailable' })
+    expect(agent.read().resources.meta.status).toBe('ready')
   })
 
   test('an answer that does not parse never reaches the snapshot, and its schema message is logged', async () => {
