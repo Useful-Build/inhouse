@@ -39,10 +39,8 @@ const dana = actor('memberA')
 const MINUTE = 60_000
 
 /** Runs per scenario: the plan's counts for the sandbox. S1 is 5 because each run starts a container from nothing. */
-// DEBUG ONLY (reverted before the measured run): fewer runs, S5, S6, S8 to S10 left out.
-const RUNS = 2
-const COLD_RUNS = 1
-const DEBUG_SKIP = ['S1', 'S2', 'S3', 'S5', 'S6', 'S8', 'S9', 'S10']
+const RUNS = 20
+const COLD_RUNS = 5
 /** Turns sent at once into a fixture chat: a chat queues at most 10, so 8 leaves room. */
 const BATCH = 8
 
@@ -297,8 +295,9 @@ async function fixture(request: APIRequestContext, name: string, turns: number, 
   for (let done = 0; done < turns; done += BATCH) {
     await sendAll(request, id, Array.from({ length: Math.min(BATCH, turns - done) }, () => `scenario:${play} a line for the bench`), 5 * MINUTE, `the ${name} chat, turns from ${done + 1}`)
   }
+  // A turn's rows reach the history store just after its end event (the flush follows it), so this polls the stored count.
   const messages = turns * PLAYS[play]
-  expect(await storedMessages(request, id), `the ${name} chat holds ${messages} messages`).toBeGreaterThanOrEqual(messages)
+  await expect.poll(() => storedMessages(request, id), { timeout: MINUTE, message: `the ${name} chat holds ${messages} messages` }).toBeGreaterThanOrEqual(messages)
   const made = { id, title }
   fixtures.set(name, made)
   return made
@@ -334,7 +333,7 @@ async function connectorsReady(request: APIRequestContext): Promise<void> {
 const BADGE_NOTE = 'badge_live_ms is the status line showing its fixed "Thinking" words until the real status line ships, not a real state'
 
 test('S1 first send after the containers stopped', async ({ context, request }) => {
-  test.skip(!asked || DEBUG_SKIP.includes('S1'), NOT_ASKED)
+  test.skip(!asked, NOT_ASKED)
   test.setTimeout(45 * MINUTE)
   await instrument(context)
   const ids: string[] = []
@@ -354,7 +353,7 @@ test('S1 first send after the containers stopped', async ({ context, request }) 
 })
 
 test('S2 warm send in a new chat, short answer', async ({ context, request }) => {
-  test.skip(!asked || DEBUG_SKIP.includes('S2'), NOT_ASKED)
+  test.skip(!asked, NOT_ASKED)
   test.setTimeout(30 * MINUTE)
   await instrument(context)
   const ids: string[] = []
@@ -374,7 +373,7 @@ test('S2 warm send in a new chat, short answer', async ({ context, request }) =>
 })
 
 test('S3 follow-up in the same chat, right after an answer', async ({ context, request }) => {
-  test.skip(!asked || DEBUG_SKIP.includes('S3'), NOT_ASKED)
+  test.skip(!asked, NOT_ASKED)
   test.setTimeout(45 * MINUTE)
   await instrument(context)
   const ids: string[] = []
@@ -417,7 +416,7 @@ test('S4 tool-heavy turn: three connected reads and one file made', async ({ con
 // ---------- S5 to S7: opening chats ----------
 
 test('S5 open a chat of 20 messages from the sidebar', async ({ context, request }) => {
-  test.skip(!asked || DEBUG_SKIP.includes('S5'), NOT_ASKED)
+  test.skip(!asked, NOT_ASKED)
   test.setTimeout(30 * MINUTE)
   await instrument(context)
   const chat = await fixture(request, '20 messages', 10)
@@ -433,7 +432,7 @@ test('S5 open a chat of 20 messages from the sidebar', async ({ context, request
 })
 
 test('S6 switch back to a chat already seen in this tab', async ({ context, request }) => {
-  test.skip(!asked || DEBUG_SKIP.includes('S6'), NOT_ASKED)
+  test.skip(!asked, NOT_ASKED)
   test.setTimeout(30 * MINUTE)
   await instrument(context)
   const chat = await fixture(request, '20 messages', 10)
@@ -500,7 +499,7 @@ async function loadOnce(context: BrowserContext): Promise<Record<string, number>
 }
 
 test('S8 first load with an empty cache', async ({ browser }) => {
-  test.skip(!asked || DEBUG_SKIP.includes('S8'), NOT_ASKED)
+  test.skip(!asked, NOT_ASKED)
   test.setTimeout(30 * MINUTE)
   const runs: Record<string, number>[] = []
   for (let i = 0; i < RUNS; i++) {
@@ -516,7 +515,7 @@ test('S8 first load with an empty cache', async ({ browser }) => {
 })
 
 test('S9 repeat load with a warm cache', async ({ context }) => {
-  test.skip(!asked || DEBUG_SKIP.includes('S9'), NOT_ASKED)
+  test.skip(!asked, NOT_ASKED)
   test.setTimeout(30 * MINUTE)
   await instrument(context)
   await signInAs(context, 'dana')
@@ -531,7 +530,7 @@ test('S9 repeat load with a warm cache', async ({ context }) => {
 })
 
 test('S10 page navigation: chat to Routines to Settings and back to the chat', async ({ context, request }) => {
-  test.skip(!asked || DEBUG_SKIP.includes('S10'), NOT_ASKED)
+  test.skip(!asked, NOT_ASKED)
   test.setTimeout(30 * MINUTE)
   await instrument(context)
   const chat = await fixture(request, '2 messages', 1)
