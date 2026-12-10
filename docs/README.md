@@ -35,7 +35,7 @@ superseded.
 
 ## Milestones
 
-A milestone is its GitHub issues, a GitHub milestone and one tracking issue (waves and PRs). There are no plan files; the old plans, specs and trackers are in [history/](history/). Read them for why, not for what's current. The open work is in the [Roadmap issue](https://github.com/Useful-Build/inhouse/issues/1317).
+A milestone is its GitHub issues, a GitHub milestone and one tracking issue (waves and PRs). There are no plan files; the old plans, specs and trackers are in [history/](history/). Read them for why, not for what's current. [M4 acceptance evidence](m4-acceptance-evidence.md) is the proof M4 shipped. The open work is in the [Roadmap issue](https://github.com/Useful-Build/inhouse/issues/1317).
 
 ## Evals
 
