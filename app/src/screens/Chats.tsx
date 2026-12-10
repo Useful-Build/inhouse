@@ -31,8 +31,8 @@ import { SourcesRow, StepsLine } from './chat/Steps'
 import { useOpenChatMessages } from './chat/open-messages'
 import { FileCard, FileChip, INLINE_IMAGE_TYPES, OutputImage } from './chat/FileChip'
 import { filesOfTurns } from './chat/view'
-import { statusLine, statusWords } from './chat/status'
-import { useLiveTurn } from '../state/live-words'
+import { liveKind, statusLine, statusWords } from './chat/status'
+import { useLiveSelect } from '../state/live-words'
 import { NOTICE } from '../../shared/contract/chat-codes'
 import { ChatList } from './chat/ChatList'
 import { copyText } from './chat/copy'
@@ -153,8 +153,9 @@ function Thread() {
   const thinking = useUi(openAnswering)
   const view = useUi(s => { const k = openChatKey(s, agent.read()); return k !== null && Object.hasOwn(s.views, k) ? s.views[k] : undefined })
   const link = useSyncExternalStore(agent.onLink, agent.link)
-  const liveTurn = useLiveTurn(openChatKey({ fresh, chatId }, ctx.data))
-  const line = statusLine(thinking, view, liveTurn, run !== undefined && run.runId !== null)
+  // Only the kind of the live words, not the words: each batch of them redraws the live notes (LiveSteps.tsx), not the thread.
+  const liveOf = useLiveSelect(openChatKey({ fresh, chatId }, ctx.data), t => liveKind(view, t))
+  const line = statusLine(thinking, view, liveOf, run !== undefined && run.runId !== null)
   const thinkingText = statusWords(line)
   const editingId = useUi(s => s.editMsg?.id)
   const { ask, patch, showToast, regenerate, rateAnswer, go, deleteMessages, startEdit, unqueue, sendQueuedNow, rowKeyOf, newChat, openSidePanel } = useUi.getState()
@@ -308,7 +309,7 @@ function Thread() {
   }
   const pendingKey = thinking && blocks.at(-1)?.kind !== 'turn' ? rowKeys[rowKeys.length - 1] : null
   // A long thread keeps the rows far from the view as stubs of their height (ui/agent/row-window.ts).
-  const { far, heightOf } = useRowWindow(viewport, rowKeys.length, threadKey)
+  const { far, heightOf, quiet } = useRowWindow(viewport, rowKeys.length, threadKey)
   // The newest turn's answer card, held still when the turn ends: the element of its first part.
   const lastBlock = blocks.at(-1)
   const foldCard = lastBlock?.kind === 'turn' ? turnLayout(lastBlock.ms).answer[0] : undefined
@@ -477,7 +478,7 @@ function Thread() {
                 if (b.kind === 'user') {
                   const m = b.m
                   return (
-                    <ThreadRow key={rowKeys[k]} id={rowKeys[k]} anchor={m.id === newestQuestion} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
+                    <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} anchor={m.id === newestQuestion} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
                       {marks(m.id)}
                       {/* Desktop: the actions sit beside the bubble, out of the flow, so they cost no space at rest.
                           Phone and touch: in the flow under the bubble, always visible. */}
@@ -513,7 +514,7 @@ function Thread() {
                   // A stopped answer can be asked again (M11).
                   const stopped = isStoppedNote(m) ? questionBefore(b.at) : null
                   return (
-                    <ThreadRow key={rowKeys[k]} id={rowKeys[k]} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
+                    <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg className={`group/msg relative flex flex-col ${mt}`}>
                       {marks(m.id)}
                       <NoteMarker>
                         <span>{m.text}</span>
@@ -545,7 +546,7 @@ function Thread() {
                   return was === 'answer' || (was === 'note' && is === 'note') ? 'mt-1.5' : 'mt-2.5'
                 }
                 return (
-                  <ThreadRow key={rowKeys[k]} id={rowKeys[k]} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
+                  <ThreadRow key={rowKeys[k]} id={rowKeys[k]} aria-live={quiet(k)} data-chat-msg data-answer className={`group/msg relative flex flex-col ${mt}`}>
                     {marks(b.ms[0].id)}
                     {/* The finished steps, collapsed above the answer: from the moment the turn ends, its folded notes inside. */}
                     {endsTurn && <StepsLine trace={tr} traceId={traceId} live={live} notes={layout?.folded} model={ctx.data.models.find(x => x.id === lastMsg.model)?.label} onToggle={onToggleLong} />}
@@ -579,7 +580,7 @@ function Thread() {
                         )
                     })}
                     {/* The status line, under the turn's newest item, never inside a bubble. */}
-                    {streaming && line !== null && <StatusLine line={line} live={liveTurn} chat={openId} steps={view?.liveSteps} noteClassName={cn(NOTE, px)} className={slots.length > 0 ? (line.kind !== 'words' ? 'mt-3' : slots.at(-1)?.kind === 'note' ? 'mt-1.5' : 'mt-2.5') : undefined} />}
+                    {streaming && line !== null && <StatusLine line={line} chat={openId} steps={view?.liveSteps} noteClassName={cn(NOTE, px)} className={slots.length > 0 ? (line.kind !== 'words' ? 'mt-3' : slots.at(-1)?.kind === 'note' ? 'mt-1.5' : 'mt-2.5') : undefined} />}
                     {/* The files this answer saved, each with Download. */}
                     {(() => {
                       const files = filesOfTurns(view, history?.files, new Set(b.ms.map(m => m.trace)))
@@ -608,7 +609,7 @@ function Thread() {
                 // log's box, so it sits under the new question and not under Message Scroller's spacer.
                 <ThreadRow key={pendingKey} id={pendingKey} data-pending-turn className={`group/msg relative flex flex-col ${blocks.length === 0 ? 'mt-2' : 'mt-5.5'}`}>
                   {pendingMark && marker(pendingMark)}
-                  {line !== null && <StatusLine line={line} live={liveTurn} chat={openId} steps={view?.liveSteps} noteClassName={cn(NOTE, phone ? 'px-4' : 'px-5')} />}
+                  {line !== null && <StatusLine line={line} chat={openId} steps={view?.liveSteps} noteClassName={cn(NOTE, phone ? 'px-4' : 'px-5')} />}
                 </ThreadRow>,
               ])}
               </ThreadLog>

@@ -13,7 +13,7 @@ const AT = { iso: '2026-11-20T10:00:00.000Z', ms: Date.UTC(2026, 10, 20, 10, 0, 
 const T = 't_Aaaaaaaaaaaaaaaaaaaaaa'
 const queued: ChatEvent = { type: 'turn.queued', turnId: T, messageId: `${T}.u`, text: 'How many?', attachments: [], priority: 'next', by: 'm_sam' }
 /** The line's words for a view alone (no live frames), the send taken. */
-const statusText = (answering: boolean, v: ChatView) => statusWords(statusLine(answering, v, undefined, true))
+const statusText = (answering: boolean, v: ChatView) => statusWords(statusLine(answering, v, null, true))
 const run = (...events: ChatEvent[]): ChatView => events.reduce((v, e) => reduce(v, e, AT, 'r_Rrrrrrrrrrrrrrrrrrrrrr'), emptyView())
 const lastText = (v: ChatView) => { const m = v.messages.at(-1); return m?.role === 'agent' && m.part.type === 'error' ? m.part.text : undefined }
 

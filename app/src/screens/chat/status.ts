@@ -19,16 +19,25 @@ export const WRITING = 'Writing'
 /** What the line shows: live words in its place, or a state with its words. `held`: a notice holds the turn back. */
 export type StatusLook = { kind: 'words' } | { kind: 'starting' | 'thinking' | 'step' | 'writing' | 'held'; text: string }
 
+/** What the chat's live words say about the line: their text is on screen, or the live state, or nothing of this turn. */
+export type LiveKind = 'words' | 'writing' | 'thinking' | null
+
+/** The kind of this turn's live words (another turn's, or a turn that is over, say nothing). A string, so a screen can follow it without following each batch of words (`useLiveSelect`). */
+export function liveKind(v: ChatView | undefined, live: LiveTurn | undefined): LiveKind {
+  if (live === undefined || live.over || v?.live !== live.turnId) return null
+  if (live.blocks.some(b => b.text.length > 0)) return 'words'
+  return live.state === 'writing' || live.state === 'thinking' ? live.state : null
+}
+
 /**
  * The status line, or null when none shows. `answering`: the open chat is answering (store `openAnswering`). `live`: the
- * chat's live words. `acked`: the server has taken the chat's send (its run is known).
+ * kind of the chat's live words (`liveKind`). `acked`: the server has taken the chat's send (its run is known).
  */
-export function statusLine(answering: boolean, v: ChatView | undefined, live: LiveTurn | undefined, acked: boolean): StatusLook | null {
+export function statusLine(answering: boolean, v: ChatView | undefined, live: LiveKind, acked: boolean): StatusLook | null {
   if (!answering) return null
-  const own = live !== undefined && !live.over && v?.live === live.turnId ? live : undefined
-  if (own?.blocks.some(b => b.text.length > 0)) return { kind: 'words' }
-  if (own?.state === 'writing') return { kind: 'writing', text: WRITING }
-  if (own?.state === 'thinking') return { kind: 'thinking', text: THINKING }
+  if (live === 'words') return { kind: 'words' }
+  if (live === 'writing') return { kind: 'writing', text: WRITING }
+  if (live === 'thinking') return { kind: 'thinking', text: THINKING }
   if (v?.writing) return null
   if (v?.thinking) return { kind: 'step', text: v.thinking }
   if (v?.budgetWait) return { kind: 'held', text: NOTICE_TEXT[NOTICE.budgetBusy] }
