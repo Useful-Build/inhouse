@@ -18,9 +18,15 @@ export type { RunId, TurnId } from './chat-ids.ts'
 
 // ---------- the socket's frames ----------
 
-/** The chat socket's protocol version (the browser's `?v=`), separate from the Worker-runner protocol's. */
-export const CHAT_PROTOCOL_VERSION = 1
-export const CHAT_PROTOCOL_ACCEPTED: readonly number[] = [1]
+/**
+ * The chat socket's protocol version (the browser's `?v=`), separate from the Worker-runner protocol's. v2 (the speed
+ * milestone) adds the `live` message: a v2 socket gets the answer's words as they are written and the run's real state,
+ * a v1 socket never does. A stored frame is the same in both, stamped with the socket's own version.
+ */
+export const CHAT_PROTOCOL_VERSION = 2
+export const CHAT_PROTOCOL_ACCEPTED: readonly number[] = [2, 1]
+/** The first chat version whose socket gets `live` messages. */
+export const LIVE_FRAMES_VERSION = 2
 /** Whether this build reads frames of version `v`. */
 export const acceptsChatVersion = (v: number): boolean => CHAT_PROTOCOL_ACCEPTED.includes(v)
 
@@ -159,6 +165,29 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
 ])
 export type ChatEvent = z.infer<typeof ChatEventSchema>
 
+// ---------- live frames (chat v2) ----------
+
+/**
+ * Where the run is while no words show: `starting` (the server took the send; the browser's own state until a frame
+ * says more), `thinking` (the model is working on a call and has written no words yet) and `writing` (words are coming).
+ * A tool in use is the stored `step`, never a live state.
+ */
+export const LiveStateSchema = z.enum(['starting', 'thinking', 'writing'])
+export type LiveState = z.infer<typeof LiveStateSchema>
+
+/**
+ * One live frame: never stored, never given a seq, never thinking text. `text`: the next words of the turn's `block`
+ * (its main agent's text blocks, counted from 0 per turn: the same count as the turn's stored text parts) from
+ * `offset` (UTF-16 units into the block). Unchecked words: the browser shows them inert (no link, no image, no embed)
+ * and drops them at the block's stored part, at any later stored event of the turn, or at the turn's end. An offset
+ * that isn't the end of what the browser holds for the block drops the block's live text.
+ */
+export const LiveFrameSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('text'), turnId: TurnIdSchema, block: z.number().int().min(0), offset: z.number().int().min(0), text: z.string().min(1) }),
+  z.object({ kind: z.literal('state'), turnId: TurnIdSchema, state: LiveStateSchema }),
+])
+export type LiveFrame = z.infer<typeof LiveFrameSchema>
+
 /** What the browser sends on the socket: follow a run from after `fromSeq`, or stop following it. */
 export const SocketClientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('attach'), runId: RunIdSchema, fromSeq: z.number().int().min(0) }),
@@ -176,6 +205,8 @@ export const SocketServerMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('refused'), runId: RunIdSchema, code: AgentErrorCodeSchema }),
   z.object({ type: z.literal('changed'), lists: z.array(z.string().regex(/^[a-z]{1,32}$/)).min(1).max(32) }),
   z.object({ type: z.literal('run.started'), runId: RunIdSchema, chatId: ChatIdSchema }),
+  // Chat v2 only: a followed run's live frames, in the order they were made.
+  z.object({ type: z.literal('live'), runId: RunIdSchema, frames: z.array(LiveFrameSchema).min(1) }),
 ])
 export type SocketServerMsg = z.infer<typeof SocketServerMsgSchema>
 
