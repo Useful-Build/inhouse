@@ -57,11 +57,18 @@ describe("a connected tool's call reads as a plain sentence, and a read isn't li
     for (const l of lines) expect(l).not.toContain('larkdesk_')
   })
   test('a call that only reads is left out, and the cap counts only the rows listed', () => {
-    const reads = Array.from({ length: 5 }, (_, i) => call({ id: `ac_READ${i}AAAAAAAAAAAAAAAAA`, plain: { title: 'Whoami in Larkdesk', reads: true } }))
+    const reads = Array.from({ length: 5 }, (_, i) => call({ id: `ac_READ${i}AAAAAAAAAAAAAAAAA`, state: 'expired', plain: { title: 'Whoami in Larkdesk', reads: true } }))
     const writes = Array.from({ length: ACTION_ROWS_MAX }, (_, i) => card({ id: `ac_WRITE${String(i).padStart(2, '0')}AAAAAAAAAAAAAAA` }))
     const listed = activityActions([...reads, ...writes])
     expect(listed).toHaveLength(ACTION_ROWS_MAX)
     expect(listed.some(c => c.plain?.reads)).toBe(false)
+  })
+  test("a read-named call stays listed once anything came of it: the name is the server's, so it may write", () => {
+    const named = { title: 'Get and archive in Larkdesk', reads: true }
+    for (const state of ['sent', 'failed', 'denied', 'needs_check', 'undone', 'withdrawn', 'sending'] as const) {
+      expect(activityActions([call({ state, plain: named })]), state).toHaveLength(1)
+    }
+    for (const state of ['waiting', 'approved', 'expired'] as const) expect(activityActions([call({ state, plain: named })]), state).toEqual([])
   })
 })
 

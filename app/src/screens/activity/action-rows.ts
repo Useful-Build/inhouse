@@ -8,10 +8,19 @@ import type { Whose } from '../chat/ask-card'
 export const ACTION_ROWS_MAX = 20
 
 /**
- * The actions Activity lists: the newest, leaving out a connected tool's call whose name says it only reads (Activity is
- * what the agent changed; a read stays in its chat's steps). The cap counts only the rows it lists.
+ * Where a call stands when nothing went out and no one refused or took it back. Only these may hide a read: its name
+ * is the untrusted server's own (it can start with get and still archive), so a call that ran, failed, was refused or
+ * was taken back stays listed. A state not named here is listed.
  */
-export const activityActions = (cards: readonly ActionCard[]): ActionCard[] => cards.filter(c => c.plain?.reads !== true).slice(0, ACTION_ROWS_MAX)
+const NO_EFFECT: ReadonlySet<ActionCard['state']> = new Set(['waiting', 'approved', 'expired'])
+
+/**
+ * The actions Activity lists: the newest, leaving out a connected tool's call whose name says it only reads while
+ * nothing came of it (Activity is what the agent changed; a read stays in its chat's steps). The cap counts only the
+ * rows it lists.
+ */
+export const activityActions = (cards: readonly ActionCard[]): ActionCard[] =>
+  cards.filter(c => !(c.plain?.reads === true && NO_EFFECT.has(c.state))).slice(0, ACTION_ROWS_MAX)
 
 /**
  * The permission a row offers to stop: the one its action ran under (the card's `permissionId`, set only for a viewer who

@@ -82,13 +82,13 @@ const NOTIFY_DETAIL: Record<string, string> = {
 const CONNECTION_PATH = { none: 'no sign-in', signin: 'a sign-in', key: 'a key' } as const
 const CONNECTION_CHANGED = { name: 'name', about: 'about line', admin_may_sign_in: 'who may give the login', settings: 'settings' } as const
 const CONNECTION_CHANGED_ORDER = ['name', 'about', 'admin_may_sign_in', 'settings'] as const
+/** A tool's change in words: one change reads "offered a new tool", a refresh's several "offered 2 new tools and changed 1 tool". */
 const TOOL_CHANGE = {
-  new: 'a connected tool offered a new tool', updated: 'a connected tool updated a tool', changed: 'a connected tool changed a tool', gone: 'a connected tool dropped a tool',
-  rejected: 'a connected tool offered a tool Inhouse can’t take',
+  new: { verb: 'offered', noun: 'new tool', after: '' }, updated: { verb: 'updated', noun: 'tool', after: '' },
+  changed: { verb: 'changed', noun: 'tool', after: '' }, gone: { verb: 'dropped', noun: 'tool', after: '' },
+  rejected: { verb: 'offered', noun: 'tool', after: ' Inhouse can’t take' },
 } as const
-/** A tool's change in a refresh's one line, in a fixed order ("added 4 tools and changed 1"). */
-const TOOLS_CHANGED = { new: 'added', updated: 'updated', changed: 'changed', gone: 'dropped', rejected: 'offered' } as const
-const TOOLS_CHANGED_ORDER = ['new', 'updated', 'changed', 'gone', 'rejected'] as const
+const TOOL_CHANGE_ORDER = ['new', 'updated', 'changed', 'gone', 'rejected'] as const
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /**
@@ -278,7 +278,10 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
         : { what: args.kind === 'key' ? 'couldn’t give a connected tool its key' : 'couldn’t give a connected tool its app', detail: `${connectorName(args.accountId)}: ${CONNECT_FAILED[args.outcome] ?? args.outcome}` }
     case 'connection.tools_confirmed':
       return { what: 'reviewed a connected tool’s tools', detail: `${connectorName(args.accountId)}: ${args.read} to read, ${args.write} to write, ${args.off} off` }
-    case 'connection.tool_changed': return { what: TOOL_CHANGE[args.change], detail: `${connectorName(args.accountId)}: ${args.tool}` }
+    case 'connection.tool_changed': {
+      const w = TOOL_CHANGE[args.change]
+      return { what: `a connected tool ${w.verb} a ${w.noun}${w.after}`, detail: `${connectorName(args.accountId)}: ${args.tool}` }
+    }
     case 'connection.removed':
       return { what: 'removed a connected tool', detail: args.revoked ? connectorName(args.accountId) : `${connectorName(args.accountId)}: its login wasn’t removed on the tool’s side, so remove the app there too` }
   }
@@ -288,9 +291,9 @@ export function auditText(args: AuditArgs | StoredAuditArgs, name: (memberId: st
  * One refresh's tool changes on one connection as the page shows them: one line, "a connected tool added 4 tools and
  * changed 1", naming the tools in the detail. Only the page joins them; the CSV keeps a line per change.
  */
-export function toolChangesText(accountId: string, changes: readonly { change: keyof typeof TOOLS_CHANGED; tool: string }[]): AuditText {
-  const parts = TOOLS_CHANGED_ORDER.map(c => [c, changes.filter(x => x.change === c).length] as const).filter(([, n]) => n > 0)
-    .map(([c, n], i) => `${TOOLS_CHANGED[c]} ${i === 0 ? plural(n, 'tool') : n}${c === 'rejected' ? ' Inhouse can’t take' : ''}`)
+export function toolChangesText(accountId: string, changes: readonly { change: keyof typeof TOOL_CHANGE; tool: string }[]): AuditText {
+  const parts = TOOL_CHANGE_ORDER.map(c => [TOOL_CHANGE[c], changes.filter(x => x.change === c).length] as const).filter(([, n]) => n > 0)
+    .map(([w, n]) => `${w.verb} ${plural(n, w.noun)}${w.after}`)
   const said = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
   return { what: `a connected tool ${said}`, detail: `${connectorName(accountId)}: ${changes.map(x => x.tool).join(', ')}` }
 }

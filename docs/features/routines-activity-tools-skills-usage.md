@@ -101,7 +101,9 @@ Activity: actions (Stage 1 M2-H; the demo since the demo catch-up's PR 1)
   Expected: the newest 20 actions, under All and Changes and narrowed by the search; a connected tool's call reads in
             plain words from the tool's own name ("Close ticket in Larkdesk. Sent."), never its id (the card's
             `plain`, shared/plain-tool-call.ts; its approval card keeps its exact title), and a call whose name says it
-            only reads ("list_customers", "whoami") isn't listed (the audit log keeps every one); a member's action,
+            only reads ("list_customers", "whoami") isn't listed while nothing came of it (waiting, approved or
+            expired; the name is the server's, so once it ran, failed, was refused or was taken back it's listed; the
+            audit log keeps every one); a member's action,
             seen by an admin, says whose ("Dana Kim said no."); "Stop allowing this" shows only on an action that ran
             under a permission (the card's `permissionId`, #655) the viewer may remove, and, after asking ("Stop
             allowing this?", naming the permission and, for a teammate's, whose), removes it; with no actions nothing

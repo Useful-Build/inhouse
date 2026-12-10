@@ -207,7 +207,7 @@ describe('the page reads as plain lines; the CSV keeps every change', () => {
     const lines = (await allLines(100)).filter(l => l.what.startsWith('a connected tool'))
     expect(lines.map(l => [l.what, l.detail])).toEqual([
       ['a connected tool offered a new tool', 'Connected tool stripe: stripe_list_customers'],
-      ['a connected tool added 2 tools and changed 1', 'Connected tool linear: linear_whoami, linear_get_issue, linear_list_issues'],
+      ['a connected tool offered 2 new tools and changed 1 tool', 'Connected tool linear: linear_whoami, linear_get_issue, linear_list_issues'],
       ['a connected tool offered a new tool', 'Connected tool linear: linear_create_issue'],
     ])
     expect((await csvRows()).filter(r => r.includes('a connected tool'))).toHaveLength(5)

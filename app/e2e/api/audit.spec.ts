@@ -144,7 +144,9 @@ test('the CSV is the page: the same lines in the same order, every cell quoted',
   // other line is the same in both.
   const tools = (what: string) => what.startsWith('a connected tool ')
   expect(rows.slice(1).filter(r => !tools(r[2]!))).toEqual(page.filter(l => !tools(l.what)).map(l => [l.at.iso, l.who, l.what, l.detail].map(defuse)))
-  expect(rows.slice(1).filter(r => tools(r[2]!)).length).toBeGreaterThanOrEqual(page.filter(l => tools(l.what)).length)
+  // Each page line names every tool it joins ("Connected tool linear: a, b"), so the CSV has exactly one row per name.
+  const named = page.filter(l => tools(l.what)).reduce((n, l) => n + l.detail.slice(l.detail.indexOf(': ') + 2).split(', ').length, 0)
+  expect(rows.slice(1).filter(r => tools(r[2]!))).toHaveLength(named)
   expect(res.text.split('\r\n').filter(Boolean).every(row => row.startsWith('"') && row.endsWith('"')), 'every cell is quoted').toBe(true)
   // Newest first by id.
   expect(page.map(l => l.id)).toEqual([...page.map(l => l.id)].sort((a, b) => b - a))

@@ -16,7 +16,7 @@ export function nameWords(name: string): string[] {
 export interface PlainToolCall {
   /** "Add internal note in Gorgias"; "Use Gorgias" when the name says nothing past the tool's own name. */
   title: string
-  /** Its name says it only reads ("list_customers", "whoami"): Activity leaves it out. */
+  /** Its name says it only reads ("list_customers", "whoami"). Only a hint: the name is the server's, so Activity hides such a call only while nothing came of it. */
   reads: boolean
 }
 
