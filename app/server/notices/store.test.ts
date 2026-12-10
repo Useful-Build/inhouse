@@ -43,8 +43,8 @@ describe('notices', () => {
     expect(await n('n-pair2') + await n('n-pair3')).toBe(0)
   })
 
-  // Each declared field of a template at a valid value: a count of 1, a fixed code `x`.
-  const validFields = (template: string) => Object.fromEntries(Object.entries(NOTICE_TEMPLATES[template]!.fields).map(([k, type]) => [k, type === 'number' ? 1 : 'x']))
+  // Each declared field of a template at a valid value: a count of 1, a fixed code `x`, a routine's id.
+  const validFields = (template: string) => Object.fromEntries(Object.entries(NOTICE_TEMPLATES[template]!.fields).map(([k, type]) => [k, type === 'number' ? 1 : type === 'routine' ? 'rt_a' : 'x']))
   it("refuses a body on P4's own templates and keeps names out (failure 2)", async () => {
     await seed()
     // Rows without a body only: the notify and system rows take a body.

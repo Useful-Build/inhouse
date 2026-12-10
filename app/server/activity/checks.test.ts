@@ -50,6 +50,12 @@ describe('checkFields (failure 1)', () => {
   })
   test.prop([fc.stringMatching(/^m_[A-Za-z0-9_-]{1,64}$/)], { numRuns })('a member id is never a field value', id => {
     expect(() => checkFields('t', { v: 'code' }, { v: id })).toThrow()
+    expect(() => checkFields('t', { v: 'routine' }, { v: id })).toThrow()
+  })
+  // #1194: a routine field holds the routine's id (read as its name), never a name or other text.
+  test('a routine field takes a routine id and nothing else', () => {
+    for (const v of ['rt_AbC-_123456789012345678', 'routine-morning-check']) expect(() => checkFields('t', { v: 'routine' }, { v }), v).not.toThrow()
+    for (const v of ['Weekly sales', 'rt_', 'rt_a b', 'routine-Morning', 'x', 7]) expect(() => checkFields('t', { v: 'routine' }, { v }), String(v)).toThrow(/routine's id/)
   })
 })
 
@@ -73,11 +79,11 @@ describe('the tables (failure 2)', () => {
       const allowed = new Set([...Object.keys(t.fields), 'person'])
       for (const s of slotsOfRow([t.text, t.who])) expect(allowed.has(s), `${id} slot ${s}`).toBe(true)
     }
-    for (const id of ['morning_check_found', 'check_found_later', 'routine_failed', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'job_finished', 'connection_tool_changed', 'connection_one_tool_changed', 'connection_tools_changed', 'connection_admin_step', 'connection_login_given']) expect(NOTICE_TEMPLATES[id]!.body, id).toBeUndefined()
+    for (const id of ['morning_check_found', 'check_found_later', 'routine_failed', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'job_finished', 'connection_tool_changed', 'connection_one_tool_changed', 'connection_tools_changed', 'connection_admin_step', 'connection_login_given', 'routine_ready']) expect(NOTICE_TEMPLATES[id]!.body, id).toBeUndefined()
     // The eleven rows that carry a body; its own test checks them against a hand-copied list.
     expect(Object.keys(NOTICE_TEMPLATES).sort()).toEqual([
       'approval_expired', 'approval_failed', 'approval_lapsed', 'approval_sent', 'approval_waiting', 'check_found_later', 'connection_admin_step', 'connection_login_given', 'connection_one_tool_changed', 'connection_tool_changed', 'connection_tools_changed', 'job_finished', 'job_stopped', 'morning_check_found',
-      'needs_check', 'notify_chat_message', 'notify_chat_report', 'notify_message', 'notify_report', 'notify_routine_message', 'notify_routine_report', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'question_closed', 'question_waiting', 'restore_reconciled', 'routine_failed',
+      'needs_check', 'notify_chat_message', 'notify_chat_report', 'notify_message', 'notify_report', 'notify_routine_message', 'notify_routine_report', 'privacy_customer_redact', 'privacy_data_request', 'privacy_shop_redact', 'question_closed', 'question_waiting', 'restore_reconciled', 'routine_failed', 'routine_ready',
     ])
   })
 })
@@ -127,8 +133,8 @@ describe('checkNotice (failures 3 and 4)', () => {
   it('accepts a body exactly on the eleven kinds, at the maximum, and refuses it everywhere else', () => {
     for (const template of Object.keys(table)) {
       const p5 = [...P5, ...M1B].find(([k]) => k === template)
-      // Each declared field at a valid value: a count of 1, a fixed code `x`.
-      const fields = Object.fromEntries(Object.entries(table[template]!.fields).map(([k, type]) => [k, type === 'number' ? 1 : 'x']))
+      // Each declared field at a valid value: a count of 1, a fixed code `x`, a routine's id.
+      const fields = Object.fromEntries(Object.entries(table[template]!.fields).map(([k, type]) => [k, type === 'number' ? 1 : type === 'routine' ? 'rt_a' : 'x']))
       const n: NoticeInput = { ...base, template, fields }
       if (p5) {
         expect(() => checkNotice(table, { ...n, body: 'a'.repeat(p5[1]) }), template).not.toThrow()
