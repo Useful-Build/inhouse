@@ -323,8 +323,8 @@ test('open the side panel mid-answer, the view holds', async ({ page }) => {
   await expect.poll(async () => { await page.clock.runFor(50); return chip.count() }, { intervals: [25] }).toBeGreaterThan(0)
   const panel = page.getByRole('region', { name: 'File: weekly-numbers-dashboard.html' })
   // The panel's code loads on its own, and React holds the first reveal of a lazy part for up to 300 ms of app time
-  // (its Suspense throttle runs on the page clock). The words take 8 steps of 50 ms (22 words, 3 a step), so the panel shows
-  // with about 100 ms of them to go: 10 ms steps find it as soon as it does.
+  // (its Suspense throttle runs on the page clock). The words are written live, a piece every 50 ms for about half a second
+  // after the page is saved, so the panel shows with some of them to go: 10 ms steps find it as soon as it does.
   await expect.poll(async () => { await page.clock.runFor(10); return panel.count() }, { intervals: [25], timeout: 15_000 }).toBe(1)
   const opened = await state(page)
   expect(opened.busy || opened.stop, 'the panel opened while the answer was still being written').toBe(true)

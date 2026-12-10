@@ -229,7 +229,8 @@ function Thread() {
     seenNow = counts ? { ...seenNow, ids: new Set([...seenNow.ids, t]) } : { ...seenNow, skip: new Set([...seenNow.skip, t]) }
   }
   if (seenNow !== seen) setSeen(seenNow)
-  // Answers with words still to come: the log is busy while there are any, so a screen reader doesn't read half an answer.
+  // Answers with words still to come (revealed, or written live): the log is busy while there are any, so a screen reader
+  // doesn't read half an answer.
   const [revealing, setRevealing] = useState<ReadonlySet<string>>(() => new Set())
   const onBusy = useCallback((id: string, busy: boolean) => setRevealing(cur => {
     if (cur.has(id) === busy) return cur
@@ -466,7 +467,7 @@ function Thread() {
               )}
               {/* The conversation as a log, so screen readers hear each new answer once (not every thinking step). */}
               <DiagramsBeforeContext value={diagrams}>
-              <ThreadLog aria-busy={revealing.size > 0 || undefined} className="pb-14">
+              <ThreadLog aria-busy={revealing.size > 0 || line?.kind === 'words' || undefined} className="pb-14">
               {blocks.map((b, k) => {
                 const mt = k === 0 ? 'mt-2' : b.kind === 'event' ? 'mt-3.5' : 'mt-5.5'
                 if (b.kind === 'user') {

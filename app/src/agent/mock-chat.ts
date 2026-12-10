@@ -481,28 +481,37 @@ export class ChatEngine {
       // `refuse` and `after` must stay in one tick (no await between them): another chat's save then counts, so the cap holds.
       const refused = s.refuse?.(replaces) ?? null
       const chosen = refused ? [refused] : (promoted || isLongTask) ? s.parts.slice(0, 1) : s.parts
-      for (const part of chosen) {
+      const files = !refused && !promoted && !isLongTask ? (s.files ?? []) : []
+      const filesSaved: TurnFile[] = []
+      const saveFiles = () => {
+        if (filesSaved.length > 0) return
+        for (const f of files) {
+          const saved: TurnFile = { turnId: turn.turnId, fileId: f.fileId, name: f.name, bytes: f.bytes, contentType: f.contentType }
+          this.savedFiles.set(turn.chatId, [...(this.savedFiles.get(turn.chatId) ?? []), saved])
+          this.emit(run, { type: 'file', ...saved })
+          filesSaved.push(saved)
+        }
+      }
+      const lastText = chosen.findLastIndex(p => p.type === 'text')
+      for (const [i, part] of chosen.entries()) {
         // A script that may refuse saves in the same tick as its check (above): its words come whole.
         if (part.type === 'text' && s.refuse === undefined) {
+          // Written live: its files are saved as its last words start (a Write comes before the words naming it).
+          if (i === lastText && (run.liveSubs?.size ?? 0) > 0) saveFiles()
           await writeLive(part.text)
           if (this.epoch !== myEpoch) return false
         }
         if (isPendingQuestion(part)) { emitPart(asks!.askInChat(turn.chatId)); this.h.questionAsked() }
         else emitPart(part.type === 'routine' && part.routine.id === '' ? this.h.saveRoutine(part, replaces, info) : part)
       }
-      if (!refused && !promoted && !isLongTask) {
-        for (const f of s.files ?? []) {
-          const saved: TurnFile = { turnId: turn.turnId, fileId: f.fileId, name: f.name, bytes: f.bytes, contentType: f.contentType }
-          this.savedFiles.set(turn.chatId, [...(this.savedFiles.get(turn.chatId) ?? []), saved])
-          this.emit(run, { type: 'file', ...saved })
-          // A deck's preview follows a moment later, as the runner's conversion does.
-          if (f.preview !== undefined) {
-            await this.pause_(PREVIEW_MS, turn)
-            if (this.epoch !== myEpoch) return false
-            saved.previewPages = f.preview.pages
-            this.emit(run, { type: 'file.preview', turnId: turn.turnId, fileId: f.fileId, pages: f.preview.pages })
-          }
-        }
+      saveFiles()
+      for (const [i, f] of files.entries()) {
+        // A deck's preview follows a moment later, as the runner's conversion does.
+        if (f.preview === undefined) continue
+        await this.pause_(PREVIEW_MS, turn)
+        if (this.epoch !== myEpoch) return false
+        filesSaved[i]!.previewPages = f.preview.pages
+        this.emit(run, { type: 'file.preview', turnId: turn.turnId, fileId: f.fileId, pages: f.preview.pages })
       }
       // U-02: a turn that said progress notes ends a moment after its answer, as the server's does (the SDK's result comes
       // after the last text), so the answer shows as the newest bubble before the notes fold.
