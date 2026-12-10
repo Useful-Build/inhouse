@@ -316,10 +316,10 @@ describe('routes 69 and 166: a sign-in again or a new key over confirmed tools i
     const id = await seed(f, s, { path, state: path === 'signin' ? 'waiting_signin' : 'needs_key', list: null })
     for (const t of f.held.get(id)!.tools) t.mode = t.name === 'notes_read' ? 'read' : 'ask'
     await stores.toolConnections.sync({ hub: f.hub, requestId: reqId(), now: () => T, log: () => {} })
-    expect(await promptConnections(db, true)).toEqual({ list: [], dropped: 0 })
+    expect(await promptConnections(db, true, null)).toEqual({ list: [], dropped: 0, unknown: 0 })
     return { id, s }
   }
-  const named = (s: string) => ({ list: [{ slug: s, name: 'Help desk', about: 'Tickets', trusted: false, reads: 1, writes: 1 }], dropped: 0 })
+  const named = (s: string) => ({ list: [{ slug: s, name: 'Help desk', about: 'Tickets', trusted: false, reads: 1, writes: 1 }], dropped: 0, unknown: 0 })
 
   it('route 69: the sign-in comes back, and with no route 169 and no turn-start sync the prompt names the connection', async () => {
     const f = fakeHub()
@@ -329,7 +329,7 @@ describe('routes 69 and 166: a sign-in again or a new key over confirmed tools i
     expect(r.status).toBe(303)
     expect(r.headers.get('location')).toContain('connected=1')
     expect(await db.prepare('SELECT state, generation FROM tool_connections WHERE account_id = ?').bind(id).first()).toEqual({ state: 'live', generation: 2 })
-    expect(await promptConnections(db, true)).toEqual(named(s))
+    expect(await promptConnections(db, true, null)).toEqual(named(s))
     expect((await turnPrompt()).text).toContain(`Help desk (tools named \`${s}_*\``)
   })
 
@@ -342,6 +342,6 @@ describe('routes 69 and 166: a sign-in again or a new key over confirmed tools i
     expect(await db.prepare('SELECT * FROM tool_connections WHERE account_id = ?').bind(id).first()).toEqual(before)
     expect((await setConnectionCredential(route(f, 'PUT', id, { kind: 'key', key: 'k3y-value' }))).status).toBe(204)
     expect(await db.prepare('SELECT state, generation FROM tool_connections WHERE account_id = ?').bind(id).first()).toEqual({ state: 'live', generation: 2 })
-    expect(await promptConnections(db, true)).toEqual(named(s))
+    expect(await promptConnections(db, true, null)).toEqual(named(s))
   })
 })
