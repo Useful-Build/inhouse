@@ -38,6 +38,7 @@ import { detailRows } from './item-detail'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_MORE, CARD_ROWS } from './ask-look'
+import { noteAction } from './card-fold'
 import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
 import type { LevelTool } from './allow-tool'
 
@@ -161,7 +162,8 @@ const ICON: Record<ActionCard['state'], string> = {
  */
 export function AskPart({ actionId }: { actionId: string }) {
   // Keyed by the action: another card is another card (View as switches the chat's part from the Admin's card to the Member's).
-  return <AskCard key={actionId} actionId={actionId} from="chat" />
+  // Every card it reads tells the thread, which folds it into the turn's steps once it settles (card-fold.ts).
+  return <AskCard key={actionId} actionId={actionId} from="chat" onChange={noteAction} />
 }
 
 /**

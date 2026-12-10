@@ -1,5 +1,6 @@
 // What the steps line and the sources row open to: the finished steps (each with its tool's logo or its mark and how
-// long it took, notes folded in when there are any, Details at the foot) and the answer's sources. Loaded on demand, outside
+// long it took, notes folded in when there are any, a question answered or an approval settled as steps of their own,
+// Details at the foot) and the answer's sources. Loaded on demand, outside
 // Today's first load (scripts/check-bundle.mjs): Steps.tsx keeps the two headers, preloads this at idle and on a header's
 // hover or focus, and opens a header only once it's here, so a list never shows empty or changes the header's size.
 import { cn } from '@/lib/utils'
@@ -10,8 +11,9 @@ import { Button, Icon } from '../../ui'
 import { StepToolTile, Trace, TraceDescription, TraceLine, TraceRowMark, TraceTitle } from '../../ui/agent'
 import { TAP } from '../../ui/fields'
 import { KIND_ICON, mapLiveStepsToTraceRows, type Source, type TraceRow } from './step-data'
-import { noteGroups, type AgentMsg } from './bubbles'
+import { noteGroups, type AgentMsg, type FoldedCard } from './bubbles'
 import { AgentPart } from './Parts'
+import { CardSteps } from './CardSteps'
 import type { TurnStep } from './view'
 
 function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
@@ -42,10 +44,11 @@ function StepBranch({ rows, d }: { rows: readonly TraceRow[]; d: Display }) {
 
 /**
  * The steps line's list: each step, or with notes folded (option B) each note with the live steps that followed it when any
- * showed live, else the notes and then the trace's steps; Details (opens the trace window), the mode that answered and how long.
+ * showed live, else the notes and then the trace's steps; each settled card after the steps it followed (CardSteps.tsx);
+ * Details (opens the trace window) and the mode that answered.
  */
-export function StepsList({ tree, live, notes, traceId, meta }: {
-  tree: readonly TraceRow[]; live: readonly TurnStep[] | undefined; notes: readonly AgentMsg[]; traceId: string; meta: string
+export function StepsList({ tree, live, notes, cards, traceId, meta }: {
+  tree: readonly TraceRow[]; live: readonly TurnStep[] | undefined; notes: readonly AgentMsg[]; cards: readonly FoldedCard[]; traceId: string; meta: string
 }) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
@@ -59,21 +62,26 @@ export function StepsList({ tree, live, notes, traceId, meta }: {
         ? (
           <div data-fold-notes className="flex flex-col gap-2">
             {/* Each note with the steps it led to, as the turn went; a turn from history lists its notes, then its steps. */}
-            {(byNote ? noteGroups(notes, live) : [...notes.map(note => ({ note, steps: [] as TurnStep[] })), { note: null, steps: [] as TurnStep[] }]).map((g, i) => (
+            {noteGroups(notes, byNote ? live : [], cards).map((g, i) => (
               <div key={g.note?.id ?? `pre-${i}`} className="flex flex-col gap-1.5">
                 {g.note && g.note.part.type === 'text' && (
                   <div data-fold-note className="px-1 text-base leading-normal text-foreground-2 *:text-base *:leading-normal">
                     <AgentPart part={g.note.part} trace={g.note.trace} id={g.note.id} />
                   </div>
                 )}
-                {byNote
-                  ? g.steps.length > 0 && <div className="ml-2.5 border-l border-border pl-3.5"><StepBranch rows={liveTree(g.steps)} d={d} /></div>
-                  : g.note === null && tree.length > 0 && <StepBranch rows={tree} d={d} />}
+                {g.steps.length > 0 && <div className="ml-2.5 border-l border-border pl-3.5"><StepBranch rows={liveTree(g.steps)} d={d} /></div>}
+                {g.cards.length > 0 && <div className={cn(g.note !== null && 'ml-2.5 border-l border-border pl-3.5')}><CardSteps cards={g.cards} /></div>}
               </div>
             ))}
+            {!byNote && tree.length > 0 && <StepBranch rows={tree} d={d} />}
           </div>
         )
-        : <StepBranch rows={tree} d={d} />}
+        : (
+          <div className="flex flex-col gap-1.5">
+            <StepBranch rows={tree} d={d} />
+            {cards.length > 0 && <CardSteps cards={cards.map(c => c.m)} />}
+          </div>
+        )}
       <div className="mt-2 flex flex-wrap items-center gap-x-3">
         <Button variant="quiet" size="sm" onClick={() => openTrace(traceId)}
           className={cn('h-7 gap-0.5 rounded-md pr-1 pl-1.5 text-sm text-muted-foreground hover:bg-fill-hover hover:text-foreground hover:no-underline', phone && TAP)}>

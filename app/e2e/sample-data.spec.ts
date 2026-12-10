@@ -216,10 +216,11 @@ test('Chats: each recent chat opens its own conversation', async ({ page, fx }) 
 
 test('Chats: every seeded answer has its steps line and, opened, its model and seconds, from its own trace', async ({ page, fx }) => {
   const traces = json('traces.json').traces as Record<string, { durationSeconds: number; steps: { kind: string; label: string; detail?: string }[] }>
-  const toolNames = (json('tools.json').details as Record<string, { name: string }>)
-  const names = Object.values(toolNames).map(d => d.name)
   const modes = json('models.json').modes as { id: string; label: string; model: string }[]
-  const secs = (x: number) => (x < 60 ? `${Math.round(x * 10) / 10}s` : `${Math.floor(x / 60)}m ${Math.round(x % 60)}s`)
+  const workedFor = (x: number) => {
+    const s = Math.max(1, Math.round(x))
+    return s < 60 ? `Worked for ${s}s` : s < 3600 ? `Worked for ${Math.floor(s / 60)}m ${s % 60}s` : `Worked for ${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+  }
   type Turn = { user?: string; agent?: { type: string }[]; trace?: string; model?: string }
   type LazyMsg = { role: string; part?: { type: string }; trace?: string; model?: string }
   const seed = json('chat-script.json').seedThread.turns as Turn[]
@@ -233,36 +234,31 @@ test('Chats: every seeded answer has its steps line and, opened, its model and s
     const expected: string[] = []
     const expectedMeta: string[] = []
     let inAnswer = false
-    let texts = 0 // the text parts in the answer so far: every one before the last is a note, folded into the steps line
+    // The answer's runs so far (each trace once) and how long they worked together.
+    let runs = new Set<string>()
+    let worked = 0
     const turnsList: Turn[] = typeof c.turns === 'string'
       ? seed
       : c.turns.length > 0
         ? c.turns
         : (jobsChats[c.id]?.messages ?? keptChats[c.id]?.messages ?? []).map(m => (m.role === 'agent' ? { agent: [m.part!], trace: m.trace, model: m.model } : { user: m.role }))
     for (const t of turnsList) {
-      if (t.user) { inAnswer = false; texts = 0; continue }
-      texts += (t.agent ?? []).filter(p => p.type === 'text').length
+      if (t.user) { inAnswer = false; runs = new Set(); worked = 0; continue }
       const tr = traces[t.trace!.split(' ')[0]]
       // Its model is the mode (models.json) whose model its trace's last model step names, so the line and the steps agree.
       const last = tr.steps.filter(x => x.kind === 'model').at(-1)?.detail?.split(' · ')[0]
       const mode = modes.find(m => m.id === t.model)
       expect(mode?.model, `${c.id}: ${t.trace}`).toBe(last)
-      // The steps line names the connected tools the run read (not wrote to), in order, with a check, and counts the steps; the model and seconds are in the opened list.
-      const read = [...new Set(tr.steps.filter(x => x.kind === 'tool' && !/^(saved|sent|created|posted|updated|wrote|drafted|deleted|changed|added|scheduled|replied|approved)\b/i.test(x.label.split(' · ').slice(1).join(' · '))).map(x => x.label.split(' · ')[0]).filter(n => names.includes(n)))]
-      const named = read.length > 1 ? `${read.slice(0, -1).join(', ')} and ${read.at(-1)}` : read.join('')
-      const steps = tr.steps.length - 1
-      // One note or more folds: the line is "1 update · 4 steps" (with a check), the tools the run read go inside it.
-      const notes = Math.max(0, texts - 1)
-      const line = notes > 0
-        ? `${notes} ${notes === 1 ? 'update' : 'updates'} · ${steps} steps`
-        : `${read.length ? `Checked ${named} · ` : ''}${steps} steps`
-      const meta = `${mode!.label} · ${secs(tr.durationSeconds)}`
+      // The steps line says how long the answer's runs worked, from their traces; the mode is in the opened list.
+      if (!runs.has(t.trace!)) { runs.add(t.trace!); worked += tr.durationSeconds }
+      const line = workedFor(worked)
+      const meta = mode!.label
       if (inAnswer) { expected[expected.length - 1] = line; expectedMeta[expectedMeta.length - 1] = meta } else { expected.push(line); expectedMeta.push(meta) }
       inAnswer = true
     }
     await page.evaluate(id => { location.hash = `#/chats/${id}` }, c.id)
     const lines = page.getByRole('log', { name: 'Conversation' }).locator('[data-steps] > button')
-    await expect(lines, c.id).toHaveText(expected.map(l => new RegExp(`^${/^(Checked|\d+ updates?) /.test(l) ? 'check' : ''}${l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}chevron_right$`)))
+    await expect(lines, c.id).toHaveText(expected.map(l => `${l}chevron_right`))
     await expect(lines.first(), c.id).toBeVisible()
     for (const line of await lines.all()) await line.click()
     await expect(page.getByRole('log', { name: 'Conversation' }).locator('[data-steps-meta]'), c.id).toHaveText(expectedMeta)

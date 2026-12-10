@@ -44,6 +44,7 @@ const fake = vi.hoisted(() => ({
   approvals: new Set<() => void>(),
   toasts: [] as string[],
   role: 'member' as string,
+  noted: vi.fn(),
 }))
 vi.mock('../../agent', () => ({
   agent: {
@@ -57,6 +58,8 @@ vi.mock('../../agent', () => ({
 }))
 const badge = vi.hoisted(() => ({ reads: 0 }))
 vi.mock('../../shell/asks-count', () => ({ readAsks: async () => { badge.reads++ } }))
+// The chat's fold store keys by the demo's scenario, which this test's store doesn't have; the part's word to it is checked below.
+vi.mock('./card-fold', () => ({ noteAction: fake.noted }))
 vi.mock('../../state/store', () => ({ useUi: (pick: (s: { showToast: (t: string) => void }) => unknown) => pick({ showToast: (t: string) => { fake.toasts.push(t) } }) }))
 
 const { AskCard, AskPart } = await import('./AskCard')
@@ -82,7 +85,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   // The browser's clock is far from the server's: the countdown must not care.
   vi.setSystemTime(NOW + 3 * 60 * 60_000)
-  for (const f of [fake.action, fake.answerAction, fake.undoAction, fake.resolveAction, fake.withdrawAction, fake.actionItems, fake.actions]) f.mockReset()
+  for (const f of [fake.action, fake.answerAction, fake.undoAction, fake.resolveAction, fake.withdrawAction, fake.actionItems, fake.actions, fake.noted]) f.mockReset()
   fake.listeners.clear(); fake.approvals.clear(); fake.toasts = []
   host = document.createElement('div'); document.body.append(host); root = createRoot(host)
 })
@@ -299,6 +302,8 @@ describe('answering', () => {
     await flush()
     expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
     expect(fake.action).toHaveBeenCalledTimes(1)
+    // It tells the thread what it read, so a settled card can fold into its turn's steps.
+    expect(fake.noted.mock.calls.map(([c]) => (c as ActionCard).state)).toContain('waiting')
   })
   test('a double click sends once', async () => {
     let settle: (c: ActionCard) => void = () => {}
