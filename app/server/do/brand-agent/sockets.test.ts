@@ -60,7 +60,7 @@ describe('the upgrade (4.10, socket expiry)', () => {
   }))
 
   it('a version this build does not speak, or none, closes 4409', () => inAgent(async h => {
-    for (const v of ['2', '0', 'one', '', null]) expect(h.connect(owner, v).answer, String(v)).toEqual({ close: 4409, reason: 'version' })
+    for (const v of ['3', '0', 'one', '', null]) expect(h.connect(owner, v).answer, String(v)).toEqual({ close: 4409, reason: 'version' })
   }))
 
   it('a missing or malformed principal is refused', () => inAgent(async h => {
@@ -644,5 +644,61 @@ describe('live notices (names only, two audiences)', () => {
       { type: 'changed', lists: ['notifications', 'approvals'] },
       { type: 'changed', lists: ['notifications', 'approvals'] },
     ])
+  }))
+})
+
+// The live lane (the runner's live frames, through `liveFrames`). Ways it can fail, written down first: a v1 socket gets a
+// live frame (or a stored frame stamped with a version it doesn't speak); a frame reaches a socket before the stored
+// event the runner made before it, or after one the runner made after it; a frame of another turn's token, or of an ended
+// turn, is sent; a socket still paging its replay gets one.
+describe('live frames (the live lane)', () => {
+  const text = (offset: number, t: string, after: number) => ({ kind: 'text' as const, block: 0, offset, text: t, after })
+  /** A live run of MEMBER with its run token, and one v2 and one v1 socket following it, caught up. */
+  async function following(h: Harness) {
+    const minted: string[] = []
+    const mint = h.tokens.mint.bind(h.tokens)
+    h.tokens.mint = async (g, now) => { const t = await mint(g, now); minted.push(t); return t }
+    const a = await liveRun(h)
+    const v2 = h.connect(owner, '2').ws!
+    const v1 = accepted(h, owner)
+    await attach(h, v2, a.runId)
+    await attach(h, v1, a.runId)
+    v2.take()
+    v1.take()
+    return { a, v2, v1, hash: await hashRunToken(minted[0]!) }
+  }
+
+  it("a v2 socket gets them in the runner's order around the stored events; a v1 socket none, each stamped its own version", () => inAgent(async h => {
+    const { a, v2, v1, hash } = await following(h)
+    // The runner's last stored event (seq 0, started) is in: sent at once.
+    expect(h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(0, 'Hel', 0)] })).toEqual({ followed: true })
+    expect(v2.out).toEqual([{ type: 'live', runId: a.runId, frames: [{ kind: 'text', turnId: a.turnId, block: 0, offset: 0, text: 'Hel' }] }])
+    v2.take()
+    // Made after the runner's stored event 1, which isn't in yet: it waits for it, and goes right after it.
+    expect(h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(3, 'lo', 1)] })).toEqual({ followed: true })
+    expect(v2.take()).toEqual([])
+    h.push(a.turnId, ev.text('Hello'))
+    expect(v2.out.map(m => (m.type === 'frame' ? `frame v${m.frame.v} ${(m.frame.event as { type: string }).type}` : m.type))).toEqual(['frame v2 part', 'live'])
+    v2.take()
+    // Made before stored event 1, which is out already and holds those words: dropped.
+    expect(h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(5, '!', 0)] })).toEqual({ followed: true })
+    expect(v2.take()).toEqual([])
+    expect(v1.out.map(m => (m.type === 'frame' ? `frame v${m.frame.v} ${(m.frame.event as { type: string }).type}` : m.type))).toEqual(['frame v1 part'])
+  }))
+
+  it('no v2 socket that follows the run: followed false (a v1 socket that follows it counts as none)', () => inAgent(async h => {
+    const { a, v2, hash } = await following(h)
+    await h.say(v2, { type: 'detach', runId: a.runId })
+    expect(h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(0, 'Hi', 0)] })).toEqual({ followed: false })
+  }))
+
+  it("another turn's batch is a scope refusal; an ended turn's frames go nowhere", () => inAgent(async h => {
+    const { a, v2, hash } = await following(h)
+    expect(h.core.liveFrames(hash, { turnId: 't_other', frames: [text(0, 'Hi', 0)] })).toEqual({ refused: 'scope' })
+    h.push(a.turnId, ev.checkpoint(1), ev.success())
+    v2.take()
+    const after = h.core.liveFrames(hash, { turnId: a.turnId, frames: [text(0, 'Hi', 2)] })
+    expect('refused' in after || !after.followed).toBe(true)
+    expect(v2.take()).toEqual([])
   }))
 })

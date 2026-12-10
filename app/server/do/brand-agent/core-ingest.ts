@@ -1,6 +1,9 @@
 // AgentCore, part 3 of 4: endings, the runs reads, the model gate and ingest.
 import type { TurnFailure } from '../../../shared/contract/runs.ts'
-import type { PushAck, RunEvent, RunEventBody, RunTiming } from '../../../shared/protocol/index.ts'
+import type { LiveAck, LiveBatch, LiveWireFrame, PushAck, RunEvent, RunEventBody, RunTiming } from '../../../shared/protocol/index.ts'
+import type { LiveFrame } from '../../../shared/contract/runs.ts'
+import type { TokenRefusal } from './tokens.ts'
+import { LiveOrder } from './live-order.ts'
 import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
 import { mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
@@ -22,6 +25,9 @@ import { setShortTitle } from '../../db/chats.ts'
 declare const __INHOUSE_EVAL_BUILD__: boolean
 
 export class AgentCoreIngest extends AgentCoreStart {
+  /** The live frames waiting on the stored lane (live-order.ts). */
+  private readonly liveOrder = new LiveOrder()
+
   addFinalHook(h: (t: TurnRow) => void): void { this.finalHooks.push(h) }
 
   /**
@@ -47,6 +53,7 @@ export class AgentCoreIngest extends AgentCoreStart {
     }
     this.storeFinal(t.turn_id, 'ended', { outcome: null, failure: null, why: null }, now)
     this.timings.drop(t.turn_id)
+    this.liveOrder.end(t.turn_id)
     this.d.tokens.closeRoutes(t.turn_id, [...FIRST_ROUTES, ...LAST_ROUTES], 'ended')
     this.d.tokens.prune(now)
     if (t.runner !== null) this.d.ports.pool.turnEnded(t.runner, t.turn_id)
@@ -136,10 +143,43 @@ export class AgentCoreIngest extends AgentCoreStart {
       t = this.turn(turnId)!
       const ended = this.ingestOne(t, ev, now)
       if (ev.type === 'file_saved' || ev.type === 'file_preview') void this.drainEffects(turnId)
-      if (ended) return { ackSeq: ev.seq, stop: false }
+      if (ended) {
+        this.liveOrder.end(turnId)
+        return { ackSeq: ev.seq, stop: false }
+      }
+      const released = this.liveOrder.stored(turnId, ev.seq)
+      if (released.length > 0) this.sendLive(t, released)
       t = this.turn(turnId)!
     }
     return { ackSeq: Math.max(0, t.runner_last_seq), stop: t.fenced === 1 }
+  }
+
+  // ---------- the live lane (`SPEED_VERSION`, live-order.ts) ----------
+
+  /**
+   * `POST /events/live`: the run token checked as every egress call is (route `events`), then the batch sent to the
+   * owner's sockets in the stored events' order. Never stored. `followed` false: no socket follows the run live and no
+   * frame waits, so the runner pauses its live sends.
+   */
+  liveFrames(tokenHash: string, batch: LiveBatch): LiveAck | { refused: TokenRefusal | 'scope' } {
+    const grant = this.d.tokens.check(tokenHash, 'events', this.d.now())
+    if ('refused' in grant) return grant
+    if (grant.turnId !== batch.turnId) return { refused: 'scope' }
+    const t = this.turn(batch.turnId)
+    // A placed turn not yet live (its first stored events are still on their way, the lanes race): its frames wait on them.
+    if (t === null || t.fenced === 1 || !(t.state === 'live' || (t.state === 'starting' && t.placed === 1))) return { followed: false }
+    const now = this.liveOrder.offer(t.turn_id, t.runner_last_seq, batch.frames)
+    const followed = this.sendLive(t, now)
+    return { followed: followed || this.liveOrder.holds(t.turn_id) }
+  }
+
+  /** Frames (none: only the question) to the turn's owner's sockets that follow its run; true when one does. */
+  private sendLive(t: TurnRow, frames: readonly LiveWireFrame[]): boolean {
+    const hub = this.d.live
+    if (hub === undefined) return false
+    const out: LiveFrame[] = frames.map(f =>
+      f.kind === 'text' ? { kind: 'text', turnId: t.turn_id, block: f.block, offset: f.offset, text: f.text } : { kind: 'state', turnId: t.turn_id, state: f.state })
+    return hub.live(t.run_id, t.owner_id, out)
   }
 
   /** One new event; true when it ended the turn. */

@@ -6,7 +6,14 @@
 // leak check (answer-links.ts), so no stored answer holds one that carries private data. A transient failure fails the
 // push (500, logged by the egress): the runner sends the batch again, and nothing unchecked is stored. A check that fails
 // for good removes its address instead, so a batch can't be refused forever.
-import { PUSH_BATCH_MAX_BYTES, PushBatch } from '../../shared/protocol/index.ts'
+// The Runner's touch (it keeps the container from sleeping) guards nothing: with the `STREAM_LIVE` switch it goes at
+// most once a minute per runner and never holds the ack.
+//
+// The live lane (`POST /events/live`, `SPEED_VERSION`): the run's live frames, checked and broadcast by the BrandAgent in
+// one call, with no storage write, no seq and no link check (the browser shows them inert; owner's decision Y1).
+import { LIVE_BATCH_MAX_BYTES, LiveBatch, PUSH_BATCH_MAX_BYTES, PushBatch } from '../../shared/protocol/index.ts'
+import { SPEED_SWITCHES } from '../speed-switches.ts'
+import { hashRunToken } from '../do/brand-agent/tokens.ts'
 import { cleanPushedAnswers } from './answer-links.ts'
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import type { EgressDeps } from './deps.ts'
@@ -26,11 +33,52 @@ export async function eventsRoute(request: Request, path: string, grant: RunGran
   if (clean.removed > 0) d.log({ event: 'answer_links_removed', count: clean.removed, runner: d.runner })
   const ack = await d.rpc.ingest(grant.turnId, clean.events)
   if ('gone' in ack) return jsonAnswer({ error: 'gone' }, 410)
-  try {
-    await d.touchRunner(d.runner)
-  } catch (e) {
+  await touch(d)
+  return jsonAnswer(ack)
+}
+
+/** How often a runner is touched from the events route at most (its container sleeps after 10 idle minutes). */
+export const TOUCH_EVERY_MS = 60_000
+/** When each runner was last touched from this isolate (a bound, not a promise: another isolate touches again). */
+const touchedAt = new Map<string, number>()
+
+async function touch(d: EgressDeps): Promise<void> {
+  const failed = (e: unknown) => {
     // The batch is stored; the next push touches again. Logged without ids.
     d.log({ event: 'egress_touch_failed', route: 'events', error: e instanceof Error ? e.name : 'unknown' })
+  }
+  if (!SPEED_SWITCHES.STREAM_LIVE) {
+    try { await d.touchRunner(d.runner) } catch (e) { failed(e) }
+    return
+  }
+  const now = d.now()
+  if (now - (touchedAt.get(d.runner) ?? Number.NEGATIVE_INFINITY) < TOUCH_EVERY_MS) return
+  touchedAt.set(d.runner, now)
+  d.waitUntil(d.touchRunner(d.runner).catch((e: unknown) => {
+    touchedAt.delete(d.runner)
+    failed(e)
+  }))
+}
+
+/**
+ * `POST /events/live`: the token's check and the broadcast are one call to the BrandAgent. 200 `LiveAck`; a refused
+ * token is 401, or 410 once the run's events route has closed (the runner ends the lane).
+ */
+export async function liveRoute(request: Request, token: string | null, d: EgressDeps): Promise<Response> {
+  if (request.method !== 'POST') return jsonAnswer({ error: 'method' }, 405)
+  if (token === null) {
+    d.log({ event: 'egress_refused', route: 'events', path: 'live', why: 'unknown', runner: d.runner })
+    return jsonAnswer({ error: 'refused' }, 401)
+  }
+  const bytes = await readCapped(request, LIVE_BATCH_MAX_BYTES)
+  if (bytes === null) return jsonAnswer({ error: 'too_large' }, 413)
+  const batch = LiveBatch.safeParse(parseJson(bytes))
+  if (!batch.success) return jsonAnswer({ error: 'invalid' }, 400)
+  const ack = await d.rpc.liveFrames(await hashRunToken(token), batch.data)
+  if ('refused' in ack) {
+    if (ack.refused === 'scope') return scopeRefused('events', d)
+    d.log({ event: 'egress_refused', route: 'events', path: 'live', why: ack.refused, runner: d.runner })
+    return jsonAnswer({ error: 'refused' }, ack.refused === 'closed' ? 410 : 401)
   }
   return jsonAnswer(ack)
 }
