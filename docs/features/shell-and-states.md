@@ -339,7 +339,7 @@ Trace window
             call)
   Gaps:     a product tool step is timed only at its call, so its own duration reads 0; a write tool's result over the
             runner's cap shows no outcome (its state was in the dropped part); a `code_run` script's proposed writes
-            aren't paired; tool error text is stored and shown in Technical unscrubbed (docs/backlog.md)
+            aren't paired; tool error text is stored and shown in Technical unscrubbed (#1204)
 
 Notifications
   Path:     bell -> a line

@@ -24,7 +24,7 @@ This repo is also a case study in building with AI coding agents.
 - [Decision records](docs/decisions/README.md): why each piece is the way it is
 - [How this repo is built](docs/how-we-build.md): the agents, the gates and what went wrong
 - [Runbooks](docs/runbook.md): the demo Worker, and [the backend runbook](docs/runbook-backend.md) for brand operations
-- [Roadmap](ROADMAP.md): the themes in order, and [the backlog](docs/backlog.md) of open fixes
+- [Roadmap](https://github.com/Useful-Build/inhouse/issues/1317): the themes in order, and [the backlog](https://github.com/Useful-Build/inhouse/issues?q=is%3Aissue+is%3Aopen+label%3Abacklog) of open fixes, both as issues
 - [Docs index](docs/README.md): every other doc, plan and decision
 
 ## Stack

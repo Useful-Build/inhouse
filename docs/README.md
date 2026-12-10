@@ -9,8 +9,8 @@ disagrees with it: fix the doc.
   [VERIFY.md](../VERIFY.md): review and checks. [DESIGN.md](../DESIGN.md): the design bar.
   [FEATURE_MAP.md](../FEATURE_MAP.md): every feature and its test, an index of the area files in
   [features/](features/).
-- [ROADMAP.md](../ROADMAP.md): themes in order (Now, Next, Later, Done).
-- [backlog.md](backlog.md): open fixes, bugs and deferred review findings. The one list; add deferred work here.
+- [Roadmap issue](https://github.com/Useful-Build/inhouse/issues/1317): themes in order (Now, Next, Later, Done), each one an issue labelled `theme`.
+- [Backlog issues](https://github.com/Useful-Build/inhouse/issues?q=is%3Aissue+is%3Aopen+label%3Abacklog): open fixes, bugs and deferred review findings, labelled `backlog` plus an `area:` label. File deferred work as an issue.
 
 ## How it's built and run
 
@@ -44,7 +44,7 @@ Active (being built, or partly built):
 - [2026-12-06 one door, two roles](plans/2026-12-06-one-door-two-roles.md): Release 1 merged (#1038), Release 2
   waits.
 - [2026-11-24 master plan](plans/2026-11-24-master-plan.md): Stage 1 done; what's left is in
-  [ROADMAP.md](../ROADMAP.md).
+  the [Roadmap issue](https://github.com/Useful-Build/inhouse/issues/1317).
 
 Finished, kept at their path because code or specs cite them (each has a status line):
 [production](plans/2026-11-19-production.md), [P5 connectors](plans/2026-11-19-p5-connectors.md),

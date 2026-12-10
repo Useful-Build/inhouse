@@ -2,7 +2,7 @@
 
 Status: **approved by Wasim on 2026-11-26. Stage 1 (Build) done (2026-12-02) except M6's house half. Stage 2 started
 2026-12-03 with the Phase 9 fixes and the first house release.** What's left of sections 8 to 10 now lives in
-[ROADMAP.md](../../ROADMAP.md); open fixes live in [backlog.md](../backlog.md). Drafted 2026-11-24.
+the Roadmap issue (#1317); open fixes are issues labelled `backlog`. Drafted 2026-11-24.
 Replaces the [2026-11-22 master plan](../history/2026-11-22-master-plan.md) (now legacy). Decision records:
 [0026](../decisions/0026-one-agent-replaces-watch-act-run.md); [0030](../decisions/0030-m6-lab-then-house-and-drop-proactive-mode.md)
 (2026-12-02: M6 becomes "lab, then house", and proactive mode (M5) is dropped). Council material (gitignored):
@@ -495,7 +495,7 @@ Wasim chose option C on 2026-12-01 and locked D1 to D6 of the M6 plan on 2026-12
 
 ## 8. Stage 2: Connection
 
-Started 2026-12-03. Remaining items are tracked in [ROADMAP.md](../../ROADMAP.md); the list below is the plan as
+Started 2026-12-03. Remaining items are tracked in the Roadmap issue (#1317); the list below is the plan as
 approved.
 - House release of the built agent (`inhouse-ops` `house-release.yml`, `SHOPIFY_WEBHOOK_SECRETS` first).
 - Live Shopify (read and write apps on the house test store) and Slack (test workspace, a background identity with
@@ -513,7 +513,7 @@ approved.
 
 ## 9. Stage 3: Proving it live
 
-Not started. Tracked in [ROADMAP.md](../../ROADMAP.md) (Later).
+Not started. Tracked in the Roadmap issue (#1317, Later).
 
 - The full paid eval sweep on every picker model (with the prompt fix).
 - A soak on house with everything live (length set when it starts), including writes, a real-model long job and a container kill (moved from M6, 2026-12-02).
@@ -523,7 +523,7 @@ Not started. Tracked in [ROADMAP.md](../../ROADMAP.md) (Later).
 
 ## 10. After the build: operator tools
 
-Not started. Tracked in [ROADMAP.md](../../ROADMAP.md) (Later).
+Not started. Tracked in the Roadmap issue (#1317, Later).
 
 Inhouse's edge includes Wasim running each brand's agent. After Stage 1: one place to see every brand's health, spend,
 errors, agent quality (eval results, refusals, needs-a-check items) and grants, and a safe way to roll fixes and

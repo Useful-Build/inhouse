@@ -176,7 +176,7 @@ Today Slack is a static table (`hub/connectors/mcp/slack/route.ts:38-111`), read
   routine on (route 53), from the in-chat routine card (S2) or the Routines page. Limit: the agent can delete an off
   routine and create it again, and the new one starts on like any create (accepted with the decision).
 - No column needed.
-- CAP-08's harness step that turns the routine on now finds it on and does nothing (`docs/backlog.md` has the
+- CAP-08's harness step that turns the routine on now finds it on and does nothing (#1262 is the
   follow-up to make CAP-08 one chat).
 
 ### 2.6 Catalog (C1, C3)
@@ -325,7 +325,7 @@ If app code can't own the spacer, stop and raise a ui-base change under decision
 
 ### 2.15 Leftovers (S6)
 
-From `docs/backlog.md`:
+From the backlog (then `docs/backlog.md`, now issues labelled `backlog`):
 - Evals: count `cancel:pool_full` as not run and retry once (before the paid run).
 - Chat: fold a single progress note; stamp "Switched to <model>" at run start; composer prefill caret at the end;
   diagram numbering across a chat; the diagram size e2e from #1002's review; avatar initials after a Safari reload.
@@ -418,7 +418,7 @@ release (Wasim), acceptance checks on house.
   e2e, builds and baselines run in CI. At most three builders at once on this Mac.
 - **Stops for Wasim:** approving this plan and 0033; each `wasim-approved`; C2's dashboard step; C3 vendor sign-ins;
   Slack write scopes and reconnect on house; S7 step 12; the paid eval start; the house release.
-- After the build lands: mark the theme Done in `ROADMAP.md` and update `FEATURE_MAP.md`.
+- After the build lands: tick the theme in the Roadmap issue (#1317) and update `FEATURE_MAP.md`.
 
 ## 7. Acceptance checklist
 

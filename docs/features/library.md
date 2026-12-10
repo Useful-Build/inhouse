@@ -88,7 +88,7 @@ Chat files: caps and GIF
             server/do/runner/runner.test.ts, runner/test/files/files.test.ts, runner/test/protocol/wire.test.ts,
             e2e/composer.spec.ts, e2e/api/attachments.spec.ts
   Gaps:     a refused file's note under its answer and the "left out" note about earlier files are live only (the server
-            stores neither event), so a reload drops them while the saved files' chips stay (docs/backlog.md); text
+            stores neither event), so a reload drops them while the saved files' chips stay (#1239); text
             files over 20 MB are refused until the leak check streams (follow-up); an image file (PNG, JPEG, WebP, GIF)
             is told by its signature (a GIF by its block structure), not decoded: its text is leak-checked (#913:
             metadata decoded, every other byte scanned for runs of 8+ text characters), but text drawn in the picture, a
