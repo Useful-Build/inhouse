@@ -44,6 +44,7 @@ tracker's.
 | [0032](0032-one-door-two-roles.md) | One door, two roles: the Inhouse team actor is removed (amends the team parts of 0025, 0027 and 0030) (item 6 superseded by 0033) | Wasim, 2026-12-06 |
 | [0033](0033-connected-tools-switch-is-the-approval.md) | Connected tools: the Tools page switch is the approval (supersedes in part D3, 0025 and 0032 item 6) | Wasim, 2026-12-07 |
 | [0034](0034-staff-traces-carry-content.md) | Staff traces carry full content; credentials never (clarifies 0032 item 4) | Wasim, 2026-12-08 |
+| [0035](0035-session-kept-between-messages.md) | A chat's session process is kept between its messages (the SDK's budget on a kept query covers 5 turns; the ledger holds each turn) | Speed P11, Wasim's Y5, 2026-12-10 |
 
 `PD` ids are the [production plan](../plans/2026-11-19-production.md#decisions)'s. The
 [backend plan](../history/2026-11-19-backend.md#decisions)'s `BD1` to `BD13` don't collide. That plan was retired (0026)

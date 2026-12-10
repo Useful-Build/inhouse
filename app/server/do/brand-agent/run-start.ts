@@ -69,6 +69,8 @@ export interface StartInput {
    * checkpoint reads only the parts it wrote. The runner link drops it below `SPEED_VERSION` (`startForPeer`).
    */
   storeDelta?: boolean
+  /** The `SESSION_KEEP` switch: the runner may keep the chat's session process between turns. Dropped below `SPEED_VERSION`. */
+  keepSession?: boolean
 }
 
 /**
@@ -123,6 +125,7 @@ export function buildStart(i: StartInput): StartWithoutToken {
     ...(i.titleFrom === undefined ? {} : { titleFrom: i.titleFrom }),
     ...(i.auditLate === true ? { auditLate: true } : {}),
     ...(i.storeDelta === true ? { storeDelta: true } : {}),
+    ...(i.keepSession === true ? { keepSession: true } : {}),
   }
 }
 

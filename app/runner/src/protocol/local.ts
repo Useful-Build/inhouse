@@ -27,7 +27,12 @@ export const RootMessage = z.discriminatedUnion('type', [
    * state as `live` messages, and a new chat's title may follow the run's terminal event instead of holding it. Absent
    * is false.
    */
-  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional(), t0: z.number().nonnegative().optional(), live: z.boolean().optional() }),
+  /**
+   * `keep`: the root may keep the process for the chat's next message (src/session/keep.ts): the session runs its query
+   * as a kept one, and after a clean turn says `idle` and waits for the next `run` instead of ending. Absent is false.
+   * Only the first `run` of a process sets it; a later `run` comes only after `idle`.
+   */
+  z.strictObject({ type: z.literal('run'), config: RunConfig, previews: z.boolean().optional(), t0: z.number().nonnegative().optional(), live: z.boolean().optional(), keep: z.boolean().optional() }),
   z.strictObject({ type: z.literal('interrupt') }),
   /**
    * The SIGTERM path: `interrupt()`, flush, then end the run with a `failed` event (reason `stopped`). `endWithinMs`
@@ -68,6 +73,11 @@ export const SessionMessage = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('ready') }),
   /** The session is about to call `query()`: from here the run may change the transcript (`released.queryRan`). */
   z.strictObject({ type: z.literal('query_started') }),
+  /**
+   * After a kept run's terminal event (and its late title): the turn ended cleanly and the process waits for the next
+   * `run`, sending nothing until then. Only from a process whose first `run` said `keep`.
+   */
+  z.strictObject({ type: z.literal('idle') }),
   z.strictObject({ type: z.literal('event'), event: z.unknown() }),
   /**
    * A blocking audit entry: the root writes it to the stream, then answers `audit_ack` or `audit_nack` with this id.
@@ -88,7 +98,7 @@ export type SessionMessage = z.infer<typeof SessionMessage>
 export const monotonicMs = (): number => Number(process.hrtime.bigint() / 1_000_000n)
 
 export type SessionEvent = Exclude<RunEventBody, { type: 'started' | 'audit' | 'heartbeat' | 'released' }>
-export type ParsedSessionMessage = { type: 'ready' } | { type: 'query_started' } | { type: 'live'; frame: SessionLiveFrame } | { type: 'event'; event: SessionEvent } | { type: 'audit'; id: number; expiresAt: number; entry: AuditEntry }
+export type ParsedSessionMessage = { type: 'ready' } | { type: 'query_started' } | { type: 'idle' } | { type: 'live'; frame: SessionLiveFrame } | { type: 'event'; event: SessionEvent } | { type: 'audit'; id: number; expiresAt: number; entry: AuditEntry }
 
 /** Parses a message from a session, event body included. Returns the zod error's text on failure, never throws. */
 export function parseSessionMessage(raw: unknown): { ok: true; message: ParsedSessionMessage } | { ok: false; error: string } {
@@ -96,6 +106,7 @@ export function parseSessionMessage(raw: unknown): { ok: true; message: ParsedSe
   if (!outer.success) return { ok: false, error: z.prettifyError(outer.error) }
   if (outer.data.type === 'ready') return { ok: true, message: { type: 'ready' } }
   if (outer.data.type === 'query_started') return { ok: true, message: { type: 'query_started' } }
+  if (outer.data.type === 'idle') return { ok: true, message: { type: 'idle' } }
   if (outer.data.type === 'live') return { ok: true, message: { type: 'live', frame: outer.data.frame } }
   if (outer.data.type === 'audit') return { ok: true, message: { type: 'audit', id: outer.data.id, expiresAt: outer.data.expiresAt, entry: outer.data.entry } }
   const body = SessionEventBody.safeParse(outer.data.event)
