@@ -1,0 +1,102 @@
+// A session process that runs the real session core (src/session/core.ts) under the root, for the kept-process tests
+// (`SESSION_KEEP`): a fake query that takes every message the run gives it, a streaming input's included, and a store
+// kept in a file in the chat's folder, so a fresh process of the same chat resumes what an earlier one stored, as the
+// Worker's store would serve it. Each message is one turn: the user's entry and the answer's go to the store, then an
+// answer naming this process's pid and the turn, then a result whose cost adds `COST_PER_TURN` to the query's total.
+// The message picks the case:
+//   fail        the turn ends with an error result
+//   audit:<n>   the turn makes n tool calls' audit entries first (each waits for the root's ack)
+//   speak       after the turn's result the query says one more thing (as a kept CLI never should while idle)
+//   ""          a deferred call's resume: no message comes in (the SDK runs the call from the transcript); one turn
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { register } from 'node:module'
+import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { QueryFn } from '../../../src/session/core.ts'
+import type { QueryGuards, RunContext } from '../../../src/session/seam.ts'
+
+const zod = new URL('../../../node_modules/zod/index.js', import.meta.url).href
+register(`data:text/javascript,${encodeURIComponent('let zod; export function initialize(d) { zod = d.zod } export async function resolve(s, c, next) { return next(s === "zod" ? zod : s, c) }')}`, { data: { zod } })
+const { openRootChannel } = await import('../../../src/session/channel.ts')
+const { runSession } = await import('../../../src/session/core.ts')
+const { PROXY_URL, fakeEgress } = await import('../support/fake-egress.ts')
+
+const COST_PER_TURN = 0.1
+const STORE_FILE = 'store.json'
+const egress = fakeEgress()
+// The chat's store, as the last process of the chat left it.
+if (existsSync(STORE_FILE)) {
+  for (const [key, parts] of JSON.parse(readFileSync(STORE_FILE, 'utf8')) as [string, [string, unknown[]][]][]) egress.parts.set(key, new Map(parts))
+}
+const fetchStore = egress.fetch
+egress.fetch = async (url, init) => {
+  const res = await fetchStore(url, init)
+  writeFileSync(STORE_FILE, JSON.stringify([...egress.parts].map(([k, parts]) => [k, [...parts]])))
+  return res
+}
+
+/** The run context the guards were given: its `audit` is the session's own transport to the root. */
+let run: RunContext | null = null
+const guards: QueryGuards = { kind: 'test', apply: (options, _config, r) => ((run = r), options) }
+
+const textOf = (m: SDKUserMessage) => {
+  const c = m.message.content
+  return typeof c === 'string' ? c : (c as { text?: string }[]).map((b) => b.text ?? '').join('')
+}
+
+const query: QueryFn = (params) => {
+  const o = params.options
+  const sessionId = (o.resume ?? o.sessionId)!
+  const key = { projectKey: 'k', sessionId }
+  async function* gen(): AsyncGenerator<SDKMessage, void> {
+    const main = { parent_tool_use_id: null, session_id: sessionId }
+    // A resume reads the transcript first (the store adapter checks it against the run's `expect` then).
+    let entries = o.resume !== undefined ? ((await o.sessionStore!.load(key)) ?? []).length : 0
+    let total = 0
+    let turn = 0
+    const messages: AsyncIterable<string> =
+      typeof params.prompt === 'string' || runPrompt === ''
+        ? (async function* () {
+            yield typeof params.prompt === 'string' ? params.prompt : ''
+          })()
+        : (async function* () {
+            for await (const m of params.prompt as AsyncIterable<SDKUserMessage>) yield textOf(m)
+          })()
+    for await (const text of messages) {
+      const audits = /^audit:(\d+)$/.exec(text)
+      for (let i = 0; audits !== null && i < Number(audits[1]); i++) {
+        await run!.audit({ hook: 'PreToolUse', toolName: 'Read', toolUseId: `toolu_${turn}_${i}`, decision: 'allow', input: { i } })
+      }
+      const user = { type: 'user', uuid: `u${entries + 1}`, parentUuid: entries === 0 ? null : `u${entries}`, message: { role: 'user', content: [{ type: 'text', text }] } }
+      const answer = { type: 'assistant', uuid: `u${entries + 2}`, parentUuid: `u${entries + 1}`, message: { role: 'assistant', content: [{ type: 'text', text: `pid ${process.pid} turn ${turn}` }] } }
+      await o.sessionStore!.append(key, [user, answer])
+      entries += 2
+      total += COST_PER_TURN
+      yield { type: 'assistant', message: { id: `m${turn}`, content: answer.message.content }, ...main } as unknown as SDKMessage
+      const failed = text === 'fail'
+      yield { type: 'result', subtype: failed ? 'error_during_execution' : 'success', is_error: failed, num_turns: 1, total_cost_usd: total, usage: {}, ...main } as unknown as SDKMessage
+      if (text === 'speak') yield { type: 'system', subtype: 'task_notification', ...main } as unknown as SDKMessage
+      turn++
+    }
+  }
+  return Object.assign(gen(), {
+    interrupt: async () => undefined,
+    initializationResult: async () => ({}),
+    mcpServerStatus: async () => [],
+    reconnectMcpServer: async () => undefined,
+  }) as unknown as ReturnType<QueryFn>
+}
+
+// The first run's message, read on its way in: a `""` resume's prompt stream never yields one.
+let runPrompt: string | null = null
+const raw = openRootChannel()
+const channel: typeof raw = {
+  ...raw,
+  onMessage: (h) =>
+    raw.onMessage((line) => {
+      if (line.ok && runPrompt === null && (line.value as { type?: string }).type === 'run') runPrompt = String((line.value as { config: { prompt: string } }).config.prompt)
+      h(line)
+    }),
+}
+await runSession({ channel, query, guards, cwd: process.cwd(), env: { PATH: '/bin' }, io: { fetch: egress.fetch, proxyUrl: PROXY_URL }, log: () => {} })
+await raw.close()
+process.exit(0)

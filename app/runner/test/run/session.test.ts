@@ -20,6 +20,8 @@
 // - a first run that wrote no main transcript sends no checkpoint (the Worker could never mark it waiting) or a
 //   non-empty one; a resume that wrote none sends a checkpoint it can't back (protocol v2's checkpoint is the store's
 //   total, which only a load can tell).
+// - a kept process (the root said `keep`) runs a later message as a second query, keeps the last turn's limits or
+//   cost, or stays alive after a turn that can't be kept (below).
 import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -51,6 +53,7 @@ import { PPTX_TYPE } from '../../../shared/files/preview.ts'
 import { deck } from '../files/support/zip.ts'
 import { gate, testQueryGuards, testSessionUsers } from './support/test-seams.ts'
 import { TITLE_GRACE_MS } from '../../src/session/title.ts'
+import { KEEP_BUDGET_TURNS } from '../../src/session/keep.ts'
 
 const result = { type: 'result', subtype: 'success', is_error: false, num_turns: 2, total_cost_usd: 0.01, usage: { input_tokens: 5 } } as unknown as SDKMessage
 const assistant = { type: 'assistant', message: { content: [] } } as unknown as SDKMessage
@@ -1861,5 +1864,154 @@ describe('runSession: a streaming run (the root asked `live`)', () => {
     answer()
     await h.done
     expect(h.events().map((e) => e.type)).toEqual(['sdk', 'sdk', 'checkpoint', 'finished', 'title'])
+  })
+})
+
+describe('runSession: a kept process (the root said `keep`)', () => {
+  // A kept process takes the chat's next messages on one streaming query. Ways it could fail, written first:
+  // - a later message starts a second query, or the first message's turn never ends because the input stays open;
+  // - the query's budget is the per-turn ceiling (the SDK counts it across the query, so a later turn is cut early),
+  //   or `maxTurns` is multiplied with it (the SDK resets that per message);
+  // - a later turn reports the query's running cost as its own, or keeps the last turn's per-turn limits (its files
+  //   count, its tool calls);
+  // - a turn that failed, was interrupted, stopped or paused for a question still says `idle`;
+  // - anything from the query or the root while idle but the next run is let by.
+  const said = (m: SDKUserMessage) => {
+    const c = m.message.content
+    return typeof c === 'string' ? c : (c as { type: string; text?: string }[]).map((b) => b.text ?? '').join('')
+  }
+  const turnEnd = (numTurns: number, total: number, over: Record<string, unknown> = {}) => ({ ...(result as object), num_turns: numTurns, total_cost_usd: total, ...over }) as unknown as SDKMessage
+  type Answer = (i: number, text: string, p: Parameters<QueryFn>[0]) => AsyncGenerator<SDKMessage>
+  /** One query over the run's messages: `answer` writes each message's turn. */
+  function keptQuery(answer: Answer) {
+    const calls: Parameters<QueryFn>[0][] = []
+    const texts: string[] = []
+    let interrupts = 0
+    const query: QueryFn = (params) => {
+      calls.push(params)
+      async function* gen() {
+        if (typeof params.prompt === 'string') return yield* answer(0, params.prompt, params)
+        let i = 0
+        for await (const m of params.prompt) {
+          texts.push(said(m))
+          yield* answer(i++, said(m), params)
+        }
+      }
+      return Object.assign(gen(), { interrupt: async () => void interrupts++ }, connectedMcp(params))
+    }
+    return { query, calls, texts, interrupts: () => interrupts }
+  }
+  const idles = (h: ReturnType<typeof harness>) => h.sent.filter((m) => m.type === 'idle').length
+  const run = (over: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => ({ type: 'run', config: config({ prompt: 'one', maxBudgetUsd: 2, maxTurns: 8, ...over }), keep: true, ...extra })
+  const terminals = (h: ReturnType<typeof harness>) => h.events().filter((e: { type: string }) => e.type === 'finished' || e.type === 'failed')
+
+  it('two messages, one query: each its own turn and cost; the budget covers KEEP_BUDGET_TURNS ceilings, maxTurns stays per turn', async () => {
+    const q = keptQuery(async function* (i) {
+      yield assistant
+      yield turnEnd(1, [0.3, 0.5][i]!)
+    })
+    const h = harness(q.query)
+    h.deliver(run())
+    await waitForTicks(() => idles(h) === 1)
+    expect(types(h.events())).toEqual(['sdk', 'sdk', 'checkpoint', 'finished'])
+    h.deliver(run({ prompt: 'two', runId: 'r2' }, { keep: undefined }))
+    await waitForTicks(() => idles(h) === 2)
+    expect(q.calls).toHaveLength(1)
+    expect(q.texts).toEqual(['one', 'two'])
+    expect(q.calls[0]!.options.maxBudgetUsd).toBe(2 * KEEP_BUDGET_TURNS)
+    // The SDK resets its turn count per message (agent-loop "Turns and budget"): the per-turn limit, unchanged.
+    expect(q.calls[0]!.options.maxTurns).toBe(8)
+    expect(terminals(h).map((e: { costUsd?: number }) => e.costUsd)).toEqual([0.3, expect.closeTo(0.2, 9)])
+    expect(types(h.events())).toEqual(['sdk', 'sdk', 'checkpoint', 'finished', 'sdk', 'sdk', 'checkpoint', 'finished'])
+    // The root closes the channel (it ends a kept process by killing it; this is the same end seen from inside).
+    h.close()
+    await h.done
+    expect(h.logs).toContainEqual({ type: 'kept_session_ended', why: 'the channel to the root closed' })
+  })
+
+  it('without `keep` the query is today’s: the prompt’s own stream, the per-turn budget, no idle', async () => {
+    const q = keptQuery(async function* () {
+      yield turnEnd(1, 0.1)
+    })
+    const h = harness(q.query)
+    h.deliver(run({}, { keep: undefined }))
+    await h.done
+    expect(q.calls[0]!.options.maxBudgetUsd).toBe(2)
+    expect(idles(h)).toBe(0)
+  })
+
+  it('per-turn limits start afresh each turn: a file each, with one file allowed per turn', async () => {
+    const egress = fakeEgress()
+    const q = keptQuery(async function* (i, _t, { options }) {
+      writeFileSync(join(options.cwd!, 'outputs', `turn-${i}.txt`), `turn ${i}`)
+      yield turnEnd(1, 0.1 * (i + 1))
+    })
+    const h = harness(q.query, testQueryGuards, { egress })
+    const caps = { maxFileBytes: 1000, maxFilesPerTurn: 1, maxRestoreBytes: 1000, allowedTypes: ['text/plain'] }
+    h.deliver(run({ fileCaps: caps }))
+    await waitForTicks(() => idles(h) === 1)
+    h.deliver(run({ prompt: 'two', runId: 'r2', fileCaps: caps }, { keep: undefined }))
+    await waitForTicks(() => idles(h) === 2)
+    expect(h.events().filter((e: { type: string }) => e.type === 'file_saved').map((e: { path: string }) => e.path)).toEqual(['outputs/turn-0.txt', 'outputs/turn-1.txt'])
+    expect(h.events().some((e: { type: string }) => e.type === 'file_refused')).toBe(false)
+    h.close()
+    await h.done
+  })
+
+  it.each([
+    ['an error result', turnEnd(1, 0.1, { subtype: 'error_max_turns', is_error: true })],
+    ['a pause for a question (a deferred call)', deferredResult('t1')],
+  ])('not kept after %s: no idle, the input ends and the process with it', async (_what, end) => {
+    const q = keptQuery(async function* () {
+      if ((end as { deferred_tool_use?: unknown }).deferred_tool_use !== undefined) yield toolUse('t1')
+      yield end
+    })
+    const h = harness(q.query)
+    h.deliver(run())
+    await h.done
+    expect(idles(h)).toBe(0)
+    expect(terminals(h)).toHaveLength(1)
+  })
+
+  it.each(['interrupt', 'stop'])('not kept after an %s', async (what) => {
+    const { promise: answered, open } = gate()
+    const q = keptQuery(async function* () {
+      yield assistant
+      await answered
+      yield turnEnd(1, 0.1, what === 'interrupt' ? { subtype: 'error_during_execution', is_error: true } : {})
+    })
+    const h = harness(q.query)
+    h.deliver(run())
+    await waitForTicks(() => h.events().some((e: { type: string }) => e.type === 'sdk'))
+    h.deliver(what === 'interrupt' ? { type: 'interrupt' } : { type: 'stop', endWithinMs: 5000 })
+    open()
+    await h.done
+    expect(idles(h)).toBe(0)
+  })
+
+  it('a query that says anything while idle ends the process; so does any root message but the next run', async () => {
+    const { promise: later, open } = gate()
+    const q = keptQuery(async function* () {
+      yield turnEnd(1, 0.1)
+      await later
+      yield { type: 'system', subtype: 'task_notification' } as unknown as SDKMessage
+    })
+    const h = harness(q.query)
+    h.deliver(run())
+    await waitForTicks(() => idles(h) === 1)
+    open()
+    await h.done
+    expect(h.logs).toContainEqual({ type: 'kept_session_ended', why: 'the query sent system while idle' })
+
+    const q2 = keptQuery(async function* () {
+      yield turnEnd(1, 0.1)
+    })
+    const h2 = harness(q2.query)
+    h2.deliver(run())
+    await waitForTicks(() => idles(h2) === 1)
+    h2.deliver({ type: 'interrupt' })
+    await h2.done
+    expect(h2.logs).toContainEqual({ type: 'kept_session_ended', why: 'a message from the root while idle' })
+    expect(q2.texts).toEqual(['one'])
   })
 })

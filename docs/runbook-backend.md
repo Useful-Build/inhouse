@@ -64,6 +64,23 @@ sees the new value and doesn't re-arm. The container then sleeps after its 10 id
 
 **Rehearsal record.** Date: ___ Deployment: ___ Who: ___ Result: ___
 
+## Kept session processes (`SESSION_KEEP`)
+
+**What.** After a clean turn the chat's session process stays alive for 5 minutes and takes the chat's next message, if
+its launch (model, effort, prompt, tools, skills, limits, the per-turn ceiling) and its checkpoint are unchanged
+(decision [0035](decisions/0035-session-kept-between-messages.md)). At most 8 per container. They don't count in
+`/health` `live`, and between turns they have no token.
+
+**Verify.** A kept turn's container timing has no `skills_write` mark, and its `spawn` mark is when its run message
+went (a few ms after `user`). The root logs `kept_session_ended` with `why` each time one ends: `idle` (5 minutes passed),
+`full` (the 9th), `pool` (a new run needed its user), `another launch`, `another checkpoint`, `another session`, `not a
+resume`, `not keepable`, `budget` (its SDK budget had less than a ceiling left), `called while idle`, `exited` and `stop`
+(a deploy drain). A run of `called while idle` or `exited` lines means a CLI is acting between turns: turn the switch
+off and look.
+
+**Roll back.** Set `SESSION_KEEP` to `false` in `app/server/speed-switches.ts` and release. The Worker sets the runner's
+`INHOUSE_SESSION_KEEP` on every container start, so containers started after the release keep nothing.
+
 ## Rotate the model key and tool tokens
 
 **When.** On a schedule, when someone with access leaves, or when a key may have leaked.

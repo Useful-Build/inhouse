@@ -60,8 +60,58 @@ export type SessionHandle = {
   /** Backpressure from the push buffer: stop reading the session's events until `resume()`. A no-op once it has exited. */
   pause(): void
   resume(): void
-  /** Resolves once the process has exited, its pipes have closed, its group has been killed and the run has ended. */
-  readonly done: Promise<void>
+  /**
+   * The current run's end: `ended` once the process has exited, its pipes have closed, its group has been killed and the
+   * run has ended; `idle` once a kept process (`keep`) ended the run cleanly and waits for its next one.
+   */
+  readonly done: Promise<'ended' | 'idle'>
+  /** After `done` said `idle`: the next run on the same process; its `run` message goes at once. Its end is the new `done`. */
+  next(run: SessionRun): void
+  /** Ends the process: its whole group is killed (a kept one, or one the root won't keep after `idle`). */
+  kill(): void
+  /** Resolves once the process has exited and its pipes have closed, whichever run it was on. */
+  readonly exited: Promise<void>
+}
+
+/** One run on a session process: what the root hands `hostSession` (and `next`) for it. */
+export type SessionRun = {
+  stream: RunStream
+  config: RunConfig
+  /** The run's protocol version with the Worker: the `audit` run event drops `agentId` and `inputSha256` below v4. */
+  protocol: number
+  /**
+   * Records a blocking audit entry durably (the egress's `/audit/`); true only once the Worker answered 204 before
+   * `expiresAt` (`monotonicMs()`). The session's hook is acked only on true; anything else denies its call.
+   */
+  recordAudit: (entry: AuditEntry, expiresAt: number) => Promise<boolean>
+  /**
+   * The root sends audit entries in the background (app.ts `AuditSender`). The entry of a call that can't propose a write
+   * is acked once `take` holds it (when `take` is full, it waits for `recordAudit` like the rest); a call that can propose
+   * one always waits for `recordAudit`. The session's terminal event waits for `flush`, and a `finished` (or the interrupt
+   * the root sent when an entry was lost) whose entries weren't all stored goes out as `failed` (`AUDIT_LOST_MESSAGE`).
+   * Absent or null: every entry is acked only once the Worker stored it.
+   */
+  audit?: { take(entry: AuditEntry): 'taken' | 'full' | 'lost'; flush(): Promise<boolean> } | null
+  /** The session is about to call `query()` (it may change the transcript from here). */
+  onQueryStarted: () => void
+  /**
+   * The run's store result, whenever it comes, even after the run's terminal event (a root-emitted timeout, say):
+   * a `checkpoint`'s state, or null for a `mirror_error`. The root carries it in `released`.
+   */
+  onStoreResult: (checkpoint: { mainEntries: number; lastUuid: string | null; lastUuidIndex: number | null } | null) => void
+  /**
+   * The run's timing so far: `t0` (`monotonicMs()` when the root took its `POST /runs`, sent to the session with the run)
+   * and the root's marks before the spawn. The session's `ready` adds `spawn` (a kept process's later run: when its run
+   * message went); the session's terminal event carries the rest, and goes to the Worker with these merged in, or without
+   * its timing below `SPEED_VERSION`.
+   */
+  timing: { t0: number; marks: Pick<ContainerMarks, 'user' | 'skills_write'> }
+  /**
+   * The run streams (the root decided: `SPEED_VERSION` and the `STREAM_LIVE` switch): the session is told so, each live
+   * frame it sends goes here with `after` (the last seq stamped when the root read it), and its late title is stamped
+   * after the terminal event. Absent or null: the session never streams, and a live message from it breaks the protocol.
+   */
+  live?: ((frame: LiveWireFrame) => void) | null
 }
 
 const STDERR_TAIL = 4096
@@ -87,57 +137,33 @@ export const stopEndWithinMs = (stopGraceMs: number) => Math.max(1, stopGraceMs 
 /** A run whose calls ran but whose audit entries didn't all reach the Worker: it fails, whatever the session said. */
 export const AUDIT_LOST_MESSAGE = 'the audit record of a tool call could not be stored'
 
-export function hostSession(opts: {
+export function hostSession(opts: SessionRun & {
   child: ChildProcess
-  stream: RunStream
-  config: RunConfig
-  /** The run's protocol version with the Worker: the `audit` run event drops `agentId` and `inputSha256` below v4. */
-  protocol: number
   stopGraceMs: number
   log: (entry: Record<string, unknown>) => void
   /**
-   * Records a blocking audit entry durably (the egress's `/audit/`); true only once the Worker answered 204 before
-   * `expiresAt` (`monotonicMs()`). The session's hook is acked only on true; anything else denies its call.
+   * The root may keep this process after a clean run (src/session/keep.ts): its first `run` says so, and the session's
+   * `idle` after a run's `finished` ends the run with `done` saying `idle` instead of the process ending.
    */
-  recordAudit: (entry: AuditEntry, expiresAt: number) => Promise<boolean>
-  /**
-   * The root sends audit entries in the background (app.ts `AuditSender`). The entry of a call that can't propose a write
-   * is acked once `take` holds it (when `take` is full, it waits for `recordAudit` like the rest); a call that can propose
-   * one always waits for `recordAudit`. The session's terminal event waits for `flush`, and a `finished` (or the interrupt
-   * the root sent when an entry was lost) whose entries weren't all stored goes out as `failed` (`AUDIT_LOST_MESSAGE`).
-   * Absent or null: every entry is acked only once the Worker stored it.
-   */
-  audit?: { take(entry: AuditEntry): 'taken' | 'full' | 'lost'; flush(): Promise<boolean> } | null
-  /** The session is about to call `query()` (it may change the transcript from here). */
-  onQueryStarted: () => void
-  /**
-   * The run's store result, whenever it comes, even after the run's terminal event (a root-emitted timeout, say):
-   * a `checkpoint`'s state, or null for a `mirror_error`. The root carries it in `released`.
-   */
-  onStoreResult: (checkpoint: { mainEntries: number; lastUuid: string | null; lastUuidIndex: number | null } | null) => void
-  /**
-   * The run's timing so far: `t0` (`monotonicMs()` when the root took its `POST /runs`, sent to the session with the run)
-   * and the root's marks before the spawn. The session's `ready` adds `spawn`; the session's terminal event carries the
-   * rest, and goes to the Worker with these merged in, or without its timing below `SPEED_VERSION`.
-   */
-  timing: { t0: number; marks: Pick<ContainerMarks, 'user' | 'skills_write'> }
-  /**
-   * The run streams (the root decided: `SPEED_VERSION` and the `STREAM_LIVE` switch): the session is told so, each live
-   * frame it sends goes here with `after` (the last seq stamped when the root read it), and its late title is stamped
-   * after the terminal event. Absent or null: the session never streams, and a live message from it breaks the protocol.
-   */
-  live?: ((frame: LiveWireFrame) => void) | null
+  keep?: boolean
   maxLineBytes?: number
 }): SessionHandle {
-  const { child, stream, config, log } = opts
-  const background = opts.audit ?? null
+  const { child, log } = opts
+  let run: SessionRun = opts
+  let { stream, config } = opts
+  let background = opts.audit ?? null
   /** The session's terminal event, held until the audit entries are flushed; settled once it has gone out. */
   let holding: Promise<void> | null = null
   let held = false
   /** Lines the session sent after its terminal event while that was held: read once it has gone out, as late lines. */
   const afterEnd: LineResult[] = []
-  const live = opts.live ?? null
-  const runId = stream.runId
+  let live = opts.live ?? null
+  let runId = stream.runId
+  /** The run ended with `finished` and the session said `idle`: until `next`, anything it sends ends it. */
+  let idle = false
+  let ended: 'ended' | 'idle' | null = null
+  /** This run's terminal event that went out was the session's own `finished` (its audit entries all stored). */
+  let finishedClean = false
   const fromSession = (child.stdio[3] ?? null) as Readable | null
   const toSession = (child.stdio[4] ?? null) as Duplex | null
   let sentRun = false
@@ -154,8 +180,16 @@ export function hostSession(opts: {
   /** What may wait unsent on fd 4: the backlog cap, plus the run message once it is sent. */
   let backlogAllowed = ROOT_TO_SESSION_BACKLOG_BYTES
   let backlogFailed = false
-  let resolveDone!: () => void
-  const done = new Promise<void>((r) => (resolveDone = r))
+  let resolveDone!: (how: 'ended' | 'idle') => void
+  let done = new Promise<'ended' | 'idle'>((r) => (resolveDone = r))
+  let resolveExited!: () => void
+  const exitedAll = new Promise<void>((r) => (resolveExited = r))
+  /** The current run's end, once. */
+  const endRun = (how: 'ended' | 'idle') => {
+    if (ended !== null) return
+    ended = how
+    resolveDone(how)
+  }
 
   const killGroup = () => {
     if (child.pid === undefined) return
@@ -189,10 +223,15 @@ export function hostSession(opts: {
 
   const nack = (id: number, error: string) => send({ type: 'audit_nack', id, error })
   const storeResult = (event: SessionEvent) => {
-    if (event.type === 'checkpoint') opts.onStoreResult({ mainEntries: event.mainEntries, lastUuid: event.lastUuid, lastUuidIndex: event.lastUuidIndex })
-    else if (event.type === 'mirror_error') opts.onStoreResult(null)
+    if (event.type === 'checkpoint') run.onStoreResult({ mainEntries: event.mainEntries, lastUuid: event.lastUuid, lastUuidIndex: event.lastUuidIndex })
+    else if (event.type === 'mirror_error') run.onStoreResult(null)
   }
   const onLine = (line: LineResult) => {
+    // A kept process between runs has nothing to say: whatever it sends ends it.
+    if (idle) {
+      log({ type: 'kept_session_spoke', runId })
+      return killGroup()
+    }
     if (holding !== null && !held) return void afterEnd.push(line)
     if (stream.ended) {
       // The run is over, but the session may still be running: an audit entry gets its nack at once, so the hook
@@ -201,14 +240,25 @@ export function hostSession(opts: {
       if (!line.ok) return
       const late = parseSessionMessage(line.value)
       if (!late.ok) return
+      if (late.message.type === 'idle') {
+        // Only from a process the root said it may keep, and only after a clean run; otherwise it ends.
+        if (opts.keep !== true || !finishedClean) {
+          log({ type: 'session_protocol_error', runId, error: 'idle from a run that cannot be kept' })
+          return killGroup()
+        }
+        idle = true
+        clearTimeout(killTimer)
+        killTimer = undefined
+        return endRun('idle')
+      }
       if (late.message.type === 'audit') nack(late.message.id, 'the run has ended')
       else if (late.message.type === 'event') {
         storeResult(late.message.event)
         // A streaming run's title comes after its end (core.ts): stamped until the run is released.
-        if (late.message.event.type === 'title' && live !== null && opts.protocol >= TITLES_VERSION) stream.emitLate(late.message.event)
+        if (late.message.event.type === 'title' && live !== null && run.protocol >= TITLES_VERSION) stream.emitLate(late.message.event)
       }
       // A root timeout can race the first append: the transcript may change, so released must say the query ran.
-      else if (late.message.type === 'query_started') opts.onQueryStarted()
+      else if (late.message.type === 'query_started') run.onQueryStarted()
       return
     }
     if (!line.ok) return failProtocol(line.error)
@@ -219,15 +269,16 @@ export function hostSession(opts: {
     if (m.type === 'ready') {
       if (sentRun) return failProtocol('ready sent twice')
       sentRun = true
-      spawnMark = Math.max(0, Math.round(monotonicMs() - opts.timing.t0))
+      spawnMark = Math.max(0, Math.round(monotonicMs() - run.timing.t0))
       // A stop that came first: the session gets the stop only, never the run, and ends without starting a query.
       if (stopping) return send({ type: 'stop', endWithinMs: stopEndWithinMs(opts.stopGraceMs) })
-      send({ type: 'run', config, previews: opts.protocol >= PREVIEWS_VERSION, t0: opts.timing.t0, ...(live !== null ? { live: true } : {}) })
+      send({ type: 'run', config, previews: run.protocol >= PREVIEWS_VERSION, t0: run.timing.t0, ...(live !== null ? { live: true } : {}), ...(opts.keep === true ? { keep: true } : {}) })
       if (interruptPending) send({ type: 'interrupt' })
       return
     }
     if (!sentRun) return failProtocol('an event before ready')
-    if (m.type === 'query_started') return opts.onQueryStarted()
+    if (m.type === 'idle') return failProtocol('idle before the run ended')
+    if (m.type === 'query_started') return run.onQueryStarted()
     if (m.type === 'live') {
       if (live === null) return failProtocol('a live frame from a run that does not stream')
       return live({ ...m.frame, after: stream.lastSeq ?? 0 })
@@ -242,17 +293,17 @@ export function hostSession(opts: {
       const taken = background !== null && !proposesWrite(entry.toolName) ? background.take(entry) : null
       if (taken === 'lost') return nack(id, 'an earlier entry was not recorded')
       if (taken === 'taken') {
-        stream.emit({ type: 'audit', entry: auditEntryForPeer(entry, opts.protocol) })
+        stream.emit({ type: 'audit', entry: auditEntryForPeer(entry, run.protocol) })
         return send({ type: 'audit_ack', id })
       }
-      void opts.recordAudit(entry, expiresAt).then(
+      void run.recordAudit(entry, expiresAt).then(
         (ok) => {
           if (!ok) return nack(id, 'the Worker did not record the entry')
           // The session's end is held for the flush (`holding`): the run is over for the session, as after `stream.ended`.
           if (stream.ended || holding !== null) return nack(id, 'the run has ended')
           if (monotonicMs() >= expiresAt) return nack(id, 'the entry expired before the Worker recorded it')
           // The trace copy; the durable one is the Worker's.
-          stream.emit({ type: 'audit', entry: auditEntryForPeer(entry, opts.protocol) })
+          stream.emit({ type: 'audit', entry: auditEntryForPeer(entry, run.protocol) })
           send({ type: 'audit_ack', id })
         },
         () => nack(id, 'the Worker did not record the entry'),
@@ -261,8 +312,8 @@ export function hostSession(opts: {
     }
     let event = m.event
     // A Worker below an event's version doesn't know it (its strict schema would refuse the stream): never sent.
-    if (event.type === 'file_preview' && opts.protocol < PREVIEWS_VERSION) return
-    if (event.type === 'title' && opts.protocol < TITLES_VERSION) return
+    if (event.type === 'file_preview' && run.protocol < PREVIEWS_VERSION) return
+    if (event.type === 'title' && run.protocol < TITLES_VERSION) return
     storeResult(event)
     if (event.type === 'sdk') {
       const capped = capSdkMessage(event.message, SDK_MESSAGE_MAX_BYTES)
@@ -272,8 +323,8 @@ export function hostSession(opts: {
     }
     if ((event.type === 'finished' || event.type === 'failed') && event.timing !== undefined) {
       // The root's own marks last: the session's word never stands in for them.
-      const marks = { ...event.timing.marks, ...opts.timing.marks, ...(spawnMark === undefined ? {} : { spawn: spawnMark }) }
-      event = terminalForPeer({ ...event, timing: { ...event.timing, marks } }, opts.protocol)
+      const marks = { ...event.timing.marks, ...run.timing.marks, ...(spawnMark === undefined ? {} : { spawn: spawnMark }) }
+      event = terminalForPeer({ ...event, timing: { ...event.timing, marks } }, run.protocol)
     }
     if ((event.type === 'finished' || event.type === 'failed') && background !== null) {
       const terminal = event
@@ -286,7 +337,8 @@ export function hostSession(opts: {
             const { timing } = terminal
             // An interrupt here may be the root's own, sent when an entry was lost (app.ts `onLost`): the end says why.
             const kept = stored || (terminal.type === 'failed' && terminal.reason !== 'interrupted')
-            stream.emit(kept ? terminal : { type: 'failed', reason: 'protocol', message: AUDIT_LOST_MESSAGE, ...(timing === undefined ? {} : { timing }) })
+            if (kept && stream.emit(terminal) !== null) finishedClean = terminal.type === 'finished'
+            else if (!kept) stream.emit({ type: 'failed', reason: 'protocol', message: AUDIT_LOST_MESSAGE, ...(timing === undefined ? {} : { timing }) })
             if (stream.ended) killAfterGrace()
           })
           held = true
@@ -294,7 +346,7 @@ export function hostSession(opts: {
         })
       return
     }
-    stream.emit(event)
+    if (stream.emit(event) !== null && event.type === 'finished') finishedClean = true
     if (stream.ended) killAfterGrace()
   }
 
@@ -324,7 +376,7 @@ export function hostSession(opts: {
   // be heard any more. Its group is killed; the child's `close` then ends the run. Diagnostic only: a session that
   // closes fd 3 and then exits on its own races this kill, so the crash log's `how` may read SIGKILL for it.
   fromSession?.on('close', () => {
-    if (!stream.ended && holding === null) killGroup()
+    if ((!stream.ended && holding === null) || idle) killGroup()
   })
   // Pipe errors are logged, one listener per socket; the run's end comes from `close`. A write that fails on fd 4
   // (EPIPE once the session is gone) breaks fd 4 only: fd 3 is still read to its end.
@@ -362,7 +414,8 @@ export function hostSession(opts: {
       else stream.emit({ type: 'failed', reason: 'session_crashed', message: `the session process ended (${how})` })
     }
     killGroup()
-    resolveDone()
+    endRun('ended')
+    resolveExited()
   }
 
   child.on('error', (e) => {
@@ -394,7 +447,34 @@ export function hostSession(opts: {
   child.on('close', (code, signal) => finish(signal ?? `code ${code}`))
 
   return {
-    done,
+    get done() {
+      return done
+    },
+    exited: exitedAll,
+    next(next: SessionRun) {
+      if (!idle || closed) throw new Error('next: the session is not waiting for a run')
+      run = next
+      ;({ stream, config } = next)
+      background = next.audit ?? null
+      live = next.live ?? null
+      runId = stream.runId
+      holding = null
+      held = false
+      afterEnd.length = 0
+      idle = false
+      ended = null
+      finishedClean = false
+      stopping = false
+      interruptPending = false
+      backlogAllowed = ROOT_TO_SESSION_BACKLOG_BYTES
+      done = new Promise<'ended' | 'idle'>((r) => (resolveDone = r))
+      spawnMark = Math.max(0, Math.round(monotonicMs() - run.timing.t0))
+      send({ type: 'run', config, previews: run.protocol >= PREVIEWS_VERSION, t0: run.timing.t0, ...(live !== null ? { live: true } : {}) })
+      fromSession?.resume()
+    },
+    kill() {
+      killGroup()
+    },
     interrupt() {
       if (closed || stream.ended) return
       if (sentRun) send({ type: 'interrupt' })

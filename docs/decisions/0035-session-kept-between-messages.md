@@ -1,0 +1,69 @@
+# 0035. A chat's session process is kept between its messages
+
+- Status: accepted, 2026-12-10 (Wasim's Y5 "session kept alive for 5 minutes", and his standing yes of 2026-12-10 for
+  the Lane 4 list and the ledger, D3)
+- Plan: [Speed, P11](../plans/2026-12-10-speed/plan.md#p11-keep-the-session-alive-between-messages)
+
+## Context
+
+Until now one session process ran one turn. Every message paid for a new process, a new CLI and a new `query()`: on the
+S3 baseline the container's `spawn` came at 264 ms and its `first_request` at 2,345 ms, so about 2.1 s of each warm
+follow-up went to starting things the last turn had already started.
+
+The Agent SDK's streaming input mode runs one long `query()` fed by a generator, one `result` per message. The runner
+can keep the chat's process after a clean turn and hand it the chat's next message.
+
+## Decision
+
+1. **The lifetime.** After a clean turn (a `success` result, no deferred call, no interrupt or stop, the files saved and
+   the store checkpointed) the session process says `idle` and waits for its chat's next message, 5 minutes at most.
+   At most 8 are kept per container, the oldest ended first, and a full session pool ends the oldest rather than refuse
+   a new run. `/health` `live` doesn't count them. A deploy drain (the root's stop) ends them all.
+2. **When a start may take it.** Only the same chat's start, on the same session id, with an identical launch (every
+   start field but the turn's own: `runId`, `prompt`, `attachments`, `resume`, `expect` and `titleFrom`; a field added
+   later counts as launch) and the same protocol version, whose `expect` equals the checkpoint the process reported at
+   its last turn's end. A requeued turn expects the transcript before it, so it never takes the process. A deferred
+   call's resume (no message) and a start with typed links never take one and are never kept. Any other start ends the
+   kept process, releases its user, then starts fresh.
+3. **Between turns it is in no run.** Its user maps to no token, so the proxy refuses whatever it calls, and the call
+   ends it. Anything it sends on the local channel ends it. Each turn has its own run token, swapped in by the root for
+   the process's user, as today.
+4. **Each turn is still a turn.** The file restore, the tool servers' check (every server reconnected, so its tool list
+   is the new grant's), the files save, the checkpoint, the audit flush before `released` and the per-turn limits (the
+   files count, the turn's tool calls, the deadline) all run per turn. The SDK resets `maxTurns` per message, so it
+   stays the per-turn limit.
+5. **The SDK's budget on a kept query (a check-weakening, approved under the standing yes of 2026-12-10).**
+   - What it did: each process's `query()` got `maxBudgetUsd` = the turn's ceiling, so the SDK itself ended a turn whose
+     own estimated cost passed it (`error_max_budget_usd`). It was a second stop, on the runner, behind the ledger.
+   - What changes: the SDK counts that budget per `query()` call, across every message of a streaming one (Agent SDK
+     agent loop, "Turns and budget", read 2026-12-10, and checked on the pinned CLI 2.1.328: a $5 budget let turn 1 end
+     at $2 and cut turn 2 at $6). A kept query starts with `KEEP_BUDGET_TURNS` (5) ceilings, and a process is taken only
+     while its spend so far plus one full ceiling fits under that. So on a kept turn the SDK's check is a cap over up to
+     5 turns, not a per-turn one. A kept turn is never cut earlier than a fresh one, and a different ceiling is a
+     different launch (a fresh process).
+   - Why it is safe: what a turn may spend is held by the Worker's ledger, per turn, as before. Every model call goes
+     through the egress and is admitted against the turn's own `usage_turns` row and its per-model ceiling
+     (`server/usage/ledger.ts`); the runner's `costUsd` is a cross-check, never booked. A kept turn is a new turn there
+     like any other. `server/egress/kept-turn-ceiling.test.ts` proves a chat's second turn is refused at its own
+     ceiling, with the same allowance a fresh turn gets, while the kept query's SDK budget had over 3 ceilings left.
+   - The terminal event's `costUsd` stays the turn's own: a kept turn reports the query's total less the turns before.
+6. **One switch.** All of it sits behind `SESSION_KEEP` (`server/speed-switches.ts`; the runner's
+   `INHOUSE_SESSION_KEEP`). Off, nothing is kept and every run is as before.
+
+## Consequences
+
+- A follow-up within 5 minutes on the same settings skips the user, skills, spawn, SDK start and tool server start.
+- State in the process (the CLI's memory of the turn) lives on between messages of the same chat and person (Y5). The
+  chat's history and files already did.
+- A kept process holds its user and about 190 to 260 MB until it is taken or ended. The cap of 8 bounds that per
+  container.
+- A kept process is ended by a group kill, never a graceful input end: with no token, the CLI's closing appends
+  (`last-prompt`, `cost-state`) would be refused anyway. Every turn's conversation is flushed before its `result`, and a
+  fresh process resumes such a store (`runner/test/store/kept-differential.test.ts`, on the real CLI).
+- The turn's save (result to `save`, about 1.9 s on S3) is not changed here.
+
+## Rollback
+
+Set `SESSION_KEEP` to false in `server/speed-switches.ts` and release. The Worker sets the runner's switch on every
+container start, so containers started after the release keep nothing; a container still running keeps its processes
+until its deploy drain.

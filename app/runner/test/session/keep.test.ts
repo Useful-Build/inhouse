@@ -1,0 +1,111 @@
+// When a start may take its chat's kept session process (src/session/keep.ts). Ways it could fail, written first:
+// - a setting the kept process was launched with (a model, a ceiling, a skill, a field added later) changes and the
+//   kept process serves the start anyway, with the old setting;
+// - a start whose transcript isn't the one the kept process holds (another checkpoint, a requeue after a lost turn,
+//   another session) takes it;
+// - a start takes it with less than a full per-turn ceiling left under the query's own budget, so the SDK cuts the turn
+//   earlier than a fresh process would.
+import { fc, test } from '@fast-check/vitest'
+import { describe, expect, it } from 'vitest'
+import { RunStartFields } from '../../../shared/protocol/index.ts'
+import type { RunConfig } from '../../src/protocol/local.ts'
+import { KEEP_BUDGET_TURNS, keepable, launchKey, takeRefusal, type KeptState } from '../../src/session/keep.ts'
+import { runStart } from '../run/support/root-client.ts'
+
+const SID = '7b0f8f0e-2a8c-4f4e-9d36-0c1c7f6b2a11'
+const CHECKPOINT = { mainEntries: 12, lastUuid: 'u12', lastUuidIndex: 11 }
+const PROTOCOL = 11
+
+function config(over: Partial<RunConfig> = {}): RunConfig {
+  const { runToken: _, ...c } = runStart({ chatId: 'chat-k', sessionId: SID, resume: true, expect: { ...CHECKPOINT }, prompt: 'next', ...over })
+  return c as RunConfig
+}
+
+function keptFor(c: RunConfig, over: Partial<KeptState> = {}): KeptState {
+  return { sessionId: c.sessionId, launch: launchKey(c, PROTOCOL), checkpoint: { ...CHECKPOINT }, spentUsd: 0.4, capUsd: c.maxBudgetUsd * KEEP_BUDGET_TURNS, ...over }
+}
+
+/** The run config's fields that belong to the turn: they may differ between a kept process's turns. */
+const TURN_FIELDS = new Set(['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom'])
+
+describe('takeRefusal', () => {
+  it('takes the kept process for the chat’s next message on the same launch and checkpoint', () => {
+    const first = config({ runId: 'r1', prompt: 'hello' })
+    const next = config({ runId: 'r2', prompt: 'and then', attachments: [], titleFrom: 'and then' })
+    expect(takeRefusal(keptFor(first), next, PROTOCOL)).toBeNull()
+  })
+
+  it('every field of the start but the turn’s own is part of the launch, a field added later included', () => {
+    // From the schema itself: a field added to the start is checked here without this test changing.
+    const launchFields = Object.keys(RunStartFields.shape).filter((k) => k !== 'runToken' && !TURN_FIELDS.has(k))
+    expect(launchFields).toEqual(expect.arrayContaining(['model', 'effort', 'systemPrompt', 'maxTurns', 'maxBudgetUsd', 'brandSkills', 'actions', 'fileCaps']))
+    const base = config()
+    for (const field of launchFields) {
+      const changed = { ...base, [field]: { changed: field } } as RunConfig
+      expect(launchKey(changed, PROTOCOL), field).not.toBe(launchKey(base, PROTOCOL))
+    }
+    for (const field of TURN_FIELDS) {
+      const changed = { ...base, [field]: { changed: field } } as unknown as RunConfig
+      expect(launchKey(changed, PROTOCOL), field).toBe(launchKey(base, PROTOCOL))
+    }
+    // Another protocol version with the Worker is another launch too.
+    expect(launchKey(base, PROTOCOL + 1)).not.toBe(launchKey(base, PROTOCOL))
+  })
+
+  test.prop([
+    fc.oneof(
+      fc.record({ model: fc.constantFrom('claude-opus-5-5', 'claude-haiku-5-5') }),
+      fc.record({ effort: fc.constantFrom('low', 'high') }),
+      fc.record({ systemPrompt: fc.string({ minLength: 1, maxLength: 40 }) }),
+      fc.record({ maxTurns: fc.integer({ min: 9, max: 500 }) }),
+      // A different per-turn ceiling is a different launch (the query's budget was set from the first one).
+      fc.record({ maxBudgetUsd: fc.double({ min: 1.01, max: 1000, noNaN: true }) }),
+      fc.record({ webFetchDomains: fc.constant(['example.com']) }),
+      fc.record({ webSearch: fc.boolean() }),
+      fc.record({ actions: fc.boolean() }),
+      fc.record({ sideModel: fc.constant('claude-sonnet-5-5') }),
+      fc.record({ auditLate: fc.constant(true as const) }),
+      fc.record({ fileCaps: fc.record({ maxFileBytes: fc.integer({ min: 1, max: 999_999 }), maxFilesPerTurn: fc.integer({ min: 1, max: 9 }), maxRestoreBytes: fc.constant(10_000_000), allowedTypes: fc.constant(['application/pdf']) }) }),
+    ),
+  ])('a changed setting starts a fresh process', (change) => {
+    const first = config()
+    const next = config({ runId: 'r2', ...change } as Partial<RunConfig>)
+    expect(takeRefusal(keptFor(first), next, PROTOCOL)).toBe('another launch')
+  })
+
+  test.prop([fc.record({ mainEntries: fc.nat(40), lastUuid: fc.option(fc.constantFrom('u3', 'u12', 'u13')), lastUuidIndex: fc.option(fc.nat(40)) })])(
+    'any checkpoint but the kept process’s own starts fresh',
+    (expectAt) => {
+      fc.pre(expectAt.mainEntries !== CHECKPOINT.mainEntries || expectAt.lastUuid !== CHECKPOINT.lastUuid || expectAt.lastUuidIndex !== CHECKPOINT.lastUuidIndex)
+      expect(takeRefusal(keptFor(config()), config({ runId: 'r2', expect: expectAt }), PROTOCOL)).toBe('another checkpoint')
+    },
+  )
+
+  it('a requeued turn starts fresh: the start after a lost turn expects the transcript before it, not the kept one', () => {
+    // The kept process answered turn 2 (checkpoint 12). Turn 2's `released` never reached the Worker (a fence), so it
+    // requeues turn 2 as a new attempt that expects the checkpoint turn 1 left (8): never the kept process.
+    const requeue = config({ runId: 'r2-attempt-2', expect: { mainEntries: 8, lastUuid: 'u8', lastUuidIndex: 7 } })
+    expect(takeRefusal(keptFor(config()), requeue, PROTOCOL)).toBe('another checkpoint')
+    // A requeue of a turn whose session never got far enough to resume (a first turn) isn't a resume at all.
+    expect(takeRefusal(keptFor(config()), config({ runId: 'r1-attempt-2', resume: false, expect: null }), PROTOCOL)).toBe('not a resume')
+  })
+
+  it('another session, a deferred call’s resume and a start with typed links never take it', () => {
+    const kept = keptFor(config())
+    expect(takeRefusal(kept, config({ sessionId: '0d6c1f8e-4b2a-4c1e-9a77-5e2b3c4d5e6f' }), PROTOCOL)).toBe('another session')
+    expect(takeRefusal(kept, config({ prompt: '' }), PROTOCOL)).toBe('not keepable')
+    expect(takeRefusal(kept, config({ webFetchTyped: ['https://example.com/a'] }), PROTOCOL)).toBe('not keepable')
+    expect(keepable(config({ prompt: '' }))).toBe(false)
+    expect(keepable(config())).toBe(true)
+  })
+
+  test.prop([fc.double({ min: 0, max: 10, noNaN: true }), fc.double({ min: 0.01, max: 2, noNaN: true })])(
+    'takes it only while a full per-turn ceiling is left under the query’s budget',
+    (spentUsd, ceiling) => {
+      const c = config({ maxBudgetUsd: ceiling })
+      const kept = keptFor(c, { spentUsd })
+      const refusal = takeRefusal(kept, config({ runId: 'r2', maxBudgetUsd: ceiling }), PROTOCOL)
+      expect(refusal).toBe(spentUsd + ceiling <= ceiling * KEEP_BUDGET_TURNS ? null : 'budget')
+    },
+  )
+})

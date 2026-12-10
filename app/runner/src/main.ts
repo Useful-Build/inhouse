@@ -49,6 +49,7 @@ const root = createRoot({
   apiPeerAllowed,
   boot: () => bootMarks(process.env, codeRanAt, listenedAt),
   streamLive: runnerSwitch(process.env, 'STREAM_LIVE'),
+  sessionKeep: runnerSwitch(process.env, 'SESSION_KEEP'),
   log,
 })
 

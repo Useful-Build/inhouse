@@ -1056,6 +1056,24 @@ Chat: tool calls wait less (audit record and the hub's per-turn read)
             records not stored yet loses them (8 at most) and nothing marks the gap (the Worker doesn't compare its trace's
             `audit` events with `tool_calls`)
 
+Chat: a follow-up reuses the chat's session process
+  Path:     a follow-up in a chat within 5 minutes of its last answer, on the same settings -> the turn
+  Selector: no screen; the turn's container timing (no `skills_write` mark, a `spawn` a few ms after `user`)
+  Expected: nothing a person sees changes except speed. With `SESSION_KEEP` (server/speed-switches.ts) on, a clean turn's
+            session process waits up to 5 minutes and takes the chat's next message on the same query, when that start's
+            launch (every start field but the turn's own) and its checkpoint match; anything else starts fresh, as
+            before. Between turns it has no token and anything it does ends it. Each turn keeps its own token, file
+            restore, tool check, files save, checkpoint, audit flush and per-turn limits; the Worker's ledger holds each
+            turn to its own ceiling. At most 8 per container, oldest ended first. Off: as before
+  Covered:  runner/test/run/keep.test.ts (take, fresh on a changed setting or ceiling, a requeue, another chat, no token
+            between turns, a call or a word while idle, failed and deferred turns, the switch off, the idle limit, the
+            stop, the cap under 30 chats, a full pool, the audit flush before `released`), runner/test/run/kept-table.test.ts,
+            runner/test/session/keep.test.ts (the launch and checkpoint rules, properties), runner/test/run/session.test.ts
+            ("a kept process": one query, the budget, `maxTurns`, per-turn cost and limits, what ends it),
+            runner/test/store/kept-differential.test.ts (the real CLI: kept against fresh, the same stored conversation,
+            and a fresh resume of a kept store), server/egress/kept-turn-ceiling.test.ts (the ledger holds a kept turn)
+  Gaps:     the time saved is measured on the sandbox bench, not by a test; the save after each answer is unchanged
+
 Chat: the prompt cache lasts an hour
   Path:     a follow-up in a chat after a pause of more than 5 minutes and under an hour -> the model call
   Selector: no screen; the Usage page's cost and a turn's cache read and write tokens in its trace
