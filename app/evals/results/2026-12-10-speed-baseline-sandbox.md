@@ -88,6 +88,10 @@ comes at 1.8 s, the result at 2.8 s and the save ends at 4.1 s. The start chain 
   in the run). The rows' mix differs from a long back-and-forth (mostly answer rows).
 - **S10 enters Settings by its address**, not through the account menu.
 - **Desktop only**, Chromium on a hosted runner, one network location.
+- **S10's Settings step has two modes**: about 50 to 80 ms in 9 runs and about 320 ms in 11, so its p50 (318 ms) is
+  the slower mode's. Not explained yet.
+- **S5 to S10's lines carry the note "the turn.finished event carried no timing record in this build"**: the bench adds
+  it to any scenario without `record.*` numbers, and these send no turn. The S1 to S4 lines carry the record.
 
 ## What can't be measured yet
 
