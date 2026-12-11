@@ -29,6 +29,8 @@ function lastRead(questionId: string): Read {
 export function ChatQuestion({ questionId }: { questionId: string }) {
   const followActiveRuns = useUi(s => s.followActiveRuns)
   const [read, setRead] = useState<Read>(() => lastRead(questionId))
+  // Drawn from this tab's memory until its first read lands: its answers wait until then (it may have settled elsewhere).
+  const [reread, setReread] = useState(() => lastQuestion(questionId) === undefined)
   // Each read is the open list, then the settled read when the list doesn't hold it (sent with the list when this tab last
   // read it settled, as it most likely still is). Only the newest read's answer is drawn, so an older one that lands late
   // (a question asked again meanwhile) never draws it as settled.
@@ -48,8 +50,9 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
           keepQuestion(questionId, question)
           if (question) noteQuestion(question)
           setRead(question ? { state: 'card', question } : { state: 'settled' })
+          setReread(true)
         },
-        (e: unknown) => { if (n !== latest.current) return; console.warn('Inhouse: could not read the question.', e); setRead({ state: 'error' }) },
+        (e: unknown) => { if (n !== latest.current) return; console.warn('Inhouse: could not read the question.', e); setRead({ state: 'error' }); setReread(true) },
       )
   }, [questionId])
   useEffect(() => { load() }, [load])
@@ -67,7 +70,7 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
   // The answer resumes the chat on the server; the open thread follows the run that starts, as it does for a message it sent.
   // The answered question tells the thread, which folds it into the turn's steps (card-fold.ts).
   const answered = (q: Question) => { keepQuestion(questionId, q); noteQuestion(q); followActiveRuns() }
-  if (read.state === 'card') return <QuestionCard key={`${read.question.id}:${read.question.state}`} question={read.question} onAnswered={answered} />
+  if (read.state === 'card') return <QuestionCard key={`${read.question.id}:${read.question.state}`} question={read.question} onAnswered={answered} held={!reread} />
   return (
     <div role="group" aria-label="Question from your Inhouse agent" data-question={read.state} className={cn(CONFIRMATION_SHEET, 'flex w-prose-measure flex-wrap items-center gap-2 text-sm text-muted-foreground')}>
       {read.state === 'loading' && <span className="min-w-0 flex-1" role="status">Loading the question.</span>}
