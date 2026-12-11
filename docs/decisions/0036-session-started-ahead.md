@@ -2,7 +2,7 @@
 
 - Status: accepted, 2026-12-10 (the orchestrator's decision "A plus D" on Wasim's standing yes of 2026-12-10 for the
   Lane 4 list and the ledger; ledger item R1)
-- Plan: [Speed, P12](../plans/2026-12-10-speed/plan.md#p12-start-ahead-on-open-and-typing)
+- Plan: [Speed, P12](../history/2026-12-10-speed/plan.md#p12-start-ahead-on-open-and-typing)
 - Builds on: [0035](0035-session-kept-between-messages.md)
 
 ## Context

@@ -3,12 +3,12 @@
 - Status: proposed, 2026-12-07 (Wasim's decisions of 2026-12-07; accepted when the plan PR is approved)
 - Amended: 2026-12-10, items 3 and 9 (Wasim's decision on issue #1349: approval follows the tool, not its text); item 3
   again the same day (a tool a reviewed manifest names takes its connect start when it appears later)
-- Supersedes in part: master plan D3 (`docs/plans/2026-11-24-master-plan.md`, "a write tool on an MCP server whose
+- Supersedes in part: master plan D3 (`docs/history/2026-11-24-master-plan.md`, "a write tool on an MCP server whose
   effect Inhouse hasn't reviewed"), master plan sections 4.4 ("Unknown write tools always ask") and 12 ("writes ask"),
   [0032](0032-one-door-two-roles.md) item 6 (the exact OK for each connected write), the one-door plan section 2.6
   guard 3, [0025](0025-slack-is-a-connected-tool.md) (Slack read-only for the agent), the connect-any-tool plan's
   "unknown writes always ask" and S-40's "still exact, every time".
-- Plan: [Open tools, a one-click catalog and the chat fixes](../plans/2026-12-07-open-tools-and-chat-fixes.md)
+- Plan: [Open tools, a one-click catalog and the chat fixes](../history/2026-12-07-open-tools-and-chat-fixes.md)
 
 ## Context
 

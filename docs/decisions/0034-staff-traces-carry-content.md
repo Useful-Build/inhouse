@@ -3,7 +3,7 @@
 - Status: accepted, 2026-12-08 (Wasim's decisions of 2026-12-08)
 - Clarifies: [0032](0032-one-door-two-roles.md) item 4 ("our staff reach chat contents only from the backend, under
   the data agreement")
-- Plan: [Tracing and observability](../plans/2026-12-08-tracing/plan.md)
+- Plan: [Tracing and observability](../history/2026-12-08-tracing/plan.md)
 
 ## Context
 

@@ -388,7 +388,7 @@ release (Wasim), acceptance checks on house.
   `writes.golden.json`.
 - **Workflows:** nightly catalog metadata check under `.github/`.
 - **Decision 0033** (supersedes in part D3, master plan 4.4 and 12, 0032 item 6, one-door plan 2.6 guard 3, 0025, the
-  connect-any-tool plan's "unknown writes always ask" (`docs/plans/2026-11-26-connect-any-tool.md:161-164`) and S-40's
+  connect-any-tool plan's "unknown writes always ask" (`docs/history/2026-11-26-connect-any-tool.md:161-164`) and S-40's
   "still exact, every time" (`members-approve.ts:1-4`)).
 
 ## 5. Evals

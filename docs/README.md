@@ -33,29 +33,9 @@ disagrees with it: fix the doc.
 [decisions/](decisions/README.md): one record per decision, numbered. A record is never deleted; a later one marks it
 superseded.
 
-## Plans
+## Milestones
 
-Active (being built, or partly built):
-
-- [2026-12-10 the Speed milestone](plans/2026-12-10-speed/plan.md): approved 2026-12-10, building on `fleet/speed`; stream words, a warm
-  container, fewer waits per turn, fast navigation, a benchmark and a CI guard, on one fleet
-  ([tracker](plans/2026-12-10-speed/tracker.md)).
-- [2026-12-08 tracing and observability](plans/2026-12-08-tracing/plan.md): planned, decided; Cloudflare tracing
-  per brand plus Langfuse Cloud US.
-- [2026-12-07 open tools, a one-click catalog and the chat fixes](plans/2026-12-07-open-tools-and-chat-fixes.md):
-  building (decision [0033](decisions/0033-connected-tools-switch-is-the-approval.md)).
-- [2026-12-06 one door, two roles](plans/2026-12-06-one-door-two-roles.md): Release 1 merged (#1038), Release 2
-  waits.
-- [2026-11-24 master plan](plans/2026-11-24-master-plan.md): Stage 1 done; what's left is in
-  the [Roadmap issue](https://github.com/Useful-Build/inhouse/issues/1317).
-
-Finished, kept at their path because code or specs cite them (each has a status line):
-[production](plans/2026-11-19-production.md), [P5 connectors](plans/2026-11-19-p5-connectors.md),
-[needs-you cards](plans/2026-11-21-needs-you-cards-and-panel.md), [P6a memory and skills](plans/2026-11-22-p6a-memory-skills.md),
-[M4 acceptance evidence](m4-acceptance-evidence.md).
-
-History: [history/](history/) holds finished, retired and superseded plans (the backend plan and its phases, the
-setup plan, the 2026-11-22 master plan, connect any tool, the UI plans, the 2026-11-24 cleanup audit plan). Read them for why, not for what's current.
+A milestone is its GitHub issues, a GitHub milestone and one tracking issue (waves and PRs). There are no plan files; the old plans, specs and trackers are in [history/](history/). Read them for why, not for what's current. [M4 acceptance evidence](m4-acceptance-evidence.md) is the proof M4 shipped. The open work is in the [Roadmap issue](https://github.com/Useful-Build/inhouse/issues/1317).
 
 ## Evals
 

@@ -3,7 +3,7 @@
 - Status: accepted, 2026-12-10 (Wasim's Y5 "session kept alive for 5 minutes", and his standing yes of 2026-12-10 for
   the Lane 4 list and the ledger, D3). Idle limit raised from 5 to 15 minutes the same day, on that standing yes (P12's
   PR, with [0036](0036-session-started-ahead.md)).
-- Plan: [Speed, P11](../plans/2026-12-10-speed/plan.md#p11-keep-the-session-alive-between-messages)
+- Plan: [Speed, P11](../history/2026-12-10-speed/plan.md#p11-keep-the-session-alive-between-messages)
 
 ## Context
 

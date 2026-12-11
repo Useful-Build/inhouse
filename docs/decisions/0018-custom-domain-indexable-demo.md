@@ -2,7 +2,7 @@
 
 - Status: accepted, 2026-11-19. Built in the hardening project (`fleet/hardening`)
 - Was: production plan PD2, PD3
-- Plan: [production plan, Decisions](../plans/2026-11-19-production.md#decisions)
+- Plan: [production plan, Decisions](../history/2026-11-19-production.md#decisions)
 
 ## Context
 

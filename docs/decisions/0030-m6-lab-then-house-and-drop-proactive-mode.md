@@ -4,7 +4,7 @@
 
 - Status: accepted, 2026-12-02
 - Amends: [0026](0026-one-agent-replaces-watch-act-run.md) (the Proactive switch, the proactive budget and proactive runs are gone; one control is left, permission prompts)
-- Plan: [master plan](../plans/2026-11-24-master-plan.md) sections 4.7, 7 (M5, M6), 8 and 9
+- Plan: [master plan](../history/2026-11-24-master-plan.md) sections 4.7, 7 (M5, M6), 8 and 9
 
 ## Context
 
