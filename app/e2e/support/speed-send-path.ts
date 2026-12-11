@@ -18,8 +18,19 @@ type Budgeted = 'prompt_ms' | 'kept_recheck_ms' | 'start_ms'
 /** The most a scenario's median and its worst run may take, in ms. */
 export interface Budget { p50: number; worst: number }
 
-/** The budgets, per scenario. */
-export const SEND_BUDGETS: Readonly<Record<string, Partial<Record<Budgeted, Budget>>>> = {}
+/**
+ * The budgets, per scenario: the first run on house-shaped connections (2026-12-11, the fleet base `dfbed3ac3`, CAL
+ * `do_d1_ms` 75, `edge_ms.all` 129.7, DFW) with room for a sandbox's run-to-run noise: its median times 1.2 and its
+ * worst run times 1.3, each rounded up to 50 ms. They hold today's cost (the hub's account walk, the kept session's list
+ * re-read) and catch it growing; each change that removes some of it tightens the budgets it moved, from its own run.
+ */
+export const SEND_BUDGETS: Readonly<Record<string, Partial<Record<Budgeted, Budget>>>> = {
+  'S1': { prompt_ms: { p50: 2450, worst: 2650 }, start_ms: { p50: 5800, worst: 6650 } },
+  'S2-spare': { prompt_ms: { p50: 2400, worst: 2900 }, start_ms: { p50: 2750, worst: 3150 } },
+  'S2-fresh': { prompt_ms: { p50: 2400, worst: 3200 }, start_ms: { p50: 2750, worst: 3600 } },
+  'S3': { prompt_ms: { p50: 2400, worst: 2800 }, kept_recheck_ms: { p50: 1000, worst: 1400 }, start_ms: { p50: 2600, worst: 3050 } },
+  'S4': { prompt_ms: { p50: 2400, worst: 2800 }, start_ms: { p50: 2750, worst: 3200 } },
+}
 
 /** One run's send path from the bench's metrics of it (`sendMetrics`); a number the run lacks is left out. */
 export function sendPathOf(r: Record<string, number | undefined>): Partial<Record<SendPathName, number>> {
