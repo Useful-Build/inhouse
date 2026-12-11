@@ -1102,7 +1102,8 @@ Chat: speed marks and the speed bench
   Expected: nothing a person sees changes. Each action sets its marks in the browser's own memory, in milliseconds from navigation
             start: `send`, `send-ack`, `first-frame`, `badge-live`, `first-words`, `last-word` (a send), `chat-open`,
             `chat-painted`, `chat-settled` (a chat asked for; settled is the last DOM, size or scroll change in the page's
-            main region before 150 ms of quiet after the paint, none when it keeps changing for 10 s), `nav-start`, `nav-painted` (a
+            main region before 150 ms of quiet after the paint, none when it keeps changing for 10 s; watched only on a
+            page that asks for it, as the bench and the motion checks do), `nav-start`, `nav-painted` (a
             page asked for), `app-shell`, `app-ready` (a load). A mark is set once per action by the first thing that
             qualifies, one entry per name, and sends nothing. The bench prints one JSON line per scenario (S1 to S10) of
             numbers and scenario names only, with a settled number beside each painted one for the chat opens
@@ -1122,9 +1123,9 @@ Chat: frame checks for switching, opening, reloading and coming back
             first frame after the click, never a blank or skeleton frame, and no row moves more than 2 px. A cold chat shows
             its skeleton in the first frame, swaps once to rows, and no row moves after. A reload's states only move
             forward (blank, shell, skeleton, rows), with no hero or raw markdown frame and a layout shift of at most 0.02
-            after the rows. Coming back puts the reader's row within 2 px of where they left it in the first frame. A budget
-            a flow misses today is recorded as its baseline (each spec's `MISSED_TODAY`) until the item that fixes it turns
-            the check on
+            after the rows. Coming back puts the reader's row within 2 px of where they left it in the first frame. Row
+            places are read from the window, so the whole thread moving counts. A budget a flow misses today has today's
+            worst value as its ceiling (each spec's `MISSED_TODAY`) until the item that fixes it sets the budget back
   Covered:  e2e/support/frames.test.ts, e2e/motion/switch.spec.ts, e2e/motion/return.spec.ts,
             e2e/motion/cold-open.real.spec.ts, e2e/motion/reload.real.spec.ts (dispatched only: the `motion` workflow,
             MOTION=1; not in CI's normal run)
