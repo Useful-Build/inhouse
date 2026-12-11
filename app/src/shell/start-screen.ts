@@ -4,7 +4,6 @@
 // loading screen (`NotConnected`), or the shell's frame when this browser was signed in last time (`wasSignedIn`).
 import type { AgentData } from '../agent/types'
 import { notOnTeam } from './not-on-team'
-import { PINNED_HINT_KEY } from './pinned-hint'
 
 export type StartScreen = 'app' | 'not-connected' | 'not-on-team' | 'signed-out' | 'load-error'
 
@@ -41,7 +40,7 @@ export function noteStartScreen(screen: StartScreen, storage: HintStorage = loca
 
 /** Sign out (with the saved session): the next load shows the loading screen, not a frame for someone who left. */
 export function forgetSignedIn(storage: HintStorage = localStorage): void {
-  write(storage, s => { s.removeItem(SIGNED_IN_KEY); s.removeItem(PINNED_HINT_KEY) })
+  write(storage, s => s.removeItem(SIGNED_IN_KEY))
 }
 
 function write(storage: HintStorage, op: (s: HintStorage) => void) {
