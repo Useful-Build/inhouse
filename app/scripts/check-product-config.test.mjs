@@ -74,6 +74,9 @@ const RULE_TEXT = {
   // unsafe.metadata would override compatibility_flags at upload; a product config without main skipped the fetch rule.
   'unsafe': 'unsafe is set: a deployable config has no unsafe block',
   'no-main': 'main must be set: the product is a Worker script',
+  // The product template's region hint, and only that (absent passes: a build before it had none).
+  'placement-region': 'placement must be absent or exactly { region: "aws:us-east-1" } (the product template\'s region hint), not {"region":"aws:eu-west-1"}',
+  'placement-field': 'placement must be absent or exactly { region: "aws:us-east-1" } (the product template\'s region hint), not {"region":"aws:us-east-1","mode":"smart"}',
   'sbx-name': 'config.name carries inhouse-sbx-',
   'sbx-host': 'config.vars.INHOUSE_ACCESS carries inhouse-sbx-',
 }
