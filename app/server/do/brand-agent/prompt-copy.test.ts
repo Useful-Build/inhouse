@@ -201,6 +201,26 @@ describe('a refresh that fails', () => {
   })
 })
 
+describe('the accounts the copy keeps', () => {
+  it("hold only what the prompt reads: never who connected an account, its key, scopes, error or times", async () => {
+    const connected: AccountSummary = { ...SHOPIFY, status: { ...SHOPIFY.status, connectedBy: 'm_admin', connectedAt: '2026-12-11T10:00:00.000Z' as never, kid: 'k9', scopes: ['read_orders'], lastError: { code: 'upstream_unavailable', at: '2026-12-11T10:01:00.000Z' as never }, revokeFailedAt: '2026-12-11T10:02:00.000Z' as never, expiresAt: '2026-12-12T10:00:00.000Z' as never } }
+    const hub: Hub = { accounts: { ok: true, value: [connected] }, writes: true, calls: 0 }
+    await inCopy(hub, async (copy, build, sql) => {
+      // Kept both ways: by a refresh, and by a turn's own read with nothing kept.
+      for (const keep of [() => copy.refresh('socket', null), async () => { await build('t_fill') }]) {
+        sql.exec('DELETE FROM prompt_copy')
+        await keep()
+        const rows = sql.exec<{ value_json: string }>("SELECT value_json FROM prompt_copy WHERE kind = 'accounts'").toArray()
+        expect(rows).toHaveLength(1)
+        expect(rows[0]!.value_json).not.toMatch(/m_admin|k9|read_orders|upstream_unavailable|2026-12/)
+        expect(JSON.parse(rows[0]!.value_json)).toEqual([{ ...connected, status: { ...connected.status, connectedBy: null, connectedAt: null, kid: null, scopes: [], lastError: null, revokeFailedAt: null, expiresAt: null } }])
+      }
+      // The prompt from the kept row is the prompt from the hub's whole answer.
+      expect((await build('t_kept')).text).toBe((await fromHub(hub, 't_kept')).text)
+    })
+  })
+})
+
 describe("a person's data delete", () => {
   it('takes their copy with it and leaves everyone else\'s', async () => {
     const hub: Hub = { accounts: { ok: true, value: [SHOPIFY] }, writes: true, calls: 0 }

@@ -60,6 +60,23 @@ export function hubMemberLists(env: { DB: D1Database; HUB?: unknown; HUB_CONNECT
     return { writes: writes.length > 0, lists: await sha256Hex(canonicalJson({ tools: tools.value, writes })) }
   }
 }
+/**
+ * The accounts as the copy keeps them: only what the prompt reads (which apps, configured, live, paused, to reconnect).
+ * Who connected an account, its keys, scopes and times are a person's data and the hub's, never kept here, so a person's
+ * data delete has nothing of theirs to find in this row, and a re-grant doesn't change the stamp.
+ */
+export const promptAccounts = (accounts: readonly AccountSummary[]): AccountSummary[] => accounts.map(a => ({
+  accountId: a.accountId,
+  connector: a.connector,
+  configured: a.configured,
+  ...(a.shop === undefined ? {} : { shop: a.shop }),
+  ...(a.currency === undefined ? {} : { currency: a.currency }),
+  status: {
+    accountId: a.status.accountId, state: a.status.state, paused: a.status.paused, kind: a.status.kind, needsReconnect: a.status.needsReconnect,
+    kid: null, expiresAt: null, scopes: [], lastError: null, connectedBy: null, connectedAt: null, revokeFailedAt: null,
+  },
+}))
+
 /** Why a refresh ran, for its log line. */
 export type RefreshWhy = 'run_start' | 'socket' | 'changed'
 /** The accounts row is the brand's: no member. A run with no acting member is keyed `''` (a member id is never empty). */
@@ -101,7 +118,7 @@ export class PromptCopy {
           if (kept !== undefined) return { ok: true as const, value: kept }
           // Copied and released at once (shared/rpc-answer.ts): the answer is kept, and BrandAgent must not hold the call.
           const r = plainAnswer(await gateway.listAccounts(scope))
-          if (r.ok) this.#fill('accounts', BRAND, r.value)
+          if (r.ok) this.#fill('accounts', BRAND, promptAccounts(r.value))
           return r
         },
       },
@@ -188,18 +205,16 @@ export class PromptCopy {
     const members = new Set([...kept, ...this.#members])
     this.#members.clear()
     const gateway = this.#hub.gateway
-    // A change whose read fails leaves no stamp on the old answers: the runner then reads its lists, as with no stamp.
-    const unstamp = (member?: string) => changed ? () => {
-      if (member === undefined) this.#sql.exec("DELETE FROM prompt_copy WHERE kind = 'lists'")
-      else this.#sql.exec("DELETE FROM prompt_copy WHERE kind = 'lists' AND member_id = ?", member)
-    } : undefined
+    // A change's old lists can't vouch for a turn: no stamp until this refresh reads them again (a read that fails leaves
+    // none, so the runner reads its lists, as with no stamp).
+    if (changed) this.#sql.exec("DELETE FROM prompt_copy WHERE kind = 'lists'")
     await Promise.all([
-      gateway === null ? null : this.#refreshOne('accounts', why, unstamp(), async () => {
+      gateway === null ? null : this.#refreshOne('accounts', why, async () => {
         const r = plainAnswer(await gateway.listAccounts({ kind: 'server', job: 'prompt.copy', requestId: `prompt-copy-${crypto.randomUUID()}` }))
-        return r.ok ? { rows: [['accounts', BRAND, r.value]] } : { code: r.error.code }
+        return r.ok ? { rows: [['accounts', BRAND, promptAccounts(r.value)]] } : { code: r.error.code }
       }),
       // One read of a member's write tools gives the prompt's word and, with their read tools, the lists' hash.
-      ...[...members].map(m => this.#refreshOne('writes', why, unstamp(m), async () => {
+      ...[...members].map(m => this.#refreshOne('writes', why, async () => {
         const acting = m === BRAND ? null : m
         if (this.#lists === undefined) {
           const w = await this.#hub.writes(acting)
@@ -211,20 +226,15 @@ export class PromptCopy {
     ])
   }
 
-  /** `failed`: what a failed read also does (a change's drops the stamp the old answers would give). */
-  async #refreshOne(kind: Kind, why: RefreshWhy, failed: (() => void) | undefined, read: () => Promise<{ rows: Row[] } | { code: string }>): Promise<void> {
+  async #refreshOne(kind: Kind, why: RefreshWhy, read: () => Promise<{ rows: Row[] } | { code: string }>): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const timeout = new Promise<{ code: string }>(resolve => { timer = setTimeout(() => resolve({ code: 'timeout' }), REFRESH_READ_TIMEOUT_MS) })
       const r = await Promise.race([read(), timeout])
       if ('rows' in r) for (const [k, member, value] of r.rows) this.#put(k, member, value)
-      else {
-        console.error({ event: 'prompt_copy_refresh_failed', why, kind, code: r.code })
-        failed?.()
-      }
+      else console.error({ event: 'prompt_copy_refresh_failed', why, kind, code: r.code })
     } catch (err) {
       console.error({ event: 'prompt_copy_refresh_failed', why, kind, code: 'threw', error: safeError(err) })
-      failed?.()
     } finally {
       clearTimeout(timer)
     }
