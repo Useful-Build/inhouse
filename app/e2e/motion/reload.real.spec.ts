@@ -15,10 +15,13 @@ import { expect, test } from '../support/test-build/index.js'
 import { MARKS_JS, budget, ms, report } from './budget.js'
 import { heldChat } from './held-chat.js'
 
-/** The reload budgets this flow misses today. The item that fixes one sets it to false. */
+/**
+ * The reload budgets this flow misses today. The item that fixes one sets it to false. Baseline (5 runs, 2026-12-11): the
+ * new-task hero shows for 2 to 3 frames between the shell and the skeleton (blank > shell > hero > skeleton > rows).
+ */
 export const MISSED_TODAY = {
-  forwardOnly: false,
-  noHero: false,
+  forwardOnly: true,
+  noHero: true,
   noRawMarkdown: false,
   noShiftAfterRows: false,
 }

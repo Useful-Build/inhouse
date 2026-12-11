@@ -14,7 +14,10 @@ import { firstFrameAfter, framesWhere, maxRowShift, sampleFrames, saveFrames } f
 import { expect, test } from '../support/fx.js'
 import { MARKS_JS, budget, ms, px, report } from './budget.js'
 
-/** The return budgets this flow misses today ("lands at the last question", the audit). The item that fixes one sets it to false. */
+/**
+ * The return budgets this flow misses today. The item that fixes one sets it to false. Baseline (5 runs each way,
+ * 2026-12-11): the chat comes back at its last question, the reader's row 1,200 to 1,224 px from where they left it.
+ */
 export const MISSED_TODAY = {
   readerRowFirstFrame: true,
   noBlankFrames: false,
