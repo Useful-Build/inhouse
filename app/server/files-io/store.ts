@@ -250,6 +250,19 @@ export function fileStore({ db, bucket }: { db: D1Database; bucket: Pick<KeyedBu
     },
 
     /**
+     * Whether the chat holds a file a run's start could list: a saved one (`listCurrent`'s) or an output still pending,
+     * whose confirm may land after the next turn's start (the confirm is drained after the turn that saved it ended).
+     * False means `listCurrent` answers none, and keeps answering none until something is uploaded or saved again.
+     */
+    async holdsAny(chatId: string): Promise<boolean> {
+      return (await first(db, stmt(
+        `SELECT 1 FROM chat_files WHERE chat_id = ? AND state = 'saved' AND replaced_at_ms IS NULL
+         UNION ALL SELECT 1 FROM chat_files WHERE chat_id = ? AND state = 'pending' LIMIT 1`,
+        chatId, chatId,
+      ))) !== null
+    },
+
+    /**
      * The saved outputs of these turns of the chat, oldest first, as their live `file` events named them. A superseded one
      * (a later turn saved the same path) is still its turn's file, as it was live. `json_each`: the turns as one bound
      * value. Bounded by the turns asked for (a history page's) times the outputs a turn may save (`FILE_CAPS.maxFilesPerTurn`).

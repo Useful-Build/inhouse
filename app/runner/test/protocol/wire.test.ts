@@ -53,6 +53,7 @@ import {
   TYPED_LINKS_VERSION,
   PREVIEWS_VERSION,
   TITLES_VERSION,
+  NO_FILES_VERSION,
   SPEED_VERSION,
   TOOL_STAMP_VERSION,
   BootMarks,
@@ -168,8 +169,8 @@ describe('RunStart', () => {
   // and the helpers' agents, subagentModel and actions (additive the same way), the typed links' webFetchTyped (v7, the
   // same way), a new chat's titleFrom (v9, the same way), the late audit route's auditLate (v10, the same way) and the
   // store's storeDelta, the kept session's keepSession and the live lane's live (v10, the same way), and the tool lists'
-  // toolStamp (the same way: absent, a kept turn reads its lists).
-  const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped', 'titleFrom', 'auditLate', 'storeDelta', 'keepSession', 'live', 'toolStamp']
+  // toolStamp (the same way: absent, a kept turn reads its lists) and the chat's noFiles (v11 too, the same way).
+  const OPTIONAL_START_KEYS = ['outputFormat', 'webSearch', 'brandSkills', 'agents', 'subagentModel', 'actions', 'webFetchTyped', 'titleFrom', 'auditLate', 'storeDelta', 'keepSession', 'live', 'toolStamp', 'noFiles']
   it.prop([runStartArb, fc.constantFrom(...Object.keys(RunStart.shape).filter((k) => !OPTIONAL_START_KEYS.includes(k)))])('refuses a missing field', (start, key) => {
     const copy: Record<string, unknown> = { ...start }
     delete copy[key]
@@ -438,6 +439,26 @@ describe('versions', () => {
     expect(TOOL_STAMP_VERSION).toBe(11)
     expect(PROTOCOL_VERSION).toBe(TOOL_STAMP_VERSION)
     expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(TOOL_STAMP_VERSION)
+  })
+
+  // noFiles comes with the stamp's bump: the current version, so a runner one version back is never sent it.
+  it("the noFiles gate: the stamp's version, the current one", () => {
+    expect(NO_FILES_VERSION).toBe(PROTOCOL_VERSION)
+    expect(Math.min(...ACCEPTED_VERSIONS)).toBeLessThan(NO_FILES_VERSION)
+  })
+
+  it('startForPeer and RunStart.noFiles: true or absent, a peer below its gate gets none, and never beside an attachment', () => {
+    const start = { runId: 'r', noFiles: true }
+    expect(startForPeer(start, NO_FILES_VERSION)).toEqual({ start, dropped: [] })
+    expect(startForPeer(start, NO_FILES_VERSION - 1)).toEqual({ start: { runId: 'r' }, dropped: ['noFiles'] })
+    expect(startForPeer({ runId: 'r' }, NO_FILES_VERSION - 1)).toEqual({ start: { runId: 'r' }, dropped: [] })
+    const full = { ...fc.sample(runStartArb, 1)[0]!, attachments: [] }
+    const ok = (noFiles: unknown, attachments: string[] = []) => RunStart.safeParse({ ...full, noFiles, attachments }).success
+    expect(ok(undefined)).toBe(true)
+    expect(ok(true)).toBe(true)
+    for (const bad of [false, 1, 'true', null]) expect(ok(bad), JSON.stringify(bad)).toBe(false)
+    expect(ok(undefined, ['inputs/a.csv'])).toBe(true)
+    expect(ok(true, ['inputs/a.csv'])).toBe(false)
   })
 
   it('startForPeer: a v8 peer gets no titleFrom, a v9 peer gets the start as it is', () => {

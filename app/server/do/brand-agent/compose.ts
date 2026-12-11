@@ -58,6 +58,7 @@ function filesPort(env: Env): FileLedgerPort {
       const r = await files.inputsOf(chatId, fileIds)
       return 'missing' in r ? r : { ok: true, files: r.files.map(chatFile) }
     },
+    holdsAny: chatId => files.holdsAny(chatId),
   }
 }
 

@@ -7,6 +7,13 @@ export type Read<T> = () => Promise<Settled<T>>
 /** The turn's prompt as the start keeps it: a fixed one has no version. */
 export type StartPrompt = { text: string; version: number | null; apps?: readonly string[] | null; actions?: boolean; toolStamp?: string }
 
+/** `read`, started now, not when first asked for: a read only a later step waits for runs beside the ones before it. */
+export function eager<T>(read: () => Promise<T>): Read<T> {
+  const r = once(read)
+  void r()
+  return r
+}
+
 /** `read`, started the first time it is asked for; every later ask gets the same answer. */
 export function once<T>(read: () => Promise<T>): Read<T> {
   let answer: Promise<Settled<T>> | undefined

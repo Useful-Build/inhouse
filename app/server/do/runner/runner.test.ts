@@ -493,6 +493,21 @@ describe('protocol versions (literal wire fixtures)', () => {
     expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([])
   }))
 
+  // `noFiles` comes only from NO_FILES_VERSION: a runner below it is never sent it, and its strict `RunStart` would refuse it.
+  it('a [10, 9] runner gets the start without noFiles, a schema without it parses it, and the drop is logged', t(async state => {
+    const c = new FakeContainer()
+    c.route = fakeRunner([10, 9])
+    const { core, logs } = make(c, state)
+    const none: RunStart = { ...RS, noFiles: true }
+    expect(await core.admit(none)).toEqual({ accepted: true, gen: 1, protocol: 10 })
+    const sent = sentBody(c)
+    expect(sent).not.toHaveProperty('noFiles')
+    const v10Start = RunStartSchema.safeExtend({ noFiles: z.never().optional() })
+    expect(v10Start.safeParse(sent).success).toBe(true)
+    expect(v10Start.safeParse(JSON.parse(JSON.stringify(none))).success).toBe(false)
+    expect(logs.filter(l => l.event === 'start_keys_dropped')).toEqual([{ event: 'start_keys_dropped', turnId: RS.runId, protocol: 10, keys: ['noFiles'] }])
+  }))
+
   it('a 426 from the runner is `protocol`', t(async state => {
     const c = new FakeContainer()
     c.route = fakeRunner([10, 9], () => json(426, { error: 'unsupported protocol version', version: 10 }))

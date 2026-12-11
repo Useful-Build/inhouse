@@ -174,6 +174,8 @@ export interface FileLedgerPort {
    * a turn's attachments (paths and names) from these rows, never from the names the client sent.
    */
   inputsOf(chatId: string, fileIds: readonly string[]): Promise<{ ok: true; files: ChatFile[] } | { missing: string[] }>
+  /** Whether the chat holds a saved file or an output still waiting for its confirm: false, and the run's file list is empty. */
+  holdsAny(chatId: string): Promise<boolean>
 }
 
 /** The ports compose.ts builds for one BrandAgent. */

@@ -29,7 +29,7 @@ import type { Readable, Writable } from 'node:stream'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
-import { ACCEPTED_VERSIONS, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, RunTiming, SESSION_LINE_KINDS, SPEED_VERSION, TOOL_STAMP_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
+import { ACCEPTED_VERSIONS, Health, PROMPT_MAX_CHARS, PROTOCOL_HEADER, PROTOCOL_VERSION, PUSH_BUFFER_MAX_BYTES, ProtocolInfo, NO_FILES_VERSION, RunTiming, SESSION_LINE_KINDS, SPEED_VERSION, TOOL_STAMP_VERSION, type RunEvent } from '../../../shared/protocol/index.ts'
 import { SessionMessage } from '../../src/protocol/local.ts'
 import { openRun, post, postRun, protocolHeaders, runStart, startTestRoot, waitFor, type TestRoot } from './support/root-client.ts'
 import { cleanup, gate, spawnFixture, testSessionUsers } from './support/test-seams.ts'
@@ -924,6 +924,14 @@ describe('protocol version', () => {
     const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(v) }, body: JSON.stringify(start) })
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({ error: `a v${v} start carries toolStamp, which comes only from v${TOOL_STAMP_VERSION}` })
+  })
+
+  it('a start below NO_FILES_VERSION carrying noFiles is refused (400): no Worker at that version sends it', async () => {
+    const start = { ...runStart({ prompt: 'echo:m:1' }), noFiles: true as const }
+    const v = NO_FILES_VERSION - 1
+    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(v) }, body: JSON.stringify(start) })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: `a v${v} start carries noFiles, which comes only from v${NO_FILES_VERSION}` })
   })
 
   it('a non-canonical spelling of the current version gets 426', async () => {

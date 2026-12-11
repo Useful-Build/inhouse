@@ -940,6 +940,38 @@ describe('the run lifecycle', () => {
     }
   })
 
+  // Ways it could fail, written first: a start that says the chat holds no files still asks for the list (the round trip
+  // the word is there to save), or skips the sweep with it, so a warm folder's leftovers reach the turn; a start without
+  // the word no longer lists, so the chat's files never come in.
+  it.each([
+    { noFiles: true, held: [], listed: false, inputs: [] },
+    { noFiles: undefined, held: ['inputs/brief.txt'], listed: true, inputs: ['brief.txt'] },
+  ] satisfies { noFiles: true | undefined; held: string[]; listed: boolean; inputs: string[] }[])('files: noFiles $noFiles lists the chat\'s files: $listed; the folder holds only what the chat holds', async ({ noFiles, held, listed, inputs }) => {
+    const egress = fakeEgress()
+    for (const path of held) egress.files.set(path, { body: new TextEncoder().encode('brief') })
+    const cwd = mkdtempSync(join(tmpdir(), 'runner-nofiles-'))
+    for (const [rel, text] of [['inputs/old.txt', 'gone'], ['outputs/old/answer.txt', 'gone'], ['scratch.txt', 'S']]) {
+      mkdirSync(join(cwd, rel, '..'), { recursive: true })
+      writeFileSync(join(cwd, rel), text)
+    }
+    const seen: unknown[] = []
+    const q = scriptedQuery(async function* ({ options }) {
+      seen.push(readdirSync(join(options.cwd!, 'inputs')), readdirSync(join(options.cwd!, 'outputs', 'old')), existsSync(join(options.cwd!, 'scratch.txt')))
+      yield result
+    })
+    const h = harness(q.query, testQueryGuards, { egress, cwd })
+    try {
+      h.deliver({ type: 'run', config: config({ noFiles }) })
+      await h.done
+      expect(egress.calls.includes('GET /files/')).toBe(listed)
+      expect(seen).toEqual([inputs, [], true])
+      expect(h.logs).toContainEqual({ type: 'files_swept', removed: 2 })
+      expect(types(h.events()).at(-1)).toBe('finished')
+    } finally {
+      rmSync(cwd, { recursive: true, force: true })
+    }
+  })
+
   // Ways it could fail, written first: a deck is previewed for a Worker that didn't say it takes previews (the root says
   // so with the run, from v8), or not previewed for one that did.
   it.each([

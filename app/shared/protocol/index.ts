@@ -85,6 +85,8 @@ export const SPEED_VERSION = 10
  * and a runner refuses a start below it that carries one; a runner that gets none reads its kept process's lists as before.
  */
 export const TOOL_STAMP_VERSION = 11
+/** `RunStart.noFiles` comes with the stamp's version: dropped for a runner below it (`startForPeer`), refused by one. */
+export const NO_FILES_VERSION = TOOL_STAMP_VERSION
 /**
  * The env names the Worker sets on a container start for the speed switches the runner reads (one value each, `1` on,
  * `0` off). Here, not in `server/speed-switches.ts`, because the runner's image carries `shared/protocol/` and nothing
@@ -148,6 +150,7 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
   if (version < TYPED_LINKS_VERSION) drop('webFetchTyped')
   if (version < SPEED_VERSION) for (const k of ['auditLate', 'storeDelta', 'keepSession', 'live']) drop(k)
   if (version < TOOL_STAMP_VERSION) drop('toolStamp')
+  if (version < NO_FILES_VERSION) drop('noFiles')
   return { start: out as T, dropped }
 }
 
@@ -398,6 +401,9 @@ export const RunStartFields = z.strictObject({
    * turn had the same stamp takes the turn without reading its lists again; absent or different, they are read.
    */
   toolStamp: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  /** Optional (`NO_FILES_VERSION`): the chat held no file (saved or being saved) when the run was placed, so the runner
+   * skips listing them and clears only `inputs/` and `outputs/`. Absent: it lists them. Never beside an attachment. */
+  noFiles: z.literal(true).optional(),
 })
 
 /**
@@ -405,12 +411,13 @@ export const RunStartFields = z.strictObject({
  * `subagentModel` come together or not at all: `researcher` has no model without one, and a model with no helpers is a
  * mistake.
  */
-export function checkRunStart(v: { prompt: string; resume: boolean; expect: unknown; agents?: unknown; subagentModel?: unknown; webFetchDomains: unknown; webFetchTyped?: unknown }, ctx: z.RefinementCtx) {
+export function checkRunStart(v: { prompt: string; resume: boolean; expect: unknown; agents?: unknown; subagentModel?: unknown; webFetchDomains: unknown; webFetchTyped?: unknown; attachments: readonly unknown[]; noFiles?: true }, ctx: z.RefinementCtx) {
   if (v.prompt === '' && !v.resume) ctx.addIssue({ code: 'custom', path: ['prompt'], message: 'an empty prompt is only for a resume' })
   if (v.resume && v.expect === null) ctx.addIssue({ code: 'custom', path: ['expect'], message: 'a resume carries expect' })
   if (!v.resume && v.expect !== null) ctx.addIssue({ code: 'custom', path: ['expect'], message: "a session's first run has no expect" })
   if ((v.agents === undefined) !== (v.subagentModel === undefined)) ctx.addIssue({ code: 'custom', path: ['subagentModel'], message: 'agents and subagentModel come together' })
   if (v.webFetchTyped !== undefined && v.webFetchDomains === null) ctx.addIssue({ code: 'custom', path: ['webFetchTyped'], message: 'typed links come only with a list' })
+  if (v.noFiles === true && v.attachments.length > 0) ctx.addIssue({ code: 'custom', path: ['noFiles'], message: 'an attachment is one of the chat\'s files' })
 }
 
 /** `POST /runs` body. The run token is accepted here and nowhere else. */
