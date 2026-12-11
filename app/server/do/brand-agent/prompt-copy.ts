@@ -15,8 +15,9 @@ import { PROMPT_READ_DEADLINE_MS, type PromptHubReads } from '../../prompt/conne
 import { plainAnswer } from '../../../shared/rpc-answer.ts'
 import { safeError } from '../../safe-error.ts'
 
-export const PROMPT_COPY_TABLE = `CREATE TABLE IF NOT EXISTS prompt_copy (kind TEXT NOT NULL CHECK (kind IN ('accounts', 'writes')),
-  member_id TEXT NOT NULL, value_json TEXT NOT NULL, at_ms INTEGER NOT NULL, PRIMARY KEY (kind, member_id))`
+/** `kind` is this module's own word for the row (`Kind`), so the table names none: a kind added later needs no new table. */
+export const PROMPT_COPY_TABLE = `CREATE TABLE IF NOT EXISTS prompt_copy (kind TEXT NOT NULL, member_id TEXT NOT NULL, value_json TEXT NOT NULL,
+  at_ms INTEGER NOT NULL, PRIMARY KEY (kind, member_id))`
 
 /** The longest one refresh read may take (a read that never answers must not hold every later refresh). */
 export const REFRESH_READ_TIMEOUT_MS = 10_000
