@@ -131,12 +131,6 @@ export function stepRows(data: AgentData, trace: Trace): StepRow[] {
   })
 }
 
-/** The distinct connected tools the run read (not wrote to), as their names, in the order it read them. */
-export function toolNames(data: AgentData, rows: readonly StepRow[]): string[] {
-  const keys = [...new Set(rows.flatMap(r => (r.tool === null || !r.read ? [] : [r.tool])))]
-  return keys.map(k => data.tools.details[k].name)
-}
-
 export interface Source { id: string; /** The tool's key when it is a connected one, else null. */ tool: string | null; /** Its logo (`toolLogo`), else null. */ logo: string | null; toolName: string; title: string; read?: string; ms?: number }
 
 const words = (t: string) => t.toLowerCase().match(/[a-z0-9#]{3,}/g) ?? []

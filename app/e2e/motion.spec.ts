@@ -71,9 +71,12 @@ function problemsIn(frames: Frame[]): string[] {
     const a = frames[i - 1], b = frames[i]
     // The reader's own scroll up is the one move up allowed.
     if (b.phase !== 'held' && a.top - b.top > JUMP_PX) out.push(`${at(i)}: the view jumped up, scrollTop ${a.top.toFixed(1)} -> ${b.top.toFixed(1)}`)
-    // Pinned: the same question, the spacer holding it near the top, so the answer grows under it without moving it.
-    if (a.qText === b.qText && a.spacer > 0 && b.spacer > 0 && a.q !== null && b.q !== null && Math.abs(b.q - a.q) > JUMP_PX)
-      out.push(`${at(i)}: the pinned question moved ${a.q.toFixed(1)} -> ${b.q.toFixed(1)}`)
+    // Pinned: the same question, the spacer holding it near the top, so the answer grows under it without moving it. The
+    // reader's own scroll moves it by exactly the scroll, so there its place in the content is what must hold.
+    if (a.qText === b.qText && a.spacer > 0 && b.spacer > 0 && a.q !== null && b.q !== null) {
+      const moved = b.phase === 'held' ? (b.q + b.top) - (a.q + a.top) : b.q - a.q
+      if (Math.abs(moved) > JUMP_PX) out.push(`${at(i)}: the pinned question moved ${a.q.toFixed(1)} -> ${b.q.toFixed(1)}`)
+    }
   }
   return out
 }

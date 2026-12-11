@@ -109,3 +109,22 @@ describe('where the card offers it (L2)', () => {
     expect(await levelOf(await ask({ mode: 'ask_only' }))).toBeUndefined()
   })
 })
+
+describe("Activity's plain words for a connected tool's call", () => {
+  const cardNow = async (id: string) => cardOf((await rowOf(db, id))!, AN_ADMIN, HOLD_OVER + 1)
+  const sentWith = async (value: Record<string, unknown>) => {
+    const id = await ask()
+    await port(T0 + 1).answer(AN_ADMIN, id, { choice: 'approve', ifRev: 1 })
+    await send(id, await hubVia(async () => ({ ok: true, value: { ok: true, value } })))
+    return cardNow(id)
+  }
+  it("says the tool's name in words, never its id, in the card's title and its plain words", async () => {
+    const card = await cardNow(await ask())
+    expect(card.title).toBe('Notes write in Notes desk')
+    expect(card.plain).toEqual({ title: 'Write in Notes desk', reads: false })
+  })
+  it('a sent call says it went, or that the tool answered with an error, never the ref with its id', async () => {
+    expect((await sentWith({ ref: 'notes_notes_write ran' })).plain?.result).toBe('Sent.')
+    expect((await sentWith({ ref: 'notes_notes_write answered with an error', isError: true })).plain?.result).toBe('Sent, and Notes desk answered with an error.')
+  })
+})

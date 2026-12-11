@@ -71,8 +71,8 @@ test('At 800 wide with the sidebar open, the review window stacks its brief over
 
 test("Activity: a line that needs you opens a side sheet whose Review the draft opens that draft's review window", async ({ fx, page }) => {
   await start(page, fx, '#/activity')
-  await page.getByRole('radiogroup', { name: 'Filter activity' }).getByRole('radio', { name: 'Needs you', exact: true }).click()
-  const row = page.locator('button[data-activity-row]').first()
+  // A drafted line waits for someone: Activity has no Needs you tab (Approvals holds those), so it's found by its words.
+  const row = page.locator('button[data-activity-row]').filter({ hasText: 'Drafted: ' }).first()
   await row.click()
   const sheet = page.getByRole('dialog')
   await expect(sheet).toBeVisible()

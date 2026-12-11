@@ -9,7 +9,7 @@ import type { PanelFile, SidePanel } from './side-panel'
 export type Page = 'today' | 'library' | 'chats' | 'approvals' | 'routines' | 'activity' | 'apps' | 'app' | 'connect' | 'skills' | 'skill' | 'usage' | 'settings'
 export type Pop = null | 'notif' | 'me' | 'help'
 export type Ambient = 'When Inhouse agent works' | 'Always' | 'Off'
-export type ActivityFilter = 'all' | 'change' | 'needs'
+export type ActivityFilter = 'all' | 'change'
 export type UsageTab = 'person' | 'job' | 'model' | 'tool'
 export type SkillTab = 'all' | 'team' | 'mine'
 /** A skill's name as it shows in its page's link: "Morning check" is "morning-check". */
@@ -159,6 +159,8 @@ export interface UiState {
   connectKey: string
   /** The open skill's page (`skill`): the skill's slug, from `skillSlugs`. */
   skillKey: string
+  /** The routine whose panel Routines opens when it next shows (a chat's routine card's Open); it takes it and clears it. */
+  routineOpen: string | null
   setTab: string
   /** The review window. */
   openId: string | null

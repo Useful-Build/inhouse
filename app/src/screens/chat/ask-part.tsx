@@ -6,6 +6,7 @@
 import { Suspense, lazy, useState } from 'react'
 import { chunk } from '../../lib/lazy-route'
 import { cn } from '@/lib/utils'
+import { useFoldFocus } from './card-fold'
 import { ACTION_CARD, ACTION_CARD_LOADING } from './ask-look'
 
 const card = chunk(() => import('./AskCard'))
@@ -22,10 +23,15 @@ if (typeof window !== 'undefined') {
 
 export function AskPart({ actionId }: { actionId: string }) {
   const [Ready] = useState(() => card.get()?.AskPart)
-  if (Ready) return <Ready actionId={actionId} />
+  // The card's place: a card that folds while it holds the focus hands it to the composer (card-fold.ts).
+  const place = useFoldFocus({ type: 'ask', actionId })
   return (
-    <Suspense fallback={<div className={cn(ACTION_CARD, ACTION_CARD_LOADING)} data-action-card="loading" role="status"><span className="min-w-0 flex-1">Loading the action.</span></div>}>
-      <Lazy actionId={actionId} />
-    </Suspense>
+    <div ref={place} className="contents">
+      {Ready ? <Ready actionId={actionId} /> : (
+        <Suspense fallback={<div className={cn(ACTION_CARD, ACTION_CARD_LOADING)} data-action-card="loading" role="status"><span className="min-w-0 flex-1">Loading the action.</span></div>}>
+          <Lazy actionId={actionId} />
+        </Suspense>
+      )}
+    </div>
   )
 }

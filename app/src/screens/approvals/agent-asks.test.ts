@@ -13,7 +13,7 @@
 //  - a member's admins card that this admin may answer is filed under "Waiting on your team" (as if it
 //    weren't theirs to act on), or doesn't say who asked; a batch answered here leaves the items that joined meanwhile
 //    unseen (the list isn't read again), or the read drops the answered card from the page.
-import { createElement } from 'react'
+import { createElement, Fragment } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -55,7 +55,12 @@ const { setNow } = await import('../../state/display')
 setNow(() => 5000)
 const { AgentAsks } = await import('./AgentAsks')
 const { Permissions } = await import('../settings/Permissions')
-const { ActionRows } = await import('../activity/ActionRows')
+const { useActivityActions } = await import('../activity/ActionRows')
+/** Activity's actions as the page lists them: their rows in a list, and what goes around them. */
+function ActionRows({ needle }: { needle: string }) {
+  const a = useActivityActions(needle)
+  return createElement(Fragment, null, a.rows !== null && a.rows.length > 0 && createElement('ul', null, ...a.rows.map(a.row)), a.around)
+}
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

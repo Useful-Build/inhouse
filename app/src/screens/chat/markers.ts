@@ -1,6 +1,7 @@
 // The thread's markers (UI_BASE_V2 decision 7), worked out from the messages alone: a time before the first message, after a
 // gap of an hour or more and at a day change, and "Switched to <model>" when an answer's model differs from the answer before.
-// A marker goes before a block of the thread: a question, a note, or an answer turn (agent messages in a row, one card).
+// A marker goes before a block of the thread: a question, a note, or an answer turn (agent messages in a row, one card). A
+// turn the server wrote opens with its own note (`<turnId>.u`, "carried on with this task"): the turn's time goes above that note.
 import type { ChatMessage } from '../../agent/types'
 import { daysBefore, msOf, type Display } from '../../lib/format'
 
@@ -20,15 +21,17 @@ export function threadMarkers(msgs: readonly ChatMessage[], d: Display): Map<str
   let lastModel: string | undefined
   let block = ''
   let modelSeen = false
-  let prevRole: ChatMessage['role'] | undefined
+  let prev: ChatMessage | undefined
   const put = (id: string, m: ThreadMarker) => out.set(id, [...(out.get(id) ?? []), m])
   for (const m of msgs) {
-    const starts = m.role !== 'agent' || prevRole !== 'agent'
+    const starts = m.role !== 'agent' || prev?.role !== 'agent'
     if (starts) { block = m.id; modelSeen = false }
-    prevRole = m.role
+    // The note that opens this block's turn (a note has no time of its own): where the turn's time marker goes.
+    const opener = prev?.role === 'event' && prev.id === `${m.id.slice(0, m.id.lastIndexOf('.'))}.u` ? prev.id : block
+    prev = m
     const at = m.role === 'event' || m.at === undefined ? undefined : msOf(m.at)
     // Only a block's first message can carry a time marker: one inside an answer's card has nowhere to show.
-    if (starts && at !== undefined && (lastAt === undefined || at - lastAt >= MARKER_GAP_MS || daysBefore(lastAt, at, d) !== 0)) put(block, { kind: 'time', at })
+    if (starts && at !== undefined && (lastAt === undefined || at - lastAt >= MARKER_GAP_MS || daysBefore(lastAt, at, d) !== 0)) put(opener, { kind: 'time', at })
     if (at !== undefined) lastAt = at
     if (m.role === 'agent' && m.model !== undefined) {
       // The model an answer turn opens with, against the one before it: a change inside one card isn't marked.
