@@ -26,6 +26,8 @@ export interface SessionHost {
   killAll(user: PoolUser): Promise<void>
   /** Empties the uid's own home and temp folder, and removes whatever it owns in the shared writable places (/tmp and the like). */
   wipeUserFiles(user: PoolUser): Promise<void>
+  /** Only what it owns in the shared writable places and its SysV objects: its own folders stay. For a live process. */
+  wipeShared(user: PoolUser): Promise<void>
   /** Makes (or takes over) the session's folder for this user, and the user's own home and temp folder; returns the paths. */
   prepareFolder(sessionKey: string, user: PoolUser): Promise<{ workDir: string; home: string }>
   /** Hands the session's folder back to root, closed to every session user. */
@@ -209,12 +211,21 @@ export function createSessionPool(pool: readonly PoolUser[], host: SessionHost, 
     await host.writeBrandPlugin(entry.user, skills)
   }
 
+  async function wipeShared(sessionKey: string, user: SessionUser): Promise<void> {
+    assertSessionKey(sessionKey)
+    const entry = live.get(sessionKey)
+    // Only for the live session that holds this uid, as the brand skills.
+    if (entry === undefined || entry.user.uid !== user.uid || entry.releasing !== null) throw new SessionReleaseError(`no live session ${sessionKey} as uid ${user.uid}`)
+    await host.wipeShared(entry.user)
+  }
+
   return {
     kind: 'production',
     quarantined: () => quarantined.size,
     allocate,
     release,
     writeBrandSkills,
+    wipeShared,
     state: () => ({
       free: free.map((u) => u.uid),
       live: new Map([...live].map(([k, v]) => [k, v.user.uid])),

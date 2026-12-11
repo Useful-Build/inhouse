@@ -11,7 +11,9 @@
 // - a stop, an interrupt or a timeout on a kept turn leaves the process (or a second end), or a dying process is taken;
 // - a taken process dying before its turn starts fails the run, or the run keeps its user or skips the user checks;
 // - two starts for a kept chat both run, or a start while the last turn still flushes takes a process not yet parked;
-// - a late audit answer from the last turn reaches the next one.
+// - a late audit answer from the last turn reaches the next one;
+// - what a kept turn's uid left in the shared temp folders waits for the process's end, or a process whose wipe failed
+//   is kept anyway.
 import type { ChildProcess } from 'node:child_process'
 import type { Duplex } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -165,6 +167,32 @@ describe('the kept session process', () => {
     await postRun(root, start)
     expect(chatReleased(root.users, start.chatId)).toBe(true)
     expect(endedWhy(root)).toEqual([])
+  })
+
+  it('each kept turn wipes its uid\'s files in the shared temp folders before its run ends, not only when the process does', async () => {
+    let users!: TestUsers
+    let root!: TestRoot
+    const before: boolean[] = []
+    users = testSessionUsers({ onWipeShared: () => void before.push(root.egress.events.get([...root.egress.events.keys()].at(-1)!)!.some((e) => e.type === 'released')) })
+    root = await keepRoot({ users })
+    const t = await firstTurn(root)
+    expect(users.wipedShared).toEqual([t.first.chatId])
+    expect(answeredBy(await postRun(root, t.next())).pid).toBe(t.by.pid)
+    expect(users.wipedShared).toEqual([t.first.chatId, t.first.chatId])
+    // Each time before the turn's `released`, while the process still held its user.
+    expect(before).toEqual([false, false])
+    expect(chatReleased(users, t.first.chatId)).toBe(false)
+    cleanup(users)
+  })
+
+  it('a turn whose wipe fails is not kept: the process ends and its user is released (the release wipes it whole)', async () => {
+    const users = testSessionUsers({ onWipeShared: () => { throw new Error('a file of the uid is still in /tmp') } })
+    const root = await keepRoot({ users })
+    const t = await firstTurn(root)
+    expect(chatReleased(users, t.first.chatId)).toBe(true)
+    expect(root.logs.filter((l) => l.type === 'kept_wipe_failed')).toEqual([{ type: 'kept_wipe_failed', runId: t.first.runId, error: 'Error' }])
+    expect(answeredBy(await postRun(root, t.next())).pid).not.toBe(t.by.pid)
+    cleanup(users)
   })
 
   it('a deferred call’s resume (no message) never takes it, and is never kept', async () => {
