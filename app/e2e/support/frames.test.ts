@@ -1,7 +1,7 @@
 // The frame sampler's checks (frames.ts) on hand-made frames: what each one counts, so a motion scenario's budget reads
 // as written.
 import { describe, expect, it } from 'vitest'
-import { firstFrameAfter, firstRowsFrame, fps, framesWhere, layoutShiftAfter, maxRowShift, stateOf, stateRuns, statesForward } from './frames.ts'
+import { firstFrameAfter, firstRowsFrame, fps, framesWhere, layoutShiftAfter, maxRowShift, showsNewRows, stateOf, stateRuns, statesForward } from './frames.ts'
 import type { FrameSample } from './frames.ts'
 
 const frame = (t: number, over: Partial<FrameSample> = {}): FrameSample => ({
@@ -50,6 +50,17 @@ describe('frame lookups', () => {
   })
 })
 
+describe('showsNewRows', () => {
+  it('counts a frame that still shows only the chat left as not showing the new one', () => {
+    const before = rows(0, { old1: 0, old2: 100 })
+    expect(showsNewRows(rows(16, { old1: 0, old2: 100 }), before)).toBe(false)
+    expect(showsNewRows(frame(16), before)).toBe(false)
+    expect(showsNewRows(rows(16, { old2: 100, a: 200 }), before)).toBe(true)
+    // Nothing before the click (the first frame read): any row is new.
+    expect(showsNewRows(rows(16, { a: 0 }), undefined)).toBe(true)
+  })
+})
+
 describe('maxRowShift', () => {
   it('is the most any row moved from where it first showed, a row that comes later counted from its own first frame', () => {
     const fs = [
@@ -61,6 +72,10 @@ describe('maxRowShift', () => {
     ]
     expect(maxRowShift(fs, 1)).toEqual({ px: 3, id: 'b', frame: 3 })
     expect(maxRowShift(fs, 4)).toEqual({ px: 0, id: null, frame: -1 })
+  })
+  it('catches the whole thread pushed down: tops are from the window, so every row moves', () => {
+    const fs = [rows(0, { a: 100, b: 300 }), rows(16, { a: 134, b: 334 })]
+    expect(maxRowShift(fs, 0)).toEqual({ px: 34, id: 'a', frame: 1 })
   })
   it('catches a slow drift that no two frames show alone', () => {
     const fs = Array.from({ length: 10 }, (_, i) => rows(i * 16, { a: i }))
