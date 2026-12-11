@@ -733,7 +733,7 @@ only)
             mode: Always allow is `read` for a read-only tool and `write` (runs with the 10-second undo) for any other,
             and a tool an Admin marked as only reading counts as Always allow; Needs approval is `ask`; Blocked is
             `off`. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its
-            mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport), so a read-only tool set to Needs approval stays under Read-only tools. A group's header shows its
+            mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read confirmed before that rule, held at the same definition, is kept when a review sends it again), so a read-only tool set to Needs approval stays under Read-only tools. A group's header shows its
             tools' level, or Mixed when they differ (Mixed is only shown, never offered). An Admin's pick on a row or a
             group's header is one route 169 confirm at the generation, revision and hashes the page read (a group sends
             every tool it can set that isn't at the level yet, through the same per-tool checks as one tool); Always

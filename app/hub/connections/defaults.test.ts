@@ -159,6 +159,16 @@ describe('the confirm\'s floor from a manifest', () => {
       for (const mode of ['write', 'ask', 'off'] as const) expect(as(name, mode).ok, `${name} ${mode}`).toBe(true)
     }
   })
+
+  it('a read held at this hash from before the floor is kept when the review confirms it again with a new tool; moving a tool to read, or a read at a new hash, is still refused', async () => {
+    const r = await stored(fresh(), [tool('u'), tool('n', true)])
+    const at = (name: string) => r.tools.find(t => t.name === name)!.defHash
+    const holding = (mode: 'read' | 'ask', hash: string): ConnectionRecord => ({ ...r, tools: r.tools.map(t => (t.name === 'u' ? { ...t, mode, confirmedHash: hash } : t)) })
+    const confirm = (rec: ConnectionRecord) => confirmed(rec, { generation: rec.generation, ifRev: rec.policyRev, tools: [{ name: 'u', defHash: at('u'), mode: 'read' }, { name: 'n', defHash: at('n'), mode: 'ask' }] }, null)
+    expect(confirm(holding('read', at('u'))).ok).toBe(true)
+    expect(confirm(holding('ask', at('u')))).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+    expect(confirm(holding('read', 'f'.repeat(64)))).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+  })
 })
 
 describe('after connect: an updated tool keeps its mode and its new text is what the model reads; an added one asks', () => {
