@@ -138,20 +138,3 @@ test('loading a chat\'s address with the markdown renderer late: the answer neve
   await expect(page.locator('[data-answer-card] strong').filter({ hasText: 'Ridge 30L' })).toBeVisible()
   expect(await page.evaluate(() => (window as unknown as { rawMarkdown: number }).rawMarkdown), 'raw markdown in the page').toBe(0)
 })
-
-test('EXPERIMENT an approvals notice reads the open chat again', async ({ page, context, request }) => {
-  const chat = await chatWithWords(request)
-  await signInAs(context, 'dana')
-  const served = await answerOnce(page, chat.id, chat.page)
-  const list = await holdRoute(page, url => url.pathname === '/api/chats')
-  let sock: { send(m: string): void } | null = null
-  await page.routeWebSocket(/\/api\/socket/, ws => { sock = ws })
-  try {
-    await open(page, 'dana', `#/chats/${chat.id}`)
-    await expect(page.locator('[data-chat-msg]').filter({ hasText: WORDS })).toBeVisible()
-    expect(served.reads()).toBe(1)
-    await expect.poll(() => sock !== null).toBe(true)
-    sock!.send(JSON.stringify({ type: 'changed', lists: ['approvals'] }))
-    await expect.poll(served.reads, 'an approvals notice reads the open chat again').toBe(2)
-  } finally { list.release(); served.release() }
-})
