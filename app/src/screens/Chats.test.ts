@@ -82,6 +82,16 @@ describe('empty chat tool status', () => {
     expect(html).not.toContain(UNREADABLE)
   })
 
+  test('names a live tool connected by address after the built-in ones, as the composer lists them', () => {
+    const data = agent.read()
+    const desk: ToolDetail = { ...tool('Help desk'), accountId: 'mcp:desk', connection: { id: 'mcp:desk', state: 'live', path: 'signin', trusted: false, changed: 0 } }
+    vi.spyOn(agent, 'read').mockReturnValue({
+      ...data, status: 'ready', resources: { ...data.resources, tools: { status: 'ready' } },
+      tools: { ...data.tools, connected: ['shopify'], details: { shopify: tool('Store'), 'mcp:desk': desk }, connection: {} },
+    })
+    expect(renderToStaticMarkup(createElement(TooltipProvider, null, createElement(Chats)))).toContain('Connected to Store and Help desk.')
+  })
+
   test('names readable tools, not a paused one', () => {
     const html = blankChat(['readable', 'paused'])
     expect(html).toContain('Connected to Store.')

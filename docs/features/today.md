@@ -155,16 +155,19 @@ Today: composer logo row
             mark (`ToolMark`): the vendor logo its exact address earned (`connection.logo`), in the menu and the stack,
             else its initials in the menu and its first letter in the round stack (the next tile covers a second);
             never an image by its key, which has no file.
-            A connection switched off in the menu is sent with the message (`connectionsOff` on route 29) and its turn
-            neither lists, calls nor scripts its reads, nor lists or takes its writes (the hub's `connectionsOff` scope
-            and the actions route), nor has a script propose to it; the turns that carry on that message (a question's
+            The switches are each chat's own: a new chat starts with every tool on, and Today's (or a new chat's)
+            switches go with the chat its first question starts. A tool switched off in the menu is sent with the
+            message by its hub account id (`connectionsOff` on route 29: a connection's `mcp:<slug>`, a built-in tool's
+            `shopify:store`). A connection's turn neither lists, calls nor scripts its reads, nor lists or takes its
+            writes (the hub's `connectionsOff` scope and the actions route), nor has a script propose to it; a built-in
+            tool's reads aren't listed or run, and code mode runs only as it does without Shopify (beside a trusted
+            connection, with `shop.graphql` and `tools.shopify` refused and no Shopify write proposed); the turns that carry on that message (a question's
             resume, a job's next steps, an approval's resume) keep the list. A write to a built-in tool (a Slack
-            post, a Shopify change: its own tool, `approval_request` for one, a script's proposal) while that connection
+            post, a Shopify change: its own tool, `approval_request` for one, a script's proposal) while that tool
             is switched off is left out of the actions list and refused with a plain reason naming the tool, and `notification_send`'s post to a listed channel goes to the bell instead.
             Try again on a send that didn't go resends its first list under its key, whatever the switches say now. With
             no tool read now but one connected (a paused connection, say), the menu says "Your Inhouse agent can't read
-            any of your tools right now.", never "No tools are connected yet." beside "0 of 1 tools connected"; a
-            built-in tool's switch is the screen's alone. However many tools, the menu's label and Manage tools stay
+            any of your tools right now.", never "No tools are connected yet." beside "0 of 1 tools connected". However many tools, the menu's label and Manage tools stay
             put and the list (`[data-tools-scroll]`) shows about six and a half rows, then scrolls inside with a slim
             light thumb; the arrow keys bring each switch they reach into view, so every switch stays reachable
   Covered:  e2e/dots-and-today.spec.ts (Larkdesk's first letter in the stack; with the sample's 7 tools the list
@@ -172,8 +175,9 @@ Today: composer logo row
             known-logo connection's logo in the menu and the stack; one letter in the stack), e2e/data-states.spec.ts,
             e2e/real/composer-tools-ui.spec.ts (test build: a live connection listed with its initials and no image,
             switched off and named in the send's `connectionsOff`; on Today too; a paused one isn't listed),
-            src/state/derive.chat-tools.test.ts (the empty note agrees with the counts), src/state/chat-run.test.ts (Try
-            again keeps the list), server/api/tools.test.ts (owner-only personal connections),
+            src/state/derive.chat-tools.test.ts (the empty note agrees with the counts; built-in ids sent), src/state/chat-run.test.ts (Try
+            again keeps the list; the switches are per chat), hub/registry/connections.test.ts and
+            hub/codemode/proposals.test.ts (a built-in tool switched off, code mode included), server/api/tools.test.ts (owner-only personal connections),
             shared/contract/runs.test.ts, server/do/brand-agent/core.test.ts (the turn's grant carries the list),
             server/do/brand-agent/p6-seams.test.ts, jobs/engine.test.ts and asks.test.ts (the resume and continuation
             turns carry it), server/egress/hub.test.ts (the hub's scope), server/egress/mcp-writes.test.ts (no write
@@ -181,5 +185,4 @@ Today: composer logo row
             to it; a Slack proposal refused), server/mcp/tools/approvals/tools.test.ts and notifications/send.test.ts
             (Slack refused, the bell instead), hub/connections/read.test.ts (not listed, run or proposed to),
             hub/index/schemas.test.ts
-  Gaps:     a built-in tool's switch doesn't reach the run, and the switches are one map for the session
-            (#1256)
+  Gaps:     a Shopify write the model calls directly is still listed and taken while Shopify is switched off (#1405)

@@ -123,15 +123,17 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             answered is left alone), server/api/socket.test.ts (the real object's runtime answers `ping` with `pong`),
             src/state/history-gap.test.ts (an open chat's history after a gap; a chat outside the list follows a run),
             src/state/late-card.test.ts (a card that reached its turn after the turn ended), server/api.test.ts (the
-            lists each route names; the sign-in return), server/do/brand-agent/sockets.test.ts (`personal` reaches its
+            lists each route names; the sign-in return; an invited person's first sign-in tells `members`),
+            server/api/connect.test.ts (a refused sign-in return tells no one), src/agent/http/socket-client.test.ts (a
+            notice while a list's first read is out reads it again once it lands), server/do/brand-agent/sockets.test.ts (`personal` reaches its
             owner only; a run's end names `usage`), src/screens/approvals/agent-asks.test.ts (Always allowed and
             Activity read again on a notice), src/screens/settings/notify-store.test.ts (a quiet read on a notice),
             e2e/real/live-updates.spec.ts (two tabs: an action limit switched in one shows in the other with its audit
             line; a chat made elsewhere joins the sidebar and leaves on delete; sandbox deploy: a routine the agent
             makes appears on the open Routines page, a late answer's reply appears in the open chat)
-  Gaps:     an invited person's first sign-in sends no `members` notice (the bind happens in the sign-in path, before
-            any brand object is known to be listening): the Invited tag clears on the next focus or reload. Personal
-            settings across tabs have unit coverage only. A routine's run history and a long job's card read again
+  Gaps:     a change made between a list's first read and the socket's first open is told to no one in that tab (a
+            first open is no catch-up) until the next notice or focus (#1412). Personal settings across tabs have unit coverage
+            only. A routine's run history and a long job's card read again
             on those notices, on a reconnect and when the tab comes back, with no timer of their own. The two container specs in `e2e/real/live-updates.spec.ts` run
             only on a sandbox deploy.
 
@@ -422,12 +424,9 @@ Old tab after a deploy
             within 30 s shows the error screen with Reload instead of looping; offline it shows the error screen and
             doesn't reload; a page that is already open across a deploy is not covered by that reload: its API answers
             must still parse in its strict parsers, so a route whose answer changes in a way the previous parser refuses
-            (a new key, a null where a string was) sends the new shape only to a client that says it reads it (route 84:
-            `X-Inhouse-Skill-Page`, server/api/skills.test.ts parses both shapes with a copy of the previous parser).
-            TODO (2026-12-05): remove `SkillPageV1Schema` and the `X-Inhouse-Skill-Page` header after one release
-            (target: the release after 2026-12-05)
-  Covered:  e2e/route-chunk-failure.spec.ts, e2e/route-title-focus.spec.ts, server/api/skills.test.ts,
-            e2e/api/skills.spec.ts
+            (a new key, a null where a string was) sends the new shape only to a client that says it reads it, for a
+            release, then drops the older shape (route 84 did so with a header, now retired)
+  Covered:  e2e/route-chunk-failure.spec.ts, e2e/route-title-focus.spec.ts
 
 Content Security Policy
   Path:     every page any spec opens
@@ -492,8 +491,8 @@ Memory across reloads
   Path:     change something -> reload -> Reset demo
   Selector: Reset demo
   Expected: drafts, started chats, model pick and Library view survive a reload; Reset demo puts Normal back; old saved
-            values load cleanly
-  Covered:  e2e/memory.spec.ts, e2e/state.spec.ts
+            values load cleanly; two tabs keep each other's changes (a save writes only what its tab changed)
+  Covered:  e2e/memory.spec.ts, e2e/state.spec.ts, src/state/session.property.test.ts (two tabs)
 
 Phone layout (390) - FROZEN 2026-12-05 (docs/decisions/0031-desktop-first-phone-frozen.md): kept working only to
 e2e/phone-smoke.spec.ts (opens on Today with no sideways scroll, the drawer, New task); the specs below run only with

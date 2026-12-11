@@ -9,9 +9,8 @@
 // admin every one, each with its owner (`by`) and `visibility`. A private skill is its maker's until a person shares it.
 // The matrix lets only people reach these routes; any other caller is read as seeing the team's only, changing none.
 import { BrandSkillIdSchema } from '../../shared/contract/audit.ts'
-import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema, SkillPageV1Schema } from '../../shared/contract/skill.ts'
+import { BrandSkillDeleteInputSchema, BrandSkillSharingInputSchema, SkillDefSchema, SkillPageSchema } from '../../shared/contract/skill.ts'
 import type { SkillReference } from '../../shared/contract/skill.ts'
-import { SKILL_PAGE_HEADER, SKILL_PAGE_SHAPE } from '../../shared/protocol/skill-page.ts'
 import type { SkillDef } from '../../shared/contract/skill.ts'
 import { REASON } from '../../shared/contract/error-codes.ts'
 import { brandSkillNameProblem } from '../../shared/protocol/brand-skills.ts'
@@ -60,16 +59,11 @@ export const listSkills: Handler = async c => {
   return apiJson(SkillsAnswerSchema.parse([...ours, ...brand.map(s => brandSkillDef(s, may(s), memberIdOf(c)))]))
 }
 
-/**
- * Route 84: one skill's instructions (no frontmatter) and reference files, the tools it reads (none of ours reads a connected tool) and when it last changed.
- * The page's own client sends `SKILL_PAGE_HEADER`: it gets that shape. A tab opened before reference files came in has a strict
- * parser that wants a string body and refuses `references` (even empty), so it is answered in the first shape: no references.
- */
+/** Route 84: one skill's instructions (no frontmatter) and reference files, the tools it reads (none of ours reads a connected tool) and when it last changed. */
 export const readSkill: Handler = async c => {
   if (new URL(c.request.url).search !== '') return apiError('invalid')
-  const modern = c.request.headers.get(SKILL_PAGE_HEADER) === SKILL_PAGE_SHAPE
-  const answer = ({ references, version, ...p }: { body: string; references?: SkillReference[]; version?: string; tools: string[]; updatedAt: ReturnType<typeof instant> } & Record<string, unknown>) =>
-    apiJson(modern ? SkillPageSchema.parse({ ...p, references, version }) : SkillPageV1Schema.parse({ ...p, body: p.body }))
+  const answer = (p: { body: string; references?: SkillReference[]; version?: string; tools: string[]; updatedAt: ReturnType<typeof instant> } & Record<string, unknown>) =>
+    apiJson(SkillPageSchema.parse(p))
   const name = c.params.name ?? ''
   const ours = ourSkillPage(name)
   if (ours) return answer({ body: ours.body, references: ours.references, version: await ourSkillVersion(name), tools: [], updatedAt: instant(ours.changedAtMs) })

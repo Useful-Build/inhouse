@@ -41,6 +41,8 @@ describe('sign-in binding (failures 1, 2, 6)', () => {
     await stores.members.invite({ name: 'Ada Example', email, role: 'member' }, at(admin))
     const first = await signIn(`s1-${email}`, email)
     expect('ok' in first).toBe(true)
+    // The bind is said (the request path tells the open Members pages); a later sign-in binds nothing.
+    expect(first).toMatchObject({ bound: true })
     const again = await signIn(`s1-${email}`, email)
     expect(again).toEqual({ ok: { ...('ok' in first ? first.ok : {}), requestId: expect.any(String) } })
     expect(await signIn(`s2-${email}`, email)).toEqual({ refused: 'not_invited' })
@@ -63,12 +65,13 @@ describe('sign-in binding (failures 1, 2, 6)', () => {
 
     await remove(id)
     expect(await stores.members.invite({ name: 'Cy Example', email, role: 'admin' }, at(admin))).toMatchObject({ ok: { id, status: 'invited', role: 'admin' }, reinvited: true })
-    expect(await signIn(`s1-${email}`, email)).toMatchObject({ ok: { memberId: id, role: 'admin' } })
+    expect(await signIn(`s1-${email}`, email)).toMatchObject({ ok: { memberId: id, role: 'admin' }, bound: true })
 
     await remove(id)
     await stores.members.invite({ name: 'Cy Example', email, role: 'member' }, at(admin))
     const other = await signIn(`s2-${email}`, email)
     if (!('ok' in other)) throw new Error('expected ok')
+    expect(other.bound).toBe(true)
     expect(other.ok.memberId).not.toBe(id)
     expect(await row(id)).toMatchObject({ status: 'removed', subject: `s1-${email}` })
     // The old identity is refused (its row is removed); it never reaches the new id.
@@ -88,7 +91,7 @@ describe('sign-in binding (failures 1, 2, 6)', () => {
     const invited = await stores.members.invite({ name: 'Di Example', email, role: 'admin' }, at(admin))
     if (!('ok' in invited)) throw new Error('invite refused')
     const bound = await signIn(subject, email)
-    expect(bound).toEqual({ ok: { kind: 'person', memberId: invited.ok.id, role: 'admin', subject, requestId: expect.any(String) } })
+    expect(bound).toEqual({ ok: { kind: 'person', memberId: invited.ok.id, role: 'admin', subject, requestId: expect.any(String) }, bound: true })
     expect(await signIn(subject, email)).toMatchObject({ ok: { memberId: invited.ok.id } })
     expect(await row(old)).toEqual(kept)
     // The members list holds the person once and never the old row.

@@ -15,7 +15,7 @@ import type { CallerScope, ConnectGateway, ConnectReturn } from '../../hub/index
 import { ConnectOutcomeSchema, ConnectorAccountIdSchema } from '../../shared/contract/audit.ts'
 import type { ConnectOutcome } from '../../shared/contract/audit.ts'
 import { respond } from '../../shared/security-headers.ts'
-import { apiError, SECURITY_HEADERS } from '../http.ts'
+import { apiError, changedNothing, SECURITY_HEADERS } from '../http.ts'
 import { storesOf, writer } from '../db/handler-kit.ts'
 import type { ApiCtx } from '../db/handler-kit.ts'
 import type { ConnectorLastState } from '../db/connector-accounts.ts'
@@ -110,7 +110,7 @@ function redirect(location: string): Response {
  * reason (shared/connect-reasons.ts), so the page can say why. The AS's own `?error=` is echoed only once the hub accepted
  * the state, and only bounded (shared/vendor-error.ts: a plain code and a cut description) for the page's Copy details;
  * never in a log or audit line. The row and its `tools.connect` line are written once, and only for a state the hub
- * accepted (a `state_invalid` writes nothing).
+ * accepted (a `state_invalid` writes nothing), and only then are the open tabs told Tools changed (route 69's `changes`).
  */
 export function connectCallback(c: ConnectCtx): Promise<Response> {
   return withSpan('connect.callback', { 'inhouse.request_id': c.requestId }, span => callback(c, span))
@@ -181,7 +181,9 @@ async function callback(c: ConnectCtx, span: Span): Promise<Response> {
   const vendor = said === null ? ''
     : `&${new URLSearchParams({ [CONNECT_VENDOR_ERROR_PARAM]: said.error, ...(said.description !== null ? { [CONNECT_VENDOR_DETAIL_PARAM]: said.description } : {}) })}`
   const query = `connect_error=${outcome}${refusal !== null ? `&connect_reason=${refusal}` : ''}${vendor}`
-  return redirect(account ? `/tools/${connectorOf(account)}?${query}` : `/tools?${query}`)
+  const back = redirect(account ? `/tools/${connectorOf(account)}?${query}` : `/tools?${query}`)
+  // A return the hub didn't tie to an account wrote nothing, so no open page reads Tools again for it.
+  return confirmed ? back : changedNothing(back)
 }
 
 /** A hub code from the closed list, else `internal` (never a string from elsewhere). */
