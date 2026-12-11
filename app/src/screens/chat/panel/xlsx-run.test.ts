@@ -1,35 +1,119 @@
 // Reading a workbook around the worker. Ways it can fail, written first: a small zip that inflates to gigabytes reaches
-// the parser; a zip that hides its sizes (zip64) gets past the check; a worker that never answers keeps the panel
+// the parser; a zip that hides its sizes (zip64), or whose local headers say something other than its central directory
+// (the parser sizes its buffers from the local header), gets past the check; a worker that never answers keeps the panel
 // loading forever, or isn't ended; a file that isn't a zip at all is called too large instead of not loading.
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { utils, write } from 'xlsx'
-import { WORKBOOK_BYTES_READ, WORKBOOK_DEADLINE_MS, WORKBOOK_UNZIPPED_READ, readWorkbookBlob, unzippedBytes } from './xlsx-run'
+import { read, utils, write } from 'xlsx'
+import { WORKBOOK_BYTES_READ, WORKBOOK_DEADLINE_MS, WORKBOOK_UNZIPPED_READ, readWorkbookBlob, settleDescriptorSizes, unzippedBytes } from './xlsx-run'
 import type { WorkerLike } from './xlsx-run'
 import type { XlsxRequest } from './xlsx.worker'
 
-/** A zip's central directory and end record only, its entries claiming these unzipped sizes (enough for the size read). */
-function zipClaiming(sizes: number[]): Uint8Array<ArrayBuffer> {
-  const name = new TextEncoder().encode('xl/a.xml')
-  const entries = sizes.map(size => {
-    const e = new Uint8Array(46 + name.length)
-    const v = new DataView(e.buffer)
-    v.setUint32(0, 0x02014b50, true)
-    v.setUint32(24, size, true)
-    v.setUint16(28, name.length, true)
-    e.set(name, 46)
-    return e
-  })
-  const dir = entries.reduce((n, e) => n + e.length, 0)
-  const out = new Uint8Array(dir + 22)
+/** One entry of a zip built by zipOf: what it unzips to, and any header field set to say something else. */
+interface Part {
+  name?: string
+  data?: Uint8Array
+  /** The deflate stream written for the entry (default: an empty one for no data, else one of "a"). */
+  stream?: Uint8Array
+  /** Header fields that differ from the entry's real ones. */
+  central?: { usz?: number; extra?: Uint8Array }
+  local?: { usz?: number; csz?: number; extra?: Uint8Array }
+  /** Written the way LibreOffice does: flag bit 3, zero sizes in the local header, the sizes in a data descriptor after. */
+  descriptor?: boolean
+}
+
+const text = (t: string) => new TextEncoder().encode(t)
+/** Deflate streams: of nothing, and of "a" (the sizes a header claims needn't match what a stream holds). */
+const EMPTY_STREAM = Uint8Array.from([0x03, 0x00])
+const A_STREAM = Uint8Array.from([0x4b, 0x04, 0x00])
+const ZIP64_EXTRA = Uint8Array.from([1, 0, 16, 0, ...new Array<number>(16).fill(1)])
+
+/** A zip of deflated entries, with the headers each Part asks for. */
+function zipOf(parts: Part[]): Uint8Array<ArrayBuffer> {
+  const chunks: Uint8Array[] = []
+  const dir: Uint8Array[] = []
   let at = 0
-  for (const e of entries) { out.set(e, at); at += e.length }
-  const end = new DataView(out.buffer, dir)
-  end.setUint32(0, 0x06054b50, true)
-  end.setUint16(8, sizes.length, true)
-  end.setUint16(10, sizes.length, true)
-  end.setUint32(12, dir, true)
-  end.setUint32(16, 0, true)
+  const push = (c: Uint8Array) => { chunks.push(c); at += c.length }
+  for (const p of parts) {
+    const name = text(p.name ?? 'xl/a.xml')
+    const data = p.data ?? text('<a/>')
+    const stream = p.stream ?? (data.length === 0 ? EMPTY_STREAM : A_STREAM)
+    const flags = p.descriptor ? 0x808 : 0x800
+    const lusz = p.local?.usz ?? (p.descriptor ? 0 : data.length)
+    const lcsz = p.local?.csz ?? (p.descriptor ? 0 : stream.length)
+    const lextra = p.local?.extra ?? new Uint8Array()
+    const offset = at
+    const local = new Uint8Array(30 + name.length + lextra.length)
+    const lv = new DataView(local.buffer)
+    lv.setUint32(0, 0x04034b50, true)
+    lv.setUint16(6, flags, true)
+    lv.setUint16(8, 8, true)
+    lv.setUint32(18, lcsz, true)
+    lv.setUint32(22, lusz, true)
+    lv.setUint16(26, name.length, true)
+    lv.setUint16(28, lextra.length, true)
+    local.set(name, 30)
+    local.set(lextra, 30 + name.length)
+    push(local)
+    push(stream)
+    if (p.descriptor) {
+      const d = new Uint8Array(16)
+      const dv = new DataView(d.buffer)
+      dv.setUint32(0, 0x08074b50, true)
+      dv.setUint32(8, stream.length, true)
+      dv.setUint32(12, data.length, true)
+      push(d)
+    }
+    const cextra = p.central?.extra ?? new Uint8Array()
+    const c = new Uint8Array(46 + name.length + cextra.length)
+    const cv = new DataView(c.buffer)
+    cv.setUint32(0, 0x02014b50, true)
+    cv.setUint16(8, flags, true)
+    cv.setUint16(10, 8, true)
+    cv.setUint32(20, stream.length, true)
+    cv.setUint32(24, p.central?.usz ?? data.length, true)
+    cv.setUint16(28, name.length, true)
+    cv.setUint16(30, cextra.length, true)
+    cv.setUint32(42, offset, true)
+    c.set(name, 46)
+    c.set(cextra, 46 + name.length)
+    dir.push(c)
+  }
+  const dirAt = at
+  for (const c of dir) push(c)
+  const end = new Uint8Array(22)
+  const ev = new DataView(end.buffer)
+  ev.setUint32(0, 0x06054b50, true)
+  ev.setUint16(8, parts.length, true)
+  ev.setUint16(10, parts.length, true)
+  ev.setUint32(12, at - dirAt, true)
+  ev.setUint32(16, dirAt, true)
+  push(end)
+  const out = new Uint8Array(at)
+  let o = 0
+  for (const c of chunks) { out.set(c, o); o += c.length }
+  return out
+}
+
+/** Entries that claim these unzipped sizes in both headers, each stored (a size read needs nothing more). */
+function zipClaiming(sizes: number[]): Uint8Array<ArrayBuffer> {
+  return zipOf(sizes.map(usz => ({ data: new Uint8Array(1), stream: new Uint8Array(1), central: { usz }, local: { usz, csz: 1 } })))
+}
+
+/** The entries of a zip, as (name, deflate stream, unzipped size), read from its central directory. */
+function entriesOf(zip: Uint8Array): { name: string; stream: Uint8Array; usz: number }[] {
+  const v = new DataView(zip.buffer, zip.byteOffset, zip.byteLength)
+  const end = zip.length - 22
+  let at = v.getUint32(end + 16, true)
+  const out = []
+  for (let i = 0; i < v.getUint16(end + 10, true); i++) {
+    const csz = v.getUint32(at + 20, true)
+    const nl = v.getUint16(at + 28, true)
+    const local = v.getUint32(at + 42, true)
+    const from = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true)
+    out.push({ name: new TextDecoder().decode(zip.subarray(at + 46, at + 46 + nl)), stream: zip.slice(from, from + csz), usz: v.getUint32(at + 24, true) })
+    at += 46 + nl + v.getUint16(at + 30, true) + v.getUint16(at + 32, true)
+  }
   return out
 }
 
@@ -72,6 +156,67 @@ describe('unzippedBytes', () => {
     expect(unzippedBytes(many)).toBe(Number.POSITIVE_INFINITY)
   })
 
+  it('reads a zip whose local header disagrees with its directory as too large to count', () => {
+    // The directory says 1,407 B; the local header, which the parser sizes its buffers from, says 0 or something else.
+    const crafted = (local: Part['local']) => zipOf([{ data: new Uint8Array(5000), central: { usz: 1407 }, local }])
+    expect(unzippedBytes(crafted({ usz: 0 }))).toBe(Number.POSITIVE_INFINITY)
+    expect(unzippedBytes(crafted({ usz: 5000 }))).toBe(Number.POSITIVE_INFINITY)
+    expect(unzippedBytes(zipOf([{ data: new Uint8Array(5000), local: { csz: 7 } }]))).toBe(Number.POSITIVE_INFINITY)
+    expect(unzippedBytes(zipOf([{ data: new Uint8Array(5000) }]))).toBe(5000)
+  })
+
+  it('reads a zip64 record in a local or a central header as too large to count', () => {
+    expect(unzippedBytes(zipOf([{ local: { extra: ZIP64_EXTRA } }]))).toBe(Number.POSITIVE_INFINITY)
+    expect(unzippedBytes(zipOf([{ central: { extra: ZIP64_EXTRA } }]))).toBe(Number.POSITIVE_INFINITY)
+    // Another extra field, ahead of the zip64 one, doesn't hide it.
+    const stamp = Uint8Array.from([0x55, 0x54, 1, 0, 1])
+    expect(unzippedBytes(zipOf([{ local: { extra: Uint8Array.from([...stamp, ...ZIP64_EXTRA]) } }]))).toBe(Number.POSITIVE_INFINITY)
+    expect(unzippedBytes(zipOf([{ local: { extra: stamp } }]))).toBe(4)
+  })
+
+  it('reads a deflated entry that claims no bytes but holds a stream as too large to count', () => {
+    // Both headers say 0, so they agree, and the parser then grows its buffer until the stream ends.
+    const bomb = zipOf([{ data: new Uint8Array(5000), central: { usz: 0 }, local: { usz: 0 } }])
+    expect(unzippedBytes(bomb)).toBe(Number.POSITIVE_INFINITY)
+    expect(unzippedBytes(zipOf([{ data: new Uint8Array(0) }]))).toBe(0)
+  })
+
+  it('counts an entry written with a data descriptor by its directory sizes', () => {
+    expect(unzippedBytes(zipOf([{ descriptor: true, data: new Uint8Array(100) }]))).toBe(100)
+  })
+
+  it('finds no zip when a local header is missing or runs past the directory', () => {
+    const zip = zipOf([{}])
+    zip[0] = 0
+    expect(unzippedBytes(zip)).toBeNull()
+    const long = zipOf([{ local: { extra: new Uint8Array(40) } }])
+    new DataView(long.buffer).setUint16(28, 0xffff, true)
+    expect(unzippedBytes(long)).toBeNull()
+  })
+
+  it('finds no zip when the count on this disk differs from the total, as the parser walks the first', () => {
+    const zip = zipOf([{ data: new Uint8Array(4) }, { name: 'xl/b.xml', data: new Uint8Array(5000) }])
+    new DataView(zip.buffer).setUint16(zip.length - 22 + 10, 1, true)
+    expect(unzippedBytes(zip)).toBeNull()
+  })
+
+  it('finds no zip when an end signature sits in the last bytes of the comment, where the parser reads it', () => {
+    const real = zipOf([{ data: new Uint8Array(4) }])
+    const zip = new Uint8Array(real.length + 21)
+    zip.set(real)
+    const v = new DataView(zip.buffer)
+    v.setUint16(real.length - 22 + 20, 21, true)
+    v.setUint32(real.length, 0x06054b50, true)
+    expect(unzippedBytes(zip)).toBeNull()
+  })
+
+  it('finds no zip when a directory entry says its fields run past the directory', () => {
+    const zip = zipOf([{}])
+    const v = new DataView(zip.buffer)
+    v.setUint16(v.getUint32(zip.length - 22 + 16, true) + 30, 0xffff, true)
+    expect(unzippedBytes(zip)).toBeNull()
+  })
+
   it('finds no zip in text or a cut-off directory', () => {
     expect(unzippedBytes(new TextEncoder().encode('PK\u0003\u0004 not really a zip'))).toBeNull()
     expect(unzippedBytes(zipClaiming([5, 5]).subarray(10))).toBeNull()
@@ -80,6 +225,45 @@ describe('unzippedBytes', () => {
   test.prop([fc.uint8Array({ maxLength: 400 })])('never throws on any bytes', bytes => {
     const n = unzippedBytes(bytes)
     expect(n === null || n >= 0).toBe(true)
+    settleDescriptorSizes(bytes)
+  })
+
+  test.prop([fc.nat({ max: 29 }), fc.integer({ min: 0, max: 255 })])('never throws on a zip with any one header byte changed', (at, value) => {
+    const zip = zipOf([{ descriptor: true }, {}])
+    zip[at] = value
+    const n = unzippedBytes(zip)
+    expect(n === null || n >= 0).toBe(true)
+    settleDescriptorSizes(zip)
+  })
+})
+
+describe('settleDescriptorSizes', () => {
+  /** A real workbook rewritten the way LibreOffice writes one: every entry with a data descriptor and no sizes in its local header. */
+  const libreOfficeBook = () => zipOf(entriesOf(realBook()).map(e => ({ name: e.name, stream: e.stream, data: new Uint8Array(e.usz), descriptor: true })))
+  const localSizes = (zip: Uint8Array) => entriesOf(zip).map(e => e.usz)
+
+  it("writes the directory's sizes into the local header of an entry that has a descriptor, so the parser sizes its buffer from them", () => {
+    const zip = zipOf([{ descriptor: true, data: new Uint8Array(100) }])
+    const v = new DataView(zip.buffer)
+    expect([v.getUint32(18, true), v.getUint32(22, true)]).toEqual([0, 0])
+    settleDescriptorSizes(zip)
+    expect([v.getUint32(18, true), v.getUint32(22, true)]).toEqual([A_STREAM.length, 100])
+  })
+
+  it('leaves an entry without a descriptor as it is', () => {
+    const zip = zipOf([{ data: new Uint8Array(100) }])
+    const before = zip.slice()
+    settleDescriptorSizes(zip)
+    expect(zip).toEqual(before)
+  })
+
+  it('lets the parser read a workbook written with data descriptors', () => {
+    const zip = libreOfficeBook()
+    expect(unzippedBytes(zip)).toBe(localSizes(zip).reduce((a, b) => a + b, 0))
+    settleDescriptorSizes(zip)
+    const book = read(zip, { type: 'array' })
+    expect(book.SheetNames).toEqual(['Data'])
+    expect(utils.sheet_to_json(book.Sheets.Data, { header: 1 })).toEqual([['Item', 'Units'], ['Pens', 3]])
   })
 })
 
@@ -98,6 +282,32 @@ describe('readWorkbookBlob', () => {
     const zip64 = new Blob([zipClaiming([0xffffffff])])
     await expect(readWorkbookBlob(zip64, start, new AbortController().signal)).resolves.toBe('too-large')
     expect(start).not.toHaveBeenCalled()
+  })
+
+  it('sends a workbook whose local headers disagree with its directory to Download without starting the reader', async () => {
+    const start = vi.fn(() => fakeWorker())
+    const big = new Uint8Array(5000)
+    const crafted = [
+      zipOf([{ name: 'xl/worksheets/sheet1.xml', data: big, central: { usz: 1407 }, local: { usz: 0 } }]),
+      zipOf([{ data: big, central: { usz: 1407 } }]),
+      zipOf([{ data: big, central: { usz: 0 }, local: { usz: 0 } }]),
+      zipOf([{ local: { extra: ZIP64_EXTRA } }]),
+      zipOf([{ central: { extra: ZIP64_EXTRA } }]),
+    ]
+    for (const zip of crafted) await expect(readWorkbookBlob(new Blob([zip]), start, new AbortController().signal)).resolves.toBe('too-large')
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it("hands the reader a workbook written with data descriptors with its sizes settled from the directory", async () => {
+    let sent: XlsxRequest | undefined
+    const w = fakeWorker()
+    w.postMessage = (msg: XlsxRequest) => { sent = msg; w.onmessage?.({ data: { ok: true, sheets: [] } } as unknown as MessageEvent) }
+    const book = zipOf(entriesOf(realBook()).map(e => ({ name: e.name, stream: e.stream, data: new Uint8Array(e.usz), descriptor: true })))
+    await expect(readWorkbookBlob(new Blob([book]), () => w, new AbortController().signal)).resolves.toEqual([])
+    expect(sent).toBeDefined()
+    const handed = new Uint8Array(sent!.data)
+    expect(read(handed, { type: 'array' }).SheetNames).toEqual(['Data'])
+    expect(new DataView(handed.buffer).getUint32(22, true)).toBe(entriesOf(book)[0].usz)
   })
 
   it('fails to load a file that is not a zip, without starting the reader', async () => {

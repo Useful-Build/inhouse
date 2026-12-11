@@ -228,7 +228,10 @@ Chat: side panel (desktop)
             read by SheetJS in a worker, off the page's thread, as a tab per visible sheet (a hidden sheet isn't shown)
             with the same table and line, each cell as Excel shows it (its number format kept: "$9,120.00", "1.6%", "Nov
             7, 2026"), never its formula, only its first 50 columns read ("Showing the first 50 of N columns."), and a
-            workbook over 8 MB, or over 64 MB once unzipped, says it's too large and points to Download, and one the
+            workbook over 8 MB, or over 64 MB once unzipped, says it's too large and points to Download, as does one
+            whose zip headers could make the reader unzip more than that (a local header that disagrees with the
+            central directory, a zip64 record, or an entry that claims no bytes but holds a stream; an entry written
+            with a data descriptor, as LibreOffice does, is read by its directory's sizes), and one the
             reader can't finish in 10 s says "Couldn't load the sheet."; a PDF is its pages at the panel's width (PDF.js
             through react-pdf, from the file's bytes, no WebAssembly, no links or form fields, its character maps and
             standard fonts from the app's own `/pdfjs/` files), its text selectable, each page drawn as it comes near
@@ -268,8 +271,9 @@ Chat: side panel (desktop)
             src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, hidden sheets left out, an empty
             sheet, a broken file, a stray cell far to the right read only to 50 columns; property: the first rows read
             back and every row counted, from workbooks SheetJS writes), src/screens/chat/panel/xlsx-run.test.ts (too
-            large zipped, unzipped or zip64, not a zip, the reader's deadline; property: the zip size read never
-            throws), src/screens/chat/panel/text-cut.test.ts (the line and Markdown caps; property: the lines kept are
+            large zipped, unzipped or zip64, local headers that disagree with the directory, an entry that claims no
+            bytes, one written with a data descriptor read by its directory's sizes, not a zip, the reader's deadline;
+            property: the zip size read never throws), src/screens/chat/panel/text-cut.test.ts (the line and Markdown caps; property: the lines kept are
             the file's own), src/screens/chat/panel/too-large.test.ts (a PDF over the cap isn't fetched),
             src/screens/chat/markdown-links.test.ts (a saved file links only to listed hosts), src/lib/highlight.test.ts
             (fence and file names to grammars, token kinds, a long unterminated line stays plain and fast; property: the
