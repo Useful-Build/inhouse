@@ -18,6 +18,7 @@ vi.stubGlobal('localStorage', {
   setItem: (k: string, v: string) => { store.set(k, v) },
   removeItem: (k: string) => { store.delete(k) },
 })
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
 
 const { agent, demo } = await import('../agent')
 const { useUi } = await import('../state/store')
@@ -28,7 +29,7 @@ declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 let root: ReturnType<typeof createRoot> | null = null
-let host: HTMLDivElement
+let host: HTMLElement
 afterEach(() => { act(() => root?.unmount()); root = null; host?.remove(); document.body.innerHTML = ''; vi.restoreAllMocks() })
 beforeEach(() => { store.clear(); demo!.reset() })
 
@@ -37,8 +38,10 @@ async function barOn(id: string, chats: ResourceStatus['status'], listed: boolea
   const data = agent.read()
   const seen: AgentData = { ...data, chat: { ...data.chat, chats: listed ? data.chat.chats : [] }, resources: { ...data.resources, chat: { status: chats } } }
   vi.spyOn(agent, 'read').mockReturnValue(seen)
+  // The page's main region, as the shell has it: opening a chat starts the chat-open speed mark's watcher (settle-watch.ts) on it.
+  host = document.createElement('main'); host.id = 'main'; document.body.append(host)
   act(() => useUi.setState({ page: 'chats', chatList: false, fresh: false, chatId: id, phone: false, started }))
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+  root = createRoot(host)
   await act(async () => root!.render(createElement(TooltipProvider, null, createElement(TopBar))))
   return host.querySelector<HTMLElement>('[data-topbar-title]')!
 }

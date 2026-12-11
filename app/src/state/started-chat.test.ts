@@ -216,8 +216,9 @@ test('a reload while the short title is made ends the bar: the chat shows its cu
   const { SESSION_KEY } = await import('./store-session')
   const made = startedChat(LONG)
   expect(made.naming).toBe(true)
-  // Saved mid-run: the reload stops following the answer, so no run.finished will end the bar.
-  storage.set(SESSION_KEY, JSON.stringify({ started: [made] }))
+  // Saved mid-run, as the product saves it (for the member signed in): the reload stops following the answer, so no
+  // run.finished will end the bar.
+  storage.set(SESSION_KEY, JSON.stringify({ member: first.agent.me()!.memberId, started: [made] }))
   expect(first.ui().started).toEqual([])
   const again = await load(be)
   expect(again.listed().find(c => c.id === made.id)).toMatchObject({ title: shortTitleOf(LONG), naming: false })

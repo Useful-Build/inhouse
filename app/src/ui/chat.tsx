@@ -192,6 +192,8 @@ type ChatRowProps = {
 // field of ChatEntry, so one added later can't be missed (the row would keep showing the old value).
 const SAME_CHAT: { [K in keyof ChatEntry]-?: (a: ChatEntry[K], b: ChatEntry[K]) => boolean } = {
   id: Object.is, title: Object.is, pinned: Object.is, naming: Object.is, at: (a, b) => a.ms === b.ms,
+  // Whether the server confirmed the create: the session keeps it, the row shows nothing of it.
+  made: () => true,
 }
 const sameChat = (a: ChatEntry, b: ChatEntry) =>
   (Object.keys(SAME_CHAT) as (keyof ChatEntry)[]).every(k => (SAME_CHAT[k] as (x: unknown, y: unknown) => boolean)(a[k], b[k]))
