@@ -37,6 +37,7 @@ const { chatEntries, useUi } = await import('../state/store')
 const { reduce, emptyView } = await import('../screens/chat/run')
 const { Sidebar } = await import('./Sidebar')
 const { setPageChunks } = await import('./page-chunks')
+const { PINNED_HINT_KEY } = await import('./pinned-hint')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -138,5 +139,45 @@ describe('page chunks on intent', () => {
     act(() => { (host.querySelector('[aria-label$="account and settings"]') as HTMLElement).focus() })
     expect(loads).toEqual(['apps', 'library', 'settings'])
     expect(useUi.getState().page, 'reading ahead opens nothing').not.toBe('apps')
+  })
+})
+
+describe('the Pinned group while the chat list is read', () => {
+  const loading = (): AgentData => {
+    const data = agent.read()
+    return { ...data, chat: { ...data.chat, chats: [] }, resources: { ...data.resources, chat: { status: 'loading' } } }
+  }
+  const pinnedRows = () => host.querySelectorAll('[aria-labelledby="side-pinned"] [data-chat-skeleton]').length
+  const me = () => agent.read().meta.currentUser.id
+
+  test('it holds one quiet row per pin last read for this member, and nothing for another member or no pins', async () => {
+    store.set(PINNED_HINT_KEY, JSON.stringify({ member: me(), count: 2 }))
+    const read = vi.spyOn(agent, 'read').mockReturnValue(loading())
+    await mount()
+    expect(pinnedRows()).toBe(2)
+    expect(host.querySelector('#side-pinned')?.className, 'the label is the real one, so the heights match').toBe('mono-label box-border flex h-10.75 flex-none items-end px-2.5 pb-1.5')
+    act(() => root!.unmount()); host.remove()
+
+    store.set(PINNED_HINT_KEY, JSON.stringify({ member: 'someone-else', count: 2 }))
+    await mount()
+    expect(host.querySelector('#side-pinned'), "another member's pins reserve nothing").toBeNull()
+    act(() => root!.unmount()); host.remove()
+
+    store.delete(PINNED_HINT_KEY)
+    await mount()
+    expect(host.querySelector('#side-pinned')).toBeNull()
+    read.mockRestore()
+  })
+
+  test('when the list lands, the real pins take the reserved place and the count is kept for the next load', async () => {
+    store.set(PINNED_HINT_KEY, JSON.stringify({ member: me(), count: 2 }))
+    const read = vi.spyOn(agent, 'read').mockReturnValue(loading())
+    await mount()
+    expect(pinnedRows()).toBe(2)
+    read.mockRestore()
+    await act(async () => { await agent.pause() })
+    const pins = host.querySelectorAll('[aria-labelledby="side-pinned"] [data-chat-row]').length
+    expect(host.querySelectorAll('[data-chat-skeleton]')).toHaveLength(0)
+    expect(JSON.parse(store.get(PINNED_HINT_KEY) ?? 'null')?.count ?? 0).toBe(pins)
   })
 })
