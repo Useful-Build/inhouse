@@ -128,7 +128,9 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             every note before the answer folds into the steps row (a single note too, so the answer card stands alone),
             which says how long the turn worked ("Worked for 1m 28s"; a stored turn's row from the steps summary its
             page carries (route 24's `steps`: how many steps, how long), final in the chat's first frame with no trace
-            read, its trace read only when the row or the Sources open (a failed read says so and opens nothing); a
+            read, its trace read ahead when the pointer rests on the row or the Sources, they take focus or are pressed,
+            and at the latest when they open (a failed read opens nothing; the steps row keeps its label with "Couldn't
+            load the steps." and Retry beside it, the Sources say it in a toast); a
             turn this tab saw end from its runs' traces, "Worked" until they are all read, or for good when one can't
             be, so live and a reload say the same; the opened list's foot says the mode) (the
             row shows at once, and the opened list shows the live steps even once the trace is read; a turn that showed
@@ -142,7 +144,8 @@ Chat: notes as bubbles, folded at turn end (U-02, option B)
             note joins the log once
   Covered:  src/screens/chat/bubbles.test.ts (layout, slot keys across the turn end, the answer's words, the row's
             "Worked for" words; property: every part once and in order, no card in the answer card), src/screens/chat/step-data.test.ts (`stepsShown`),
-            src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open),
+            src/screens/chat/Steps.test.ts (a stored row's label from its summary, no trace read; the trace read on open,
+            or ahead on hover or press with no second read; a failed read keeps the row, with Retry),
             src/agent/mock.steps-summary.test.ts (the demo's pages carry the same summaries), e2e/real/chat-steps-first-frame.spec.ts
             (every row final in the first frame with rows, no trace read until a row opens),
             src/ui/agent/fold-hold.test.ts (live scroll position, first question slides with no room added, its room
@@ -1070,8 +1073,10 @@ Chat: the product's chat (real client)
             carries its timing record on `turn.finished` (`timing`, numbers only: the start steps, the runner's marks
             and SDK times, each tool call's length and audit wait, each model call's checks before the send, and the
             rest as `unaccounted_ms`; [runbook-tracing.md](../runbook-tracing.md#a-turns-timing)). Opening a chat reads
-            its runs and its answers' steps summaries in one BrandAgent call, then the chat, the history page, its files
-            and its question cards in one D1 batch (route 24: two D1 rounds with sign-in; the runs before the history);
+            its runs and its answers' steps summaries in one BrandAgent call (the turns of the page's 50 positions only;
+            a turn whose records can't be read gets none and is logged, never failing the open), then the chat, the
+            history page, its files and its question cards in one D1 batch (route 24: two D1 rounds with sign-in; the
+            runs before the history);
             the newest history page of a chat is read ahead when the pointer rests on its row for 0.1 s, the row takes
             focus or is pressed (3 reads ahead at once at most, none for a chat already held, a sample chat or one just
             started here), so the open paints from memory; the last 10 chats opened (and up to 5 read ahead) stay in the

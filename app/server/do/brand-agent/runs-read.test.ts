@@ -8,7 +8,7 @@
 //     person's, or say other than the turn's trace (its steps, the root left out, and its length);
 //  4. `runs_failed` counts stops, interrupts or cap refusals, or turns older than an hour; `runs_stuck` misses a turn
 //     the watchdog should have ended; `session_damaged` misses damage in the last 24 h; a quarantined task isn't red.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createAgentTables } from './schema.ts'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import type { Refusal } from './ports.ts'
@@ -56,6 +56,8 @@ describe('route 32: active runs', () => {
 
 describe("route 24: the steps summaries beside the chat's runs", () => {
   it("each stored turn newest first within the reach below the cursor, as its trace says; another person's none", () => inAgent(async h => {
+    // The chat in D1, so each turn's rows land there (a turn that isn't flushed is on no page).
+    await d1Chat('c-sum', MEMBER)
     const turns: string[] = []
     for (let k = 0; k < 3; k++) {
       const t = ok(await h.submit('c-sum', `key-sum0${k}`))
@@ -82,6 +84,29 @@ describe("route 24: the steps summaries beside the chat's runs", () => {
     // A reach of one position: the newest turn holds it.
     expect(Object.keys(h.core.chatSteps('c-sum', scope, null, 1))).toEqual([turns[2]])
     expect(h.core.chatSteps('c-sum', { owner: OTHER }, null, 100)).toEqual({})
+  }))
+
+  it("a turn whose records can't be read has no summary and is logged; the chat's other turns still do; an unflushed turn has none", () => inAgent(async h => {
+    await d1Chat('c-bad', MEMBER)
+    const turns: string[] = []
+    for (let k = 0; k < 3; k++) {
+      const t = ok(await h.submit('c-bad', `key-bad0${k}`))
+      await settle()
+      h.push(t.turnId, ev.started(), ev.tool('Read'))
+      h.push(t.turnId, ...fullAnswer('done', 2).slice(1))
+      await settle()
+      turns.push(t.turnId)
+    }
+    const scope = { owner: MEMBER }
+    expect(Object.keys(h.core.chatSteps('c-bad', scope, null, 100)).sort()).toEqual([...turns].sort())
+    // The middle turn's step row corrupt (its trace can't be built), the newest turn's rows not in D1 yet.
+    h.sql.exec("UPDATE turn_trace SET json = '{not json' WHERE turn_id = ?", turns[1])
+    h.sql.exec('UPDATE turns SET d1_flushed = 0 WHERE turn_id = ?', turns[2])
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(Object.keys(h.core.chatSteps('c-bad', scope, null, 100))).toEqual([turns[0]])
+      expect(logged.mock.calls.map(c => c[0])).toEqual([expect.objectContaining({ event: 'chat_steps_unreadable', chatId: 'c-bad', turnId: turns[1] })])
+    } finally { logged.mockRestore() }
   }))
 })
 
