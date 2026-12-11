@@ -3,14 +3,13 @@ import type { ReactNode } from 'react'
 import { chunk, lazyRoute } from './lib/lazy-route'
 import { agent, demo } from './agent'
 import { isChatUnknown } from './state/chat-known'
-import { AgentError } from './agent/types'
 import type { AgentErrorCode, RefreshList } from './agent/types'
-import { NOT_FOUND } from '../shared/contract/error-codes'
 import type { Page } from './state/store'
 import { PAGE_SLUG } from './shell/page-slug'
 import { onlyReadAhead, setPageChunks } from './shell/page-chunks'
 import { FROM_SETTINGS_MENU, chatEntries, defaultChatId, newestChat, openChatKey, shownPanel, skillBySlug, takeReplaceEntry, useAgentData, useAgentState, useUi } from './state/store'
 import { PanelSlot } from './shell/panel-slot'
+import { KEEP_AHEAD } from './state/history-keep'
 import { AppSplit } from './shell/split'
 import { usePanelFull } from './shell/panel-full'
 import { Banner, TopBar } from './shell/TopBar'
@@ -62,6 +61,8 @@ const Skills = lazyRoute(skillsChunk, m => m.Skills)
 const SkillPage = lazyRoute(skillsChunk, m => m.SkillPage)
 // Once the shell has painted and the browser is idle, these five load in the background, so a first visit finds its chunk
 // already there and the page renders at once (U-10: the chunk remembers its module). Library, Usage and Settings stay on first visit: they are the big ones.
+/** How many chats at the top of Recent tasks are read ahead at idle: the read-ahead keep's size (state/history-keep.ts). */
+const WARM_CHATS = KEEP_AHEAD
 const PREFETCH: (() => Promise<unknown>)[] = [
   approvalsChunk.load, routinesChunk.load, activityChunk.load, toolsChunk.load, skillsChunk.load,
   problemChunk.load, paletteChunk.load,
@@ -314,17 +315,11 @@ function useHashRoute() {
   const chatKey = chatList ? 'all' : openKey ?? 'new'
   // Unknown also covers a deleted chat, and the newest sample chat (`#/chats`) once it was deleted.
   const ids = chatEntries(data, started, agentState).map(c => c.id)
-  // The list is one page: a chat it lacks may be an older one. Route 24 is asked about it once (found: it joins the list;
-  // a 404 or a deleted chat: it is unknown), and a failed ask (offline) judges nothing.
-  const [looked, setLooked] = useState<Record<string, true>>({})
-  const listReady = !demo && data.resources.chat.status === 'ready'
-  const needsLook = listReady && page === 'chats' && !chatList && openKey !== null && !ids.includes(openKey) && !looked[openKey]
-  useEffect(() => {
-    if (!needsLook || openKey === null) return
-    const done = () => setLooked(l => ({ ...l, [openKey]: true }))
-    agent.getChat(openKey).then(done, (e: unknown) => { if (e instanceof AgentError && e.code === NOT_FOUND) done() })
-  }, [needsLook, openKey])
-  const chatUnknown = isChatUnknown({ page, chatList, openKey, ids, serverList: demo ? null : data.resources.chat.status, looked: openKey !== null && looked[openKey] === true })
+  // The list is one page: a chat it lacks may be an older one. The thread reads it as it opens (a chat the address names is
+  // stored until the server says otherwise: chat/notes.ts `chatSource`), and that one read is the look: found, it joins the
+  // list; a 404 or a deleted chat marks it gone, and it is unknown. A failed read (offline) judges nothing.
+  const looked = useUi(s => openKey !== null && s.history[openKey]?.gone === true)
+  const chatUnknown = isChatUnknown({ page, chatList, openKey, ids, serverList: demo ? null : data.resources.chat.status, looked })
   const fallbackChat = newestChat(data, started, agentState)?.id ?? null
   const chatIsNew = started.some(c => c.id === chatKey)
   const skillKnown = !!skillBySlug(data, agentState, skillKey)
@@ -424,6 +419,19 @@ function Shell({ frame = false }: { frame?: boolean }) {
     if (list) void agent.refresh(list)
     void agent.refresh('notifications')
   }, [page, frame])
+  // The top of Recent tasks is read ahead once the chat list is in and the page is idle, so a tap, a shortcut or the search
+  // opens those chats from memory as a resting pointer would.
+  const chatsIn = useAgentData().resources.chat.status === 'ready'
+  useEffect(() => {
+    if (!chatsIn) return
+    const go = () => {
+      const ui = useUi.getState()
+      ui.warmChats(chatEntries(agent.read(), ui.started, agent.getSnapshot()).filter(c => !c.pinned).slice(0, WARM_CHATS).map(c => c.id))
+    }
+    if (typeof requestIdleCallback === 'function') { const id = requestIdleCallback(go, { timeout: 4000 }); return () => cancelIdleCallback(id) }
+    const t = setTimeout(go, 2000)
+    return () => clearTimeout(t)
+  }, [chatsIn])
   const appKey = useUi(s => s.appKey)
   const connectKey = useUi(s => s.connectKey)
   const shellData = useAgentData()

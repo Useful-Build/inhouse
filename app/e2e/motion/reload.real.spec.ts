@@ -18,12 +18,13 @@ import type { MissedToday } from './budget.js'
 import { heldChat } from './held-chat.js'
 
 /**
- * The reload budgets (budget.ts says what a number means). Missed today (10 runs, 2026-12-11): the new-task hero shows for
- * 1 to 3 frames between the shell and the skeleton (blank > shell > hero > skeleton > rows).
+ * The reload budgets (budget.ts says what a number means). Missed before the open path's fix (10 runs, 2026-12-11): the
+ * new-task hero showed for 1 to 3 frames between the shell and the skeleton (blank > shell > hero > skeleton > rows). The
+ * address's chat is now read with the first reads and is never the new-task screen, so no hero frame is allowed.
  */
 export const MISSED_TODAY = {
   forwardOnly: null,
-  noHero: 3,
+  noHero: null,
   noRawMarkdown: null,
   noShiftAfterRows: null,
 } satisfies MissedToday

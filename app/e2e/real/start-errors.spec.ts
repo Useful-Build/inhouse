@@ -7,6 +7,8 @@ import type { Page, Route } from '@playwright/test'
 import { expect, test } from '../support/test-build/index.js'
 import { open, people, signInAs } from '../support/clients/real.js'
 import { signIn } from '../support/test-build/index.js'
+import { createChat } from '../api/chat-kit.ts'
+import { actor, call } from '../api/kit.ts'
 import { storeSignedInHint, storedSignedInHint } from '../support/clients/signed-in-hint.js'
 
 // The loading screen (src/shell/NotConnected.tsx): a status "Loading…" and an sr-only h1 "Loading Inhouse". A failure or a
@@ -55,6 +57,46 @@ test('a link followed while the loading screen shows opens that page, not the fi
   // Today's greeting: "Good morning, ..." or, while the test brand's first check hasn't run, "Welcome, ...".
   await expect(page.getByRole('heading', { level: 1, name: /^(Good \w+|Welcome), / })).toBeVisible()
   expect(new URL(page.url()).hash).toBe('#/today')
+})
+
+test('a valid link followed while the loading screen shows, after a stale start link, opens that page, not the fallback', async ({ page, context }) => {
+  // The first link names a chat that doesn't exist (its read leaves at once and answers 404): the app's tidying of an
+  // unknown link must judge only that link, never the newer one the person followed while the app was still loading.
+  await signInAs(context, 'admin')
+  let release!: () => void
+  const held = new Promise<void>(r => { release = r })
+  await page.route('**/api/me', async route => { await held; await route.continue() })
+  await open(page, 'admin', '#/chats/00000000-0000-4000-8000-000000000000')
+  try {
+    await expect(loadingHeading(page)).toBeAttached()
+    await open(page, 'admin', '#/approvals')
+    await expect(loadingHeading(page)).toBeAttached()
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('heading', { level: 1, name: 'Approvals', exact: true })).toBeVisible()
+  expect(new URL(page.url()).hash).toBe('#/approvals')
+  await expect(page.getByText("That task isn't available.", { exact: false })).toHaveCount(0)
+})
+
+test('a link to a chat deleted since says the task isn\'t available and opens another chat, never showing its rows', async ({ page, context, request }) => {
+  // Route 24 still answers for a deleted chat (200, the chat marked deleted): the app must judge it gone, as it does a 404.
+  // The test answers that read with a message of its own beside the real chat, so rows shown from it would be seen.
+  const dana = actor('memberA')
+  const id = await createChat(request, dana, undefined, `Deleted ${Date.now().toString(36)}`)
+  expect((await call(request, dana, 'POST', '/api/chats/delete', { json: { ids: [id] } })).status).toBe(200)
+  const real = await call(request, dana, 'GET', `/api/chats/${id}`)
+  expect(real.status, real.text).toBe(200)
+  expect((real.json as { chat: { deleted: boolean } }).chat.deleted).toBe(true)
+  const words = 'words of a chat that was deleted'
+  const at = { iso: new Date(1_800_000_000_000).toISOString(), ms: 1_800_000_000_000 }
+  const message = { id: 't_AAAAAAAAAAAAAAAAAAAAAA.u', role: 'user', text: words, turnId: 't_AAAAAAAAAAAAAAAAAAAAAA', runId: 'r_AAAAAAAAAAAAAAAAAAAAAA', pos: 0, at }
+  await page.route(`**/api/chats/${id}`, route => route.fulfill({ json: { ...(real.json as object), messages: [message] } }))
+  await signInAs(context, 'dana')
+  await open(page, 'dana', `#/chats/${id}`)
+  await expect(page.getByText("That task isn't available.", { exact: false })).toBeVisible()
+  await expect.poll(() => new URL(page.url()).hash).not.toBe(`#/chats/${id}`)
+  await expect(page.getByText(words)).toHaveCount(0)
 })
 
 test('a token for another app (wrong audience) shows that the sign-in ended, and Sign in again reloads the page', async ({ page, context }) => {

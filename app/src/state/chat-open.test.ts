@@ -5,11 +5,17 @@
 //    instead of painting from the page already read;
 //  - the page read ahead is kept for the next person on the same tab;
 //  - a chat opens with a read more than its one page, or "Show earlier messages" asks for more than the one earlier page
-//    (count guards: the numbers are pinned in the tests that name them).
+//    (count guards: the numbers are pinned in the tests that name them);
+//  - opening a chat leaves a frame with neither its rows nor its loading state (the read starts after the open's change);
+//  - a chat the address names waits for the chat list before it is read, or a chat the server doesn't have is not told
+//    apart from a read that failed (the app moves on from the first, and offers Try again for the second).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { SocketLike } from '../agent/http/stream/socket'
 import { chatRow, reads, server } from '../agent/http/testing/fake-server'
 import { countGuard } from '../../shared/testing/count-guard'
+
+// A chat's page waits for the markdown renderer's chunk (store-history.ts), which these tests of pages don't draw.
+vi.mock('../screens/chat/markdown', async real => ({ ...await real<typeof import('../screens/chat/markdown')>(), preloadMarkdown: async () => {} }))
 
 const FILE = 'src/state/chat-open.test.ts'
 const OPEN = 'when a chat opens in the browser'
@@ -39,10 +45,10 @@ class IdleSocket implements SocketLike {
   close() {}
 }
 
-/** The server: what it was asked, in order, with the chat's save and a page read held back when the test says so. */
-function backend(o: { chats?: string[] } = {}) {
+/** The server: what it was asked, in order, with the chat's save and the chat list held back when the test says so. */
+function backend(o: { chats?: string[]; missing?: string[]; deleted?: string[] } = {}) {
   const asked: string[] = []
-  const hold: { save: (() => void) | null; saving: Promise<void> | null } = { save: null, saving: null }
+  const hold: { save: (() => void) | null; saving: Promise<void> | null; list: (() => void) | null; listing: Promise<void> | null } = { save: null, saving: null, list: null, listing: null }
   const base = server(reads({ chats: (o.chats ?? []).map(id => chatRow(id)) }))
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input), 'http://x.test')
@@ -55,20 +61,27 @@ function backend(o: { chats?: string[] } = {}) {
       return answer(chatRow(c.id, { title: c.title }))
     }
     if (/^POST \/api\/chats\/[^/]+\/turns$/.test(at)) return answer({ runId: RUN, turnId: TURN, messageId: `${TURN}.u`, position: 'starting' })
+    if (at.startsWith('GET /api/chats?')) await hold.listing
     // The newest page says an earlier one is there; an earlier page is the first.
     const read = /^GET \/api\/chats\/([^/?]+)(\?cursor=.+)?$/.exec(at)
+    if (read && o.missing?.includes(read[1]!)) return new Response(JSON.stringify({ error: { code: 'not_found' } }), { status: 404 })
     if (read) {
       return answer({
-        chat: chatRow(read[1]!), runs: [], files: [], nextCursor: read[2] === undefined ? 'cDE' : null,
+        chat: chatRow(read[1]!, { deleted: o.deleted?.includes(read[1]!) === true }), runs: [], files: [], nextCursor: read[2] === undefined ? 'cDE' : null,
         messages: [{ id: `${TURN}.u`, role: 'user', text: `stored words of ${read[1]}`, turnId: TURN, runId: RUN, pos: 0, at: AT }],
       })
     }
     return base.fetch(input, init)
   }
-  return { fetch, asked, holdSave: () => { hold.saving = new Promise<void>(r => { hold.save = r }) }, releaseSave: () => hold.save?.() }
+  return {
+    fetch, asked,
+    holdSave: () => { hold.saving = new Promise<void>(r => { hold.save = r }) }, releaseSave: () => hold.save?.(),
+    holdList: () => { hold.listing = new Promise<void>(r => { hold.list = r }) }, releaseList: () => hold.list?.(),
+  }
 }
 
-async function load(be: ReturnType<typeof backend>) {
+/** The store on the real client, before any first read has answered. */
+async function start(be: ReturnType<typeof backend>) {
   vi.resetModules()
   vi.doMock('@client', async () => {
     const { HttpAgent } = await import('../agent/http/client')
@@ -77,9 +90,14 @@ async function load(be: ReturnType<typeof backend>) {
   })
   const store = await import('./store')
   const { agent } = await import('../agent')
-  await (agent as unknown as { whenLoaded(): Promise<void> }).whenLoaded()
-  await settle()
   return { store, agent, ui: () => store.useUi.getState() }
+}
+
+async function load(be: ReturnType<typeof backend>) {
+  const page = await start(be)
+  await (page.agent as unknown as { whenLoaded(): Promise<void> }).whenLoaded()
+  await settle()
+  return page
 }
 
 test("the first question of a new chat shows at once, before the chat's save answers, and its turn leaves only after the save", async () => {
@@ -89,15 +107,15 @@ test("the first question of a new chat shows at once, before the chat's save ans
   page.ui().go('today')
   page.ui().patch({ todayDraft: Q })
   void page.ui().ask(Q, { fromComposer: true })
-  await settle()
+  // Shown in the ask's own change, before anything answered.
   const id = page.ui().chatId as string
-  expect(be.asked.filter(a => a === 'POST /api/chats'), 'the save is out').toHaveLength(1)
   expect(page.ui().extras.map(m => (m.role === 'user' ? m.text : m.role)), 'the question is on screen').toEqual([Q])
   expect(Object.keys(page.ui().runs), 'and the chat is answering').toEqual([id])
+  // The save leaves once the client's schemas are in (they load on first use: slower when other test files load beside these).
+  await vi.waitFor(() => expect(be.asked.filter(a => a === 'POST /api/chats'), 'the save is out').toHaveLength(1))
   expect(be.asked.some(a => a.endsWith('/turns')), 'the turn waits for the chat to exist').toBe(false)
   be.releaseSave()
-  await settle()
-  expect(be.asked.filter(a => a.endsWith('/turns'))).toEqual([`POST /api/chats/${id}/turns`])
+  await vi.waitFor(() => expect(be.asked.filter(a => a.endsWith('/turns'))).toEqual([`POST /api/chats/${id}/turns`]))
   expect(be.asked.indexOf('POST /api/chats')).toBeLessThan(be.asked.indexOf(`POST /api/chats/${id}/turns`))
 })
 
@@ -110,7 +128,6 @@ test('a chat the pointer rested on opens from the page already read: one read of
   await settle()
   expect(reads(), countGuard(OPEN, 'reads of the chat while the pointer rests on it', FILE)).toBe(1)
   page.ui().openChat(id)
-  page.ui().loadHistory(id)
   expect(page.ui().history[id]).toMatchObject({ state: 'ready' })
   expect(page.ui().history[id]!.messages.map(m => (m as { text: string }).text)).toEqual([`stored words of ${id}`])
   await settle()
@@ -123,9 +140,55 @@ test('a chat opened with no hover first makes one request, its newest page, and 
   const page = await load(be)
   const before = be.asked.length
   page.ui().openChat(id)
-  page.ui().loadHistory(id)
+  // The open's own change holds the loading state: the first frame is the thread's skeleton, never an empty thread.
+  expect(page.ui().history[id]).toMatchObject({ state: 'loading' })
   await settle()
   expect(be.asked.slice(before), countGuard(OPEN, 'requests', FILE)).toEqual([`GET /api/chats/${id}`])
+  expect(page.ui().history[id]).toMatchObject({ state: 'ready' })
+})
+
+test('a chat the address names is read with the first reads, before the chat list answers', async () => {
+  const id = 'c-linked'
+  const be = backend({ chats: [id] })
+  be.holdList()
+  const page = await start(be)
+  try {
+    // What the app does with the address before its first render (App.tsx `applyRoute`).
+    page.ui().openChat(id)
+    expect(page.ui().history[id]).toMatchObject({ state: 'loading' })
+    await vi.waitFor(() => expect(page.ui().history[id]).toMatchObject({ state: 'ready' }))
+    expect(be.asked.filter(a => a.startsWith('GET /api/chats')), 'the chat was read while the list was held').toContain(`GET /api/chats/${id}`)
+    expect(page.agent.read().resources.chat.status, 'the list is still out').toBe('loading')
+    expect(page.agent.allChatIds(), 'and the chat is known from its own read').toEqual([id])
+  } finally { be.releaseList() }
+})
+
+test('a chat the server doesn\'t have is marked gone by its one read, so the app can move on from its link', async () => {
+  const be = backend({ missing: ['c-gone'] })
+  const page = await load(be)
+  page.ui().openChat('c-gone')
+  await vi.waitFor(() => expect(page.ui().history['c-gone']).toMatchObject({ state: 'error', gone: true }))
+  expect(be.asked.filter(a => a === 'GET /api/chats/c-gone'), countGuard(OPEN, 'reads of a chat the list lacks (its look and its read are one)', FILE)).toHaveLength(1)
+})
+
+test('a chat deleted since (route 24 still answers for it, marked deleted) is gone too: its rows never show and the app moves on', async () => {
+  const be = backend({ deleted: ['c-deleted'] })
+  const page = await load(be)
+  page.ui().openChat('c-deleted')
+  await vi.waitFor(() => expect(page.ui().history['c-deleted']).toMatchObject({ state: 'error', gone: true }))
+  expect(page.ui().history['c-deleted']?.messages, 'none of its stored rows').toEqual([])
+  expect(page.agent.getSnapshot().chatDeleted['c-deleted'], 'the agent knows it was deleted, so the app says so as it moves on (App.tsx)').toBe(true)
+})
+
+test('a page read ahead that the open joined, and that the server doesn\'t have, is gone as the open\'s own read would be', async () => {
+  const id = 'c-listed-gone'
+  const be = backend({ chats: [id], missing: [id] })
+  const page = await load(be)
+  page.ui().prefetchChat(id)
+  expect(page.ui().history[id]).toMatchObject({ state: 'loading' })
+  page.ui().openChat(id)
+  await vi.waitFor(() => expect(page.ui().history[id]).toMatchObject({ state: 'error', gone: true }))
+  expect(be.asked.filter(a => a === `GET /api/chats/${id}`), 'the open joined the read ahead').toHaveLength(1)
 })
 
 test('a page read ahead is gone when the person signs out', async () => {
@@ -144,7 +207,6 @@ test('an earlier page of an open chat makes one request, that page, and nothing 
   const be = backend({ chats: [id] })
   const page = await load(be)
   page.ui().openChat(id)
-  page.ui().loadHistory(id)
   await settle()
   const before = be.asked.length
   page.ui().loadHistory(id, true)

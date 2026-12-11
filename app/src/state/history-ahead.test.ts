@@ -13,6 +13,9 @@ import type { MockAgent } from '../agent/mock'
 import { AgentError } from '../agent/types'
 import { KEEP_AHEAD, KEEP_OPENED, READS_AHEAD_AT_ONCE } from './history-keep'
 
+// A chat's page waits for the markdown renderer's chunk (store-history.ts), which these tests of pages don't draw.
+vi.mock('../screens/chat/markdown', async real => ({ ...await real<typeof import('../screens/chat/markdown')>(), preloadMarkdown: async () => {} }))
+
 let storage: Map<string, string>
 let writes: string[]
 beforeEach(() => {
@@ -85,7 +88,7 @@ describe('a chat read ahead', () => {
     expect(get).toHaveBeenCalledTimes(1)
   })
 
-  test('reads nothing for a chat already held, a sample chat with turns of its own, or a chat this tab started', async () => {
+  test('reads nothing for a chat already held or a sample chat with turns of its own; a stored chat this tab started is read', async () => {
     const l = await load()
     const get = vi.spyOn(l.mock, 'getChat').mockImplementation(async i => page(i))
     l.ui().prefetchChat(l.sample)
@@ -103,7 +106,8 @@ describe('a chat read ahead', () => {
     l.ui().patch({ started: [{ id: mine, title: 'Mine', at: AT }] })
     l.ui().prefetchChat(mine)
     await settle()
-    expect(get, 'started here').toHaveBeenCalledTimes(1)
+    // Its stored page is worth reading ahead as any other's: the read waits for the chat's own save (http/client.ts).
+    expect(get, 'started here').toHaveBeenCalledTimes(2)
   })
 
   test('has at most 3 reads out at once: a fourth waits for the pointer to come back, once a place is free', async () => {
@@ -119,6 +123,27 @@ describe('a chat read ahead', () => {
     l.ui().prefetchChat(l.kept[3]!)
     await settle()
     expect(get).toHaveBeenCalledTimes(4)
+  })
+
+  test('at idle, the newest chats are read in order, 3 at a time, each next one as a read ends, and opening one reads nothing more', async () => {
+    const l = await load()
+    const { get, open } = held(l)
+    const newest = l.kept.slice(0, KEEP_AHEAD)
+    expect(newest, 'the demo keeps enough chats for the test').toHaveLength(KEEP_AHEAD)
+    // A sample chat (nothing stored) in the list is passed over without taking a place.
+    l.ui().warmChats([l.sample, ...newest])
+    await settle()
+    expect(get.mock.calls.map(c => c[0])).toEqual(newest.slice(0, READS_AHEAD_AT_ONCE))
+    for (let n = 0; n < KEEP_AHEAD; n++) {
+      open[n]!.answer()
+      await settle()
+    }
+    expect(get.mock.calls.map(c => c[0])).toEqual(newest)
+    for (const id of newest) expect(l.ui().history[id], id).toMatchObject({ state: 'ready' })
+    l.ui().openChat(newest[4]!)
+    expect(l.ui().history[newest[4]!], 'opened from memory').toMatchObject({ state: 'ready' })
+    await settle()
+    expect(get).toHaveBeenCalledTimes(KEEP_AHEAD)
   })
 
   test('that fails leaves nothing and says nothing to the person; opening the chat reads it for real', async () => {
