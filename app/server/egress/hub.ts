@@ -107,7 +107,7 @@ export const HUB_TURN_CACHE_MAX = 4096
  * comes (the connect died, or its list went to another isolate) is dropped once expired, on the next connect, or as the
  * oldest past this cap; the list it was kept for then reads the hub, as any list does.
  */
-export const HUB_CONNECT_KEEP_MAX = 64
+export const CONNECT_READS_KEEP_MAX = 64
 
 /** Read at `at`, still served at `now`: under `HUB_TURN_CACHE_MS` old, and not from a clock that went back. */
 const fresh = (at: number, now: number): boolean => now >= at && now - at < HUB_TURN_CACHE_MS
@@ -142,13 +142,13 @@ export class HubTurnCache {
     }
   }
 
-  /** A connect's read, for its `tools/list` (`takeConnect`), kept apart and capped at `HUB_CONNECT_KEEP_MAX`. */
+  /** A connect's read, for its `tools/list` (`takeConnect`), kept apart and capped at `CONNECT_READS_KEEP_MAX`. */
   keepConnect(key: string, value: unknown, now: number): void {
     for (const [k, e] of this.#connects) if (!fresh(e.at, now)) this.#connects.delete(k)
     this.#connects.delete(key)
     this.#connects.set(key, { at: now, value })
     for (const k of this.#connects.keys()) {
-      if (this.#connects.size <= HUB_CONNECT_KEEP_MAX) break
+      if (this.#connects.size <= CONNECT_READS_KEEP_MAX) break
       this.#connects.delete(k)
     }
   }

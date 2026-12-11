@@ -19,7 +19,7 @@ import type { CallerScope, HubErrorCode, HubResult, ToolInfo } from '../../hub/i
 import type { RunGrant } from '../do/brand-agent/tokens.ts'
 import { handleHub, resetKnownToolsForTests, type HubEgressLog, type HubRouteDeps, type ReadGatewayLike } from './hub.ts'
 import { recordSpans, stopRecordingSpans } from '../testing/trace.ts'
-import { HUB_CONNECT_KEEP_MAX, HUB_TURN_CACHE_MAX, HUB_TURN_CACHE_MS, HubTurnCache, hubRouteDeps } from './hub.ts'
+import { CONNECT_READS_KEEP_MAX, HUB_TURN_CACHE_MAX, HUB_TURN_CACHE_MS, HubTurnCache, hubRouteDeps } from './hub.ts'
 import { runs } from '../../shared/testing/prop-runs.ts'
 import { SPEED_SWITCHES } from '../speed-switches.ts'
 import { countGuard } from '../../shared/testing/count-guard.ts'
@@ -755,14 +755,14 @@ describe('the turn cache', () => {
     expect(c.get('new', HUB_TURN_CACHE_MS)).toEqual({ value: 'n' })
   })
 
-  it(`keeps at most ${HUB_CONNECT_KEEP_MAX} connect reads whose list never came: the expired go on every connect, then the oldest`, () => {
+  it(`keeps at most ${CONNECT_READS_KEEP_MAX} connect reads whose list never came: the expired go on every connect, then the oldest`, () => {
     const c = new HubTurnCache()
     c.keepConnect('old', 1, 0)
-    for (let i = 0; i < HUB_CONNECT_KEEP_MAX; i++) c.keepConnect(`k${i}`, i, HUB_TURN_CACHE_MS)
-    expect(c.connectSize).toBe(HUB_CONNECT_KEEP_MAX)
+    for (let i = 0; i < CONNECT_READS_KEEP_MAX; i++) c.keepConnect(`k${i}`, i, HUB_TURN_CACHE_MS)
+    expect(c.connectSize).toBe(CONNECT_READS_KEEP_MAX)
     expect(c.takeConnect('old', HUB_TURN_CACHE_MS)).toBeUndefined()
     c.keepConnect('new', 'n', HUB_TURN_CACHE_MS)
-    expect(c.connectSize).toBe(HUB_CONNECT_KEEP_MAX)
+    expect(c.connectSize).toBe(CONNECT_READS_KEEP_MAX)
     expect(c.takeConnect('k0', HUB_TURN_CACHE_MS)).toBeUndefined()
     expect(c.takeConnect('new', HUB_TURN_CACHE_MS)).toEqual({ value: 'n' })
     // Not only at the cap: a connect drops every expired read.
@@ -776,7 +776,7 @@ describe('the turn cache', () => {
     const clock = { now: 1_800_000_000_000 }
     const { f } = cached(clock)
     // The cap as written in hub.ts: a whole tool list each, so it stays small.
-    expect(HUB_CONNECT_KEEP_MAX).toBe(64)
+    expect(CONNECT_READS_KEEP_MAX).toBe(64)
     for (let i = 0; i < 84; i++) expect((await call(f, INIT, undefined, { ...GRANT, turnId: `t_left${i}` })).status).toBe(200)
     expect(f.deps.turnCache!.connectSize).toBe(64)
   })
