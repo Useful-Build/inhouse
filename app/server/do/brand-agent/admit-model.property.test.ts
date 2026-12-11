@@ -8,6 +8,7 @@ import { expect } from 'vitest'
 import type { SendTurnResult } from '../../../shared/contract/runs.ts'
 import { runs } from '../../../shared/testing/prop-runs.ts'
 import { admitModel } from './admit-model.ts'
+import { MAX_CALLS } from './gate.ts'
 import type { ModelAdmitAnswer, ModelCallUsage, Refusal } from './ports.ts'
 import { SEC, inAgent, settle } from '../../testing/brand-agent/core-harness.ts'
 import { hashOf, partsOf } from '../../testing/brand-agent/admit-parts.ts'
@@ -141,5 +142,102 @@ test.prop([fc.integer({ min: 0, max: 9_000_000 }), fc.array(opArb, { minLength: 
         }
       }
     }
+  }),
+)
+
+type HeldOp =
+  | { op: 'ask'; worst: number; counted: boolean }
+  | { op: 'close'; i: number; frac: number; cut: boolean; holdClose: boolean }
+  | { op: 'land' }
+  | { op: 'outside'; frac: number }
+const heldOpArb: fc.Arbitrary<HeldOp> = fc.oneof(
+  { weight: 5, arbitrary: fc.record({ op: fc.constant('ask' as const), worst: fc.integer({ min: 1, max: 400_000 }), counted: fc.boolean() }) },
+  { weight: 3, arbitrary: fc.record({ op: fc.constant('close' as const), i: fc.nat(20), frac: fc.double({ min: 0, max: 1, noNaN: true }), cut: fc.boolean(), holdClose: fc.boolean() }) },
+  { weight: 1, arbitrary: fc.record({ op: fc.constant('land' as const) }) },
+  { weight: 1, arbitrary: fc.record({ op: fc.constant('outside' as const), frac: fc.double({ min: 0, max: 1, noNaN: true }) }) },
+)
+
+test.prop([fc.integer({ min: 0, max: 9_900_000 }), fc.array(heldOpArb, { minLength: 1, maxLength: 30 })], { numRuns: runs('default') })(
+  'a loose call the turn\'s own hold covers asks the ledger nothing; every other call asks as before; the holds never pass the room',
+  (spent, ops) => inAgent(async h => {
+    h.usage.capMicro = CAP
+    h.usage.spent = spent
+    h.usage.ceilings = { [SONNET]: 14_680_000 }
+    h.usage.unitMicro = 50_000
+    const r = await h.submit('c1', 'key-held01')
+    if ('refused' in r) return
+    const t = r.turnId
+    await settle()
+    if (h.turn(t).state !== 'live') return
+    const price = new Map<string, number>()
+    const asked: Asked[] = []
+    // Closes held at the ledger until `land`: while one is out the turn's hold may still drop, so nothing rides it.
+    const out: (() => void)[] = []
+    const close = h.usage.close.bind(h.usage)
+    let holdNext = false
+    h.usage.close = async (...a) => {
+      if (holdNext) await new Promise<void>(res => out.push(res))
+      return close(...a)
+    }
+    const check = () => {
+      expect(h.usage.spent + h.usage.monthReserved, 'spent + held vs the cap').toBeLessThanOrEqual(CAP)
+      if (h.usage.final.has(t)) return
+      let sum = 0
+      for (const c of h.sql.exec<{ call_id: string; state: string; worst_micro: number }>('SELECT call_id, state, worst_micro FROM model_calls WHERE turn_id = ?', t)) {
+        if (['granted', 'inflight'].includes(c.state)) sum += c.worst_micro
+        else if (['done', 'cut'].includes(c.state)) sum += price.get(c.call_id) ?? c.worst_micro
+      }
+      expect(sum, 'tally + open worst vs the ledger\'s hold').toBeLessThanOrEqual(h.usage.holds.get(t)!)
+    }
+    for (const o of ops) {
+      if (o.op === 'ask') {
+        // Read before the ask: the hold as the ledger has it, less what the turn's calls took (closed at their price) or
+        // still hold or wait for (at their worst case); whether a ledger write is out; whether a slot is free.
+        const quiet = out.length === 0 && h.sql.exec("SELECT 1 FROM ledger_queue WHERE turn_id = ? AND state != 'answered'", t).toArray().length === 0
+        const taken = h.sql.exec<{ s: number }>(
+          "SELECT COALESCE(SUM(CASE WHEN state IN ('done', 'cut', 'freed') THEN COALESCE(micro, 0) ELSE worst_micro END), 0) AS s FROM model_calls WHERE turn_id = ?", t).one().s
+        const slot = h.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM model_calls WHERE turn_id = ? AND state IN ('waiting', 'deciding', 'granted', 'inflight')", t).one().n < MAX_CALLS
+        const admits = h.turn(t).state === 'live' && h.turn(t).fenced === 0
+        const covered = !o.counted && admits && quiet && o.worst <= h.usage.holds.get(t)! - taken
+        const before = h.usage.calls.length
+        const a: Asked = { id: `c${asked.length + 1}`, turn: t, loose: !o.counted, worst: o.worst }
+        asked.push(a)
+        const worst = { model: SONNET, inputTokens: 1000, maxTokens: 32_000, modifiers: {}, micro: o.worst }
+        void admitModel(partsOf(h), {
+          tokenHash: hashOf(h, t), callId: a.id, model: SONNET, searches: false,
+          call: o.counted ? { kind: 'counted', worst, clamp: null } : { kind: 'bytes', worst },
+        }).then(v => { a.v = v })
+        await settle()
+        const asks = h.usage.calls.slice(before).map(c => c.method)
+        if (covered) {
+          // Granted at once, or (every slot taken) waiting for one: either way the ledger was asked nothing.
+          if (slot) expect(a.v, `${a.id}: covered by the hold, granted`).toMatchObject({ granted: true })
+          else expect(a.v, `${a.id}: covered by the hold, waiting for a slot`).toBeUndefined()
+          expect(asks, `${a.id}: covered by the hold, the ledger asked nothing`).toEqual([])
+        } else if (!o.counted && admits) {
+          expect(asks[0], `${a.id}: not covered, the room read first as before`).toBe('headroom')
+        }
+      } else if (o.op === 'close') {
+        const running = asked.filter(a => a.v !== undefined && 'granted' in a.v && !price.has(a.id))
+        const a = running[o.i % Math.max(running.length, 1)]
+        if (a === undefined) continue
+        const usage = Math.floor(a.worst * o.frac)
+        holdNext = o.holdClose
+        expect(await h.core.releaseModelCall(t, a.id, { usage: U(usage), cut: o.cut })).toEqual({ ok: true })
+        price.set(a.id, o.cut ? a.worst : usage)
+        await settle()
+        holdNext = false
+      } else if (o.op === 'land') {
+        for (const res of out.splice(0)) res()
+      } else {
+        h.usage.spent += Math.floor((CAP - h.usage.spent - h.usage.monthReserved) * o.frac)
+      }
+      await settle()
+      for (const a of asked) if (a.v !== undefined && !('granted' in a.v) && !price.has(a.id)) price.set(a.id, 0)
+      check()
+    }
+    for (const res of out.splice(0)) res()
+    await settle()
+    check()
   }),
 )
