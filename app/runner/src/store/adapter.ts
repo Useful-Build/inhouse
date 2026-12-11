@@ -14,8 +14,13 @@
 // run wrote, not the whole chat. That is the full check's answer exactly while the parts at or before that one are as
 // the load saw them, which the fingerprints show: when they differ (a part there added, removed or rewritten: a late
 // append from an earlier attempt of the turn, say) the key gets the full check. So does a key the SDK didn't load, and
-// one this run wrote a part to that sorts at or before that one (a clock behind the last writer's), without a delta
-// load at all.
+// one this run wrote a part to that sorts at or before that one (a part made before that load), without a delta load at
+// all.
+//
+// Part ids and the clock: a part's id is the time, then a counter (`partId`). A container whose clock is behind the last
+// writer's would make ids that sort before the parts already stored (out of order), or equal one (same millisecond and
+// counter: the write overwrites it). So every load that names a key's last part raises a floor, and a new part's time is
+// at least that part's millisecond plus one: a part made after a load sorts after every part that load saw.
 //
 // A kept process (src/session/keep.ts) runs several turns on one query and one adapter: `beginTurn()` starts the next.
 // A checkpoint checks only its own turn's batches (plus the main key), and its `entries` are that turn's. With the
@@ -79,6 +84,9 @@ export function resumeMismatch(entries: readonly { uuid?: unknown }[], expect: R
 export function partId(nowMs: number, n: number): string {
   return `${String(Math.max(0, Math.floor(nowMs))).padStart(15, '0').slice(-15)}-${String(n % 1_000_000).padStart(6, '0')}`
 }
+
+/** A part id's millisecond (`partId`'s first field). */
+const partMs = (part: string): number => Number(part.slice(0, 15))
 
 const NO_ENTRIES: MainState = { mainEntries: 0, lastUuid: null, lastUuidIndex: null }
 
@@ -148,6 +156,8 @@ export function createStoreAdapter(deps: {
   const awaitingRetry = new Map<string, Batch>()
   const inFlight = new Set<Promise<unknown>>()
   let counter = 0
+  /** No new part's time is below this: the millisecond after the newest part a load named (see the top of this file). */
+  let floorMs = 0
   /** The delta check's view of each key, from its first load in this run (or the last checkpoint's), by `keyId`. */
   const bases = new Map<string, Base>()
   /** The bases the last checkpoint saw, for the next turn (`beginTurn`). */
@@ -194,6 +204,7 @@ export function createStoreAdapter(deps: {
         ? StoreLoadResult.parse(await post('load', { key: wireKey(key) }))
         : StoreDeltaResult.parse(await post('load', { key: wireKey(key), delta: { after } }))
     touch()
+    if (typeof r.last === 'string') floorMs = Math.max(floorMs, partMs(r.last) + 1)
     const entries = r.entries as SessionStoreEntry[] | null
     if (key.subpath === undefined && after == null) {
       mainKey ??= key
@@ -276,7 +287,7 @@ export function createStoreAdapter(deps: {
         if (u === null) awaitingRetry.delete(id)
       }
       if (b === undefined) {
-        b = { key, entries, uuids, part: partId(now(), ++counter), confirmed: false, sdkRejected: false }
+        b = { key, entries, uuids, part: partId(Math.max(now(), floorMs), ++counter), confirmed: false, sdkRejected: false }
         batches.push(b)
         unconfirmed.set(id, b)
       }

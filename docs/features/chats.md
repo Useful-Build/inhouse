@@ -1163,11 +1163,16 @@ Chat: a turn's store check reads only what the turn wrote
             parts, whatever the chat's length. It is the full check's answer exactly: every uuid the run sent is found,
             and `mainEntries` and `lastUuid` count the whole transcript. When a part at or before that one was added,
             removed or rewritten since the load (the fingerprints differ: a late append from an earlier attempt of the
-            turn, say), when a run's part sorts at or before it (its clock behind the last writer's; logged
-            `store_clock_behind`), or for a key the SDK didn't load, that key gets the full check. A delta load counts
-            the whole key against the 64 MB cap, so the turn that crosses it is refused. Every load reads its parts up
-            to 16 (2 MiB) ahead instead of one at a time. A part with no entries no longer stalls a load. Either switch
-            off, or a v9 Worker: the full check, one part at a time
+            turn, say), when a run's part sorts at or before it (made before the load; logged `store_clock_behind`),
+            or for a key the SDK didn't load, that key gets the full check. A part made after a load sorts after every
+            part that load named (its time is at least the last part's millisecond plus one), so a container whose clock
+            is behind the last writer's neither stores a part out of order nor overwrites one. An append checks the
+            run's token again once its body is read, just before the write: a requeue that revoked it meanwhile gets
+            401 and nothing stored, so an earlier attempt's part can't land after the next attempt loaded. A delta load
+            counts the whole key against the 64 MB cap, so the turn that crosses it is refused. Every load reads its
+            parts up to 16 (2 MiB) ahead instead of one at a time. A part with no entries no longer stalls a load.
+            Either switch off, or a v9 Worker: the full check, one part at a time (and no floor on part ids: a plain
+            load doesn't name the last part)
   Covered:  server/egress/store-delta.test.ts (the delta load, its paging and order, reading ahead, an empty part, a
             refused `after`, the fingerprint, the cap on the whole key, chat A's token against chat B's parts, the property
             that the delta check accepts exactly when the full check does with the same checkpoint under lost, doubled,
@@ -1176,7 +1181,9 @@ Chat: a turn's store check reads only what the turn wrote
             subagent transcript, and a fresh process resuming after 12 delta-checked turns),
             server/egress/store-delta-counts.test.ts (R2 reads and bytes at a turn's start and end for 10 to 200 stored
             turns, both ways), runner/test/store/delta.test.ts (the root's switch, a v9 start refused, the loads sent, the
-            two fallbacks and their logs), runner/test/store/adapter-shape.test.ts (the route tests' view of the adapter),
+            two fallbacks and their logs, a clock behind or equal to the last part's, and the property that a run's
+            parts land after every stored part, in order), server/egress/routes.test.ts (an append whose token is
+            revoked while its body is read), runner/test/store/adapter-shape.test.ts (the route tests' view of the adapter),
             runner/test/protocol/wire.test.ts and server/do/brand-agent/run-start-switches.test.ts (`storeDelta` in the
             start, dropped for a v9 runner)
   Gaps:     the start still loads the whole transcript (a fresh SDK process needs it; a kept session skips it); its
