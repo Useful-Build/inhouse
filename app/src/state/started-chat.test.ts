@@ -208,3 +208,17 @@ test('a first send the server refuses never leaves the title bar waiting', async
   expect(page.ui().extras.at(-1), 'the refusal shows').toMatchObject({ role: 'agent', part: { type: 'error' } })
   expect(page.listed().find(c => c.id === id)?.naming, 'no run.finished will come: the words show').toBeFalsy()
 })
+
+test('a reload while the short title is made ends the bar: the chat shows its cut, never a bar for good', async () => {
+  const be = backend()
+  const first = await load(be)
+  const { startedChat } = await import('./store-helpers')
+  const { SESSION_KEY } = await import('./store-session')
+  const made = startedChat(LONG)
+  expect(made.naming).toBe(true)
+  // Saved mid-run: the reload stops following the answer, so no run.finished will end the bar.
+  storage.set(SESSION_KEY, JSON.stringify({ started: [made] }))
+  expect(first.ui().started).toEqual([])
+  const again = await load(be)
+  expect(again.listed().find(c => c.id === made.id)).toMatchObject({ title: shortTitleOf(LONG), naming: false })
+})

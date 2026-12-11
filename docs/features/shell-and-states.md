@@ -276,7 +276,12 @@ Sidebar
             pointer or the keyboard is in the sidebar; "Your agent", "Pinned" and "Recent tasks" are small mono
             caps; Recent tasks lists every chat the app has read (the chat list's first page, 50; pinned ones under
             Pinned), newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
-            list on the titles' line; the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
+            list on the titles' line; while the chat list is read (a reload, a first visit) Recent tasks holds six quiet
+            rows (`[data-chat-skeleton]`, a row's height and its title's inset each, no pulse, "Loading tasks" to a screen
+            reader) and no See all, and no row at all (not even a chat started in this browser), so the rows paint once,
+            in their final order; a frame streaming into one chat, or any change to
+            the agent's state, redraws no other row (each row compares its own fields; See all's times share one minute
+            tick); the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
             `faint`, `muted-foreground` under the pointer, per theme); the account row and the collapse button sit under the scroller, always in view
             however long the list, and with one chat the room left is between See all and them; while rows go on
             under them a divider (`border-divider`, `[data-side-foot="under"]`) sits on top of the account row, gone
@@ -310,7 +315,8 @@ Sidebar
             e2e/navigation.spec.ts (order, `aria-current`, rail order, ⌘⇧O from the composer), e2e/sample-data.spec.ts
             (Recent tasks lists all 19 sample chats and scrolls in the sidebar, See all at its end, the account row
             fixed; the rail), e2e/data-states.spec.ts (one chat on First day: See all under it, the account row at the
-            foot),
+            foot; Loading's six skeleton rows), src/shell/Sidebar.test.ts (50 live frames in one chat and an agent
+            state change redraw no other row, a rename redraws its own; the skeleton rows and their swap),
             e2e/navigation-phone.spec.ts (drawer New task 44px and closes, top-bar icon on task pages),
             e2e/models-and-scroll.spec.ts, e2e/help-account-menu.spec.ts, e2e/library.spec.ts, e2e/ui-round-3.spec.ts,
             src/shell/asks-count.test.ts and e2e/real/actions-ui.spec.ts (the M2-H count), e2e/navigation.spec.ts and
@@ -416,8 +422,13 @@ Route titles and focus
   Selector: document.title, the page's h1
   Expected: the tab reads "<Page> · Inhouse" (Settings pages "<Page> · Settings · Inhouse"); a route change focuses the
             h1 and the first load leaves focus alone; a heavy page loads its own chunk on first visit and a deep link
-            opens it directly; an in-page hash change leaves focus where the person put it
-  Covered:  e2e/route-title-focus.spec.ts, e2e/route-title-focus-phone.spec.ts, e2e/route-chunk-failure.spec.ts
+            opens it directly; a page's chunk also loads on intent, so a first click shows no loading fallback: the
+            pointer resting about 100 ms on its nav item (the account row for Settings), a press or keyboard focus
+            (`src/lib/intent.ts`, `src/shell/page-chunks.ts`; a touch only on its press); an in-page hash change leaves
+            focus where the person put it
+  Covered:  e2e/route-title-focus.spec.ts, e2e/route-title-focus-phone.spec.ts, e2e/route-chunk-failure.spec.ts (a
+            pointer rest asks for the Library's and Settings' chunks, and their first visits show no fallback),
+            src/lib/intent.test.ts, src/shell/Sidebar.test.ts (a nav item's press or focus, the account row)
 
 Old tab after a deploy
   Path:     a lazy page whose chunk fails to load

@@ -18,7 +18,11 @@ Chat: its title in the top bar
   Expected: a new chat is made with the short cut of its first question (the demo's rule below, `shortTitleOf`), never the
             whole question; a first question of at most 8 words in one sentence is its own title. While the first answer
             is being written the top bar and the sidebar's row draw a quiet bar where the title goes (`data-naming`; the
-            words stay in it for a screen reader), so a long question is never a wall of text that snaps to a title. Once
+            words stay in it for a screen reader), so a long question is never a wall of text that snaps to a title. A
+            chat opened by its link before the chat list names it shows the same bar in the top bar, never an empty
+            title, unless the list failed to read; on a reload every open chat shows the bar until the list is in, so a
+            chat started in this browser never shows the words it was made with before the server's title. A reload while the title is made ends the bar: the chat shows
+            its cut. Once
             the run ends the chat shows its title with no reload: the side model's short topic (2 to 6 words, no quotes or
             trailing stop), or, when that answer didn't come, the cut it was made with. A rename of the person's own shows
             at once. In the demo the title is the question itself when it's
@@ -39,7 +43,9 @@ Chat: its title in the top bar
             runner/test/run/session.test.ts (the call's shape, its failures, the event before the run's end),
             runner/test/run/audit.test.ts (v9 on the wire), e2e/file-download.spec.ts (an 82-character question shows a bar,
             never the question, then its short title), src/state/started-chat.test.ts (a long question's chat is made with its cut and
-            shows the bar until its run ends), e2e/real/live-updates.spec.ts (the product's title replaces the
+            shows the bar until its run ends, or a reload), src/shell/TopBar.test.ts (an open chat not listed yet, or one
+            started here while the list is read, shows the bar, never its first message; a failed list or a listed chat
+            doesn't), e2e/real/live-updates.spec.ts (the product's title replaces the
             placeholder in the open top bar and sidebar, no reload; `@remote`)
   Gaps:     chats started before this change keep the 40-character titles they were saved with, and chats started
             before the short titles keep their first question; a chat whose first turn was stopped before it started
