@@ -20,14 +20,15 @@ const preload = () => { listsChunk.load().catch(() => {}) }
 
 /**
  * A header's open: at once when the lists are here, else once they are (never an empty list that fills in). `traceId`:
- * the trace the list is drawn from, when it isn't read yet (a stored answer's row shows from its summary): read first, so
- * the list never shows without its steps (a failed read says so and opens nothing, as a failed load does).
+ * the trace the list is drawn from when it isn't read yet ('' when there's none to read; a stored answer's row shows from
+ * its summary): read first, so the list never shows without its steps (a failed read says so and opens nothing, as a
+ * failed load does).
  */
-function useListOpen(onToggle: (() => void) | undefined, traceId: string | null) {
+function useListOpen(onToggle: (() => void) | undefined, traceId: string) {
   const [open, setOpen] = useState(false)
   const change = (o: boolean) => {
-    if (o && (listsChunk.get() === undefined || traceId !== null)) {
-      void openWhenLoaded(listsChunk, () => { onToggle?.(); setOpen(true) }, traceId === null ? undefined : loadTrace(traceId))
+    if (o && (listsChunk.get() === undefined || traceId)) {
+      void openWhenLoaded(listsChunk, () => { onToggle?.(); setOpen(true) }, traceId ? loadTrace(traceId) : undefined)
       return
     }
     onToggle?.()
@@ -54,12 +55,12 @@ export function StepsLine({ trace, traceId, summary, live, notes = [], cards = [
 }) {
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
-  const fromLive = live !== undefined && live.length > 0
-  const [open, setOpen] = useListOpen(onToggle, !fromLive && trace === undefined ? traceId : null)
+  const unread = !live?.length && trace === undefined
+  const [open, setOpen] = useListOpen(onToggle, unread ? traceId : '')
   // The steps listed, live ones while the view has any (the trace adds only its meta), else the trace's, else as many as
   // the summary counts until the trace is read: a turn with none, no notes and no settled card has no line.
   const { n: shown, tree } = stepsShown(ctx.data, trace, live)
-  const n = fromLive || trace !== undefined ? shown : summary?.count ?? 0
+  const n = unread ? summary?.count ?? 0 : shown
   if (n === 0 && notes.length === 0 && cards.length === 0) return null
   const Lists = listsChunk.get()
   const folded = notes.length > 0 || cards.length > 0
@@ -87,7 +88,7 @@ export function SourcesRow({ parts, trace, traceId, onToggle }: { parts: readonl
   const ctx = useCtx()
   const phone = useUi(s => s.phone)
   // Each source's read and its time come from the trace: read before the list opens.
-  const [open, setOpen] = useListOpen(onToggle, trace === undefined ? traceId : null)
+  const [open, setOpen] = useListOpen(onToggle, trace === undefined ? traceId : '')
   const sources = sourcesOf(ctx.data, parts, trace)
   if (sources.length === 0) return null
   const tools = [...new Set(sources.flatMap(s => (s.logo === null ? [] : [s.logo])))]

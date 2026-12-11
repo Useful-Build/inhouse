@@ -17,43 +17,28 @@ let version = 0
 /** The scenario changes what the demo's steps say (a tool can fail), so it's part of the key. */
 const keyOf = (id: string) => `${useUi.getState().scenario}|${id}`
 
-function ask(key: string, id: string): Promise<void> {
-  let read = reads.get(key)
-  if (read === undefined) {
-    read = agent.getTrace(id).then(t => { cache.set(key, t) }, (e: unknown) => { console.warn('Inhouse: could not read the steps.', e); failed.add(key) })
-      .finally(() => { version++; listeners.forEach(l => l()) })
-    reads.set(key, read)
-  }
-  return read
-}
-
-export function traceOf(id: string): Trace | null | undefined {
+/**
+ * `ask`: false reads only what has arrived, asking for nothing (a stored answer's steps row is drawn from its summary, and
+ * its trace is read when the row opens: `loadTrace`).
+ */
+export function traceOf(id: string, ask = true): Trace | null | undefined {
   // A message the client made itself (a send the server refused) has no turn, so no id: there are no steps to ask for.
   if (id === '') return null
   const key = keyOf(id)
   if (cache.has(key)) return cache.get(key)
   if (failed.has(key)) return null
-  void ask(key, id)
+  if (ask && !reads.has(key)) {
+    reads.set(key, agent.getTrace(id).then(t => { cache.set(key, t) }, (e: unknown) => { console.warn('Inhouse: could not read the steps.', e); failed.add(key) })
+      .finally(() => { version++; listeners.forEach(l => l()) }))
+  }
   return undefined
-}
-
-/**
- * The trace when it has been read, without asking for it: a stored answer's steps row is drawn from its summary, and its
- * trace is read only when the row opens (`loadTrace`).
- */
-export function peekTrace(id: string): Trace | null | undefined {
-  if (id === '') return null
-  const key = keyOf(id)
-  return cache.has(key) ? cache.get(key) : failed.has(key) ? null : undefined
 }
 
 /** Reads `id`'s trace if it isn't here yet; rejects when the read failed (asked again on the next call). */
 export async function loadTrace(id: string): Promise<void> {
-  const key = keyOf(id)
-  if (id === '' || cache.has(key)) return
   retryTrace(id)
-  await ask(key, id)
-  if (!cache.has(key)) throw new Error('could not read the steps')
+  if (traceOf(id) === undefined) await reads.get(keyOf(id))
+  if (traceFailed(id)) throw new Error('could not read the steps')
 }
 
 /** Whether the read of `id`'s steps failed (the trace window offers Retry). */

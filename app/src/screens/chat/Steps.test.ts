@@ -22,7 +22,7 @@ vi.mock('./lists-chunk', async orig => {
 })
 const { StepsLine } = await import('./Steps')
 const { workedMsOf } = await import('./bubbles')
-const { peekTrace } = await import('./traces')
+const { traceOf } = await import('./traces')
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -48,7 +48,7 @@ afterEach(() => { act(() => root.unmount()); host.remove() })
 
 /** The row as the thread draws a stored answer: the summary, and the trace only if it has been read. */
 const show = (s: typeof summary | undefined, id = ID) => act(async () => root.render(createElement(StepsLine, {
-  trace: peekTrace(id), traceId: id, summary: s, workedMs: workedMsOf([id], x => (s !== undefined && x === id ? s : undefined)),
+  trace: traceOf(id, false), traceId: id, summary: s, workedMs: workedMsOf([id], x => (s !== undefined && x === id ? s : undefined)),
 })))
 const label = () => host.querySelector('[data-steps-label]')?.textContent
 
