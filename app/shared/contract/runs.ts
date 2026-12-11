@@ -7,7 +7,7 @@ import { MessagePartSchema } from './chat.ts'
 import { ChatIdSchema, FileIdSchema, MessageIdSchema, RunIdSchema, StepIdSchema, TurnIdSchema } from './chat-ids.ts'
 import { AttachmentRefSchema, FileRefusalReasonSchema } from './attachments.ts'
 import { MemberIdSchema } from './members.ts'
-import { SendPrioritySchema } from './requests.ts'
+import { CreateChatInputSchema, SendPrioritySchema } from './requests.ts'
 import { JobIdSchema, JobOutcomeSchema } from './jobs.ts'
 import { ActionIdSchema, ActionStateSchema } from './actions.ts'
 import { QuestionIdSchema, QuestionStateSchema } from './questions.ts'
@@ -309,6 +309,11 @@ export const SendTurnInputSchema = z.object({
    * (code mode's script included), nor a connection's writes. Absent: none.
    */
   connectionsOff: ToolAccountIdSchema.array().max(TOOLS_OFF_MAX).optional(),
+  /**
+   * The chat's title, sent while the chat's own save (route 23) is still on its way: a chat the server doesn't have yet is
+   * saved with it, as that route saves it. Not part of the turn (route 29 takes it off before the turn is admitted).
+   */
+  title: CreateChatInputSchema.shape.title.optional(),
 }).refine(v => composeTurnPrompt(v).length <= SEND_PROMPT_MAX_CHARS, { path: ['text'], message: 'Too long' })
   // The runner refuses a RunStart that names an attachment twice: refused here, at the send, instead.
   .refine(v => new Set(v.attachments.map(a => a.fileId)).size === v.attachments.length, { path: ['attachments'], message: 'An attachment is named twice' })

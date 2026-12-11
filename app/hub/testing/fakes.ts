@@ -11,12 +11,13 @@
 // id is `invalid_args`, nothing applied). All upstream requests, fake switches/seeds, ConnectGateway answer bodies, hub
 // logs and var overrides live in the one singleton `__test-fakes__` DO (with var overrides in its SQLite KV), so on a
 // real Cloudflare deployment every stateless Worker isolate and every account SignIn DO isolate shares the same fakes.
-// The DO is strictly a leaf: `alarm` and `state`'s `connectedAccounts` run in `runHubFakesOp` (ConnectGateway), never
+// The DO is strictly a leaf: `alarm`, `place` and `state`'s `connectedAccounts` run in `runHubFakesOp` (ConnectGateway), never
 // from inside the singleton DO, so no DO-to-DO cycle is possible.
+import { homeObject } from '../../shared/home-region'
 import { z } from 'zod'
 import type { HubResult } from '../index/contract'
 import { err } from '../index/errors'
-import { AccountIdSchema } from '../index/schemas'
+import { AccountIdSchema, CONNECTION_ACCOUNT_ID } from '../index/schemas'
 import { flushTestLogs, loadRegistry, signInFor, TEST_FAKES_DO_NAME, TEST_FAKES_VARS_KEY } from '../signin/signin'
 import { FakeMcpServer, SLACK_CHANNELS, SLACK_MESSAGES } from '../../test/upstreams/mcp/server'
 import { FakeSlackWeb, WEB_CHANNELS } from '../../test/upstreams/slack/server'
@@ -116,6 +117,9 @@ export const HubFakesOpSchema = z.discriminatedUnion('op', [
   // answers the redirect, as.ts), so an API spec can finish a connection's sign-in with no browser. Login hosts only.
   z.strictObject({ op: z.literal('authorize'), url: z.string().url().max(4000) }),
   z.strictObject({ op: z.literal('var'), name: z.literal('SLACK_PRIVATE_SEARCH'), value: z.enum(['on', 'off']) }),
+  // A connection's sign-in object made in a region of the caller's choosing (Cloudflare's location hints), so a deployed
+  // test build can have the brand's objects an ocean away from the hub, as they are on a real deployment (the speed bench).
+  z.strictObject({ op: z.literal('place'), accountId: z.string().regex(CONNECTION_ACCOUNT_ID), region: z.enum(['wnam', 'enam', 'weur', 'eeur', 'apac', 'oc']) }),
   z.strictObject({ op: z.literal('logs'), since: z.number().int().min(0).optional() }),
   z.strictObject({
     op: z.literal('seed'),
@@ -336,6 +340,7 @@ export function runHubFakesInDo(storage: FakeStorage, input: unknown): HubResult
       return applySeed(op)
     case 'alarm':
     case 'authorize':
+    case 'place':
       return err('invalid_args', 'op')
   }
 }
@@ -355,6 +360,17 @@ export async function authorizeAt(fakes: { fetch(req: Request): Promise<Response
 }
 
 /**
+ * Makes `accountId`'s sign-in object near `region`: the hint goes with the first `get()`, and one ask (the read the
+ * account list makes of every connection, `slackStatus`, which writes nothing) makes the object there. Cloudflare honours
+ * a hint only on the first `get()` of an id, so this must reach the account before anything else does: an object made
+ * earlier stays where it is.
+ */
+async function placeConnection(env: Env, accountId: string, region: DurableObjectLocationHint): Promise<HubResult<{ placed: true }>> {
+  const made = await env.SIGNIN.get(env.SIGNIN.idFromName(accountId), { locationHint: region }).slackStatus(accountId)
+  return made.ok ? { ok: true, value: { placed: true } } : made
+}
+
+/**
  * One hub op (called from ConnectGateway.testFakes). Dispatches leaf ops to the singleton `__test-fakes__` DO and
  * keeps account-DO fan-out (`alarm`, `state.accounts`) in this gateway so DO calls form a strict DAG with no cycles.
  */
@@ -362,12 +378,14 @@ export async function runHubFakesOp(env: Env, input: unknown): Promise<HubResult
   const parsed = HubFakesOpSchema.safeParse(input)
   if (!parsed.success) return err('invalid_args', parsed.error.issues[0]?.path.join('.') || 'op')
   const op = parsed.data
-  const fakes = env.SIGNIN.get(env.SIGNIN.idFromName(TEST_FAKES_DO_NAME))
+  const fakes = homeObject(env.SIGNIN, TEST_FAKES_DO_NAME)
   switch (op.op) {
     case 'alarm':
-      return env.SIGNIN.get(env.SIGNIN.idFromName(op.accountId)).testFireAlarm()
+      return homeObject(env.SIGNIN, op.accountId).testFireAlarm()
     case 'authorize':
       return authorizeAt(fakes, op.url)
+    case 'place':
+      return placeConnection(env, op.accountId, op.region)
     case 'state': {
       const local = (await fakes.testFakesOp(op)) as HubResult<Record<string, unknown>>
       if (!local.ok) return local
