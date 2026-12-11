@@ -7,8 +7,7 @@
 //  - the status line still shows over the words;
 //  - the stored part is a second copy, drawn in another element: at the frame it takes over, the block's first text node is
 //    another node, or (for an answer the check doesn't change, `stream-plain`: words and a code block) the block's height
-//    changes by more than 4 px. This answer's own links do change: the checked text prints a blocked link's address,
-//    which the unchecked words never show.
+//    changes by more than 4 px.
 // A turn needs a container, so this runs on the per-PR test deployment (E2E_TEST_BUILD_REMOTE) and skips on the local test
 // build. No real model is called.
 import { expect, test } from '../support/test-build/index.js'
@@ -89,7 +88,9 @@ test('the answer streams in as the model writes it, inert, and its stored part t
     expect(now.sameText, 'the block\'s first text node is the same node at the swap').toBe(true)
     return [was.height, now.height] as const
   }
-  await atSwap()
+  // This answer's height at its swap, for the record: its listed link becomes an anchor of the same text.
+  const [wordsWas, wordsNow] = await atSwap()
+  test.info().annotations.push({ type: 'stream-words swap height', description: `${wordsWas} then ${wordsNow}` })
   const answer = (await stored.textContent()) ?? ''
   for (const t of seen) {
     const head = t.slice(0, Math.min(t.length, FIRST_SENTENCE.length))

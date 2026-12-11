@@ -336,8 +336,12 @@ export const SLOW_BASH_SECONDS = 20
 export const MEMORY_SAVE_TEXT = 'Likes the weekly stock report as a table.'
 
 /** What the `routine-create` scenario sends and says. */
-/** The `stream-words` answer: plain words, then a web link, an in-app link and an image, each inert while it streams. */
-export const STREAM_WORDS_TEXT = 'Streaming words arrive a few at a time while the model writes them. Here is a [web link](https://example.com/report), an [in-app link](#/chats) and a picture ![chart](https://example.com/chart.png) that stay plain text until the answer is stored. The end.'
+/**
+ * The `stream-words` answer: plain words, then a web link, an in-app link and an image, each inert while it streams. The
+ * picture's host is on no brand's list, so the stored answer shows its alt text too and never loads it (the page loads no
+ * outside picture).
+ */
+export const STREAM_WORDS_TEXT = 'Streaming words arrive a few at a time while the model writes them. Here is a [web link](https://example.com/report), an [in-app link](#/chats) and a picture ![chart](https://pictures.example.org/chart.png) that stay plain text until the answer is stored. The end.'
 /** The `stream-plain` answer: words and a code block with nothing the server's check changes, so the stored text draws exactly as the live words did. */
 export const STREAM_PLAIN_TEXT = 'These words stream in as plain text and nothing in them changes when the answer is stored, so the block keeps its height. A short query follows.\n\n```ts\nconst total = orders.reduce((sum, o) => sum + o.value, 0)\n```\n\nThat is all.'
 export const ROUTINE_CREATE_INPUT = { name: 'Stock check', instruction: 'scenario:hello Check stock and say what is low.', days: 'daily', time: '06:00' }
