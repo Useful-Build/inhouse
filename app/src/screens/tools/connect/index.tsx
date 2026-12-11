@@ -125,8 +125,7 @@ export function ConnectTool() {
     return () => { if (!leaving.current && card.current !== null) forgetChatConnect() }
   }, [])
 
-  // The demo has no connect dialog (no address to check, no sign-in to make), so its sample Admin gets a line saying so.
-  const manage = !!me?.can.editTechnical && demo === null
+  const manage = !!me?.can.editTechnical
   const working = busy !== null
   const say = (at: StepId | 'page', error: unknown, where: Where) => setNotice({ at, n: noticeOf(error, where) })
 
@@ -278,6 +277,13 @@ export function ConnectTool() {
   async function beginSignIn(c: ConnectionDetail): Promise<boolean> {
     setBusy('signin')
     try {
+      // The demo skips the sign-in: nothing is asked of the tool and no page opens. The connection moves on to its tools, as it does on a return.
+      if (demo !== null) {
+        await agent.connections.startSignIn(c.id)
+        const next = await agent.connections.read(c.id)
+        if (alive.current) enter(next)
+        return true
+      }
       if ((await leaveToSignIn(c, () => { leaving.current = true; rememberDialogReturn(c.slug) })) === 'refused') { if (alive.current) setNotice({ at: 'signin', n: FAILED_PLAIN }); return false }
       return true // on its way: stay still
     } catch (e) {
@@ -502,7 +508,7 @@ export function ConnectTool() {
   if (!manage) {
     return (
       <ConnectWindow label="Connect a tool" onClose={close}>
-        <Head mark={<IconMark icon="add_link" />} title="Connect a tool" sub={me.can.editTechnical ? "Connecting a tool isn't part of this demo." : 'Ask an admin to connect tools.'} />
+        <Head mark={<IconMark icon="add_link" />} title="Connect a tool" sub="Ask an admin to connect tools." />
         <Button variant="outline" size="lg" className="mt-6 w-full" onClick={close}>Close</Button>
       </ConnectWindow>
     )
@@ -581,7 +587,7 @@ export function ConnectTool() {
   const nm = shownName ?? name
   if (step === 'signin') {
     // On its way to the tool's sign-in page: the dialog waits, and the return opens it again where it stands.
-    if (busy === 'signin') {
+    if (busy === 'signin' && demo === null) {
       return (
         <ConnectWindow label={`Waiting for ${nm}`} onClose={close}>
           <View step="signin">
@@ -617,6 +623,9 @@ export function ConnectTool() {
             <OpenBody name={name} host={mcpHost ?? ''} busy={held} onContinue={() => { void continueOpen() }}>{who_}</OpenBody>
           )}
           {kind === 'signin' && renewed === null && <SignInBody name={nm} host={loginHost} busy={held} onSignIn={() => { void signIn() }}>{who_}</SignInBody>}
+          {kind === 'signin' && renewed === null && demo !== null && (
+            <p data-demo-signin className="mt-1.5 text-center text-sm text-pretty text-foreground-3">This is a demo, so Continue skips the sign-in and connects sample data.</p>
+          )}
           {renewed !== null && conn !== null && conn.destinations !== null && (
             <SignInChange changes={signInChanges(conn.destinations, renewed.destinations)} busy={working} onConfirm={() => { void confirmRenewed() }} onCancel={() => setRenewed(null)} />
           )}

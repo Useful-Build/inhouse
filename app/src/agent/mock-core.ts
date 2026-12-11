@@ -2,7 +2,7 @@
 import { problems, routines as sampleRoutines, sampleRuns } from './data'
 import { loadSkillBodies, sampleAt } from './data'
 import type { ProblemSeed } from './data'
-import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord } from './types'
+import type { ApprovalRule, MemberRecord, Me, ResourceKey, ResourceStatus, AgentData, AgentErrorCode, AgentNotice, AgentState, ApproveResult, LinkState, StoredMessage, DemoContext, Instant, BrandSkillVisibility, Problem, SkillDef, StampRecord, ToolDetail } from './types'
 import { AgentError } from './types'
 import type { ChatEngine, Host } from './mock-chat'
 import { demoNow } from './demo-clock'
@@ -49,6 +49,15 @@ export class MockAgentCore {
   /** Seeded jobs ended by Pause, Delete or Cancel, saved beside the state so `read()` object identity never changes. */
   private endedJobs: Record<string, EndedJobRecord>
   protected listeners = new Set<() => void>()
+  /** The Tools list's rows for the tools an Admin connected in this demo session (mock-connections.ts), by connection id. Not saved: a reload or Reset demo drops them. */
+  protected addedTools: Readonly<Record<string, ToolDetail>> = {}
+  /** A row of the Tools list for a connection made here, new or as it now stands: what `read()` shows, and the list redrawn. */
+  protected addTool(id: string, row: ToolDetail): void {
+    this.addedTools = { ...this.addedTools, [id]: row }
+    // A new snapshot object: the app reads the state's identity to know it should draw again.
+    this.state = { ...this.state }
+    this.listeners.forEach(l => l())
+  }
   /** The sample skills' instructions once `loadSkill` has loaded them (by skill name), and the load while it runs. */
   protected skillBodies: Awaited<ReturnType<typeof loadSkillBodies>> | null = null
   protected skillBodiesLoad: Promise<void> | null = null
@@ -202,7 +211,7 @@ export class MockAgentCore {
   private views: { base: AgentData; key: unknown[]; v: AgentData }[] = []
   read = (): AgentData => {
     const base = DATA_FOR[this.demo.scenario]
-    const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.lapsed, this.state.sent, this.demo.viewAs]
+    const key = [this.server, this.state.settings, this.failed, this.skillBodies, this.slackListed, this.lapsed, this.state.sent, this.demo.viewAs, this.addedTools]
     const hit = this.views.find(x => x.base === base && x.key.every((k, i) => k === key[i]))
     if (hit) return hit.v
     const v = this.overlay(base)
@@ -252,6 +261,7 @@ export class MockAgentCore {
     return {
       ...base,
       problems: this.slackPosts(base.problems),
+      ...(Object.keys(this.addedTools).length === 0 ? {} : { tools: { ...base.tools, details: { ...base.tools.details, ...this.addedTools } } }),
       ...(brandName === base.meta.brand.name ? {} : { meta: { ...base.meta, brand: { ...base.meta.brand, name: brandName } } }),
       // The sample's own skills (`mine`) as the demo's people left them: deleted ones gone, changed ones dated. Who may
       // change one: its maker or an admin, so the demo's admin may change them all. The sample's are shared with the
@@ -366,6 +376,7 @@ export class MockAgentCore {
     this.sentBack = []
     this.handedOver = []
     this.lapsed = {}
+    this.addedTools = {}
     this.slackListed = ['ops-alerts']
     this.notifyInstance?.reset()
     // A Pause sent just before (its cards' lapse still queued) belongs to the demo this reset ends.

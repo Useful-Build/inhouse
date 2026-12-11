@@ -170,15 +170,32 @@ describe('who sees it', () => {
     expect(page().querySelector('input')).toBeNull()
     expect(fake.detect).not.toHaveBeenCalled()
   })
-  test("the demo has no connecting: even a sample Admin is told in the dialog it isn't part of the demo (D3)", async () => {
+  test('the demo gives a sample Admin the same dialog, says Continue skips the sign-in, and goes on to the tools without leaving the page', async () => {
     fake.demo = {}
     try {
-      fake.me = { name: 'Sam', can: { editTechnical: true } }
+      fake.detect.mockResolvedValue(found({}))
+      fake.prepare.mockResolvedValue(conn())
+      fake.startSignIn.mockResolvedValue({ authorizeUrl: '', host: 'auth.kestreldesk.com', expiresAt: { iso: '', ms: 0 } })
+      fake.confirmTools.mockResolvedValue({ rev: 4 })
+      fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValue(conn({ state: 'live' }))
+      fake.tools.mockResolvedValue(snapshot(TICKETS))
       await show()
-      expect(page().querySelector('[role="dialog"]')?.textContent).toContain("Connecting a tool isn't part of this demo.")
-      expect(page().querySelector('input')).toBeNull()
-      expect(page().querySelector('[data-step]')).toBeNull()
+      expect(page().querySelector('[role="dialog"] h2')?.textContent).toBe('Connect a tool by address')
+      await check()
+      expect(page().querySelector('[data-demo-signin]')?.textContent).toBe('This is a demo, so Continue skips the sign-in and connects sample data.')
+      await press('Continue to Kestreldesk')
+      await flush()
+      expect(fake.startSignIn).toHaveBeenCalledWith('mcp:kestreldesk')
+      expect(fake.leave).not.toHaveBeenCalled()
+      expect(step('connected').querySelector('h2')?.textContent).toBe('Kestreldesk is connected')
     } finally { fake.demo = null }
+  })
+  test('outside the demo the sign-in is not skipped, and nothing says it is', async () => {
+    fake.detect.mockResolvedValue(found({}))
+    await show()
+    await check()
+    expect(page().querySelector('[data-demo-signin]')).toBeNull()
+    expect(button('Continue to Kestreldesk')).toBeDefined()
   })
   test('Escape closes the dialog back to the Tools list; with a question open over it, Escape is the question\'s', async () => {
     await show()

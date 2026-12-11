@@ -1,8 +1,8 @@
-// The demo's tools connected by address (the demo shows only what a brand's people see). Ways it could break,
+// The demo's tools connected by address: the sample ones and the connect flow an Admin walks. Ways it could break,
 // written first:
-//  - the calls that set a tool up (detect, prepare, confirming tools) resolve in the demo, so a page that finds its way there shows a fake
-//    connection, or refuse with a notice the person didn't ask for, or with something the screen can't say in its own words;
-//  - the Admin's own step starts a sign-in, sends or keeps a key, or moves the sample connection on: it must refuse, and leave it as it was;
+//  - the connect flow in the demo asks the address, opens a sign-in page, or keeps its connection past Reset demo, or the new tool never
+//    reaches the Tools list (or a Member takes part in it); or the live sample tool (Larkdesk) takes part in it and moves on;
+//  - the Admin's own step starts a sign-in on a live tool, or sends or keeps a key, or moves the live sample connection on: it must refuse, and leave it as it was;
 //  - the list's summary (tools.json) and the page's read (connections.json) say different states, paths or changed counts, so the row and
 //    the page disagree;
 //  - a Member reads a connection (its tools, as route 168, they read), or a scenario that has no tools connected (the first day, the morning check still reading, the hub
@@ -18,16 +18,15 @@ const LARK = 'mcp:larkdesk'
 const LEDGER = 'mcp:ledgerline'
 const sample = connectionsRaw.connections as unknown as Record<string, { detail: { state: string; path: string; trusted: boolean }; tools: { hidden: string | null; mode: string }[] }>
 
-describe('the calls that set a tool up are refused in the demo', () => {
-  it('detect, prepare, confirming tools and trusting reject with an unavailable AgentError, and no notice is sent', async () => {
+describe('a tool the sample holds keeps its setup', () => {
+  it('confirming its tools and trusting it reject with an unavailable AgentError, no notice is sent, and it stays as it was', async () => {
     const a = new MockAgent()
     const sent: unknown[] = []
     a.onNotice(n => sent.push(n))
+    const before = await a.connections.tools(LARK)
     const calls: [string, () => Promise<unknown>][] = [
-      ['detect', () => a.connections.detect('https://mcp.example.com/mcp')],
-      ['prepare', () => a.connections.prepare({ slug: 'example', name: 'Example', about: '', binding: { transport: 'connector', connector: 'example', settings: {} } })],
-      ['confirmTools', () => a.connections.confirmTools(LARK, { generation: 1, ifRev: 1, tools: [{ name: 'a', defHash: '0'.repeat(64), mode: 'read' }] })],
-      ['setTrusted', () => a.connections.setTrusted(LARK, { trusted: true, ifRev: 1 })],
+      ['confirmTools', () => a.connections.confirmTools(LARK, { generation: 1, ifRev: 4, tools: [{ name: 'search_tickets', defHash: before.tools[0]!.defHash, mode: 'off' }] })],
+      ['setTrusted', () => a.connections.setTrusted(LARK, { trusted: true, ifRev: 4 })],
     ]
     for (const [name, call] of calls) {
       const e = await call().then(() => null, (x: unknown) => x)
@@ -36,23 +35,129 @@ describe('the calls that set a tool up are refused in the demo', () => {
       expect((e as Error).message, name).toBe("Connecting a tool by address isn't available in this demo.")
     }
     expect(sent).toEqual([])
+    expect(await a.connections.tools(LARK)).toEqual(before)
+  })
+})
+
+/** What the connect dialog sends for an address, as the screen sends it. */
+const prepareInput = (a: InstanceType<typeof MockAgent>, url: string, slug: string, name: string) =>
+  a.connections.detect(url).then(d => ({ slug, name, about: '', binding: { transport: 'https' as const, path: 'signin' as const, destinations: d.destinations, settings: {} } }))
+
+describe('the connect flow in the demo', () => {
+  it('an address is found as a sign-in, a catalog tool by its own sign-in details, and nothing leaves the app', async () => {
+    const asked = vi.fn(() => Promise.reject(new Error('the demo made a request')))
+    vi.stubGlobal('fetch', asked)
+    try {
+      const a = new MockAgent()
+      const own = await a.connections.detect('https://mcp.kestreldesk.com/mcp')
+      expect(own).toMatchObject({ outcome: 'signin', reason: null, connector: null, destinations: { mcp: 'https://mcp.kestreldesk.com/mcp', authorize: 'https://mcp.kestreldesk.com/authorize' } })
+      const klaviyo = await a.connections.detect('https://mcp.klaviyo.com/mcp')
+      expect(klaviyo.destinations).toMatchObject({ mcp: 'https://mcp.klaviyo.com/mcp', issuer: 'https://mcp.klaviyo.com', registration: 'https://mcp.klaviyo.com/register' })
+      expect(asked).not.toHaveBeenCalled()
+    } finally { vi.unstubAllGlobals(); vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }) }
+  })
+
+  it('prepare waits for the sign-in, which is skipped: the tools are read, the safe defaults go on and the tool is live and in the Tools list', async () => {
+    const a = new MockAgent()
+    const id = 'mcp:kestreldesk'
+    expect(a.read().tools.details[id]).toBeUndefined()
+    const made = await a.connections.prepare(await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'kestreldesk', 'Kestreldesk'))
+    expect([made.id, made.state, made.path, made.trusted, made.list]).toEqual([id, 'waiting_signin', 'signin', false, null])
+    expect(await a.connections.tools(id)).toMatchObject({ tools: [] })
+    // The row is there at once, as the product's list shows a connect left unfinished.
+    expect(a.read().tools.details[id]?.connection).toMatchObject({ id, state: 'waiting_signin', path: 'signin' })
+
+    const start = await a.connections.startSignIn(id)
+    expect(start.authorizeUrl).toBe('')
+    const review = await a.connections.read(id)
+    expect(review.state).toBe('needs_review')
+    const snap = await a.connections.tools(id)
+    expect(snap.tools.map(t => [t.name, t.hubName.startsWith('kestreldesk_'), t.start])).toEqual([
+      ['search_records', true, 'read'], ['get_record', true, 'read'], ['list_recent', true, 'read'], ['create_record', true, 'ask'], ['update_record', true, 'ask'], ['delete_record', true, 'ask'],
+    ])
+    expect(snap.tools.every(t => t.confirmedHash === null && t.mode === 'new')).toBe(true)
+
+    await a.connections.confirmTools(id, { generation: snap.generation, ifRev: snap.rev, defaults: snap.tools.map(t => ({ name: t.name, defHash: t.defHash })) })
+    expect((await a.connections.read(id)).state).toBe('live')
+    const done = await a.connections.tools(id)
+    expect(done.tools.map(t => [t.name, t.mode])).toEqual([
+      ['search_records', 'read'], ['get_record', 'read'], ['list_recent', 'read'], ['create_record', 'ask'], ['update_record', 'ask'], ['delete_record', 'ask'],
+    ])
+    expect(done.tools.every(t => t.confirmedHash === t.defHash)).toBe(true)
+    expect(a.read().tools.details[id]).toMatchObject({ name: 'Kestreldesk', connection: { id, state: 'live', path: 'signin', changed: 0 } })
+  })
+
+  it('trusting a first connect and an old revision: the trust moves the revision on, and a stale one is a conflict', async () => {
+    const a = new MockAgent()
+    const m = await a.connections.prepare(await prepareInput(a, 'https://mcp.klaviyo.com/mcp', 'klaviyo', 'Klaviyo'))
+    await a.connections.startSignIn(m.id)
+    const snap = await a.connections.tools(m.id)
+    const { rev } = await a.connections.setTrusted(m.id, { trusted: true, ifRev: snap.rev })
+    expect((await a.connections.read(m.id)).trusted).toBe(true)
+    await expect(a.connections.confirmTools(m.id, { generation: snap.generation, ifRev: snap.rev, defaults: [{ name: 'search_records', defHash: snap.tools[0]!.defHash }] })).rejects.toMatchObject({ code: 'conflict' })
+    await a.connections.confirmTools(m.id, { generation: snap.generation, ifRev: rev, defaults: snap.tools.map(t => ({ name: t.name, defHash: t.defHash })) })
+    expect(a.read().tools.details[m.id]?.connection).toMatchObject({ state: 'live', trusted: true })
+  })
+
+  it('a name the sample or a live connection already holds is refused, an unfinished one is resumed, and a key is not offered', async () => {
+    const a = new MockAgent()
+    const input = await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'larkdesk', 'Larkdesk')
+    await expect(a.connections.prepare(input)).rejects.toMatchObject({ code: 'invalid' })
+    const first = await a.connections.prepare({ ...input, slug: 'kestreldesk', name: 'Kestreldesk' })
+    expect((await a.connections.prepare({ ...input, slug: 'kestreldesk', name: 'Kestreldesk' })).id).toBe(first.id)
+    await expect(a.connections.prepare({ ...input, slug: 'keydesk', binding: { transport: 'https', path: 'key', destinations: input.binding.destinations, settings: {} } })).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('the Tools list tells its listeners, and Reset demo takes the connection and its row away', async () => {
+    const a = new MockAgent()
+    const seen = vi.fn()
+    a.subscribe(seen)
+    const m = await a.connections.prepare(await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'kestreldesk', 'Kestreldesk'))
+    expect(seen).toHaveBeenCalled()
+    const snapshot = a.getSnapshot()
+    await a.connections.startSignIn(m.id)
+    expect(a.getSnapshot()).not.toBe(snapshot)
+    a.reset()
+    expect(a.read().tools.details[m.id]).toBeUndefined()
+    await expect(a.connections.read(m.id)).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  it('a Member is refused every step, and a scenario with no tools by address still takes a new one', async () => {
+    const a = new MockAgent()
+    a.setDemo({ scenario: 'Normal', viewAs: 'member' })
+    await expect(a.connections.detect('https://mcp.kestreldesk.com/mcp')).rejects.toMatchObject({ code: 'forbidden' })
+    a.setDemo({ scenario: 'First day', viewAs: 'admin' })
+    const m = await a.connections.prepare(await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'kestreldesk', 'Kestreldesk'))
+    expect(a.read().tools.details[m.id]?.connection?.state).toBe('waiting_signin')
+    expect((await a.connections.read(m.id)).id).toBe(m.id)
   })
 })
 
 describe('the Admin\'s step is a refusing stub', () => {
-  it('starting a sign-in and giving a key each reject in their own plain words, with no notice, and the connection stays as it was', async () => {
+  it('starting a sign-in on a live tool and giving a key each reject in their own plain words, with no notice, and the connection stays as it was', async () => {
     const a = new MockAgent()
     const sent: unknown[] = []
     a.onNotice(n => sent.push(n))
-    const before = await a.connections.read(LEDGER)
-    const signIn = await a.connections.startSignIn(LEDGER).then(() => null, (x: unknown) => x)
+    const before = await a.connections.read(LARK)
+    const signIn = await a.connections.startSignIn(LARK).then(() => null, (x: unknown) => x)
     const key = await a.connections.giveCredential(LEDGER, { kind: 'key', key: 'not-a-real-key' }).then(() => null, (x: unknown) => x)
     expect(signIn).toBeInstanceOf(AgentError)
     expect(key).toBeInstanceOf(AgentError)
     expect([(signIn as Error).message, (key as Error).message]).toEqual(["Signing in isn't available in this demo.", "Saving a key isn't available in this demo."])
     expect([(signIn as InstanceType<typeof AgentError>).code, (key as InstanceType<typeof AgentError>).code]).toEqual(['unavailable', 'unavailable'])
     expect(sent).toEqual([])
-    expect(await a.connections.read(LEDGER)).toEqual(before)
+    expect(await a.connections.read(LARK)).toEqual(before)
+    expect(a.read().tools.details[LEDGER]?.connection?.state).toBe('waiting_signin')
+  })
+  it('Ledgerline, whose connect was left waiting for a sign-in, finishes it as any connect does: the sign-in is skipped, its tools get the defaults, and Reset demo puts it back', async () => {
+    const a = new MockAgent()
+    await a.connections.startSignIn(LEDGER)
+    const snap = await a.connections.tools(LEDGER)
+    expect(snap.tools.map(t => t.hubName.startsWith('ledgerline_'))).toEqual([true, true, true, true, true, true])
+    await a.connections.confirmTools(LEDGER, { generation: snap.generation, ifRev: snap.rev, defaults: snap.tools.map(t => ({ name: t.name, defHash: t.defHash })) })
+    expect(a.read().tools.details[LEDGER]).toMatchObject({ name: 'Ledgerline', desc: 'Invoices, payouts and refunds', connection: { state: 'live' } })
+    a.reset()
+    expect((await a.connections.read(LEDGER)).state).toBe('waiting_signin')
     expect(a.read().tools.details[LEDGER]?.connection?.state).toBe('waiting_signin')
   })
 })

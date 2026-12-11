@@ -1,0 +1,139 @@
+// @vitest-environment jsdom
+// The connect dialog in the demo, rendered over the app's real store and the demo's real agent (no fake agent). Ways it could break,
+// written first:
+//  - a catalog tool, or an address, can't be walked from the dialog to Connected in the demo;
+//  - the demo asks the address, or leaves the page for a sign-in (a request goes out, or the browser is sent anywhere);
+//  - the demo says nothing about skipping the sign-in, or its first connect isn't the safe defaults (reads allowed, the rest ask);
+//  - the connected tool doesn't reach the Tools list, or outlives Reset demo.
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+const store = new Map<string, string>()
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => { store.set(k, v) },
+  removeItem: (k: string) => { store.delete(k) },
+})
+const leave = vi.hoisted(() => vi.fn())
+vi.mock('./leave', () => ({ leaveFor: leave }))
+
+const { agent, demo } = await import('../../../agent')
+const { useUi } = await import('../../../state/store')
+const { ConnectTool } = await import('./index')
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const asked = vi.fn(() => Promise.reject(new Error('the demo made a request')))
+let host: HTMLDivElement
+let root: ReturnType<typeof createRoot>
+beforeEach(() => {
+  store.clear(); sessionStorage.clear(); leave.mockReset(); asked.mockClear()
+  vi.stubGlobal('fetch', asked)
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  demo!.reset()
+  useUi.setState({ page: 'connect', connectKey: '', connectEntry: '' })
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); host.remove(); document.body.innerHTML = ''; vi.unstubAllGlobals(); vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } }) })
+
+const flush = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve() })
+const show = async () => { await act(async () => root.render(createElement(ConnectTool))); await flush() }
+const label = (b: Element) => [...b.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('')
+/** The demo's connections load with their first call (a chunk of their own), so a button may come a moment after the click before it. */
+const press = async (name: string) => {
+  const b = await vi.waitFor(() => {
+    const found = [...document.body.querySelectorAll('button')].find(x => label(x) === name && !x.disabled)
+    if (!found) throw new Error(`no button ${name}`)
+    return found
+  })
+  await act(async () => { b.click() })
+  await flush()
+}
+const shown = <T extends Element>(selector: string) => vi.waitFor(() => {
+  const el = document.body.querySelector<T>(selector)
+  if (!el) throw new Error(`no ${selector}`)
+  return el
+})
+const fill = async (value: string) => {
+  const el = document.body.querySelector<HTMLInputElement>('#connect-address')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+const connected = () => vi.waitFor(() => {
+  const s = document.body.querySelector('[data-step="connected"] [data-connected]')
+  if (!s) throw new Error('not connected yet')
+  return s
+})
+/** What must hold at the end of every walk: nothing was asked, nobody left, and the tool is live in the Tools list. */
+const live = (key: string) => {
+  expect(asked).not.toHaveBeenCalled()
+  expect(leave).not.toHaveBeenCalled()
+  expect(agent.read().tools.details[key]?.connection).toMatchObject({ id: key, state: 'live', path: 'signin' })
+}
+
+describe('the demo walks the connect flow to Connected', () => {
+  test('a tool by address: Address, found, Continue (the sign-in skipped, and said so), then the safe defaults and Connected with sample data', async () => {
+    await show()
+    expect(document.body.textContent).not.toContain("isn't part of this demo")
+    await fill('https://mcp.kestreldesk.com/mcp')
+    await press('Continue')
+    expect((await shown('[data-demo-signin]')).textContent).toBe('This is a demo, so Continue skips the sign-in and connects sample data.')
+    await press('Continue to Kestreldesk')
+    const done = await connected()
+    expect(done.querySelector('h2')?.textContent).toBe('Kestreldesk is connected')
+    expect(done.textContent).toContain('Your Inhouse agent can use 6 Kestreldesk tools, for the whole team.')
+    expect(done.querySelector('[data-row="read"]')?.textContent).toContain('3 tools readAllowed')
+    expect(done.querySelector('[data-row="ask"]')?.textContent).toContain('3 tools make changesAsk each time')
+    expect(done.querySelector('[data-row="write"]')).toBeNull()
+    live('mcp:kestreldesk')
+  })
+
+  test('a catalog tool from its row: its own sign-in details, trusted with the other tools\' data as the product trusts a tool made to receive it, and Connected', async () => {
+    useUi.setState({ connectKey: '', connectEntry: 'klaviyo' })
+    await show()
+    // A catalog row's Connect checks the tool's own address as it opens, so the dialog is at the sign-in's Continue.
+    await shown('[data-demo-signin]')
+    expect(document.body.querySelector('[role="dialog"] h2')?.textContent).toBe('Connect Klaviyo')
+    await press('Continue to Klaviyo')
+    const done = await connected()
+    expect(done.querySelector('h2')?.textContent).toBe('Klaviyo is connected')
+    expect(done.querySelector('[data-connected-trust]')?.textContent).toContain('Klaviyo is trusted with your other tools')
+    live('mcp:klaviyo')
+    expect(agent.read().tools.details['mcp:klaviyo']?.connection).toMatchObject({ trusted: true, logo: 'klaviyo' })
+  })
+
+  test("the sample's unfinished Ledgerline, opened from its row's Continue, finishes the same way", async () => {
+    useUi.setState({ connectKey: 'ledgerline', connectEntry: '' })
+    await show()
+    await press('Continue to Ledgerline')
+    const done = await connected()
+    expect(done.querySelector('h2')?.textContent).toBe('Ledgerline is connected')
+    live('mcp:ledgerline')
+  })
+
+  test('the new tool is in the Tools list until Reset demo, and a name the sample holds is told, not connected', async () => {
+    await show()
+    await fill('https://mcp.kestreldesk.com/mcp')
+    await press('Continue')
+    await press('Continue to Kestreldesk')
+    await connected()
+    live('mcp:kestreldesk')
+    demo!.reset()
+    expect(agent.read().tools.details['mcp:kestreldesk']).toBeUndefined()
+
+    await act(async () => root.unmount()); root = createRoot(host)
+    useUi.setState({ connectKey: '', connectEntry: '' })
+    await show()
+    await fill('https://mcp.larkdesk.com/mcp')
+    await press('Continue')
+    await press('Continue to Larkdesk')
+    expect((await shown('[data-connect-notice]')).textContent).toContain("We couldn't set it up")
+    expect(document.body.querySelector('[data-connected]')).toBeNull()
+    expect(asked).not.toHaveBeenCalled()
+    expect(leave).not.toHaveBeenCalled()
+  })
+})

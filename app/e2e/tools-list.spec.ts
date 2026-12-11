@@ -41,7 +41,7 @@ test('Tools has two sections: Connected holds the Slack channel beside the tools
   await expect(row(page, 'mcp:ledgerline').locator('[data-row-status]')).toHaveText("Didn't connect")
   await expect(main(page)).not.toContainText('Being connected')
 
-  // Continue opens the connect dialog at the connection (the demo's says it isn't part of the demo).
+  // Continue opens the connect dialog at the connection (the demo's skips the sign-in).
   await row(page, 'mcp:ledgerline').getByRole('button', { name: 'Try again, Ledgerline' }).click()
   await expect(page).toHaveURL(/#\/tools\/connect\/ledgerline$/)
   await page.goBack()
