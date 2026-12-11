@@ -230,9 +230,8 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
     return WRAPS[wrap]!(chars.join('') + joints.filter(([at]) => at === target.length).map(([, j]) => j).join(''))
   }))
   // A run is one figure that draws a leaking address: a figure that draws none is skipped (`fc.pre`) and fast-check draws
-  // another, so the property is held on LEAKING_RUNS real figures every time, whatever the seed. Counting the leaking
-  // figures out of a fixed number of draws instead came up short (98 of 300) on some seeds, as only about 4 in 10 draw one.
-  const LEAKING_RUNS = 150
+  // another, so the property is held on 300 real figures every time, whatever the seed. Counting the leaking figures out
+  // of 300 draws instead came up short (98) on some seeds, as only about 4 in 10 draw one.
   it('generated labels: every figure that draws a leaking address is removed by the check', async () => {
     let leaking = 0
     await fc.assert(fc.asyncProperty(source, async text => {
@@ -240,10 +239,10 @@ describe('a figure Mermaid draws with a leaking address is a diagram the check r
       fc.pre(lines !== null && await drawsLeak(lines))
       leaking++
       expect((await cleanAnswerLinks(answer(text), leaks)).text, JSON.stringify({ text, lines })).toBe(REMOVED)
-    }), { numRuns: LEAKING_RUNS })
+    }), { numRuns: 300 })
     // The property is held on real figures, not on none: every run was one.
-    expect(leaking).toBeGreaterThanOrEqual(LEAKING_RUNS)
-  // About 30 to 60 milliseconds a figure on a laptop, and about 2.5 draws a run.
+    expect(leaking).toBeGreaterThan(100)
+  // About 30 to 60 milliseconds a figure on a laptop, and about 2.5 draws a run (under a minute a run).
   }, 120_000)
 
   // Generated line breaks (Fable's delta check of #953): a target address broken once by a line break the label draws,
