@@ -21,7 +21,7 @@ import type { HubConnector, Registry } from '../registry/registry'
 import { stateAccount } from './protocol'
 import { settledAnswer } from '../../shared/rpc-answer'
 import { isConnectionAccount } from '../signin/core'
-import { findBrandSlack } from '../connectors/slack/connection'
+import { findBrandSlack, settledValue } from '../connectors/slack/connection'
 
 export {
   applyConnectionDefaults, checkConnection, confirmConnectionTools, detectConnection, getConnection, listConnections, listConnectionTools, listWriteTools, prepareConnection,
@@ -147,22 +147,30 @@ export async function listAccounts(deps: ConnectDeps, scope: CallerScope): Promi
   if (!serverScope(scope)) return err('invalid_args', 'scope')
   const first = new Map<string, HubConnector>()
   for (const m of deps.registry.modules) if (!first.has(m.accountId)) first.set(m.accountId, m)
+  // Every account and the brand's Slack connection are asked together (each ask is a round trip to its own object), then
+  // read in the order they were once asked in a row: the first account that fails answers, and Slack is read only when
+  // none did, so the answer is the one the asks in a row gave.
+  const accounts = [...first].map(async ([accountId, m]) => {
+    const status = settledAnswer(deps.signIn(accountId).status(accountId))
+    const shop = deps.shopOf?.(m) ?? null
+    const currency = shop !== null && deps.currencyOf ? currencyOrNull(deps.currencyOf, m) : null
+    return { accountId, m, shop, status: await status, currency: await currency }
+  })
+  // No index to read: no Slack row.
+  const slack = deps.listedConnections ? findBrandSlack(deps.listedConnections, accountId => settledAnswer(deps.signIn(accountId).slackStatus(accountId))) : Promise.resolve(ok(null))
+  const [asked, [slackAsked]] = await Promise.all([Promise.allSettled(accounts), Promise.allSettled([slack])])
   const rows: AccountSummary[] = []
-  for (const [accountId, m] of first) {
-    const status = await settledAnswer(deps.signIn(accountId).status(accountId))
+  for (const a of asked) {
+    const { accountId, m, shop, status, currency } = settledValue(a)
     if (!status.ok) return status
     const configured = modulesFor(deps, accountId).some(x => deps.isConfigured(x))
-    const shop = deps.shopOf?.(m) ?? null
-    const currency = shop !== null && deps.currencyOf ? await currencyOrNull(deps.currencyOf, m) : null
     rows.push({ accountId, connector: m.id, configured, status: status.value, ...(shop !== null ? { shop } : {}), ...(currency !== null ? { currency } : {}) })
   }
   // The brand's Slack connection (open-tools T3b): the built-in Slack's account, connector `slack`.
-  if (deps.listedConnections) {
-    const slack = await findBrandSlack(deps.listedConnections, accountId => settledAnswer(deps.signIn(accountId).slackStatus(accountId)))
-    // A Slack connection that can't be read now drops only the Slack row (the built-in Slack then refuses, fail closed:
-    // the product's `account_unavailable`), logged; Shopify's row and the Tools page never fail with it.
-    if (!slack.ok) log('hub_internal', { code: 'slack_status_unread', outcome: slack.error.code })
-    else if (slack.value !== null) rows.push({ accountId: slack.value.accountId, connector: 'slack', configured: true, status: slack.value.status })
-  }
+  const found = settledValue(slackAsked!)
+  // A Slack connection that can't be read now drops only the Slack row (the built-in Slack then refuses, fail closed:
+  // the product's `account_unavailable`), logged; Shopify's row and the Tools page never fail with it.
+  if (!found.ok) log('hub_internal', { code: 'slack_status_unread', outcome: found.error.code })
+  else if (found.value !== null) rows.push({ accountId: found.value.accountId, connector: 'slack', configured: true, status: found.value.status })
   return ok(rows)
 }

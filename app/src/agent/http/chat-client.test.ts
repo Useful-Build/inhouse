@@ -3,7 +3,8 @@
 //  - a chat write that sends no `ifRev`, sends a stale one, or leaves its change on screen after a refusal;
 //  - a chat's title, pin or delete that the snapshot doesn't carry the way the UI reads it (`chatTitles`, `chatPinned`,
 //    `chatDeleted`), or a deleted chat that is lost instead of kept for Undo;
-//  - a send that leaves before the chat's own save, that mints a new key on retry, or whose refusal loses its reason;
+//  - a new chat's first send that waits for the chat's own save, or a send that mints a new key on retry, or whose
+//    refusal loses its reason;
 //  - a model switched off that vanishes from the Models page (it must stay, off), or one that route 38 doesn't serve showing as on;
 //  - the pause state that disagrees with the server after a refused pause, or a Member's pause that isn't refused;
 //  - the cap that isn't re-read after its save, or a spending page that keeps an old total after a turn ends;
@@ -261,21 +262,60 @@ describe('send, interrupt and stop', () => {
     expect(json(calls.at(-1)!)).toMatchObject({ priority: 'next', attachments: [] })
   })
 
-  test('the chat\'s own save goes first when it is still on its way', async () => {
+  test('a new chat\'s first send leaves while the chat\'s own save is still on its way, with the chat\'s title; a later send carries none', async () => {
     let release!: () => void
     const held = new Promise<void>(r => { release = r })
-    const s = server({ ...reads(), 'POST /api/chats': { body: chatRow('c1') }, 'POST /api/chats/c1/turns': { body: sent } })
-    const slow: typeof fetch = async (i, init) => { if (String(i).endsWith('/api/chats')) await held; return s.fetch(i, init) }
+    const s = server({ ...reads(), 'POST /api/chats': { body: chatRow('c1', { title: 'Hi' }) }, 'POST /api/chats/c1/turns': { body: sent } })
+    const slow: typeof fetch = async (i, init) => { if (String(i).endsWith('/api/chats') && init?.method === 'POST') await held; return s.fetch(i, init) }
     const agent = new HttpAgent({ fetch: slow, now: () => 5000 })
     await agent.whenLoaded()
     const made = agent.createChat({ id: 'c1', title: 'Hi' })
-    const result = agent.send('c1', input)
-    await new Promise(r => setTimeout(r, 0))
-    expect(s.calls.filter(c => c.path.startsWith('/api/chats/c1/turns'))).toHaveLength(0)
+    // The save is held until `release`: the send answers before it, so it never waited for it.
+    expect(await agent.send('c1', input)).toEqual(sent)
+    expect(json(s.calls.find(c => c.path === '/api/chats/c1/turns')!)).toMatchObject({ title: 'Hi' })
+    expect(s.calls.filter(c => c.path === '/api/chats')).toHaveLength(0)
     release()
-    await Promise.all([made, result])
-    const order = s.calls.filter(c => c.method === 'POST').map(c => c.path)
-    expect(order).toEqual(['/api/chats', '/api/chats/c1/turns'])
+    await made
+    await agent.send('c1', input)
+    expect(json(s.calls.at(-1)!)).not.toHaveProperty('title')
+  })
+
+  test('any other write to the chat on its way goes first: a rename, and a rename queued behind the chat\'s own save', async () => {
+    const held = new Map<string, () => void>()
+    const hold = (path: string) => new Promise<void>(r => { held.set(path, r) })
+    const holding = new Set(['POST /api/chats', 'PUT /api/chats/c1/title', 'PUT /api/chats/c2/title'])
+    const s = server({
+      ...reads({ chats: [chatRow('c1')] }), 'POST /api/chats': r => ({ body: chatRow(json(r).id, { title: json(r).title }) }),
+      'PUT /api/chats/c1/title': { body: chatRow('c1', { rev: 2, customTitle: 'Mine' }) }, 'PUT /api/chats/c2/title': { body: chatRow('c2', { rev: 2, customTitle: 'Mine' }) },
+      'POST /api/chats/c1/turns': { body: sent }, 'POST /api/chats/c2/turns': { body: sent },
+    })
+    const slow: typeof fetch = async (i, init) => { const p = `${init?.method ?? 'GET'} ${new URL(String(i), 'http://x.test').pathname}`; if (holding.has(p)) await hold(p); return s.fetch(i, init) }
+    const agent = new HttpAgent({ fetch: slow, now: () => 5000 })
+    await agent.whenLoaded()
+    const turns = (id: string) => s.calls.filter(c => c.path === `/api/chats/${id}/turns`)
+    const tick = () => new Promise(r => setTimeout(r, 0))
+    // A rename of a saved chat, held: the send waits for it.
+    const renamed = agent.renameChat('c1', 'Mine')
+    const first = agent.send('c1', input)
+    await tick()
+    expect(turns('c1')).toHaveLength(0)
+    held.get('PUT /api/chats/c1/title')!()
+    await Promise.all([renamed, first])
+    expect(turns('c1')).toHaveLength(1)
+    // A new chat's save, held, with a rename behind it: the send waits for both, and carries no title (the chat is saved).
+    const made = agent.createChat({ id: 'c2', title: 'Hi' })
+    const renamed2 = agent.renameChat('c2', 'Mine')
+    const second = agent.send('c2', input)
+    await tick()
+    expect(turns('c2')).toHaveLength(0)
+    held.get('POST /api/chats')!()
+    await made
+    await tick()
+    expect(turns('c2')).toHaveLength(0)
+    held.get('PUT /api/chats/c2/title')!()
+    await Promise.all([renamed2, second])
+    expect(turns('c2')).toHaveLength(1)
+    expect(json(turns('c2')[0]!)).not.toHaveProperty('title')
   })
 
   test.each([

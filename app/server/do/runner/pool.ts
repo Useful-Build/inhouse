@@ -26,6 +26,7 @@
 // - Drain (route 46) and warm-up (route 48) write the BrandAgent's `flags` keys `draining_since_ms` and `draining_until_ms`
 //   synchronously, so the BrandAgent's admission check, in the same object, sees them in the same step.
 import type { RunStart } from '../../../shared/protocol/index.ts'
+import { homeObject } from '../../../shared/home-region.ts'
 import type { BrandAgentParts, DrainState, PoolHealth, PrestartAnswer, Refusal, RunnerPoolPort } from '../brand-agent/ports.ts'
 import type { SpareStart } from '../../../shared/protocol/spare.ts'
 import type { AdmitResult, StatusResult, WarmResult } from './runner.ts'
@@ -566,5 +567,5 @@ export class RunnerPool implements RunnerPoolPort {
 
 /** The pool on the BrandAgent's parts and the Worker's Runner objects (the compose.ts anchor builds it). */
 export function runnerPool(env: Pick<Env, 'RUNNER' | 'RUNNER_POOL'>, parts: Omit<PoolDeps, 'size' | 'runner'>): RunnerPool {
-  return new RunnerPool({ ...parts, size: Number(env.RUNNER_POOL), runner: name => env.RUNNER.getByName(name) })
+  return new RunnerPool({ ...parts, size: Number(env.RUNNER_POOL), runner: name => homeObject(env.RUNNER, name) })
 }

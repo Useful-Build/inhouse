@@ -1064,7 +1064,10 @@ Chat: the product's chat (real client)
             started here), so the open paints from memory; the last 10 chats opened (and up to 5 read ahead) stay in the
             tab's memory, nothing of a chat is written to the browser's storage, and they are dropped on sign-out or when
             another person signs in; repeat re-reads of an open chat (gaps, late-card notices) run one at a time with
-            one follow-up, never in a pile; the live socket stays the truth, so a kept page never hides newer events
+            one follow-up, never in a pile; the live socket stays the truth, so a kept page never hides newer events; a
+            new chat's first question leaves beside the chat's save, not after it, carrying the chat's title, and the
+            turn saves the chat when it gets there first (one chat either way; another person's chat id is still not
+            found)
   Covered:  e2e/api/chats.spec.ts, e2e/api/runs.spec.ts, e2e/api/socket.spec.ts, e2e/api/live-turns.spec.ts,
             e2e/api/pause.spec.ts, e2e/api/attachments.spec.ts, e2e/api/leak-file.spec.ts, e2e/api/memory.spec.ts,
             e2e/api/usage.spec.ts, e2e/real/socket-csp.spec.ts, e2e/real/composer-no-models.spec.ts,
@@ -1074,9 +1077,8 @@ Chat: the product's chat (real client)
             limits, coalescing and sign-out: src/state/history-ahead.test.ts, src/state/history-keep.property.test.ts,
             src/state/chat-open.test.ts, src/state/history-gap.test.ts; the heartbeat after sleep:
             src/agent/http/stream/heartbeat.test.ts; e2e/real/chat-open-ahead.spec.ts (a chat opened after the pointer
-            rested on its row, or the row took focus, paints with no read of its own)
-  Gaps:     the first question of a new chat still sends two requests in a row (the chat's save, then the turn); the
-            question shows at once, only the wire is serial
+            rested on its row, or the row took focus, paints with no read of its own); the first question beside the
+            save: src/agent/http/chat-client.test.ts, server/api/runs.test.ts
 
 Chat: speed marks and the speed bench
   Path:     any send, chat open, page change or load -> the browser's performance marks; the sandbox deploy -> the bench

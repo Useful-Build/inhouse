@@ -6,6 +6,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import type { ChatEvent, SendTurnInput } from '../../../shared/contract/runs.ts'
 import type { RunEvent, RunEventBody } from '../../../shared/protocol/index.ts'
+import { homeObject } from '../../../shared/home-region.ts'
 import { AgentCore } from '../../do/brand-agent/core.ts'
 import type { CoreDeps, TurnRow } from '../../do/brand-agent/core.ts'
 import type { SubmitTurn } from '../../do/brand-agent/ports.ts'
@@ -107,7 +108,7 @@ export const OTHER = 'm_other'
  */
 export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; turnFacts?: CoreDeps['turnFacts']; traceSink?: CoreDeps['traceSink']; modelUsable?: CoreDeps['modelUsable']; brandSkills?: CoreDeps['brandSkills']; webSearchOn?: CoreDeps['webSearchOn']; knownSecrets?: CoreDeps['knownSecrets'] } = {}): Promise<void> {
   const registry: Readonly<Record<string, TaskHandler>> = { ...taskHandlers, ...o.handlers }
-  const stub = env.BRAND_AGENT.getByName(`core-${++objects}-${Math.random()}`)
+  const stub = homeObject(env.BRAND_AGENT, `core-${++objects}-${Math.random()}`)
   await runInDurableObject(stub, async (_i, state) => {
     const sql = state.storage.sql
     // The real class's constructor seeded its tasks at the wall clock (the audit copy among them, dated today); this

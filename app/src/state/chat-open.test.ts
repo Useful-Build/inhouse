@@ -1,6 +1,6 @@
 // Opening a chat and sending into a new one, on the real client over a fake server. Ways it could fail, written first:
 //  - the first question of a new chat waits for the chat's save before it shows (the person looks at an empty screen for
-//    the length of a round trip), or the turn leaves before the chat exists (a 404 for the first message);
+//    the length of a round trip), or its turn waits for that save before it leaves (the answer starts a round trip later);
 //  - a chat whose row the pointer rested on reads its page again when it opens, or the open waits for a read of its own,
 //    instead of painting from the page already read;
 //  - the page read ahead is kept for the next person on the same tab;
@@ -82,7 +82,7 @@ async function load(be: ReturnType<typeof backend>) {
   return { store, agent, ui: () => store.useUi.getState() }
 }
 
-test("the first question of a new chat shows at once, before the chat's save answers, and its turn leaves only after the save", async () => {
+test("the first question of a new chat shows at once, and its turn leaves beside the chat's save, before the save answers", async () => {
   const be = backend()
   be.holdSave()
   const page = await load(be)
@@ -94,11 +94,11 @@ test("the first question of a new chat shows at once, before the chat's save ans
   expect(be.asked.filter(a => a === 'POST /api/chats'), 'the save is out').toHaveLength(1)
   expect(page.ui().extras.map(m => (m.role === 'user' ? m.text : m.role)), 'the question is on screen').toEqual([Q])
   expect(Object.keys(page.ui().runs), 'and the chat is answering').toEqual([id])
-  expect(be.asked.some(a => a.endsWith('/turns')), 'the turn waits for the chat to exist').toBe(false)
+  // The chat's run code loads with the first send (a dynamic import), so the turn is waited for, with the save still held.
+  await vi.waitFor(() => expect(be.asked.filter(a => a.endsWith('/turns')), 'the turn is out while the save is still held').toEqual([`POST /api/chats/${id}/turns`]))
   be.releaseSave()
   await settle()
-  expect(be.asked.filter(a => a.endsWith('/turns'))).toEqual([`POST /api/chats/${id}/turns`])
-  expect(be.asked.indexOf('POST /api/chats')).toBeLessThan(be.asked.indexOf(`POST /api/chats/${id}/turns`))
+  expect(be.asked.filter(a => a === 'POST /api/chats' || a.endsWith('/turns')), 'each once').toEqual(['POST /api/chats', `POST /api/chats/${id}/turns`])
 })
 
 test('a chat the pointer rested on opens from the page already read: one read of it, none at the open, and no loading state', async () => {
