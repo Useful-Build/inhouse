@@ -13,6 +13,7 @@ import { agent } from '../../../agent'
 import { PDFJS_DATA_DIRS } from '../../../../shared/files/pdfjs-data'
 import { Centered, Failed, PanelNote } from './parts'
 import { useRead } from './use-read'
+import { panelDownload } from './download'
 import { PDF_PAGES_SHOWN } from './limits'
 import { PreviewLoading } from '../../library/Previews'
 
@@ -30,7 +31,7 @@ const WIDTH_STEP = 40
 
 /** The file as a Blob: PDF.js reads a fresh copy each time it loads (an ArrayBuffer handed to its worker is gone after). */
 async function readPdf(fileId: string): Promise<Blob> {
-  return (await agent.downloadFile(fileId)).blob
+  return (await panelDownload(fileId)).blob
 }
 
 /** A deck's PDF preview (route 174), as a Blob for the same reason. */
@@ -80,7 +81,7 @@ export default function PdfView({ fileId, name, preview = false }: { fileId: str
   const [ref, width] = useWidth()
   const [doc, setDoc] = useState<{ pages: number; ratio: number } | null>(null)
   const [locked, setLocked] = useState(false)
-  if (file.state === 'failed') return <Failed what={preview ? 'slides' : 'PDF'} />
+  if (file.state === 'failed') return <Failed what={preview ? 'slides' : 'PDF'} onRetry={file.retry} />
   if (locked) return <Centered>This PDF has a password. Download it to open it.</Centered>
   const shown = doc ? Math.min(doc.pages, PDF_PAGES_SHOWN) : 0
   return (

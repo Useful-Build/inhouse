@@ -22,7 +22,13 @@ for (const file of ["qa-notes.md", "qa-table.csv"]) {
   await qa.step(`${file} previews in the panel`, async () => {
     await qa.click(log.getByRole("button", { name: `Open ${file}`, exact: true }).last(), `Open ${file}`);
     await qa.waitFor(panelOf(file), `The panel shows ${file}`, { timeout: 8000 });
-    await qa.check("The preview has content", async () => (await panelOf(file).innerText()).replace(/\s+/g, " ").length > file.length + 20);
+    // The file itself, not the panel's "Loading…" (whose text alone passed for content): a data row of the table, or the
+    // note's own text. A read that failed shows "Couldn't load" with Try again, and fails here too.
+    const csv = file.endsWith(".csv");
+    const content = csv ? panelOf(file).getByRole("row").nth(1) : panelOf(file).getByRole("article", { name: file });
+    await qa.waitFor(content, csv ? "A row of the table" : "The note's text", { timeout: 15000 });
+    await qa.check("The preview has content, not Loading…", async () =>
+      (await panelOf(file).getByText("Loading…").count()) === 0 && (await content.innerText()).trim().length > 0);
   });
 }
 

@@ -3,7 +3,8 @@
 // read again and shows how it ended. A connect card is the card the person answers here, as on Approvals. One that isn't
 // open is read by its id (route 140's `settled`), so after a reload the card still says how it ended ("You answered:
 // Blue"); one that can't be read says only that it isn't waiting. The list of open questions is read once for every card
-// the thread mounts at the same time.
+// the thread mounts at the same time. A card read before in this tab (the chat opened again) draws as it was last read
+// (kept-cards.ts) and reads itself again behind it: "Loading the question." shows only for a card never read here.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { agent } from '../../agent'
 import type { Question } from '../../agent/types'
@@ -15,23 +16,36 @@ import { QuestionCard } from '../approvals/QuestionCard'
 import { openQuestions } from '../approvals/open-questions'
 import { isSkipped, useWaitingQuestions } from './waiting-questions'
 import { noteQuestion } from './card-fold'
+import { keepQuestion, lastQuestion } from './kept-cards'
 
 type Read = { state: 'loading' } | { state: 'card'; question: Question } | { state: 'settled' } | { state: 'error' }
 
+/** The card as last read in this tab, or loading for one never read here. */
+function lastRead(questionId: string): Read {
+  const q = lastQuestion(questionId)
+  return q === undefined ? { state: 'loading' } : q === null ? { state: 'settled' } : { state: 'card', question: q }
+}
+
 export function ChatQuestion({ questionId }: { questionId: string }) {
   const followActiveRuns = useUi(s => s.followActiveRuns)
-  const [read, setRead] = useState<Read>({ state: 'loading' })
-  // Each read is two requests (the open list, then the settled one): only the newest read's answer is drawn, so an older
-  // one that lands late (a question asked again meanwhile) never draws it as settled.
+  const [read, setRead] = useState<Read>(() => lastRead(questionId))
+  // Each read is the open list, then the settled read when the list doesn't hold it (sent with the list when this tab last
+  // read it settled, as it most likely still is). Only the newest read's answer is drawn, so an older one that lands late
+  // (a question asked again meanwhile) never draws it as settled.
   const latest = useRef(0)
   const load = useCallback(() => {
     const n = ++latest.current
-    openQuestions()
-      .then(async list => list.find(q => q.id === questionId) ?? await agent.settledQuestion(questionId))
+    const last = lastQuestion(questionId)
+    const find = (list: Question[]) => list.find(q => q.id === questionId)
+    const question = last === null || (last !== undefined && last.state !== 'open')
+      ? Promise.all([openQuestions(), agent.settledQuestion(questionId)]).then(([list, settled]) => find(list) ?? settled)
+      : openQuestions().then(list => find(list) ?? agent.settledQuestion(questionId))
+    question
       .then(
         question => {
           if (n !== latest.current) return
           // What it read tells the thread too: one settled elsewhere (on Approvals) folds into its turn's steps.
+          keepQuestion(questionId, question)
           if (question) noteQuestion(question)
           setRead(question ? { state: 'card', question } : { state: 'settled' })
         },
@@ -52,7 +66,7 @@ export function ChatQuestion({ questionId }: { questionId: string }) {
 
   // The answer resumes the chat on the server; the open thread follows the run that starts, as it does for a message it sent.
   // The answered question tells the thread, which folds it into the turn's steps (card-fold.ts).
-  const answered = (q: Question) => { noteQuestion(q); followActiveRuns() }
+  const answered = (q: Question) => { keepQuestion(questionId, q); noteQuestion(q); followActiveRuns() }
   if (read.state === 'card') return <QuestionCard key={`${read.question.id}:${read.question.state}`} question={read.question} onAnswered={answered} />
   return (
     <div role="group" aria-label="Question from your Inhouse agent" data-question={read.state} className={cn(CONFIRMATION_SHEET, 'flex w-prose-measure flex-wrap items-center gap-2 text-sm text-muted-foreground')}>

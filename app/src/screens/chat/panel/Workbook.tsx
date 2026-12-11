@@ -3,11 +3,11 @@
 // the chat; the worker ends with the file, or at a deadline (xlsx-run.ts, which also sends a file too large zipped or
 // unzipped to Download).
 import { useState } from 'react'
-import { agent } from '../../../agent'
 import { Segmented } from '../../../ui'
 import { sheetView } from './csv'
 import { Centered, Failed, SheetTable } from './parts'
 import { useRead } from './use-read'
+import { panelDownload } from './download'
 import { readWorkbookBlob } from './xlsx-run'
 import type { WorkerLike } from './xlsx-run'
 import { SHEET_COLUMNS_SHOWN } from './limits'
@@ -16,7 +16,7 @@ import { PreviewLoading } from '../../library/Previews'
 const startReader = (): WorkerLike => new Worker(new URL('./xlsx.worker.ts', import.meta.url), { type: 'module', name: 'xlsx' })
 
 async function readWorkbookFile(fileId: string, signal: AbortSignal) {
-  const { blob } = await agent.downloadFile(fileId)
+  const { blob } = await panelDownload(fileId)
   return readWorkbookBlob(blob, startReader, signal)
 }
 
@@ -24,7 +24,7 @@ export default function Workbook({ fileId }: { fileId: string }) {
   const book = useRead(fileId, readWorkbookFile)
   const [picked, setPicked] = useState(0)
   if (book.state === 'loading') return <PreviewLoading />
-  if (book.state === 'failed') return <Failed what="sheet" />
+  if (book.state === 'failed') return <Failed what="sheet" onRetry={book.retry} />
   if (book.value === 'too-large') return <Centered>This workbook is too large to show here. Download it to open it.</Centered>
   const sheets = book.value
   if (sheets.length === 0) return <Centered>This workbook has no sheets to show.</Centered>
