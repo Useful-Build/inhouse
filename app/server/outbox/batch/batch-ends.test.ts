@@ -1,5 +1,5 @@
 // A batch's audit lines at the ends a pass doesn't write, the claim's guard on a grant-backed batch, and the health
-// counts a batch can skew, on real D1 (Stage 1 M3-B, N22). Ways it can fail, written down first:
+// counts a batch can skew, on real D1. Ways it can fail, written down first:
 //  1. a late answer settles a batch's last unclear item and the batch ends `sent` or `failed` with no line;
 //  2. a lapsed grant-backed batch answered in part puts its other items on a new card with no request line;
 //  3. the claim of a grant-backed batch, or of one of its items, checks the grant's limits and the bulk threshold
