@@ -125,6 +125,13 @@ export function Sidebar() {
   const chats = listLoading ? [] : chatEntries(ctx.data, started, ctx.agent)
   const pinned = chats.filter(c => c.pinned)
   const recent = chats.filter(c => !c.pinned)
+  // The Pinned group arrives with the list: while it loads, its height is held with quiet rows for the last count read
+  // here (the same label and row heights), so Recent tasks doesn't move when the pins land.
+  const member = ctx.data.resources.meta.status === 'ready' && ctx.data.meta.currentUser.id
+  // The count is "member|pins" in one key, never a title; another member's holds none, and the frame (member unknown) trusts it.
+  const [who, saved] = (localStorage.getItem('inhouse.ui.pins') ?? '|0').split('|')
+  const heldPins = listLoading && (!member || member === who) ? +saved : 0
+  useLayoutEffect(() => { if (!listLoading && member) localStorage.setItem('inhouse.ui.pins', `${member}|${pinned.length}`) }, [member, pinned.length, listLoading])
   // The store's own action as every row's handler: a row's props stay equal while another chat streams, so it doesn't redraw.
   const chatRow = (c: (typeof chats)[number]) => (
     <ChatRow key={c.id} chat={c} open={page === 'chats' && !chatList && openChatId === c.id}
@@ -208,10 +215,10 @@ export function Sidebar() {
           </div>
         </nav>
 
-        {pinned.length > 0 && (
+        {(pinned.length > 0 || heldPins > 0) && (
           <div role="group" aria-labelledby="side-pinned" className="flex flex-none flex-col">
             <div id="side-pinned" className={label}>Pinned</div>
-            {pinned.map(chatRow)}
+            {heldPins ? <ChatRowsLoading count={heldPins} /> : pinned.map(chatRow)}
           </div>
         )}
         {/* No tasks yet (day one, or every one deleted): no heading over an empty list. */}
