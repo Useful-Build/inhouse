@@ -221,7 +221,7 @@ describe("the tool lists' stamp", () => {
   const OWNER = 'm_owner'
 
   /** A copy over a fresh BrandAgent's SQLite reading `lists` from a fake hub; `stamp` refreshes it and stamps a turn. */
-  async function inStamps(body: (stamp: (l: Lists, owner?: string) => Promise<string | undefined>, copy: PromptCopy, current: { lists: Lists }) => Promise<void>, first: Lists) {
+  async function inStamps(body: (stamp: (l: Lists, owner?: string) => Promise<string | undefined>, copy: PromptCopy, current: { lists: Lists }, hub: Hub) => Promise<void>, first: Lists) {
     const current = { lists: first }
     const hub: Hub = { accounts: { ok: true, value: first.accounts }, writes: first.writes, calls: 0 }
     const listsEnv = {
@@ -238,7 +238,7 @@ describe("the tool lists' stamp", () => {
         await copy.refresh('socket', owner)
         return copy.toolStamp({ ownerId: owner, connectionsOff: l.off }, l.version, async () => l.operations)
       }
-      await body(stamp, copy, current)
+      await body(stamp, copy, current, hub)
     })
   }
 
@@ -279,6 +279,26 @@ describe("the tool lists' stamp", () => {
       current.lists = { ...BASE, tools: [] }
       // Not awaited: the turn comes right after the notice.
       copy.listsChanged(['tools'])
+      const after = await copy.toolStamp({ ownerId: OWNER }, BASE.version, async () => BASE.operations)
+      expect(after).toMatch(/^[0-9a-f]{64}$/)
+      expect(after).not.toBe(before)
+    }, BASE)
+  })
+
+  it('a tools change that joins a refresh waiting behind a running one is in the next stamp', async () => {
+    await inStamps(async (stamp, copy, current, hub) => {
+      const before = await stamp(BASE)
+      let release!: () => void
+      hub.accounts = new Promise(resolve => { release = () => resolve({ ok: true, value: BASE.accounts }) })
+      // A socket's refresh runs (its accounts read held), and a turn's start queues the next one.
+      const running = copy.refresh('socket', null)
+      await new Promise(resolve => setTimeout(resolve, 0))
+      void copy.refresh('run_start')
+      // Then a tool is removed, and its change joins the queued refresh.
+      current.lists = { ...BASE, tools: BASE.tools.slice(0, 1) }
+      copy.listsChanged(['tools'])
+      release()
+      await running
       const after = await copy.toolStamp({ ownerId: OWNER }, BASE.version, async () => BASE.operations)
       expect(after).toMatch(/^[0-9a-f]{64}$/)
       expect(after).not.toBe(before)
