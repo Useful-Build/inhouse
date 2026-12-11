@@ -65,11 +65,12 @@ const recConv = <T,>(v: unknown, conv: (x: unknown) => T | null, onDrop: (key: s
 
 // ---------- what the server would keep: members, photos and every record's `rev` ----------
 
-export type EndedJobRecord = { outcome: JobOutcome; endedAt: Instant; cost: { minor: number; currency: string } }
+export type EndedJobRecord = { outcome: JobOutcome; endedAt: Instant; cost: { minor: number; currency: string }; noticeId?: string }
 const JOB_OUTCOMES: readonly JobOutcome[] = ['done', 'budget', 'cancelled', 'failed']
 const isEndedJobRecord = (x: unknown): x is EndedJobRecord =>
   isRec(x) && JOB_OUTCOMES.includes(x.outcome as JobOutcome) && isInstant(x.endedAt)
   && isRec(x.cost) && typeof x.cost.minor === 'number' && Number.isFinite(x.cost.minor) && str(x.cost.currency)
+  && (x.noticeId === undefined || str(x.noticeId))
 /**
  * The mock's stand-in for the Worker's tables, saved beside the state. Roles, photos, removals and invitations moved out
  * of `AgentState.settings` (`p:`, `photo:`): the contract no longer lets a setting hold them. A saved support grant (one

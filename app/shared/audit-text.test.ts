@@ -272,6 +272,8 @@ describe('Stage 1 M2 lines (N18)', () => {
   })
   it('says an action needs an exact approval and why, and names whom a question asked', () => {
     expect(auditText(sample['action.requested'], names)).toEqual({ what: 'the agent asked for an approval', detail: 'Add tags to orders in Shopify: needs an exact approval, it changes many records at once' })
+    // A count card is also a connected tool's cap (10 writes in one turn, 100 in 24 hours), where no permission is involved.
+    expect(auditText({ ...sample['action.requested'], guardrail: 'count' } as typeof sample['action.requested'], names).detail).toBe('Add tags to orders in Shopify: needs an exact approval, it’s past an auto-approval limit')
     expect(auditText(sample['question.asked'], names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the person in the task' })
     expect(auditText({ action: 'question.asked', questionId: 'q_AAAAAAAAAAAAAAAAAAAAAA', askedOf: 'admins', options: 2 }, names)).toEqual({ what: 'the agent asked a question', detail: 'Asked the admins' })
   })

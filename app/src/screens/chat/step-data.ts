@@ -119,18 +119,6 @@ const READ_RANGE = /,\s*(last|past|previous)\b|,\s*this\s+(week|month|quarter|ye
 const READ_OF = /^(sent|saved)\s+(mail|emails|messages|campaigns|files|items)$/i
 export const isWrite = (text: string) => WROTE.test(text) && !READ_RANGE.test(text) && !READ_OF.test(text)
 
-export interface StepRow { tool: string | null; text: string; ms: number; /** It read, so the steps line may say "Checked". */ read: boolean }
-
-/** Every step but the run's own root line, as a finished row: its tool when it names a connected one, its done text, how long it took. */
-export function stepRows(data: AgentData, trace: Trace): StepRow[] {
-  return trace.steps.filter(s => s.kind !== 'root').map(s => {
-    const { tool, text } = splitStep(s.label)
-    const key = s.kind === 'tool' && tool !== null ? toolKeyOf(data, tool) : null
-    const ms = s.endMs - s.startMs
-    return key !== null ? { tool: key, text: cap1(text), ms, read: !isWrite(text) } : { tool: null, text: s.label, ms, read: false }
-  })
-}
-
 export interface Source { id: string; /** The tool's key when it is a connected one, else null. */ tool: string | null; /** Its logo (`toolLogo`), else null. */ logo: string | null; toolName: string; title: string; read?: string; ms?: number }
 
 const words = (t: string) => t.toLowerCase().match(/[a-z0-9#]{3,}/g) ?? []

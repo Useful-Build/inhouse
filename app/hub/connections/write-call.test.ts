@@ -100,11 +100,11 @@ describe.each([{ era: 'modern', url: MODERN_OPEN }, { era: 'legacy', url: LEGACY
     // A trust flip during the hold bumps policyRev: the pins approved before it send nothing.
     expect((await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: ID, trusted: true, ifRev: record().policyRev })).ok).toBe(true)
     expect(await via(now)).toEqual({ ok: false, error: expect.objectContaining({ code: 'definition_changed' }), sent: 'no' })
-    // A new confirm of the same tools also moves policyRev.
+    // A confirm that moves this tool's level (On to Ask each time, which an approval may still use) stops it too.
     const r = record()
     const again = await G.confirmConnectionTools(w.deps(), server, {
       actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev,
-      tools: r.tools.filter(t => t.mode !== 'new').map(t => ({ name: t.name, defHash: t.defHash, mode: t.mode as 'read' | 'write' })),
+      tools: [{ name: 'notes_write', defHash: r.tools.find(t => t.name === 'notes_write')!.defHash, mode: 'ask' }],
     })
     expect(again.ok).toBe(true)
     const beforeConfirm = { ...now, expect: { ...now.expect, policyRev: r.policyRev } }
@@ -120,6 +120,34 @@ describe.each([{ era: 'modern', url: MODERN_OPEN }, { era: 'legacy', url: LEGACY
     const older = input()
     expect(await via({ ...older, expect: { ...older.expect, defHash: '0'.repeat(64) } })).toMatchObject({ ok: true })
     expect(toolCalls(url)).toBe(2)
+  })
+
+  it("a level change refuses only its own tool's held writes; a trust flip, pause or settings change refuses every tool's", async () => {
+    await prepareAndConfirm(url)
+    const confirm = async (tools: { name: string; mode: 'read' | 'write' | 'ask' | 'off' }[]) => {
+      const r = record()
+      const res = await G.confirmConnectionTools(w.deps(), server, {
+        actor: firstAdmin, accountId: ID, generation: r.generation, ifRev: r.policyRev,
+        tools: tools.map(t => ({ ...t, defHash: r.tools.find(x => x.name === t.name)!.defHash })),
+      })
+      expect(res.ok).toBe(true)
+    }
+    // A second write tool on the same connection.
+    await confirm([{ name: 'notes_read', mode: 'ask' }])
+    const pinned = (tool: string): McpWriteInput => input({ tool, expect: { ...input().expect, defHash: record().tools.find(t => t.name === tool)!.defHash } })
+    // Two writes held at today's revision, one per tool; then an Admin moves notes_write to Ask each time.
+    const heldX = pinned('notes_write')
+    const heldY = { ...pinned('notes_read'), args: { id: 'n1' } }
+    await confirm([{ name: 'notes_write', mode: 'ask' }])
+    expect(await via(heldX), 'the changed tool').toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
+    expect(toolCalls(url)).toBe(0)
+    expect(await via(heldY), 'the other tool').toMatchObject({ ok: true })
+    expect(toolCalls(url)).toBe(1)
+    // Held again at today's revision: a trust flip refuses both.
+    const both = [pinned('notes_write'), { ...pinned('notes_read'), args: { id: 'n1' } }]
+    expect((await G.setTrusted(w.deps(), server, { actor: firstAdmin, accountId: ID, trusted: true, ifRev: record().policyRev })).ok).toBe(true)
+    for (const i of both) expect(await via(i), i.tool).toMatchObject({ ok: false, error: { code: 'definition_changed' }, sent: 'no' })
+    expect(toolCalls(url)).toBe(1)
   })
 
   it('a switch send goes only while the tool is On, an approval while On or Ask each time; Off sends neither', async () => {

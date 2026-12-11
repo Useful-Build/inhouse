@@ -7,8 +7,9 @@
 //   compared: an approval follows the tool, not its text (decision 0033 as amended on 2026-12-10), so a server's update
 //   during the hold doesn't refuse it.
 // - Before anything leaves: the tool must be a confirmed write tool of this record now, On for a `switch` send and On or
-//   Ask each time for an `approval` one, and the pins must hold (a trust flip, a pause, a new confirm or mode, a confirm
-//   that no longer holds or a new generation during the hold all stop it, `sent: 'no'`).
+//   Ask each time for an `approval` one, and the pins must hold (a trust flip, a pause, a settings change, a new confirm
+//   or mode of this tool, a confirm that no longer holds or a new generation during the hold all stop it, `sent: 'no'`;
+//   a change to another tool of the connection doesn't: record.ts `pinHolds`).
 // - Then snapshot.ts `callFresh` (a stale list is listed again first; a list is never a write) and so connectionCall:
 //   the fence, pause, the destination rule and drift.ts's last check on every hop, and write.ts's `writeTool`: exactly
 //   one `tools/call` POST, never retried, never resent after a restart. `sent: 'no'` only when no `tools/call` left.
@@ -25,6 +26,7 @@ import { callable, callFresh } from './snapshot'
 import type { WriteExpect } from './call'
 import { writeModeRefusal } from './drift'
 import { writeResultOf } from './write'
+import { pinHolds } from './record'
 
 /** The object operation's name (hooks.ts `objectOps`). */
 export const WRITE_CALL = 'writeCall'
@@ -65,7 +67,7 @@ export async function writeCallOp(ctx: ObjectOpContext, raw: unknown): Promise<H
   if (mode !== null) return refused(mode)
   // The pins before any request (a refresh's list included): a write approved under another generation or policy never
   // reaches the server, not even as a list.
-  if (expect.generation !== r.generation || expect.policyRev !== r.policyRev || !callable(tool, 'write')) {
+  if (expect.generation !== r.generation || !pinHolds(r, name, expect.policyRev) || !callable(tool, 'write')) {
     return refused('definition_changed')
   }
   const res = await callFresh(ctx, { kind: 'write', tool: name, args, expect, ...(ctx.as !== undefined ? { as: ctx.as } : {}), ...(requestId !== undefined ? { requestId } : {}) })

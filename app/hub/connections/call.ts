@@ -34,7 +34,7 @@ import { endpointWithSettings } from './settings'
 import { argRefusal, hiddenTools, loadManifests, manifestFor, ruleRefusal, withFixed } from '../connectors/mcp/manifests/index'
 import { channelInfo } from '../connectors/slack/web'
 import { classedBy } from './defaults'
-import { mayUse, withStepUp, type ConnectionRecord } from './record'
+import { mayUse, pinHolds, withStepUp, type ConnectionRecord } from './record'
 import type { AfterCallContext, ConnectionHooks } from './hooks'
 import type { BuiltConnector, ConnectorTool } from './connector-gate'
 import type { ConnectorHost, ConnectorRequest, ConnectorResult } from './connector'
@@ -237,7 +237,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       if (!host.connectors || b.connector === null || host.connectors.find(b.connector) === null) return 'not_built' // no such connector here
     } else if (b.transport !== 'https' || !b.destinations) return 'not_built'
     if (req.kind !== 'list' && r.state !== 'live') return STATE_CODE[r.state] === 'internal' ? 'not_configured' : STATE_CODE[r.state]
-    if (req.kind === 'write' && (req.expect.generation !== r.generation || req.expect.policyRev !== r.policyRev)) return 'definition_changed'
+    if (req.kind === 'write' && (req.expect.generation !== r.generation || !pinHolds(r, req.tool, req.expect.policyRev))) return 'definition_changed'
     return host.hooks.beforeCall({ record: r, request: req, fence, nowMs: host.now() })
   }
   const first = startRefusal(r0)

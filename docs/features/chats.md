@@ -1007,13 +1007,17 @@ Chat: a long job's progress, Cancel and result (Stage 1 M1-D, the product; demo 
             notes out. In the demo: `catalog-audit` shows a seeded running job with 2 helpers working, answers
             follow-ups while keeping the job running, and Cancel ends it and adds a bell notice (`A long job stopped`);
             `seasonal-restock` shows a finished 2 h 14 min job with two carry-on notes; `ad-spend-audit` shows a job
-            stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer;
+            stopped at its budget; regenerating any of these seeded opening questions replays its seeded opening answer, and
+            where no job runs there it starts the job again (the turn stops at its limit, the job carries on to the
+            chat's last seeded answer); a job ended by Pause, Delete or Cancel keeps its bell notice after a reload;
+            a demo scenario that shows no jobs ends a running typed job as cancelled;
             a typed long task stops its opening turn at its step limit and promotes to a long job on the demo clock,
             stepping helper counts from 2 to 0 (respecting `s:job_cap` when set at or below $1.45)
   Covered:  src/screens/chat/job-view.test.ts (with a property over event orders), src/screens/chat/job-status.test.ts,
             src/agent/http/chat-client.test.ts (the read waits for the chat's save),
             src/screens/chat/view.test.ts, server/do/brand-agent/job-rows.test.ts,
             src/agent/contract/agent.contract.test.ts (`job`, `cancelJob`), src/agent/mock-jobs.test.ts,
+            src/agent/mock-jobs.ending.test.ts,
             e2e/jobs-demo-phone.spec.ts (phone, both themes, axe), e2e/visual.spec.ts, e2e/real/job-card.spec.ts (routes
             100 and 101 answered by the spec; axe in light and dark, desktop and phone), e2e/api/jobs.spec.ts (sandbox
             deploy: a cut turn becomes a job, the tab closes, a container is killed mid-step, one result and one notice;

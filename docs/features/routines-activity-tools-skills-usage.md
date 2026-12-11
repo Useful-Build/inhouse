@@ -757,7 +757,7 @@ only)
 
 Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a brand's people see)
   Path:     the demo (Normal and Cap reached) -> Tools (`#/tools`) -> Larkdesk under Connected, Ledgerline under Being
-            connected; the bell's "A connected tool changed. Your Inhouse agent won't use it until an admin reviews it"
+            connected; the bell's "Larkdesk has a tool waiting for a check. Your Inhouse agent won't use it until Inhouse reads the tools again"
             (a day old, read) opens Larkdesk's page (`#/tools/mcp:larkdesk`)
   Selector: as "Tools: a tool connected by address" above: `[data-mcp-row]`, the page's `[data-tool-setup]`,
             `[data-tool-notice]`, `[data-permission=<tool>]` (the Permissions tab)
@@ -811,7 +811,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             and stays callable with the new definition (its confirm moves to the new hash in the same generation and
             policy revision, so a call or an approved write under way isn't stopped; decision 0033 as amended 2026-12-10,
             #1349), an added one too, and the sync writes one `connection.tool_changed` line with `change: 'updated'` and
-            no bell notice; a read whose read-only mark turns write steps down to Ask each time (a new revision), as does
+            no bell notice; a read whose read-only mark turns write steps down to Ask each time (a new revision; like
+            any level change it refuses only that tool's waiting or held writes, while a trust flip, pause or settings
+            change refuses every tool's: the hub stamps where each change landed, record.ts `pinHolds`), as does
             a read that comes back from `changed` or `rejected` without a read-only mark (its old mark can't be told); a
             confirm lasts the connection's life: a new sign-in, a new key, a disconnect and new sign-in details at the same
             address keep every tool's level (another address is a new connection, which starts empty; only a remove starts
