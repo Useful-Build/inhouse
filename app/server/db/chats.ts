@@ -5,10 +5,12 @@
 import { withdrawForDeletedChats } from '../outbox/chat-deleted.ts'
 import type { FileNote, StoredMessage, TurnEnd } from '../../shared/contract/chats.ts'
 import type { FileRefusalReason } from '../../shared/contract/attachments.ts'
-import type { CancelWhy, TurnFailure } from '../../shared/contract/runs.ts'
+import type { CancelWhy, TurnFailure, TurnFile } from '../../shared/contract/runs.ts'
 import { auditInsert } from './audit.ts'
 import type { At } from './members.ts'
 import { all, first, runBatch, stmt } from './sql.ts'
+import { savedOfTurnsStmt, turnFileOf } from '../files-io/store.ts'
+import type { TurnFileRow } from '../files-io/store.ts'
 import { SYSTEM_MEMBER_ID } from './ids.ts'
 import { JOB_CARRIED_ON_TEXT, isServerTurnSource, serverTurnText } from '../../shared/server-turn-text.ts'
 
@@ -65,12 +67,18 @@ export interface ChatStore {
   /** Up to `limit` messages, `pos DESC`, below `beforePos` when given. */
   messages(chatId: string, beforePos: number | null, limit: number): Promise<StoredMessage[]>
   /**
-   * A page of `messages` with the question card of every question its turns asked and don't hold yet: a turn that ended
-   * before its question was asked (the part only joins a turn that is still open) shows the card after its last message,
-   * as one that held it. Kept apart from `messages` so a page's size and cursor stay the stored rows'.
+   * A history page of the owner's chat in one D1 batch (one round): the chat, `size` messages `pos DESC` below `beforePos`
+   * when given, the files the page's turns saved and the question cards owed to them (both by a subquery on the same
+   * page, so neither waits for it). Every statement is the owner's only: another person's chat reads as null, with
+   * nothing of it read. `messages` holds each question its turns asked and don't hold yet: a turn that ended before its
+   * question was asked (the part only joins a turn that is still open) shows the card after its last message, as one
+   * that held it. `next`: the position of the page's oldest stored row when there are older ones (a card leaves the
+   * page's size and cursor the stored rows').
    */
-  withQuestionCards(chatId: string, page: StoredMessage[]): Promise<StoredMessage[]>
+  page(chatId: string, ownerId: string, beforePos: number | null, size: number): Promise<ChatPageRead | null>
 }
+
+export interface ChatPageRead { chat: ChatRecord; messages: StoredMessage[]; files: TurnFile[]; next: number | null }
 
 interface ChatRow {
   id: string; owner_id: string; title: string; custom_title: string | null; pinned: number; deleted_at_ms: number | null
@@ -82,6 +90,7 @@ interface MessageRow {
 }
 
 const CHAT_COLUMNS = 'id, owner_id, title, custom_title, pinned, deleted_at_ms, last_at_ms, rev'
+const MESSAGE_COLUMNS = 'id, run_id, turn_id, pos, role, text, part_json, extra_json, model, at_ms'
 const instant = (ms: number) => ({ iso: new Date(ms).toISOString(), ms })
 const marks = (n: number) => Array.from({ length: n }, () => '?').join(', ')
 
@@ -221,22 +230,35 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
     },
     async messages(chatId, beforePos, limit) {
       const rows = await all<MessageRow>(db, beforePos === null
-        ? stmt(`SELECT id, run_id, turn_id, pos, role, text, part_json, extra_json, model, at_ms FROM chat_messages WHERE chat_id = ? AND ${SHOWN} ORDER BY pos DESC LIMIT ?`, chatId, limit)
-        : stmt(`SELECT id, run_id, turn_id, pos, role, text, part_json, extra_json, model, at_ms FROM chat_messages WHERE chat_id = ? AND pos < ? AND ${SHOWN} ORDER BY pos DESC LIMIT ?`, chatId, beforePos, limit))
+        ? stmt(`SELECT ${MESSAGE_COLUMNS} FROM chat_messages WHERE chat_id = ? AND ${SHOWN} ORDER BY pos DESC LIMIT ?`, chatId, limit)
+        : stmt(`SELECT ${MESSAGE_COLUMNS} FROM chat_messages WHERE chat_id = ? AND pos < ? AND ${SHOWN} ORDER BY pos DESC LIMIT ?`, chatId, beforePos, limit))
       return rows.map(message)
     },
-    async withQuestionCards(chatId, page) {
-      const turnIds = [...new Set(page.map(m => m.turnId))]
-      if (turnIds.length === 0) return page
-      // `json_each`: a page's turns as one bound value (a page may hold more than D1's 100 bound parameters).
-      const owed = await all<{ id: string; turn_id: string; anchor: number | null }>(db, stmt(
-        `SELECT q.id, q.turn_id, (SELECT MAX(m.pos) FROM chat_messages m WHERE m.chat_id = q.chat_id AND m.turn_id = q.turn_id AND m.role <> 'event') AS anchor
-           FROM questions q WHERE q.chat_id = ? AND q.turn_id IN (SELECT value FROM json_each(?))
-            AND NOT EXISTS (SELECT 1 FROM chat_messages m WHERE m.chat_id = q.chat_id AND m.turn_id = q.turn_id AND json_extract(m.part_json, '$.type') = 'question')
-          ORDER BY q.created_at_ms, q.id`, chatId, JSON.stringify(turnIds)))
-      if (owed.length === 0) return page
+    async page(chatId, ownerId, beforePos, size) {
+      // The page's rows, the owner's only; `n` of them: `size + 1` for the page and whether there are older ones, `size`
+      // for the turns whose files and cards it shows.
+      const rows = (n: number) => stmt(
+        `SELECT ${MESSAGE_COLUMNS} FROM chat_messages WHERE chat_id = ? AND chat_id IN (SELECT id FROM chats WHERE id = ? AND owner_id = ?)
+          ${beforePos === null ? '' : 'AND pos < ?'} AND ${SHOWN} ORDER BY pos DESC LIMIT ?`,
+        chatId, chatId, ownerId, ...(beforePos === null ? [] : [beforePos]), n)
+      const pageRows = rows(size)
+      const turns = stmt(`SELECT turn_id FROM (${pageRows.sql})`, ...pageRows.params)
+      const [chatRes, msgRes, owedRes, fileRes] = await runBatch(db, [
+        stmt(`SELECT ${CHAT_COLUMNS} FROM chats WHERE id = ? AND owner_id = ?`, chatId, ownerId),
+        rows(size + 1),
+        stmt(
+          `SELECT q.id, q.turn_id, (SELECT MAX(m.pos) FROM chat_messages m WHERE m.chat_id = q.chat_id AND m.turn_id = q.turn_id AND m.role <> 'event') AS anchor
+             FROM questions q WHERE q.chat_id = ? AND q.turn_id IN (${turns.sql})
+              AND NOT EXISTS (SELECT 1 FROM chat_messages m WHERE m.chat_id = q.chat_id AND m.turn_id = q.turn_id AND json_extract(m.part_json, '$.type') = 'question')
+            ORDER BY q.created_at_ms, q.id`, chatId, ...turns.params),
+        savedOfTurnsStmt(chatId, turns),
+      ])
+      const chat = (chatRes.results as unknown as ChatRow[])[0]
+      if (!chat) return null
+      const stored = (msgRes.results as unknown as MessageRow[]).map(message)
+      const page = stored.slice(0, size)
       const out = [...page]
-      for (const q of owed) {
+      for (const q of owedRes.results as unknown as { id: string; turn_id: string; anchor: number | null }[]) {
         // Only on the page that holds the turn's last message; an older page of a turn that straddles two never adds it.
         const at = out.findIndex(m => m.pos === q.anchor && m.turnId === q.turn_id)
         if (at < 0) continue
@@ -248,7 +270,7 @@ export function chatStore(deps: { db: D1Database }): ChatStore {
           pos: anchor.pos, at: anchor.at, ...(anchor.role === 'agent' && anchor.model !== undefined ? { model: anchor.model } : {}),
         })
       }
-      return out
+      return { chat: record(chat), messages: out, files: (fileRes.results as TurnFileRow[]).map(turnFileOf), next: stored.length > size ? page.at(-1)!.pos : null }
     },
   }
 }
