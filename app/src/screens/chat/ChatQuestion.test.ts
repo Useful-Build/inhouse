@@ -9,7 +9,8 @@
 //  - a failed read drawn as "settled", with no way to try again;
 //  - a card read before in this tab (the chat opened again) shows "Loading the question." again instead of the card as
 //    last read, or isn't read again behind it; the open list and the settled read of one last read settled wait on each
-//    other; a question in the open list is read by its id too (a request per open card per mount).
+//    other; a question in the open list is read by its id too (a request per open card per mount); its answers can be
+//    pressed before that read lands (it may have settled meanwhile).
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -190,6 +191,19 @@ describe('ChatQuestion', () => {
     // The open list and the settled read go out together: the settled read is out before the list answers.
     expect(fake.settledQuestion).toHaveBeenCalledWith(Q)
     await release()
+  })
+  test('a card drawn as last read holds its answers until it is read again', async () => {
+    const id = 'q_HHHHHHHHHHHHHHHHHHHHHH'
+    await act(async () => { skip(id) })
+    fake.last.mockReturnValue(question({ id }))
+    let release: (list: Question[]) => void = () => undefined
+    fake.questions.mockReturnValue(new Promise<Question[]>(r => { release = r }))
+    act(() => { root.render(createElement(ChatQuestion, { questionId: id })) })
+    const options = () => [...host.querySelectorAll('button')].filter(b => ['Small', 'Large'].includes(b.textContent ?? ''))
+    expect(options().map(b => b.disabled)).toEqual([true, true])
+    await act(async () => { release([question({ id })]); await Promise.resolve() })
+    await flush()
+    expect(options().map(b => b.disabled)).toEqual([false, false])
   })
   test('one its card could not find last time says it is not waiting from the first render; one never read here loads', async () => {
     fake.last.mockReturnValue(null)

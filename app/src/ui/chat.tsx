@@ -321,11 +321,11 @@ const SKELETON_WIDTHS = ['w-32', 'w-24', 'w-36', 'w-28', 'w-20', 'w-30']
  * Recent tasks while the chat list is read: a row's height and its title's inset each, so the rows that replace them
  * take the same lines. Quiet (no pulse), and a hidden status line a screen reader hears once.
  */
-export function ChatRowsLoading() {
+export function ChatRowsLoading({ count = 6 }: { count?: number }) {
   return (
     <div role="status" className="flex flex-none flex-col">
       <span className="sr-only">Loading tasks</span>
-      {SKELETON_WIDTHS.map(w => (
+      {SKELETON_WIDTHS.slice(0, count).map(w => (
         <div key={w} aria-hidden="true" data-chat-skeleton className="flex h-8 flex-none items-center pl-2.5">
           <span className={cn('h-3.5 rounded-sm bg-fill', w)} />
         </div>

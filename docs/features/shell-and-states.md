@@ -234,7 +234,8 @@ Backend core: no support access (one door, test build)
 Backend core: "You're not on this team" (P2, test build)
   Path:     sign in as someone who wasn't invited, or was removed -> any URL
   Selector: heading "You're not on this team", button "Sign out"
-  Expected: one screen in place of every page, with a Sign out link to Access (not checked in e2e)
+  Expected: one screen in place of every page, with a Sign out to Access (not checked in e2e) that removes the saved
+            session from this browser first, as the account menu's does
   Covered:  e2e/ship/backend-core.spec.ts (S9)
 
 Test build and release smoke (P2)
@@ -299,7 +300,8 @@ Sidebar
             list on the titles' line; while the chat list is read (a reload, a first visit) Recent tasks holds six quiet
             rows (`[data-chat-skeleton]`, a row's height and its title's inset each, no pulse, "Loading tasks" to a screen
             reader) and no See all, and no row at all (not even a chat started in this browser), so the rows paint once,
-            in their final order; a frame streaming into one chat, or any change to
+            in their final order, and the Pinned group above it holds one such row per pin last read for this member (a count
+            and a member id kept in this browser, no titles, and kept across sign-out; another member gets no reserved rows) so the list landing moves nothing; a frame streaming into one chat, or any change to
             the agent's state, redraws no other row (each row compares its own fields; See all's times share one minute
             tick); the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
             `faint`, `muted-foreground` under the pointer, per theme); the account row and the collapse button sit under the scroller, always in view
@@ -528,18 +530,19 @@ Memory across reloads
   Selector: Reset demo
   Expected: drafts, started chats, model pick and Library view survive a reload; Reset demo puts Normal back; old saved
             values load cleanly; two tabs keep each other's changes (a save writes only what its tab changed)
-  Product:  the saved session keeps ids, drafts and view choices only: the composer drafts, the words of the person's
+  Product:  the saved session keeps ids, drafts and view choices only: the composer drafts' words (no file details), the words of the person's
             paused queue (no quoted answer or file details), the model pick, thumbs, the Library view and which messages
             they deleted. Never a chat's messages or a run (the server has them, and its runs go on through a reload). A
             chat started here stays (id, title, time) only until the server confirms its create, and a question whose send
             hasn't answered is kept as its chat's draft: a reload before the create answered creates it once the chat list
-            is read without it; a chat the server lists is never created again and leaves `started`. It belongs to the
+            is read without it; a chat the server lists is never created again and leaves `started`; nor is one saved for
+            another member, even when the list answers before who is signed in. It belongs to the
             member signed in: another member signing in on the browser removes it and its drafts never show. Sign out
             removes it and leaves a signed-out time, so no tab loaded before it saves again. A session saved by a build
             before this rule is removed once (its drafts with it)
   Covered:  e2e/memory.spec.ts, e2e/state.spec.ts, src/state/session.property.test.ts (two tabs); product:
-            src/state/session-product.test.ts (property: no message text for any store state; another tab's Sign out; a
-            restored started chat), src/state/started-chat.test.ts (a reload with the create held, a confirmed chat),
+            src/state/session-product.test.ts (property: no message text or file details for any store state; another tab's Sign out; a
+            restored started chat; none created for the next member), src/state/started-chat.test.ts (a reload with the create held, a confirmed chat),
             e2e/real/saved-session.spec.ts (no chat text saved, no create on a reload, the draft kept, another member)
   Gaps:     product: a message deleted in the newest chat while no chat is open by its id (a reload onto Today) can be
             forgotten by the next save; drafts of a chat that was deleted stay saved until Sign out
