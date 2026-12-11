@@ -1,14 +1,19 @@
 // Money between Shopify's decimal strings ("24.90", GraphQL `Decimal` and `Money`) and whole minor units (2490), exactly:
-// no floating point anywhere (Stage 1 M3-S2, N21). A currency's minor digits are ISO 4217's, as the runtime's Intl data
-// gives them (USD 2, JPY 0, KWD 3).
+// no floating point anywhere. A currency's minor digits are ISO 4217's, from the app's fixed table
+// (USD 2, JPY 0, KWD 3, HUF 2), never the runtime's Intl data, so the server's card and the hub's send agree.
+import { currencyDigits } from '../../../../../shared/currency-digits.ts'
 
 /** ISO 4217, upper case. */
 export const CURRENCY_CODE = /^[A-Z]{3}$/
 
-/** The currency's minor digits. Throws on a code that isn't three upper-case letters (callers check it first). */
+/** A code the digits table has (`shared/currency-digits.ts`): the only currencies a refund may name. */
+export const isKnownCurrency = (code: string): boolean => currencyDigits(code) !== undefined
+
+/** The currency's minor digits. Throws on a code the table doesn't have (callers check `isKnownCurrency` first). */
 export function minorDigits(currency: string): number {
-  if (!CURRENCY_CODE.test(currency)) throw new Error('minorDigits: not a currency code')
-  return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
+  const digits = currencyDigits(currency)
+  if (digits === undefined) throw new Error('minorDigits: not a known currency')
+  return digits
 }
 
 const DECIMAL = /^(0|[1-9]\d{0,14})(?:\.(\d{1,20}))?$/

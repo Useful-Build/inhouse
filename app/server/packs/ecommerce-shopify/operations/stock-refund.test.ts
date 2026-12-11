@@ -110,6 +110,9 @@ describe('shopify.refund.create', () => {
     expect(e.amount!(b, facts())).toEqual({ minor: 2990, currency: 'USD' })
     expect(moneyWords({ minor: 2490, currency: 'JPY' })).toBe('¥2,490')
     expect(moneyWords({ minor: 1234, currency: 'KWD' })).toMatch(/^KWD\s1\.234$/)
+    // ISO 4217's digits, as the hub sends the amount: HUF has 2 (the runtime's Intl data says 0).
+    expect(moneyWords({ minor: 499050, currency: 'HUF' })).toMatch(/^HUF\s4,990\.50$/)
+    expect(RefundArgsSchema.safeParse(refund({ amount: { minor: 100, currency: 'ABC' } })).success).toBe(false)
   })
 
   it('is money and the customer, admins only, never collected, no grant, $500 at most in one call', () => {

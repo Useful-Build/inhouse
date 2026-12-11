@@ -1,7 +1,8 @@
 // What `shopify.inventory.restock` and `shopify.inventory.reduce` share (Stage 1 M3-S2, N21): one stock change of one
 // inventory item at one location, sent as Shopify's `inventoryAdjustQuantities` on the `available` quantity with an
 // idempotency key (required since Admin API 2026-04), so the same key twice changes stock once. One root field: done
-// (the group came back with exactly this change), refused (user errors, nothing changed: `sent: 'no'`) or unclear.
+// (the group came back with exactly this change), refused (user errors, nothing changed: `sent: 'no'`) or unclear (an
+// idempotency error's `code` among them: a request under the key may have changed stock).
 //
 // `changeFromQuantity` is sent as null: Shopify requires the field and null skips its compare-and-swap. An adjustment is a
 // delta, not a set, and the person approved the delta, never a count read earlier that a sale may since have changed.
@@ -46,6 +47,7 @@ export function stockDocument({ operation }: Direction): string {
     userErrors {
       field
       message
+      code
     }
   }
 }`
@@ -79,7 +81,7 @@ export function readStock(d: Direction, data: Record<string, unknown>, a: StockA
     const changes = typeof g === 'object' && g !== null ? (g as { changes?: unknown }).changes : undefined
     return Array.isArray(changes) && changes.some(c => typeof c === 'object' && c !== null
       && (c as { name?: unknown }).name === 'available' && (c as { delta?: unknown }).delta === delta)
-  })
+  }, 'code')
   if (outcome === 'done') return { ok: true, value: { ref: stockRef(d, a) } }
   return outcome === 'refused' ? writeErr('upstream_rejected', 'no') : writeErr('upstream_unavailable', 'unknown')
 }

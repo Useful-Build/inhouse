@@ -37,14 +37,38 @@ export interface ShopifyWriteOp<A, L = undefined> {
 export type RootOutcome = 'done' | 'refused' | 'unclear'
 
 /**
- * One root field's payload: `done` when it has no user errors and `isDone(payload)`; `refused` when it has user errors and
- * no result object (Shopify refused that mutation, nothing changed); anything else is `unclear`.
+ * Shopify's idempotency user errors (implementing-idempotency, read 2026-12-11), each with `field: null`: a request under
+ * the same key is still running (or stalled), or one with other parameters used it. This request ran nothing, but the one
+ * under its key may have run, so neither says nothing went out. Shopify remembers a key for 24 hours.
  */
-export function rootOutcome(payload: unknown, resultKey: string, isDone: (result: unknown) => boolean): RootOutcome {
+export const IDEMPOTENCY_ERROR_CODES: readonly string[] = ['IDEMPOTENCY_CONCURRENT_REQUEST', 'IDEMPOTENCY_KEY_PARAMETER_MISMATCH']
+
+/**
+ * How an idempotent mutation's user errors show an idempotency error: by `code` where its error type has one
+ * (`inventoryAdjustQuantities`), or by `field: null` where it has none (`refundCreate`'s plain `UserError`, Admin API
+ * 2026-10). There a refusal not tied to an input field can't be told from an idempotency error, so it's unclear too.
+ */
+export type IdempotencyErrors = 'code' | 'null_field'
+
+function idempotencyError(e: unknown, by: IdempotencyErrors): boolean {
+  const o = typeof e === 'object' && e !== null && !Array.isArray(e) ? e as Record<string, unknown> : null
+  if (by === 'code') return typeof o?.code === 'string' && IDEMPOTENCY_ERROR_CODES.includes(o.code)
+  return !Array.isArray(o?.field)
+}
+
+/**
+ * One root field's payload: `done` when it has no user errors and `isDone(payload)`; `refused` when it has user errors and
+ * no result object (Shopify refused that mutation, nothing changed), unless one of them is an idempotency error (an
+ * idempotent mutation's `idempotency`); anything else is `unclear`.
+ */
+export function rootOutcome(payload: unknown, resultKey: string, isDone: (result: unknown) => boolean, idempotency?: IdempotencyErrors): RootOutcome {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return 'unclear'
   const p = payload as Record<string, unknown>
   if (!Array.isArray(p.userErrors)) return 'unclear'
-  if (p.userErrors.length > 0) return p[resultKey] === null || p[resultKey] === undefined ? 'refused' : 'unclear'
+  if (p.userErrors.length > 0) {
+    if (p[resultKey] !== null && p[resultKey] !== undefined) return 'unclear'
+    return idempotency !== undefined && p.userErrors.some(e => idempotencyError(e, idempotency)) ? 'unclear' : 'refused'
+  }
   return isDone(p[resultKey]) ? 'done' : 'unclear'
 }
 

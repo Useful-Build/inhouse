@@ -13,7 +13,7 @@ import { EXPIRY_MARGIN_MS, type SyncStore } from '../../../signin/core'
 import { requestGrant, type ShopifyConfig, type Upstream } from '../signin/provider'
 import { ordersDoc, readOrders, readVariants, SHOPIFY_WRITE_CARD_SCOPES, variantsDoc } from './card-facts'
 import { isShopifyWriteKey, SHOPIFY_WRITE_OPS } from './ops/index'
-import { CURRENCY_CODE } from './ops/money'
+import { isKnownCurrency } from './ops/money'
 import { postMutation, type MutationDoc, SHOPIFY_WRITE_ACCOUNT, SHOPIFY_WRITE_SCOPES, SHOPIFY_WRITE_SIGNIN_ACCOUNT, writeErr, type ShopifyWriteScope } from './provider'
 
 /** One Shopify write as the gateway hands it over (`WriteRequest`'s operation, account, expectation and arguments). */
@@ -275,7 +275,7 @@ export class ShopifyWriteCore {
       }
       const shop = answer.data.shop
       const code = typeof shop === 'object' && shop !== null ? (shop as { currencyCode?: unknown }).currencyCode : undefined
-      if (typeof code !== 'string' || !CURRENCY_CODE.test(code)) {
+      if (typeof code !== 'string' || !isKnownCurrency(code)) {
         log('hub_internal', { code: 'shop_currency_unread' })
         return unread()
       }

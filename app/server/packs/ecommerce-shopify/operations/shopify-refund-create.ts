@@ -9,6 +9,7 @@
 // (hub/packs/ecommerce-shopify/write/ops/refund-create.ts). `notifyCustomer` sends only Shopify's own refund email; the card
 // says whether it will.
 import { z } from 'zod'
+import { currencyDigits } from '../../../../shared/currency-digits.ts'
 import { detailOf, orderRow } from '../../../outbox/detail.ts'
 import { shopScope } from './shopify-order-tags.ts'
 import type { MoneyAmount, OperationEntry } from '../../../outbox/operations/types.ts'
@@ -25,7 +26,7 @@ export const RefundArgsSchema = z.strictObject({
   /** Shipping to refund, in the shop's minor units; absent, none. */
   shippingMinor: z.int().min(0).max(REFUND_MINOR_MAX).optional(),
   /** The whole refund, in the shop's minor units and currency: what the person approves and Shopify must suggest. */
-  amount: z.strictObject({ minor: z.int().min(1).max(REFUND_MINOR_MAX), currency: z.string().regex(/^[A-Z]{3}$/) }),
+  amount: z.strictObject({ minor: z.int().min(1).max(REFUND_MINOR_MAX), currency: z.string().regex(/^[A-Z]{3}$/).refine(c => currencyDigits(c) !== undefined, 'Not a currency') }),
   /** Put the refunded units back in stock. */
   restock: z.boolean(),
   /** Let Shopify send the customer its own refund email (never words the agent writes). */
@@ -37,11 +38,16 @@ export type RefundArgs = z.infer<typeof RefundArgsSchema>
 
 const num = (id: string) => id.slice(id.lastIndexOf('/') + 1)
 
-/** "$24.90", "¥2,490", "CA$24.90": minor units in the currency's own digits (shown only; never computed with). */
+/**
+ * "$24.90", "¥2,490", "CA$24.90", "HUF 4,990.50": minor units in ISO 4217's digits (`shared/currency-digits.ts`, the
+ * hub's too), shown with all of them (shown only; never computed with). Throws on a code the table doesn't have (the
+ * arguments refuse one).
+ */
 export function moneyWords(m: MoneyAmount): string {
-  const f = new Intl.NumberFormat('en-US', { style: 'currency', currency: m.currency })
-  const digits = f.resolvedOptions().maximumFractionDigits ?? 2
-  return f.format(m.minor / 10 ** digits)
+  const digits = currencyDigits(m.currency)
+  if (digits === undefined) throw new Error('moneyWords: not a known currency')
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: m.currency, minimumFractionDigits: digits, maximumFractionDigits: digits })
+    .format(m.minor / 10 ** digits)
 }
 
 const itemCount = (a: RefundArgs) => a.lines.reduce((n, l) => n + l.quantity, 0)

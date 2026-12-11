@@ -9,7 +9,7 @@
 // 5. An amount loses or invents cents, or its thousands separator, or a minor-unit round trip changes it.
 // 6. A duration at the 1 s or 60 s boundary switches unit at the wrong value.
 import { fc, test } from '@fast-check/vitest'
-import { describe, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   calendarOf, daysBefore, fmtAgo, fmtClock, fmtDay, fmtDayGroup, fmtDayWord, fmtDuration, fmtMoney, fmtNearDay, fmtTime, fmtWeekday, fmtWeekdayAt,
   fmtWeekdayTime, fmtWhen, instantOf, majorOf, moneyOf, type Display,
@@ -102,6 +102,12 @@ describe('amounts and durations', () => {
     // The digits are the amount: nothing rounded or lost.
     expect(Number(always.replace(/[$,]/g, '')) * 100).toBeCloseTo(minor, 0)
     expect(moneyOf(majorOf(m), 'USD')).toEqual(m)
+  })
+
+  it('takes a currency\'s digits from ISO 4217, as the hub does, not the runtime\'s Intl data', () => {
+    expect(majorOf({ minor: 499050, currency: 'HUF' })).toBe(4990.5)
+    expect(moneyOf(4990.5, 'HUF')).toEqual({ minor: 499050, currency: 'HUF' })
+    expect(majorOf({ minor: 12345, currency: 'IQD' })).toBe(12.345)
   })
 
   test.prop([fc.integer({ min: 0, max: 600_000 })])('a duration is ms under 1 s, tenths of a second under a minute, then minutes and seconds', t => {

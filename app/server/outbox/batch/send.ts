@@ -48,7 +48,11 @@ import { batchPayloadHash, releaseItemsStmt } from './rows.ts'
 export const PASS_ITEMS = 20
 export const PASS_MS = 10_000
 export const PASS_GAP_MS = 1_000
-/** Throttled answers after which an item is `failed`. */
+/**
+ * Throttled answers after which an item is `failed`. Each try of an item sends the same idempotency key, which Shopify
+ * remembers for 24 hours (a later request under it is a new operation). That's safe here because only a throttle, which
+ * ran nothing, is tried again; and with each wait at most `THROTTLE_WAIT_MS.max` (60 s), an item's tries are minutes apart.
+ */
 export const THROTTLES_MAX = 5
 /** Room left after the hub's limit for the result's own D1 write (dispatch.ts's, for an item's permit). */
 const PERMIT_MARGIN_MS = 5_000
