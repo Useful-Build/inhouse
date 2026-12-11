@@ -56,7 +56,8 @@ test("A page's chunk loads while the pointer rests on its nav item, so the first
   // The scripts still on their way: a chunk is ready once it and the chunks it imports have all arrived.
   const pending = new Set<string>()
   page.on('request', r => { if (r.url().includes('/assets/')) pending.add(r.url()) })
-  for (const done of ['requestfinished', 'requestfailed'] as const) page.on(done, r => { pending.delete(r.url()) })
+  page.on('requestfinished', r => { pending.delete(r.url()) })
+  page.on('requestfailed', r => { pending.delete(r.url()) })
   await start(page, fx, '#/today')
   // Library and Settings are left out of the idle prefetch (the big ones): only a pointer resting on the item asks for them.
   const library = sidebar(page).getByRole('button', { name: 'Library', exact: true })
