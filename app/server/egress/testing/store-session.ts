@@ -80,7 +80,7 @@ export async function storeFetch(bucket: KeyedBucket, grant: RunGrant, ahead?: R
     const body = String(init.body)
     counts.requests++
     counts.sentBytes += new TextEncoder().encode(body).length
-    const res = await storeRoute(new Request(`http://egress.internal${path}`, { method: init.method, headers: init.headers, body }), path, grant, h.deps, ahead)
+    const res = await storeRoute(new Request(`http://egress.internal${path}`, { method: init.method, headers: init.headers, body }), path, grant, h.deps, async () => grant, ahead)
     const bytes = new Uint8Array(await res.arrayBuffer())
     counts.receivedBytes += bytes.length
     return new Response(bytes, { status: res.status, headers: res.headers })
