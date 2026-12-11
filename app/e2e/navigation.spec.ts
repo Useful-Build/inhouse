@@ -28,7 +28,8 @@ test('Palette: open a chat and a settings page, run New chat, Escape gives focus
   await page.keyboard.press('ControlOrMeta+k')
   await expect(palette(page)).toBeVisible()
   await expect(paletteInput(page)).toBeFocused()
-  for (const g of ['Pages', 'Settings', 'Tasks', 'Actions']) await expect(palette(page).getByText(g, { exact: true })).toBeVisible()
+  // It opens on All: Actions, Pages and Recent tasks; the settings pages join in once you type.
+  await expect(palette(page).locator('[cmdk-group-heading]')).toHaveText(['Actions', 'Pages', 'Recent tasks'])
   await paletteInput(page).fill('refunds jump')
   await expect(palette(page).getByRole('option')).toHaveCount(1)
   await expect(palette(page).getByRole('option', { name: 'Why did refunds jump?' })).toHaveAttribute('aria-selected', 'true')
@@ -58,10 +59,10 @@ test('Palette: open a chat and a settings page, run New chat, Escape gives focus
     await page.keyboard.press('Escape')
   }
 
-  // Run New chat from its Actions.
+  // Run New task from its Actions: its shortcut shows as one chip per key.
   await page.keyboard.press('ControlOrMeta+k')
-  await paletteInput(page).fill('new chat')
-  await expect(palette(page).getByRole('option', { name: /New task/ })).toContainText(/⌘⇧O|Ctrl\+Shift\+O/)
+  await paletteInput(page).fill('new task')
+  await expect(palette(page).getByRole('option', { name: /New task/ }).locator('kbd')).toHaveText([/⇧|Ctrl/, /⌘|Shift/, 'O'])
   await page.keyboard.press('Enter')
   await expect.poll(() => hash(page)).toBe('#/chats/new')
   await expect(header(page)).toContainText('New task')
@@ -127,7 +128,7 @@ test('Palette over the problem panel: Escape closes only the palette; the palett
   await expect(paletteInput(page)).toBeFocused()
   // Words that are only in an item's internal value find nothing; a hidden keyword finds Thinking modes (Models).
   await paletteInput(page).fill('chat refunds')
-  await expect(palette(page).getByText('No pages, tasks or actions match.')).toBeVisible()
+  await expect(palette(page).getByText('No pages, tasks, settings or actions match.')).toBeVisible()
   await paletteInput(page).fill('thinking')
   await expect(palette(page).getByRole('option').first()).toHaveAttribute('data-value', 'settings:team-modes')
   await page.keyboard.press('Escape')

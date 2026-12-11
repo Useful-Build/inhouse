@@ -99,6 +99,11 @@ export function CountBadge({ count, max, className }: { count: number; max?: num
   return <Badge aria-hidden="true" data-count-badge className={cn('min-w-5 bg-count px-1.5 text-xs font-semibold text-brand-text tabular-nums', className)}>{max !== undefined && count > max ? `${max}+` : count}</Badge>
 }
 
+/** One key as a chip: the palette's ⌘K and ⇧⌘O and its footer's hints. Pass each key of a combination as its own chip. */
+export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
+  return <kbd className={cn('inline-flex h-5 min-w-5 items-center justify-center rounded-sm border border-border bg-card px-1 font-sans text-2xs font-medium text-foreground-2', className)}>{children}</kbd>
+}
+
 /**
  * The rail's tooltip. A click closes it until the pointer leaves or focus moves on, so it doesn't sit over the page
  * the click just opened. A row whose menu the click opened (the account) stays quiet while the menu is open, so when

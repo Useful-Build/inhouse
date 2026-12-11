@@ -336,8 +336,9 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             the same review with the same groups and menus (QA 2026-12-09: Airtable got an older checkbox screen because
             an earlier half-finished entry had confirmed its tools in another generation): each tool starts where Confirm
             would leave it untouched (levels.ts `reviewStart`: a tool confirmed at the definition shown keeps its level,
-            one stored `changed` with the same text too; anything else, an added tool or a changed text, Needs approval,
-            so a review never turns a write On by itself), and Confirm sends every shown
+            one stored `changed` with the same text too, and a Blocked tool stays Blocked even when its text changed;
+            anything else, an added tool or a changed text, Needs approval, so a review never turns a write On or a
+            blocked tool back on by itself), and Confirm sends every shown
             tool once at its hash and the level its row shows, never the defaults. A row says why it is back
             (`[data-note]`): "The server added this tool since you last confirmed. It needs approval before each use."
             or, only when its description or inputs changed (another hash than the one confirmed), "This tool's
@@ -580,7 +581,10 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             is refused as if it weren't there, and D1 never decides it. Route 70 lists a personal connection to its
             owner only (marked Only you); routes 162 to 169, 71 and 72 answer 404 to anyone else. Remove (route 171) is
             the one exception: any Admin may remove it by id, because its owner may have left, and the hub doesn't check
-            `owner` there. A tool change on it is told to its owner alone, never to the other Admins. Its approval cards
+            `owner` there. Removing a member (route 6) removes each personal connection they own the same way, as the
+            removing Admin (revoked at the vendor where the hub can, a `connection.removed` line each); the hub's list
+            says whose each is (one it can't read now goes when the copy names the member its owner), and a failure is
+            logged (`owned_connections_left`, `owned_connection_left`) without failing the removal. A tool change on it is told to its owner alone, never to the other Admins. Its approval cards
             and audit lines still name it to Admins (decision 0033). The acting member (`server/routines/acting.ts`) is
             a chat's or job's own active person; a routine run's creator only while the routine is a live team routine,
             the run is on its current rev and its instruction was last written by its creator
@@ -599,13 +603,13 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             server/egress/hub.test.ts (the acting member from the grant only),
             server/egress/acting-writes.test.ts, server/outbox/hub-call.test.ts, server/api/tools.test.ts (route C to
             its owner only), server/db/tool-connections.test.ts (the owner's notice),
-            server/api/tool-connections/registry.test.ts (route 161's flag), src/screens/tools/connect/who-uses.test.ts,
+            server/api/tool-connections/registry.test.ts (route 161's flag; a removed member's go), src/screens/tools/connect/who-uses.test.ts,
             src/screens/tools/page/mcp-row.test.ts
   Gaps:     right after the release that adds `owner_known`, a turn that finds unfilled rows syncs once before the
             prompt (one hub round trip, until every row is filled); if that sync fails the rows are left out; no e2e
             drives Only me end to end; a personal
-            connection whose owner is removed stays until an Admin removes it by id, and no screen lists it to anyone
-            (#1070); it counts toward the brand's 20 connections where no one else can see it; Members connecting
+            connection whose owner was removed before this change, or whose removal the hub refused at the time, stays
+            until an Admin removes it by id, and no screen lists it to anyone; Members connecting
             their own tools comes with the Gmail build
 
 Tools: a tool connected by address (Stage 1 M4-U2a; mockup set 2, Wasim's picks 1A, 2 in 1A's layout and 3A; product
