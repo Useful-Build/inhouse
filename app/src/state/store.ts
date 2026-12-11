@@ -18,14 +18,14 @@ import { activeMode, connectionsOff } from './derive'
 import { ctxNow } from './store-hooks'
 import { setSetupHidden } from './setup-hidden'
 import { closePanel, fileSaved, fileTracker, keepsFull, openPanel } from './side-panel'
-import { historyActions } from './store-history'
+import { chatSourceOf, historyActions } from './store-history'
 import { attachSeen, lateCards, startLive } from './store-live'
 import { openChatKey, own, without, isAnswering, composerActions, dropDraft, composerKey, newestChat } from './store-types'
 import type { UiState, UiActions, ChatAdds, ChatRun, ChatEntry } from './store-types'
 import { DEFAULT_DEMO, DEMO_KEY, AMBIENTS, demoSetupHidden, demoSwitches, saveDemo } from './store-demo'
 import type { DemoSwitches } from './store-demo'
 import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, initialUi, stashed, withOpen, startedChat, unnamed, hideIds, unhideIds, staleHistories, TURN_ID } from './store-helpers'
-import { forgetSession, sessionOf, restoreSession, loadSession, writeSession } from './store-session'
+import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty, afterChatsRead } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
 import { approvals } from './store-approvals'
@@ -199,13 +199,14 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   let keySeq = 0
   /** What a send that didn't come back was sent with, by the id of its failed line: Try again sends the same thing under the same key, so a send that did reach the agent is never asked twice. */
   const failedSends = new Map<string, { key: string; q: string; o: SendOpts }>()
-  /** Tells the agent about a chat the person started. A failure shows the agent's notice; the chat stays on screen. */
-  const createChat = (c: ChatEntry) => {
-    // The agent's error notice already told the person.
-    agent.createChat({ id: c.id, title: c.title }).catch(logFailure('the agent could not make the chat'))
-  }
-  // Chats started before a reload: the agent learns them again before anything reads the chat list.
-  session.started?.forEach(createChat)
+  /** The product's server has a started chat: one started here is marked `made` (saved no more), one from before a reload leaves the list. */
+  const made = (id: string, before: boolean) => set(s => ({ started: before ? s.started.filter(x => x.id !== id) : s.started.map(x => (x.id === id ? { ...x, made: true as const } : x)) }))
+  /** Tells the agent about a chat the person started. A failure shows the agent's notice (it told the person); the chat stays on screen. */
+  const createChat = (c: ChatEntry, before = false) => { agent.createChat({ id: c.id, title: c.title }).then(() => { if (!demoControls) made(c.id, before) }, logFailure('the agent could not make the chat')) }
+  // Chats started before a reload: the demo's agent (chats in memory only) learns them again at once. The product saved only
+  // those whose create wasn't confirmed: each is created once the chat list is read, unless the list holds it already.
+  if (demoControls) session.started?.forEach(c => createChat(c))
+  else afterChatsRead(listed => { for (const c of session.started ?? []) if (get().started.some(x => x.id === c.id)) { if (listed.has(c.id)) made(c.id, true); else createChat(c, true) } })
 
   /** The run reducer and the words about a turn's end load with the first send, not with the page (Today's JS budget). */
   let chat: typeof import('../screens/chat/run') | null = null
@@ -453,14 +454,11 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       set(s => ({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, stash: stashed(s), fresh: true, extras: [], hidden: {}, chatDraft: prefill, atts: [], replyTo: null, modelSel: null, toolOff: without(s.toolOff, '') }))
     },
     openChat: id => {
-      const s = get()
-      // The chat that is already open (a sidebar row, a Library source link): just show it. Its draft, reply, files
-      // and a running answer stay as they are.
-      if (openChatKey(s, agent.read()) === id) {
-        // By its id from now on (it may have been "the newest chat"), so a scenario switch can't move it.
-        set({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, chatId: id })
-        return
-      }
+      // Its stored page is read (or found kept) in this same change, so the first frame is the rows or the skeleton, never empty.
+      if (chatSourceOf(id) !== 'fresh') get().loadHistory(id)
+      // The chat that is already open (a sidebar row, a Library source link): just show it, by its id from now on (it may
+      // have been "the newest chat", and a scenario switch can't move it). Its draft, reply, files and a running answer stay.
+      if (openChatKey(get(), agent.read()) === id) { set({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, chatId: id }); return }
       set(u => ({ page: 'chats', chatList: false, openId: null, pop: null, sideOpen: false, ...withOpen(u, id), replyTo: null, chatDraft: '' }))
     },
     openChatList: () => set({ page: 'chats', chatList: true, openId: null, pop: null, sideOpen: false }),
@@ -787,14 +785,13 @@ export function backToSettingsMenu() {
 }
 
 // ---------- phase 1 memory: save on change and on pagehide ----------
-const SESSION_FIELDS = ['started', 'stash', 'extras', 'hidden', 'todayDraft', 'chatDraft', 'drafts', 'atts', 'modelSel', 'feedback', 'libraryView', 'chatId', 'fresh', 'page', 'chatList', 'queued'] as const
-/** Only which chats are answering and what was sent into them is saved, so a thinking step (a new `runs` object) doesn't schedule a save. */
-const answeringKey = (s: UiState) => Object.entries(s.runs).map(([id, r]) => `${id}:${r.sent.map(x => x.id).join(',')}`).join('\n')
 useUi.subscribe((s, prev) => {
-  if (!SESSION_FIELDS.some(k => s[k] !== prev[k]) && answeringKey(s) === answeringKey(prev)) return
+  if (!sessionChanged(s, prev)) return
   clearTimeout(saveTimer)
   saveTimer = setTimeout(saveSession, 300)
 })
 window.addEventListener('pagehide', () => { if (saveTimer !== undefined) saveSession() })
 if (saveAfterSetup) saveSession()
+// The product's saved session is the signed-in member's: another member's goes, with what it put in this tab.
+if (!demoControls) followMember(() => { clearTimeout(saveTimer); saveTimer = undefined; useUi.setState(ownFieldsEmpty()) })
 // Two tabs share one saved session: the last one to save wins. (The agent's own state syncs between tabs; this doesn't.)

@@ -88,8 +88,9 @@ export function answerText(ms: readonly AgentMsg[]): string {
 }
 
 /**
- * How long a finished turn worked: the sum of its runs' own lengths (a question's wait for its answer left out). Null
- * ("Worked") while any run's trace is unread or unreadable: better no number than one that leaves a run out.
+ * How long a finished turn worked: the sum of its runs' own lengths (a question's wait for its answer left out), each from
+ * `read`: its stored steps summary, else its trace. Null ("Worked") while any run's is unread or unreadable: better no
+ * number than one that leaves a run out.
  */
 export function workedMsOf(traceIds: readonly string[], read: (id: string) => { durationMs: number } | null | undefined): number | null {
   // A message the client made itself has no turn (''), so no run to count.

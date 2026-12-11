@@ -5,8 +5,11 @@ import { createContext } from 'react'
 import type { ChatMessage } from '../../agent/types'
 import { countDiagrams } from './markdown/policy'
 
-/** Each text part's id with how many diagrams the chat's earlier text parts hold. */
-export function diagramsBefore(msgs: readonly ChatMessage[]): Map<string, number> {
+/**
+ * Each text part's id with how many diagrams the chat's earlier text parts hold. `live`: the keys of blocks still being
+ * written, after every stored part: each counts the stored parts' diagrams, as its stored part will.
+ */
+export function diagramsBefore(msgs: readonly ChatMessage[], live: readonly string[] = []): Map<string, number> {
   const out = new Map<string, number>()
   let n = 0
   for (const m of msgs) {
@@ -14,6 +17,7 @@ export function diagramsBefore(msgs: readonly ChatMessage[]): Map<string, number
     out.set(m.id, n)
     n += countDiagrams(m.part.text)
   }
+  for (const key of live) out.set(key, n)
   return out
 }
 

@@ -6,7 +6,9 @@ import { Avatar, Button, CountBadge, Icon, IconButton, InhouseMark, NavItem } fr
 import { keepForToast } from '../ui/dialogs'
 import { AccountMenu, Notifications, useNotices } from '../overlays/Menus'
 import { useAsksCount, useWaiting } from './asks-count'
-import { ChatRow } from '../ui/chat'
+import { ChatRow, ChatRowsLoading } from '../ui/chat'
+import { intent } from '../lib/intent'
+import { preloadPage } from './page-chunks'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { AGENT, DAILY, mac, SHORTCUTS } from './nav'
 import type { NavDef } from './nav'
@@ -110,17 +112,33 @@ export function Sidebar() {
   const navItem = (n: NavDef, rail: boolean) => {
     const locked = stageLocked(ctx, n.need), active = activeKey === n.key
     const showCount = n.key === 'approvals' && (locked ? asks > 0 : count > 0)
-    return <NavItem key={n.key} side hush={!phone} rail={rail} icon={n.icon} label={n.label} active={active} locked={locked} onClick={() => go(n.key)}
+    return <NavItem key={n.key} side hush={!phone} rail={rail} icon={n.icon} label={n.label} active={active} locked={locked} onClick={() => go(n.key)} {...intent(() => preloadPage(n.key))}
       count={showCount ? (locked ? asks : count) : undefined} countLabel={`${locked ? asks : count} waiting`} tag={locked ? STAGE_TAGS[n.need] : undefined} />
   }
   const openChatId = openChatKey({ fresh, chatId }, ctx.data)
-  const chats = chatEntries(ctx.data, started, ctx.agent)
+  // The chat list is still being read (a reload, a first visit): Recent tasks holds quiet rows where the tasks will be, and
+  // no row at all until the list is in, so the rows paint once, in their final order. The chats started in this browser
+  // wait too: mixed in early, they showed other titles and moved as the server's rows sorted in around them. So does
+  // every row while the app doesn't know who is signed in (the shell's frame on a reload, App.tsx): the chats started in
+  // this browser are the saved session's, which may be another member's until then (state/store-session.ts).
+  const listLoading = ctx.data.resources.chat.status === 'loading' || ctx.data.resources.meta.status === 'loading'
+  const chats = listLoading ? [] : chatEntries(ctx.data, started, ctx.agent)
   const pinned = chats.filter(c => c.pinned)
   const recent = chats.filter(c => !c.pinned)
+  // The Pinned group arrives with the list: while it loads, its height is held with quiet rows for the last count read
+  // here (the same label and row heights), so Recent tasks doesn't move when the pins land.
+  const member = ctx.data.resources.meta.status === 'ready' && ctx.data.meta.currentUser.id
+  // The count is "member|pins" in one key, never a title; another member's holds none, and the frame (member unknown) trusts it.
+  const [who, saved] = (localStorage.getItem('inhouse.ui.pins') ?? '|0').split('|')
+  const heldPins = listLoading && (!member || member === who) ? +saved : 0
+  useLayoutEffect(() => { if (!listLoading && member) localStorage.setItem('inhouse.ui.pins', `${member}|${pinned.length}`) }, [member, pinned.length, listLoading])
+  // The store's own action as every row's handler: a row's props stay equal while another chat streams, so it doesn't redraw.
   const chatRow = (c: (typeof chats)[number]) => (
     <ChatRow key={c.id} chat={c} open={page === 'chats' && !chatList && openChatId === c.id}
-      running={chatAnswering({ runs, views }, c.id)} onClick={() => openChat(c.id)} />
+      running={chatAnswering({ runs, views }, c.id)} onClick={openChat} />
   )
+  // Settings is the account menu's: its chunk loads on the account row's intent.
+  const settingsAhead = intent(() => preloadPage('settings'))
 
   // Collapsed on desktop: an icon rail with the same items, each named in a tooltip. Its icons sit where the full
   // sidebar's do (12px in, on one axis with the mark and the nav icons), so on a collapse they hold their place while
@@ -145,7 +163,7 @@ export function Sidebar() {
       <div className="flex flex-none flex-col items-center gap-1.5">
         {toggle}
         <AccountMenu>
-          <NavItem side hush rail tone="quiet" label={name} tip={name} aria-label={`${name}, account and settings`} active={meActive} className={OPEN_ROW}
+          <NavItem side hush rail tone="quiet" label={name} tip={name} aria-label={`${name}, account and settings`} active={meActive} className={OPEN_ROW} {...settingsAhead}
             leading={<Avatar who={ctx.data.meta.currentUser.id} size={24} fontSize={10} cssInitials />} />
         </AccountMenu>
       </div>
@@ -171,7 +189,8 @@ export function Sidebar() {
             <IconButton icon="search" label="Search" shortcut={SHORTCUTS.palette} size={20} onClick={() => patch(phone ? { sideOpen: false, palette: true } : { palette: true })} variant="chrome" className={cn('-mr-1', phone && TAP)} />
             <Bell />
           </div>
-          <div className="-mt-1.5 truncate pl-8 text-xs text-muted-foreground">{ctx.data.meta.brand.name}</div>
+          {/* One line's height (1lh, as a name takes) while the name isn't read yet (the shell's frame), so the rows under it don't move when it comes. */}
+          <div className="-mt-1.5 h-lh truncate pl-8 text-xs text-muted-foreground">{ctx.data.meta.brand.name}</div>
         </div>
 
         {/* New task: a soft button, full width; its 1px border plus 9px puts the glyph on the nav icons' axis. Its keys show
@@ -196,27 +215,28 @@ export function Sidebar() {
           </div>
         </nav>
 
-        {pinned.length > 0 && (
+        {(pinned.length > 0 || heldPins > 0) && (
           <div role="group" aria-labelledby="side-pinned" className="flex flex-none flex-col">
             <div id="side-pinned" className={label}>Pinned</div>
-            {pinned.map(chatRow)}
+            {heldPins ? <ChatRowsLoading count={heldPins} /> : pinned.map(chatRow)}
           </div>
         )}
         {/* No tasks yet (day one, or every one deleted): no heading over an empty list. */}
-        {chats.length > 0 && <>
+        {(chats.length > 0 || listLoading) && <>
         <div className="box-border flex h-11.25 flex-none items-center px-2.5 pt-5.5 pb-1.5">
           <span className="mono-label">Recent tasks</span>
         </div>
         <div role="group" aria-label="Recent tasks" className="flex flex-none flex-col">{recent.map(chatRow)}</div>
+        {listLoading && <ChatRowsLoading />}
         {/* At the list's end, on the titles' line: the Tasks page, with search and every task past what the app has read. */}
-        <Button variant="link" size="sm" data-chat-fallback className={cn('mt-0.5 h-8 flex-none self-start px-2.5 text-xs font-medium', !(page === 'chats' && chatList) && hushed)} aria-current={page === 'chats' && chatList ? 'page' : undefined} onClick={openChatList}>See all</Button>
+        {!listLoading && <Button variant="link" size="sm" data-chat-fallback className={cn('mt-0.5 h-8 flex-none self-start px-2.5 text-xs font-medium', !(page === 'chats' && chatList) && hushed)} aria-current={page === 'chats' && chatList ? 'page' : undefined} onClick={openChatList}>See all</Button>}
         </>}
         </div>
 
         {/* Under the scroller, so it stays in view however long the list: the account row and on desktop the collapse button. */}
         <div data-side-foot={under ? 'under' : undefined} className={cn('box-border flex flex-none items-center gap-1 border-t border-transparent pt-1 pr-4 pb-3 pl-3 transition-colors data-side-foot:border-divider', phone ? 'w-full' : 'w-sidebar')}>
           <AccountMenu>
-            <NavItem side hush={!phone} tone="quiet" avatar label={name} aria-label={`${name}, account and settings`} active={meActive} className={cn(OPEN_ROW, 'min-w-0 flex-1')} leading={<Avatar who={ctx.data.meta.currentUser.id} size={24} fontSize={10} cssInitials />}
+            <NavItem side hush={!phone} tone="quiet" avatar label={name} aria-label={`${name}, account and settings`} active={meActive} className={cn(OPEN_ROW, 'min-w-0 flex-1')} {...settingsAhead} leading={<Avatar who={ctx.data.meta.currentUser.id} size={24} fontSize={10} cssInitials />}
               trailing={phone && <Icon name="unfold_more" size={16} className="text-faint" />} />
           </AccountMenu>
           {!phone && toggle}

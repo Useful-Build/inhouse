@@ -8,10 +8,10 @@ import type { ChatFile, DeferredQuestion } from './ports.ts'
 import type { TaskResult } from './scheduler.ts'
 import { mapSdkMessage, mapToolResults, outcomeOf, toolOutcome } from './map-events.ts'
 import type { ToolResult, TurnOutcome } from './map-events.ts'
-import { activeRuns, runsHealth, traceOf } from './runs-read.ts'
+import { activeRuns, chatSteps, runsHealth, traceOf } from './runs-read.ts'
 import type { RunScope, RunsHealth } from './ports.ts'
 import type { ActiveRun } from '../../../shared/contract/runs.ts'
-import type { Trace } from '../../../shared/contract/trace.ts'
+import type { StepsSummary, Trace } from '../../../shared/contract/trace.ts'
 import type { AdmitAnswer, LeaseAnswer, ModelCallEnd, ModelCallUsage, ModelCallWorst } from './ports.ts'
 import { safeError } from '../../safe-error.ts'
 import { recoverable, rerunsAfterStop } from './jobs/rules.ts'
@@ -113,6 +113,10 @@ export class AgentCoreIngest extends AgentCoreStart {
 
   activeRuns(scope: RunScope): ActiveRun[] { return activeRuns(this.sql, scope) }
   readTrace(id: string, scope: RunScope): Trace | null { return traceOf(this.sql, id, scope, this.d.now(), this.d.evalTrace ?? __INHOUSE_EVAL_BUILD__, this.d.knownSecrets) }
+  /** Route 24's steps summaries (`chatSteps`), beside its runs. */
+  chatSteps(chatId: string, scope: RunScope, before: number | null, rows: number): Record<string, StepsSummary> {
+    return chatSteps(this.sql, chatId, scope, before, rows, this.d.now())
+  }
   runsHealth(quarantined: number): RunsHealth { return runsHealth(this.sql, this.d.now(), quarantined) }
 
   // ---------- the model gate (8.2; the egress's calls) ----------
