@@ -24,8 +24,10 @@
 // then the slides card. Measured on fleet with #1101: 291.7 KB with the split, 293.9 KB with the file viewers, 294.6 KB
 // with the slides preview, so 296 is that plus 1.4 KB. Raised to 300 on 2026-12-11 (Wasim's standing OK for the UI polish
 // milestone): the fleet measured 295.3 KB with the sidebar's search and bell, the palette's tabs and the task wording, and
-// the question in the composer adds about 0.9 KB (its question view loads on demand). The final fleet PR tightens this to the
-// measured size plus 1 KB.
+// the question in the composer adds about 0.9 KB (its question view loads on demand). Raised to 302 the same day (same OK):
+// the fleet grew with the tool switches, live updates and connect pop-up, and the demo's saved connections (kept across a
+// reload, so read with the first load) put it at 300.4 KB, with two fixes still to land. The final fleet PR tightens this to
+// the measured size plus 1 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -34,7 +36,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 300)
+const budgetKb = Number(process.env.BUDGET_KB ?? 302)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

@@ -1,6 +1,6 @@
 // Tools list and the single tool page.
 import { cn } from '@/lib/utils'
-import { agent, demo } from '../agent'
+import { agent } from '../agent'
 import { keepUnitsTogether } from '../agent/clock'
 import { STAGE_TAGS, stageLocked, todayListsRead, toolAccess, toolDetail, toolView } from '../state/derive'
 import type { ToolState } from '../state/derive'
@@ -93,8 +93,8 @@ export function Tools() {
   const me = useSyncExternalStore(agent.subscribe, agent.me)
   const who = whoIs(me?.can)
   const { manage } = useToolControls()
-  // An Admin connects a tool by its address (a dialog over Tools). A Member never sees the button, and the demo has no connect dialog.
-  const byAddress = manage && demo === null
+  // An Admin connects a tool by its address (a dialog over Tools), in the demo too (it skips the sign-in). A Member never sees the button.
+  const byAddress = manage
   // Each row's state and line come from the agent's data (toolView), so the list, the count and the tool page agree (M17).
   const { connected, notConnected } = toolsList({
     who, byAddress, tools, hit, listed: listedCatalog(), locked: need => stageLocked(ctx, need),

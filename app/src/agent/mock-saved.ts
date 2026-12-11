@@ -10,7 +10,9 @@ import { instantOf } from '../lib/format'
 import type { JobOutcome } from '../../shared/contract/jobs'
 import { MEMBER_ID_PATTERN } from '../../shared/contract/settings-table'
 import { hasDraft } from '../state/derive'
-import { memberIdOf, initialState, SAMPLE_MEMBERS, idOfBy, DATA, DEMO_MARK, ID_BY_NAME, isSlackPost, RUNS_KEY } from './mock-data'
+import { memberIdOf, initialState, SAMPLE_MEMBERS, idOfBy, DATA, DEMO_MARK, ID_BY_NAME, isSlackPost, RUNS_KEY, CONNECTIONS_KEY } from './mock-data'
+import type { Made } from './mock-connections'
+import type { ToolDetail } from './types'
 
 // ---------- saved state: keep only known shapes ----------
 
@@ -23,6 +25,26 @@ const recOf = <T,>(v: unknown, ok: (x: unknown) => x is T): Record<string, T> =>
   isRec(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => ok(x))) as Record<string, T> : {}
 const flagsOf = (v: unknown) => recOf(v, (x): x is true => x === true)
 const hasStrs = (o: unknown, keys: string[]): o is Rec => isRec(o) && keys.every(k => str(o[k]))
+
+/** What an earlier visit connected in the demo: the Tools list's rows (shown at once) and the connections themselves (loaded with their module). */
+export interface SavedConnections { rows: Record<string, ToolDetail>; made: Record<string, Made> }
+/** The saved connections, only the ones whose pieces agree with their id; anything else is left out, with a line in the console. */
+export function readSavedConnections(): SavedConnections {
+  const none: SavedConnections = { rows: {}, made: {} }
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(CONNECTIONS_KEY) ?? 'null')
+    if (!isRec(raw) || raw.v !== 1 || !isRec(raw.rows) || !isRec(raw.made)) return none
+    const made: Record<string, Made> = {}
+    const rows: Record<string, ToolDetail> = {}
+    for (const [id, m] of Object.entries(raw.made)) {
+      const row = raw.rows[id]
+      if (!isRec(m) || !isRec(m.detail) || m.detail.id !== id || !isArr(m.tools) || !isRec(row) || !isRec(row.connection) || row.connection.id !== id) { console.warn(`Inhouse demo: dropped a saved connection it could not read: ${id}.`); continue }
+      made[id] = m as unknown as Made
+      rows[id] = row as unknown as ToolDetail
+    }
+    return { rows, made }
+  } catch (e) { console.warn('Inhouse demo: could not read the saved connections.', e); return none }
+}
 
 const SET_ASIDE: SetAsideReason[] = ['snoozed', 'dismissed', 'declined']
 /** The id for the next routine created in a chat: one past the highest so far. Deleted ones stay in `routinesExtra`, so ids never repeat. */
