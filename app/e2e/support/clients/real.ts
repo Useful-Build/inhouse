@@ -36,3 +36,6 @@ export const storedTodayLayout = (page: Page): Promise<string | null> => page.ev
 export async function storeTodayLayout(page: Page, layout: 'docked' | 'centred'): Promise<void> {
   await page.addInitScript(l => { localStorage.setItem('inhouse.ui.todayLayout.v1', l) }, layout)
 }
+
+/** The app's saved UI session (src/state/store-session.ts), as stored: read in the page. Null when none is saved. */
+export const storedSession = (page: Page): Promise<string | null> => page.evaluate(() => localStorage.getItem('inhouse.ui.session.v1'))
