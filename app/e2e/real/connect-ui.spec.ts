@@ -346,7 +346,8 @@ test.describe('a sign-in', () => {
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/')
     expect(new URL(page.url()).hash).toBe(`#/tools/connect/${slug}`)
     await expect(stepOf(page, 'signin')).toHaveAttribute('data-state', 'now')
-    await expect(main(page).getByRole('heading', { level: 1, name: 'Tools' })).toBeAttached()
+    // The Tools page is mounted under it; the modal dialog hides the page from the accessibility tree, hence includeHidden.
+    await expect(page.getByRole('main', { includeHidden: true }).getByRole('heading', { level: 1, name: 'Tools', includeHidden: true })).toBeAttached()
   })
 
   test('a login server that needs a registered app asks for its ID and secret, write-only', async ({ page, context }) => {
