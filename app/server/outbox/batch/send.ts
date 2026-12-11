@@ -2,12 +2,13 @@
 // batch row here). Its steps:
 //  1. After the hold the batch is claimed once (`approved` to `sending`, all of N11: the gate at the approval's epoch and
 //     the object's pause generation, the hold, the approval's age, and the whole `claimGuardSql` with the largest item's
-//     records and units, since `units_max` bounds one call). Refused: it lapses back to waiting, or is withdrawn, as M2.
+//     records and units, since `units_max` bounds one call; a grant-backed batch's call is the whole batch). Refused: it
+//     lapses back to waiting, or is withdrawn, as M2.
 //  2. Then the items, in order. A pass stops after 20 items or 10 s, whichever is first, and runs again 1 s later. Each:
 //     a. the item's claim: one conditional update `pending` to `sending` whose WHERE is the batch still `sending`, the
 //        item within `approved_upto` and past its `not_before_ms`, the gate checks, the chat kept, the shop kept, and the
-//        whole `claimGuardSql` over the batch with the item's own records and units, the grant's use for
-//        `(id, approved_rev)` among it. A revoke that commits before an item's claim wins;
+//        whole `claimGuardSql` over the batch with the item's own records and units (a grant-backed batch's: the call's),
+//        the grant's use for `(id, approved_rev)` among it. A revoke that commits before an item's claim wins;
 //     b. the permit: the object's pause flag and generation read again, no await before the hub call;
 //     c. one hub call: `item: { n, of }`, `requestId = <id>:<n>`, `idempotencyKey = <id>:<n>`, the account generation and,
 //        for every Shopify operation, the shop;
@@ -40,14 +41,18 @@ import type { Exists, LapseReason } from '../sql.ts'
 import { timing } from '../timing.ts'
 import type { OutboxActionRow, OutboxItemRow } from '../types.ts'
 import { batchStoppedText, LAPSE_TEXT, NEEDS_CHECK_TEXT, WITHDRAWN_TEXT } from '../words.ts'
-import { endBatchList, endBatchStmts } from './answer.ts'
+import { endBatchStmts } from './answer.ts'
 import { batchPayloadHash, releaseItemsStmt } from './rows.ts'
 
 /** A pass sends at most this many items, for at most this long, then runs again this much later (#433's per-pass cap). */
 export const PASS_ITEMS = 20
 export const PASS_MS = 10_000
 export const PASS_GAP_MS = 1_000
-/** Throttled answers after which an item is `failed`. */
+/**
+ * Throttled answers after which an item is `failed`. Each try of an item sends the same idempotency key, which Shopify
+ * remembers for 24 hours (a later request under it is a new operation). That's safe here because only a throttle, which
+ * ran nothing, is tried again; and with each wait at most `THROTTLE_WAIT_MS.max` (60 s), an item's tries are minutes apart.
+ */
 export const THROTTLES_MAX = 5
 /** Room left after the hub's limit for the result's own D1 write (dispatch.ts's, for an item's permit). */
 const PERMIT_MARGIN_MS = 5_000
@@ -66,13 +71,28 @@ const GATE_AT_EPOCH = `EXISTS (SELECT 1 FROM outbox_gate gt WHERE gt.id = 1 AND 
   AND gt.epoch = outbox_actions.approved_epoch AND gt.do_gen = ?)`
 
 /**
+ * The units and records the guard sees for a batch (SQL over `b`, `item` the one call's own when it isn't the whole
+ * batch). A grant-backed batch is one call split per order (`oneCallBatch`): the call's are the batch row's, so the
+ * grant's `units_max` and the bulk threshold see the whole call, never one order. Any other batch is many calls.
+ */
+const callCounts = (item: { units: string; records: string }) =>
+  `CASE WHEN b.grant_id IS NOT NULL THEN b.units ELSE ${item.units} END AS units,
+     CASE WHEN b.grant_id IS NOT NULL THEN b.records ELSE ${item.records} END AS records`
+
+/** A row's units and records as the guard saw them at a refused claim (`callCounts`, for `whyRefused`). */
+const asCalled = (batch: OutboxActionRow, call: { units: number; records: number }): { units: number; records: number } =>
+  (batch.grant_id !== null ? { units: batch.units, records: batch.records } : { units: call.units, records: call.records })
+
+/**
  * Step 1, the batch's claim. The guard sees the largest item's units and records: `units_max` bounds one call (an item),
- * never the batch's total; the claim of each item checks its own again.
+ * never the batch's total; the claim of each item checks its own again. A grant-backed batch's call is the whole batch.
  */
 export function batchClaimStmt(p: { actionId: string; nowMs: number; pauseGen: number; stamp: string }): Stmt {
   const guard = claimGuardSql('ba')
-  const counts = `(SELECT MAX(i.units) FROM outbox_items i WHERE i.action_id = b.id AND i.n <= b.approved_upto) AS units,
-     (SELECT MAX(i.records) FROM outbox_items i WHERE i.action_id = b.id AND i.n <= b.approved_upto) AS records`
+  const counts = callCounts({
+    units: '(SELECT MAX(i.units) FROM outbox_items i WHERE i.action_id = b.id AND i.n <= b.approved_upto)',
+    records: '(SELECT MAX(i.records) FROM outbox_items i WHERE i.action_id = b.id AND i.n <= b.approved_upto)',
+  })
   // Before the claim, the approved revision is the row's own: the guard's `rev` is `approved_rev`.
   return stmt(
     `UPDATE outbox_actions SET state = 'sending', rev = rev + 1, attempt = attempt + 1, claimed_at_ms = ?, updated_at_ms = ?, stamp = ?
@@ -91,19 +111,20 @@ export function itemClaimStmt(p: { actionId: string; itemId: string; nowMs: numb
      WHERE item_id = ? AND action_id = ? AND state = 'pending' AND (not_before_ms IS NULL OR not_before_ms <= ?)
        AND EXISTS (SELECT 1 FROM outbox_actions WHERE id = ? AND kind = 'batch' AND state = 'sending' AND outbox_items.n <= approved_upto
          AND ${GATE_AT_EPOCH} AND ${CHAT_KEPT} AND ${SHOP_KEPT}
-         AND EXISTS (SELECT 1 FROM (${guardFrom('i.units, i.records', 'JOIN outbox_items i ON i.action_id = b.id WHERE b.id = ? AND i.item_id = ?')}) AS ba
+         AND EXISTS (SELECT 1 FROM (${guardFrom(callCounts({ units: 'i.units', records: 'i.records' }), 'JOIN outbox_items i ON i.action_id = b.id WHERE b.id = ? AND i.item_id = ?')}) AS ba
            WHERE ${guard.sql}))`,
     p.nowMs, p.nowMs, p.stamp, p.itemId, p.actionId, p.nowMs, p.actionId, p.pauseGen, p.actionId, p.itemId, ...(guard.params as SqlValue[]),
   )
 }
 
 /**
- * Why an item's claim was refused, read as the claim of a single action with the item's records and units at the
- * batch's approved revision (claim.ts `whyRefused`, in the claim's own order). Throws when nothing explains it.
+ * Why an item's claim was refused, read as the claim of a single action with the item's records and units (a
+ * grant-backed batch's: the whole call's, `callCounts`) at the batch's approved revision (claim.ts `whyRefused`, in the
+ * claim's own order). Throws when nothing explains it.
  */
 async function whyItemRefused(db: D1Database, batch: OutboxActionRow, item: OutboxItemRow, nowMs: number, pauseGen: number): Promise<ClaimRefusal> {
   const asItsCall: OutboxActionRow = {
-    ...batch, state: 'approved', rev: batch.approved_rev ?? batch.rev, send_at_ms: nowMs, approved_at_ms: nowMs, units: item.units, records: item.records,
+    ...batch, state: 'approved', rev: batch.approved_rev ?? batch.rev, send_at_ms: nowMs, approved_at_ms: nowMs, ...asCalled(batch, item),
   }
   return whyRefused(db, asItsCall, nowMs, pauseGen)
 }
@@ -171,13 +192,11 @@ async function storeItem(d: Pick<DispatchDeps, 'db' | 'requestId'>, batch: Outbo
 }
 
 /**
- * Step 4: the batch's end, once no item is pending or sending. Its lines are built in SQL from the row (ids, counts and a
- * closed code only). Returns the row after.
+ * The end's audit line, whichever end the batch came to with `stamp` (`endBatchStmts`), built in SQL from the row (ids,
+ * counts and a closed code only). To run after the end and before its release: `released` says whether the whole use
+ * was still held.
  */
-async function endBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, batch: OutboxActionRow, nowMs: number): Promise<OutboxActionRow | null> {
-  const stamp = writeStamp(d.requestId)
-  const id = batch.id
-  const open = "SELECT 1 FROM outbox_items i WHERE i.action_id = outbox_actions.id AND i.state IN ('pending', 'sending')"
+function endLines(d: Pick<DispatchDeps, 'requestId'>, id: string, stamp: string, nowMs: number): Stmt[] {
   const count = (state: string) => `(SELECT COUNT(*) FROM outbox_items i WHERE i.action_id = a.id AND i.state = '${state}')`
   const line = (action: string, state: 'sent' | 'failed' | 'withdrawn', args: string) => stmt(
     `INSERT INTO audit_log (at_ms, actor_id, action, target_kind, target_id, args_json, req_id)
@@ -185,6 +204,19 @@ async function endBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, ba
     nowMs, SYSTEM_MEMBER_ID, action, d.requestId, id, stamp, state,
   )
   const held = "json(CASE WHEN EXISTS (SELECT 1 FROM permission_uses u WHERE u.id = a.id || '#' || a.approved_rev AND u.released_at_ms IS NULL) THEN 'true' ELSE 'false' END)"
+  return [
+    line('action.sent', 'sent', `json_object('actionId', a.id, 'attempt', a.attempt, 'items', json_object('sent', ${count('sent')}, 'failed', ${count('failed')}))`),
+    line('action.failed', 'failed', `json_object('actionId', a.id, 'attempt', a.attempt, 'code', a.error_code, 'released', ${held})`),
+    // Every item moved to a new card or was withdrawn when the batch stopped: it lapses in place, for the stop's reason.
+    line('action.lapsed', 'withdrawn', `json_object('actionId', a.id, 'reason', a.lapsed_reason, 'released', ${held})`),
+  ]
+}
+
+/** Step 4: the batch's end, once no item is pending or sending, with its line (`endLines`). Returns the row after. */
+async function endBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, batch: OutboxActionRow, nowMs: number): Promise<OutboxActionRow | null> {
+  const stamp = writeStamp(d.requestId)
+  const id = batch.id
+  const open = "SELECT 1 FROM outbox_items i WHERE i.action_id = outbox_actions.id AND i.state IN ('pending', 'sending')"
   const end = endBatchStmts({ row: batch, from: 'sending', onlyIf: { sql: 'SELECT 1', params: [] }, nowMs, requestId: d.requestId, stamp })
   await runBatch(d.db, [
     stmt(
@@ -194,11 +226,7 @@ async function endBatch(d: Pick<DispatchDeps, 'db' | 'requestId' | 'notify'>, ba
       nowMs, stamp, id,
     ),
     end.end,
-    line('action.sent', 'sent', `json_object('actionId', a.id, 'attempt', a.attempt, 'items', json_object('sent', ${count('sent')}, 'failed', ${count('failed')}))`),
-    // `released` decided before the release: whether the whole use was still held.
-    line('action.failed', 'failed', `json_object('actionId', a.id, 'attempt', a.attempt, 'code', a.error_code, 'released', ${held})`),
-    // Every item moved to a new card or was withdrawn when the batch stopped: it lapses in place, for the stop's reason.
-    line('action.lapsed', 'withdrawn', `json_object('actionId', a.id, 'reason', a.lapsed_reason, 'released', ${held})`),
+    ...endLines(d, id, stamp, nowMs),
     ...(end.release ? [end.release] : []),
   ])
   const after = await rowOf(d.db, id)
@@ -336,10 +364,15 @@ function settleLate(d: DispatchDeps, batch: OutboxActionRow, item: OutboxItemRow
     if (stored) {
       const fresh = await rowOf(d.db, batch.id)
       if (fresh && fresh.state === 'needs_check') {
+        // The last unclear item settled: the batch ends with its line, as at a pass's end (`endBatch`).
         const stamp = writeStamp(d.requestId)
+        const atMs = Date.now()
+        const end = endBatchStmts({ row: fresh, from: 'needs_check', onlyIf: stamped(fresh.id, stamp), nowMs: atMs, requestId: d.requestId, stamp })
         await runBatch(d.db, [
           stmt('UPDATE outbox_actions SET stamp = ? WHERE id = ? AND state = ? AND rev = ?', stamp, fresh.id, 'needs_check', fresh.rev),
-          ...endBatchList({ row: fresh, from: 'needs_check', onlyIf: stamped(fresh.id, stamp), nowMs: Date.now(), requestId: d.requestId, stamp }),
+          end.end,
+          ...endLines(d, fresh.id, stamp, atMs),
+          ...(end.release ? [end.release] : []),
         ])
       }
     }
@@ -437,7 +470,7 @@ export async function sendBatch(row: OutboxActionRow, d: DispatchDeps): Promise<
       const maxOf = await first<{ units: number; records: number }>(db, stmt(
         'SELECT MAX(units) AS units, MAX(records) AS records FROM outbox_items WHERE action_id = ? AND n <= ?', claimed.id, claimed.approved_upto ?? 0,
       ))
-      const why = await whyRefused(db, { ...claimed, units: maxOf?.units ?? claimed.units, records: maxOf?.records ?? claimed.records }, nowMs, gen)
+      const why = await whyRefused(db, { ...claimed, ...asCalled(claimed, { units: maxOf?.units ?? claimed.units, records: maxOf?.records ?? claimed.records }) }, nowMs, gen)
       if (why.kind === 'gone') return { kind: 'not_claimed' }
       if (why.kind === 'wait') {
         d.again(why.atMs)

@@ -10,7 +10,8 @@
 //   `"<hubName> answered with an error"` for a tool that ran and said so) and the server's text parts and
 //   `structuredContent`, cut as a read's answer is (128 KB and the leak check's tokens), as outside data.
 // - `listWriteToolsMethod` / `writeToolsOp`: reads every confirmed write tool (On or Ask each time) of every live, unpaused connection from
-//   its stored snapshot (never calls upstream). Tolerates missing or broken connections without failing the list.
+//   its stored snapshot (never calls upstream). Tolerates missing or broken connections without failing the list, and
+//   keeps every connection together within one answer's room (list-budget.ts: past it, a connection's tools are cut).
 //
 // Protocol rules: MCP 2026-07-28 (streamable-http, server/tools, basic/patterns/mrtr) and 2025-11-25 (session management),
 // via @modelcontextprotocol/client 2.4.0 behind connectors/mcp/sdk.ts.
@@ -27,6 +28,7 @@ import { callable } from './snapshot'
 import { shownNow } from './defaults'
 import { writeModeRefusal } from './drift'
 import { cutConnectionAnswer } from '../registry/cut'
+import { withinListRoom } from './list-budget'
 
 /** Object operation name registered under `objectOps` in hooks.ts. */
 export const WRITE_TOOLS = 'writeTools'
@@ -158,5 +160,6 @@ export async function listWriteToolsMethod(ctx: MethodHookContext, as?: string):
     }
   }
   const perConnection = await Promise.all(listed.value.map(e => readOne(e.accountId)))
-  return ok(perConnection.flat())
+  // Every connection together within one answer's room (list-budget.ts): one past it is listed cut, never left out.
+  return ok(withinListRoom(perConnection))
 }

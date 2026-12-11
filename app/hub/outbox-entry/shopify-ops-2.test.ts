@@ -9,7 +9,8 @@
 // - a refund that came back with another amount says `ok`;
 // - a token granted before `write_inventory` existed refuses a stock change until it expires;
 // - the fake answers a malformed document, another mutation under a known name, or one with odd variables;
-// - the currency is read on every account list, kept for another store, or taken from an odd answer.
+// - the currency is read on every account list, kept for another store, or taken from an odd answer; a read that fails
+//   while another caller saves a new token pauses the reads under that token.
 import { fc, test } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountStatus, HubResult, WriteRequest } from '../index/contract'
@@ -21,7 +22,7 @@ import { CURRENCY_MAX_AGE_MS, CURRENCY_RETRY_AFTER_MS, ShopifyWriteCore, type Wr
 import { SHOPIFY_WRITE_ACCOUNT } from '../packs/ecommerce-shopify/write/provider'
 import { SHOPIFY_WRITE_OPS, type ShopifyWriteKey } from '../packs/ecommerce-shopify/write/ops/index'
 import { fromMinor, minorDigits, toMinor } from '../packs/ecommerce-shopify/write/ops/money'
-import { REFUND_CREATE_MUTATION } from '../packs/ecommerce-shopify/write/ops/refund-create'
+import { REFUND_CREATE_MUTATION, RefundCreateArgsSchema } from '../packs/ecommerce-shopify/write/ops/refund-create'
 import {
   createShopifyWriteUpstream,
   SHOPIFY_WRITE_SHOP,
@@ -69,6 +70,19 @@ const req = (operation: ShopifyWriteKey, args: unknown, overrides: Partial<Write
   idempotencyKey: KEY,
   ...overrides,
 })
+
+/** Collects the fake's answers to mutations that ran nothing because their key was known (`replayed`). */
+function mutationAnswers(fake: ReturnType<typeof createShopifyWriteUpstream>): unknown[] {
+  const answers: unknown[] = []
+  const inner = fake.fetch
+  fake.fetch = async (q: Request) => {
+    const before = fake.writes.length
+    const res = await inner(q)
+    if (fake.writes[before]?.replayed) answers.push(await res.clone().json())
+    return res
+  }
+  return answers
+}
 
 let logs: string[] = []
 beforeEach(() => {
@@ -175,6 +189,38 @@ describe('shopify.inventory.restock and .reduce', () => {
     const w = world()
     w.answerMutationWith({ inventoryAdjustQuantities: { inventoryAdjustmentGroup: { id: 'gid://shopify/InventoryAdjustmentGroup/1', changes: [{ name: 'available', delta: 2 }] }, userErrors: [] } })
     expect(await w.run(req('shopify.inventory.restock', restock()))).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+  })
+
+  it.each(['shopify.inventory.restock', 'shopify.inventory.reduce'] as const)('%s: Shopify\'s idempotency errors come back as coded user errors, and are unclear, never sent: no', async key => {
+    const w = world({ writeTimeoutMs: 30 })
+    const answers = mutationAnswers(w.fake)
+    const args = key === 'shopify.inventory.restock' ? restock() : reduce()
+    // A first request that never finished keeps its key in progress: the same request again is refused as concurrent.
+    w.fake.faults[key] = 'timeout'
+    expect(await w.run(req(key, args))).toMatchObject({ ok: false, sent: 'unknown' })
+    w.fake.faults[key] = 'succeed'
+    expect(await w.run(req(key, args, { attempt: 2 }))).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    // Other input under the key: refused as a mismatch.
+    expect(await w.run(req(key, { ...args, quantity: 1 }, { attempt: 3 }))).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    const refused = (code: string, message: string) => ({ data: { inventoryAdjustQuantities: { inventoryAdjustmentGroup: null, userErrors: [{ field: null, message, code }] } } })
+    expect(answers).toEqual([
+      refused('IDEMPOTENCY_CONCURRENT_REQUEST', 'This request is currently in progress, please try again.'),
+      refused('IDEMPOTENCY_KEY_PARAMETER_MISMATCH', 'The same idempotency key cannot be used with different operation parameters.'),
+    ])
+    expect(w.level(8001, 601)).toBe(10)
+    expect(w.fake.writes.map(x => x.replayed ?? false)).toEqual([false, true, true])
+  })
+
+  it.each([
+    ['IDEMPOTENCY_CONCURRENT_REQUEST', 'unknown'],
+    ['IDEMPOTENCY_KEY_PARAMETER_MISMATCH', 'unknown'],
+    // The first request failed and this one ran nothing: nothing under the key changed stock.
+    ['IDEMPOTENCY_PREVIOUS_ATTEMPT_FAILED', 'no'],
+    ['INVALID_LOCATION', 'no'],
+  ] as const)('a stock change refused with %s is sent: %s', async (code, sent) => {
+    const w = world()
+    w.answerMutationWith({ inventoryAdjustQuantities: { inventoryAdjustmentGroup: null, userErrors: [{ field: null, message: 'Refused', code }] } })
+    expect(await w.run(req('shopify.inventory.restock', restock()))).toMatchObject({ ok: false, sent })
   })
 
   it('refuses every argument outside the shape before any request', async () => {
@@ -337,6 +383,35 @@ describe('shopify.refund.create', () => {
     }
   })
 
+  it('Shopify\'s idempotency errors come back as user errors with field: null, and are unclear, never sent: no', async () => {
+    const w = world({ writeTimeoutMs: 30 })
+    const answers = mutationAnswers(w.fake)
+    w.fake.faults['shopify.refund.create'] = 'timeout'
+    expect(await w.run(req('shopify.refund.create', refund()))).toMatchObject({ ok: false, sent: 'unknown' })
+    w.fake.faults['shopify.refund.create'] = 'succeed'
+    // The same refund again: its first request is still in progress at the store.
+    expect(await w.run(req('shopify.refund.create', refund(), { attempt: 2 }))).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    // Another refund under the same key: other parameters.
+    const other = refund({ lines: [{ lineItemId: LINE(90012), quantity: 1 }], amount: { minor: 500, currency: 'USD' } })
+    expect(await w.run(req('shopify.refund.create', other, { attempt: 3 }))).toMatchObject({ ok: false, error: { code: 'upstream_unavailable' }, sent: 'unknown' })
+    // `refundCreate`'s errors are plain `UserError`s: no code.
+    expect(answers).toEqual([
+      { data: { refundCreate: { refund: null, userErrors: [{ field: null, message: 'This request is currently in progress, please try again.' }] } } },
+      { data: { refundCreate: { refund: null, userErrors: [{ field: null, message: 'The same idempotency key cannot be used with different operation parameters.' }] } } },
+    ])
+    expect(w.fake.refunds).toEqual([])
+    expect(w.fake.writes.map(x => x.replayed ?? false)).toEqual([false, true, true])
+  })
+
+  it.each([
+    [null, 'unknown'],
+    [['input', 'transactions'], 'no'],
+  ] as const)('a refund refused with a user error on field %j is sent: %s', async (field, sent) => {
+    const w = world()
+    w.answerMutationWith({ refundCreate: { refund: null, userErrors: [{ field, message: 'Refused' }] } })
+    expect(await w.run(req('shopify.refund.create', refund()))).toMatchObject({ ok: false, sent })
+  })
+
   it('a refund that came back with another amount is unclear, never ok and never sent: no', async () => {
     const w = world()
     w.answerMutationWith({ refundCreate: { refund: { id: 'gid://shopify/Refund/5001', totalRefundedSet: { shopMoney: { amount: '20.00', currencyCode: 'USD' } } }, userErrors: [] } })
@@ -492,9 +567,13 @@ describe('the store\'s currency', () => {
     shop = 'other-store'
     w.fake.currency = 'usd'
     expect(await w.core.currency()).toBeNull()
+    // Three letters, but no currency the digits table has (Shopify's XXX): no amount in it could be read or sent.
+    shop = 'third-store'
+    w.fake.currency = 'XXX'
+    expect(await w.core.currency()).toBeNull()
     shop = null
     expect(await w.core.currency()).toBeNull()
-    expect(w.fake.reads).toHaveLength(2)
+    expect(w.fake.reads).toHaveLength(3)
   })
 
   it('a throttled or broken read is none, and nothing is kept', async () => {
@@ -566,6 +645,29 @@ describe('the store\'s currency', () => {
     expect(granted.fake.reads.map(r => r.operation)).toEqual(['shopify.shop.currency'])
   })
 
+  it('a read that fails while another caller saves a new token leaves no pause under that token', async () => {
+    const ring = parseKeyRing(ringJson(['k1'], 'k1'))
+    let answer!: (r: KeyRingResult) => void
+    let asked!: () => void
+    const reached = new Promise<void>(r => (asked = r))
+    let first = true
+    const w = world({
+      keyring: () => {
+        if (!first) return Promise.resolve(ring)
+        first = false
+        asked()
+        return new Promise<KeyRingResult>(r => (answer = r))
+      },
+    })
+    const read = w.core.currency()
+    await reached
+    expect((await w.run(req('shopify.inventory.restock', restock()))).ok).toBe(true)
+    answer({ ok: false })
+    expect(await read).toBeNull()
+    expect(await w.core.currency()).toBe('USD')
+    expect(w.fake.reads.map(r => r.operation)).toEqual(['shopify.shop.currency'])
+  })
+
   it('a pause that can\'t be saved is logged and never hides the read\'s own error', async () => {
     const w = world({ keyring: async () => { throw new Error('keys unreadable') } })
     vi.spyOn(w.store, 'put').mockImplementation(() => { throw new Error('storage down') })
@@ -605,6 +707,16 @@ describe('money', () => {
     expect(fromMinor(0, 'USD')).toBe('0.00')
     expect(fromMinor(2490, 'JPY')).toBe('2490')
     expect(fromMinor(1234, 'KWD')).toBe('1.234')
+  })
+
+  it('takes a currency\'s digits from ISO 4217, not the runtime\'s Intl data (which has HUF, IQD and MMK at 0)', () => {
+    expect(['HUF', 'IQD', 'MMK', 'LBP', 'AFN', 'ALL', 'RSD', 'CLF'].map(minorDigits)).toEqual([2, 3, 2, 2, 2, 2, 2, 4])
+    expect(toMinor('4990.50', 'HUF')).toBe(499050)
+    expect(fromMinor(499050, 'HUF')).toBe('4990.50')
+    expect(toMinor('12.345', 'IQD')).toBe(12345)
+    // A three-letter code that isn't a currency has no digits: a refund in it is refused before any request.
+    expect(() => minorDigits('ABC')).toThrow()
+    expect(RefundCreateArgsSchema.safeParse(refund({ amount: { minor: 100, currency: 'ABC' } })).success).toBe(false)
   })
 
   test.prop([fc.integer({ min: 0, max: 1_000_000_000 }), fc.constantFrom('USD', 'JPY', 'KWD', 'EUR', 'CAD')])('round-trips every whole amount', (minor, currency) => {

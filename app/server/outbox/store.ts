@@ -781,13 +781,13 @@ export function outboxStore({ db, hook }: { db: D1Database; hook?: AuditHook }) 
     /** Stage 1 M3-X (N25): the asker takes back their own waiting card. */
     withdraw: (actor: OutboxActor, id: string, input: { ifRev: number }, at: { requestId: string; nowMs: number }): Promise<OutboxChange> =>
       port(at).withdraw({ kind: 'member', actor }, id, input),
-    /** The health signals' counts (ops/signals/needs-check.ts): open checks, sends past their deadline, the gate. */
+    /** The health signals' counts (ops/signals/needs-check.ts): open checks, sends past their deadline (a single's or a batch item's, as the sweep), the gate. */
     async health(nowMs: number): Promise<{ needsCheck: number; staleSending: number; gate: { paused: boolean; doGen: number; updatedAtMs: number } }> {
       const [counts, gate] = await Promise.all([
         first<{ checks: number; stale: number }>(db, stmt(
-          `SELECT SUM(state = 'needs_check') AS checks, SUM(state = 'sending' AND claimed_at_ms <= ?) AS stale FROM outbox_actions
-           WHERE state IN ('needs_check', 'sending')`,
-          nowMs - timing().staleSendingMs - timing().sweepEveryMs,
+          `SELECT (SELECT COUNT(*) FROM outbox_actions WHERE state = 'needs_check') AS checks, (SELECT COUNT(*) FROM outbox_actions WHERE state = 'sending'
+           AND kind = 'single' AND claimed_at_ms <= ?) + (SELECT COUNT(*) FROM outbox_items WHERE state = 'sending' AND claimed_at_ms <= ?) AS stale`,
+          ...Array<number>(2).fill(nowMs - timing().staleSendingMs - timing().sweepEveryMs),
         )),
         first<{ paused: number; do_gen: number; updated_at_ms: number }>(db, stmt('SELECT paused, do_gen, updated_at_ms FROM outbox_gate WHERE id = 1')),
       ])

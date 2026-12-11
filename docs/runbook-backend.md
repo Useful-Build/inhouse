@@ -78,7 +78,8 @@ went (a few ms after `user`). The root logs `kept_session_ended` with `why` each
 resume`, `not keepable` (also: the start had no `keepSession`, the Worker's switch is off), `budget` (its SDK budget had
 less than a ceiling left), `old` (20 turns or 30 minutes), `dead` (it was dying when a start came), `replaced`,
 `called while idle`, `exited` and `stop` (a deploy drain). A run of `called while idle` or `exited` lines means a CLI is acting between turns: turn the switch
-off and look.
+off and look. `kept_wipe_failed` means a turn's user left something in the shared temp folders that its wipe couldn't
+remove: that process wasn't kept, and its release wiped (or quarantined) the user.
 
 **Roll back.** Set `SESSION_KEEP` to `false` in `app/server/speed-switches.ts` and release the Worker. It works on each
 chat's next message, warm containers included: the start stops saying `keepSession`, so the runner ends that chat's

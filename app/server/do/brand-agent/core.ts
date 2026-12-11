@@ -195,14 +195,14 @@ export class AgentCore extends AgentCoreIngest {
     if (!fresh || fresh.fenced === 1) return this.again(t.turn_id, this.d.now())
     const at = this.d.now()
     if (st.state === 'unknown' || st.state === 'ended') {
-      // The runner no longer knows it: ended with its stored outcome, never a second failure.
-      this.endTurn(fresh, true)
+      // The runner no longer knows it: ended with its stored outcome, never a second failure (or a held stop re-run).
+      this.endUnlessRerun(fresh)
       return { done: true }
     }
     if (st.state === 'unreachable') {
       const n = (w.unreachable ?? 0) + 1
       if (n >= 2 && st.containerGone) {
-        this.endTurn(fresh, true)
+        this.endUnlessRerun(fresh)
         return { done: true }
       }
       this.setWatch(t.turn_id, t.gen, { unreachable: n })
@@ -502,13 +502,16 @@ export class AgentCore extends AgentCoreIngest {
   /** The `authority-sweep` task (authority.ts). */
   authoritySweep(): Promise<TaskResult> { return runAuthoritySweep(this.authorityDeps()) }
 
-  /** A Runner's container exited: its turns (once per generation) end `session_crashed`; one still placing goes back. */
+  /**
+   * A Runner's container exited: its turns (once per generation) end `session_crashed`; one still placing goes back, and
+   * so does a held stop that runs once more (a rollout's SIGTERM, then the exit before its `released` came).
+   */
   containerExited(runner: string, gen: number, cameUp: boolean) {
     const ids = this.d.ports.pool.containerExited(runner, gen, cameUp)
     for (const id of ids ?? []) {
       const t = this.turn(id)
       if (!t) continue
-      if (t.state === 'starting' && t.placed === 1 && t.pool_queued === 0) this.requeue(t, true)
+      if ((t.state === 'starting' && t.placed === 1 && t.pool_queued === 0) || this.rerunsHeld(t)) this.requeue(t, true)
       else if (t.state === 'live' || t.state === 'ending') this.fence(t, { outcome: 'failed', reason: 'session_crashed' }, 'container_exited')
     }
   }
@@ -773,9 +776,6 @@ export class AgentCore extends AgentCoreIngest {
     // Every seed a registry entry declares (PR 5, ask D), due now when absent; an existing one keeps its due time.
     for (const seed of this.d.taskSeeds) this.d.scheduler.ensure({ id: seed.id, kind: seed.kind, dueAtMs: now })
   }
-
-  /** `SPEED_SWITCHES.SESSION_PRESTART` (tests turn it off). */
-  prestartOn: boolean = SPEED_SWITCHES.SESSION_PRESTART
 
   /** A person's page opened a new chat (`prepare`, chat v2): maybe its session starts ahead (prestart.ts). Never throws. */
   prepareChat(memberId: string, chatId: string, pickerId: string, read: Pick<PrestartDeps, 'ownerOf' | 'settings'>): Promise<PrestartOutcome> {

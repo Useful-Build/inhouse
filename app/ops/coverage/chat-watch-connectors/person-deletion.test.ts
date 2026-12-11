@@ -24,6 +24,7 @@ import type { Seeded } from '../../../server/seed/seed.ts'
 import { listDeletionLog, newRunId, writeLogEntry } from '../../delete/log.ts'
 import { planPersonDeletion, runPersonDeletion } from '../../delete/person.ts'
 import type { DeletionDeps, PersonDeletionPlan } from '../../delete/person.ts'
+import { ANSWER_REMOVED } from '../../delete/questions.ts'
 import { addPerson, recordingDb, snapshotAll, token, withoutLog, writesAudit } from '../../delete/test-support.ts'
 import type { Snapshot } from '../../delete/test-support.ts'
 import { planExport } from '../../export/export.ts'
@@ -32,7 +33,7 @@ import { periodsFor } from '../../retention/rules.ts'
 import { tables } from '../../tables/index.ts'
 import { activityReader } from '../../../server/activity/read.ts'
 import { FORMER, nameOf } from '../../../server/activity/render.ts'
-import { addActivity, addChat, addMemory, addNotice, addRead, agentDouble, withoutIndexes } from './test-support.ts'
+import { addActivity, addChat, addMemory, addNotice, addQuestion, addRead, agentDouble, withoutIndexes } from './test-support.ts'
 
 const db = env.DB
 const bucket = env.FILES as R2Bucket
@@ -182,6 +183,38 @@ describe('the parts (failures 1, 2, 4)', () => {
     expect((await db.prepare("SELECT COUNT(*) AS n FROM notices WHERE person_id = ? AND audience IN ('team', 'member')").bind(w.p).first<{ n: number }>())!.n).toBe(2)
     expect((await db.prepare('SELECT COUNT(*) AS n FROM notice_reads WHERE member_id = ?').bind(w.p).first<{ n: number }>())!.n).toBe(0)
     expect((await db.prepare('SELECT COUNT(*) AS n FROM notice_reads WHERE member_id = ?').bind(w.q).first<{ n: number }>())!.n).toBe(1)
+  })
+
+  it('deletes the questions asked of P, replaces P\'s own-words answer on one asked of every admin and keeps an option answer, and leaves Q\'s answers', async () => {
+    const w = await world(0, false)
+    const asked = await addQuestion(db, { askedOf: w.p, atMs: T })
+    const own = await addQuestion(db, { askedOf: 'admins', answeredBy: w.p, answer: 'my own typed words', atMs: T })
+    const option = await addQuestion(db, { askedOf: 'admins', answeredBy: w.p, answer: 'B', atMs: T })
+    const other = await addQuestion(db, { askedOf: 'admins', answeredBy: w.q, answer: 'q own typed words', atMs: T })
+    const d = deps({ brandAgent: w.agent })
+    const plan = await planOk(d, w.p)
+    expect(plan.counts.questions).toBe(2)
+    const r = await runPersonDeletion(d, plan)
+    expect('ok' in r && r.ok.removed.questions).toBe(2)
+    const row = (id: string) => db.prepare('SELECT state, answer, answered_by FROM questions WHERE id = ?').bind(id).first()
+    expect(await row(asked)).toBeNull()
+    expect(await row(own)).toEqual({ state: 'answered', answer: ANSWER_REMOVED, answered_by: w.p })
+    expect(await row(option)).toEqual({ state: 'answered', answer: 'B', answered_by: w.p })
+    expect(await row(other)).toEqual({ state: 'answered', answer: 'q own typed words', answered_by: w.q })
+    // A re-run finds nothing more to do.
+    expect((await planOk(deps({ brandAgent: w.agent }), w.p)).counts.questions).toBe(0)
+  })
+
+  it('keeps a personal connection\'s owner id through P\'s deletion, and Q\'s connection as it was', async () => {
+    const w = await world(0, false)
+    const connection = db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+      VALUES (?, ?, 'Desk', 'Tickets', 'https', 'key', 'live', 0, 1, 0, 1, 1, ?, 'req', ?, 1)`)
+    const slug = `own${token()}`
+    await db.batch([connection.bind(`mcp:${slug}-p`, `${slug}-p`, T, w.p), connection.bind(`mcp:${slug}-q`, `${slug}-q`, T, w.q)])
+    const r = await runPersonDeletion(deps({ brandAgent: w.agent }), await planOk(deps({ brandAgent: w.agent }), w.p))
+    expect('ok' in r).toBe(true)
+    const owners = (await db.prepare('SELECT account_id, owner FROM tool_connections WHERE slug LIKE ? ORDER BY account_id').bind(`${slug}%`).all()).results
+    expect(owners).toEqual([{ account_id: `mcp:${slug}-p`, owner: w.p }, { account_id: `mcp:${slug}-q`, owner: w.q }])
   })
 
   it("deletes request text and the person's private skills, clears team skill links, and preserves Today set-asides and memory decisions", async () => {

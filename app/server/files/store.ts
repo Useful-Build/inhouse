@@ -215,9 +215,14 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
       const hits: LibraryRow[] = []
       let before: { atMs: number; id: string } | null = null
       let scanned = 0
+      // One row past the cap is read (never matched) to know whether the list goes on: a list that ends at exactly the cap isn't capped.
+      let more = false
       while (hits.length < q.limit && scanned < scanMax) {
+        const room = scanMax - scanned
         // Without words every row matches, so the batch is exactly what's still wanted.
-        const size = Math.min(needles.length === 0 ? q.limit - hits.length : FIND_BATCH, scanMax - scanned)
+        const want = needles.length === 0 ? q.limit - hits.length : FIND_BATCH
+        // A batch that reaches the cap takes the one row past it.
+        const size = want < room ? want : room + 1
         const batch: LibraryRow[] = await all<LibraryRow>(db, stmt(
           `SELECT * FROM (${LISTED}) WHERE deleted_at_ms IS NULL
             AND (? IS NULL OR content_type IN (SELECT value FROM json_each(?)))
@@ -225,17 +230,19 @@ export function libraryStore({ db, bucket }: { db: D1Database; bucket: Pick<Keye
             ORDER BY at_ms DESC, id DESC LIMIT ?`,
           q.types === null ? null : 1, JSON.stringify(q.types ?? []), before?.atMs ?? null, before?.atMs ?? null, before?.atMs ?? null, before?.id ?? null, size,
         ))
-        for (const row of batch) {
+        const read = batch.slice(0, scanMax - scanned)
+        for (const row of read) {
           const name = row.name.toLowerCase()
           if (hits.length < q.limit && needles.every(n => name.includes(n))) hits.push(row)
         }
-        scanned += batch.length
-        const last = batch[batch.length - 1]
+        scanned += read.length
+        more = batch.length > read.length
+        const last = read[read.length - 1]
         if (batch.length < size || !last) break
         before = { atMs: last.at_ms, id: last.id }
       }
-      // Capped only when the scan stopped short of the list's end with room left in the answer.
-      return { rows: hits, capped: hits.length < q.limit && scanned >= scanMax }
+      // Capped only when the list goes on past the cap with room left in the answer.
+      return { rows: hits, capped: hits.length < q.limit && more }
     },
 
     /** A file's bytes with their stored size, or null when R2 has none. */

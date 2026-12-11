@@ -180,6 +180,8 @@ export interface CoreDeps {
    * where `@eval-trace` keeps nothing anyway); tests pass it.
    */
   evalTrace?: boolean
+  /** The Worker's own secret values (trace/export.ts `knownSecrets`): scrubbed out of a failed tool's text when it is stored and when it is read. */
+  knownSecrets?: readonly string[]
   /**
    * Whether any write operation is enabled for the brand, read when each turn starts; the start
    * then carries `actions: true` (the runner's `actions` MCP server). Absent or throwing: off.

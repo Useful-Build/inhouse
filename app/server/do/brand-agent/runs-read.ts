@@ -22,6 +22,8 @@ import type { Trace, TraceStep, TraceUsage } from '../../../shared/contract/trac
 import type { ModelCallUsage, RunScope, RunsHealth } from './ports.ts'
 import { callsMicro } from './turn-calls.ts'
 import { ioFrom } from '@eval-trace'
+import { scrubSecrets } from '../../trace/scrub.ts'
+import { capUtf8, TOOL_ERROR_MAX_BYTES } from './map-events.ts'
 
 const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
@@ -73,7 +75,7 @@ const fmtTokens = (n: number) => (n < 1000 ? String(n) : n < 1_000_000 ? `${(n /
  * BD7, BD11; p3-eval-observability rev 2 rec 5), and `io.denied` when a hook denied that call
  * (rec 6: the eval harness's WebFetch refusal, matched by tool_use id, not by name).
  */
-export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: number, evalIo = false): Trace | null {
+export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: number, evalIo = false, known: readonly string[] = []): Trace | null {
   let turns: TurnRead[]
   let startMs: number
   let endMs: number
@@ -109,7 +111,11 @@ export function traceOf(sql: SqlStorage, id: string, scope: RunScope, nowMs: num
       const rec = JSON.parse(r.json) as Record<string, string>
       if (rec.step !== undefined) {
         const outcome = r.outcome === 'ok' || r.outcome === 'error' ? r.outcome : undefined
-        const errorText = outcome === 'error' && r.error_text !== null && r.error_text !== '' ? r.error_text : undefined
+        // Scrubbed again here: a row stored before the write scrubbed it may still hold a credential.
+        // A marker can be longer than the short credential it replaced, so an old row is cut again after its scrub.
+        const errorText = outcome === 'error' && r.error_text !== null && r.error_text !== ''
+          ? capUtf8(scrubSecrets(r.error_text, known), TOOL_ERROR_MAX_BYTES)
+          : undefined
         const step: TraceStep = {
           label: rec.step, kind: 'tool', startMs: at(r.at_ms), endMs: at(r.at_ms), depth: 1, detail: rec.tool ?? '',
           ...(outcome !== undefined ? { outcome } : {}),

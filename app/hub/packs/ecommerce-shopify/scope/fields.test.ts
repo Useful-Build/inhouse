@@ -38,7 +38,7 @@ const SORTS: Record<Root, { good: string[]; bad: string[] }> = {
   productVariants: { good: [], bad: ['SKU', 'ID'] },
 }
 const EQ_KEYS: Record<Root, EqField[]> = {
-  orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name'],
+  orders: ['financial_status', 'fulfillment_status', 'return_status', 'sku', 'name', 'status'],
   products: ['status', 'sku'],
   productVariants: ['sku'],
 }

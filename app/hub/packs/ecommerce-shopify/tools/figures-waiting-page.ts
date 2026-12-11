@@ -21,9 +21,10 @@ export const figuresWaitingPageParser = z.object({
 })
 type Data = z.infer<typeof figuresWaitingPageParser>
 
-/** Paid or partially refunded, and not yet shipped in full: unfulfilled, partially fulfilled or on hold. */
+/** Open (not archived), paid or partially refunded, and not yet shipped in full: unfulfilled, partially fulfilled or on hold. */
 export function clausesFor(_i: Input): Clause[] {
   return [
+    { kind: 'eq', field: 'status', value: 'open' },
     {
       kind: 'any',
       of: [
@@ -65,7 +66,7 @@ export function mapWaiting(d: Data, first: number) {
 export const figuresWaitingPage: ToolDef<Input> = {
   name: 'figures_waiting_page',
   description:
-    'Server only. One page of the orders waiting to ship now: paid or partially refunded, not cancelled, not test, and unfulfilled, partially ' +
+    'Server only. One page of the orders waiting to ship now: open (not archived), paid or partially refunded, not cancelled, not test, and unfulfilled, partially ' +
     `fulfilled or on hold, oldest first, ${L.waitingFirst} orders a page. Returns sums only: count on this page, oldest (the earliest processed time on ` +
     'this page, null when it holds none) and nextCursor (pass it as `after` for the next page). Never returns an order or a customer.',
   mode: 'read',

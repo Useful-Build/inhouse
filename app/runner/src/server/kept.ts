@@ -12,11 +12,12 @@
 // most `SPARE_MAX` per container, each ended `SPARE_LIFE_MS` after it was added unless a start takes it. A chat holds at
 // most one process here, kept or spare; a spare is never added in a kept one's place, and a full table or a session pool
 // that needs a user ends spares before kept processes.
-import type { SessionUser } from '../session/seam.ts'
+import type { SessionUser, SessionUsers } from '../session/seam.ts'
 import { KEEP_IDLE_MS, KEEP_MAX, launchDiff, spareRefusal, takeRefusal, type KeptState, type SpareState } from '../session/keep.ts'
 import type { SpareWhy } from '../../../shared/protocol/index.ts'
 import { SPARE_LIFE_MS, SPARE_MAX } from '../../../shared/protocol/spare.ts'
 import type { RunConfig } from '../protocol/local.ts'
+import { safeError } from '../safe-error.ts'
 import type { SessionHandle } from './session-host.ts'
 import type { Timers } from './pusher.ts'
 
@@ -68,6 +69,21 @@ export type KeptTable = {
   dropAll(): Promise<void>
   size(): number
   spares(): number
+}
+
+/**
+ * A clean turn's end, before its process is kept: what its uid left where other chats' sessions reach goes now (its files
+ * in the shared temp folders, its SysV objects), not only when the process ends. True once done; false, logged, when
+ * anything of it is left: then the process isn't kept, and its release wipes the uid whole (or quarantines it).
+ */
+export async function wipeForKeep(users: Pick<SessionUsers, 'wipeShared'>, chatId: string, user: SessionUser, runId: string, log: (entry: Record<string, unknown>) => void): Promise<boolean> {
+  try {
+    await users.wipeShared(chatId, user)
+    return true
+  } catch (e) {
+    log({ type: 'kept_wipe_failed', runId, error: safeError(e) })
+    return false
+  }
 }
 
 /** A spare's refusals as the timing record names them. */

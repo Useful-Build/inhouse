@@ -23,6 +23,7 @@ const pool = (n: number): PoolUser[] => Array.from({ length: n }, (_, i) => ({ u
 type Op = { op: keyof SessionHost; key?: string; uid?: number }
 /** Never reached from allocate or release: only the root's run start calls it. */
 const unusedBrandPlugin = async () => { throw new Error('writeBrandPlugin is not part of allocate or release') }
+const unusedWipeShared = async () => { throw new Error('wipeShared is not part of allocate or release') }
 
 /** A host whose every step is a scheduled point (so fast-check picks the interleaving) and may fail. */
 function scheduledHost(s: fc.Scheduler, fail: (op: Op) => boolean) {
@@ -35,6 +36,7 @@ function scheduledHost(s: fc.Scheduler, fail: (op: Op) => boolean) {
     })
   const host: SessionHost = {
     killAll: (u) => step({ op: 'killAll', uid: u.uid }, undefined),
+    wipeShared: unusedWipeShared,
     wipeUserFiles: (u) => step({ op: 'wipeUserFiles', uid: u.uid }, undefined),
     prepareFolder: (key, u) => step({ op: 'prepareFolder', key, uid: u.uid }, { workDir: `/work/${key}`, home: `/work/${key}/.home` }),
     parkFolder: (key) => step({ op: 'parkFolder', key }, undefined),
@@ -142,6 +144,7 @@ describe('the session pool', () => {
     let allocated = false
     const host: SessionHost = {
       killAll: async () => void order.push('kill'),
+      wipeShared: unusedWipeShared,
       wipeUserFiles: async () => {
         order.push('wipe')
         if (allocated) {
@@ -179,6 +182,7 @@ describe('the session pool', () => {
         order.push('kill')
         if (failKill) throw new Error('survived')
       },
+      wipeShared: unusedWipeShared,
       wipeUserFiles: async () => void order.push('wipe'),
       prepareFolder: async (k) => ({ workDir: `/work/${k}`, home: `/work/${k}/.home` }),
       parkFolder: async () => void order.push('park'),
@@ -204,6 +208,7 @@ describe('the session pool', () => {
       killAll: async () => {
         if (failKill) throw new Error('survived')
       },
+      wipeShared: unusedWipeShared,
       wipeUserFiles: async () => {},
       prepareFolder: async (k) => (prepared.push(k), { workDir: `/work/${k}`, home: `/work/${k}/.home` }),
       parkFolder: async () => {},
@@ -231,6 +236,7 @@ describe('the session pool', () => {
       killAll: async () => {
         if (failKill) throw new Error('survived')
       },
+      wipeShared: unusedWipeShared,
       wipeUserFiles: async () => {
         // host.wipeUserFiles' own wording: the path is a file the session left, so chat content.
         if (failWipe) throw new Error('uid 30001 still owns /tmp/CANARY-order-notes.csv after the wipe')
@@ -258,7 +264,7 @@ describe('the session pool', () => {
   })
 
   it('the same key gets the same user; an exhausted pool refuses with a typed error', async () => {
-    const host: SessionHost = { killAll: async () => {}, wipeUserFiles: async () => {}, prepareFolder: async (k) => ({ workDir: `/work/${k}`, home: `/work/${k}/.home` }), parkFolder: async () => {}, writeBrandPlugin: unusedBrandPlugin }
+    const host: SessionHost = { killAll: async () => {}, wipeUserFiles: async () => {}, wipeShared: unusedWipeShared, prepareFolder: async (k) => ({ workDir: `/work/${k}`, home: `/work/${k}/.home` }), parkFolder: async () => {}, writeBrandPlugin: unusedBrandPlugin }
     const p = createSessionPool(pool(1), host)
     const [a1, a2] = await Promise.all([p.allocate('a'), p.allocate('a')])
     expect(a1.uid).toBe(a2.uid)
@@ -273,7 +279,7 @@ describe('the session pool', () => {
   it("writes the brand plugin only for the live session's own uid, never another's or a released one's", async () => {
     const wrote: [string, string[]][] = []
     const host: SessionHost = {
-      killAll: async () => {}, wipeUserFiles: async () => {}, parkFolder: async () => {},
+      killAll: async () => {}, wipeUserFiles: async () => {}, wipeShared: unusedWipeShared, parkFolder: async () => {},
       prepareFolder: async (k) => ({ workDir: `/work/${k}`, home: `/work/${k}/.home` }),
       writeBrandPlugin: async (u, skills) => void wrote.push([u.user, skills.map((x) => x.name)]),
     }
@@ -291,11 +297,32 @@ describe('the session pool', () => {
     await p.release('b', b)
   })
 
+  it("wipes the shared places only for the live session's own uid, never another's or a released one's", async () => {
+    const wiped: string[] = []
+    const host: SessionHost = {
+      killAll: async () => {}, wipeUserFiles: async () => {}, parkFolder: async () => {}, writeBrandPlugin: unusedBrandPlugin,
+      wipeShared: async (u) => void wiped.push(u.user),
+      prepareFolder: async (k) => ({ workDir: `/work/${k}`, home: `/work/${k}/.home` }),
+    }
+    const p = createSessionPool(pool(2), host)
+    const a = await p.allocate('a')
+    const b = await p.allocate('b')
+    await p.wipeShared('a', a)
+    expect(wiped).toEqual([a.user])
+    await expect(p.wipeShared('a', b)).rejects.toThrow(SessionReleaseError)
+    await expect(p.wipeShared('c', a)).rejects.toThrow(SessionReleaseError)
+    await p.release('a', a)
+    await expect(p.wipeShared('a', a)).rejects.toThrow(SessionReleaseError)
+    expect(wiped).toHaveLength(1)
+    await p.release('b', b)
+  })
+
   it('a failed allocate whose reclaim succeeds frees the uid without a release event', async () => {
     const logged: Record<string, unknown>[] = []
     let failPrepare = true
     const host: SessionHost = {
       killAll: async () => {},
+      wipeShared: unusedWipeShared,
       wipeUserFiles: async () => {},
       prepareFolder: async (k) => {
         if (failPrepare) throw new Error('prepare failed')
@@ -324,6 +351,7 @@ describe('the session pool', () => {
         kills.push(p)
         return kills.length === 1 ? Promise.resolve() : p
       },
+      wipeShared: unusedWipeShared,
       wipeUserFiles: async () => {},
       prepareFolder: async (k, u) => (prepared.push(u.uid), { workDir: `/work/${k}`, home: `/work/${k}/.home` }),
       parkFolder: async () => {},

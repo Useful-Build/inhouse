@@ -1,4 +1,4 @@
-// A kept turn's sweep of `inputs/` and `outputs/` (files the chat no longer holds go). Ways it could fail, written
+// Each turn's sweep of `inputs/` and `outputs/` (files the chat no longer holds go). Ways it could fail, written
 // first: a folder that is gone, or swapped for a symlink, between the walk and the removal (a process the last turn
 // left running) fails the whole restore and so the turn; or any other failure there is swallowed instead of failing it.
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -42,7 +42,7 @@ function sweep() {
   const logs: Record<string, unknown>[] = []
   const f = createFiles({ fetch: fakeEgress().fetch, proxyUrl: PROXY_URL, cwd, caps: { maxFileBytes: 1000, maxFilesPerTurn: 10, maxRestoreBytes: 1000, allowedTypes: ['text/plain'] }, log: (e) => logs.push(e) })
   // The chat holds no files: everything under inputs/ and outputs/ is unheld.
-  return { run: () => f.restore(undefined, true), logs }
+  return { run: () => f.restore(), logs }
 }
 
 const put = (rel: string) => {

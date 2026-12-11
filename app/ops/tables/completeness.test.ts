@@ -169,7 +169,7 @@ describe('the table registry', () => {
 
   it('requires person-export redaction for account and shared connector rows that can reference another person', () => {
     // These keys identify the person the row belongs to. Any additional key can match someone else's row.
-    const ownerKeys: Record<string, string> = { members: 'id', usage_turns: 'member_id' }
+    const ownerKeys: Record<string, string> = { members: 'id', usage_turns: 'member_id', tool_connections: 'owner' }
     const shared = registry.filter(e => e.kind === 'd1' && e.export && (e.retention === 'account' || e.name === 'notify_channels')
       && e.personKeys.some(key => key !== ownerKeys[e.name]))
     // Member rows and shared connector config have explicit person-export projections.

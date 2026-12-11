@@ -908,6 +908,13 @@ describe('protocol version', () => {
     expect(res.status).toBe(426)
   })
 
+  it.each(['auditLate', 'storeDelta', 'keepSession', 'live'])('a start below SPEED_VERSION carrying %s is refused (400): no Worker at that version sends it', async (field) => {
+    const start = { ...runStart({ prompt: 'echo:m:1' }), [field]: true }
+    const res = await fetch(`${root.url}/runs`, { method: 'POST', headers: { ...protocolHeaders, [PROTOCOL_HEADER]: String(SPEED_VERSION - 1) }, body: JSON.stringify(start) })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: `a v${SPEED_VERSION - 1} start carries ${field}, which come only from v${SPEED_VERSION}` })
+  })
+
   it('a non-canonical spelling of the current version gets 426', async () => {
     for (const v of [`0${PROTOCOL_VERSION}`, `+${PROTOCOL_VERSION}`, `${PROTOCOL_VERSION}.0`, `${PROTOCOL_VERSION}e0`]) {
       const res = await fetch(`${root.url}/runs/none/stop`, { method: 'POST', headers: { [PROTOCOL_HEADER]: v } })

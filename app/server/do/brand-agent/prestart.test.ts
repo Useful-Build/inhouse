@@ -10,6 +10,7 @@
 // - with the switch off anything is read, held or sent;
 // - the chat's first turn doesn't say what became of its signal (none reached the object, one dropped by the limit, one
 //   refused because the send came first, one the runner took), or a dropped signal hides an earlier one's outcome.
+// - a turn that isn't the chat's first start (a start after a reset) says it, or any turn does with the switch off.
 import { describe, expect, it } from 'vitest'
 import { env } from 'cloudflare:workers'
 import { RunStart, type RunEventBody } from '../../../shared/protocol/index.ts'
@@ -174,11 +175,11 @@ describe("a chat's first turn says what became of its prepare", () => {
     return recordOf(h, a.runId, a.turnId)?.prestart
   }
 
-  it.each<[string, (h: Harness) => Promise<unknown>, string]>([
+  it.each<[string, (h: Harness) => Promise<unknown>, string | undefined]>([
     ['no signal reached the object', async () => undefined, 'none'],
     ['the runner took the spare', async h => { await prepare(h, 'c-rec') }, 'started'],
     ['the runner skipped it', async h => { h.pool.prestartAnswer = { skipped: 'no_route' }; await prepare(h, 'c-rec') }, 'no_route'],
-    ['the switch was off', async h => { h.core.prestartOn = false; await prepare(h, 'c-rec') }, 'off'],
+    ['the switch was off', async h => { h.core.prestartOn = false; await prepare(h, 'c-rec') }, undefined],
     ['the person already spent their one signal', async h => { await prepare(h, 'c-other'); await prepare(h, 'c-rec') }, 'rate_limited'],
   ])('%s: %s', (_what, given, note) => inAgent(async h => {
     await given(h)
@@ -211,6 +212,23 @@ describe("a chat's first turn says what became of its prepare", () => {
     const next = ok(await h.submit('c-two', 'key-two00002'))
     await settle()
     answer(next.turnId, 2)
+    await settle()
+    expect(recordOf(h, first.runId, first.turnId)?.prestart).toBe('started')
+    expect(recordOf(h, next.runId, next.turnId)).not.toHaveProperty('prestart')
+  }))
+
+  it("a start in a fresh session after the chat's session was reset has no word: it isn't the chat's first", () => inAgent(async h => {
+    const TIMING = { marks: { user: 1, end: 2 }, sdk: {}, tools: [] }
+    const answer = (turnId: string) => h.push(turnId, ev.started(), ev.checkpoint(1, 'u1', 0), { ...ev.success(), timing: TIMING } as RunEventBody, ev.released({ mainEntries: 1, lastUuid: 'u1', lastUuidIndex: 0 }))
+    expect(await prepare(h, 'c-reset')).toBe('started')
+    const first = ok(await h.submit('c-reset', 'key-reset0001'))
+    await settle()
+    answer(first.turnId)
+    await settle()
+    expect(h.core.resetSession('c-reset', { kind: 'person', memberId: MEMBER })).toEqual({ ok: true })
+    const next = ok(await h.submit('c-reset', 'key-reset0002'))
+    await settle()
+    answer(next.turnId)
     await settle()
     expect(recordOf(h, first.runId, first.turnId)?.prestart).toBe('started')
     expect(recordOf(h, next.runId, next.turnId)).not.toHaveProperty('prestart')

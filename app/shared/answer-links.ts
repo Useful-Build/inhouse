@@ -927,6 +927,30 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
   }
   /** A bare address's forms: its spelling's, or one that can't be read for a jammed run (fail closed). */
   const formsAt = (l: BareSpan, spelling: string): AddressForm[] => (l.jammed ? [{ text: spelling, url: null }] : formsFor(spelling))
+  /** The reads of a run that don't parse as one address, each to a place its label can end (`labelEnds`) where the rest parses. */
+  const readEnds = (run: string): { parsed: AddressForm[]; over: boolean } => {
+    const { ends, over } = labelEnds(run)
+    const parsed: AddressForm[] = []
+    // A run over the cap fails closed whatever its reads say, so they are skipped (no scan budget spent on them).
+    for (const end of over ? [] : ends) {
+      const toEnd = formsFor(run.slice(0, end))
+      if (toEnd.every(f => f.url !== null)) parsed.push(...toEnd)
+    }
+    return { parsed, over }
+  }
+  /**
+   * A bare address's forms in a diagram's text. A run read as one address that doesn't parse can be a clean address and the
+   * diagram's own syntax after its label (`"]-->B`, `)-->B`, `}}-->B`, `<br/>`). Where it parses ending at one of the places
+   * its label can end (`labelEnds`), it is read at each, and the whole run is checked as text beside them (`UNREAD`), as a
+   * run read through a break is. Where it parses at none, or a jammed run holds it, it is unreadable: removed.
+   */
+  const diagramFormsAt = (l: BareSpan, spelling: string): AddressForm[] => {
+    const read = formsAt(l, spelling)
+    if (l.jammed === true || read.every(f => f.url !== null)) return read
+    charge(spelling.length)
+    const { parsed, over } = readEnds(spelling)
+    return over || parsed.length === 0 ? read : [...parsed, { text: spelling, url: new URL(UNREAD) }]
+  }
   try {
     // The quick check reads the text twice (as written and decoded).
     charge(2 * text.length)
@@ -965,6 +989,14 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
     const inSource = (start: number, end: number) => { if (!(start >= 0 && start <= end && end <= source.length)) throw new Unmapped() }
     const slice = (start: number, end: number) => (inSource(start, end), text.slice(back[start]!, back[end]!))
     const placeAt = (start: number, end: number, forms: AddressForm[]) => (inSource(start, end), place(back[start]!, back[end]!, forms))
+    /** Each diagram's place in `text`: its text is read as a diagram's (`diagramFormsAt`) wherever the scan reads it. */
+    const diagrams: Span[] = []
+    const formsIn = (l: BareSpan, spelling: string, start: number): AddressForm[] => {
+      const read = formsAt(l, spelling)
+      if (l.jammed === true || read.every(f => f.url !== null)) return read
+      charge(diagrams.length)
+      return diagrams.some(([s, e]) => start >= s && start < e) ? diagramFormsAt(l, spelling) : read
+    }
 
     // 1. The parser's tree: each address it links or loads, and each string it shows.
     const visit = (node: TreeNode, [a, b]: Span) => {
@@ -1006,6 +1038,8 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       // A diagram draws its labels with Mermaid's own decoding (`diagramViews`): an address there is a place over the
       // whole block, so the block goes when one leaks (the chat would draw the rest of the figure around a hole).
       if (node.type === 'code' && typeof node.value === 'string' && typeof node.lang === 'string' && node.lang.toLowerCase() === DIAGRAM_LANGUAGE) {
+        inSource(a, b)
+        diagrams.push([back[a]!, back[b]!])
         // Each character is read about 76 times: 28 passes build the readings (each read through breaks takes about
         // four), 17 test them for the web, 15 read the scheme (5 readings, 3 words), and about 16 are the unreadable tests.
         // Three more find a style line's last `;` (`styleSemicolons`), in a diagram that has the word for one.
@@ -1029,7 +1063,7 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         const forms: AddressForm[] = []
         for (const view of views) {
           if (!WEB.test(view)) continue
-          for (const l of bareSpans(view, charge)) forms.push(...formsAt(l, view.slice(l.start, l.end)))
+          for (const l of bareSpans(view, charge)) forms.push(...diagramFormsAt(l, view.slice(l.start, l.end)))
         }
         // Read through a break, a run can go on past its label: into the diagram's syntax (`"]-->B`), or across rows of
         // the diagram that aren't one label. One that doesn't parse is read again to where its label can end. The whole
@@ -1057,13 +1091,7 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
               }
               // The label ends at one of the places it can: each is read (the first isn't always its own end).
               charge(piece.length)
-              const { ends, over } = labelEnds(piece)
-              const parsed: AddressForm[] = []
-              // A run over the cap fails closed whatever its reads say, so they are skipped (no scan budget spent on them).
-              for (const end of over ? [] : ends) {
-                const toEnd = formsFor(piece.slice(0, end))
-                if (toEnd.every(f => f.url !== null)) parsed.push(...toEnd)
-              }
+              const { parsed, over } = readEnds(piece)
               forms.push(...(over || (jammed && parsed.length === 0) ? [{ text: piece, url: null }] : [...parsed, { text: piece, url: new URL(UNREAD) }]))
             }
           }
@@ -1093,7 +1121,7 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
         let viewFrom = 0
         for (const l of literals) {
           const literal = value.slice(l.start, l.end)
-          const forms = formsAt(l, literal)
+          const forms = (field === 'value' && node.type === 'code' && typeof node.lang === 'string' && node.lang.toLowerCase() === DIAGRAM_LANGUAGE ? diagramFormsAt : formsAt)(l, literal)
           if (forms.length === 0) continue
           let s = 0
           let e = raw.length
@@ -1197,14 +1225,14 @@ export function scanAddresses(text: string, options: ScanOptions = {}): Scan {
       parts.push(text.slice(done))
       shown = parts.join('')
     }
-    for (const l of bareSpans(shown, charge)) place(l.start, l.end, formsAt(l, text.slice(l.start, l.end)))
+    for (const l of bareSpans(shown, charge)) place(l.start, l.end, formsIn(l, text.slice(l.start, l.end), l.start))
     charge(2 * shown.length)
     const view = decodedView(shown)
     if (view.text !== shown) {
       for (const l of bareSpans(view.text, charge)) {
         const start = view.from[l.start]!
         const end = view.to[l.end - 1]!
-        place(start, end, [...formsAt(l, text.slice(start, end)), ...formsAt(l, view.text.slice(l.start, l.end))])
+        place(start, end, [...formsIn(l, text.slice(start, end), start), ...formsIn(l, view.text.slice(l.start, l.end), start)])
       }
     }
 

@@ -228,7 +228,10 @@ Chat: side panel (desktop)
             read by SheetJS in a worker, off the page's thread, as a tab per visible sheet (a hidden sheet isn't shown)
             with the same table and line, each cell as Excel shows it (its number format kept: "$9,120.00", "1.6%", "Nov
             7, 2026"), never its formula, only its first 50 columns read ("Showing the first 50 of N columns."), and a
-            workbook over 8 MB, or over 64 MB once unzipped, says it's too large and points to Download, and one the
+            workbook over 8 MB, or over 64 MB once unzipped, says it's too large and points to Download, as does one
+            whose zip headers could make the reader unzip more than that (a local header that disagrees with the
+            central directory, a zip64 record, or an entry that claims no bytes but holds a stream; an entry written
+            with a data descriptor, as LibreOffice does, is read by its directory's sizes), and one the
             reader can't finish in 10 s says "Couldn't load the sheet."; a PDF is its pages at the panel's width (PDF.js
             through react-pdf, from the file's bytes, no WebAssembly, no links or form fields, its character maps and
             standard fonts from the app's own `/pdfjs/` files), its text selectable, each page drawn as it comes near
@@ -268,8 +271,9 @@ Chat: side panel (desktop)
             src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, hidden sheets left out, an empty
             sheet, a broken file, a stray cell far to the right read only to 50 columns; property: the first rows read
             back and every row counted, from workbooks SheetJS writes), src/screens/chat/panel/xlsx-run.test.ts (too
-            large zipped, unzipped or zip64, not a zip, the reader's deadline; property: the zip size read never
-            throws), src/screens/chat/panel/text-cut.test.ts (the line and Markdown caps; property: the lines kept are
+            large zipped, unzipped or zip64, local headers that disagree with the directory, an entry that claims no
+            bytes, one written with a data descriptor read by its directory's sizes, not a zip, the reader's deadline;
+            property: the zip size read never throws), src/screens/chat/panel/text-cut.test.ts (the line and Markdown caps; property: the lines kept are
             the file's own), src/screens/chat/panel/too-large.test.ts (a PDF over the cap isn't fetched),
             src/screens/chat/markdown-links.test.ts (a saved file links only to listed hosts), src/lib/highlight.test.ts
             (fence and file names to grammars, token kinds, a long unterminated line stays plain and fast; property: the
@@ -535,7 +539,9 @@ Chat: answer actions
             label can end while its host could still parse (`"]-->B` glued after it; more than 8 such places remove the
             diagram, and every such run also goes to the leak check by its spelling, beside a stand-in address, so it is
             removed when it holds a token: the text can't say whether it is one label's unreadable address or two rows
-            the figure draws apart), and a run of more than 16 addresses read address by address, each also with the
+            the figure draws apart; the diagram's text as written is read the same way, so a clean address that ends its
+            node, in any node shape (`[..]`, `(..)`, `{..}`, `((..))`, `{{..}}`), and is followed directly by an edge
+            (`)-->B`) or a `<br/>` keeps its diagram, while a run that parses at none of those places is removed), and a run of more than 16 addresses read address by address, each also with the
             next (one that still doesn't parse removes the diagram); elsewhere only what parses as an address there is
             kept; `htt#112;s://host/?d=<token>` draws a full address), and an address there that leaks removes the whole
             diagram, one written out in its source too; a diagram whose drawing Mermaid's order or HTML's parser decides
@@ -1081,8 +1087,10 @@ Chat: a follow-up reuses the chat's session process
             restore, tool check, files save, checkpoint, audit flush and per-turn limits; the Worker's ledger holds each
             turn to its own ceiling. A tool switched off or changed since the last message (or a tool list that can't
             be read) starts the turn on a fresh process, so the agent never sees a tool as it no longer is; a tool
-            connected since is offered on the kept one. A later turn sees only the chat's files in `inputs/` and `outputs/` (one deleted
-            from the chat, or never saved, is gone). One difference from a fresh process: the shell's folder carries
+            connected since is offered on the kept one. Every turn, a fresh process's too, sees only the chat's files in `inputs/`
+            and `outputs/` (one deleted from the chat, or never saved, is gone, even from a warm container's folder for
+            the chat). At each kept turn's end, what its user left in the shared temp folders goes (a wipe that fails
+            ends the process). One difference from a fresh process: the shell's folder carries
             over (a `cd` on one turn holds on the next), and so do scratch files elsewhere in the work folder. At most
             8 per container, oldest ended first; 20 turns or 30 minutes per process. Off (the Worker's switch, read on
             every start): as before from the chat's next message
@@ -1092,7 +1100,9 @@ Chat: a follow-up reuses the chat's session process
             during the audit flush, the cap under parallel chats, a full pool, the audit flush before `released`, a late
             audit answer, the tool lists read per turn, a tool gained, lost or changed, one the CLI holds that the list
             lost, a list unread, paged or refused twice, one failing once read again, a baseline read that throws, a stop
-            during the read), runner/test/run/spare.test.ts (a spare's first turn reads its baseline and the next is kept), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, the session's
+            during the read, the shared temp wipe per kept turn and one that fails), runner/test/guards/host.test.ts and
+            runner/test/guards/users.test.ts (that wipe: shared places only, the live session's own user only),
+            runner/test/run/session.test.ts (a fresh process's first turn in a folder an earlier run left), runner/test/run/spare.test.ts (a spare's first turn reads its baseline and the next is kept), runner/test/run/kept-lists.test.ts (the root's read and word on the lists, the session's
             check against it), runner/test/run/kept-tools.test.ts (the real CLI: no reconnect when nothing gained, a
             tool gained offered, a changed entry not reaching the model on a reconnect, a fresh process without the tool
             switched off), runner/test/run/kept-table.test.ts (the cap as a property, dying, replaced on the same or another user, old),
@@ -1163,11 +1173,16 @@ Chat: a turn's store check reads only what the turn wrote
             parts, whatever the chat's length. It is the full check's answer exactly: every uuid the run sent is found,
             and `mainEntries` and `lastUuid` count the whole transcript. When a part at or before that one was added,
             removed or rewritten since the load (the fingerprints differ: a late append from an earlier attempt of the
-            turn, say), when a run's part sorts at or before it (its clock behind the last writer's; logged
-            `store_clock_behind`), or for a key the SDK didn't load, that key gets the full check. A delta load counts
-            the whole key against the 64 MB cap, so the turn that crosses it is refused. Every load reads its parts up
-            to 16 (2 MiB) ahead instead of one at a time. A part with no entries no longer stalls a load. Either switch
-            off, or a v9 Worker: the full check, one part at a time
+            turn, say), when a run's part sorts at or before it (made before the load; logged `store_clock_behind`),
+            or for a key the SDK didn't load, that key gets the full check. A part made after a load sorts after every
+            part that load named (its time is at least the last part's millisecond plus one), so a container whose clock
+            is behind the last writer's neither stores a part out of order nor overwrites one. An append checks the
+            run's token again once its body is read, just before the write: a requeue that revoked it meanwhile gets
+            401 and nothing stored, so an earlier attempt's part can't land after the next attempt loaded. A delta load
+            counts the whole key against the 64 MB cap, so the turn that crosses it is refused. Every load reads its
+            parts up to 16 (2 MiB) ahead instead of one at a time. A part with no entries no longer stalls a load.
+            Either switch off, or a v9 Worker: the full check, one part at a time (and no floor on part ids: a plain
+            load doesn't name the last part)
   Covered:  server/egress/store-delta.test.ts (the delta load, its paging and order, reading ahead, an empty part, a
             refused `after`, the fingerprint, the cap on the whole key, chat A's token against chat B's parts, the property
             that the delta check accepts exactly when the full check does with the same checkpoint under lost, doubled,
@@ -1176,7 +1191,9 @@ Chat: a turn's store check reads only what the turn wrote
             subagent transcript, and a fresh process resuming after 12 delta-checked turns),
             server/egress/store-delta-counts.test.ts (R2 reads and bytes at a turn's start and end for 10 to 200 stored
             turns, both ways), runner/test/store/delta.test.ts (the root's switch, a v9 start refused, the loads sent, the
-            two fallbacks and their logs), runner/test/store/adapter-shape.test.ts (the route tests' view of the adapter),
+            two fallbacks and their logs, a clock behind or equal to the last part's, and the property that a run's
+            parts land after every stored part, in order), server/egress/routes.test.ts (an append whose token is
+            revoked while its body is read), runner/test/store/adapter-shape.test.ts (the route tests' view of the adapter),
             runner/test/protocol/wire.test.ts and server/do/brand-agent/run-start-switches.test.ts (`storeDelta` in the
             start, dropped for a v9 runner)
   Gaps:     the start still loads the whole transcript (a fresh SDK process needs it; a kept session skips it); its

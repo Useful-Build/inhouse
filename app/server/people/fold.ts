@@ -331,8 +331,15 @@ function letterAllowed(c: string, prev: string): boolean {
   })
 }
 
-/** A name's parts as typed: split on spaces, hyphens and apostrophes (so a letter that folds to nothing still counts). */
-const RAW_PARTS = /[\s'\u2019\uA78B\uA78C-]+/u
+/**
+ * Modifier letters (`\p{Lm}`) of listed scripts that sit between words like a dot or a repeat mark (Devanagari U+0971,
+ * Thai U+0E46, Lao U+0EC6, Khmer U+17D7, Javanese U+A9E6, Myanmar U+AA70, Armenian U+0559, Georgian U+10FC). They stay
+ * allowed letters, but each run of them counts as a break, so they can't join words past NAME_SHOWN_WORDS.
+ */
+const WORD_JOINING_MODIFIERS = String.raw`\u0559\u0971\u0E46\u0EC6\u10FC\u17D7\uA9E6\uAA70`
+
+/** A name's parts as typed: split on spaces, hyphens, apostrophes and WORD_JOINING_MODIFIERS (so a letter that folds to nothing still counts). */
+const RAW_PARTS = new RegExp(String.raw`[\s'\u2019\uA78B\uA78C${WORD_JOINING_MODIFIERS}-]+`, 'u')
 
 /** How many parts a name has: the more of its count as typed and its count once folded. */
 export const partCount = (name: string): number =>
