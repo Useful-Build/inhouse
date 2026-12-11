@@ -1,13 +1,11 @@
-// Step 3: review the tools, the one review for every connect (on connect, and after it when the server adds or changes a
-// tool, or an Admin moves it to new details). The tools are in the Permissions tab's groups and rows, each at
-// where Confirm would leave it untouched (levels.ts `reviewStart`: on connect the hub's start, read-only tools Always
-// allow and writes Needs approval or Blocked; after it, what was confirmed at this definition, else Needs approval) until
+// The review of the tools after connect (a first connect takes the hub's defaults with no review): when the server adds
+// or changes a tool, or an Admin moves it to new details. The tools are in the Permissions tab's groups and rows, each at
+// where Confirm would leave it untouched (levels.ts `reviewStart`: what was confirmed at this definition, else Needs approval) until
 // the Admin picks another level, one tool or a whole group at a time; Confirm applies exactly what the rows show. A row
 // says why it is back (a tool the server added, or one whose text changed). A tool the hub left out is named under them
 // with why, and tools past what a connection holds are counted. Each row opens to the exact text the agent reads; closed,
 // it shows the description on one line, as plain text (ToolDescription). Confirm sits in a footer that stays in view.
 import { useId, useState } from 'react'
-import { Checkbox } from '@/components/ui/checkbox'
 import { display } from '../../../state/display'
 import { fmtDayWord, fmtTime } from '../../../lib/format'
 import { Button } from '../../../ui'
@@ -59,28 +57,12 @@ function LeftOut({ tools, notStored }: { tools: ConnectionTool[]; notStored: num
   )
 }
 
-/** The leak guard's one choice at connect: whether another tool's data may go to this one (route 164). */
-export type TrustChoice = { trusted: boolean; onChange: (trusted: boolean) => void }
-
-function TrustRow({ name, choice, busy }: { name: string; choice: TrustChoice; busy: boolean }) {
-  const id = useId()
-  return (
-    <div data-trust className="flex items-start gap-3.5 border-t border-divider px-4.5 py-3.5">
-      <Checkbox id={id} className="mt-0.5" checked={choice.trusted} disabled={busy} onCheckedChange={v => choice.onChange(v === true)} aria-describedby={`${id}-hint`} />
-      <div className="min-w-0 flex-1 text-sm">
-        <label htmlFor={id} className="font-strong">Trust with other tools' data</label>
-        <p id={`${id}-hint`} className="mt-0.5 text-pretty text-muted-foreground">Lets your Inhouse agent send {name} what it reads in your other tools. Left off, that data never goes to {name}.</p>
-      </div>
-    </div>
-  )
-}
-
 /**
  * The review: each tool in the Permissions tab's groups with its rows and menus (PermissionGroup), each at its start
  * until the Admin picks another level for it or for its whole group. Confirm sends exactly what the rows show (levels.ts
  * `reviewConfirm`: on connect, the hub's defaults when nothing moved). Always allow on a write asks first, as on the tab.
  */
-export function ToolReview({ name, tools, notStored, manifest, picks, onPick, trust, takenAtMs, busy, onConfirm }: {
+export function ToolReview({ name, tools, notStored, manifest, picks, onPick, takenAtMs, busy, onConfirm }: {
   name: string; tools: ConnectionTool[]
   /** How many tools the server listed past what one connection holds. */
   notStored: number
@@ -88,8 +70,6 @@ export function ToolReview({ name, tools, notStored, manifest, picks, onPick, tr
   manifest: boolean
   /** The levels picked so far, and a new pick (one row or a group). */
   picks: Picks; onPick: (changes: Change[]) => void
-  /** A catalog tool's trust choice (an Admin's; Confirm sets it); null: not offered here. */
-  trust: TrustChoice | null
   takenAtMs: number | null; busy: boolean; onConfirm: () => void
 }) {
   const [asking, setAsking] = useState<Change[] | null>(null)
@@ -115,7 +95,6 @@ export function ToolReview({ name, tools, notStored, manifest, picks, onPick, tr
         {read.length > 0 && <PermissionGroup flush kind="read" rows={read} admin busy={busy} onPick={pick} />}
         {write.length > 0 && <PermissionGroup flush kind="write" rows={write} admin busy={busy} onPick={pick} />}
         <LeftOut tools={rejectedTools(tools)} notStored={notStored} />
-        {trust !== null && <TrustRow name={name} choice={trust} busy={busy} />}
         <Footer tally={startTally(count('allow'), count('approve'), count('blocked'))} takenAtMs={takenAtMs} busy={busy} disabled={total === 0} onConfirm={onConfirm} />
       </div>
       {asking !== null && <WritesConfirm changes={asking} name={name} onCancel={() => setAsking(null)} onConfirm={() => { onPick(asking); setAsking(null) }} />}

@@ -96,12 +96,16 @@ describe('the one notice', () => {
 
 describe('while it is being set up', () => {
   test('everyone is told what happens, and an Admin how to go on', () => {
-    expect(settingUp('member', conn('waiting_signin', 'signin'), 'Kestrel Desk')!.title).toBe('An admin is setting this up')
-    expect(settingUp('member', conn('waiting_key', 'key'), 'Kestrel Desk')!.text).toContain('nothing for you to do')
-    expect(settingUp('admin', conn('waiting_key', 'key'), 'Kestrel Desk')).toMatchObject({ title: 'Finish connecting Kestrel Desk', text: 'It waits for its API key.' })
-    expect(settingUp('admin', conn('needs_review', 'signin'), 'Kestrel Desk')!.title).toBe('Review the tools to finish')
-    expect(settingUp('member', conn('needs_review', 'signin'), 'Kestrel Desk')!.title).toBe('An admin reviews its tools next')
-    expect(settingUp('member', conn('live', 'signin'), 'Kestrel Desk')).toBeNull()
+    expect(settingUp('member', conn('waiting_signin', 'signin'), 'Kestrel Desk', true)!.title).toBe('An admin is setting this up')
+    expect(settingUp('member', conn('waiting_key', 'key'), 'Kestrel Desk', true)!.text).toContain('nothing for you to do')
+    expect(settingUp('admin', conn('waiting_key', 'key'), 'Kestrel Desk', true)).toMatchObject({ title: 'Finish connecting Kestrel Desk', text: 'It waits for its API key.' })
+    expect(settingUp('admin', conn('needs_review', 'signin'), 'Kestrel Desk', true)).toEqual({ title: 'Kestrel Desk is signed in', text: 'Your Inhouse agent reads nothing until you finish connecting. Its reads are then allowed, and its changes ask first.' })
+    // A re-review (a tool confirmed before) or a list not read yet: what finishing sets isn't the defaults, so no promise.
+    expect(settingUp('admin', conn('needs_review', 'signin'), 'Kestrel Desk', false)).toEqual({ title: 'Kestrel Desk is signed in', text: 'Your Inhouse agent reads nothing until you finish connecting.' })
+    expect(settingUp('member', conn('needs_review', 'signin'), 'Kestrel Desk', true)!.title).toBe('An admin finishes connecting it next')
+    // A connect left before its sign-in is one slim line for an Admin, not the card.
+    expect(settingUp('admin', conn('waiting_signin', 'signin'), 'Kestrel Desk', true)).toEqual({ title: 'Sign-in not finished.', text: 'Kestrel Desk connects as soon as someone signs in.', slim: true })
+    expect(settingUp('member', conn('live', 'signin'), 'Kestrel Desk', true)).toBeNull()
   })
 })
 
@@ -116,14 +120,14 @@ describe('a try the hub recorded as failed', () => {
     expect(statusOf('admin', failed('waiting_signin', 'unreachable'), false)).toBe("Didn't connect")
     expect(statusOf('member', failed('waiting_signin', 'unreachable'), false)).toBe("Didn't connect")
     expect(statusOf('admin', conn('waiting_signin', 'signin'), false)).toBe('Being connected')
-    expect(settingUp('admin', failed('waiting_signin', 'unreachable'), 'Kestrel Desk')).toEqual({ title: "Kestrel Desk didn't connect", text: "We couldn't reach the tool. Continue connecting to try again." })
+    expect(settingUp('admin', failed('waiting_signin', 'unreachable'), 'Kestrel Desk', true)).toEqual({ title: "Kestrel Desk didn't connect", text: "We couldn't reach the tool. Continue connecting to try again." })
     expect(statusOf('admin', failed('waiting_signin', 'signin_refused'), false)).toBe("Didn't connect")
-    expect(settingUp('admin', failed('waiting_signin', 'signin_refused'), 'Kestrel Desk')!.text).toBe("The tool's login server refused the sign-in. Continue connecting to try again.")
-    expect(settingUp('member', failed('waiting_key', 'other'), 'Kestrel Desk')!.text).toBe('The last try stopped before it finished. An admin can try again.')
+    expect(settingUp('admin', failed('waiting_signin', 'signin_refused'), 'Kestrel Desk', true)!.text).toBe("The tool's login server refused the sign-in. Continue connecting to try again.")
+    expect(settingUp('member', failed('waiting_key', 'other'), 'Kestrel Desk', true)!.text).toBe('The last try stopped before it finished. An admin can try again.')
   })
   test('a review that waits stays a review, whatever the list said', () => {
     expect(statusOf('admin', failed('needs_review', 'unreachable'), false)).toBe('Needs review')
-    expect(settingUp('admin', failed('needs_review', 'unreachable'), 'Kestrel Desk')!.title).toBe('Review the tools to finish')
+    expect(settingUp('admin', failed('needs_review', 'unreachable'), 'Kestrel Desk', true)!.title).toBe('Kestrel Desk is signed in')
   })
 })
 

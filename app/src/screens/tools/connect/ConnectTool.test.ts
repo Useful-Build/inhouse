@@ -86,6 +86,8 @@ const TICKETS = [
   tool('list_tickets', { readOnlyHint: true, description: 'Lists helpdesk tickets, newest first.\nReturns id, subject and status.', inputSchema: { properties: { status: { enum: ['open', 'solved'] }, limit: { type: 'number' } }, required: [] } }),
   tool('get_ticket', { readOnlyHint: true }), tool('send_reply', { readOnlyHint: false }), tool('close_ticket', { readOnlyHint: false }),
 ]
+/** Every tool confirmed at its text, at the level the hub started it: a connection reviewed again after connect. */
+const confirmed = (tools: ConnectionTool[]) => tools.map(t => ({ ...t, confirmedHash: t.defHash, mode: t.start ?? t.mode }))
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -474,72 +476,207 @@ describe('an API key', () => {
 })
 
 describe('no sign-in needed', () => {
-  test('an address that answers openly goes straight to the review, with no card between', async () => {
+  test('an address that answers openly connects with the defaults straight away, with no card between', async () => {
     fake.detect.mockResolvedValue(found({ outcome: 'open', era: 'modern' }))
     fake.prepare.mockResolvedValue(conn({ path: 'none', state: 'needs_review', destinations: destinations() }))
     fake.tools.mockResolvedValue(snapshot(TICKETS))
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValue(conn({ path: 'none', state: 'live', destinations: destinations() }))
     await show()
     await check()
     expect(fake.prepare.mock.calls[0]![0]).toMatchObject({ binding: { transport: 'https', path: 'none' } })
     expect(fake.startSignIn).not.toHaveBeenCalled()
-    expect(step('review').getAttribute('data-state')).toBe('now')
     expect(button('Continue to the tools')).toBeUndefined()
-    expect(page().querySelector('[data-permission="list_tickets"]')).not.toBeNull()
+    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ defaults: TICKETS.map(t => ({ name: t.name, defHash: t.defHash })) })
+    expect(step('connected').getAttribute('data-state')).toBe('now')
   })
-  test('when its name can\'t be saved the step opens to fix it, and Continue goes to the review', async () => {
+  test('when its name can\'t be saved the step opens to fix it, and Continue connects it', async () => {
     fake.detect.mockResolvedValue(found({ outcome: 'open', destinations: destinations({ mcp: 'https://slack.example.com/mcp' }) }))
     await show()
     await check('https://slack.example.com/mcp')
     expect(fake.prepare).not.toHaveBeenCalled()
-    expect(text()).toContain('goes straight to the review')
+    expect(text()).toContain('connects without one')
     expect(button('Continue to the tools')?.disabled).toBe(true)
     expect(page().querySelector('#connect-name-problem')?.textContent).toBe('Inhouse already uses that name.')
     await fill('connect-name', 'Example')
     fake.prepare.mockResolvedValue(conn({ path: 'none', state: 'needs_review' }))
     fake.tools.mockResolvedValue(snapshot(TICKETS))
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValue(conn({ path: 'none', state: 'live' }))
     await press('Continue to the tools')
-    expect(step('review').getAttribute('data-state')).toBe('now')
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+    expect(step('connected').getAttribute('data-state')).toBe('now')
   })
 })
 
-describe('review the tools', () => {
-  const reviewing = async (tools = TICKETS, manifest = false) => {
+describe('a first connect takes the defaults', () => {
+  const opening = async (tools = TICKETS) => {
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    fake.tools.mockResolvedValue(snapshot(tools))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+  }
+  test('signed in, it sends the hub\'s defaults by itself, once, with no review: then Connected with what was set; Done goes back to the list', async () => {
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValue(conn({ state: 'live' }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    // Each tool the hub can confirm, at its hash, and no mode: the hub starts a read Always allowed and the rest Ask each time.
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+    expect(fake.confirmTools.mock.calls[0]![1]).toEqual({ generation: 2, ifRev: 3, defaults: TICKETS.map(t => ({ name: t.name, defHash: t.defHash })) })
+    expect(page().querySelector('[data-permission]')).toBeNull()
+    expect([...page().querySelectorAll('[data-step]')].map(s => s.getAttribute('data-step'))).toEqual(['connected'])
+    expect(step('connected').querySelector('h2')?.textContent).toBe('Kestreldesk is connected')
+    expect(page().querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Kestreldesk is connected')
+    expect(step('connected').textContent).toContain('Your Inhouse agent can use 4 Kestreldesk tools, for the whole team.')
+    expect(step('connected').querySelector('[data-row="read"]')?.textContent).toContain('2 tools readAllowed')
+    expect(step('connected').querySelector('[data-row="ask"]')?.textContent).toContain('2 tools make changesAsk each time')
+    expect(step('connected').querySelector('[data-row="write"]')).toBeNull()
+    expect(fake.setTrusted).not.toHaveBeenCalled()
+    await press('Done')
+    expect(useUi.getState().page).toBe('apps')
+  })
+  test('while the defaults are on their way the dialog says so, and sends nothing twice', async () => {
+    let answer: (v: { rev: number }) => void = () => {}
+    fake.confirmTools.mockImplementationOnce(() => new Promise<{ rev: number }>(r => { answer = r }))
+    await opening()
+    expect(step('review').textContent).toContain('Setting up its tools.')
+    expect(step('review').textContent).toContain('Asks before it changes anything')
+    await act(async () => useUi.setState({ phone: false } as never))
+    await flush()
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    await act(async () => { answer({ rev: 4 }) })
+    await flush()
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+    expect(step('connected').textContent).toContain('Kestreldesk is connected')
+  })
+  test('a tool the hub starts blocked is counted so, and a tool it left out or that is gone is never sent', async () => {
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValue(conn({ state: 'live' }))
+    fake.tools.mockResolvedValue(snapshot([...TICKETS, tool('held_back', { class: 'write', start: 'off' }), tool('wide_one', { hidden: 'rejected', rejectedWhy: 'schema_too_wide' }), tool('gone_one', { hidden: 'gone' })]))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(step('connected').querySelector('[data-row="off"]')?.textContent).toContain('1 tool is blockedBlocked')
+    expect(fake.confirmTools.mock.calls[0]![1].defaults.map((t: { name: string }) => t.name).sort()).toEqual(['close_ticket', 'get_ticket', 'held_back', 'list_tickets', 'send_reply'])
+  })
+  test('a list that changed meanwhile (a conflict) is read again and says so; Try again sends the defaults for what is there now', async () => {
+    fake.confirmTools.mockRejectedValueOnce(new AgentError('conflict', 'x'))
+    fake.tools.mockResolvedValueOnce(snapshot(TICKETS)).mockResolvedValueOnce({ ...snapshot([tool('only_one', { readOnlyHint: true })]), generation: 5, rev: 9 })
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(notice()?.textContent).toContain("The tool's list changed while you were reviewing it. It's been read again.")
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+    fake.confirmTools.mockResolvedValue({ rev: 10 })
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    await press('Try again')
+    expect(fake.confirmTools.mock.calls[1]![1]).toEqual({ generation: 5, ifRev: 9, defaults: [{ name: 'only_one', defHash: hash('only_one'.length) }] })
+    expect(step('connected').textContent).toContain('Kestreldesk is connected')
+  })
+  test("defaults that saved but aren't live yet read the tools again, so Try again carries the saved revision, never a conflict", async () => {
+    fake.confirmTools.mockResolvedValueOnce({ rev: 4 })
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    // Read again, the list has the levels the defaults saved: no longer a first connect, but nothing new to review either.
+    fake.tools.mockResolvedValueOnce(snapshot(TICKETS)).mockResolvedValueOnce({ ...snapshot(confirmed(TICKETS)), rev: 4 })
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(notice()?.textContent).toContain("The tools were saved, but the connection isn't live yet. Try again in a moment.")
+    // The slim screen stays: no list of tools and no Confirm, just what failed and Try again.
+    expect(step('review').textContent).toContain('Kestreldesk is signed in.')
+    expect(page().querySelector('[data-permission]')).toBeNull()
+    expect([...page().querySelectorAll('button')].map(b => label(b))).not.toContain('Confirm and connect')
+    fake.confirmTools.mockResolvedValue({ rev: 5 })
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    await press('Try again')
+    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ ifRev: 3 })
+    // The saved levels again, at the saved revision.
+    expect(fake.confirmTools.mock.calls[1]![1]).toEqual({ generation: 2, ifRev: 4, tools: confirmed(TICKETS).map(t => ({ name: t.name, defHash: t.defHash, mode: t.mode })) })
+    expect(step('connected').textContent).toContain('Kestreldesk is connected')
+    expect(step('connected').querySelector('[data-row="read"]')?.textContent).toContain('2 tools readAllowed')
+  })
+  test("defaults that saved while the server isn't answering say what the connection waits for, never to try again", async () => {
+    fake.confirmTools.mockResolvedValueOnce({ rev: 4 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValue(conn({ state: 'unavailable' }))
+    fake.tools.mockResolvedValueOnce(snapshot(TICKETS)).mockResolvedValueOnce({ ...snapshot(TICKETS), rev: 4 })
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(notice()?.textContent).toContain("Kestreldesk isn't answering")
+    expect(notice()?.textContent).toContain("The tools were saved. The connection goes live once Kestreldesk's tools can be read again. We try each time your agent needs it.")
+    expect(notice()?.textContent).not.toContain('again in a moment')
+    expect(page().querySelector('[data-permission]')).toBeNull()
+    expect([...page().querySelectorAll('button')].map(b => label(b))).not.toContain('Try again')
+  })
+  test("when that second read fails, the read's own failure shows with a way to read again, and nothing is sent again", async () => {
+    fake.confirmTools.mockResolvedValueOnce({ rev: 2 })
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    fake.tools.mockResolvedValueOnce(snapshot(TICKETS)).mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(button('Try again')).toBeUndefined()
+    expect(notice()?.textContent).not.toContain("isn't live yet")
+    expect(button('Read the tools again')).toBeDefined()
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+  })
+  test('a snapshot that can\'t be read says so and can be read again; a list with nothing to confirm says so; a list that names tools then connects', async () => {
+    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
+    fake.tools.mockRejectedValueOnce(new AgentError('unavailable', 'We couldn\'t save that. Try again in a moment.'))
+    useUi.setState({ connectKey: 'kestreldesk' })
+    await show()
+    expect(notice()?.textContent).toContain("We couldn't read the tools")
+    expect(fake.confirmTools).not.toHaveBeenCalled()
+    fake.tools.mockResolvedValueOnce(snapshot([]))
+    await press('Read the tools again')
+    expect(text()).toContain('Kestreldesk offers no tools we can list.')
+    expect(fake.confirmTools).not.toHaveBeenCalled()
+    // An empty list is never a dead end: it can be read again, and a list that now names tools takes the defaults.
+    fake.tools.mockResolvedValueOnce(snapshot(TICKETS))
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValue(conn({ state: 'live' }))
+    await press('Read the tools again')
+    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the review after connect', () => {
+  const reviewing = async (tools = confirmed(TICKETS), manifest = false) => {
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
     fake.tools.mockResolvedValue({ ...snapshot(tools), manifest })
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
   }
-  test('a connection that needs its review opens there: what the hub will set, read-only tools always allowed and the rest needing approval, with no boxes, the tally and the snapshot time', async () => {
+  test('a connection reviewed again opens there: each tool at what was confirmed, read-only tools always allowed and the rest needing approval, with no boxes, the tally and the snapshot time', async () => {
     await reviewing()
     expect(fake.read).toHaveBeenCalledWith('mcp:kestreldesk')
+    expect(fake.confirmTools).not.toHaveBeenCalled()
     expect(step('review').getAttribute('data-state')).toBe('now')
     const heads = [...page().querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)
-    expect(heads).toEqual(['Review the 4 tools Kestreldesk offers', 'Read-only tools ·\u00a02', 'Write/delete tools ·\u00a02'])
+    expect(heads).toEqual(['Review the 4 tools Kestreldesk offers', 'Read-only tools · 2', 'Write/delete tools · 2'])
     expect([...page().querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
     expect(page().querySelector('[data-step="review"] [role="checkbox"]')).toBeNull()
+    expect(page().querySelector('[data-trust]')).toBeNull()
     expect(text()).toContain('2 always allowed, 2 need approval, 0 blocked')
     expect(text()).toContain("This tool describes itself. Choose when your Inhouse agent can use each tool. You can change it later on the tool's page.")
     expect(page().querySelector('[data-left-out]')).toBeNull()
     expect(page().querySelector('[data-not-stored]')).toBeNull()
     expect(text()).toContain('Taken today at')
   })
-  test('a tool Inhouse knows: a send and a destructive tool need approval (the destructive one with its warning line), past 100 tools every one still starts by its class, and a tool the hub blocks is listed so', async () => {
+  test('a tool Inhouse knows: a send and a destructive tool need approval (the destructive one with its warning line), past 100 tools every one keeps its level, and a blocked tool is listed so', async () => {
     const reads = Array.from({ length: 101 }, (_, i) => tool(`read_${String(i).padStart(3, '0')}`, { class: 'read', start: 'read' }))
-    await reviewing([...reads, tool('send_email', { class: 'send', start: 'ask' }), tool('drop_list', { class: 'destructive', start: 'ask' }), tool('held_back', { class: 'write', start: 'off' })], true)
+    await reviewing(confirmed([...reads, tool('send_email', { class: 'send', start: 'ask' }), tool('drop_list', { class: 'destructive', start: 'ask' }), tool('held_back', { class: 'write', start: 'off' })]), true)
     expect(text()).toContain("Choose when your Inhouse agent can use each tool. You can change it later on the tool's page.")
     expect(text()).not.toContain('This tool describes itself.')
     const heads = [...page().querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)
-    expect(heads).toEqual(['Review the 104 tools Kestreldesk offers', 'Read-only tools ·\u00a0101', 'Write/delete tools ·\u00a03'])
+    expect(heads).toEqual(['Review the 104 tools Kestreldesk offers', 'Read-only tools · 101', 'Write/delete tools · 3'])
     expect(page().querySelector('[data-permission="drop_list"] [data-destructive]')?.textContent).toBe('This tool can delete things.')
     expect(page().querySelectorAll('[data-destructive]')).toHaveLength(1)
     expect(text()).toContain('101 always allowed, 2 need approval, 1 blocked')
   })
-  test('the Permissions tab\'s menus set levels before connecting: the write group to Always allow asks first, one read to Blocked; the tally and Confirm follow the rows', async () => {
+  test('the Permissions tab\'s menus set levels in the review: the write group to Always allow asks first, one read to Blocked; the tally and Confirm follow the rows', async () => {
     await reviewing()
-    const trigger = levelMenu
-    const setLevel = pickLevel
-    expect(trigger('Permission for every write/delete tool').getAttribute('data-level')).toBe('approve')
-    await setLevel('Permission for every write/delete tool', 'Always allow')
+    expect(levelMenu('Permission for every write/delete tool').getAttribute('data-level')).toBe('approve')
+    await pickLevel('Permission for every write/delete tool', 'Always allow')
     // The tab's own question, with the caps the hub holds it to; nothing changes until it's answered.
     expect(document.body.textContent).toContain('Always allow 2 tools?')
     expect(document.body.textContent).toContain('after 10 uses in one reply, or 100 in a day, it asks again')
@@ -547,9 +684,9 @@ describe('review the tools', () => {
     const yes = [...document.body.querySelectorAll('button')].find(b => b.textContent === 'Always allow')!
     await act(async () => { yes.click() })
     await flush()
-    expect(trigger('Permission for every write/delete tool').getAttribute('data-level')).toBe('allow')
-    await setLevel('Permission for Get ticket', 'Blocked')
-    expect(trigger('Permission for every read-only tool').getAttribute('data-level')).toBe('mixed')
+    expect(levelMenu('Permission for every write/delete tool').getAttribute('data-level')).toBe('allow')
+    await pickLevel('Permission for Get ticket', 'Blocked')
+    expect(levelMenu('Permission for every read-only tool').getAttribute('data-level')).toBe('mixed')
     expect(text()).toContain('3 always allowed, 0 need approval, 1 blocked')
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     fake.read.mockResolvedValue(conn({ state: 'live' }))
@@ -558,9 +695,10 @@ describe('review the tools', () => {
       { name: 'list_tickets', defHash: TICKETS[0]!.defHash, mode: 'read' }, { name: 'get_ticket', defHash: TICKETS[1]!.defHash, mode: 'off' },
       { name: 'send_reply', defHash: TICKETS[2]!.defHash, mode: 'write' }, { name: 'close_ticket', defHash: TICKETS[3]!.defHash, mode: 'write' },
     ] })
+    expect(step('connected').querySelector('[data-row="write"]')?.textContent).toContain('Always allowed')
   })
   test('a row opens to the exact text the agent reads, word for word and as plain text, and what it can be given', async () => {
-    await reviewing([tool('x', { readOnlyHint: true, description: 'Lists <b>tickets</b> [a link](https://evil.example).\n  Keeps   spacing.', inputSchema: { properties: { status: { enum: ['open'] } } } })])
+    await reviewing(confirmed([tool('x', { readOnlyHint: true, description: 'Lists <b>tickets</b> [a link](https://evil.example).\n  Keeps   spacing.', inputSchema: { properties: { status: { enum: ['open'] } } } })]))
     expect(page().querySelector('[data-model-text]')).toBeNull()
     await press('Show what the agent reads for X')
     const shown = page().querySelector('[data-model-text]')!
@@ -598,35 +736,6 @@ describe('review the tools', () => {
     expect(Object.fromEntries(body.tools.map((t: { name: string; mode: string }) => [t.name, t.mode]))).toEqual({ get_ticket: 'read', list_tickets: 'read', close_ticket: 'off', send_reply: 'ask' })
     for (const t of body.tools as { name: string; defHash: string }[]) expect(t.defHash).toBe(TICKETS.find(x => x.name === t.name)!.defHash)
   })
-  test('Confirm leads to Connected with what was confirmed; Done goes back to the list', async () => {
-    await reviewing()
-    fake.confirmTools.mockResolvedValue({ rev: 4 })
-    fake.read.mockResolvedValue(conn({ state: 'live' }))
-    await press('Confirm and connect')
-    // On connect it sends the defaults: each tool the page showed, at its hash, and no mode (the hub sets them).
-    expect(fake.confirmTools.mock.calls[0]![1]).toEqual({ generation: 2, ifRev: 3, defaults: TICKETS.map(t => ({ name: t.name, defHash: t.defHash })) })
-    expect([...page().querySelectorAll('[data-step]')].map(s => s.getAttribute('data-step'))).toEqual(['connected'])
-    expect(step('connected').querySelector('h2')?.textContent).toBe('Kestreldesk is connected')
-    expect(page().querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Kestreldesk is connected')
-    expect(step('connected').textContent).toContain('Your Inhouse agent can use 4 Kestreldesk tools, for the whole team.')
-    expect(step('connected').querySelector('[data-row="read"]')?.textContent).toContain('2 tools readAllowed')
-    expect(step('connected').querySelector('[data-row="ask"]')?.textContent).toContain('2 tools make changesAsk each time')
-    await press('Done')
-    expect(useUi.getState().page).toBe('apps')
-  })
-  test('a list that changed meanwhile (a conflict) is read again, the sentence says so, and the next Confirm is on what is there now', async () => {
-    await reviewing()
-    fake.confirmTools.mockRejectedValueOnce(new AgentError('conflict', 'x'))
-    fake.tools.mockResolvedValueOnce({ ...snapshot([tool('only_one', { readOnlyHint: true })]), generation: 5, rev: 9 })
-    await press('Confirm and connect')
-    expect(notice()?.textContent).toContain("The tool's list changed while you were reviewing it. It's been read again.")
-    expect(page().querySelector('[data-permission="only_one"]')).not.toBeNull()
-    expect(page().querySelector('[data-permission="list_tickets"]')).toBeNull()
-    fake.confirmTools.mockResolvedValue({ rev: 10 })
-    fake.read.mockResolvedValue(conn({ state: 'live' }))
-    await press('Confirm and connect')
-    expect(fake.confirmTools.mock.calls[1]![1]).toEqual({ generation: 5, ifRev: 9, defaults: [{ name: 'only_one', defHash: hash('only_one'.length) }] })
-  })
   test('two clicks on Confirm before the button redraws send one confirm', async () => {
     await reviewing()
     let answer: (v: { rev: number }) => void = () => {}
@@ -642,54 +751,20 @@ describe('review the tools', () => {
     expect(fake.confirmTools).toHaveBeenCalledTimes(1)
     expect(step('connected').textContent).toContain('Kestreldesk is connected')
   })
-  test("a confirm that saved but isn't live yet reads the tools again, so the next Confirm carries the saved revision, never a conflict", async () => {
-    await reviewing()
-    fake.confirmTools.mockResolvedValueOnce({ rev: 4 })
-    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
-    fake.tools.mockResolvedValueOnce({ ...snapshot(TICKETS), rev: 4 })
-    await press('Confirm and connect')
-    expect(notice()?.textContent).toContain("The tools were saved, but the connection isn't live yet. Confirm again in a moment.")
-    fake.confirmTools.mockResolvedValue({ rev: 5 })
-    fake.read.mockResolvedValue(conn({ state: 'live' }))
-    await press('Confirm and connect')
-    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ ifRev: 3 })
-    expect(fake.confirmTools.mock.calls[1]![1]).toMatchObject({ ifRev: 4 })
-    expect(step('connected').textContent).toContain('Kestreldesk is connected')
-  })
-  test("a confirm that saved while the server isn't answering says what the connection waits for, never to confirm again", async () => {
-    await reviewing()
-    fake.confirmTools.mockResolvedValueOnce({ rev: 4 })
-    fake.read.mockResolvedValue(conn({ state: 'unavailable' }))
-    fake.tools.mockResolvedValueOnce({ ...snapshot(TICKETS), rev: 4 })
-    await press('Confirm and connect')
-    expect(notice()?.textContent).toContain("Kestreldesk isn't answering")
-    expect(notice()?.textContent).toContain("The tools were saved. The connection goes live once Kestreldesk's tools can be read again. We try each time your agent needs it.")
-    expect(notice()?.textContent).not.toContain('Confirm again')
-  })
-  test("when that second read fails, the read's own failure shows with a way to read again, not a list a Confirm would conflict on", async () => {
-    await reviewing()
-    fake.confirmTools.mockResolvedValueOnce({ rev: 2 })
-    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
-    fake.tools.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
-    await press('Confirm and connect')
-    expect(button('Confirm and connect')).toBeUndefined()
-    expect(notice()?.textContent).not.toContain("isn't live yet")
-    expect(button('Read the tools again')).toBeDefined()
-  })
   test('tools the hub left out are named with why, apart from the lists, and never sent; a tool that is gone is in no list', async () => {
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
     fake.tools.mockResolvedValue({
-      ...snapshot([
+      ...snapshot(confirmed([
         ...TICKETS, tool('wide_one', { hidden: 'rejected', rejectedWhy: 'schema_too_wide', readOnlyHint: true }), tool('long_one', { hidden: 'rejected', rejectedWhy: 'text_too_long' }),
         tool('old_one', { hidden: 'rejected', rejectedWhy: null }), tool('gone_one', { hidden: 'gone' }),
-      ]),
+      ])),
       notStored: 47,
     })
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     // The lists are the tools that can be used; the left-out ones aren't rows of them and take no part in the count.
     expect([...page().querySelectorAll('[data-permission]')].map(r => r.getAttribute('data-permission'))).toEqual(['get_ticket', 'list_tickets', 'close_ticket', 'send_reply'])
-    expect([...page().querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)).toEqual(['Review the 4 tools Kestreldesk offers', 'Read-only tools ·\u00a02', 'Write/delete tools ·\u00a02', 'Left out 3'])
+    expect([...page().querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)).toEqual(['Review the 4 tools Kestreldesk offers', 'Read-only tools · 2', 'Write/delete tools · 2', 'Left out 3'])
     expect([...page().querySelectorAll('[data-left-out] [data-rejected]')].map(r => [r.getAttribute('data-rejected'), r.getAttribute('data-why'), r.querySelector('p')?.textContent])).toEqual([
       ['long_one', 'text_too_long', "We can't use this tool. Its title or description is too long."],
       ['old_one', '', "We can't use this tool as it's written."],
@@ -700,36 +775,91 @@ describe('review the tools', () => {
     fake.confirmTools.mockResolvedValue({ rev: 4 })
     fake.read.mockResolvedValue(conn({ state: 'live' }))
     await press('Confirm and connect')
-    expect(fake.confirmTools.mock.calls[0]![1].defaults.map((t: { name: string }) => t.name).sort()).toEqual(['close_ticket', 'get_ticket', 'list_tickets', 'send_reply'])
-  })
-  test('a snapshot that can\'t be read says so and can be read again; a list with nothing to confirm says so', async () => {
-    fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
-    fake.tools.mockRejectedValueOnce(new AgentError('unavailable', 'We couldn\'t save that. Try again in a moment.'))
-    useUi.setState({ connectKey: 'kestreldesk' })
-    await show()
-    expect(notice()?.textContent).toContain("We couldn't read the tools")
-    fake.tools.mockResolvedValueOnce(snapshot([]))
-    await press('Read the tools again')
-    expect(text()).toContain('Kestreldesk offers no tools we can list.')
-    expect(button('Confirm and connect')).toBeUndefined()
-    // An empty list is never a dead end: it can be read again, and a list that now names tools is reviewed.
-    fake.tools.mockResolvedValueOnce(snapshot(TICKETS))
-    await press('Read the tools again')
-    expect(text()).not.toContain('offers no tools we can list')
-    expect(button('Confirm and connect')).toBeDefined()
+    expect(fake.confirmTools.mock.calls[0]![1].tools.map((t: { name: string }) => t.name).sort()).toEqual(['close_ticket', 'get_ticket', 'list_tickets', 'send_reply'])
   })
 })
 
-describe("trust with other tools' data (a catalog tool's review)", () => {
+describe("trust with other tools' data on a first connect", () => {
   const KLAVIYO = destinations({ ...SIGNIN, mcp: 'https://mcp.klaviyo.com/mcp' })
-  const reviewing = async (d = KLAVIYO) => {
-    fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: d, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
+  const NOTION = destinations({ ...SIGNIN, mcp: 'https://mcp.notion.com/mcp' })
+  const opening = async (d = KLAVIYO, o: Partial<ConnectionDetail> = {}) => {
+    fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: d, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo', ...o }))
     fake.tools.mockResolvedValue(snapshot(TICKETS))
     useUi.setState({ connectKey: 'klaviyo' })
     await show()
   }
-  const box = () => page().querySelector<HTMLButtonElement>('[data-trust] [role="checkbox"]')
-  test("Klaviyo, signed in: a first list that couldn't be read says so and what to try, never \"no tools\"; read again, its tools are listed to confirm", async () => {
+  test('a catalog tool made to receive the store\'s data (Klaviyo) is trusted first at the revision read, then the defaults go at the revision that moved to', async () => {
+    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 4 })
+    fake.confirmTools.mockResolvedValue({ rev: 5 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
+      .mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo', trusted: true }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    useUi.setState({ connectKey: 'klaviyo' })
+    await show()
+    expect(fake.setTrusted).toHaveBeenCalledWith('mcp:klaviyo', { trusted: true, ifRev: 3 })
+    expect(fake.confirmTools).toHaveBeenCalledWith('mcp:klaviyo', expect.objectContaining({ generation: 2, ifRev: 4 }))
+    expect(fake.setTrusted.mock.invocationCallOrder[0]!).toBeLessThan(fake.confirmTools.mock.invocationCallOrder[0]!)
+    expect(step('connected').getAttribute('data-state')).toBe('now')
+  })
+  test("Connected says the tool is now trusted with the other tools' data and where to change that; a connect that trusted nothing says nothing", async () => {
+    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 4 })
+    fake.confirmTools.mockResolvedValue({ rev: 5 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
+      .mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo', trusted: true }))
+    fake.tools.mockResolvedValue(snapshot(TICKETS))
+    useUi.setState({ connectKey: 'klaviyo' })
+    await show()
+    expect(step('connected').querySelector('[data-connected-trust]')?.textContent).toBe("Klaviyo is trusted with your other tools' data. Change it on the tool page.")
+    act(() => root.unmount()); root = createRoot(host)
+    fake.read.mockReset()
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review', destinations: NOTION, name: 'Notion', slug: 'notion', id: 'mcp:notion' }))
+      .mockResolvedValue(conn({ state: 'live', destinations: NOTION, name: 'Notion', slug: 'notion', id: 'mcp:notion' }))
+    useUi.setState({ connectKey: 'notion' })
+    await show()
+    expect(step('connected').textContent).toContain('Notion is connected')
+    expect(step('connected').querySelector('[data-connected-trust]')).toBeNull()
+  })
+  test('any other catalog tool (Notion), a tool by address and one already trusted get no trust call: the defaults alone', async () => {
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    for (const [d, o] of [[NOTION, {}], [SIGNIN, {}], [KLAVIYO, { trusted: true }]] as const) {
+      fake.setTrusted.mockReset(); fake.confirmTools.mockClear()
+      act(() => root.unmount()); root = createRoot(host)
+      await opening(d, o)
+      expect(fake.confirmTools).toHaveBeenCalledTimes(1)
+      expect(fake.setTrusted).not.toHaveBeenCalled()
+      expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ generation: 2, ifRev: 3 })
+    }
+  })
+  test('a trust the hub refuses as stale confirms nothing: the tools are read again and Try again trusts at the new revision', async () => {
+    fake.setTrusted.mockRejectedValueOnce(new AgentError('conflict', 'x'))
+    fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
+    fake.tools.mockResolvedValueOnce(snapshot(TICKETS)).mockResolvedValueOnce({ ...snapshot(TICKETS), rev: 7 })
+    useUi.setState({ connectKey: 'klaviyo' })
+    await show()
+    expect(fake.confirmTools).not.toHaveBeenCalled()
+    expect(notice()?.textContent).toContain("The tool's list changed while you were reviewing it. It's been read again.")
+    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 8 })
+    fake.confirmTools.mockResolvedValue({ rev: 9 })
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo', trusted: true }))
+    await press('Try again')
+    expect(fake.setTrusted).toHaveBeenLastCalledWith('mcp:klaviyo', { trusted: true, ifRev: 7 })
+    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ ifRev: 8 })
+  })
+  test('trusted, then the defaults fail for another reason: Try again confirms at the revision the trust moved to, with no trust call and no conflict', async () => {
+    fake.setTrusted.mockResolvedValueOnce({ trusted: true, rev: 4 })
+    fake.confirmTools.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
+    await opening()
+    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ ifRev: 4 })
+    fake.confirmTools.mockResolvedValueOnce({ rev: 5 })
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo', trusted: true }))
+    await press('Try again')
+    expect(fake.setTrusted).toHaveBeenCalledTimes(1)
+    expect(fake.confirmTools.mock.calls[1]![1]).toMatchObject({ generation: 2, ifRev: 4 })
+    expect(step('connected').getAttribute('data-state')).toBe('now')
+    // The retry sent no trust, but this connect did trust it: Connected still says so.
+    expect(step('connected').querySelector('[data-connected-trust]')).not.toBeNull()
+  })
+  test("Klaviyo, signed in: a first list that couldn't be read says so and what to try, never \"no tools\"; read again, it connects", async () => {
     fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
     fake.tools.mockRejectedValueOnce(new AgentError('invalid', 'x', { reason: 'list_unreadable' }))
     useUi.setState({ connectKey: 'klaviyo' })
@@ -738,98 +868,14 @@ describe("trust with other tools' data (a catalog tool's review)", () => {
     expect(notice()?.textContent).toContain("Try again in a moment. If it keeps failing, the tool's team needs to fix its list.")
     expect(notice()?.textContent).not.toContain('Check the address')
     expect(text()).not.toContain('offers no tools we can list')
-    expect(button('Confirm and connect')).toBeUndefined()
+    expect(fake.confirmTools).not.toHaveBeenCalled()
     // The hub reads a page whole now, a tool's odd fields and all (hub/connectors/mcp/sdk.ts `TOOLS_PAGE`): the read lists them.
     fake.tools.mockResolvedValueOnce(snapshot([tool('get_campaigns', { readOnlyHint: true }), tool('create_campaign', { readOnlyHint: false })]))
-    await press('Read the tools again')
-    expect(notice()).toBeNull()
-    expect([...page().querySelectorAll('[data-step="review"] h3')].map(h => h.textContent)).toEqual(['Review the 2 tools Klaviyo offers', 'Read-only tools ·\u00a01', 'Write/delete tools ·\u00a01'])
-    expect(levelMenu('Permission for Get campaigns').getAttribute('data-level')).toBe('allow')
-    expect(levelMenu('Permission for Create campaign').getAttribute('data-level')).toBe('approve')
-    expect(button('Confirm and connect')).toBeDefined()
-    expect(page().querySelector('[data-trust]')).not.toBeNull()
-  })
-  test('a catalog tool offers it, off, with what it means; an address of any other tool does not', async () => {
-    await reviewing()
-    const row = page().querySelector('[data-trust]')!
-    expect(row.querySelector('label')?.textContent).toBe("Trust with other tools' data")
-    expect(row.textContent).toContain('Lets your Inhouse agent send Klaviyo what it reads in your other tools. Left off, that data never goes to Klaviyo.')
-    expect(box()?.getAttribute('aria-checked')).toBe('false')
-    expect(box()?.getAttribute('aria-describedby')).toBe(row.querySelector('p')?.id)
-    act(() => root.unmount()); root = createRoot(host)
-    await reviewing(SIGNIN)
-    expect(page().querySelector('[data-trust]')).toBeNull()
-  })
-  test('left alone, Confirm sends the defaults only: the trust stays as the hub holds it', async () => {
-    await reviewing()
-    fake.confirmTools.mockResolvedValue({ rev: 4 })
-    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo' }))
-    await press('Confirm and connect')
-    expect(fake.setTrusted).not.toHaveBeenCalled()
-    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ generation: 2, ifRev: 3 })
-  })
-  test('checked, Confirm trusts it first at the revision read, then confirms the tools at the revision that moved to', async () => {
-    await reviewing()
-    await act(async () => { box()!.click() })
-    expect(box()?.getAttribute('aria-checked')).toBe('true')
     fake.setTrusted.mockResolvedValue({ trusted: true, rev: 4 })
     fake.confirmTools.mockResolvedValue({ rev: 5 })
-    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo', trusted: true }))
-    await press('Confirm and connect')
-    expect(fake.setTrusted).toHaveBeenCalledWith('mcp:klaviyo', { trusted: true, ifRev: 3 })
-    expect(fake.confirmTools).toHaveBeenCalledWith('mcp:klaviyo', expect.objectContaining({ generation: 2, ifRev: 4 }))
-    expect(fake.setTrusted.mock.invocationCallOrder[0]!).toBeLessThan(fake.confirmTools.mock.invocationCallOrder[0]!)
-    expect(step('connected').getAttribute('data-state')).toBe('now')
-  })
-  test('a trust the hub refuses as stale confirms nothing: the tools are read again and the next Confirm trusts at the new revision', async () => {
-    await reviewing()
-    await act(async () => { box()!.click() })
-    fake.setTrusted.mockRejectedValueOnce(new AgentError('conflict', 'x'))
-    fake.tools.mockResolvedValueOnce({ ...snapshot(TICKETS), rev: 7 })
-    await press('Confirm and connect')
-    expect(fake.confirmTools).not.toHaveBeenCalled()
-    expect(notice()?.textContent).toContain("The tool's list changed while you were reviewing it. It's been read again.")
-    expect(box()?.getAttribute('aria-checked')).toBe('true')
-    fake.setTrusted.mockResolvedValue({ trusted: true, rev: 8 })
-    fake.confirmTools.mockResolvedValue({ rev: 9 })
-    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo', trusted: true }))
-    await press('Confirm and connect')
-    expect(fake.setTrusted).toHaveBeenLastCalledWith('mcp:klaviyo', { trusted: true, ifRev: 7 })
-    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ ifRev: 8 })
-  })
-  test('checked and left unconfirmed, the choice never carries to the next connection opened: not to another tool, not to another catalog tool', async () => {
-    await reviewing()
-    await act(async () => { box()!.click() })
-    // An address of a tool not in the catalog: no box, and Confirm sends no trust.
-    fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: SIGNIN }))
-    await act(async () => useUi.setState({ connectKey: 'kestreldesk' }))
-    await flush()
-    expect(page().querySelector('[data-trust]')).toBeNull()
-    fake.confirmTools.mockResolvedValue({ rev: 4 })
-    fake.read.mockResolvedValue(conn({ state: 'live', destinations: SIGNIN }))
-    await press('Confirm and connect')
-    expect(fake.confirmTools).toHaveBeenCalledTimes(1)
-    expect(fake.setTrusted).not.toHaveBeenCalled()
-    // Another catalog tool opens with the box as the hub holds it (off), not as it was left on the first.
-    fake.read.mockResolvedValue(conn({ state: 'needs_review', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo' }))
-    await act(async () => useUi.setState({ connectKey: 'klaviyo' }))
-    await flush()
-    expect(box()?.getAttribute('aria-checked')).toBe('false')
-  })
-  test('trusted, then the confirm fails for another reason: the retry confirms at the revision the trust moved to, with no trust call and no conflict', async () => {
-    await reviewing()
-    await act(async () => { box()!.click() })
-    fake.setTrusted.mockResolvedValueOnce({ trusted: true, rev: 4 })
-    fake.confirmTools.mockRejectedValueOnce(new AgentError('unavailable', 'x'))
-    await press('Confirm and connect')
-    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ ifRev: 4 })
-    expect(box()?.getAttribute('aria-checked')).toBe('true')
-    fake.confirmTools.mockResolvedValueOnce({ rev: 5 })
-    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, id: 'mcp:klaviyo', trusted: true }))
-    await press('Confirm and connect')
-    expect(fake.setTrusted).toHaveBeenCalledTimes(1)
-    expect(fake.confirmTools.mock.calls[1]![1]).toMatchObject({ generation: 2, ifRev: 4 })
-    expect(step('connected').getAttribute('data-state')).toBe('now')
+    fake.read.mockResolvedValue(conn({ state: 'live', destinations: KLAVIYO, name: 'Klaviyo', slug: 'klaviyo', id: 'mcp:klaviyo', trusted: true }))
+    await press('Read the tools again')
+    expect(fake.confirmTools.mock.calls[0]![1]).toMatchObject({ defaults: [{ name: 'get_campaigns' }, { name: 'create_campaign' }].map(t => ({ ...t, defHash: hash(t.name.length) })) })
   })
 })
 
@@ -1183,7 +1229,7 @@ describe('review round 1', () => {
   test('the review shows every argument description, nested schema and argument past the 12th, as the stored JSON', async () => {
     const props = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`p${i}`, { type: 'string', description: `Argument ${i} says do not use this for refunds.` }]))
     const schema = { type: 'object', properties: { ...props, purge: { type: 'boolean', description: 'If true, also deletes the ticket after reading it.' }, filter: { type: 'object', properties: { deep: { type: 'string', description: 'A nested description.' } } } } }
-    await reviewing([tool('get_ticket', { readOnlyHint: true, description: 'Gets a ticket.', inputSchema: schema })])
+    await reviewing(confirmed([tool('get_ticket', { readOnlyHint: true, description: 'Gets a ticket.', inputSchema: schema })]))
     await press('Show what the agent reads for Get ticket')
     const shown = page().querySelector('[data-model-schema]')!.textContent!
     expect(shown).toBe(JSON.stringify(schema, null, 2))
@@ -1191,7 +1237,7 @@ describe('review round 1', () => {
     expect(page().querySelector('[data-model-schema]')?.tagName).toBe('PRE')
     // A tool with no arguments shows no empty block.
     await act(async () => root.unmount()); root = createRoot(host)
-    await reviewing([tool('ping', { readOnlyHint: true })])
+    await reviewing(confirmed([tool('ping', { readOnlyHint: true })]))
     await press('Show what the agent reads for Ping')
     expect(page().querySelector('[data-model-schema]')).toBeNull()
   })
@@ -1407,7 +1453,7 @@ describe('review round 1', () => {
   })
 
   test('M6c: after a conflict the "read again" sentence shows only when the read worked; when it did not, the read\'s own failure shows with a way to retry', async () => {
-    await reviewing(TICKETS)
+    await reviewing(confirmed(TICKETS))
     fake.confirmTools.mockRejectedValueOnce(new AgentError('conflict', 'x'))
     fake.tools.mockRejectedValueOnce(new AgentError('unavailable', 'We couldn\'t save that. Try again in a moment.'))
     await press('Confirm and connect')
@@ -1415,7 +1461,7 @@ describe('review round 1', () => {
     expect(notice()?.textContent).toContain("We couldn't read the tools")
     expect(page().querySelectorAll('[data-connect-notice]')).toHaveLength(1)
     // The retry is there, and it reads the list again and brings the review back.
-    fake.tools.mockResolvedValueOnce({ ...snapshot([tool('only_one', { readOnlyHint: true })]), generation: 5, rev: 9 })
+    fake.tools.mockResolvedValueOnce({ ...snapshot(confirmed([tool('only_one', { readOnlyHint: true })])), generation: 5, rev: 9 })
     await press('Read the tools again')
     expect(page().querySelector('[data-permission="only_one"]')).not.toBeNull()
     expect(notice()).toBeNull()
@@ -1451,7 +1497,7 @@ describe('review round 1', () => {
   })
 
   test('L12: the snapshot time reads as a day word, not always "today"', async () => {
-    const old = snapshot(TICKETS)
+    const old = snapshot(confirmed(TICKETS))
     old.list = { ...old.list!, fetchedAt: { iso: new Date(Date.now() - 3 * 86_400_000).toISOString(), ms: Date.now() - 3 * 86_400_000 } }
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
     fake.tools.mockResolvedValue(old)
@@ -1500,8 +1546,10 @@ describe('CI round: the structure axe reads, and the open path\'s first moments'
     expect(fake.prepare).toHaveBeenCalledTimes(1)
     expect(button('Continue to the tools'), 'nothing to click while it is set up').toBeUndefined()
     expect(button('Edit name')).toBeUndefined()
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValue(conn({ path: 'none', state: 'live' }))
     await act(async () => prepared(conn({ path: 'none', state: 'needs_review' }))); await flush()
-    expect(step('review').getAttribute('data-state')).toBe('now')
+    expect(step('connected').getAttribute('data-state')).toBe('now')
     // Refused: the card is there to fix the name.
     await act(async () => root.unmount()); root = createRoot(host)
     useUi.setState({ connectKey: '' })
@@ -1517,7 +1565,7 @@ describe('Wasim\'s screenshot calls, 2026-11-29', () => {
   test('a review row holds its whole description as plain text with the row closed, one line until Show more opens it', async () => {
     const long = '## Lists helpdesk tickets, newest first.\nReturns `id`, **subject**, status, assignee and updated_at for each. ' + 'More words that would run past two lines on a phone. '.repeat(6)
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
-    fake.tools.mockResolvedValue(snapshot([tool('list_tickets', { readOnlyHint: true, description: long })]))
+    fake.tools.mockResolvedValue(snapshot(confirmed([tool('list_tickets', { readOnlyHint: true, description: long })])))
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     const row = page().querySelector('[data-permission="list_tickets"]')!
@@ -1588,17 +1636,16 @@ describe("a chat card's address", () => {
     expect(fake.answerQuestion).not.toHaveBeenCalled()
   })
 
-  test("back at its slug, Confirm connects it with the hub's defaults, answers the card Connect, and goes back to the chat", async () => {
+  test("back at its slug, it connects with the hub's defaults by itself, answers the card Connect, and goes back to the chat", async () => {
     sessionStorage.setItem('inhouse.connect-chat', JSON.stringify({ ...CARD, slug: 'kestreldesk' }))
     fake.read.mockResolvedValue(conn({ state: 'needs_review' }))
     fake.tools.mockResolvedValue(snapshot(TICKETS))
     fake.answerQuestion.mockResolvedValue({})
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValue(conn({ state: 'live' }))
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
     expect(fake.detect).not.toHaveBeenCalled()
-    fake.confirmTools.mockResolvedValue({ rev: 4 })
-    fake.read.mockResolvedValue(conn({ state: 'live' }))
-    await press('Confirm and connect')
     expect(fake.confirmTools.mock.calls[0]![1]).toEqual({ generation: 2, ifRev: 3, defaults: TICKETS.map(t => ({ name: t.name, defHash: t.defHash })) })
     expect(fake.answerQuestion).toHaveBeenCalledWith(CARD.questionId, 'Connect')
     expect(stored()).toBeNull()
@@ -1613,11 +1660,10 @@ describe("a chat card's address", () => {
     fake.tools.mockResolvedValue(snapshot(TICKETS))
     fake.answerQuestion.mockRejectedValue(new Error('gone'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    fake.confirmTools.mockResolvedValue({ rev: 4 })
+    fake.read.mockResolvedValueOnce(conn({ state: 'needs_review' })).mockResolvedValue(conn({ state: 'live' }))
     useUi.setState({ connectKey: 'kestreldesk' })
     await show()
-    fake.confirmTools.mockResolvedValue({ rev: 4 })
-    fake.read.mockResolvedValue(conn({ state: 'live' }))
-    await press('Confirm and connect')
     await flush()
     expect(useUi.getState().page).toBe('connect')
     expect(text()).toContain("The task isn't waiting for this any more.")

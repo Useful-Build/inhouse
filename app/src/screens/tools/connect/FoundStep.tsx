@@ -230,7 +230,7 @@ export function ConnectorBody({ name, busy, onStart, onNotNow, children }: { nam
 export function OpenBody({ name, host, busy, onContinue, children }: { name: string; host: string; busy: boolean; onContinue: () => void; children?: ReactNode }) {
   return (
     <div>
-      <p className={SUB}><span className={MONO}>{host}</span> answers with no sign-in, so {name} goes straight to the review.</p>
+      <p className={SUB}><span className={MONO}>{host}</span> answers with no sign-in, so {name} connects without one.</p>
       {children}
       <Button size="lg" className="mt-6 w-full" disabled={busy} onClick={onContinue}>Continue to the tools</Button>
     </div>

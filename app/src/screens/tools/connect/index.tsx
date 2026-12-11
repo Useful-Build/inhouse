@@ -25,7 +25,7 @@ import { ToolReview } from './ReviewStep'
 import { reviewConfirm, withPicks } from '../page/levels'
 import type { Picks } from '../page/levels'
 import {
-  DEFAULT_KEY_PLACE, countModes, detailsOk, firstConnect, foundOf, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
+  DEFAULT_KEY_PLACE, connectDefaults, countModes, detailsOk, foundOf, hostOf, idOfSlug, movedTo, nameOfHost, parseAddress, signInChanges, settingsFor, shortAddress, signInHost,
   slugOfName, stepOfState,
 } from './flow'
 import type { Found, ModeCounts, StepId, WhoUses } from './flow'
@@ -43,9 +43,6 @@ const sameAddress = (a: string, b: string): boolean => {
   try { return new URL(a).href === new URL(b).href } catch { return false }
 }
 
-/** Whether the review offers "Trust with other tools' data": a catalog tool's first review only (`fresh`). */
-const offersTrust = (c: ConnectionDetail, fresh: boolean): boolean =>
-  fresh && c.destinations !== null && catalogEntryFor(c.destinations.mcp) !== null
 
 /** The chat card this page connects for: an address card's, at the bare page before it has a slug or at the slug it got. */
 function chatConnectHere(connectKey: string): (ChatConnect & { kind: 'address' }) | null {
@@ -96,11 +93,12 @@ export function ConnectTool() {
   const [snap, setSnap] = useState<ConnectionToolsAnswer | null>(null)
   // On connect: the levels the Admin picked in the review (levels.ts `Picks`); what the rows show is what Confirm sends.
   const [picks, setPicks] = useState<Picks>({})
-  /** A catalog tool's trust as the Admin set it on the review; null: untouched, so Confirm leaves it as the hub holds it. */
-  const [trustPick, setTrustPick] = useState<boolean | null>(null)
   const [notice, setNotice] = useState<{ at: StepId | 'page'; n: Notice } | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
-  const [done, setDone] = useState<(ModeCounts & { atMs: number | null }) | null>(null)
+  // `trusted`: this confirm trusted the tool with the other tools' data, so Connected says so.
+  const [done, setDone] = useState<(ModeCounts & { atMs: number | null; trusted?: true }) | null>(null)
+  // The connection a first connect's defaults were sent for: its dialog stays the slim one until it's connected.
+  const [defaultsSent, setDefaultsSent] = useState<string | null>(null)
   // A live connection whose tools changed or grew (the tool page's "Review the change"): it opens at the review again, with those tools in the lists.
   const [rereview, setRereview] = useState(false)
   // The login server takes no Inhouse app by itself: the registered-app card stays until its ID and secret are saved.
@@ -115,6 +113,10 @@ export function ConnectTool() {
   const alive = useRef(true)
   // A confirm on its way: `busy` is state, so a second click in the same moment (before the button redraws disabled) would read it as free.
   const confirming = useRef(false)
+  // The tools a first connect's defaults were last sent for (connection and list generation): sent once on their own, then by Try again.
+  const autoFor = useRef<string | null>(null)
+  // The connection this dialog trusted with the other tools' data (a retry after a failed confirm sends no trust again).
+  const trustedHere = useRef<string | null>(null)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   useStopOnRestore(() => { setBusy(null); leaving.current = false })
   // Left without finishing (Back, another page): the card's way back goes with the page, so a later visit is a plain one.
@@ -132,7 +134,7 @@ export function ConnectTool() {
     seq.current++
     connRef.current = null
     setNeedsApp(false)
-    setChecked(null); setConn(null); setSnap(null); setPicks({}); setTrustPick(null); setNotice(null); setBusy(null); setDone(null); setRereview(false); setAddressError(null); setRenewed(null)
+    setChecked(null); setConn(null); setSnap(null); setPicks({}); setNotice(null); setBusy(null); setDone(null); setDefaultsSent(null); setRereview(false); setAddressError(null); setRenewed(null)
     setPlace({ ...DEFAULT_KEY_PLACE })
     setWho('everyone')
   }
@@ -172,7 +174,7 @@ export function ConnectTool() {
     // Nothing of an earlier connection stays on screen while this one opens, and its late answers are ignored.
     const mine = ++seq.current
     connRef.current = null
-    setConn(null); setSnap(null); setPicks({}); setTrustPick(null); setDone(null); setRereview(false); setNeedsApp(false); setBusy('load'); setNotice(null)
+    setConn(null); setSnap(null); setPicks({}); setDone(null); setDefaultsSent(null); setRereview(false); setNeedsApp(false); setBusy('load'); setNotice(null)
     try {
       const c = await agent.connections.read(idOfSlug(slug))
       if (!alive.current || mine !== seq.current) return
@@ -214,7 +216,7 @@ export function ConnectTool() {
       // A catalog tool's address carries its own name; any other address is named from its host.
       const nm = catalogEntryFor(a.url)?.name ?? (nameOfHost(hostOf(a.url)) || 'Tool')
       setChecked(found); setName(nm); setAbout(''); setNeedsApp(kind === 'app')
-      // An address that needs no sign-in goes straight to the review; if its name can't be saved, the step opens to fix it.
+      // An address that needs no sign-in goes straight to its tools; if its name can't be saved, the step opens to fix it.
       if (kind === 'open' && detailsOk(nm, '')) { const c = await prepare(found, nm, '', 'open'); if (c !== null) enter(c) }
     } catch (e) { if (alive.current) say('address', e, 'detect') }
     finally { if (alive.current) setBusy(b => (b === 'detect' ? null : b)) }
@@ -414,21 +416,26 @@ export function ConnectTool() {
   async function confirm(): Promise<void> {
     if (conn === null || snap === null || confirming.current) return
     confirming.current = true
-    // The levels the rows show (on connect, the hub's defaults when none was picked).
-    const fresh = firstConnect(snap.tools)
-    const body = reviewConfirm(snap.tools, picks)
-    const counts = countModes('defaults' in body ? snap.tools.flatMap(t => (t.start === null ? [] : [t.start])) : body.tools.map(t => t.mode))
+    // A first connect sends the hub's defaults with no review; after it, the levels the review's rows show.
+    const plan = connectDefaults(conn, snap.tools)
+    const body = plan !== null ? plan.body : reviewConfirm(snap.tools, picks)
+    const counts = plan !== null ? plan.counts : countModes('defaults' in body ? snap.tools.flatMap(t => (t.start === null ? [] : [t.start])) : body.tools.map(t => t.mode))
     setBusy('confirm'); setNotice(null)
+    if (plan !== null) setDefaultsSent(conn.id)
     try {
       // The trust first, while no tool is on yet; the confirm then goes at the revision it moved to. Setting the same
       // value again (a retry after a failed confirm) leaves the revision where it is.
-      // Only where the box is on screen (a catalog tool's first review): a choice never carries to another connection.
-      const pick = offersTrust(conn, fresh) ? trustPick : null
+      // Only on a first connect of a catalog tool made to receive the store's data, and only while it isn't trusted yet.
       let ifRev = snap.rev
-      if (pick !== null) {
-        ifRev = (await agent.connections.setTrusted(conn.id, { trusted: pick, ifRev: snap.rev })).rev
+      if (plan !== null && plan.trust) {
+        ifRev = (await agent.connections.setTrusted(conn.id, { trusted: true, ifRev: snap.rev })).rev
+        trustedHere.current = conn.id
         // Held as the hub now holds it, so a retry after a failed confirm goes at the revision the trust moved to.
-        if (alive.current) { setSnap(sn => (sn === null ? sn : { ...sn, rev: ifRev })); setConn(c => (c === null ? c : { ...c, trusted: pick })); setTrustPick(null) }
+        if (alive.current) {
+          setSnap(sn => (sn === null ? sn : { ...sn, rev: ifRev }))
+          setConn(c => (c === null ? c : { ...c, trusted: true }))
+          if (connRef.current !== null) connRef.current = { ...connRef.current, trusted: true }
+        }
       }
       const at = { generation: snap.generation, ifRev }
       await agent.connections.confirmTools(conn.id, { ...at, ...body })
@@ -437,7 +444,7 @@ export function ConnectTool() {
       connRef.current = now
       setConn(now)
       // The Tools list and the tool's page follow the hub: read them again, so "Open" shows it connected.
-      if (now.state === 'live') { setRereview(false); setDone({ ...counts, atMs: Date.now() }); void agent.retry('tools'); answerCard(now, counts) }
+      if (now.state === 'live') { setRereview(false); setDone({ ...counts, atMs: Date.now(), ...(trustedHere.current === now.id ? { trusted: true as const } : {}) }); void agent.retry('tools'); answerCard(now, counts) }
       else {
         // Saved, but not live: the list on screen is a revision behind now. Read it again (as after a conflict), so the next
         // Confirm is on what was saved; if it can't be read, the read's own failure shows, with its retry.
@@ -447,7 +454,7 @@ export function ConnectTool() {
         const who = now.name
         setNotice({ at: 'review', n: now.state === 'unavailable'
           ? { title: `${who} isn't answering`, text: `The tools were saved. The connection goes live once ${who}'s tools can be read again. We try each time your agent needs it.`, advice: null, reason: null }
-          : { title: "We couldn't connect it", text: "The tools were saved, but the connection isn't live yet. Confirm again in a moment.", advice: null, reason: null } })
+          : { title: "We couldn't connect it", text: "The tools were saved, but the connection isn't live yet. Try again in a moment.", advice: null, reason: null } })
       }
     } catch (e) {
       if (!alive.current) return
@@ -464,6 +471,18 @@ export function ConnectTool() {
       if (alive.current) setBusy(b => (b === 'confirm' ? null : b))
     }
   }
+
+  // A first connect needs no review: once its tools are read, the dialog sends the hub's defaults by itself, once per list.
+  const defaultsPlan = conn !== null && snap !== null && stepOfState(conn.state) === 'review' ? connectDefaults(conn, snap.tools) : null
+  const sendDefaults = useEffectEvent(() => {
+    if (!manage || conn === null || snap === null || defaultsPlan === null || notice !== null || busy !== null) return
+    const key = `${conn.id}:${snap.generation}:${snap.rev}`
+    if (autoFor.current === key) return
+    autoFor.current = key
+    void confirm()
+  })
+  const plans = defaultsPlan !== null
+  useEffect(() => { sendDefaults() }, [plans, snap, busy, notice])
 
   // ---- what the dialog shows ----
   const kind: Found | null = conn !== null
@@ -616,6 +635,30 @@ export function ConnectTool() {
     )
   }
 
+  // A first connect, its defaults on their way (or refused, with Try again): no lists to read through.
+  // After they were sent (saved but not live yet, or refused) the list now has its levels, so it's no longer a first connect,
+  // but nothing in it is new to review: the slim screen stays, with what failed and its way on.
+  if (step === 'review' && conn !== null && (defaultsPlan !== null || (defaultsSent === conn.id && done === null))) {
+    return (
+      <ConnectWindow label={`Connect ${nm}`} onClose={close}>
+        <View step="review">
+          <Head heading={heading} mark={mark} title={`Connect ${nm}`} sub={`${nm} is signed in.`} />
+          {notice?.at === 'review'
+            ? <>
+                {here('review')}
+                {snap === null
+                  ? <Button className="mt-5 w-full" variant="outline" size="lg" disabled={working} onClick={() => { void loadTools(conn, 'review') }}>Read the tools again</Button>
+                  : conn.state !== 'unavailable' && <Button className="mt-5 w-full" size="lg" disabled={working} onClick={() => { setNotice(null); void confirm() }}>Try again</Button>}
+              </>
+            : <>
+                <PromiseBox reads={null} />
+                <p role="status" className="mt-4 flex items-center gap-2 text-sm text-muted-foreground"><Spinner aria-hidden="true" />Setting up its tools.</p>
+              </>}
+        </View>
+      </ConnectWindow>
+    )
+  }
+
   if (step === 'review') {
     return (
       <ConnectWindow label={`Connect ${nm}`} wide onClose={close}>
@@ -623,7 +666,7 @@ export function ConnectTool() {
           <Head heading={heading} mark={mark} title={`Connect ${nm}`} />
           {snap !== null && snap.tools.length > 0
             ? <ToolReview name={nm} tools={snap.tools} notStored={snap.notStored ?? 0} manifest={snap.manifest} picks={picks} onPick={c => setPicks(p => withPicks(p, c))}
-                trust={conn !== null && offersTrust(conn, firstConnect(snap.tools)) ? { trusted: trustPick ?? conn.trusted, onChange: setTrustPick } : null} takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
+                takenAtMs={snap.list?.fetchedAt.ms ?? null} busy={working} onConfirm={() => { void confirm() }} />
             : busy === 'tools' || (snap === null && notice === null) ? <p role="status" className="mt-4 text-sm text-muted-foreground">Reading its tools.</p>
             : snap !== null ? <p className="mt-4 text-sm text-pretty text-muted-foreground">{nm} offers no tools we can list.</p> : null}
           {/* Never a dead end: a list that couldn't be read, or came back empty, can be asked for again (route 168 reads the server's list afresh once its stored one is stale). */}
@@ -638,7 +681,7 @@ export function ConnectTool() {
     <ConnectWindow label={done !== null ? `${nm} is connected` : `Connect ${nm}`} onClose={close}>
       <View step="connected">
         {done !== null
-          ? <ConnectedStep heading={heading} name={nm} counts={done} personal={conn?.personal === true} onReview={() => { if (conn !== null) go('app', { appKey: conn.id, toolTab: 'permissions' }) }}
+          ? <ConnectedStep heading={heading} name={nm} counts={done} trusted={done.trusted === true} personal={conn?.personal === true} onReview={() => { if (conn !== null) go('app', { appKey: conn.id, toolTab: 'permissions' }) }}
               onTry={() => newChat(`In ${nm}, `)} onDone={close} />
           : <>
               <Head heading={heading} mark={mark} title={`Connect ${nm}`} />

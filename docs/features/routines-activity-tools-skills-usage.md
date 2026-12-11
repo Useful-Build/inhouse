@@ -257,8 +257,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             of the dialog so Confirm is in view however long the list; a destructive tool's warning line
             `[data-destructive]`; the reads-cap line `[data-capped]`; the opened text `[data-model-text]`; the
             moved-address line `[data-address-moved]`; the new sign-in details `[data-signin-change]` with "Review the
-            new sign-in details", "Confirm the new details"; on a catalog tool's first review, the checkbox "Trust with
-            other tools' data" (`[data-trust]`)
+            new sign-in details", "Confirm the new details"
   Expected: the entry shows to an Admin alone (`me().can.editTechnical`) and never in the demo; a Member who opens the
             link is told "Ask an admin to connect tools." and gets no field; in the demo the link says "Connecting a
             tool isn't part of this demo.". An Admin runs every step (routes 160 to 171), and an Admin's sign-in comes
@@ -300,7 +299,14 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             connect it again. A key goes through a write-only field (dots, no reveal, emptied as it is sent), is shown
             with where it goes (`Authorization: Bearer <key>`, editable before the first save, the hub's header rules
             checked first) and sent only to the credential route, checked with the tool before it's saved. An address
-            that needs no sign-in goes straight to the review. On connect (no tool confirmed yet) the review is the
+            that needs no sign-in goes straight to its tools. On connect (no tool confirmed yet) there is no review: once
+            the tools are read the dialog sends the hub's defaults by itself, once per list ("Setting up its tools." with
+            the promise box; a refusal shows its notice with "Try again"), and lands on Connected. The defaults are each
+            tool's `start` (a read Always allowed, every other tool, one the server leaves unclassed too, Ask each time;
+            Blocked only where the hub starts it so), and "Trust with other tools' data" is set on first (route 164,
+            then the defaults at the revision it moved to) only for a catalog tool flagged `receivesStoreData`
+            (Klaviyo, Mailchimp, Customer.io); every other tool, a tool by address included, stays untrusted, and
+            "Members can use changes" stays off. A review after connect is the
             Permissions tab's groups and rows (`PermissionGroup`: "Read-only tools · N" and "Write/delete tools · N",
             each row with its level menu, its one-line description and the chevron), each tool at what the hub will set
             it to (route 168's `start`, decided by the hub's `applyDefaults`, hub/connections/defaults.ts: Always allow
@@ -309,7 +315,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             for every write/delete tool"; Mixed when they differ, the rows Show all hides included); Always allow on a
             write asks first with the tab's own question ("Always allow N tools?", the 10-second undo and the 10 per
             reply, 100 per day limits). The footer's tally follows the rows, and Confirm sends exactly what they show:
-            the hub's defaults when nothing moved from its start, else every shown tool at its hash and mode (a tool
+            every shown tool at its hash and mode (a tool
             left at its start keeps the start's mode; levels.ts `reviewConfirm`); the hub still holds an On write to its
             class, the Members mark and the volume cap. The page says "Choose when your Inhouse agent can use each tool.
             You can change it later on the tool's page.", and no tool a server offers starts Blocked by its kind. A server Inhouse has no reviewed manifest for, or a catalog entry whose manifest classes no tool yet,
@@ -326,13 +332,16 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             object, an icon with no `src`) no longer fails the whole list: the page is read by name and the snapshot
             judges each tool. Confirm sends once however fast it is clicked; a
             confirm that saved but didn't go live says so ("The tools were saved, but the connection isn't live yet.
-            Confirm again in a moment."; when the server isn't answering, "<name> isn't answering" with what it waits
-            for, never "Confirm again") and reads the tools again first, so the next Confirm carries the saved revision
-            and isn't a conflict. Connected says what the agent can do ("Your Inhouse agent can use <n> <name> tools, for the whole team.", the
+            Try again in a moment."; when the server isn't answering, "<name> isn't answering" with what it waits
+            for, never "again in a moment", and no Try again) and reads the tools again first, so the next Try again carries the saved revision
+            and isn't a conflict; after a first connect's defaults the dialog stays the slim "<name> is signed in" screen
+            through this, never the full review. Connected says what the agent can do ("Your Inhouse agent can use <n> <name> tools, for the whole team.", the
             last part only on a team connection, or "can't use any <name> tools yet."), then one row per kind it has
             ("<n> tools read" Allowed, "<n> tools make changes" Ask each time or Always allowed, "<n> tools are
-            blocked" Blocked; a kind with none has no row). Confirm
-            sends `defaults` (every shown tool at the hash it was shown at, no mode) and the hub sets exactly what was
+            blocked" Blocked; a kind with none has no row), and, when this connect trusted a catalog tool with the
+            other tools' data (Klaviyo, Mailchimp, Customer.io), "<name> is trusted with your other tools' data. Change
+            it on the tool page." `[data-connected-trust]`. The defaults
+            send `defaults` (every shown tool at the hash it was shown at, no mode) and the hub sets exactly what was
             shown, once: after connect the defaults never apply again: a tool the server updates later (a new
             description or schema) keeps its level and is listed to the model with its new text, with no review
             (decision 0033 as amended 2026-12-10, #1349; a read whose read-only mark turns write becomes Needs approval),
@@ -379,29 +388,27 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product only)
             Slack's name): an address on `*.slack.com` is named "Slack workspace" at the start, and a name that is
             reserved or invalid opens the name fields at once with its reason ("Inhouse already uses that name."), keeps
             them open while the person types or pastes, and closes them on Done once it's valid. The page's code loads
-            on first use, never with Today A catalog tool (its address exactly a catalog entry's) adds one choice above
-            Confirm on its first review, an Admin's "Trust with other tools' data" ("Lets your Inhouse agent send <name>
-            what it reads in your other tools. Left off, that data never goes to <name>."), off unless the hub already
-            holds it trusted. The leak guard's rule is unchanged; this is only a place to set it: left alone, Confirm
-            sends no trust; checked or unchecked, Confirm sets the trust first (route 164, at route 168's `rev`) and
-            then the tools at the revision that moved to, so a stale revision confirms nothing and the tools are read
-            again. Any other address has no such choice.
+            on first use, never with Today. The leak guard's rule is unchanged: a stale revision on the first-connect
+            trust confirms nothing, the tools are read again and Try again trusts at the new one; a trust that saved
+            before a failed confirm isn't sent again.
   Covered:  e2e/real/connect-ui.spec.ts (desktop and phone, light and dark, axe and a screenshot of each state: the
             entry for an Admin and not a Member, the unreadable line, the quiet line and each refusal, the built
             connector card, e2e/real/connect-built-ui.spec.ts (the built connector from the pasted address through its
             key, review and Connected to a read), the dialog over Tools and its Close, the key path from the pasted address to Connected with the key's
-            canary scan and the write group's menu set to Always allow before Confirm (the question, the tally, the
-            modes read back from route 168), the open path, the found tool's one button with the login host under it, route 165 answered
+            canary scan and the defaults set with no review (reads Always allowed, the rest Ask each time, read back
+            from route 168, untrusted), the open path, the found tool's one button with the login host under it, route 165 answered
             at the browser and the return opening the dialog again, the registered-app card), e2e/real/m4-flow.spec.ts (M4-J, desktop: the open path for a 2026-07-28-only and a
             2025-11-25 server, a key, and a sign-in through the fixture login server's approval, each from the pasted
             address to Connected and then a read), src/screens/tools/connect/ConnectTool.test.ts (a tool the server
-            added opens the review again, its row says so, and a blocked tool stays blocked; on connect the tab's menus
-            set a group and one row, the question first, and Confirm sends what the rows show; after connect a sign-in
+            added opens the review again, its row says so, and a blocked tool stays blocked; "a first connect takes the
+            defaults": sent by itself once, conflicts and saved-not-live through Try again; in the review after connect
+            the tab's menus set a group and one row, the question first, and Confirm sends what the rows show; after connect a sign-in
             again gets the same review with no "changed" line and never the defaults, and a changed text says so;
             src/screens/tools/page/levels.test.ts "the review after connect" pins the starts and a property that Confirm
             sends exactly the rows; tool-text.property.test.ts pins the titles; also "trust with other
-            tools' data": offered for a catalog tool only, sent before the tools and only when touched, a stale trust
-            confirms nothing; "Slack's own address is savable as pasted: named Slack workspace, no error, Sign in on"
+            tools' data on a first connect": set first only for a flagged catalog tool, never for another or one already
+            trusted, a stale trust confirms nothing; flow.test.ts `connectDefaults` pins reads allowed, writes asking and
+            the trust flag for every catalog entry; src/screens/tools/page/McpToolPage.test.ts pins the slim sign-in line; "Slack's own address is savable as pasted: named Slack workspace, no error, Sign in on"
             and "a pasted address whose name is reserved opens the name fields with the reason, never a silently held
             button"), src/screens/tools/connect/flow.test.ts (also "Slack's own server is named so it can be saved: its
             name is not the reserved slug, and every reserved host label is still refused"),
@@ -455,8 +462,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             checks the entry's exact endpoint as a pasted one is; a Member gets no Connect. Each entry has a hub manifest for
             exactly its endpoint with no tool classed; a manifest that classes no tool says nothing about classes, so
             the server's own word holds as for a pasted address (a `readOnlyHint: true` tool starts Always allow and can
-            be confirmed a read, any other starts Needs approval; Airtable's names its pathless `resource`). Every
-            catalog connection starts untrusted; a cross-tool send the leak guard refuses tells the person "Mark <tool>
+            be confirmed a read, any other starts Needs approval; Airtable's names its pathless `resource`). A catalog
+            connection starts untrusted unless its entry is flagged `receivesStoreData` (Klaviyo, Mailchimp, Customer.io:
+            trusted on first connect); a cross-tool send the leak guard refuses tells the person "Mark <tool>
             as trusted on its Tools page to send Shopify data to it." The sign-in: an issuer with a path is found by
             path insertion; `resource` is sent exactly as the resource metadata spells it; a login server that doesn't
             list S256 PKCE is refused (`metadata_unreadable`) and plain is never sent; `offline_access` is asked beside
@@ -685,8 +693,11 @@ only)
             once an admin reviews them; a Member can do nothing, an Admin's "Review the change" opens the connect dialog at the review with the
             changed tools in the lists. A Member sees a tool being connected as "Waiting on an admin" on the list (its page says "Being connected") with no step and reads
             neither the connection (route 162) nor its tools (route 168); once it has worked, a Member reads its tools
-            (route 168, for Permissions) and never the connection. An Admin sees "Finish connecting" or "Review the
-            tools" with a button to the connect dialog, and Connected -> "Review each tool" there lands on this page's Permissions tab. A link to a
+            (route 168, for Permissions) and never the connection. An Admin sees a connect left before its sign-in as one slim line
+            (`[data-tool-setup="signin"]`: "Sign-in not finished. <name> connects as soon as someone signs in." with
+            "Sign in to <name>", whose return opens the connect dialog), a key still to give as "Finish connecting <name>"
+            with "Continue connecting", and one signed in but not finished as "<name> is signed in" with "Finish
+            connecting", each to the connect dialog, and Connected -> "Review each tool" there lands on this page's Permissions tab. A link to a
             connection when the tools by address couldn't be read shows the page's failure and Try again, never "That
             page doesn't exist". (S-40) Approvals says who approves the tool's changes in plain words: an Admin gets the
             switch "Members can use changes in <name>" with "A member's change in <name> works as yours does: Always
