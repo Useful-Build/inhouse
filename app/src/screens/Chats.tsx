@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
 import { PanelSlot } from '../shell/panel-slot'
 import { panelKindOf } from '../state/side-panel'
+import { waitsToMoveOn } from '../state/chat-known'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -221,9 +222,10 @@ function Thread() {
   const historyIn = source === 'fresh' || startedHere || history?.state === 'ready'
   // Opening a stored chat: a quiet loading state until its history is in (from the first frame, before the read's own
   // state lands), and a plain line if nothing could be read. A chat that is gone keeps the loading state while the app
-  // moves on from its link (App.tsx, once the chat list is in; with the list failed too, nothing moves on).
+  // moves on from its link (chat-known.ts).
   const firstRead = source !== 'fresh' && msgs.length === 0
-  const movingOn = history?.gone === true && ctx.data.resources.chat.status !== 'error'
+  const listed = ctx.data.chat.chats.some(c => c.id === openId && !ctx.agent.chatDeleted[c.id])
+  const movingOn = waitsToMoveOn({ gone: history?.gone === true, listed, serverList: ctx.data.resources.chat.status })
   const historyFailed = firstRead && history?.state === 'error' && !movingOn
   const historyLoading = firstRead && history?.state !== 'ready' && !historyFailed
   // The speed marks (lib/marks.ts): this chat's history is on screen, and the status line shows its state.
