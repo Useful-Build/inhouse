@@ -1,6 +1,6 @@
 /**
- * Focuses a text field with the caret after its text. A field that opens with text in it (a prefilled chat from "Edit in a
- * chat") would otherwise start with the caret at 0 in some browsers, so the person types in front of the prefill.
+ * Focuses a text field with the caret after its text. A field that opens with text in it (a prefilled task from "Edit in a
+ * task") would otherwise start with the caret at 0 in some browsers, so the person types in front of the prefill.
  */
 export function focusAtEnd(el: Pick<HTMLTextAreaElement, 'focus' | 'value' | 'setSelectionRange'>, options?: FocusOptions): void {
   el.focus(options)

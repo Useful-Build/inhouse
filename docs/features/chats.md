@@ -13,8 +13,8 @@ Chat: ask a question
   Covered:  e2e/app.spec.ts, e2e/composer.spec.ts
 
 Chat: its title in the top bar
-  Path:     Today or New chat -> ask a question -> the chat's top bar
-  Selector: `[data-topbar-title]`, the chat's row in Recent chats
+  Path:     Today or New task -> ask a question -> the chat's top bar
+  Selector: `[data-topbar-title]`, the chat's row in Recent tasks
   Expected: a new chat is made with the short cut of its first question (the demo's rule below, `shortTitleOf`), never the
             whole question; a first question of at most 8 words in one sentence is its own title. While the first answer
             is being written the top bar and the sidebar's row draw a quiet bar where the title goes (`data-naming`; the
@@ -357,7 +357,7 @@ Chat: a deck's PDF preview in the side panel (desktop)
             only downloads
 
 Lists while read, after a failed read (U-03, U-04, U-05)
-  Path:     Today, Approvals, Skills, Routines, Activity, Library, All chats, the bell, a chat, a routine, the trace
+  Path:     Today, Approvals, Skills, Routines, Activity, Library, All tasks, the bell, a chat, a routine, the trace
             window
   Selector: `[data-list-loading]`, `role=alert` "Couldn't load …" with Retry, `[data-chat-loading]`,
             `[data-runs-loading]`
@@ -397,7 +397,7 @@ Chat: near and at the spending cap (S-45)
             money (it waits for the sibling at admission)
 
 Chat: empty chat tool status
-  Path:     New chat with no messages
+  Path:     New task with no messages
   Selector: copy and action under "What should we look into?"
   Expected: if tools exist but none can be read, the empty chat uses the same message as the composer tools menu and
             offers Manage tools. Connect tools is only for when no tools have been connected.
@@ -792,7 +792,7 @@ Chat: steps, sources and the answer's own cards
             "Approve and send to ShipBob") and "Review and edit", a money or customer draft shows only "Review" (no
             one-tap approve; both open the review window), and once approved the card shows the approved line with Undo
             while it can be undone (`[data-approval]` stays on the card); full-shell Skyspace runs hero intensity on
-            Today and blank New chat (with centered composer, 3-column Bento prompt cards and Routine dock, all in place
+            Today and blank New task (with centered composer, 3-column Bento prompt cards and Routine dock, all in place
             from the first frame of a load: the composer never drops and jumps back) and softly dims behind messages in
             an active chat; the chat column is 880px
   Covered:  e2e/conversation.spec.ts, e2e/sample-data.spec.ts, e2e/conversation-polish.spec.ts,
@@ -1143,7 +1143,7 @@ Chat: a follow-up reuses the chat's session process
   Gaps:     the time saved is measured on the sandbox bench, not by a test; the save after each answer is unchanged
 
 Chat: a new chat's session starts before its first message
-  Path:     New chat (or typing in Today's composer) -> the page says the chat's id ahead -> the first question
+  Path:     New task (or typing in Today's composer) -> the page says the chat's id ahead -> the first question
   Selector: no screen; the turn's timing record (`container.spare: true`, no `skills_write` mark)
   Expected: nothing a person sees changes except speed. With `SESSION_PRESTART` (server/speed-switches.ts) on, the
             browser makes the new chat's id when its page opens and says `prepare` (the id and the composer's model,

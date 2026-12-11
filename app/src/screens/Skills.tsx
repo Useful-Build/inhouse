@@ -32,7 +32,7 @@ const SECTION_HEAD = 'mb-1.5'
 const TABS: [SkillTab, string][] = [['all', 'All'], ['team', 'Built-in'], ['mine', 'By your team']]
 /** What a new chat starts with to make a skill: the agent's Skill Creator takes it from there. */
 export const CREATE_SKILL_PROMPT = 'Create a skill that '
-/** What a brand skill's "Edit in a chat" starts with. */
+/** What a brand skill's "Edit in a task" starts with. */
 export const editSkillPrompt = (name: string) => `Change the "${name}" skill: `
 /** Who made a brand skill, as its row and page say it ("Made by Sam Mercer"). */
 export const madeBy = (s: SkillDef) => `Made by ${s.by.replace(/, in a task$/, '')}`
