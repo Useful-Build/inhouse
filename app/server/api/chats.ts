@@ -6,7 +6,7 @@
 // Whether a chat is `running`, and the runs a reload attaches to, come from the BrandAgent (`chatRuns`).
 import { z } from 'zod'
 import { ChatIdsInputSchema, ChatPinInputSchema, ChatRenameInputSchema } from '../../shared/contract/chats.ts'
-import type { ChatSummary, StoredMessage } from '../../shared/contract/chats.ts'
+import type { ChatPageCards, ChatSummary, StoredMessage } from '../../shared/contract/chats.ts'
 import type { TurnFile } from '../../shared/contract/runs.ts'
 import { ChatIdSchema } from '../../shared/contract/chat-ids.ts'
 import { CursorSchema } from '../../shared/contract/paging.ts'
@@ -17,6 +17,8 @@ import { decodeCursor, encodeCursor, readBody, readQuery, storesOf, writer } fro
 import type { ChatKey, ChatRecord } from '../db/chats.ts'
 import { brandAgent } from '../do/brand-agent/client.ts'
 import { actorOf } from './runs.ts'
+import { settledQuestion } from '../questions/flow.ts'
+import { toQuestion } from '../questions/types.ts'
 
 /** A chat's history comes 50 messages a page (as the demo engine pages it). */
 export const HISTORY_PAGE = 50
@@ -108,7 +110,36 @@ export const getChat: Handler = async c => {
   if (!page) return apiError('not_found')
   c.access.requireObject({ ownerId: page.chat.ownerId })
   const messages = page.messages.map(m => (m.role === 'agent' && Object.hasOwn(open.steps, m.trace) ? { ...m, steps: open.steps[m.trace] } : m))
-  return apiJson({ ...page, chat: summary(page.chat, new Set(open.runs.filter(r => r.live).map(r => r.chatId))), messages, runs: open.runs })
+  const cards = await pageCards(c, page.messages)
+  return apiJson({ ...page, chat: summary(page.chat, new Set(open.runs.filter(r => r.live).map(r => r.chatId))), messages, runs: open.runs, ...(cards ? { cards } : {}) })
+}
+
+/**
+ * The cards a page's messages ask for, as the caller sees them (`ChatPageCardsSchema`), read in parallel: an action they
+ * may not see and a question still open are left out, as their own routes (121, 140 `?settled=`) leave them. None for a
+ * caller who isn't a brand person (no card route answers one).
+ */
+async function pageCards(c: HandlerContext, messages: readonly StoredMessage[]): Promise<ChatPageCards | null> {
+  const p = c.principal
+  if (p.kind !== 'person') return null
+  const asks = new Set<string>()
+  const questions = new Set<string>()
+  for (const m of messages) {
+    if (m.role !== 'agent') continue
+    if (m.part.type === 'ask' && m.part.actionId !== '') asks.add(m.part.actionId)
+    else if (m.part.type === 'question' && m.part.questionId !== '') questions.add(m.part.questionId)
+  }
+  const viewer = { memberId: p.memberId, role: p.role }
+  const stores = storesOf(c)
+  const [rows, settled] = await Promise.all([
+    Promise.all([...asks].map(id => stores.outbox.get(viewer, id))),
+    Promise.all([...questions].map(id => settledQuestion(stores.questions, viewer, id))),
+  ])
+  const seen = rows.filter(r => r !== null)
+  return {
+    actions: seen.length === 0 ? [] : await stores.outbox.cards(viewer, seen, c.nowMs),
+    settledQuestions: settled.filter(q => q !== null).map(toQuestion),
+  }
 }
 
 /** A history page's `cursor` (`p<pos>`): the position it reads before, null for the newest page, or the 400 answer. */

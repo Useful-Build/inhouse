@@ -30,7 +30,7 @@ vi.mock('../../state/store', () => ({
   useUi: Object.assign((pick: (s: { showToast: () => void }) => unknown) => pick({ showToast: () => undefined }), { getState: () => ({ scenario: 'Normal' }) }),
 }))
 const { AskPart } = await import('./AskCard')
-const { cardFoldOf, recheckOpenCards } = await import('./card-fold')
+const { cardFoldOf, recheckOpenCards, FRESH_MS } = await import('./card-fold')
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -63,9 +63,10 @@ describe('an approval in a chat opened again in the same thread', () => {
     showA()
     await flush()
     expect(buttons()).toEqual(['Allow once', 'Always allow', 'No'])
-    await act(() => new Promise(r => setTimeout(r, 0)))
-    // Chat B: A's card goes. Then denied in another tab; no notice reaches this one.
+    // Chat B: A's card goes. Then denied in another tab, a while later; no notice reaches this one.
     act(() => root.render(null))
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + FRESH_MS)
     let land: (c: ActionCard) => void = () => {}
     fake.action.mockReturnValueOnce(new Promise<ActionCard>(r => { land = r }))
     // Back to chat A: drawn as kept, read again behind it.

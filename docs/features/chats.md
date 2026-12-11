@@ -203,35 +203,43 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             its turn's steps row opens to two steps of its own after the steps before it: "Asked you: <question>" and
             "You answered: <answer>", or "Asked you to approve: <title>" (the tool under it, and "See all N" opening the
             batch's full list) and how it ended in the server's words; the demo's draft card folds once approved (Open
-            draft under it); a card's state is the server's (its own read by id, then what its card reads), so a reload
-            shows the same thread, and a card not read yet is left out of an ended turn until it is known (never shown
-            and then pulled); a card open when last read is read again on returning to a chat, and drawn as it was last
+            draft under it); a card's state is the server's (the chat's page carries the cards it asks for, route 24
+            `cards`: each action card the person may see and each question once settled, so a cold open or a reload
+            draws each card or its fold in the chat's first frame, the action card's code loaded before such a page
+            shows; else its own read by id; then what its card reads), so a reload shows the same thread, and a card
+            not read yet is left out of an ended turn until it is known (never shown and then pulled); a card open when last read is read again on returning to a chat, and drawn as it was last
             read until then (it leaves only if that read says it settled); a card read before in this tab (a chat opened
             again, a far row back in view) draws as it was last read from its first frame and reads itself again behind
-            it on every mount, so "Loading the action." and "Loading the question." show only for a card never read in
-            this tab (and the action's loading card holds a usual card's height, 320 px); a question card drawn that way
+            it on every mount, so "Loading the action." and "Loading the question." show only for a card neither read
+            in this tab nor carried by its page (and the action's loading card holds a usual card's height, 320 px); a question card drawn that way
             holds its answers until its read lands; an approval drawn that way
             keeps its buttons in place but they send nothing until a read sent after the last change heard (an
             `action.updated` for it, Approvals changed) lands (it may have been decided anywhere since), and a read that
             fails says so where its buttons were, with Try again, in a row of the same height (what Always allow covers
             stays in place, unseen); a card with nothing to press (failed, expired, a sent batch) holds nothing and keeps
             its words through a failed read again; the card takes the thread's
-            read of it while that is out, or as it lands (an ended turn draws its card then), one request not two, unless a change was heard since that read went out (a
-            newer `action.updated`, Approvals changed); a question's settled read goes out with the open list only for
+            read of it while that is out, or one just read (its page, or the read an ended turn draws its card on;
+            within 2 seconds, `FRESH_MS`), one request not two, unless a change was heard since that read went out (a
+            newer `action.updated`, Approvals changed); one store keeps each action's card (card-fold.ts), so the
+            card and its fold never disagree; a question's settled read goes out with the open list only for
             one last read settled (one in the open list is never read by its id); a card that folds while it holds the focus hands it to the composer; routine cards, files,
             pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
             card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a failed read
             keeps the card, an open card read again per thread mount and drawn as last read meanwhile, a read out or just
-            landed dropped once a change is heard), src/screens/chat/kept-cards.test.ts (each card's last read kept for
-            the tab, an older card never replacing a newer one, 500 of each kind),
+            landed dropped once a change is heard; a page's carried cards known before any read, an older one never
+            replacing a newer, none from an old server), server/api/chats-cards.test.ts (route 24 carries only the
+            cards the caller may see and the questions that settled), src/agent/mock.page-cards.test.ts (the demo's page
+            carries the same cards its card routes read), src/screens/chat/kept-cards.test.ts (each question's last
+            read kept for the tab, 500 at most),
             src/screens/chat/AskCard.revisit.test.ts and ChatQuestion.test.ts (a card read before draws from its first
             render and reads again, its buttons held until then, and until a read sent after a heard change lands; a failed
             read again says so with Try again in the buttons' row, and says nothing on a card with nothing to press; an open
             question isn't read by its id), src/screens/chat/AskCard.switch.test.ts (chat A, B, then A in one thread
             with the approval denied elsewhere: a press before the read again sends nothing, then it shows denied),
-            e2e/card-revisit.spec.ts (every frame of a return to order-tags: its waiting approval there, no loading line),
+            e2e/card-revisit.spec.ts (every frame of a return to order-tags, and of a reload on it: its waiting
+            approval there, no loading line),
             src/screens/chat/ask-card.test.ts (a partly failed batch's words),
             src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
             hold: each leaves live; a question answered from the composer never shows in the thread; the row holds each,

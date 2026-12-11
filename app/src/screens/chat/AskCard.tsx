@@ -37,8 +37,7 @@ import { detailRows } from './item-detail'
 import { allArgsLabel, argRows, ARGS_SHOWN, folds, hasJoiners, isUnreviewed, JOINER_NOTE, shortLabels, unreviewedText } from './unreviewed'
 import type { ArgRow } from './unreviewed'
 import { ACTION_CARD, ACTION_CARD_LOADING, CARD_MORE, CARD_ROWS } from './ask-look'
-import { actionRead, noteAction, notePress } from './card-fold'
-import { keepAction, lastAction } from './kept-cards'
+import { actionRead, lastCard, noteAction, notePress } from './card-fold'
 import { approveForLevel, levelChangedText, levelFailedText, levelPendingToast, levelSetToast, setLevelAfter, settledForLevel } from './allow-tool'
 import type { LevelTool } from './allow-tool'
 
@@ -171,7 +170,6 @@ const checksEach = (card: ActionCard) => !!card.batch && card.state === NEEDS_CH
 const pressable = (card: ActionCard) => buttonsOf(card).length > 0 || checksEach(card)
 
 // Every card the chat's card reads: kept for the tab, and told to the thread.
-const keepAndNote = (card: ActionCard) => { keepAction(card); noteAction(card) }
 /** A card answered here, before the server's word: nothing more to press. */
 const ANSWERED: ActionCard['can'] = { allowOnce: false, alwaysAllow: false, approve: false, deny: false, undo: false, resolve: false, withdraw: false }
 
@@ -180,17 +178,15 @@ const ANSWERED: ActionCard['can'] = { allowOnce: false, alwaysAllow: false, appr
  */
 export function AskPart({ actionId }: { actionId: string }) {
   // Keyed by the action: another card is another card (View as switches the chat's part from the Admin's card to the Member's).
-  // Every card it reads tells the thread, which folds it into the turn's steps once it settles (card-fold.ts). A card
-  // read before in this tab (the chat opened again, a far row back in view) draws as it was at once and reads itself again;
-  // the thread's read of it, while out, is that read (no second request), and one that landed just now (the card drawn
-  // because of it, in an ended turn) is the card as read.
+  // Every card it reads tells the thread's store (card-fold.ts), which folds it into the turn's steps once it settles. A
+  // card read since the thread mounted (the chat's page carried it, the thread read it) is the card as read; the thread's
+  // read of it, while out, is its read (no second request); any other card the store knows (the chat opened again, a far
+  // row back in view) draws as it was at once and reads itself again.
   const thread = actionRead(actionId)
-  const initial = thread instanceof Promise ? undefined : thread
-  // What it starts from is kept too (every later card is, through `onChange`).
-  useState(() => { if (initial) keepAction(initial) })
+  const last = lastCard(actionId)
   return (
-    <AskCard key={actionId} actionId={actionId} onChange={keepAndNote} seen={lastAction(actionId)}
-      initial={initial} reading={thread instanceof Promise ? thread : undefined} />
+    <AskCard key={actionId} actionId={actionId} onChange={noteAction} seen={last && { card: last, at: 0 }}
+      initial={thread instanceof Promise ? undefined : thread} reading={thread instanceof Promise ? thread : undefined} />
   )
 }
 

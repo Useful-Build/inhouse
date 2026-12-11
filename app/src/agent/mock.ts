@@ -348,7 +348,10 @@ export class MockAgent extends MockAgentRecords implements AgentClient {
   /** Waits for the engine and lazy demo stores (for tests under fake clocks). */
   preload(): Promise<void> { return Promise.all([this.loadEngine(), this.demoJobs(), this.demoActions()]).then(() => undefined) }
   async listChats(opts: { cursor?: string; limit?: number; deleted?: boolean } = {}): Promise<ChatList> { return (await this.loadEngine()).listChats(opts) }
-  async getChat(id: string, cursor?: string): Promise<ChatPage> { return (await this.loadEngine()).getChat(id, cursor) }
+  async getChat(id: string, cursor?: string): Promise<ChatPage> {
+    const page = await (await this.loadEngine()).getChat(id, cursor)
+    return { ...page, cards: await this.pageCards(page.messages) }
+  }
   async resetSession(chatId: string): Promise<void> { return (await this.loadEngine()).resetSession(chatId) }
   async send(chatId: string, input: ChatSendInput): Promise<SendTurnResult> {
     const engine = await this.loadEngine()

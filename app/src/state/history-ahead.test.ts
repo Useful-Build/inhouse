@@ -33,6 +33,9 @@ async function load() {
   const store = await import('./store')
   const { agent } = await import('../agent')
   await import('../screens/chat/run')
+  // A page's cards seed the thread's card store, which the read loads beside the page (store-history.ts).
+  await import('../screens/chat/card-fold')
+  await import('../screens/chat/card-code')
   const mock = agent as unknown as MockAgent
   await mock.preload()
   /** The chats the agent keeps (no sample turns): the ones a read ahead may read. */
