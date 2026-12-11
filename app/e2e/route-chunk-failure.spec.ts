@@ -69,7 +69,8 @@ test("A page's chunk loads while the pointer rests on its nav item, so the first
   }
   await expect.poll(() => pending.size).toBe(0)
   await library.click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible()
+  await expect(page).toHaveTitle('Library · Inhouse')
+  await expect(page.locator('main h1').first()).toBeVisible()
   await account.click()
   await page.getByRole('menu', { name: 'Account' }).getByRole('menuitem', { name: 'Your settings', exact: true }).click()
   await expect(page).toHaveURL(/#\/settings\//)

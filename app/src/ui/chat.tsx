@@ -10,7 +10,6 @@ import { fmtWhen } from '@/lib/format'
 import { display, nowOf } from '../state/display'
 import { cn } from '@/lib/utils'
 import { REST_MS } from '@/lib/intent'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -328,7 +327,7 @@ export function ChatRowsLoading() {
       <span className="sr-only">Loading tasks</span>
       {SKELETON_WIDTHS.map(w => (
         <div key={w} aria-hidden="true" data-chat-skeleton className="flex h-8 flex-none items-center pl-2.5">
-          <Skeleton className={cn('h-3.5 animate-none rounded-sm', w)} />
+          <span className={cn('h-3.5 rounded-sm bg-fill', w)} />
         </div>
       ))}
     </div>
