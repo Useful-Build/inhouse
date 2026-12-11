@@ -118,9 +118,9 @@ describe("Activity's plain words for a connected tool's call", () => {
     await send(id, await hubVia(async () => ({ ok: true, value: { ok: true, value } })))
     return cardNow(id)
   }
-  it("says the tool's name in words, never its id, while the card keeps its exact title", async () => {
+  it("says the tool's name in words, never its id, in the card's title and its plain words", async () => {
     const card = await cardNow(await ask())
-    expect(card.title).toBe('Use notes_notes_write in Notes desk')
+    expect(card.title).toBe('Notes write in Notes desk')
     expect(card.plain).toEqual({ title: 'Write in Notes desk', reads: false })
   })
   it('a sent call says it went, or that the tool answered with an error, never the ref with its id', async () => {
