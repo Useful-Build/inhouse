@@ -6,7 +6,9 @@
 //  - live words stay on screen next to the stored answer, or the stored answer differs from what streamed;
 //  - the status line still shows over the words;
 //  - the stored part is a second copy, drawn in another element: at the frame it takes over, the block's first text node is
-//    another node, or the block's height changes by more than 4 px (the words re-flow).
+//    another node, or (for an answer the check doesn't change, `stream-plain`: words and a code block) the block's height
+//    changes by more than 4 px. This answer's own links do change: the checked text prints a blocked link's address (S-26),
+//    which the unchecked words never show.
 // A turn needs a container, so this runs on the per-PR test deployment (E2E_TEST_BUILD_REMOTE) and skips on the local test
 // build. No real model is called.
 import { expect, test } from '../support/test-build/index.js'
@@ -48,6 +50,8 @@ test('the answer streams in as the model writes it, inert, and its stored part t
     const firstText = (el: Element) => document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) }).nextNode()
     let block: Element | null = null
     let text: Node | null = null
+    // Sampling again from the next answer's first live words.
+    ;(window as unknown as { __rearm: () => void }).__rearm = () => { frames.length = 0; block = null; text = null }
     const sample = () => {
       block ??= document.querySelector('[data-live-words]')
       if (block !== null && frames.length < 2000) {
@@ -75,17 +79,33 @@ test('the answer streams in as the model writes it, inert, and its stored part t
   for (const s of snaps) expect([s.links, s.images, s.status], `live words held a link or an image, or showed with the status line: ${s.text}`).toEqual([0, 0, 0])
   const grew = seen.filter((t, i) => i > 0 && t.length > seen[i - 1]!.length && t.startsWith(seen[i - 1]!))
   expect(grew.length, `the live words never grew: ${JSON.stringify(seen)}`).toBeGreaterThan(2)
-  // The frame the stored part took over: the same element, its first text node the same, its height within 4 px.
-  const frames = await page.evaluate(() => (window as unknown as { __frames: { live: boolean; connected: boolean; height: number; sameText: boolean }[] }).__frames)
-  const swap = frames.findIndex((f, i) => i > 0 && frames[i - 1]!.live && !f.live)
-  expect(swap, `the block never turned from live to stored in place: ${JSON.stringify(frames.slice(-5))}`).toBeGreaterThan(0)
-  const [was, now] = [frames[swap - 1]!, frames[swap]!]
-  expect(now.connected, 'the live block is the stored part\'s element').toBe(true)
-  expect(now.sameText, 'the block\'s first text node is the same node at the swap').toBe(true)
-  expect(Math.abs(now.height - was.height), `the block's height at the swap: ${was.height} then ${now.height}`).toBeLessThanOrEqual(4)
+  // The frame the stored part took over: the same element, its first text node the same.
+  const atSwap = async () => {
+    const frames = await page.evaluate(() => (window as unknown as { __frames: { live: boolean; connected: boolean; height: number; sameText: boolean }[] }).__frames)
+    const swap = frames.findIndex((f, i) => i > 0 && frames[i - 1]!.live && !f.live)
+    expect(swap, `the block never turned from live to stored in place: ${JSON.stringify(frames.slice(-5))}`).toBeGreaterThan(0)
+    const [was, now] = [frames[swap - 1]!, frames[swap]!]
+    expect(now.connected, 'the live block is the stored part\'s element').toBe(true)
+    expect(now.sameText, 'the block\'s first text node is the same node at the swap').toBe(true)
+    return [was.height, now.height] as const
+  }
+  await atSwap()
   const answer = (await stored.textContent()) ?? ''
   for (const t of seen) {
     const head = t.slice(0, Math.min(t.length, FIRST_SENTENCE.length))
     expect(answer.startsWith(head), `the stored answer "${answer.slice(0, 80)}" doesn't start as the live words did: "${head}"`).toBe(true)
   }
+
+  // An answer the check leaves as it is (words and a code block): at the swap its height changes by 4 px or less.
+  // Once the first turn is over (Stop gone), so this one is sent, not queued.
+  await expect(page.locator('[data-composer]').getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0, { timeout: 60_000 })
+  await page.evaluate(() => (window as unknown as { __rearm: () => void }).__rearm())
+  await page.getByRole('textbox', { name: 'Message Inhouse' }).fill('scenario:stream-plain write it as you go')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  const plain = page.getByText('That is all.', { exact: false })
+  await expect(plain.or(miss).first()).toBeVisible({ timeout: 150_000 })
+  expect(await miss.count()).toBe(0)
+  await expect(page.locator('[data-live-words]')).toHaveCount(0)
+  const [was, now] = await atSwap()
+  expect(Math.abs(now - was), `the block's height at the swap: ${was} then ${now}`).toBeLessThanOrEqual(4)
 })

@@ -338,6 +338,8 @@ export const MEMORY_SAVE_TEXT = 'Likes the weekly stock report as a table.'
 /** What the `routine-create` scenario sends and says. */
 /** The `stream-words` answer: plain words, then a web link, an in-app link and an image, each inert while it streams. */
 export const STREAM_WORDS_TEXT = 'Streaming words arrive a few at a time while the model writes them. Here is a [web link](https://example.com/report), an [in-app link](#/chats) and a picture ![chart](https://example.com/chart.png) that stay plain text until the answer is stored. The end.'
+/** The `stream-plain` answer: words and a code block with nothing the server's check changes, so the stored text draws exactly as the live words did. */
+export const STREAM_PLAIN_TEXT = 'These words stream in as plain text and nothing in them changes when the answer is stored, so the block keeps its height. A short query follows.\n\n```ts\nconst total = orders.reduce((sum, o) => sum + o.value, 0)\n```\n\nThat is all.'
 export const ROUTINE_CREATE_INPUT = { name: 'Stock check', instruction: 'scenario:hello Check stock and say what is low.', days: 'daily', time: '06:00' }
 export const ROUTINE_CREATED_ANSWER = 'The routine was created.'
 /** The `hub-write-refused` scenario's document and answers. */
@@ -681,6 +683,8 @@ export const SCENARIOS: Record<string, Scenario> = {
    * turn is open. Its text holds a link, an in-app link and an image, which stay inert until the stored answer.
    */
   'stream-words': { turns: [{ content: [{ type: 'text', text: STREAM_WORDS_TEXT }], stream: { pieces: 24, everyMs: 150 }, expect: mainLoop() }] },
+  /** As `stream-words`, with no link or image: its stored text draws exactly as its live words did (no address added). */
+  'stream-plain': { turns: [{ content: [{ type: 'text', text: STREAM_PLAIN_TEXT }], stream: { pieces: 16, everyMs: 150 }, expect: mainLoop() }] },
   /** A new chat's first answer, and the short title the side model gives the chat (`Scenario.title`). */
   'chat-title': { turns: [{ content: [{ type: 'text', text: CHAT_TITLE_ANSWER }], expect: mainLoop() }], title: CHAT_TITLE },
 
