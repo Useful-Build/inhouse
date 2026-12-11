@@ -463,6 +463,8 @@ export class BrandAgent extends DurableObject<Env> implements BrandAgentRpc {
     return this.core.resumeDeferred(chatId, decision, questionId)
   }
   async personData(p: { personId: string; mode: 'count' | 'delete' }): Promise<PersonDataAnswer> {
+    // Before the rows go, so no refresh (pending or in flight) writes the person's copy back.
+    if (p.mode === 'delete') this.promptCopy.forget(p.personId)
     return this.core.personData(p.personId, p.mode)
   }
 
