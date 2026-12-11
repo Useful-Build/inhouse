@@ -103,19 +103,13 @@ export const getChat: Handler = async c => {
   // messages by id, so both is fine; read the other way round, it could be in neither). The steps summaries come in the
   // same call, since the page's ids aren't known before it is read. Then the page, in one D1 batch. A chat that isn't
   // the caller's throws the BrandAgent's answer away (its steps are the caller's own only) and reads nothing of the chat.
-  const open = await brandAgent(c.env).chatOpen(chatId.data, { owner: who.ownerId }, before, STEPS_REACH)
+  const open = await brandAgent(c.env).chatOpen(chatId.data, { owner: who.ownerId }, before, HISTORY_PAGE)
   const page = await historyPage(storesOf(c), chatId.data, who.ownerId, before)
   if (!page) return apiError('not_found')
   c.access.requireObject({ ownerId: page.chat.ownerId })
   const messages = page.messages.map(m => (m.role === 'agent' && Object.hasOwn(open.steps, m.trace) ? { ...m, steps: open.steps[m.trace] } : m))
   return apiJson({ ...page, chat: summary(page.chat, new Set(open.runs.filter(r => r.live).map(r => r.chatId))), messages, runs: open.runs })
 }
-
-/**
- * How many stored positions below the cursor the steps summaries cover: a page and as many again, for the rows a page
- * doesn't show (a question's resume) and a turn whose rows the BrandAgent has fixed but D1 doesn't hold yet.
- */
-const STEPS_REACH = 2 * HISTORY_PAGE
 
 /** A history page's `cursor` (`p<pos>`): the position it reads before, null for the newest page, or the 400 answer. */
 export function historyCursor(c: HandlerContext): number | null | { error: Response } {

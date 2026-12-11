@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // A stored answer's steps row is final in the chat's first frame: drawn from the steps summary route 24 sends with the page
-// (its label and whether it shows), with no trace read. The trace is read when the row opens, and the list opens only
-// once it is here.
+// (its label and whether it shows), with no trace read. The trace is read when the row is hovered, pressed or opened, and
+// the list opens only once it is here. A read that fails leaves the row, with an inline error and Retry.
 import { createElement } from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -81,17 +81,42 @@ describe('StepsLine from a stored summary', () => {
     expect(label()).toBe('Worked for 12s')
   })
 
+  // The row stays after the thread re-renders on the failure, and says so beside it (not in a toast); Retry asks again.
   test('a trace that fails to read says so and opens nothing; the next click asks again', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    fake.getTrace.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ...trace, id: 't_FFFFFFFFFFFFFFFFFFFFFF' })
-    await show(summary, 't_FFFFFFFFFFFFFFFFFFFFFF')
-    const trigger = () => host.querySelector<HTMLButtonElement>('[data-steps] button')!
-    await act(async () => { trigger().click() })
-    expect(fake.toasts).toEqual(["Couldn't load this list. Try again."])
+    const id = 't_FFFFFFFFFFFFFFFFFFFFFF'
+    fake.getTrace.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ...trace, id })
+    await show(summary, id)
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-steps] button')!.click() })
+    // The thread re-renders once the read has failed (useTraces): the trace now reads as null.
+    await show(summary, id)
+    expect(traceOf(id, false)).toBeNull()
+    expect(label(), 'the row stays, its label as it was').toBe('Worked for 12s')
+    expect(host.querySelector('[data-steps-failed]')?.textContent).toBe("Couldn't load the steps.Retry")
+    expect(fake.toasts, 'said beside the row, not in a toast').toEqual([])
     expect(host.querySelector('[data-list]')).toBeNull()
-    await act(async () => { trigger().click() })
-    await show(summary, 't_FFFFFFFFFFFFFFFFFFFFFF')
+    const retry = [...host.querySelectorAll<HTMLButtonElement>('[data-steps-failed] button')].find(b => b.textContent === 'Retry')!
+    await act(async () => { retry.click() })
+    await show(summary, id)
     expect(fake.getTrace).toHaveBeenCalledTimes(2)
     expect(host.querySelector('[data-list]')).not.toBeNull()
+    expect(host.querySelector('[data-steps-failed]')).toBeNull()
+    expect(label()).toBe('Worked for 12s')
+  })
+
+  test('hovering or pressing the row reads its trace ahead, once, so the open needs no second read', async () => {
+    const id = 't_HHHHHHHHHHHHHHHHHHHHHH'
+    fake.getTrace.mockResolvedValue({ ...trace, id })
+    await show(summary, id)
+    const trigger = host.querySelector<HTMLButtonElement>('[data-steps] button')!
+    await act(async () => { trigger.dispatchEvent(new MouseEvent('pointerover', { bubbles: true })) })
+    await act(async () => { trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) })
+    expect(fake.getTrace).toHaveBeenCalledTimes(1)
+    expect(fake.getTrace).toHaveBeenCalledWith(id)
+    await show(summary, id)
+    expect(label(), 'the trace arriving changes nothing on screen').toBe('Worked for 12s')
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-steps] button')!.click() })
+    expect(host.querySelector('[data-list]')).not.toBeNull()
+    expect(fake.getTrace).toHaveBeenCalledTimes(1)
   })
 })

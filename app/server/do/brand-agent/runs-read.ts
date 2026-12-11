@@ -23,6 +23,7 @@ import type { StepsSummary, Trace, TraceStep, TraceUsage } from '../../../shared
 import type { ModelCallUsage, RunScope, RunsHealth } from './ports.ts'
 import { callsMicro } from './turn-calls.ts'
 import { ioFrom } from '@eval-trace'
+import { safeError } from '../../safe-error.ts'
 import { scrubSecrets } from '../../trace/scrub.ts'
 import { capUtf8, TOOL_ERROR_MAX_BYTES } from './map-events.ts'
 
@@ -70,23 +71,30 @@ export function chatRuns(sql: SqlStorage, chatIds: string[]): ActiveRun[] {
 
 /**
  * Route 24's steps summaries, read in the same call as its runs: the runs must be read before the page (a turn flushed in
- * between is then in one or both), so the page's ids aren't known yet. Instead: each turn of the chat in the scope, newest
- * first, whose stored rows start below `before` (the page's cursor; null for the newest page), until the turns taken hold
- * at least `rows` positions (the page and room for the rows it doesn't show). A page turn past that reach has no summary,
- * and the client reads its trace. From `traceOf` itself, so a summary can't disagree with the trace the row opens to.
+ * between is then in one or both), so the page's ids aren't known yet. Instead: each turn of the chat in the scope whose
+ * rows are in D1 (`d1_flushed`; one that isn't is on no page yet), newest first, whose stored rows start below `before`
+ * (the page's cursor; null for the newest page), until the turns taken hold at least `rows` positions (the page's own
+ * size: only its turns). A page turn past that reach (a page holding a question's resume row, which it doesn't show,
+ * reaches one turn further) has no summary, and the client reads its trace. From `traceOf` itself, so a summary can't
+ * disagree with the trace the row opens to. A turn whose records can't be read (a corrupt row) has none either, and is
+ * logged: one turn never fails the chat's open.
  */
 export function chatSteps(sql: SqlStorage, chatId: string, scope: RunScope, before: number | null, rows: number, nowMs: number): Record<string, StepsSummary> {
   const turns = sql.exec<{ turn_id: string; pos_from: number; pos_to: number }>(
     `SELECT turn_id, pos_from, pos_to FROM turns WHERE run_id IN (SELECT run_id FROM runs WHERE chat_id = ?) AND owner_id = ?
-      AND pos_from IS NOT NULL AND pos_from < ? ORDER BY pos_from DESC`, chatId, scope.owner, before ?? Number.MAX_SAFE_INTEGER).toArray()
+      AND d1_flushed = 1 AND pos_from IS NOT NULL AND pos_from < ? ORDER BY pos_from DESC`, chatId, scope.owner, before ?? Number.MAX_SAFE_INTEGER).toArray()
   const out: Record<string, StepsSummary> = {}
   let held = 0
   for (const t of turns) {
     if (held >= rows) break
     // A turn with no rows has `pos_to` one below `pos_from` (projection.ts): it holds none.
     held += t.pos_to - t.pos_from + 1
-    const trace = traceOf(sql, t.turn_id, scope, nowMs)
-    if (trace) out[t.turn_id] = stepsSummaryOf(trace)
+    try {
+      const trace = traceOf(sql, t.turn_id, scope, nowMs)
+      if (trace) out[t.turn_id] = stepsSummaryOf(trace)
+    } catch (err) {
+      console.error({ event: 'chat_steps_unreadable', chatId, turnId: t.turn_id, error: safeError(err) })
+    }
   }
   return out
 }
