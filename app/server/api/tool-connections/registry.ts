@@ -193,6 +193,22 @@ export async function removeOwnedConnections(c: ConnectionsCtx, ownerId: string)
   }
 }
 
+/**
+ * The retry for `removeOwnedConnections`, run where an Admin reads the connections list (route C): any listed connection
+ * whose owner is a removed member is removed as the removal would have, so a hub call that failed then isn't final. The
+ * list itself is the record of what is left, so no state is kept; a still-failing hub is logged again at error level on
+ * every pass. A member re-invited since is not removed (only a `removed` row counts), and a Member reading does nothing
+ * (a remove is an Admin's).
+ */
+export async function removeLeftConnections(c: ConnectionsCtx, listed: readonly { owner: string | null }[]): Promise<void> {
+  if (!actorOf(c)) return
+  const members = storesOf(c).members
+  for (const owner of new Set(listed.flatMap(x => (x.owner === null ? [] : [x.owner])))) {
+    if ((await members.get(owner))?.status !== 'removed') continue
+    await removeOwnedConnections(c, owner)
+  }
+}
+
 /** Two settings maps hold the same keys and values. */
 const sameSettings = (a: Record<string, string>, b: Record<string, string>) => {
   const ka = Object.keys(a).sort()

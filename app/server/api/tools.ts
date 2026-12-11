@@ -127,6 +127,11 @@ export function failureReason(code: string): NonNullable<ToolConnectionDetail['l
 export interface ToolsConnections {
   /** `now`: the clock, read by the sync once the hub has answered (its freshness stamp). */
   sync(at: { requestId: string; now(): number }): Promise<{ ok: true; listed: RuntimeConnection[] } | { ok: false; code: string }>
+  /**
+   * Finishes a removed member's personal connections that the removal left (its hub call failed), for the connections
+   * this sync listed. Absent: nothing is retried.
+   */
+  removeLeft?(c: HandlerContext, listed: readonly RuntimeConnection[]): Promise<void>
 }
 
 /** The connections port over the env's `HUB_CONNECT` and the request's copy store (route C's wiring line). */
@@ -317,6 +322,14 @@ export function toolsHandlers(resolve: (c: HandlerContext) => ToolsDeps): { list
       (deps.listView ?? deps.gateway).listAccounts(scopeOf(c, 'tools.list')), deps.accounts.list(), deps.accounts.enabledOperations(), syncedConnections(deps, c),
     ])
     if (!hub.ok) return hubFailure(hub.error)
+    if (connections !== null) {
+      // A failure is logged and never takes the page down; the next load tries again.
+      try {
+        await deps.connections.removeLeft?.(c, connections)
+      } catch (err) {
+        console.error({ event: 'owned_connections_retry_failed', requestId: c.requestId, error: safeError(err) })
+      }
+    }
     // A personal connection is listed to its owner only: another person, an Admin included, never sees it here. The hub
     // refuses them every call on it anyway; any Admin can still remove it (route 171) by its id.
     const me = c.principal.kind === 'person' ? c.principal.memberId : null

@@ -410,6 +410,18 @@ describe('route C: tools connected by address (Stage 1 M4-R2)', () => {
     // The sync starts before the account read has answered: neither waits for the other.
     expect(order.indexOf('sync:start')).toBeLessThan(order.indexOf('list:end'))
   })
+  it('the handler gives what the sync listed to the retry of removed members\' connections, and a retry that throws is logged, not fatal', async () => {
+    const connections = [runtime('mcp:minedesk', { owner: 'm_gone' })]
+    const f = fake({ connections })
+    const seen: unknown[] = []
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const h = toolsHandlers(() => ({ ...f.deps, connections: { ...f.deps.connections, removeLeft: async (_c, listed) => { seen.push(listed); throw new Error('hub down') } } }))
+    const r = await h.listTools(ctx(admin, 'GET', '/api/tools', {}))
+    expect(r.status).toBe(200)
+    expect(seen).toEqual([connections])
+    expect(err).toHaveBeenCalledWith(expect.objectContaining({ event: 'owned_connections_retry_failed' }))
+    err.mockRestore()
+  })
   it('a personal connection is listed to its owner only, as theirs; another Admin never sees it', async () => {
     const otherAdmin: Principal = { ...admin, memberId: 'm_admin2' }
     const connections = [runtime('mcp:minedesk', { owner: 'm_admin1' }), runtime('mcp:teamdesk')]
