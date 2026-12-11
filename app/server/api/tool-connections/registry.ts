@@ -7,6 +7,7 @@
 // - 163's `ifRev` is the hub's `policyRev`: the hub checks it on a change it holds (the settings); a
 //   name or about change alone is checked against the hub's revision read now. The text is last write wins.
 import { PrepareConnectionInputSchema, UpdateConnectionInputSchema } from '../../../shared/contract/connections.ts'
+import { safeError } from '../../safe-error.ts'
 import { ConnectionIdSchema } from '../../../shared/contract/connections.ts'
 import type { ConnectionActor, ConnectionView } from '../../../hub/index/contract.ts'
 import { apiError, apiJson } from '../../http.ts'
@@ -130,12 +131,16 @@ export async function removeConnection(c: ConnectionsCtx): Promise<Response> {
   if (!actor) return apiError('forbidden')
   const id = idOf(c)
   if (!id) return apiError('not_found')
-  const r = await removeOne(c, actor, id)
+  const r = await removeOne(c, actor, id, false)
   return 'ok' in r ? apiJson(r.ok) : r.failed
 }
 
-/** Route 171's remove, for one connection: the hub's remove, the unmark, the tombstone and its line. */
-async function removeOne(c: ConnectionsCtx, actor: ConnectionActor, id: string): Promise<{ ok: { revoked: boolean } } | { failed: Response }> {
+/**
+ * Route 171's remove, for one connection: the hub's remove, the unmark, the tombstone and its line. `owned`: the caller
+ * knows the connection exists (a removed member's own), so a hub that can't read it for this actor and a copy with no
+ * row still ends in the line alone, not a 404.
+ */
+async function removeOne(c: ConnectionsCtx, actor: ConnectionActor, id: string, owned: boolean): Promise<{ ok: { revoked: boolean } } | { failed: Response }> {
   const hub = gatewayOf(c)
   const store = storesOf(c).toolConnections
   const before = await settledAnswer(hub.getConnection(scopeOf(c, 'tool_connections.remove'), { actor, accountId: id }))
@@ -146,7 +151,8 @@ async function removeOne(c: ConnectionsCtx, actor: ConnectionActor, id: string):
   const u = await unmark(c, id)
   if (u !== 'ok') return { failed: apiError(u) }
   const row = await store.get(id)
-  if (!before.ok && (row === null || row.removed === 'removed')) return { failed: apiError('not_found') }
+  const gone = row === null ? !owned : row.removed === 'removed'
+  if (!before.ok && gone) return { failed: apiError('not_found') }
   await store.removed(id, r.value.revoked, r.value.generation, writer(c))
   return { ok: { revoked: r.value.revoked } }
 }
@@ -174,10 +180,15 @@ export async function removeOwnedConnections(c: ConnectionsCtx, ownerId: string)
     } else if (e.owner === ownerId) owned.push(e.accountId)
   }
   for (const id of owned) {
-    const r = await removeOne(c, actor, id)
-    // A 404: gone already (another remove got there first), which is what this wanted.
-    if ('failed' in r && r.failed.status !== 404) {
-      console.error({ event: 'owned_connection_left', memberId: ownerId, accountId: id, requestId: c.requestId, status: r.failed.status })
+    try {
+      const r = await removeOne(c, actor, id, true)
+      // A 404: gone already (another remove got there first), which is what this wanted.
+      if ('failed' in r && r.failed.status !== 404) {
+        console.error({ event: 'owned_connection_left', memberId: ownerId, accountId: id, requestId: c.requestId, status: r.failed.status })
+      }
+    } catch (err) {
+      // One connection's throw doesn't strand the rest.
+      console.error({ event: 'owned_connection_left', memberId: ownerId, accountId: id, requestId: c.requestId, error: safeError(err) })
     }
   }
 }

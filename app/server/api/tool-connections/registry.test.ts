@@ -64,7 +64,8 @@ function fakeHub(init: { refuse?: Partial<Record<keyof ConnectionsGateway, { cod
       const r = refused<ConnectionView>('getConnection')
       if (r) return r
       const v = held.get(req.accountId)
-      return v ? { ok: true, value: v } : { ok: false, error: { code: 'unknown_tool', message: 'unknown tool' } }
+      // The hub's owner check: a personal connection is unknown to anyone but its owner.
+      return v && (v.owner === null || v.owner === req.actor.memberId) ? { ok: true, value: v } : { ok: false, error: { code: 'unknown_tool', message: 'unknown tool' } }
     },
     async updateConnection(scope, req: UpdateConnectionRequest) {
       calls.push({ method: 'updateConnection', scope, req })
@@ -587,6 +588,35 @@ describe('removing a member removes their personal connections, as route 171 doe
     expect((await removeAs(unreadable, f.leaverId)).status).toBe(200)
     expect(f.held.has(f.theirs)).toBe(false)
     expect(f.held.has(f.others) && f.held.has(f.team)).toBe(true)
+  })
+
+  it('a copy with no row for one of theirs still ends in the line (the hub removed it, so a 404 would hide it)', async () => {
+    const f = await setUp()
+    await db.prepare('DELETE FROM tool_connections WHERE account_id = ?').bind(f.theirs).run()
+    const since = await lastLineId(db)
+    expect((await removeAs(f.hub, f.leaverId)).status).toBe(200)
+    expect(f.held.has(f.theirs)).toBe(false)
+    expect(await linesFor(since, f.theirs)).toEqual([['connection.removed', mid(firstAdmin), { accountId: f.theirs, revoked: true }]])
+  })
+
+  it('one connection that throws doesn\'t strand the next, and says so at error level', async () => {
+    const f = await setUp()
+    const second = slug()
+    expect((await prepareConnection(call(f.hub, personPrincipal(f.leaverId, 'admin'), { ...POST, body: prepareBody(second, { personal: true }) }))).status).toBe(201)
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let first = true
+    const flaky: ConnectionsGateway = {
+      ...f.hub,
+      removeConnection: async (scope, req) => {
+        if (first) { first = false; throw new Error('hub fell over') }
+        return f.hub.removeConnection(scope, req)
+      },
+    }
+    expect((await removeAs(flaky, f.leaverId)).status).toBe(200)
+    const gone = [f.theirs, `mcp:${second}`].filter(id => !f.held.has(id))
+    expect(gone).toHaveLength(1)
+    expect(err).toHaveBeenCalledWith(expect.objectContaining({ event: 'owned_connection_left', memberId: f.leaverId }))
+    err.mockRestore()
   })
 
   it('a hub that can\'t list still answers the removal, and says so at error level', async () => {
