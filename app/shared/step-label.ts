@@ -31,11 +31,11 @@ const MCP_LABELS: Readonly<Record<string, string>> = {
   memory_save: 'Saving to memory',
   memory_update: 'Updating memory',
   memory_forget: 'Forgetting a memory',
-  history_search: 'Searching past chats',
-  history_read: 'Reading a past chat',
+  history_search: 'Searching past tasks',
+  history_read: 'Reading a past task',
   // The Library tools (server/mcp/tools/library).
   library_search: 'Searching the Library',
-  library_get: 'Bringing a file into the chat',
+  library_get: 'Bringing a file into the task',
 }
 /** A script is its own step ("Running a script"). `code_run` on the `apps` server (invocations.ts `CODE_RUN_TOOL`). */
 export const CODE_RUN_TOOL_NAME = 'mcp__apps__code_run'

@@ -60,7 +60,7 @@ for (const theme of ['light', 'dark'] as const) {
   test(`the batch that partly went out fits a phone, and its full list marks the 3 that did not (${theme})`, async ({ page }) => {
     await start(page, '#/chats/loyalty-tags', theme)
     const card = cardOf(page, LOYALTY)
-    await expect(card).toContainText('Sent. 447 of 450 went out')
+    await expect(card).toContainText('Sent. 447 of 450 went out. 3 didn’t go out.')
     await fits(page, '[data-action-card]')
     await checked(page, `demo-batch-partly-sent-phone-${theme}`)
     await card.getByRole('button', { name: `See all 450: ${LOYALTY}` }).click()

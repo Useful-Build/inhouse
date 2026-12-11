@@ -518,7 +518,7 @@ describe('uploadFile (route 39) on the chat client', () => {
 })
 
 describe('refreshMemory: a fact saved after boot shows when the Memory page opens', () => {
-  const line = (key: string, text: string) => ({ key, text, source: 'Sam told your Inhouse agent in a chat', at: iso(5), rev: 1, scope: 'person' })
+  const line = (key: string, text: string) => ({ key, text, source: 'Sam told your Inhouse agent in a task', at: iso(5), rev: 1, scope: 'person' })
   const K1 = 'mem_AAAAAAAAAAAAAAAAAAAAAA'
   const K2 = 'mem_BBBBBBBBBBBBBBBBBBBBBB'
 

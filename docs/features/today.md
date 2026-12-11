@@ -60,8 +60,8 @@ Today: first-day checklist and Hide setup
             src/state/setup-hidden.test.ts, src/screens/today-connect.test.ts (the store step's Connect and its note:
             the demo never leaves the store unconnected on day one)
 
-Today and New chat: sample questions
-  Path:     Today with no cards; blank New chat
+Today and New task: sample questions
+  Path:     Today with no cards; blank New task
   Selector: `[data-prompt-bento]`, `[data-prompt-card]`, `[data-prompt-routine]`
   Expected: one table for the product and the demo (src/state/sample-questions.ts): no store gives the three no-tools
             questions and no routine; Shopify gives three questions from its pool, turning by the brand's local date

@@ -24,9 +24,11 @@ export const PAGES: NavDef[] = [...DAILY, ...AGENT, USAGE]
 export const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 /** A shortcut as this device writes it: ⌘⇧O on a Mac, Ctrl+Shift+O elsewhere. */
 const show = (shift: boolean, key: string) => (mac ? `⌘${shift ? '⇧' : ''}${key}` : `Ctrl+${shift ? 'Shift+' : ''}${key}`)
-/** Each shortcut's label (tooltips, the palette) and its `aria-keyshortcuts` value. */
+/** The same keys one by one, for key chips: ⇧ ⌘ O on a Mac (the order Mac menus write them), Ctrl Shift O elsewhere. */
+const keysOf = (shift: boolean, key: string): readonly string[] => (mac ? [...(shift ? ['⇧'] : []), '⌘', key] : ['Ctrl', ...(shift ? ['Shift'] : []), key])
+/** Each shortcut's label (tooltips), its keys (the palette's chips) and its `aria-keyshortcuts` value. */
 export const SHORTCUTS = {
-  palette: { label: show(false, 'K'), aria: mac ? 'Meta+K' : 'Control+K' },
-  newChat: { label: show(true, 'O'), aria: mac ? 'Meta+Shift+O' : 'Control+Shift+O' },
-  sidebar: { label: show(false, '\\'), aria: mac ? 'Meta+\\' : 'Control+\\' },
+  palette: { label: show(false, 'K'), keys: keysOf(false, 'K'), aria: mac ? 'Meta+K' : 'Control+K' },
+  newChat: { label: show(true, 'O'), keys: keysOf(true, 'O'), aria: mac ? 'Meta+Shift+O' : 'Control+Shift+O' },
+  sidebar: { label: show(false, '\\'), keys: keysOf(false, '\\'), aria: mac ? 'Meta+\\' : 'Control+\\' },
 } as const

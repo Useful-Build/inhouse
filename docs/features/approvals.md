@@ -101,8 +101,9 @@ Approvals: the agent's actions and questions (Stage 1 M2-H; the demo since the d
             approval can cover."; Undo after Always allow says Always allow stays on and where to remove it; at
             the hold's end the card reads itself every 2 s, then more slowly up to every 30 s, until it settles, on
             through failed reads, and an `action.updated` for it reads it again; a card that can't be read first offers
-            Try again; a question's answer is the option's own text, then "You answered: X" (or "Someone answered first:
-            X", or that the agent stopped waiting), and a lost delivery offers Try again with the same answer; with no
+            Try again; a question's answer here is the option's own text (own words are the chat composer's,
+            docs/features/library.md), then "You answered: X", X being the option or the person's own words (or "Someone
+            answered first: X", or that the agent stopped waiting), and a lost delivery offers Try again with the same answer; with no
             actions and no questions nothing is added and the page looks as before. A Pause sends every card in its hold
             back to waiting with the server's words ("The agent was paused, so this needs your approval again."), its
             buttons back and an "Approval sent back" notice; while paused no approval is taken (the card says it changed
@@ -235,7 +236,7 @@ M3-S1, M3-S2)
   Selector: a sent card `[data-action-card="sent"]`; a batch's `[data-card-more]` "See all 450" and the sheet's
             `[data-item-state="failed"]` rows; a draft order's lines (product, SKU and quantity) under its title; the
             stock reduction's "Can't be taken back"
-  Expected: the batch says "Sent. 447 of 450 went out" (the server's words) and its full list marks the 3 items that
+  Expected: the batch says "Sent. 447 of 450 went out. 3 didn’t go out." (under "Partly done", and stays in view in its chat) and its full list marks the 3 items that
             didn't with "It didn’t go out."; the draft order is "Create a draft order of 12 items" with its note and
             tags, and the stock reduction "Remove 40 units of stock from item 8012" is an exact card that went out; the
             agent's refusal of 900 units (over the 500 an admin set) says why and that nothing was asked or sent; the

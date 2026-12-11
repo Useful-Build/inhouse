@@ -124,7 +124,7 @@ export const STATES: UiState[] = [
   {
     name: 'chat-empty', scenario: 'Normal', hash: '#/today', ready: 'Good morning, Sam.',
     act: async page => {
-      await (await sidebar(page)).getByRole('button', { name: 'New chat' }).click()
+      await (await sidebar(page)).getByRole('button', { name: 'New task' }).click()
       await expect(page.getByText('What should we look into?')).toBeVisible()
     },
   },
@@ -245,7 +245,7 @@ export const STATES: UiState[] = [
       const rows = page.locator('main [data-chat-open]')
       await rows.nth(0).click()
       await rows.nth(1).click()
-      await expect(page.getByRole('toolbar', { name: 'Selected chats' })).toContainText('2 selected')
+      await expect(page.getByRole('toolbar', { name: 'Selected tasks' })).toContainText('2 selected')
     },
   },
   {
@@ -335,7 +335,7 @@ export const STATES: UiState[] = [
       await expect(page.getByRole('main').locator('[data-spend-bar]')).toContainText(/Monthly limit\s*\$400/)
     },
   },
-  page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out', true),
+  page_('act-chat-loyalty-tags', 'Normal', '#/chats/loyalty-tags', 'Sent. 447 of 450 went out. 3 didn’t go out.', true),
   page_('act-chat-draft-orders', 'Normal', '#/chats/draft-orders', 'Create a draft order of 12 items', true),
   page_('act-chat-stock-fixes', 'Normal', '#/chats/stock-fixes', 'Remove 40 units of stock from item 8012', true),
   page_('act-chat-order-note', 'Normal', '#/chats/order-note', 'came from the order, not from you', true),

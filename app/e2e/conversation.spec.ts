@@ -271,8 +271,8 @@ test('Conversation: an error turn has a steps line that opens the trace, and the
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'What your Inhouse agent did' })).toHaveCount(0)
 
-  // Gorgias is disconnected, so the new chat's sentence leaves it out; Larkdesk, connected by address, is named too.
-  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New chat' }).click()
+  // Gorgias is disconnected, so the new task's sentence leaves it out; Larkdesk, connected by address, is named too.
+  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New task' }).click()
   await expect(main(page).getByText('Connected to Shopify, Amazon, ShipBob, Xero, Meta Ads and Larkdesk.')).toBeVisible()
 })
 

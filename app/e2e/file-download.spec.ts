@@ -495,7 +495,7 @@ test('Chat title: while the short title is being made the bar and the row draw a
   await field.fill(question)
   await page.locator('[data-composer] [data-composer-send]').click()
   const title = page.locator('[data-topbar-title]')
-  const recent = page.getByRole('group', { name: 'Recent chats' })
+  const recent = page.getByRole('group', { name: 'Recent tasks' })
   // The answer is still coming: a bar where the title goes (its words only for a screen reader), in the bar and the row.
   await expect(title).toHaveAttribute('data-naming', '')
   await expect(recent.locator('[data-chat-open] [data-naming]')).toBeVisible()

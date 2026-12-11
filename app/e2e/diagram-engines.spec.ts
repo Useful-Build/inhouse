@@ -223,7 +223,7 @@ test('Diagram frame (every engine): a new chat draws its diagrams in a fresh fra
   // The same chat's next diagram draws in the same frame.
   await ask(page, 'Show me a diagram of how a refund moves through the team', 1)
   expect(await first.evaluate(el => el.isConnected)).toBe(true)
-  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New chat' }).click()
+  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'New task' }).click()
   // Diagrams this page hasn't drawn yet (a figure drawn before shows from the page's cache, with no draw).
   await ask(page, 'Show me one of each diagram type', PROMPT_DIAGRAM_TYPES.length)
   expect(await first.evaluate(el => el.isConnected)).toBe(false)

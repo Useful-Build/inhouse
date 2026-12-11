@@ -9,6 +9,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect, it } from 'vitest'
 import { RunStartFields } from '../protocol/index.ts'
+import { OFF_MAX } from '../../hub/index/schemas.ts'
 import { TOOLS_OFF_MAX } from './connections.ts'
 import {
   AttachmentRefSchema, ChatEventSchema, ChatFrameEnvelopeSchema, ChatIdSchema, CreateChatInputSchema, PauseStateSchema,
@@ -86,6 +87,8 @@ describe('a send (failure 4)', () => {
     expect(off(['mcp:notes', 'mcp:slackworkspace', 'shopify:store'])).toBe(true)
     expect(off(Array.from({ length: TOOLS_OFF_MAX }, (_, i) => `mcp:n${i}x`))).toBe(true)
     expect(off(Array.from({ length: TOOLS_OFF_MAX + 1 }, (_, i) => `mcp:n${i}x`))).toBe(false)
+    // The hub's run scope takes the same list, so every list the send takes parses there (pinned here: the hub's typecheck can't reach this file's imports).
+    expect(OFF_MAX).toBe(TOOLS_OFF_MAX)
     for (const bad of ['shopify', 'shopify:', 'Shopify:store', 'mcp:', 'mcp:Notes', 'mcp:n', 'mcp:1notes', `mcp:${'a'.repeat(25)}`]) expect(off([bad]), bad).toBe(false)
   })
   it('takes an attachment ref only with an f_ id of 22 characters and a 1-200 character name without control characters', () => {

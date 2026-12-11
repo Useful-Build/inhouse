@@ -190,6 +190,7 @@ export function cardOf(row: OutboxActionRow, viewer: Viewer, nowMs: number, batc
         batch: {
           itemCount: row.items_n, firstLines: batch.firstLines, firstRows: batch.firstRows, ...(entry.rowHeads ? { heads: entry.rowHeads } : {}),
           totals: { records: row.records, units: row.units, unitsLabel: entry.unitsLabel },
+          ...(batch.failed > 0 ? { failedCount: batch.failed } : {}),
           ...(batch.firstDetails.some(x => x !== null) ? { firstDetails: batch.firstDetails } : {}),
         },
       }

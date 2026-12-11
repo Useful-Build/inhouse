@@ -11,7 +11,8 @@ Product build: startup and initial loading screen
             names, demo switches or Reset demo. The build ignores `?demo` (`scripts/check-product-build.mjs` checks for
             the absence of the demo clock).
   Covered:  e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
-            then the app; no failure or retry screen shows it)
+            then the app; no failure or retry screen shows it; a link followed during loading opens its page, after a link
+            that named a settings tab that doesn't exist too), src/shell/route-sync.test.ts (a hash waiting to be read is pending)
 
 Product build: first load reads everything at once
   Path:     `npm run build:product`, any URL while signed in; the speed marks `ih:app-shell` and `ih:app-ready` (`src/lib/marks.ts`)
@@ -86,6 +87,9 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             The audit log reads its new lines while it's open, after any shared change. A tool sign-in that returns
             names `tools`, so the tool shows connected in every tab. An open chat reads its newest stored page again
             after a gap (a socket that reopened, a tab that came back) and keeps the older pages it already scrolled to;
+            a change made between a page's first reads and its socket's first open is heard too: the brand's object keeps
+            the lists it told in the last 30 seconds (with the owner of a person list) and a socket that opens is told
+            those once, so only the lists that changed are read again and a quiet team's first open costs nothing;
             a chat opened by link, outside the list's first page, follows a run that starts elsewhere. The socket
             answers `ping` with `pong` without waking the brand's object; a page that hears nothing for 10 seconds after
             its 25-second ping opens a new socket and catches up. A socket that never answers is replaced once only: the
@@ -105,12 +109,14 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             end, questions, unknown names, the lease), server/routines/end.test.ts (a slot's end notifies only after it
             commits), src/agent/http/stream/socket.test.ts and src/agent/http/socket-client.test.ts (kept open, notices
             read the named lists, run.started, the 30 s catch-up, a reopen catches up),
-            src/screens/chat/ChatQuestion.test.ts (a question answered elsewhere stops offering its options),
+            src/screens/chat/ChatQuestion.test.ts and ComposerQuestion.test.ts (a question answered elsewhere leaves the composer and the thread says how it ended),
             src/screens/approvals/open-questions.test.ts and agent-asks.test.ts (one shared read; a question asked
             mid-read still shows), src/screens/chat/AskCard.test.ts (one list read for every open card),
             server/do/brand-agent/asks.test.ts (one notice per new revision; the send's end delivers at once),
             server/questions/questions.test.ts (the expiry's bell row before its notice), e2e/api/socket.spec.ts (the
             two audiences on the real object: a chat notice reaches only its owner, a members notice everyone),
+            server/do/brand-agent/sockets-recent.test.ts (a socket that opens within 30 seconds of a change hears the shared
+            lists and its own person lists once; a quiet team, or an older change, tells it nothing),
             src/agent/http/live.property.test.ts (which lists a notice makes stale; each listener told once; a read
             never overlaps and the last change is always read; a held notice lands once on release),
             src/agent/http/stream/heartbeat.test.ts (a silent socket is replaced, a live one kept, a server that never
@@ -228,12 +234,21 @@ Demo upgrade: a stored demo
 
 Navigation: palette and shortcuts
   Path:     Cmd+K or Search -> type
-  Selector: palette, shortcuts Cmd+Shift+O, Cmd+\
-  Expected: pages, settings pages and chats open; Escape returns focus; shortcuts skip fields except Cmd+K; the palette
+  Selector: palette (dialog "Search", 640px), its field "Search pages, tasks and settings" with a Cmd+K chip, tablist
+            "Filter" (All, Pages, Tasks, Settings, Actions), the footer's key hints; shortcuts Cmd+Shift+O, Cmd+\
+  Expected: it opens on All with New task selected and lists Actions (New task with its key chips, the theme switch,
+            Reset demo in the demo), Pages in the sidebar's order, then Recent tasks last (the 3 newest, each with a
+            short age: "2h", "Yesterday"); settings pages and older tasks join All once you type; Tab and Shift+Tab move
+            between the tabs (wrapping) with focus kept in the field, and a click on a tab works too; Pages, Tasks
+            (every task, newest first), Settings and Actions each list only their kind, with their first row selected;
+            an empty search names the tab ("No settings match."); rows are 32px and the list is a whole number of rows
+            high, so it never cuts one; closing and reopening starts on All with an empty field; pages, settings pages
+            and tasks open; Escape returns focus; shortcuts skip fields except Cmd+K; the palette
             loads the first time it opens or once the browser is idle (not with Today's first load); Cmd+K before it has
             loaded opens it as soon as its chunk is in
-  Covered:  e2e/navigation.spec.ts, build-support/entry-graph.test.ts (the palette, cmdk and the base Code Block stay
-            out of the entry)
+  Covered:  e2e/navigation.spec.ts, e2e/palette-tabs.spec.ts, src/overlays/palette-view.test.ts,
+            src/lib/format.short-ago.test.ts, build-support/entry-graph.test.ts (the palette, cmdk and the base Code
+            Block stay out of the entry)
 
 Palette: theme switch
   Path:     Cmd+K -> Switch to dark theme (or light); Settings -> General -> Theme
@@ -244,18 +259,20 @@ Palette: theme switch
 
 Sidebar
   Path:     sidebar -> collapse
-  Selector: separator "Resize sidebar" on its right edge (desktop, full sidebar); head button "Search" (`⌘K` / `Ctrl+K`,
-            a 20px glyph); first row "New chat" (`[data-new-chat]`, its `⌘⇧O` chip `[data-new-chat-keys]` shown on
-            desktop only while the pointer or a keyboard focus ring is on the row) above nav "Main": Today, Approvals
-            (count), Library, then group "Inhouse agent" (Routines, Tools, Skills, Activity); Recent chats; rail: New
-            chat, then Search; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
-            "Expand sidebar" with `⌘\`); rail tooltips; Recent chats `[data-side-scroll]` (the rows' scroller)
+  Selector: separator "Resize sidebar" on its right edge (desktop, full sidebar); the head: the mark with "Inhouse" on
+            its line and the brand name under it, then buttons "Search" (`⌘K` / `Ctrl+K`, our drawn 20px glyph) and
+            "Notifications" (the bell, with its count badge and pop-up); the soft button "New task" (`[data-new-chat]`,
+            its `⌘⇧O` chip `[data-new-chat-keys]` shown on desktop only while the pointer or a keyboard focus ring is on
+            it) above nav "Main": Today, Approvals (count), Library, then group "Your agent" (Routines, Tools, Skills,
+            Activity); Recent tasks; rail: New task, Search, then the bell; the bottom row: the account row and button "Sidebar" (tooltip "Collapse sidebar" or
+            "Expand sidebar" with `⌘\`); rail tooltips; Recent tasks `[data-side-scroll]` (the rows' scroller)
   Expected: on desktop the sidebar has no card: it sits on the page's wall behind one hairline, its mark (no tile) level
-            with the top bar's title; the selected row (a page, the open chat, the account row) turns to ink with a
-            filled icon and one short ink line on the sidebar's edge glides to it (it jumps with reduced motion; See all
-            and pages the sidebar doesn't list show no line); the other rows and See all wait a step quieter until the
-            pointer or the keyboard is in the sidebar; "Your Inhouse agent", "Pinned" and "Recent chats" are small mono
-            caps; Recent chats lists every chat the app has read (the chat list's first page, 50; pinned ones under
+            with the top bar's title, "Inhouse" on the mark's line and the brand name under it, left-aligned with the
+            name; a hovered row takes the sidebar's hover step and the selected row (a page, the open task, the account
+            row) a soft fill one step stronger (`bg-fill-hover`), ink text at the rows' regular weight and the same
+            outline icon, with no edge marker; the other rows and See all wait a step quieter until the
+            pointer or the keyboard is in the sidebar; "Your agent", "Pinned" and "Recent tasks" are small mono
+            caps; Recent tasks lists every chat the app has read (the chat list's first page, 50; pinned ones under
             Pinned), newest first, so the rows fill the sidebar and scroll inside it, with See all at the end of the
             list on the titles' line; the scroller (full and rail) shows a slim light thumb on no track (`scrollbar-soft`:
             `faint`, `muted-foreground` under the pointer, per theme); the account row and the collapse button sit under the scroller, always in view
@@ -264,11 +281,11 @@ Sidebar
             at the list's end; Approvals' count is a sapphire tint (a sapphire dot on the rail); the bell carries the same badge with its unread count ("9+" above nine, none at zero) and keeps the name "Notifications, <n> unread",
             and the row is named "Approvals, <n> waiting" (the badge and dot are only drawn);
             collapsing narrows the column over a quarter of a second while the icons hold their place; the phone drawer
-            is the same rows on a card, never quiet; New chat is the first row above Today (U-11) and is selected
-            (`aria-current="page"`, the marker on it) on a blank new chat; Search sits in the head where New chat was
-            and opens the command palette (rail and phone drawer too; on a phone it closes the drawer first); ⌘⇧O and ⌘\
-            work while typing in the composer, and the old chat keeps its draft; deleting the last chat focuses New
-            chat; on a phone a chat page's top bar has a New chat icon (44px, chat pages only); two nav sections, the
+            is the same rows on a card, never quiet; "+ New task" is a full-width soft button (card fill, hairline) above
+            Today and is selected (`aria-current="page"`, the selected fill) on a blank new task; Search and the bell sit
+            in the head (the bell is no longer in the top bar); Search opens the command palette (rail and phone drawer too; on a phone it closes the drawer first); ⌘⇧O and ⌘\
+            work while typing in the composer, and the old chat keeps its draft; deleting the last task focuses New
+            task; on a phone a task page's top bar has a New task icon (44px, chat pages only); two nav sections, the
             second labelled and announced as a group; no team card, no Tools/Skills/Usage list at the bottom; the
             collapse button sits in the sidebar's bottom row beside the account row (desktop only; the top bar has
             none), and on the rail above the avatar; no button opens a team window; the rail shows group 1, a divider,
@@ -287,12 +304,12 @@ Sidebar
             (an answer or a resolve their card's `can` allows, never an admin's view of a member's card) and their open
             questions, read at start, on focus, on `action.updated` and after each answer, and shown even while the
             stage locks the row (`src/shell/asks-count.ts`)
-  Covered:  e2e/today-redesign.spec.ts (the 20px Search glyph, the New chat keys on hover and focus only),
+  Covered:  e2e/today-redesign.spec.ts (the 20px Search glyph, the New task keys on hover and focus only),
             e2e/navigation.spec.ts (order, `aria-current`, rail order, ⌘⇧O from the composer), e2e/sample-data.spec.ts
-            (Recent chats lists all 19 sample chats and scrolls in the sidebar, See all at its end, the account row
+            (Recent tasks lists all 19 sample chats and scrolls in the sidebar, See all at its end, the account row
             fixed; the rail), e2e/data-states.spec.ts (one chat on First day: See all under it, the account row at the
             foot),
-            e2e/navigation-phone.spec.ts (drawer New chat 44px and closes, top-bar icon on chat pages),
+            e2e/navigation-phone.spec.ts (drawer New task 44px and closes, top-bar icon on task pages),
             e2e/models-and-scroll.spec.ts, e2e/help-account-menu.spec.ts, e2e/library.spec.ts, e2e/ui-round-3.spec.ts,
             src/shell/asks-count.test.ts and e2e/real/actions-ui.spec.ts (the M2-H count), e2e/navigation.spec.ts and
             src/state/pane-width.test.ts (the resize: hover line and cursor, drag, its widest, the keys, a reload, Home
@@ -369,10 +386,11 @@ Trace window
             aren't paired; tool error text is stored and shown in Technical unscrubbed (#1204)
 
 Notifications
-  Path:     bell -> a line
+  Path:     sidebar head -> bell -> a line
   Selector: bell count
-  Expected: reading a line drops the count, Mark all as read empties it; agent-sent bell notices say which person's chat
-            sent them (or that they came from a routine for `m_system` runs); the pop-up is as tall as its list, up to
+  Expected: the bell sits beside Search in the sidebar's head (under Search on the rail), its pop-up opens under it (to
+            its right on the rail); reading a line drops the count, Mark all as read empties it; agent-sent bell notices
+            say which person's task sent them (or that they came from a routine for `m_system` runs); the pop-up is as tall as its list, up to
             560px or the room under the bell less 16px, with the header (Notifications, Mark all as read) fixed and the
             list scrolling under it (`[data-notices-scroll]`, `scrollbar-soft`)
   Covered:  e2e/navigation.spec.ts, e2e/menus.spec.ts (1440x560: fits the window, header stays, last line reachable)
@@ -477,7 +495,7 @@ Memory across reloads
   Covered:  e2e/memory.spec.ts, e2e/state.spec.ts, src/state/session.property.test.ts (two tabs)
 
 Phone layout (390) - FROZEN 2026-12-05 (docs/decisions/0031-desktop-first-phone-frozen.md): kept working only to
-e2e/phone-smoke.spec.ts (opens on Today with no sideways scroll, the drawer, New chat); the specs below run only with
+e2e/phone-smoke.spec.ts (opens on Today with no sideways scroll, the drawer, New task); the specs below run only with
 PHONE=1
   Path:     every page at 390x844
   Selector: sidebar, composer, menus, toasts

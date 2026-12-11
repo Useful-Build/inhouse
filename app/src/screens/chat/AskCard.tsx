@@ -413,7 +413,7 @@ export function AskCard({ actionId, initial, onChange, onOpenChat, whose = null,
         </div>
         {table && batch && <p className="m-0 pt-0.5 text-sm text-foreground-2 tabular-nums" data-card-total>{tableTotal(batch)}</p>}
         {onOpenChat && card.chatId && (
-          <button type="button" onClick={() => onOpenChat(card.chatId!)} aria-label={`Open the chat: ${card.title}`}
+          <button type="button" onClick={() => onOpenChat(card.chatId!)} aria-label={`Open the task: ${card.title}`}
             className="flex flex-none items-center gap-0.5 pt-0.5 text-sm text-foreground-3 hover:text-foreground">
             Open<Icon name="chevron_right" size={17} />
           </button>

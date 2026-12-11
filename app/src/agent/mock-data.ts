@@ -183,7 +183,7 @@ function routineDefs(): RoutineDef[] {
   const { name, freq, day, time, next, need, by } = seedRoutine
   if (![0, 1, 2].includes(need)) throw new Error(`Sample data: the routine "${name}" has an unknown stage "${String(need)}".`)
   // `by` stays: the routine's details say who made it ("Made by You" for the signed-in person).
-  const fromChat: Omit<RoutineDef, 'id'> = { name, freq, day, time, next, need: need as RoutineDef['need'], what: `Created in a chat: "${asked.user}"`, inChat: true, rev: 1, ...(by ? { by } : {}) }
+  const fromChat: Omit<RoutineDef, 'id'> = { name, freq, day, time, next, need: need as RoutineDef['need'], what: `Created in a task: "${asked.user}"`, inChat: true, rev: 1, ...(by ? { by } : {}) }
   const out = [...routines, fromChat].map(r => ({ ...r, id: routineIdOf(r.name) }))
   const ids = new Set(out.map(r => r.id))
   if (ids.size !== out.length) throw new Error('Sample data: two routines have the same id.')
@@ -272,15 +272,23 @@ const LOADING: AgentData = { ...DATA, ...NOTHING_YET, status: 'loading', resourc
 /** One tool's login expired this morning (scenarios.json): it stays connected but can't be read. */
 const LOST_TOOL = scenarios['Tool disconnected'].tool
 if (!Object.hasOwn(tools.details, LOST_TOOL)) throw new Error('Sample data: the Tool disconnected scenario names an unknown tool.')
+/**
+ * The chats a scenario with no agent actions lists: the demo's action cards show in the Normal scenario only (mock-core.ts
+ * `shown`), so a chat that holds one would show its card as gone ("This isn't there any more") with a Try again that can't work.
+ */
+const WITHOUT_ACTION_CHATS: AgentData['chat'] = {
+  chats: chats.filter(c => !c.turns.some(t => t.role === 'agent' && t.parts.some(part => part.type === 'ask'))),
+}
 const TOOL_DISCONNECTED: AgentData = {
   ...DATA,
+  chat: WITHOUT_ACTION_CHATS,
   // The hub couldn't answer for the tools connected by address (`connectionsUnreadable`, route C's flag): the list holds the built-in tools
   // alone and says so, and a link to one of them says it couldn't be read.
   tools: { ...withoutAddressTools(DATA.tools), connection: { [LOST_TOOL]: { status: 'disconnected', since: sampleAt('the Tool disconnected scenario', scenarios['Tool disconnected'].at) } }, connectionsUnreadable: true },
 }
 /** At the cap: this month's own usage with spend at the cap (usage.json `capReached`), so the chart, the cost per
  *  conversation and the breakdowns agree with it. Earlier months don't change. */
-const CAP_REACHED: AgentData = { ...DATA, usage: usageAtCap, usageMonths: [usageAtCap, ...usageHistory] }
+const CAP_REACHED: AgentData = { ...DATA, chat: WITHOUT_ACTION_CHATS, usage: usageAtCap, usageMonths: [usageAtCap, ...usageHistory] }
 /** The morning check's id: the Quiet day and Check failed scenarios change its last run. */
 const MORNING_CHECK = routineIdOf('Morning check')
 /** The routines with the morning check's last run as a scenario has it. */
@@ -291,6 +299,7 @@ const withMorningLast = (last: RoutineDef['last']): RoutineDef[] => DATA.routine
  */
 const QUIET_DAY: AgentData = {
   ...DATA,
+  chat: WITHOUT_ACTION_CHATS,
   problems: [],
   todaySummary: quietDaySummary,
   routines: withMorningLast({ at: sampleAt('the Quiet day scenario', '0d 06:00'), result: scenarios['Quiet day'].checkResult }),
@@ -305,6 +314,7 @@ const FAILED_CARD = scenarios['Check failed'].card
  */
 const CHECK_FAILED: AgentData = {
   ...DATA,
+  chat: WITHOUT_ACTION_CHATS,
   problems: [{
     id: failedCardId(FAILED_AT), sev: FAILED_CARD.sev, area: 'Orders', title: FAILED_CARD.title, sub: FAILED_CARD.sub, logos: ['shopify'],
     cost: { minor: 0, currency: 'USD' }, costNote: '', next: FAILED_CARD.next, doneText: 'Nothing done yet', found: [], sources: [],

@@ -282,8 +282,8 @@ export const listNames = (names: string[]) => names.length < 2 ? names.join('') 
 export const userName = (ctx: Pick<Ctx, 'agent' | 'data'>) => ctx.agent.settings['g:name']?.trim() || ctx.data.meta.currentUser.name
 /** The name of the member a record's `by` names (records carry member ids; the name comes from the members list). */
 export const byName = (data: AgentData, id: string) => data.people.members.find(m => m.id === id)?.name ?? 'A former member'
-/** Who made a brand skill: its `by` without the demo's ", in a chat". */
-export const skillMaker = (s: { by: string }) => s.by.replace(/, in a chat$/, '')
+/** Who made a brand skill: its `by` without the demo's ", in a task". */
+export const skillMaker = (s: { by: string }) => s.by.replace(/, in a task$/, '')
 /** The first word of a name: what the greeting uses. */
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 
@@ -320,7 +320,7 @@ export function capStatus(ctx: Ctx): CapStatus {
     spent, cap, alertAt,
     // The server's own answer when it judged the cap Settings shows now (Usage does the same); else spend against the cap.
     reached: ctx.data.usage.capReached !== undefined && ctx.data.usage.cap.minor === cap.minor ? ctx.data.usage.capReached : spent.minor >= cap.minor,
-    bannerText: `Your Inhouse agent has used ${fmtMoney(spent, display())} of ${fmtMoney(cap, display())} this month, so chats, routines and jobs are paused until next month or until an admin raises the spending limit. Waiting drafts can still be approved.`,
+    bannerText: `Your Inhouse agent has used ${fmtMoney(spent, display())} of ${fmtMoney(cap, display())} this month, so tasks, routines and jobs are paused until next month or until an admin raises the spending limit. Waiting drafts can still be approved.`,
   }
 }
 
@@ -356,8 +356,8 @@ export function usageSummary(m: { monthKey?: string; total: Money; cap: Money; a
   const capNote = !thisMonth
     ? over ? `Closed at ${pctNum}% of the limit.` : `Closed at ${pct} of the limit. Nothing was paused.`
     : reached
-      ? 'Spending limit reached today. Chats, routines and jobs are paused until next month or until an admin raises the spending limit.'
-      : `Admins get an email at ${m.alertAt}%. Your Inhouse agent pauses chats, routines and jobs at the limit.`
+      ? 'Spending limit reached today. Tasks, routines and jobs are paused until next month or until an admin raises the spending limit.'
+      : `Admins get an email at ${m.alertAt}%. Your Inhouse agent pauses tasks, routines and jobs at the limit.`
   return { hint, capNote }
 }
 
@@ -495,8 +495,8 @@ export function todayCopy(ctx: Ctx): TodayCopy {
     },
   ][S]
   let headSub = copy.headSub, headline = copy.headline
-  if (f.paused) headSub = 'Your Inhouse agent is paused, so chats, routines and jobs are stopped until an admin resumes it. Waiting drafts can still be approved.'
-  if (f.cap) headSub = 'Chats, routines and jobs are paused until next month or until an admin raises the spending limit. Drafts already waiting can still be approved.'
+  if (f.paused) headSub = 'Your Inhouse agent is paused, so tasks, routines and jobs are stopped until an admin resumes it. Waiting drafts can still be approved.'
+  if (f.cap) headSub = 'Tasks, routines and jobs are paused until next month or until an admin raises the spending limit. Drafts already waiting can still be approved.'
   if (f.isFirst) { headline = "We're setting up your Inhouse agent."; headSub = "Your admins connect each tool. There's nothing to install." }
   // The demo's Loading scenario is the morning check; in the product only the lists are being read: no claim, and
   // the line keeps its height.

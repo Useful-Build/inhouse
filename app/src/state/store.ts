@@ -70,7 +70,7 @@ function saveSession() {
     console.warn('Inhouse: could not save the session.', e)
     if (saveFailed) return
     saveFailed = true
-    useUi.getState().showToast("Couldn't save your drafts and chats. Your browser storage is full.", { icon: 'error' })
+    useUi.getState().showToast("Couldn't save your drafts and tasks. Your browser storage is full.", { icon: 'error' })
   }
 }
 /** Reset demo: forget the saved session. The store's fresh state is saved again on its next change. */
@@ -640,7 +640,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
     },
     pinChat: (id, pinned) => {
       agent.pinChat(id, pinned).catch(logFailure('could not pin the chat'))
-      showToast(pinned ? 'Chat pinned' : 'Chat unpinned', { icon: 'keep', ms: 4000 })
+      showToast(pinned ? 'Task pinned' : 'Task unpinned', { icon: 'keep', ms: 4000 })
     },
     openModelMenu: () => set(s => ({ modelMenuAsk: s.modelMenuAsk + 1 })),
     followActiveRuns: readActive,
@@ -686,7 +686,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
         if (moved && here) get().openChat(moved.from)
       }
       lastChatDelete = { ids: all, moved, undo }
-      showToast(`Deleted ${all.length} ${all.length === 1 ? 'chat' : 'chats'}`, { icon: 'delete', undo, key: CHAT_DELETE })
+      showToast(`Deleted ${all.length} ${all.length === 1 ? 'task' : 'tasks'}`, { icon: 'delete', undo, key: CHAT_DELETE })
     },
 
     // ---------- conversation ----------

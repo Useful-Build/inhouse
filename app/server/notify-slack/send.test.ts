@@ -226,8 +226,8 @@ describe('test 9: the bell, from notification_send', () => {
     expect(rendered.map(x => [x.template, x.personId, x.item.who, x.item.person])).toEqual([
       ['notify_routine_report', null, 'Sent by your Inhouse agent during a routine', undefined],
       ['notify_routine_message', null, 'Sent by your Inhouse agent during a routine', undefined],
-      ['notify_chat_report', s.owner, `Sent by your Inhouse agent in Name ${s.owner}'s chat`, `Name ${s.owner}`],
-      ['notify_chat_message', s.owner, `Sent by your Inhouse agent in Name ${s.owner}'s chat`, `Name ${s.owner}`],
+      ['notify_chat_report', s.owner, `Sent by your Inhouse agent in Name ${s.owner}'s task`, `Name ${s.owner}`],
+      ['notify_chat_message', s.owner, `Sent by your Inhouse agent in Name ${s.owner}'s task`, `Name ${s.owner}`],
     ])
     // 3. Legacy pre-L4 row (notify_message / notify_report with person_id = NULL) still renders cleanly.
     const legacyRow: NoticeRow = {
@@ -451,7 +451,7 @@ describe('test 6, since M2-N: a listed channel is a proposal through the outbox,
   // A person's chat is private to them, Admins included: a removed owner's notice never reaches every Admin's bell.
   it('the operation off, the chat owner removed (or an old Inhouse row, or no chat): refused owner_inactive, no bell, no row, no line', async () => {
     const off = (): SlackLegAnswer => ({ kind: 'refused', reason: 'over_ceiling', text: 'This kind of action is turned off for this brand, so nothing was asked or sent.' })
-    const refusal = { reason: 'owner_inactive', text: 'This chat’s owner is no longer an active member, so nothing was sent to Slack or a bell.' }
+    const refusal = { reason: 'owner_inactive', text: 'This task’s owner is no longer an active member, so nothing was sent to Slack or a bell.' }
     for (const ownerKind of ['removed', 'inhouse', 'no chat'] as const) {
       const t = await scene()
       const owner = ownerKind === 'inhouse' ? await member('inhouse') : await member('person', ownerKind === 'removed' ? 'removed' : 'active')

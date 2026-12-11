@@ -135,12 +135,30 @@ export function buildStart(i: StartInput): StartWithoutToken {
 /**
  * The start's `titleFrom` for a turn: its message, cut to `TITLE_FROM_MAX_CHARS`, when the turn is the first of a
  * person's chat (no other turn in it) and is the person's own question (not a resume, a job's step, structured output
- * or a routine's run). Undefined otherwise, so a later message never names the chat again.
+ * or a routine's run). On the chat's second turn, the first turn's `titleFrom` again when its title never came
+ * (`untitled`: the side model answered too slowly and was cut, or failed), so a slow answer once isn't the chat's
+ * name for good; asked this once only. Undefined otherwise, so a later message never names the chat again.
  */
-export function titleFromOf(t: { text: string; ownerId: string; resume: boolean; job: boolean; structured: boolean; otherTurns: number }): string | undefined {
-  if (t.otherTurns > 0 || t.resume || t.job || t.structured || t.ownerId === SYSTEM_MEMBER_ID) return undefined
+export function titleFromOf(t: { text: string; ownerId: string; resume: boolean; job: boolean; structured: boolean; otherTurns: number; untitled?: string | null }): string | undefined {
+  if (t.resume || t.job || t.structured || t.ownerId === SYSTEM_MEMBER_ID) return undefined
+  if (t.otherTurns === 1 && t.untitled != null) return t.untitled
+  if (t.otherTurns > 0) return undefined
   const text = t.text.trim().slice(0, TITLE_FROM_MAX_CHARS).replace(/[\uD800-\uDBFF]$/, '')
   return text === '' ? undefined : text
+}
+
+/**
+ * The chat's other turn's `titleFrom`, when that turn's start asked for a title that never came (`turns.titled` still
+ * 0); null otherwise. `titleFromOf` uses it on the chat's second turn only. The start sets `titled` to 0 when it asks
+ * (a title already come stays 1) and the title event sets it to 1 (core-ingest.ts `nameChat`).
+ */
+export function untitledFrom(sql: SqlStorage, chatId: string, turnId: string): string | null {
+  const row = sql.exec<{ start_json: string }>(
+    'SELECT start_json FROM turns WHERE chat_id = ? AND turn_id != ? AND titled = 0 AND start_json IS NOT NULL LIMIT 1', chatId, turnId,
+  ).toArray()[0]
+  if (row === undefined) return null
+  const from = (JSON.parse(row.start_json) as { titleFrom?: unknown }).titleFrom
+  return typeof from === 'string' ? from : null
 }
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')

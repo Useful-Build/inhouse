@@ -10,9 +10,9 @@ export const JOB_STOPPED_BODY: Readonly<Record<Exclude<JobOutcome, 'done'>, stri
   budget: 'It reached the most a job may spend. An admin can raise the per-job limit in Settings, then ask again.',
   time: 'It reached the 8-hour limit for one job.',
   stuck: 'It stopped making progress, so it was stopped.',
-  failed: 'Something went wrong, so it stopped. You can ask again in the chat.',
+  failed: 'Something went wrong, so it stopped. You can ask again in the task.',
   cancelled: 'It was stopped before it finished.',
-  taken_over: 'A new message in the chat took over.',
+  taken_over: 'A new message in the task took over.',
 }
 
 /** A `budget` end the brand's monthly cap caused: the job's own budget had room. */

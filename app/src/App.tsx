@@ -181,7 +181,7 @@ const toHash = (page: Page, appKey: string, setTab: string, chat: string, menu =
 const SETTINGS_TABS = settingsTabs(demo === null)
 /** The list each page shows that the agent's work fills (read again when the page opens). A skill's page reads its own skill (route 84), not the list: a list answer landing mid-read is what made its instructions show, vanish and show again (U-07). */
 const PAGE_LIST: Partial<Record<Page, RefreshList>> = { today: 'problems', approvals: 'problems', library: 'library', activity: 'activity', skills: 'skills', usage: 'usage' }
-const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Chats', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
+const PAGE_LABEL: Record<Page, string> = { today: 'Today', library: 'Library', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', connect: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
 /** A link that names a page, tool or tab that doesn't exist lands where it did before, and says so. */
 const notFound = (where: string) => useUi.getState().showToast(`That page doesn't exist. You're on ${where}.`, { icon: 'info', key: 'route-notice' })
 const SETTINGS_DEFAULT = 'you-general'
@@ -304,11 +304,15 @@ function useHashRoute() {
   const chatIsNew = started.some(c => c.id === chatKey)
   const skillKnown = !!skillBySlug(data, agentState, skillKey)
   const skillsStatus = data.resources.skills.status
+  // The cleanups below judge the route the app is on; one that read a hash the person has since replaced must not rewrite it.
+  // They stand aside while a newer hash waits, and run again (this tick) once the listener has read it.
+  const [readTick, setReadTick] = useState(0)
   useEffect(() => {
     const apply = () => {
       const r = fromHash(location.hash)
       const ui = useUi.getState()
       hashBar.adopt()
+      setReadTick(t => t + 1)
       if (r) { applyRoute(r, false); return }
       const named = hasSlug(location.hash)
       hashBar.replace(toHash(ui.page, ui.appKey, ui.setTab, ui.chatList ? 'all' : openChatKey(ui, agent.read()) ?? 'new', ui.phone && ui.setMenu, ui.skillKey, ui.connectKey))
@@ -324,17 +328,18 @@ function useHashRoute() {
   // A chat id that doesn't exist (a stale or typed link, a deleted chat, or a chat from before a reload) opens the newest
   // chat left, or a new chat when every chat was deleted, replacing the entry.
   useEffect(() => {
-    if (chatUnknown) {
+    if (chatUnknown && !hashBar.pending()) {
       // Said only for a link that named the chat, not for `#/chats` once the newest chat was deleted, nor for a chat
       // that exists but isn't in this scenario (First day or Loading picked from the demo switches).
       const named = fromHash(location.hash)?.chat
-      if (named && named !== 'all' && named !== 'new' && (!agent.allChatIds().includes(named) || agent.getSnapshot().chatDeleted[named])) useUi.getState().showToast("That chat isn't available. It may have been deleted.", { icon: 'info', key: 'route-notice' })
+      if (named && named !== 'all' && named !== 'new' && (!agent.allChatIds().includes(named) || agent.getSnapshot().chatDeleted[named])) useUi.getState().showToast("That task isn't available. It may have been deleted.", { icon: 'info', key: 'route-notice' })
       hashBar.replace(toHash('chats', appKey, setTab, fallbackChat ?? 'new'))
       if (fallbackChat) useUi.getState().openChat(fallbackChat) // restores what was added to it, if anything
       else useUi.getState().newChat()
     }
-  }, [chatUnknown, appKey, setTab, fallbackChat])
+  }, [chatUnknown, appKey, setTab, fallbackChat, readTick])
   useEffect(() => {
+    if (hashBar.pending()) return
     // An unknown tool or settings tab (a stale or typed link) is replaced in place, so it adds no history entry.
     // Not before the tools read has answered: a link to a tool (the sign-in's return among them) is judged on what the
     // server says, not on the empty list the app starts with.
@@ -361,7 +366,7 @@ function useHashRoute() {
     if (chatUnknown) return // replaced above
     // The hash follows the app unless someone else just set one (see shell/route-sync.ts).
     hashSync.sync({ page, appKey, connectKey, skillKey, setTab, chatKey, menu, phone, chatIsNew, defaultChat: defaultChatId(data) })
-  }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone])
+  }, [page, appKey, connectKey, skillKey, skillKnown, skillsStatus, data.status, setTab, data.tools, data.resources.tools.status, chatKey, chatUnknown, chatIsNew, menu, phone, readTick])
 }
 
 function Shell() {
@@ -422,7 +427,8 @@ function Shell() {
 
   // On load: a link to a page that doesn't exist says so.
   useEffect(() => {
-    if (bootUnknownPage) notFound(PAGE_LABEL[useUi.getState().page])
+    // A newer link followed while loading is judged by the hash sync itself.
+    if (bootUnknownPage && !hashBar.pending()) notFound(PAGE_LABEL[useUi.getState().page])
   }, [])
 
   // Esc closes any panel, window or menu.

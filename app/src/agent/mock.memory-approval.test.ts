@@ -14,7 +14,7 @@ vi.stubGlobal('localStorage', {
 const { MockAgent, ME_ID } = await import('./mock')
 
 const STATE_KEY = 'inhouse.demo.v2'
-const line = (n: number, text: string) => ({ key: `mem_mockWaiting${String(n).padStart(11, '0')}`, text, source: 'Priya told your Inhouse agent in a chat', rev: 1, scope: 'brand' })
+const line = (n: number, text: string) => ({ key: `mem_mockWaiting${String(n).padStart(11, '0')}`, text, source: 'Priya told your Inhouse agent in a task', rev: 1, scope: 'brand' })
 const load = (server: Record<string, unknown>) => {
   store.set(STATE_KEY, JSON.stringify({ server }))
   return new MockAgent()

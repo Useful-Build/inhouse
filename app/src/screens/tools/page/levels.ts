@@ -133,12 +133,14 @@ type Mode4 = 'read' | 'write' | 'ask' | 'off'
 /**
  * The mode Confirm sends for a tool nobody picked, or null for one a review doesn't list (gone, left out). On connect
  * (`fresh`): the hub's own start (route 168's `start`). After it: a tool confirmed at this definition keeps its mode (a
- * confirm lasts the connection's life, so one an older rule stored `changed` with the same hash keeps it too); a new
- * tool or a changed text needs approval. So a review never turns a write On, or a blocked tool back on, by itself.
+ * confirm lasts the connection's life, so one an older rule stored `changed` with the same hash keeps it too); an
+ * Admin's Blocked stays Blocked whatever its text now; any other new tool or changed text needs approval. So a review
+ * never turns a write On, or a blocked tool back on, by itself.
  */
 export function reviewStart(t: ConnectionTool, fresh: boolean): Mode4 | null {
   if (t.hidden !== null && t.hidden !== 'changed') return null
   if (fresh) return t.start
+  if (t.mode === 'off' && t.confirmedHash !== null) return 'off'
   if (t.confirmedHash === t.defHash && t.mode !== 'new') return t.mode
   return 'ask'
 }

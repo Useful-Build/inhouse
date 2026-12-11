@@ -40,9 +40,9 @@ async function skyspaceBehind(page: Page, mode: 'hero' | 'subtle', selectors: st
   expect(tops).toEqual(selectors.map(() => 'ok'))
 }
 
-test('All chats has the plain background; full-shell Skyspace sits behind sidebar and cards on Today, blank New chat and active chats', async ({ page }) => {
+test('All tasks has the plain background; full-shell Skyspace sits behind sidebar and cards on Today, blank New task and active tasks', async ({ page }) => {
   await start(page, '#/chats/all')
-  await expect(page.getByRole('heading', { name: 'All chats' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'All tasks' })).toBeVisible()
   await expect(page.locator('[data-skyspace]')).toHaveCount(0)
   await shot(page, 'all-chats-1440')
 
@@ -95,13 +95,13 @@ test('Today with findings: the title, the lines under it and the cards, with the
   }
   // A page with its own heading doesn't repeat it in the top bar.
   await page.goto('/?demo#/chats/all')
-  await expect(page.getByRole('heading', { level: 1, name: 'All chats' })).toBeVisible()
-  await expect(page.locator('header').getByText('All chats')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'All tasks' })).toBeVisible()
+  await expect(page.locator('header').getByText('All tasks')).toHaveCount(0)
 })
 
 test('Composer logo row: 3 logos, a +N chip for the rest, and the real count', async ({ page }) => {
   await start(page, '#/today')
-  const chip = page.getByRole('button', { name: /Tools read in this chat/ })
+  const chip = page.getByRole('button', { name: /Tools read in this task/ })
   const logos = chip.locator('img')
   const more = chip.getByTestId('tools-more')
 
@@ -117,38 +117,38 @@ test('Composer logo row: 3 logos, a +N chip for the rest, and the real count', a
   await chip.click()
   const menu = page.getByRole('menu')
   await menu.getByRole('menuitemcheckbox', { name: /Shopify/ }).click()
-  await expect(chip).toContainText('6 of 7 tools on in this chat')
+  await expect(chip).toContainText('6 of 7 tools on in this task')
   await expect(more).toHaveText('+3')
   await menu.getByRole('menuitemcheckbox', { name: /Amazon/ }).click()
   await menu.getByRole('menuitemcheckbox', { name: /ShipBob/ }).click()
-  await expect(chip).toContainText('4 of 7 tools on in this chat')
+  await expect(chip).toContainText('4 of 7 tools on in this task')
   await expect(logos).toHaveCount(3)
   await expect(more).toHaveText('+1')
   // Larkdesk has no logo file: its mark is its first letter (the stack's next tile would cover a second), never an image.
   await menu.getByRole('menuitemcheckbox', { name: /Xero/ }).click()
-  await expect(chip).toContainText('3 of 7 tools on in this chat')
+  await expect(chip).toContainText('3 of 7 tools on in this task')
   await expect(logos).toHaveCount(2)
   await expect(chip.getByText('L', { exact: true })).toBeVisible()
   await expect(more).toHaveCount(0)
   await menu.getByRole('menuitemcheckbox', { name: /Larkdesk/ }).click()
-  await expect(chip).toContainText('2 of 7 tools on in this chat')
+  await expect(chip).toContainText('2 of 7 tools on in this task')
   await expect(logos).toHaveCount(2)
   await expect(chip.getByText('L', { exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   // Chat and a tool page use the same row.
   await page.goto('/?demo#/chats')
-  const chatChip = page.getByRole('button', { name: /Tools read in this chat/ })
+  const chatChip = page.getByRole('button', { name: /Tools read in this task/ })
   await expect(chatChip.locator('img')).toHaveCount(2)
 })
 
 test('Composer tools menu: the list scrolls under a fixed label and Manage tools', async ({ page }) => {
   await start(page, '#/today')
-  await page.getByRole('button', { name: /Tools read in this chat/ }).click()
+  await page.getByRole('button', { name: /Tools read in this task/ }).click()
   const menu = page.getByRole('menu')
-  const label = menu.getByText('Tools read in this chat', { exact: true })
+  const label = menu.getByText('Tools read in this task', { exact: true })
   const manage = menu.getByRole('menuitem', { name: /Manage tools/ })
-  const list = menu.getByRole('group', { name: 'Tools read in this chat' })
+  const list = menu.getByRole('group', { name: 'Tools read in this task' })
   // Measured once the menu's open animation has settled, so its scale doesn't read as movement.
   await expect(menu).toBeVisible()
   await atRest(page)
@@ -193,7 +193,7 @@ test('Composer logo row with a longer list: +N and the count match', async ({ pa
   expect(applied, 'fixture applied to the bundle').toBe(true)
   // Klaviyo is still being connected (its tool details say so), so the agent reads seven of the eight (Larkdesk, connected
   // by address, is the eighth): the row, the count and the menu all say seven.
-  const chip = page.getByRole('button', { name: /Tools read in this chat/ })
+  const chip = page.getByRole('button', { name: /Tools read in this task/ })
   await expect(chip).toContainText('7 of 8 tools connected')
   await expect(chip.locator('img')).toHaveCount(3)
   await expect(chip.getByTestId('tools-more')).toHaveText('+4')

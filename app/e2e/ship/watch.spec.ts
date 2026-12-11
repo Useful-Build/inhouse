@@ -398,7 +398,7 @@ test('S8: A second Member sees that file in the Library but can\'t open the chat
   const other = await pageFor(browser, 'leo', '#/library')
   await expect(fileMenu(other).first()).toBeVisible()
   // Leo reads who made it, not which chat: no title, no link.
-  const from = main(other).locator('[data-file]').filter({ hasText: FILE }).filter({ hasText: `From a chat by ${people.dana.name}` })
+  const from = main(other).locator('[data-file]').filter({ hasText: FILE }).filter({ hasText: `From a task by ${people.dana.name}` })
   await expect(from.first()).toBeVisible()
   await fileMenu(other).first().click()
   const menu = other.getByRole('menu', { name: 'File actions' })
@@ -409,7 +409,7 @@ test('S8: A second Member sees that file in the Library but can\'t open the chat
   // Not by its id either: the server answers as if there were no such chat.
   expect((await api(other, 'GET', `/api/chats/${chat}`)).status).toBe(404)
   await goTo(other, `#/chats/${chat}`)
-  await expect(other.locator('[data-toast]').filter({ hasText: "That chat isn't available" })).toBeVisible()
+  await expect(other.locator('[data-toast]').filter({ hasText: "That task isn't available" })).toBeVisible()
   await expect(log(other).getByText('make the table')).toHaveCount(0)
   await shot(other, 'S8-leo-cannot-open-the-chat')
 })
