@@ -13,7 +13,7 @@
 // real Cloudflare deployment every stateless Worker isolate and every account SignIn DO isolate shares the same fakes.
 // The DO is strictly a leaf: `alarm`, `place` and `state`'s `connectedAccounts` run in `runHubFakesOp` (ConnectGateway), never
 // from inside the singleton DO, so no DO-to-DO cycle is possible.
-import { homeObject } from '../../shared/home-region'
+import { homeObject, REGIONS, type Region } from '../../shared/home-region'
 import { z } from 'zod'
 import type { HubResult } from '../index/contract'
 import { err } from '../index/errors'
@@ -119,7 +119,7 @@ export const HubFakesOpSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('var'), name: z.literal('SLACK_PRIVATE_SEARCH'), value: z.enum(['on', 'off']) }),
   // A connection's sign-in object made in a region of the caller's choosing (Cloudflare's location hints), so a deployed
   // test build can have the brand's objects an ocean away from the hub, as they are on a real deployment (the speed bench).
-  z.strictObject({ op: z.literal('place'), accountId: z.string().regex(CONNECTION_ACCOUNT_ID), region: z.enum(['wnam', 'enam', 'weur', 'eeur', 'apac', 'oc']) }),
+  z.strictObject({ op: z.literal('place'), accountId: z.string().regex(CONNECTION_ACCOUNT_ID), region: z.enum(REGIONS) }),
   z.strictObject({ op: z.literal('logs'), since: z.number().int().min(0).optional() }),
   z.strictObject({
     op: z.literal('seed'),
@@ -360,13 +360,13 @@ export async function authorizeAt(fakes: { fetch(req: Request): Promise<Response
 }
 
 /**
- * Makes `accountId`'s sign-in object near `region`: the hint goes with the first `get()`, and one ask (the read the
+ * Makes `accountId`'s sign-in object near `region`: the hint goes with the first reach, and one ask (the read the
  * account list makes of every connection, `slackStatus`, which writes nothing) makes the object there. Cloudflare honours
- * a hint only on the first `get()` of an id, so this must reach the account before anything else does: an object made
+ * a hint only on an object's first reach, so this must reach the account before anything else does: an object made
  * earlier stays where it is.
  */
-async function placeConnection(env: Env, accountId: string, region: DurableObjectLocationHint): Promise<HubResult<{ placed: true }>> {
-  const made = await env.SIGNIN.get(env.SIGNIN.idFromName(accountId), { locationHint: region }).slackStatus(accountId)
+async function placeConnection(env: Env, accountId: string, region: Region): Promise<HubResult<{ placed: true }>> {
+  const made = await homeObject(env.SIGNIN, accountId, region).slackStatus(accountId)
   return made.ok ? { ok: true, value: { placed: true } } : made
 }
 

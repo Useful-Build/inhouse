@@ -234,19 +234,17 @@ describe('place (failure 9)', () => {
   const account = 'mcp:benchplace'
 
   it('makes the account\'s object with the region as its hint and writes nothing to it', async () => {
-    const hints: { id: string; hint: unknown }[] = []
+    const hints: { name: string; hint: unknown }[] = []
     const SIGNIN = {
-      idFromName: (name: string) => env.SIGNIN.idFromName(name),
-      get: (id: DurableObjectId, o?: DurableObjectNamespaceGetDurableObjectOptions) => {
-        hints.push({ id: id.toString(), hint: o?.locationHint })
-        return env.SIGNIN.get(id, o)
+      getByName: (name: string, o?: DurableObjectNamespaceGetDurableObjectOptions) => {
+        hints.push({ name, hint: o?.locationHint })
+        return env.SIGNIN.getByName(name, o)
       },
     }
     const gate = new ConnectGatewayClass(createExecutionContext(), { ...env, SIGNIN } as unknown as Env)
     const r = await gate.testFakes(server, { op: 'place', accountId: account, region: 'weur' })
     expect(r).toEqual({ ok: true, value: { placed: true } })
-    const id = env.SIGNIN.idFromName(account).toString()
-    expect(hints.filter(h => h.id === id)).toEqual([{ id, hint: 'weur' }])
+    expect(hints.filter(h => h.name === account)).toEqual([{ name: account, hint: 'weur' }])
     // The control: no connection was made in it.
     expect(await env.SIGNIN.get(env.SIGNIN.idFromName(account)).slackStatus(account)).toEqual({ ok: true, value: null })
   })
