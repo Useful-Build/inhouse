@@ -2096,6 +2096,12 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
       expect(stale, 'the property reached stale writes').toBeGreaterThan(0)
     })
 
+    // The two sequences CI found (seeds -186923070 and 1663293565): the person demotes themselves (another Admin stands),
+    // then makes a write only an Admin may. It is refused as forbidden before any save, so no save failed.
+    const demoted: [Step[], Step][] = [[
+      [step('member-admin', c => c.setMemberRole(fx.otherMemberId, 'admin')), step('member-member', c => c.setMemberRole(fx.me.memberId, 'member'))],
+      t.serves('pause') ? step('pause', c => c.pause()) : step('setSetting', c => c.setSetting(fx.settingKey, fx.settingValue)),
+    ]]
     test('a write that fails to save rejects with an AgentError, tells the person, and never changes the snapshot', async ({ signal }) => {
       let rejected = 0
       await fc.assert(fc.asyncProperty(fc.array(op, { maxLength: 10 }), writeOp, async (before, failing) => {
@@ -2113,10 +2119,13 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
         expect('e' in result, `${failing.name} rejects when it can't save`).toBe(true)
         expect('e' in result && result.e).toBeInstanceOf(AgentError)
         notices.forEach((n, i) => parse(AgentNoticeSchema, n, `notice ${i} of ${failing.name}`))
+        // A Member's write that only an Admin may make (the run demoted the person) is refused before any save: no save failed.
+        const member = t.client.read().people.members.find(m => m.id === fx.me.memberId)?.role === 'member'
+        if (member && 'e' in result && (result.e as AgentError).code === 'forbidden') return
         expect(notices.some(n => n.type === t.failedSaveNotice), `${failing.name} sends the failed-save notice`).toBe(true)
         expect(t.client.getSnapshot(), `after ${failing.name} failed to save`).toBe(snap)
         rejected++
-      }), runParams)
+      }), { ...runParams, examples: demoted })
       expect(rejected, 'the property reached failing writes').toBeGreaterThan(0)
     })
   })
