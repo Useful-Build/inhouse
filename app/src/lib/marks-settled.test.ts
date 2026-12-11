@@ -22,6 +22,8 @@ let resize: (() => void) | undefined
 
 beforeEach(() => {
   performance.clearMarks()
+  // As the bench and the motion checks do: the watch runs only on a page that asks for it.
+  vi.stubGlobal('__ihSettle', true)
   now = 1000
   vi.spyOn(performance, 'now').mockImplementation(() => now)
   // A mark without a time takes the browser's own clock: here, the test's.
@@ -141,6 +143,20 @@ describe('chat-settled', () => {
       await advance(100)
     }
     await advance(SETTLE_QUIET_MS * 2)
+    expect(at('chat-settled')).toEqual([])
+  })
+
+  it('never runs on a page that didn\'t ask for it: no watcher loads, no mark', async () => {
+    vi.stubGlobal('__ihSettle', undefined)
+    const m = await load()
+    const { log } = screen()
+    const observe = vi.spyOn(MutationObserver.prototype, 'observe')
+    await openChat(m)
+    m.painted('chat-painted')
+    await advance(0)
+    log.append(document.createElement('p'))
+    await advance(SETTLE_QUIET_MS * 2)
+    expect(observe).not.toHaveBeenCalled()
     expect(at('chat-settled')).toEqual([])
   })
 
