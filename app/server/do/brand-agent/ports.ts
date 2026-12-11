@@ -114,6 +114,8 @@ export interface ReserveInput {
   /** The turn model's API id (its per-turn ceiling). */
   model: string
   nowMs: number
+  /** The brand's `g:tz` as the start already read it; absent, the ledger reads it. */
+  timeZone?: string
   /** An already opened job to charge alongside this turn's calendar month. */
   jobId?: string
 }

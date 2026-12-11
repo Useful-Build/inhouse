@@ -146,7 +146,10 @@ export const TurnTimingSchema = z.object({
     marks: z.object(ContainerMarks.shape),
     /** The run took a spare session process, started ahead of the message (`SESSION_PRESTART`). */
     spare: z.boolean().optional(),
-    /** A run that took no spare: what the chat's spare was (`SPARE_WHYS`); `launch_differs` names the fields on `another_launch`. */
+    /**
+     * A run that took no spare: what the chat's spare was (`SPARE_WHYS`). `launch_differs` names the launch fields that
+     * differed when the chat's spare (`another_launch`) or, with no `spare_why`, its kept process was refused for them.
+     */
     spare_why: z.enum(SPARE_WHYS).optional(),
     launch_differs: z.string().optional(),
     /** The container's first run only: how the container came up (`RunBoot`). */
