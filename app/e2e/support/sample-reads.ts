@@ -17,7 +17,7 @@ export const mockSource = (): string => ['mock.ts', 'mock-core.ts', 'mock-data.t
 
 /** The text written in code that a person can read in the demo: the string literals and the text of the demo switches, with the comments cut out. */
 export const demoCodeText = (): string[] => {
-  const files = ['agent/mock.ts', 'agent/mock-core.ts', 'agent/mock-data.ts', 'agent/mock-records.ts', 'agent/mock-saved.ts', 'agent/mock-script.ts', 'agent/mock-chat.ts', 'agent/mock-jobs.ts', 'agent/mock-actions.ts', 'agent/mock-connections.ts', 'agent/mock-notify.ts', 'shell/DevSwitcher.tsx']
+  const files = ['agent/mock.ts', 'agent/mock-core.ts', 'agent/mock-data.ts', 'agent/mock-records.ts', 'agent/mock-saved.ts', 'agent/mock-script.ts', 'agent/mock-chat.ts', 'agent/mock-jobs.ts', 'agent/mock-actions.ts', 'agent/mock-connections.ts', 'agent/mock-notify.ts', 'shell/DevSwitcher.tsx', 'shell/DemoButton.tsx']
   const out: string[] = []
   for (const f of files) {
     const code = readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')

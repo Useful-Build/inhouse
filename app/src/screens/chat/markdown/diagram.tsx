@@ -17,7 +17,7 @@ import type { DiagramWhy } from './diagram-error'
 import { figureCache, figureSizeOf, figureSizes } from './figure-cache'
 import type { FigureSize } from './figure-cache'
 import { readTheme } from './diagram-theme'
-import { OpenFenceContext } from './open-fence'
+import { OpenFenceContext, UncheckedContext } from './open-fence'
 import { DiagramScopeContext } from './diagram-scope'
 
 /** `why` (U-20): what kept it from being drawn, as the engine's DiagramError says it (diagram-error.ts), never read from an error's words. */
@@ -58,7 +58,9 @@ let draws = 0
 const nextId = () => `ih-diagram-${++draws}`
 
 export function Diagram({ source, n, last }: { source: string; n: number; last: boolean }) {
-  const open = useContext(OpenFenceContext) && last
+  // Not drawn yet: its fence is still open, or its words are live and unchecked (it draws when the stored text takes over).
+  const unchecked = useContext(UncheckedContext)
+  const open = (useContext(OpenFenceContext) && last) || unchecked
   const scope = useContext(DiagramScopeContext)
   const dark = useDark()
   const key = drawnKey(n, dark, source)

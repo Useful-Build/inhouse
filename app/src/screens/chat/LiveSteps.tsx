@@ -3,19 +3,15 @@
 // step move as one, Writing draws a short stroke; always the same muted grey, in light and dark. A step shows the logo of
 // the tool it uses (any connected tool, step-data.ts `toolLogo`) in that tool's own colours. A state that lasts a while
 // gets a quiet "· 20s" from 15 seconds on. When the answer's words come as the model writes them, they take the line's
-// place, as a note: inert (markdown's `live` look; the block is `inert`, so a code fence's scroll box and Copy can't take
-// the focus) until their stored part, checked by the server, takes their place.
+// place: each block is a note of the turn's own list (Chats.tsx `liveNotes`), the element its stored part carries on in.
 // Hidden from the live log: Chats.tsx announces the line's words through an sr-only status region (one update per step),
 // and the stored part is announced once, whole.
 import { useEffect, useState } from 'react'
-import { painted } from '../../lib/marks'
 import { cn } from '@/lib/utils'
 import { readingTools } from '../../state/derive'
-import { useLiveTurn } from '../../state/live-words'
 import { useCtx } from '../../state/store'
 import { AgentMark } from '../../ui'
 import { StepToolTile, Trace, TraceLine, TraceTitle } from '../../ui/agent'
-import { Markdown } from './markdown'
 import type { StatusLook } from './status'
 import { KIND_ICON, mapLiveStepsToTraceRows } from './step-data'
 import type { LiveStep } from './view'
@@ -25,20 +21,8 @@ const MARK_COLOR = 'var(--foreground-3)'
 /** A state shows how long it has lasted from this long on. */
 export const WAITED_FROM_MS = 15_000
 
-export function StatusLine({ line, chat, steps, className, noteClassName }: {
-  line: StatusLook
-  /** The chat whose live words show in the line's place when status.ts says `words`. */
-  chat: string | null
-  steps?: readonly LiveStep[]
-  className?: string
-  /** The look of a note in the thread, for the live words. */
-  noteClassName?: string
-}) {
-  if (line.kind === 'words') return chat !== null ? <LiveText chat={chat} className={cn(className, noteClassName)} /> : null
-  return <StateLine line={line} steps={steps} className={className} />
-}
-
-function StateLine({ line, steps, className }: { line: Exclude<StatusLook, { kind: 'words' }>; steps?: readonly LiveStep[]; className?: string }) {
+/** The line in a state (status.ts): never `words`, which the turn's live notes show in its place. */
+export function StatusLine({ line, steps, className }: { line: Exclude<StatusLook, { kind: 'words' }>; steps?: readonly LiveStep[]; className?: string }) {
   const ctx = useCtx()
   const last = steps?.at(-1)
   // The logo only while the line says that step's words (not a notice, not a state).
@@ -97,21 +81,4 @@ function Waited() {
     return () => clearInterval(id)
   }, [])
   return secs === null ? null : <span data-waited="" className="flex-none text-muted-foreground tabular-nums">· {secs}s</span>
-}
-
-/**
- * The answer's words as the model writes them, one note per block: no link, no picture, no diagram (markdown's `live`). It
- * reads the chat's live words itself, so each batch redraws these notes and nothing else of the thread (Chats.tsx only
- * asks which kind of line shows, `liveKind`).
- */
-function LiveText({ chat, className }: { chat: string; className?: string }) {
-  const turn = useLiveTurn(chat)
-  // The speed marks (lib/marks.ts): the first words of the answer are on screen.
-  useEffect(() => { painted('first-words', chat) }, [chat])
-  if (turn === undefined || turn.over) return null
-  return turn.blocks.filter(b => b.text.length > 0).map(b => (
-    <div key={`${turn.turnId}.${b.block}`} data-live-words="" dir="auto" aria-hidden="true" inert className={className}>
-      <div className="max-w-answer-measure min-h-lh min-w-0 text-md leading-reading text-pretty wrap-anywhere"><Markdown text={b.text} look="live" live /></div>
-    </div>
-  ))
 }

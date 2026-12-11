@@ -26,7 +26,6 @@ import { chatConnectFor, rememberReturnRefusal, takeDialogReturn, takePending } 
 import { toolName, toolRoute } from './shell/tool-route'
 import { RouteBoundary } from './ErrorBoundary'
 import { reportError } from './report-error'
-import { DevSwitcher } from './shell/DevSwitcher'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { GooDefs, Page as PageBox, SkyspaceBackground } from './ui'
@@ -89,6 +88,8 @@ const HelpWindow = lazyRoute(chunk(() => import('./overlays/HelpWindow')), m => 
 // The command palette (cmdk and its list) loads when ⌘K or Search first opens it, or with the idle prefetch: Today's first
 // paint doesn't need it (check-bundle). Its shortcuts stay in the shell (shell/shortcuts.ts), so ⌘K works before it loads.
 const CommandPalette = lazyRoute(paletteChunk, m => m.CommandPalette)
+// The demo switches load when their button first opens them: a person never sees them (first-load budget, check-bundle).
+const DevSwitcher = lazyRoute(chunk(() => import('./shell/DevSwitcher')), m => m.DevSwitcher)
 
 /** True from the first render where `on` is: a lazy overlay stays mounted once it has opened, so its own state lives on as it did when it loaded with the page. */
 function useOpenedOnce(on: boolean) {
@@ -444,6 +445,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
   const traceId = useUi(s => s.traceId)
   const problemOpen = useUi(s => s.openId) !== null
   const helpOpen = useUi(s => s.pop) === 'help'
+  const demoOpen = useUi(s => s.demoOpen)
   const problemOpened = useOpenedOnce(problemOpen)
   const paletteOpen = useUi(s => s.palette)
   const paletteOpened = useOpenedOnce(paletteOpen)
@@ -554,7 +556,7 @@ function Shell({ frame = false }: { frame?: boolean }) {
       {!frame && helpOpen && <OverlayBoundary name="help" what="help" open close={closeHelp}><Suspense fallback={null}><HelpWindow /></Suspense></OverlayBoundary>}
       {!frame && paletteOpened && <OverlayBoundary name="palette" what="search" open={paletteOpen} close={closePalette}><Suspense fallback={null}><CommandPalette /></Suspense></OverlayBoundary>}
       <Toasts />
-      <DevSwitcher />
+      {demoOpen && <Suspense fallback={null}><DevSwitcher /></Suspense>}
       <GooDefs />
     </div>
     </PanelSlot>
