@@ -280,6 +280,44 @@ describe('send, interrupt and stop', () => {
     expect(json(s.calls.at(-1)!)).not.toHaveProperty('title')
   })
 
+  test('any other write to the chat on its way goes first: a rename, and a rename queued behind the chat\'s own save', async () => {
+    const held = new Map<string, () => void>()
+    const hold = (path: string) => new Promise<void>(r => { held.set(path, r) })
+    const holding = new Set(['POST /api/chats', 'PUT /api/chats/c1/title', 'PUT /api/chats/c2/title'])
+    const s = server({
+      ...reads({ chats: [chatRow('c1')] }), 'POST /api/chats': r => ({ body: chatRow(json(r).id, { title: json(r).title }) }),
+      'PUT /api/chats/c1/title': { body: chatRow('c1', { rev: 2, customTitle: 'Mine' }) }, 'PUT /api/chats/c2/title': { body: chatRow('c2', { rev: 2, customTitle: 'Mine' }) },
+      'POST /api/chats/c1/turns': { body: sent }, 'POST /api/chats/c2/turns': { body: sent },
+    })
+    const slow: typeof fetch = async (i, init) => { const p = `${init?.method ?? 'GET'} ${new URL(String(i), 'http://x.test').pathname}`; if (holding.has(p)) await hold(p); return s.fetch(i, init) }
+    const agent = new HttpAgent({ fetch: slow, now: () => 5000 })
+    await agent.whenLoaded()
+    const turns = (id: string) => s.calls.filter(c => c.path === `/api/chats/${id}/turns`)
+    const tick = () => new Promise(r => setTimeout(r, 0))
+    // A rename of a saved chat, held: the send waits for it.
+    const renamed = agent.renameChat('c1', 'Mine')
+    const first = agent.send('c1', input)
+    await tick()
+    expect(turns('c1')).toHaveLength(0)
+    held.get('PUT /api/chats/c1/title')!()
+    await Promise.all([renamed, first])
+    expect(turns('c1')).toHaveLength(1)
+    // A new chat's save, held, with a rename behind it: the send waits for both, and carries no title (the chat is saved).
+    const made = agent.createChat({ id: 'c2', title: 'Hi' })
+    const renamed2 = agent.renameChat('c2', 'Mine')
+    const second = agent.send('c2', input)
+    await tick()
+    expect(turns('c2')).toHaveLength(0)
+    held.get('POST /api/chats')!()
+    await made
+    await tick()
+    expect(turns('c2')).toHaveLength(0)
+    held.get('PUT /api/chats/c2/title')!()
+    await Promise.all([renamed2, second])
+    expect(turns('c2')).toHaveLength(1)
+    expect(json(turns('c2')[0]!)).not.toHaveProperty('title')
+  })
+
   test.each([
     ['paused', 403, 'forbidden', 'paused'], ['model off', 403, 'forbidden', 'model_off'], ['draining', 503, 'unavailable', 'draining'],
     ['damaged session', 409, 'conflict', 'session_damaged'], ['waiting for an answer', 409, 'conflict', 'waiting_answer'],
