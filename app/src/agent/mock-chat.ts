@@ -7,7 +7,6 @@ import type { ChatEvent, LiveFrame } from './types'
 import type {
   ActiveRun, ChatList, ChatPage, ChatSendInput, Instant, MessagePart, RunFrame, SendTurnResult, StoredMessage, TurnFailure, AgentErrorCode,
 } from './types'
-import type { ErrorReason } from '../../shared/contract/common'
 import type { TurnFile } from '../../shared/contract/runs'
 import type { TraceKey } from './data'
 import type { Job, JobOutcome } from '../../shared/contract/jobs'
@@ -20,48 +19,12 @@ import { dollarsIn } from '../state/derive'
 import { buildScript } from './mock-script'
 import { longThreadMessages } from './mock-long-thread'
 import type { ScriptHost } from './mock-script'
-import type { MockJobs } from './mock-jobs'
-import type { MockActions } from './mock-actions'
 import type { MockRun, MockTurn, RunInfo, Script, ScriptedTurn } from './mock-saved'
 import { stepOf } from '../../shared/step-label'
+import type { Host } from './mock-chat-host'
 
 export type { ScriptedTurn }
-
-/** What the engine takes from the mock: its state, the sample this.h.k.chats and the pieces it shares (scripts, saved run info, rejections). */
-export interface Host {
-  state: import('./types').AgentState
-  demo: import('./types').DemoContext
-  startedAt: number
-  seen: Record<string, number>
-  created: Set<string>
-  createdInfo: Map<string, { title: string; at: Instant }>
-  mockRuns: Map<string, MockRun>
-  history: Map<string, StoredMessage[]>
-  runInfo: Map<string, RunInfo>
-  scripted: ScriptedTurn | null
-  k: { chats: import('./types').ChatThread[]; ME_ID: string; SESSION: string; FINISHED: string; THINKING_STEP_MS: number; tools: import('./types').ToolsData; traceKey(t: string): import('./data').TraceKey; meName(): string }
-  commit(next: Partial<import('./types').AgentState>): boolean
-  read(): import('./types').AgentData
-  rev(rec: string, base: number): number
-  rejected(code: AgentErrorCode, text: string, tell: boolean, extra?: { reason?: ErrorReason; current?: Record<string, unknown> }): Promise<never>
-  notify(n: import('./types').AgentNotice): void
-  knownChat(id: string): boolean
-  chatBase(id: string): { id: string; title: string; at: Instant } | undefined
-  chatUniverse(): { id: string; title: string; at: Instant }[]
-  summary(c: { id: string; title: string; at: Instant }): import('./types').ChatSummary
-  lastAt(id: string, began: Instant): Instant
-  cursorOf(key: string): string
-  keyOf(cursor: string): string | null
-  saveRunInfo(id: string, info: RunInfo): void
-  saveRoutine(part: Extract<MessagePart, { type: 'routine' }>, replaces: string | undefined, info: RunInfo): MessagePart
-  takeBack(replaced: string, info: RunInfo): void
-  traceOf(id: string): import('./types').Trace | null
-  loadJobs(): Promise<MockJobs>
-  loadedJobs(): MockJobs | null
-  loadActions(): Promise<MockActions>
-  questionAsked(): void
-  loadedActions(): MockActions | null
-}
+export type { Host }
 
 /** A script's `question` part before it is asked: no id yet, as a routine part has none before it is saved. */
 const isPendingQuestion = (p: MessagePart): boolean => p.type === 'question' && p.questionId === ''
