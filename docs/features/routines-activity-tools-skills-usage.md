@@ -773,7 +773,11 @@ Tools: connected by address (Stage 1 M4; the server side)
             `notStored`) instead of refused; the agent's list of connected write tools names at most 200 tools and 512
             KiB at a time (one tool a connection a round, each connection's switched-On tools first and by name, so no
             connection crowds out another; what is left out is logged `actions_write_tools_cut` and still resolves when
-            called by name), and a server that declares no `tools` capability is still asked for its list (JSON-RPC
+            called by name); the hub's own lists of every connection's read tools and write tools keep 16 MiB for them
+            together, half the Workers RPC limit (connections in account id order, each whole while it fits; one past
+            it is still listed, each tool by its name and ids, with the hub's words "Only this tool's name is listed..."
+            and an open schema, logged `connection_list_cut`; a list for one name is never cut), so a brand's 20
+            connections at their 2 MiB bound never fail the list, and a server that declares no `tools` capability is still asked for its list (JSON-RPC
             -32601 reads as no tools); a call takes a list as fresh for at least 60 s, even one whose `ttlMs` is 0; a
             list that can't be refreshed marks nothing gone; when the server couldn't be reached (or asked us to wait),
             a confirmed tool's call still runs on the last whole list for 10 minutes past its freshness (the connection
