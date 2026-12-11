@@ -426,8 +426,24 @@ const EMBEDDED_URL_RE = /https?:\/\/[^\s"'<>\\)\]]+/gi
 const DELIMITED_URL_RE = /https?:\/\/[^\s"'<>|]+/gi
 const WHITESPACE_URL_RE = /https?:\/\/\S+/gi
 const TRAILING_WRAPPER_CHAR_RE = /[.,;:!?`*_~}\])"'<>|^”’]$/
-const OUTER_WRAPPER_RE = /[.,;:!?`*_~|^”’<>]+$/
-const TRAILING_WRAPPER_RE = /[.,;:!?`*_~}\])"'<>|^”’]+$/
+const OUTER_WRAPPER_CHARS = '.,;:!?`*_~|^”’<>'
+const TRAILING_WRAPPER_CHARS = '.,;:!?`*_~}])"\'<>|^”’'
+
+/**
+ * `s` without its trailing run of `chars`: one pass from the end, so a long run of dots costs its own length. (An
+ * end-anchored `[...]+$` regex retries from every start of the run: quadratic.) `work`, when given, counts the
+ * characters looked at.
+ */
+export function trimTrailingChars(s: string, chars: string, work?: { steps: number }): string {
+  let end = s.length
+  while (end > 0) {
+    if (work) work.steps++
+    if (!chars.includes(s[end - 1]!)) break
+    end--
+  }
+  return s.slice(0, end)
+}
+
 /** Trailing wrapper characters are peeled one step at a time up to this cap so JSON closing braces survive outer parens. */
 const MAX_TRAILING_PEEL = 6
 
@@ -515,7 +531,7 @@ function scanEmbeddedUrls(text: string, sink: Sink, nest: number): void {
   }
   const peelAndTry = (rawUrl: string) => {
     // Main's prose-punctuation trim (unbounded), then one-step peels from both starts, then the full trim.
-    for (const start of new Set([rawUrl, rawUrl.replace(OUTER_WRAPPER_RE, '')])) {
+    for (const start of new Set([rawUrl, trimTrailingChars(rawUrl, OUTER_WRAPPER_CHARS)])) {
       let cur = start
       tryOne(cur)
       for (let i = 0; i < MAX_TRAILING_PEEL && TRAILING_WRAPPER_CHAR_RE.test(cur); i++) {
@@ -523,7 +539,7 @@ function scanEmbeddedUrls(text: string, sink: Sink, nest: number): void {
         tryOne(cur)
       }
     }
-    tryOne(rawUrl.replace(TRAILING_WRAPPER_RE, ''))
+    tryOne(trimTrailingChars(rawUrl, TRAILING_WRAPPER_CHARS))
   }
   const tryCandidate = (rawUrl: string) => {
     peelAndTry(rawUrl)
