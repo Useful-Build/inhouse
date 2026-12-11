@@ -8,7 +8,8 @@
 //  6. `alarm` doesn't run the object's alarm body;
 //  7. `logs` misses the hub's own lines, or `since` doesn't cut;
 //  8. `seed` plants text somewhere the reads don't return it, accepts a channel or order it can't plant in, or outlives
-//     `reset`; `state`'s shopify tokens, ConnectGateway answers or connected accounts' scopes are wrong.
+//     `reset`; `state`'s shopify tokens, ConnectGateway answers or connected accounts' scopes are wrong;
+//  9. `place` makes the object without the region as its hint, writes to it, or takes an account that isn't a connection's.
 // Expected values are literals or a fresh fake's own defaults.
 import { createExecutionContext, env } from 'cloudflare:test'
 import { ConnectGateway as ConnectGatewayClass } from '../oauth/entry'
@@ -226,6 +227,35 @@ describe('alarm (failure 6)', () => {
     expect(await value({ op: 'alarm', accountId: SLACK_CONNECTION })).toEqual({ fired: true })
     // The control: the connection is as it was (an alarm changes no record).
     expect(await env.SIGNIN.get(env.SIGNIN.idFromName(SLACK_CONNECTION)).slackStatus(SLACK_CONNECTION)).toMatchObject({ ok: true, value: { accountId: SLACK_CONNECTION, state: 'active', paused: false, needsReconnect: false } })
+  })
+})
+
+describe('place (failure 9)', () => {
+  const account = 'mcp:benchplace'
+
+  it('makes the account\'s object with the region as its hint and writes nothing to it', async () => {
+    const hints: { id: string; hint: unknown }[] = []
+    const SIGNIN = {
+      idFromName: (name: string) => env.SIGNIN.idFromName(name),
+      get: (id: DurableObjectId, o?: DurableObjectNamespaceGetDurableObjectOptions) => {
+        hints.push({ id: id.toString(), hint: o?.locationHint })
+        return env.SIGNIN.get(id, o)
+      },
+    }
+    const gate = new ConnectGatewayClass(createExecutionContext(), { ...env, SIGNIN } as unknown as Env)
+    const r = await gate.testFakes(server, { op: 'place', accountId: account, region: 'weur' })
+    expect(r).toEqual({ ok: true, value: { placed: true } })
+    const id = env.SIGNIN.idFromName(account).toString()
+    expect(hints.filter(h => h.id === id)).toEqual([{ id, hint: 'weur' }])
+    // The control: no connection was made in it.
+    expect(await env.SIGNIN.get(env.SIGNIN.idFromName(account)).slackStatus(account)).toEqual({ ok: true, value: null })
+  })
+
+  it('an account that isn\'t a connection\'s, a region that isn\'t a hint, or a missing field: invalid_args', async () => {
+    for (const bad of [{ op: 'place', accountId: 'shopify:store', region: 'weur' }, { op: 'place', accountId: account, region: 'mars' },
+      { op: 'place', accountId: account }, { op: 'place', region: 'weur' }, { op: 'place', accountId: account, region: 'weur', extra: 1 }]) {
+      expect(await call(bad), JSON.stringify(bad)).toMatchObject({ ok: false, error: { code: 'invalid_args' } })
+    }
   })
 })
 
