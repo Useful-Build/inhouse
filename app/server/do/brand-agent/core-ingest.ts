@@ -112,7 +112,7 @@ export class AgentCoreIngest extends AgentCoreStart {
   // ---------- reads (routes 32, 33; the runs signal; runs-read.ts) ----------
 
   activeRuns(scope: RunScope): ActiveRun[] { return activeRuns(this.sql, scope) }
-  readTrace(id: string, scope: RunScope): Trace | null { return traceOf(this.sql, id, scope, this.d.now(), this.d.evalTrace ?? __INHOUSE_EVAL_BUILD__) }
+  readTrace(id: string, scope: RunScope): Trace | null { return traceOf(this.sql, id, scope, this.d.now(), this.d.evalTrace ?? __INHOUSE_EVAL_BUILD__, this.d.knownSecrets) }
   runsHealth(quarantined: number): RunsHealth { return runsHealth(this.sql, this.d.now(), quarantined) }
 
   // ---------- the model gate (8.2; the egress's calls) ----------
@@ -331,7 +331,7 @@ export class AgentCoreIngest extends AgentCoreStart {
       turnId, result.toolUseId,
     ).toArray()[0]
     if (row === undefined) return
-    const o = toolOutcome(result, row.tool)
+    const o = toolOutcome(result, row.tool, this.d.knownSecrets)
     if (o === null) return
     this.sql.exec(
       "UPDATE turn_trace SET outcome = ?, error_text = ? WHERE turn_id = ? AND json_extract(json, '$.step') IS NOT NULL AND json_extract(json, '$.id') = ?",

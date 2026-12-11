@@ -105,7 +105,7 @@ export const OTHER = 'm_other'
  * `modelUsable`, `brandSkills`: the start's model check and skills read (default: `modelsOff` and `modelCheck`, and D1's).
  * `webSearchOn`: the brand's web search switch read again at start (absent: a turn keeps what it was sent with).
  */
-export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; turnFacts?: CoreDeps['turnFacts']; traceSink?: CoreDeps['traceSink']; modelUsable?: CoreDeps['modelUsable']; brandSkills?: CoreDeps['brandSkills']; webSearchOn?: CoreDeps['webSearchOn'] } = {}): Promise<void> {
+export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: number; db?: D1Database; handlers?: Readonly<Record<string, TaskHandler>>; systemPrompt?: CoreDeps['systemPrompt']; evalTrace?: boolean; actionsOn?: CoreDeps['actionsOn']; turnFacts?: CoreDeps['turnFacts']; traceSink?: CoreDeps['traceSink']; modelUsable?: CoreDeps['modelUsable']; brandSkills?: CoreDeps['brandSkills']; webSearchOn?: CoreDeps['webSearchOn']; knownSecrets?: CoreDeps['knownSecrets'] } = {}): Promise<void> {
   const registry: Readonly<Record<string, TaskHandler>> = { ...taskHandlers, ...o.handlers }
   const stub = env.BRAND_AGENT.getByName(`core-${++objects}-${Math.random()}`)
   await runInDurableObject(stub, async (_i, state) => {
@@ -162,6 +162,7 @@ export async function inAgent(fn: (h: Harness) => Promise<void>, o: { burst?: nu
         sql, scheduler: sched, tokens, ports: { pool, usage, files }, now, systemPrompt: o.systemPrompt ?? 'You are a test agent.', db: o.db ?? env.DB,
         // The eval build's trace (server/eval-trace/), off unless a test asks for it.
         evalTrace: o.evalTrace ?? false,
+        ...(o.knownSecrets ? { knownSecrets: o.knownSecrets } : {}),
         // Whether a start carries the write tools' server (absent: off, as with no operation enabled).
         ...(o.actionsOn ? { actionsOn: o.actionsOn } : {}),
         // The time line's facts (absent: no time line, so the prompts tests pin stay as they are).

@@ -6,6 +6,7 @@ import { LINKS_CHECKED } from '../../../shared/answer-links.ts'
 import type { TurnFailure } from '../../../shared/contract/runs.ts'
 import type { RunEventBody } from '../../../shared/protocol/index.ts'
 import { stepLabel, stepOf } from '../../../shared/step-label.ts'
+import { scrubSecrets } from '../../trace/scrub.ts'
 import { ACTIONS_TOOL_PREFIX } from './invocations.ts'
 
 /**
@@ -35,7 +36,7 @@ export interface ToolResult {
   cut?: true
 }
 
-/** What a step's `tool_result` says about it: `errorText` only on an error, capped to `TOOL_ERROR_MAX_BYTES`. */
+/** What a step's `tool_result` says about it: `errorText` only on an error, scrubbed of credentials, then capped to `TOOL_ERROR_MAX_BYTES`. */
 export interface ToolOutcome {
   outcome: 'ok' | 'error'
   errorText?: string
@@ -126,19 +127,20 @@ function writeNotDone(text: string): { words: string } | null {
 
 /**
  * The outcome a step's `tool_result` gives it, from the step's recorded tool name. Null when it can't be told: a write
- * tool's cut result (its state was in the part the cap dropped).
+ * tool's cut result (its state was in the part the cap dropped). An error's text is scrubbed (`known`: the Worker's own
+ * secret values) before it is capped, so a credential the cap would cut in two never leaves a readable half.
  */
-export function toolOutcome(result: ToolResult, tool: string | null): ToolOutcome | null {
+export function toolOutcome(result: ToolResult, tool: string | null, known: readonly string[] = []): ToolOutcome | null {
   const isWrite = tool !== null && tool.startsWith(ACTIONS_TOOL_PREFIX)
   if (result.isError) {
-    const text = capUtf8(result.text, TOOL_ERROR_MAX_BYTES)
+    const text = capUtf8(scrubSecrets(result.text, known), TOOL_ERROR_MAX_BYTES)
     return { outcome: 'error', ...(text === '' ? {} : { errorText: text }) }
   }
   if (!isWrite) return { outcome: 'ok' }
   if (result.cut) return null
   const notDone = writeNotDone(result.text)
   if (notDone === null) return { outcome: 'ok' }
-  const text = capUtf8(notDone.words, TOOL_ERROR_MAX_BYTES)
+  const text = capUtf8(scrubSecrets(notDone.words, known), TOOL_ERROR_MAX_BYTES)
   return { outcome: 'error', ...(text === '' ? {} : { errorText: text }) }
 }
 
