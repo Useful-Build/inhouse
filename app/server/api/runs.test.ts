@@ -1,7 +1,8 @@
 // Routes 29-33, 35-37 and 49 through their handlers, on the real migrations and the
 // real BrandAgent (its ports as compose.ts builds them). Expected values are literals. Ways
 // they can fail, written down first:
-//  1. another person's chat or turn answers anything but 404, or reaches `requireObject` (a caught refusal is a 403);
+//  1. another person's chat or turn answers anything but 404, or reaches `requireObject` (a caught refusal is a 403); a
+//     new chat's first turn takes, overwrites or doubles a chat its save (route 23) would not;
 //  2. a deleted chat, a bad body, an unknown model or a model switched off or unpriced is admitted;
 //  3. the turn runs with settings other than the brand's: model, effort, side model, `maxTurns`, WebFetch's hosts;
 //  4. a pause or resume writes no line, or a line by someone else; resume starts anything;
@@ -23,7 +24,7 @@ import { TraceSchema } from '../../shared/contract/trace.ts'
 import { insertRoutine, routine } from '../routines/test-kit.ts'
 import { ActiveRunsSchema } from '../../shared/contract/runs.ts'
 import { getPause, pauseAgent, resumeAgent } from './pause.ts'
-import { resetSession } from './chats.ts'
+import { createChat, resetSession } from './chats.ts'
 
 const db = env.DB
 const stores = openStores(env)
@@ -57,6 +58,7 @@ afterEach(async () => {
 const chat = async (id: string, owner: string, deleted = false) =>
   db.prepare('INSERT INTO chats (id, owner_id, title, created_at_ms, last_at_ms, deleted_at_ms) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(id, owner, 'A chat', T, T, deleted ? T : null).run()
+const chatRows = (id: string) => db.prepare('SELECT owner_id, title, deleted_at_ms FROM chats WHERE id = ?').bind(id).all().then(r => r.results)
 const setting = (key: string, value: string) =>
   db.prepare("INSERT INTO settings (owner, key, value_json, rev, updated_at_ms, updated_by, req_id) VALUES ('brand', ?, ?, 1, ?, ?, 'r')")
     .bind(key, JSON.stringify(value), T, admin).run()
@@ -93,6 +95,42 @@ describe('route 29: send a turn', () => {
     expect(other.objects).toEqual([])
     const own = await sendDown(bob, id)
     await expect(own.res).rejects.toThrow('settings read failed')
+  })
+
+  it("a turn with the chat's title saves a chat the server doesn't have yet, the caller's, with that title, then runs it", async () => {
+    const id = `c-${uniq()}`
+    const r = await send(sendPriced, alice, id, { clientTurnKey: key(), text: 'hi', model: 'sonnet', title: 'Plan' })
+    expect(r).toMatchObject({ status: 200, objects: [{ ownerId: alice }], body: { position: 'starting' } })
+    expect(await chatRows(id)).toEqual([{ owner_id: alice, title: 'Plan', deleted_at_ms: null }])
+    // Without a title a missing chat is still 404, and a malformed id is 404 with one, saving nothing.
+    expect(await send(sendPriced, alice, `c-${uniq()}`, { clientTurnKey: key(), text: 'hi', model: 'sonnet' })).toMatchObject({ status: 404, objects: [] })
+    expect(await send(sendPriced, alice, 'bad id!', { clientTurnKey: key(), text: 'hi', model: 'sonnet', title: 'Plan' })).toMatchObject({ status: 404, objects: [] })
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM chats WHERE id = 'bad id!'").first('n')).toBe(0)
+  })
+
+  it("a turn with a title for another person's chat, or for one's own deleted chat, is 404 before the object check and changes nothing (failure 1)", async () => {
+    const theirs = `c-${uniq()}`
+    const gone = `c-${uniq()}`
+    await chat(theirs, bob)
+    await chat(gone, alice, true)
+    const before = [await chatRows(theirs), await chatRows(gone)]
+    expect(await send(sendPriced, alice, theirs, { clientTurnKey: key(), text: 'hi', model: 'sonnet', title: 'Mine' })).toMatchObject({ status: 404, objects: [] })
+    expect(await send(sendPriced, alice, gone, { clientTurnKey: key(), text: 'hi', model: 'sonnet', title: 'Again' })).toMatchObject({ status: 404, objects: [] })
+    expect([await chatRows(theirs), await chatRows(gone)]).toEqual(before)
+  })
+
+  it("the chat's own save (route 23) and its first turn, racing for one new id in either order, make one row; the turn's key, retried without the title, is the same turn", async () => {
+    for (const turnFirst of [true, false]) {
+      const id = `c-${uniq()}`
+      const k = key()
+      const save = () => call(createChat, personPrincipal(alice, 'member'), { method: 'POST', path: '/api/chats', body: { id, title: 'Plan' } })
+      const turn = () => send(sendPriced, alice, id, { clientTurnKey: k, text: 'hi', model: 'sonnet', title: 'Plan' })
+      const [a, b] = turnFirst ? await Promise.all([turn(), save()]) : await Promise.all([save(), turn()])
+      expect([a.status, b.status]).toEqual([200, 200])
+      expect(await chatRows(id)).toEqual([{ owner_id: alice, title: 'Plan', deleted_at_ms: null }])
+      const sent = turnFirst ? a : b
+      expect((await send(sendPriced, alice, id, { clientTurnKey: k, text: 'hi', model: 'sonnet' })).body).toEqual(sent.body)
+    }
   })
 
   it('a deleted chat, a bad body and an unknown model are refused (failure 2)', async () => {

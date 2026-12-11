@@ -24,6 +24,8 @@
 //    record prints none of them.
 //  - S2 is two scenarios: S2-spare (a person who waits for the page's signal and types, one run per 30 s so each signal
 //    counts) and S2-fresh (back to back, sent at once). Their lines count `prestart` and `spare_why` under `spare`;
+//  - since 2026-12-11 S1 to S4 run on house's shape of connections (the `SEED` test, e2e/api/speed-kit.ts; S4 removes the
+//    bench's own after it) and each prints a `sendPath` line held to its budgets (e2e/support/speed-send-path.ts);
 //  - `kept` counts how a scenario's turns went with the chat's kept process (`SESSION_KEEP`): taken with no reconnect,
 //    taken with a tool server connected again, or ended for its tool lists and run fresh (`went_fresh`, by
 //    `fresh_why`, the record's `container.tools_removed`), so a kept scenario whose turns quietly start fresh shows.
@@ -53,11 +55,12 @@ import { TurnTimingSchema } from '../../shared/contract/runs.ts'
 import { KEPT_FRESH_WHYS, McpDown, SdkEnd, StoreCalls } from '../../shared/protocol/index.ts'
 import { Tab, createChat, send } from '../api/chat-kit.ts'
 import type { Sent } from '../api/chat-kit.ts'
-import { CONNECTED_LOCATION, connectSlack, hubCall, readTools, slackShown } from '../api/fakes-kit.ts'
 import { actor, call, putSetting } from '../api/kit.ts'
+import { connectorsReady, removeBenchConnections, seedConnections } from '../api/speed-kit.ts'
 import { KEY_EVERY_MS, SPARE_RUNS, countedDiffs, launchDiffers, pageOpened, signalSent, spareCodes, spareTally, untilSignalCounts } from '../api/spare-kit.ts'
 import { open, signInAs } from '../support/clients/real.js'
 import { calibrationLine, keepFacts, readCalibration, startCalibration } from '../support/speed-calibration.ts'
+import { percentile, round, sendPathLine } from '../support/speed-send-path.ts'
 import { expect, test } from '../support/test-build/index.js'
 
 const SELF = 'real/speed-bench.spec.ts'
@@ -176,10 +179,6 @@ const defined = (o: Record<string, number | undefined>): Record<string, number> 
 
 // ---------- one line per scenario ----------
 
-const round = (n: number) => Math.round(n * 10) / 10
-/** Nearest rank: the smallest value with at least `p` percent of the runs at or below it. */
-const percentile = (sorted: number[], p: number) => sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)]!
-
 /**
  * One JSON line: each metric's count, p50, p95, worst run and every run's value. Numbers, names and fixed notes only.
  * `sends`: the scenario sends turns, so a line without `record.` numbers says the build sent no timing record.
@@ -206,6 +205,7 @@ function report(scenario: string, what: string, runs: Record<string, number>[], 
     : undefined
   const where = colos === undefined ? {} : { colos: Object.fromEntries([...new Set(colos)].sort().map(c => [c ?? 'unknown', colos.filter(x => x === c).length])) }
   console.log(JSON.stringify({ speedBench: 1, scenario, what, runs: runs.length, metrics, ...where, ...(kept === undefined ? {} : { kept }), ...spareTally(runs), ...extra, notes: hasRecord || !sends ? notes : [...notes, 'the turn.finished event carried no timing record in this build'] }))
+  if (sends) { const path = sendPathLine(scenario, runs); console.log(JSON.stringify(path)); expect(path.over, `${scenario}'s send path within its budgets`).toEqual([]) }
 }
 
 // ---------- sending a message in a page ----------
@@ -447,17 +447,6 @@ async function openMetrics(page: Page): Promise<Record<string, number>> {
 
 // ---------- S1 to S4: sending ----------
 
-/**
- * The brand's Slack connected and Shopify active, as e2e/ship/connectors.spec.ts makes them: `speed-tools` calls their
- * tools, and on a fresh deployment neither is connected (the call is refused and the scripted model's next turn misses).
- */
-async function connectorsReady(request: APIRequestContext): Promise<void> {
-  if (!slackShown(await readTools(request))) expect((await connectSlack(request)).location, 'Slack connected for the bench').toBe(CONNECTED_LOCATION)
-  const read = await hubCall(request, 'callTool', 'orders_search', { first: 1 })
-  expect(read.ok, `the store answers a read: ${read.error?.code ?? 'no code'}`).toBe(true)
-  expect((await readTools(request)).connected, 'Shopify shows as connected').toContain('shopify')
-}
-
 const SEND_NOTE = 'badge_live_ms is the status line\'s first state painted (Starting, once the server took the send); first_words_ms is the first word written live, painted'
 const SPARE_NOTE = 'the page says the new chat ahead as a real one does (once its socket is open, and on the first key); the server takes one such signal per 30 s per person. S2-spare waits that out between runs; S2-fresh does not. spare_taken and spare_wait_ms (how long the first start waited on the spare still being set up) are per run, and `spare` counts what became of each signal (prestart) and why no spare was taken (spare_why)'
 
@@ -486,6 +475,11 @@ test('CAL before S1: edge reads and the data centre', async ({ context }) => {
     const colo = await coloOf(page)
     startCalibration(calibrationFile(), { colo, edge: await edgeReads(page) })
   })
+})
+
+test('SEED the brand\'s connections, shaped as house\'s', async ({ request }) => {
+  test.skip(!asked, NOT_ASKED)
+  console.log(JSON.stringify({ speedBench: 1, scenario: 'SEED', what: 'the brand\'s connections, each sign-in object made in Western Europe', connections: await seedConnections(request) }))
 })
 
 test('S1 first send after the containers stopped', async ({ context, request }) => {
@@ -580,7 +574,7 @@ test('S4 tool-heavy turn: three connected reads and one file made', async ({ con
       })
     }
     report('S4', 'tool-heavy turn: three connected reads and one file made', runs, [SEND_NOTE, 'our overhead per tool call is the timing record\'s tool entries: record.container.tools.<n>.ms and .audit_ms'], true)
-  } finally { await deleteChats(request, ids) }
+  } finally { await deleteChats(request, ids); await removeBenchConnections(request) }
 })
 
 // ---------- S5 to S7: opening chats ----------

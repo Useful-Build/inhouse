@@ -386,6 +386,11 @@ describe('the brand\'s month (failure 9)', () => {
     expect(await monthRow('2026-11')).toMatchObject({ reserved_micro: 250_000 })
     expect(await monthRow('2026-12')).toMatchObject({ reserved_micro: 250_000 })
   })
+  it('a reserve given the zone the start read takes the month in it, not in a stored zone read again', async () => {
+    await resetUsage('$10', 'Europe/London')
+    await ledger.reserve({ ...turnIn('t_given', { nowMs: Date.UTC(2026, 11, 1, 4, 59) }), timeZone: 'America/New_York' })
+    expect((await turnRow('t_given'))?.month).toBe('2026-11')
+  })
 })
 
 describe('boundaries and guards (review round 1)', () => {

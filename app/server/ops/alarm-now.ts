@@ -24,6 +24,7 @@
 import { z } from 'zod'
 import { RoutineIdSchema } from '../../shared/contract/audit.ts'
 import { TurnIdSchema } from '../../shared/contract/chat-ids.ts'
+import { homeObject } from '../../shared/home-region.ts'
 import { MAX_BODY_BYTES, readCapped } from '../db/handler-kit.ts'
 import { apiError, apiJson } from '../http.ts'
 import type { Handler } from '../routes.ts'
@@ -69,7 +70,7 @@ export function alarmNowHandler(compiledTestBuild: boolean = __INHOUSE_TEST_BUIL
     if (body === null) return apiError('invalid')
     if (body.action === 'killRunner' || body.action === 'runnerGen') {
       if (!(Number(body.runner.slice('runner-'.length)) < Number(c.env.RUNNER_POOL))) return apiError('not_found', { reason: 'runner' })
-      const runner = c.env.RUNNER.getByName(body.runner)
+      const runner = homeObject(c.env.RUNNER, body.runner)
       return apiJson(body.action === 'killRunner' ? await runner.testKillRunner() : await runner.testRunnerGen())
     }
     const agent = brandAgent(c.env)
