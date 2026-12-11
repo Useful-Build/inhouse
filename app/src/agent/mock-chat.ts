@@ -1,6 +1,7 @@
 // The demo agent's chat engine: runs, turns, frames, the queue and the chat list and history reads (the server's side of chat reads and
 // runs in memory). It loads with the first send, not with the page (Today's JS budget, scripts/check-bundle.mjs): `MockAgent`
 // holds what the snapshot, saved state and chat list need, and hands this class the rest through `Host`.
+import { stepsSummaryOf } from '../../shared/steps-summary'
 import { models } from './data'
 import type { ChatEvent, LiveFrame } from './types'
 import type {
@@ -191,7 +192,13 @@ export class ChatEngine {
     this.h.seen[`chat:${id}`] = chat.rev
     const turns = new Set(page.map(m => m.turnId))
     const files = (this.savedFiles.get(id) ?? []).filter(f => turns.has(f.turnId))
-    return { chat, messages: page, files, nextCursor: first && first.pos > 0 ? this.h.cursorOf(`p${first.pos}`) : null, runs }
+    // As route 24: each stored answer carries its turn's steps summary, from the trace its steps row opens to (the
+    // engine loads with the traces, mock-core.ts `loadEngine`).
+    const messages = page.map(m => {
+      const trace = m.role === 'agent' ? this.h.traceOf(m.trace) : null
+      return trace === null ? m : { ...m, steps: stepsSummaryOf(trace) }
+    })
+    return { chat, messages, files, nextCursor: first && first.pos > 0 ? this.h.cursorOf(`p${first.pos}`) : null, runs }
   }
 
   resetSession(chatId: string): Promise<void> {

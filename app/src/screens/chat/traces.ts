@@ -7,7 +7,8 @@ import type { Trace } from '../../agent/types'
 import { useUi } from '../../state/store'
 
 const cache = new Map<string, Trace | null>()
-const asked = new Set<string>()
+/** Each id's read, asked once (again only after `retryTrace`); it settles once its answer is cached or its failure noted. */
+const reads = new Map<string, Promise<void>>()
 /** Reads that failed (U-04): read as `null` (no steps to show) until `retryTrace` asks again, never cached for good. */
 const failed = new Set<string>()
 const listeners = new Set<() => void>()
@@ -16,16 +17,13 @@ let version = 0
 /** The scenario changes what the demo's steps say (a tool can fail), so it's part of the key. */
 const keyOf = (id: string) => `${useUi.getState().scenario}|${id}`
 
-/** The reads out, by key: each settles once its answer is in the cache or its failure noted (readers told). */
-const reading = new Map<string, Promise<void>>()
-
 function ask(key: string, id: string): Promise<void> {
-  const out = reading.get(key)
-  if (out) return out
-  asked.add(key)
-  const read = agent.getTrace(id).then(t => { cache.set(key, t) }, (e: unknown) => { console.warn('Inhouse: could not read the steps.', e); failed.add(key) })
-    .finally(() => { reading.delete(key); version++; listeners.forEach(l => l()) })
-  reading.set(key, read)
+  let read = reads.get(key)
+  if (read === undefined) {
+    read = agent.getTrace(id).then(t => { cache.set(key, t) }, (e: unknown) => { console.warn('Inhouse: could not read the steps.', e); failed.add(key) })
+      .finally(() => { version++; listeners.forEach(l => l()) })
+    reads.set(key, read)
+  }
   return read
 }
 
@@ -35,7 +33,7 @@ export function traceOf(id: string): Trace | null | undefined {
   const key = keyOf(id)
   if (cache.has(key)) return cache.get(key)
   if (failed.has(key)) return null
-  if (!asked.has(key)) void ask(key, id)
+  void ask(key, id)
   return undefined
 }
 
@@ -64,7 +62,7 @@ export const traceFailed = (id: string): boolean => failed.has(keyOf(id))
 export function retryTrace(id: string): void {
   const key = keyOf(id)
   if (!failed.delete(key)) return
-  asked.delete(key)
+  reads.delete(key)
   version++
   listeners.forEach(l => l())
 }
