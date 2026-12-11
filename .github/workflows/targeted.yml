@@ -11,7 +11,7 @@
 # There's no ref input on purpose: the run checks out exactly the dispatched ref (github.ref), so a branch's code never
 # runs under main's name. Inputs:
 # - kind: e2e (a Playwright project, the default) or unit (Vitest files, scripts/targeted-unit.mjs).
-# - project: one Playwright project, set up exactly as ci.yml sets it up, in the same image; for kind=unit, the Vitest
+# - project: one Playwright project, set up exactly as ci.yml sets it up (motion and motion-real as motion.yml does), in the same image; for kind=unit, the Vitest
 #   project, node or server, or all: the whole unit suite as ci.yml's unit job runs it (no files then; repeat_each 1 to 3).
 # - specs: space-separated spec paths under app/e2e (e2e/x.spec.ts or app/e2e/x.spec.ts, an optional :line).
 # - grep: Playwright's --grep.
@@ -52,7 +52,7 @@ on:
         description: The Playwright project to run (node or server for kind=unit)
         required: true
         type: choice
-        options: [desktop, phone-smoke, phone, visual-desktop, visual-phone, a11y, diagram-firefox, diagram-webkit, product, api, real-desktop, real-phone, smoke, node, server, all]
+        options: [desktop, phone-smoke, phone, visual-desktop, visual-phone, a11y, diagram-firefox, diagram-webkit, product, api, real-desktop, real-phone, smoke, motion, motion-real, node, server, all]
       specs:
         description: Space-separated spec paths under app/e2e (for example "e2e/today.spec.ts e2e/menus.spec.ts:40")
         required: false
@@ -140,10 +140,10 @@ jobs:
           # project, and so names the artifact failed_run reads). unit: Vitest (the unit job).
           leg=""
           case "$KIND:$PROJECT" in
-            e2e:desktop|e2e:phone-smoke|e2e:phone|e2e:visual-desktop|e2e:visual-phone|e2e:a11y|e2e:diagram-firefox|e2e:diagram-webkit) kind=demo artifact='playwright-shard-*' ;;
+            e2e:desktop|e2e:phone-smoke|e2e:phone|e2e:visual-desktop|e2e:visual-phone|e2e:a11y|e2e:diagram-firefox|e2e:diagram-webkit|e2e:motion) kind=demo artifact='playwright-shard-*' ;;
             e2e:product) kind=product artifact='playwright-shard-*' ;;
             e2e:api|e2e:smoke) kind=test-build artifact='playwright-test-build*' leg=api ;;
-            e2e:real-desktop|e2e:real-phone) kind=test-build artifact='playwright-test-build*' leg=real ;;
+            e2e:real-desktop|e2e:real-phone|e2e:motion-real) kind=test-build artifact='playwright-test-build*' leg=real ;;
             unit:node|unit:server|unit:all) kind=unit artifact='' ;;
             *) echo "::error::project must be one of the listed Playwright projects for kind=e2e, and node, server or all for kind=unit"; exit 1 ;;
           esac
@@ -229,6 +229,8 @@ jobs:
       PHONE: '1'
       # As ci.yml's e2e step: the diagram specs' Firefox and WebKit projects exist only with E2E_ENGINES set.
       E2E_ENGINES: '1'
+      # As motion.yml: the motion projects exist only with MOTION set (motion-real also needs the test build).
+      MOTION: '1'
       VERIFY_DIR: e2e-artifacts/targeted
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

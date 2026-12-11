@@ -5,7 +5,7 @@ import { Fragment, Suspense, lazy, useCallback, useContext, useEffect, useLayout
 import { createPortal } from 'react-dom'
 import { agent, demo } from '../agent'
 import { showLocalAnswerControls, showSendToChannel } from '../lib/product-flow'
-import { painted } from '../lib/marks'
+import { painted, settled } from '../lib/marks'
 import { traceOf, useTraces } from './chat/traces'
 import { CONNECTION_TEXT, NOTICE_TEXT, historyWanted } from './chat/notes'
 import type { ChatMessage } from '../agent/types'
@@ -221,9 +221,11 @@ function Thread() {
   const firstRead = noSeed && !startedHere && msgs.length === 0
   const historyLoading = firstRead && history?.state === 'loading'
   const historyFailed = firstRead && history?.state === 'error'
-  // The speed marks (lib/marks.ts): this chat's history is on screen, and the status line shows its state.
+  // The speed marks (lib/marks.ts): this chat's history is on screen, then has stopped changing; and the status line shows its state.
   const badgeShown = thinkingText !== ''
   useEffect(() => { if (openId !== null && historyIn) painted('chat-painted') }, [openId, historyIn])
+  const screen = useRef<HTMLDivElement>(null)
+  useEffect(() => (openId !== null && historyIn ? settled('chat-settled', 'chat-painted', screen.current!) : undefined), [openId, historyIn])
   useEffect(() => { if (openId !== null && badgeShown) painted('badge-live', openId) }, [openId, badgeShown])
   const [seen, setSeen] = useState<{ key: string | null; ids: ReadonlySet<string>; skip: ReadonlySet<string> }>({ key: openId, ids: new Set(), skip: new Set() })
   let seenNow = seen.key === openId ? seen : { key: openId, ids: new Set<string>(), skip: new Set<string>() }
@@ -447,9 +449,9 @@ function Thread() {
   ) : null
 
   return (
-    <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', isBlank && 'overflow-auto')}>
+    <div ref={screen} className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', isBlank && 'overflow-auto')}>
       {isBlank ? (
-        <div className="flex grow shrink-0 flex-col justify-end px-(--app-pad-x) pt-8">
+        <div data-new-task className="flex grow shrink-0 flex-col justify-end px-(--app-pad-x) pt-8">
           <div className="mx-auto flex w-full max-w-today-column flex-col items-center text-center">
             <h2 className="text-3xl leading-title font-medium tracking-title">What should we look into?</h2>
             {connected.length > 0

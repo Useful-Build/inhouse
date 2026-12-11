@@ -8,7 +8,7 @@ const chatShown = (u: UiState) => u.page === 'chats' && !u.chatList && !u.fresh
 export const watchNavigation = (subscribe: (listener: (s: UiState, prev: UiState) => void) => unknown): void => {
   subscribe((s, prev) => {
     if (s.page === prev.page && s.chatId === prev.chatId && s.chatList === prev.chatList && s.fresh === prev.fresh) return
-    if (chatShown(s) && (!chatShown(prev) || s.chatId !== prev.chatId)) begin('chat-open', ['chat-painted'])
+    if (chatShown(s) && (!chatShown(prev) || s.chatId !== prev.chatId)) begin('chat-open', ['chat-painted', 'chat-settled'])
     else if (s.page !== prev.page) begin('nav-start', ['nav-painted'])
   })
 }

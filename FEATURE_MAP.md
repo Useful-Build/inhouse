@@ -30,7 +30,7 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
   first part) and a render counter for typing in a long chat are not specs: a source guard
   (`build-support/store-selectors.test.ts`) keeps whole-store subscriptions out instead. Carrying the runner's exact
   reason for a left-out file (size cap or too many ids) needs a protocol change; the note names both causes.
-- Motion: `e2e/motion.spec.ts` is manual only (`MOTION=1`, the `motion` workflow), never in CI's normal run.
+- Motion: `e2e/motion.spec.ts` and the frame scenarios in `e2e/motion/` are manual only (`MOTION=1`, the `motion` workflow), never in CI's normal run.
 - Ship specs: `e2e/ship/agent-seam.spec.ts`, `e2e/ship/example.spec.ts`, `e2e/ship/setup-gaps.spec.ts`,
   `e2e/ship/hardening.spec.ts` and `e2e/ship/backend-core.spec.ts`, `e2e/ship/agent-chat.spec.ts`,
   `e2e/ship/memory-skills.spec.ts` (projects `ship-desktop`, and `ship-phone` with `PHONE=1`) are manual only, run by
