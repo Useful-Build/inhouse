@@ -57,8 +57,8 @@
 // - S-29: `turns.web_fetch_typed_json`, the JSON list of the exact links the turn's person typed in their message that it
 //   hasn't read yet (typed-links.ts), set only on a person's own send in list mode; the egress's claim takes a link out
 //   as it reads it (core.ts `claimTypedLink`), and the list goes NULL when empty. NULL: none (every turn stored before it).
-// - `turns.connections_off_json`: the JSON list of the connections (`mcp:<slug>`) the person switched off for this
-//   message, sorted. The run grant carries it, so the hub neither lists nor runs them for the turn. NULL: none.
+// - `turns.connections_off_json`: the JSON list of the tools the person switched off for this message, by hub account
+//   id (a connection's `mcp:<slug>`, a built-in tool's `shopify:store`), sorted. The run grant carries it, so the hub neither lists nor runs them for the turn. NULL: none.
 // - `turns.request_id`: the `/api` request that sent the turn (route 29's `X-Request-Id`), a resume's parked turn's, or
 //   the turn's own id when no request sent it. The run grant carries it, so the turn's hub calls and outbox writes name
 //   the same request its logs and spans do. NULL: a turn stored before it.

@@ -13,6 +13,14 @@ import type {
 /** A connection's account id, `mcp:<slug>` (the hub's `CONNECTION_ACCOUNT_ID`): the `:id` of routes 162 to 171. */
 export const ConnectionIdSchema = z.string().regex(/^mcp:[a-z][a-z0-9]{1,23}$/)
 
+/**
+ * A tool's hub account id, as a send's `connectionsOff` names it: a connection's (`mcp:<slug>`) or a built-in tool's
+ * (`shopify:store`, any kind but `mcp`). The hub holds the same rule (its `CallerScopeSchema`).
+ */
+export const ToolAccountIdSchema = z.string().regex(/^(?:mcp:[a-z][a-z0-9]{1,23}|(?!mcp:)[a-z]+:[a-z0-9-]{1,40})$/)
+/** The most accounts one send can switch off: a brand's 20 connections and its built-in tools (the hub's `OFF_MAX`). */
+export const TOOLS_OFF_MAX = 24
+
 /** Slugs no connection may take, as the hub's `RESERVED_CONNECTION_SLUGS`. The hub also refuses its connectors' ids. */
 export const RESERVED_CONNECTION_SLUGS = ['shopify', 'slack', 'code', 'inhouse', 'member', 'index'] as const
 /** Lower case letters and digits, a letter first, 2 to 24: it starts each tool's name. Never reused after a remove. */

@@ -10,6 +10,7 @@ import { agent, demo } from '../../../agent'
 import type { ConnectionDetail, ConnectionToolsAnswer, DetectAnswer, PrepareConnectionInput } from '../../../agent/types'
 import { AgentError } from '../../../agent/types'
 import { useUi } from '../../../state/store'
+import { useChanged } from '../../../state/store-hooks'
 import { Button, Icon } from '../../../ui'
 import { catalogEntry, catalogEntryFor, SEES_AS_ONE_LINE } from '../../../../shared/catalog'
 import { knownLogoForEndpoint } from '../../../../shared/known-logo'
@@ -250,6 +251,18 @@ export function ConnectTool() {
     )
   })
   useEffect(() => { checkChatCard() }, [manage])
+  // The card answered, expired or gone elsewhere later (the chat, another tab): the `approvals` notice reads the open
+  // questions again and drops it. A failed read keeps it: it was open when last read.
+  const questionsChanged = useChanged(['approvals'])
+  const recheckChatCard = useEffectEvent(() => {
+    if (!chatChecked.current || card.current === null || fromChat === null) return
+    const { questionId } = fromChat
+    agent.questions().then(
+      open => { if (alive.current && card.current !== null && !open.some(q => q.id === questionId && q.state === 'open')) dropCard() },
+      (e: unknown) => console.warn('Inhouse: could not read the open questions again.', e),
+    )
+  })
+  useEffect(() => { if (questionsChanged > 0) recheckChatCard() }, [questionsChanged])
 
   /** Prepares the connection from what was found: the binding is the destinations detect read, the settings a known server's. Null when refused (told). */
   async function prepare(found: { url: string; detect: DetectAnswer }, nm: string, ab: string, kind: Found): Promise<ConnectionDetail | null> {

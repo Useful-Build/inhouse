@@ -7,6 +7,7 @@
 //  - more than a page written in the gap is glued onto the old page, with the turns between silently missing;
 //  - a read again that fails turns the thread into an error, or asks again in a loop;
 //  - two reads again answer out of order, and the older page puts the messages it lacks in front of the thread;
+//  - an older page asked for before a read again replaced the thread lands in front of the new page, turns missing between;
 //  - a run that starts in a chat opened by its link (older than the list's first page) is not followed.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { MockAgent } from '../agent/mock'
@@ -122,6 +123,36 @@ describe('a chat read before a gap', () => {
     await settle()
     expect(get).toHaveBeenCalledTimes(3)
     expect(texts(l, id)).toEqual(['m0', 'm1', 'm2', 'm3'])
+  })
+
+  test('an older page asked for while a read again replaces the thread is dropped: no turns go missing between', async () => {
+    const l = await load()
+    const id = l.mock.allChatIds()[0]
+    let fresh!: (p: ReturnType<typeof page>) => void, older!: (p: ReturnType<typeof page>) => void
+    const get = vi.spyOn(l.mock, 'getChat').mockResolvedValueOnce(page(id, [3, 2], 'c2'))
+      .mockReturnValueOnce(new Promise(r => { fresh = r as typeof fresh }))
+      .mockReturnValueOnce(new Promise(r => { older = r as typeof older }))
+      .mockResolvedValueOnce(page(id, [7, 6], 'c6'))
+    l.ui().loadHistory(id)
+    await settle()
+    l.on.caughtUp()
+    l.ui().loadHistory(id)
+    // "Show earlier messages" while the read again is out: it asks for the page before m2.
+    l.ui().loadHistory(id, true)
+    await settle()
+    expect(get).toHaveBeenLastCalledWith(id, 'c2')
+    // More than a page was written in the gap: the newest page shares nothing with the thread and replaces it.
+    fresh(page(id, [9, 8], 'c8'))
+    await settle()
+    older(page(id, [1, 0], null))
+    await settle()
+    expect(texts(l, id)).toEqual(['m8', 'm9'])
+    expect(l.ui().history[id]).toMatchObject({ state: 'ready', next: 'c8' })
+    // The next ask goes on from the new page.
+    l.ui().loadHistory(id, true)
+    await settle()
+    expect(get).toHaveBeenLastCalledWith(id, 'c8')
+    expect(texts(l, id)).toEqual(['m6', 'm7', 'm8', 'm9'])
   })
 
   test('a chat whose first read is still out, or failed, is not marked: its own read or its Retry is the way on', async () => {

@@ -239,7 +239,8 @@ describe('Try again', () => {
     const { ctxNow } = await import('./store-hooks')
     const conn = chatTools(ctxNow()).keys.find(k => k.startsWith('mcp:'))
     expect(conn, 'the demo reads a tool connected by address').toBeDefined()
-    l.ui().patch({ toolOff: { [conn!]: true } })
+    // Switched off on Today: the chat its question starts takes the switch.
+    l.ui().switchTool('', conn!, false)
     const sent: { key: string; off: string[] | undefined }[] = []
     const real = l.mock.send.bind(l.mock)
     let first = true
@@ -253,7 +254,7 @@ describe('Try again', () => {
     const line = l.ui().extras.find(m => m.role === 'agent' && m.part.type === 'error')
     expect(line).toBeDefined()
     // Switched back on before Try again: the retry is still the message as it was sent.
-    l.ui().patch({ toolOff: {} })
+    l.ui().switchTool(open(l), conn!, true)
     l.ui().retryAnswer(line!.id, '', Q)
     await run(60_000)
     expect(sent).toEqual([{ key: sent[0]!.key, off: [conn] }, { key: sent[0]!.key, off: [conn] }])
@@ -261,6 +262,34 @@ describe('Try again', () => {
     void l.ui().ask('And which are over $500?')
     await run(60_000)
     expect(sent[2]!.off).toBeUndefined()
+  })
+
+  test('the switches are each chat\'s own: a new chat starts with every tool on, and Today\'s go with the chat it starts', async () => {
+    const l = await load()
+    const { chatTools } = await import('./derive')
+    const { ctxNow } = await import('./store-hooks')
+    const conn = chatTools(ctxNow()).keys.find(k => k.startsWith('mcp:'))!
+    const sent: (string[] | undefined)[] = []
+    const real = l.mock.send.bind(l.mock)
+    vi.spyOn(l.mock, 'send').mockImplementation(async (chatId, input) => { sent.push(input.connectionsOff); return real(chatId, input) })
+    const first = l.store.openChatKey(l.ui(), l.mock.read())!
+    l.ui().switchTool(first, conn, false)
+    l.ui().newChat()
+    expect(l.store.toolsScope(l.ui(), l.mock.read(), 'chat'), 'a new chat\'s composer shows the next chat\'s switches').toBe('')
+    void l.ui().ask(Q)
+    await run(60_000)
+    expect(sent, 'the new chat reads every tool').toEqual([undefined])
+    // Switched off on Today: the chat its question starts takes the switch, and keeps it.
+    l.ui().go('today')
+    l.ui().switchTool(l.store.toolsScope(l.ui(), l.mock.read(), 'today'), conn, false)
+    void l.ui().ask('And which are over $500?')
+    await run(60_000)
+    const started = open(l)
+    expect(l.ui().toolOff, 'handed to the started chat; the first chat keeps its own').toEqual({ [first]: { [conn]: true }, [started]: { [conn]: true } })
+    l.ui().openChat(first)
+    void l.ui().ask('Any refunds today?')
+    await run(60_000)
+    expect(sent.slice(1)).toEqual([[conn], [conn]])
   })
 
   test('on a failed turn replaces its run (a run id) and keeps the quote', async () => {

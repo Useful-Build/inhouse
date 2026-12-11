@@ -20,7 +20,6 @@
 import { env } from 'cloudflare:workers'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { deleteBrandSkill, listSkills, readSkill, setBrandSkillSharing } from '../api/skills.ts'
-import { SKILL_PAGE_HEADER, SKILL_PAGE_SHAPE } from '../../shared/protocol/skill-page.ts'
 import { openStores } from '../db/stores.ts'
 import { ctx, lastLineId, personPrincipal, reqId } from '../db/test-support.ts'
 import { TOOL_HANDLERS } from '../mcp/tools/index.ts'
@@ -418,12 +417,11 @@ describe('routes 79, 84 and 85', () => {
     for (const x of (await list(personPrincipal(LEO, 'member'))).slice(0, OURS.length)) expect(x.mine).toBeUndefined()
   })
 
-  it('a brand skill\'s page: the first shape (no header) has no `references`, which a tab opened before reference files came in needs; the current shape has an empty list', async () => {
+  it('a brand skill\'s page has an empty `references` list', async () => {
     await made(DANA, skill('weekly-report'))
-    const as = (headers: Record<string, string>) => route(readSkill, personPrincipal(DANA, 'member'), { path: '/api/skills/weekly-report', params: { name: 'weekly-report' }, headers })
-    expect(await as({})).toMatchObject({ status: 200 })
-    expect((await as({})).body).not.toHaveProperty('references')
-    expect((await as({ [SKILL_PAGE_HEADER]: SKILL_PAGE_SHAPE })).body.references).toEqual([])
+    const page = await route(readSkill, personPrincipal(DANA, 'member'), { path: '/api/skills/weekly-report', params: { name: 'weekly-report' } })
+    expect(page).toMatchObject({ status: 200 })
+    expect(page.body.references).toEqual([])
   })
 
   it("reads one of ours (frontmatter and the licence note dropped) and a brand skill the reader sees; an unknown, ill-formed or unseen name is 404", async () => {
@@ -435,7 +433,7 @@ describe('routes 79, 84 and 85', () => {
     const creator = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/skill-creator', params: { name: 'skill-creator' } })
     expect(creator.body.body).toMatch(/^# Skill Creator/)
     // The engine's dataviz is off: no page (a brand can't take the name either, RESERVED_SKILL_NAMES).
-    const dataviz = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/dataviz', params: { name: 'dataviz' }, headers: { [SKILL_PAGE_HEADER]: SKILL_PAGE_SHAPE } })
+    const dataviz = await route(readSkill, personPrincipal(LEO, 'member'), { path: '/api/skills/dataviz', params: { name: 'dataviz' } })
     expect(dataviz.status).toBe(404)
     const read = (p: Parameters<typeof ctx>[1]) => route(readSkill, p, { path: '/api/skills/weekly-report', params: { name: 'weekly-report' } })
     const page = { status: 200, body: { body: `Read the orders.\n\n${SECRET}`, updatedAt: { ms: NOW }, id: s.id, rev: 1, description: 'Writes the weekly-report.', visibility: 'private' } }

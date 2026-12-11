@@ -10,7 +10,7 @@ import { focusAtEnd } from '../lib/focus-field'
 import { showComposerDemoStubs } from '../lib/product-flow'
 import { dropFile, keepFile } from '../state/pending-files'
 import { activeMode, chatTools, emptyToolsNote, modelsReady, thinkingModes, toolDetail } from '../state/derive'
-import { openAnswering, openChatKey, useCtx, useUi } from '../state/store'
+import { openAnswering, openChatKey, toolsScope, useCtx, useUi } from '../state/store'
 import { cn } from '@/lib/utils'
 import { AttachmentChip, Button, Icon, IconButton, LogoCount, SwitchLook } from '../ui'
 import { TAP } from '../ui/fields'
@@ -48,6 +48,8 @@ function Tip({ label, children }: { label: string; children: ReactElement }) {
 type Pop = null | 'attach' | 'tools' | 'model'
 const PAGE_TITLES: Record<string, string> = { today: 'Today', chats: 'Tasks', approvals: 'Approvals', routines: 'Routines', activity: 'Activity', apps: 'Tools', app: 'Tools', skills: 'Skills', skill: 'Skills', usage: 'Usage', settings: 'Settings' }
 const MAX_LOGOS = 3
+/** A chat with no tool switched off. */
+const NONE_OFF: Readonly<Record<string, boolean>> = {}
 
 const MENU = 'box-border max-w-screen-gutter border-input'
 const ATTACH_ITEM = 'rounded-xl px-2'
@@ -107,11 +109,13 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
   const atts = useUi(s => s.atts)
   const replyTo = useUi(s => s.replyTo)
   const modelSel = useUi(s => s.modelSel)
-  const toolOff = useUi(s => s.toolOff)
+  // This chat's switches (the next chat's on Today and in a new chat): each chat keeps its own.
+  const toolsKey = useUi(s => toolsScope(s, data, variant))
+  const toolOff = useUi(s => s.toolOff[toolsKey]) ?? NONE_OFF
   const phone = useUi(s => s.phone)
   const touch = useTouchOnly()
   const page = useUi(s => s.page)
-  const { patch, ask, go, stopRun, queueMessage, cancelEdit, sendEdit } = useUi.getState()
+  const { patch, ask, go, stopRun, queueMessage, cancelEdit, sendEdit, switchTool } = useUi.getState()
   // A phone's box, Today's and a chat's: the tools and the model sit in "+", no logo stack or dictate (M27).
   const slim = phone
   const editNote = useId()
@@ -287,7 +291,7 @@ export function Composer({ variant, showToolsLabel, docked = false }: { variant:
         const on = !toolOff[k]
         return (
           <DropdownMenuCheckboxItem key={k} checked={on} className={OWN_MARK}
-            onSelect={e => e.preventDefault()} onCheckedChange={() => patch({ toolOff: { ...toolOff, [k]: on } })}>
+            onSelect={e => e.preventDefault()} onCheckedChange={() => switchTool(toolsKey, k, !on)}>
             <ToolTile k={k} detail={toolDetail(data, k)} />
             <span className="flex-1 text-base">{toolDetail(data, k).name}</span>
             <SwitchLook on={on} small />

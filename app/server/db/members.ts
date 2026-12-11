@@ -169,12 +169,17 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
   const answerBySubject = async (signIn: SignIn) => {
     const again = await bySubject(signIn.subject)
     return again ? personAnswer(again, signIn.requestId) : ({ refused: 'not_invited' } as const)
+  }  /** A sign-in that just bound or restored its member row: as `answerBySubject`, marked `bound` (the Members list changed). */
+  const boundAnswer = async (signIn: SignIn): Promise<{ ok: PersonPrincipal; bound: true } | { refused: SignInRefusal }> => {
+    const a = await answerBySubject(signIn)
+    return 'ok' in a ? { ...a, bound: true } : a
   }
+
 
   return {
     // ---------- MemberDirectory ----------
 
-    async resolvePerson(signIn: SignIn): Promise<{ ok: PersonPrincipal } | { refused: SignInRefusal }> {
+    async resolvePerson(signIn: SignIn): Promise<{ ok: PersonPrincipal; bound?: true } | { refused: SignInRefusal }> {
       const at: At = { actorId: '', requestId: signIn.requestId, nowMs: signIn.nowMs }
       // 1. A person row with this subject.
       const bound = await bySubject(signIn.subject)
@@ -186,7 +191,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
           stmt("UPDATE members SET status = 'active', rev = rev + 1, req_id = ? WHERE id = ? AND kind = 'person' AND status = 'invited' AND subject = ?", stamp, bound.id, signIn.subject),
           auditInsert({ atMs: at.nowMs, actorId: bound.id, args: { action: 'member.restored', memberId: bound.id }, target: { kind: 'member', id: bound.id }, requestId: at.requestId }, memberGuard(bound.id, stamp)),
         ])
-        return answerBySubject(signIn)
+        return boundAnswer(signIn)
       }
       const invite = await first<MemberRow>(db, stmt("SELECT * FROM members WHERE kind = 'person' AND status = 'invited' AND email_norm = ?", signIn.email))
       if (!invite) return { refused: 'not_invited' }
@@ -197,7 +202,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
           stmt("UPDATE members SET subject = ?, status = 'active', rev = rev + 1, req_id = ? WHERE id = ? AND kind = 'person' AND status = 'invited' AND subject IS NULL", signIn.subject, stamp, invite.id),
           auditInsert({ atMs: at.nowMs, actorId: invite.id, args: { action: 'member.bound', memberId: invite.id }, target: { kind: 'member', id: invite.id }, requestId: at.requestId }, memberGuard(invite.id, stamp)),
         ])
-        return answerBySubject(signIn)
+        return boundAnswer(signIn)
       }
       // 3. A re-invite of a removed member, signed in as a new identity: a new member row; the old id stays removed.
       const newId = newMemberId()
@@ -216,7 +221,7 @@ export function memberStore({ db, hook = s => s }: MemberStoreDeps) {
         ),
         auditInsert({ atMs: at.nowMs, actorId: newId, args: { action: 'member.bound', memberId: newId, replaces: invite.id }, target: { kind: 'member', id: newId }, requestId: at.requestId }, memberGuard(newId, newStamp)),
       ])
-      return answerBySubject(signIn)
+      return boundAnswer(signIn)
     },
 
     async serviceMember(name: 'smoke'): Promise<string> {

@@ -19,7 +19,7 @@ const fake = vi.hoisted(() => ({ detect: vi.fn(), prepare: vi.fn(), startSignIn:
 const ME = vi.hoisted(() => ({ name: 'Sam', can: { editTechnical: true } }))
 vi.mock('../../../agent', () => ({
   agent: {
-    subscribe: () => () => undefined, me: () => ME, retry: fake.retry,
+    subscribe: () => () => undefined, onChanged: () => () => undefined, me: () => ME, retry: fake.retry,
     connections: { detect: fake.detect, prepare: fake.prepare, read: vi.fn(), startSignIn: fake.startSignIn, giveCredential: vi.fn(), tools: vi.fn(), confirmTools: vi.fn() },
   },
   demo: null,
