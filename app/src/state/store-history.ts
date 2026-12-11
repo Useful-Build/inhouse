@@ -50,6 +50,13 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
     set(s => ({ history: drop.reduce(without, s.history) }))
   }
 
+  /** The server has no such chat for this person: a 404, or a chat deleted since (route 24 still answers for that one, marked).
+   *  Opened, it is gone and the app moves on (App.tsx); read ahead with nobody opening it since, nothing is kept. */
+  const gone = (chatId: string, mode: Mode) => {
+    if (mode === 'ahead' && !keep.wasOpened(chatId)) { set(s => ({ history: without(s.history, chatId) })); return }
+    set(s => ({ history: { ...s.history, [chatId]: { messages: [], files: [], next: null, state: 'error', gone: true } } }))
+  }
+
   const read = (chatId: string, mode: Mode): void => {
     const have = own(get().history, chatId)
     const again = mode === 'again'
@@ -62,6 +69,9 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
     // drawn before the renderer is in shows as raw text, then changes height when it formats.
     Promise.all([agent.getChat(chatId, cursor), loadChat(), preloadMarkdown()]).then(([page, code]) => {
       if (born !== epoch) return
+      // Deleted since (another tab, another device): gone, as a 404 is. A chat this tab started is the tab's own, as below:
+      // deleting it here moves off it already, and Undo brings it back (store.ts `deleteChats`).
+      if (page.chat.deleted && (mode === 'open' || mode === 'ahead') && !get().started.some(c => c.id === chatId)) { gone(chatId, mode); return }
       // `runs`: the live run and any ended run whose turns aren't all stored yet (route 24). Each is replayed from its first event;
       // what the history already holds shows once (stable ids).
       void followRuns(page.runs).catch(logFailure('could not follow the answers being written'))
@@ -98,7 +108,8 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
         return
       }
       // Any other chat the server doesn't have is gone (a stale or typed link, a deleted chat): the app says so and moves on.
-      if (notFound && mode === 'open') { set(s => ({ history: { ...s.history, [chatId]: { messages: [], files: [], next: null, state: 'error', gone: true } } })); return }
+      // A read ahead the open joined is the open's read.
+      if (notFound && (mode === 'open' || mode === 'ahead')) { gone(chatId, mode); return }
       console.warn('Inhouse: could not read the chat history.', e)
       set(s => ({ history: { ...s.history, [chatId]: { messages: have?.messages ?? [], files: have?.files ?? [], next: have?.next ?? null, state: 'error' } } }))
     }).finally(() => {
@@ -155,9 +166,9 @@ export function historyActions(set: SetUi, get: GetUi, { followRuns, loadChat }:
       read(chatId, more ? 'older' : 'open')
     },
     // The pointer rested on a chat's row, the row took focus or was pressed: its newest page is read now, so opening it
-    // paints from memory. A normal authorised read, at most 3 at a time. Every stored chat, one this tab started included
-    // (the read waits for its save: http/client.ts). A chat this tab already holds and one the agent keeps no history for
-    // (a sample chat) read nothing.
+    // paints from memory. A normal authorised read, at most 3 at a time. Every chat in the chat list, one this tab started
+    // included once it is there. A chat this tab already holds, one the list doesn't hold yet and one the agent keeps no
+    // history for (a sample chat) read nothing.
     prefetchChat: prefetch,
     // The newest chats, once the list is in and the page is idle (App.tsx), so a tap, a shortcut or the search opens them
     // from memory too. The same read-ahead slots as a resting pointer: 3 out at once, 5 kept.

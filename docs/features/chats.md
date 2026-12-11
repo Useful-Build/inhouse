@@ -170,12 +170,28 @@ Chat: answered questions and settled approvals fold into the steps (#1398)
             batch's full list) and how it ended in the server's words; the demo's draft card folds once approved (Open
             draft under it); a card's state is the server's (its own read by id, then what its card reads), so a reload
             shows the same thread, and a card not read yet is left out of an ended turn until it is known (never shown
-            and then pulled), as is a card open when last read on returning to a chat, until it is read again; a card that folds while it holds the focus hands it to the composer; routine cards, files,
+            and then pulled); a card open when last read is read again on returning to a chat, and drawn as it was last
+            read until then (it leaves only if that read says it settled); a card read before in this tab (a chat opened
+            again, a far row back in view) draws as it was last read from its first frame and reads itself again behind
+            it on every mount, so "Loading the action." and "Loading the question." show only for a card never read in
+            this tab (and the action's loading card holds a usual card's height, 320 px); an approval drawn that way
+            keeps its buttons in place but they send nothing until that read lands (it may have been decided anywhere
+            since), and a read that fails says so where its buttons were, with Try again; the card takes the thread's
+            read of it while that is out, or as it lands (an ended turn draws its card then), one request not two, unless a change was heard since that read went out (a
+            newer `action.updated`, Approvals changed); a question's settled read goes out with the open list only for
+            one last read settled (one in the open list is never read by its id); a card that folds while it holds the focus hands it to the composer; routine cards, files,
             pages, tables, diagrams and answers never fold; Approvals and Activity are unchanged; a demo scenario that shows no agent actions (Tool disconnected, Cap reached, Quiet day, Check failed) lists none of the chats that hold a card
   Covered:  src/screens/chat/bubbles.test.ts (settled cards leave the layout for the row, after the notes before them;
             a card not read yet; property: every part once, settled cards in order in the row), src/screens/chat/
             card-fold.test.ts (read once, settled states only, failed and expired stay, a partly failed batch stays, a newer card wins, a failed read
-            keeps the card, an open card read again per thread mount),
+            keeps the card, an open card read again per thread mount and drawn as last read meanwhile, a read out or just
+            landed dropped once a change is heard), src/screens/chat/kept-cards.test.ts (each card's last read kept for
+            the tab, an older card never replacing a newer one, 500 of each kind),
+            src/screens/chat/AskCard.revisit.test.ts and ChatQuestion.test.ts (a card read before draws from its first
+            render and reads again, its buttons held until then; a failed read again says so with Try again; an open
+            question isn't read by its id), src/screens/chat/AskCard.switch.test.ts (chat A, B, then A in one thread
+            with the approval denied elsewhere: a press before the read again sends nothing, then it shows denied),
+            e2e/card-revisit.spec.ts (every frame of a return to order-tags: its waiting approval there, no loading line),
             src/screens/chat/ask-card.test.ts (a partly failed batch's words),
             src/screens/chat/fold-words.test.ts (the steps' words), e2e/chat-fold.spec.ts (No, Allow once through its
             hold: each leaves live; a question answered from the composer never shows in the thread; the row holds each,
@@ -300,8 +316,13 @@ Chat: side panel (desktop)
             `url()` or `@import`; never an `<a href>` link, an inline script's text or a `data:` picture) shows "This
             page tried to load something from the internet, which Inhouse blocks." above the frame, read from the saved
             page through the same route (the frame's CSP is what blocks; the note only says why part of the page is
-            missing); the panel has Full screen, Download and Close; a read that fails says "Couldn't load the page
-            (sheet, PDF or file). Download it instead."; on a phone nothing changes (the chip downloads, decision 0031)
+            missing); the press on a file card that opens the panel starts its file's read and loads the panel's chunks
+            at once (a mouse or pen as its main button goes down, a touch on its tap, so a scroll reads nothing; a read
+            that fails before the panel takes it is dropped), and the view takes that read (`panel/early-read.ts`), so the read no longer waits for the chunks;
+            the panel has Full screen, Download and Close; a read of the file that fails (or doesn't answer in
+            the client's 30 s) says "Couldn't load the sheet (PDF, slides or file). Try again, or download it instead."
+            with Try again, which reads it again, and a file that can't be shown once read (a broken PDF, a page with no
+            address) says "Couldn't load the PDF (page or file). Download it instead."; on a phone nothing changes (the chip downloads, decision 0031)
   Covered:  src/state/pane-width.test.ts (`splitFits` at the edges; `splitWidths` as a property: everything fits, each
             pane keeps its least, the panel gives way first; `fitWidths`: no fit with the rail, a closed or forced panel or a
             window under the split's least, a narrowed panel widening back, and a fit that asks for no other), src/state/side-panel.test.ts (the opening rule as a
@@ -314,7 +335,10 @@ Chat: side panel (desktop)
             page's turns' saved files, oldest first: a superseded one stays its turn's; a pending one, an attachment or
             another chat's never shows), e2e/real/chat-files-reload.spec.ts (test build: a live answer's page, sheet and
             picture, then a reload: the chips and the picture are back, the panel stays shut, the chips open it),
-            src/screens/chat/panel/outside.test.ts (what counts as an outside load),
+            src/screens/chat/panel/outside.test.ts (what counts as an outside load), src/screens/chat/panel/use-read.test.ts
+            (a failed read offers Try again, which loads and reads it again; a file that can't be shown offers only
+            Download), src/screens/chat/panel/early-read.test.ts (a press reads ahead once what a view reads whole, the
+            view takes it once, another file's view never does, one that failed untaken is dropped; it imports nothing Today's first load holds),
             src/screens/chat/panel/csv.property.test.ts (the CSV reader round-trips quoted fields over every line end,
             with a byte order mark and a final line end, and keeps only the first rows while counting all),
             src/screens/chat/panel/xlsx-read.test.ts (formats kept, a formula's value, hidden sheets left out, an empty
@@ -392,13 +416,15 @@ Lists while read, after a failed read (U-03, U-04, U-05)
             chat the address names that the list doesn't hold (yet), shows a quiet loading state in the thread's rhythm (a
             question, a steps line, three lines of text) from the first frame after the open until its history is in,
             never the new-task screen, and "Couldn't load this task. Try again" when nothing could be read; a link to a
-            chat the server doesn't have keeps that loading state while the app moves on to the newest chat; a
-            routine's Last runs has a small skeleton; the trace window opens at once with "Loading the steps…", and a
+            chat the server doesn't have, or that was deleted since, keeps that loading state while the app says
+            "That task isn't available" and moves on to the newest chat (its rows never show); a chat Recent tasks
+            still lists whose read finds it gone shows "Couldn't load this task. Try again"; a routine's Last runs has a small skeleton; the trace window opens at once with "Loading the steps…", and a
             failed read offers Retry (not kept for good); an answer's steps are read when its row comes near the view;
             Activity's empty words show only when neither its action rows nor its lines show anything
   Covered:  src/state/derive.first-day.test.ts (incl. a property over list states), src/screens/chat/traces.test.ts,
             e2e/real/list-states.spec.ts, e2e/activity-empty.spec.ts, e2e/no-persona.spec.ts (the bell's skeleton and a
-            send in the Loading scenario)
+            send in the Loading scenario); a gone or deleted chat: src/state/chat-known.test.ts, src/state/chat-open.test.ts,
+            e2e/real/start-errors.spec.ts
 
 Chat: near and at the spending cap (S-45)
   Path:     the demo (Cap reached) -> any chat -> Send; product: a brand with little of its monthly cap left
@@ -488,7 +514,9 @@ Chat: answer actions
             is there the text shows as plain lines): `#` is an h2 (no h1), a single newline is a line break, `>100`
             stays text, raw HTML shows as text, a fenced block is the base Code Block (a keyboard-scrollable region
             named `Code block N, lang` with its own Copy button, `data-md-code`), coloured by the app's highlighter
-            (Shiki, `src/lib/highlight.ts`, loaded with the first such block, `data-highlighted` once coloured) when its
+            (Shiki, `src/lib/highlight.ts`, loaded with the first such block, `data-highlighted` once coloured; code
+            coloured before in this tab, up to 200 blocks, the least recently shown out first, is coloured from its
+            first frame, `src/ui/use-highlight.ts`) when its
             language is one it knows (TypeScript, JavaScript, JSON, Python, HTML, CSS, SQL, shell, Markdown, YAML, TOML,
             INI) and the block is finished, plain text while it's still being written and for any other language, the
             text exactly the same either way; code, monospaced text and a diagram's text show `-->` or `=>` as typed
@@ -531,7 +559,9 @@ Chat: answer actions
             keyboard-scrollable region (a figure wider than the card is scaled down to fit it, down to 70% of its size,
             and only a wider one scrolls sideways) under a header row that holds the figure's name and its actions (by design above the
             figure, so they stay in reach on a tall one), Show source and Copy, a quiet "Drawing diagram…" line while its
-            fence is open or the frame draws, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
+            fence is open or the frame draws, in a box the size of the drawn card when this tab drew that figure before
+            (its natural width and height kept by source and theme in the tab's session storage under a hash, never the
+            source, so a reload knows it too) and 150 px tall for one never drawn (a usual drawn card), so the rows under it hardly move, and, if it can't be drawn (a syntax mistake, a figure that would need HTML
             labels, a `style` or `classDef` line over 1,000 characters, or a frame that didn't answer; each a typed
             `DiagramError` with its reason), a line saying so over its source as a code block, with the reason in plain
             words when it is the syntax or HTML labels ("Couldn't draw this diagram: its syntax has a mistake.", "…: it
@@ -713,7 +743,11 @@ Chat: answer actions
             a time, through the frame), `diagram-frame.test.ts` (the frame's sandbox attribute, the port, the size
             checks, and which messages end it), `src/diagram-frame/main.test.ts` (the frame's script: it locks its page
             before Mermaid loads and never starts on one it can't lock, ready with one port, draws only from it, an
-            oversized figure answered as a failure), `figure-cache.test.ts`, `e2e/support/csp-probes.test.ts` (the CSP
+            oversized figure answered as a failure), `figure-cache.test.ts` (and the tab's figure sizes: kept over a
+            reload by a hash with no source in storage, at most 500, a broken storage), `diagram.test.ts` (the box a
+            drawing figure reserves: its drawn card's header and region, the figure at its width and aspect ratio, 150 px
+            for one never drawn), `src/ui/use-highlight.test.ts` (the token cache: least recently used out, its block
+            and character bounds, a revisit coloured from its first render), `e2e/support/csp-probes.test.ts` (the CSP
             guard lets through only the probes' own addresses, and only on the frame's srcdoc pages, plus the navigation
             probe refused by frame-src on the wrapper page), `e2e/support/frame-requests.test.ts` (the request filter
             takes the frame's script and its wrapper page once each at their exact addresses: a query on either, a
@@ -1090,8 +1124,8 @@ Chat: the product's chat (real client)
             runs before the history);
             the newest history page of a chat is read ahead when the pointer rests on its row for 0.1 s, the row takes
             focus or is pressed, and for the top 5 of Recent tasks once the chat list is in and the page is idle (3 reads
-            ahead at once at most, none for a chat already held or a sample chat; one started here is read once its save
-            answered), so the open paints from memory; opening a chat starts its read in the open's own change; the
+            ahead at once at most, none for a chat already held or a sample chat; one started here is read once it is in the
+            chat list), so the open paints from memory; opening a chat starts its read in the open's own change; the
             chat the address names is read as the app starts, beside the first reads and not after the chat list, and a
             chat older than the list's first page is read once (that read is how the app learns it exists); a page shows
             once the markdown renderer is in too, so an answer never shows as raw markdown; the last 10 chats opened (and up to 5 read ahead) stay in the

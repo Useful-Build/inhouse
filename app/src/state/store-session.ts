@@ -9,6 +9,7 @@ import { STARTED_CHAT_PREFIX } from './chatIds'
 import { openChatKey, without, composerKey, own } from './store-types'
 import type { ChatEntry, ChatAdds, ComposerDraft, LibraryView, QueuedMsg, UiState } from './store-types'
 import { demoTime, initialUi, msgId } from './store-helpers'
+import { forgetSignedIn } from '../shell/start-screen'
 
 // ---------- memory ----------
 // What the person was doing survives a reload. Saved on change (debounced) and on pagehide.
@@ -203,6 +204,8 @@ export function forgetSession(): void {
  */
 export function endSession(): void {
   ended = true
+  // The next load shows the plain loading screen, not the shell's frame for someone who signed out.
+  forgetSignedIn()
   forgetSession()
   localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()))
 }

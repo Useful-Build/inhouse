@@ -16,9 +16,9 @@ import { cn } from '@/lib/utils'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
 import { PanelSlot } from '../shell/panel-slot'
 import { panelKindOf } from '../state/side-panel'
+import { waitsToMoveOn } from '../state/chat-known'
 import type { QueuedMsg } from '../state/store'
 import { Confirm, TAP } from '../ui/fields'
-import { Skeleton } from '@/components/ui/skeleton'
 import { AttachmentChip, Button, Icon, IconButton, MenuItem, StageTag } from '../ui'
 import { PromptBentoSlot } from '../ui/chat'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -36,6 +36,7 @@ import { liveKind, statusLine, statusWords } from './chat/status'
 import { useLiveSelect } from '../state/live-words'
 import { NOTICE } from '../../shared/contract/chat-codes'
 import { ChatList } from './chat/ChatList'
+import { ThreadLoading } from './chat/ThreadLoading'
 import { copyText } from './chat/copy'
 import { pendingModelMarker, threadMarkers, type ThreadMarker as ThreadMarkerData } from './chat/markers'
 import { DiagramsBeforeContext, diagramsBefore } from './chat/diagram-numbers'
@@ -222,9 +223,10 @@ function Thread() {
   const historyIn = source === 'fresh' || startedHere || history?.state === 'ready'
   // Opening a stored chat: a quiet loading state until its history is in (from the first frame, before the read's own
   // state lands), and a plain line if nothing could be read. A chat that is gone keeps the loading state while the app
-  // moves on from its link (App.tsx, once the chat list is in; with the list failed too, nothing moves on).
+  // moves on from its link (chat-known.ts).
   const firstRead = source !== 'fresh' && msgs.length === 0
-  const movingOn = history?.gone === true && ctx.data.resources.chat.status !== 'error'
+  const listed = ctx.data.chat.chats.some(c => c.id === openId && !ctx.agent.chatDeleted[c.id])
+  const movingOn = waitsToMoveOn({ gone: history?.gone === true, listed, serverList: ctx.data.resources.chat.status })
   const historyFailed = firstRead && history?.state === 'error' && !movingOn
   const historyLoading = firstRead && history?.state !== 'ready' && !historyFailed
   // The speed marks (lib/marks.ts): this chat's history is on screen, and the status line shows its state.
@@ -477,19 +479,7 @@ function Thread() {
           <ThreadViewport ref={viewport} className="px-(--app-pad-x)">
             <div className="mx-auto flex w-full max-w-chat-column flex-col pt-2">
               {/* Outside the log: earlier messages load above the first row, and the view keeps its place. */}
-              {/* The thread's own rhythm, so the swap to rows moves little: a question, its answer's steps line, three lines of text. */}
-              {historyLoading && (
-                <div role="status" data-chat-loading className="mt-4 flex flex-col">
-                  <span className="sr-only">Loading this task</span>
-                  <Skeleton aria-hidden="true" className="h-10 w-2/5 animate-none self-end rounded-2xl" />
-                  <Skeleton aria-hidden="true" className="mt-5.5 h-4 w-28 animate-none rounded-md" />
-                  <div aria-hidden="true" className="mt-3.5 flex flex-col gap-2.5 rounded-3xl bg-card px-5 py-4">
-                    <Skeleton className="h-4 w-full animate-none rounded-md" />
-                    <Skeleton className="h-4 w-11/12 animate-none rounded-md" />
-                    <Skeleton className="h-4 w-3/5 animate-none rounded-md" />
-                  </div>
-                </div>
-              )}
+              {historyLoading && <ThreadLoading />}
               {history && (history.next !== null || history.state === 'error') && (
                 <div className="mt-2 flex justify-center">
                   <Button variant="soft" size="sm" disabled={history.state === 'loading'} onClick={() => loadHistory(openId!, history.state !== 'error' || history.next !== null)}>

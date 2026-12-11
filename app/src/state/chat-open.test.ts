@@ -46,7 +46,7 @@ class IdleSocket implements SocketLike {
 }
 
 /** The server: what it was asked, in order, with the chat's save and the chat list held back when the test says so. */
-function backend(o: { chats?: string[]; missing?: string[] } = {}) {
+function backend(o: { chats?: string[]; missing?: string[]; deleted?: string[] } = {}) {
   const asked: string[] = []
   const hold: { save: (() => void) | null; saving: Promise<void> | null; list: (() => void) | null; listing: Promise<void> | null } = { save: null, saving: null, list: null, listing: null }
   const base = server(reads({ chats: (o.chats ?? []).map(id => chatRow(id)) }))
@@ -67,7 +67,7 @@ function backend(o: { chats?: string[]; missing?: string[] } = {}) {
     if (read && o.missing?.includes(read[1]!)) return new Response(JSON.stringify({ error: { code: 'not_found' } }), { status: 404 })
     if (read) {
       return answer({
-        chat: chatRow(read[1]!), runs: [], files: [], nextCursor: read[2] === undefined ? 'cDE' : null,
+        chat: chatRow(read[1]!, { deleted: o.deleted?.includes(read[1]!) === true }), runs: [], files: [], nextCursor: read[2] === undefined ? 'cDE' : null,
         messages: [{ id: `${TURN}.u`, role: 'user', text: `stored words of ${read[1]}`, turnId: TURN, runId: RUN, pos: 0, at: AT }],
       })
     }
@@ -169,6 +169,26 @@ test('a chat the server doesn\'t have is marked gone by its one read, so the app
   page.ui().openChat('c-gone')
   await vi.waitFor(() => expect(page.ui().history['c-gone']).toMatchObject({ state: 'error', gone: true }))
   expect(be.asked.filter(a => a === 'GET /api/chats/c-gone'), countGuard(OPEN, 'reads of a chat the list lacks (its look and its read are one)', FILE)).toHaveLength(1)
+})
+
+test('a chat deleted since (route 24 still answers for it, marked deleted) is gone too: its rows never show and the app moves on', async () => {
+  const be = backend({ deleted: ['c-deleted'] })
+  const page = await load(be)
+  page.ui().openChat('c-deleted')
+  await vi.waitFor(() => expect(page.ui().history['c-deleted']).toMatchObject({ state: 'error', gone: true }))
+  expect(page.ui().history['c-deleted']?.messages, 'none of its stored rows').toEqual([])
+  expect(page.agent.getSnapshot().chatDeleted['c-deleted'], 'the agent knows it was deleted, so the app says so as it moves on (App.tsx)').toBe(true)
+})
+
+test('a page read ahead that the open joined, and that the server doesn\'t have, is gone as the open\'s own read would be', async () => {
+  const id = 'c-listed-gone'
+  const be = backend({ chats: [id], missing: [id] })
+  const page = await load(be)
+  page.ui().prefetchChat(id)
+  expect(page.ui().history[id]).toMatchObject({ state: 'loading' })
+  page.ui().openChat(id)
+  await vi.waitFor(() => expect(page.ui().history[id]).toMatchObject({ state: 'error', gone: true }))
+  expect(be.asked.filter(a => a === `GET /api/chats/${id}`), 'the open joined the read ahead').toHaveLength(1)
 })
 
 test('a page read ahead is gone when the person signs out', async () => {

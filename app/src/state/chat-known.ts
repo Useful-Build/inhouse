@@ -12,3 +12,11 @@ export function isChatUnknown(o: { page: string; chatList: boolean; openKey: str
   if (o.serverList !== null && (o.serverList !== 'ready' || !o.looked)) return false
   return !o.ids.includes(o.openKey)
 }
+
+/**
+ * Whether the open thread, its read having found the chat gone (`gone`), keeps its loading state while the app moves on
+ * from its link (above). Not for a chat the list still shows (`listed`): the app never moves on from that one, so the thread
+ * says it couldn't load, with Try again. Not with the list failed either: nothing moves on.
+ */
+export const waitsToMoveOn = (o: { gone: boolean; listed: boolean; serverList: 'loading' | 'ready' | 'error' | null }): boolean =>
+  o.gone && !o.listed && o.serverList !== 'error'
