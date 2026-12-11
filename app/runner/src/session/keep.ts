@@ -50,14 +50,22 @@ export function launchKey(config: Launch | SpareStart, protocol: number): string
   return canonical(launch)
 }
 
+/** The most names `launchDiff` gives, and the shape of each: what the Worker's timing record takes (`launch_differs`). */
+const LAUNCH_DIFF_MAX = 16
+const LAUNCH_DIFF_NAME = /^[A-Za-z]{1,40}$/
+
 /**
  * The names of the launch fields that differ between a spare's launch (its `launchKey`) and a run's, sorted and joined by
- * commas: for the timing record and the log, names only, never a value.
+ * commas: for the timing record and the log, names only, never a value. Only names of letters (1 to 40), the first 16:
+ * a field named otherwise is left out, so the record always parses; `unknown` when none is left.
  */
 export function launchDiff(spareLaunch: string, config: Launch | RunConfig, protocol: number): string {
   const a = JSON.parse(spareLaunch) as Record<string, unknown>
   const b = JSON.parse(launchKey(config, protocol)) as Record<string, unknown>
-  const names = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => canonical(a[k]) !== canonical(b[k])).sort()
+  const names = [...new Set([...Object.keys(a), ...Object.keys(b)])]
+    .filter((k) => LAUNCH_DIFF_NAME.test(k) && canonical(a[k]) !== canonical(b[k]))
+    .sort()
+    .slice(0, LAUNCH_DIFF_MAX)
   return names.length === 0 ? 'unknown' : names.join(',')
 }
 

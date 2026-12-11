@@ -370,7 +370,7 @@ Trace window
             `CodeBlock size="sm"` with `detail`, kind, duration, `io.input`, and `cut`/`denied`/`failed` badges; a tool
             step with `outcome: 'error'` renders as failed in both views (`Failed after ...`, or just `Failed` when the
             step has no measured time, `Problems`/`Errors` count, destructive bar/text); the plain view says only "This
-            step ran into a problem" and Technical shows its capped `errorText`; a write whose own answer is `failed` or
+            step ran into a problem" and Technical shows its capped `errorText`, scrubbed of credentials (a vendor key, a bearer token, the Worker's own secret values) when it is stored and again when it is read, so an older row reads scrubbed too; a write whose own answer is `failed` or
             `needs_check` counts as failed (the server's words are its `errorText`); a call a hook denied counts once
             (its `fail` step); a deferred call's result pairs onto the asking turn's step; a result over the runner's
             cap keeps its error flag; Replay maps `t` to pending, running, or done and updates stats and playhead; an
@@ -380,10 +380,10 @@ Trace window
             2×, 5×, the replay ends on the full result, Restart, Stop and show everything),
             src/overlays/TraceWindow.test.ts (the failed tool step in stock-over-limit, Plain and Technical),
             server/do/brand-agent/runs-read.test.ts (pairing, failed writes, the cap stub, a hook denial, a deferred
-            call)
+            call, error text scrubbed at write and at read)
   Gaps:     a product tool step is timed only at its call, so its own duration reads 0; a write tool's result over the
             runner's cap shows no outcome (its state was in the dropped part); a `code_run` script's proposed writes
-            aren't paired; tool error text is stored and shown in Technical unscrubbed (#1204)
+            aren't paired
 
 Notifications
   Path:     sidebar head -> bell -> a line

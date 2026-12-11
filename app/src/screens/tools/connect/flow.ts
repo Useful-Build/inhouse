@@ -2,7 +2,7 @@
 // What a pasted address becomes, what a host names a tool, which step a connection's state is, and what the review sends.
 import type { ConnectionDestinations, ConnectionDetail, ConnectionTool, DetectAnswer } from '../../../agent/types'
 import { CONNECT_REASON_TEXT } from '../../../../shared/connect-reasons'
-import { CONNECTION_NAME, catalogEntryFor, slugOfName } from '../../../../shared/catalog'
+import { CONNECTION_NAME, catalogEntryFor, personalSlugOf, slugOfName } from '../../../../shared/catalog'
 export { KNOWN_SERVERS, settingsFor } from './known-servers'
 export type { KnownServer } from './known-servers'
 
@@ -74,7 +74,7 @@ export function signInChanges(before: SignInAddresses, after: SignInAddresses): 
 
 const SKIP_LABELS = new Set(['mcp', 'api', 'www', 'app', 'apps', 'server'])
 /** A slug from a name: lower-case letters and digits, 24 at most (a name's own letters, never a guess). */
-export { slugOfName }
+export { personalSlugOf, slugOfName }
 
 /** The tool's name before anyone edits it: the host's first useful label, capitalised ("mcp.kestreldesk.com" gives "Kestreldesk"). */
 export function nameOfHost(host: string): string {

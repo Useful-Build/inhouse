@@ -13,7 +13,7 @@ import { runInDurableObject } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { runs } from '../../shared/testing/prop-runs.ts'
-import { sessionKey } from '../db/r2-keys.ts'
+import { sessionKey, sessionPrefix } from '../db/r2-keys.ts'
 import { createRunTokens } from '../do/brand-agent/tokens.ts'
 import { handleEgress } from './index.ts'
 import { storeRoute, STORE_LOAD_MAX_BYTES, STORE_READ_AHEAD } from './store.ts'
@@ -150,13 +150,13 @@ describe('the delta load (failures 1, 2)', () => {
     })
     const ok = await harness({ bucket: fake(i => `[{"type":"x","n":${i}}]`) as never }, g)
     const req = () => egressRequest('/store/load', { body: { key: KEY, delta: { after: null } } })
-    const res = await storeRoute(req(), '/store/load', g, ok.deps, { parts: 8, bytes: 1000 })
+    const res = await storeRoute(req(), '/store/load', g, ok.deps, async () => g, { parts: 8, bytes: 1000 })
     const body = (await res.json()) as { entries: { n: number }[] }
     expect(body.entries.map(e => e.n)).toEqual(sizes.map((_, i) => i))
     expect(most).toBeLessThanOrEqual(8)
     expect(most).toBeGreaterThan(1)
     const bad = await harness({ bucket: fake(i => (i === 20 ? '{"x":1}' : '[]')) as never }, g)
-    await expect((await storeRoute(req(), '/store/load', g, bad.deps, STORE_READ_AHEAD)).text()).rejects.toThrow()
+    await expect((await storeRoute(req(), '/store/load', g, bad.deps, async () => g, STORE_READ_AHEAD)).text()).rejects.toThrow()
   })
 })
 
@@ -244,10 +244,23 @@ async function runWorld(s: Scenario, delta: boolean): Promise<{ cp: CheckpointRe
   // whatever order the requests complete in. From the fourth attempt on (the repair's), every append goes through.
   const attempts = new Map<string, number>()
   let deltaLoads = 0
+  // The adapter never makes a part whose time is at or before the newest part a load named (its floor), but only a
+  // delta load names it. So the full world's clock is held to the same floor here, from the key's parts as each load
+  // found them, and both worlds write the same parts.
+  let floor = 0
+  const newestMs = async (key: Key) => {
+    const sub = key.subpath === undefined ? 'm' : `s/${encodeURIComponent(key.subpath)}`
+    const prefix = `${sessionPrefix(g.chatId, g.sessionId, project)}${sub}/`
+    const ids = (await bucket.list({ prefix })).objects.map(o => o.key.slice(prefix.length))
+    return Math.max(-1, ...ids.map(id => Number(id.slice(0, 15))))
+  }
   const fetch: Fetch = async (url, init) => {
     if (url.endsWith('/store/load')) {
-      if ((JSON.parse(String(init.body)) as { delta?: { after: string | null } }).delta?.after != null) deltaLoads++
-      return proxy.fetch(url, init)
+      const body = JSON.parse(String(init.body)) as { key: Key; delta?: { after: string | null } }
+      if (body.delta?.after != null) deltaLoads++
+      const res = await proxy.fetch(url, init)
+      if (!delta && res.ok) floor = Math.max(floor, (await newestMs(body.key)) + 1)
+      return res
     }
     if (!url.endsWith('/store/append')) return proxy.fetch(url, init)
     const p = (JSON.parse(String(init.body)) as { part: string }).part
@@ -261,7 +274,7 @@ async function runWorld(s: Scenario, delta: boolean): Promise<{ cp: CheckpointRe
     return fault === 'lostReply' ? new Response('{"error":"lost"}', { status: 502 }) : res
   }
   let tick = 0
-  const now = () => lastMs + s.start + tick++
+  const now = () => Math.max(lastMs + s.start + tick++, floor)
   const a: Adapter = createStoreAdapter({ fetch, proxyUrl: PROXY_URL, now, expect: s.loadAt === null ? null : expectOf(stateOf(s.history.flat())), delta })
   let loaded = false
   const sdkLoad = async () => {

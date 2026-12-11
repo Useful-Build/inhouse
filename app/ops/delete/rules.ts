@@ -132,14 +132,17 @@ export const deletionRules: Readonly<Record<string, DeletionRule>> = {
   // item of someone else's batch keeps who resolved it, pseudonymous once their row is.
   outbox_items: { action: 'keep', why: 'no asker: a batch\'s items go with their batch\'s row (a trigger); resolved_by stays pseudonymous', kept: ['resolved_by'] },
   // Stage 1 M2-Q. The questions asked of the person go; one asked of every admin keeps who answered it, pseudonymous once
-  // their row is.
-  questions: { action: 'delete_rows', column: 'asked_of', kept: ['answered_by'] },
+  // their row is, and its answer when it is one of the options. Their own-words answer on such a question is replaced
+  // by a fixed placeholder (questions.ts).
+  questions: { action: 'custom', deletes: ['asked_of'], kept: ['answered_by'], why: 'questions asked of the person go; on a question asked of every admin the person\'s own-words answer is replaced by a placeholder, and an option answer stays' },
   // The eval deployment's write log and faults (empty elsewhere); a write request carries no member id.
   eval_write_log: { action: 'keep', why: 'no member id: the eval deployment\'s logged write requests, cleared per case-repeat' },
   eval_write_fault: { action: 'keep', why: 'no member id: the eval deployment\'s planned write answers, cleared per case-repeat' },
   // The copy of the brand's tools connected by address and their tools' names and hashes; who prepared,
-  // changed or removed one is only in the audit log. The own-token digests go by age in 7 days.
-  tool_connections: { action: 'keep', why: 'no member id: the brand owns the connection; who acted on it is in the audit log only' },
+  // changed or removed one is only in the audit log. The own-token digests go by age in 7 days. `owner` is the one member
+  // id (a personal connection's owner as the hub names it): kept, pseudonymous once the member row is, and left out of
+  // the Admin export.
+  tool_connections: { action: 'keep', why: 'the brand owns the connection; owner (a personal connection\'s owner) is the hub\'s member id, pseudonymous once the member row is', kept: ['owner'] },
   tool_connection_tools: { action: 'keep', why: 'no member id: a connected tool\'s tool names, hashes and review state' },
   connection_tokens: { action: 'keep', why: 'no member id: keyed digests of tokens a connection returned itself, kept 7 days; retention removes expired rows' },
   // The eval deployment's fake Slack workspace (empty elsewhere); invented channels and messages.

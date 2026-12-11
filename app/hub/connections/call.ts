@@ -23,6 +23,7 @@ import type { ConnectionState, HubError, HubErrorCode } from '../index/contract'
 import { hubError } from '../index/errors'
 import { log } from '../index/log'
 import { markOutcome, withSpan } from '../../server/trace/span'
+import type { Envelope } from '../crypto/envelope'
 import type { KeyRingResult } from '../crypto/keyring'
 import type { McpToolResult } from '../registry/registry'
 import { McpFetchRefused, type McpCredential, type Upstream } from '../oauth/http'
@@ -268,21 +269,26 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     args = withFixed(manifest, req.tool, req.args)
   }
 
-  // The credential, and the class destinations.ts judges it by.
+  // The credential, and the class destinations.ts judges it by. `rejected`: the sign-in's token a 401 just refused.
+  const credentialNow = (rejected?: Envelope) => host.hooks.credentialFor({
+    record: r0,
+    request: req,
+    keyring: host.keyring,
+    nowMs: host.now(),
+    read: host.read,
+    // The record's destinations at each send: a renewal reaches only the binding's `token` address (destinations.ts).
+    send: guardedSender({ destinations: () => host.read()?.binding.destinations ?? null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: true }),
+    update: host.update ?? (() => null),
+    renewal: host.renewal,
+    ...(rejected ? { rejected } : {}),
+  })
   let credential: McpCredential | null = null
   let cls: CredentialClass = 'none'
+  /** The sign-in's token envelope the credential was opened from (a renewal may have just replaced r0's). */
+  let used: Envelope | null = null
   if (r0.binding.path !== 'none') {
-    const c = await host.hooks.credentialFor({
-      record: r0,
-      request: req,
-      keyring: host.keyring,
-      nowMs: host.now(),
-      read: host.read,
-      // The record's destinations at each send: a renewal reaches only the binding's `token` address (destinations.ts).
-      send: guardedSender({ destinations: () => host.read()?.binding.destinations ?? null, upstream: host.upstream, resolvePublic: host.resolvePublic, bound: true }),
-      update: host.update ?? (() => null),
-      renewal: host.renewal,
-    })
+    const c = await credentialNow()
+    used = host.read()?.token ?? null
     const moved = recheck()
     if (moved) return refused(moved)
     if (!c.ok) return { ok: false, error: c.error, sent: 'no' }
@@ -363,6 +369,21 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
   const sdk: SdkDeps = { upstream: guarded, now: host.now, eras: host.eras, ...(host.timeoutMs !== undefined ? { timeoutMs: host.timeoutMs } : {}) }
   const target = { endpoint, generation: r0.generation, credential }
   const sentNow = (): 'no' | 'unknown' => (toolCallsLeft > 0 ? 'unknown' : 'no')
+  /**
+   * A sign-in's 401 (the token revoked, or expired before it said) with a refresh token held: the token renewed once,
+   * whatever its expiry says, so the next call works. The request is sent once more with the new token only when no
+   * `tools/call` left (a list, a handshake): one that may have acted is never sent twice. Never a second renewal or a
+   * third send; a script's call (`budget`) is left as it is. Calls refused together renew once (oauth/flow.ts: one
+   * renewal in flight, and a token renewed since is used as it is).
+   */
+  const renewingOn401 = async <O extends { kind: string }>(run: (t: typeof target) => Promise<O | McpFail>): Promise<O | McpFail> => {
+    const out = await run(target)
+    const failed = (o: O | McpFail): o is McpFail => o.kind === 'error'
+    if (!failed(out) || out.reason !== 'unauthorized' || stopped || used === null || r0.binding.path !== 'signin' || r0.refresh === null || (req.kind !== 'write' && req.budget)) return out
+    const c = await credentialNow(used)
+    if (!c.ok || toolCallsLeft > 0 || recheck()) return out
+    return run({ ...target, credential: c.value.credential })
+  }
   /** An SDK answer, read through the fence: a stop that landed during the send wins over the answer. */
   const settle = (out: McpFail | { kind: 'ok' }): CallResult | null => {
     closed = true
@@ -384,7 +405,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
     // A hidden tool never reaches the snapshot: not stored, so never reviewed, listed or callable.
     const shown = (tools: Tool[]) => tools.filter(t => !hidden.has(t.name))
     const budget = req.budget
-    const out = await sdkListTools(sdk, target, { ...(budget ? { budget } : {}), ...(manifest?.era === 'legacy' ? { era: 'legacy' as const } : {}) })
+    const out = await renewingOn401(t => sdkListTools(sdk, t, { ...(budget ? { budget } : {}), ...(manifest?.era === 'legacy' ? { era: 'legacy' as const } : {}) }))
     if (budget) {
       // A script's refresh: what it read is reported, and running past the script's bytes is too large for it.
       const bytes = out.bytes ?? 0
@@ -406,7 +427,7 @@ export async function connectionCall(host: CallHost, req: ConnectionCallRequest)
       // A tool's own error with text is the call's answer (handed on marked `isError`), but it didn't succeed: `tool_error`.
       const out: McpCallOk | McpFail = await withSpan('mcp.call', { 'inhouse.account_id': r0.accountId, 'inhouse.tool': tool.name, 'inhouse.mode': req.kind, 'inhouse.request_id': req.requestId }, async span => {
         const started = host.now()
-        const o: McpCallOk | McpFail = await sdkCallTool(sdk, target, { tool: definition, args, mode: req.kind, session: null, ...(once ? { once } : {}), ...(budget ? { budget } : {}) })
+        const o: McpCallOk | McpFail = await renewingOn401(t => sdkCallTool(sdk, t, { tool: definition, args, mode: req.kind, session: null, ...(once ? { once } : {}), ...(budget ? { budget } : {}) }))
         const ms = Math.max(0, host.now() - started)
         const code = o.kind === 'ok' ? (o.isError ? 'tool_error' : 'ok') : o.reason
         span.setAttribute('inhouse.ms', ms)

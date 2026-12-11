@@ -71,6 +71,12 @@ describe('the rules (failures 1 to 4)', () => {
     expect(gaps).toEqual([])
   })
 
+  it('registers a personal connection\'s owner as a person key that a deletion keeps, and runs the questions part for the admin answers', () => {
+    expect(entry('tool_connections').personKeys).toEqual(['owner'])
+    expect(keptOf(deletionRules.tool_connections)).toEqual(['owner'])
+    expect(deletionRules.questions).toEqual(expect.objectContaining({ action: 'custom', deletes: ['asked_of'], kept: ['answered_by'] }))
+  })
+
   it('accounts for the BrandAgent\'s nine person-key paths and both of memories\' person columns', () => {
     const agent = deletionRules.BrandAgent
     expect(agent.action).toBe('custom')

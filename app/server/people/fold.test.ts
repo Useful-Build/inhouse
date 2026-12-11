@@ -4,7 +4,7 @@
 // flagged; a real name is flagged ("Anh Do", "Will Do", other scripts, Japanese mixing kana and kanji) or not shown;
 // a name longer or more sentence-like than the team line's shape is shown.
 import { describe, expect, it } from 'vitest'
-import { INSTRUCTION_MULTI_WORDS, INSTRUCTION_WORDS, NAME_SHOWN_MAX, fold, partCount, foldName, mixesScripts, nameFlags, nameMatches, nameShown, readsAsInstruction, tokens } from './fold.ts'
+import { INSTRUCTION_MULTI_WORDS, INSTRUCTION_WORDS, NAME_SHOWN_MAX, NAME_SHOWN_WORDS, fold, partCount, foldName, mixesScripts, nameFlags, nameMatches, nameShown, readsAsInstruction, tokens } from './fold.ts'
 
 describe('fold', () => {
   it.each([
@@ -181,6 +181,28 @@ describe('nameShown and nameFlags', () => {
     expect(partCount('a-\uFF9E-b-\uFF9E-c')).toBe(5)
     expect(partCount("O'Brien-Smith")).toBe(3)
     expect(partCount('Miꞌkmaq Paul')).toBe(3)
+  })
+
+  it.each([
+    ['रामॱश्यामॱसीताॱगीताॱमोहन', 5, 'Devanagari high spacing dot'],
+    ['สมชายๆสมศรีๆสมใจๆสมหมายๆสมปอง', 5, 'Thai maiyamok'],
+    ['ສົມຊາຍໆສົມສີໆສົມໃຈໆ', 3, 'Lao ko la'],
+    ['សុខាៗសុភាៗសុវណ្ណ', 3, 'Khmer lek too'],
+  ])('counts modifier letters between words as breaks: %j is %j parts (%s)', (name, parts) => {
+    expect(partCount(name)).toBe(parts)
+  })
+
+  it.each([
+    'रामॱश्यामॱसीताॱगीताॱमोहनॱराजॱकुमार', // 7 Devanagari words joined by U+0971
+    'สมชายๆสมศรีๆสมใจๆสมหมายๆสมปองๆสมพรๆสมคิด', // 7 Thai words joined by U+0E46
+  ])(`does not show a name of more than ${NAME_SHOWN_WORDS} words joined by a modifier letter: %j`, name => {
+    expect(partCount(name)).toBe(7)
+    expect(nameShown(name)).toBe(false)
+  })
+
+  it('still shows a name whose modifier-joined words are within the cap', () => {
+    expect(nameShown('รามๆศรี')).toBe(true)
+    expect(nameShown('สมชายๆสมศรีๆสมใจๆสมหมายๆสมปอง')).toBe(true)
   })
 
   it(`shows a name of exactly ${NAME_SHOWN_MAX} characters, not one more`, () => {

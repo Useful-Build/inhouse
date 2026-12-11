@@ -34,6 +34,13 @@ export interface SessionUsers {
    * Rejects when it can't; the run then doesn't start.
    */
   writeBrandSkills(sessionKey: string, user: SessionUser, skills: readonly BrandSkillFile[]): Promise<void>
+  /**
+   * At a kept turn's end, before the live session that holds `user` waits for its chat's next message: removes what
+   * its uid left where another uid can reach it (its files in the shared temp folders, its SysV objects). Its own home
+   * and temp folder stay, for its live process: no other session can read them. Rejects when anything of it is left;
+   * the process is then not kept, and `release` wipes the uid whole.
+   */
+  wipeShared(sessionKey: string, user: SessionUser): Promise<void>
 }
 
 /**

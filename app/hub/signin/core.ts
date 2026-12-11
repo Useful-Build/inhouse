@@ -83,6 +83,7 @@ export class SignInCore extends SignInCoreConnections {
     const vars = checkVariables(variables)
     if (!vars.ok) return err('invalid_args', 'variables')
     if (!this.d.readProvider.checkFields(document as string, vars.value).ok) return err('invalid_args', FIELD_NOT_ALLOWED)
+    const read = this.d.readProvider.prepareRead(document as string, vars.value)
 
     if (isConnectionAccount(accountId)) return err('not_configured')
     const r = this.recordFor(accountId)
@@ -95,7 +96,7 @@ export class SignInCore extends SignInCoreConnections {
     const first = await this.acquire(accountId, ring.ring, true)
     if (!first.ok) return err(first.code, first.detail)
     const upstream = await this.d.upstream()
-    const sent = await this.d.readProvider.sendRead(upstream, config, first.token, apiVersion, document as string, vars.value)
+    const sent = await this.d.readProvider.sendRead(upstream, config, first.token, apiVersion, read.document, read.variables)
     if (sent.kind === 'result') return sent.result
 
     // A 401: grant once if the token we used is still the current one, then re-send once. Only reads are re-sent.
@@ -107,7 +108,7 @@ export class SignInCore extends SignInCoreConnections {
     }
     const second = await this.acquire(accountId, ring.ring, false)
     if (!second.ok) return err(second.code, second.detail)
-    const resent = await this.d.readProvider.sendRead(upstream, config, second.token, apiVersion, document as string, vars.value)
+    const resent = await this.d.readProvider.sendRead(upstream, config, second.token, apiVersion, read.document, read.variables)
     if (resent.kind === 'result') return resent.result
     // A second 401: rejected. The token is deleted under the generation check.
     this.grantFailed(accountId, second.generation, 'credentials_rejected')

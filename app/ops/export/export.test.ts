@@ -121,6 +121,16 @@ const worldArb = fc.record({
 })
 
 describe('export completeness (failures 1 to 4, property)', () => {
+  it('gives a person the personal connections they own, and not another person\'s or everyone\'s', async () => {
+    const { dana, leo } = seeded.members
+    const slug = `own${token()}`
+    const connection = db.prepare(`INSERT INTO tool_connections (account_id, slug, name, about, transport, path, state, trusted, admin_may_sign_in, paused, generation, policy_rev, synced_at_ms, req_id, owner, owner_known)
+      VALUES (?, ?, 'Desk', 'Tickets', 'https', 'key', 'live', 0, 1, 0, 1, 1, ?, 'req', ?, 1)`)
+    await db.batch([connection.bind(`mcp:${slug}-d`, `${slug}-d`, BASE, dana), connection.bind(`mcp:${slug}-l`, `${slug}-l`, BASE, leo), connection.bind(`mcp:${slug}-all`, `${slug}-all`, BASE, null)])
+    const { lines } = await readLines(runExport(d(), await planOk({ kind: 'person', memberId: dana })))
+    expect((got(lines).tool_connections as { slug: string }[]).filter(r => r.slug.startsWith(slug))).toMatchObject([{ slug: `${slug}-d`, owner: dana }])
+  })
+
   it('keeps null attribution and projects shared connector rows for each member', async () => {
     const { dana, leo } = seeded.members
     for (const [memberId, otherId] of [[dana, leo], [leo, dana]]) {

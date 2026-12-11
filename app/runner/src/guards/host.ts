@@ -131,9 +131,25 @@ export function createSessionHost(deps: HostDeps): SessionHost {
     const own = userPaths(user.user, usersRoot)
     const places: [string, string][] = [['home', own.home], ['tmp', own.tmp]]
     for (const [place, dir] of places) await emptyOwn(dir, user, runAs, runRoot).catch((e: unknown) => void failed.push(`${place}:${safeError(e)}`))
+    await wipeReachable(user, failed)
+    if (failed.length > 0) throw new Error(failed.join('; '))
+  }
+
+  /**
+   * What the uid left where another uid can reach it: its files in the shared writable places and its SysV objects.
+   * Its own home and temp folder stay, so a live process keeps them (a kept one between turns: its CLI's state and the
+   * sandbox's sockets are there). Fails as the full wipe does.
+   */
+  async function wipeShared(user: PoolUser) {
+    const failed: string[] = []
+    await wipeReachable(user, failed)
+    if (failed.length > 0) throw new Error(failed.join('; '))
+  }
+
+  /** The shared half of both wipes: every place is tried, and each failure pushed to `failed`. */
+  async function wipeReachable(user: PoolUser, failed: string[]) {
     for (const dir of shared) await wipeOwned(dir, user, runAs, runRoot).catch((e: unknown) => void failed.push(`${dir}:${safeError(e)}`))
     await wipeSysV(user, runAs, join(procDir, 'sysvipc')).catch((e: unknown) => void failed.push(`sysv:${safeError(e)}`))
-    if (failed.length > 0) throw new Error(failed.join('; '))
   }
 
   async function prepareFolder(sessionKey: string, user: PoolUser) {
@@ -261,7 +277,7 @@ export function createSessionHost(deps: HostDeps): SessionHost {
     }
   }
 
-  return { killAll, wipeUserFiles, prepareFolder, parkFolder, writeBrandPlugin }
+  return { killAll, wipeUserFiles, wipeShared, prepareFolder, parkFolder, writeBrandPlugin }
 }
 
 function existsOk(e: NodeJS.ErrnoException) {

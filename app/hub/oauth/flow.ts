@@ -1030,7 +1030,7 @@ function endedHere(ctx: Pick<CredentialForContext, 'update'>, r: ConnectionRecor
 /**
  * `afterCall`, first: the server answered 401 to a login that holds no refresh token (revoked, or expired before it
  * said), so nothing renews it and the login ends, as a refused key does (key.ts `endKeyAfter`). A login with a refresh
- * token is left as it is. One synchronous commit under the call's fence; broken fence, nothing written.
+ * token is left as it is: the call renewed it once already and sent again (call.ts `connectionCall`). One synchronous commit under the call's fence; broken fence, nothing written.
  */
 export function endLoginAfter(ctx: Pick<AfterCallContext, 'record' | 'result' | 'commit'>): void {
   const r = ctx.record
@@ -1040,7 +1040,7 @@ export function endLoginAfter(ctx: Pick<AfterCallContext, 'record' | 'result' | 
   log('signin_grant', { accountId: r.accountId, code: 'credentials_rejected', generation: r.generation, state: 'sign_in_again' })
 }
 
-/** The access token for a call, renewed first when it is expired or about to be. Never logged or answered. */
+/** The access token for a call, renewed first when it is expired or about to be, or the server just refused it. Never logged or answered. */
 export async function signInCredential(ctx: CredentialForContext): Promise<HubResult<{ credential: McpCredential; cls: 'access_token' }>> {
   const ringResult = await ctx.keyring()
   if (!ringResult.ok) return err('key_unavailable')
@@ -1058,7 +1058,10 @@ export async function signInCredential(ctx: CredentialForContext): Promise<HubRe
     login = null
   }
   if (login === null) return err('connect_stale')
-  if (login.expiresAtMs === null || ctx.nowMs < login.expiresAtMs - RENEW_MARGIN_MS) return ok({ credential: bearer(login.accessToken), cls: 'access_token' })
+  // The server refused this very token (revoked, or expired before it said): it is due whatever its expiry says. A token
+  // renewed since that 401 is used as it is, so calls refused together renew once.
+  const refused = ctx.rejected !== undefined && sameEnvelope(r.token, ctx.rejected)
+  if (!refused && (login.expiresAtMs === null || ctx.nowMs < login.expiresAtMs - RENEW_MARGIN_MS)) return ok({ credential: bearer(login.accessToken), cls: 'access_token' })
   // Expired with nothing to renew it: only a person signing in again brings it back.
   if (r.refresh === null) return endedHere(ctx, r)
   const tracker = ctx.renewal

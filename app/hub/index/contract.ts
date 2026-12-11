@@ -250,6 +250,14 @@ export interface ConnectGateway {
 export const CONNECTION_CAPS = { perBrand: 20, snapshotTools: 500, snapshotBytes: 2 * 1024 * 1024 } as const
 
 /**
+ * A cut tool's description in a list of every connection's tools (`listTools`, `listWriteTools`): its connection didn't
+ * fit in the room one answer keeps for them all (connections/list-budget.ts), so the tool is listed by its name and ids
+ * with these words and an open schema (`{ type: 'object' }`), never left out. Our words, in place of the server's.
+ */
+export const LIST_CUT_DESCRIPTION =
+  "Only this tool's name is listed: this brand's connected tools are too large to list in full together, so its description and input schema were left out. Switching off tools or connections that aren't needed makes room."
+
+/**
  * The product's connections sync job (server/db/tool-connections.ts), beside a turn's start and on the sweep: the one
  * `listConnections` reader whose read may list a connection again (connections/recover.ts), since it is off a turn's path.
  */

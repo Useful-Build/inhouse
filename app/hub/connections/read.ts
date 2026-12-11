@@ -4,7 +4,8 @@
 // - Listed: only a `read` tool an Admin confirmed for its hash under this binding, not hidden, of a connection
 //   that is listed in the index, not paused, on an address or a built connector, and `live` or `unavailable` (see "Decided" below). A `new`,
 //   `write`, `off`, changed, gone or rejected tool is never listed. The text listed is the stored, confirmed text (the
-//   snapshot), never a live answer's; listing never calls the server.
+//   snapshot), never a live answer's; listing never calls the server. Every connection's tools share one answer's room
+//   (list-budget.ts): a connection past it is listed cut (each tool by name, with our words and an open schema), never left out.
 // - With a name (the egress's per-call "listed now" check, contract.ts `M4CallOptions.name`), the one connection is read
 //   from the name's slug and only that object is asked: a slug has no `_`, so `<slug>_<tool>` names exactly one.
 // - A call resolves our name to the server's inside the connection's own object, checks it is a confirmed read now, and
@@ -43,6 +44,7 @@ import { cutConnectionAnswer } from '../registry/cut'
 import { DEADLINE_MS, MAX_READ_BYTES } from '../codemode/caps'
 import { WriteToolInfoSchema } from '../index/schemas'
 import { WRITE_TOOLS } from './write'
+import { withinListRoom } from './list-budget'
 import type { ConnectionRecord } from './record'
 import type { ConnectionState } from '../index/contract'
 
@@ -193,7 +195,8 @@ export function connectionReads(deps: ConnectionGatewayDeps, as: string | undefi
         return []
       }
       const sets = await Promise.all(listed.value.filter(e => !off.has(e.accountId)).map(e => readSetOf(deps, e.accountId, as)))
-      return sets.flatMap(s => (s ? toolsOf(s) : []))
+      // Every connection together within one answer's room (list-budget.ts): one past it is listed cut, never left out.
+      return withinListRoom(sets.flatMap(s => (s ? [toolsOf(s)] : [])))
     },
     async call(name, args, opts = {}) {
       const slug = slugOfName(name)

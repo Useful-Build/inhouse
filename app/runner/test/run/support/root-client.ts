@@ -123,7 +123,7 @@ export type TestRoot = Root & { url: string; logs: Record<string, unknown>[]; us
 
 export async function startTestRoot(
   spawnSession: SpawnSession,
-  opts: { stopGraceMs?: number; runTimeoutMs?: number; users?: TestUsers; egress?: TestEgress; pushLingerMs?: number; pushHeartbeatMs?: number; pushMaxBytes?: number; timers?: Timers; auditBackground?: boolean; streamLive?: boolean; sessionKeep?: boolean; sessionPrestart?: boolean; keepMax?: number; keepIdleMs?: number; storeDelta?: boolean } = {},
+  opts: { stopGraceMs?: number; runTimeoutMs?: number; users?: TestUsers; egress?: TestEgress; pushLingerMs?: number; pushHeartbeatMs?: number; pushMaxBytes?: number; timers?: Timers; auditBackground?: boolean; streamLive?: boolean; sessionKeep?: boolean; sessionPrestart?: boolean; keepMax?: number; keepIdleMs?: number; storeDelta?: boolean; boot?: () => BootMarks } = {},
 ): Promise<TestRoot> {
   const logs: Record<string, unknown>[] = []
   const users = opts.users ?? testSessionUsers()
@@ -149,7 +149,7 @@ export async function startTestRoot(
     runTimeoutMs: opts.runTimeoutMs ?? 60_000,
     memory: () => ({ totalBytes: null, availableBytes: null, rssBytes: 1, heapUsedBytes: 1 }),
     apiPeerAllowed: async () => true,
-    boot: () => TEST_BOOT_MARKS,
+    boot: opts.boot ?? (() => TEST_BOOT_MARKS),
     log: (e) => logs.push(e),
   })
   await new Promise<void>((r) => root.server.listen(0, '127.0.0.1', r))

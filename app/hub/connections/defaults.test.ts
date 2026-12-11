@@ -92,10 +92,11 @@ describe('defaults on connect', () => {
     const out = applied(r, m)
     expect(modes(out.record)).toEqual({ list_accounts: 'read', api_write: 'ask', feedback: 'ask' })
     expect(out.record.state).toBe('live')
-    // The page is told the tools describe themselves, so its boxes aren't locked; and the floor has nothing to hold.
+    // The page is told the tools describe themselves; the floor is that word: only a read-only tool may be a read.
     expect(toolsOf(r, m).manifest).toBe(false)
-    const t = r.tools.find(x => x.name === 'feedback')!
-    expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: t.name, defHash: t.defHash, mode: 'read' }] }, m).ok).toBe(true)
+    const as = (name: string) => { const t = r.tools.find(x => x.name === name)!; return confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name, defHash: t.defHash, mode: 'read' }] }, m) }
+    expect(as('list_accounts').ok).toBe(true)
+    expect(as('feedback')).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
   })
 
   test.prop([fc.integer({ min: 101, max: 140 }), fc.integer({ min: 0, max: 30 }), fc.integer()], { numRuns: 40 })(
@@ -144,8 +145,29 @@ describe('the confirm\'s floor from a manifest', () => {
       expect(as(name, 'read'), name).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
       for (const mode of ['write', 'ask', 'off'] as const) expect(as(name, mode).ok, `${name} ${mode}`).toBe(true)
     }
-    // With no manifest the server's hint is no floor on an address: an Admin may confirm any tool a read.
+    // With no manifest the server's own read-only hint is the class: `u` says it reads.
     expect(confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name: 'u', defHash: r.tools.find(t => t.name === 'u')!.defHash, mode: 'read' }] }, null).ok).toBe(true)
+  })
+
+  it('with no manifest, `read` only for a tool whose own hint says it reads: a self-described write or an unmarked one is refused on an address, every other mode is the Admin\'s', async () => {
+    const r = await stored(fresh(), [tool('r', true), tool('w', false), tool('u')])
+    expect(r.binding.transport).toBe('https')
+    const as = (name: string, mode: 'read' | 'write' | 'ask' | 'off') => confirmed(r, { generation: r.generation, ifRev: r.policyRev, tools: [{ name, defHash: r.tools.find(t => t.name === name)!.defHash, mode }] }, null)
+    expect(as('r', 'read').ok).toBe(true)
+    for (const name of ['w', 'u']) {
+      expect(as(name, 'read'), name).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+      for (const mode of ['write', 'ask', 'off'] as const) expect(as(name, mode).ok, `${name} ${mode}`).toBe(true)
+    }
+  })
+
+  it('a read held at this hash from before the floor is kept when the review confirms it again with a new tool; moving a tool to read, or a read at a new hash, is still refused', async () => {
+    const r = await stored(fresh(), [tool('u'), tool('n', true)])
+    const at = (name: string) => r.tools.find(t => t.name === name)!.defHash
+    const holding = (mode: 'read' | 'ask', hash: string): ConnectionRecord => ({ ...r, tools: r.tools.map(t => (t.name === 'u' ? { ...t, mode, confirmedHash: hash } : t)) })
+    const confirm = (rec: ConnectionRecord) => confirmed(rec, { generation: rec.generation, ifRev: rec.policyRev, tools: [{ name: 'u', defHash: at('u'), mode: 'read' }, { name: 'n', defHash: at('n'), mode: 'ask' }] }, null)
+    expect(confirm(holding('read', at('u'))).ok).toBe(true)
+    expect(confirm(holding('ask', at('u')))).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
+    expect(confirm(holding('read', 'f'.repeat(64)))).toEqual({ ok: false, code: 'invalid_args', detail: 'class' })
   })
 })
 

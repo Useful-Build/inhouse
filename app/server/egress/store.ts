@@ -3,11 +3,14 @@
 // `sessions/<chatId>/<sessionId>/<sha256(projectKey)>/<sub>/<part>.json`, `<sub>` = `m` (main transcript) or
 // `s/<encodeURIComponent(subpath)>` (a subagent's), disjoint. A load pages R2's list 1,000 at a time, stops at 64 MB,
 // and streams its answer (`entriesStream`). A delta load (`StoreLoad.delta`) lists the whole key (its size cap and the
-// fingerprint of what it doesn't send need every part) but reads only the parts after its `after`.
+// fingerprint of what it doesn't send need every part) but reads only the parts after its `after`. An append checks
+// the run's token again once its body is read, just before the write: a requeue that revoked the token while the body
+// came in (up to 16 MB) refuses the part, so an earlier attempt's batch can't land after the next attempt loaded the
+// chat. The end-of-turn check catches one revoked between that check and the write.
 import { StoreAppend, StoreListSubkeys, StoreLoad } from '../../shared/protocol/index.ts'
 import type { StoreKey } from '../../shared/protocol/index.ts'
 import { sessionKey, sessionPrefix } from '../db/r2-keys.ts'
-import type { RunGrant } from '../do/brand-agent/tokens.ts'
+import type { RunGrant, TokenRefusal } from '../do/brand-agent/tokens.ts'
 import { SPEED_SWITCHES } from '../speed-switches.ts'
 import type { EgressDeps } from './deps.ts'
 import { jsonAnswer, parseJson, readCapped, scopeRefused, sha256Hex } from './http.ts'
@@ -90,8 +93,14 @@ export const STORE_LOAD_MAX_BYTES = 64 * 1024 * 1024
 /** `m`, or `s/<encoded subpath>`. */
 const subOf = (key: StoreKey) => (key.subpath === undefined ? 'm' : `s/${encodeURIComponent(key.subpath)}`)
 
-/** `ahead`: how far a load reads ahead (the `STORE_DELTA_CHECK` switch's, or one part at a time with it off). */
-export async function storeRoute(request: Request, path: string, grant: RunGrant, d: EgressDeps, ahead: ReadAhead = SPEED_SWITCHES.STORE_DELTA_CHECK ? STORE_READ_AHEAD : STORE_READ_SERIAL): Promise<Response> {
+/**
+ * `recheck`: the run's token checked again (the egress's `checkRunToken` on the same token), just before an append
+ * writes. `ahead`: how far a load reads ahead (the `STORE_DELTA_CHECK` switch's, or one part at a time with it off).
+ */
+export async function storeRoute(
+  request: Request, path: string, grant: RunGrant, d: EgressDeps, recheck: () => Promise<RunGrant | { refused: TokenRefusal }>,
+  ahead: ReadAhead = SPEED_SWITCHES.STORE_DELTA_CHECK ? STORE_READ_AHEAD : STORE_READ_SERIAL,
+): Promise<Response> {
   if (request.method !== 'POST') return jsonAnswer({ error: 'method' }, 405)
   const op = path.slice('/store/'.length)
   if (op !== 'append' && op !== 'load' && op !== 'list-subkeys') return jsonAnswer({ error: 'not_found' }, 404)
@@ -105,6 +114,11 @@ export async function storeRoute(request: Request, path: string, grant: RunGrant
     if (body.data.key.sessionId !== grant.sessionId) return scopeRefused('store', d)
     const project = await sha256Hex(body.data.key.projectKey)
     const key = sessionKey(grant.chatId, grant.sessionId, project, subOf(body.data.key), body.data.part)
+    const still = await recheck()
+    if ('refused' in still) {
+      d.log({ event: 'egress_refused', route: 'store', why: still.refused, at: 'write', runner: d.runner })
+      return jsonAnswer({ error: 'refused' }, 401)
+    }
     // One object per part: a batch sent again carries the same part, so it overwrites rather than adds a copy.
     await d.bucket.put(key, JSON.stringify(body.data.entries), { httpMetadata: { contentType: 'application/json' } })
     return jsonAnswer({})

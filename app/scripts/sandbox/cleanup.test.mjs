@@ -9,7 +9,7 @@
 // Cloudflare client that records every call.
 import assert from 'node:assert/strict'
 import { describe, test } from 'vitest'
-import { cleanupExitCode, cleanupResult, planCleanup, prStates, runCleanupDeletions } from './cleanup.mjs'
+import { cleanupExitCode, cleanupResult, holdDeploying, planCleanup, prStates, runCleanupDeletions } from './cleanup.mjs'
 import { runTeardown } from './teardown.mjs'
 import { ZONE, app } from './test-support.mjs'
 
@@ -170,6 +170,89 @@ describe('prStates', () => {
     assert.deepEqual([...states], [[12, 'closed'], [13, 'open'], [14, 'unknown'], [15, 'unknown']])
     assert.deepEqual(seen.map(s => s[0]), [12, 13, 14, 15].map(n => `https://api.github.com/repos/Useful-Build/inhouse/pulls/${n}`))
     assert.ok(seen.every(s => s[1] === null))
+  })
+})
+
+// A closed PR whose sandbox-test-deploy run hasn't finished. Ways it could fail: the deployment is deleted under its
+// own run (in progress, queued or waiting); a run that can't be tied to a PR is ignored; a failed run list deletes
+// anyway; a finished run blocks its PR forever.
+describe('holdDeploying', () => {
+  const RUNS = 'https://api.github.com/repos/Useful-Build/inhouse/actions/workflows/sandbox-test-deploy.yml/runs'
+  // A fake run list: `byStatus[status]` is the runs the API gives for that filter (page 1), or an HTTP status number.
+  const fakeRuns = byStatus => {
+    const seen = []
+    const fetchImpl = async url => {
+      seen.push(url)
+      const q = new URL(url).searchParams
+      assert.equal(url.split('?')[0], RUNS)
+      const answer = byStatus[q.get('status')] ?? []
+      if (typeof answer === 'number') return { ok: false, status: answer, json: async () => ({ message: 'nope' }) }
+      return { ok: true, status: 200, json: async () => ({ total_count: answer.length, workflow_runs: answer }) }
+    }
+    return { seen, fetchImpl }
+  }
+  const run = (id, status, pr) => ({ id, status, display_title: pr === undefined ? 'sandbox-test-deploy' : `sandbox-test-deploy PR ${pr}` })
+  const deleted = states => [...new Set(planCleanup(LISTING, states, { app, zone: ZONE }).deletions.map(d => d.pr))]
+
+  test('a closed PR with an unfinished run is kept; one whose run completed is deleted', async () => {
+    const lines = []
+    const { seen, fetchImpl } = fakeRuns({ in_progress: [run(1, 'in_progress', 12), run(2, 'completed', 15)], queued: [run(3, 'queued', 13)] })
+    const states = await holdDeploying(STATES, { token: 't', fetchImpl, log: l => lines.push(l) })
+    assert.deepEqual([...states], [[12, 'deploying'], [13, 'open'], [14, 'unknown'], [15, 'closed']])
+    assert.deepEqual(deleted(states), [15])
+    assert.deepEqual(lines, ['PR 12: kept, a sandbox-test-deploy.yml run for it hasn\'t finished (the next sweep deletes it)'])
+    assert.deepEqual(seen.map(u => new URL(u).searchParams.get('status')), ['queued', 'requested', 'waiting', 'pending', 'in_progress'])
+    const result = cleanupResult(planCleanup(LISTING, states, { app, zone: ZONE }), [])
+    assert.deepEqual(result.lines, ['failing: the state of PR(s) [14] couldn\'t be read, so their resources were kept'])
+  })
+
+  test('waiting and pending runs hold their PR too', async () => {
+    for (const status of ['waiting', 'pending', 'requested']) {
+      const { fetchImpl } = fakeRuns({ [status]: [run(9, status, 15)] })
+      assert.deepEqual(deleted(await holdDeploying(STATES, { token: 't', fetchImpl, log: () => {} })), [12], status)
+    }
+  })
+
+  test('an unfinished run whose title names no PR holds every closed PR', async () => {
+    const lines = []
+    const { fetchImpl } = fakeRuns({ in_progress: [run(7, 'in_progress')] })
+    const states = await holdDeploying(STATES, { token: 't', fetchImpl, log: l => lines.push(l) })
+    assert.deepEqual(deleted(states), [])
+    assert.deepEqual(lines, ['unfinished sandbox-test-deploy.yml run(s) [7] name no PR in their title, so every closed PR is kept'])
+  })
+
+  test('a failed run list deletes nothing, logs why and fails the run', async () => {
+    const lines = []
+    const { fetchImpl } = fakeRuns({ waiting: 403 })
+    const states = await holdDeploying(STATES, { token: 't', fetchImpl, log: l => lines.push(l) })
+    assert.deepEqual([...states], [[12, 'unchecked'], [13, 'open'], [14, 'unknown'], [15, 'unchecked']])
+    assert.deepEqual(deleted(states), [])
+    assert.deepEqual(lines, ['couldn\'t list the unfinished sandbox-test-deploy.yml runs (listing the waiting sandbox-test-deploy.yml runs: HTTP 403), so no closed PR is deleted this run'])
+    const result = cleanupResult(planCleanup(LISTING, states, { app, zone: ZONE }), [])
+    assert.equal(result.code, 1)
+    assert.ok(result.lines.includes('failing: the sandbox-test-deploy.yml runs couldn\'t be listed, so closed PR(s) [12,15] were kept'))
+  })
+
+  test('a thrown fetch or an answer without runs is a failed list too', async () => {
+    for (const fetchImpl of [async () => { throw new Error('socket hang up') }, async () => ({ ok: true, status: 200, json: async () => ({}) })]) {
+      const lines = []
+      assert.deepEqual(deleted(await holdDeploying(STATES, { token: 't', fetchImpl, log: l => lines.push(l) })), [])
+      assert.equal(lines.length, 1)
+      assert.match(lines[0], /^couldn't list the unfinished sandbox-test-deploy\.yml runs \(/)
+    }
+  })
+
+  test('reads every page of a long list', async () => {
+    const full = Array.from({ length: 100 }, (_, i) => run(100 + i, 'queued', 13))
+    const seen = []
+    const fetchImpl = async url => {
+      seen.push(url)
+      const q = new URL(url).searchParams
+      const runs = q.get('status') !== 'queued' ? [] : q.get('page') === '1' ? full : [run(999, 'queued', 12)]
+      return { ok: true, status: 200, json: async () => ({ workflow_runs: runs }) }
+    }
+    assert.deepEqual(deleted(await holdDeploying(STATES, { token: 't', fetchImpl, log: () => {} })), [15])
+    assert.deepEqual(seen.filter(u => u.includes('status=queued')).map(u => new URL(u).searchParams.get('page')), ['1', '2'])
   })
 })
 

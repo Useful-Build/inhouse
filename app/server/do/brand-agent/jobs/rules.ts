@@ -152,6 +152,23 @@ export function recoverable(
 }
 
 /**
+ * A task turn (an in-object submit with an end task: a routine's run) whose runner the platform stopped after its query
+ * ran: the runner's SIGTERM path, an un-asked `failed stopped`, which is what a rollout replacing its container sends. That
+ * is our release, not the agent failing, so the turn is placed once more instead of ending, and its chat keeps the session
+ * state it has (never `damaged` for it), as a held stop before anything ran is (A9). Never a person's turn (they see the
+ * try-again), a job's (the job retries from its checkpoint), a re-run already, a turn whose mirror failed (its chat is
+ * damaged already) or one that made a call that can propose a write (a re-run could write twice). A session that crashed by
+ * itself (`session_crashed`) and every other end still end the turn as before.
+ */
+export function rerunsAfterStop(
+  t: { source: string | null; job_id: string | null; requeues: number; mirror_error: number },
+  stop: string | undefined,
+  calledWrite: boolean,
+): boolean {
+  return stop === 'stopped' && t.source === 'task' && t.job_id === null && t.requeues === 0 && t.mirror_error === 0 && !calledWrite
+}
+
+/**
  * Wasim's Q4 = B (2026-11-26): a person's message in a job's chat never ends the job. The agent answers it in its own
  * turn, then the job carries on; only Cancel stops it. M1-I would change this one line.
  */

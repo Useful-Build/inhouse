@@ -17,7 +17,9 @@ Routines: details and actions
             one plain line with no run ids, timings, costs or codes; a routine with none says "Not run yet."; a list
             that can't load says so with Try again (announced; a failed recheck keeps the list); while a run is going
             the open panel rechecks every 15 s for up to 10 minutes, not while the tab is hidden; a run stopped on
-            purpose reads as skipped, not failed; Run now lands at the top of Last runs ("Run now · <result>", or "Run
+            purpose reads as skipped, not failed; a run our own release cut (the platform stopping its runner, a
+            rollout) runs once more and shows that run's result, never failed for the cut and never leaving its chat
+            damaged, unless it already made a call that can write (then it fails as before); Run now lands at the top of Last runs ("Run now · <result>", or "Run
             now" while it runs; the demo's Run nows finish at once) and survives a reload; Steps opens the trace,
             offered only to whoever route 33 lets read it (one door: a person's routine's steps to its creator, a system
             routine's, like the morning check, to an Admin; a routine run's Steps on Activity (route 59), on a Today
@@ -27,7 +29,8 @@ Routines: details and actions
   Covered:  e2e/page-details.spec.ts, e2e/pages-polish.spec.ts, e2e/pages-polish-phone.spec.ts,
             src/screens/routine-switch.test.ts, src/state/routine-run-lines.test.ts,
             src/agent/mock.routine-runs.test.ts, src/agent/http/routines.test.ts, server/api/routines.test.ts,
-            server/routines/store.test.ts, e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the
+            server/routines/store.test.ts, server/do/brand-agent/rollout-cut.test.ts (the run a rollout cut runs once
+            more), e2e/api/routines.spec.ts (route 86), e2e/real/routine-last-runs.spec.ts (the
             failed, skipped and done icons and lines, and the error line with Try again, on the test build with route 86
             answered by the spec)
   Gaps:     no browser spec ends a real run in failure or skipping (the demo's sample runs all finished, and
@@ -504,7 +507,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             before. A list that fails once signed in (`list_unreadable`, `server_refused`, `version_unsupported`) says
             what to try there, never to check the address. A 2025 server that refuses the 2026-07-28 probe with
             -32022 naming only 2025 versions (Customer.io's `version_unsupported` after sign-in) gets the 2025
-            handshake, as the spec and the SDK read it.
+            handshake, as the spec and the SDK read it. A probe refused 401 or 403 gets the 2025 handshake too, once:
+            only a refused handshake (or one a server that takes no `initialize` turns away) counts as a refused
+            credential, so a 2025 server that refuses the unknown method keeps its key or sign-in.
             The nightly `catalog-metadata` workflow (`app/scripts/catalog-metadata.mjs`) reads every entry's public
             metadata and opens an issue when any of it moved
   Covered:  src/screens/tools/connect/ConnectTool.test.ts ("a catalog row's Connect": the dialog opens on the entry
@@ -524,7 +529,9 @@ Tools: the tool catalog (Wave 3 C1; an Admin's, product only)
             server/egress/mcp-writes.test.ts and server/egress/hub-reads.test.ts (the refusal's words),
             scripts/catalog-metadata.test.mjs, build-support/connect-known-servers.test.ts,
             hub/connectors/mcp/sdk.test.ts and sdk.property.test.ts (a legacy-only -32022 takes the 2025 handshake; one
-            odd tool never fails a list), hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason)
+            odd tool never fails a list), hub/connectors/mcp/sdk.probe-auth.test.ts and hub/connections/key.test.ts (a
+            probe refused 401 or 403 takes the 2025 handshake and the key stays; a refused handshake still ends it),
+            hub/oauth/flow.test.ts (a kept sign-in's review answers the list's reason)
   Gaps:     no entry is proven yet (the live proof needs the vendors' accounts), so no brand sees the entries; tools are
             classed at that proof, from the signed-in list; Xero, Canva, Intercom and Square are `closed`, deferred
             until a client needs them (Xero's and Canva's developer servers take an app registered in their portals: a
@@ -601,7 +608,8 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             row's badge `[data-only-you]` "Only you"; the tool page's Connection row "Who uses it" ("Whole team" on a team
             tool, "Only you." with the Library line on a personal one)
   Expected: Whole team is the default and sends no flag; Just me sends `personal: true` to route 161, for a catalog tool
-            (from its row's Connect, or its address pasted) too, and the hub keeps the connecting Admin as the record's
+            (from its row's Connect, or its address pasted) too, under a slug of the name plus four random characters
+            (`notionk3x9`), never the team's base slug (`personalSlugOf`; stored slugs are not renamed), and the hub keeps the connecting Admin as the record's
             `owner` (never in the `mcp:<slug>` id, never changed). The hub checks the acting member against `owner` on
             every list, read, script read, write listing, write, confirm, refresh, status, pause and disconnect (routes
             71 and 72 send the Admin as the acting member); another person (an Admin too) or no one (a system routine)
@@ -611,7 +619,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             `owner` there. Removing a member (route 6) removes each personal connection they own the same way, as the
             removing Admin (revoked at the vendor where the hub can, a `connection.removed` line each); the hub's list
             says whose each is (one it can't read now goes when the copy names the member its owner), and a failure is
-            logged (`owned_connections_left`, `owned_connection_left`) without failing the removal. A tool change on it is told to its owner alone, never to the other Admins. Its approval cards
+            logged (`owned_connections_left`, `owned_connection_left`) without failing the removal. One left behind is removed on the next load of route C by an Admin, which finds a listed connection whose owner is a removed member (a Member's load, or an owner re-invited since, changes nothing); a retry that fails is logged again. A tool change on it is told to its owner alone, never to the other Admins. Its approval cards
             and audit lines still name it to Admins (decision 0033). The acting member (`server/routines/acting.ts`) is
             a chat's or job's own active person; a routine run's creator only while the routine is a live team routine,
             the run is on its current rev and its instruction was last written by its creator
@@ -621,7 +629,7 @@ Tools: a personal connection ("Only me"; open-tools T4; an Admin's, product only
             personal connection only to its owner's runs, by the owner the copy holds (`tool_connections.owner`, with
             `owner_known`, migration 0907; the prompt makes no hub list call for it): the sync writes both from the hub's
             list, and a row it hasn't filled yet is left out for everyone and logged (`prompt_connections_owner_unknown`),
-            never named as everyone's (a turn that finds unfilled rows syncs once first, so it names them). The actions route lists its writes the same way, and an outbox write carries its
+            never named as everyone's (a turn that finds unfilled rows syncs once first, so it names them; one that starts while another turn's sync runs waits for it). The actions route lists its writes the same way, and an outbox write carries its
             asker as the acting member. Taint stays brand-wide and the Library is the team's (decision 0033)
   Covered:  hub/connections/personal.test.ts, hub/connectors/slack/delivery.test.ts (a personal Slack is never the
             brand's), server/routines/acting.test.ts, server/migrations/0904.test.ts, server/prompt/connections.test.ts
@@ -725,7 +733,7 @@ only)
             mode: Always allow is `read` for a read-only tool and `write` (runs with the 10-second undo) for any other,
             and a tool an Admin marked as only reading counts as Always allow; Needs approval is `ask`; Blocked is
             `off`. The group is the tool's class (a reviewed manifest's, else the server's `readOnlyHint`), never its
-            mode, so a read-only tool set to Needs approval stays under Read-only tools. A group's header shows its
+            mode (the hub refuses a confirm of `read` for any tool whose class isn't read, on every transport; a read confirmed before that rule, held at the same definition, is kept when a review sends it again), so a read-only tool set to Needs approval stays under Read-only tools. A group's header shows its
             tools' level, or Mixed when they differ (Mixed is only shown, never offered). An Admin's pick on a row or a
             group's header is one route 169 confirm at the generation, revision and hashes the page read (a group sends
             every tool it can set that isn't at the level yet, through the same per-tool checks as one tool); Always
@@ -863,7 +871,11 @@ Tools: connected by address (Stage 1 M4; the server side)
             `notStored`) instead of refused; the agent's list of connected write tools names at most 200 tools and 512
             KiB at a time (one tool a connection a round, each connection's switched-On tools first and by name, so no
             connection crowds out another; what is left out is logged `actions_write_tools_cut` and still resolves when
-            called by name), and a server that declares no `tools` capability is still asked for its list (JSON-RPC
+            called by name); the hub's own lists of every connection's read tools and write tools keep 16 MiB for them
+            together, half the Workers RPC limit (connections in account id order, each whole while it fits; one past
+            it is still listed, each tool by its name and ids, with the hub's words "Only this tool's name is listed..."
+            and an open schema, logged `connection_list_cut`; a list for one name is never cut), so a brand's 20
+            connections at their 2 MiB bound never fail the list, and a server that declares no `tools` capability is still asked for its list (JSON-RPC
             -32601 reads as no tools); a call takes a list as fresh for at least 60 s, even one whose `ttlMs` is 0; a
             list that can't be refreshed marks nothing gone; when the server couldn't be reached (or asked us to wait),
             a confirmed tool's call still runs on the last whole list for 10 minutes past its freshness (the connection
@@ -871,7 +883,9 @@ Tools: connected by address (Stage 1 M4; the server side)
             refused (its confirmed tools no longer fit the snapshot) gets no such grace, and calls stop at once; a
             sign-in no renewal can bring back (its access token expired or the server refused it with no refresh token
             held, or the client it renews with is gone) ends (`sign_in_again`, "Sign in again"), never `unavailable`
-            ("isn't answering"); a read
+            ("isn't answering"); a server's 401 to a sign-in that holds a refresh token renews the token once, whatever
+            its expiry says (calls refused together renew once), and a list or handshake is sent again with the new
+            token (a `tools/call` that may have left is never sent twice: the next call uses the new token); a read
             or a write already under way stops only on a change that concerns it (its own tool's mode, definition or
             confirm, trust, settings, the generation, a pause or a state change), so a confirm of another tool lets it
             finish, and a changed-definition answer during it still marks the list stale. The copy is synced when the
@@ -937,7 +951,8 @@ Tools: connected by address (Stage 1 M4; the server side)
             server/db/tool-connection-tools.test.ts (one `updated` line, no notice); each rejection reason, a bad name
             kept under a cleaned one, a name twice, a list past the tool or byte cap stored up to it),
             hub/connectors/mcp/sdk.test.ts (a server with no `tools` capability is still asked; a tool's own error with
-            text is its answer, each part kind kept as text or counted), hub/connections/read.test.ts (a tool's own
+            text is its answer, each part kind kept as text or counted; sdk.results.test.ts: a part the SDK's own schema
+            refuses is counted, never the whole answer), hub/connections/read.test.ts (a tool's own
             error and its non-text parts reach the reader, cut and marked; a script's read is refused),
             server/egress/hub-reads.test.ts (the error framed, answered `isError`, captured as that connection's),
             hub/codemode/list-cap.test.ts, shared/contract/tool-text.test.ts (the product's cap and reasons equal the

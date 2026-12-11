@@ -50,6 +50,17 @@ export async function addRead(db: D1Database, member: string, notice: string, at
   await db.prepare('INSERT INTO notice_reads (member_id, notice_id, at_ms) VALUES (?, ?, ?)').bind(member, notice, atMs).run()
 }
 
+/** A question (options A and B) asked of a member or of `admins`; with `answer` and `answeredBy` it is answered. Returns its id. */
+export async function addQuestion(db: D1Database, q: { askedOf: string; atMs: number; answer?: string; answeredBy?: string }): Promise<string> {
+  const id = `q_${crypto.randomUUID().replaceAll('-', '').slice(0, 22)}`
+  const answered = q.answer !== undefined && q.answeredBy !== undefined
+  await db.prepare(`INSERT INTO questions (id, chat_id, turn_id, tool_use_id, asked_of, asked_as, question, options_json, state, answer, answered_by, answered_at_ms,
+      created_at_ms, expires_at_ms, ended_at_ms) VALUES (?, ?, ?, ?, ?, ?, 'Which one?', '["A","B"]', ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, `c_${id}`, `t_${id}`, `u_${id}`, q.askedOf, q.askedOf === 'admins' ? 'admins' : 'owner', answered ? 'answered' : 'open',
+      q.answer ?? null, q.answeredBy ?? null, answered ? q.atMs : null, q.atMs, q.atMs + 1000, answered ? q.atMs : null).run()
+  return id
+}
+
 export async function addActivity(db: D1Database, a: { id: string; actor: string | null; subject: string | null; atMs: number }): Promise<void> {
   await db.prepare("INSERT INTO activity_lines (id, at_ms, kind, template, fields_json, actor_id, subject_id, source, source_key) VALUES (?, ?, 'change', 't', '{}', ?, ?, 'test', ?)")
     .bind(a.id, a.atMs, a.actor, a.subject, a.id).run()

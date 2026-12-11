@@ -59,9 +59,13 @@ No entry is `Covered: gap`. Not checked by any spec, or only in part:
   (`runner/test/run/mcp-check.test.ts` on the real CLI, `runner/test/run/session.test.ts`,
   `server/do/brand-agent/core.test.ts`, `server/egress/hub.test.ts`). The Shopify pack also has
   three server-only figure reads (`figures_sales_page`, `figures_refunds_page`, `figures_waiting_page`,
-  `ToolDef.audience: 'server'`): sums by brand-local day, never listed to a run or code mode
+  `ToolDef.audience: 'server'`): sums by brand-local day, never listed to a run or code mode, and the waiting count
+  holds open orders only (an archived unfulfilled order isn't waiting)
   (`hub/packs/ecommerce-shopify/figures-tools.test.ts`, `shopify.workers.test.ts`); the Today figures task (PR 3) is
-  their only caller.
+  their only caller. Shopify reads a `processed_at` or `updated_at` search bound to the minute, so the tools send whole
+  minutes and keep the exact window themselves, and code mode's `shop.graphql` widens a script's bound the same way
+  (`>=` down, `<` up; the script filters exact instants: `hub/packs/ecommerce-shopify/time-bounds.test.ts`,
+  `hub/packs/ecommerce-shopify/scope/widen-bounds.test.ts`).
 - Export workspace data downloads invented data in the demo. Sign out is a demo stub: specs check it says so and changes
   nothing. In the product Sign out goes to Access's logout; `e2e/real/sign-out.spec.ts` checks the account menu goes to
   that path on the test build (no Access there); the real Access logout is checked on the candidate deploy (pending).

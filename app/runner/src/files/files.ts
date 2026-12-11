@@ -407,13 +407,14 @@ export function createFiles(deps: {
   /**
    * Makes the work folder's `inputs/` and `outputs/`, then brings in the chat's files, up to the run's restore budget;
    * the rest are named in `leftOut` (and the event's capped list). Throws `Cut` once `signal` aborts (a stop), leaving
-   * no half-written temp file behind. `sweep` (a kept process's later turn): first the regular files in the two folders
-   * that the chat doesn't hold go (one deleted from the chat, or one never saved), so the turn sees what a fresh process
-   * would. Scratch files elsewhere in the work folder stay.
+   * no half-written temp file behind. First the regular files in the two folders that the chat doesn't hold go (one
+   * deleted from the chat, or one never saved): on every turn, a fresh process's too, since a warm container's folder
+   * for the chat still holds what its last run there left. So the turn sees the chat's files and nothing else in them.
+   * Scratch files elsewhere in the work folder stay.
    */
-  function restore(signal?: AbortSignal, sweep = false): Promise<{ event: Extract<FileEvent, { type: 'files_restored' }>; leftOut: string[] }> {
+  function restore(signal?: AbortSignal): Promise<{ event: Extract<FileEvent, { type: 'files_restored' }>; leftOut: string[] }> {
     return serial(() => withListing(signal, async (tops, listing) => {
-      if (sweep) await sweepUnheld(tops, new Set(listing.files.map((f) => f.path)), signal)
+      await sweepUnheld(tops, new Set(listing.files.map((f) => f.path)), signal)
       let restored = 0
       let bytes = 0
       const leftOut: string[] = []

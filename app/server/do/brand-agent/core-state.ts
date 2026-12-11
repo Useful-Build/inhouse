@@ -25,6 +25,7 @@ import type { CoreDeps, TurnRow, TurnState, ChatStateRow, Watch, CancelWhy, Wait
 import { TurnTimings } from './turn-timing.ts'
 import { PrestartNotes } from './prestart.ts'
 import { takeReserved } from './prestart-hold.ts'
+import { SPEED_SWITCHES } from '../../speed-switches.ts'
 
 export abstract class AgentCoreState extends AgentCoreStatics {
   abstract submitTurn(t: SubmitTurn, extra?: { outputFormat?: OutputFormat; onEnd?: OnEnd; job?: JobSubmit; source?: 'action' }): Promise<SendTurnResult | Refusal>
@@ -37,6 +38,8 @@ export abstract class AgentCoreState extends AgentCoreStatics {
   protected readonly timings = new TurnTimings()
   /** What became of each new chat's `prepare`, read by the chat's first start for its timing record (prestart.ts). */
   protected readonly prestartNotes = new PrestartNotes()
+  /** `SPEED_SWITCHES.SESSION_PRESTART` (tests turn it off). */
+  prestartOn: boolean = SPEED_SWITCHES.SESSION_PRESTART
   /** Runs whose `advance` waits while one synchronous step ends several of their turns (`endChats`): none is claimed half-way. */
   protected readonly holding = new Set<string>()
   /** The model gate and the per-turn ledger queue (8.2, gate.ts). */
@@ -385,9 +388,15 @@ export abstract class AgentCoreState extends AgentCoreStatics {
     }
   }
 
-  /** The chat's first start takes the session id its `prepare` held, if any, and notes what became of that `prepare` for the turn's record. */
+  /**
+   * A start in a fresh session takes the session id its chat's `prepare` held, if any. On the chat's first start (no
+   * other turn of the chat ever had a session: not a start after a reset) with the switch on, it notes what became of
+   * that `prepare` for the turn's record (`TurnTiming.prestart`); otherwise the record has none.
+   */
   protected takeHeldSession(t: TurnRow): string | null {
-    this.timings.prestart(t.turn_id, this.prestartNotes.take(t.chat_id, this.d.now()))
+    const note = this.prestartNotes.take(t.chat_id, this.d.now())
+    const first = this.count('chat_id = ? AND turn_id != ? AND session_id IS NOT NULL', t.chat_id, t.turn_id) === 0
+    if (this.prestartOn && first) this.timings.prestart(t.turn_id, note)
     return takeReserved(this.sql, t.chat_id, t.owner_id)
   }
 

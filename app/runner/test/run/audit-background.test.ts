@@ -14,7 +14,7 @@
 // - a call that can propose a write is acked after the session's end, while that end is held for the flush;
 // - a session that crashes with entries queued loses them;
 // - the root's terminal event (a timeout) or a fence lands while the session's end is held, and the run gets two ends.
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fc, it } from '@fast-check/vitest'
 import { afterEach, beforeEach, describe, expect } from 'vitest'
@@ -201,32 +201,38 @@ describe('audit entries in the background', () => {
   })
 
   it.each(['interrupted', 'stopped'] as const)('a call that can propose a write whose 204 lands after the session ended %s is nacked', async (how) => {
-    const held = gate()
-    let posted = false
-    root.egress.onAudit = async () => {
-      posted = true
-      await held.promise
-      return null
+    // What the root has read of the session's channel: its listener on the channel reads each chunk in the same `data`
+    // event as this one, so once a chunk is here the root has read it.
+    let read = ''
+    const r = await startTestRoot(spawnFixture('fake-session.ts', { onSpawn: (c) => c.stdio[3]?.on('data', (chunk: Buffer) => (read += chunk.toString())) }), { auditBackground: true })
+    try {
+      const held = gate()
+      let posted = false
+      r.egress.onAudit = async () => {
+        posted = true
+        await held.promise
+        return null
+      }
+      const start = bg({ prompt: 'tools:Bash,mcp__inhouse__approval_request:wait' })
+      const run = openRun(r, start)
+      // The fixture sends the write call's entry in the same tick as the read's `acked` event, so once that event is out
+      // the root has both; an end sent before it would find no second call open.
+      await waitFor(() => posted && sdk(run.events, 'acked').length === 1, 'the read posted and acked')
+      expect(await post(r, `/runs/${start.runId}/${how === 'interrupted' ? 'interrupt' : 'stop'}`)).toBe(202)
+      // The 204s wait for the root to have read the session's end: the root holds that end, with the write call's entry
+      // still to post. Before it, the write call is still open and its 204 acks it (the test below).
+      await waitFor(() => read.includes(`"reason":"${how}"`), 'the root read the session\'s end')
+      expect(ends(run.events)).toEqual([])
+      held.open()
+      const events = await run.done
+      expect(ends(events)).toEqual([expect.objectContaining({ type: 'failed', reason: how })])
+      await waitFor(() => r.liveCount() === 0, 'the run to end')
+      const replies = JSON.parse(readFileSync(join(r.users.dirs.get(start.chatId)!, 'tool-replies.json'), 'utf8')) as Record<string, unknown>
+      expect(replies).toEqual({ toolu_0: { type: 'audit_ack', id: 0 }, toolu_1: { type: 'audit_nack', id: 1, error: 'the run has ended' } })
+      expect(r.egress.audits.map((a) => a.entry.toolUseId)).toEqual(['toolu_0', 'toolu_1'])
+    } finally {
+      await r.close()
     }
-    const start = bg({ prompt: 'tools:Bash,mcp__inhouse__approval_request:wait' })
-    const run = openRun(root, start)
-    // The fixture sends the write call's entry in the same tick as the read's `acked` event, so once that event is out
-    // the root has both; an end sent before it would find no second call open.
-    await waitFor(() => posted && sdk(run.events, 'acked').length === 1, 'the read posted and acked')
-    expect(await post(root, `/runs/${start.runId}/${how === 'interrupted' ? 'interrupt' : 'stop'}`)).toBe(202)
-    // The 204s wait for the session's end to be in the root's socket (its marker), and then for the root's next polls,
-    // which read it: the root holds that end, with the write call's entry still to post. Before it, the write call is
-    // still open and its 204 acks it (the test below).
-    await waitFor(() => existsSync(join(root.users.dirs.get(start.chatId)!, 'end-sent')), 'the session sent its end')
-    await turns(50)
-    expect(ends(run.events)).toEqual([])
-    held.open()
-    const events = await run.done
-    expect(ends(events)).toEqual([expect.objectContaining({ type: 'failed', reason: how })])
-    await waitFor(() => root.liveCount() === 0, 'the run to end')
-    const replies = JSON.parse(readFileSync(join(root.users.dirs.get(start.chatId)!, 'tool-replies.json'), 'utf8')) as Record<string, unknown>
-    expect(replies).toEqual({ toolu_0: { type: 'audit_ack', id: 0 }, toolu_1: { type: 'audit_nack', id: 1, error: 'the run has ended' } })
-    expect(root.egress.audits.map((a) => a.entry.toolUseId)).toEqual(['toolu_0', 'toolu_1'])
   })
 
   it.each(['interrupted', 'stopped'] as const)('a call that can propose a write whose 204 lands before the session ended %s is acked', async (how) => {

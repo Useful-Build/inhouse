@@ -5,7 +5,7 @@
 // each line's restock type must fit its fulfillment, and nothing outside the input fields the hub sends is accepted.
 // The idempotency key is the server's (../server.ts): the same key twice refunds once.
 import type { FakeRefundOrder, FakeShopifyWriteUpstream } from '../server.js'
-import { obj, userError, type FakeWriteOp } from './types.js'
+import { IDEMPOTENCY_ERRORS, obj, userError, type FakeWriteOp } from './types.js'
 
 export const cents = (minor: number) => `${Math.floor(minor / 100)}.${String(minor % 100).padStart(2, '0')}`
 const parseCents = (v: unknown): number | null => {
@@ -99,7 +99,8 @@ export const fakeRefundCreate: FakeWriteOp<'shopify.refund.create'> = {
   }`,
   root: 'refundCreate',
   cost: () => 10,
-  idempotent: true,
+  // Its errors are plain `UserError`s (Admin API 2026-10): no code to select, so an idempotency error is its message only.
+  idempotent: { refused: code => ({ refundCreate: { refund: null, userErrors: [{ field: null, message: IDEMPOTENCY_ERRORS[code] }] } }) },
   run(fake: FakeShopifyWriteUpstream, variables, refuse) {
     const refused = (field: string[], message: string) => ({ refundCreate: { refund: null, userErrors: [userError(field, message)] } })
     if (refuse) return refused(['input'], 'Refused by fake write upstream (refundCreate)')

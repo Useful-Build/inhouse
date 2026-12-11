@@ -139,9 +139,9 @@ describe('an Admin runs every step, the product bypassed (who may call is the pr
     expect(view).toMatchObject({ accountId: 'mcp:wkadmin', state: 'waiting_key', generation: 1 })
     expect(await connect.setConnectionCredential!(server, { actor: admin, accountId: id, credential: { kind: 'key', key: HELPDESK_KEY } })).toEqual({ ok: true, value: { state: 'needs_review' } })
     expect(must<{ listed: number }>(await connect.checkConnection!(server, { actor: admin, accountId: id })).listed).toBeGreaterThan(0)
-    const tools = must<{ generation: number; policyRev: number; tools: { name: string; defHash: string }[] }>(await connect.listConnectionTools!(server, { actor: admin, accountId: id }))
+    const tools = must<{ generation: number; policyRev: number; tools: { name: string; defHash: string; class: string }[] }>(await connect.listConnectionTools!(server, { actor: admin, accountId: id }))
     const confirmed = must<{ policyRev: number }>(await connect.confirmConnectionTools!(server, {
-      actor: admin, accountId: id, generation: tools.generation, ifRev: tools.policyRev, tools: tools.tools.map(t => ({ name: t.name, defHash: t.defHash, mode: 'read' })),
+      actor: admin, accountId: id, generation: tools.generation, ifRev: tools.policyRev, tools: tools.tools.map(t => ({ name: t.name, defHash: t.defHash, mode: t.class === 'read' ? 'read' : 'write' })),
     }))
     const trusted = must<{ trusted: boolean; policyRev: number }>(await connect.setTrusted!(server, { actor: admin, accountId: id, trusted: true, ifRev: confirmed.policyRev }))
     expect(trusted.trusted).toBe(true)

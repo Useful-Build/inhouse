@@ -6,6 +6,7 @@
 // the local getters (`getHours` and the rest) anywhere else in `src/` or `shared/` (the getters are allowed in the demo clock).
 import type { ClockTime, Instant, Money, Prose } from '../../shared/contract/common'
 import { isValidTimeZone, timeZonePickerOptions } from '../../shared/contract/settings-table'
+import { currencyDigits } from '../../shared/currency-digits'
 
 export interface Display {
   /** An IANA time zone ("America/New_York"): the calendar day and time of day an instant shows as. */
@@ -186,7 +187,12 @@ export const fmtShare = (cost: number, total: number): string => (total > 0 && N
 export const fmtCapFill = (spent: number, cap: number, reached: boolean): string => (reached ? '100%' : cap > 0 ? `${Math.min(100, Math.round((spent / cap) * 100))}%` : '0%')
 export const fmtCount = (n: number, d: Display): string => nf(d.locale, {}).format(n)
 
-const minorDigits = (currency: string): number => nf('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
+/** ISO 4217's digits, as the hub converts a shop's amounts (`shared/currency-digits.ts`); never the runtime's Intl data. */
+const minorDigits = (currency: string): number => {
+  const digits = currencyDigits(currency)
+  if (digits === undefined) throw new Error(`minorDigits: not a known currency: ${currency}`)
+  return digits
+}
 /** An amount in its major unit (12.5 for 1250 cents). */
 export const majorOf = (m: Money): number => m.minor / 10 ** minorDigits(m.currency)
 /** An amount from a number in the major unit (dollars): rounded to the minor unit. */

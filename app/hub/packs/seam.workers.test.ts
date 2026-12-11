@@ -11,6 +11,7 @@ const toyProvider: ReadProvider = {
   readConfig: () => null,
   apiVersion: /^2026-01$/,
   checkFields: () => ({ ok: true }),
+  prepareRead: (document, variables) => ({ document, variables }),
   requestGrant: async () => ({ ok: false, code: 'credentials_rejected' }),
   sendRead: async () => ({ kind: 'unauthorized' }),
 }

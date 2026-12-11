@@ -9,10 +9,6 @@ import {
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
   SPEED_VERSION,
-  HELPER_START_KEYS,
-  HELPERS_VERSION,
-  TITLES_VERSION,
-  TYPED_LINKS_VERSION,
   RunStart,
   type AuditEntry,
   type BootMarks,
@@ -31,10 +27,11 @@ import type { SessionUser, SessionUsers } from '../session/seam.ts'
 import { createLiveLane, createPusher, realTimers, type LiveLane, type PushFetch, type Pusher, type Timers } from './pusher.ts'
 import { RunStream } from './run-stream.ts'
 import { hostSession, type SessionHandle, type SessionRun, type SpawnSession } from './session-host.ts'
-import { createKeptTable, type KeptProcess, type SpareProcess } from './kept.ts'
+import { createKeptTable, wipeForKeep, type KeptProcess, type SpareProcess } from './kept.ts'
 import { createSpares } from './spare-start.ts'
 import { createRunNotes } from './run-note.ts'
 import { json, readJson, refuse } from './answer.ts'
+import { newerFieldsRefusal } from './start-version.ts'
 import { keepable, keptAfterTurn } from '../session/keep.ts'
 import { RunLists, type KeptLists } from './kept-tools.ts'
 import { postAudit } from './audit-post.ts'
@@ -339,15 +336,8 @@ export function createRoot(deps: RootDeps): Root {
     // Issue messages and paths only: zod doesn't echo input values unless asked, so the token can't come back here.
     if (!parsed.success) return json(res, 400, { error: z.prettifyError(parsed.error).slice(0, 2000) })
     const { runToken, ...config } = parsed.data satisfies { runToken: string } & RunConfig
-    // Below v4 no Worker may send the helper keys (it strips them for an older runner, `startForPeer`): one that did
-    // isn't speaking the version it named.
-    const early = HELPER_START_KEYS.filter((k) => config[k] !== undefined)
-    if (protocol < HELPERS_VERSION && early.length > 0) return json(res, 400, { error: `a v${protocol} start carries ${early.join(', ')}, which come only from v${HELPERS_VERSION}` })
-    // The same for the typed links: a Worker drops them below v7, so a v6 start with them isn't v6.
-    if (protocol < TYPED_LINKS_VERSION && config.webFetchTyped !== undefined) return json(res, 400, { error: `a v${protocol} start carries webFetchTyped, which comes only from v${TYPED_LINKS_VERSION}` })
-    if (protocol < TITLES_VERSION && config.titleFrom !== undefined) return json(res, 400, { error: `a v${protocol} start carries titleFrom, which comes only from v${TITLES_VERSION}` })
-    const speed = (['auditLate', 'storeDelta', 'keepSession'] as const).filter((k) => config[k] !== undefined)
-    if (protocol < SPEED_VERSION && speed.length > 0) return json(res, 400, { error: `a v${protocol} start carries ${speed.join(', ')}, which come only from v${SPEED_VERSION}` })
+    const newer = newerFieldsRefusal(config, protocol)
+    if (newer !== null) return json(res, 400, { error: newer })
     if (deps.storeDelta !== true) delete config.storeDelta
     if (runs.has(config.runId) || released.has(config.runId)) return refuse(res, 'run_live')
     if (chats.has(config.chatId)) return refuse(res, 'chat_live')
@@ -388,6 +378,10 @@ export function createRoot(deps: RootDeps): Root {
     void settled.then(() => ending.delete(settled))
     try {
       await admit(live, config, runToken, res)
+    } catch (e) {
+      // A throw outside admit's own handling: the run never reached its lifecycle, so it is listed no more (the server answers 500).
+      unlist(live)
+      throw e
     } finally {
       settle()
     }
@@ -647,10 +641,11 @@ export function createRoot(deps: RootDeps): Root {
     if (how === 'idle') {
       live.idle = true
       // A clean turn on a process that may be kept: its audit entries are stored (its `finished` waited for them) and
-      // its token goes now, before `released`, as for any run. Kept, it holds its user; otherwise it is ended first.
-      await live.auditSender?.flush()
+      // what its uid left in the shared temp folders is wiped (`wipeForKeep`), both while a call still ends it; then its
+      // token goes, before `released`, as for any run. Kept, it holds its user; otherwise it is ended first.
+      const [, wiped] = await Promise.all([live.auditSender?.flush(), wipeForKeep(deps.users, config.chatId, user, live.runId, deps.log)])
       live.token = null
-      if (park(live, config, user, handle, spawnedAt, await live.lists.settled())) return
+      if (wiped && park(live, config, user, handle, spawnedAt, await live.lists.settled())) return
       handle.kill()
       await handle.exited
     }

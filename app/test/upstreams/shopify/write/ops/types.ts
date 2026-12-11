@@ -25,12 +25,22 @@ export interface FakeWriteOp<K extends string = string> {
    * ACCESS_DENIED and runs nothing, as Shopify does.
    */
   needs?: string
-  /** The mutation takes `@idempotent(key: $idempotencyKey)`: the same key twice runs once (`../server.ts`). */
-  idempotent?: true
+  /**
+   * The mutation takes `@idempotent(key: $idempotencyKey)`: the same key twice runs once (`../server.ts`). `refused` is its
+   * answer to an idempotency error: no result, and that one user error as its document selects it (`field: null`).
+   */
+  idempotent?: { refused(code: IdempotencyCode): Record<string, unknown> }
   /** The answer's `data`; `refuse` answers every root field with a user error and changes nothing. */
   run(fake: FakeShopifyWriteUpstream, variables: Record<string, unknown>, refuse: boolean): Record<string, unknown>
 }
 
 export const userError = (field: string[], message: string) => ({ field, message })
+
+/** Shopify's idempotency user errors and their messages (implementing-idempotency, read 2026-12-11). */
+export const IDEMPOTENCY_ERRORS = {
+  IDEMPOTENCY_KEY_PARAMETER_MISMATCH: 'The same idempotency key cannot be used with different operation parameters.',
+  IDEMPOTENCY_CONCURRENT_REQUEST: 'This request is currently in progress, please try again.',
+} as const
+export type IdempotencyCode = keyof typeof IDEMPOTENCY_ERRORS
 
 export const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {})

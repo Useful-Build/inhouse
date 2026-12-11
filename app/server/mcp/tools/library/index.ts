@@ -17,6 +17,7 @@ import { z } from 'zod'
 import { isTextLikeContentType } from '../../../../shared/taint/index.ts'
 import { FileIdSchema } from '../../../../shared/contract/chat-ids.ts'
 import { LIBRARY_DATA_TEXT } from '../../../../shared/files/names.ts'
+import { MARKUP_TYPES } from '../../../../shared/files/safe-markup.ts'
 import { inputName } from '../../../api/attachments.ts'
 import { SYSTEM_MEMBER_ID } from '../../../db/ids.ts'
 import { FILE_CAPS, TEXT_READ_MAX_BYTES, typeAllowed } from '../../../files-io/caps.ts'
@@ -118,6 +119,10 @@ export const handlers: Partial<Record<InhouseToolName, ToolHandler>> = {
         { chatId: scope.chatId, name, source: row, createdBy: scope.memberId, nowMs: scope.nowMs },
       )
       if ('refused' in out) {
+        // An HTML or SVG row whose bytes no save made safe: the copy refuses it rather than change it under its hash.
+        if (out.refused === 'type_not_allowed' && MARKUP_TYPES.includes(row.content_type)) {
+          return refuse('type_not_allowed', `${named} isn't in the safe form a chat copy needs. Ask the person to save it to the Library again, then find it with library_search and call library_get on it.`)
+        }
         switch (out.refused) {
           case 'chat_gone': return refusal('chat_gone', 'This chat was deleted, so no file can be added to it.')
           case 'chat_full': return refusal('chat_full', 'This chat already holds as many files as a run can bring in. Tell the person.')
