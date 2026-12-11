@@ -251,6 +251,11 @@ describe('route 33: the trace', () => {
     h.sql.exec("UPDATE turn_trace SET error_text = ? WHERE error_text IS NOT NULL", `failed with ${KEY}`)
     const read = outcomes(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps)[0]![2]
     expect(read).toBe('failed with [secret:anthropic]')
+    // A full-length old row whose short credential becomes a longer marker still reads within the schema's 2 KiB.
+    h.sql.exec("UPDATE turn_trace SET error_text = ? WHERE error_text IS NOT NULL", 'x'.repeat(2030) + ' password=hunter2 ')
+    const long = outcomes(h.core.readTrace(a.turnId, { owner: MEMBER })!.steps)[0]![2]!
+    expect(new TextEncoder().encode(long).byteLength).toBeLessThanOrEqual(2048)
+    expect(long).not.toContain('hunter2')
   }))
 
   it('a result over the runner\'s cap keeps its error from the stub; a cut write result stays unknown', () => inAgent(async h => {
