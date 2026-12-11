@@ -2121,7 +2121,11 @@ describe.each(targets)('contract: $name', (t: ContractTarget) => {
         notices.forEach((n, i) => parse(AgentNoticeSchema, n, `notice ${i} of ${failing.name}`))
         // A Member's write that only an Admin may make (the run demoted the person) is refused before any save: no save failed.
         const member = t.client.read().people.members.find(m => m.id === fx.me.memberId)?.role === 'member'
-        if (member && 'e' in result && (result.e as AgentError).code === 'forbidden') return
+        if (member && 'e' in result && (result.e as AgentError).code === 'forbidden') {
+          expect(notices.some(n => n.type === 'error' && n.code === 'forbidden'), `${failing.name} tells the Member it was refused`).toBe(true)
+          expect(t.client.getSnapshot(), `after ${failing.name} was refused`).toBe(snap)
+          return
+        }
         expect(notices.some(n => n.type === t.failedSaveNotice), `${failing.name} sends the failed-save notice`).toBe(true)
         expect(t.client.getSnapshot(), `after ${failing.name} failed to save`).toBe(snap)
         rejected++
