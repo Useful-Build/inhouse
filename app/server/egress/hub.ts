@@ -144,7 +144,8 @@ export class HubTurnCache {
 
   /** A connect's read, for its `tools/list` (`takeConnect`), kept apart and capped at `CONNECT_READS_KEEP_MAX`. */
   keepConnect(key: string, value: unknown, now: number): void {
-    for (const [k, e] of this.#connects) if (!fresh(e.at, now)) this.#connects.delete(k)
+    // Only the truly old go here: one from a clock that went back is judged when its list takes it, like any lookup.
+    for (const [k, e] of this.#connects) if (now - e.at >= HUB_TURN_CACHE_MS) this.#connects.delete(k)
     this.#connects.delete(key)
     this.#connects.set(key, { at: now, value })
     for (const k of this.#connects.keys()) {
