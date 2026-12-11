@@ -260,6 +260,11 @@ describe('the review after connect (a tool added or changed, or a sign-in again)
   test('a row says why it is back: an added tool, or a changed text; a binding change alone (same text) says nothing', () => {
     expect(rows().filter(r => r.note !== null).map(r => [r.name, r.note])).toEqual([['close_ticket', CHANGED], ['tag_ticket', ADDED]])
   })
+  test('a Blocked tool whose text changed stays Blocked: its row reads Blocked and Confirm sends it `off` at its new hash', () => {
+    const blocked = [write('purge_all', { mode: 'off', class: 'destructive', confirmedHash: hash(1), defHash: hash(9), hidden: 'changed', start: null })]
+    expect(reviewGroups(blocked, {}).write.map(r => [r.name, r.level, r.note])).toEqual([['purge_all', 'blocked', CHANGED]])
+    expect(reviewConfirm(blocked, {})).toEqual({ tools: [{ name: 'purge_all', defHash: hash(9), mode: 'off' }] })
+  })
   test('the write group set to Always allow sends every listed write as `write`, the changed and the added ones too, and leaves the reads alone', () => {
     const picks = withPicks({}, bulkChanges(reviewGroups(TOOLS, {}).write, 'allow'))
     const sent = reviewConfirm(TOOLS, picks)
