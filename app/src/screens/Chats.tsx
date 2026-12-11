@@ -10,7 +10,7 @@ import { traceOf, useTraces } from './chat/traces'
 import { CONNECTION_TEXT, NOTICE_TEXT, historyWanted } from './chat/notes'
 import type { ChatMessage } from '../agent/types'
 import { Composer, PHONE_QUERY } from '../components/Composer'
-import { draftView, emptyToolsNote, listNames, readingTools, toolDetail } from '../state/derive'
+import { chatTools, draftView, emptyToolsNote, listNames, toolDetail } from '../state/derive'
 import { todaySamples } from '../state/today'
 import { cn } from '@/lib/utils'
 import { isStoppedNote, openAnswering, openChatKey, openRun, shownPanel, useCtx, useUi } from '../state/store'
@@ -261,9 +261,11 @@ function Thread() {
   const pendingMark = pendingModelMarker(msgs, view?.live ? view.turns[view.live]?.model : undefined)
   const diagrams = useMemo(() => diagramsBefore(msgs), [msgs])
 
-  // The tools the agent can read now: not paused, not disconnected, none on day one.
-  const connected = readingTools(ctx).map(k => toolDetail(ctx.data, k).name)
-  const emptyTools = connected.length === 0 ? emptyToolsNote(ctx.data, ctx.data.tools.connected.length) : null
+  // The tools the agent can read now, as the composer lists them: built-in and connected by address, not paused, not
+  // disconnected, none on day one.
+  const tools = chatTools(ctx)
+  const connected = tools.keys.map(k => toolDetail(ctx.data, k).name)
+  const emptyTools = connected.length === 0 ? emptyToolsNote(ctx.data, tools.connected) : null
 
   const copy = (text: string) => copyText(text)
   /** What follows a question up to the next one: its answer and a stopped note, hidden with it when it's asked again. */

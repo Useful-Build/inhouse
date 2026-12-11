@@ -99,3 +99,16 @@ export function keepPhotoHeaders(handler: Response, wrapped: Response): Response
   }
   return wrapped
 }
+
+/** Answers a handler marked as changing none of its row's lists (`changedNothing`): the request path tells no tab. */
+const unchanged = new WeakSet<Response>()
+/**
+ * `response`, marked as changing nothing its route row's `changes` names: a read that writes only sometimes (the
+ * sign-in's return, which writes nothing for a return it can't tie to an account) tells the open tabs only when it did.
+ */
+export function changedNothing(response: Response): Response {
+  unchanged.add(response)
+  return response
+}
+/** Whether the handler marked its answer as changing nothing (`changedNothing`). */
+export const isUnchanged = (response: Response): boolean => unchanged.has(response)

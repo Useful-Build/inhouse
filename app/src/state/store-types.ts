@@ -122,6 +122,10 @@ export const defaultChatId = (data: AgentData): string | null => data.chat.chats
 export const openChatKey = (s: Pick<UiState, 'fresh' | 'chatId'>, data: AgentData): string | null =>
   s.fresh ? null : s.chatId ?? defaultChatId(data)
 
+/** Whose tool switches a composer shows and a send takes: the open chat's, or the next chat's (`''`) on Today and in a new chat. */
+export const toolsScope = (s: Pick<UiState, 'fresh' | 'chatId'>, data: AgentData, variant: 'today' | 'chat'): string =>
+  variant === 'today' ? '' : openChatKey(s, data) ?? ''
+
 /** The file the chat's side panel shows: only beside its own chat, open on the Chats page, on a desktop. */
 export const shownPanel = (s: Pick<UiState, 'phone' | 'page' | 'chatList' | 'fresh' | 'chatId' | 'sidePanel'>): PanelFile | null =>
   s.phone || s.page !== 'chats' || s.chatList || s.sidePanel.open === null || s.sidePanel.open.chatId !== openChatKey(s, agent.read()) ? null : s.sidePanel.open.file
@@ -186,7 +190,12 @@ export interface UiState {
   atts: Attachment[]
   /** Chosen model id, or null for the agent data's default. */
   modelSel: string | null
-  toolOff: Record<string, boolean>
+  /**
+   * The composer's tool switches ("Tools read in this chat"), by chat (`toolsScope`): each chat keeps its own, and a key
+   * set true is a tool switched off there. `''` is the next chat's (Today's composer, a new chat's), handed to the chat
+   * its first question starts.
+   */
+  toolOff: Record<string, Record<string, boolean>>
 
   // chat
   /** The open chat, or null for the newest one. */
@@ -271,6 +280,8 @@ export interface UiActions {
   ask(question: string, opts?: { replacesRun?: string; fromComposer?: boolean; quote?: string; atts?: Attachment[] }): Promise<void>
   /** Stops one chat's answer (the open chat's by default) and notes it in that chat. */
   stopRun(chatId?: string): void
+  /** Switches a tool on or off in one chat's composer (`scope`, as `toolsScope` gives it). */
+  switchTool(scope: string, key: string, on: boolean): void
   /** Try again on a failed answer: a failed send goes again under its own key (once, however often it reached the agent); a failed turn is asked as a new question that replaces its run, with its quote and files. */
   retryAnswer(lineId: string, trace: string, question: string): void
   /** The open composer's message waits for the open chat's answer to end. */
@@ -388,10 +399,11 @@ export const dropDraft = (drafts: UiState['drafts'], key: string | null): UiStat
   return rest
 }
 
-export const composerActions = (set: (f: (s: UiState) => Partial<UiState>) => void): Pick<UiActions, 'setComposerText'> => ({
+export const composerActions = (set: (f: (s: UiState) => Partial<UiState>) => void): Pick<UiActions, 'setComposerText' | 'switchTool'> => ({
   setComposerText: (text, opts) => set(s => ({
     ...(s.page === 'today' ? { todayDraft: text } : { chatDraft: text }),
     composerFocus: opts?.focus ? s.composerFocus + 1 : s.composerFocus,
   })),
+  switchTool: (scope, key, on) => set(s => ({ toolOff: { ...s.toolOff, [scope]: { ...s.toolOff[scope], [key]: !on } } })),
 })
 // ---------- end composer drafts ----------
