@@ -81,10 +81,13 @@ export class MockAgentRecords extends MockAgentCore {
   /** The demo's tools connected by address (mock-connections.ts): loaded with the first read of one, outside Today's first load. */
   private demoConnectionsLoad: Promise<MockConnections> | null = null
   private demoConnections(): Promise<MockConnections> {
+    // A Reset demo while this loads belongs to the demo it ended: what the old one publishes after it is dropped.
+    const resets = this.resets
     return this.demoConnectionsLoad ??= import('./mock-connections').then(m => new m.MockConnections({
       listed: id => this.read().tools.details[id]?.connection !== undefined,
       now: () => this.stamp().at,
-      publish: (id, row) => this.addTool(id, row),
+      restored: () => this.savedConnections.made,
+      publish: (id, row, made) => { if (this.resets === resets) this.addTool(id, row, made) },
     }))
   }
   /** Reset demo: the connections made here are gone with their rows (the core drops those). */

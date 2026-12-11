@@ -205,6 +205,63 @@ describe('the tools connected by address, as an Admin reads them', () => {
   })
 })
 
+/** A localStorage that outlives a MockAgent, so a second one is a reload. */
+const withStorage = async (run: (reload: () => InstanceType<typeof MockAgent>) => Promise<void>) => {
+  const store = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } })
+  try { await run(() => new MockAgent()) } finally { vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined }) }
+}
+/** Connects Kestreldesk all the way through, as the dialog does. */
+const connectKestrel = async (a: InstanceType<typeof MockAgent>) => {
+  const m = await a.connections.prepare(await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'kestreldesk', 'Kestreldesk'))
+  await a.connections.startSignIn(m.id)
+  const snap = await a.connections.tools(m.id)
+  await a.connections.confirmTools(m.id, { generation: snap.generation, ifRev: snap.rev, defaults: snap.tools.map(t => ({ name: t.name, defHash: t.defHash })) })
+  return m.id
+}
+
+describe('a connection made in the demo across a reload and Reset demo', () => {
+  it('a reload keeps the row at once and the page (its connection and tools) once they load; Reset demo clears both, and a reload after it finds none', async () => {
+    await withStorage(async reload => {
+      const id = await connectKestrel(new MockAgent())
+      const again = reload()
+      // The row is there before anything lazy has loaded.
+      expect(again.read().tools.details[id]).toMatchObject({ name: 'Kestreldesk', connection: { id, state: 'live', path: 'signin' } })
+      const page = await again.connections.read(id)
+      expect([page.state, page.name]).toEqual(['live', 'Kestreldesk'])
+      expect((await again.connections.tools(id)).tools.map(t => t.mode)).toEqual(['read', 'read', 'read', 'ask', 'ask', 'ask'])
+      again.reset()
+      expect(again.read().tools.details[id]).toBeUndefined()
+      expect(reload().read().tools.details[id]).toBeUndefined()
+    })
+  })
+  it('Ledgerline finished in the demo is still finished after a reload, and a saved connection that does not agree with its id is left out', async () => {
+    await withStorage(async reload => {
+      const a = new MockAgent()
+      await a.connections.startSignIn(LEDGER)
+      const again = reload()
+      expect(again.read().tools.details[LEDGER]?.connection?.state).toBe('needs_review')
+      expect((await again.connections.read(LEDGER)).state).toBe('needs_review')
+      localStorage.setItem('inhouse.demo.connections.v1', JSON.stringify({ v: 1, rows: { 'mcp:other': { connection: { id: 'mcp:another' } } }, made: { 'mcp:other': { detail: { id: 'mcp:other' }, tools: [] } } }))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      expect(reload().read().tools.details['mcp:other']).toBeUndefined()
+      expect(warn).toHaveBeenCalled()
+      warn.mockRestore()
+    })
+  })
+  it('a Reset demo while the connections are still loading takes the connection that was being made with it: no row comes back and nothing is saved', async () => {
+    await withStorage(async () => {
+      const a = new MockAgent()
+      const input = await prepareInput(a, 'https://mcp.kestreldesk.com/mcp', 'kestreldesk', 'Kestreldesk')
+      const pending = a.connections.prepare(input)
+      a.reset()
+      await pending
+      expect(a.read().tools.details['mcp:kestreldesk']).toBeUndefined()
+      expect(localStorage.getItem('inhouse.demo.connections.v1')).toBeNull()
+    })
+  })
+})
+
 describe('which scenarios have them', () => {
   it('Normal and Cap reached list them; the first day, Loading and Tool disconnected do not, and read none', async () => {
     for (const scenario of ['Normal', 'Cap reached'] as const) {

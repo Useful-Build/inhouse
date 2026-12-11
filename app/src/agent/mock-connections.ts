@@ -3,7 +3,7 @@
 // The flow is the product's, with the one step a demo can't make: nothing is asked of the address and no sign-in page opens. Detect
 // finds a sign-in for any address, a catalog tool's own sign-in details when it is one; the sign-in step is skipped (starting it
 // finishes it); the tools that come back are the sample list (`newConnectionTools`); a first connect takes the safe defaults as the
-// product's hub does. A connection made here shows in the Tools list until Reset demo (the host keeps its row). The demo shows only what a
+// product's hub does. A connection made here shows in the Tools list across a reload, until Reset demo (the host keeps its row and saves every connection made here). The demo shows only what a
 // brand's people see for the sample ones, so the Admin's own step (a sign-in, a key) is still a refusing stub for those, and for a key.
 // It loads with the first read of a connection (its module and sample data), outside Today's first load (check-bundle). The list the
 // person sees (tools.json details) says the same state; mock.connections.test.ts holds the two equal.
@@ -33,12 +33,14 @@ export interface MockConnectionsHost {
   listed(id: string): boolean
   /** Now on the demo clock. */
   now(): Instant
-  /** The Tools list's row for a connection made here: the host keeps it until Reset demo. */
-  publish(id: string, row: ToolDetail): void
+  /** The connections an earlier visit made here (read once, when this loads). */
+  restored(): Record<string, Made>
+  /** The Tools list's row for a connection made here, and every connection made here as it now stands: the host keeps both until Reset demo. */
+  publish(id: string, row: ToolDetail, made: Record<string, Made>): void
 }
 
 /** A connection made in the demo: what route 162 and 168 answer for it. */
-interface Made { detail: ConnectionDetail; tools: RawTool[] }
+export interface Made { detail: ConnectionDetail; tools: RawTool[] }
 
 /** What detect says of an address in the demo: a sign-in. A catalog tool's own addresses, any other from its origin (nothing is asked of it). */
 function detected(url: string): DetectAnswer {
@@ -52,8 +54,8 @@ function detected(url: string): DetectAnswer {
 
 export class MockConnections {
   private h: MockConnectionsHost
-  private made = new Map<string, Made>()
-  constructor(h: MockConnectionsHost) { this.h = h }
+  private made: Map<string, Made>
+  constructor(h: MockConnectionsHost) { this.h = h; this.made = new Map(Object.entries(h.restored())) }
 
   private find(id: string): Made {
     const m = this.made.get(id)
@@ -77,7 +79,7 @@ export class MockConnections {
     this.h.publish(detail.id, {
       accountId: detail.id, name: detail.name, desc: detail.about, ex: [], read: '', draft: '', run: '', conn: '', site: '', paused: false,
       connection: { id: detail.id, state: detail.state, path: detail.path, trusted: detail.trusted, changed: 0, ...(logo !== null ? { logo } : {}), ...(detail.list !== null ? { lastRead: detail.list.fetchedAt } : {}) },
-    })
+    }, Object.fromEntries(this.made))
   }
 
   /** Route 162: the connection as the hub says it stands. No credential, ever. */

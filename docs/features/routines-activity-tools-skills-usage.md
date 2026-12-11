@@ -266,8 +266,8 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             "This is a demo, so Continue skips the sign-in and connects sample data." (`[data-demo-signin]`), Continue
             goes on to the tools without opening any page, the first connect takes the safe defaults as above (three
             sample reads Always allowed, three changes Ask each time; a catalog tool made to receive the store's data is
-            trusted first, as in the product) and lands on Connected. The new tool is in the Tools list for the session
-            and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
+            trusted first, as in the product) and lands on Connected. The new tool is in the Tools list and its page,
+            kept across a reload like the demo's other state (`inhouse.demo.connections.v1`), and Reset demo takes it away; a name the sample already holds is refused in words; the sample tools
             (Larkdesk, Ledgerline) are not changed by it. The dialog shows one view at a time and Escape, the scrim or Close leave it; the Tools list under it stays mounted, so its search, scroll and the focus on "Connect a tool" are as they were. Step 1 takes an address (a bare
             host gets https; http or a `#` part is refused in words at the page and never asked; a query is part of the
             exact address, and one whose parameter names a key, a token, a secret or a password is refused,
@@ -400,7 +400,7 @@ Tools: connect a tool by address (Stage 1 M4-U1; an Admin's, product and demo)
             before a failed confirm isn't sent again.
   Covered:  src/screens/tools/connect/demo.test.ts (the demo, on its real agent: a catalog tool and a pasted address each
             to Connected with the sign-in skipped and said so, the defaults, no request and no page left for, the tool in
-            the Tools list and gone after Reset demo), src/agent/mock.connections.test.ts ("the connect flow in the demo"),
+            the Tools list, kept across a reload and gone after Reset demo), src/agent/mock.connections.test.ts ("the connect flow in the demo"),
             e2e/real/connect-ui.spec.ts (desktop and phone, light and dark, axe and a screenshot of each state: the
             entry for an Admin and not a Member, the unreadable line, the quiet line and each refusal, the built
             connector card, e2e/real/connect-built-ui.spec.ts (the built connector from the pasted address through its
@@ -798,7 +798,7 @@ Tools: tools connected by address in the demo (Stage 1 M4-U2b, D3: only what a b
             approve" (sample data), so its Approvals row is on for an Admin, who can turn it off and on (saved like the
             demo's other settings, so it holds after a reload), and a Member reads their own words; Ledgerline's connect
             failed (the login server refused the sign-in): its page shows an Admin "Ledgerline didn't connect" with Continue connecting (the demo's
-            connect dialog skips the sign-in and connects sample tools, then the row is Connected until Reset demo), and a Member sees "An admin is setting this
+            connect dialog skips the sign-in and connects sample tools, then the row is Connected, also after a reload, until Reset demo), and a Member sees "An admin is setting this
             up" with no step and reads neither connection nor tools (a Member's read of a connection is refused;
             Larkdesk's tools read as route 168 answers them, so a Member sees its Permissions tab). The demo's
             Admin connects a tool by the same dialog on sample data ("Tools: connect a tool by address" above; a Member's

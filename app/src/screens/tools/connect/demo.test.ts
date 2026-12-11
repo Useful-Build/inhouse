@@ -93,17 +93,17 @@ describe('the demo walks the connect flow to Connected', () => {
   })
 
   test('a catalog tool from its row: its own sign-in details, trusted with the other tools\' data as the product trusts a tool made to receive it, and Connected', async () => {
-    useUi.setState({ connectKey: '', connectEntry: 'klaviyo' })
+    useUi.setState({ connectKey: '', connectEntry: 'mailchimp' })
     await show()
     // A catalog row's Connect checks the tool's own address as it opens, so the dialog is at the sign-in's Continue.
     await shown('[data-demo-signin]')
-    expect(document.body.querySelector('[role="dialog"] h2')?.textContent).toBe('Connect Klaviyo')
-    await press('Continue to Klaviyo')
+    expect(document.body.querySelector('[role="dialog"] h2')?.textContent).toBe('Connect Mailchimp')
+    await press('Continue to Mailchimp')
     const done = await connected()
-    expect(done.querySelector('h2')?.textContent).toBe('Klaviyo is connected')
-    expect(done.querySelector('[data-connected-trust]')?.textContent).toContain('Klaviyo is trusted with your other tools')
-    live('mcp:klaviyo')
-    expect(agent.read().tools.details['mcp:klaviyo']?.connection).toMatchObject({ trusted: true, logo: 'klaviyo' })
+    expect(done.querySelector('h2')?.textContent).toBe('Mailchimp is connected')
+    expect(done.querySelector('[data-connected-trust]')?.textContent).toContain('Mailchimp is trusted with your other tools')
+    live('mcp:mailchimp')
+    expect(agent.read().tools.details['mcp:mailchimp']?.connection).toMatchObject({ trusted: true, logo: 'mailchimp' })
   })
 
   test("the sample's unfinished Ledgerline, opened from its row's Continue, finishes the same way", async () => {
