@@ -1,7 +1,7 @@
 // The JS budget for Today's first load (production plan P-2). Run after `npm run build`.
 // Reads the built index.html, takes its module script and modulepreload links, follows each chunk's static imports
 // (dynamic `import()` calls are the lazy routes and don't count), and gzips what the browser needs before Today shows.
-// Fails when the total is over BUDGET_KB (default 296, in KiB gzipped): the split measured 226 KB on 2026-11-19
+// Fails when the total is over BUDGET_KB (default 300, in KiB gzipped): the split measured 226 KB on 2026-11-19
 // (247 KB before the split), with about 6% of room then. Raised to 241 on 2026-11-23 (Wasim's OK): blank New chat's
 // prompt cards load with the page (+0.7 KB, 240.3 KB, so 0.7 KB of room), because loading them lazily made the composer
 // jump on every load. Raised to 252 on 2026-11-25 (Wasim's OK) for the ui-base v2 round (`docs/history/UI_BASE_V2.md`): Today
@@ -22,7 +22,10 @@
 // 274.4 KB; most of it the composer's connected tools, which pulled the Tools page's words in, now moved out again), and the
 // stack adds the split, then the chat's picture card and file words (the viewers and the picture popup load on demand),
 // then the slides card. Measured on fleet with #1101: 291.7 KB with the split, 293.9 KB with the file viewers, 294.6 KB
-// with the slides preview, so 296 is that plus 1.4 KB.
+// with the slides preview, so 296 is that plus 1.4 KB. Raised to 300 on 2026-12-11 (Wasim's standing OK for the UI polish
+// milestone): the fleet measured 295.3 KB with the sidebar's search and bell, the palette's tabs and the task wording, and
+// the question in the composer adds about 0.9 KB (its question view loads on demand). The final fleet PR tightens this to the
+// measured size plus 1 KB.
 // The budget covers Today's first load only: a deep link to a lazy route adds that route's chunk on top. Raise it only on purpose, with the reason.
 // DIST overrides the build folder (for trying the script on a fake build).
 import { existsSync, readFileSync } from 'node:fs'
@@ -31,7 +34,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const budgetKb = Number(process.env.BUDGET_KB ?? 296)
+const budgetKb = Number(process.env.BUDGET_KB ?? 300)
 if (!Number.isFinite(budgetKb) || budgetKb <= 0) {
   console.error(`check-bundle: BUDGET_KB must be a positive number, got "${process.env.BUDGET_KB}".`)
   process.exit(1)

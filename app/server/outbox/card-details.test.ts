@@ -9,7 +9,7 @@
 //     still shows them);
 //  6. an audit line names the customer.
 import { env } from 'cloudflare:workers'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActionCardSchema, ActionItemsPageSchema, BATCH_FIRST_LINES } from '../../shared/contract/actions.ts'
 import type { CardFactsRequest } from '../../hub/index/contract.ts'
 import { FakeBrandAgentRpc } from '../do/brand-agent/testing/fake-brand-agent-rpc.ts'
@@ -263,14 +263,15 @@ describe('the leak check and the hub call (failure 5)', () => {
 describe('review round 1 (#562, #563, #572, #575)', () => {
   it('#562: a failed hop to BrandAgent still makes the card, with its ids only', async () => {
     const w = setup()
-    w.rpc.cardFacts = async () => { throw new Error('Durable Object reset because its code was updated') }
-    const logs: Record<string, unknown>[] = []
-    const deps = { ...w.deps, log: (e: Record<string, unknown>) => { logs.push(e) } }
-    const r = await callAction(grantOf(w.turnId), 'shopify_order_tag_add', { orderIds: [ORDER(1050)], tags: ['vip'] }, deps)
+    w.rpc.cardFacts = async () => { throw new TypeError('Durable Object reset because its code was updated') }
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const r = await callAction(grantOf(w.turnId), 'shopify_order_tag_add', { orderIds: [ORDER(1050)], tags: ['vip'] }, w.deps)
     expect(r.isError, JSON.stringify(r)).toBeUndefined()
     const row = (await latest())!
     expect(row.detail_json).toBeNull()
-    expect(logs).toContainEqual(expect.objectContaining({ event: 'card_facts_unread', why: 'rpc' }))
+    // At error level with its reason, so a failure that persists is visible; never the error's message.
+    expect(err).toHaveBeenCalledWith({ event: 'card_facts_unread', why: 'rpc', error: 'TypeError' })
+    err.mockRestore()
   })
 
   it('#563: a draft order\'s products stay fetchable; an order card\'s id and name are refused', async () => {

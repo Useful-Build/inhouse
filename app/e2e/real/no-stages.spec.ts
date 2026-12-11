@@ -96,11 +96,18 @@ test('Stage and plan is gone: not in the Settings menu or the command palette, a
   test.skip(phone(page), 'the command palette is a keyboard shortcut on a computer')
   await page.keyboard.press('ControlOrMeta+K')
   const palette = page.getByRole('dialog')
-  await expect(palette.getByRole('option', { name: /Data and privacy/ })).toBeVisible()
-  await expect(palette.getByRole('option', { name: /Stage and plan/ })).toHaveCount(0)
-  const text = await palette.evaluate(d => d.textContent ?? '')
-  expect(text).not.toMatch(STAGE_NAME)
-  expect(text).not.toMatch(STAGE_WORD)
+  // All lists the pages; the Settings tab lists every settings page.
+  for (const tab of ['All', 'Settings']) {
+    await palette.getByRole('tab', { name: tab, exact: true }).click()
+    await expect(palette.getByRole('tab', { name: tab, exact: true })).toHaveAttribute('aria-selected', 'true')
+    if (tab === 'Settings') {
+      await expect(palette.getByRole('option', { name: /Data and privacy/ })).toBeVisible()
+      await expect(palette.getByRole('option', { name: /Stage and plan/ })).toHaveCount(0)
+    }
+    const text = await palette.evaluate(d => d.textContent ?? '')
+    expect(text).not.toMatch(STAGE_NAME)
+    expect(text).not.toMatch(STAGE_WORD)
+  }
 })
 
 test('The view is pinned to Act whatever the stored stage: Approvals has no "In Act" block, and Pause pauses and resumes', async ({ page, context, request }) => {

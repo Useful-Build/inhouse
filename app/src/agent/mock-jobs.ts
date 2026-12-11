@@ -11,6 +11,8 @@ export interface EndedJobRecord {
   outcome: JobOutcome
   endedAt: Instant
   cost: { minor: number; currency: string }
+  /** The bell notice the end sent (its id), saved with the job so a reload keeps it; none when the end was silent. */
+  noticeId?: string
 }
 
 export interface JobsHost {
@@ -20,7 +22,7 @@ export interface JobsHost {
   at: (sampleTime: string) => Instant
   endedRecords: () => Readonly<Record<string, EndedJobRecord>>
   chatEnded: (chatId: string) => boolean
-  onJobEnded: (job: Job) => void
+  onJobEnded: (job: Job, noticeId?: string) => void
   onChanged: () => void
 }
 
@@ -53,6 +55,16 @@ interface RawChatEntry {
   job: RawSeedJob | null
   messages: RawSeedMsg[]
   followUpReply?: { match: string; text: string; trace: string }
+  /** The whole final answer a restarted job ends on, for a chat whose seeded thread stops mid-job. */
+  finalReply?: { text: string; trace: string }
+}
+
+export interface SeededReply {
+  parts: MessagePart[]
+  trace: string
+  isFollowUp?: boolean
+  /** Set when no job is live: the question starts the job again, ending at the chat's last seeded answer. */
+  longJob?: { progressLabel: string; carryOnText: string; trace: string }
 }
 
 const CHATS = rawJobs.chats as unknown as Record<string, RawChatEntry>
@@ -168,7 +180,7 @@ export class MockJobs {
   }
 
   /** Answer when the user repeats a lazy chat's own question (Regenerate / re-ask) or asks a follow-up while its job runs. */
-  seededReply(chatId: string, q: string, jobLive: boolean): { parts: MessagePart[]; trace: string; isFollowUp?: boolean } | null {
+  seededReply(chatId: string, q: string, jobLive: boolean): SeededReply | null {
     if (!this.h.shown() || !Object.hasOwn(CHATS, chatId)) return null
     const entry = CHATS[chatId]!
     const firstUser = entry.messages.find(m => m.role === 'user')
@@ -176,7 +188,7 @@ export class MockJobs {
     if (firstUser?.text && norm(firstUser.text) === norm(q)) {
       const opening = entry.messages.filter(m => m.role === 'agent' && m.turnId === firstUser.turnId && m.part)
       if (opening.length && opening[0]!.trace) {
-        return { parts: opening.map(m => m.part!), trace: opening[0]!.trace }
+        return { parts: opening.map(m => m.part!), trace: opening[0]!.trace, ...(jobLive ? {} : this.carryOnFor(entry, firstUser.turnId)) }
       }
     }
     const follow = entry.followUpReply
@@ -186,9 +198,35 @@ export class MockJobs {
     return null
   }
 
-  notifications(): AgentNotification[] {
-    return this.h.shown() ? this.notices : []
+  /**
+   * The job a replayed question starts again: the opening turn stops at its limit and the job carries on to the chat's last
+   * answer, as the original did. A chat with no job, or whose opening turn is its only one, has none.
+   */
+  private carryOnFor(entry: RawChatEntry, openingTurnId: string): { longJob?: SeededReply['longJob'] } {
+    if (!entry.job) return {}
+    if (entry.finalReply) return { longJob: { progressLabel: entry.job.progress?.label ?? 'Working through the rest of the task', carryOnText: entry.finalReply.text, trace: entry.finalReply.trace } }
+    const last = entry.messages.findLast(m => m.role === 'agent' && m.turnId !== openingTurnId && m.part?.type === 'text' && m.trace)
+    if (!last) return {}
+    const part = last.part as Extract<MessagePart, { type: 'text' }>
+    return { longJob: { progressLabel: entry.job.progress?.label ?? 'Working through the rest of the task', carryOnText: part.text, trace: last.trace! } }
   }
+
+  /** The bell's job notices: this visit's, then the ones a reload brought back from the ended jobs saved with the demo. */
+  notifications(): AgentNotification[] {
+    if (!this.h.shown()) return []
+    const have = new Set(this.notices.map(n => n.id))
+    const saved = Object.entries(this.h.endedRecords()).flatMap(([jobId, r]) => {
+      const chatId = [...this.seeded.entries()].find(([, j]) => j.jobId === jobId)?.[0]
+      return r.noticeId && chatId && !have.has(r.noticeId) ? [{ r, chatId, id: r.noticeId }] : []
+    })
+    return [
+      ...this.notices,
+      ...saved.sort((a, b) => b.r.endedAt.ms - a.r.endedAt.ms).map(({ r, chatId, id }) => this.noticeOf(id, r.outcome, r.endedAt, chatId)),
+    ]
+  }
+
+  /** False while the demo scenario hides jobs (First day, Loading): a job started then could never be ended. */
+  get shown(): boolean { return this.h.shown() }
 
   nextJobId(): string {
     return `j_${(this.h.session + (++this.idSeq).toString(36).padStart(6, '0')).padEnd(22, '0').slice(0, 22)}`
@@ -239,10 +277,21 @@ export class MockJobs {
     if (this.live.has(chatId)) this.live.set(chatId, updated)
     else this.seeded.set(chatId, updated)
     this.abortByJob.delete(jobId)
-    if (this.seededIds.has(jobId)) this.h.onJobEnded(updated)
-    if (opts?.notify !== false) this.recordNotice(updated)
+    const noticeId = opts?.notify !== false ? this.recordNotice(updated) : undefined
+    if (this.seededIds.has(jobId)) this.h.onJobEnded(updated, noticeId)
     this.h.onChanged()
     return updated
+  }
+
+  /** Ends every job started here (not the seeded ones) that is still running: the demo is about to stop showing jobs. */
+  endLive(outcome: JobOutcome): Job[] {
+    const ended: Job[] = []
+    for (const [chatId, j] of [...this.live.entries()]) {
+      if (j.state === 'ended') continue
+      const res = this.endJob(chatId, j.jobId, outcome, j.cost?.minor ?? 120)
+      if (res) ended.push(res)
+    }
+    return ended
   }
 
   endWhere(
@@ -281,23 +330,24 @@ export class MockJobs {
     return this.endJob(chatId, jobId, 'cancelled', cur.cost?.minor ?? 120)!
   }
 
-  private recordNotice(job: Job) {
-    if (!job.outcome || !job.endedAt) return
-    const id = `job_${this.h.session}_${job.jobId}`
-    if (this.notices.some(n => n.id === id)) return
-    const outcome = job.outcome
+  private noticeOf(id: string, outcome: JobOutcome, at: Instant, chatId: string): AgentNotification {
     const done = outcome === 'done'
-    this.notices = [
-      {
-        id,
-        icon: done ? 'check' : 'error',
-        text: done ? JOB_FINISH_TITLE : JOB_STOP_TITLE,
-        who: 'Your Inhouse agent',
-        at: job.endedAt,
-        unread: true,
-        link: { to: 'chat', id: job.chatId },
-      },
-      ...this.notices,
-    ]
+    return {
+      id,
+      icon: done ? 'check' : 'error',
+      text: done ? JOB_FINISH_TITLE : JOB_STOP_TITLE,
+      who: 'Your Inhouse agent',
+      at,
+      unread: true,
+      link: { to: 'chat', id: chatId },
+    }
+  }
+
+  /** Adds the job's bell notice and returns its id (the one already made, when it was). */
+  private recordNotice(job: Job): string | undefined {
+    if (!job.outcome || !job.endedAt) return undefined
+    const id = `job_${this.h.session}_${job.jobId}`
+    if (!this.notices.some(n => n.id === id)) this.notices = [this.noticeOf(id, job.outcome, job.endedAt, job.chatId), ...this.notices]
+    return id
   }
 }

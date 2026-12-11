@@ -11,7 +11,8 @@ Product build: startup and initial loading screen
             names, demo switches or Reset demo. The build ignores `?demo` (`scripts/check-product-build.mjs` checks for
             the absence of the demo clock).
   Covered:  e2e/product/no-demo.spec.ts, e2e/real/start-errors.spec.ts (the held first read shows the loading screen,
-            then the app; no failure or retry screen shows it)
+            then the app; no failure or retry screen shows it; a link followed during loading opens its page, after a link
+            that named a settings tab that doesn't exist too), src/shell/route-sync.test.ts (a hash waiting to be read is pending)
 
 Product build: first load reads everything at once
   Path:     `npm run build:product`, any URL while signed in; the speed marks `ih:app-shell` and `ih:app-ready` (`src/lib/marks.ts`)
@@ -86,6 +87,9 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             The audit log reads its new lines while it's open, after any shared change. A tool sign-in that returns
             names `tools`, so the tool shows connected in every tab. An open chat reads its newest stored page again
             after a gap (a socket that reopened, a tab that came back) and keeps the older pages it already scrolled to;
+            a change made between a page's first reads and its socket's first open is heard too: the brand's object keeps
+            the lists it told in the last 30 seconds (with the owner of a person list) and a socket that opens is told
+            those once, so only the lists that changed are read again and a quiet team's first open costs nothing;
             a chat opened by link, outside the list's first page, follows a run that starts elsewhere. The socket
             answers `ping` with `pong` without waking the brand's object; a page that hears nothing for 10 seconds after
             its 25-second ping opens a new socket and catches up. A socket that never answers is replaced once only: the
@@ -111,6 +115,8 @@ Live updates: lists and runs without a reload (S2b, product and test build)
             server/do/brand-agent/asks.test.ts (one notice per new revision; the send's end delivers at once),
             server/questions/questions.test.ts (the expiry's bell row before its notice), e2e/api/socket.spec.ts (the
             two audiences on the real object: a chat notice reaches only its owner, a members notice everyone),
+            server/do/brand-agent/sockets-recent.test.ts (a socket that opens within 30 seconds of a change hears the shared
+            lists and its own person lists once; a quiet team, or an older change, tells it nothing),
             src/agent/http/live.property.test.ts (which lists a notice makes stale; each listener told once; a read
             never overlaps and the last change is always read; a held notice lands once on release),
             src/agent/http/stream/heartbeat.test.ts (a silent socket is replaced, a live one kept, a server that never
@@ -226,12 +232,21 @@ Demo upgrade: a stored demo
 
 Navigation: palette and shortcuts
   Path:     Cmd+K or Search -> type
-  Selector: palette, shortcuts Cmd+Shift+O, Cmd+\
-  Expected: pages, settings pages and chats open; Escape returns focus; shortcuts skip fields except Cmd+K; the palette
+  Selector: palette (dialog "Search", 640px), its field "Search pages, tasks and settings" with a Cmd+K chip, tablist
+            "Filter" (All, Pages, Tasks, Settings, Actions), the footer's key hints; shortcuts Cmd+Shift+O, Cmd+\
+  Expected: it opens on All with New task selected and lists Actions (New task with its key chips, the theme switch,
+            Reset demo in the demo), Pages in the sidebar's order, then Recent tasks last (the 3 newest, each with a
+            short age: "2h", "Yesterday"); settings pages and older tasks join All once you type; Tab and Shift+Tab move
+            between the tabs (wrapping) with focus kept in the field, and a click on a tab works too; Pages, Tasks
+            (every task, newest first), Settings and Actions each list only their kind, with their first row selected;
+            an empty search names the tab ("No settings match."); rows are 32px and the list is a whole number of rows
+            high, so it never cuts one; closing and reopening starts on All with an empty field; pages, settings pages
+            and tasks open; Escape returns focus; shortcuts skip fields except Cmd+K; the palette
             loads the first time it opens or once the browser is idle (not with Today's first load); Cmd+K before it has
             loaded opens it as soon as its chunk is in
-  Covered:  e2e/navigation.spec.ts, build-support/entry-graph.test.ts (the palette, cmdk and the base Code Block stay
-            out of the entry)
+  Covered:  e2e/navigation.spec.ts, e2e/palette-tabs.spec.ts, src/overlays/palette-view.test.ts,
+            src/lib/format.short-ago.test.ts, build-support/entry-graph.test.ts (the palette, cmdk and the base Code
+            Block stay out of the entry)
 
 Palette: theme switch
   Path:     Cmd+K -> Switch to dark theme (or light); Settings -> General -> Theme
