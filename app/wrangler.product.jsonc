@@ -17,6 +17,15 @@
 	// request, not straight at that zone's origin past its Workers and security settings (same page, read 2026-12-02).
 	// The hub has the same flag (wrangler.hub.jsonc). scripts/check-product-config.mjs refuses a product config without it.
 	"compatibility_flags": ["enable_request_signal", "global_fetch_strictly_public"],
+	// Send speed 3A (#1562): the fetch handler runs in the Cloudflare data center closest to AWS us-east-1 (Ashburn),
+	// beside the brand's BrandAgent, Runner and egress (Ashburn) and a short hop from D1's primary (Chicago), instead
+	// of near the visitor. A European `POST /turns` made three Atlantic trips (the auth read, the owner and settings
+	// reads, the BrandAgent RPC); now it makes one. A region hint, not `mode: "smart"`: Smart Placement needs steady
+	// traffic from several locations and no longer follows D1 bindings (changelog 2025-02-13). Static assets and the
+	// app's page still answer nearest the visitor (they're served before the Worker: `run_worker_first` below); RPC
+	// entrypoints and Durable Objects aren't moved. No charge on any plan.
+	// https://developers.cloudflare.com/workers/configuration/placement/ (read 2026-12-11)
+	"placement": { "region": "aws:us-east-1" },
 	"assets": {
 		"binding": "ASSETS",
 		"not_found_handling": "single-page-application",
