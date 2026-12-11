@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { CodeSnippet } from '../../../ui/code-snippet'
 import { copyText } from '../copy'
 import { Diagram } from './diagram'
-import { OpenFenceContext } from './open-fence'
+import { OpenFenceContext, UncheckedContext } from './open-fence'
 import { numberLike } from './table-cells'
 import { DIAGRAM_LANGUAGE, imageSrc, linkTarget, pageType } from './policy'
 import type { Look } from './policy'
@@ -49,13 +49,14 @@ function Code({ text, lang, name, last }: { text: string; lang: string; name: st
 function build(look: Look): Components {
   const page = pageType(look)
   function Link({ href, children, node }: Props<'a'>) {
-    const to = linkTarget(href, look, useContext(LinkHostsContext), textOf(node))
+    const to = linkTarget(href, look, useContext(LinkHostsContext), textOf(node), useContext(UncheckedContext))
     if (!to) return <>{children}</>
     return <a href={to.href} {...(to.external ? { target: '_blank', rel: 'noreferrer' } : {})} className={ANCHOR}>{children}</a>
   }
   function Image({ src, alt }: Props<'img'>) {
     const hosts = useContext(LinkHostsContext)
-    const url = typeof src === 'string' ? imageSrc(src, look, hosts) : null
+    const unchecked = useContext(UncheckedContext)
+    const url = typeof src === 'string' ? imageSrc(src, look, hosts, unchecked) : null
     return url ? <img src={url} alt={alt} loading="lazy" referrerPolicy="no-referrer" /> : <>{alt || (typeof src === 'string' ? src : '')}</>
   }
   // On a page, text keeps a readable measure while tables and code blocks use the full width.
@@ -90,9 +91,9 @@ function build(look: Look): Components {
       const cls = code?.properties?.className
       const lang = (Array.isArray(cls) ? cls.map(String) : []).find(c => c.startsWith('language-'))?.slice('language-'.length) ?? ''
       const n = Number(node?.properties?.dataMdN)
-      // A mermaid fence is a diagram (Mermaid loads with the first one drawn); its numbering is its own.
-      // Live words draw none: a diagram waits for its stored, checked text.
-      if (lang === DIAGRAM_LANGUAGE && look !== 'live') return <Diagram source={text} n={n} last={node?.properties?.dataMdLast === true} />
+      // A mermaid fence is a diagram (Mermaid loads with the first one drawn); its numbering is its own. While its words are
+      // unchecked (live) it is the diagram's box, waiting: it draws once its stored, checked text takes over, in place.
+      if (lang === DIAGRAM_LANGUAGE) return <Diagram source={text} n={n} last={node?.properties?.dataMdLast === true} />
       const name = `code block ${n}${lang ? `, ${lang}` : ''}`
       return <Code text={text} lang={lang} name={name} last={node?.properties?.dataMdLast === true} />
     },
@@ -126,7 +127,7 @@ function textOfCells(thead: HastNode | undefined): string[] {
 }
 
 // One set of components per look, built once, so every element keeps its component type for the life of the page.
-const built = { chat: build('chat'), page: build('page'), file: build('file'), live: build('live') } satisfies Record<Look, Components>
+const built = { chat: build('chat'), page: build('page'), file: build('file') } satisfies Record<Look, Components>
 export function componentsFor(look: Look): Components {
   return built[look]
 }

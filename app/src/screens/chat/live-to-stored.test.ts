@@ -1,0 +1,140 @@
+// @vitest-environment jsdom
+// A streamed block is one element from its first live word to its stored part (Chats.tsx `liveNotes`, Parts.tsx
+// `TextPart`): the demo writes an answer live, then stores it, and the note, its first text node and its code block are the
+// same DOM nodes before and after. Ways it could fail, written first:
+//  - the stored part mounts a second copy in another slot (the live words and the stored text are different elements);
+//  - the stored part keeps the slot but not the key, or the markdown swaps its component set (every node remounts, a code
+//    block loses its colours);
+//  - a mermaid fence shows as its source in a code block while live, or as nothing (its box appears only at the swap);
+//  - the stored note stays inert, or keeps the live words' marker;
+//  - live words load a picture or link anywhere, even to a host the brand lists, before the server checked them.
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+
+const store = new Map<string, string>()
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => { store.set(k, v) },
+  removeItem: (k: string) => { store.delete(k) },
+})
+vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined }))
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+Element.prototype.scrollTo = () => undefined
+Element.prototype.scrollBy = () => undefined
+Element.prototype.scrollIntoView = () => undefined
+
+const { demo } = await import('../../agent')
+const { useUi } = await import('../../state/store')
+const { liveWords } = await import('../../state/live-words')
+const { TooltipProvider } = await import('@/components/ui/tooltip')
+const { Chats } = await import('../Chats')
+const { AgentPart } = await import('./Parts')
+// The renderer's chunk is in, as the idle prefetch has it on the page: the raw text before it loads is another item's frame.
+await (await import('./markdown')).preloadMarkdown()
+
+declare global { var IS_REACT_ACT_ENVIRONMENT: boolean }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+let root: ReturnType<typeof createRoot>
+let host: HTMLElement
+beforeEach(() => {
+  store.clear()
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  demo!.reset()
+  // The page's main region, as the shell has it: the chat-open speed mark's watcher (settle-watch.ts) watches it.
+  host = document.createElement('main')
+  host.id = 'main'
+  document.body.append(host)
+  root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.restoreAllMocks(); liveWords.clear() })
+
+/** Runs the page's clock in 50 ms steps until `done`, at most 30 s of it. */
+async function until(done: () => boolean, what: string) {
+  for (let i = 0; i < 600 && !done(); i++) await act(async () => { await vi.advanceTimersByTimeAsync(50) })
+  expect(done(), what).toBe(true)
+}
+
+/** The element's first text node with words in it. */
+function firstText(el: Element): Text | null {
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) })
+  return walk.nextNode() as Text | null
+}
+
+async function ask(question: string) {
+  useUi.setState({ page: 'chats' })
+  await act(async () => root.render(createElement(TooltipProvider, null, createElement(Chats))))
+  void useUi.getState().ask(question)
+  await until(() => host.querySelector('[data-live-words]') !== null && firstText(host.querySelector('[data-live-words]')!) !== null, 'the answer is written live')
+  return host.querySelector<HTMLElement>('[data-live-words]')!
+}
+
+test('a streamed block keeps its element, its first text node and its code block when its stored part takes over', async () => {
+  // The page as it was the moment the stored part came, before it was drawn (the store tells the live words first).
+  let before: { text: Text | null; code: Element | null } | null = null
+  const stored = liveWords.stored
+  vi.spyOn(liveWords, 'stored').mockImplementation((chat, ev) => {
+    const live = host.querySelector('[data-live-words]')
+    if (before === null && live !== null && ev.type === 'part' && ev.part.type === 'text') before = { text: firstText(live), code: live.querySelector('[data-md-code]') }
+    stored(chat, ev)
+  })
+  const note = await ask("Give me the query for last week's orders by SKU")
+  expect(note.hasAttribute('inert'), 'live words are inert').toBe(true)
+  await until(() => host.querySelector('[data-live-words]') === null && before !== null, 'the stored part takes over')
+  const swap = before as unknown as { text: Text | null; code: Element | null }
+  expect(note.isConnected, 'the note is the stored part\'s element').toBe(true)
+  expect(note.hasAttribute('data-part-id'), 'it is the stored part now').toBe(true)
+  expect(note.hasAttribute('inert'), 'the stored part is not inert').toBe(false)
+  expect(swap.text, 'the live words had a text node').not.toBeNull()
+  expect(firstText(note), 'the first text node is the same node').toBe(swap.text)
+  expect(swap.code, 'the answer\'s code block showed live').not.toBeNull()
+  expect(swap.code!.isConnected, 'the code block is the same node').toBe(true)
+})
+
+test("a turn's last note steps up into the answer card as the same element, its text node kept", async () => {
+  // The page as it was when the turn ended, before it was drawn: its notes, the last one about to be the card.
+  let before: { note: Element; text: Text | null } | null = null
+  const stored = liveWords.stored
+  vi.spyOn(liveWords, 'stored').mockImplementation((chat, ev) => {
+    const notes = host.querySelectorAll('[data-note]')
+    if (before === null && ev.type === 'turn.finished' && notes.length > 1) before = { note: notes[notes.length - 1]!, text: firstText(notes[notes.length - 1]!) }
+    stored(chat, ev)
+  })
+  await ask('Which products will run out before Black Friday?')
+  await until(() => before !== null && host.querySelector('[data-answer-card]') !== null, 'the turn ends with its notes and its card')
+  const end = before as unknown as { note: Element; text: Text | null }
+  expect(end.note.isConnected, 'the last note is the card').toBe(true)
+  expect(end.note.hasAttribute('data-answer-card')).toBe(true)
+  expect(end.text, 'the last note had words').not.toBeNull()
+  expect(firstText(end.note), 'its first text node is the same node').toBe(end.text)
+})
+
+test('a mermaid fence written live is the diagram box waiting to be drawn, never its source as code', async () => {
+  const note = await ask('Draw a flowchart of our refund steps')
+  const seen: { code: boolean; box: boolean }[] = []
+  await until(() => {
+    if (note.hasAttribute('data-live-words')) seen.push({ code: /flowchart LR/.test(note.textContent ?? ''), box: note.querySelector('[data-md-diagram][data-state="drawing"]') !== null })
+    return host.querySelector('[data-live-words]') === null && host.querySelector('[data-answer-card]') !== null
+  }, 'the stored answer takes over')
+  expect(seen.some(s => s.box), 'the diagram box showed while the words were live').toBe(true)
+  expect(seen.filter(s => s.code), 'the diagram\'s source showed as text while live').toEqual([])
+  expect(note.isConnected, 'the note is the stored part\'s element').toBe(true)
+})
+
+test('live words load no picture and link nowhere, even to a listed host; the same words stored do', async () => {
+  // ups.com is on the demo brand's list of websites, so the checked, stored text may load its picture and link to it.
+  const text = 'A chart ![chart](https://ups.com/chart.png), a [tracking page](https://ups.com/track) and [Tools](#/tools) here.'
+  const turnId = 't_Aaaaaaaaaaaaaaaaaaaaaa'
+  const part = (t: string, live?: { turnId: string; block: number }) => createElement(TooltipProvider, null, createElement(AgentPart, { part: { type: 'text', text: t }, trace: '', id: 'p1', chat: 'c1', live }))
+  await act(async () => root.render(part('', { turnId, block: 0 })))
+  await act(async () => liveWords.take('c1', [{ kind: 'state', turnId, state: 'writing' }, { kind: 'text', turnId, block: 0, offset: 0, text }]))
+  await until(() => (host.textContent ?? '').includes('here.'), 'the live words show')
+  expect(host.querySelector('img'), 'a live picture').toBeNull()
+  expect(host.querySelector('a'), 'a live link').toBeNull()
+  // Stored and revealed whole (not animated): the listed host's picture and link are drawn, in-app route too.
+  await act(async () => root.render(part(text)))
+  expect(host.querySelector('img')?.getAttribute('src')).toBe('https://ups.com/chart.png')
+  expect([...host.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual(['https://ups.com/track', '#/tools'])
+})

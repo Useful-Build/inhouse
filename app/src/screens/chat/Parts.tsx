@@ -11,6 +11,7 @@ import { Button, Icon } from '../../ui'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Markdown } from './markdown'
 import { painted } from '../../lib/marks'
+import { useLiveBlock } from '../../state/live-words'
 import { useRevealed } from './reveal'
 import { MODEL_OFF_TEXTS } from './notes'
 import { DiagramsBeforeContext } from './diagram-numbers'
@@ -79,37 +80,52 @@ export function ApprovalCard({ problemId }: { problemId: string }) {
   )
 }
 
+/** A text block whose words are still live (state/live-words.ts): its turn and block number. */
+export type LiveBlock = { turnId: string; block: number }
+
 /**
- * The agent's text. Text of a turn the view saw running shows a few words at a time (reveal.ts). The conversation is a live
- * region, so while words are still coming the part tells the log it is busy (`onBusy`, which sets aria-busy on the log
- * itself: the one place a screen reader looks), and the whole text is announced once, when it is all there.
+ * The agent's text, one element from its first live word to its stored form: while `live`, it reads its block's words as
+ * the model writes them (unchecked, so inert: markdown's `unchecked`); when the stored part takes over (Chats.tsx keys it
+ * as its live block) the same element carries on with the checked text, its reveal where it was and its code and diagram
+ * nodes kept. Text of a turn the view saw running shows a few words at a time (reveal.ts). The conversation is a live
+ * region, so while stored words are still being revealed the part tells the log it is busy (`onBusy`, which sets aria-busy
+ * on the log itself: the one place a screen reader looks), and the whole text is announced once, when it is all there.
+ * While live the thread sets that itself (its status line says `words`), so a batch of words never redraws the thread.
  */
-function TextPart({ id, chat, text, linksChecked, animate, streaming, webFetchHosts, onBusy }: { id: string; chat: string | undefined; text: string; linksChecked: boolean; animate: boolean; streaming: boolean; webFetchHosts?: string; onBusy?: (id: string, busy: boolean) => void }) {
-  const { shown, done } = useRevealed(text, animate, chat === undefined ? undefined : { chat, id })
-  // The speed marks (lib/marks.ts): the first words of a turn this tab saw running are on screen, and its last text is whole.
+function TextPart({ id, chat, text, live, linksChecked, animate, streaming, webFetchHosts, onBusy }: { id: string; chat: string | undefined; text: string; live?: LiveBlock; linksChecked: boolean; animate: boolean; streaming: boolean; webFetchHosts?: string; onBusy?: (id: string, busy: boolean) => void }) {
+  const liveText = useLiveBlock(live === undefined ? undefined : chat, live?.turnId, live?.block)
+  const words = live === undefined ? text : liveText ?? ''
+  const { shown, done } = useRevealed(words, animate, chat === undefined ? undefined : { chat, id })
+  // The speed marks (lib/marks.ts): the first words of a turn this tab saw running (or written live) are on screen, and its
+  // last stored text is whole.
   const hasWords = shown.length > 0
-  useEffect(() => { if (animate && chat !== undefined && hasWords) painted('first-words', chat) }, [animate, chat, hasWords])
-  useEffect(() => { if (animate && chat !== undefined && done && text.length > 0) painted('last-word', chat, true) }, [animate, chat, done, text.length])
+  const marked = animate || live !== undefined
+  useEffect(() => { if (marked && chat !== undefined && hasWords) painted('first-words', chat) }, [marked, chat, hasWords])
+  const stored = live === undefined
+  useEffect(() => { if (stored && animate && chat !== undefined && done && text.length > 0) painted('last-word', chat, true) }, [stored, animate, chat, done, text.length])
   const diagramsBefore = useContext(DiagramsBeforeContext).get(id) ?? 0
   useLayoutEffect(() => {
-    if (done || !onBusy) return
+    if (done || !onBusy || !stored) return
     onBusy(id, true)
     return () => onBusy(id, false)
-  }, [id, done, onBusy])
+  }, [id, done, onBusy, stored])
   // A partially streamed or revealed bare URL can look like a different destination. While the text is still coming, half-written markdown is closed for the moment.
-  const live = streaming || !done
-  const linkHosts = live ? [] : parseHostlist(webFetchHosts ?? '') ?? []
-  // While its words are still coming it holds at least one line: it takes the status line's place before its first words
-  // show, and an empty part is shorter than that line, so the thread got shorter for a frame and a view held at the very end
-  // (a question pinned) was pulled up and put back. One line is enough: the status line is always one row (its title
-  // truncates and the row doesn't wrap, LiveSteps.tsx), and its 24px mark is one line of this text (15px at 1.6).
+  const coming = streaming || !stored || !done
+  const linkHosts = coming ? [] : parseHostlist(webFetchHosts ?? '') ?? []
+  // While its words are still coming it holds at least one line, whatever the line before it was: a note's first frame is
+  // never shorter than one line of its text, so the thread never gets shorter for a frame and a view held at the very end
+  // (a question pinned) is never pulled up and put back.
   return (
-    <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} live={live} linksChecked={linksChecked} diagramsBefore={diagramsBefore} /></div>
+    <div className={cn('max-w-answer-measure min-w-0 text-md leading-reading text-pretty wrap-anywhere', !done && 'min-h-lh')}><Markdown text={shown} linkHosts={linkHosts} live={coming} unchecked={!stored} linksChecked={linksChecked} diagramsBefore={diagramsBefore} /></div>
   )
 }
 
-/** `animate`: this part is of a turn the view saw running, so its text is revealed (a part from a saved chat isn't). `chat`: the chat's id, so a part revealed once is not revealed again. `onBusy`: see TextPart. */
-export function AgentPart({ part, trace, id, chat, animate = false, streaming = false, onBusy }: { part: MessagePart; trace: string; id: string; chat?: string; animate?: boolean; streaming?: boolean; onBusy?: (id: string, busy: boolean) => void }) {
+/**
+ * `animate`: this part is of a turn the view saw running, so its text is revealed (a part from a saved chat isn't). `chat`:
+ * the chat's id, so a part revealed once is not revealed again. `live`: a text block still being written (`part` is then
+ * an empty text part; its words are read from the live words). `onBusy`: see TextPart.
+ */
+export function AgentPart({ part, trace, id, chat, animate = false, streaming = false, live, onBusy }: { part: MessagePart; trace: string; id: string; chat?: string; animate?: boolean; streaming?: boolean; live?: LiveBlock; onBusy?: (id: string, busy: boolean) => void }) {
   const go = useUi(s => s.go)
   const ask = useUi(s => s.ask)
   const retryAnswer = useUi(s => s.retryAnswer)
@@ -119,7 +135,7 @@ export function AgentPart({ part, trace, id, chat, animate = false, streaming = 
 
   switch (part.type) {
     case 'text':
-      return <TextPart id={id} chat={chat} text={part.text} linksChecked={part.linksChecked === true} animate={animate} streaming={streaming} webFetchHosts={agent.settings['t:webfetch']} onBusy={onBusy} />
+      return <TextPart id={id} chat={chat} text={part.text} live={live} linksChecked={part.linksChecked === true} animate={animate} streaming={streaming} webFetchHosts={agent.settings['t:webfetch']} onBusy={onBusy} />
 
     case 'table': {
       const t = part.table
