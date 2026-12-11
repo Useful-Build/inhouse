@@ -81,7 +81,7 @@ test.afterEach(async ({ request, context }) => {
 })
 
 async function paste(page: Page, address: string) {
-  await page.getByLabel('Address', { exact: true }).fill(address)
+  await page.getByRole('textbox', { name: 'Address', exact: true }).fill(address)
   await dialog(page).getByRole('button', { name: 'Continue', exact: true }).click()
 }
 /** Names the connection before it is saved: the first action prepares it under that slug. */
@@ -100,7 +100,7 @@ test.describe('who sees it', () => {
     await main(page).getByRole('button', { name: 'Connect a tool' }).click()
     await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
     expect(new URL(page.url()).hash).toBe('#/tools/connect')
-    await expect(dialog(page).getByLabel('Address', { exact: true })).toBeVisible()
+    await expect(dialog(page).getByRole('textbox', { name: 'Address', exact: true })).toBeVisible()
     await dialog(page).getByRole('button', { name: 'Close' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(main(page).getByRole('button', { name: 'Connect a tool' })).toBeVisible()
@@ -183,7 +183,7 @@ test.describe('the address step', () => {
     await page.route('**/api/tools/connections/detect', async route => { await gate; await route.continue() })
     await paste(page, `https://${HOSTS.blocked}/mcp`)
     await expect(page.getByText(`Asking ${HOSTS.blocked} what it needs. No login is sent.`)).toBeVisible()
-    await expect(page.getByLabel('Address', { exact: true })).toHaveAttribute('readonly', '')
+    await expect(page.getByRole('textbox', { name: 'Address', exact: true })).toHaveAttribute('readonly', '')
     await expect(page.getByRole('button', { name: 'Checking' })).toBeDisabled()
     await checkBothThemes(page, 'connect-checking')
     release()
@@ -201,7 +201,7 @@ test.describe('the address step', () => {
       const notice = page.locator('[data-connect-notice]')
       await expect(notice, address).toContainText(CONNECT_REASON_TEXT[reason])
       await expect(notice, address).toContainText(reason)
-      await expect(page.getByLabel('Address', { exact: true }), 'the address stays to fix').toHaveValue(address)
+      await expect(page.getByRole('textbox', { name: 'Address', exact: true }), 'the address stays to fix').toHaveValue(address)
       await expect(stepOf(page, 'address')).toHaveAttribute('data-state', 'now')
     }
   })

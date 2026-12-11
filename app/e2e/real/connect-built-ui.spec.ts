@@ -45,7 +45,7 @@ test('from the pasted address to a read: the connector detect named, its key, it
 
   await signInAs(context, 'admin')
   await open(page, 'admin', '#/tools/connect')
-  await page.getByLabel('Address', { exact: true }).fill(`https://${HOSTS.rest}/api/v1`)
+  await page.getByRole('textbox', { name: 'Address', exact: true }).fill(`https://${HOSTS.rest}/api/v1`)
   await page.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click()
 
   // The choice: detect named the connector, so it is offered. Name it before it is saved (each run its own slug).

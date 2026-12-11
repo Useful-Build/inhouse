@@ -148,7 +148,7 @@ test('S3: Tools, Connect a tool: paste an address, pick who uses it, connect wit
   await expect(page.getByRole('dialog', { name: 'Connect a tool by address' })).toBeVisible()
 
   // Step 1: the address, and who uses it (Whole team by default).
-  await page.getByLabel('Address', { exact: true }).fill(OPEN)
+  await page.getByRole('textbox', { name: 'Address', exact: true }).fill(OPEN)
   const who = page.getByRole('group', { name: 'Who uses it' })
   await expect(who.getByRole('radio', { name: 'Whole team', exact: true })).toBeChecked()
   await who.getByRole('radio', { name: 'Just me', exact: true }).click()
