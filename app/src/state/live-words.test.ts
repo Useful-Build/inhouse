@@ -9,7 +9,7 @@
 import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { LiveFrame, RunFrame } from '../agent/types'
-import { liveWords, withFrames, withStored } from './live-words'
+import { liveKey, liveKeyOf, liveWords, shownLive, withFrames, withStored } from './live-words'
 
 const T = 't_Aaaaaaaaaaaaaaaaaaaaaa'
 const T2 = 't_Bbbbbbbbbbbbbbbbbbbbbb'
@@ -52,7 +52,7 @@ describe('live words', () => {
   test('the stored part drops the live words and says they were on screen; a late frame of that block never shows them again', () => {
     const t = withFrames(undefined, [state('writing'), text(0, 0, 'Hello')])
     const r = withStored(t, part(0))
-    expect(r.shown).toBe(`${T}.0`)
+    expect(r.shown).toEqual({ id: `${T}.0`, key: liveKey(T, 0) })
     expect(words(r.turn)).toEqual([])
     expect(r.turn?.state).toBeNull()
     expect(words(withFrames(r.turn, [text(0, 5, ' more')]))).toEqual([])
@@ -94,6 +94,19 @@ describe('live words', () => {
     liveWords.take('c1', [text(0, 11, 'wer'), text(1, 0, 'More')])
     expect(words(liveWords.of('c1'))).toEqual([])
     expect(words(liveWords.of('c2')), "another chat's words stay").toEqual(['Another chat'])
+    liveWords.clear()
+  })
+
+  test('a stored part keeps the key of the block it took over (the first with words), so it is drawn as the same note', () => {
+    liveWords.clear()
+    // Block 0 was dropped (a lost frame): block 1 is the one on screen, and its part takes its key.
+    liveWords.take('c1', [text(0, 0, 'Lost'), text(0, 9, 'gap'), text(1, 0, 'Shown')])
+    liveWords.stored('c1', part(2))
+    expect([liveKeyOf('c1', `${T}.2`), shownLive('c1', `${T}.2`)]).toEqual([liveKey(T, 1), true])
+    // A part with no live words before it keeps its own id.
+    liveWords.stored('c1', part(3))
+    expect([liveKeyOf('c1', `${T}.3`), shownLive('c1', `${T}.3`)]).toEqual([undefined, false])
+    expect(liveKey(T, 0), 'a live key is never a message id').not.toBe(`${T}.0`)
     liveWords.clear()
   })
 

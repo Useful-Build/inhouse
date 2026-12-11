@@ -54,14 +54,18 @@ Chat: status line while it works (U-01, U-13, U-18)
             a quiet "· 20s" once a state has lasted 15 seconds. Once the server has taken the send (its answer, never a
             timer) the line says Starting (three dots waiting in a row); then the run's own states: Thinking (the moving
             mark) while a model call has no words yet, a step's words (below), Writing (a short stroke) as the answer's
-            first words come. Those words then take the line's place, growing as the model writes them, set as an answer
-            but inert (no link of any kind, `#/` included, no picture loaded, no diagram drawn, and the block is `inert`:
-            a code fence's scroll box and Copy take no focus and are no tab stop) until their stored part,
-            checked by the server, takes their place without a second reveal; any later stored event of the turn, its
+            first words come. Those words then take the line's place, a few words at a time (the same paced reveal as a
+            stored answer), set as an answer but inert (no link of any kind, `#/` included, no picture loaded, and the
+            block is `inert`: a code fence's scroll box and Copy take no focus and are no tab stop; a ` ```mermaid `
+            fence is the diagram's box, "Drawing diagram…", never its source as code) until their stored part, checked by
+            the server, takes over in the same element: each block is one note from its first live word to its stored
+            form (keyed as the live block, `liveKeyOf`), so its text, its code block's colours and its diagram box stay
+            put, the reveal carries on where it was, and links and the diagram come in place. The last note stepping up
+            into the answer card at the turn's end keeps its element too. Any later stored event of the turn, its
             end (done or cancelled) or the person's Stop drops them at once (in the demo too: Stop while the words come
             ends the turn there, with "You stopped" and none of the rest of the answer). Each batch of words redraws only
-            the live notes (`LiveText` reads the chat's live words itself; the thread follows the line's kind alone, words,
-            Writing or Thinking), so a batch costs the same in a chat of 5 rows and of 500. They're never stored or replayed: a reload, a second tab joining late or an old
+            the live notes (each note reads its own block, `useLiveBlock`; the thread follows the line's kind and which
+            blocks show, never their words), so a batch costs the same in a chat of 5 rows and of 500. They're never stored or replayed: a reload, a second tab joining late or an old
             server shows the stored parts as before (socket `v=2`; a `v=1` socket gets no live frames). A step's own
             words replace the state
             (a built-in connector's read says "Reading Shopify" with its logo; the server's "Using a tool" for a call to a
@@ -87,8 +91,11 @@ Chat: status line while it works (U-01, U-13, U-18)
             guard: a batch of words redraws neither the thread nor its rows, in a chat of 200 rows),
             e2e/chat-writing.spec.ts (the demo's Stop while the words come; no focus in the words' code block),
             src/state/live-words.test.ts (any split of the
-            words, a lost frame, a stored event dropping them), src/screens/chat/markdown-links.test.ts (live words
-            inert), src/agent/mock.live-words.test.ts (the demo's states and words before each part),
+            words, a lost frame, a stored event dropping them, the block a part takes over), src/screens/chat/markdown-links.test.ts (live words
+            inert, a mermaid fence as the waiting box), src/screens/chat/live-to-stored.test.ts (a block's note, first
+            text node and code block are the same nodes from live to stored and into the answer card),
+            e2e/real/stream-words.spec.ts (at the swap frame the same first text node, height within 4 px),
+            src/agent/mock.live-words.test.ts (the demo's states and words before each part),
             server/do/brand-agent/live-order.test.ts and sockets.test.ts (frames kept between the same stored events, only
             to the owner's caught-up `v=2` sockets), server/do/brand-agent/live-writes.test.ts (a delta reaches the
             socket with no SQL or D1 write), server/egress/routes.test.ts (the live lane, 410 with the switch off; the runner touched

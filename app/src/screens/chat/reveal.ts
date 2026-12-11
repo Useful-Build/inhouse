@@ -1,7 +1,8 @@
 // A streamed answer's text arrives in blocks; this shows each block a few words at a time, so new text grows
-// instead of whole sentences jumping in. Pure steps (`nextShown`) plus the hook that ticks them. A person who asks for
-// reduced motion, any text that was already there when the chat opened, and a block whose words already showed live as the
-// model wrote them (state/live-words.ts) gets everything at once.
+// instead of whole sentences jumping in. Pure steps (`nextShown`) plus the hook that ticks them. The same reveal paces a
+// block's live words as the model writes them (state/live-words.ts) and carries on, in the same element, when its stored
+// part takes over (Chats.tsx keys the part as its live block). A person who asks for reduced motion and any text that was
+// already there when the chat opened get everything at once.
 import { useEffect, useRef, useState } from 'react'
 import { shownLive } from '../../state/live-words'
 
@@ -54,20 +55,25 @@ export const clearRevealed = () => revealed.clear()
 /**
  * `animate`: this text belongs to a turn the view saw running. Whether a block is revealed is decided once, when it first
  * shows: a block of a turn seen running is, one that was already there (a saved chat, a reload, a reopened chat), one that
- * `part` says already revealed or showed live in this chat, or any block under reduced motion is not. Once started it runs to the end, even
+ * `part` says already revealed or showed live in this chat, or any block under reduced motion is not. Text that grows (live
+ * words) keeps revealing from where it is. Once started it runs to the end, even
  * if the run has finished meanwhile (it is bounded, about a second). Returns the part of `text` to show and whether it is
  * all there.
  */
 export function useRevealed(text: string, animate: boolean, part?: { chat: string; id: string }): { shown: string; done: boolean } {
   const [reveals] = useState(() => animate && !prefersReducedMotion() && !(part && (wasRevealed(part.chat, part.id) || shownLive(part.chat, part.id))))
-  const [n, setN] = useState(0)
+  // The first few words from the first frame: a note never shows empty while its words wait for a tick.
+  const [n, setN] = useState(() => (reveals ? nextShown(text, 0) : 0))
   const len = reveals ? Math.min(n, text.length) : text.length
   const done = len >= text.length
+  // The newest text, read at the tick: live words grow faster than a tick, and a timer restarted by each batch would never fire.
+  const latest = useRef(text)
+  useEffect(() => { latest.current = text }, [text])
   useEffect(() => {
     if (!reveals || done) return
-    const t = setTimeout(() => setN(nextShown(text, len)), TICK_MS)
+    const t = setTimeout(() => setN(cur => nextShown(latest.current, Math.min(cur, latest.current.length))), TICK_MS)
     return () => clearTimeout(t)
-  }, [reveals, text, len, done])
+  }, [reveals, len, done])
   const chat = part?.chat
   const id = part?.id
   useEffect(() => {

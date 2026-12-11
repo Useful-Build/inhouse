@@ -140,15 +140,18 @@ test('a saved file (look "file") links only to listed hosts and in-app routes, s
   expect(out).not.toContain('<img')
 })
 
-test('live words, before the server checked them, are inert: no link of any kind, no picture, no diagram', () => {
+test('live words, before the server checked them, are inert: no link of any kind, no picture, no diagram drawn', () => {
   const host = 'docs.example.test'
   const text = `[Tools](#/tools/shopify) ${markup(`https://${host}/`)} <img src="https://${host}/a.png">\n\n\`\`\`mermaid\ngraph TD; A-->B\n\`\`\`\n`
   for (const live of [true, false]) {
-    const out = renderToStaticMarkup(createElement(Markdown, { text, look: 'live', linkHosts: [host], live }))
+    const out = renderToStaticMarkup(createElement(Markdown, { text, unchecked: true, linkHosts: [host], live }))
     expect(out).not.toMatch(/<(?:a|img|svg|iframe)\b/)
     expect(out).not.toContain('href=')
     expect(out).toContain('Tools')
+    // The mermaid fence is the diagram's box, waiting to be drawn: never its source as a code block.
+    expect(out).toMatch(/data-md-diagram="[^"]*" data-state="drawing"/)
+    expect(out).not.toContain('graph TD')
   }
-  // The same text as a stored answer does link: the live look is what holds it back.
+  // The same text as a stored answer does link: `unchecked` is what holds it back.
   expect(renderToStaticMarkup(createElement(Markdown, { text, linkHosts: [host] }))).toMatch(/<a\b/)
 })
