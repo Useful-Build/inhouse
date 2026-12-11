@@ -40,7 +40,7 @@ for i, slide in enumerate(prs.slides, 1):
 ## Creating a deck
 
 - **Size:** 16:9 (`prs.slide_width = Inches(13.333)`, `prs.slide_height = Inches(7.5)`).
-- **Layouts:** Use the built-in layouts: `prs.slide_layouts[0]` for the title slide, `[1]` for a title with bullets, `[5]` for a title only (add your own picture or table), `[6]` for blank. They are drawn for a 4:3 slide, so on a 16:9 deck stretch each placeholder you use across the slide (`left = Inches(0.6)`, `width = prs.slide_width - Inches(1.2)`), as `fit` does below; otherwise titles sit off centre.
+- **Layouts:** Use the built-in layouts: `prs.slide_layouts[0]` for the title slide, `[1]` for a title with bullets, `[5]` for a title only (add your own picture or table), `[6]` for blank. They are drawn for a 4:3 slide, so on a 16:9 deck stretch each placeholder you use across the slide (`left = Inches(0.6)`, `width = prs.slide_width - Inches(1.2)`), as `fit` does below; otherwise titles sit off centre. Keep the layout's `top` and `height`: read all four before setting any, because setting one placeholder field alone makes python-pptx write 0 for the others, and a title then sits at the slide's top with no height.
 - **Properties:** Set `prs.core_properties` on every deck: `title`, `author` and `last_modified_by` (the brand's name, never a person's), and `created` and `modified` (now, UTC). The default template otherwise says python-pptx wrote it in 2013.
 - **Text:** One idea per slide, a short title, at most five bullets of a line each. 28 to 36 pt titles, 18 to 24 pt body text, one clean sans-serif font.
 - **Tables:** `slide.shapes.add_table(rows, cols, left, top, width, height)`; keep them to about six rows and put the rest in a spreadsheet.
@@ -71,7 +71,8 @@ props.title, props.author, props.last_modified_by = "Sales by month", brand, bra
 props.created = props.modified = now
 
 def fit(shape):
-    shape.left, shape.width = Inches(0.6), prs.slide_width - Inches(1.2)
+    top, height = shape.top, shape.height  # the layout's, read before any is set
+    shape.left, shape.top, shape.width, shape.height = Inches(0.6), top, prs.slide_width - Inches(1.2), height
 
 slide = prs.slides.add_slide(prs.slide_layouts[5])
 slide.shapes.title.text = "Sales by month"
