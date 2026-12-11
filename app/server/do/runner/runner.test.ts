@@ -22,6 +22,7 @@ import { env } from 'cloudflare:workers'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { RunStart as RunStartSchema, type RunStart } from '../../../shared/protocol/index.ts'
+import { PRESTART_TOKEN_HEADER } from '../../../shared/protocol/spare.ts'
 import { ADMIT_TIMEOUT_MS, BOOT_TIMEOUT_MS, RunnerCore, reasonOf, sqlRunnerState, type ContainerPort, type EgressProps, type RunnerState } from './runner.ts'
 import { STARTING_DEADLINE_MS } from '../brand-agent/core.ts'
 
@@ -1005,6 +1006,8 @@ describe('kept warm', () => {
 
 // A new chat's spare (`SESSION_PRESTART`): never a container start, never a version negotiation, only a running
 // container at `SPEED_VERSION` or later.
+const PRESTART_TOKEN = 'prestart-token-for-tests-0123456789'
+
 describe('prestart', () => {
   const { runToken: _t, runId: _r, prompt: _p, attachments: _a, resume: _re, expect: _e, ...SPARE } = RS
   const spareRoute = (answer: Response) => fakeRunner([10, 9], path => (path === '/spares' ? answer : json(202, { accepted: true })))
@@ -1012,7 +1015,7 @@ describe('prestart', () => {
   it('with no running container starts none, and asks nothing', t(async state => {
     const c = new FakeContainer()
     c.route = spareRoute(json(202, { started: true }))
-    expect(await make(c, state).core.prestart(SPARE)).toEqual({ skipped: 'not_running' })
+    expect(await make(c, state).core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ skipped: 'not_running' })
     expect(c.log).toEqual([])
     expect(c.requests).toEqual([])
   }))
@@ -1023,7 +1026,7 @@ describe('prestart', () => {
     const m = make(old, state)
     await m.core.admit(RS)
     const asked = old.requests.length
-    expect(await m.core.prestart(SPARE)).toEqual({ skipped: 'protocol' })
+    expect(await m.core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ skipped: 'protocol' })
     expect(old.requests).toHaveLength(asked)
   }))
 
@@ -1031,22 +1034,23 @@ describe('prestart', () => {
     const unknown = new FakeContainer()
     unknown.running = true
     unknown.route = spareRoute(json(202, { started: true }))
-    expect(await make(unknown, state).core.prestart(SPARE)).toEqual({ skipped: 'protocol' })
+    expect(await make(unknown, state).core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ skipped: 'protocol' })
     expect(unknown.requests).toEqual([])
   }))
 
-  it("a running v10 container gets POST /spares with the version header and the launch as sent; its refusal is the answer", t(async state => {
+  it("a running v10 container gets POST /spares with the version header, the prestart token in its own header and the launch as sent; its refusal is the answer", t(async state => {
     const c = new FakeContainer()
     c.route = spareRoute(json(202, { started: true }))
     const m = make(c, state)
     await m.core.admit(RS)
     const starts = c.starts.length
-    expect(await m.core.prestart(SPARE)).toEqual({ started: true })
+    expect(await m.core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ started: true })
     const sent = c.requests.find(r => r.path === '/spares')!
     expect(headerOf(sent.init)).toBe('10')
+    expect(new Headers(sent.init!.headers).get(PRESTART_TOKEN_HEADER)).toBe(PRESTART_TOKEN)
     expect(JSON.parse(String(sent.init!.body))).toEqual(SPARE)
     c.route = spareRoute(json(409, { refused: 'full' }))
-    expect(await m.core.prestart(SPARE)).toEqual({ refused: 'full' })
+    expect(await m.core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ refused: 'full' })
     expect(c.starts).toHaveLength(starts)
   }))
 
@@ -1055,7 +1059,7 @@ describe('prestart', () => {
     c.route = spareRoute(json(500, { error: 'boom' }))
     const m = make(c, state)
     await m.core.admit(RS)
-    await expect(m.core.prestart(SPARE)).rejects.toThrow('prestart: the runner answered 500')
+    await expect(m.core.prestart(SPARE, PRESTART_TOKEN)).rejects.toThrow('prestart: the runner answered 500')
   }))
 
   it("a container at SPEED_VERSION from before the route (its 404) is skipped, not thrown", t(async state => {
@@ -1063,6 +1067,6 @@ describe('prestart', () => {
     c.route = spareRoute(json(404, { error: 'not found' }))
     const m = make(c, state)
     await m.core.admit(RS)
-    expect(await m.core.prestart(SPARE)).toEqual({ skipped: 'no_route' })
+    expect(await m.core.prestart(SPARE, PRESTART_TOKEN)).toEqual({ skipped: 'no_route' })
   }))
 })

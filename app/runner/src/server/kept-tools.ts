@@ -131,6 +131,33 @@ export function keptTurnLists(before: KeptLists, now: ListReads, servers: readon
 }
 
 /**
+ * A spare's first turn (`SESSION_PRESTART`): its CLI connected its servers at its start-up under the spare's prestart
+ * token, and the root read their lists then (`before`). Nothing has gone to the model yet, so a server whose list differs
+ * now in any way (this turn's tools switched off, a connection gained, lost or changed, or no list read then) needs only
+ * connecting again: `gained` says so, and the session reconnects it before the message goes in. A list that can't be
+ * read now still starts the run fresh, as a kept turn's does.
+ */
+export function spareTurnLists(before: KeptLists, now: ListReads, servers: readonly McpServerName[]): KeptTurn {
+  const lists: ToolListsNow = {}
+  for (const s of servers) {
+    const read = now[s]
+    if (read === undefined || 'unread' in read) return { fresh: `${s}: list_unread`, why: 'list_unread' }
+    const was = before[s]?.tools
+    const names = Object.keys(read.tools)
+    const same = was !== undefined && Object.keys(was).length === names.length && names.every((n) => was[n] === read.tools[n])
+    lists[s] = { names, gained: !same }
+  }
+  return { lists }
+}
+
+/** A spare's lists read once under its prestart token: its first turn's baseline (`spareTurnLists`). Never rejects. */
+export function prestartLists(io: { fetch: PushFetch; egressUrl: string; tokenHeader: string }, token: string, actions: boolean): Promise<KeptLists> {
+  const lists = new RunLists(io, actions)
+  lists.baseline(token)
+  return lists.settled()
+}
+
+/**
  * One run's reads of its tool servers' lists, with its token: a kept turn's (`kept`, before its message), or the
  * baseline of a run whose process may be kept (`baseline`, once its CLI has connected them: the reads wait on the CLI,
  * never the other way round, and come before the run's end closes the routes). `settled` is what the process keeps.
@@ -156,6 +183,13 @@ export class RunLists {
     const reads = await this.#read(token)
     this.#reads = Promise.resolve(reads)
     return keptTurnLists(before, reads, this.#servers)
+  }
+
+  /** A spare's first turn: the lists now, against the ones read when its CLI connected them (`spareTurnLists`). */
+  async spare(token: string, before: KeptLists): Promise<KeptTurn> {
+    const reads = await this.#read(token)
+    this.#reads = Promise.resolve(reads)
+    return spareTurnLists(before, reads, this.#servers)
   }
 
   /** Starts the baseline read, unless this run's lists were read (or are being read) for its process. */
