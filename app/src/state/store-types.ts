@@ -64,11 +64,10 @@ export const newestChat = (data: AgentData, started: ChatEntry[], st: AgentState
 
 /**
  * One toast in the stack. `ms` is how long it shows (Toasts.tsx counts it down, pausing on hover and focus). `key` names
- * it, so a toast with the same key replaces it in place. `holds` are approvals going out: the toast has no timer and
- * leaves once every one went out (or was taken back), on Undo or on close.
+ * it, so a toast with the same key replaces it in place.
  */
-export interface Toast { id: number; text: string; icon: string; undo?: () => void; ms: number; key?: string; holds?: string[] }
-interface ToastOpts { undo?: () => void; ms?: number; icon?: string; key?: string; holds?: string[] }
+export interface Toast { id: number; text: string; icon: string; undo?: () => void; ms: number; key?: string }
+interface ToastOpts { undo?: () => void; ms?: number; icon?: string; key?: string }
 
 /** A chat that is answering: the agent's run id once it started, the thinking line, the ask that owns it, and the
  *  messages sent into it that wait for their turn (`turn.started` shows each with its quote and files). */
@@ -306,7 +305,6 @@ export interface UiActions {
   deleteMessages(chatId: string, ids: string[]): void
   /** Resolves with null once approved, or with why it wasn't (the agent's notice also says so); it never rejects. */
   approve(id: string): Promise<string | null>
-  unapprove(id: string): void
   undoHandled(id: string): void
   togglePause(): void
   setDemo(p: Partial<Pick<UiState, 'scenario' | 'ambient' | 'animateMark' | 'viewAs'>>): void

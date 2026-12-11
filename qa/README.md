@@ -30,7 +30,7 @@ node qa/run.mjs --target <the PR's preview origin> preview
 | `release` | `house/release-landed.js` | Access sign-in and main's Tools layout with the real connections. Every house run adds a step for the release's own visible change (`VERIFY.md` §5) |
 | `chat` | `house/chat-answer.js` | A real answer streams, finishes and survives a reload (the one real-answer check) |
 | | `house/chat-read.js@Notion`, `@PayPal`, `@Stripe` | Each real vendor read: no approval card (one fails at once and is answered No), and the steps carry the vendor's logo |
-| | `house/chat-approval.js` | A store write's approval card (no card fails), the 5 s hold, and Undo before it goes out |
+| | `house/chat-approval.js` | A store write's approval card (no card fails); approving sends it at once, with no countdown and no Undo |
 | | `house/chat-question-card.js` | A question in the composer: listed on Approvals, answered in my own words in chat, still answered after a reload |
 | | `house/routine-from-chat.js` | A routine made in chat: on, shown in another open Routines tab without a reload, then off; deleted at the end (switched off first), whatever happened |
 | `files` | `house/side-panel-html.js` | A saved HTML file opens by itself, once, in the side panel, with its header and resize line |

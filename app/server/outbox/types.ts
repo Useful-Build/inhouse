@@ -1,6 +1,6 @@
 // Stage 1 M2 (frozen by W0-A; M2-B builds it, N11 and N12): the outbox's row, its gate row and its port. Types only.
 // `request` is the only way a write gets in. Every other change to a row goes through this port, bound to `ifRev`.
-import type { ActionAnswerTotals, ActionApproverKind, ActionChoice, ActionItemsPage, ActionItemState, ActionResolution, ActionState, AnswerFrom } from '../../shared/contract/actions.ts'
+import type { ActionAnswerTotals, ActionApproverKind, ActionChoice, ActionItemsPage, ActionItemState, ActionResolution, ActionState } from '../../shared/contract/actions.ts'
 import type { AgentErrorCode, ErrorReason } from '../../shared/contract/common.ts'
 import type { MemberRole } from '../../shared/contract/members.ts'
 import type { DecideCtx, Guardrail, Origin, Proposed, RefuseReason, WriteOperationKey } from '../permissions/types.ts'
@@ -227,10 +227,10 @@ export interface OutboxPort {
   request(ctx: OutboxRequestCtx, proposed: Proposed, opts: { mode: OutboxRequestMode; collect?: true; script?: true }): Promise<OutboxRequestResult>
   /**
    * `waiting` to `approved` or `denied`; `always` only on an `ask` row, and it adds the grant under this answer's stamp.
-   * Stage 1 M3 (N22): a batch's answer carries `upTo` and the `totals` the card showed for items 1 to `upTo`. `from`:
-   * where it was given, which sets an approval's hold (timing.ts `holdMsFor`).
+   * Stage 1 M3 (N22): a batch's answer carries `upTo` and the `totals` the card showed for items 1 to `upTo`. An approval's
+   * send starts at once (timing.ts `holdMs`).
    */
-  answer(actor: OutboxActor, actionId: string, input: { choice: ActionChoice; ifRev: number; upTo?: number; totals?: ActionAnswerTotals; from?: AnswerFrom }): Promise<OutboxChange>
+  answer(actor: OutboxActor, actionId: string, input: { choice: ActionChoice; ifRev: number; upTo?: number; totals?: ActionAnswerTotals }): Promise<OutboxChange>
   /** `approved` to `undone`, only before the claim. */
   undo(actor: OutboxActor, actionId: string, input: { ifRev: number }): Promise<OutboxChange>
   /**

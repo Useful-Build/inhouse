@@ -53,7 +53,7 @@ export function ProblemPanel() {
   if (seenId !== openId) { setSeenId(openId); setFailed(null) }
   if (!openId) return null
 
-  const { closeProblem, stepProblem, approve, unapprove, ask, setAside, openTrace, showToast, patch } = useUi.getState()
+  const { closeProblem, stepProblem, approve, ask, setAside, openTrace, showToast, patch } = useUi.getState()
   const dv = draftView(ctx, openId)
   const p = dv.problem
   const isEditing = editing === openId
@@ -254,14 +254,13 @@ export function ProblemPanel() {
       </DropdownMenuContent>
     </DropdownMenu>
   )
-  const status = (icon: string, title: string, line: string, undo: (() => void) | null) => (
+  const status = (icon: string, title: string, line: string) => (
     <div className="flex items-center gap-2.5 text-base">
       <Icon name={icon} size={20} weight={400} className="flex-none text-foreground" />
       <span className="min-w-0 flex-1">
         <b className="font-semibold">{title}</b>
         <span className="block text-sm text-muted-foreground">{line}</span>
       </span>
-      {undo && <Button variant="soft" size="sm" className={tap} onClick={undo}>Undo</Button>}
     </div>
   )
 
@@ -323,7 +322,7 @@ export function ProblemPanel() {
           </Button>
           {more}
         </>}
-        {dv.mode === 'approved' && <div className="flex-1">{status('check_circle', dv.doneText, dv.approvedLine, dv.canUndo ? () => unapprove(openId) : null)}</div>}
+        {dv.mode === 'approved' && <div className="flex-1">{status('check_circle', dv.doneText, dv.approvedLine)}</div>}
       </div>
     </Window>
   )

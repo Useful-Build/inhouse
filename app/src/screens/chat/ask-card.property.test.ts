@@ -10,7 +10,7 @@ import { fc, test } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
 import type { ActionCard, ActionState } from '../../agent/types'
 import { AgentError } from '../../agent/types'
-import { GUARDRAIL_TEXT, answeredToast, buttonsOf, factsOf, holdLeftMs, holdText, kickerOf, outcomeOf, refusalOf } from './ask-card'
+import { GUARDRAIL_TEXT, answeredToast, buttonsOf, factsOf, kickerOf, outcomeOf, refusalOf } from './ask-card'
 import { OVER_LIMIT, REASON } from '../../../shared/contract/error-codes'
 
 const STATES: ActionState[] = ['waiting', 'approved', 'sending', 'sent', 'failed', 'needs_check', 'undone', 'denied', 'withdrawn', 'expired']
@@ -47,8 +47,6 @@ describe('buttons follow can and state (1, 2)', () => {
         expect(card.state).toBe('waiting')
         const key = { once: 'allowOnce', always: 'alwaysAllow', approve: 'approve', deny: 'deny' } as const
         expect(card.can[key[b.choice]]).toBe(true)
-      } else if (b.kind === 'undo') {
-        expect([card.state, card.can.undo]).toEqual(['approved', true])
       } else if (b.kind === 'withdraw') {
         expect([card.state, card.can.withdraw]).toEqual(['waiting', true])
       } else {
@@ -70,22 +68,14 @@ describe('buttons follow can and state (1, 2)', () => {
   })
 })
 
-describe('the hold counts down from the server clock (3)', () => {
-  test.prop([cardArb, fc.integer({ min: 0, max: 60_000 }), fc.integer({ min: 0, max: 60_000 })])('never grows, never below 0, null outside the hold', (card, a, b) => {
-    const [early, late] = a <= b ? [a, b] : [b, a]
-    const l1 = holdLeftMs(card, early), l2 = holdLeftMs(card, late)
-    if (card.state !== 'approved') { expect(l1).toBeNull(); return }
-    expect(l1).not.toBeNull()
-    expect(l2!).toBeLessThanOrEqual(l1!)
-    expect(l2!).toBeGreaterThanOrEqual(0)
-    expect(holdLeftMs(card, 0)).toBe(Math.max(0, card.sendAt!.ms - card.serverNow.ms))
+describe('no hold: an approved card goes out at once (3)', () => {
+  test.prop([cardArb])('an approved card offers no button, whatever its can says, and shows no countdown', card => {
+    const approved = { ...card, state: 'approved' as const }
+    expect(buttonsOf(approved)).toEqual([])
   })
-  test('the browser clock plays no part at the moment of reading: only the gap the server gave', () => {
-    const card = { ...fc.sample(cardArb, 1)[0]!, state: 'approved' as const, sendAt: instant(1_800_000_008_000), serverNow: instant(1_800_000_000_000) }
-    expect(holdLeftMs(card, 0)).toBe(8000)
-    expect(holdText(8000)).toBe('Goes out in 8 seconds')
-    expect(holdText(1)).toBe('Goes out in 1 second')
-    expect(holdText(0)).toBe('Going out now')
+  test.prop([cardArb])('approved and going out read the same: it is going out now', card => {
+    expect(outcomeOf({ ...card, state: 'approved' })).toBe(outcomeOf({ ...card, state: 'sending' }))
+    expect(outcomeOf({ ...card, state: 'approved' })).toMatch(/going out now\.$/)
   })
 })
 
@@ -95,7 +85,7 @@ describe('words (4)', () => {
     expect(words).not.toMatch(/[–—]/)
   })
   test('every toast and refusal is plain', () => {
-    for (const c of ['once', 'always', 'approve', 'deny', 'undo', 'sent', 'failed'] as const) expect(answeredToast(c)).not.toMatch(/[–—!]/)
+    for (const c of ['once', 'always', 'approve', 'deny', 'withdraw', 'sent', 'failed'] as const) expect(answeredToast(c)).not.toMatch(/[–—!]/)
     // Stage 2 S-41 (review 1): Always allow on a routine's card, and on one whose routine changed (no permission made).
     expect(answeredToast('always', { shown: { alwaysForRoutine: true }, answered: {} })).toBe("Allowed for this routine. It asks again if the routine's instruction changes.")
     expect(answeredToast('always', { shown: { alwaysForRoutine: true }, answered: { routineChanged: true } })).toBe('Allowed once. The routine changed, so it will ask again.')

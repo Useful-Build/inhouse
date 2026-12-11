@@ -1,33 +1,24 @@
-// The store's approval actions: approve, take back, undo a handled card, pause.
+// The store's approval actions: approve, undo a handled card, pause.
 import { agent } from '../agent'
-import { problemById } from './derive'
-import type { SetUi, GetUi, UiActions } from './store-types'
-import { logFailure, TOO_LATE } from './store-helpers'
+import type { SetUi, UiActions } from './store-types'
+import { logFailure } from './store-helpers'
 import { toastHelpers } from './store-toasts'
 
-export function approvals(set: SetUi, get: GetUi, { showHeld, showToast, dismissToast, settleHolds }: ReturnType<typeof toastHelpers>): Pick<UiActions, 'approve' | 'unapprove' | 'undoHandled' | 'togglePause'> {
+/** The toast key of an approval: its sent notice (store.ts) replaces the approval's own toast instead of adding one. */
+export const approvalToastKey = (id: string): string => `approve:${id}`
+
+export function approvals(set: SetUi, { showToast }: ReturnType<typeof toastHelpers>): Pick<UiActions, 'approve' | 'undoHandled' | 'togglePause'> {
   return {
     approve: id => {
       set({ editing: null })
-      return agent.approve(id).then(({ held, doneText }) => {
-        // A held approval's toast stays until it goes out (no timer): pausing it would promise an Undo the agent no longer honours.
-        if (held) showHeld([id], [id])
-        else showToast(doneText, { undo: () => get().unapprove(id), key: `approve:${id}` })
+      // An approval goes out at once (no hold or Undo since 2026-12-11).
+      return agent.approve(id).then(({ doneText }) => {
+        showToast(doneText, { key: approvalToastKey(id) })
         return null
       }, (e: unknown) => {
         logFailure('could not approve')(e)
         return e instanceof Error && e.message ? e.message : 'Something went wrong.'
       })
-    },
-    unapprove: id => {
-      if (agent.getSnapshot().sent[id] && !problemById(agent.read(), id).draft.rev) {
-        dismissToast(`approve:${id}`)
-        showToast(TOO_LATE, { icon: 'info' })
-        return
-      }
-      agent.undo(id).catch(logFailure('could not undo the approval'))
-      dismissToast(`approve:${id}`)
-      settleHolds()
     },
     undoHandled: id => {
       agent.undoHandled(id).then(text => showToast(text, { undo: () => { agent.redoHandled(id).catch(logFailure('could not redo')) } }), logFailure('could not undo'))

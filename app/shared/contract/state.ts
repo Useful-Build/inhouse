@@ -27,8 +27,6 @@ export type ApprovalRecord = z.infer<typeof ApprovalRecordSchema>
 /** What `approve` tells the UI, so it never recomputes the wording. */
 export const ApproveResultSchema = z.object({
   record: ApprovalRecordSchema,
-  /** True when the 10 s send hold runs. False for reversible drafts. */
-  held: z.boolean(),
   doneText: z.string(),
 })
 export type ApproveResult = z.infer<typeof ApproveResultSchema>

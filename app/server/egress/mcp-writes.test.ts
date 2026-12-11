@@ -759,7 +759,7 @@ describe('a tool switched On (decision 0033): the call runs on the switch and on
     expect(await db.prepare("SELECT origin, job_id, approved_by FROM outbox_actions WHERE operation = 'mcp.tool.call'").first()).toEqual({ origin: 'job', job_id: 'j_sw', approved_by: 'switch' })
   })
 
-  it('a job\'s waiter gives up at the hold plus the hub\'s limit (100 s), a chat\'s only at its two minutes (plan section 2.1)', async () => {
+  it('a job\'s waiter gives up at the hub\'s limit (90 s, no hold since 2026-12-11), a chat\'s only at its two minutes (plan section 2.1)', async () => {
     const waited = async (jobId?: string) => {
       const s = setup({ connections: [ON_TOOL], ownerId: ADMIN, ...(jobId ? { jobId } : {}) })
       s.rpc.askWaitAnswer = { wait: true, untilMs: T0 + 300_000 }
@@ -772,7 +772,7 @@ describe('a tool switched On (decision 0033): the call runs on the switch and on
       expect(r.structuredContent).not.toHaveProperty('result')
       return now - T0
     }
-    expect([await waited('j_sw_cap'), timing().holdMs + timing().hubTimeoutMs]).toEqual([timing().holdMs + timing().hubTimeoutMs, 100_000])
+    expect([await waited('j_sw_cap'), timing().holdMs + timing().hubTimeoutMs]).toEqual([timing().holdMs + timing().hubTimeoutMs, 90_000])
     expect(await waited()).toBe(120_000)
   })
 

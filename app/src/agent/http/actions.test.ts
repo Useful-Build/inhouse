@@ -63,20 +63,17 @@ describe('actions (routes 120 to 124)', () => {
     ])
   })
 
-  test('answer, Undo and resolve send the choice and the rev read, to their own routes, and answer the card', async () => {
+  test('answer and resolve send the choice and the rev read, to their own routes, and answer the card (an answer names no place: no hold)', async () => {
     const { agent, calls } = client({
       [`POST /api/actions/${AC}/answer`]: r => ({ body: card({ rev: body(r).ifRev + 1, state: 'approved', sendAt: iso(12_000) }) }),
-      [`POST /api/actions/${AC}/undo`]: r => ({ body: card({ rev: body(r).ifRev + 1, state: 'undone' }) }),
       [`POST /api/actions/${AC}/resolve`]: r => ({ body: card({ rev: body(r).ifRev + 1, state: body(r).outcome === 'sent' ? 'sent' : 'failed' }) }),
     })
     expect((await agent.answerAction(AC, 1, 'once')).state).toBe('approved')
-    expect((await agent.answerAction(AC, 1, 'once', undefined, 'chat')).state).toBe('approved')
-    expect((await agent.undoAction(AC, 2)).state).toBe('undone')
+    expect((await agent.answerAction(AC, 1, 'deny')).state).toBe('approved')
     expect((await agent.resolveAction(AC, 5, 'sent')).state).toBe('sent')
     expect(calls.map(c => [c.path, body(c)])).toEqual([
       [`/api/actions/${AC}/answer`, { choice: 'once', ifRev: 1 }],
-      [`/api/actions/${AC}/answer`, { choice: 'once', ifRev: 1, from: 'chat' }],
-      [`/api/actions/${AC}/undo`, { ifRev: 2 }],
+      [`/api/actions/${AC}/answer`, { choice: 'deny', ifRev: 1 }],
       [`/api/actions/${AC}/resolve`, { outcome: 'sent', ifRev: 5 }],
     ])
   })
@@ -118,12 +115,12 @@ describe('actions (routes 120 to 124)', () => {
     const now = card({ rev: 3, state: 'approved', sendAt: iso(12_000) })
     const { agent } = client({
       [`POST /api/actions/${AC}/answer`]: refusal(409, 'conflict', { current: now }),
-      [`POST /api/actions/${AC}/undo`]: refusal(409, 'conflict', { current: { id: AC, state: 'nope' } }),
+      [`POST /api/actions/${AC}/resolve`]: refusal(409, 'conflict', { current: { id: AC, state: 'nope' } }),
     })
     const e = await refused(agent.answerAction(AC, 1, 'always'))
     expect(e).toBeInstanceOf(AgentError)
     expect(e).toMatchObject({ code: 'conflict', current: now })
-    const bad = await refused(agent.undoAction(AC, 1))
+    const bad = await refused(agent.resolveAction(AC, 1, 'sent'))
     expect(bad.code).toBe('conflict')
     expect(bad.current).toBeUndefined()
   })

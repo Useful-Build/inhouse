@@ -30,7 +30,7 @@ import {
 import type { Exists } from './sql.ts'
 import { insertAction } from './insert.ts'
 import { switchCapRoom } from './switch.ts'
-import { holdMsFor, timing } from './timing.ts'
+import { timing } from './timing.ts'
 import { markOutcome, setAttrs, withSpan } from '../trace/span.ts'
 import type {
   OutboxActionRow, OutboxActor, OutboxChange, OutboxPort, OutboxRefusal, OutboxRefuseReason, OutboxRequestCtx, OutboxRequestResult,
@@ -189,7 +189,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     const stamp = writeStamp(d.requestId)
     const { stmts } = batchAnswerStmts({
       before, entry, actorId: actor.memberId, choice: input.choice, ifRev: input.ifRev, upTo: input.upTo, totals: input.totals, nowMs,
-      holdMs: holdMsFor(input.from), stamp, requestId: d.requestId,
+      holdMs: timing().holdMs, stamp, requestId: d.requestId,
     }, hook)
     await runBatch(db, stmts)
     const after = await row(before.id)
@@ -249,7 +249,7 @@ export function openOutbox(d: OutboxDeps): OutboxPort & {
     const mine = stamped(actionId, stamp)
     const approving = input.choice !== 'deny'
     const mcp = entry.connector === 'mcp'
-    const sendAt = nowMs + holdMsFor(input.from)
+    const sendAt = nowMs + timing().holdMs
     // Stage 2 S-40: a member's Approve on a connected tool's write passes only while the mark "members can approve" still
     // covers the card (members-approve.ts: its tool, at the revision the card was made under), read in the update itself:
     // a mark changed while the card waited stops it. A connected tool's write has no ceiling row, so no ceiling limit is

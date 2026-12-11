@@ -108,7 +108,7 @@ export function AskSections({ asks, drafts, draftCount = 0, okActions }: { asks:
         <section aria-labelledby="agent-actions">
           <SectionHeader id="agent-actions" title="Needs your approval" count={ok} className="mt-7.5 mb-3" actions={okActions} />
           <div className="flex flex-col gap-3">
-            {mine.map(a => <AskCard key={a.id} actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} onChange={a.batch ? onBatchChange(a) : undefined} className="w-full" from="approvals" />)}
+            {mine.map(a => <AskCard key={a.id} actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} onChange={a.batch ? onBatchChange(a) : undefined} className="w-full" />)}
             {drafts}
           </div>
         </section>
@@ -117,7 +117,7 @@ export function AskSections({ asks, drafts, draftCount = 0, okActions }: { asks:
         <section aria-labelledby="agent-team-actions">
           <SectionHeader id="agent-team-actions" title="Waiting on your team" count={team.length} className="mt-7.5 mb-3" />
           <div className="flex flex-col gap-3">
-            {team.map(a => <AskCard key={a.id} actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} className="w-full" from="approvals" />)}
+            {team.map(a => <AskCard key={a.id} actionId={a.id} initial={a} whose={whose(a)} onOpenChat={openChat} className="w-full" />)}
           </div>
         </section>
       )}

@@ -14,7 +14,7 @@
 //  - a brand with no Slack still shows a Slack card or permission;
 //  - a card or a permission drifts from the contract's schema (the server's own words: server/outbox/demo-parity.test.ts).
 import { describe, expect, test } from 'vitest'
-import { DEMO_CHAT_HOLD_MS, DEMO_HOLD_MS, FIRST_LINES, ITEMS_PAGE, MockActions } from './mock-actions'
+import { FIRST_LINES, ITEMS_PAGE, MockActions } from './mock-actions'
 import { ACTION_ITEMS_PAGE, ActionCardSchema, BATCH_FIRST_LINES } from '../../shared/contract/actions'
 import { PermissionSchema } from '../../shared/contract/permissions'
 import { AgentError } from './types'
@@ -92,34 +92,27 @@ describe('the demo actions', () => {
     expect(ns).toEqual(Array.from({ length: 450 }, (_, i) => i + 1))
   })
   test('an approval holds 10 seconds on the demo clock, then all of it goes out; Undo after that is refused', () => {
-    const { a, tick } = world()
+    const { a } = world()
     const card = a.list()[0]!
     expect(refused(() => a.answer(card.id, card.rev, 'approve')).code).toBe('invalid')
     expect(refused(() => a.answer(card.id, card.rev, 'approve', { upTo: 450, totals: { records: 450, units: 451 } }))).toMatchObject({ code: 'conflict', reason: 'totals_changed' })
     const approved = a.answer(card.id, card.rev, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })
-    expect(approved).toMatchObject({ state: 'approved', can: { undo: true } })
-    expect(approved.sendAt!.ms - approved.serverNow.ms).toBe(10_000)
-    tick(9_999)
-    expect(a.get(card.id).state).toBe('approved')
-    tick(1)
+    expect(approved).toMatchObject({ state: 'approved', can: { undo: false } })
+    expect(approved.sendAt!.ms).toBe(approved.serverNow.ms)
     expect(a.get(card.id)).toMatchObject({ state: 'sent', result: 'Sent. 450 of 450 went out' })
     expect(new Set(a.items(card.id, 400).items.map(i => i.state))).toEqual(new Set(['sent']))
-    expect(refused(() => a.undo(card.id, approved.rev)).code).toBe('conflict')
   })
-  test('an approval from the chat holds 5 seconds: Undo works inside it, and after it the card went out', () => {
+  test('an approval goes out at once, from the chat or from Approvals: no hold and no Undo', () => {
     const { a, tick } = world()
     const vip = a.list()[0]!
     const restock = byTitle(a, 'Restock 12 items')
-    const fromChat = a.answer(vip.id, vip.rev, 'approve', { upTo: 450, totals: { records: 450, units: 450 } }, 'chat')
-    const fromApprovals = a.answer(restock.id, restock.rev, 'approve', { upTo: 12, totals: { records: 12, units: 2400 } }, 'approvals')
-    expect(fromChat.sendAt!.ms - fromChat.serverNow.ms).toBe(DEMO_CHAT_HOLD_MS)
-    expect(fromApprovals.sendAt!.ms - fromApprovals.serverNow.ms).toBe(DEMO_HOLD_MS)
-    tick(DEMO_CHAT_HOLD_MS - 1)
-    expect(a.undo(restock.id, fromApprovals.rev).state).toBe('undone')
-    expect(a.get(vip.id).state).toBe('approved')
-    tick(1)
-    expect(a.get(vip.id).state).toBe('sent')
-    expect(refused(() => a.undo(vip.id, fromChat.rev)).code).toBe('conflict')
+    for (const [card, covers] of [[vip, { upTo: 450, totals: { records: 450, units: 450 } }], [restock, { upTo: 12, totals: { records: 12, units: 2400 } }]] as const) {
+      const approved = a.answer(card.id, card.rev, 'approve', covers)
+      expect(approved).toMatchObject({ state: 'approved', can: { undo: false, approve: false, deny: false } })
+      expect(approved.sendAt!.ms).toBe(approved.serverNow.ms)
+    }
+    tick(0)
+    expect([a.get(vip.id).state, a.get(restock.id).state]).toEqual(['sent', 'sent'])
   })
   test("a table's answer must carry its units: the stock the items 1 to upTo add up to", () => {
     const { a } = world()
@@ -140,18 +133,18 @@ describe('the demo actions', () => {
     const refund = byTitle(a, 'Refund $238.00 (USD) on order 4838')
     expect(refund).toMatchObject({ approverKind: 'admins', askedBy: 'm_dana', chatId: null, guardrail: 'money' })
     const approved = a.answer(refund.id, refund.rev, 'approve')
-    expect(refused(() => a.answer(refund.id, refund.rev, 'deny'))).toMatchObject({ code: 'conflict', current: { state: 'approved', rev: approved.rev } })
-    expect(a.undo(refund.id, approved.rev).state).toBe('undone')
+    // It went out at once: the stale answer's conflict carries the card as it is now, sent.
+    expect(refused(() => a.answer(refund.id, refund.rev, 'deny'))).toMatchObject({ code: 'conflict', current: { state: 'sent', rev: approved.rev + 1 } })
   })
 
-  test('a batch that is paused in its hold waits again, with its items pending', () => {
+  test('a batch approved before a pause went out at once: the pause leaves it sent, with its items sent', () => {
     const { a, pause } = world()
     const card = a.list()[0]!
     a.answer(card.id, card.rev, 'approve', { upTo: 450, totals: { records: 450, units: 450 } })
     pause(true)
     a.pause()
-    expect(a.get(card.id)).toMatchObject({ state: 'waiting', can: { approve: true, deny: true }, lapsed: LAPSE_TEXT.paused })
-    expect(new Set(a.items(card.id, 0).items.map(i => i.state))).toEqual(new Set(['pending']))
+    expect(a.get(card.id)).toMatchObject({ state: 'sent' })
+    expect(new Set(a.items(card.id, 0).items.map(i => i.state))).toEqual(new Set(['sent']))
   })
 })
 
@@ -180,14 +173,11 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
     expect(refused(() => a.answer(card.id, card.rev, 'once')).code).toBe('forbidden')
     expect(refused(() => a.answer(card.id, card.rev, 'always')).code).toBe('forbidden')
   })
-  test('Approve holds 10 seconds on the demo clock, then it went out; No says nothing went out; Reset puts it back', () => {
-    const { a, tick } = world()
+  test('Approve goes out at once on the demo clock (no hold); No says nothing went out; Reset puts it back', () => {
+    const { a } = world()
     const card = byTitle(a, CLOSE)
     const approved = a.answer(card.id, card.rev, 'approve')
-    expect(approved).toMatchObject({ state: 'approved', can: { undo: true } })
-    tick(DEMO_HOLD_MS - 1)
-    expect(a.get(card.id).state).toBe('approved')
-    tick(1)
+    expect(approved).toMatchObject({ state: 'approved', can: { undo: false } })
     expect(a.get(card.id)).toMatchObject({ state: 'sent', result: SENT_TEXT })
     a.reset()
     expect(byTitle(a, CLOSE)).toMatchObject({ state: 'waiting', rev: 1 })
@@ -219,8 +209,8 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
     expect(mine).toMatchObject({ approverKind: 'person', guardrail: 'unreviewed', kind: 'exact', can: { approve: true, deny: true, withdraw: false, allowOnce: false, alwaysAllow: false } })
     expect(mine.waitingFor).toBeUndefined()
     expect(refused(() => a.answer(mine.id, mine.rev, 'always')).code).toBe('forbidden')
-    expect(a.answer(mine.id, mine.rev, 'approve')).toMatchObject({ state: 'approved', can: { undo: true } })
-    tick(DEMO_HOLD_MS)
+    expect(a.answer(mine.id, mine.rev, 'approve')).toMatchObject({ state: 'approved', can: { undo: false } })
+    tick(0)
     expect(a.get(mine.id)).toMatchObject({ state: 'sent', result: SENT_TEXT })
   })
   test('with no mark when it is read, the Member\'s twin is the admins\' (a new rev), and marking Larkdesk later doesn\'t give it back', () => {
@@ -246,30 +236,26 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
       expect(byTitle(a, CLOSE)).toMatchObject({ approverKind: 'admins', rev: 2 })
     }
   })
-  test('removed in the hold, it comes back to wait as the admins\' with the lapse line; off then on in the hold, the same (a new revision of the mark, PR #915 GPT H2)', () => {
+  test('unmarked before its send started (the claim reads the mark), it comes back to wait as the admins\' with the lapse line; off then on, the same (a new revision of the mark, PR #915 GPT H2)', () => {
     {
-      const { a, as, mark, tick } = world({ marked: 'mcp:larkdesk' })
+      const { a, as, mark } = world({ marked: 'mcp:larkdesk' })
       as('member')
       const mine = byTitle(a, CLOSE)
       a.answer(mine.id, mine.rev, 'approve')
       mark(null)
       a.handOver()
-      expect(a.get(mine.id)).toMatchObject({ state: 'approved', approverKind: 'person' })
-      tick(DEMO_HOLD_MS)
       expect(a.get(mine.id)).toMatchObject({ state: 'waiting', lapsed: 'The approver can no longer approve this, so it needs approval again.', approverKind: 'admins', waitingFor: 'an admin', can: { approve: false, withdraw: true } })
       mark('mcp:larkdesk')
       expect(a.get(mine.id)).toMatchObject({ approverKind: 'admins' })
     }
     {
-      const { a, as, mark, tick } = world({ marked: 'mcp:larkdesk' })
+      const { a, as, mark } = world({ marked: 'mcp:larkdesk' })
       as('member')
       const mine = byTitle(a, CLOSE)
       a.answer(mine.id, mine.rev, 'approve')
       mark(null)
-      a.handOver()
       mark('mcp:larkdesk')
       a.handOver()
-      tick(DEMO_HOLD_MS)
       expect(a.get(mine.id)).toMatchObject({ state: 'waiting', lapsed: 'The approver can no longer approve this, so it needs approval again.', approverKind: 'admins' })
     }
   })
@@ -292,7 +278,7 @@ describe('the write on an unreviewed tool (M4-U2b)', () => {
     const { a, tick } = world()
     const card = byTitle(a, CLOSE)
     a.answer(card.id, card.rev, 'approve')
-    tick(DEMO_HOLD_MS)
+    tick(0)
     a.get(card.id)
     const texts = a.followUps('ticket-refund').flatMap(m => (m.role === 'agent' && m.part.type === 'text' ? [m.part.text] : []))
     expect(texts).toEqual(['Done. Ticket 5102 is closed, and Maya has the note.'])
@@ -314,15 +300,14 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     expect(refused(() => a.answer(refund.id, refund.rev, 'always')).code).toBe('forbidden')
   })
 
-  test('Allow once holds 10 seconds then goes out, and makes no permission', () => {
-    const { a, tick } = world()
+  test('Allow once goes out at once (no hold), and makes no permission', () => {
+    const { a } = world()
     const before = a.permissions()
     const card = byTitle(a, WHOLESALE)
     const once = a.answer(card.id, card.rev, 'once')
-    expect(once).toMatchObject({ state: 'approved', can: { undo: true } })
+    expect(once).toMatchObject({ state: 'approved', can: { undo: false } })
     expect(once.permissionId).toBeUndefined()
-    expect(once.sendAt!.ms - once.serverNow.ms).toBe(10_000)
-    tick(10_000)
+    expect(once.sendAt!.ms).toBe(once.serverNow.ms)
     expect(a.get(card.id)).toMatchObject({ state: 'sent', result: SENT_TEXT })
     expect(a.permissions()).toEqual(before)
   })
@@ -342,8 +327,8 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
       tool: { label: 'Shopify' }, limits: { perDay: 50, unitsMax: 5, unitsLabel: 'orders', effectivePerDay: 50 }, can: { remove: true },
     })
     expect(made.grantedAt.ms).toBe(now())
-    // Undo takes back the action; the permission stays (ask-card.ts ALWAYS_STAYS).
-    a.undo(card.id, always.rev)
+    // The action goes out at once under it; the permission stays.
+    expect(a.get(card.id).state).toBe('sent')
     expect(a.permissions().map(p => p.id)).toContain(made.id)
     // The nudged Slack post makes the Slack one (beside the Monday reorder list's, which covers that routine only); a second Always allow for an operation already granted makes no other.
     const post = byTitle(a, POST)
@@ -353,24 +338,16 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     expect(a.permissions().map(p => p.id)).toEqual(['pg_demoReorderListPost000', 'pg_demoDanaOpsAlerts00000', 'pg_demoAddStock0000000000'])
   })
 
-  test('Remove in the hold of a card Always allow approved sends it back to waiting, and it never goes out (issue 658)', () => {
-    const { a, tick, changed, sentBack } = world()
+  test('Remove a permission after its card went out: the card stays sent, and nothing is sent back (issue 658)', () => {
+    const { a, changed, sentBack } = world()
     const card = byTitle(a, WHOLESALE)
     const always = a.answer(card.id, card.rev, 'always')
     const made = a.permissions().find(p => p.id === always.permissionId)!
-    // Another card Allow once approved, with no permission behind it, keeps its hold.
-    const post = byTitle(a, POST)
-    a.answer(post.id, post.rev, 'once')
-    tick(3_000)
     a.removePermission(made.id, made.rev)
-    const back = a.get(card.id)
-    expect(back).toMatchObject({ state: 'waiting', rev: always.rev + 1, lapsed: LAPSE_TEXT.permission_removed, can: { allowOnce: true, alwaysAllow: true, deny: true, undo: false } })
-    expect(back.permissionId).toBeUndefined()
-    expect(changed).toEqual([{ actionId: card.id, rev: back.rev }])
-    expect(sentBack.map(n => n.actionId)).toEqual([card.id])
-    tick(60_000)
-    expect(a.get(card.id).state).toBe('waiting')
-    expect(a.get(post.id).state).toBe('sent')
+    expect(a.get(card.id)).toMatchObject({ state: 'sent' })
+    expect(a.permissions().some(p => p.id === made.id)).toBe(false)
+    expect(changed).toEqual([])
+    expect(sentBack).toEqual([])
   })
 
   test("the seeded permissions: Sam's Add stock, Sam's for the Monday reorder list and Dana's posts to #ops-alerts, each removable; Remove checks the rev", () => {
@@ -413,19 +390,19 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     list([])
     a.channelsChanged()
     expect(a.answer(post.id, post.rev, 'once').state).toBe('approved')
-    tick(DEMO_HOLD_MS)
+    tick(0)
     const back = a.get(post.id)
     expect(back).toMatchObject({ state: 'waiting', lapsed: LAPSE_TEXT.channel_not_listed })
     expect(back.result).toBeUndefined()
     expect(sentBack.map(u => u.actionId)).toEqual([post.id])
     expect(a.answer(post.id, back.rev, 'always').permissionId).toBeUndefined()
-    tick(DEMO_HOLD_MS)
+    tick(0)
     expect(a.get(post.id)).toMatchObject({ state: 'waiting', lapsed: LAPSE_TEXT.channel_not_listed })
     expect(a.permissions().map(p => p.title)).toEqual(['Add stock'])
     // Listed again, the same card goes out.
     list(['ops-alerts'])
     a.answer(post.id, a.get(post.id).rev, 'once')
-    tick(DEMO_HOLD_MS)
+    tick(0)
     expect(a.get(post.id).state).toBe('sent')
   })
 
@@ -464,43 +441,21 @@ describe('asking first and Always allow (the demo catch-up, PR 1)', () => {
     expect(refused(() => a.resolve(byTitle(a, WHOLESALE).id, 1, 'sent')).code).toBe('conflict')
   })
 
-  test('Pause in the hold sends the card back to waiting, with its buttons, the lapse words, an update and a notice', () => {
-    const { a, tick, pause, changed, sentBack, now } = world()
-    // One card goes out before the Pause: it stays sent.
+  test('Pause after an approval: it already went out and stays sent; a waiting card takes no approval while paused', () => {
+    const { a, pause, changed, sentBack } = world()
     const post = byTitle(a, POST)
     a.answer(post.id, post.rev, 'once')
-    tick(10_000)
-    const card = byTitle(a, WHOLESALE)
-    const always = a.answer(card.id, card.rev, 'always')
-    tick(4_000)
     pause(true)
     a.pause()
-    const back = a.get(card.id)
-    expect(back).toMatchObject({
-      state: 'waiting', rev: always.rev + 1, lapsed: LAPSE_TEXT.paused,
-      can: { allowOnce: true, alwaysAllow: true, deny: true, undo: false },
-    })
-    expect(back.sendAt).toBeUndefined()
-    expect(back.permissionId).toBeUndefined()
-    ActionCardSchema.parse(back)
     expect(a.get(post.id).state).toBe('sent')
-    expect(changed).toEqual([{ actionId: card.id, rev: back.rev }])
-    expect(sentBack).toEqual([{ actionId: card.id, rev: back.rev, atMs: now() }])
-    // It never goes out by itself, and no approval is taken while paused; No still is.
-    tick(60_000)
-    expect(a.get(card.id).state).toBe('waiting')
-    expect(refused(() => a.answer(card.id, back.rev, 'once'))).toMatchObject({ code: 'conflict', reason: 'paused' })
-    expect(refused(() => a.answer(card.id, back.rev, 'always'))).toMatchObject({ code: 'conflict', reason: 'paused' })
-    // Resumed, it can be allowed again: the answer moves past the lapse words.
+    expect(changed).toEqual([])
+    expect(sentBack).toEqual([])
+    const card = byTitle(a, WHOLESALE)
+    expect(refused(() => a.answer(card.id, card.rev, 'once'))).toMatchObject({ code: 'conflict', reason: 'paused' })
+    expect(refused(() => a.answer(card.id, card.rev, 'always'))).toMatchObject({ code: 'conflict', reason: 'paused' })
+    // Resumed, it can be allowed again.
     pause(false)
-    const again = a.answer(card.id, back.rev, 'once')
-    expect(again.state).toBe('approved')
-    expect(again.lapsed).toBeUndefined()
-    // A second Pause with nothing in its hold changes nothing.
-    tick(10_000)
-    pause(true)
-    a.pause()
-    expect(changed).toHaveLength(1)
+    expect(a.answer(card.id, card.rev, 'once').state).toBe('approved')
     expect(a.get(card.id).state).toBe('sent')
   })
 })

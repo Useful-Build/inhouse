@@ -5,8 +5,8 @@
 //  2. On the sandbox deploy (`needsContainer()`, the scripted model `action-late-answer` in
 //     test/scripted-model/scenarios/acceptance.ts): the agent's write call waits 2 minutes for the person and then
 //     returns "waiting" (the egress's poll, N14 step 4: 120 s); the turn ends saying so and nothing is sent. The person
-//     answers late: the action goes out once after its hold and the server sends one resume turn into the chat (M2-G's
-//     action texts), which the scripted turn accepts only if it is Inhouse's note naming the card as gone out.
+//     answers late: the action goes out once, at once, and the server sends one resume turn into the chat (the
+//     outbox's action texts), which the scripted turn accepts only if it is Inhouse's note naming the card as gone out.
 // The oracles (the 120 s, the words) are the plan's, written out here; the operation is turned on only through the
 // test-fakes hook and off again after.
 import { readdirSync, readFileSync } from 'node:fs'
@@ -103,7 +103,7 @@ test.describe('the 2-minute wait and the late answer (sandbox)', () => {
     // The turn's stored messages carry the card's `ask` part.
     expect(stored.filter(m => m.turnId === sent.turnId && m.part?.type === 'ask').length).toBe(1)
 
-    // The late answer: Allow once, after the turn has ended. It goes out once, after its hold.
+    // The late answer: Allow once, after the turn has ended. It goes out once, at once.
     const allowed = await call(request, dana, 'POST', `/api/actions/${card!.id}/answer`, { json: { choice: 'once', ifRev: card!.rev } })
     expect(allowed.status, allowed.text).toBe(200)
     expect(allowed.json).toMatchObject({ state: 'approved', title: LATE_TITLE })

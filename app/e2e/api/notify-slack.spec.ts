@@ -187,9 +187,8 @@ test('the grant\'s daily limit: past it, the post becomes an exact card (count),
     const second = actionOf(await notifySend(request, newRun(owner), msg()))
     expect(second).toMatchObject({ status: 'waiting', created: true })
     expect(readSql<{ verdict: string; guardrail: string | null }>('SELECT verdict, guardrail FROM outbox_actions WHERE id = ?', second.approval_id!)).toEqual([{ verdict: 'exact', guardrail: 'count' }])
-    // The first one is undone in its hold, so nothing is left to send after this test.
-    const c = await card(request, first.approval_id!)
-    expect((await call(request, dana, 'POST', `/api/actions/${first.approval_id}/undo`, { json: { ifRev: c.rev } })).status).toBe(200)
+    // The first one goes out at once (no hold): wait for it, so nothing is left in flight after this test.
+    await expect.poll(async () => (await card(request, first.approval_id!)).state, { timeout: 45_000, intervals: [500] }).toMatch(/^(sent|failed|needs_check)$/)
   } finally {
     await setCeiling(request, POST, false)
   }

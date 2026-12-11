@@ -130,33 +130,22 @@ test('S2: A suggested question streams its answer with the orders table, and tim
   await expect(page.getByRole('dialog', { name: /What your Inhouse agent did/ })).toContainText('9.4s')
 })
 
-test('S3: Approving a fix shows the hold, Undo stops it, and Activity shows the stamped time on the demo clock', async ({ fx, page }) => {
+test('S3: Approving a fix sends it at once with no Undo, and Activity shows the stamped time on the demo clock', async ({ fx, page }) => {
   await start(page, fx)
-  // The demo clock reads 8:00 AM plus the time since the demo started. Hold the page clock there: the 10 s hold is
-  // moved by runFor only, and every stamp says 8:00 AM however long the run took.
+  // The demo clock reads 8:00 AM plus the time since the demo started. Hold the page clock there, so every stamp
+  // says 8:00 AM however long the run took.
   const started = (await fx.saved()).demo.demoStartedAt
   expect(typeof started).toBe('number')
   await page.clock.install({ time: started as number })
   await page.clock.pauseAt((started as number) + 20_000)
 
-  const kestrel = card(page, KESTREL)
-  await approve(page)
-  const held = toast(page, 'Approved. It goes out in 10 seconds.')
-  await expect(held).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(kestrel).toContainText('going out')
-  // Undo stops the hold: the card is back, and nothing goes out when the hold would have ended.
-  await held.getByRole('button', { name: 'Undo', exact: true }).click()
-  await expect(kestrel).not.toContainText('going out')
-  await expect(kestrel.getByRole('button', { name: 'Review' })).toBeVisible()
-  await page.clock.runFor(12_000)
-  await expect(kestrel).not.toContainText('going out')
-  await expect(kestrel.getByRole('button', { name: 'Review' })).toBeVisible()
-  // Approve again and let it go out; Activity logs it with the demo clock's time.
+  // An approval goes out at once: no hold, no Undo.
   await approve(page)
   await page.keyboard.press('Escape')
-  await page.clock.runFor(12_000)
-  await expect(kestrel).not.toContainText('going out')
+  await page.clock.runFor(1_000)
+  await expect(toast(page, KESTREL_SENT)).toBeVisible()
+  await expect(toast(page, KESTREL_SENT).getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+  await expect(card(page, KESTREL)).not.toContainText('going out')
   await goTo(page, 'Activity')
   await expect(h1(page)).toHaveText('Activity')
   // Once sent, the row reads the record's own text, from the sample data.

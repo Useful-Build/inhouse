@@ -20,10 +20,10 @@ const ASKS = 9
 const card = (page: Page, title: string) => page.getByRole('article').filter({ hasText: title })
 
 // The demo shows only what the product does. The Kestrel reorder is a finding (no draft: no tool sends a
-// purchase order), the payout post goes to #ops-alerts in Slack (10 s hold, then final), the restock keeps Undo.
+// purchase order), the payout post goes to #ops-alerts in Slack at once, the restock is done at once. No approval has Undo.
 // Today redesign, build 1: Today lists only findings and points to Approvals, where the drafts wait with the agent's cards.
 const draftCard = (page: Page, finding: string) => page.locator('main [data-slot=card]').filter({ has: page.locator('[data-about]', { hasText: finding }) })
-test('Today: a finding offers no approval; Approvals: the Slack post holds 10 s then is final, the restock keeps Undo, counts agree', async ({ page }) => {
+test('Today: a finding offers no approval; Approvals: the Slack post and the restock go out at once with no Undo, counts agree', async ({ page }) => {
   await start(page)
   await expect(page.getByRole('heading', { level: 1 })).toContainText('3 things need you today.')
   await expect(badge(page)).toContainText(String(3 + ASKS))
@@ -43,35 +43,32 @@ test('Today: a finding offers no approval; Approvals: the Slack post holds 10 s 
   await page.screenshot({ path: test.info().outputPath('today-finding-panel.png') })
   await page.keyboard.press('Escape')
 
-  // The payout post, in Approvals: one tap, a 10 s hold with Undo, then final.
+  // The payout post, in Approvals: one tap, and it goes out at once, with no Undo.
   await page.locator('[data-approvals-line]').click()
   await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
   const payout = draftCard(page, 'Amazon paid out $1,240 less than expected')
   await expect(payout).toContainText('Post to #ops-alerts in Slack')
   await payout.getByRole('button', { name: 'Approve and post', exact: true }).click()
-  const toast = page.getByRole('status').filter({ hasText: 'Approved. It goes out in 10 seconds.' })
+  const toast = page.getByRole('status').filter({ hasText: 'Posted to #ops-alerts for Dana' })
   await expect(toast).toBeVisible()
-  await expect(toast.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
+  await expect(toast.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
   await expect(badge(page)).toContainText(String(2 + ASKS))
   await expect(payout).toHaveCount(0)
-  // In its hold, the post waits under Approved today: who approved it, when, and that it's going out.
+  // Under Approved today: what went out, who approved it, when, and that it's sent.
   const approvedToday = page.getByRole('region', { name: 'Approved today' })
-  await expect(approvedToday).toContainText(/Approved: .*Sam · \d{1,2}:\d\d\s[AP]M · going out/)
-  await page.screenshot({ path: test.info().outputPath('today-hold.png') })
-  await expect(page.getByRole('status').filter({ hasText: 'Posted to #ops-alerts for Dana' })).toBeVisible({ timeout: 12_000 })
-  // Then final: the row says what went out, and it's no longer going out.
   await expect(approvedToday).toContainText('Posted to #ops-alerts for Dana')
   await expect(approvedToday).toContainText(/Sam · \d{1,2}:\d\d\s[AP]M · sent/)
   await expect(approvedToday).not.toContainText('going out')
+  await page.screenshot({ path: test.info().outputPath('today-sent.png') })
 
-  // Low risk and reversible: one tap, Undo stays.
+  // Low risk and reversible: one tap, done at once, and no Undo either.
   const returns = draftCard(page, '11 returns are not restocked')
   await returns.getByRole('button', { name: 'Approve and restock', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: '11 units restocked on Shopify' })).toBeVisible()
   await expect(badge(page)).toContainText(String(1 + ASKS))
   await expect(page.locator('main [data-about]')).toHaveCount(1)
   await expect(approvedToday).toContainText('11 units restocked on Shopify')
-  await expect(page.locator('main').getByRole('button', { name: 'Undo', exact: true })).toHaveCount(1)
+  await expect(page.locator('main').getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('act-approvals.png'), fullPage: true })
 
   await page.getByRole('button', { name: /^Notifications/ }).click()

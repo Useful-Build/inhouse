@@ -9,12 +9,12 @@ import { fmtCount } from '../../lib/format'
 import { display } from '../../state/display'
 import { CARD_ROWS } from './ask-look'
 
-/** What Approvals lists: what waits for an answer, what is in its hold or going out, and what needs a check. */
+/** What Approvals lists: what waits for an answer, what is going out, and what needs a check. */
 export const OPEN_STATES: ActionState[] = ['waiting', 'approved', 'sending', NEEDS_CHECK]
 
 /**
  * How long a settling card waits before its next read: every 2 s for the first 15 reads (30 s, the dispatcher's limit
- * twice over), then twice as long each time, up to 30 s. It never stops on its own: a card in its hold or going out
+ * twice over), then twice as long each time, up to 30 s. It never stops on its own: a card going out
  * reads itself until it settles, whatever reads fail on the way (no server event is relied on).
  */
 export const SETTLE_EVERY_MS = 2000
@@ -45,7 +45,6 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
  */
 export type CardButton =
   | { kind: 'answer'; choice: ActionChoice; label: string; primary: boolean; key: string }
-  | { kind: 'undo'; label: string; primary: boolean; key: string }
   | { kind: 'resolve'; outcome: ActionResolution; label: string; primary: boolean; key: string }
   | { kind: 'withdraw'; label: string; primary: boolean; key: string }
   /** An Admin's "Always allow this tool" on a connected tool's card: approves it and sets the tool's level (`levelTool`). */
@@ -99,13 +98,14 @@ export function factsOf(card: ActionCard): string[] {
   return facts
 }
 
-/** What the card says once it isn't waiting for an answer (null while it waits, or in its hold). */
+/** What the card says once it isn't waiting for an answer (null while it waits). */
 export function outcomeOf(card: ActionCard, whose: Whose = null): string | null {
   // An admins card is answered by any admin (N25): the card can't say who, so it says what happened.
   const admins = card.approverKind === 'admins'
   switch (card.state) {
-    case 'waiting': case 'approved': return null
-    case 'sending': return card.batch ? 'They are going out now.' : "It's going out now."
+    case 'waiting': return null
+    // An approval goes out at once (no hold since 2026-12-11): approved and sending read the same.
+    case 'approved': case 'sending': return card.batch ? "They're going out now." : "It's going out now."
     // A batch that went out in part keeps the server's count of what went out and adds how many didn't (its card stays in view: card-fold.ts).
     case 'sent': {
       const failed = card.batch?.failedCount
@@ -125,7 +125,7 @@ export const ALWAYS_ALLOW_TOOL = 'Always allow this tool'
 
 /**
  * The buttons, from `can` and the card's kind (N15): Allow once, Always allow and No on an ask card (Always allow first when the server
- * nudges it), Approve and No on an exact one (and an Admin's "Always allow this tool" on a connected tool's), Undo in the hold, and
+ * nudges it), Approve and No on an exact one (and an Admin's "Always allow this tool" on a connected tool's), and
  * the two answers to "Needs a check".
  */
 export function buttonsOf(card: ActionCard): CardButton[] {
@@ -145,7 +145,6 @@ export function buttonsOf(card: ActionCard): CardButton[] {
     // Stage 1 M3 (N25): the asker takes back a card someone else answers.
     if (can.withdraw) out.push({ kind: 'withdraw', label: 'Withdraw', primary: false, key: 'withdraw' })
   }
-  if (card.state === 'approved' && can.undo) out.push({ kind: 'undo', label: 'Undo', primary: false, key: 'undo' })
   // A batch's unclear items are settled one at a time, in its full list (BatchSheet), never all at once from the card.
   if (card.state === NEEDS_CHECK && can.resolve && !card.batch) {
     out.push({ kind: 'resolve', outcome: 'sent', label: 'It went out', primary: false, key: 'sent' })
@@ -273,7 +272,7 @@ export function showsFullList(card: ActionCard): boolean {
 
 /** A finished batch's toast after an approval: how many, and that they start going out (in passes, N22). */
 export function batchApprovedToast(b: Batch, upTo: number): string {
-  return `Approved ${itemsText(b, upTo)}. They start going out in a few seconds.`
+  return `Approved ${itemsText(b, upTo)}. They're going out now.`
 }
 
 /** What one item of the full list says beside its line, once it has an outcome. Null while it waits. */
@@ -294,23 +293,6 @@ export function moreArrivedText(n: number): string {
 }
 
 /**
- * How long the hold has left, in ms, from the server's own clock: the gap between `sendAt` and `serverNow` when the card
- * was read, less the time since (`elapsedMs`, on the browser's clock). Null when the card isn't in its hold. No browser
- * timer decides a send: this only draws the countdown, and the server answers Undo.
- */
-export function holdLeftMs(card: ActionCard, elapsedMs: number): number | null {
-  if (card.state !== 'approved' || !card.sendAt) return null
-  return Math.max(0, card.sendAt.ms - card.serverNow.ms - Math.max(0, elapsedMs))
-}
-
-/** The hold's line: "Goes out in 8 seconds", then "Going out now". */
-export function holdText(leftMs: number): string {
-  const s = Math.ceil(leftMs / 1000)
-  if (s <= 0) return 'Going out now'
-  return `Goes out in ${s} ${s === 1 ? 'second' : 'seconds'}`
-}
-
-/**
  * Stage 2 A4 (design 4B): the line above the buttons, after "Always allow covers", when the card offers Always allow
  * and the server said what it covers ("tagging orders VIP, up to 50 a day. Other tags still ask."). Null otherwise.
  */
@@ -324,10 +306,7 @@ export function alwaysCoversOf(card: ActionCard, buttons: readonly CardButton[])
  */
 export const alwaysLabel = (card: Pick<ActionCard, 'alwaysForRoutine'>): string => (card.alwaysForRoutine ? 'Always allow for this routine' : 'Always allow')
 
-/** What Undo after "Always allow" adds: Undo takes back this action only, and the permission stays. */
-export const ALWAYS_STAYS = 'Always allow stays on. Remove it in Settings > Auto-approvals.'
-
-/** A card whose state will change by itself soon (the hold ending, the send): read again until it settles. */
+/** A card whose state will change by itself soon (an approval going out): read again until it settles. */
 export const settling = (card: ActionCard): boolean => card.state === 'approved' || card.state === 'sending'
 
 /**
@@ -352,19 +331,18 @@ export function refusalOf(e: unknown): { text: string; current: ActionCard | nul
  * no permission was made and the answer stood as Allow once.
  */
 export function answeredToast(
-  choice: ActionChoice | 'undo' | 'withdraw' | ActionResolution,
+  choice: ActionChoice | 'withdraw' | ActionResolution,
   cards: { shown?: Pick<ActionCard, 'alwaysForRoutine'>; answered?: Pick<ActionCard, 'routineChanged'> } = {},
 ): string {
   switch (choice) {
     case 'withdraw': return 'Withdrawn. Nothing goes out.'
-    case 'once': return 'Allowed once. It goes out in a few seconds.'
+    case 'once': return "Allowed once. It's going out now."
     case 'always':
       if (cards.answered?.routineChanged) return 'Allowed once. The routine changed, so it will ask again.'
       if (cards.shown?.alwaysForRoutine) return "Allowed for this routine. It asks again if the routine's instruction changes."
       return "Allowed. Your Inhouse agent won't ask next time."
-    case 'approve': return 'Approved. It goes out in a few seconds.'
+    case 'approve': return "Approved. It's going out now."
     case 'deny': return 'Not approved. Nothing goes out.'
-    case 'undo': return 'Taken back. Nothing went out.'
     case 'sent': return 'Marked as sent.'
     case 'failed': return 'Marked as not sent.'
   }

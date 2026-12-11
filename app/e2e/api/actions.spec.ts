@@ -1,19 +1,18 @@
 // The write-safety gate through the real routes (Stage 1 M2-S; N2, N11, N12, N15, N19; P6 acceptance 1, 2, 3, 6, 7, 8,
 // 9). No container: an action is made by the test-fakes hook's `action` op (the outbox's own `request`, as an active
-// member, with no tool call behind it); answers, Undo, resolve, Pause, Resume and removing a permission go through
+// member, with no tool call behind it); answers, resolve, Pause, Resume and removing a permission go through
 // their routes; BrandAgent's own alarm runs the send through `HUB_WRITE` into the hub's fake Shopify write store; the
 // effects are read from that store's log (the hook's `state`). Oracles, the plan's words written out here:
 //  - with no operation on (the product's state: no ceiling row, or only turned-off ones) every request is refused
 //    `over_ceiling`, nothing is written and nothing reaches the store;
 //  - a card is its asker's to answer: another member can't see it (404), an admin sees it but can't answer it (403),
 //    a stale `ifRev` is 409 with the card as it is;
-//  - an approved action goes out once, after its hold, and only then; Undo before the claim sends nothing, Undo after
-//    it is 409;
+//  - an approved action goes out once, at once (no hold); an old tab's Undo after it is 409;
 //  - a definite refusal is `failed`; an unclear answer is "Needs a check", resolved only by its approver or an admin,
 //    audited, and counted by the health route while open;
-//  - Pause sends every approved, unclaimed card back to waiting with its reason; nothing is approved while paused;
-//    resuming sends nothing;
-//  - "Always allow" makes a permission; the next request runs under it; removing it before the claim stops the send;
+//  - nothing is approved while paused; resuming sends nothing (an approved card sent back to waiting by a Pause before
+//    its claim is server/outbox's to prove: with no hold, the claim follows the answer at once);
+//  - "Always allow" makes a permission; the next request runs under it; once it's removed the next one asks;
 //  - an operation that isn't in the table can't be requested; the runner's hub route refuses a write.
 // The ceiling is set only through the hook and turned off again after (and before, in case a killed run left it on).
 // The brand's Shopify account row in D1 is the real path's: each request reads the hub's accounts and copies the
@@ -63,7 +62,7 @@ const card = async (request: APIRequestContext, id: string, who = dana) => {
 }
 const answer = (request: APIRequestContext, who: typeof dana, id: string, choice: 'once' | 'always' | 'approve' | 'deny', ifRev: number) =>
   call(request, who, 'POST', `/api/actions/${id}/answer`, { json: { choice, ifRev } })
-/** Polls the card until it reaches `state` (BrandAgent's alarm runs the send after the 10 s hold). */
+/** Polls the card until it reaches `state` (BrandAgent's alarm runs the send at once). */
 const until = async (request: APIRequestContext, id: string, state: string) =>
   expect.poll(async () => (await card(request, id)).state, { timeout: 45_000, intervals: [500] }).toBe(state)
 
@@ -74,12 +73,13 @@ async function ask(request: APIRequestContext, t: string): Promise<string> {
   expect(r.action).toMatchObject({ state: 'waiting', verdict: 'ask', asked_by: danaId, approver: danaId })
   return r.action.id as string
 }
-/** Dana allows it once; the card is approved with its hold. */
+/** Dana allows it once; the card is approved, due at once (no hold). */
 async function allowOnce(request: APIRequestContext, id: string): Promise<{ rev: number; sendAtMs: number }> {
   const r = await answer(request, dana, id, 'once', (await card(request, id)).rev)
   expect(r.status, r.text).toBe(200)
   expect(r.json.state).toBe('approved')
-  expect(r.json.sendAt.ms - r.json.serverNow.ms).toBe(10_000)
+  expect(r.json.sendAt.ms).toBeLessThanOrEqual(r.json.serverNow.ms)
+  expect(r.json.can.undo).toBe(false)
   return { rev: r.json.rev, sendAtMs: r.json.sendAt.ms }
 }
 
@@ -200,44 +200,29 @@ test('a card is its asker\'s: another member can\'t see it, an admin can\'t answ
   expect(denied.json.state).toBe('denied')
 })
 
-test('Undo before the claim sends nothing; an approved action goes out once, after its hold; Undo after it is 409', async ({ request }) => {
+test('an approved action goes out once, at once; an old tab\'s Undo or another answer after it is 409', async ({ request }) => {
   test.setTimeout(120_000)
-  const undoneTag = tag()
-  const undone = await ask(request, undoneTag)
-  const held = await allowOnce(request, undone)
-  const u = await call(request, dana, 'POST', `/api/actions/${undone}/undo`, { json: { ifRev: held.rev } })
-  expect(u.status, u.text).toBe(200)
-  expect(u.json.state).toBe('undone')
-
   const sentTag = tag()
   const sent = await ask(request, sentTag)
   const approved = await allowOnce(request, sent)
-  expect(approved.sendAtMs).toBeGreaterThan(held.sendAtMs)
-  // Before the hold ends nothing has reached the store.
-  expect(await writesOf(request, sentTag)).toEqual([])
   await until(request, sent, 'sent')
   const after = await card(request, sent)
   expect(after.serverNow.ms).toBeGreaterThanOrEqual(approved.sendAtMs)
   expect(after.result).toBeTruthy()
   expect(await writesOf(request, sentTag)).toEqual([{ operation: TAG_ADD, variables: { tags: [sentTag], id0: 'gid://shopify/Order/9001' }, outcome: 'succeed' }])
-  // The undone action's task came due first, and it sent nothing.
-  expect(await writesOf(request, undoneTag)).toEqual([])
-  expect((await card(request, undone)).state).toBe('undone')
-  // Undo or another answer after the send: 409 with the card as it is; still one write.
+  // Undo (kept one release for tabs from before the deploy) or another answer after the send: 409 with the card as it
+  // is; still one write.
   expect(expectConflict(await call(request, dana, 'POST', `/api/actions/${sent}/undo`, { json: { ifRev: after.rev } }))).toMatchObject({ state: 'sent' })
   expect(expectConflict(await answer(request, dana, sent, 'once', after.rev))).toMatchObject({ state: 'sent' })
   expect(await writesOf(request, sentTag)).toHaveLength(1)
 })
 
-test('Pause sends an approved card back to waiting; nothing is approved while paused; resuming sends nothing', async ({ request }) => {
+test('nothing is approved while paused; resuming sends nothing, and the card still waits', async ({ request }) => {
   test.setTimeout(120_000)
   const pausedTag = tag()
   const id = await ask(request, pausedTag)
-  await allowOnce(request, id)
   const p = await call(request, admin, 'POST', '/api/pause', { json: {} })
   expect(p.status, p.text).toBe(200)
-  await until(request, id, 'waiting')
-  expect((await card(request, id)).lapsed).toBe('Your Inhouse agent was paused, so this needs your approval again.')
   const whilePaused = await answer(request, dana, id, 'once', (await card(request, id)).rev)
   expect(whilePaused.status, whilePaused.text).toBe(409)
   expect(whilePaused.json.error).toMatchObject({ code: 'conflict', reason: 'paused' })
@@ -289,7 +274,7 @@ test('a definite refusal is failed; an unclear answer needs a check, resolved by
   expect(await writesOf(request, unclearTag)).toHaveLength(1)
 })
 
-test('"Always allow" makes a permission and the next request runs under it; removing it before the claim stops the send', async ({ request }) => {
+test('"Always allow" makes a permission and the next request runs under it; once it is removed the next one asks', async ({ request }) => {
   test.setTimeout(150_000)
   const firstTag = tag()
   const first = await ask(request, firstTag)
@@ -304,31 +289,29 @@ test('"Always allow" makes a permission and the next request runs under it; remo
 
   // It covers the first card's exact tags only, so a request with another tag still asks.
   expect(await requestAction(request, { memberId: danaId }, TAG_ADD, tagArgs(tag()))).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask' } })
-  // The next request on its tag is approved at once (no card), and goes out only after the hold.
+  // The next request on its tag is approved at once (no card) and goes out.
   const r = await requestAction(request, { memberId: danaId }, TAG_ADD, { orderIds: ['gid://shopify/Order/9002'], tags: [firstTag] })
   expect(r.outcome).toBe('approved')
   expect(r.action).toMatchObject({ verdict: 'run', grant_id: grant!.id, state: 'approved' })
-  // Removed during the hold: the claim finds no live permission, nothing is sent, and the card asks again.
+  await until(request, r.action.id, 'sent')
+  expect(await writesOf(request, firstTag)).toHaveLength(2)
+  // Removed: the next request on the same tag asks.
   const removed = await call(request, dana, 'POST', `/api/permissions/${grant!.id}/remove`, { json: { ifRev: grant!.rev } })
   expect(removed.status, removed.text).toBe(200)
-  await until(request, r.action.id, 'waiting')
-  expect((await card(request, r.action.id)).lapsed).toBe('The auto-approval was removed, so this needs your approval again.')
-  // Only the first card's write carries its tag: the one under the removed permission never went out.
-  expect(await writesOf(request, firstTag)).toHaveLength(1)
-  // And the next request on the same tag asks.
   const next = await requestAction(request, { memberId: danaId }, TAG_ADD, { orderIds: ['gid://shopify/Order/9003'], tags: [firstTag] })
   expect(next).toMatchObject({ outcome: 'waiting', action: { verdict: 'ask' } })
 })
 
-test('turning the operation off refuses the next request and lapses an approval before its claim', async ({ request }) => {
+test('turning the operation off refuses the next request, and a waiting card can no longer go out', async ({ request }) => {
   test.setTimeout(120_000)
   const offTag = tag()
   const id = await ask(request, offTag)
-  await allowOnce(request, id)
   await setCeiling(request, TAG_ADD, false)
-  await until(request, id, 'waiting')
-  expect((await card(request, id)).lapsed).toBe('This kind of action was turned off, so this needs your approval again.')
   expect(await requestAction(request, { memberId: danaId }, TAG_ADD, tagArgs(tag()))).toMatchObject({ outcome: 'refused', reason: 'over_ceiling' })
+  // Answered once it's off, it never reaches the store, whatever the answer route says.
+  await answer(request, dana, id, 'once', (await card(request, id)).rev)
+  await expect.poll(async () => (await card(request, id)).state, { timeout: 45_000, intervals: [500] }).not.toMatch(/^(approved|sending)$/)
+  expect((await card(request, id)).state).not.toBe('sent')
   expect(await writesOf(request, offTag)).toEqual([])
 })
 

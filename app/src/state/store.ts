@@ -28,7 +28,7 @@ import { logFailure, isStoppedNote, msgId, chatAddsOf, demoTime, chatSession, in
 import { forgetSession, sessionOf, restoreSession, loadSession, writeSession, sessionChanged, followMember, ownFieldsEmpty, afterChatsRead } from './store-session'
 import { toastHelpers } from './store-toasts'
 import { sidebar, navigation } from './store-navigation'
-import { approvals } from './store-approvals'
+import { approvalToastKey, approvals } from './store-approvals'
 import { shortTitleOf } from './chat-title'
 export { skillSlug, skillSlugs, skillBySlug, chatEntries, newestChat, isAnswering, chatAnswering, openAnswering, defaultChatId, openChatKey, toolsScope, openRun, shownPanel } from './store-types'
 export type { Page, Pop, Ambient, ActivityFilter, UsageTab, SkillTab, ChatEntry, Toast, QueuedMsg, EditingMsg, LibraryView, ChatHistory, UiState, UiActions, ComposerDraft } from './store-types'
@@ -90,14 +90,12 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
   // The reload note goes into the saved session once, not again on every reload until something else saves.
   saveAfterSetup = !!session.noted
 
-  const { showToast, dismissToast, settleHolds, showHeld } = toastHelpers(set, get)
+  const { showToast, dismissToast } = toastHelpers(set)
   const clearToast = () => { if (undoing !== null) dismissToast(undoing) }
 
-  // Another tab can send or take back a held approval: its toast leaves here too, since it has no timer of its own.
-  agent.subscribe(settleHolds)
   agent.onNotice(n => {
-    // A sent notice removes only the toasts whose holds all went out, then shows itself: it never replaces another toast.
-    if (n.type === 'approval.sent') { settleHolds(); showToast(n.text, { ms: 4000 }) }
+    // A sent notice takes the place of its approval's own toast, so an approval shows one toast.
+    if (n.type === 'approval.sent') showToast(n.text, { ms: 4000, key: approvalToastKey(n.id) })
     // A stale save: the Settings screen follows with what the record is now, in this same toast (key `conflict`).
     else if (n.type === 'error') showToast(n.text, { icon: 'error', ...(n.code === 'conflict' ? { key: 'conflict' } : {}) })
     else showToast(n.text, { icon: 'info' })
@@ -577,7 +575,7 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
       showToast('Message deleted', { icon: 'delete', undo: () => updateChat(chatId, c => ({ ...c, hidden: unhideIds(c.hidden, ids) })) })
     },
 
-    ...approvals(set, get, { showHeld, showToast, dismissToast, settleHolds }),
+    ...approvals(set, { showToast, dismissToast }),
 
     ...demoSwitches(set, get),
     resetDemo: () => {
@@ -601,26 +599,15 @@ export const useUi = create<UiState & UiActions>()((set, get) => {
 
     approveMany: ids => {
       set({ editing: null })
-      // One failed approval doesn't lose the toast and Undo of the ones that went through (its notice already showed).
+      // One failed approval doesn't lose the toast of the ones that went through (its notice already showed). They go
+      // out at once (no hold or Undo since 2026-12-11).
       void Promise.allSettled(ids.map(id => agent.approve(id))).then(results => {
-        const okIds: string[] = []
-        const held: string[] = []
-        const { sent } = agent.getSnapshot()
-        results.forEach((r, i) => {
-          if (r.status === 'rejected') { logFailure('could not approve a draft')(r.reason); return }
-          okIds.push(ids[i])
-          // One that already went out holds nothing and isn't counted as going out.
-          if (r.value.held && !sent[ids[i]]) held.push(ids[i])
-        })
-        if (!okIds.length) return
-        // Undo takes back every one that hasn't gone out.
-        if (held.length) { showHeld(okIds, held); return }
-        const undo = () => {
-          const now = agent.getSnapshot().sent
-          for (const id of okIds) if (!now[id]) agent.undo(id).catch(logFailure('could not undo an approval'))
-          settleHolds()
-        }
-        showToast(`Approved ${okIds.length} drafts`, { undo })
+        const ok = results.filter(r => {
+          if (r.status === 'fulfilled') return true
+          logFailure('could not approve a draft')(r.reason)
+          return false
+        }).length
+        if (ok) showToast(`Approved ${ok} ${ok === 1 ? 'draft' : 'drafts'}`)
       })
     },
     setAside: (id, reason) => {
