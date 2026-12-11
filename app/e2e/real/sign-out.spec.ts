@@ -26,7 +26,7 @@ test('Sign out goes to the Access logout path', async ({ page, context }) => {
   await logout
 })
 
-test('Sign out removes the saved session from this browser, the latest draft included, and the signed-in hint', async ({ page, context }) => {
+test('Sign out removes the saved session from this browser, the latest draft included', async ({ page, context }) => {
   // The logout page is the test's own (same origin, so its storage can be read there); Access's own is the candidate's.
   await page.route(`**${LOGOUT}`, route => route.fulfill({
     status: 200, contentType: 'text/html', headers: { 'Content-Security-Policy': "default-src 'none'" },
