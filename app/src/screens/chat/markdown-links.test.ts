@@ -140,7 +140,7 @@ test('a saved file (look "file") links only to listed hosts and in-app routes, s
   expect(out).not.toContain('<img')
 })
 
-test('live words, before the server checked them, are inert: no link of any kind, no picture, no diagram drawn', () => {
+test('live words, before the server checked them, are inert: no link of any kind, no picture, no diagram', () => {
   const host = 'docs.example.test'
   const text = `[Tools](#/tools/shopify) ${markup(`https://${host}/`)} <img src="https://${host}/a.png">\n\n\`\`\`mermaid\ngraph TD; A-->B\n\`\`\`\n`
   for (const live of [true, false]) {

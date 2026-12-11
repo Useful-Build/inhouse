@@ -6,7 +6,8 @@
 //  - the stored part keeps the slot but not the key, or the markdown swaps its component set (every node remounts, a code
 //    block loses its colours);
 //  - a mermaid fence shows as its source in a code block while live, or as nothing (its box appears only at the swap);
-//  - the stored note stays inert, or keeps the live words' marker.
+//  - the stored note stays inert, or keeps the live words' marker;
+//  - live words load a picture or link anywhere, even to a host the brand lists, before the server checked them.
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -28,6 +29,7 @@ const { useUi } = await import('../../state/store')
 const { liveWords } = await import('../../state/live-words')
 const { TooltipProvider } = await import('@/components/ui/tooltip')
 const { Chats } = await import('../Chats')
+const { AgentPart } = await import('./Parts')
 // The renderer's chunk is in, as the idle prefetch has it on the page: the raw text before it loads is another item's frame.
 await (await import('./markdown')).preloadMarkdown()
 
@@ -119,4 +121,20 @@ test('a mermaid fence written live is the diagram box waiting to be drawn, never
   expect(seen.some(s => s.box), 'the diagram box showed while the words were live').toBe(true)
   expect(seen.filter(s => s.code), 'the diagram\'s source showed as text while live').toEqual([])
   expect(note.isConnected, 'the note is the stored part\'s element').toBe(true)
+})
+
+test('live words load no picture and link nowhere, even to a listed host; the same words stored do', async () => {
+  // ups.com is on the demo brand's list of websites, so the checked, stored text may load its picture and link to it.
+  const text = 'A chart ![chart](https://ups.com/chart.png), a [tracking page](https://ups.com/track) and [Tools](#/tools) here.'
+  const turnId = 't_Aaaaaaaaaaaaaaaaaaaaaa'
+  const part = (t: string, live?: { turnId: string; block: number }) => createElement(TooltipProvider, null, createElement(AgentPart, { part: { type: 'text', text: t }, trace: '', id: 'p1', chat: 'c1', live }))
+  await act(async () => root.render(part('', { turnId, block: 0 })))
+  await act(async () => liveWords.take('c1', [{ kind: 'state', turnId, state: 'writing' }, { kind: 'text', turnId, block: 0, offset: 0, text }]))
+  await until(() => (host.textContent ?? '').includes('here.'), 'the live words show')
+  expect(host.querySelector('img'), 'a live picture').toBeNull()
+  expect(host.querySelector('a'), 'a live link').toBeNull()
+  // Stored and revealed whole (not animated): the listed host's picture and link are drawn, in-app route too.
+  await act(async () => root.render(part(text)))
+  expect(host.querySelector('img')?.getAttribute('src')).toBe('https://ups.com/chart.png')
+  expect([...host.querySelectorAll('a')].map(a => a.getAttribute('href'))).toEqual(['https://ups.com/track', '#/tools'])
 })
