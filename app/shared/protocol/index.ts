@@ -85,10 +85,7 @@ export const SPEED_VERSION = 10
  * and a runner refuses a start below it that carries one; a runner that gets none reads its kept process's lists as before.
  */
 export const TOOL_STAMP_VERSION = 11
- * The first version whose `RunStart` may carry `noFiles`: the same version as the stamp, the send speed milestone's one
- * bump. The Worker drops it for a runner below it (`startForPeer`), and a runner refuses a start below it that carries
- * it; absent, the runner lists the chat's files as it always has.
- */
+/** `RunStart.noFiles` comes with the stamp's version: dropped for a runner below it (`startForPeer`), refused by one. */
 export const NO_FILES_VERSION = TOOL_STAMP_VERSION
 /**
  * The env names the Worker sets on a container start for the speed switches the runner reads (one value each, `1` on,
@@ -404,11 +401,8 @@ export const RunStartFields = z.strictObject({
    * turn had the same stamp takes the turn without reading its lists again; absent or different, they are read.
    */
   toolStamp: z.string().regex(/^[0-9a-f]{64}$/).optional(),
-   * Optional (`NO_FILES_VERSION`): the chat held no file, saved or still being saved, when the Worker placed the run,
-   * so the runner skips asking for the list of the chat's files and only clears what an earlier run left in `inputs/`
-   * and `outputs/`. Absent: the runner asks for the list, as it always has. A turn's attachment is a saved file, so a
-   * start with attachments never carries it.
-   */
+  /** Optional (`NO_FILES_VERSION`): the chat held no file (saved or being saved) when the run was placed, so the runner
+   * skips listing them and clears only `inputs/` and `outputs/`. Absent: it lists them. Never beside an attachment. */
   noFiles: z.literal(true).optional(),
 })
 
