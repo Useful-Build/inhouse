@@ -1,6 +1,8 @@
 # The 30 fps motion check (UI_PLAN_2, PR 5): gh workflow run motion --ref <branch>. It records sending, streaming and
 # finishing an answer on desktop (and a 390px phone with the phone input), samples every animation frame, and fails on a scroll jump. It
 # uploads the videos and the per-frame JSON as the motion artifact, even when the check fails. Same image as ci.yml.
+# The frame scenarios in app/e2e/motion/ run here too: switch and return on the demo (the `motion` job), cold open and
+# reload on the test build with the chat's read held (`motion-real`, the *.real.spec.ts files, artifact motion-real).
 name: motion
 
 on:
@@ -40,6 +42,40 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: motion
+          path: |
+            app/e2e-artifacts/results/**/*.webm
+            app/e2e-artifacts/results/**/frames-*.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  # The test build's frame scenarios, set up as ci.yml's test-build job sets up its legs.
+  motion-real:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      # As ci.yml's test-build job: Node's resolver doesn't always resolve *.localhost on a runner.
+      options: --user 1001 --ipc=host --add-host=brand.localhost:127.0.0.1
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      # The hub's own packages: the hub Worker in the multi-config `wrangler dev` bundles from them.
+      - run: npm ci
+        working-directory: app/hub
+      - run: npm run build:product-test
+      - run: npx playwright test --project=motion-real
+        env:
+          MOTION: "1"
+          E2E_TEST_BUILD: "1"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: motion-real
           path: |
             app/e2e-artifacts/results/**/*.webm
             app/e2e-artifacts/results/**/frames-*.json

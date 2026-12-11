@@ -469,7 +469,7 @@ function Thread() {
   return (
     <div className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col', isBlank && 'overflow-auto')}>
       {isBlank ? (
-        <div className="flex grow shrink-0 flex-col justify-end px-(--app-pad-x) pt-8">
+        <div data-new-task className="flex grow shrink-0 flex-col justify-end px-(--app-pad-x) pt-8">
           <div className="mx-auto flex w-full max-w-today-column flex-col items-center text-center">
             <h2 className="text-3xl leading-title font-medium tracking-title">What should we look into?</h2>
             {connected.length > 0

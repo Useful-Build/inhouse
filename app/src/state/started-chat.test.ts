@@ -2,8 +2,13 @@
 // this can fail, written first:
 //  1. the chat shows twice in the lists (once as started here, once as the agent's own list now carries it);
 //  2. the same, after a reload (the saved session lists it, and so does the server's first page);
-//  3. a second chat is made on the server for the one question (a second create under a new id).
+//  3. a second chat is made on the server for the one question (a second create under a new id);
+//  4. the reload creates the chat again (the product's server has it from its first create on), or the saved session
+//     still lists it as started (the chat screen would treat a stored chat as new);
+//  5. a reload before the server answered the create loses the chat, or the question asked in it.
 // The ship spec S5 is the end-to-end proof of the same thing.
+// Each step waits for the store to reach the state it checks, never for a count of timer turns: the send loads the chat
+// code and the client's schemas on first use, and those imports take as long as the machine makes them.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { SocketLike } from '../agent/http/stream/socket'
 import { chatRow, reads, server } from '../agent/http/testing/fake-server'
@@ -15,18 +20,24 @@ const TURN = `t_${RANDOM}`
 const Q = 'scenario:hello an old question 07a7587e'
 
 let storage: Map<string, string>
+/** The open page's `pagehide` listeners: a reload runs them first, as the browser does. */
+let pagehide: (() => void)[]
 beforeEach(() => {
   storage = new Map()
+  pagehide = []
   vi.stubGlobal('localStorage', { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => { storage.set(k, v) }, removeItem: (k: string) => { storage.delete(k) } })
-  vi.stubGlobal('window', { addEventListener: () => {} })
+  vi.stubGlobal('window', { addEventListener: (type: string, fn: () => void) => { if (type === 'pagehide') pagehide.push(fn) } })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.doUnmock('@client') })
 
-const settle = async () => { for (let i = 0; i < 20; i++) await new Promise<void>(r => setTimeout(r, 0)) }
 
-/** The server: the chats it was asked to make, by id, and every create it was sent. */
-function backend(o: { refuseTurns?: boolean } = {}) {
+const KEY = 'inhouse.ui.session.v1'
+const saved = () => JSON.parse(storage.get(KEY) ?? 'null') as { started: { id: string }[]; drafts: Record<string, { text: string }> } | null
+
+/** The server: the chats it was asked to make, by id, and every create it was sent. `holdFirstCreate`: the first create
+ *  never answers (the page leaves before it does) and makes nothing. */
+function backend(o: { refuseTurns?: boolean; holdFirstCreate?: boolean } = {}) {
   const chats = new Map<string, { id: string; title: string }>()
   const creates: string[] = []
   const base = server(reads())
@@ -37,6 +48,7 @@ function backend(o: { refuseTurns?: boolean } = {}) {
     if (at === 'POST /api/chats') {
       const c = JSON.parse(String(init?.body)) as { id: string; title: string }
       creates.push(c.id)
+      if (o.holdFirstCreate && creates.length === 1) return new Promise<Response>(() => {})
       if (!chats.has(c.id)) chats.set(c.id, c)
       return answer(chatRow(c.id, { title: chats.get(c.id)!.title }))
     }
@@ -77,6 +89,7 @@ class RunSocket implements SocketLike {
 
 /** The app as a page load sees it: a fresh store on the product client, over the same server and the same saved session. */
 async function load(be: ReturnType<typeof backend>) {
+  for (const fn of pagehide.splice(0)) fn()
   vi.resetModules()
   let open = () => ''
   vi.doMock('@client', async () => {
@@ -84,15 +97,24 @@ async function load(be: ReturnType<typeof backend>) {
     const agent = new HttpAgent({ fetch: be.fetch, origin: '', openSocket: () => new RunSocket(() => open()) })
     return { default: { agent, demo: null, now: () => Date.now() } }
   })
-  const store = await import('./store')
   const { agent } = await import('../agent')
+  // The chats the store tells the agent about while it is made (a page load): a create's request may leave later.
+  const creating = vi.spyOn(agent, 'createChat')
+  const store = await import('./store')
+  const bootCreates = creating.mock.calls.map(([c]) => c.id)
   await (agent as unknown as { whenLoaded(): Promise<void> }).whenLoaded()
-  await settle()
   const ui = () => store.useUi.getState()
   open = () => ui().chatId ?? ''
   /** What the sidebar's Recent chats and All chats list. */
   const listed = () => store.chatEntries(agent.read(), ui().started, agent.getSnapshot())
-  return { store, agent, ui, listed }
+  /** Resolves on the store change that makes `ok` true (at once if it is already). */
+  const until = (ok: (s: ReturnType<typeof ui>) => boolean) => new Promise<void>(resolve => {
+    if (ok(ui())) { resolve(); return }
+    const off = store.useUi.subscribe(s => { if (ok(s)) { off(); resolve() } })
+  })
+  /** Every answer this page follows has ended. */
+  const answered = () => until(s => Object.keys(s.runs).length === 0)
+  return { store, agent, ui, listed, answered, until, bootCreates }
 }
 
 test('one question from Today makes one chat, listed once, before and after a reload', async () => {
@@ -100,19 +122,49 @@ test('one question from Today makes one chat, listed once, before and after a re
   const page = await load(be)
   page.ui().go('today')
   page.ui().patch({ todayDraft: Q })
-  void page.ui().ask(Q, { fromComposer: true })
-  await settle()
+  await page.ui().ask(Q, { fromComposer: true })
   const id = page.ui().chatId as string
   expect(id).toBeTruthy()
-  expect(Object.keys(page.ui().runs), 'the answer ended').toEqual([])
+  await page.answered()
   expect(page.ui().extras.map(m => (m.role === 'user' ? m.text : m.role === 'agent' && m.part.type === 'text' ? m.part.text : m.role)))
     .toEqual([Q, 'Hello from the scripted model.'])
   expect(page.listed().map(c => [c.id, c.title]), 'listed once').toEqual([[id, Q]])
 
   const again = await load(be)
+  expect(saved()?.started, 'the server confirmed the create: the saved session lists no started chat').toEqual([])
+  expect(again.ui().started, 'nor does the reloaded page').toEqual([])
+  expect(again.bootCreates, 'the reload creates nothing the server has').toEqual([])
   expect(again.listed().map(c => [c.id, c.title]), 'listed once after the reload').toEqual([[id, Q]])
   expect([...be.chats.keys()], 'one chat on the server').toEqual([id])
-  expect(new Set(be.creates), 'every create named that one chat').toEqual(new Set([id]))
+  expect(be.creates, 'one create, before the reload: the reload made none').toEqual([id])
+})
+
+test('a reload before the server answered the create keeps the chat and its question, and creates it once', async () => {
+  const be = backend({ holdFirstCreate: true })
+  const page = await load(be)
+  page.ui().go('today')
+  page.ui().patch({ todayDraft: Q })
+  // The ask waits on the create, which never answers: the page shows the question and the person reloads.
+  void page.ui().ask(Q, { fromComposer: true })
+  await page.until(s => s.extras.some(m => m.role === 'user' && m.text === Q))
+  const id = page.ui().chatId as string
+  expect(be.chats.has(id), 'the server has no chat yet').toBe(false)
+
+  const again = await load(be)
+  expect(saved()?.started.map(c => c.id), 'the unconfirmed chat is saved').toEqual([id])
+  expect(saved()?.drafts[id]?.text, 'its question is saved as its draft').toBe(Q)
+  await again.until(s => s.started.length === 0)
+  expect(be.creates, 'created again once the list was read without it').toEqual([id, id])
+  expect([...be.chats.keys()], 'one chat on the server').toEqual([id])
+  expect(again.listed().map(c => [c.id, c.title]), 'listed once').toEqual([[id, Q]])
+  expect(again.ui().drafts[id]?.text, 'the question waits in its composer').toBe(Q)
+
+  // The next reload: the server has it, so nothing is saved as started and nothing is created.
+  const third = await load(be)
+  expect(saved()?.started).toEqual([])
+  expect(third.bootCreates).toEqual([])
+  await third.until(s => s.started.length === 0)
+  expect(be.creates).toEqual([id, id])
 })
 
 const LONG = "Create for me a nice dashboard about this week's numbers, by channel and by product, and send it to the whole team"
@@ -137,11 +189,10 @@ test('a long first message never becomes the title: the chat is made with its sh
 
   page.ui().go('today')
   page.ui().patch({ todayDraft: LONG })
-  void page.ui().ask(LONG, { fromComposer: true })
-  await settle()
+  await page.ui().ask(LONG, { fromComposer: true })
   const id = page.ui().chatId as string
   expect(be.chats.get(id)?.title, 'the server was told the cut, never the message').toBe(shortTitleOf(LONG))
-  expect(Object.keys(page.ui().runs), 'the answer ended').toEqual([])
+  await page.answered()
   expect(page.listed().find(c => c.id === id)).toMatchObject({ title: shortTitleOf(LONG) })
   expect(page.listed().find(c => c.id === id)?.naming, 'the run ended: the words show').toBeFalsy()
 })
@@ -151,8 +202,23 @@ test('a first send the server refuses never leaves the title bar waiting', async
   const page = await load(be)
   page.ui().go('today')
   page.ui().patch({ todayDraft: LONG })
-  void page.ui().ask(LONG, { fromComposer: true })
-  await settle()
+  // The refused send's ask ends once its failed line shows.
+  await page.ui().ask(LONG, { fromComposer: true })
   const id = page.ui().chatId as string
+  expect(page.ui().extras.at(-1), 'the refusal shows').toMatchObject({ role: 'agent', part: { type: 'error' } })
   expect(page.listed().find(c => c.id === id)?.naming, 'no run.finished will come: the words show').toBeFalsy()
+})
+
+test('a reload while the short title is made ends the bar: the chat shows its cut, never a bar for good', async () => {
+  const be = backend()
+  const first = await load(be)
+  const { startedChat } = await import('./store-helpers')
+  const { SESSION_KEY } = await import('./store-session')
+  const made = startedChat(LONG)
+  expect(made.naming).toBe(true)
+  // Saved mid-run: the reload stops following the answer, so no run.finished will end the bar.
+  storage.set(SESSION_KEY, JSON.stringify({ started: [made] }))
+  expect(first.ui().started).toEqual([])
+  const again = await load(be)
+  expect(again.listed().find(c => c.id === made.id)).toMatchObject({ title: shortTitleOf(LONG), naming: false })
 })
