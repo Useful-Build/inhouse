@@ -32,6 +32,7 @@ type Spec = {
   at: string
   total?: string
   cancelled?: boolean
+  archived?: boolean
   test?: boolean
   fin?: string
   ful?: string
@@ -46,6 +47,7 @@ function order(s: Spec): OrderNode {
     processedAt: s.at,
     updatedAt: s.updated ?? s.at,
     cancelledAt: s.cancelled ? s.at : null,
+    closedAt: s.archived ? s.at : null,
     displayFinancialStatus: s.fin ?? 'PAID',
     displayFulfillmentStatus: s.ful ?? 'FULFILLED',
     returnStatus: 'NO_RETURN',
@@ -259,9 +261,15 @@ describe('figures_waiting_page against the recorded upstream', () => {
       { n: 7, at: '2026-11-03T10:00:00Z', ful: 'UNFULFILLED', fin: 'PENDING' },
       { n: 8, at: '2026-11-03T11:00:00Z', ful: 'UNFULFILLED', fin: 'REFUNDED' },
       { n: 9, at: '2026-11-03T12:00:00Z', ful: 'SCHEDULED' },
+      { n: 10, at: '2026-11-02T12:00:00Z', ful: 'UNFULFILLED', archived: true }, // archived: not waiting, so not the oldest
     ])
     const v = await value<{ count: number; oldest: { iso: string } | null; nextCursor: string | null }>('figures_waiting_page', {}, client)
     expect(v).toEqual({ count: 3, oldest: { iso: '2026-11-04T09:00:00.000Z', ms: Date.UTC(2026, 10, 4, 9) }, nextCursor: null })
+  })
+
+  it('an archived unfulfilled order is not waiting', async () => {
+    const client = clientFor([{ n: 1, at: '2026-11-05T09:00:00Z', ful: 'UNFULFILLED', archived: true }])
+    expect(await value('figures_waiting_page', {}, client)).toEqual({ count: 0, oldest: null, nextCursor: null })
   })
 
   it('nothing waiting is a count of 0 with no oldest', async () => {
@@ -308,10 +316,10 @@ describe('what the documents send', () => {
     })
   }
 
-  it('searches orders by processed_at, updated_at, financial_status and fulfillment_status and nothing else', () => {
+  it('searches orders by processed_at, updated_at, financial_status, fulfillment_status and status and nothing else', () => {
     const keys = new Set<string>()
     for (const [, , variables] of reads) for (const m of String(variables.query).matchAll(/([a-z_]+):/g)) keys.add(m[1]!)
-    expect([...keys].sort()).toEqual(['financial_status', 'fulfillment_status', 'processed_at', 'updated_at'])
+    expect([...keys].sort()).toEqual(['financial_status', 'fulfillment_status', 'processed_at', 'status', 'updated_at'])
   })
 
   it('the refunds search reads only refunded or partially refunded orders updated since the range began', () => {
@@ -320,9 +328,9 @@ describe('what the documents send', () => {
     expect(buildQuery(refundClauses(range as never))).toBe(refundVariables(range as never).query)
   })
 
-  it('the waiting search reads paid or partially refunded orders still to ship', () => {
+  it('the waiting search reads open, paid or partially refunded orders still to ship', () => {
     expect(waitingVariables({} as never).query).toBe(
-      `(financial_status:"paid" OR financial_status:"partially_refunded") (fulfillment_status:"unfulfilled" OR fulfillment_status:"partial" OR fulfillment_status:"on_hold")`,
+      `status:"open" (financial_status:"paid" OR financial_status:"partially_refunded") (fulfillment_status:"unfulfilled" OR fulfillment_status:"partial" OR fulfillment_status:"on_hold")`,
     )
   })
 

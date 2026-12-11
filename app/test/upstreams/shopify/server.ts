@@ -185,6 +185,7 @@ const FULFILLMENT: Record<string, string[]> = {
   request_declined: ['REQUEST_DECLINED'],
 }
 
+const ORDER_STATUSES = ['open', 'closed', 'cancelled']
 const lower = (s: string | null | undefined) => (s ?? '').toLowerCase()
 const bareName = (s: string) => lower(s.startsWith('#') ? s.slice(1) : s)
 const words = (s: string) => lower(s).split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 0)
@@ -195,7 +196,10 @@ function orderMatches(o: OrderNode, c: Clause): boolean {
       return c.of.some(x => orderMatches(o, x))
     case 'range': {
       const at = Date.parse(c.field === 'processed_at' ? o.processedAt : o.updatedAt)
-      const bound = Date.parse(c.at)
+      // The live store reads the bound to the minute (`<'…T01:52:41Z'` left out an order at
+      // 01:52:32), so the bound is cut to its whole minute here too. A hub that sends a bound off the minute and trusts
+      // the answer then misses (or, on `>=`, gains) records offline as it would live.
+      const bound = Math.floor(Date.parse(c.at) / 60_000) * 60_000
       return c.op === '>=' ? at >= bound : at < bound
     }
     case 'eq': {
@@ -219,8 +223,12 @@ function orderMatches(o: OrderNode, c: Clause): boolean {
         case 'name':
           hit = bareName(o.name) === bareName(c.value)
           break
-        default:
-          throw new GqlError(`orders can't filter on ${c.field}`, 'INVALID_SEARCH')
+        case 'status':
+          // Open: neither archived nor cancelled. A recorded order has no closedAt, so it is open.
+          if (c.value === 'open') hit = (o.closedAt ?? null) === null && o.cancelledAt === null
+          else if (c.value === 'closed') hit = (o.closedAt ?? null) !== null
+          else hit = o.cancelledAt !== null
+          break
       }
       return c.negate ? !hit : hit
     }
@@ -294,7 +302,8 @@ function checkClauses(root: string, clauses: Clause[]): void {
       if (c.kind === 'any') return c.of.every(ok)
       if (c.kind !== 'eq') return false
       if (c.field === 'fulfillment_status') return Object.hasOwn(FULFILLMENT, c.value)
-      return c.field === 'financial_status' || c.field === 'return_status' || c.field === 'sku' || c.field === 'name'
+      if (c.field === 'status') return ORDER_STATUSES.includes(c.value)
+      return c.field === 'financial_status' || c.field === 'return_status' || c.field === 'sku' || c.field === 'name' || c.field === 'status'
     }
     if (root === 'products') return c.kind === 'phrase' || c.kind === 'below' || (c.kind === 'eq' && c.field === 'status')
     return c.kind === 'eq' && c.field === 'sku' && !c.negate

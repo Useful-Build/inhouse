@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { ToolDef } from '../../../registry/registry'
 import { FIGURES_REFUNDS_PAGE, LIMITS, type Clause } from '../documents'
 import { DayTotals, localDate, rangeInstants, rangeVariables, zLocalDate, zZone } from '../figures'
-import { buildQuery } from '../search'
+import { buildQuery, rangeClause } from '../search'
 import { instant, money, nextCursor, runQuery, within, zCursor, zMoneyBag, zPage } from '../shape'
 
 const L = LIMITS.figures
@@ -45,7 +45,8 @@ export function clausesFor(i: Input): Clause[] {
         { kind: 'eq', field: 'financial_status', value: 'partially_refunded' },
       ],
     },
-    { kind: 'range', field: 'updated_at', op: '>=', at: new Date(startMs).toISOString().replace(/\.\d{3}Z$/, 'Z') },
+    // Floored to the minute (search.ts rangeClause); mapRefunds keeps the refunds inside the exact range.
+    rangeClause('updated_at', '>=', new Date(startMs).toISOString()),
   ]
 }
 

@@ -76,7 +76,9 @@ const CODE_RUN_DESCRIPTION =
   'Run a short JavaScript function body that reads across the brand\'s tools when one call at a time would need many: ' +
   'join Shopify with a connected tool, count, total, rank, "which of all". Not for one record: call the tool. ' +
   'In scope: `shop.graphql(query, variables?)` (when Shopify is connected: read-only Admin GraphQL `2026-10`, the Shopify tools\' fields, filters ' +
-  'and sort keys only; `nodes`, `first` at most 250) and `tools.<server>.<tool>(args)`: `tools.shopify.orders_search` ' +
+  'and sort keys only; `nodes`, `first` at most 250; a `processed_at`/`updated_at` bound is read to the minute, ' +
+  'so rows up to a minute outside it can return: filter exactly) ' +
+  'and `tools.<server>.<tool>(args)`: `tools.shopify.orders_search` ' +
   '(our name less `shopify_`), and a trusted connected tool `<name>_<tool>` as `tools.<name>.<tool>`, which answers ' +
   '`{ texts, structuredContent?, dropped }`. Get exact types from code_describe. ' +
   `At most ${MAX_CALLS} calls in all, one at a time; ${MAX_READ_BYTES / (1024 * 1024)} MiB read in all; ` +

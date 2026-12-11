@@ -46,7 +46,7 @@
 declare const tools: {
   readonly shopify: {
     /**
-     * Search the store's orders, newest first by processed date. Filters (all optional): processedFrom and processedTo (ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most 'first' orders (1 to 20, default 10) and nextCursor; pass it as 'after' with the same filters for the next page. Each order: id, name (like #1001), processedAt, cancelled, statuses, current total and refunded amount in minor units, item count and up to 5 lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names, emails, phones and addresses are never available.
+     * Search the store's orders, newest first by processed date. Filters (all optional): processedFrom and processedTo (ISO 8601 instants), financialStatus, fulfillmentStatus, returnStatus, sku (exact). Returns at most 'first' orders (1 to 20, default 10) and nextCursor; pass it as 'after' with the same filters for the next page. A page can hold fewer than 'first' orders, even none; keep paging while nextCursor is set. Each order: id, name (like #1001), processedAt, cancelled, statuses, current total and refunded amount in minor units, item count and up to 5 lines (sku, quantity). Use order_get for one order's lines, refunds and returns. Customer names, emails, phones and addresses are never available.
      */
     readonly orders_search: (args?: {
       /** Only orders processed at or after this ISO 8601 instant (with offset). */
@@ -74,7 +74,7 @@ declare const tools: {
       name: string;
     }) => Promise<unknown>;
     /**
-     * List refunds created in a time window, optionally only those on orders with a sku. createdFrom (required) and createdTo are ISO 8601 instants. Scans up to 'first' refunded orders per call (1 to 10, default 10), most recently updated first, and returns their refunds in the window, up to 2 per order: order name, date, note (up to 120 characters), amount in minor units and up to 3 refunded lines (sku, quantity, restock type). moreRefunds on an item: the order has more refunds in the window than shown; order_get shows up to 5 of an order's refunds. These tools read only an order's first 5 refunds: an order named in ordersWithUnreadRefunds has refunds they can't show (truncated: true means one such order's name was too long to list). Pass nextCursor as 'after' with the same filters for more. Use it for refund spikes by product and reason.
+     * List refunds created in a time window, optionally only those on orders with a sku. createdFrom (required) and createdTo are ISO 8601 instants. Scans up to 'first' refunded orders per call (1 to 10, default 10), most recently updated first, and returns their refunds in the window, up to 2 per order: order name, date, note (up to 120 characters), amount in minor units and up to 3 refunded lines (sku, quantity, restock type). moreRefunds on an item: the order has more refunds in the window than shown; order_get shows up to 5 of an order's refunds. These tools read only an order's first 5 refunds: an order named in ordersWithUnreadRefunds has refunds they can't show (truncated: true means one such order's name was too long to list). Pass nextCursor as 'after' with the same filters for more. A page can hold few refunds, even none; keep paging while nextCursor is set. Use it for refund spikes by product and reason.
      */
     readonly refunds_search: (args: {
       /** Only refunds created at or after this ISO 8601 instant (with offset). */

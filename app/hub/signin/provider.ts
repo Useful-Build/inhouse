@@ -27,6 +27,11 @@ export type ReadProvider = {
   apiVersion: RegExp
   /** The field and argument allowlist every read document passes before a token is opened. */
   checkFields(document: string, variables: Record<string, unknown> | undefined): { ok: boolean }
+  /**
+   * The read as it is sent, after `checkFields` passed it: a provider whose search reads a bound coarser than the
+   * script wrote widens it here, so the read only ever returns more than asked, never less.
+   */
+  prepareRead(document: string, variables: Record<string, unknown> | undefined): { document: string; variables: Record<string, unknown> | undefined }
   /** The client credentials grant. Never throws on an upstream answer. */
   requestGrant(upstream: Upstream, config: ClientCredentialsConfig, nowMs: () => number): Promise<GrantOk | GrantFail>
   /** One read with the access token. Never throws on an upstream answer; a 401 is `unauthorized`, re-sent once by the core. */
