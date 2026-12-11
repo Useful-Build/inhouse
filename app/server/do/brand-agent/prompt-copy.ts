@@ -60,6 +60,23 @@ export function hubMemberLists(env: { DB: D1Database; HUB?: unknown; HUB_CONNECT
     return { writes: writes.length > 0, lists: await sha256Hex(canonicalJson({ tools: tools.value, writes })) }
   }
 }
+/**
+ * The accounts as the copy keeps them: only what the prompt reads (which apps, configured, live, paused, to reconnect).
+ * Who connected an account, its keys, scopes and times are a person's data and the hub's, never kept here, so a person's
+ * data delete has nothing of theirs to find in this row, and a re-grant doesn't change the stamp.
+ */
+export const promptAccounts = (accounts: readonly AccountSummary[]): AccountSummary[] => accounts.map(a => ({
+  accountId: a.accountId,
+  connector: a.connector,
+  configured: a.configured,
+  ...(a.shop === undefined ? {} : { shop: a.shop }),
+  ...(a.currency === undefined ? {} : { currency: a.currency }),
+  status: {
+    accountId: a.status.accountId, state: a.status.state, paused: a.status.paused, kind: a.status.kind, needsReconnect: a.status.needsReconnect,
+    kid: null, expiresAt: null, scopes: [], lastError: null, connectedBy: null, connectedAt: null, revokeFailedAt: null,
+  },
+}))
+
 /** Why a refresh ran, for its log line. */
 export type RefreshWhy = 'run_start' | 'socket' | 'changed'
 /** The accounts row is the brand's: no member. A run with no acting member is keyed `''` (a member id is never empty). */
@@ -101,7 +118,7 @@ export class PromptCopy {
           if (kept !== undefined) return { ok: true as const, value: kept }
           // Copied and released at once (shared/rpc-answer.ts): the answer is kept, and BrandAgent must not hold the call.
           const r = plainAnswer(await gateway.listAccounts(scope))
-          if (r.ok) this.#fill('accounts', BRAND, r.value)
+          if (r.ok) this.#fill('accounts', BRAND, promptAccounts(r.value))
           return r
         },
       },
@@ -188,10 +205,13 @@ export class PromptCopy {
     const members = new Set([...kept, ...this.#members])
     this.#members.clear()
     const gateway = this.#hub.gateway
+    // A change's old lists can't vouch for a turn: no stamp until this refresh reads them again (a read that fails leaves
+    // none, so the runner reads its lists, as with no stamp).
+    if (changed) this.#sql.exec("DELETE FROM prompt_copy WHERE kind = 'lists'")
     await Promise.all([
       gateway === null ? null : this.#refreshOne('accounts', why, async () => {
         const r = plainAnswer(await gateway.listAccounts({ kind: 'server', job: 'prompt.copy', requestId: `prompt-copy-${crypto.randomUUID()}` }))
-        return r.ok ? { rows: [['accounts', BRAND, r.value]] } : { code: r.error.code }
+        return r.ok ? { rows: [['accounts', BRAND, promptAccounts(r.value)]] } : { code: r.error.code }
       }),
       // One read of a member's write tools gives the prompt's word and, with their read tools, the lists' hash.
       ...[...members].map(m => this.#refreshOne('writes', why, async () => {
