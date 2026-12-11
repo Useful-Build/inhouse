@@ -1,12 +1,12 @@
 // AgentCore, part 2 of 4: submit, advance, start and the placement hooks.
-import type { ChatEvent, SendTurnResult, StartStep } from '../../../shared/contract/runs.ts'
+import type { SendTurnResult, StartStep } from '../../../shared/contract/runs.ts'
 import { RunStart as RunStartSchema, type OutputFormat } from '../../../shared/protocol/index.ts'
 import type { BrandAgentPorts, ChatFile, OnEnd, Refusal, SubmitTurn } from './ports.ts'
 import type { BrandSkillFile } from '../../../shared/protocol/brand-skills.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { hashRunToken } from './tokens.ts'
 import { CATALOG } from '../../model/catalog.ts'
-import { buildStart, connectionsOffOf, newId, submitPayloadHash, titleFromOf, untitledFrom, webFetchOf, webFetchTypedOf } from './run-start.ts'
+import { buildStart, connectionsOffOf, lastRefused, newId, noFilesOf, submitPayloadHash, titleFromOf, untitledFrom, webFetchOf, webFetchTypedOf } from './run-start.ts'
 import { PARSE_BUDGET, parseBudget } from '../../../shared/answer-links.ts'
 import { agentStrings, drawEvent, fitRow, linksWrittenIn, stringsIn, type DrawnEvent } from '../../../shared/typed-links-drawn.ts'
 import { TYPED_CACHE_MAX, typedBudget, typedLinksOf, type TypedBudget } from '../../../shared/typed-links-text.ts'
@@ -17,14 +17,13 @@ import { safeError } from '../../safe-error.ts'
 import { markOutcome, withSpan } from '../../trace/span.ts'
 import { SYSTEM_PROMPT_V2 } from '../../prompt/system.ts'
 import { notSavedLine, timeLine, turnContext, utcTimeLine } from '../../prompt/turn-context.ts'
-import type { FileRefusalReason } from '../../../shared/contract/attachments.ts'
 import type { JobSubmit } from './jobs/engine.ts'
 import { submitterRefusal, refuse, QUEUE_MAX_CHAT, QUEUE_MAX_MEMBER, QUEUE_MAX_BRAND, ACTIVE, PRIORITY_ORDER, STARTING_DEADLINE_MS, WATCH_EVERY_MS, BUDGET_WAIT_MAX_MS, BUDGET_RETRY_MS, MAX_REQUEUES } from './core-shared.ts'
 import type { TurnRow, Extra, Resume, Watch } from './core-shared.ts'
 import { AgentCoreState } from './core-state.ts'
 import { AgentCoreStatics as AgentCore, LAST_ROUTES, turnAttrs } from './core-shared.ts'
 import { SPEED_SWITCHES } from '../../speed-switches.ts'
-import { once, type Read, type StartPrompt } from './start-read.ts'
+import { eager, once, type Read, type StartPrompt } from './start-read.ts'
 import { recheckIds, settleTurnSwitches } from './model-check.ts'
 import { reservedByOther } from './prestart-hold.ts'
 
@@ -304,6 +303,7 @@ export class AgentCoreStart extends AgentCoreState {
       facts: turnFacts === undefined ? null : this.startRead(turnId, 'facts', () => turnFacts(ownerId)),
       actions: this.startRead(turnId, 'actions', async () => (await actionsOn?.()) === true),
       skills: this.startRead(turnId, 'skills', () => this.d.brandSkills(ownerId)),
+      held: eager(() => this.d.ports.files.holdsAny(chatId)),
     }
     if (this.startParallel) {
       // The actions read only counts when the prompt has no word on acting, which a fixed prompt never has; a built one
@@ -373,7 +373,7 @@ export class AgentCoreStart extends AgentCoreState {
         if (facts.ok) time = timeLine(this.d.now(), facts.value)
         else console.error({ event: 'turn_facts_unread', turnId, error: safeError(facts.error) })
       }
-      const refused = this.lastRefused(t)
+      const refused = lastRefused(this.sql, t.chat_id, t.turn_id)
       context = turnContext([time ?? utcTimeLine(this.d.now()), notSavedLine(refused.files, refused.more)])
     }
     // The connections' copy synced beside the start (never in its way).
@@ -469,42 +469,18 @@ export class AgentCoreStart extends AgentCoreState {
       return this.failUnstarted(t, { outcome: 'failed', reason: 'protocol' })
     }
     this.sql.exec('UPDATE turns SET session_id = ?, start_json = ?, prompt_version = ?, prompt_apps = ?, titled = CASE WHEN ? = 1 THEN COALESCE(titled, 0) END WHERE turn_id = ?', sessionId, JSON.stringify(start), promptVersion, promptApps, start.titleFrom === undefined ? 0 : 1, turnId)
-    await this.mintAndPlace(turnId, gen, reads.skills)
+    await this.mintAndPlace(turnId, gen, reads.skills, reads.held)
   }
 
   /**
-   * The files the chat's agent hasn't heard were refused: those of the turns that ran since the last turn whose start
-   * named them, oldest first, and the count the runner sent past the named ones (`file_refused_more`, `turns.refused_more`).
-   * Walks back from the newest turn that ran: a resume turn's start carries no lines, so its refusals and those of the
-   * turn before it are still unsaid; the first other turn ends the walk (its own start named what came before it).
+   * 4.4 steps 4 and 5: a fresh token (fenced on return: obligation 2), then the placement. `skills` and `held`: the start's
+   * own reads of the brand's skills and of whether the chat holds files; a placement retry reads both afresh.
    */
-  private lastRefused(t: TurnRow): { files: { name: string; reason: FileRefusalReason }[]; more: number } {
-    const ran = this.sql.exec<{ turn_id: string; run_id: string; resume_json: string | null; refused_more: number }>(
-      `SELECT t.turn_id, t.run_id, t.resume_json, t.refused_more FROM runs r JOIN turns t ON t.run_id = r.run_id
-       WHERE r.chat_id = ? AND t.turn_id != ? AND t.query_ran = 1 AND t.state IN ('ended', 'cancelled')
-       ORDER BY t.created_at_ms DESC, t.rowid DESC`, t.chat_id, t.turn_id)
-    const unsaid: { turn_id: string; run_id: string; refused_more: number }[] = []
-    for (const row of ran) {
-      unsaid.unshift(row)
-      if (row.resume_json === null) break
-    }
-    const files = unsaid.flatMap(prev => this.sql.exec<{ json: string }>(
-      `SELECT json FROM events WHERE run_id = ? AND turn_id = ? AND json LIKE '{"type":"file.refused"%' ORDER BY seq`, prev.run_id, prev.turn_id)
-      .toArray().flatMap(r => {
-        const e = JSON.parse(r.json) as ChatEvent
-        return e.type === 'file.refused' ? [{ name: e.name, reason: e.reason }] : []
-      }))
-    return { files, more: unsaid.reduce((n, prev) => n + prev.refused_more, 0) }
-  }
-
-  /**
-   * 4.4 steps 4 and 5: a fresh token (fenced on return: obligation 2), then the placement. `skills`: the start's own read
-   * of the brand's skills; a placement retry reads them afresh.
-   */
-  private async mintAndPlace(turnId: string, gen: number, skills?: Read<BrandSkillFile[]>): Promise<void> {
+  private async mintAndPlace(turnId: string, gen: number, skills?: Read<BrandSkillFile[]>, held?: Read<boolean>): Promise<void> {
     let t = this.current(turnId, gen, 'starting')
     if (!t || t.start_json === null || t.session_id === null) return
-    const ownerId = t.owner_id
+    const { owner_id: ownerId, chat_id: chatId } = t
+    const holds = held ?? eager(() => this.d.ports.files.holdsAny(chatId))
     // The brand's skills. A read that fails leaves the turn `starting`, as the model check does: the watchdog requeues it.
     const read = await (skills ?? this.startRead(turnId, 'skills', () => this.d.brandSkills(ownerId)))()
     if (!read.ok) {
@@ -512,6 +488,7 @@ export class AgentCoreStart extends AgentCoreState {
       return
     }
     const brandSkills = read.value
+    const noFiles = noFilesOf(turnId, await holds())
     t = this.current(turnId, gen, 'starting')
     if (!t || t.start_json === null || t.session_id === null) return
     await this.beforeStep?.('mint', turnId)
@@ -530,7 +507,7 @@ export class AgentCoreStart extends AgentCoreState {
     }
     let rs
     try {
-      rs = RunStartSchema.parse({ ...JSON.parse(t.start_json!), ...(brandSkills.length > 0 ? { brandSkills } : {}), runToken: token })
+      rs = RunStartSchema.parse({ ...JSON.parse(t.start_json!), ...(brandSkills.length > 0 ? { brandSkills } : {}), ...noFiles, runToken: token })
     } catch (err) {
       this.d.tokens.revokeToken(tokenHash, 'unbuildable')
       console.error({ event: 'turn_start_unbuildable', error: safeError(err) })

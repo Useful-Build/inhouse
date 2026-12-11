@@ -516,7 +516,7 @@ export async function runSession(deps: {
     let leftOut: string[]
     try {
       // A stop cuts the restore at once: no query will run, and the run must end within the stop's deadline.
-      const restored = await files.restore(stopCut.signal)
+      const restored = await files.restore(stopCut.signal, config.noFiles === true)
       leftOut = restored.leftOut
       timing?.mark('restore')
       if (restored.event.restored > 0 || restored.event.leftOut.length > 0) await emit(restored.event)

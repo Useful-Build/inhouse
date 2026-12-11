@@ -23,7 +23,7 @@ export const KEEP_MAX_TURNS = 20
 export const KEEP_MAX_AGE_MS = 30 * 60_000
 
 /** The fields that belong to one turn, not to the session's launch: every other field must match for a kept process. */
-export const TURN_FIELDS = ['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession', 'live'] as const satisfies readonly (keyof RunConfig)[]
+export const TURN_FIELDS = ['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession', 'live', 'noFiles'] as const satisfies readonly (keyof RunConfig)[]
 
 /** JSON with object keys in sorted order, so two equal values always give the same text. */
 export function canonical(v: unknown): string {

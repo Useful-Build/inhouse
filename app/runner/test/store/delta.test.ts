@@ -158,9 +158,9 @@ describe('the root and the switch', () => {
     expect(sessionConfig(await postRun(off, runStart({ prompt: 'dump', storeDelta: true })))).not.toHaveProperty('storeDelta')
   })
 
-  it('a v9 start that carries storeDelta is refused', async () => {
+  it('a v9 start that carries storeDelta is refused: v9 is no longer spoken', async () => {
     expect(PROTOCOL_VERSION).toBeGreaterThan(9)
     const refused = openRun(on, runStart({ prompt: 'dump', storeDelta: true }), 9)
-    await Promise.all([expect(refused.admitted).rejects.toThrow('POST /runs 400'), expect(refused.done).rejects.toThrow(), expect(refused.released).rejects.toThrow()])
+    await Promise.all([expect(refused.admitted).rejects.toThrow('POST /runs 426'), expect(refused.done).rejects.toThrow(), expect(refused.released).rejects.toThrow()])
   })
 })

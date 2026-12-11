@@ -30,7 +30,8 @@ function keptFor(c: RunConfig, over: Partial<KeptState> = {}): KeptState {
 /** The run config's fields that belong to the turn: they may differ between a kept process's turns. */
 // `keepSession` is the Worker's switch, read on every start (its absence refuses the take, `keepable`): not a launch field,
 // so a kept process's own start never has to match it. `live` is the Worker's `STREAM_LIVE` switch, per start the same way.
-const TURN_FIELDS = new Set(['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession', 'live'])
+// `noFiles` is what the chat held when this turn was placed: a later turn's may differ.
+const TURN_FIELDS = new Set(['runId', 'prompt', 'attachments', 'resume', 'expect', 'titleFrom', 'keepSession', 'live', 'noFiles'])
 
 describe('takeRefusal', () => {
   it('takes the kept process for the chat’s next message on the same launch and checkpoint', () => {

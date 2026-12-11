@@ -1,6 +1,6 @@
 // The start fields each protocol version may carry: a Worker strips a newer field for an older runner (`startForPeer`),
 // so a start that names an older version and carries one isn't speaking the version it named.
-import { HELPER_START_KEYS, HELPERS_VERSION, SPEED_VERSION, TITLES_VERSION, TYPED_LINKS_VERSION } from '../../../shared/protocol/index.ts'
+import { HELPER_START_KEYS, HELPERS_VERSION, SEND_SPEED_VERSION, SPEED_VERSION, TITLES_VERSION, TYPED_LINKS_VERSION } from '../../../shared/protocol/index.ts'
 import type { RunConfig } from '../protocol/local.ts'
 
 /** Why a start at `protocol` carries a field from a later version (the 400's message); null when it carries none. */
@@ -13,5 +13,6 @@ export function newerFieldsRefusal(config: RunConfig, protocol: number): string 
   if (protocol < TITLES_VERSION && config.titleFrom !== undefined) return `a v${protocol} start carries titleFrom, which comes only from v${TITLES_VERSION}`
   const speed = (['auditLate', 'storeDelta', 'keepSession', 'live'] as const).filter((k) => config[k] !== undefined)
   if (protocol < SPEED_VERSION && speed.length > 0) return `a v${protocol} start carries ${speed.join(', ')}, which come only from v${SPEED_VERSION}`
+  if (protocol < SEND_SPEED_VERSION && config.noFiles !== undefined) return `a v${protocol} start carries noFiles, which comes only from v${SEND_SPEED_VERSION}`
   return null
 }

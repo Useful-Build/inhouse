@@ -19,7 +19,7 @@ export { BootMarks, ContainerMarks, KEPT_FRESH_WHYS, type KeptFreshWhy, RunBoot,
 export { STRUCTURED_MAX_DEPTH, jsonDepth } from './json-depth.ts'
 export * from './store.ts'
 
-export const PROTOCOL_VERSION = 10
+export const PROTOCOL_VERSION = 11
 /**
  * The versions this side speaks. The rule: the current one and the one before, so a Worker one version ahead still runs
  * chats. v1 was never deployed, so the rule started at v2. v3 (brand skills) adds `RunStart.brandSkills`, optional:
@@ -32,9 +32,10 @@ export const PROTOCOL_VERSION = 10
  * reads v7 and v8, and v6 is no longer spoken. v9 adds `RunStart.titleFrom`, optional, and the `title` run event a runner
  * sends only for a start that carried it, so one schema reads v8 and v9, and v7 is no longer spoken. v10 (the speed
  * milestone) adds `timing` on the terminal events and the `/boot` route, both only toward a Worker at v10, so one schema
- * reads v9 and v10, and v8 is no longer spoken.
+ * reads v9 and v10, and v8 is no longer spoken. v11 (the send speed milestone) adds `RunStart.noFiles`, optional, so one
+ * schema reads v10 and v11, and v9 is no longer spoken.
  */
-export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 9]
+export const ACCEPTED_VERSIONS: readonly number[] = [PROTOCOL_VERSION, 10]
 /** The first version whose `RunStart` may carry `brandSkills`. */
 export const BRAND_SKILLS_VERSION = 3
 /**
@@ -79,6 +80,12 @@ export const TITLES_VERSION = 9
  * below it (`timingForPeer`), and a Worker asks `/boot` only of a runner it negotiated it with.
  */
 export const SPEED_VERSION = 10
+/**
+ * The first version (the send speed milestone's one bump) whose `RunStart` may carry `noFiles`. The Worker drops it for a
+ * runner below it (`startForPeer`), and a runner refuses a start below it that carries it; absent, the runner lists the
+ * chat's files as it always has.
+ */
+export const SEND_SPEED_VERSION = 11
 /**
  * The env names the Worker sets on a container start for the speed switches the runner reads (one value each, `1` on,
  * `0` off). Here, not in `server/speed-switches.ts`, because the runner's image carries `shared/protocol/` and nothing
@@ -141,6 +148,7 @@ export function startForPeer<T extends Record<string, unknown>>(start: T, versio
   }
   if (version < TYPED_LINKS_VERSION) drop('webFetchTyped')
   if (version < SPEED_VERSION) for (const k of ['auditLate', 'storeDelta', 'keepSession', 'live']) drop(k)
+  if (version < SEND_SPEED_VERSION) drop('noFiles')
   return { start: out as T, dropped }
 }
 
@@ -385,6 +393,13 @@ export const RunStartFields = z.strictObject({
    * runner's own switch on too). Absent: no live frames are made. Read per start, like `keepSession`.
    */
   live: z.literal(true).optional(),
+  /**
+   * Optional (`SEND_SPEED_VERSION`): the chat held no file, saved or still being saved, when the Worker placed the run,
+   * so the runner skips asking for the list of the chat's files and only clears what an earlier run left in `inputs/`
+   * and `outputs/`. Absent: the runner asks for the list, as it always has. A turn's attachment is a saved file, so a
+   * start with attachments never carries it.
+   */
+  noFiles: z.literal(true).optional(),
 })
 
 /**
@@ -392,12 +407,13 @@ export const RunStartFields = z.strictObject({
  * `subagentModel` come together or not at all: `researcher` has no model without one, and a model with no helpers is a
  * mistake.
  */
-export function checkRunStart(v: { prompt: string; resume: boolean; expect: unknown; agents?: unknown; subagentModel?: unknown; webFetchDomains: unknown; webFetchTyped?: unknown }, ctx: z.RefinementCtx) {
+export function checkRunStart(v: { prompt: string; resume: boolean; expect: unknown; agents?: unknown; subagentModel?: unknown; webFetchDomains: unknown; webFetchTyped?: unknown; attachments: readonly unknown[]; noFiles?: true }, ctx: z.RefinementCtx) {
   if (v.prompt === '' && !v.resume) ctx.addIssue({ code: 'custom', path: ['prompt'], message: 'an empty prompt is only for a resume' })
   if (v.resume && v.expect === null) ctx.addIssue({ code: 'custom', path: ['expect'], message: 'a resume carries expect' })
   if (!v.resume && v.expect !== null) ctx.addIssue({ code: 'custom', path: ['expect'], message: "a session's first run has no expect" })
   if ((v.agents === undefined) !== (v.subagentModel === undefined)) ctx.addIssue({ code: 'custom', path: ['subagentModel'], message: 'agents and subagentModel come together' })
   if (v.webFetchTyped !== undefined && v.webFetchDomains === null) ctx.addIssue({ code: 'custom', path: ['webFetchTyped'], message: 'typed links come only with a list' })
+  if (v.noFiles === true && v.attachments.length > 0) ctx.addIssue({ code: 'custom', path: ['noFiles'], message: 'an attachment is one of the chat\'s files' })
 }
 
 /** `POST /runs` body. The run token is accepted here and nowhere else. */

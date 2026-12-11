@@ -5,6 +5,10 @@ import { composeTurnPrompt } from '../../../shared/contract/runs.ts'
 import { TURN_CEILING_MICRO } from '../../model/catalog.ts'
 import { FILE_CAPS } from '../../files-io/caps.ts'
 import { TITLE_FROM_MAX_CHARS, canonicalJson, type RunStart } from '../../../shared/protocol/index.ts'
+import type { ChatEvent } from '../../../shared/contract/runs.ts'
+import type { FileRefusalReason } from '../../../shared/contract/attachments.ts'
+import { safeError } from '../../safe-error.ts'
+import type { Settled } from './start-read.ts'
 import { SYSTEM_MEMBER_ID } from '../../db/ids.ts'
 import { HELPER_AGENTS } from '../../prompt/agents.ts'
 
@@ -159,6 +163,41 @@ export function untitledFrom(sql: SqlStorage, chatId: string, turnId: string): s
   if (row === undefined) return null
   const from = (JSON.parse(row.start_json) as { titleFrom?: unknown }).titleFrom
   return typeof from === 'string' ? from : null
+}
+
+/**
+ * The files the chat's agent hasn't heard were refused: those of the turns that ran since the last turn whose start
+ * named them, oldest first, and the count the runner sent past the named ones (`file_refused_more`, `turns.refused_more`).
+ * Walks back from the newest turn that ran: a resume turn's start carries no lines, so its refusals and those of the
+ * turn before it are still unsaid; the first other turn ends the walk (its own start named what came before it).
+ */
+export function lastRefused(sql: SqlStorage, chatId: string, turnId: string): { files: { name: string; reason: FileRefusalReason }[]; more: number } {
+  const ran = sql.exec<{ turn_id: string; run_id: string; resume_json: string | null; refused_more: number }>(
+    `SELECT t.turn_id, t.run_id, t.resume_json, t.refused_more FROM runs r JOIN turns t ON t.run_id = r.run_id
+     WHERE r.chat_id = ? AND t.turn_id != ? AND t.query_ran = 1 AND t.state IN ('ended', 'cancelled')
+     ORDER BY t.created_at_ms DESC, t.rowid DESC`, chatId, turnId)
+  const unsaid: { turn_id: string; run_id: string; refused_more: number }[] = []
+  for (const row of ran) {
+    unsaid.unshift(row)
+    if (row.resume_json === null) break
+  }
+  const files = unsaid.flatMap(prev => sql.exec<{ json: string }>(
+    `SELECT json FROM events WHERE run_id = ? AND turn_id = ? AND json LIKE '{"type":"file.refused"%' ORDER BY seq`, prev.run_id, prev.turn_id)
+    .toArray().flatMap(r => {
+      const e = JSON.parse(r.json) as ChatEvent
+      return e.type === 'file.refused' ? [{ name: e.name, reason: e.reason }] : []
+    }))
+  return { files, more: unsaid.reduce((n, prev) => n + prev.refused_more, 0) }
+}
+
+/**
+ * A placement's `noFiles` from its read of whether the chat holds any file (`FileLedgerPort.holdsAny`, the table the
+ * run's list reads): only on a sure "none". A read that failed is logged and leaves it out, so the runner lists the
+ * chat's files as it always has; the turn never fails over it.
+ */
+export function noFilesOf(turnId: string, held: Settled<boolean>): { noFiles?: true } {
+  if (!held.ok) console.error({ event: 'turn_files_held_unread', turnId, error: safeError(held.error) })
+  return held.ok && !held.value ? { noFiles: true } : {}
 }
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
